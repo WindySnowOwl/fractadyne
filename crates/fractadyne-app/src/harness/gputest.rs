@@ -809,6 +809,53 @@ fn probe(sink: &mut Sink, w: u32, h: u32, exact: &[f32], dropped: &[f32]) {
     sink.line(format!("  probe dropped max rel err: {}", errs.join(", ")));
 }
 
+/// The subgroup report's lines (TODO PR-A3): offered, which WGSL forms this build compiles, and
+/// what a fragment pass got. Information only: it never fails the backend.
+pub(crate) fn subgroup_lines(r: &fractadyne_gpu::subgroups::SubgroupReport) -> Vec<String> {
+    let yn = |b: bool| if b { "yes" } else { "no" };
+    if !r.feature {
+        return vec![format!(
+            "  subgroups: NOT offered by this adapter (sizes {}..{}; vertex {}, barrier {})",
+            r.min_size,
+            r.max_size,
+            yn(r.vertex),
+            yn(r.barrier)
+        )];
+    }
+    let mut out = vec![format!(
+        "  subgroups: offered — sizes {}..{}; vertex {}, barrier {}",
+        r.min_size,
+        r.max_size,
+        yn(r.vertex),
+        yn(r.barrier)
+    )];
+    for (name, verdict) in &r.forms {
+        out.push(match verdict {
+            Ok(()) => format!("    WGSL {name}: compiles"),
+            Err(e) => format!("    WGSL {name}: refused — {e}"),
+        });
+    }
+    out.push(match &r.run {
+        None => "    fragment pass: not run (no form compiled)".to_string(),
+        Some(Err(e)) => format!("    fragment pass: failed — {e}"),
+        Some(Ok(s)) => format!(
+            "    fragment pass, {} px: subgroup_size {:?}; lanes active {}..{} (mean {:.1}); {:.1}% of pixels in a full subgroup; ballot {}",
+            s.pixels,
+            s.sizes,
+            s.active_min,
+            s.active_max,
+            s.active_mean,
+            100.0 * s.full_share,
+            if s.ballot_agrees { "agrees with subgroupAdd" } else { "DISAGREES with subgroupAdd" }
+        ),
+    });
+    out
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/gputest/subgroup_line_tests.rs"]
+mod subgroup_line_tests;
+
 #[cfg(test)]
 #[path = "../../tests/unit/harness/gputest/probe_tests.rs"]
 mod probe_tests;
@@ -1008,6 +1055,10 @@ pub(crate) fn run_gputest_sweep(out: Option<&std::path::Path>) -> usize {
                 sink.line(format!("  [FAIL] {label}: gpu run failed"));
                 failed += 1;
             }
+        }
+        // TODO PR-A3: on a device of its own, since this one was made without the feature.
+        for l in subgroup_lines(&fractadyne_gpu::subgroups::subgroup_probe(&adapter)) {
+            sink.line(l);
         }
         sink.line(String::new());
     }
