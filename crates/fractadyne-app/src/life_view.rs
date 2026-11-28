@@ -57,6 +57,13 @@ pub(crate) enum UiPointer {
     LightDialMove(f32, f32),
     LightDialPress(f32, f32),
     LightDialRelease(f32, f32),
+    /// The same on the Navigate section's rotation dial (`LayoutRects::view_dial`, design/view-rotation.md R4).
+    ViewDialMove(f32, f32),
+    ViewDialPress(f32, f32),
+    ViewDialRelease(f32, f32),
+    /// A key pressed with these modifiers, its physical key the same (the `turned-keys` step's
+    /// `[` and `]`).
+    Key(egui::Key, egui::Modifiers),
 }
 
 /// A change to the universe, waiting for a current copy to be made to.
@@ -496,6 +503,22 @@ impl FractadyneApp {
                     },
                 });
             }
+            UiPointer::Key(key, modifiers) => {
+                return Some(egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers });
+            }
+            UiPointer::ViewDialMove(fx, fy) | UiPointer::ViewDialPress(fx, fy) | UiPointer::ViewDialRelease(fx, fy) => {
+                let r = self.perf.layout.view_dial?;
+                let pos = r.min + egui::vec2(r.width() * fx, r.height() * fy);
+                return Some(match p {
+                    UiPointer::ViewDialMove(..) => egui::Event::PointerMoved(pos),
+                    _ => egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: matches!(p, UiPointer::ViewDialPress(..)),
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                });
+            }
             UiPointer::ViewMove(fx, fy) | UiPointer::ViewPress(fx, fy) | UiPointer::ViewRelease(fx, fy) => {
                 let r = self.perf.layout.central?;
                 let pos = r.min + egui::vec2(r.width() * fx, r.height() * fy);
@@ -542,7 +565,11 @@ impl FractadyneApp {
             | UiPointer::CycleTrackRelease
             | UiPointer::LightDialMove(..)
             | UiPointer::LightDialPress(..)
-            | UiPointer::LightDialRelease(..) => return None,
+            | UiPointer::LightDialRelease(..)
+            | UiPointer::ViewDialMove(..)
+            | UiPointer::ViewDialPress(..)
+            | UiPointer::ViewDialRelease(..)
+            | UiPointer::Key(..) => return None,
         })
     }
 

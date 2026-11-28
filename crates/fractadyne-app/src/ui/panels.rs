@@ -470,6 +470,47 @@ pub(crate) fn light_dial(ui: &mut egui::Ui, angle: &mut f32, reset: f32) -> egui
     r
 }
 
+/// The view's rotation as a picture (design/view-rotation.md R4): a dial whose needle points where
+/// the picture's top now is, straight up unturned and round counterclockwise with the picture. A
+/// press or a drag on it turns the view to bring the top to the pointer ([`view_turn_at`]); a
+/// double-click puts it back to 0. `angle` in degrees, (-180, 180].
+pub(crate) fn view_turn_dial(ui: &mut egui::Ui, angle: &mut f64) -> egui::Response {
+    let side = ui.spacing().interact_size.y;
+    let (rect, mut r) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click_and_drag());
+    let c = rect.center();
+    if r.is_pointer_button_down_on() {
+        if let Some(a) = r.interact_pointer_pos().and_then(|p| view_turn_at(c, p)) {
+            if a != *angle {
+                *angle = a;
+                r.mark_changed();
+            }
+        }
+    }
+    if slider_double_clicked(&r) && *angle != 0.0 {
+        *angle = 0.0;
+        r.mark_changed();
+    }
+    if ui.is_rect_visible(rect) {
+        let w = ui.style().interact(&r);
+        let ring = if w.bg_stroke.width > 0.0 { w.bg_stroke } else { ui.visuals().widgets.noninteractive.bg_stroke };
+        let painter = ui.painter();
+        let rad = side * 0.5 - 0.5;
+        painter.circle(c, rad, ui.visuals().extreme_bg_color, ring);
+        let ink = egui::Stroke::new(1.5_f32, w.fg_stroke.color);
+        let up = (*angle as f32 + 90.0).to_radians();
+        let tip = dial_point(c, rad - 1.5, up);
+        painter.line_segment([dial_point(c, rad * 0.45, up + std::f32::consts::PI), tip], ink);
+        painter.circle_filled(tip, 2.5, DIAL_SUN);
+    }
+    r
+}
+
+/// The rotation that brings the picture's top to the pointer `p` on a dial centered at `c`:
+/// [`dial_angle_at`] less the quarter turn the top stands at unturned, in (-180, 180].
+pub(crate) fn view_turn_at(c: egui::Pos2, p: egui::Pos2) -> Option<f64> {
+    dial_angle_at(c, p).map(|a| fractadyne_core::wrap_rotation(f64::from(a.to_degrees()) - 90.0))
+}
+
 /// The sun on the light's dial: one warm yellow in either theme, ringed in the text's color.
 const DIAL_SUN: egui::Color32 = egui::Color32::from_rgb(255, 200, 40);
 
@@ -488,6 +529,10 @@ pub(crate) fn dial_angle_at(c: egui::Pos2, p: egui::Pos2) -> Option<f32> {
 #[cfg(test)]
 #[path = "../../tests/unit/ui/panels/light_dial_tests.rs"]
 mod light_dial_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/panels/view_turn_dial_tests.rs"]
+mod view_turn_dial_tests;
 
 #[cfg(test)]
 #[path = "../../tests/unit/ui/panels/slider_reset_tests.rs"]
@@ -681,6 +726,29 @@ impl FractadyneApp {
                 .on_hover_text(tr!(panel_zoom_speed_hover));
                 ui.checkbox(&mut self.render_cfg.snap_zoom, tr!(panel_snap_zoom))
                     .on_hover_text(tr!(panel_snap_zoom_hover));
+                // The view's rotation (design/view-rotation.md R4): a dial showing where the picture's
+                // top is, and the degrees; double-click puts it back to 0. Not for Life or an
+                // L-system, whose renderers draw unturned.
+                if self.fractal.is_escape_time() {
+                    let before = self.viewport.rotation;
+                    let (dial, r) = labelled(ui, &tr!(panel_view_rotation), |ui| {
+                        let dial = view_turn_dial(ui, &mut self.viewport.rotation);
+                        let spacing = ui.spacing_mut();
+                        spacing.slider_width = (spacing.slider_width - dial.rect.width() - spacing.item_spacing.x).max(40.0);
+                        let r = ui.add(egui::Slider::new(&mut self.viewport.rotation, -180.0..=180.0).suffix("°").fixed_decimals(1));
+                        (dial, r)
+                    });
+                    self.perf.layout.view_dial = ui.clip_rect().contains_rect(dial.rect).then_some(dial.rect);
+                    dial.on_hover_text(format!("{}\n\n{}", tr!(panel_view_rotation_dial_hover), tr!(panel_double_click_reset)));
+                    if slider_double_clicked(&r) {
+                        self.viewport.rotation = 0.0;
+                    }
+                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_view_rotation_hover), tr!(panel_double_click_reset)));
+                    if self.viewport.rotation != before {
+                        self.viewport.rotation = fractadyne_core::wrap_rotation(self.viewport.rotation);
+                        self.view_turned(ui.ctx());
+                    }
+                }
 
                 // Click-to-zoom tool: arm a click to dive into the point by a fixed factor. Off by
                 // default; drag still pans and Shift/right-drag still box-zoom. Works in the dual

@@ -274,6 +274,15 @@ enum Screen {
     TurnedDrag,
     TurnedClick,
     TurnedMinimap,
+    /// The Navigate section's rotation dial (R4): a press on its left edge turns the view a quarter
+    /// turn counterclockwise (the picture's top to the left); a double-click puts it back to 0.
+    TurnedDial,
+    TurnedDialReset,
+    /// Ctrl+drag (R4) through egui's input, Ctrl held: from right of the view's center to above
+    /// it, the view turns a quarter turn counterclockwise and its center stays where it was.
+    TurnedCtrlDrag,
+    /// The keys (R4): `[`, `[` and Shift+`]` turn the view 15 + 15 - 1 = 29 degrees.
+    TurnedKeys,
     /// Coloring plan A4: turning on Stripe's "Tail only" over a settled view must re-iterate it.
     /// The tail changes what the iteration accumulates, but the GPU's `IterKey` did not carry it,
     /// so the view kept the statistics of the setting before the toggle: the toggled frame
@@ -565,6 +574,9 @@ const TURNED_DRAG: ((f32, f32), (f32, f32)) = ((0.40, 0.40), (0.55, 0.52));
 /// The turned click-to-zoom's point, as fractions of the view's rect, and its factor.
 const TURNED_CLICK: (f32, f32) = (0.30, 0.65);
 const TURNED_CLICK_FACTOR: f32 = 4.0;
+/// The Ctrl+drag, from right of the view's center to above it, as fractions of the view's rect: a
+/// quarter turn counterclockwise whatever the rect's shape.
+const TURNED_CTRL_DRAG: ((f32, f32), (f32, f32)) = ((0.80, 0.50), (0.50, 0.20));
 
 /// The `julia-linked*` steps' c: outside the set, its critical orbit escaping after 17 iterations
 /// (`--render-iter`: the set's count at c 16.90, the Julia count at z = c 15.90).
@@ -1585,6 +1597,10 @@ fn build_steps() -> Vec<Step> {
         screen("turned-drag", Screen::TurnedDrag),
         screen("turned-click", Screen::TurnedClick),
         screen("turned-minimap", Screen::TurnedMinimap),
+        screen("turned-dial", Screen::TurnedDial),
+        screen("turned-dial-reset", Screen::TurnedDialReset),
+        screen("turned-ctrl-drag", Screen::TurnedCtrlDrag),
+        screen("turned-keys", Screen::TurnedKeys),
     ]
 }
 
@@ -1615,11 +1631,13 @@ impl FractadyneApp {
                 }
                 let step = ut.steps[ut.idx].clone();
                 let palette_before = self.coloring.palette_idx;
+                // No key held over from the step before (`turned-ctrl-drag` holds Ctrl).
+                self.harness.uitest_modifiers = egui::Modifiers::NONE;
                 self.uitest_apply(ctx, &step);
                 if matches!(step.kind, StepKind::Screen(Screen::PanDrag)) {
                     ut.pan_rec_from = crate::diag::frame_record::since(0).1;
                 }
-                if matches!(step.kind, StepKind::Screen(Screen::TurnedDrag | Screen::TurnedClick)) {
+                if matches!(step.kind, StepKind::Screen(Screen::TurnedDrag | Screen::TurnedClick | Screen::TurnedCtrlDrag)) {
                     ut.turned_before = Some(self.viewport.clone());
                 }
                 if matches!(
@@ -1661,7 +1679,11 @@ impl FractadyneApp {
                         | Screen::TurnedLive
                         | Screen::TurnedDrag
                         | Screen::TurnedClick
-                        | Screen::TurnedMinimap,
+                        | Screen::TurnedMinimap
+                        | Screen::TurnedDial
+                        | Screen::TurnedDialReset
+                        | Screen::TurnedCtrlDrag
+                        | Screen::TurnedKeys,
                     ) => (500u64, 30_000u64),
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
@@ -2123,6 +2145,38 @@ impl FractadyneApp {
                         "turned {}: the new center is at ({x:.2}, {y:.2}) of the view before, the click at ({:.2}, {:.2}): {off:.3} px off; {deeper:.3} octaves deeper (want {want:.3})",
                         vp.rotation, p.0, p.1
                     ),
+                });
+                None
+            }
+            Screen::TurnedKeys => {
+                checks.push(Check {
+                    name: "turned-keys".into(),
+                    verdict: verdict((vp.rotation - 29.0).abs() < 1e-9),
+                    detail: format!("[, [ and Shift+]: the view at {} degrees (want 29)", vp.rotation),
+                });
+                None
+            }
+            Screen::TurnedCtrlDrag => {
+                let Some(before) = ut.turned_before.as_ref() else {
+                    checks.push(Check { name: "turned-ctrl-drag".into(), verdict: Verdict::Fail, detail: "no view recorded before the drag".into() });
+                    return None;
+                };
+                let turned = fractadyne_core::wrap_rotation(vp.rotation - before.rotation);
+                let still = vp.center_x == before.center_x && vp.center_y == before.center_y && vp.units_per_pixel == before.units_per_pixel;
+                checks.push(Check {
+                    name: "turned-ctrl-drag".into(),
+                    verdict: verdict((turned - 90.0).abs() < 1.0 && still),
+                    detail: format!("Ctrl+drag from right of the center to above it: turned {turned:.3} degrees (want 90, within 1), the center and depth unchanged: {still}"),
+                });
+                None
+            }
+            Screen::TurnedDial | Screen::TurnedDialReset => {
+                let (want, what) = if matches!(sc, Screen::TurnedDial) { (90.0, "a press on the dial's left edge turns the view a quarter turn") } else { (0.0, "a double-click puts it back upright") };
+                let ok = (vp.rotation - want).abs() < 3.0 && self.perf.layout.view_dial.is_some();
+                checks.push(Check {
+                    name: if matches!(sc, Screen::TurnedDial) { "turned-dial-press".into() } else { "turned-dial-double-click".into() },
+                    verdict: verdict(ok),
+                    detail: format!("{what}: the view at {:.2} degrees (want {want}, within 3); the dial drawn at {:?}", vp.rotation, self.perf.layout.view_dial),
                 });
                 None
             }
@@ -3626,6 +3680,44 @@ impl FractadyneApp {
                 self.render_cfg.click_zoom_factor = TURNED_CLICK_FACTOR;
                 let (x, y) = TURNED_CLICK;
                 self.harness.uitest_pointer = [ViewMove(x, y), ViewPress(x, y), ViewRelease(x, y)].into_iter().collect();
+            }
+            Screen::TurnedDial | Screen::TurnedDialReset => {
+                use crate::UiPointer::{ViewDialMove as M, ViewDialPress as P, ViewDialRelease as R};
+                self.dialogs.right_panel_open = true;
+                self.dialogs.minimap = false;
+                let mut q = Vec::new();
+                if matches!(s, Screen::TurnedDial) {
+                    self.viewport.rotation = 0.0;
+                    q.extend([M(0.02, 0.5); 6]);
+                    q.extend([P(0.02, 0.5), R(0.02, 0.5)]);
+                } else {
+                    q.extend([M(0.9, 0.5); 6]);
+                    q.extend([P(0.9, 0.5), R(0.9, 0.5), P(0.9, 0.5), R(0.9, 0.5)]);
+                }
+                self.harness.uitest_pointer = q.into_iter().collect();
+                self.harness.uitest_dial_seen = None;
+                self.harness.uitest_dial_waits = 0;
+            }
+            Screen::TurnedCtrlDrag => {
+                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
+                self.harness.uitest_modifiers = egui::Modifiers::COMMAND;
+                let ((x0, y0), (x1, y1)) = TURNED_CTRL_DRAG;
+                let mut q = std::collections::VecDeque::new();
+                q.push_back(ViewMove(x0, y0));
+                q.push_back(ViewPress(x0, y0));
+                for k in 1..=20 {
+                    let f = k as f32 / 20.0;
+                    q.push_back(ViewMove(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
+                }
+                q.push_back(ViewRelease(x1, y1));
+                self.harness.uitest_pointer = q;
+            }
+            Screen::TurnedKeys => {
+                use crate::UiPointer::Key;
+                self.viewport.rotation = 0.0;
+                let (none, shift) = (egui::Modifiers::NONE, egui::Modifiers::SHIFT);
+                self.harness.uitest_pointer =
+                    [Key(egui::Key::OpenBracket, none), Key(egui::Key::OpenBracket, none), Key(egui::Key::CloseBracket, shift)].into_iter().collect();
             }
             Screen::TurnedMinimap => {
                 self.click_zoom = false;
@@ -5947,7 +6039,7 @@ impl FractadyneApp {
         // ---- equipotential lines (coloring plan C10) ----
         // ---- a turned view in the window (design/view-rotation.md, R3) ----
         let live_export_diff = match step.kind {
-            StepKind::Screen(sc @ (Screen::TurnedLiveBase | Screen::TurnedLive | Screen::TurnedDrag | Screen::TurnedClick)) => {
+            StepKind::Screen(sc @ (Screen::TurnedLiveBase | Screen::TurnedLive | Screen::TurnedDrag | Screen::TurnedClick | Screen::TurnedDial | Screen::TurnedDialReset | Screen::TurnedCtrlDrag | Screen::TurnedKeys)) => {
                 self.uitest_turned_checks(sc, ut, image, &mut checks)
             }
             _ => None,
