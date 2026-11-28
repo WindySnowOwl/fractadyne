@@ -197,3 +197,23 @@ Most of the live interaction needed nothing: a drag pans by the pointer's screen
 - **The walk's live check compares 12-pixel block averages**: per pixel, the view's sub-pixel dust
   alone differs by ~25 levels between the live drawing and an export; by blocks 2.6 unturned (the
   control), 3.0 turned, and 43.5 against an export at the wrong angle.
+
+## 8. R4a, the control (2026-11-28)
+
+The user chose: a dial in Navigate like the relief light's, Ctrl+drag, and `[` `]` by 15° (Shift
+1°).
+
+- **The dial's needle is the picture's top**: up when unturned, round counterclockwise with the
+  picture; a press puts the top under the pointer (`panels::view_turn_at`). Beside it a slider of
+  the degrees, (-180, 180]; a double-click on either puts the view upright. Not drawn for Life or
+  an L-system.
+- **Ctrl+drag** turns the pane it starts on by the change of the pointer's angle about the pane's
+  center (`central::drag_turn_degrees`, the short way round, nothing within 8 points of the
+  center); no pan reprojection runs for it, since the reprojection only translates.
+- **The keys are read by the PHYSICAL key**: with Shift a US layout types `{` and `}`.
+- **A turn is a gesture**: `turn_view` / `view_turned` stamp `settle_t` as a pan does. Home turns
+  the view back as it glides (the start angle times the share of the depth left).
+- **The walk drives it through egui's own input**: `UiPointer::ViewDial*`, `UiPointer::Key`, and
+  `Harness::uitest_modifiers` (modifier keys the input hook holds for the queued events).
+- **Not yet**: the autopilot's counter-rotation. A dive that turns a little every frame would
+  stop every pinned walk (`PinStop::Turn`), so pins must first keep their own angle (R4b).

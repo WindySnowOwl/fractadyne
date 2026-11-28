@@ -75,6 +75,12 @@ detail is in the git history.
   now fitted to its own values, as the live view fits the screen, so the video looks like the
   view. Fitting a frame costs about a quarter more time at 2x2 supersampling. A frame depends on
   nothing but its own view, so one full turn of the trap's phase rendered once loops seamlessly.
+- **Turn the view.** Navigate ▸ Rotation turns the picture about its center: a dial whose needle
+  points where the picture's top is (click or drag on it), the angle in degrees beside it, and a
+  double-click to put the view back upright. Ctrl+drag on the view turns it too, the picture
+  following the pointer round the center, and `[` and `]` turn it 15° counterclockwise or
+  clockwise (with Shift, 1°). Home turns the view back upright as it glides out. The relief light
+  stays where it is on the screen while the picture turns under it.
 - **Turned views, first part: the command line, tours and view files.** A view can be turned
   about its center: `--rotate DEG` turns a `--render` by DEG degrees, positive counterclockwise,
   and a tour's keyframes take `rotate`, interpolated along a glide and never wrapped, so 0 and then
@@ -87,8 +93,7 @@ detail is in the git history.
   picture with the pointer, the wheel and click-to-zoom zoom about the point under the cursor, the
   minimap draws the view's frame turned, and a held picture is shown at its own angle while a new
   one is calculated. A zoom video of a turned view is turned the same way (`--rotate`), and one
-  that follows a tour turns with the tour's `rotate`. A control to turn the view in the window
-  comes next.
+  that follows a tour turns with the tour's `rotate`.
 - **The relief light's angle is in degrees.** It was the one angle Fractadyne showed in radians.
   The Light angle row now reads 0° to 360°, counterclockwise from the right (126°, the light from
   the upper left, by default), like the trap's rotation and phase, the L-system angle and the
