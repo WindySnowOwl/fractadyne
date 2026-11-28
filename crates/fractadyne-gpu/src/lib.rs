@@ -143,6 +143,11 @@ pub(crate) struct IterUniforms {
     /// THE VIEW'S ROTATION (the shader's `view_rot`, design/view-rotation.md): [`view_rot_row`].
     /// A row of its own after the count base's, so no field moved.
     pub(crate) view_rot: [f32; 4],
+    /// THE BASINS' CYCLE POINT (coloring plan D4, [`basin_rows`]): `(re, im, ε², on)`.
+    pub(crate) basin_a: [f32; 4],
+    /// …and its constants: `(1/period, ln r or ln ε, the fraction's scale, the formula: 1 linear,
+    /// 2 superattracting)`.
+    pub(crate) basin_k: [f32; 4],
 }
 
 /// The trap's tail for the shader (`trap_tail_g`, `trap_tail_inv`): a tail of `tail` iterations
@@ -366,6 +371,60 @@ pub(crate) fn escape_range_of(slots: &[u32], base: u32) -> (u32, u32) {
 pub(crate) fn count_row(base: u32) -> [u32; 4] {
     [base, 0, 0, 0]
 }
+
+/// The attracting cycle a Julia set's inside settles onto, for the basins' smooth count (coloring
+/// plan D4, pauldelbrot's method): one cycle point every pixel is measured against, the cycle's
+/// period, `log2|λ|` of its multiplier (below 0; -inf for a superattracting cycle) and the family's
+/// degree. Found once per view on the CPU (`fractadyne_core::cycle::attracting_cycle`). ⭐Period 0:
+/// the basins were asked for and there is no cycle (the parameter plane, another family, a
+/// constant that attracts none): every interior pixel then reads "never settled", the inside one
+/// color, rather than the trap distance its lane would otherwise hold.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Basin {
+    pub point: [f64; 2],
+    pub period: u32,
+    pub log2_multiplier: f64,
+    pub degree: u32,
+}
+
+/// The disk the basins' count is read in, about the chosen cycle point, for a cycle that attracts
+/// linearly: the prototype's (design/coloring-plan.md D4). Small enough that the orbit's distance
+/// shrinks by `|λ|` a period inside it, large enough that f32 resolves the distance there.
+pub const BASIN_EPS: f64 = 1.0e-3;
+/// Below this `|λ|` the cycle is treated as superattracting (the distance squares each period, not
+/// shrinks by `|λ|`), read in the larger disk [`BASIN_EPS_SUPER`].
+pub const BASIN_SUPER_LAMBDA: f64 = 1.0e-2;
+pub const BASIN_EPS_SUPER: f64 = 1.0e-2;
+
+/// The iteration uniform's basin rows ([`IterUniforms::basin_a`], `basin_k`): zeros (off) without
+/// a cycle. A pixel first within `ε` of the point at iteration `n`, at distance `d`, counts
+/// `n / p + frac`: linearly `frac = (ln d - ln r) / (ln ε - ln r)`, `r = ε|λ|` the disk's image a
+/// period later; superattracting `frac = 1 - ln(ln d / ln ε) / ln degree`. Either way the count is
+/// the same whichever later visit reads it (a period on, `n/p` gains 1 and `frac` loses 1).
+pub(crate) fn basin_rows(b: Option<&Basin>) -> ([f32; 4], [f32; 4]) {
+    let Some(b) = b else {
+        return ([0.0; 4], [0.0; 4]);
+    };
+    if !(b.period > 0 && b.point.iter().all(|v| v.is_finite()) && b.log2_multiplier < 0.0) {
+        // Asked for, no cycle: `on` -1, every interior pixel's count -1.
+        return ([0.0, 0.0, 0.0, -1.0], [0.0; 4]);
+    }
+    let inv_p = 1.0 / f64::from(b.period);
+    let ln_lam = b.log2_multiplier * std::f64::consts::LN_2;
+    if !(ln_lam >= BASIN_SUPER_LAMBDA.ln()) {
+        let eps = BASIN_EPS_SUPER;
+        let inv_ln_deg = 1.0 / f64::from(b.degree.max(2)).ln();
+        ([b.point[0] as f32, b.point[1] as f32, (eps * eps) as f32, 1.0], [inv_p as f32, eps.ln() as f32, inv_ln_deg as f32, 2.0])
+    } else {
+        let eps = BASIN_EPS;
+        let ln_r = eps.ln() + ln_lam;
+        ([b.point[0] as f32, b.point[1] as f32, (eps * eps) as f32, 1.0], [inv_p as f32, ln_r as f32, (1.0 / -ln_lam) as f32, 1.0])
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/basin_rows_tests.rs"]
+mod basin_rows_tests;
 
 /// The iteration uniform's rotation row ([`IterUniforms::view_rot`]) for a view turned `deg`
 /// degrees counterclockwise: `(cos, sin, 1, 0)`, exact at quarter turns
@@ -1158,6 +1217,8 @@ struct IterKey {
     jitter: [f32; 2],
     /// The view's rotation's bits: a turn alone re-iterates.
     rotation: u64,
+    /// The basins' rows (D4), as bits: another cycle or none re-iterates.
+    basin: [[u32; 4]; 2],
     /// A Life frame's display key (`LifeRenderer::update`): the cells, the mapping, the texture.
     /// 0 for every escape-time frame.
     life: u64,
@@ -4526,6 +4587,9 @@ pub struct MandelbrotParams {
     /// The view's rotation, degrees, positive turning the picture counterclockwise on the screen
     /// (`fractadyne_core::Viewport::rotation`, design/view-rotation.md). 0: unturned.
     pub rotation: f64,
+    /// The cycle a Julia view's inside settles onto, for an inside colored by its basins (D4);
+    /// `None` otherwise.
+    pub basin: Option<Basin>,
     /// Progressive-supersampling accumulation (deep-zoom despeckle), all `false` = off / classic
     /// live behavior. `accum_present`: display the running AVERAGE (from the accumulator) instead
     /// of this frame's color. `accum_commit`: fold this frame's (complete, jittered) color into
@@ -4648,6 +4712,10 @@ impl MandelbrotParams {
             bla_on: self.bla_on,
             jitter: self.jitter,
             rotation: fractadyne_core::rotation_bits(self.rotation),
+            basin: {
+                let (a, k) = basin_rows(self.basin.as_ref());
+                [a.map(f32::to_bits), k.map(f32::to_bits)]
+            },
             life,
             lsystem,
         }
@@ -4834,6 +4902,7 @@ impl Default for MandelbrotParams {
             view_id: 0,
             jitter: [0.0, 0.0],
             rotation: 0.0,
+            basin: None,
             accum_present: false,
             accum_commit: false,
             accum_reset: false,
@@ -5506,6 +5575,8 @@ impl CallbackTrait for MandelbrotParams {
                 trap_tail: trap_tail_row(self.trap_tail, self.iter_stats().has(fractadyne_core::coloring::Stat::Trap)),
                 count_row: count_row(0),
                 view_rot: view_rot_row(self.rotation),
+                basin_a: basin_rows(self.basin.as_ref()).0,
+                basin_k: basin_rows(self.basin.as_ref()).1,
             };
             // A split pass is a single full-frame pass by definition (`MandelbrotParams::split`).
             let split_on = self.split[0] > 1 && self.chunk_range.is_none() && self.tile.is_none();

@@ -1117,13 +1117,18 @@ pub enum InteriorMode {
     /// How near each orbit came to the orbit trap (its shape is the trap method's), through the
     /// interior palette.
     Trap,
+    /// How fast each orbit settles onto the attracting cycle, smoothly (coloring plan D4,
+    /// pauldelbrot's method): the periods until it first comes within a small disk of one fixed
+    /// cycle point, plus the fraction its distance there says. A Julia set's inside only (every
+    /// inside point of one Julia set settles onto the same cycle); elsewhere one color.
+    Basin,
 }
 
-const INTERIOR_KEYS: [&str; 2] = ["solid", "trap"];
+const INTERIOR_KEYS: [&str; 3] = ["solid", "trap", "basin"];
 
 impl InteriorMode {
     /// Every mode, in the table's order.
-    pub const ALL: [InteriorMode; 2] = [InteriorMode::Solid, InteriorMode::Trap];
+    pub const ALL: [InteriorMode; 3] = [InteriorMode::Solid, InteriorMode::Trap, InteriorMode::Basin];
     /// The persisted key.
     pub const fn key(self) -> &'static str {
         INTERIOR_KEYS[self as usize]
@@ -1140,10 +1145,11 @@ impl InteriorMode {
             _ => InteriorMode::Solid,
         }
     }
-    /// The statistic the inside needs the frame to hold, if any.
+    /// The statistic the inside needs the frame to hold, if any. The basins' value travels in the
+    /// trap's lane (an interior pixel's; the method's trap keeps the escaped ones').
     pub const fn reads(self) -> Option<Stat> {
         match self {
-            InteriorMode::Trap => Some(Stat::Trap),
+            InteriorMode::Trap | InteriorMode::Basin => Some(Stat::Trap),
             InteriorMode::Solid => None,
         }
     }
@@ -1164,12 +1170,15 @@ pub enum InteriorShading {
     /// The trap's value under the interior's own rate, through the interior palette (the second
     /// LUT), or the outside one when the request carries none.
     Trap,
+    /// The basins' smooth count (D4), carried in the trap's lane, under the interior's own rate
+    /// through the interior palette; one color where the orbit never settled.
+    Basin,
 }
 
-const SHADING_WGSL: [&str; 3] = ["INTERIOR_METHOD", "INTERIOR_SOLID", "INTERIOR_TRAP"];
+const SHADING_WGSL: [&str; 4] = ["INTERIOR_METHOD", "INTERIOR_SOLID", "INTERIOR_TRAP", "INTERIOR_BASIN"];
 
 impl InteriorShading {
-    pub const ALL: [InteriorShading; 3] = [InteriorShading::Method, InteriorShading::Solid, InteriorShading::Trap];
+    pub const ALL: [InteriorShading; 4] = [InteriorShading::Method, InteriorShading::Solid, InteriorShading::Trap, InteriorShading::Basin];
     /// Its GPU number in this build. Never store it.
     pub const fn gpu_id(self) -> u32 {
         self as u32
@@ -1183,6 +1192,7 @@ impl InteriorShading {
             (InteriorMode::Solid, _) => InteriorShading::Solid,
             (InteriorMode::Trap, ColorMethod::OrbitTrap) if !own_colors => InteriorShading::Method,
             (InteriorMode::Trap, _) => InteriorShading::Trap,
+            (InteriorMode::Basin, _) => InteriorShading::Basin,
         }
     }
 }

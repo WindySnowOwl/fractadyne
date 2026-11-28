@@ -1122,6 +1122,11 @@ struct IterU {
     // θ turning the picture counterclockwise on the screen (`view_offset`, `view_normal`). On 0:
     // the unturned view, mapped as before.
     view_rot: vec4<f32>,
+    // THE BASINS (coloring plan D4; lib.rs `basin_rows`): the cycle point (re, im), ε², on (1; -1
+    // asked for with no cycle: every interior pixel -1, the inside one color); then
+    // 1/period, ln r (or ln ε), the fraction's scale, the formula (1 linear, 2 superattracting).
+    basin_a: vec4<f32>,
+    basin_k: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> iu: IterU;
 // Reference orbit as double-single: each Z_n = (re.hi, im.hi, re.lo, im.lo). When BLA is on,
@@ -1561,6 +1566,8 @@ struct Aux {
     prev_abs: f32, // |z| of the previous iteration (TIA needs it)
     trap: f32,     // min orbit-trap distance so far
     trap_in: f32,  // the inside's own trap's, when it has one (`trap_in_enabled`)
+    bn: f32,       // the orbit point's index, skipped runs counted (the basins', D4)
+    basin: f32,    // the basins' smooth count once read, -1 before (`basin_check`)
 };
 // ---- stripe average over the TAIL only ------------------------------------------------------
 // At extreme depth every pixel's orbit shadows the reference for all but its last few hundred
@@ -1588,7 +1595,27 @@ fn aux_init(z0: vec2<f32>) -> Aux {
     a.sac_sum = 0.0; a.sac_prev = 0.0;
     a.tia_sum = 0.0; a.tia_prev = 0.0;
     a.n = 0.0; a.prev_abs = length(z0); a.trap = 1.0e30; a.trap_in = 1.0e30;
+    a.bn = 0.0; a.basin = -1.0;
     return a;
+}
+
+// The basins' smooth count (coloring plan D4, pauldelbrot's method), read the first time the orbit
+// is inside the disk of radius ε about the chosen cycle point: the periods so far plus the fraction
+// the distance d there gives (lib.rs `basin_rows`). The same count whichever later visit reads it,
+// so a run a skip folded past the first entry loses nothing.
+fn basin_check(a: ptr<function, Aux>, zf: vec2<f32>) {
+    let v = zf - iu.basin_a.xy;
+    let d2 = dot(v, v);
+    if (d2 < iu.basin_a.z && d2 > 0.0) {
+        let ld = 0.5 * log(d2);
+        var frac: f32;
+        if (iu.basin_k.w == 2.0) {
+            frac = 1.0 - log(ld / iu.basin_k.y) * iu.basin_k.z;
+        } else {
+            frac = (ld - iu.basin_k.y) * iu.basin_k.z;
+        }
+        (*a).basin = (*a).bn * iu.basin_k.x + frac;
+    }
 }
 // Fold one orbit point z into the running statistics — only those the frame ACCUMULATES (the
 // `orbit_stats` bits: stripe→aux.x, TIA→aux.y, trap→aux.z; the final angle, aux.w, is written at
@@ -1839,6 +1866,8 @@ fn aux_step(a: ptr<function, Aux>, zf: vec2<f32>, cmag: f32, power_f: f32) {
     }
     // STAT_ANGLE: nothing to accumulate — aux_pack writes the final angle.
     (*a).n = (*a).n + 1.0;
+    (*a).bn = (*a).bn + 1.0;
+    if (iu.basin_a.w > 0.0 && (*a).basin < 0.0) { basin_check(a, zf); }
 }
 // Fold a run of `span` reference iterates into the statistics, from its precomputed aggregate
 // `agg` = [span, trap_min, ΣTIA, Σstripe] (a BLA node's fourth vec4, built from the reference with
@@ -1847,6 +1876,8 @@ fn aux_step(a: ptr<function, Aux>, zf: vec2<f32>, cmag: f32, power_f: f32) {
 // run lands).
 fn aux_fold_run(a: ptr<function, Aux>, agg: vec4<f32>, span: u32, extra: vec4<f32>, exact: bool) {
     let st = iu.orbit_stats;
+    // The orbit point's index, past the run (the basins' count, D4: read at the next step instead).
+    (*a).bn = (*a).bn + f32(span);
     if ((st & STAT_TRAP) != 0u) {
         if (iu.trap_tail_inv > 0.0) {
             // The trap's tail (F4 part 5): the hits so far age by the run's length, held at 2^126 as
@@ -1943,6 +1974,8 @@ fn aux_interior(a: Aux, zf: vec2<f32>) -> vec4<f32> {
         // The inside's own trap, when it has one: an interior pixel's lane is its.
         var b = a;
         if (iu.trap_in_enabled != 0u) { b.trap = a.trap_in; }
+        // The basins' count (D4), -1 for an orbit that never came within the disk.
+        if (iu.basin_a.w != 0.0) { b.trap = a.basin; }
         return aux_pack(b, 0.0, zf);
     }
     return AUX_NONE;
@@ -4453,6 +4486,15 @@ fn palette_in(t_in: f32, base: u32, len: u32, interp: u32) -> vec3<f32> {
 // (the outside one when the request carries none); otherwise the one interior color. (The trap
 // method's own interior, INTERIOR_METHOD, never arrives here: `coord_under` colors it.)
 fn interior_shade(a: vec4<f32>) -> vec3<f32> {
+    // The basins' count (D4) in the trap's lane; -1 (never settled within the iterations) keeps
+    // the one interior color.
+    if (cu.interior_mode == INTERIOR_BASIN && a.b >= 0.0) {
+        let t = a.b * cu.interior_cycle + cu.interior_offset;
+        if (cu.lut2_len > 0u) {
+            return palette_in(t, LUT2_BASE, cu.lut2_len, cu.lut2_smooth);
+        }
+        return palette(t);
+    }
     if (cu.interior_mode == INTERIOR_TRAP) {
         let t = -log2(max(a.b, 1.0e-20)) * cu.interior_cycle + cu.interior_offset;
         if (cu.lut2_len > 0u) {

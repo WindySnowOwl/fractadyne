@@ -252,6 +252,8 @@ pub fn render_iter_chunked_timed(
         trap_tail: crate::trap_tail_row(0, false),
         count_row: crate::count_row(0),
         view_rot: crate::view_rot_row(req.rotation),
+        basin_a: crate::basin_rows(req.basin.as_ref()).0,
+        basin_k: crate::basin_rows(req.basin.as_ref()).1,
     };
 
     // One bounded submission per iteration range; poll-wait between them so each stays a short,

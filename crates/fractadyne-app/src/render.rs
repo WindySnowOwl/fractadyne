@@ -4699,6 +4699,43 @@ impl FractadyneApp {
         }
     }
 
+    /// The cycle a Julia view's inside settles onto, when the inside is colored by its basins
+    /// (coloring plan D4): found once per Julia constant and degree (`fractadyne_core::cycle`), the
+    /// point measured against the cycle's farthest from its barycenter (pauldelbrot's choice: the
+    /// count's bands then run one way through every pool). The parameter plane, a family that is not
+    /// `z^d + c`, or a constant with no attracting cycle get a basin of period 0, which colors the
+    /// inside one color (`fractadyne_gpu::Basin`). `None` when the inside is not the basins.
+    pub(crate) fn basin_for(&self, julia: bool) -> Option<fractadyne_gpu::Basin> {
+        if self.coloring.interior_of(self.coloring.color_method) != crate::InteriorMode::Basin {
+            return None;
+        }
+        let none = fractadyne_gpu::Basin { point: [0.0, 0.0], period: 0, log2_multiplier: 0.0, degree: 2 };
+        // `z^d + c`: the families the series approximation covers (Mandelbrot, Multibrot 3-8).
+        if !julia || !self.fractal.caps().series_approximation {
+            return Some(none);
+        }
+        let d = fractadyne_core::formula::power(self.fractal.formula_id());
+        let key = (self.julia_c.0.to_bits(), self.julia_c.1.to_bits(), d);
+        if let Some((k, b)) = self.basin_cache.borrow().as_ref() {
+            if *k == key {
+                return *b;
+            }
+        }
+        let b = fractadyne_core::cycle::attracting_cycle([self.julia_c.0, self.julia_c.1], d, 200_000, 256).map(|cy| {
+            let n = cy.points.len() as f64;
+            let (bx, by) = cy.points.iter().fold((0.0, 0.0), |s, p| (s.0 + p[0] / n, s.1 + p[1] / n));
+            let point = *cy
+                .points
+                .iter()
+                .max_by(|a, b| (a[0] - bx).hypot(a[1] - by).total_cmp(&(b[0] - bx).hypot(b[1] - by)))
+                .expect("a cycle has a point");
+            fractadyne_gpu::Basin { point, period: cy.period() as u32, log2_multiplier: cy.log2_multiplier, degree: d }
+        });
+        let b = Some(b.unwrap_or(none));
+        *self.basin_cache.borrow_mut() = Some((key, b));
+        b
+    }
+
     /// The shared body of the three request builders above; `src` selects where the reference comes
     /// from and changes NOTHING else.
     fn build_export_request(
@@ -4825,6 +4862,7 @@ impl FractadyneApp {
         crate::diag::trace("req", manifest);
 
         fractadyne_gpu::ExportRequest {
+            basin: self.basin_for(julia),
             width,
             height,
             work_budget: None, // default export tile budget; the tour path overrides per frame
@@ -4923,6 +4961,7 @@ pub(crate) fn params_to_request(p: &fractadyne_gpu::MandelbrotParams) -> fractad
         pass_ms: None,
         tile_px_max: None,
         rotation: p.rotation,
+        basin: p.basin,
         // The live view stores its counts as they are (coloring plan D2, stage 1), and so does a
         // render of its frame.
         count_base: fractadyne_gpu::CountBase::Fixed(0),
@@ -7999,6 +8038,8 @@ impl FractadyneApp {
             // The pane's own rotation (design/view-rotation.md; the dual view's Julia pane is view 1),
             // or on a pin frame the pin's (`build_params`).
             rotation: view_rot,
+            // The cycle a Julia view's inside settles onto, for its basins (D4).
+            basin: self.basin_for(julia),
             // Progressive on-settle supersampling command for this view (computed in
             // `drive_accumulation`). All-off on a moving/shallow/harness frame → a classic frame.
             jitter: self.perf.accum_cmd[vsub].jitter,
@@ -9438,6 +9479,10 @@ impl FractadyneApp {
             // The rotation, an `IterKey` field (design/view-rotation.md); unturned, nothing.
             if rot_bits != 0 {
                 rot_bits.hash(&mut h);
+            }
+            // The basins' cycle (coloring plan D4), an `IterKey` field too; none, nothing.
+            if let Some(b) = self.basin_for(julia) {
+                (b.point[0].to_bits(), b.point[1].to_bits(), b.period, b.log2_multiplier.to_bits()).hash(&mut h);
             }
             h.finish()
         };

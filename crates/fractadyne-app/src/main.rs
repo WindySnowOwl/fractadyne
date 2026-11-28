@@ -979,6 +979,10 @@ struct CrashView {
 /// the same way the crash report reads the manifest global.
 static CRASH_VIEW: std::sync::Mutex<Option<CrashView>> = std::sync::Mutex::new(None);
 
+/// Palette cycles a period of the basins' count (coloring plan D4): the prototype's rate, a few
+/// bands of the inside palette across each pool.
+const BASIN_CYCLE: f32 = 0.35;
+
 /// The `[` and `]` keys' turn, degrees (design/view-rotation.md R4), and with Shift.
 const VIEW_TURN_STEP: f64 = 15.0;
 const VIEW_TURN_FINE: f64 = 1.0;
@@ -7680,6 +7684,9 @@ struct FractadyneApp {
     /// Cache for the interactive orbit overlay (avoids recomputing the bignum orbit
     /// every frame when the cursor/view haven't moved).
     orbit_cache: std::cell::RefCell<Option<OrbitCacheEntry>>,
+    /// The basins' cycle (coloring plan D4, `basin_for`) for the Julia constant and degree it was
+    /// found for: found once, not every frame.
+    basin_cache: std::cell::RefCell<Option<((u64, u64, u32), Option<fractadyne_gpu::Basin>)>>,
     /// Active scripted camera tour / benchmark (None when idle).
     playback: Option<Playback>,
     /// The viewer's own iteration budget + coloring, saved while a tour overrides them and
@@ -8816,6 +8823,7 @@ impl FractadyneApp {
                 phase_step_at: 0.0,
             },
             orbit_cache: std::cell::RefCell::new(None),
+            basin_cache: std::cell::RefCell::new(None),
             playback: None,
             last_script: s.last_script.clone().map(std::path::PathBuf::from),
             last_dir: s.last_dir.clone().map(std::path::PathBuf::from),
@@ -13781,6 +13789,8 @@ impl FractadyneApp {
         let shading = self.interior_shading_with(method, palette);
         let (cycle, offset) = match self.inside_window(view).filter(|_| self.coloring.interior_fit && shading == InteriorShading::Trap) {
             Some((lo, hi)) => render::inside_fit_map(lo, hi, self.coloring.offset),
+            // The basins' count is in periods (D4): its own rate, the prototype's.
+            None if shading == InteriorShading::Basin => (BASIN_CYCLE, self.coloring.offset),
             None => (self.color_cycle_for(ColorMethod::OrbitTrap), self.coloring.offset),
         };
         fractadyne_gpu::InteriorShade {

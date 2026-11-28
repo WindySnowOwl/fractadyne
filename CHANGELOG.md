@@ -104,6 +104,16 @@ detail is in the git history.
   Misiurewicz twist. `--light-angle` takes degrees too, and so does the `light_angle` key of a view
   file (format 6) and of a tour's `[render.coloring]` (format 3). Older view files, tours and saved
   sessions keep their light where it was: their radians are read as such and converted.
+- **Basins: a Julia set's inside in smooth bands.** The Inside row has a new choice, Basins.
+  Inside a Julia set every point's orbit settles onto the same attracting cycle, and Basins colors
+  each point by how quickly it gets there, in smooth bands that swirl into each pool and spiral
+  where the pools meet (pauldelbrot's method, from Fractal Forums). It gives the flat inside of a
+  Julia set a structure of its own, at any depth. The bands take the inside's palette, or the
+  outside's when the inside has none. It works for the Julia sets of the Mandelbrot set and of
+  Multibrot 3 to 8, in a Julia view or the dual view's Julia pane. The Mandelbrot set's own inside
+  stays one color, as do the other families' and a Julia set whose constant has no attracting
+  cycle. Switching to or from Basins calculates the view again. On the command line it is
+  `--interior basin`; in a view file, `interior=basin`.
 - **Smooth colors stay smooth at millions of iterations.** Each pixel's escape count is kept as a
   32-bit number, which past about two million iterations can no longer hold the count's fraction
   finely, and past eight million holds whole iterations only. Where the colors change slowly, as
