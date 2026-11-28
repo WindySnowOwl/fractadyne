@@ -114,6 +114,10 @@ detail is in the git history.
   stays one color, as do the other families' and a Julia set whose constant has no attracting
   cycle. Switching to or from Basins calculates the view again. On the command line it is
   `--interior basin`; in a view file, `interior=basin`.
+- **The self-test runs to the end on Radeon cards.** On an RX 6800 XT, `--selftest` closed
+  partway through with a crash inside the graphics driver, which ran out of stack while compiling
+  one of Fractadyne's shaders. Fractadyne now reserves 16 MB of stack for its main thread instead
+  of Windows' default 1 MB, which leaves the driver room.
 - **Smooth colors stay smooth at millions of iterations.** Each pixel's escape count is kept as a
   32-bit number, which past about two million iterations can no longer hold the count's fraction
   finely, and past eight million holds whole iterations only. Where the colors change slowly, as
