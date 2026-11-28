@@ -73,6 +73,9 @@ pub(crate) struct HarnessModes {
     /// (see `raw_input_hook`).
     pub(crate) uitest_dial_seen: Option<egui::Rect>,
     pub(crate) uitest_dial_waits: u32,
+    /// The modifier keys `--uitest` holds down for its queued pointer events (the `turned-ctrl-drag`
+    /// step's Ctrl), put on the app's own input each frame; none between steps.
+    pub(crate) uitest_modifiers: egui::Modifiers,
     /// `--uitest`: the budget a method sheet cell must fit to be calculated by itself, in place of
     /// `ui::sheet_render::AUTO_BUDGET_S` (0: every cell waits for its Render button).
     pub(crate) uitest_sheet_budget: Option<f64>,

@@ -1527,6 +1527,8 @@ help-key-mouse-wheel = Mouse wheel
 help-nav-wheel = Zoom in/out toward the cursor; turn it faster to zoom further per notch. With Snap zoom to features on, zooming in near a minibrot pulls the zoom onto it.
 help-key-shift-drag = Shift+drag
 help-nav-shift-drag = Box zoom — drag a rectangle and it zooms to fill the view.
+help-key-ctrl-drag = Ctrl+drag
+help-nav-ctrl-drag = Turn the view: the picture turns about its center, following the pointer. Navigate ▸ Rotation shows the angle; double-click it to put the view back upright.
 # $icon: the click-to-zoom toolbar button's symbol.
 help-key-click-zoom = Click-to-zoom ({ $icon })
 help-nav-click-zoom = Toggle the target button in the toolbar (single view): a left-click then dives into the point by a set factor, right-click backs out. Drag still pans; pick the factor (2–100×) under Controls ▸ Navigate. Backspace undoes a click.
@@ -1650,6 +1652,8 @@ help-shortcuts-pan = Pan
 help-key-wheel = Wheel
 help-shortcuts-wheel = Zoom at cursor
 help-shortcuts-box-zoom = Box zoom (drag a rectangle to zoom to it)
+help-shortcuts-turn = Turn the view
+help-shortcuts-turn-keys = Turn the view 15° counterclockwise / clockwise (with Shift, 1°)
 # $icon: the click-to-zoom toolbar button's symbol. "tool on": while that button is on.
 help-key-click-tool = Click ({ $icon } tool on)
 help-shortcuts-click = Dive into the point; right-click backs out
@@ -3032,6 +3036,9 @@ panel-zoom-speed = Zoom speed
 panel-zoom-speed-hover = Speed of hold-Space continuous zoom (1× ≈ 2× per 1.5 s).
 panel-snap-zoom = Snap zoom to features
 panel-snap-zoom-hover = While zooming in with the mouse wheel or Space, pull the zoom toward a minibrot (or the real axis) close to the cursor, so it slides under the cursor and the zoom lands on it. The nearer the feature, the stronger the pull. Mandelbrot only, single view.
+panel-view-rotation = Rotation
+panel-view-rotation-hover = Turns the view: the picture turns counterclockwise about its center by this many degrees. You can also Ctrl+drag the view, or press [ and ] (15° a press, with Shift 1°). Saved views, bookmarks and tours keep the turn.
+panel-view-rotation-dial-hover = The needle points to where the picture's top is. Click or drag on the dial to turn the view.
 panel-click-zoom = Click to zoom
 panel-click-zoom-hover = When on, a left-click in the view dives in by the factor below (right-click backs out), recentered on the clicked point. Drag still pans; Shift+drag / right-drag still box-zoom. Backspace undoes a click. In the dual view it works on either panel, and pinning the Julia c moves to Ctrl+click while this is on. Hold Shift to raise a magnifier under the cursor showing the view the click would land you in, and click while holding it to take that point; Shift+DRAG still box-zooms.
 # The click-to-zoom factor, followed by buttons 2×, 4×, 10×…

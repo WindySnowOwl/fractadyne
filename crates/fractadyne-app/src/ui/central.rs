@@ -97,6 +97,23 @@ pub(crate) fn decor_layer() -> egui::LayerId {
     egui::LayerId::background()
 }
 
+/// How far a turning drag (Ctrl+drag, design/view-rotation.md R4) turns the view, in degrees,
+/// positive counterclockwise: the change in the pointer's angle about the view's center `c` over the
+/// frame's move `delta`, ending at `now` (screen points, y down). The picture follows the pointer
+/// round the center. `None` within a few points of the center, where the angle means nothing.
+pub(crate) fn drag_turn_degrees(c: egui::Pos2, now: egui::Pos2, delta: egui::Vec2) -> Option<f64> {
+    const NEAR: f32 = 8.0;
+    let prev = now - delta;
+    let angle = |p: egui::Pos2| -> Option<f64> {
+        let (dx, dy) = (f64::from(p.x - c.x), f64::from(c.y - p.y));
+        (dx.hypot(dy) >= f64::from(NEAR)).then(|| dy.atan2(dx))
+    };
+    let d = angle(now)? - angle(prev)?;
+    // The short way round: a move across the left of the center is a small turn, not nearly a whole one.
+    let d = (d + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+    Some(d.to_degrees())
+}
+
 impl FractadyneApp {
     /// The zoom velocity to APPLY this frame: `pointer.zoom_vel` damped by the deep-zoom pipeline
     /// lag (the `PACE_LAG_LO..HI` window shared with the script-playback pacer). When the async
@@ -1120,10 +1137,18 @@ impl FractadyneApp {
                         .complex_at_pixel_f64(l.x as f64 * ppp, l.y as f64 * ppp)
                 });
 
-                // Pan with left-drag (unless dragging a zoom box, or drawing Life cells).
+                // Pan with left-drag (unless dragging a zoom box, or drawing Life cells); with Ctrl, turn
+                // the view instead (design/view-rotation.md R4), the picture following the pointer.
+                let turning = ctx.input(|i| i.modifiers.command) && self.fractal.is_escape_time();
                 if !zoom_boxing && !life_draw && response.dragged_by(egui::PointerButton::Primary) {
                     let d = response.drag_delta();
-                    self.viewport.pan_pixels(d.x as f64 * ppp, d.y as f64 * ppp);
+                    if turning {
+                        if let Some(t) = response.interact_pointer_pos().and_then(|p| drag_turn_degrees(rect.center(), p, d)) {
+                            self.viewport.rotation = fractadyne_core::wrap_rotation(self.viewport.rotation + t);
+                        }
+                    } else {
+                        self.viewport.pan_pixels(d.x as f64 * ppp, d.y as f64 * ppp);
+                    }
                 }
                 if life_draw && !zoom_boxing && !shift {
                     // The stroke starts on the PRESS (not when egui decides a drag began, a few
@@ -1356,7 +1381,7 @@ impl FractadyneApp {
                 ];
                 // Pan reprojection: while dragging, translate the last detailed frame instead
                 // of re-rendering coarse (see `nav_and_draw` for the full rationale).
-                let panning = !zoom_boxing && self.pointer.box_start.is_none() && !life_draw;
+                let panning = !zoom_boxing && self.pointer.box_start.is_none() && !life_draw && !turning;
                 if response.drag_started_by(egui::PointerButton::Primary) && panning {
                     self.pointer.pan_px = egui::Vec2::ZERO;
                     self.pointer.pan_view = Some(0);
@@ -1567,3 +1592,7 @@ mod decor_layer_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/central/wheel_tests.rs"]
 mod wheel_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/central/turn_drag_tests.rs"]
+mod turn_drag_tests;

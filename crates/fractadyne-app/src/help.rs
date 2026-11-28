@@ -122,6 +122,7 @@ pub(crate) fn help_navigation(ui: &mut egui::Ui) {
     help_kv(ui, &tr!(help_key_left_drag), &tr!(help_nav_left_drag));
     help_kv(ui, &tr!(help_key_mouse_wheel), &tr!(help_nav_wheel));
     help_kv(ui, &tr!(help_key_shift_drag), &tr!(help_nav_shift_drag));
+    help_kv(ui, &tr!(help_key_ctrl_drag), &tr!(help_nav_ctrl_drag));
     help_kv(ui, &tr!(help_key_click_zoom, icon = "🎯"), &tr!(help_nav_click_zoom));
     help_sub(ui, &tr!(help_nav_continuous));
     help_kv(ui, &tr!(help_key_hold_space), &tr!(help_nav_hold_space));
@@ -539,6 +540,7 @@ pub(crate) fn help_shortcuts(ui: &mut egui::Ui) {
     help_kv(ui, &tr!(help_key_left_drag), &tr!(help_shortcuts_pan));
     help_kv(ui, &tr!(help_key_wheel), &tr!(help_shortcuts_wheel));
     help_kv(ui, &tr!(help_key_shift_drag), &tr!(help_shortcuts_box_zoom));
+    help_kv(ui, &tr!(help_key_ctrl_drag), &tr!(help_shortcuts_turn));
     help_kv(ui, &tr!(help_key_click_tool, icon = "🎯"), &tr!(help_shortcuts_click));
     help_sub(ui, &tr!(help_shortcuts_keyboard));
     help_kv(ui, "Space / Shift+Space", &tr!(help_shortcuts_space));
@@ -547,6 +549,7 @@ pub(crate) fn help_shortcuts(ui: &mut egui::Ui) {
     help_kv(ui, "M", &tr!(help_shortcuts_minibrot));
     help_kv(ui, "A", &tr!(help_shortcuts_autopilot));
     help_kv(ui, "B", &tr!(help_shortcuts_live_panel));
+    help_kv(ui, "[ / ]", &tr!(help_shortcuts_turn_keys));
     help_kv(ui, "Esc", &tr!(help_shortcuts_esc));
     help_kv(ui, "Ctrl+S", &tr!(help_shortcuts_snapshot));
     help_kv(ui, "F1 / ?", &tr!(help_shortcuts_help));

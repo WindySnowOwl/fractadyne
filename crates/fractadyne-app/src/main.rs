@@ -979,6 +979,10 @@ struct CrashView {
 /// the same way the crash report reads the manifest global.
 static CRASH_VIEW: std::sync::Mutex<Option<CrashView>> = std::sync::Mutex::new(None);
 
+/// The `[` and `]` keys' turn, degrees (design/view-rotation.md R4), and with Shift.
+const VIEW_TURN_STEP: f64 = 15.0;
+const VIEW_TURN_FINE: f64 = 1.0;
+
 /// Format the last-stashed view as a minimal, loadable `.fdn`. Called by the crash / device-lost
 /// handler (`diag::write_crash_report_at`). `None` before the first frame stashed one.
 pub(crate) fn crash_view_fdn() -> Option<String> {
@@ -5347,6 +5351,9 @@ pub(crate) struct LayoutRects {
     /// The Effects section's light dial, when it drew wholly inside the panel's visible area:
     /// `--uitest`'s `light-dial-*` steps press, drag and double-click on it.
     pub(crate) light_dial: Option<egui::Rect>,
+    /// The Navigate section's rotation dial (design/view-rotation.md R4), likewise: `--uitest`'s
+    /// `turned-dial*` steps press and double-click on it.
+    pub(crate) view_dial: Option<egui::Rect>,
     /// The dual view's two panes, the set's then the Julia pane, as the last dual frame laid them
     /// out: `--uitest`'s `julia-linked*` steps read the color at each one's center.
     pub(crate) dual_panes: Option<[egui::Rect; 2]>,
@@ -5567,6 +5574,9 @@ struct HomeAnim {
     /// Mandelbrot/main view: center when the animation began + its ln(magnification).
     m_start_center: (fractadyne_core::BigFloat, fractadyne_core::BigFloat),
     m_start_logmag: f64,
+    /// The views' rotations when Home was pressed: they turn back to 0 along the way.
+    m_start_rot: f64,
+    j_start_rot: f64,
     /// Dual Julia view (only used when `dual`).
     j_start_center: (fractadyne_core::BigFloat, fractadyne_core::BigFloat),
     j_start_logmag: f64,
@@ -7370,6 +7380,9 @@ struct DialogState {
     uitest_effects_scroll: bool,
     /// `--uitest` only: scroll the panel to the Inside trap row (the `inside-own-trap` screen).
     uitest_inside_trap_scroll: bool,
+    /// `--uitest` only: scroll the panel to the rotation dial in Navigate (the `turned-dial*`
+    /// screens: earlier steps leave the panel scrolled down past it).
+    uitest_navigate_scroll: bool,
     /// Minimap overview enabled (persisted).
     minimap: bool,
     /// "Script to current view" export dialog open, plus its inputs (a notation caption and the
@@ -8894,6 +8907,7 @@ impl FractadyneApp {
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,
+                uitest_modifiers: egui::Modifiers::NONE,
                 uitest_sheet_budget: None,
                 uitest_sheet_hold: false,
                 soak,
@@ -8961,6 +8975,7 @@ impl FractadyneApp {
                 uitest_effects_open: None,
                 uitest_effects_scroll: false,
                 uitest_inside_trap_scroll: false,
+                uitest_navigate_scroll: false,
                 minimap: s.minimap,
                 script_export_open: false,
                 script_export_note: String::new(),
@@ -11604,6 +11619,20 @@ impl FractadyneApp {
         self.record_nav();
     }
 
+    /// Turn the main view by `deg` degrees, positive counterclockwise (design/view-rotation.md R4: the
+    /// keys and the Navigate dial), as a gesture: the view is in motion until it settles.
+    pub(crate) fn turn_view(&mut self, ctx: &egui::Context, deg: f64) {
+        self.viewport.rotation = fractadyne_core::wrap_rotation(self.viewport.rotation + deg);
+        self.view_turned(ctx);
+    }
+
+    /// The main view's rotation was just changed (the dial, the keys): stamp the motion clock as a
+    /// pan does, so the change renders as one and the view settles after it.
+    pub(crate) fn view_turned(&mut self, ctx: &egui::Context) {
+        self.pointer.settle_t[0] = ctx.input(|i| i.time);
+        self.schedule_repaint(ctx);
+    }
+
     /// Reset the current view to the fractal's default (both panels in dual view).
     fn reset_view(&mut self) {
         let (cx, cy) = self.fractal.default_center();
@@ -11654,6 +11683,8 @@ impl FractadyneApp {
                 self.julia_viewport.center_y.clone(),
             ),
             j_start_logmag: j_logmag,
+            m_start_rot: self.viewport.rotation,
+            j_start_rot: self.julia_viewport.rotation,
             dual: self.dual,
             glide_from,
             steps,
@@ -11666,8 +11697,11 @@ impl FractadyneApp {
     /// toward Home as the glide's does).
     fn home_place(&mut self, anim: &HomeAnim, f: f64) {
         self.viewport.home_lerp(self.fractal.default_center(), &anim.m_start_center, anim.m_start_logmag * f);
+        // The turn goes back with the depth, the short way (the angle is in (-180, 180]).
+        self.viewport.rotation = anim.m_start_rot * f.clamp(0.0, 1.0);
         if anim.dual {
             self.julia_viewport.home_lerp((0.0, 0.0), &anim.j_start_center, anim.j_start_logmag * f);
+            self.julia_viewport.rotation = anim.j_start_rot * f.clamp(0.0, 1.0);
         }
     }
 
@@ -12156,6 +12190,8 @@ impl FractadyneApp {
             }
         }
 
+        // Ctrl+drag turns the pane instead of panning it (design/view-rotation.md R4).
+        let turning = ctx.input(|i| i.modifiers.command) && self.fractal.is_escape_time();
         let vp = if is_julia {
             &mut self.julia_viewport
         } else {
@@ -12211,10 +12247,16 @@ impl FractadyneApp {
             vp.pan_pixels(w * 0.5 - bcx, h * 0.5 - bcy); // box center → screen center
             vp.zoom_at(w * 0.5, h * 0.5, factor); // then zoom the box to fill
         }
-        // Plain drag pans (unless we're dragging a zoom box).
+        // Plain drag pans (unless we're dragging a zoom box); Ctrl+drag turns.
         if !zoom_boxing && resp.dragged_by(egui::PointerButton::Primary) {
             let d = resp.drag_delta();
-            vp.pan_pixels(d.x as f64 * ppp, d.y as f64 * ppp);
+            if turning {
+                if let Some(t) = resp.interact_pointer_pos().and_then(|p| crate::ui::central::drag_turn_degrees(rect.center(), p, d)) {
+                    vp.rotation = fractadyne_core::wrap_rotation(vp.rotation + t);
+                }
+            } else {
+                vp.pan_pixels(d.x as f64 * ppp, d.y as f64 * ppp);
+            }
         }
         let hovering = resp.hover_pos().is_some();
         if scroll != 0.0 {
@@ -12324,12 +12366,13 @@ impl FractadyneApp {
         // settles. Without this the coarse moving preview shows no detail at deep zoom, so you
         // can't see what you're panning toward. `pan_px` accumulates the same device-pixel
         // deltas fed to `pan_pixels`, so the slide matches the eventual settled render exactly.
-        if resp.drag_started_by(egui::PointerButton::Primary) && !zoom_boxing {
+        if resp.drag_started_by(egui::PointerButton::Primary) && !zoom_boxing && !turning {
             self.pointer.pan_px = egui::Vec2::ZERO;
             self.pointer.pan_view = Some(view_id);
         }
         if self.pointer.pan_view == Some(view_id)
             && !zoom_boxing
+            && !turning
             && resp.dragged_by(egui::PointerButton::Primary)
         {
             let d = resp.drag_delta();
@@ -19421,14 +19464,22 @@ impl eframe::App for FractadyneApp {
     /// `--uitest`'s life-draw step: one queued pointer event a frame, into the app's OWN input —
     /// egui then handles it exactly as a real mouse. Nothing is sent to the desktop.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // The keys a step holds down (`uitest_modifiers`), on the app's own input only.
+        if self.harness.uitest_modifiers != egui::Modifiers::NONE {
+            raw_input.modifiers = self.harness.uitest_modifiers;
+        }
         // ⚠An event aimed at the light dial waits until the dial has stayed put a frame: the step
         // opens the Effects section and scrolls it into view, both animated, and an event placed
         // by the last frame's rect landed where the dial had been (the full walk, 2026-11-22: a
         // drag to the dial's top came out below its middle, 3pi/2). At most 120 frames a step:
         // a dial that never draws still lets the step end, and its check says where it was.
-        use crate::UiPointer::{LightDialMove, LightDialPress, LightDialRelease};
-        if matches!(self.harness.uitest_pointer.front(), Some(LightDialMove(..) | LightDialPress(..) | LightDialRelease(..))) {
-            let now = self.perf.layout.light_dial;
+        use crate::UiPointer::{LightDialMove, LightDialPress, LightDialRelease, ViewDialMove, ViewDialPress, ViewDialRelease};
+        let dial = match self.harness.uitest_pointer.front() {
+            Some(LightDialMove(..) | LightDialPress(..) | LightDialRelease(..)) => Some(self.perf.layout.light_dial),
+            Some(ViewDialMove(..) | ViewDialPress(..) | ViewDialRelease(..)) => Some(self.perf.layout.view_dial),
+            _ => None,
+        };
+        if let Some(now) = dial {
             let still = now.is_some() && now == self.harness.uitest_dial_seen;
             self.harness.uitest_dial_seen = now;
             if !still && self.harness.uitest_dial_waits < 120 {
@@ -20197,6 +20248,27 @@ impl eframe::App for FractadyneApp {
             // B: cycle the live-render front panel, off → strip → panel → full.
             if ctx.input(|i| i.key_pressed(egui::Key::B) && !i.modifiers.any()) {
                 self.blinken.cycle();
+            }
+            // [ and ]: turn the view 15 degrees counterclockwise / clockwise, with Shift 1
+            // (design/view-rotation.md R4). By the PHYSICAL key: with Shift a US layout types { and }.
+            let turn: f64 = ctx.input(|i| {
+                i.events
+                    .iter()
+                    .map(|e| match e {
+                        egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } if !modifiers.command && !modifiers.alt => {
+                            let step = if modifiers.shift { VIEW_TURN_FINE } else { VIEW_TURN_STEP };
+                            match physical_key.unwrap_or(*key) {
+                                egui::Key::OpenBracket => step,
+                                egui::Key::CloseBracket => -step,
+                                _ => 0.0,
+                            }
+                        }
+                        _ => 0.0,
+                    })
+                    .sum()
+            });
+            if turn != 0.0 && self.fractal.is_escape_time() {
+                self.turn_view(ctx, turn);
             }
             // F1 / ? : toggle the help overlay.
             if ctx.input(|i| {
