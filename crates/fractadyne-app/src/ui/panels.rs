@@ -738,6 +738,9 @@ impl FractadyneApp {
                         let r = ui.add(egui::Slider::new(&mut self.viewport.rotation, -180.0..=180.0).suffix("°").fixed_decimals(1));
                         (dial, r)
                     });
+                    if self.dialogs.uitest_navigate_scroll {
+                        dial.scroll_to_me(Some(egui::Align::Center));
+                    }
                     self.perf.layout.view_dial = ui.clip_rect().contains_rect(dial.rect).then_some(dial.rect);
                     dial.on_hover_text(format!("{}\n\n{}", tr!(panel_view_rotation_dial_hover), tr!(panel_double_click_reset)));
                     if slider_double_clicked(&r) {

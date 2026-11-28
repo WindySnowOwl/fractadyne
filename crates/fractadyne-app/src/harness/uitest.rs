@@ -3247,6 +3247,7 @@ impl FractadyneApp {
         // leaves it: a later step pair carries its coloring from one step to the next.
         self.dialogs.uitest_effects_scroll = false;
         self.dialogs.uitest_inside_trap_scroll = false;
+        self.dialogs.uitest_navigate_scroll = false;
         if self.dialogs.uitest_effects_open == Some(true) {
             self.dialogs.uitest_effects_open = Some(false);
             self.coloring.color_method = crate::ColorMethod::Smooth;
@@ -3684,6 +3685,7 @@ impl FractadyneApp {
             Screen::TurnedDial | Screen::TurnedDialReset => {
                 use crate::UiPointer::{ViewDialMove as M, ViewDialPress as P, ViewDialRelease as R};
                 self.dialogs.right_panel_open = true;
+                self.dialogs.uitest_navigate_scroll = true;
                 self.dialogs.minimap = false;
                 let mut q = Vec::new();
                 if matches!(s, Screen::TurnedDial) {
