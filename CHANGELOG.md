@@ -81,6 +81,10 @@ detail is in the git history.
   following the pointer round the center, and `[` and `]` turn it 15° counterclockwise or
   clockwise (with Shift, 1°). Home turns the view back upright as it glides out. The relief light
   stays where it is on the screen while the picture turns under it.
+- **The auto-zoom holds a Misiurewicz spiral still.** Diving into a Misiurewicz point, the picture
+  repeats itself every few octaves turned by a fixed angle, so the dive used to spin. The auto-zoom
+  with Misiurewicz point as its target now turns the view to match as it goes down, and the spiral
+  holds still on the screen while it shrinks into the point.
 - **Turned views, first part: the command line, tours and view files.** A view can be turned
   about its center: `--rotate DEG` turns a `--render` by DEG degrees, positive counterclockwise,
   and a tour's keyframes take `rotate`, interpolated along a glide and never wrapped, so 0 and then

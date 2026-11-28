@@ -217,3 +217,24 @@ The user chose: a dial in Navigate like the relief light's, Ctrl+drag, and `[` `
   `Harness::uitest_modifiers` (modifier keys the input hook holds for the queued events).
 - **Not yet**: the autopilot's counter-rotation. A dive that turns a little every frame would
   stop every pinned walk (`PinStop::Turn`), so pins must first keep their own angle (R4b).
+
+## 9. R4b, the autopilot's counter-rotation (2026-11-28)
+
+- **The sign, measured** (the Tan Lei invariant, self-test `view-rotation`): at `c = i` (preperiod
+  2, period 2, `λ = 4 + 4i`: 2.5 octaves, 45°), a view `|λ|` times deeper turned by `+arg λ`
+  agrees with the shallower view at 99.996% of its pixels, each count the shallow one's plus a
+  constant; turned by `-arg λ`, at 6.2%. With the view's convention that is what `δ → δ/λ`
+  predicts: the deeper view's pixel then samples the shallower pixel's offset divided by `λ`.
+  `autopilot::MISI_TWIST_SIGN` (+1) is what the check renders with. ⚠The preperiod counts the
+  steps to the cycle's FIRST point: `c = i` at preperiod 1 would give `λ = -4 - 4i`, the same size
+  and another angle.
+- **The dive** turns the view to `rot0 + arg λ · (l2 - l20) / log2|λ|` from the angle and depth at
+  lock-on (`misi_counter_turn`), about the screen's center; the autopilot's tracked screen points
+  turn with the content (`after_turn`), and its goal is recomputed from the point every frame
+  anyway. Always on for a Misiurewicz dive.
+- **Pins keep their own angle**: on a pin frame the angle is the pin's, shadowed with its center
+  before the walk's identity keys, so a turn leaves the walk's signature alone; the display turns
+  the held frame (`uv_turn`). `PinStop::Turn` only past `PIN_ABANDON_DEGREES` (60).
+- **Seen**: walk steps `misi-dive-a/b` dive near `i` (it locks onto (2,2)); after 19.8 octaves the
+  view is at the formula's angle within 0.04°, and the two captures 10 octaves apart, the view
+  turned half a turn between them, show the dendrite's arms the same way.

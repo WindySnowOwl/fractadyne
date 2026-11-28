@@ -6698,6 +6698,9 @@ struct AutopilotState {
     target: crate::autopilot::AutopilotTarget,
     /// The Misiurewicz point this dive is locked onto (Misiurewicz target, once solved).
     misi: Option<crate::autopilot::MisiTarget>,
+    /// The view's rotation and depth (log2 magnification) when the dive locked onto `misi`: its
+    /// counter-rotation turns from there (`autopilot::misi_counter_turn`, design/view-rotation.md R4b).
+    misi_turn_anchor: Option<(f64, f64)>,
     /// The off-thread search for it, while it runs; the dive holds still meanwhile.
     misi_solve: Option<crate::autopilot::MisiSolve>,
     /// App-time a hold for the reference began (`autopilot::RefWait`): the view read empty while
@@ -8791,6 +8794,7 @@ impl FractadyneApp {
                 target: crate::autopilot::AutopilotTarget::parse(&s.autopilot_target)
                     .unwrap_or_default(),
                 misi: None,
+                misi_turn_anchor: None,
                 misi_solve: None,
                 ref_wait: None,
                 step_wait: None,

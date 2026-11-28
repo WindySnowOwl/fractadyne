@@ -7475,6 +7475,7 @@ impl FractadyneApp {
         reproject: Option<[f32; 2]>,
         reproject_scale: f32,
         reproject_turn: [f32; 2],
+        view_rot: f64,
         mode: RenderMode,
         fractal: FractalKind,
         julia: bool,
@@ -7995,8 +7996,9 @@ impl FractadyneApp {
                 Default::default()
             },
             view_id,
-            // The pane's own rotation (design/view-rotation.md): the dual view's Julia pane is view 1.
-            rotation: if view_id == 1 { self.julia_viewport.rotation } else { self.viewport.rotation },
+            // The pane's own rotation (design/view-rotation.md; the dual view's Julia pane is view 1),
+            // or on a pin frame the pin's (`build_params`).
+            rotation: view_rot,
             // Progressive on-settle supersampling command for this view (computed in
             // `drive_accumulation`). All-off on a moving/shallow/harness frame → a classic frame.
             jitter: self.perf.accum_cmd[vsub].jitter,
@@ -8327,9 +8329,8 @@ impl FractadyneApp {
         // The pin's verdict runs FIRST, on the live inputs: `Adopt` must land before `reuse_hold`
         // reads `frozen_l2`, and only `Continue` licenses the shadowing.
         let vsub = (view_id as usize).min(1);
-        // The pane's rotation; in the view's identity (`pos_sig`) as its bits, 0 unturned.
+        // The pane's rotation (a pin frame's is the pin's: see the shadowing below).
         let view_rot = if view_id == 1 { self.julia_viewport.rotation } else { self.viewport.rotation };
-        let rot_bits = fractadyne_core::rotation_bits(view_rot);
         // The panel-size PARAM, saved before `resolution` is rebound downstream: the pin captures
         // it, and any change abandons (a resize re-scales everything derived from it).
         let panel_res = resolution;
@@ -8441,7 +8442,7 @@ impl FractadyneApp {
                         reading_final: ct.reading_final_for(tag, pin.gpu_iter),
                         converged: ct.converged_for(tag),
                         past_range_top,
-                        turned: view_rot != pin.rotation,
+                        turn_deg: fractadyne_core::wrap_rotation(view_rot - pin.rotation).abs(),
                     },
                 )
             };
@@ -8630,6 +8631,15 @@ impl FractadyneApp {
             } else {
                 (center_bf, center, span, magnification, log2mag, eff_iter, aa_target, None)
             };
+        // …and its angle (design/view-rotation.md R4b): a pin's passes resume at the angle it
+        // started at while the view turns on, and the display turns the held frame to the view
+        // (`uv_turn`). Before every identity below (`pos_sig`, `settings_hash`), so a turn leaves
+        // the walk's signature alone.
+        let view_rot = match self.perf.pin[vsub].as_ref() {
+            Some(p) if pin_frame => p.rotation,
+            _ => view_rot,
+        };
+        let rot_bits = fractadyne_core::rotation_bits(view_rot);
         // The SCREEN's palette: a palette picker's hover preview shows here, never in an export.
         let (lut, lut_smooth) = self.view_lut();
         let (cx, cy) = center;
@@ -10946,6 +10956,7 @@ impl FractadyneApp {
             reproject,
             reproject_scale,
             reproject_turn,
+            view_rot,
             mode,
             fractal,
             julia,
@@ -11295,8 +11306,10 @@ pub(crate) struct PinInputs {
     pub(crate) converged: bool,
     /// The walk passed the view's last known escape-range top, with margin.
     pub(crate) past_range_top: bool,
-    /// The live view's rotation is not the pin's: its next passes would render at another angle.
-    pub(crate) turned: bool,
+    /// How far the live view has turned from the pin's angle, degrees, `[0, 180]`: its passes run
+    /// at the pin's own angle, and past `PIN_ABANDON_DEGREES` the turned frame leaves too much of
+    /// the screen uncovered.
+    pub(crate) turn_deg: f64,
 }
 
 /// Why a pinned refresh stopped without adopting.
@@ -11323,8 +11336,9 @@ pub(crate) enum PinStop {
     /// A frame from the second GPU on screen shows the live view at least as well as the pin's
     /// could (`motion_worker::frame_quality`): the pin's work could never reach the screen.
     Superseded,
-    /// The view turned (design/view-rotation.md): the walk's next passes would resume its pixels
-    /// at another angle. A finished walk still adopts: its frame is held turned.
+    /// The view turned past `PIN_ABANDON_DEGREES` from the pin's angle (design/view-rotation.md
+    /// R4b): the pin's passes run at its own angle and the display turns its frame, but so far
+    /// turned it leaves much of the screen uncovered. A finished walk still adopts, held turned.
     Turn,
 }
 
@@ -11612,7 +11626,7 @@ pub(crate) fn pin_verdict(pin: &PinnedRefresh, i: &PinInputs) -> PinVerdict {
     if !i.interacting {
         return PinVerdict::Stop(PinStop::Settled);
     }
-    if i.turned {
+    if i.turn_deg > crate::tunables::PIN_ABANDON_DEGREES {
         return PinVerdict::Stop(PinStop::Turn);
     }
     if i.orbit_id != pin.orbit_id || i.orbit_len != pin.orbit_len {
@@ -11670,7 +11684,7 @@ fn split_verdict(pin: &PinnedRefresh, i: &PinInputs) -> PinVerdict {
     if !i.interacting {
         return PinVerdict::Stop(PinStop::Settled);
     }
-    if i.turned {
+    if i.turn_deg > crate::tunables::PIN_ABANDON_DEGREES {
         return PinVerdict::Stop(PinStop::Turn);
     }
     if i.panel != pin.panel {
