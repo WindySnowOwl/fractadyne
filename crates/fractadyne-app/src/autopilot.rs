@@ -550,6 +550,7 @@ impl FractadyneApp {
             self.autopilot.retarget_t = f64::NEG_INFINITY;
             self.autopilot.eval_t = 0.0; // force an evaluation next frame
             self.autopilot.misi = None;
+            self.autopilot.misi_turn_anchor = None;
             self.autopilot.misi_solve = None;
             self.autopilot.ref_wait = None;
             self.autopilot.step_wait = None;
@@ -688,6 +689,10 @@ impl FractadyneApp {
                     if first || stage == stages {
                         self.set_toast(misi_diving_label(&m), ctx);
                         self.autopilot.eval_t = 0.0;
+                    }
+                    // The counter-rotation turns from the view as the dive locks on.
+                    if first {
+                        self.autopilot.misi_turn_anchor = Some((self.viewport.rotation, self.viewport.log2_magnification()));
                     }
                     self.autopilot.misi = Some(m);
                     if stage == stages {
@@ -1185,6 +1190,33 @@ impl FractadyneApp {
         self.autopilot.aim = g.aim;
         self.autopilot_zoom(g.aim, g.factor);
         self.autopilot_pan(g.pan);
+        self.autopilot_counter_turn();
+    }
+
+    /// Hold a Misiurewicz dive's spiral still (design/view-rotation.md R4b): the structure there
+    /// repeats every `log2|λ|` octaves turned by `arg λ`, so the view turns by as much, at the rate
+    /// the dive deepens ([`misi_counter_turn`]). The tracked screen points turn with the content,
+    /// about the screen's center, as they follow its zooms.
+    fn autopilot_counter_turn(&mut self) {
+        let (Some(m), Some((rot0, l20))) = (self.autopilot.misi.as_ref(), self.autopilot.misi_turn_anchor) else {
+            return;
+        };
+        let (Some(repeat), Some(twist)) = (m.repeat_oct, m.twist_deg) else {
+            return;
+        };
+        let Some(want) = misi_counter_turn(rot0, l20, self.viewport.log2_magnification(), repeat, twist) else {
+            return;
+        };
+        let d = fractadyne_core::wrap_rotation(want - self.viewport.rotation);
+        if d == 0.0 {
+            return;
+        }
+        self.viewport.rotation = want;
+        let (w, h) = (self.viewport.width_px, self.viewport.height_px);
+        let a = &mut self.autopilot;
+        a.aim = after_turn(a.aim, d, w, h);
+        a.lead = after_turn(a.lead, d, w, h);
+        a.goal = a.goal.map(|g| after_turn(g, d, w, h));
     }
 
     /// Zoom about the screen-fraction `pivot`, carrying the tracked points with their content.
@@ -1652,6 +1684,29 @@ pub(crate) fn after_zoom(x: (f64, f64), pivot: (f64, f64), factor: f64) -> (f64,
     (pivot.0 + (x.0 - pivot.0) / factor, pivot.1 + (x.1 - pivot.1) / factor)
 }
 
+/// Which way the counter-rotation turns, pinned by the self-test's Tan Lei check (`view-rotation`
+/// group): a Misiurewicz view `|λ|` times deeper turned by `+arg λ` draws the same picture, so a
+/// dive holds its spiral still by turning `+arg λ` every `log2|λ|` octaves.
+pub(crate) const MISI_TWIST_SIGN: f64 = 1.0;
+
+/// The rotation that holds a Misiurewicz dive's spiral still at depth `l2` (log2 magnification):
+/// the angle at the anchor (`rot0` at `l20`) plus `MISI_TWIST_SIGN · twist` for every `repeat`
+/// octaves since, wrapped. `None` for a repeat that is not a positive number.
+pub(crate) fn misi_counter_turn(rot0: f64, l20: f64, l2: f64, repeat: f64, twist: f64) -> Option<f64> {
+    (repeat.is_finite() && repeat > 1e-9 && twist.is_finite() && l2.is_finite())
+        .then(|| fractadyne_core::wrap_rotation(rot0 + MISI_TWIST_SIGN * twist * (l2 - l20) / repeat))
+}
+
+/// A screen fraction `x` after the view turns by `deg` (the picture counterclockwise on screen,
+/// about the screen's center), on a screen `w` x `h` pixels: the content under `x` moves there.
+pub(crate) fn after_turn(x: (f64, f64), deg: f64, w: f64, h: f64) -> (f64, f64) {
+    let (c, s) = fractadyne_core::rotation_cos_sin(deg);
+    // In pixels, y up: turned counterclockwise.
+    let (dx, dy) = ((x.0 - 0.5) * w, (0.5 - x.1) * h);
+    let (rx, ry) = (c * dx - s * dy, s * dx + c * dy);
+    (0.5 + rx / w, 0.5 - ry / h)
+}
+
 /// One frame of the smooth dive's camera, decided: zoom about the new `aim` by `factor`, then move
 /// the content by `pan` (screen fractions).
 #[derive(Clone, Copy, Debug)]
@@ -1736,6 +1791,10 @@ mod target_tests;
 #[cfg(test)]
 #[path = "../tests/unit/autopilot/ref_wait_tests.rs"]
 mod ref_wait_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/autopilot/counter_turn_tests.rs"]
+mod counter_turn_tests;
 
 #[cfg(test)]
 #[path = "../tests/unit/autopilot/misi_stage_tests.rs"]

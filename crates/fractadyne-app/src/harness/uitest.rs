@@ -283,6 +283,12 @@ enum Screen {
     TurnedCtrlDrag,
     /// The keys (R4): `[`, `[` and Shift+`]` turn the view 15 + 15 - 1 = 29 degrees.
     TurnedKeys,
+    /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
+    /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
+    /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
+    /// than one repeat.
+    MisiDiveA,
+    MisiDiveB,
     /// Coloring plan A4: turning on Stripe's "Tail only" over a settled view must re-iterate it.
     /// The tail changes what the iteration accumulates, but the GPU's `IterKey` did not carry it,
     /// so the view kept the statistics of the setting before the toggle: the toggled frame
@@ -1601,6 +1607,9 @@ fn build_steps() -> Vec<Step> {
         screen("turned-dial-reset", Screen::TurnedDialReset),
         screen("turned-ctrl-drag", Screen::TurnedCtrlDrag),
         screen("turned-keys", Screen::TurnedKeys),
+        // Last of all: they leave the autopilot diving.
+        screen("misi-dive-a", Screen::MisiDiveA),
+        screen("misi-dive-b", Screen::MisiDiveB),
     ]
 }
 
@@ -1685,6 +1694,8 @@ impl FractadyneApp {
                         | Screen::TurnedCtrlDrag
                         | Screen::TurnedKeys,
                     ) => (500u64, 30_000u64),
+                    // A dive never settles: capture after this long.
+                    StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
                     // gallery (`misi_gallery_ready` joins the busy condition below).
@@ -2146,6 +2157,30 @@ impl FractadyneApp {
                         vp.rotation, p.0, p.1
                     ),
                 });
+                None
+            }
+            Screen::MisiDiveB => {
+                let m = self.autopilot.misi.as_ref();
+                let lam = m.and_then(|m| Some((m.repeat_oct?, m.twist_deg?)));
+                let anchor = self.autopilot.misi_turn_anchor;
+                let l2 = vp.log2_magnification();
+                let (ok, detail) = match (lam, anchor) {
+                    (Some((repeat, twist)), Some((rot0, l20))) => {
+                        let want = crate::autopilot::misi_counter_turn(rot0, l20, l2, repeat, twist).unwrap_or(f64::NAN);
+                        let off = fractadyne_core::wrap_rotation(vp.rotation - want).abs();
+                        let dived = l2 - l20;
+                        (
+                            off < 0.5 && dived > repeat,
+                            format!(
+                                "({:?}) twist {twist:.2} degrees every {repeat:.3} octaves; dived {dived:.2} octaves from the lock-on (2^{l20:.2}, {rot0:.2} degrees): the view at {:.2} degrees, the counter-rotation's {want:.2} ({off:.3} off)",
+                                m.map(|m| (m.preperiod, m.period)),
+                                vp.rotation
+                            ),
+                        )
+                    }
+                    _ => (false, format!("no target with a multiplier ({:?}) or no lock-on ({anchor:?}) after 30 s", m.map(|m| (m.preperiod, m.period)))),
+                };
+                checks.push(Check { name: "misi-dive-holds-the-spiral".into(), verdict: verdict(ok), detail });
                 None
             }
             Screen::TurnedKeys => {
@@ -3714,6 +3749,20 @@ impl FractadyneApp {
                 q.push_back(ViewRelease(x1, y1));
                 self.harness.uitest_pointer = q;
             }
+            Screen::MisiDiveA => {
+                self.set_show_mode(crate::ShowMode::Set);
+                self.dialogs.minimap = false;
+                self.render_cfg.auto_iter = true;
+                self.viewport.rotation = 0.0;
+                self.viewport.set_center_mag(fractadyne_core::BigFloat::from_f64(0.004, 64), fractadyne_core::BigFloat::from_f64(1.003, 64), 64.0);
+                self.invalidate_refs();
+                self.autopilot.target = crate::autopilot::AutopilotTarget::Misiurewicz;
+                if !self.autopilot.active {
+                    self.toggle_autopilot(ctx);
+                }
+            }
+            // The dive goes on.
+            Screen::MisiDiveB => {}
             Screen::TurnedKeys => {
                 use crate::UiPointer::Key;
                 self.viewport.rotation = 0.0;
@@ -6041,7 +6090,7 @@ impl FractadyneApp {
         // ---- equipotential lines (coloring plan C10) ----
         // ---- a turned view in the window (design/view-rotation.md, R3) ----
         let live_export_diff = match step.kind {
-            StepKind::Screen(sc @ (Screen::TurnedLiveBase | Screen::TurnedLive | Screen::TurnedDrag | Screen::TurnedClick | Screen::TurnedDial | Screen::TurnedDialReset | Screen::TurnedCtrlDrag | Screen::TurnedKeys)) => {
+            StepKind::Screen(sc @ (Screen::TurnedLiveBase | Screen::TurnedLive | Screen::TurnedDrag | Screen::TurnedClick | Screen::TurnedDial | Screen::TurnedDialReset | Screen::TurnedCtrlDrag | Screen::TurnedKeys | Screen::MisiDiveB)) => {
                 self.uitest_turned_checks(sc, ut, image, &mut checks)
             }
             _ => None,

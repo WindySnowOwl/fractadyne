@@ -234,12 +234,60 @@ impl crate::FractadyneApp {
             pass: light.is_some_and(|d| d <= 1.0),
         });
         checks.push(self.vr_file_check());
+        checks.push(self.vr_tan_lei_check(device, queue));
         (
             (self.fractal, self.julia_mode, self.coloring.color_method, self.coloring.use_custom_palette),
             (self.effects.light, self.effects.light_angle, self.effects.de),
             (self.render_cfg.max_iter, self.render_cfg.auto_iter, self.render_cfg.series_approx, self.render_cfg.use_bla),
         ) = saved;
         checks
+    }
+
+    /// ⭐The Tan Lei invariant, which pins the sign the autopilot's counter-rotation turns by
+    /// (`autopilot::MISI_TWIST_SIGN`, design/view-rotation.md R4b): near a Misiurewicz point `c0`
+    /// with multiplier `λ` the set is self-similar under `δ → δ/λ`, so a view `|λ|` times deeper
+    /// turned by `+arg λ` samples, at each pixel, the point the shallower view's pixel holds divided
+    /// by `λ`, and draws the same picture: each pixel's count is the shallower one's plus a constant
+    /// (the period). The other sign must not. `c0 = i` (preperiod 2, period 2, `λ = 4 + 4i`).
+    #[inline(never)]
+    fn vr_tan_lei_check(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue) -> SelfCheck {
+        let p = 256;
+        let (cx, cy) = (fractadyne_core::parse_bf_prec("0", p).unwrap(), fractadyne_core::parse_bf_prec("1", p).unwrap());
+        let lam = fractadyne_core::misiurewicz_multiplier(&cx, &cy, 2, 2, fractadyne_core::formula::MANDELBROT, p);
+        let lam_ok = lam.as_ref().is_some_and(|l| (l.log2_abs - 2.5).abs() < 1e-9 && (l.arg.to_degrees() - 45.0).abs() < 1e-9);
+        let (l2, twist) = lam.as_ref().map_or((2.5, 45.0), |l| (l.log2_abs, l.arg.to_degrees()));
+        let saved = (self.render_cfg.max_iter, self.render_cfg.auto_iter);
+        (self.render_cfg.max_iter, self.render_cfg.auto_iter) = (4_000, false);
+        let at = |extra_l2: f64, deg: f64| {
+            let mut vp = Viewport::new(N as f64, N as f64);
+            vp.set_center_log2mag(cx.clone(), cy.clone(), 24.0 + extra_l2);
+            vp.rotation = deg;
+            vp
+        };
+        let a = lanes(self, device, queue, &at(0.0, 0.0));
+        // Each pixel's count less the shallow view's, against their median: the share within a
+        // quarter iteration (escaped in both), and the share whose status differs.
+        let agree = |b: &Option<Vec<f32>>| -> Option<f64> {
+            let (a, b) = (a.as_ref()?, b.as_ref()?);
+            let mut d: Vec<f64> = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(x, y)| x[0] >= 0.0 && y[0] >= 0.0).map(|(x, y)| f64::from(y[0]) - f64::from(x[0])).collect();
+            if d.len() < (N * N / 10) as usize {
+                return None;
+            }
+            d.sort_by(f64::total_cmp);
+            let m = d[d.len() / 2];
+            Some(d.iter().filter(|v| (*v - m).abs() < 0.25).count() as f64 / d.len() as f64)
+        };
+        let with = agree(&lanes(self, device, queue, &at(l2, crate::autopilot::MISI_TWIST_SIGN * twist)));
+        let against = agree(&lanes(self, device, queue, &at(l2, -crate::autopilot::MISI_TWIST_SIGN * twist)));
+        (self.render_cfg.max_iter, self.render_cfg.auto_iter) = saved;
+        SelfCheck {
+            category: "consistency",
+            name: "the Tan Lei invariant: a Misiurewicz view |λ| times deeper, turned by +arg λ, is the same picture".into(),
+            params: format!("c0 = i (2, 2), λ = 4+4i ({l2:.3} octaves, {twist:.1} degrees); {N}x{N} at 2^24 and 2^(24 + {l2:.3}), 4000 iterations; each pixel's count less the shallow view's, against their median"),
+            result: format!("multiplier as expected: {lam_ok}; share within 0.25 of the median: turned +arg λ {with:?}, turned -arg λ {against:?}"),
+            threshold: "the multiplier 4+4i; turned +arg λ at least 0.9, -arg λ at most 0.5 (the sign the autopilot turns by)",
+            pass: lam_ok && with.is_some_and(|w| w >= 0.9) && against.is_some_and(|a| a <= 0.5),
+        }
     }
 
     /// A turned view's file (format 7), through the real writer and reader: its rotation and the

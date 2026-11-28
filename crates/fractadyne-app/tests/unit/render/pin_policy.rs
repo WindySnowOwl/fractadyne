@@ -47,7 +47,7 @@ fn inputs() -> PinInputs {
         reading_final: true,
         converged: false,
         past_range_top: false,
-        turned: false,
+        turn_deg: 0.0,
     }
 }
 
@@ -272,21 +272,26 @@ fn a_pin_past_halfway_finishes_rather_than_drift_away() {
     assert_eq!(pin_verdict(&split_pin(4, 3), &j), PinVerdict::Continue);
 }
 
-/// A turn stops a walk that has passes to go: they would resume its pixels at another angle
-/// (design/view-rotation.md). A finished walk still adopts, its frame held turned; a split pin
-/// stops too, its sets would show two angles.
+/// A pin renders at its own angle (design/view-rotation.md R4b), so a turn of the view stops a walk
+/// in progress only past `PIN_ABANDON_DEGREES` (the autopilot's counter-rotation turns a little
+/// every frame); a finished walk still adopts, its frame held turned; a split pin likewise.
 #[test]
-fn a_turn_stops_a_walk_in_progress_but_not_a_finished_one() {
+fn a_walk_in_progress_keeps_going_through_a_small_turn_and_stops_past_the_bound() {
+    let past = crate::tunables::PIN_ABANDON_DEGREES + 1.0;
     let mut i = inputs();
     i.cursor = 400_000;
     i.detail = None;
-    i.turned = true;
+    i.turn_deg = 20.0;
+    assert_eq!(pin_verdict(&pin(), &i), PinVerdict::Continue, "a small turn: the walk goes on");
+    i.turn_deg = past;
     assert_eq!(pin_verdict(&pin(), &i), PinVerdict::Stop(PinStop::Turn));
     i.cursor = 1_000_000;
     i.detail = Some(true);
-    assert_eq!(pin_verdict(&pin(), &i), PinVerdict::Adopt);
+    assert_eq!(pin_verdict(&pin(), &i), PinVerdict::Adopt, "a finished walk adopts however far it turned");
     let mut s = inputs();
-    s.turned = true;
+    s.turn_deg = 20.0;
+    assert_eq!(pin_verdict(&split_pin(3, 1), &s), PinVerdict::Continue);
+    s.turn_deg = past;
     assert_eq!(pin_verdict(&split_pin(3, 1), &s), PinVerdict::Stop(PinStop::Turn));
     assert_eq!(pin_verdict(&split_pin(3, 3), &s), PinVerdict::Adopt);
 }

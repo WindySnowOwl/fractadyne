@@ -2072,6 +2072,13 @@ pub(crate) const PIN_ABANDON_OCTAVES: f64 = 2.0;
 /// Same, for PAN drift, in live view-spans: past this the pinned content is out of the picture.
 pub(crate) const PIN_ABANDON_SPANS: f64 = 1.5;
 
+/// Same, for a TURN, in degrees (design/view-rotation.md R4b): a pin renders at its own angle and
+/// the display turns its frame to the view's, so a turn costs only the corners the turned frame
+/// leaves uncovered. Generous, as the pan's is: the autopilot's counter-rotation of a Misiurewicz
+/// dive turns the view a little every frame (`c = i`: 45 degrees every 2.5 octaves, so about 36
+/// over a pin's `PIN_ABANDON_OCTAVES`), and a tight bound would stop its every walk.
+pub(crate) const PIN_ABANDON_DEGREES: f64 = 60.0;
+
 /// Age backstop, frames. Not a cadence: the budget controller measures every pin pass, so even a
 /// bootstrap-collapsed 256-step opening grows ×1.5 per measured pass and completes in ~20–25
 /// frames; a pin this old means measurements stopped resolving, and holding a stale pin open
