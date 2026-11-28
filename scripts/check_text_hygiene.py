@@ -14,6 +14,10 @@ Each check is the signature of a failure this repo has paid for:
 - **Control bytes** (anything below 0x20 but tab, LF and CR, and 0x7F). A backslash sequence passed
   through a shell heredoc or `python -c` into a file lands as a form feed or vertical tab (`\\f`,
   `\\v`): seen in memory notes, twice.
+- **A source file git stores as binary** (a name in `TEXT_SUFFIXES` that `git ls-files --eol` calls
+  `-text`): a NUL byte makes git treat a file as binary, which hides it from every diff, and from
+  this check too, which reads only what git calls text. 2026-11-28: a heredoc turned an escaped
+  `b"PE\\0\\0"` into two NUL bytes in a `.rs` test, and it was committed and pushed unseen.
 - **A UTF-8 byte-order mark** outside `.ps1` files (rustc, TOML and most tools treat it as content).
 - **Text that is not valid UTF-8** (a tool that wrote the console's code page instead).
 - **A `.ps1` that is neither pure ASCII nor marked with a BOM**: Windows PowerShell 5.1 reads a
@@ -26,6 +30,12 @@ import sys
 
 BOM = b'\xef\xbb\xbf'
 CONTROL = set(range(0x00, 0x20)) - {0x09, 0x0A, 0x0D} | {0x7F}
+
+# Names that are always text here: one git stores as binary has a byte in it that made it so.
+TEXT_SUFFIXES = (
+    '.rs', '.py', '.md', '.toml', '.wgsl', '.ps1', '.sh', '.txt', '.ftl', '.json', '.yml', '.yaml',
+    '.html', '.css', '.js', '.fdn', '.csv', '.svg', '.bat', '.cmd',
+)
 
 
 def git(*args):
@@ -42,8 +52,10 @@ def text_files(staged):
             continue
         meta, path = line.split('\t', 1)
         cls = meta.split()[0]  # i/lf, i/crlf, i/mixed, i/-text, i/none
-        if cls in ('i/-text', 'i/none'):
-            continue  # binary, or empty
+        if cls == 'i/none':
+            continue  # empty
+        if cls == 'i/-text' and not path.lower().endswith(TEXT_SUFFIXES):
+            continue  # binary
         if staged and path not in names:
             continue
         out.append((path, cls))
@@ -62,6 +74,8 @@ def check(staged):
     for path, cls in text_files(staged):
         if cls in ('i/crlf', 'i/mixed'):
             problems.append(f'{path}: stored with {cls[2:].upper()} line endings (every text blob must be LF)')
+        if cls == 'i/-text':
+            problems.append(f'{path}: a text file git stores as binary (a NUL byte?), hidden from every diff')
         try:
             data = content(path, staged)
         except (OSError, subprocess.CalledProcessError):
