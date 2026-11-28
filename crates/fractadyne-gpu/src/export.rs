@@ -354,6 +354,8 @@ pub struct ExportRequest {
     /// The view's rotation, degrees, positive turning the picture counterclockwise
     /// ([`crate::MandelbrotParams::rotation`]). 0: unturned.
     pub rotation: f64,
+    /// The cycle a Julia view's inside settles onto ([`crate::MandelbrotParams::basin`]).
+    pub basin: Option<crate::Basin>,
     /// Test hook: the largest tile side, output px, the tiled loops may use. `None` in production.
     /// The selftest's tile-loop cases pin the pre-occupancy tile with it, so a 220-px frame still
     /// runs several tiles — a single tile cannot exercise cross-tile state or mix entry points.
@@ -2232,6 +2234,8 @@ impl<'a> TileRenderer<'a> {
             trap_tail: crate::trap_tail_row(req.trap_tail, req.iter_stats().has(fractadyne_core::coloring::Stat::Trap)),
             count_row: crate::count_row(req.count_base_fixed()),
             view_rot: crate::view_rot_row(req.rotation),
+            basin_a: crate::basin_rows(req.basin.as_ref()).0,
+            basin_k: crate::basin_rows(req.basin.as_ref()).1,
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -3422,6 +3426,8 @@ fn render_iter_tiled_impl(
                 trap_tail: crate::trap_tail_row(req.trap_tail, accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap)),
                 count_row: crate::count_row(req.count_base_fixed()),
                 view_rot: crate::view_rot_row(req.rotation),
+                basin_a: crate::basin_rows(req.basin.as_ref()).0,
+                basin_k: crate::basin_rows(req.basin.as_ref()).1,
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -3987,6 +3993,8 @@ impl GatherPass {
                 trap_tail: crate::trap_tail_row(0, false),
                 count_row: crate::count_row(req.count_base_fixed()),
                 view_rot: crate::view_rot_row(req.rotation),
+                basin_a: crate::basin_rows(req.basin.as_ref()).0,
+                basin_k: crate::basin_rows(req.basin.as_ref()).1,
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4331,6 +4339,8 @@ fn render_iter_passes(
         trap_tail: crate::trap_tail_row(0, false),
         count_row: crate::count_row(req.count_base_fixed()),
         view_rot: crate::view_rot_row(req.rotation),
+        basin_a: crate::basin_rows(req.basin.as_ref()).0,
+        basin_k: crate::basin_rows(req.basin.as_ref()).1,
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {

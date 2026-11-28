@@ -410,6 +410,15 @@ enum Screen {
     InsidePaletteBrowser,
     /// ...and the trap method with a solid inside: one color where its own inside varies.
     InsideSolidUnderTrap,
+    /// A Julia set's inside colored by its basins (coloring plan D4): the rabbit filling the window,
+    /// its inside solid, the control...
+    BasinSolid,
+    /// ...then by how quickly each orbit settles onto the attracting cycle: the inside changes and
+    /// varies, the outside does not, what the Inside list said (a calculation) is what ran, and an
+    /// export of the view is the screen...
+    Basin,
+    /// ...and the parameter plane under Basins: no cycle to settle onto, the inside one color.
+    BasinPlane,
     /// The palette anti-aliased (C8), on the same view: first the control, Smooth with a solid
     /// inside and the anti-aliasing off...
     PaletteAaBase,
@@ -587,6 +596,9 @@ const TURNED_CTRL_DRAG: ((f32, f32), (f32, f32)) = ((0.80, 0.50), (0.50, 0.20));
 /// The `julia-linked*` steps' c: outside the set, its critical orbit escaping after 17 iterations
 /// (`--render-iter`: the set's count at c 16.90, the Julia count at z = c 15.90).
 const UITEST_JULIA_LINK_C: (f64, f64) = (-0.75, 0.2);
+/// The basin steps' Julia constant: Douady's rabbit, a period-3 cycle that attracts with |λ| near
+/// 0.77, its three pools wide at 1x.
+const UITEST_BASIN_C: (f64, f64) = (-0.1, 0.72);
 
 /// The `inside-color` step's solid inside (C1).
 const UITEST_INSIDE_COLOR: [f32; 3] = [0.9, 0.2, 0.6];
@@ -771,9 +783,10 @@ struct StepResult {
     /// The method sheet's calculated cells at capture, with their texels (RGBA8) and size (B7).
     sheet_calculated: Vec<(crate::ui::method_sheet::SheetCell, Vec<u8>, [u32; 2])>,
     /// The Inside steps (B5): the view as its own coloring draws it (RGBA8) and its size, and what
-    /// the Inside list said choosing the trap would do.
+    /// the Inside list said choosing the trap, and the basins (D4), would do.
     inside_view: Option<(Vec<u8>, [u32; 2])>,
     inside_trap_cost: Option<crate::ui::method_list::SwitchCost>,
+    inside_basin_cost: Option<crate::ui::method_list::SwitchCost>,
     /// View 0's passes so far by reason (`Perf::gpu_ran_why`), at capture.
     ran_why: [u64; 7],
     /// View 0's iterations at capture (`Perf::last_eff_iter`): with automatic iterations the
@@ -1541,6 +1554,9 @@ fn build_steps() -> Vec<Step> {
         screen("inside-fit", Screen::InsideFit),
         screen("inside-solid-under-trap", Screen::InsideSolidUnderTrap),
         screen("inside-palette-browser", Screen::InsidePaletteBrowser),
+        screen("basin-solid", Screen::BasinSolid),
+        screen("basin", Screen::Basin),
+        screen("basin-plane", Screen::BasinPlane),
         screen("palette-aa-base", Screen::PaletteAaBase),
         screen("palette-aa", Screen::PaletteAa),
         screen("palette-adjust", Screen::PaletteAdjust),
@@ -2805,6 +2821,114 @@ impl FractadyneApp {
         checks.push(if ok { pass("palette-aa-export", detail) } else { fail("palette-aa-export", detail) });
     }
 
+    /// The basin steps' checks (D4), on the view as its own coloring draws it:
+    /// - `basin`: against `basin-solid` (the inside: its default color exactly there), the inside
+    ///   changed and varies (bands, not one color), the outside did not move, the Inside list's claim
+    ///   is what ran, and an export of the view is the screen over the inside's core.
+    /// - `basin-plane`: the parameter plane's inside still the solid color (no cycle to settle onto,
+    ///   rather than the trap distance its lane would otherwise carry).
+    fn uitest_basin_checks(&self, sc: Screen, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
+        use crate::ui::method_list::SwitchCost;
+        let fail = |name: &str, detail: String| Check { name: name.into(), verdict: Verdict::Fail, detail };
+        let ic = fractadyne_state::default_interior_color();
+        let ic8 = [0, 1, 2].map(|k| (ic[k].clamp(0.0, 1.0) * 255.0 + 0.5) as i32);
+        let is_ic = |p: &[u8]| (0..3).all(|k| (p[k] as i32 - ic8[k]).abs() <= 2);
+        let Some((px, size)) = view else {
+            checks.push(fail("basin", "no picture of this step".into()));
+            return;
+        };
+        let (w, h) = (size[0] as usize, size[1] as usize);
+        if matches!(sc, Screen::BasinPlane) {
+            let n_in = px.chunks_exact(4).filter(|p| is_ic(p)).count();
+            let detail = format!("{n_in} of {} pixels the inside's solid color {ic8:?}", w * h);
+            // The home view's inside is 6.9% of the frame here (2026-11-28); the trap's distance in
+            // its place, which this step caught before the fix, leaves next to none.
+            checks.push(if n_in * 20 >= w * h { pass("basin-plane-inside-solid", detail) } else { fail("basin-plane-inside-solid", detail) });
+            return;
+        }
+        let step = |n: &str| ut.results.iter().rev().find(|r| r.name == n);
+        let Some(before) = step("basin-solid") else {
+            checks.push(fail("basin", "no basin-solid step to compare against".into()));
+            return;
+        };
+        let Some((solid_px, _)) = before.inside_view.as_ref().filter(|b| b.1 == *size && b.0.len() == px.len()) else {
+            checks.push(fail("basin", format!("no picture from basin-solid at this step's size {size:?}")));
+            return;
+        };
+        let inside: Vec<bool> = solid_px.chunks_exact(4).map(is_ic).collect();
+        let within = |i: usize, r: i64, all: bool| {
+            let (x, y) = ((i % w) as i64, (i / w) as i64);
+            let hit = |dx: i64, dy: i64| {
+                let (u, v) = (x + dx, y + dy);
+                u >= 0 && v >= 0 && (u as usize) < w && (v as usize) < h && inside[v as usize * w + u as usize]
+            };
+            let mut it = (-r..=r).flat_map(|dy| (-r..=r).map(move |dx| (dx, dy)));
+            if all { it.all(|(dx, dy)| hit(dx, dy)) } else { it.any(|(dx, dy)| hit(dx, dy)) }
+        };
+        let is_in = |i: usize| inside[i];
+        let is_out = |i: usize| !within(i, 2, false);
+        let core = |i: usize| within(i, 2, true);
+        let diff = |a: &[u8], b: &[u8], pick: &dyn Fn(usize) -> bool| -> (f64, usize) {
+            let (mut s, mut n) = (0.0, 0usize);
+            for i in (0..w * h).filter(|i| pick(*i)) {
+                for k in 0..3 {
+                    s += (a[i * 4 + k] as f64 - b[i * 4 + k] as f64).abs();
+                }
+                n += 1;
+            }
+            (if n > 0 { s / (3 * n) as f64 } else { 0.0 }, n)
+        };
+        let l: Vec<f64> = (0..w * h).filter(|i| is_in(*i)).map(|i| 0.299 * px[i * 4] as f64 + 0.587 * px[i * 4 + 1] as f64 + 0.114 * px[i * 4 + 2] as f64).collect();
+        let m = l.iter().sum::<f64>() / l.len().max(1) as f64;
+        let spread = (l.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / l.len().max(1) as f64).sqrt();
+        let n_in = l.len();
+        let (d_in, _) = diff(px, solid_px, &is_in);
+        let (d_out, n_out) = diff(px, solid_px, &is_out);
+        let claimed = before.inside_basin_cost;
+        let ran = (ran_why[0] - before.ran_why[0]) + (ran_why[1] - before.ran_why[1]);
+        let detail = format!(
+            "{n_in} inside pixels of {}: changed by {d_in:.1}, luma spread {spread:.1}; {n_out} outside pixels changed by {d_out:.2}; the list said {claimed:?}, passes caused {ran}",
+            w * h
+        );
+        let ok = n_in * 20 >= w * h && d_in >= 8.0 && spread >= 2.0 && d_out <= 1.0;
+        checks.push(if ok { pass("basin-colors-the-inside", detail.clone()) } else { fail("basin-colors-the-inside", detail.clone()) });
+        let honest = matches!(claimed, Some(SwitchCost::Recalculates)) && ran > 0;
+        checks.push(if honest { pass("basin-switch-cost", detail) } else { fail("basin-switch-cost", detail) });
+        // The export path's basins: an export of the view is the screen over the inside's core, as
+        // 8x8 block means. ⭐Not pixel by pixel: the screen's picture averages about 3x3 live texels
+        // a pixel and the export takes one sample, and the bands are sharp (black to white within a
+        // pixel or two of Ember): pixel by pixel the two read 6.1 apart, median 3.0, 99th 51
+        // (2026-11-28), where the trap's smooth inside reads under 3. CONTROL: the solid inside of
+        // the step before.
+        let blocks = |a: &[u8]| -> Vec<[f64; 3]> {
+            let mut out = Vec::new();
+            for by in 0..h / 8 {
+                for bx in 0..w / 8 {
+                    let ids: Vec<usize> = (0..64).map(|k| (by * 8 + k / 8) * w + bx * 8 + k % 8).collect();
+                    if ids.iter().all(|i| core(*i)) {
+                        out.push([0, 1, 2].map(|c| ids.iter().map(|i| a[i * 4 + c] as f64).sum::<f64>() / 64.0));
+                    }
+                }
+            }
+            out
+        };
+        let block_diff = |a: &[[f64; 3]], b: &[[f64; 3]]| a.iter().zip(b).map(|(p, q)| (0..3).map(|k| (p[k] - q[k]).abs()).sum::<f64>() / 3.0).sum::<f64>() / a.len().max(1) as f64;
+        let export = self.uitest_export_view(*size).filter(|e| e.len() == px.len());
+        let (detail, ok) = match &export {
+            Some(e) => {
+                let (be, bv, bs) = (blocks(e), blocks(px), blocks(solid_px));
+                let (same, control) = (block_diff(&be, &bv), block_diff(&be, &bs));
+                let (each, _) = diff(e, px, &core);
+                (
+                    format!("over {} 8x8 blocks of the inside's core: an export vs the view {same:.2}, vs the solid inside {control:.1} (pixel by pixel vs the view {each:.2})", be.len()),
+                    be.len() >= 10 && same <= 3.0 && control >= 10.0,
+                )
+            }
+            None => ("no export of the view".into(), false),
+        };
+        checks.push(if ok { pass("basin-export-is-the-view", detail) } else { fail("basin-export-is-the-view", detail) });
+    }
+
     /// The Inside steps' checks (B5), each against the step before.
     fn uitest_inside_checks(
         &self,
@@ -3982,6 +4106,38 @@ impl FractadyneApp {
                     self.harness.uitest_pointer = std::iter::repeat(crate::UiPointer::OnInsideRow(InsideRow::Preset(m))).take(30).collect();
                 }
             }
+            // The rabbit's Julia set filling the window at 1x, as `inside-solid` sets its view up
+            // (fixed iterations, Smooth; the inside in the outside palette, as a user first sees
+            // the basins): the control, then the basins.
+            Screen::BasinSolid | Screen::Basin => {
+                if matches!(s, Screen::BasinSolid) {
+                    self.set_fractal(crate::FractalKind::Mandelbrot);
+                    self.set_show_mode(crate::ShowMode::Julia);
+                    self.julia_pin = None;
+                    self.julia_c = UITEST_BASIN_C;
+                    self.viewport.reset_to(0.0, 0.0);
+                    self.invalidate_refs();
+                    self.render_cfg.auto_iter = false;
+                    self.render_cfg.max_iter = 2_000;
+                    self.coloring.color_method = crate::ColorMethod::Smooth;
+                    self.coloring.use_binary = false;
+                    self.coloring.use_duotone = false;
+                    self.coloring.interior_fit = false;
+                }
+                self.coloring.interior = Some(if matches!(s, Screen::Basin) { crate::InteriorMode::Basin } else { crate::InteriorMode::Solid });
+                self.dialogs.right_panel_open = true;
+            }
+            // The parameter plane at home under Basins.
+            Screen::BasinPlane => {
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.reset_view();
+                self.render_cfg.auto_iter = false;
+                self.render_cfg.max_iter = 2_000;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.interior = Some(crate::InteriorMode::Basin);
+                self.dialogs.right_panel_open = true;
+            }
             // By the seahorse valley, where the palette aliases at the default density (the self-test
             // `palette-aa`'s view): the control, then the palette anti-aliased.
             Screen::PaletteAaBase | Screen::PaletteAa => {
@@ -5070,6 +5226,9 @@ impl FractadyneApp {
                     | Screen::InsideFit
                     | Screen::InsideSolidUnderTrap
                     | Screen::InsidePaletteBrowser
+                    | Screen::BasinSolid
+                    | Screen::Basin
+                    | Screen::BasinPlane
                     | Screen::PaletteAaBase
                     | Screen::PaletteAa
                     | Screen::PaletteAdjust
@@ -5118,6 +5277,7 @@ impl FractadyneApp {
             self.uitest_atlas_read(&[None], s).and_then(|mut v| v.pop()).map(|b| (b, s))
         });
         let inside_trap_cost = inside_step.then(|| self.inside_switch_cost(crate::InteriorMode::Trap));
+        let inside_basin_cost = inside_step.then(|| self.inside_switch_cost(crate::InteriorMode::Basin));
         let sheet_calculated: Vec<_> = if matches!(step.kind, StepKind::Screen(Screen::MethodSheet)) {
             let plan = crate::ui::method_sheet::sheet_plan(self.fractal.caps(), self.sheet_frame());
             plan.iter()
@@ -5968,6 +6128,11 @@ impl FractadyneApp {
             self.uitest_inside_checks(sc, ut, inside_view.as_ref(), ran_why, &mut checks);
         }
 
+        // ---- a Julia set's inside colored by its basins (coloring plan D4) ----
+        if let StepKind::Screen(sc @ (Screen::Basin | Screen::BasinPlane)) = step.kind {
+            self.uitest_basin_checks(sc, ut, inside_view.as_ref(), ran_why, &mut checks);
+        }
+
         // ---- the dual view's Julia pane on the set's map (coloring plan C11) ----
         if let StepKind::Screen(sc @ (Screen::JuliaLinkedOff | Screen::JuliaLinked | Screen::JuliaLinkedFit)) = step.kind {
             self.uitest_julia_link_checks(sc, image, &mut checks);
@@ -6414,6 +6579,7 @@ impl FractadyneApp {
             sheet_calculated,
             inside_view,
             inside_trap_cost,
+            inside_basin_cost,
             ran_why,
             iter_at_capture,
             palette_map,
@@ -6526,6 +6692,7 @@ impl FractadyneApp {
             sheet_calculated: Vec::new(),
             inside_view: None,
             inside_trap_cost: None,
+            inside_basin_cost: None,
             ran_why: [0; 7],
             iter_at_capture: 0,
             palette_map: (None, 0.0, 0.0, 0),
@@ -6686,6 +6853,7 @@ fn timeout_result(step: &Step) -> StepResult {
         sheet_calculated: Vec::new(),
         inside_view: None,
         inside_trap_cost: None,
+        inside_basin_cost: None,
         ran_why: [0; 7],
         iter_at_capture: 0,
         palette_map: (None, 0.0, 0.0, 0),

@@ -342,7 +342,7 @@ pub(crate) const FIELDS: [Field; 75] = [
     Field {
         key: "interior",
         name: "inside",
-        doc: "What colors the inside of the set: \"solid\" (one color) or \"trap\" (how near each orbit came to the orbit trap, through `interior_palette`). Left out: the method's own (method \"trap\" colors it by its trap, every other method one color).",
+        doc: "What colors the inside of the set: \"solid\" (one color), \"trap\" (how near each orbit came to the orbit trap, through `interior_palette`) or \"basin\" (how quickly each orbit settles onto the attracting cycle, in smooth bands through `interior_palette`: a Julia set's inside; elsewhere one color). Left out: the method's own (method \"trap\" colors it by its trap, every other method one color).",
         access: Access::Choice(|s| &s.interior, |s, v| s.interior = v.to_string(), || {
             InteriorMode::ALL.iter().map(|m| m.key()).collect()
         }),

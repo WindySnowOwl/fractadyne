@@ -135,18 +135,18 @@ impl FractadyneApp {
         }
     }
 
-    /// What switching to `to` does to the frames on screen ([`SwitchCost`]).
-    ///
-    /// ⭐Asked under each view's CURRENT mode, which is exact: a view's live mode depends on the
-    /// method only through `band_bla`, which turns on only for a frame that accumulates nothing.
-    /// Two methods that accumulate the same set therefore share the mode too; and where the current
-    /// frame accumulates nothing but `to` would, `to`'s set is not empty under either mode.
     /// What choosing `to` for the inside does to the frames on screen (coloring plan B5): the
     /// method list's rule, for the statistic the inside reads.
     pub(crate) fn inside_switch_cost(&self, to: crate::InteriorMode) -> SwitchCost {
         let m = self.coloring.color_method;
-        if to == self.coloring.interior_of(m) {
+        let from = self.coloring.interior_of(m);
+        if to == from {
             return SwitchCost::InUse;
+        }
+        // The basins' count rides the trap's lane: into or out of them the lane is computed anew
+        // (their cycle is part of the iteration key), though both read the same statistic.
+        if (to == crate::InteriorMode::Basin) != (from == crate::InteriorMode::Basin) {
+            return SwitchCost::Recalculates;
         }
         let same = self.method_views().into_iter().all(|(mag, julia)| {
             let mode = self.live_render_mode(self.fractal, julia, mag);
@@ -159,6 +159,12 @@ impl FractadyneApp {
         }
     }
 
+    /// What switching to `to` does to the frames on screen ([`SwitchCost`]).
+    ///
+    /// ⭐Asked under each view's CURRENT mode, which is exact: a view's live mode depends on the
+    /// method only through `band_bla`, which turns on only for a frame that accumulates nothing.
+    /// Two methods that accumulate the same set therefore share the mode too; and where the current
+    /// frame accumulates nothing but `to` would, `to`'s set is not empty under either mode.
     pub(crate) fn switch_cost(&self, to: ColorMethod) -> SwitchCost {
         if to == self.coloring.color_method {
             return SwitchCost::InUse;
@@ -289,7 +295,8 @@ impl FractadyneApp {
     /// pushed it down the panel (user, 2026-11-15: "The main palette selection moved below the
     /// interior palette selection").
     pub(crate) fn inside_palette_rows(&mut self, ui: &mut egui::Ui) {
-        if self.coloring.interior_of(self.coloring.color_method) != crate::InteriorMode::Trap {
+        let inside = self.coloring.interior_of(self.coloring.color_method);
+        if !matches!(inside, crate::InteriorMode::Trap | crate::InteriorMode::Basin) {
             return;
         }
         let presets = fractadyne_color::PRESETS;
@@ -359,8 +366,10 @@ impl FractadyneApp {
                 self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Inside);
             }
         });
-        // Its palette over the trap values measured inside the set (C4).
-        ui.checkbox(&mut self.coloring.interior_fit, tr!(panel_inside_fit)).on_hover_text(tr!(panel_inside_fit_hover));
+        // Its palette over the trap values measured inside the set (C4): the trap's only.
+        if inside == crate::InteriorMode::Trap {
+            ui.checkbox(&mut self.coloring.interior_fit, tr!(panel_inside_fit)).on_hover_text(tr!(panel_inside_fit_hover));
+        }
     }
 
     /// An Inside choice's tooltip: what it shows, then what choosing it does to the frame on screen.
@@ -369,6 +378,7 @@ impl FractadyneApp {
         ui.label(match m {
             crate::InteriorMode::Solid => tr!(inside_solid_desc),
             crate::InteriorMode::Trap => tr!(inside_trap_desc),
+            crate::InteriorMode::Basin => tr!(inside_basin_desc),
         });
         match self.inside_switch_cost(m) {
             SwitchCost::InUse => {}
@@ -387,6 +397,7 @@ pub(crate) fn inside_label(m: crate::InteriorMode) -> String {
     match m {
         crate::InteriorMode::Solid => tr!(inside_solid),
         crate::InteriorMode::Trap => tr!(inside_trap),
+        crate::InteriorMode::Basin => tr!(inside_basin),
     }
 }
 

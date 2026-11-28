@@ -83,7 +83,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "width-independence", "coloring-matrix-quick", "color-sig", "coloring-reset", "julia-link", "fringe", "round-trip",
     "lanes", "hook", "transfer", "edges", "equipotentials", "relief", "equalize", "palette-oklab",
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
-    "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation",
+    "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
 ];
 
 /// Groups that run ONLY when named. ⛔Kept out of `GROUPS` so a bare `--selftest` never pays for
@@ -8603,6 +8603,18 @@ impl FractadyneApp {
         // ---- the view's rotation (design/view-rotation.md): `view_rotation` ----
         if want("view-rotation") {
             for c in self.view_rotation_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
+        // ---- a Julia set's basins (coloring plan D4): `basins` ----
+        if want("basins") {
+            for c in self.basins_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+        if want("main-stack") {
+            for c in main_stack::main_stack_checks() {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
@@ -17208,3 +17220,5 @@ mod count_base;
 mod round_trip;
 mod tour_trap_fit;
 mod view_rotation;
+mod basins;
+mod main_stack;

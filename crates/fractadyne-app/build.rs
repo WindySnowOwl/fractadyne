@@ -70,9 +70,32 @@ fn link_windows_icon(manifest: &str) {
     }
 }
 
+/// The main thread's stack reserve on Windows, which the linker sets at 1 MB unless told (Linux and
+/// macOS give a program's main thread 8 MB). Reserving costs address space only: pages are
+/// committed as the stack grows into them. The self-test reads it back from its own exe
+/// (`harness/selftest/main_stack.rs`, `MAIN_STACK_MIN`).
+const MAIN_STACK_BYTES: u64 = 16 << 20;
+
+/// Reserve [`MAIN_STACK_BYTES`] for the main thread. ⭐A graphics driver compiles a shader on the
+/// thread that asks for it, and with its own stack: on 2026-11-28 the RX 6800 XT's compiler
+/// (amdvlk64) overflowed the 1 MB stack building an export's color shader under the self-test,
+/// whose one function holds a 518 KB frame (`round-trip`, deterministically, on dev.32).
+fn main_thread_stack() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    // The MSVC linker (the standard build) or the GNU one through gcc (the accelerated build).
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:{MAIN_STACK_BYTES}");
+    } else {
+        println!("cargo:rustc-link-arg-bins=-Wl,--stack,{MAIN_STACK_BYTES}");
+    }
+}
+
 fn main() {
     let manifest = env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
     link_windows_icon(&manifest);
+    main_thread_stack();
     let path: PathBuf = if manifest.is_empty() {
         PathBuf::from(env::var("OUT_DIR").unwrap_or_default()).join("build_seq.txt")
     } else {
