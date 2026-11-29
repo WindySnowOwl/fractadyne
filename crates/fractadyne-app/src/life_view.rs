@@ -21,6 +21,17 @@ pub(crate) enum LifeTool {
     Draw,
 }
 
+/// A control of the right-hand panel that a scripted pointer aims at ([`UiPointer::SpotMove`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PanelSpot {
+    /// The line under Method that says Angle phase is on.
+    PhaseNote,
+    /// The panel's "Normalize deep colors".
+    Normalize,
+    /// The panel's "Always fit range".
+    FitRange,
+}
+
 /// A pointer event a harness feeds the app (`--uitest`), at a CELL of the Life view (the
 /// life-draw step), onto a palette picker's row (the palette-preview step), or at a point of the
 /// central view (the pan-drag step).
@@ -61,12 +72,12 @@ pub(crate) enum UiPointer {
     ViewDialMove(f32, f32),
     ViewDialPress(f32, f32),
     ViewDialRelease(f32, f32),
-    /// The pointer on the middle of the line under Method that says Angle phase is on, where the last
-    /// frame drew it (`LayoutRects::phase_note`): moved there, the primary button pressed there,
-    /// released there. Nothing when it did not draw on screen.
-    PhaseNoteMove,
-    PhaseNotePress,
-    PhaseNoteRelease,
+    /// The pointer on the middle of a control of the panel, where the last frame drew it
+    /// (`LayoutRects::spot`): moved there, the primary button pressed there, released there. Nothing
+    /// when it did not draw on screen.
+    SpotMove(PanelSpot),
+    SpotPress(PanelSpot),
+    SpotRelease(PanelSpot),
     /// A key pressed with these modifiers, its physical key the same (the `turned-keys` step's
     /// `[` and `]`).
     Key(egui::Key, egui::Modifiers),
@@ -509,14 +520,14 @@ impl FractadyneApp {
                     },
                 });
             }
-            UiPointer::PhaseNoteMove | UiPointer::PhaseNotePress | UiPointer::PhaseNoteRelease => {
-                let pos = self.perf.layout.phase_note?.center();
+            UiPointer::SpotMove(spot) | UiPointer::SpotPress(spot) | UiPointer::SpotRelease(spot) => {
+                let pos = self.perf.layout.spot(spot)?.center();
                 return Some(match p {
-                    UiPointer::PhaseNoteMove => egui::Event::PointerMoved(pos),
+                    UiPointer::SpotMove(_) => egui::Event::PointerMoved(pos),
                     _ => egui::Event::PointerButton {
                         pos,
                         button: egui::PointerButton::Primary,
-                        pressed: matches!(p, UiPointer::PhaseNotePress),
+                        pressed: matches!(p, UiPointer::SpotPress(_)),
                         modifiers: egui::Modifiers::NONE,
                     },
                 });
@@ -584,9 +595,9 @@ impl FractadyneApp {
             | UiPointer::LightDialMove(..)
             | UiPointer::LightDialPress(..)
             | UiPointer::LightDialRelease(..)
-            | UiPointer::PhaseNoteMove
-            | UiPointer::PhaseNotePress
-            | UiPointer::PhaseNoteRelease
+            | UiPointer::SpotMove(_)
+            | UiPointer::SpotPress(_)
+            | UiPointer::SpotRelease(_)
             | UiPointer::ViewDialMove(..)
             | UiPointer::ViewDialPress(..)
             | UiPointer::ViewDialRelease(..)

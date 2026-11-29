@@ -2868,6 +2868,8 @@ panel-palette-contrast-hover = パレットの明るさを中央から広げる�
 panel-palette-saturation = 彩度
 panel-palette-saturation-hover = パレットの色を鮮やかに、またはくすませます（0 で灰色）。色相と明るさはそのままです。ダブルクリックで元に戻します。
 panel-normalize-hover = 極端な深度では脱出回数が数十万にわたり、固定のサイクルでは隣り合うピクセルの間でパレットが何千回も折り返すため、正しい密な模様が斑点状のノイズに見えてしまいます。これは、ビューで実際にエイリアシングが起きているときに限り、パレットをビューで測定した脱出値の範囲に割り当て直します（そのとき「サイクル」は、その範囲にわたってパレットを何回繰り返すかを決めます）。なめらかなビューはそのままにします。割り当て直すと、意味もなく画像が変わってしまうからです。それでも割り当て直すには、下の「常に範囲に合わせる」をオンにします。着色方法が「スムーズ反復」のときのみ。--normalizeと同じです。
+panel-normalize-method-hover = 正規化はパレットを脱出回数に合わせます。脱出回数で色を付けるのはスムーズ反復だけです。
+panel-fit-range-method-hover = パレットを脱出回数または軌道トラップの値に合わせるため、スムーズ反復と軌道トラップで有効です。
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = 常に範囲に合わせる
 panel-fit-range-hover =

@@ -557,6 +557,13 @@ enum Screen {
     /// ...then Angle phase at 1 alone, and a click on the line under Method that says it is on: the
     /// phase at 0, and the line gone...
     AngleNoteClick,
+    /// "Normalize deep colors" on and "Always fit range" off, and a click on each in the panel (user,
+    /// 2026-11-29): in Distance both are grayed out and nothing changes...
+    NormalizeBoxesDistance,
+    /// ...in Orbit trap the first is, and the second turns on...
+    NormalizeBoxesTrap,
+    /// ...and in Smooth both change (the control: the clicks land).
+    NormalizeBoxesSmooth,
     /// ...then all three with the Effects section open, for their rows (no comparison).
     AnglePanel,
     /// The relief light's surface and highlight (coloring plan C5): the Julia-link point in Smooth,
@@ -1615,6 +1622,9 @@ fn build_steps() -> Vec<Step> {
         screen("angle-binary", Screen::AngleBinary),
         screen("angle-rays", Screen::AngleRays),
         screen("angle-note-click", Screen::AngleNoteClick),
+        screen("normalize-boxes-distance", Screen::NormalizeBoxesDistance),
+        screen("normalize-boxes-trap", Screen::NormalizeBoxesTrap),
+        screen("normalize-boxes-smooth", Screen::NormalizeBoxesSmooth),
         screen("angle-panel", Screen::AnglePanel),
         screen("relief-classic", Screen::ReliefClassic),
         screen("relief-steep", Screen::ReliefSteep),
@@ -3461,6 +3471,7 @@ impl FractadyneApp {
         self.dialogs.uitest_inside_trap_scroll = false;
         self.dialogs.uitest_navigate_scroll = false;
         self.dialogs.uitest_method_scroll = false;
+        self.dialogs.uitest_normalize_scroll = false;
         if self.dialogs.uitest_effects_open == Some(true) {
             self.dialogs.uitest_effects_open = Some(false);
             self.coloring.color_method = crate::ColorMethod::Smooth;
@@ -4615,10 +4626,12 @@ impl FractadyneApp {
                 self.coloring.binary_strength = fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT;
                 self.coloring.rays = all || matches!(s, Screen::AngleRays);
                 if matches!(s, Screen::AngleNoteClick) {
-                    use crate::UiPointer::{PhaseNoteMove as M, PhaseNotePress as P, PhaseNoteRelease as R};
+                    use crate::life_view::PanelSpot::PhaseNote;
+                    use crate::UiPointer::{SpotMove, SpotPress, SpotRelease};
+                    let (m, p, r) = (SpotMove(PhaseNote), SpotPress(PhaseNote), SpotRelease(PhaseNote));
                     // The steps before can leave the panel scrolled past the line.
                     self.dialogs.uitest_method_scroll = true;
-                    self.harness.uitest_pointer = [M, M, M, M, M, M, P, R].into_iter().collect();
+                    self.harness.uitest_pointer = [m, m, m, m, m, m, p, r].into_iter().collect();
                     self.harness.uitest_dial_seen = None;
                     self.harness.uitest_dial_waits = 0;
                 }
@@ -4626,6 +4639,23 @@ impl FractadyneApp {
                     self.dialogs.uitest_effects_open = Some(true);
                     self.dialogs.uitest_effects_scroll = true;
                 }
+            }
+            // The angle steps' view, in each method; both boxes as a new session has them.
+            Screen::NormalizeBoxesDistance | Screen::NormalizeBoxesTrap | Screen::NormalizeBoxesSmooth => {
+                use crate::life_view::PanelSpot::{FitRange, Normalize};
+                use crate::UiPointer::{SpotMove, SpotPress, SpotRelease};
+                self.coloring.color_method = match s {
+                    Screen::NormalizeBoxesDistance => crate::ColorMethod::Distance,
+                    Screen::NormalizeBoxesTrap => crate::ColorMethod::OrbitTrap,
+                    _ => crate::ColorMethod::Smooth,
+                };
+                (self.coloring.normalize_live, self.coloring.normalize_fit) = (true, false);
+                self.dialogs.right_panel_open = true;
+                self.dialogs.uitest_normalize_scroll = true;
+                let click = |spot| [SpotMove(spot); 6].into_iter().chain([SpotPress(spot), SpotRelease(spot)]);
+                self.harness.uitest_pointer = click(Normalize).chain(click(FitRange)).collect();
+                self.harness.uitest_dial_seen = None;
+                self.harness.uitest_dial_waits = 0;
             }
             // C5: the Julia-link point again, Smooth, point sampled; the classic relief, then its slope
             // from the distance with the default highlight, then the Effects section open for the rows.
@@ -5350,6 +5380,9 @@ impl FractadyneApp {
                     | Screen::AngleBinary
                     | Screen::AngleRays
                     | Screen::AngleNoteClick
+                    | Screen::NormalizeBoxesDistance
+                    | Screen::NormalizeBoxesTrap
+                    | Screen::NormalizeBoxesSmooth
                     | Screen::AnglePanel
                     | Screen::ReliefClassic
                     | Screen::ReliefSteep
@@ -6351,6 +6384,29 @@ impl FractadyneApp {
 
         if let StepKind::Screen(Screen::Equipotentials) = step.kind {
             self.uitest_equipotential_checks(ut, inside_view.as_ref(), ran_why, &mut checks);
+        }
+
+        // ---- the Normalize boxes grayed out where they do nothing (user, 2026-11-29) ----
+        // Both boxes must be on screen: a click that missed changes nothing too.
+        if let StepKind::Screen(sc @ (Screen::NormalizeBoxesDistance | Screen::NormalizeBoxesTrap | Screen::NormalizeBoxesSmooth)) = step.kind {
+            let got = (self.coloring.normalize_live, self.coloring.normalize_fit);
+            let want = match sc {
+                Screen::NormalizeBoxesDistance => (true, false),
+                Screen::NormalizeBoxesTrap => (true, true),
+                _ => (false, true),
+            };
+            let (normalize, fit) = (self.perf.layout.normalize_box, self.perf.layout.fit_range_box);
+            let ok = got == want && normalize.is_some() && fit.is_some() && self.harness.uitest_pointer.is_empty();
+            checks.push(Check {
+                name: "normalize-boxes-answer-only-where-they-do-something".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "{:?}, a click on each, from (true, false): (Normalize deep colors, Always fit range) {got:?}, want {want:?}; drawn at {normalize:?} and {fit:?}; {} pointer events left; {} frames waited for them to stay put",
+                    self.coloring.color_method,
+                    self.harness.uitest_pointer.len(),
+                    self.harness.uitest_dial_waits
+                ),
+            });
         }
 
         // ---- the line under Method while Angle phase is on (user, 2026-11-29) ----

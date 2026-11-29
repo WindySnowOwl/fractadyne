@@ -5368,9 +5368,25 @@ pub(crate) struct LayoutRects {
     /// the box still on screen.
     pub(crate) phase_note: Option<egui::Rect>,
     pub(crate) method_box: Option<egui::Rect>,
+    /// The panel's "Normalize deep colors" and "Always fit range", likewise (the `normalize-boxes-*`
+    /// steps click both).
+    pub(crate) normalize_box: Option<egui::Rect>,
+    pub(crate) fit_range_box: Option<egui::Rect>,
     /// The dual view's two panes, the set's then the Julia pane, as the last dual frame laid them
     /// out: `--uitest`'s `julia-linked*` steps read the color at each one's center.
     pub(crate) dual_panes: Option<[egui::Rect; 2]>,
+}
+
+impl LayoutRects {
+    /// Where the last frame drew a control of the panel, when wholly on screen.
+    pub(crate) fn spot(&self, spot: crate::life_view::PanelSpot) -> Option<egui::Rect> {
+        use crate::life_view::PanelSpot;
+        match spot {
+            PanelSpot::PhaseNote => self.phase_note,
+            PanelSpot::Normalize => self.normalize_box,
+            PanelSpot::FitRange => self.fit_range_box,
+        }
+    }
 }
 
 impl LayoutRects {
@@ -7420,6 +7436,8 @@ struct DialogState {
     uitest_navigate_scroll: bool,
     /// The same for the Coloring section's Method row (the `angle-note-click` step).
     uitest_method_scroll: bool,
+    /// The same for "Normalize deep colors" (the `normalize-boxes-*` steps).
+    uitest_normalize_scroll: bool,
     /// Minimap overview enabled (persisted).
     minimap: bool,
     /// "Script to current view" export dialog open, plus its inputs (a notation caption and the
@@ -9036,6 +9054,7 @@ impl FractadyneApp {
                 uitest_inside_trap_scroll: false,
                 uitest_navigate_scroll: false,
                 uitest_method_scroll: false,
+                uitest_normalize_scroll: false,
                 minimap: s.minimap,
                 script_export_open: false,
                 script_export_note: String::new(),
@@ -19591,13 +19610,13 @@ impl eframe::App for FractadyneApp {
         // by the last frame's rect landed where the dial had been (the full walk, 2026-11-22: a
         // drag to the dial's top came out below its middle, 3pi/2). At most 120 frames a step:
         // a dial that never draws still lets the step end, and its check says where it was.
-        use crate::UiPointer::{LightDialMove, LightDialPress, LightDialRelease, PhaseNoteMove, PhaseNotePress, PhaseNoteRelease, ViewDialMove, ViewDialPress, ViewDialRelease};
+        use crate::UiPointer::{LightDialMove, LightDialPress, LightDialRelease, SpotMove, SpotPress, SpotRelease, ViewDialMove, ViewDialPress, ViewDialRelease};
         let dial = match self.harness.uitest_pointer.front() {
             Some(LightDialMove(..) | LightDialPress(..) | LightDialRelease(..)) => Some(self.perf.layout.light_dial),
             Some(ViewDialMove(..) | ViewDialPress(..) | ViewDialRelease(..)) => Some(self.perf.layout.view_dial),
-            Some(PhaseNoteMove | PhaseNotePress) => Some(self.perf.layout.phase_note),
-            // Not the release: the press may already have ended the line.
-            Some(PhaseNoteRelease) => None,
+            Some(SpotMove(s) | SpotPress(s)) => Some(self.perf.layout.spot(*s)),
+            // The release follows its press at once.
+            Some(SpotRelease(_)) => None,
             _ => None,
         };
         if let Some(now) = dial {

@@ -605,12 +605,29 @@ impl FractadyneApp {
     ///
     /// ⚠Indented under the line above, because it modifies it rather than standing on its own. Not
     /// grayed when normalization is off: this checkbox is itself a way to TURN normalization on.
-    pub(crate) fn fit_range_checkbox(&mut self, ui: &mut egui::Ui) {
+    /// Grayed, with the reason, for a method it cannot change: it fits the escape count (Smooth) or
+    /// the orbit trap's own values (`live_norm_window`). The setting is kept.
+    pub(crate) fn fit_range_checkbox(&mut self, ui: &mut egui::Ui) -> egui::Response {
+        let method = self.coloring.color_method;
+        let fits = method.can(crate::Capability::NormalizedExport) || method == ColorMethod::OrbitTrap;
         ui.horizontal(|ui| {
             ui.add_space(ui.spacing().indent * 0.5);
-            ui.checkbox(&mut self.coloring.normalize_fit, tr!(panel_fit_range))
-                .on_hover_text(tr!(panel_fit_range_hover));
-        });
+            ui.add_enabled(fits, egui::Checkbox::new(&mut self.coloring.normalize_fit, tr!(panel_fit_range)))
+                .on_hover_text(tr!(panel_fit_range_hover))
+                .on_disabled_hover_text(tr!(panel_fit_range_method_hover))
+        })
+        .inner
+    }
+
+    /// "Normalize deep colors", drawn the same in the panel and the Color menu, each with its own
+    /// `hover`. Grayed, with the reason, for a method it cannot change (user, 2026-11-29): it fits
+    /// the escape count, which only Smooth colors by (`live_norm_window`, and exports and zoom videos
+    /// the same). The setting is kept.
+    pub(crate) fn normalize_checkbox(&mut self, ui: &mut egui::Ui, hover: String) -> egui::Response {
+        let fits = self.coloring.color_method.can(crate::Capability::NormalizedExport);
+        ui.add_enabled(fits, egui::Checkbox::new(&mut self.coloring.normalize_live, tr!(menu_color_normalize)))
+            .on_hover_text(hover)
+            .on_disabled_hover_text(tr!(panel_normalize_method_hover))
     }
 
     /// Whether the palette is fitted to a range, so that the Scale's curve applies (C2).
@@ -711,6 +728,8 @@ impl FractadyneApp {
         self.perf.layout.light_dial = None;
         self.perf.layout.phase_note = None;
         self.perf.layout.method_box = None;
+        self.perf.layout.normalize_box = None;
+        self.perf.layout.fit_range_box = None;
         if !self.fullscreen && self.dialogs.right_panel_open {
         let panel = egui::SidePanel::right("coloring_panel")
             .default_width(280.0)
@@ -1196,9 +1215,13 @@ impl FractadyneApp {
                 // ⭐Normalization FIRST, then the mapping it selects. The Scale is read only
                 // inside the normalized path, so with normalization off it changed nothing — and
                 // it sat ABOVE the switch that gives it meaning.
-                ui.checkbox(&mut self.coloring.normalize_live, tr!(menu_color_normalize))
-                    .on_hover_text(tr!(panel_normalize_hover));
-                self.fit_range_checkbox(ui);
+                let r = self.normalize_checkbox(ui, tr!(panel_normalize_hover));
+                if self.dialogs.uitest_normalize_scroll {
+                    r.scroll_to_me(Some(egui::Align::Center));
+                }
+                self.perf.layout.normalize_box = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
+                let r = self.fit_range_checkbox(ui);
+                self.perf.layout.fit_range_box = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
                 self.scale_row(ui);
                 self.equalize_row(ui);
                 // C11: the Julia pane on the set's map. Only where there is a Julia pane, and grayed

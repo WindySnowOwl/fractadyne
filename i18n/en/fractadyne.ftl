@@ -3208,6 +3208,10 @@ panel-palette-contrast-hover = The palette's lightness spread from the middle, o
 panel-palette-saturation = Saturation
 panel-palette-saturation-hover = The palette's colors stronger, or grayer down to gray at 0, hue and lightness kept. Double-click to reset.
 panel-normalize-hover = At extreme depth, escape counts span hundreds of thousands and a fixed Cycle wraps the palette thousands of times between neighboring pixels — a correct dense field reads as speckle noise. This remaps the palette to the view's measured escape range (Cycle then sets how many palette sweeps span it) WHEN the view actually aliases — a smooth view is left alone, because remapping it would change the picture for nothing. Tick 'Always fit range' below to remap regardless. Smooth method only; matches --normalize.
+# Why "Normalize deep colors", then "Always fit range" below it, is grayed out: shown when the pointer
+# rests on the grayed box.
+panel-normalize-method-hover = Normalizing fits the palette to the escape counts, and only Smooth iteration colors by them.
+panel-fit-range-method-hover = This fits the palette to the escape counts or the orbit trap's values, so it applies with Smooth iteration and Orbit trap.
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = Always fit range
 panel-fit-range-hover =
