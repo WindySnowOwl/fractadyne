@@ -382,6 +382,8 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "stat_bump", "stat_bump_height",
     // ...and only with a gloss (E5).
     "stat_gloss", "stat_gloss_amount",
+    // Written only with an angle coloring on (D1).
+    "angle_phase", "binary_decomposition", "binary_decomposition_strength",
     "light", "light_angle", "light_height", "glow", "glow_strength", "glow_width",
     // Written only with the relief light on, and its slope from the distance (C5).
     "light_steep", "light_steep_px", "light_highlight", "light_shininess", "light_highlight_color",
@@ -396,6 +398,8 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "edge", "edge_inside", "edge_width", "edge_strength", "edge_curve", "edge_color",
     // Written only with the equipotential lines on (C10).
     "equipotentials", "equipotential_spacing", "equipotential_width", "equipotential_strength", "equipotential_color",
+    // ...or the rays (D1).
+    "equipotential_rays",
 ];
 
 #[test]
@@ -1529,6 +1533,8 @@ fn the_coloring_slider_options_are_documented_with_their_ranges() {
         ("--equipotential-spacing", r::GRID_SPACING),
         ("--equipotential-width", r::GRID_WIDTH),
         ("--equipotential-strength", r::GRID_STRENGTH),
+        ("--angle-phase", r::ANGLE_PHASE),
+        ("--binary-decomposition-strength", r::BINARY_STRENGTH),
         ("--light-steep-px", r::RELIEF_STEEP_PX),
         ("--light-highlight", r::RELIEF_HIGHLIGHT),
         ("--light-shininess", r::RELIEF_SHININESS),
@@ -1629,6 +1635,7 @@ fn the_phase_steps_on_finished_pictures() {
 #[test]
 fn the_sessions_default_harmonics_are_cores() {
     assert_eq!(fractadyne_state::DEFAULT_TRAP_HARMONICS, fractadyne_core::coloring::HARMONICS_DEFAULT);
+    assert_eq!(fractadyne_state::DEFAULT_BINARY_DECOMPOSITION_STRENGTH, fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT);
     let s = fractadyne_state::ColoringSpec::default();
     assert_eq!(crate::trap_place_of(&s), crate::TrapPlace::DEFAULT);
     assert_eq!(crate::interior_trap_place_of(&s), crate::TrapPlace::DEFAULT);

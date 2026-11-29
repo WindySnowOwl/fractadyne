@@ -260,6 +260,7 @@ impl FractadyneApp {
             return;
         }
         let dir = self.dialog_dir_default();
+        let reads_angle = self.picture_reads_angle();
         let z = &mut self.zoom_video;
         z.centre = (
             fractadyne_core::to_decimal_string(&self.viewport.center_x),
@@ -274,6 +275,8 @@ impl FractadyneApp {
             Some(tr!(zoom_video_no_fractal, fractal = self.fractal.name()))
         } else if !self.coloring.color_method.can(crate::Capability::Strips) {
             Some(tr!(zoom_video_no_method))
+        } else if reads_angle {
+            Some(tr!(zoom_video_no_angle))
         } else if z.end_log2 < 1.0 {
             Some(tr!(zoom_video_too_shallow))
         } else {

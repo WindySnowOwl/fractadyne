@@ -2813,6 +2813,12 @@ panel-stat-gloss-hover = 各軌道の統計量でレリーフライトの光沢�
 panel-stat-gloss-amount = 割合
 panel-stat-gloss-amount-hover = 統計量が光沢の強さをどれだけ決めるか。1 で統計量に完全に従い、0 で光沢はそのままです。
 panel-stat-gloss-off = つや模様はレリーフライトの光沢を形づくります。エフェクトで「3Dレリーフ照明」と「距離による傾斜」をオンにし、光沢を 0 より大きくしてください。
+panel-angle-phase = 角度の位相
+panel-angle-phase-hover = どの着色方法でも、各軌道が発散するときの角度に応じて、脱出帯に沿ってパレットを回します。色は力線に沿って扇状に広がり、帯ごとに最初から始まります。数値は角度1周あたりのパレットの周期数で、負の値は逆回りです。整数なら継ぎ目ができず、0 でオフになります。0 から変えると一度だけビューを計算し直し、その後は色を付け直すだけです。--render では --angle-phase X も使えます。
+panel-binary-decomposition = 二値分解
+panel-binary-decomposition-hover = どの着色方法でも、軌道が実軸より下で発散したセルの半分を暗くします。集合のまわりに明るいセルと暗いセルが交互に並びます。エッジの陰影、さらに帯を平らにするステップと合わせると、距離・反復回数・分解による古典的な絵になります。オンにすると一度だけビューを計算し直します。--render では --binary-decomposition も使えます。
+panel-binary-decomposition-strength = 強さ
+panel-binary-decomposition-strength-hover = 半分をどれだけ暗くするか。0 で変化なし、1 で黒になります。
 panel-trap-shape = トラップの形
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
@@ -2979,6 +2985,8 @@ panel-edge-inside-hover = 代わりに内部の色へ寄せます。集合の縁
 
 panel-equipotentials = 等ポテンシャル線
 panel-equipotentials-hover = 地図の等高線のように、脱出回数の等しいところに沿って線を引きます。値の間隔が広がるところには細かい線が加わるので、どの深度でも線は画面上でほぼ同じ間隔に保たれます。（マンデルブロ、マルチブロ、フェニックス）
+panel-equipotential-rays = 外射線
+panel-equipotential-rays-hover = 外射線を描きます。集合から外へ、等ポテンシャル線を横切って伸びる線です。等ポテンシャル線と合わせると、ほぼ正方形のセルの網になり、なければ外射線だけを描きます。設定は下の項目を使います。オンにすると一度だけビューを計算し直します。（マンデルブロ、マルチブロ、フェニックス）
 panel-equipotential-spacing = 間隔
 panel-equipotential-spacing-hover = 隣り合う線の最小の間隔（画面のピクセル単位）。間隔がその2倍まで広がるにつれて、細かい線がフェードインします。
 panel-equipotential-width = 幅
@@ -2987,7 +2995,7 @@ panel-equipotential-strength = 強さ
 panel-equipotential-color = 色
 panel-equipotential-color-hover = 線の色。
 # At the top of Effects when relief lighting, the glow or edge shading is on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family } には距離推定がないため、ここではレリーフ照明、グロー、エッジの陰影、等ポテンシャル線は何も変えません。
+panel-effects-no-de = { $family } には距離推定がないため、ここではレリーフ照明、グロー、エッジの陰影、等ポテンシャル線、外射線は何も変えません。
 
 ## The control panel: Overlays
 

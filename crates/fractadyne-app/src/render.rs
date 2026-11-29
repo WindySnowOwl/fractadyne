@@ -100,6 +100,9 @@ pub(crate) struct TileGrid {
 /// instead of the zeros `color_iter_buffer` alone produces).
 pub(crate) struct CorrectedIter {
     pub pixels: Vec<f32>,
+    /// The aux plane, when the frame carries the final angle ([`fractadyne_gpu::render_iter_tiled_aux`]),
+    /// each corrected pixel's its own; else empty.
+    pub aux: Vec<f32>,
     pub refs_used: usize,
     pub residual: usize,
     pub counters: [u64; fractadyne_gpu::COUNTER_SLOTS],
@@ -110,6 +113,14 @@ pub(crate) struct CorrectedIter {
     /// also the field instrument for the gather's one assumption: a gather batch cannot be split
     /// along the iteration axis, so `gather_dispatch_safe` predicts rather than measures its wall.
     pub max_dispatch_ms: f64,
+}
+
+/// The four floats of each listed texel of a plane, in the list's order (none for an empty plane).
+fn texels_at(plane: &[f32], list: &[usize]) -> Vec<f32> {
+    if plane.is_empty() {
+        return Vec::new();
+    }
+    list.iter().flat_map(|&i| plane[i * 4..i * 4 + 4].iter().copied()).collect()
 }
 
 // `FRACTADYNE_TRACE` tracing moved to `diag` (categories: req, ref, gpu, tile, glitch —
@@ -4909,7 +4920,8 @@ impl FractadyneApp {
             stat_gloss: self.coloring.stat_glossing(),
             steps: self.coloring.steps as f32,
             edge: self.effects.edge_shade(),
-            grid: self.effects.grid_lines(),
+            grid: self.effects.grid_lines(self.coloring.rays),
+            angle: self.coloring.angle_coloring(),
             relief: self.effects.relief_light(),
             julia: julia as u32,
             // WYSIWYG: a GUI export bakes in the live view's auto-normalized palette mapping when
@@ -5012,6 +5024,7 @@ pub(crate) fn params_to_request(p: &fractadyne_gpu::MandelbrotParams) -> fractad
         steps: p.steps,
         edge: p.edge,
         grid: p.grid,
+        angle: p.angle,
         relief: p.relief,
         julia: p.julia,
         cycle: p.cycle,
@@ -5152,17 +5165,18 @@ impl FractadyneApp {
         // `render_iter_tiled` up to `max_refs` (≤64) times, and its per-call setup was measured at
         // ~7 s over a correction-heavy render (14.3 → 21.7 s); reuse removes all but the first build.
         let iter_scaffold = fractadyne_gpu::IterScaffold::new(device);
-        let base = fractadyne_gpu::render_iter_tiled(device, queue, &req, CORRECT_WORK_BUDGET, None, None, Some(&iter_scaffold)).ok()?;
+        let base = fractadyne_gpu::render_iter_tiled_aux(device, queue, &req, CORRECT_WORK_BUDGET, None, None, Some(&iter_scaffold)).ok()?;
         for (c, v) in counters.iter_mut().zip(base.counters) {
             *c += v;
         }
         iterate_ms += base.iterate_ms;
         max_dispatch_ms = max_dispatch_ms.max(base.max_dispatch_ms);
         let mut merged = base.pixels;
+        let mut merged_aux = base.aux;
         // Direct path never glitches; nothing to correct.
         if RenderMode::from_u32(req.mode).is_direct() {
             return Some(CorrectedIter {
-                pixels: merged, refs_used: 1, residual: 0, counters, iterate_ms, max_dispatch_ms,
+                pixels: merged, aux: merged_aux, refs_used: 1, residual: 0, counters, iterate_ms, max_dispatch_ms,
             });
         }
         let center_bf = [vp.center_x.clone(), vp.center_y.clone()];
@@ -5309,8 +5323,9 @@ impl FractadyneApp {
             // an `Err` is a genuine device failure, and we keep the merge earlier passes built.
             let coords: Vec<[u32; 2]> =
                 glitch.iter().map(|&i| [(i % w) as u32, (i / w) as u32]).collect();
-            // Both branches yield the same thing: the G-buffer for `glitch`, in `glitch` order.
-            let pass = if fractadyne_gpu::gather_dispatch_safe(r.max_iter) {
+            // Both branches yield the same thing: the G-buffer for `glitch` (and its aux plane, when
+            // the frame carries the final angle), in `glitch` order.
+            let (pass, pass_aux) = if fractadyne_gpu::gather_dispatch_safe(r.max_iter) {
                 let gp = gather.get_or_insert_with(|| fractadyne_gpu::GatherPass::new(device));
                 match gp.run(device, queue, &r, &coords, CORRECT_WORK_BUDGET, None) {
                     Ok(g) => {
@@ -5319,7 +5334,7 @@ impl FractadyneApp {
                         }
                         max_dispatch_ms = max_dispatch_ms.max(g.max_dispatch_ms);
                         debug_assert_eq!(g.pixels.len(), glitch.len() * 4);
-                        g.pixels
+                        (g.pixels, g.aux)
                     }
                     Err(_) => break,
                 }
@@ -5328,7 +5343,7 @@ impl FractadyneApp {
                 for &i in &glitch {
                     roi[i] = true;
                 }
-                match fractadyne_gpu::render_iter_tiled(
+                match fractadyne_gpu::render_iter_tiled_aux(
                     device, queue, &r, CORRECT_WORK_BUDGET, None, Some(&roi), Some(&iter_scaffold),
                 ) {
                     Ok(p) => {
@@ -5337,7 +5352,7 @@ impl FractadyneApp {
                         }
                         iterate_ms += p.iterate_ms;
                         max_dispatch_ms = max_dispatch_ms.max(p.max_dispatch_ms);
-                        glitch.iter().flat_map(|&i| p.pixels[i * 4..i * 4 + 4].to_vec()).collect()
+                        (texels_at(&p.pixels, &glitch), texels_at(&p.aux, &glitch))
                     }
                     Err(_) => break,
                 }
@@ -5348,6 +5363,9 @@ impl FractadyneApp {
             for (k, &i) in glitch.iter().enumerate() {
                 if pass[k * 4] >= -1.5 {
                     merged[i * 4..i * 4 + 4].copy_from_slice(&pass[k * 4..k * 4 + 4]);
+                    if !merged_aux.is_empty() {
+                        merged_aux[i * 4..i * 4 + 4].copy_from_slice(&pass_aux[k * 4..k * 4 + 4]);
+                    }
                 }
             }
         }
@@ -5367,21 +5385,21 @@ impl FractadyneApp {
             let mut r = req.clone();
             r.glitch_on = 0;
             let coords: Vec<[u32; 2]> = leftover.iter().map(|&i| [(i % w) as u32, (i / w) as u32]).collect();
-            let plain: Option<Vec<f32>> = if fractadyne_gpu::gather_dispatch_safe(r.max_iter) {
+            let plain: Option<(Vec<f32>, Vec<f32>)> = if fractadyne_gpu::gather_dispatch_safe(r.max_iter) {
                 let gp = gather.get_or_insert_with(|| fractadyne_gpu::GatherPass::new(device));
                 gp.run(device, queue, &r, &coords, CORRECT_WORK_BUDGET, None).ok().map(|g| {
                     for (c, v) in counters.iter_mut().zip(g.counters) {
                         *c += v;
                     }
                     max_dispatch_ms = max_dispatch_ms.max(g.max_dispatch_ms);
-                    g.pixels
+                    (g.pixels, g.aux)
                 })
             } else {
                 let mut roi = vec![false; w * h];
                 for &i in &leftover {
                     roi[i] = true;
                 }
-                fractadyne_gpu::render_iter_tiled(device, queue, &r, CORRECT_WORK_BUDGET, None, Some(&roi), Some(&iter_scaffold))
+                fractadyne_gpu::render_iter_tiled_aux(device, queue, &r, CORRECT_WORK_BUDGET, None, Some(&roi), Some(&iter_scaffold))
                     .ok()
                     .map(|p| {
                         for (c, v) in counters.iter_mut().zip(p.counters) {
@@ -5389,13 +5407,16 @@ impl FractadyneApp {
                         }
                         iterate_ms += p.iterate_ms;
                         max_dispatch_ms = max_dispatch_ms.max(p.max_dispatch_ms);
-                        leftover.iter().flat_map(|&i| p.pixels[i * 4..i * 4 + 4].to_vec()).collect()
+                        (texels_at(&p.pixels, &leftover), texels_at(&p.aux, &leftover))
                     })
             };
             // A device error here keeps the sentinels, exactly as before this pass existed.
-            if let Some(px) = plain {
+            if let Some((px, aux)) = plain {
                 for (k, &i) in leftover.iter().enumerate() {
                     merged[i * 4..i * 4 + 4].copy_from_slice(&px[k * 4..k * 4 + 4]);
+                    if !merged_aux.is_empty() {
+                        merged_aux[i * 4..i * 4 + 4].copy_from_slice(&aux[k * 4..k * 4 + 4]);
+                    }
                 }
             }
         }
@@ -5408,13 +5429,14 @@ impl FractadyneApp {
                 ),
             );
         }
-        Some(CorrectedIter { pixels: merged, refs_used, residual, counters, iterate_ms, max_dispatch_ms })
+        Some(CorrectedIter { pixels: merged, aux: merged_aux, refs_used, residual, counters, iterate_ms, max_dispatch_ms })
     }
 
     /// Full glitch-corrected offscreen render → colored image. Runs multi-reference correction on
     /// the iteration buffer, then colors it. Returns `None` (caller falls back to a normal export)
     /// when the size exceeds the GPU's single-texture limit — tiling is future work — or the
-    /// coloring method needs per-orbit aux statistics the merged buffer can't carry.
+    /// coloring needs running orbit statistics the merged buffer can't carry (it carries the final
+    /// angle, which is read off the final z).
     /// `req` is the caller's already-built request, reused for the COLOR pass. ⭐⭐**Passing it
     /// saves a whole second reference build** — the color pass reads the merged iteration buffer
     /// and never touches the orbit, so building one here was pure waste. Measured at 2.37e4000×:
@@ -5447,7 +5469,7 @@ impl FractadyneApp {
         let ss = req.map_or(1, |r| r.ss.max(1));
         let (iw, ih) = (width * ss, height * ss);
         let max_dim = device.limits().max_texture_dimension_2d;
-        if self.coloring.accumulates_any() {
+        if self.coloring.accumulates_as_it_runs() {
             return None;
         }
         if iw > max_dim || ih > max_dim || (iw as u64) * (ih as u64) > MAX_CORRECT_PX {
@@ -5491,8 +5513,8 @@ impl FractadyneApp {
                 &built
             }
         };
-        let mut res = fractadyne_gpu::color_iter_buffer_ss(device, queue, req, &ci.pixels, ss).ok()?;
-        // color_iter_buffer only colors; carry the correction's accumulated counters/time so
+        let mut res = fractadyne_gpu::color_iter_aux_ss(device, queue, req, &ci.pixels, &ci.aux, ss).ok()?;
+        // color_iter_aux_ss only colors; carry the correction's accumulated counters/time so
         // the perf line and counters reflect what the multi-reference render actually did.
         res.counters = ci.counters;
         res.iterate_ms = ci.iterate_ms;
@@ -5549,7 +5571,8 @@ impl FractadyneApp {
     /// field into per-pixel speckle (corpus 14/15). Two passes: the tiled iteration buffer
     /// (`render_iter_tiled`, any size), then a CPU min/max over the escaped pixels to set
     /// `cycle = sweeps/range`, `offset = -min·cycle`, then color; supersampled and box-downsampled.
-    /// Returns `None` (caller falls back to the normal export) for aux coloring, an all-interior
+    /// Returns `None` (caller falls back to the normal export) for a coloring by a running orbit
+    /// statistic (the final angle is carried: Decomposition, the angle colorings), an all-interior
     /// frame (nothing to normalize), or a supersampled size past the single-texture color cap.
     /// `prev_smoothed` carries the EMA of the escape-value range from earlier frames of a TOUR, so
     /// the palette mapping does not BREATHE frame to frame: normalizing each frame to its own
@@ -5580,7 +5603,7 @@ impl FractadyneApp {
         if iw > max_dim
             || ih > max_dim
             || (iw as u64) * (ih as u64) > MAX_PX
-            || self.coloring.accumulates_any()
+            || self.coloring.accumulates_as_it_runs()
         {
             return None;
         }
@@ -5655,7 +5678,7 @@ impl FractadyneApp {
             self.apply_norm_eq(&mut req, clo, chi, q);
         }
         // Pass 2 — color the buffer with the normalized cycle.
-        let mut res = fractadyne_gpu::color_iter_buffer(device, queue, &req, &iter.pixels).ok()?;
+        let mut res = fractadyne_gpu::color_iter_aux_ss(device, queue, &req, &iter.pixels, &iter.aux, 1).ok()?;
         // Box-downsample the supersampled colored buffer to the output resolution.
         if ss > 1 {
             let (ow, oh) = (width as usize, height as usize);
@@ -5706,7 +5729,15 @@ impl FractadyneApp {
         req: &fractadyne_gpu::ExportRequest,
         work_budget: u64,
     ) -> Option<fractadyne_gpu::ExportResult> {
-        if !self.export_extra.is_empty() {
+        // A split reads back the main plane only: a frame that carries the final angle (coloring
+        // plan D1) is one card's.
+        let carries = !req.iter_stats().is_empty();
+        if carries && !self.export_extra.is_empty() {
+            crate::diag::log_line(
+                "render",
+                "--gpus: this normalized render carries the final angle, which a split does not read back: the window's card renders it",
+            );
+        } else if !self.export_extra.is_empty() {
             let (devices, names, adapters) =
                 crate::export::split_devices((device, queue, &self.gpu_name), &self.export_extra);
             let limits: Vec<eframe::wgpu::Limits> = devices.iter().map(|(d, _)| d.limits()).collect();
@@ -5730,7 +5761,7 @@ impl FractadyneApp {
                 );
             }
         }
-        fractadyne_gpu::render_iter_tiled(device, queue, req, work_budget, None, None, None).ok()
+        fractadyne_gpu::render_iter_tiled_aux(device, queue, req, work_budget, None, None, None).ok()
     }
 }
 
@@ -7967,7 +7998,8 @@ impl FractadyneApp {
             stat_gloss: self.coloring.stat_glossing(),
             steps: self.coloring.steps as f32,
             edge: self.effects.edge_shade(),
-            grid: self.effects.grid_lines(),
+            grid: self.effects.grid_lines(self.coloring.rays),
+            angle: self.coloring.angle_coloring(),
             relief: self.effects.relief_light(),
             life: None, // Life frames are built by `build_life_params`, not here
             lsystem: None, // nor L-system frames (`build_lsystem_params`)

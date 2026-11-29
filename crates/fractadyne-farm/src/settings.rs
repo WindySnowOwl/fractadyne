@@ -131,6 +131,8 @@ impl RenderSettings {
             ("equipotential spacing", self.coloring.equipotential_spacing),
             ("equipotential width", self.coloring.equipotential_width),
             ("equipotential strength", self.coloring.equipotential_strength),
+            ("angle phase", self.coloring.angle_phase),
+            ("binary decomposition strength", self.coloring.binary_decomposition_strength),
             ("relief steep within", self.coloring.light_steep_px),
             ("relief highlight", self.coloring.light_highlight),
             ("relief shininess", self.coloring.light_shininess),

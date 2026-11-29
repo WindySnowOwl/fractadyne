@@ -84,6 +84,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "lanes", "hook", "transfer", "edges", "equipotentials", "relief", "equalize", "palette-oklab",
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
+    "angle-colorings",
 ];
 
 /// Groups that run ONLY when named. ⛔Kept out of `GROUPS` so a bare `--selftest` never pays for
@@ -798,6 +799,10 @@ impl FractadyneApp {
         self.coloring.stat_layer = fractadyne_core::coloring::BandTexture::None;
         self.coloring.stat_bump = fractadyne_core::coloring::BandTexture::None;
         self.coloring.stat_gloss = fractadyne_core::coloring::BandTexture::None;
+        // The angle colorings and the rays (D1) change every picture: off unless a check asks.
+        self.coloring.angle_phase = 0.0;
+        self.coloring.binary_decomposition = false;
+        self.coloring.rays = false;
         self.effects.de = false;
         self.effects.light = false;
         // D2.2: echo the effective config so any residual leak is visible in the report
@@ -8613,6 +8618,12 @@ impl FractadyneApp {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
+        // ---- the angle colorings and the rays (coloring plan D1): `angle_colorings` ----
+        if want("angle-colorings") {
+            for c in self.angle_coloring_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
         if want("main-stack") {
             for c in main_stack::main_stack_checks() {
                 push_check(&mut checks, &mut last_check_t, c);
@@ -12281,6 +12292,9 @@ zoom = \"1e94\"
                 stat_bump_height: 11.0,
                 stat_gloss: fractadyne_core::coloring::BandTexture::Stripe,
                 stat_gloss_amount: 0.45,
+                angle_phase: 0.75,
+                binary_decomposition: true,
+                binary_decomposition_strength: 0.65,
                 light: true,
                 light_angle: -1.25,
                 light_height: 3.5,
@@ -12303,6 +12317,7 @@ zoom = \"1e94\"
                 equipotential_width: 3.5,
                 equipotential_strength: 0.45,
                 equipotential_color: [0.6, 0.5, 0.4],
+                equipotential_rays: true,
                 two_color: TwoColor::Binary,
                 lo: [0.9, 0.1, 0.1],
                 hi: [0.1, 0.9, 0.1],
@@ -12560,6 +12575,7 @@ zoom = \"1e94\"
                 equipotential_width: 2.25,
                 equipotential_strength: 0.8,
                 equipotential_color: [0.95, 0.9, 0.2],
+                equipotential_rays: true,
                 color_method: ColorMethod::Stripe.key().into(),
                 stripe_freq: 9.5,
                 stripe_tail: true,
@@ -12603,6 +12619,10 @@ zoom = \"1e94\"
                 // Its gloss (E5).
                 stat_gloss: "stripe".into(),
                 stat_gloss_amount: 0.55,
+                // The angle colorings (D1).
+                angle_phase: -1.5,
+                binary_decomposition: true,
+                binary_decomposition_strength: 0.3,
                 custom_palette: vec![[0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 1.0]],
                 custom_palette_flat: true,
                 custom_segments: vec![fractadyne_state::PaletteSegment {
@@ -14941,7 +14961,7 @@ zoom = \"1e94\"
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
                 fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
             };
-            let grid = |spacing: f32, width: f32, strength: f32, color: [f32; 3]| fractadyne_gpu::GridLines { on: true, spacing, width, strength, color };
+            let grid = |spacing: f32, width: f32, strength: f32, color: [f32; 3]| fractadyne_gpu::GridLines { on: true, rays: false, spacing, width, strength, color };
             let lined_px = |t: &[f32; 4]| t[0] >= 0.0 && t[3] <= 1.0e20;
             // The share of pixels more than one 8-bit level apart, and the largest gap.
             let apart = |g: &[f32], c: &[[f64; 3]]| -> (f64, f64) {
@@ -17224,5 +17244,6 @@ mod count_base;
 mod round_trip;
 mod tour_trap_fit;
 mod view_rotation;
+mod angle_colorings;
 mod basins;
 mod main_stack;

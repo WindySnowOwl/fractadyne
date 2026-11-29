@@ -96,6 +96,10 @@ pub(crate) struct ViewColoring {
     /// The Smooth method's gloss (E5) and its amount.
     pub(crate) stat_gloss: fractadyne_core::coloring::BandTexture,
     pub(crate) stat_gloss_amount: f32,
+    /// The angle colorings (D1): Angle phase, Binary decomposition and its strength.
+    pub(crate) angle_phase: f32,
+    pub(crate) binary_decomposition: bool,
+    pub(crate) binary_decomposition_strength: f32,
     /// Relief lighting: on, angle (radians), the "Relief" slider.
     pub(crate) light: bool,
     pub(crate) light_angle: f32,
@@ -124,6 +128,8 @@ pub(crate) struct ViewColoring {
     pub(crate) equipotential_width: f32,
     pub(crate) equipotential_strength: f32,
     pub(crate) equipotential_color: [f32; 3],
+    /// The rays, with the equipotential lines' settings (D1).
+    pub(crate) equipotential_rays: bool,
     /// Duotone or Binary, and the two colors they share (display-space RGB): Duotone's shadow and
     /// highlight, Binary's in-set and out-of-set colors.
     pub(crate) two_color: TwoColor,
@@ -192,6 +198,9 @@ impl ViewColoring {
             stat_bump_height: s.stat_bump_height,
             stat_gloss: fractadyne_core::coloring::BandTexture::parse_key(&s.stat_gloss).unwrap_or_default(),
             stat_gloss_amount: s.stat_gloss_amount,
+            angle_phase: s.angle_phase,
+            binary_decomposition: s.binary_decomposition,
+            binary_decomposition_strength: s.binary_decomposition_strength,
             light: s.light,
             light_angle: s.light_angle,
             light_height: s.light_height,
@@ -214,6 +223,7 @@ impl ViewColoring {
             equipotential_width: s.equipotential_width,
             equipotential_strength: s.equipotential_strength,
             equipotential_color: s.equipotential_color,
+            equipotential_rays: s.equipotential_rays,
             // Binary first, as `chosen_gradient` reads the two switches.
             two_color: if s.use_binary {
                 TwoColor::Binary
@@ -296,6 +306,9 @@ impl ViewColoring {
                 t => t.key().to_string(),
             },
             stat_gloss_amount: self.stat_gloss_amount,
+            angle_phase: self.angle_phase,
+            binary_decomposition: self.binary_decomposition,
+            binary_decomposition_strength: self.binary_decomposition_strength,
             light: self.light,
             light_angle: self.light_angle,
             light_height: self.light_height,
@@ -318,6 +331,7 @@ impl ViewColoring {
             equipotential_width: self.equipotential_width,
             equipotential_strength: self.equipotential_strength,
             equipotential_color: self.equipotential_color,
+            equipotential_rays: self.equipotential_rays,
             use_binary: self.two_color == TwoColor::Binary,
             use_duotone: self.two_color == TwoColor::Duotone,
             duotone_lo: self.lo,

@@ -228,8 +228,7 @@ impl ColorMethod {
     pub const fn can(self, c: Capability) -> bool {
         let stats = self.orbit_stats();
         match c {
-            Capability::GlitchCorrection | Capability::NormalizedExport => stats.is_empty(),
-            Capability::LiveWalk => !stats.accumulates(),
+            Capability::GlitchCorrection | Capability::NormalizedExport | Capability::LiveWalk => !stats.accumulates(),
             Capability::Strips => !self.reads_aux(),
             Capability::Series => !stats.blocks_iter_skip(),
             Capability::Bla => stats.rides_bla(),
@@ -277,10 +276,10 @@ pub enum Lacks {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Capability {
     /// A glitch-corrected export (a second reference for the pixels the first one failed): the
-    /// corrector carries no orbit statistics.
+    /// corrector carries no running statistic, only the final angle (coloring plan D1).
     GlitchCorrection,
     /// The normalized export (`--normalize`, a tour's `normalize`): its range and color passes read
-    /// the main lane only.
+    /// the main lane, and the final angle beside it (coloring plan D1).
     NormalizedExport,
     /// A picture assembled from strips (a zoom video, `--assemble`): strips keep the main lane only.
     Strips,
@@ -1884,6 +1883,149 @@ pub fn grid_weight(mu: f64, d_px: f64, ln_p: f64, spacing: f64, width: f64, stre
     (strength * c * near * precise).clamp(0.0, 1.0)
 }
 
+// ---- The escaping orbit's angle (coloring plan D1) ----
+//
+// Three colorings by the argument of z_N, the orbit's first iterate past the escape radius, over any
+// method: Angle phase turns the palette along each band of the escape count (the palette position
+// plus `phase` times the angle in turns), Binary decomposition darkens the half of each cell whose
+// z_N is below the real axis, and the Rays are lines of constant external angle among the
+// equipotential lines.
+//
+// How fast the angle turns on screen needs no lane of its own. The distance estimate is
+// d = |z| ln|z| / |dz/dc|, and |grad arg z| = |dz/dc| / |z|, so |grad arg z| = ln|z_N| / d exactly.
+// ln|z_N| comes from the count's fraction: the count is N + 1 - nu with nu = log_p(log2|z_N|), and
+// the escape radius R puts nu within one of its floor log_p(log2 R) (`AngleForm::nu_floor`), so the
+// fraction gives nu whatever whole number N, and the frame's count base, add.
+//
+// The rays. Far out z_N is the Böttcher coordinate's p^N-th power, so the angle in band N is
+// a_N = p^N theta mod 1 of the external angle theta, and the rays theta = j/M are the lines
+// a_N = i/K, K = M / p^N: p times fewer a turn in each band further in, where the angle turns p
+// times faster, so each ray goes on from its own line in the band before. The levels are the powers
+// of a base b of which p is a power (2 for degrees 2, 4 and 8, else p itself), so that a level's K
+// is another level's in every band. A texel takes the K that puts its lines `spacing` to b times
+// that apart and fades the next level in, as the equipotential lines do; K below 1 cannot be drawn
+// without theta's higher digits, so those texels take the lines a_N = 0, faded by how many times too
+// dense they are.
+
+/// The most palette cycles a turn of the angle takes (Angle phase), either way round.
+pub const ANGLE_PHASE_MAX: f32 = 4.0;
+/// How much Binary decomposition darkens its half until it is set.
+pub const BINARY_STRENGTH_DEFAULT: f32 = 0.5;
+/// The angle lane's f32 step, in turns: where a step is a pixel or more the rays, which the angle
+/// places, fade as the equipotential lines do for the count's ([`GRID_PRECISION_FADE`]).
+pub const ANGLE_STEP: f64 = 1.0 / 8388608.0;
+/// The most rays a turn (2^24): past it a whole number of lines is no longer an f32. The precision
+/// fade has taken them out before that.
+pub const RAYS_MAX: f64 = 16777216.0;
+
+/// The angle of z_N in turns, 0 to 1 counterclockwise from the positive real axis, from the angle
+/// lane (`atan2 / 2 pi + 0.5`); `None` where the lane is exactly 0, as in every texel of a frame that
+/// carries no angle (the one real angle it stands for is the negative real axis approached from
+/// below, to the last bit).
+pub fn angle_turn(lane: f64) -> Option<f64> {
+    (lane != 0.0).then(|| (lane + 0.5).rem_euclid(1.0))
+}
+
+/// What the angle colorings need of a formula ([`AngleForm::of`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AngleForm {
+    /// The log of its escape degree p, 0 where it has no distance estimate (no slope, no rays, and
+    /// the binary half not filtered).
+    pub ln_p: f64,
+    /// The floor of nu = log_p(log2|z_N|) at its escape radius: nu is from here to one above.
+    pub nu_floor: f64,
+    /// The base of the rays' levels: 2 where p is a power of 2, else p (0 without a degree).
+    pub ray_base: f64,
+}
+
+impl AngleForm {
+    /// No degree: no distance estimate to take the angle's slope from.
+    pub const NONE: AngleForm = AngleForm { ln_p: 0.0, nu_floor: 0.0, ray_base: 0.0 };
+
+    /// Degree `power`, iterated to the escape radius `bailout`.
+    pub fn new(power: u32, bailout: f64) -> Self {
+        let ln_p = (power as f64).ln();
+        let ray_base = if power.is_power_of_two() { 2.0 } else { power as f64 };
+        AngleForm { ln_p, nu_floor: bailout.log2().ln() / ln_p, ray_base }
+    }
+
+    /// `formula`'s.
+    pub fn of(formula: u32) -> Self {
+        if crate::formula::caps(formula).distance_estimate {
+            Self::new(crate::formula::power(formula), crate::formula::bailout(formula))
+        } else {
+            Self::NONE
+        }
+    }
+
+    /// nu from the smooth count `mu`, known to any whole number (so stored less the frame's count
+    /// base, too).
+    pub fn nu(&self, mu: f64) -> f64 {
+        self.nu_floor + ((-mu).rem_euclid(1.0) - self.nu_floor).rem_euclid(1.0)
+    }
+
+    /// How fast the angle turns at a texel `d_px` output pixels from the set, in turns an output
+    /// pixel: ln|z_N| / (2 pi d). 0 without a degree.
+    pub fn slope(&self, mu: f64, d_px: f64) -> f64 {
+        if self.ln_p <= 0.0 {
+            return 0.0;
+        }
+        std::f64::consts::LN_2 * (self.nu(mu) * self.ln_p).exp() / (std::f64::consts::TAU * d_px)
+    }
+}
+
+/// How much of a tap that spans `w` turns, centered at `turn`, has z_N below the real axis (the
+/// angle between a half and a whole turn): the box-filtered half, so a cell narrower than a pixel
+/// comes out half covered rather than as noise.
+pub fn binary_below(turn: f64, w: f64) -> f64 {
+    if w < 0.25 {
+        // How far inside the half the center is, negative outside it. Not the difference of
+        // integrals below, which loses the edge of a cell thousands of pixels wide to rounding.
+        let inside = 0.25 - ((turn - 0.25).rem_euclid(1.0) - 0.5).abs();
+        return (0.5 + inside / w.max(1.0e-12)).clamp(0.0, 1.0);
+    }
+    let sum = |x: f64| 0.5 * x.floor() + (x.rem_euclid(1.0) - 0.5).max(0.0);
+    ((sum(turn + 0.5 * w) - sum(turn - 0.5 * w)) / w).clamp(0.0, 1.0)
+}
+
+/// How many rays a turn level `k` draws: `base`^k, 1 for a level below 0, and for a level past
+/// [`RAYS_MAX`] the last one under it. Multiplied out, not `exp`: a GPU's is a few rays off at the
+/// fine levels, and a level must be a whole power for its rays to go on across the bands.
+pub fn ray_lines(base: f64, k: f64) -> f64 {
+    let mut n = 1.0;
+    let mut i = 0.0;
+    while i < k && n * base <= RAYS_MAX {
+        n *= base;
+        i += 1.0;
+    }
+    n
+}
+
+/// The line color's share in a texel under the rays, as the color pass's `grid_shaded` mixes it:
+/// [`grid_weight`]'s terms, with `turn` the texel's angle. 0 to 1.
+#[allow(clippy::too_many_arguments)] // a texel's three lanes and the lines' four settings
+pub fn ray_weight(turn: f64, mu: f64, d_px: f64, form: &AngleForm, spacing: f64, width: f64, strength: f64, tap: f64) -> f64 {
+    let slope = form.slope(mu, d_px);
+    if slope <= 0.0 {
+        return 0.0;
+    }
+    // K lines a turn are 1 / (K slope) pixels apart.
+    let lev = -(slope * spacing.max(GRID_SPACING_MIN as f64)).ln() / form.ray_base.ln();
+    let k0 = lev.floor();
+    let fr = lev - k0;
+    let cover = |k: f64| {
+        let lines = ray_lines(form.ray_base, k);
+        let f = ((lines * turn + 0.5).rem_euclid(1.0) - 0.5).abs() / lines;
+        grid_cover(f / slope, width, tap) * form.ray_base.powf(k.min(0.0))
+    };
+    let c = cover(k0).max(smoothstep(0.0, 1.0, fr) * cover(k0 + 1.0));
+    let near = smoothstep(GRID_SET_FADE.0, GRID_SET_FADE.1, d_px);
+    // The count's step decides the level (through nu), the angle's where the line is.
+    let count = 1.0 - smoothstep(GRID_PRECISION_FADE.0, GRID_PRECISION_FADE.1, mu.abs() * (-23.0f64).exp2() * d_px * form.ln_p);
+    let angle = 1.0 - smoothstep(GRID_PRECISION_FADE.0, GRID_PRECISION_FADE.1, ANGLE_STEP / slope);
+    (strength * c * near * count * angle).clamp(0.0, 1.0)
+}
+
 // ---- Relief lighting: the slope from the distance and the highlight (coloring plan C5) ----
 //
 // The relief light shades the surface whose horizontal direction of steepest ascent is the stored
@@ -1960,6 +2102,9 @@ mod edge_tests;
 #[cfg(test)]
 #[path = "../tests/unit/coloring/grid_tests.rs"]
 mod grid_tests;
+#[cfg(test)]
+#[path = "../tests/unit/coloring/angle_tests.rs"]
+mod angle_tests;
 #[cfg(test)]
 #[path = "../tests/unit/coloring/relief_tests.rs"]
 mod relief_tests;

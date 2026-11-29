@@ -47,6 +47,9 @@ fn scrambled() -> ViewColoring {
         stat_bump_height: 11.0,
         stat_gloss: fractadyne_core::coloring::BandTexture::Stripe,
         stat_gloss_amount: 0.35,
+        angle_phase: 2.25,
+        binary_decomposition: true,
+        binary_decomposition_strength: 0.85,
         light: true,
         light_angle: -1.25,
         light_height: 3.5,
@@ -69,6 +72,7 @@ fn scrambled() -> ViewColoring {
         equipotential_width: 4.5,
         equipotential_strength: 0.3,
         equipotential_color: [0.7, 0.6, 0.5],
+        equipotential_rays: true,
         two_color: TwoColor::Binary,
         lo: [0.9, 0.1, 0.1],
         hi: [0.1, 0.9, 0.1],
@@ -187,6 +191,21 @@ fn variants() -> Vec<ViewColoring> {
         equipotential_width: 0.75,
         equipotential_strength: 0.25,
         equipotential_color: [1.0, 1.0, 1.0],
+        ..d.clone()
+    });
+    // The angle colorings and the rays (D1), over more than one method: each alone, the rays at the
+    // lines' settings with the lines off, and all together.
+    v.push(ViewColoring { angle_phase: 1.0, ..d.clone() });
+    v.push(ViewColoring { angle_phase: -0.5, method: ColorMethod::Distance, ..d.clone() });
+    v.push(ViewColoring { binary_decomposition: true, ..d.clone() });
+    v.push(ViewColoring { binary_decomposition: true, binary_decomposition_strength: 1.0, method: ColorMethod::Stripe, ..d.clone() });
+    v.push(ViewColoring { equipotential_rays: true, equipotential_spacing: 12.0, equipotential_color: [1.0, 0.9, 0.8], ..d.clone() });
+    v.push(ViewColoring {
+        angle_phase: 0.25,
+        binary_decomposition: true,
+        binary_decomposition_strength: 0.4,
+        equipotentials: true,
+        equipotential_rays: true,
         ..d.clone()
     });
     for tc in TwoColor::ON {

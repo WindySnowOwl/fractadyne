@@ -364,7 +364,7 @@ impl crate::FractadyneApp {
                 };
                 // Dense lines at full strength, so a wrong distance would move them.
                 colour.grid = if lines {
-                    fractadyne_gpu::GridLines { on: true, spacing: 6.0, width: 1.5, strength: 1.0, color: [0.0; 3] }
+                    fractadyne_gpu::GridLines { on: true, rays: false, spacing: 6.0, width: 1.5, strength: 1.0, color: [0.0; 3] }
                 } else {
                     fractadyne_gpu::GridLines::default()
                 };

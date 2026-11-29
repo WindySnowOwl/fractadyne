@@ -217,6 +217,29 @@ impl crate::FractadyneApp {
             .on_disabled_hover_text(tr!(panel_stat_gloss_off));
     }
 
+    /// The angle colorings (coloring plan D1), over any method of a family whose orbits have a final
+    /// angle: Angle phase, and Binary decomposition with its strength while it is on.
+    fn angle_rows(&mut self, ui: &mut egui::Ui) {
+        let r = labelled(ui, &tr!(panel_angle_phase), |ui| {
+            ui.add(egui::Slider::new(&mut self.coloring.angle_phase, crate::slider_range::ANGLE_PHASE))
+        });
+        if slider_double_clicked(&r) {
+            self.coloring.angle_phase = 0.0;
+        }
+        r.on_hover_text(format!("{}\n\n{}", tr!(panel_angle_phase_hover), tr!(panel_double_click_reset)));
+        ui.checkbox(&mut self.coloring.binary_decomposition, tr!(panel_binary_decomposition))
+            .on_hover_text(tr!(panel_binary_decomposition_hover));
+        if self.coloring.binary_decomposition {
+            let r = labelled(ui, &tr!(panel_binary_decomposition_strength), |ui| {
+                ui.add(egui::Slider::new(&mut self.coloring.binary_strength, crate::slider_range::BINARY_STRENGTH))
+            });
+            if slider_double_clicked(&r) {
+                self.coloring.binary_strength = fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_binary_decomposition_strength_hover), tr!(panel_double_click_reset)));
+        }
+    }
+
     /// The trap's tail (F4 part 5), the method's trap and the inside's alike: Tail only, and its
     /// length while it is on. Under the trap's shape, wherever that is drawn.
     fn trap_tail_rows(&mut self, ui: &mut egui::Ui) {
@@ -920,6 +943,10 @@ impl FractadyneApp {
                 if self.coloring.color_method == ColorMethod::OrbitTrap {
                     self.trap_shape_row(ui);
                 }
+                // The angle colorings (D1), over whichever method.
+                if ColorMethod::Decomposition.lacks(caps).is_none() {
+                    self.angle_rows(ui);
+                }
                 // The palette, and how it looks.
                 ui.separator();
                 // ⭐**The collapsed label NAMES a saved gradient rather than saying "Custom".** The
@@ -1285,7 +1312,7 @@ impl FractadyneApp {
                 // and the note says it does nothing here.
                 let has_de = self.fractal.caps().distance_estimate;
                 let no_de = tr!(coloring_needs_derivative, family = self.fractal.display_name());
-                if !has_de && (self.effects.light || self.effects.de || self.effects.edge || self.effects.grid) {
+                if !has_de && (self.effects.light || self.effects.de || self.effects.edge || self.effects.grid || self.coloring.rays) {
                     ui.label(
                         egui::RichText::new(tr!(panel_effects_no_de, family = self.fractal.display_name()))
                             .small()
@@ -1467,7 +1494,11 @@ impl FractadyneApp {
                 ui.add_enabled(has_de, egui::Checkbox::new(&mut self.effects.grid, tr!(panel_equipotentials)))
                     .on_hover_text(tr!(panel_equipotentials_hover))
                     .on_disabled_hover_text(&no_de);
-                ui.add_enabled_ui(has_de && self.effects.grid, |ui| {
+                // The rays (D1): with the lines above, a mesh; alone, rays. The rows below are both's.
+                ui.add_enabled(has_de, egui::Checkbox::new(&mut self.coloring.rays, tr!(panel_equipotential_rays)))
+                    .on_hover_text(tr!(panel_equipotential_rays_hover))
+                    .on_disabled_hover_text(&no_de);
+                ui.add_enabled_ui(has_de && (self.effects.grid || self.coloring.rays), |ui| {
                     let d = fractadyne_state::ColoringSpec::default();
                     let r = labelled(ui, &tr!(panel_equipotential_spacing), |ui| {
                         ui.add(

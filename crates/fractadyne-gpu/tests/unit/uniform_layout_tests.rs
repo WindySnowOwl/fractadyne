@@ -179,6 +179,11 @@ fn the_palette_fade_fields_line_up() {
         ("gloss_stat", std::mem::offset_of!(ColorUniforms, gloss_stat)),
         ("gloss_amount", std::mem::offset_of!(ColorUniforms, gloss_amount)),
         ("gloss_center", std::mem::offset_of!(ColorUniforms, gloss_center)),
+        // The angle colorings (D1): swapped, the phase would be the darkening.
+        ("angle_phase", std::mem::offset_of!(ColorUniforms, angle_phase)),
+        ("binary_strength", std::mem::offset_of!(ColorUniforms, binary_strength)),
+        ("angle_nu_floor", std::mem::offset_of!(ColorUniforms, angle_nu_floor)),
+        ("ray_base", std::mem::offset_of!(ColorUniforms, ray_base)),
         ("count_base", std::mem::offset_of!(ColorUniforms, count_base)),
     ] {
         assert_eq!(wgsl_field_offset(&fields, wgsl), rust, "`{wgsl}` is at another offset in ColorU than in ColorUniforms");

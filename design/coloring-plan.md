@@ -1682,6 +1682,55 @@ stop (3) are not done.
   steps `basin-solid`, `basin`, `basin-plane`, and renders looked at to 1e70 (floatexp) on the
   rabbit's α point and on Multibrot 3 and 5.
 
+**D1 as built (2026-11-29).** Angle phase, Binary decomposition and the rays, as the user chose from
+the prototype (2026-11-28; `local/research_notes/Fractal coloring methods/prototype/angle`). The
+classic look (distance, dwell and decomposition) is no setting of its own: Binary decomposition
+with Edge shading (C3) and Steps (C2).
+
+- The angle is the lane B8 made, `atan2 / 2π + 0.5` at escape, carried with any method when one of
+  the three is on (`ColoringConfig::orbit_stats_with`). It is exactly 0 where a frame carries none,
+  which no angle but one gives, so a texel without it (the picture on screen until the new frame
+  lands, a tile not yet drawn, Newton, a strip) keeps its color.
+- How fast the angle turns needs no lane: `|∇arg z_N| = ln|z_N| / d` exactly, ln|z_N| from the
+  count's fraction, since ν = log_p log2|z_N| is within one of its floor at the escape radius
+  (`AngleForm`; Multibrot 8's radius is 128). Checked against the angle's change to the next pixels
+  in the GPU's lanes: the median ratio 1.0000 in seven frames (direct, df32 and floatexp, degrees
+  2, 3 and 8, a Julia set, Phoenix).
+- Angle phase adds `phase · arg/2π` to the palette position after the map. Its anti-aliasing
+  footprint joins the count's as the sides of a right triangle (the two gradients are
+  perpendicular). Binary decomposition takes `1 − strength · share` of the OKLab lightness, the
+  share of a tap below the real axis box-filtered (`binary_below`).
+- The rays: the lines a_N = i/K of band N's angle, K a power of a base b (2 for degrees 2, 4 and
+  8, else the degree), so a ray goes on across the bands; spacing to b times that apart, the next
+  level fading in (`ray_weight`). Powers are multiplied out (`ray_lines`), since a GPU's `exp` is
+  a few rays off. They fade near the set, where the count's step shows, and where the angle's
+  does. Below one ray a turn (near the set) the ray at angle 0 is drawn, faded by how much too
+  dense it is.
+- The corrector (its gather pass too) and the normalized export carry the final angle
+  (`render_iter_tiled_aux`, `color_iter_aux_ss`), so Decomposition takes both as well. A
+  normalized export that carries it does not split across cards. Zoom videos refuse it (strips
+  keep the main lane only).
+- **Cost, measured:** the color pass takes about 0.7 ms more with everything off: 2.4 against
+  3.1 ms at the seahorse at 150x, 2.7 against 3.4 at the overview (3840x2160 at ss 2, RTX 3080, GPU
+  timestamps, whole runs alternated against main with a nudged constant, 5 rounds). Each option on
+  adds 0.7 ms more at the seahorse and 1.1 at the overview, all of them together no more; the
+  iterate pass showed no clear change. Taking out one part at a time left it at 3.1; keeping one at
+  a time, Phase's color and its footprint cost nothing (2.4), and Binary decomposition and the
+  rays each cost the whole 0.7. It is the code and not the aux plane's fetch: with the angle read
+  from a uniform it took 3.0. A fetch of the angle's own, made only when drawn, made it 3.7 and
+  was taken out. The jumps would fit a step in the shader's register use, which is not shown. Not
+  fixed: TODO.md, "Coloring plan follow-ups".
+- Checked: core's `angle_tests`; the self-test group `angle-colorings` (12 checks). Each option is
+  its CPU definition on those seven frames, with controls; a frame without the angle keeps its
+  colors to the bit; the footprint; the gather's angle equals the tiled pass's to the bit. At a
+  Julia view the corrector works on, all 20 of the replaced pixels whose angle can be judged have
+  their own (none before the correction). ⛔The judge is a double-double orbit: an f64 one was off
+  by up to 0.41 of a turn there (the view is centered on the critical point, so one rounding of
+  z0² + c moves the pixel by thousandths of itself), and the pixels lie 2^-6 to 2^-72 px from the
+  set, so only those turning at most 2,500 times a pixel are judged. Sabotaged, each caught by its
+  own check alone: the corrector keeping the old angle, no footprint for the phase, no test for a
+  missing angle.
+
 ### E. Statistic combinations (tier 1 after B3)
 
 | Id  | Combination                        | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                           | Size |                                                                                                                        |     |
@@ -1864,55 +1913,56 @@ coloring in these places, so sequence the two with care:
 
 ## 10. Status
 
-| Step         | State                                                                                              | Commit                                                                                    |
-| ------------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| A9           | done, merged                                                                                       | `33c6527e` (merge `3d202f30`)                                                             |
-| A6           | done, merged                                                                                       | `2c898852` (merge `38d93def`)                                                             |
-| A2           | done, merged                                                                                       | `3e5aa578` (merge `2a14e005`)                                                             |
-| A4           | done, merged                                                                                       | `475e2190` (merge `b9812c74`)                                                             |
-| A8           | done, merged                                                                                       | `095a7131` (merge `1db50a24`)                                                             |
-| A1           | done, merged                                                                                       | `c15bd9c7` (merge `aa5b22e7`)                                                             |
-| A3           | done, merged                                                                                       | `3ee690d7` (merge `3c8a59e7`)                                                             |
-| A5b          | done, merged                                                                                       | `fddc6ada` (merge `e11d1890`)                                                             |
-| A5a          | done, merged                                                                                       | `05306f71` (merge `45c2e84d`)                                                             |
-| A7           | done, merged                                                                                       | `603275eb` (merge `1bfdc833`)                                                             |
-| A10          | done, merged                                                                                       | `aaffca7f` (merge `6ec2fc76`)                                                             |
-| B1           | done, merged (agent v41, deployed)                                                                 | `312c54a8` (merge `4efdbbb3`)                                                             |
-| B1 fixes     | Distance NaN; Newton's statistics methods                                                          | merges `91fa8f91`, `7722b660`                                                             |
-| B1b          | done, merged                                                                                       | `dc457c3f` (merge `2c51a6be`)                                                             |
-| B2           | done, merged                                                                                       | `c017a577` (merge `dcfd776b`)                                                             |
-| B3           | done, merged                                                                                       | `412fafc6` (merge `542a5264`)                                                             |
-| B4           | done, merged                                                                                       | `a5d7d74b` (merge `ba452e9c`)                                                             |
-| B6           | done, merged                                                                                       | `c1e4bd61` (merge `35001f80`)                                                             |
-| B7           | done, merged                                                                                       | `9e1efa0e` (merge `97c91c32`; step 1 `17b6d60d` with the browser's dual view, `ef2acde7`) |
-| B5           | done, merged                                                                                       | `b2b927d6` (merge `e3e53257`)                                                             |
-| B8           | done, merged                                                                                       | `fad9c868` (merge `d7593385`)                                                             |
-| B9           | done, merged                                                                                       | `6d18af38` (merge `23d32dc5`)                                                             |
-| B10          | done, merged                                                                                       | `2f9648d2` (merge `2f5db211`)                                                             |
-| C1           | done, merged                                                                                       | `58d6dce3` (merge `84af4b0d`)                                                             |
-| C4           | done, merged                                                                                       | `e99bfafd` (merge `9a3f9ff9`)                                                             |
-| C8           | done, merged; on by default on `feat/color-c8-aa-default`                                          | `5430aa2c` (merge `49153662`)                                                             |
-| C11          | done, merged                                                                                       | `b8a24c8f` (merge `a14b2296`)                                                             |
-| C9           | done, merged                                                                                       | `0b0c5f03` (merge `20e2fff5`)                                                             |
-| C2           | done, merged                                                                                       | `ca8acfe6` (merge `1694d7e4`)                                                             |
-| C3           | done, merged                                                                                       | `b0bd9259` (merge `550139a7`)                                                             |
-| C10          | done, merged                                                                                       | `43368601` (merge `cc471188`)                                                             |
-| C5           | done, merged                                                                                       | `ed36a532` (merge `2eb22119`)                                                             |
-| C6           | done, merged (after the C2 map fix, merge `c44d9d35`)                                              | `2674cffe` (merge `61325df2`)                                                             |
-| C6b          | done, merged (tours, zoom videos)                                                                  | `5d53ce76` (merge `9d08ac0d`)                                                             |
-| C6c          | done, merged                                                                                       | `92836a58` (merge `e5a0432a`)                                                             |
-| C7           | done, merged                                                                                       | `3535dd38` (merge `e472c5ce`)                                                             |
-| F4 (1)       | done, merged                                                                                       | `559bb679` (merge `a9c8704e`)                                                             |
-| F4 (2)       | done, merged                                                                                       | `bbabc385` (merge `0c082800`)                                                             |
-| F4 inside    | the trap method's inside with a trap of its own: done, merged                                      | `f8140294`, `6580ee12` (merge `67cf1e67`)                                                 |
-| F4 (3)       | done, merged (six shapes, compiled only into frames that draw one)                                 | `864af084`, `849bc9a5`, `e42772d9`, `08df4c87` (merge `99d5f8d6`)                         |
-| F4 (4)       | done, merged: outlines from SVG, in pipelines of their own (text next)                             | `24f4441e`, `f75980ed`, `10ea8fcf` (merge `933dd9fd`)                                     |
-| F4 (5)       | done, merged: the tail, every hit aged by its distance from the end                                | `c22e3c60` (merge `933dd9fd`)                                                             |
-| E1           | done, merged: Band texture, a statistic feathering Smooth's bands                                  | `9b27eaa1` (merge `933dd9fd`)                                                             |
-| E2           | done, merged: the band texture near the set                                                        | `1d366379` (merge `933dd9fd`)                                                             |
-| E3           | done, merged: the Layer, a statistic's gray merged over Smooth in five blends                      | `7530f39a` (merge `9796fa82`)                                                             |
-| E4           | done, merged: the Bump, a statistic's height lit by the relief light                               | `4b27de42` (merge `9796fa82`)                                                             |
-| E5           | done, merged: the Gloss, a statistic's gray weighing the relief light's highlight                  | `79dd16c8` (merge `d3aa942a`)                                                             |
-| D2           | done: the count base, stage 1 (exports, stills, tours, lanes) merged, stage 2 (the live view) done | stage 1 `cfa04833` (merge `5f765664`); stage 2 recorded with the next step                |
-| D4           | done: the basins inside for Julia views (z^d + c), the parameter plane one color                   | recorded at the merge                                                                     |
-| D1, D3, F, G | not started (F4 from part 4's text outlines)                                                       |                                                                                           |
+| Step      | State                                                                                              | Commit                                                                                    |
+| --------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| A9        | done, merged                                                                                       | `33c6527e` (merge `3d202f30`)                                                             |
+| A6        | done, merged                                                                                       | `2c898852` (merge `38d93def`)                                                             |
+| A2        | done, merged                                                                                       | `3e5aa578` (merge `2a14e005`)                                                             |
+| A4        | done, merged                                                                                       | `475e2190` (merge `b9812c74`)                                                             |
+| A8        | done, merged                                                                                       | `095a7131` (merge `1db50a24`)                                                             |
+| A1        | done, merged                                                                                       | `c15bd9c7` (merge `aa5b22e7`)                                                             |
+| A3        | done, merged                                                                                       | `3ee690d7` (merge `3c8a59e7`)                                                             |
+| A5b       | done, merged                                                                                       | `fddc6ada` (merge `e11d1890`)                                                             |
+| A5a       | done, merged                                                                                       | `05306f71` (merge `45c2e84d`)                                                             |
+| A7        | done, merged                                                                                       | `603275eb` (merge `1bfdc833`)                                                             |
+| A10       | done, merged                                                                                       | `aaffca7f` (merge `6ec2fc76`)                                                             |
+| B1        | done, merged (agent v41, deployed)                                                                 | `312c54a8` (merge `4efdbbb3`)                                                             |
+| B1 fixes  | Distance NaN; Newton's statistics methods                                                          | merges `91fa8f91`, `7722b660`                                                             |
+| B1b       | done, merged                                                                                       | `dc457c3f` (merge `2c51a6be`)                                                             |
+| B2        | done, merged                                                                                       | `c017a577` (merge `dcfd776b`)                                                             |
+| B3        | done, merged                                                                                       | `412fafc6` (merge `542a5264`)                                                             |
+| B4        | done, merged                                                                                       | `a5d7d74b` (merge `ba452e9c`)                                                             |
+| B6        | done, merged                                                                                       | `c1e4bd61` (merge `35001f80`)                                                             |
+| B7        | done, merged                                                                                       | `9e1efa0e` (merge `97c91c32`; step 1 `17b6d60d` with the browser's dual view, `ef2acde7`) |
+| B5        | done, merged                                                                                       | `b2b927d6` (merge `e3e53257`)                                                             |
+| B8        | done, merged                                                                                       | `fad9c868` (merge `d7593385`)                                                             |
+| B9        | done, merged                                                                                       | `6d18af38` (merge `23d32dc5`)                                                             |
+| B10       | done, merged                                                                                       | `2f9648d2` (merge `2f5db211`)                                                             |
+| C1        | done, merged                                                                                       | `58d6dce3` (merge `84af4b0d`)                                                             |
+| C4        | done, merged                                                                                       | `e99bfafd` (merge `9a3f9ff9`)                                                             |
+| C8        | done, merged; on by default on `feat/color-c8-aa-default`                                          | `5430aa2c` (merge `49153662`)                                                             |
+| C11       | done, merged                                                                                       | `b8a24c8f` (merge `a14b2296`)                                                             |
+| C9        | done, merged                                                                                       | `0b0c5f03` (merge `20e2fff5`)                                                             |
+| C2        | done, merged                                                                                       | `ca8acfe6` (merge `1694d7e4`)                                                             |
+| C3        | done, merged                                                                                       | `b0bd9259` (merge `550139a7`)                                                             |
+| C10       | done, merged                                                                                       | `43368601` (merge `cc471188`)                                                             |
+| C5        | done, merged                                                                                       | `ed36a532` (merge `2eb22119`)                                                             |
+| C6        | done, merged (after the C2 map fix, merge `c44d9d35`)                                              | `2674cffe` (merge `61325df2`)                                                             |
+| C6b       | done, merged (tours, zoom videos)                                                                  | `5d53ce76` (merge `9d08ac0d`)                                                             |
+| C6c       | done, merged                                                                                       | `92836a58` (merge `e5a0432a`)                                                             |
+| C7        | done, merged                                                                                       | `3535dd38` (merge `e472c5ce`)                                                             |
+| F4 (1)    | done, merged                                                                                       | `559bb679` (merge `a9c8704e`)                                                             |
+| F4 (2)    | done, merged                                                                                       | `bbabc385` (merge `0c082800`)                                                             |
+| F4 inside | the trap method's inside with a trap of its own: done, merged                                      | `f8140294`, `6580ee12` (merge `67cf1e67`)                                                 |
+| F4 (3)    | done, merged (six shapes, compiled only into frames that draw one)                                 | `864af084`, `849bc9a5`, `e42772d9`, `08df4c87` (merge `99d5f8d6`)                         |
+| F4 (4)    | done, merged: outlines from SVG, in pipelines of their own (text next)                             | `24f4441e`, `f75980ed`, `10ea8fcf` (merge `933dd9fd`)                                     |
+| F4 (5)    | done, merged: the tail, every hit aged by its distance from the end                                | `c22e3c60` (merge `933dd9fd`)                                                             |
+| E1        | done, merged: Band texture, a statistic feathering Smooth's bands                                  | `9b27eaa1` (merge `933dd9fd`)                                                             |
+| E2        | done, merged: the band texture near the set                                                        | `1d366379` (merge `933dd9fd`)                                                             |
+| E3        | done, merged: the Layer, a statistic's gray merged over Smooth in five blends                      | `7530f39a` (merge `9796fa82`)                                                             |
+| E4        | done, merged: the Bump, a statistic's height lit by the relief light                               | `4b27de42` (merge `9796fa82`)                                                             |
+| E5        | done, merged: the Gloss, a statistic's gray weighing the relief light's highlight                  | `79dd16c8` (merge `d3aa942a`)                                                             |
+| D2        | done: the count base, stage 1 (exports, stills, tours, lanes) merged, stage 2 (the live view) done | stage 1 `cfa04833` (merge `5f765664`); stage 2 recorded with the next step                |
+| D4        | done: the basins inside for Julia views (z^d + c), the parameter plane one color                   | recorded at the merge                                                                     |
+| D1        | done: Angle phase, Binary decomposition and the rays, over any method                              | recorded at the merge                                                                     |
+| D3, F, G  | not started (F4 from part 4's text outlines)                                                       |                                                                                           |

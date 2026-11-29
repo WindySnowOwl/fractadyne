@@ -1086,6 +1086,13 @@ impl crate::FractadyneApp {
                         assemble with smooth, distance, relief or glow"
                 .into());
         }
+        // ⭐Refused, not dropped: the strips' frames have no angle, so a picture made with it would
+        // come out as one without, and nothing would say so.
+        if colour.draws_angle() {
+            return Err("Angle phase, Binary decomposition and Rays read each orbit's final angle, which strips do not keep; \
+                        turn them off to assemble"
+                .into());
+        }
         let layers = fractadyne_gpu::layers_for_frame(fw * ss, fh * ss);
         let layout = self.assembly_window(&colour);
         let asm = Assembler::with_layout(device, shape_of(dive), [fw, fh], ss, layers, layout).map_err(|e| e.to_string())?;

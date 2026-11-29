@@ -67,6 +67,9 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `stat_bump_height` | float, 0 to 32 | 6 | The statistic bump's height: output pixels per unit of the statistic's gray, 0 to 32 (6 when left out; with `stat_bump`). |
 | `stat_gloss` | string: none \| stripe \| triangle | (left out) | The Smooth method's gloss: a statistic of each orbit whose gray sets how strong the relief light's highlight is (with `light`, `light_steep` and `light_highlight` above 0), "stripe" (the stripe average, at the stripe density) or "triangle" (the triangle inequality average); "none" or left out: no gloss (method "smooth"). |
 | `stat_gloss_amount` | float, 0 to 1 | 1 | How much the statistic sets the highlight's strength: 0 leaves the highlight as it is, 1 makes it the statistic's gray, 0 to 1 (1 when left out; with `stat_gloss`). |
+| `angle_phase` | float, -4 to 4 | 0 | Angle phase: turns the palette along each band of the escape count by the angle of the orbit's final point, this many palette cycles a turn, -4 to 4 (0, the default: off), over any method. A whole number leaves no seam. |
+| `binary_decomposition` | bool | false | Binary decomposition: darkens the half of each cell whose orbit escaped below the real axis, by `binary_decomposition_strength`, over any method. |
+| `binary_decomposition_strength` | float, 0 to 1 | 0.5 | How much binary decomposition darkens its half: 0 not at all, 1 to black, 0 to 1 (0.5 when left out; with `binary_decomposition`). |
 | `stripe_freq` | float, 1 to 24 | 6 | Stripe average: the stripes' density (method "stripe"). |
 | `stripe_tail` | bool | false | Stripe average over the last `stripe_tail_len` iterations only, which keeps its contrast at depth (method "stripe"). |
 | `stripe_tail_len` | int, 4 to 1048576 | 16 | The tail's length in iterations (with `stripe_tail`). |
@@ -109,10 +112,11 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `edge_curve` | string: linear \| sqrt \| square \| smooth \| hard | "linear" | How the edge shading fades out from the set: linear, sqrt (a thin line with a soft tail), square (a bold one), smooth or hard (a solid line `edge_width` wide) (with `edge`). |
 | `edge_color` | [r, g, b], 0 to 1 | [0, 0, 0] | The color the edges are shaded toward, as display-space [r, g, b] (with `edge`, unless `edge_inside`). |
 | `equipotentials` | bool | false | Equipotential lines: lines along the levels of the escape count, `equipotential_width` pixels wide and at least `equipotential_spacing` apart at every depth, in `equipotential_color`. |
-| `equipotential_spacing` | float, 4 to 64 | 16 | The least distance between neighboring equipotential lines, in output pixels, 4 to 64; finer lines fade in as the gaps widen toward twice this (with `equipotentials`). |
-| `equipotential_width` | float, 0.5 to 8 | 1.5 | The equipotential lines' width in output pixels, 0.5 to 8 (with `equipotentials`). |
-| `equipotential_strength` | float, 0 to 1 | 0.6 | The line color's share on an equipotential line, 0 to 1 (with `equipotentials`). |
-| `equipotential_color` | [r, g, b], 0 to 1 | [0, 0, 0] | The equipotential lines' color, as display-space [r, g, b] (with `equipotentials`). |
+| `equipotential_rays` | bool | false | Rays: lines of constant external angle, with the equipotential lines' spacing, width, strength and color, with the equipotential lines (a mesh of near-square cells) or alone. |
+| `equipotential_spacing` | float, 4 to 64 | 16 | The least distance between neighboring equipotential lines, in output pixels, 4 to 64; finer lines fade in as the gaps widen toward twice this (with `equipotentials` or `equipotential_rays`). |
+| `equipotential_width` | float, 0.5 to 8 | 1.5 | The equipotential lines' width in output pixels, 0.5 to 8 (with `equipotentials` or `equipotential_rays`). |
+| `equipotential_strength` | float, 0 to 1 | 0.6 | The line color's share on an equipotential line, 0 to 1 (with `equipotentials` or `equipotential_rays`). |
+| `equipotential_color` | [r, g, b], 0 to 1 | [0, 0, 0] | The equipotential lines' color, as display-space [r, g, b] (with `equipotentials` or `equipotential_rays`). |
 | `palette_mode` | string: duotone \| binary | (left out) | Duotone or binary in place of the palette: "duotone" or "binary" (left out: the palette). |
 | `palette_lo` | [r, g, b], 0 to 1 | [0.04, 0.05, 0.12] | Duotone's shadow, Binary's color inside the set, as display-space [r, g, b] (with `palette_mode`). |
 | `palette_hi` | [r, g, b], 0 to 1 | [0.95, 0.8, 0.45] | Duotone's highlight, Binary's color outside the set, as display-space [r, g, b] (with `palette_mode`). |

@@ -2893,6 +2893,12 @@ panel-stat-gloss-hover = Laisse une statistique de chaque orbite fixer l’inten
 panel-stat-gloss-amount = Dosage
 panel-stat-gloss-amount-hover = À quel point la statistique fixe l’intensité du reflet : 1 la lui fait suivre entièrement, 0 laisse le reflet tel quel.
 panel-stat-gloss-off = La brillance façonne le reflet de la lumière de relief : dans Effets, activez « Éclairage en relief 3D » et « Pente selon la distance », et réglez Reflet au-dessus de 0.
+panel-angle-phase = Phase de l’angle
+panel-angle-phase-hover = Fait tourner la palette le long de chaque bande d’échappement selon l’angle sous lequel chaque orbite s’échappe, avec toute méthode : les couleurs s’ouvrent en éventail le long des lignes de champ et recommencent à chaque bande. Le nombre indique combien de cycles de la palette parcourt un tour complet de l’angle, dans l’autre sens s’il est négatif ; un nombre entier ne laisse pas de raccord, et 0 désactive l’effet. En quittant 0, la vue est recalculée une fois ; ensuite elle est seulement recolorée. Aussi --angle-phase X pour --render.
+panel-binary-decomposition = Décomposition binaire
+panel-binary-decomposition-hover = Assombrit la moitié de chaque cellule dont l’orbite s’est échappée sous l’axe réel, avec toute méthode : des cellules claires et sombres alternent autour de l’ensemble. Avec l’ombrage des bords, et les paliers pour des bandes unies, elle donne l’image classique mêlant distance, itérations et décomposition. À l’activation, la vue est recalculée une fois. Aussi --binary-decomposition pour --render.
+panel-binary-decomposition-strength = Intensité
+panel-binary-decomposition-strength-hover = De combien la moitié est assombrie : 0 pas du tout, 1 jusqu’au noir.
 panel-trap-shape = Forme du piège
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
@@ -3059,6 +3065,8 @@ panel-edge-inside-hover = Ombrer plutôt vers la couleur de l’intérieur : le 
 
 panel-equipotentials = Lignes équipotentielles
 panel-equipotentials-hover = Trace des lignes le long des niveaux du nombre d’échappement, comme les courbes de niveau d’une carte. Là où les niveaux s’écartent, des lignes plus fines apparaissent, si bien que les lignes restent à peu près à la même distance à l’écran à toute profondeur. (Mandelbrot, Multibrot et Phoenix.)
+panel-equipotential-rays = Rayons
+panel-equipotential-rays-hover = Trace les rayons externes : des lignes qui partent de l’ensemble en croisant les lignes équipotentielles. Avec les lignes équipotentielles, ils forment un maillage de cellules presque carrées ; sans elles, ils sont tracés seuls. Ils utilisent les réglages ci-dessous. À l’activation, la vue est recalculée une fois. (Mandelbrot, Multibrot et Phoenix.)
 panel-equipotential-spacing = Espacement
 panel-equipotential-spacing-hover = La plus petite distance entre deux lignes voisines, en pixels d’écran ; des lignes plus fines apparaissent en fondu à mesure que les écarts s’élargissent jusqu’au double.
 panel-equipotential-width = Largeur
@@ -3067,7 +3075,7 @@ panel-equipotential-strength = Intensité
 panel-equipotential-color = Couleur
 panel-equipotential-color-hover = La couleur des lignes.
 # At the top of Effects when relief lighting, the glow or edge shading is on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family } n’a pas d’estimation de distance : l’éclairage en relief, la lueur, l’ombrage des bords et les lignes équipotentielles ne changent rien ici.
+panel-effects-no-de = { $family } n’a pas d’estimation de distance : l’éclairage en relief, la lueur, l’ombrage des bords, les lignes équipotentielles et les rayons ne changent rien ici.
 
 ## The control panel: Overlays
 

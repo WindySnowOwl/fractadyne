@@ -400,10 +400,14 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     "stat_bump", "stat_bump_height",
     // Its gloss (coloring plan E5).
     "stat_gloss", "stat_gloss_amount",
+    // The angle colorings, over any method (coloring plan D1).
+    "angle_phase", "binary_decomposition", "binary_decomposition_strength",
     // Edge shading (coloring plan C3).
     "edge", "edge_inside", "edge_width", "edge_strength", "edge_curve", "edge_color",
     // Equipotential lines (coloring plan C10).
     "equipotentials", "equipotential_spacing", "equipotential_width", "equipotential_strength", "equipotential_color",
+    // ...and the rays among them (coloring plan D1).
+    "equipotential_rays",
     // The dual view (2026-11-16, review finding 8): the layout and the Julia pane's own camera,
     // written only for a dual view, so a single view is byte-identical to one written before.
     "dual", "dual_split", "julia_view_center_re", "julia_view_center_im", "julia_view_upp_log2",
@@ -538,6 +542,9 @@ const TYPED_VIEW_KEYS: &[(&str, ValueKind)] = &[
     ("stat_bump_height", ValueKind::Float),
     ("stat_gloss", ValueKind::BandTexture),
     ("stat_gloss_amount", ValueKind::Float),
+    ("angle_phase", ValueKind::Float),
+    ("binary_decomposition", ValueKind::Flag),
+    ("binary_decomposition_strength", ValueKind::Float),
     ("steps", ValueKind::Uint),
     ("equalize", ValueKind::Float),
     ("edge", ValueKind::Flag),
@@ -551,6 +558,7 @@ const TYPED_VIEW_KEYS: &[(&str, ValueKind)] = &[
     ("equipotential_width", ValueKind::Float),
     ("equipotential_strength", ValueKind::Float),
     ("equipotential_color", ValueKind::Rgb),
+    ("equipotential_rays", ValueKind::Flag),
     ("dual", ValueKind::Flag),
     ("dual_split", ValueKind::Float),
     ("julia_view_center_re", ValueKind::BigFloat),

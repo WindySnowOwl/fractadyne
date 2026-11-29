@@ -104,6 +104,28 @@ detail is in the git history.
   Misiurewicz twist. `--light-angle` takes degrees too, and so does the `light_angle` key of a view
   file (format 6) and of a tour's `[render.coloring]` (format 3). Older view files, tours and saved
   sessions keep their light where it was: their radians are read as such and converted.
+- **Angle phase, Binary decomposition and Rays.** Three ways to color by the angle at which each
+  orbit escapes, over any coloring method. Angle phase, a slider under the method, turns the
+  palette along each band of the escape count: the colors fan out along the field lines and start
+  over at each band. Its number is how many palette cycles a full turn of the angle takes, the
+  other way round below 0; a whole number leaves no seam. Where the cells are finer than a pixel,
+  the colors blend into the palette's average. Binary decomposition, a checkbox with a Strength,
+  darkens the half of each cell whose orbit escaped below the real axis, so light and dark cells
+  alternate around the set; with Edge shading, and Steps for flat bands, it gives the classic
+  picture of distance, dwell and decomposition. Rays, a checkbox under Equipotential lines in
+  Effects, draws lines that run out from the set across the equipotential lines, with the same
+  Spacing, Width, Strength and Color: together they make a mesh of near-square cells at any depth,
+  and without Equipotential lines the rays are drawn alone. Rays need a distance estimate
+  (Mandelbrot, Multibrot and Phoenix); the other two work for every family but Newton. Turning on
+  the first of them calculates the view once more, and after that they only recolor it. Zoom
+  videos cannot use them, and say so. View files keep them (`angle_phase`, `binary_decomposition`,
+  `binary_decomposition_strength`, `equipotential_rays`), a tour's keyframes can state them, and on
+  the command line they are `--angle-phase X`, `--binary-decomposition`,
+  `--binary-decomposition-strength S` and `--equipotential-rays`.
+- **Decomposition exports take glitch correction and Normalize.** An export colored by
+  Decomposition used to skip both. It now takes them as the smooth count does, and so does any
+  method with the new angle options on. A normalized export that uses the angle renders on one
+  graphics card even when `--gpus` names more.
 - **Basins: a Julia set's inside in smooth bands.** The Inside row has a new choice, Basins.
   Inside a Julia set every point's orbit settles onto the same attracting cycle, and Basins colors
   each point by how quickly it gets there, in smooth bands that swirl into each pool and spiral

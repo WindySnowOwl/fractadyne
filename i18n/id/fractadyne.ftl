@@ -2812,6 +2812,12 @@ panel-stat-gloss-hover = Biarkan statistik setiap orbit menentukan seberapa kuat
 panel-stat-gloss-amount = Takaran
 panel-stat-gloss-amount-hover = Seberapa besar statistik menentukan kekuatan kilau: 1 membuatnya sepenuhnya mengikuti statistik, 0 membiarkan kilau apa adanya.
 panel-stat-gloss-off = Pola kilau membentuk kilau cahaya relief: di Efek, nyalakan "Pencahayaan relief 3D" dan "Kemiringan dari jarak", lalu atur Kilau di atas 0.
+panel-angle-phase = Fase sudut
+panel-angle-phase-hover = Memutar palet di sepanjang setiap pita lolos menurut sudut saat setiap orbit lolos, dengan metode apa pun: warna menyebar seperti kipas di sepanjang garis medan dan mulai lagi di setiap pita. Angkanya adalah berapa siklus palet yang ditempuh satu putaran penuh sudut, negatif untuk arah sebaliknya; bilangan bulat tidak meninggalkan sambungan, dan 0 berarti mati. Saat diubah dari 0, tampilan dihitung ulang satu kali; setelah itu hanya diwarnai ulang. Juga --angle-phase X untuk --render.
+panel-binary-decomposition = Dekomposisi biner
+panel-binary-decomposition-hover = Menggelapkan separuh setiap sel yang orbitnya lolos di bawah sumbu real, dengan metode apa pun: sel terang dan gelap berselang-seling di sekeliling himpunan. Dengan bayangan tepi, dan langkah untuk pita rata, hasilnya gambar klasik jarak, iterasi, dan dekomposisi. Saat dinyalakan, tampilan dihitung ulang satu kali. Juga --binary-decomposition untuk --render.
+panel-binary-decomposition-strength = Kekuatan
+panel-binary-decomposition-strength-hover = Seberapa gelap separuh itu: 0 tidak sama sekali, 1 sampai hitam.
 panel-trap-shape = Bentuk perangkap
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
@@ -2978,6 +2984,8 @@ panel-edge-inside-hover = Bayangi ke arah warna bagian dalam: tepi himpunan lalu
 
 panel-equipotentials = Garis ekuipotensial
 panel-equipotentials-hover = Menggambar garis di sepanjang tingkat jumlah iterasi lolos, seperti garis kontur pada peta. Di tempat tingkat-tingkat itu merenggang muncul garis yang lebih halus, sehingga garis tetap berjarak kira-kira sama di layar pada setiap kedalaman. (Mandelbrot, Multibrot, dan Phoenix.)
+panel-equipotential-rays = Sinar
+panel-equipotential-rays-hover = Menggambar sinar eksternal: garis yang keluar dari himpunan melintasi garis ekuipotensial. Dengan garis ekuipotensial, keduanya membentuk jala sel yang hampir persegi; tanpanya, sinar digambar sendiri. Sinar memakai pengaturan di bawah. Saat dinyalakan, tampilan dihitung ulang satu kali. (Mandelbrot, Multibrot, dan Phoenix.)
 panel-equipotential-spacing = Jarak
 panel-equipotential-spacing-hover = Jarak terkecil antara garis yang bersebelahan, dalam piksel layar; garis yang lebih halus muncul perlahan saat celahnya melebar hingga dua kali lipat.
 panel-equipotential-width = Lebar
@@ -2986,7 +2994,7 @@ panel-equipotential-strength = Kekuatan
 panel-equipotential-color = Warna
 panel-equipotential-color-hover = Warna garis.
 # At the top of Effects when relief lighting, the glow or edge shading is on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family } tidak punya estimasi jarak, jadi pencahayaan relief, pendaran, bayangan tepi, dan garis ekuipotensial tidak mengubah apa pun di sini.
+panel-effects-no-de = { $family } tidak punya estimasi jarak, jadi pencahayaan relief, pendaran, bayangan tepi, garis ekuipotensial, dan sinar tidak mengubah apa pun di sini.
 
 ## The control panel: Overlays
 

@@ -2893,6 +2893,12 @@ panel-stat-gloss-hover = Lässt eine Statistik jedes Orbits bestimmen, wie stark
 panel-stat-gloss-amount = Anteil
 panel-stat-gloss-amount-hover = Wie stark die Statistik die Stärke des Glanzlichts bestimmt: 1 lässt es ganz der Statistik folgen, 0 lässt das Glanzlicht, wie es ist.
 panel-stat-gloss-off = Glanz formt das Glanzlicht des Relieflichts: Schalte unter Effekte „3D-Reliefbeleuchtung“ und „Neigung aus dem Abstand“ ein und stelle Glanzlicht über 0.
+panel-angle-phase = Winkelphase
+panel-angle-phase-hover = Dreht die Palette entlang jedes Bandes der Fluchtzahl nach dem Winkel, unter dem jeder Orbit entkommt, bei jeder Methode: Die Farben fächern sich entlang der Feldlinien auf und beginnen in jedem Band von vorn. Die Zahl gibt an, wie viele Palettenzyklen eine volle Drehung des Winkels durchläuft, negativ andersherum; eine ganze Zahl lässt keine Naht, 0 schaltet aus. Von 0 weg berechnet sich die Ansicht einmal neu; danach wird nur umgefärbt. Auch --angle-phase X für --render.
+panel-binary-decomposition = Binäre Zerlegung
+panel-binary-decomposition-hover = Verdunkelt die Hälfte jeder Zelle, deren Orbit unterhalb der reellen Achse entkam, bei jeder Methode: Um die Menge wechseln helle und dunkle Zellen. Mit Randschattierung, und Stufen für flache Bänder, ergibt sie das klassische Bild aus Abstand, Fluchtzahl und Zerlegung. Beim Einschalten berechnet sich die Ansicht einmal neu. Auch --binary-decomposition für --render.
+panel-binary-decomposition-strength = Stärke
+panel-binary-decomposition-strength-hover = Wie stark die Hälfte verdunkelt wird: 0 gar nicht, 1 bis zu Schwarz.
 panel-trap-shape = Fallenform
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
@@ -3059,6 +3065,8 @@ panel-edge-inside-hover = Stattdessen zur Farbe des Inneren hin schattieren: Der
 
 panel-equipotentials = Äquipotentiallinien
 panel-equipotentials-hover = Zeichnet Linien entlang der Niveaus der Fluchtzahl, wie die Höhenlinien einer Karte. Wo die Niveaus auseinanderrücken, kommen feinere Linien hinzu, sodass die Linien auf dem Bildschirm in jeder Tiefe etwa gleich weit auseinander bleiben. (Mandelbrot, Multibrot und Phoenix.)
+panel-equipotential-rays = Strahlen
+panel-equipotential-rays-hover = Zeichnet äußere Strahlen: Linien, die von der Menge aus quer zu den Äquipotentiallinien nach außen laufen. Mit den Äquipotentiallinien ergeben sie ein Netz aus fast quadratischen Zellen; ohne sie werden sie allein gezeichnet. Sie verwenden die Einstellungen darunter. Beim Einschalten berechnet sich die Ansicht einmal neu. (Mandelbrot, Multibrot und Phoenix.)
 panel-equipotential-spacing = Abstand
 panel-equipotential-spacing-hover = Der kleinste Abstand zwischen benachbarten Linien, in Bildschirmpixeln; feinere Linien blenden sich ein, während die Lücken auf das Doppelte wachsen.
 panel-equipotential-width = Breite
@@ -3067,7 +3075,7 @@ panel-equipotential-strength = Stärke
 panel-equipotential-color = Farbe
 panel-equipotential-color-hover = Die Farbe der Linien.
 # At the top of Effects when relief lighting, the glow or edge shading is on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family } hat keine Distanzschätzung, daher ändern Reliefbeleuchtung, Leuchten, Randschattierung und Äquipotentiallinien hier nichts.
+panel-effects-no-de = { $family } hat keine Distanzschätzung, daher ändern Reliefbeleuchtung, Leuchten, Randschattierung, Äquipotentiallinien und Strahlen hier nichts.
 
 ## The control panel: Overlays
 

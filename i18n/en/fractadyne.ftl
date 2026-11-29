@@ -2646,6 +2646,7 @@ zoom-video-no-julia = Zoom videos dive into the Mandelbrot set and Multibrot 3â€
 # $fractal: the fractal's name.
 zoom-video-no-fractal = Zoom videos dive into the Mandelbrot set and Multibrot 3â€“8 for now, not { $fractal }.
 zoom-video-no-method = This coloring reads statistics a zoom video's strips do not keep (stripe, triangle inequality, orbit trap, decomposition): choose smooth, distance estimate, relief or glow.
+zoom-video-no-angle = Angle phase, Binary decomposition and Rays use each orbit's escape angle, which a zoom video's strips do not keep: turn them off first.
 zoom-video-too-shallow = Zoom in first: the video dives from its start into the current view.
 zoom-video-out = Video file
 zoom-video-need-out = Name the video file first.
@@ -3057,8 +3058,8 @@ coloring-needs-derivative = { $family } has no distance estimate: only Mandelbro
 panel-method-no-derivative = { $family } has no distance estimate, so this method colors the whole view one color. Choose another method.
 coloring-needs-statistics = { $family } records no orbit statistics: its pixels converge to a root instead of escaping, and this method colors by statistics of the orbit.
 panel-method-no-statistics = { $family } records no orbit statistics, so this method colors the whole view one color. Choose another method.
-# At the top of Effects when relief lighting, the glow, edge shading or the equipotential lines are on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family } has no distance estimate, so relief lighting, the glow, edge shading and equipotential lines change nothing here.
+# At the top of Effects when relief lighting, the glow, edge shading, the equipotential lines or the rays are on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
+panel-effects-no-de = { $family } has no distance estimate, so relief lighting, the glow, edge shading, equipotential lines and rays change nothing here.
 panel-stripe-density = Stripe density
 panel-stripe-tail = Tail only (deep zoom)
 panel-stripe-tail-hover = Average the stripe term over the last N iterations of each orbit (an exponential window) instead of the whole orbit. At extreme depth every orbit shadows the reference for all but its last few hundred iterations, so the full-orbit average is one color for the whole view; the tail keeps the contrast. Orbits shorter than the window are unaffected. Also --stripe-tail N for --render.
@@ -3099,6 +3100,14 @@ panel-stat-gloss-hover = Let a statistic of each orbit set how strong the relief
 panel-stat-gloss-amount = Amount
 panel-stat-gloss-amount-hover = How much the statistic sets the highlight's strength: 1 makes it follow the statistic fully, 0 leaves the highlight as it is.
 panel-stat-gloss-off = Gloss shapes the relief light's highlight: in Effects, turn on 3D relief lighting and "Slope from the distance", and set Highlight above 0.
+# The angle colorings (coloring plan D1), under Method for every method: an Angle phase slider, and a Binary
+# decomposition switch with a Strength slider. "Angle" is the angle of the orbit's last point, seen from 0.
+panel-angle-phase = Angle phase
+panel-angle-phase-hover = Turn the palette along each band of the escape count by the angle at which each orbit escapes, over any method: the colors fan out along the field lines and start over at each band. The number is how many palette cycles one full turn of the angle takes, negative the other way round; a whole number leaves no seam, and 0 is off. Moving it off 0 calculates the view again once; after that it only recolors. Also --angle-phase X for --render.
+panel-binary-decomposition = Binary decomposition
+panel-binary-decomposition-hover = Darken the half of each cell whose orbit escaped below the real axis, over any method: light and dark cells alternate around the set. With Edge shading, and Steps for flat bands, it gives the classic picture of distance, dwell and decomposition. Turning it on calculates the view again once. Also --binary-decomposition for --render.
+panel-binary-decomposition-strength = Strength
+panel-binary-decomposition-strength-hover = How much the half is darkened: 0 not at all, 1 to black.
 panel-trap-shape = Trap shape
 # Where the orbit trap sits (coloring plan F4): its two coordinates in the plane the orbits move in.
 panel-trap-center-x = Trap center x
@@ -3321,6 +3330,10 @@ panel-edge-inside-hover = Shade toward the inside's color instead: the set's edg
 # Equipotential lines (coloring plan C10), in Effects: lines along the levels of the escape count, like a map's contour lines, kept about the same distance apart on screen at every depth. The checkbox and its tooltip, then its rows: Spacing and Width (in screen pixels), Strength, Color (a swatch).
 panel-equipotentials = Equipotential lines
 panel-equipotentials-hover = Draw lines along the levels of the escape count, like the contour lines of a map. Finer lines appear wherever the levels spread apart, so the lines stay about the same distance apart on screen at every depth. (Mandelbrot, Multibrot and Phoenix.)
+# The rays (coloring plan D1), a switch under Equipotential lines: external rays, the lines that cross them.
+# Spacing, Width, Strength and Color below are both's.
+panel-equipotential-rays = Rays
+panel-equipotential-rays-hover = Draw external rays: lines that run out from the set across the equipotential lines. With Equipotential lines they make a mesh of near-square cells; without them they are drawn alone. They use the settings below. Turning them on calculates the view again once. (Mandelbrot, Multibrot and Phoenix.)
 panel-equipotential-spacing = Spacing
 panel-equipotential-spacing-hover = The least distance between neighboring lines, in screen pixels; finer lines fade in as the gaps widen toward twice this.
 panel-equipotential-width = Width
