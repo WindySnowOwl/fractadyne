@@ -122,10 +122,10 @@ detail is in the git history.
   `binary_decomposition_strength`, `equipotential_rays`), a tour's keyframes can state them, and on
   the command line they are `--angle-phase X`, `--binary-decomposition`,
   `--binary-decomposition-strength S` and `--equipotential-rays`.
-- **Decomposition exports take glitch correction and Normalize.** An export colored by
-  Decomposition used to skip both. It now takes them as the smooth count does, and so does any
-  method with the new angle options on. A normalized export that uses the angle renders on one
-  graphics card even when `--gpus` names more.
+- **Decomposition exports take glitch correction.** An export colored by Decomposition used to
+  skip it, and now takes it as the smooth count does. With the angle options above on, a method
+  keeps the glitch correction and Normalize it has without them. A normalized export that uses
+  the angle renders on one graphics card even when `--gpus` names more.
 - **Basins: a Julia set's inside in smooth bands.** The Inside row has a new choice, Basins.
   Inside a Julia set every point's orbit settles onto the same attracting cycle, and Basins colors
   each point by how quickly it gets there, in smooth bands that swirl into each pool and spiral

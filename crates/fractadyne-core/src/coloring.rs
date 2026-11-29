@@ -228,7 +228,12 @@ impl ColorMethod {
     pub const fn can(self, c: Capability) -> bool {
         let stats = self.orbit_stats();
         match c {
-            Capability::GlitchCorrection | Capability::NormalizedExport | Capability::LiveWalk => !stats.accumulates(),
+            Capability::GlitchCorrection | Capability::LiveWalk => !stats.accumulates(),
+            // Not for Decomposition, though the final angle goes through it: its value is an angle
+            // from 0 to 1, and fitted to the escape count's range the picture is one flat color
+            // (2026-11-29). With Angle phase or the rays over a method that has it, the frame
+            // carries the angle and is fitted as that method's is.
+            Capability::NormalizedExport => stats.is_empty(),
             Capability::Strips => !self.reads_aux(),
             Capability::Series => !stats.blocks_iter_skip(),
             Capability::Bla => stats.rides_bla(),
@@ -278,8 +283,10 @@ pub enum Capability {
     /// A glitch-corrected export (a second reference for the pixels the first one failed): the
     /// corrector carries no running statistic, only the final angle (coloring plan D1).
     GlitchCorrection,
-    /// The normalized export (`--normalize`, a tour's `normalize`): its range and color passes read
-    /// the main lane, and the final angle beside it (coloring plan D1).
+    /// The normalized export (`--normalize`, a tour's `normalize`), which fits the palette to the
+    /// range of the escape count: not for a method colored by a statistic. Its range and color
+    /// passes read the main lane, and the final angle beside it for the angle colorings (coloring
+    /// plan D1).
     NormalizedExport,
     /// A picture assembled from strips (a zoom video, `--assemble`): strips keep the main lane only.
     Strips,
