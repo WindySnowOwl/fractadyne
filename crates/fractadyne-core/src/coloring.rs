@@ -229,11 +229,11 @@ impl ColorMethod {
         let stats = self.orbit_stats();
         match c {
             Capability::GlitchCorrection | Capability::LiveWalk => !stats.accumulates(),
-            // Not for Decomposition, though the final angle goes through it: its value is an angle
-            // from 0 to 1, and fitted to the escape count's range the picture is one flat color
-            // (2026-11-29). With Angle phase or the rays over a method that has it, the frame
-            // carries the angle and is fitted as that method's is.
-            Capability::NormalizedExport => stats.is_empty(),
+            // Only the methods colored by the escape count (Smooth), whose range it fits: any other
+            // value is not in that range. Fitted to it, Decomposition came out one flat color and
+            // Distance and Fringe lost their colors (2026-11-29). With Angle phase or the rays over
+            // Smooth, the frame carries the angle and is fitted.
+            Capability::NormalizedExport => matches!(self.spec().group, MethodGroup::EscapeCount),
             Capability::Strips => !self.reads_aux(),
             Capability::Series => !stats.blocks_iter_skip(),
             Capability::Bla => stats.rides_bla(),
@@ -283,10 +283,10 @@ pub enum Capability {
     /// A glitch-corrected export (a second reference for the pixels the first one failed): the
     /// corrector carries no running statistic, only the final angle (coloring plan D1).
     GlitchCorrection,
-    /// The normalized export (`--normalize`, a tour's `normalize`), which fits the palette to the
-    /// range of the escape count: not for a method colored by a statistic. Its range and color
-    /// passes read the main lane, and the final angle beside it for the angle colorings (coloring
-    /// plan D1).
+    /// The normalized export (`--normalize`, a tour's `normalize`) and a zoom video's fitted
+    /// palette, which fit it to the range of the escape count: for the methods colored by it, as the
+    /// live view's fit is. The export's range and color passes read the main lane, and the final
+    /// angle beside it for the angle colorings (coloring plan D1).
     NormalizedExport,
     /// A picture assembled from strips (a zoom video, `--assemble`): strips keep the main lane only.
     Strips,

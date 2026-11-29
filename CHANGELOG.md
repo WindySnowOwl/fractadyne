@@ -109,7 +109,9 @@ detail is in the git history.
   palette along each band of the escape count: the colors fan out along the field lines and start
   over at each band. Its number is how many palette cycles a full turn of the angle takes, the
   other way round below 0; a whole number leaves no seam. Where the cells are finer than a pixel,
-  the colors blend into the palette's average. Binary decomposition, a checkbox with a Strength,
+  the colors blend into the palette's average. It can swamp the method under it, so while it is
+  not 0 a line under the method says so, and a click on that line sets it back to 0. Binary
+  decomposition, a checkbox with a Strength,
   darkens the half of each cell whose orbit escaped below the real axis, so light and dark cells
   alternate around the set; with Edge shading, and Steps for flat bands, it gives the classic
   picture of distance, dwell and decomposition. Rays, a checkbox under Equipotential lines in
@@ -122,6 +124,12 @@ detail is in the git history.
   `binary_decomposition_strength`, `equipotential_rays`), a tour's keyframes can state them, and on
   the command line they are `--angle-phase X`, `--binary-decomposition`,
   `--binary-decomposition-strength S` and `--equipotential-rays`.
+- **Normalized exports and zoom videos fit only Smooth iteration.** Normalizing fits the palette
+  to the range of the escape counts, which only Smooth iteration colors by. Normalized exports and
+  tours also did it for Distance estimate and Fringe, and zoom videos did it for every method they
+  can use, even with the default settings, so those two lost their colors. They now keep the
+  colors of a plain export. `--normalize` says when it has no effect, and the zoom video window's
+  box for it is grayed out with the reason.
 - **Decomposition exports take glitch correction.** An export colored by Decomposition used to
   skip it, and now takes it as the smooth count does. With the angle options above on, a method
   keeps the glitch correction and Normalize it has without them. A normalized export that uses

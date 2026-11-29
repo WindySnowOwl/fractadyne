@@ -709,6 +709,8 @@ impl FractadyneApp {
         // Set again below where the Cycle slider and the light's dial draw this frame.
         self.perf.layout.cycle_slider = None;
         self.perf.layout.light_dial = None;
+        self.perf.layout.phase_note = None;
+        self.perf.layout.method_box = None;
         if !self.fullscreen && self.dialogs.right_panel_open {
         let panel = egui::SidePanel::right("coloring_panel")
             .default_width(280.0)
@@ -847,6 +849,11 @@ impl FractadyneApp {
                         // The list is closed: a forced tooltip ends with it.
                         self.dialogs.uitest_method_tooltip = None;
                     }
+                    if self.dialogs.uitest_method_scroll {
+                        combo.response.scroll_to_me(Some(egui::Align::Center));
+                    }
+                    let seen = ui.clip_rect().contains_rect(combo.response.rect);
+                    self.perf.layout.method_box = seen.then_some(combo.response.rect);
                     combo.response.on_hover_text(tr!(panel_method_hover));
                     // The method sheet: this view in every method, side by side (B7).
                     if ui.small_button(crate::icons::GALLERY).on_hover_text(tr!(method_sheet_open_hover)).clicked() {
@@ -889,6 +896,20 @@ impl FractadyneApp {
                         if ui.add(egui::Label::new(warn).truncate().sense(egui::Sense::click())).on_hover_text(hover).clicked() {
                             self.color_hook_dialog.open = true;
                         }
+                    }
+                }
+                // ⭐Angle phase is added to whichever method is chosen, and its cells can swamp it: at
+                // -1.5 most methods look alike, and a switch looked as if it left Decomposition's
+                // picture behind (user, 2026-11-29). Said here, under the method; a click sets it to 0.
+                if self.coloring.angle_phase != 0.0 && ColorMethod::Decomposition.lacks(caps).is_none() {
+                    let accent = ui.visuals().selection.stroke.color;
+                    let line = egui::Label::new(egui::RichText::new(tr!(panel_method_angle_phase)).small().color(accent))
+                        .truncate()
+                        .sense(egui::Sense::click());
+                    let r = ui.add(line);
+                    self.perf.layout.phase_note = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
+                    if r.on_hover_text(tr!(panel_method_angle_phase_hover)).clicked() {
+                        self.coloring.angle_phase = 0.0;
                     }
                 }
                 // The Smooth method's band texture (E1): a statistic moves the band edges along its

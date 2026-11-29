@@ -1140,9 +1140,11 @@ impl crate::FractadyneApp {
     }
 
     /// The palette follows the escape range when asked (`--normalize`, or the session's "Normalize
-    /// deep colors"): past ~1e50× a fixed cycle aliases the escape field into confetti.
-    fn assembly_normalizes(&self) -> bool {
-        self.coloring.normalize || self.coloring.normalize_live
+    /// deep colors"): past ~1e50× a fixed cycle aliases the escape field into confetti. Only for a
+    /// method colored by the escape count, as the live view and the normalized export do it.
+    pub(crate) fn assembly_normalizes(&self) -> bool {
+        (self.coloring.normalize || self.coloring.normalize_live)
+            && self.coloring.color_method.can(crate::Capability::NormalizedExport)
     }
 
     /// The normalized palette is equalized too (coloring plan C6b): the share asked for, under the

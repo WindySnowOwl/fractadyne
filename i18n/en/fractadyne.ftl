@@ -2669,6 +2669,7 @@ zoom-video-bla = BLA acceleration
 zoom-video-bla-hover = Skip iterations with bilinear approximation (BLA) in strips deeper than 1e4×. Deep strips usually render faster with it, but the picture changes slightly: near a minibrot a few points can come out several iterations off. Off computes every iteration.
 zoom-video-normalize = Palette follows the depth (normalize)
 zoom-video-normalize-hover = Spread the palette over each moment's escape range, as Normalize deep colors does on screen, changing smoothly through the dive. Deep dives need it: past ~1e50× a fixed palette cycle turns to confetti.
+zoom-video-normalize-off = This fits the palette to the escape counts, and only the Smooth iteration method colors by them.
 zoom-video-keep = Keep the strips
 zoom-video-keep-hover = Also write the strips to this folder, so the video can be colored again later without rendering (fractadyne --assemble FOLDER). They take a lot of space.
 # $frames: the number of frames; $seconds: the video's length; $strips: strips to render, each $width × $rows texels.
@@ -3104,6 +3105,9 @@ panel-stat-gloss-off = Gloss shapes the relief light's highlight: in Effects, tu
 # decomposition switch with a Strength slider. "Angle" is the angle of the orbit's last point, seen from 0.
 panel-angle-phase = Angle phase
 panel-angle-phase-hover = Turn the palette along each band of the escape count by the angle at which each orbit escapes, over any method: the colors fan out along the field lines and start over at each band. The number is how many palette cycles one full turn of the angle takes, negative the other way round; a whole number leaves no seam, and 0 is off. Moving it off 0 calculates the view again once; after that it only recolors. Also --angle-phase X for --render.
+# A line under Method while Angle phase is not 0; a click on it sets it back to 0.
+panel-method-angle-phase = Angle phase is added to this method
+panel-method-angle-phase-hover = Angle phase turns the palette along each band on top of the method, so different methods can look alike. Click to set it back to 0.
 panel-binary-decomposition = Binary decomposition
 panel-binary-decomposition-hover = Darken the half of each cell whose orbit escaped below the real axis, over any method: light and dark cells alternate around the set. With Edge shading, and Steps for flat bands, it gives the classic picture of distance, dwell and decomposition. Turning it on calculates the view again once. Also --binary-decomposition for --render.
 panel-binary-decomposition-strength = Strength
