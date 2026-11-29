@@ -2882,6 +2882,8 @@ panel-scale-hover =
 
     範圍嚴重偏斜時，即使選線性也會採用對數。
 panel-scale-off-hover = 調色盤貼合視圖範圍後生效：請開啟「正規化深層色彩」或「一律貼合範圍」。
+panel-scale-method-hover = 刻度決定調色盤如何貼合逃逸次數或軌道陷阱的值，因此適用於平滑疊代和軌道陷阱。
+panel-scale-trap-off-hover = 使用軌道陷阱時，「一律貼合範圍」將調色盤貼合到陷阱的值後，刻度才生效。
 panel-equalize = 均衡
 panel-equalize-hover =
     依逃逸次數的各個區間佔畫面的多少來鋪開調色盤，使每種顏色涵蓋畫面中大致相同的份額（直方圖著色）。當一種顏色淹沒畫面、細節擠在其他顏色的一條窄帶裡時使用。

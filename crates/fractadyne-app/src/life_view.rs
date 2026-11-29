@@ -30,6 +30,8 @@ pub(crate) enum PanelSpot {
     Normalize,
     /// The panel's "Always fit range".
     FitRange,
+    /// The panel's Scale list.
+    Scale,
 }
 
 /// A pointer event a harness feeds the app (`--uitest`), at a CELL of the Life view (the

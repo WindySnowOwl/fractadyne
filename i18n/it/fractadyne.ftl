@@ -2962,6 +2962,8 @@ panel-scale-hover =
 
     Un intervallo molto sbilanciato prende il logaritmo anche con Lineare.
 panel-scale-off-hover = Si applica una volta che la tavolozza è adattata all’intervallo della vista: attiva «Normalizza colori profondi» o «Adatta sempre l’intervallo».
+panel-scale-method-hover = Scala stabilisce come la tavolozza si adatta al conteggio di fuga o ai valori della trappola orbitale, quindi vale con Iterazione continua e Trappola orbitale.
+panel-scale-trap-off-hover = Con Trappola orbitale, Scala vale una volta che «Adatta sempre l’intervallo» adatta la tavolozza ai valori della trappola.
 panel-equalize = Equalizza
 panel-equalize-hover =
     Distribuisce la tavolozza perché ogni colore copra all'incirca la stessa parte dell'immagine, secondo quanta parte dell'immagine riempie ciascun intervallo di conteggi di fuga (colorazione a istogramma). Utile quando un colore invade la vista e il dettaglio è stretto in una sottile fascia degli altri.

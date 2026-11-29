@@ -564,6 +564,12 @@ enum Screen {
     NormalizeBoxesTrap,
     /// ...and in Smooth both change (the control: the clicks land).
     NormalizeBoxesSmooth,
+    /// The pointer rests on a control of the panel, for what it says: why it is grayed out, or, where
+    /// it is not, what it does (user, 2026-11-29).
+    PanelTip(PanelTip),
+    /// A click on Scale in this method, with both Normalize boxes ticked: its list opens only where
+    /// Scale applies (Smooth, the control).
+    ScaleClick(crate::ColorMethod),
     /// ...then all three with the Effects section open, for their rows (no comparison).
     AnglePanel,
     /// The relief light's surface and highlight (coloring plan C5): the Julia-link point in Smooth,
@@ -692,6 +698,16 @@ const TRAP_RECOLOR_PAN: f64 = 7.5e-30;
 /// counts as the same picture. Calibrated 2026-11-08 on the RTX 3080, two runs each: fixed 0.0 and
 /// 0.0, broken (no tail in the GPU key) 72.7 and 72.7. The minimap check's 9.5 sits far from both.
 const STRIPE_TAIL_STALE_MAX: f64 = 9.5;
+
+/// A `tip-*` step: the pointer rests on `spot`, under `method`, with "Normalize deep colors" and
+/// "Always fit range" set to `boxes`, and the tooltip must read `says`.
+#[derive(Clone, Copy, Debug)]
+struct PanelTip {
+    spot: crate::life_view::PanelSpot,
+    method: crate::ColorMethod,
+    boxes: (bool, bool),
+    says: fn() -> String,
+}
 
 /// A live-render step: jump to a view and let the on-screen live path render it, then screenshot.
 #[derive(Clone, Debug)]
@@ -1365,7 +1381,12 @@ fn default_out_base() -> PathBuf {
 
 /// The scripted walk: every UI screen, then the live-render bands (one per RenderMode).
 fn build_steps() -> Vec<Step> {
+    use crate::life_view::PanelSpot;
+    use crate::ColorMethod;
     let screen = |name: &str, s: Screen| Step { name: name.to_string(), kind: StepKind::Screen(s) };
+    let tip = |name: &str, spot: PanelSpot, method: ColorMethod, boxes: (bool, bool), says: fn() -> String| {
+        screen(name, Screen::PanelTip(PanelTip { spot, method, boxes, says }))
+    };
     let live = |name: &str, decades: f64| Step {
         name: name.to_string(),
         // Mode is whatever the app itself would pick at this depth — asserted, not forced.
@@ -1625,6 +1646,15 @@ fn build_steps() -> Vec<Step> {
         screen("normalize-boxes-distance", Screen::NormalizeBoxesDistance),
         screen("normalize-boxes-trap", Screen::NormalizeBoxesTrap),
         screen("normalize-boxes-smooth", Screen::NormalizeBoxesSmooth),
+        tip("tip-normalize-distance", PanelSpot::Normalize, ColorMethod::Distance, (true, false), || tr!(panel_normalize_method_hover)),
+        tip("tip-fit-range-distance", PanelSpot::FitRange, ColorMethod::Distance, (true, false), || tr!(panel_fit_range_method_hover)),
+        tip("tip-scale-distance", PanelSpot::Scale, ColorMethod::Distance, (true, true), || tr!(panel_scale_method_hover)),
+        tip("tip-scale-trap", PanelSpot::Scale, ColorMethod::OrbitTrap, (true, false), || tr!(panel_scale_trap_off_hover)),
+        tip("tip-scale-trap-fit", PanelSpot::Scale, ColorMethod::OrbitTrap, (false, true), || tr!(panel_scale_hover)),
+        tip("tip-scale-smooth-off", PanelSpot::Scale, ColorMethod::Smooth, (false, false), || tr!(panel_scale_off_hover)),
+        // Last, so no tooltip stays up into the next step: egui shows none after a click.
+        screen("scale-click-distance", Screen::ScaleClick(ColorMethod::Distance)),
+        screen("scale-click-smooth", Screen::ScaleClick(ColorMethod::Smooth)),
         screen("angle-panel", Screen::AnglePanel),
         screen("relief-classic", Screen::ReliefClassic),
         screen("relief-steep", Screen::ReliefSteep),
@@ -1755,6 +1785,8 @@ impl FractadyneApp {
                     // the sinc and the square wave, 2.6 s on the RX 6800 XT, which the 3 s cap cut
                     // short at 9-11 (PLUTO dev.11/dev.12, 2026-11-26). It captures once they are done.
                     StepKind::Screen(Screen::MethodSheet) => (250u64, 10_000u64),
+                    // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
+                    StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
                     StepKind::Screen(_) => (250u64, 3_000u64),
                     // Live: a generous hard cap so even a slow box's progressive reference build can
                     // finish (ref-settled gate) before the cap forces a capture.
@@ -4657,6 +4689,32 @@ impl FractadyneApp {
                 self.harness.uitest_dial_seen = None;
                 self.harness.uitest_dial_waits = 0;
             }
+            // Onto the control from another: egui shows a tooltip only once the pointer has moved
+            // since its last click, then rested.
+            Screen::PanelTip(t) => {
+                use crate::life_view::PanelSpot::{FitRange, Normalize};
+                use crate::UiPointer::SpotMove;
+                self.coloring.color_method = t.method;
+                (self.coloring.normalize_live, self.coloring.normalize_fit) = t.boxes;
+                self.dialogs.right_panel_open = true;
+                self.dialogs.uitest_normalize_scroll = true;
+                let from = if t.spot == FitRange { Normalize } else { FitRange };
+                self.harness.uitest_pointer = [SpotMove(from); 6].into_iter().chain([SpotMove(t.spot); 6]).collect();
+                self.harness.uitest_dial_seen = None;
+                self.harness.uitest_dial_waits = 0;
+            }
+            Screen::ScaleClick(method) => {
+                use crate::life_view::PanelSpot::Scale;
+                use crate::UiPointer::{SpotMove, SpotPress, SpotRelease};
+                self.coloring.color_method = method;
+                (self.coloring.normalize_live, self.coloring.normalize_fit) = (true, true);
+                self.dialogs.right_panel_open = true;
+                self.dialogs.uitest_normalize_scroll = true;
+                self.harness.uitest_pointer =
+                    [SpotMove(Scale); 6].into_iter().chain([SpotPress(Scale), SpotRelease(Scale)]).collect();
+                self.harness.uitest_dial_seen = None;
+                self.harness.uitest_dial_waits = 0;
+            }
             // C5: the Julia-link point again, Smooth, point sampled; the classic relief, then its slope
             // from the distance with the default highlight, then the Effects section open for the rows.
             Screen::ReliefClassic | Screen::ReliefSteep | Screen::ReliefPanel => {
@@ -6403,6 +6461,52 @@ impl FractadyneApp {
                 detail: format!(
                     "{:?}, a click on each, from (true, false): (Normalize deep colors, Always fit range) {got:?}, want {want:?}; drawn at {normalize:?} and {fit:?}; {} pointer events left; {} frames waited for them to stay put",
                     self.coloring.color_method,
+                    self.harness.uitest_pointer.len(),
+                    self.harness.uitest_dial_waits
+                ),
+            });
+        }
+
+        // ---- what a control of the panel says when the pointer rests on it (user, 2026-11-29) ----
+        // Every tooltip the frame drew, read back from it: egui shows `on_hover_text` only on an
+        // enabled control, so a grayed-out one whose reason is attached that way says nothing (the
+        // Scale's, until then).
+        if let StepKind::Screen(Screen::PanelTip(t)) = step.kind {
+            let want = (t.says)();
+            let shown: Vec<&str> = ut
+                .text_items
+                .iter()
+                .flat_map(|(_, items)| items)
+                .filter(|i| i.layer.order == egui::Order::Tooltip)
+                .map(|i| i.text.as_str())
+                .collect();
+            let drawn = self.perf.layout.spot(t.spot);
+            let ok = shown == [want.as_str()] && drawn.is_some() && self.harness.uitest_pointer.is_empty();
+            checks.push(Check {
+                name: "panel-control-says-why-or-what".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "the pointer on {:?} in {:?}, (Normalize deep colors, Always fit range) {:?}: says {shown:?}, want {want:?}; drawn at {drawn:?}; {} pointer events left; {} frames waited for it to stay put",
+                    t.spot,
+                    t.method,
+                    t.boxes,
+                    self.harness.uitest_pointer.len(),
+                    self.harness.uitest_dial_waits
+                ),
+            });
+        }
+
+        // ---- Scale's list opens only where Scale applies (user, 2026-11-29) ----
+        // Scale must be on screen: a click that missed opens nothing too.
+        if let StepKind::Screen(Screen::ScaleClick(method)) = step.kind {
+            let (drawn, open) = (self.perf.layout.scale_box, self.perf.layout.scale_open);
+            let want = method == crate::ColorMethod::Smooth;
+            let ok = open == want && drawn.is_some() && self.harness.uitest_pointer.is_empty();
+            checks.push(Check {
+                name: "scale-opens-only-where-it-applies".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "a click on Scale in {method:?}, both boxes ticked: its list open {open}, want {want}; Scale drawn at {drawn:?}; {} pointer events left; {} frames waited for it to stay put",
                     self.harness.uitest_pointer.len(),
                     self.harness.uitest_dial_waits
                 ),

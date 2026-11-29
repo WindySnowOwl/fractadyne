@@ -3220,13 +3220,15 @@ panel-fit-range-hover =
     Use this when you want the palette to span what is on screen rather than to fix noise. It still needs a measurement, so it does nothing for the moment or two before the view settles, and nothing at all on a view with no escaped pixels.
 
     With the Orbit trap method it spreads the palette over the trap's own values instead, from the orbits that come closest to the trap to those that stay farthest (leaving out the extreme 0.5% at each end). That brings out a view whose orbits all keep about the same distance from the trap, which otherwise shows as one flat color.
-# The palette map's curve (coloring plan C2): a list indented under "Always fit range" (in the Color menu, a submenu), its tooltip, and its tooltip while grayed (no normalization). Log is what the former "Log color scale" checkbox did.
+# The palette map's curve (coloring plan C2): a list indented under "Always fit range" (in the Color menu, a submenu), its tooltip, and its tooltips while grayed: under Smooth, because nothing fits the palette; in a method that fits none; and under Orbit trap, because 'Always fit range' is off. Log is what the former "Log color scale" checkbox did.
 panel-scale = Scale
 panel-scale-hover =
     The curve the values are taken through once the palette is fitted to the view's range. The range holds the same number of palette sweeps under each curve; only where the bands fall changes. The roots and the logs widen the bands far from the set and narrow them near it, where the counts crowd; Square does the opposite.
 
     A heavily skewed range takes Log even under Linear.
 panel-scale-off-hover = Applies once the palette is fitted to the view's range: turn on 'Normalize deep colors' or 'Always fit range'.
+panel-scale-method-hover = Scale shapes how the palette fits the escape count or the orbit trap's values, so it applies with Smooth iteration and Orbit trap.
+panel-scale-trap-off-hover = With Orbit trap, Scale applies once 'Always fit range' fits the palette to the trap's values.
 # Equalize (coloring plan C6): a slider indented under Scale (also in the Color menu), from 0% to 100%: how much histogram coloring is mixed into the fitted palette. Its tooltip, its tooltip while grayed because the method is neither Smooth nor Orbit trap, and (coloring plan C6c) while grayed under Orbit trap because 'Always fit range' is off (grayed for no normalization under Smooth, it shows panel-scale-off-hover).
 panel-equalize = Equalize
 panel-equalize-hover =

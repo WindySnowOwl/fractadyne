@@ -2963,6 +2963,8 @@ panel-scale-hover =
 
     Un rango muy sesgado toma el logaritmo incluso con Lineal.
 panel-scale-off-hover = Se aplica una vez que la paleta se ajusta al rango de la vista: activa «Normalizar colores profundos» o «Ajustar siempre el rango».
+panel-scale-method-hover = Escala determina cómo se ajusta la paleta al recuento de escape o a los valores de la trampa de órbita, así que se aplica con Iteración suave y Trampa de órbita.
+panel-scale-trap-off-hover = Con Trampa de órbita, Escala se aplica una vez que «Ajustar siempre el rango» ajusta la paleta a los valores de la trampa.
 panel-equalize = Ecualizar
 panel-equalize-hover =
     Reparte la paleta para que cada color cubra más o menos la misma parte de la imagen, según cuánto de la imagen llena cada intervalo de recuentos de escape (coloreado por histograma). Úsalo cuando un color inunda la vista y el detalle queda apretado en una franja estrecha de los demás.
