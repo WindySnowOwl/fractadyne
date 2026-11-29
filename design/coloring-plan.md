@@ -1707,9 +1707,17 @@ with Edge shading (C3) and Steps (C2).
   does. Below one ray a turn (near the set) the ray at angle 0 is drawn, faded by how much too
   dense it is.
 - The corrector (its gather pass too) and the normalized export carry the final angle
-  (`render_iter_tiled_aux`, `color_iter_aux_ss`), so Decomposition takes both as well. A
-  normalized export that carries it does not split across cards. Zoom videos refuse it (strips
-  keep the main lane only).
+  (`render_iter_tiled_aux`, `color_iter_aux_ss`), so Decomposition takes glitch correction as well.
+  ⛔Not the normalized export: as merged, D1 let Decomposition in, and fitted to the range of the
+  escape count its angle, 0 to 1, came out one flat color. The self-test's normalized check had
+  only Smooth with Binary decomposition. Found 2026-11-29 from the user's question and refused
+  again, as before D1, with a check that failed first. A normalized export that carries the angle
+  does not split across cards. Zoom videos refuse it (strips keep the main lane only).
+- Angle phase swamps most methods: at -1.5, Smooth, Distance, the orbit trap's outside and
+  Decomposition look alike, so a method switch can look as if it did nothing (the user,
+  2026-11-29). The switch itself is right: live, with the palette fitting off, Decomposition to
+  Smooth is 0.00 levels from Smooth opened directly, at 0 and at -1.5 (the shots repeat exactly;
+  the two methods are 22.1 and 13.9 apart). Whether the panel should say so is the user's choice.
 - **Cost, measured:** the color pass takes about 0.7 ms more with everything off: 2.4 against
   3.1 ms at the seahorse at 150x, 2.7 against 3.4 at the overview (3840x2160 at ss 2, RTX 3080, GPU
   timestamps, whole runs alternated against main with a nudged constant, 5 rounds). Each option on

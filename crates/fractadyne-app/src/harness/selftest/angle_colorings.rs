@@ -12,6 +12,9 @@
 //!   (a frame drawn before the angle was asked for, a strip) is the plain picture to the bit.
 //! - **Angle phase is anti-aliased by its own part of the footprint**: with a palette that hardly
 //!   moves along the count, closer to 8x8 samples than point sampled.
+//! - **The normalized export leaves Decomposition alone.** It fits the palette to the range of the
+//!   escape COUNT, which Decomposition's value, an angle from 0 to 1, is not in: fitted, the picture is
+//!   one flat color (D1 let it in, found by the user's question, 2026-11-29).
 //! - **The corrected and the normalized exports carry the angle.** At a Julia view the corrector
 //!   works on (it flags about 150 pixels and takes a dozen references there; the seahorse at 1e8x
 //!   flags 8, none of them a pixel from the set), every pixel it replaces has its own angle (against
@@ -364,6 +367,30 @@ impl crate::FractadyneApp {
             pass,
         });
         self.coloring.binary_decomposition = false;
+
+        // Decomposition is not fitted (the caller then renders the plain export); Smooth, with Angle
+        // phase to have it carry the angle too, is, at the same view (the control).
+        let mut fitted = |method: crate::ColorMethod, phase: f32| {
+            self.coloring.color_method = method;
+            self.coloring.angle_phase = phase;
+            let mut req = Box::new(self.current_export_request_for(&vp, true));
+            (req.width, req.height, req.ss) = (N, N, 1);
+            let carries = req.iter_stats() == StatSet::of(crate::Stat::Angle);
+            let r = self.render_export_normalized(device, queue, &vp, true, N, N, 1, crate::render::NormRange::OwnFrame, None, Some(&req), budget);
+            (r.is_some(), carries)
+        };
+        let decomposition = fitted(crate::ColorMethod::Decomposition, 0.0);
+        let smooth = fitted(crate::ColorMethod::Smooth, 1.0);
+        self.coloring.color_method = crate::ColorMethod::Smooth;
+        self.coloring.angle_phase = 0.0;
+        checks.push(SelfCheck {
+            category: "export",
+            name: "a normalized export leaves Decomposition to the plain one".into(),
+            params: "the same Julia view; Smooth with Angle phase at 1 as the control (both carry the final angle alone)".into(),
+            result: format!("(fitted, carries the angle alone): Decomposition {decomposition:?}, Smooth with Angle phase {smooth:?}"),
+            threshold: "Decomposition not fitted, Smooth fitted, both carrying the angle alone",
+            pass: decomposition == (false, true) && smooth == (true, true),
+        });
         checks
     }
 }
