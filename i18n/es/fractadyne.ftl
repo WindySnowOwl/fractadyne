@@ -2948,6 +2948,8 @@ panel-palette-contrast-hover = La luminosidad de la paleta separada del centro o
 panel-palette-saturation = Saturación
 panel-palette-saturation-hover = Los colores de la paleta más intensos o más apagados, grises en 0; el tono y la luminosidad se mantienen. Doble clic para restablecer.
 panel-normalize-hover = A profundidad extrema, los recuentos de escape abarcan cientos de miles y un Ciclo fijo da miles de vueltas a la paleta entre píxeles vecinos: un campo denso correcto se ve como ruido moteado. Esto reasigna la paleta al rango de escape medido en la vista (Ciclo fija entonces cuántos barridos de la paleta lo abarcan) CUANDO la vista realmente sufre aliasing; una vista suave se deja tal cual, porque reasignarla cambiaría la imagen para nada. Marca «Ajustar siempre el rango», abajo, para reasignarla de todos modos. Solo con el método suave; equivale a --normalize.
+panel-normalize-method-hover = La normalización ajusta la paleta a los recuentos de escape, y solo Iteración suave colorea según ellos.
+panel-fit-range-method-hover = Esto ajusta la paleta a los recuentos de escape o a los valores de la trampa de órbita, así que se aplica con Iteración suave y Trampa de órbita.
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = Ajustar siempre el rango
 panel-fit-range-hover =
