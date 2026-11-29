@@ -153,6 +153,15 @@ pub struct ColoringSpec {
     pub stat_gloss: String,
     #[serde(default = "default_stat_gloss_amount")]
     pub stat_gloss_amount: f32,
+    /// The colorings by the escaping orbit's angle, over any method (coloring plan D1): Angle phase
+    /// in palette cycles a turn of the angle (0 off), and Binary decomposition with how much it
+    /// darkens the half of each cell whose orbit escaped below the real axis.
+    #[serde(default)]
+    pub angle_phase: f32,
+    #[serde(default)]
+    pub binary_decomposition: bool,
+    #[serde(default = "default_binary_decomposition_strength")]
+    pub binary_decomposition_strength: f32,
     /// Blend in OKLab (coloring plan C7): a palette's RGB segments blended in OKLab, a perceptual
     /// space, rather than between their display (sRGB-encoded) values. Off by default.
     #[serde(default)]
@@ -233,6 +242,10 @@ pub struct ColoringSpec {
     pub equipotential_strength: f32,
     #[serde(default)]
     pub equipotential_color: [f32; 3],
+    /// The rays (coloring plan D1): lines of constant external angle, with the equipotential
+    /// lines' spacing, width, strength and color, beside them or alone.
+    #[serde(default)]
+    pub equipotential_rays: bool,
     /// Coloring method: "smooth" | "stripe" | "triangle" | "trap" | "distance" |
     /// "decomposition".
     #[serde(default = "default_color_method")]
@@ -1026,6 +1039,13 @@ fn default_stat_gloss_amount() -> f32 {
     DEFAULT_STAT_GLOSS_AMOUNT
 }
 
+/// `fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT` (the app's tests hold the two equal).
+pub const DEFAULT_BINARY_DECOMPOSITION_STRENGTH: f32 = 0.5;
+
+fn default_binary_decomposition_strength() -> f32 {
+    DEFAULT_BINARY_DECOMPOSITION_STRENGTH
+}
+
 /// `fractadyne_core::coloring::TRAP_TAIL_DEFAULT` (the app's tests hold the two equal): at the
 /// seahorse at 1e20x the line trap's bands thread the valley at 256 (spread 8.1, against 0.000 for
 /// the whole orbit; 2026-11-26).
@@ -1071,6 +1091,7 @@ impl Default for ColoringSpec {
             equipotential_width: default_equipotential_width(),
             equipotential_strength: default_equipotential_strength(),
             equipotential_color: [0.0; 3],
+            equipotential_rays: false,
             color_method: default_color_method(),
             stripe_freq: default_stripe_freq(),
             stripe_tail: false,
@@ -1124,6 +1145,9 @@ impl Default for ColoringSpec {
             stat_bump_height: DEFAULT_STAT_BUMP_HEIGHT,
             stat_gloss: String::new(),
             stat_gloss_amount: DEFAULT_STAT_GLOSS_AMOUNT,
+            angle_phase: 0.0,
+            binary_decomposition: false,
+            binary_decomposition_strength: DEFAULT_BINARY_DECOMPOSITION_STRENGTH,
             palette_oklab: false,
             coloring_hook: String::new(),
             coloring_hook_params: Vec::new(),

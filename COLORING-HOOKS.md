@@ -48,7 +48,7 @@ negative) is drawn black.
 | `l.trap`                   | The orbit's nearest approach to the trap's shape.                                                 |
 | `l.angle`                  | The angle at which the orbit escaped, in turns (0 to 1).                                          |
 | `l.inside`                 | Whether the sample is in the set.                                                                 |
-| `l.coord`                  | Where the view's method puts this sample on the palette (1e30 inside).                            |
+| `l.coord`                  | Where the view's method puts this sample on the palette, Angle phase included (1e30 inside).      |
 | `l.color`                  | The color the view's method gives this sample, inside included, with the palette's anti-aliasing. |
 
 These are the lanes `--render-lanes` writes as NumPy arrays, by the same names, so an idea tried

@@ -544,6 +544,18 @@ enum Screen {
     Equipotentials,
     /// ...then the same with the Effects section open, for its rows (no comparison).
     EquipotentialsPanel,
+    /// The angle colorings (coloring plan D1): the equipotential steps' view with none of them, the
+    /// base (no lines either)...
+    AngleOff,
+    /// ...Angle phase at 1: another picture, and a pass (the frame carries the angle from here)...
+    AnglePhase,
+    /// ...no phase but Binary decomposition at its default: another picture, and no pass (the frame
+    /// already holds the angle)...
+    AngleBinary,
+    /// ...neither but the rays alone: another picture, no pass...
+    AngleRays,
+    /// ...then all three with the Effects section open, for their rows (no comparison).
+    AnglePanel,
     /// The relief light's surface and highlight (coloring plan C5): the Julia-link point in Smooth,
     /// point sampled, the classic relief (the base)...
     ReliefClassic,
@@ -1595,6 +1607,11 @@ fn build_steps() -> Vec<Step> {
         screen("equipotentials-off", Screen::EquipotentialsOff),
         screen("equipotentials", Screen::Equipotentials),
         screen("equipotentials-panel", Screen::EquipotentialsPanel),
+        screen("angle-off", Screen::AngleOff),
+        screen("angle-phase", Screen::AnglePhase),
+        screen("angle-binary", Screen::AngleBinary),
+        screen("angle-rays", Screen::AngleRays),
+        screen("angle-panel", Screen::AnglePanel),
         screen("relief-classic", Screen::ReliefClassic),
         screen("relief-steep", Screen::ReliefSteep),
         screen("relief-panel", Screen::ReliefPanel),
@@ -2586,7 +2603,35 @@ impl FractadyneApp {
         checks.push(Check {
             name: "equipotentials-recolor".into(),
             verdict: if ok { Verdict::Pass } else { Verdict::Fail },
-            detail: format!("against {before} (mean difference in levels, passes caused): {r:?}; lines {:?}", self.effects.grid_lines()),
+            detail: format!("against {before} (mean difference in levels, passes caused): {r:?}; lines {:?}", self.effects.grid_lines(self.coloring.rays)),
+        });
+    }
+
+    /// The angle coloring steps (D1), each against the step before: another picture (mean difference
+    /// 1 level or more). Angle phase has the frame calculated again, to carry the angle (a pass, and
+    /// the texture then has it); Binary decomposition and the rays after it recolor what is there.
+    fn uitest_angle_checks(&self, sc: Screen, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
+        let (before, name) = match sc {
+            Screen::AnglePhase => ("angle-off", "angle-phase-drawn-live"),
+            Screen::AngleBinary => ("angle-phase", "angle-binary-recolors"),
+            _ => ("angle-binary", "angle-rays-recolor"),
+        };
+        let b = ut.results.iter().rev().find(|r| r.name == before);
+        let r = view.zip(b).and_then(|((px, _), b)| {
+            let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
+            let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+        });
+        let calculates = matches!(sc, Screen::AnglePhase);
+        let ok = r.is_some_and(|(d, ran)| d >= 1.0 && (ran > 0) == calculates);
+        checks.push(Check {
+            name: name.into(),
+            verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "against {before} (mean difference in levels, passes caused; a pass expected: {calculates}): {r:?}; {:?}, rays {}",
+                self.coloring.angle_coloring(),
+                self.coloring.rays
+            ),
         });
     }
 
@@ -3362,6 +3407,10 @@ impl FractadyneApp {
         self.effects.edge_inside = false;
         // ...or the equipotential lines (each `equipotentials*` step sets its own, C10)...
         self.effects.grid = false;
+        // ...or an angle coloring or the rays (each `angle-*` step sets its own, D1)...
+        self.coloring.angle_phase = 0.0;
+        self.coloring.binary_decomposition = false;
+        self.coloring.rays = false;
         // ...or the relief's slope from the distance (each `relief-*` step sets its own, C5).
         self.effects.light_steep = false;
         self.blinken.size = crate::blinken::Size::Off;
@@ -4545,6 +4594,26 @@ impl FractadyneApp {
                     self.dialogs.uitest_effects_scroll = true;
                 }
             }
+            // D1: the equipotential steps' view, none of their lines; each angle coloring in turn, then
+            // all three with the Effects section open for the rows.
+            Screen::AngleOff | Screen::AnglePhase | Screen::AngleBinary | Screen::AngleRays | Screen::AnglePanel => {
+                let all = matches!(s, Screen::AnglePanel);
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.interior = Some(crate::InteriorMode::Solid);
+                self.coloring.normalize_live = false;
+                self.coloring.normalize_fit = false;
+                self.coloring.palette_aa = false;
+                self.dialogs.right_panel_open = true;
+                self.effects.edge = false;
+                self.coloring.angle_phase = if all || matches!(s, Screen::AnglePhase) { 1.0 } else { 0.0 };
+                self.coloring.binary_decomposition = all || matches!(s, Screen::AngleBinary);
+                self.coloring.binary_strength = fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT;
+                self.coloring.rays = all || matches!(s, Screen::AngleRays);
+                if all {
+                    self.dialogs.uitest_effects_open = Some(true);
+                    self.dialogs.uitest_effects_scroll = true;
+                }
+            }
             // C5: the Julia-link point again, Smooth, point sampled; the classic relief, then its slope
             // from the distance with the default highlight, then the Effects section open for the rows.
             Screen::ReliefClassic | Screen::ReliefSteep | Screen::ReliefPanel => {
@@ -5263,6 +5332,11 @@ impl FractadyneApp {
                     | Screen::EquipotentialsOff
                     | Screen::Equipotentials
                     | Screen::EquipotentialsPanel
+                    | Screen::AngleOff
+                    | Screen::AnglePhase
+                    | Screen::AngleBinary
+                    | Screen::AngleRays
+                    | Screen::AnglePanel
                     | Screen::ReliefClassic
                     | Screen::ReliefSteep
                     | Screen::ReliefPanel
@@ -6263,6 +6337,11 @@ impl FractadyneApp {
 
         if let StepKind::Screen(Screen::Equipotentials) = step.kind {
             self.uitest_equipotential_checks(ut, inside_view.as_ref(), ran_why, &mut checks);
+        }
+
+        // ---- the angle colorings and the rays (coloring plan D1) ----
+        if let StepKind::Screen(sc @ (Screen::AnglePhase | Screen::AngleBinary | Screen::AngleRays)) = step.kind {
+            self.uitest_angle_checks(sc, ut, inside_view.as_ref(), ran_why, &mut checks);
         }
 
         // ---- the relief's surface and highlight (coloring plan C5) ----

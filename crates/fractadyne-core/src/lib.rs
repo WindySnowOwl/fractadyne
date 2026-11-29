@@ -198,6 +198,17 @@ pub mod formula {
         }
     }
 
+    /// The escape radius the shader iterates `formula` to (`bail2_of`, its square): 256, and 128 for
+    /// Multibrot 8, whose escaping step from 256 would square past f32. Pinned to the shader's own
+    /// line by `fractadyne-gpu`'s `de_gate_tests`.
+    pub const fn bailout(formula: u32) -> f64 {
+        if formula == MULTIBROT8 {
+            128.0
+        } else {
+            256.0
+        }
+    }
+
     /// What a formula supports beyond plain iteration (design/custom-formulas.md §4.3). These were
     /// id ranges written out at each use (`formula_id() <= 3`, `== 0`, `> 3`); a custom formula
     /// will compute its own from its definition, so every caller asks the capability instead.

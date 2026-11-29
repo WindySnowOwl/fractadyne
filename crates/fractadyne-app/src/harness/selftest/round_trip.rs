@@ -160,6 +160,10 @@ fn kitchen_sink() -> fractadyne_state::ColoringSpec {
         stat_bump_height: 8.0,
         stat_gloss: "triangle".into(),
         stat_gloss_amount: 0.7,
+        angle_phase: 1.5,
+        binary_decomposition: true,
+        binary_decomposition_strength: 0.35,
+        equipotential_rays: true,
         custom_palette: vec![[0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 1.0]],
         custom_palette_flat: true,
         custom_segments: vec![fractadyne_state::PaletteSegment {
@@ -267,6 +271,10 @@ fn scrambled_for(d: &fractadyne_state::ColoringSpec) -> fractadyne_state::Colori
         stat_bump_height: 2.5,
         stat_gloss: "stripe".into(),
         stat_gloss_amount: 0.2,
+        angle_phase: -0.75,
+        binary_decomposition: false,
+        binary_decomposition_strength: 0.9,
+        equipotential_rays: false,
         custom_palette: vec![[0.0, 0.2, 0.9, 0.2], [1.0, 0.9, 0.9, 0.1]],
         custom_palette_flat: false,
         custom_segments: vec![fractadyne_state::PaletteSegment {

@@ -4352,8 +4352,9 @@ struct ColorU {
     band_tex: u32,
     band_tex_amount: f32,
     edge_col: vec4<f32>,
-    // Equipotential lines (coloring plan C10, `grid_shaded`): on, the spacing, width and strength
-    // in output pixels, then the color. Mirrors `ColorUniforms`.
+    // Equipotential lines (coloring plan C10, `grid_shaded`) and rays (D1): which (bit 0 the
+    // equipotential lines, bit 1 the rays), the spacing, width and strength in output pixels, then
+    // the color. Mirrors `ColorUniforms`.
     grid_on: u32,
     grid_spacing: f32,
     grid_width: f32,
@@ -4407,6 +4408,14 @@ struct ColorU {
     // this far below its value; the map is rewritten about it on the CPU, and a coloring hook's
     // `count` adds it back. Mirrors `ColorUniforms.count_base`.
     count_base: f32,
+    // The angle colorings (coloring plan D1): Angle phase in palette cycles a turn (0 none), how
+    // much Binary decomposition darkens its half (0 none), the floor of nu at the formula's escape
+    // radius and the base of the rays' levels (`AngleForm`; its degree is `aa_ln_p`). Mirrors
+    // `ColorUniforms.angle_phase` .. `.ray_base`.
+    angle_phase: f32,
+    binary_strength: f32,
+    angle_nu_floor: f32,
+    ray_base: f32,
 };
 @group(0) @binding(0) var<uniform> cu: ColorU;
 @group(0) @binding(1) var iter_tex: texture_2d<f32>;
@@ -4837,9 +4846,79 @@ const AA_MIN_TAP: f32 = 0.499;
 // Point-sample shade (interior → interior_col). Used by `view_average`; the main color pass uses
 // `shade_aa` so it can band-limit the palette over the pixel footprint.
 fn shade(m: vec4<f32>, a: vec4<f32>) -> vec3<f32> {
-    let coord = coord_of(m, a);
+    let coord = coord_shown(m, a);
     if (coord >= INTERIOR_COORD) { return interior_shade(a); }
     return layered(fringed(palette_shaded(coord, 0.0), m), a);
+}
+
+// ---- The escaping orbit's angle (coloring plan D1) ----
+// Angle phase turns the palette along each band by the angle of the final z, Binary decomposition
+// darkens the half of each cell whose final z is below the real axis, and the rays (`grid_shaded`)
+// are lines of constant external angle; the CPU twins are `angle_turn`, `AngleForm`, `binary_below`
+// and `ray_weight` in `fractadyne_core::coloring`, whose notes say why each holds. All three go by
+// the angle lane, `final_angle`, which is exactly 0 where the frame carries no angle: a texel
+// written before the angle was asked for, or by a formula without one, keeps its color.
+
+// Whether the texel has an angle: an escaped one, in a frame that carries it.
+fn angle_held(m: vec4<f32>, a: vec4<f32>) -> bool {
+    return m.r >= 0.0 && a.a != 0.0;
+}
+
+// The angle in turns, 0..1 counterclockwise from the positive real axis.
+fn angle_turn(a: vec4<f32>) -> f32 {
+    return fract(a.a + 0.5);
+}
+
+// How fast the angle turns here, in turns an output pixel: ln|z| / (2 pi d), ln|z| from the count's
+// fraction (`AngleForm::slope`). 0 with no distance. The fraction is taken before the floor comes
+// off it: the count alone is exact, less the floor it would be rounded.
+fn angle_slope(m: vec4<f32>) -> f32 {
+    if (cu.aa_ln_p <= 0.0 || m.r < 0.0 || m.a > 1.0e20) { return 0.0; }
+    let nu = cu.angle_nu_floor + fract(fract(-m.r) - cu.angle_nu_floor);
+    return 0.1103178 * exp(nu * cu.aa_ln_p) * exp2(clamp(de_px_shift - m.a, -60.0, 60.0));
+}
+
+// `coord_of` with the angle's phase: the palette position the texel is colored at.
+fn coord_shown(m: vec4<f32>, a: vec4<f32>) -> f32 {
+    let coord = coord_of(m, a);
+    if (cu.angle_phase == 0.0 || coord >= INTERIOR_COORD) { return coord; }
+    return coord + angle_phase_of(m, a);
+}
+
+fn angle_phase_of(m: vec4<f32>, a: vec4<f32>) -> f32 {
+    if (cu.angle_phase == 0.0 || !angle_held(m, a)) { return 0.0; }
+    return cu.angle_phase * angle_turn(a);
+}
+
+// The shorter way round between two angles, in turns.
+fn turn_gap(x: f32, y: f32) -> f32 {
+    return abs(fract(x - y + 0.5) - 0.5);
+}
+
+// How much of a tap that spans `w` turns, centered at `turn`, is below the real axis
+// (`fractadyne_core::coloring::binary_below`).
+fn binary_below(turn: f32, w: f32) -> f32 {
+    if (w < 0.25) {
+        let inside = 0.25 - abs(fract(turn - 0.25) - 0.5);
+        return clamp(0.5 + inside / max(w, 1.0e-9), 0.0, 1.0);
+    }
+    let span = min(w, 1.0e6);
+    let hi = turn + 0.5 * span;
+    let lo = turn - 0.5 * span;
+    let sum_hi = 0.5 * floor(hi) + max(fract(hi) - 0.5, 0.0);
+    let sum_lo = 0.5 * floor(lo) + max(fract(lo) - 0.5, 0.0);
+    return clamp((sum_hi - sum_lo) / span, 0.0, 1.0);
+}
+
+// `c`, the color of the texel `m`, `a`, under Binary decomposition: its OKLab lightness taken down,
+// hue and chroma kept. Each texel is darkened before a pixel's texels are averaged, its half
+// box-filtered over the tap (`tap_px`); with no distance the half has a hard edge, which the taps'
+// average smooths.
+fn binary_shaded(c: vec3<f32>, m: vec4<f32>, a: vec4<f32>) -> vec3<f32> {
+    if (cu.binary_strength <= 0.0 || !angle_held(m, a)) { return c; }
+    let dark = cu.binary_strength * binary_below(angle_turn(a), angle_slope(m) * tap_px);
+    if (dark <= 0.0) { return c; }
+    return with_lightness(c, oklab_of(c).x * (1.0 - dark));
 }
 
 // ---- The statistic layer (coloring plan E3) ----
@@ -5031,11 +5110,13 @@ fn coord_step(d: f32, cycle: f32) -> f32 {
 // During a dissolve (`cu.fade_weight` > 0) the texel is also shaded under the map it fades from,
 // with that map's own footprint `width_fade`, and the two colors are blended.
 fn shade_aa(m: vec4<f32>, a: vec4<f32>, width: f32, width_fade: f32) -> vec3<f32> {
-    let coord = coord_of(m, a);
+    let coord = coord_shown(m, a);
     if (coord >= INTERIOR_COORD) { return interior_shade(a); }
     var col = palette_shaded(coord, width);
     if (cu.fade_weight > 0.0) {
-        col = mix(col, palette_shaded(coord_fade(m, a), width_fade), cu.fade_weight);
+        var from_coord = coord_fade(m, a);
+        if (cu.angle_phase != 0.0) { from_coord = from_coord + angle_phase_of(m, a); }
+        col = mix(col, palette_shaded(from_coord, width_fade), cu.fade_weight);
     }
     return layered(fringed(col, m), a);
 }
@@ -5052,7 +5133,9 @@ fn view_average() -> vec3<f32> {
         for (var i: u32 = 0u; i < n; i = i + 1u) {
             let g = (vec2<f32>(f32(i), f32(j)) + 0.5) / f32(n);
             let texel = clamp(vec2<i32>(g * vec2<f32>(dim)), vec2<i32>(0, 0), maxc);
-            acc = acc + shade(textureLoad(iter_tex, texel, 0), textureLoad(aux_tex, texel, 0));
+            let t = textureLoad(iter_tex, texel, 0);
+            let ta = textureLoad(aux_tex, texel, 0);
+            acc = acc + binary_shaded(shade(t, ta), t, ta);
         }
     }
     return acc / f32(n * n);
@@ -5116,8 +5199,39 @@ fn grid_level(mu: f32, s: f32, lines: f32) -> f32 {
     return grid_cover(f * s);
 }
 
-// `c`, the color of the texel `m`, under the equipotential lines.
-fn grid_shaded(c: vec3<f32>, m: vec4<f32>) -> vec3<f32> {
+// How many rays a turn level `k` draws: `ray_base`^k, multiplied out so it is a whole power exactly
+// (`fractadyne_core::coloring::ray_lines`; `exp` is a few rays off at the fine levels).
+fn ray_lines(k: f32) -> f32 {
+    var n = 1.0;
+    for (var i = 0.0; i < k && n * cu.ray_base <= 16777216.0; i = i + 1.0) {
+        n = n * cu.ray_base;
+    }
+    return n;
+}
+
+// The coverage of level `k`'s rays at the angle `turn`, `slope` turns an output pixel. Below level 0
+// the one ray a turn that the angle gives, faded by how many times too dense it is.
+fn ray_level(turn: f32, slope: f32, k: f32) -> f32 {
+    let lines = ray_lines(k);
+    let f = abs(fract(lines * turn + 0.5) - 0.5) / lines;
+    return grid_cover(f / slope) * exp(min(k, 0.0) * log(cu.ray_base));
+}
+
+// The coverage of the rays (coloring plan D1) in the texel `m`, `a`: the lines a_N = i/K of the angle,
+// K a power of `ray_base` that puts them spacing to `ray_base` times that apart, the next level's
+// fading in; faded where the angle's own f32 step reaches a pixel (`ray_weight`).
+fn ray_cover(m: vec4<f32>, a: vec4<f32>) -> f32 {
+    let slope = angle_slope(m);
+    if (slope <= 0.0 || a.a == 0.0) { return 0.0; }
+    let lev = -log(slope * max(cu.grid_spacing, 1.0)) / log(cu.ray_base);
+    let k0 = floor(lev);
+    let turn = angle_turn(a);
+    let cov = max(ray_level(turn, slope, k0), smoothstep(0.0, 1.0, lev - k0) * ray_level(turn, slope, k0 + 1.0));
+    return cov * (1.0 - smoothstep(0.25, 1.0, 1.1920929e-7 / slope));
+}
+
+// `c`, the color of the texel `m`, `a`, under the equipotential lines and the rays.
+fn grid_shaded(c: vec3<f32>, m: vec4<f32>, a: vec4<f32>) -> vec3<f32> {
     if (cu.grid_on == 0u || cu.aa_ln_p <= 0.0 || m.r < 0.0 || m.a > 1.0e20) { return c; }
     let d = exp2(min(m.a - de_px_shift, 60.0));   // the distance in output pixels
     let s = d * cu.aa_ln_p;                        // output pixels a count
@@ -5126,7 +5240,11 @@ fn grid_shaded(c: vec3<f32>, m: vec4<f32>) -> vec3<f32> {
     let fr = clamp(lev - l0, 0.0, 1.0);
     // 2^l0 exactly (`ldexp` of a whole power), so `lines * mu` only shifts μ's exponent.
     let lines = ldexp(1.0, i32(l0));
-    let cov = max(grid_level(m.r, s, lines), smoothstep(0.0, 1.0, fr) * grid_level(m.r, s, 2.0 * lines));
+    var cov = 0.0;
+    if ((cu.grid_on & 1u) != 0u) {
+        cov = max(grid_level(m.r, s, lines), smoothstep(0.0, 1.0, fr) * grid_level(m.r, s, 2.0 * lines));
+    }
+    if ((cu.grid_on & 2u) != 0u) { cov = max(cov, ray_cover(m, a)); }
     let near = smoothstep(0.5, 2.0, d);
     let q = abs(m.r) * 1.1920929e-7 * s;           // μ's f32 step in output pixels
     // (`fine`, not `precise`: that is a reserved word in WGSL.)
@@ -5266,6 +5384,25 @@ fn fs_color(in: VsOut) -> @location(0) vec4<f32> {
                 }
             }
         }
+        // Angle phase's own part (D1): the palette runs along the bands too, by the angle, whose
+        // curves cross the count's at right angles (|z| and arg z of one analytic function), so the
+        // two parts add as the sides of a right triangle. From the angle's slope where the footprint
+        // goes by the distance, else from the next pixels, the shorter way round.
+        if (cu.angle_phase != 0.0 && c0 < INTERIOR_COORD && angle_held(m0, a0)) {
+            var turns = 0.0;
+            let slope = angle_slope(m0);
+            if (cu.aa_palette == 2u && slope > 0.0) {
+                turns = slope * s;
+            } else {
+                let t0 = angle_turn(a0);
+                if (angle_held(mx, ax)) { turns = max(turns, turn_gap(angle_turn(ax), t0)); }
+                if (angle_held(my, ay)) { turns = max(turns, turn_gap(angle_turn(ay), t0)); }
+                turns = turns * share;
+            }
+            let wp = abs(cu.angle_phase) * turns;
+            pal_w = sqrt(pal_w * pal_w + wp * wp);
+            if (cu.fade_weight > 0.0) { pal_wf = sqrt(pal_wf * pal_wf + wp * wp); }
+        }
         // Taps under half a pixel are point sampled (`AA_MIN_TAP`), by either footprint.
         if (min(s, share) < AA_MIN_TAP) {
             pal_w = 0.0;
@@ -5313,7 +5450,7 @@ fn fs_color(in: VsOut) -> @location(0) vec4<f32> {
             );
             let t = textureLoad(iter_tex, texel, 0);
             let ta = textureLoad(aux_tex, texel, 0);
-            acc = acc + edge_shaded(grid_shaded(shade_aa(t, ta, pal_w, pal_wf), t), t) * w;
+            acc = acc + edge_shaded(grid_shaded(binary_shaded(shade_aa(t, ta, pal_w, pal_wf), t, ta), t, ta), t) * w;
             nacc = nacc + vec2<f32>(t.g, t.b) * w;
             dacc = dacc + t.a * w;
             count = count + w;

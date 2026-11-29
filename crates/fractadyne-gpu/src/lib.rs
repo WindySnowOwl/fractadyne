@@ -278,6 +278,44 @@ pub(crate) fn stat_gloss_words(method: u32, g: StatGloss) -> (u32, f32, f32) {
     (t.gpu_id(), amount.min(1.0), t.center())
 }
 
+/// The colorings by the angle of the escaping orbit's final z as a frame draws them (coloring plan
+/// D1), over any method. A frame that draws one must carry the final angle (`orbit_stats`); a texel
+/// without it keeps its color. (The rays are [`GridLines::rays`].)
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AngleColoring {
+    /// Angle phase: how many palette cycles a turn of the angle takes (0 none, negative the other
+    /// way round).
+    pub phase: f32,
+    /// Binary decomposition: how much the half of each cell whose final z is below the real axis is
+    /// darkened (0 none, 1 to black).
+    pub binary: f32,
+}
+
+impl AngleColoring {
+    /// Whether it changes any color (it reads the final angle then).
+    pub fn draws(&self) -> bool {
+        self.gpu_phase() != 0.0 || self.gpu_binary() > 0.0
+    }
+
+    /// `ColorUniforms.angle_phase`.
+    pub(crate) fn gpu_phase(&self) -> f32 {
+        let m = fractadyne_core::coloring::ANGLE_PHASE_MAX;
+        if self.phase.is_finite() { self.phase.clamp(-m, m) } else { 0.0 }
+    }
+
+    /// `ColorUniforms.binary_strength`.
+    pub(crate) fn gpu_binary(&self) -> f32 {
+        if self.binary.is_finite() { self.binary.clamp(0.0, 1.0) } else { 0.0 }
+    }
+}
+
+/// `ColorUniforms.angle_nu_floor` and `.ray_base` for `formula`
+/// ([`fractadyne_core::coloring::AngleForm`]; its degree is [`aa_ln_p`]).
+pub(crate) fn angle_form_words(formula: u32) -> (f32, f32) {
+    let f = fractadyne_core::coloring::AngleForm::of(formula);
+    (f.nu_floor as f32, f.ray_base as f32)
+}
+
 /// THE COUNT BASE (coloring plan D2): how far below its value a frame stores each pixel's escape
 /// count. The count is an f32 in the iteration texture, whose fraction runs out as the count grows
 /// (1/8 of an iteration at 2^20, none past 2^23), and the palette map's `count·cycle + offset` loses
@@ -459,6 +497,9 @@ pub fn count_rebased_map(mode: u32, equalized: bool, cycle: f32, offset: f32, lo
 #[cfg(test)]
 #[path = "../tests/unit/count_base_tests.rs"]
 mod count_base_tests;
+#[cfg(test)]
+#[path = "../tests/unit/angle_words_tests.rs"]
+mod angle_words_tests;
 
 /// Where the orbit trap sits, turned and sized (the shader's `trap_c` .. `trap_on`; coloring plan
 /// F4): the shape's coordinates are `w = R(−θ)·(z − center)·inv_size` and its distance is
@@ -919,6 +960,13 @@ pub(crate) struct ColorUniforms {
     /// The count base of the texture this pass colors (coloring plan D2, [`CountBase`]), as an
     /// f32 (a multiple of 2^16, exact): a coloring hook's `count` adds it back. The row's last word.
     pub(crate) count_base: f32,
+    /// The angle colorings (coloring plan D1, [`AngleColoring`]): Angle phase in palette cycles a
+    /// turn and how much Binary decomposition darkens its half, then what the angle's slope and the
+    /// rays need of the formula ([`angle_form_words`]); a new 16-byte row. `ColorU` mirrors them.
+    pub(crate) angle_phase: f32,
+    pub(crate) binary_strength: f32,
+    pub(crate) angle_nu_floor: f32,
+    pub(crate) ray_base: f32,
 }
 
 /// [`ColorUniforms::tap_stride`] for a palette-browser thumbnail colored from a texture built at
@@ -1078,7 +1126,12 @@ impl EdgeShade {
 /// pass's `grid_shaded`). `Default` is off.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GridLines {
+    /// The equipotential lines.
     pub on: bool,
+    /// The rays (coloring plan D1): lines of constant external angle, drawn with the same settings,
+    /// with the equipotential lines (a mesh) or alone. They read the final angle, which the frame
+    /// must carry (`orbit_stats`).
+    pub rays: bool,
     /// Output pixels between neighboring lines, at least: the next level's lines fade in as the
     /// spacing widens toward twice this.
     pub spacing: f32,
@@ -1093,12 +1146,16 @@ pub struct GridLines {
 impl GridLines {
     /// Whether it draws anything (it reads the distance estimate then).
     pub fn draws(&self) -> bool {
-        self.on && self.strength > 0.0 && self.width > 0.0
+        (self.on || self.rays) && self.strength > 0.0 && self.width > 0.0
     }
 
-    /// `ColorUniforms.grid_on`.
+    /// `ColorUniforms.grid_on`: bit 0 the equipotential lines, bit 1 the rays.
     pub(crate) fn gpu_on(&self) -> u32 {
-        self.draws() as u32
+        if self.draws() {
+            self.on as u32 | (self.rays as u32) << 1
+        } else {
+            0
+        }
     }
 
     /// `ColorUniforms.grid_col`.
@@ -4472,6 +4529,9 @@ pub struct MandelbrotParams {
     /// The Smooth method's gloss (coloring plan E5): its statistic must be among the frame's
     /// (`orbit_stats`), and is read only under Smooth, where the relief light draws its highlight.
     pub stat_gloss: StatGloss,
+    /// The angle colorings (coloring plan D1): the final angle must be among the frame's
+    /// statistics (`orbit_stats`) for them to show; off by default.
+    pub angle: AngleColoring,
     /// Edge shading (coloring plan C3); off by default.
     pub edge: EdgeShade,
     /// Equipotential lines (coloring plan C10); off by default.
@@ -4853,6 +4913,7 @@ impl Default for MandelbrotParams {
             stat_layer: Default::default(),
             stat_bump: Default::default(),
             stat_gloss: Default::default(),
+            angle: AngleColoring::default(),
             edge: EdgeShade::default(),
             grid: GridLines::default(),
             relief: ReliefLight::default(),
@@ -5405,6 +5466,10 @@ impl CallbackTrait for MandelbrotParams {
             gloss_amount: stat_gloss_words(self.color_method, self.stat_gloss).1,
             gloss_center: stat_gloss_words(self.color_method, self.stat_gloss).2,
             count_base: color_base as f32,
+            angle_phase: self.angle.gpu_phase(),
+            binary_strength: self.angle.gpu_binary(),
+            angle_nu_floor: angle_form_words(self.formula).0,
+            ray_base: angle_form_words(self.formula).1,
         };
         queue.write_buffer(&view.color_uniform, 0, bytemuck::bytes_of(&cu));
         view.last_cu = Some(cu);

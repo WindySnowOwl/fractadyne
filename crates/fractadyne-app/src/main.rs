@@ -3434,6 +3434,11 @@ pub(crate) mod slider_range {
     pub(crate) const STAT_BUMP_HEIGHT: RangeInclusive<f32> = 0.0..=fractadyne_core::coloring::BUMP_HEIGHT_MAX;
     /// The gloss's amount (coloring plan E5): 0 the highlight whole, 1 the statistic's gray.
     pub(crate) const STAT_GLOSS_AMOUNT: RangeInclusive<f32> = 0.0..=1.0;
+    /// Angle phase in palette cycles a turn (`--angle-phase`) and Binary decomposition's strength
+    /// (`--binary-decomposition-strength`); coloring plan D1.
+    pub(crate) const ANGLE_PHASE: RangeInclusive<f32> =
+        -fractadyne_core::coloring::ANGLE_PHASE_MAX..=fractadyne_core::coloring::ANGLE_PHASE_MAX;
+    pub(crate) const BINARY_STRENGTH: RangeInclusive<f32> = 0.0..=1.0;
     /// Equalize colors' share of histogram coloring (`--equalize`, coloring plan C6).
     pub(crate) const EQUALIZE: RangeInclusive<f32> = 0.0..=1.0;
 }
@@ -6641,10 +6646,12 @@ impl EffectsConfig {
         }
     }
 
-    /// The equipotential lines the color pass draws (coloring plan C10).
-    fn grid_lines(&self) -> fractadyne_gpu::GridLines {
+    /// The equipotential lines the color pass draws (coloring plan C10), and the `rays` among them
+    /// ([`ColoringConfig::rays`], D1).
+    fn grid_lines(&self, rays: bool) -> fractadyne_gpu::GridLines {
         fractadyne_gpu::GridLines {
             on: self.grid,
+            rays,
             spacing: self.grid_spacing,
             width: self.grid_width,
             strength: self.grid_strength,
@@ -7069,6 +7076,17 @@ struct ColoringConfig {
     /// bump's does, whether or not the highlight is drawn. Persisted.
     stat_gloss: fractadyne_core::coloring::BandTexture,
     stat_gloss_amount: f32,
+    /// The colorings by the escaping orbit's angle, over any method (coloring plan D1): Angle phase
+    /// in palette cycles a turn (0 off), Binary decomposition and how much it darkens its half
+    /// ([`Self::angle_coloring`]). Any of them, and the rays, has the frame carry the final angle.
+    /// Persisted.
+    angle_phase: f32,
+    binary_decomposition: bool,
+    binary_strength: f32,
+    /// The rays among the equipotential lines (coloring plan D1). An effect by its place in the panel
+    /// (beside [`EffectsConfig::grid`], whose settings it shares), here because the iteration carries
+    /// the final angle for it. Persisted.
+    rays: bool,
     /// Equalize colors (coloring plan C6): the share of histogram coloring, 0 to 1, mixed into the
     /// fitted map wherever the Smooth palette is normalized ([`FractadyneApp::norm_map_for`]): each
     /// color then takes about the same area of the picture. 0 is the fitted map alone. Persisted.
@@ -7124,6 +7142,14 @@ impl ColoringConfig {
     /// The Smooth method's gloss as the GPU draws it (E5).
     fn stat_glossing(&self) -> fractadyne_gpu::StatGloss {
         fractadyne_gpu::StatGloss { statistic: self.stat_gloss, amount: self.stat_gloss_amount }
+    }
+
+    /// The angle colorings as the GPU draws them (D1).
+    fn angle_coloring(&self) -> fractadyne_gpu::AngleColoring {
+        fractadyne_gpu::AngleColoring {
+            phase: self.angle_phase,
+            binary: if self.binary_decomposition { self.binary_strength } else { 0.0 },
+        }
     }
 
     /// The view's outline, when `trap` (the method's or the inside's) measures from it.
@@ -7194,6 +7220,8 @@ impl ColoringConfig {
             Some(st) => set.with(st),
             None => set,
         };
+        // ...and the final angle, for the angle colorings and the rays over any method (D1)...
+        let set = if self.rays || self.angle_coloring().draws() { set.with(Stat::Angle) } else { set };
         // ...and what its inside is colored by: an interior colored by the trap needs the trap.
         match inside.reads() {
             Some(st) => set.with(st),
@@ -7205,16 +7233,11 @@ impl ColoringConfig {
     pub(crate) fn interior_of(&self, method: ColorMethod) -> InteriorMode {
         self.interior.unwrap_or(InteriorMode::of_method(method))
     }
-    /// Whether a frame carries any statistic at all, the final angle included: the same answer in
-    /// every band, since the G-buffer only joins a frame that already accumulates one. The
-    /// corrector and the normalized export refuse such a frame (they patch and read the main lane
-    /// only).
-    fn accumulates_any(&self) -> bool {
-        !self.orbit_stats(RenderMode::Direct).is_empty()
-    }
     /// Whether a frame accumulates a statistic as the orbit runs ([`StatSet::accumulates`]; not the
-    /// final angle alone, read off the final z): the same answer in every band, for the same reason.
-    /// The walks in passes and band BLA refuse such a frame (their state carries no statistics).
+    /// final angle alone, read off the final z): the same answer in every band, since the G-buffer
+    /// only joins a frame that already accumulates one. The walks in passes and band BLA refuse
+    /// such a frame (their state carries no statistics), and so do the corrector and the normalized
+    /// export, which patch and read the main lane, and beside it the final angle alone.
     fn accumulates_as_it_runs(&self) -> bool {
         self.orbit_stats(RenderMode::Direct).accumulates()
     }
@@ -7442,6 +7465,19 @@ fn stat_gloss_amount_of(a: f32) -> f32 {
     if a.is_finite() { a.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::GLOSS_AMOUNT_DEFAULT }
 }
 
+/// Angle phase as read (D1): within its slider's range, and off for a value that is not a number.
+fn angle_phase_of(p: f32) -> f32 {
+    let r = slider_range::ANGLE_PHASE;
+    if p.is_finite() { p.clamp(*r.start(), *r.end()) } else { 0.0 }
+}
+
+/// Binary decomposition's strength as read (D1): 0 to 1, and the default for a value that is not a
+/// number.
+fn binary_strength_of(s: f32) -> f32 {
+    let r = slider_range::BINARY_STRENGTH;
+    if s.is_finite() { s.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT }
+}
+
 /// The statistic layer's opacity as read (E3): 0 to 1, and 1 for a value that is not a number.
 fn stat_layer_opacity_of(o: f32) -> f32 {
     if o.is_finite() { o.clamp(0.0, 1.0) } else { 1.0 }
@@ -7555,6 +7591,10 @@ fn coloring_from_session(s: &fractadyne_state::SessionState, args: &[String]) ->
         stat_bump_height: stat_bump_height_of(c.stat_bump_height),
         stat_gloss: fractadyne_core::coloring::BandTexture::parse_key(&c.stat_gloss).unwrap_or_default(),
         stat_gloss_amount: stat_gloss_amount_of(c.stat_gloss_amount),
+        angle_phase: angle_phase_of(c.angle_phase),
+        binary_decomposition: c.binary_decomposition,
+        binary_strength: binary_strength_of(c.binary_decomposition_strength),
+        rays: c.equipotential_rays,
         steps: c.steps.min(fractadyne_core::coloring::MAX_STEPS),
         equalize: equalize_of(c.equalize),
         orbit_stats_override: None,
@@ -9836,26 +9876,30 @@ impl FractadyneApp {
                 eprintln!("fractadyne: --edge-color has no effect with --edge-inside (the edges take the inside's color).");
             }
         }
-        // Equipotential lines (coloring plan C10).
+        // Equipotential lines (coloring plan C10), and the rays among them (D1).
         if args.iter().any(|a| a == "--equipotentials") {
             self.effects.grid = true;
         }
-        let grid_off = |flag: &str| eprintln!("fractadyne: {flag} has no effect without --equipotentials (the equipotential lines are off).");
+        if args.iter().any(|a| a == "--equipotential-rays") {
+            self.coloring.rays = true;
+        }
+        let grid_drawn = self.effects.grid || self.coloring.rays;
+        let grid_off = |flag: &str| eprintln!("fractadyne: {flag} has no effect without --equipotentials or --equipotential-rays (neither is on).");
         if let Some(v) = ranged("--equipotential-spacing", slider_range::GRID_SPACING) {
             self.effects.grid_spacing = v;
-            if !self.effects.grid {
+            if !grid_drawn {
                 grid_off("--equipotential-spacing");
             }
         }
         if let Some(v) = ranged("--equipotential-width", slider_range::GRID_WIDTH) {
             self.effects.grid_width = v;
-            if !self.effects.grid {
+            if !grid_drawn {
                 grid_off("--equipotential-width");
             }
         }
         if let Some(v) = ranged("--equipotential-strength", slider_range::GRID_STRENGTH) {
             self.effects.grid_strength = v;
-            if !self.effects.grid {
+            if !grid_drawn {
                 grid_off("--equipotential-strength");
             }
         }
@@ -9870,7 +9914,7 @@ impl FractadyneApp {
                     crate::exit(2)
                 }
             }
-            if !self.effects.grid {
+            if !grid_drawn {
                 grid_off("--equipotential-color");
             }
         }
@@ -10149,6 +10193,19 @@ impl FractadyneApp {
         if let Some(a) = val("--stat-gloss-amount").map(|s| arg_parse::<f32>("--stat-gloss-amount", s, "a number from 0 to 1")) {
             self.coloring.stat_gloss_amount = stat_gloss_amount_of(a);
         }
+        // The angle colorings, over any method (coloring plan D1).
+        if let Some(p) = ranged("--angle-phase", slider_range::ANGLE_PHASE) {
+            self.coloring.angle_phase = p;
+        }
+        if args.iter().any(|a| a == "--binary-decomposition") {
+            self.coloring.binary_decomposition = true;
+        }
+        if let Some(s) = ranged("--binary-decomposition-strength", slider_range::BINARY_STRENGTH) {
+            self.coloring.binary_strength = s;
+            if !self.coloring.binary_decomposition {
+                eprintln!("fractadyne: --binary-decomposition-strength has no effect without --binary-decomposition.");
+            }
+        }
         if let Some(w) = val("--wrap") {
             match fractadyne_core::coloring::Wrap::parse_key(w) {
                 Some(x) => self.coloring.wrap = x,
@@ -10190,7 +10247,7 @@ impl FractadyneApp {
             if val("--method").is_some() && self.coloring.color_method.needs_distance_estimate() {
                 eprintln!("fractadyne: --method distance: {why}, so the picture is one color.");
             }
-            for flag in ["--light", "--de", "--edge", "--edge-inside", "--equipotentials"] {
+            for flag in ["--light", "--de", "--edge", "--edge-inside", "--equipotentials", "--equipotential-rays"] {
                 if args.iter().any(|a| a == flag) {
                     eprintln!("fractadyne: {flag} has no effect: {why}.");
                 }
@@ -10204,6 +10261,14 @@ impl FractadyneApp {
                 self.coloring.color_method.key(),
                 self.fractal.name()
             );
+        }
+        // ...and no final angle for the angle colorings (coloring plan D1).
+        if !self.fractal.caps().orbit_statistics {
+            for flag in ["--angle-phase", "--binary-decomposition"] {
+                if args.iter().any(|a| a == flag) {
+                    eprintln!("fractadyne: {flag} has no effect: {} records no final angle (its pixels converge to a root).", self.fractal.name());
+                }
+            }
         }
         // `--iter-div N` ("Divide iterations"): fatal when unreadable or out of range, as every
         // option that steers a render is. After `--method`, so it can say when the method in force
@@ -10418,6 +10483,9 @@ impl FractadyneApp {
                 t => t.key().to_string(),
             },
             stat_gloss_amount: self.coloring.stat_gloss_amount,
+            angle_phase: self.coloring.angle_phase,
+            binary_decomposition: self.coloring.binary_decomposition,
+            binary_decomposition_strength: self.coloring.binary_strength,
             steps: self.coloring.steps,
             normalize_live: self.coloring.normalize_live,
             normalize_fit: self.coloring.normalize_fit,
@@ -10443,6 +10511,7 @@ impl FractadyneApp {
             equipotential_width: self.effects.grid_width,
             equipotential_strength: self.effects.grid_strength,
             equipotential_color: self.effects.grid_color,
+            equipotential_rays: self.coloring.rays,
             color_method: self.coloring.color_method.key().to_string(),
             stripe_freq: self.coloring.stripe_freq,
             stripe_tail: self.coloring.stripe_tail,
@@ -10528,6 +10597,10 @@ impl FractadyneApp {
         c.stat_bump_height = stat_bump_height_of(s.stat_bump_height);
         c.stat_gloss = fractadyne_core::coloring::BandTexture::parse_key(&s.stat_gloss).unwrap_or_default();
         c.stat_gloss_amount = stat_gloss_amount_of(s.stat_gloss_amount);
+        c.angle_phase = angle_phase_of(s.angle_phase);
+        c.binary_decomposition = s.binary_decomposition;
+        c.binary_strength = binary_strength_of(s.binary_decomposition_strength);
+        c.rays = s.equipotential_rays;
         c.steps = s.steps.min(fractadyne_core::coloring::MAX_STEPS);
         c.equalize = equalize_of(s.equalize);
         c.normalize_live = s.normalize_live;
@@ -18730,6 +18803,9 @@ impl FractadyneApp {
         c.stat_bump_height.to_bits().hash(&mut h);
         c.stat_gloss.hash(&mut h);
         c.stat_gloss_amount.to_bits().hash(&mut h);
+        let angle = c.angle_coloring();
+        angle.phase.to_bits().hash(&mut h);
+        angle.binary.to_bits().hash(&mut h);
         c.steps.hash(&mut h);
         let e = &self.effects;
         e.light.hash(&mut h);
@@ -18749,7 +18825,8 @@ impl FractadyneApp {
         e.edge_width.to_bits().hash(&mut h);
         e.edge_strength.to_bits().hash(&mut h);
         e.edge_color.map(f32::to_bits).hash(&mut h);
-        e.grid_lines().draws().hash(&mut h);
+        let lines = e.grid_lines(c.rays);
+        (lines.draws(), lines.on, lines.rays).hash(&mut h);
         e.grid_spacing.to_bits().hash(&mut h);
         e.grid_width.to_bits().hash(&mut h);
         e.grid_strength.to_bits().hash(&mut h);
@@ -18776,6 +18853,14 @@ impl FractadyneApp {
         self.perf.norm_sig[view].hash(&mut h);
         self.perf.norm_locked[view].hash(&mut h);
         h.finish()
+    }
+
+    /// Whether the picture reads each orbit's final angle beside its method's (coloring plan D1): an
+    /// angle coloring, or rays a family with a distance estimate draws. Strips keep no angle, so no
+    /// zoom video can be made of it.
+    pub(crate) fn picture_reads_angle(&self) -> bool {
+        let lines = self.effects.grid_lines(self.coloring.rays);
+        self.coloring.angle_coloring().draws() || (lines.rays && lines.draws() && self.fractal.caps().distance_estimate)
     }
 
     /// The palette windows, fed and shown, that color view `view`'s frame — the ones an average

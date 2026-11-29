@@ -32,7 +32,8 @@ fn the_notes_are_the_established_ones() {
     for m in [ColorMethod::Stripe, ColorMethod::TriangleIneq, ColorMethod::OrbitTrap] {
         assert_eq!(notes(m), [NoSkipShallow, NoGlitchCorrection, NoZoomVideo], "{m:?}");
     }
-    assert_eq!(notes(ColorMethod::Decomposition), [NoGlitchCorrection, NoZoomVideo]);
+    // The final angle goes through the corrector (coloring plan D1).
+    assert_eq!(notes(ColorMethod::Decomposition), [NoZoomVideo]);
 }
 
 /// A note says a method gives something up only where the view would otherwise give it: on a

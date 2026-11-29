@@ -2884,6 +2884,12 @@ panel-stat-gloss-hover = Her yörüngenin bir istatistiğinin kabartma ışığ�
 panel-stat-gloss-amount = Oran
 panel-stat-gloss-amount-hover = İstatistiğin yansımanın gücünü ne kadar belirlediği: 1 onu tamamen istatistiğe uydurur, 0 yansımayı olduğu gibi bırakır.
 panel-stat-gloss-off = Parlaklık deseni kabartma ışığının yansımasını biçimlendirir: Efektler'de "3B kabartma aydınlatması" ile "Uzaklıktan eğim"i açın ve Yansıma'yı 0'ın üstüne getirin.
+panel-angle-phase = Açı fazı
+panel-angle-phase-hover = Hangi yöntem seçili olursa olsun, paleti her kaçış bandı boyunca her yörüngenin kaçtığı açıya göre döndürür: renkler alan çizgileri boyunca yelpaze gibi açılır ve her bantta yeniden başlar. Sayı, açının tam bir turunun kaç palet döngüsü aldığını gösterir, eksi değer ters yöndedir; tam sayı dikiş izi bırakmaz, 0 kapatır. 0’dan ayrılınca görünüm bir kez yeniden hesaplanır, sonra yalnızca yeniden renklendirilir. --render için --angle-phase X de kullanılabilir.
+panel-binary-decomposition = İkili ayrışım
+panel-binary-decomposition-hover = Hangi yöntem seçili olursa olsun, yörüngesi gerçek eksenin altında kaçan her hücrenin yarısını karartır: kümenin çevresinde açık ve koyu hücreler sırayla dizilir. Kenar gölgelemesiyle, düz bantlar için de basamaklarla birlikte uzaklık, yineleme ve ayrışımdan oluşan klasik görüntüyü verir. Açıldığında görünüm bir kez yeniden hesaplanır. --render için --binary-decomposition da kullanılabilir.
+panel-binary-decomposition-strength = Güç
+panel-binary-decomposition-strength-hover = Yarının ne kadar karartılacağı: 0 hiç, 1 siyaha kadar.
 panel-trap-shape = Tuzak şekli
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
@@ -3050,6 +3056,8 @@ panel-edge-inside-hover = Bunun yerine iç kısmın rengine doğru gölgele: kü
 
 panel-equipotentials = Eşpotansiyel çizgiler
 panel-equipotentials-hover = Bir haritanın eş yükselti eğrileri gibi, kaçış sayısının düzeyleri boyunca çizgiler çizer. Düzeylerin aralandığı yerlerde daha ince çizgiler eklenir; böylece çizgiler her derinlikte ekranda aşağı yukarı aynı aralıkta kalır. (Mandelbrot, Multibrot ve Phoenix.)
+panel-equipotential-rays = Işınlar
+panel-equipotential-rays-hover = Dış ışınları çizer: kümeden dışarıya, eşpotansiyel çizgileri keserek uzanan çizgiler. Eşpotansiyel çizgilerle birlikte neredeyse kare hücrelerden bir ağ oluşturur, onlar olmadan yalnızca ışınlar çizilir. Aşağıdaki ayarları kullanır. Açıldığında görünüm bir kez yeniden hesaplanır. (Mandelbrot, Multibrot ve Phoenix.)
 panel-equipotential-spacing = Aralık
 panel-equipotential-spacing-hover = Komşu çizgiler arasındaki en küçük uzaklık, ekran pikseli olarak; boşluklar bunun iki katına doğru açıldıkça daha ince çizgiler yavaşça belirir.
 panel-equipotential-width = Genişlik
@@ -3058,7 +3066,7 @@ panel-equipotential-strength = Güç
 panel-equipotential-color = Renk
 panel-equipotential-color-hover = Çizgilerin rengi.
 # At the top of Effects when relief lighting, the glow or edge shading is on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family } için uzaklık tahmini yok, bu yüzden kabartma aydınlatması, parıltı, kenar gölgelemesi ve eşpotansiyel çizgiler burada hiçbir şeyi değiştirmez.
+panel-effects-no-de = { $family } için uzaklık tahmini yok, bu yüzden kabartma aydınlatması, parıltı, kenar gölgelemesi, eşpotansiyel çizgiler ve ışınlar burada hiçbir şeyi değiştirmez.
 
 ## The control panel: Overlays
 

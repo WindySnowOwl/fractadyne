@@ -77,7 +77,7 @@ fn hook_lanes(m: vec4<f32>, a: vec4<f32>, col: vec3<f32>) -> Lanes {
     l.trap = a.b;
     l.angle = a.a;
     l.inside = m.r < 0.0;
-    l.coord = coord_of(m, a);
+    l.coord = coord_shown(m, a);
     l.color = col;
     return l;
 }

@@ -275,6 +275,8 @@ pub struct ExportRequest {
     pub stat_bump: crate::StatBump,
     /// The gloss — see `MandelbrotParams::stat_gloss`.
     pub stat_gloss: crate::StatGloss,
+    /// The angle colorings — see `MandelbrotParams::angle`.
+    pub angle: crate::AngleColoring,
     /// Edge shading (coloring plan C3).
     pub edge: crate::EdgeShade,
     /// Equipotential lines (coloring plan C10).
@@ -404,6 +406,12 @@ impl ExportRequest {
     /// What this frame's iteration accumulates ([`crate::iter_stats`]).
     pub fn iter_stats(&self) -> fractadyne_core::coloring::StatSet {
         crate::iter_stats(self.orbit_stats, self.color_method)
+    }
+
+    /// Whether the picture reads the final angle beside its method (coloring plan D1): the angle
+    /// colorings, or rays that are drawn (with a distance estimate).
+    pub fn draws_angle(&self) -> bool {
+        self.angle.draws() || (self.grid.rays && self.grid.draws() && crate::aa_ln_p(self.formula) > 0.0)
     }
 
     /// Which trap shapes this request's iterate pipeline needs compiled in ([`crate::trap_tier`]).
@@ -556,7 +564,8 @@ pub struct ExportResult {
     pub packs: u32,
     /// The AUX target, `width*height*4` floats like `pixels`: read back only by
     /// [`render_iter_tiled`] for an exponential-map strip (`req.map`), where it holds the exact
-    /// count, its fraction and the final z's angle (`StripMap`). Empty otherwise.
+    /// count, its fraction and the final z's angle (`StripMap`); by [`render_lanes`], the statistics
+    /// the frame asks for; and by [`render_iter_tiled_aux`], the final angle alone. Empty otherwise.
     pub aux: Vec<f32>,
 }
 
@@ -2127,6 +2136,10 @@ impl<'a> TileRenderer<'a> {
             gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss).1,
             gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss).2,
             count_base: req.count_base_fixed() as f32,
+            angle_phase: req.angle.gpu_phase(),
+            binary_strength: req.angle.gpu_binary(),
+            angle_nu_floor: crate::angle_form_words(req.formula).0,
+            ray_base: crate::angle_form_words(req.formula).1,
         };
         queue.write_buffer(&color_uniform, 0, bytemuck::bytes_of(&cu));
         let split = |v: f64| -> (f32, f32) {
@@ -3144,7 +3157,47 @@ pub fn render_iter_tiled(
     roi: Option<&[bool]>,
     scaffold: Option<&IterScaffold>,
 ) -> Result<ExportResult, GpuError> {
-    render_iter_tiled_impl(device, queue, req, work_budget, deadline, roi, scaffold, false)
+    render_iter_tiled_impl(device, queue, req, work_budget, deadline, roi, scaffold, Carry::Nothing)
+}
+
+/// Which of a frame's statistics ([`ExportRequest::iter_stats`]) a raw render takes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Carry {
+    /// None: the main plane alone.
+    Nothing,
+    /// What is read off the final z (the final angle, coloring plan B8), if that is all the frame
+    /// asks for: the main plane is then the one without it.
+    AtEscape,
+    /// All of them.
+    All,
+}
+
+impl Carry {
+    fn of(self, req: &ExportRequest) -> fractadyne_core::coloring::StatSet {
+        let asked = req.iter_stats();
+        match self {
+            Carry::All => asked,
+            Carry::AtEscape if !asked.accumulates() => asked,
+            _ => fractadyne_core::coloring::StatSet::NONE,
+        }
+    }
+}
+
+/// [`render_iter_tiled`], and when the frame carries the final angle alone (Decomposition, or an
+/// angle coloring over another method: coloring plan D1) the angle in `aux` (else `aux` is empty):
+/// what the corrected and the normalized exports iterate by. The main plane is
+/// [`render_iter_tiled`]'s, which an angle written at escape does not change.
+#[allow(clippy::too_many_arguments)]
+pub fn render_iter_tiled_aux(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    req: &ExportRequest,
+    work_budget: u64,
+    deadline: Option<std::time::Instant>,
+    roi: Option<&[bool]>,
+    scaffold: Option<&IterScaffold>,
+) -> Result<ExportResult, GpuError> {
+    render_iter_tiled_impl(device, queue, req, work_budget, deadline, roi, scaffold, Carry::AtEscape)
 }
 
 /// Every lane of `req`'s G-buffer (`--render-lanes`, coloring plan B9): the main plane as
@@ -3167,10 +3220,10 @@ pub fn render_lanes(
     let auto = req.count_base == crate::CountBase::Auto;
     let resolved = resolve_count_base(device, queue, req)?;
     let req = resolved.as_ref().unwrap_or(req);
-    let out = render_iter_tiled_impl(device, queue, req, work_budget, None, None, None, true)?;
+    let out = render_iter_tiled_impl(device, queue, req, work_budget, None, None, None, Carry::All)?;
     if below_count_base(auto, &out) {
         let again = ExportRequest { count_base: crate::CountBase::Fixed(0), ..req.clone() };
-        return render_iter_tiled_impl(device, queue, &again, work_budget, None, None, None, true);
+        return render_iter_tiled_impl(device, queue, &again, work_budget, None, None, None, Carry::All);
     }
     Ok(out)
 }
@@ -3184,7 +3237,7 @@ fn render_iter_tiled_impl(
     deadline: Option<std::time::Instant>,
     roi: Option<&[bool]>,
     scaffold: Option<&IterScaffold>,
-    lanes: bool,
+    carry: Carry,
 ) -> Result<ExportResult, GpuError> {
     let max_dim = device.limits().max_texture_dimension_2d;
     let max_buf = device.limits().max_buffer_size;
@@ -3213,10 +3266,11 @@ fn render_iter_tiled_impl(
     // reference corrector's own base pass, whose BLA-less dark-core tiles are the most
     // latency-bound dispatches the app issues, and its 120 s deadline is only checked BETWEEN
     // tiles — so before chunking, one such tile could still overrun the watchdog inside it.
-    // What the frame accumulates: nothing, unless it is a lanes render (`render_lanes`) of a frame
-    // whose method or request asks for a statistic. A strip's aux is its own (`StripMap`), never this.
+    // What the frame carries ([`Carry`]): all it asks for in a lanes render, the final angle alone for
+    // the corrected and normalized exports, else nothing. A strip's aux is its own (`StripMap`), never
+    // this.
     let strip = req.map.mode != 0;
-    let stats = if lanes && !strip { req.iter_stats() } else { fractadyne_core::coloring::StatSet::NONE };
+    let stats = if strip { fractadyne_core::coloring::StatSet::NONE } else { carry.of(req) };
     // Statistics accumulated as the orbit runs; the final angle alone is written at escape (B8).
     let accum = stats.accumulates();
     // Not with those, as `render_export`: the chunk state carries none of them.
@@ -3349,7 +3403,10 @@ fn render_iter_tiled_impl(
     let bpp = 16u32;
     let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let mut pixels = vec![0.0_f32; (w as usize) * (h as usize) * 4];
-    let read_aux = strip || accum;
+    // Any statistic, the final angle alone included: since the angle is written at escape (B8)
+    // rather than accumulated, a lanes render of Decomposition, or of `--lanes angle`, asked for an
+    // aux plane this did not read ("buffer/size mismatch: expected N, got 0", 2026-11-28).
+    let read_aux = strip || !stats.is_empty();
     let mut aux_pixels = if read_aux { vec![0.0_f32; (w as usize) * (h as usize) * 4] } else { Vec::new() };
     let mut ctr_sum = [0u64; crate::COUNTER_SLOTS];
 
@@ -3724,6 +3781,9 @@ pub struct GatherResult {
     /// Same channel layout as `render_iter_tiled`'s `pixels`: `(smooth_iter, normal.x, normal.y,
     /// DE_log2)`, with `r = -1` interior and `r = -2` glitched.
     pub pixels: Vec<f32>,
+    /// The aux target the same way, when the frame carries the final angle alone
+    /// ([`render_iter_tiled_aux`]); else empty.
+    pub aux: Vec<f32>,
     /// Shader event counters summed over every batch (`CTR_*` in the crate root).
     pub counters: [u64; crate::COUNTER_SLOTS],
     /// Longest single batch, wall-clock ms including readback — the TDR-forensics figure.
@@ -3858,11 +3918,16 @@ impl GatherPass {
             // that somehow went unwritten stays glitched and is simply retried by the next pass.
             // (The tiled path gets this structurally — a skipped ROI tile's zeros are never read.)
             pixels: vec![-2.0_f32; n_total * 4],
+            aux: Vec::new(),
             counters: [0u64; crate::COUNTER_SLOTS],
             max_dispatch_ms: 0.0,
         };
         if n_total == 0 {
             return Ok(out);
+        }
+        let stats = Carry::AtEscape.of(req);
+        if !stats.is_empty() {
+            out.aux = vec![0.0_f32; n_total * 4];
         }
         let max_dim = device.limits().max_texture_dimension_2d.max(1) as u64;
         let max_buf = device.limits().max_buffer_size;
@@ -3966,7 +4031,7 @@ impl GatherPass {
                 formula: req.formula,
                 julia: req.julia,
                 delta_exp: req.delta_exp,
-                orbit_stats: fractadyne_core::coloring::StatSet::NONE.bits(),
+                orbit_stats: stats.bits(),
                 stripe_freq: 1.0,
                 trap_type: fractadyne_core::coloring::TrapType::Point.gpu_id(),
                 aux_on: 0,
@@ -4015,7 +4080,7 @@ impl GatherPass {
                 })
             };
             let main_tex = mk("gather.main");
-            let aux_tex = mk("gather.aux"); // written, never read: aux colorings can't use this path
+            let aux_tex = mk("gather.aux"); // read back only for the final angle
             let main_view = main_tex.create_view(&wgpu::TextureViewDescriptor::default());
             let aux_view = aux_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -4026,6 +4091,14 @@ impl GatherPass {
                 size: (padded_bpr * gh) as u64,
                 usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
+            });
+            let aux_buf = (!stats.is_empty()).then(|| {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("gather.readback_aux"),
+                    size: (padded_bpr * gh) as u64,
+                    usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
             });
 
             let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -4084,12 +4157,38 @@ impl GatherPass {
                     depth_or_array_layers: 1,
                 },
             );
+            if let Some(ab) = &aux_buf {
+                enc.copy_texture_to_buffer(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &aux_tex,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    wgpu::TexelCopyBufferInfo {
+                        buffer: ab,
+                        layout: wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(padded_bpr),
+                            rows_per_image: Some(gh),
+                        },
+                    },
+                    wgpu::Extent3d { width: gw, height: gh, depth_or_array_layers: 1 },
+                );
+            }
             queue.submit(std::iter::once(enc.finish()));
 
             let slice = out_buf.slice(..);
             let (tx, rx) = std::sync::mpsc::channel();
             slice.map_async(wgpu::MapMode::Read, move |r| {
                 let _ = tx.send(r);
+            });
+            let aux_rx = aux_buf.as_ref().map(|ab| {
+                let (atx, arx) = std::sync::mpsc::channel();
+                ab.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+                    let _ = atx.send(r);
+                });
+                arx
             });
             let (ctx_, ctr_rx) = std::sync::mpsc::channel();
             self.counters_read
@@ -4119,6 +4218,23 @@ impl GatherPass {
             }
             drop(data);
             out_buf.unmap();
+            // The aux copy shares the submission the main readback just awaited.
+            if let (Some(ab), Some(arx)) = (&aux_buf, &aux_rx) {
+                if !arx.recv().map(|r| r.is_ok()).unwrap_or(false) {
+                    return Err(GpuError::Readback("the gather's aux target".into()));
+                }
+                let adata = ab.slice(..).get_mapped_range();
+                for r in 0..gh {
+                    let base = (r * gw) as usize;
+                    let take = (n - base).min(gw as usize);
+                    let src = (r * padded_bpr) as usize;
+                    let row: &[f32] = bytemuck::cast_slice(&adata[src..src + unpadded_bpr as usize]);
+                    let dst = (done + base) * 4;
+                    out.aux[dst..dst + take * 4].copy_from_slice(&row[..take * 4]);
+                }
+                drop(adata);
+                ab.unmap();
+            }
 
             let wall_ms = t_batch.elapsed().as_secs_f64() * 1000.0;
             out.max_dispatch_ms = out.max_dispatch_ms.max(wall_ms);
@@ -4713,6 +4829,10 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss).1,
         gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss).2,
         count_base: req.count_base_fixed() as f32,
+        angle_phase: req.angle.gpu_phase(),
+        binary_strength: req.angle.gpu_binary(),
+        angle_nu_floor: crate::angle_form_words(req.formula).0,
+        ray_base: crate::angle_form_words(req.formula).1,
     }
 }
 
@@ -4720,8 +4840,9 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
 /// normal.y, DE) into a linear-RGBA image. The multi-reference glitch corrector merges several
 /// `render_iter` passes into one glitch-free buffer, then hands it here to be colored. Supports the
 /// non-aux coloring methods (smooth / distance / relief / glow — everything that reads only the
-/// main target); aux methods (stripe/TIA/trap/decomposition) need per-orbit statistics the merged
-/// buffer doesn't carry, so the caller renders those uncorrected.
+/// main target), and with [`color_iter_aux_ss`] those that read the final angle; a method with a
+/// running statistic (stripe/TIA/trap) needs what the merged buffer doesn't carry, so the caller
+/// renders those uncorrected.
 pub fn color_iter_buffer(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
@@ -4748,6 +4869,19 @@ pub fn color_iter_buffer_ss(
     ss: u32,
 ) -> Result<ExportResult, GpuError> {
     color_planes(device, queue, req, iter_pixels, None, ss)
+}
+
+/// [`color_iter_buffer_ss`] with the final angle in `aux_pixels` when the frame carries it (as
+/// [`render_iter_tiled_aux`] reads it back; empty, as it is otherwise, for none).
+pub fn color_iter_aux_ss(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    req: &ExportRequest,
+    iter_pixels: &[f32],
+    aux_pixels: &[f32],
+    ss: u32,
+) -> Result<ExportResult, GpuError> {
+    color_planes(device, queue, req, iter_pixels, (!aux_pixels.is_empty()).then_some(aux_pixels), ss)
 }
 
 /// [`color_iter_buffer`] with the aux plane too (`aux_pixels`, as [`render_lanes`] reads it back):

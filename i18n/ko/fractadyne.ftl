@@ -2812,6 +2812,12 @@ panel-stat-gloss-hover = 각 궤도의 통계량이 입체 조명의 광택 세�
 panel-stat-gloss-amount = 비율
 panel-stat-gloss-amount-hover = 통계량이 광택의 세기를 얼마나 정하는지입니다. 1이면 통계량을 완전히 따르고, 0이면 광택은 그대로입니다.
 panel-stat-gloss-off = 광택 무늬는 입체 조명의 광택을 다듬습니다. 효과에서 "3D 입체 조명"과 "거리에 따른 경사"를 켜고 광택을 0보다 크게 하세요.
+panel-angle-phase = 각도 위상
+panel-angle-phase-hover = 어떤 방법에서든 각 궤도가 발산할 때의 각도에 따라 탈출 띠를 따라 팔레트를 돌립니다. 색이 역선을 따라 부채꼴로 퍼지고 띠마다 처음부터 다시 시작합니다. 값은 각도가 한 바퀴 도는 동안의 팔레트 주기 수이며, 음수는 반대 방향입니다. 정수이면 이음매가 생기지 않고, 0이면 꺼집니다. 0에서 바꾸면 보기를 한 번 다시 계산하고, 그다음부터는 색만 다시 칠합니다. --render에서는 --angle-phase X도 쓸 수 있습니다.
+panel-binary-decomposition = 이진 분해
+panel-binary-decomposition-hover = 어떤 방법에서든 궤도가 실수축 아래에서 발산한 셀의 절반을 어둡게 합니다. 집합 둘레에 밝은 셀과 어두운 셀이 번갈아 나타납니다. 가장자리 음영과 함께, 그리고 평평한 띠를 위한 단계와 함께 쓰면 거리, 반복 횟수, 분해로 이루어진 고전적인 그림이 됩니다. 켜면 보기를 한 번 다시 계산합니다. --render에서는 --binary-decomposition도 쓸 수 있습니다.
+panel-binary-decomposition-strength = 강도
+panel-binary-decomposition-strength-hover = 절반을 얼마나 어둡게 할지 정합니다. 0은 그대로, 1은 검은색까지입니다.
 panel-trap-shape = 트랩 모양
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
@@ -2978,6 +2984,8 @@ panel-edge-inside-hover = 대신 내부 색 쪽으로 물들입니다. 그러면
 
 panel-equipotentials = 등전위선
 panel-equipotentials-hover = 지도의 등고선처럼 탈출 횟수가 같은 곳을 따라 선을 그립니다. 값의 간격이 벌어지는 곳에는 더 가는 선이 더해지므로, 어떤 깊이에서도 선이 화면에서 거의 같은 간격을 유지합니다. (망델브로, 멀티브로, 피닉스)
+panel-equipotential-rays = 외부 광선
+panel-equipotential-rays-hover = 외부 광선을 그립니다. 집합에서 바깥으로 등전위선을 가로질러 뻗는 선입니다. 등전위선과 함께 쓰면 거의 정사각형인 셀의 그물이 되고, 등전위선이 없으면 광선만 그립니다. 아래 설정을 함께 씁니다. 켜면 보기를 한 번 다시 계산합니다. (만델브로, 멀티브로, 피닉스)
 panel-equipotential-spacing = 간격
 panel-equipotential-spacing-hover = 이웃한 선 사이의 최소 간격(화면 픽셀 단위). 틈이 그 두 배까지 벌어지면서 더 가는 선이 서서히 나타납니다.
 panel-equipotential-width = 너비
@@ -2986,7 +2994,7 @@ panel-equipotential-strength = 강도
 panel-equipotential-color = 색
 panel-equipotential-color-hover = 선의 색.
 # At the top of Effects when relief lighting, the glow or edge shading is on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family }에는 거리 추정이 없어 여기서는 입체 조명, 글로우, 가장자리 음영, 등전위선이 아무것도 바꾸지 않습니다.
+panel-effects-no-de = { $family }에는 거리 추정이 없어 여기서는 입체 조명, 글로우, 가장자리 음영, 등전위선, 외부 광선이 아무것도 바꾸지 않습니다.
 
 ## The control panel: Overlays
 

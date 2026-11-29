@@ -115,6 +115,11 @@ fn stripe_used(s: &ColoringSpec) -> bool {
             && (band_texture(s) == stripe || stat_layer(s) == stripe || stat_bump(s) == stripe || stat_gloss(s) == stripe))
 }
 
+/// The equipotential lines or the rays, which share their settings, are drawn (C10, D1).
+fn grid_on(s: &ColoringSpec) -> bool {
+    s.equipotentials || s.equipotential_rays
+}
+
 fn always(_: &ColoringSpec) -> bool {
     true
 }
@@ -176,7 +181,7 @@ pub(crate) fn inside_color_used(s: &ColoringSpec) -> bool {
 }
 
 /// The table, in the order a view writes its keys. A row's parents come before it.
-pub(crate) const FIELDS: [Field; 75] = [
+pub(crate) const FIELDS: [Field; 79] = [
     Field {
         key: "method",
         name: "coloring method",
@@ -304,6 +309,40 @@ pub(crate) const FIELDS: [Field; 75] = [
         ),
         parents: &["method", "stat_gloss"],
         shows: |s| method(s) == ColorMethod::Smooth && stat_gloss(s) != BandTexture::None,
+    },
+    Field {
+        key: "angle_phase",
+        name: "angle phase",
+        doc: "Angle phase: turns the palette along each band of the escape count by the angle of the orbit's final point, this many palette cycles a turn, -4 to 4 (0, the default: off), over any method. A whole number leaves no seam.",
+        access: Access::Real(
+            |s| s.angle_phase,
+            |s, v| s.angle_phase = v,
+            *slider_range::ANGLE_PHASE.start(),
+            *slider_range::ANGLE_PHASE.end(),
+        ),
+        parents: &[],
+        shows: always,
+    },
+    Field {
+        key: "binary_decomposition",
+        name: "binary decomposition",
+        doc: "Binary decomposition: darkens the half of each cell whose orbit escaped below the real axis, by `binary_decomposition_strength`, over any method.",
+        access: Access::Flag(|s| s.binary_decomposition, |s, v| s.binary_decomposition = v),
+        parents: &[],
+        shows: always,
+    },
+    Field {
+        key: "binary_decomposition_strength",
+        name: "binary decomposition strength",
+        doc: "How much binary decomposition darkens its half: 0 not at all, 1 to black, 0 to 1 (0.5 when left out; with `binary_decomposition`).",
+        access: Access::Real(
+            |s| s.binary_decomposition_strength,
+            |s, v| s.binary_decomposition_strength = v,
+            *slider_range::BINARY_STRENGTH.start(),
+            *slider_range::BINARY_STRENGTH.end(),
+        ),
+        parents: &["binary_decomposition"],
+        shows: |s| s.binary_decomposition,
     },
     Field {
         key: "stripe_freq",
@@ -745,51 +784,59 @@ pub(crate) const FIELDS: [Field; 75] = [
         shows: always,
     },
     Field {
+        key: "equipotential_rays",
+        name: "rays",
+        doc: "Rays: lines of constant external angle, with the equipotential lines' spacing, width, strength and color, with the equipotential lines (a mesh of near-square cells) or alone.",
+        access: Access::Flag(|s| s.equipotential_rays, |s, v| s.equipotential_rays = v),
+        parents: &[],
+        shows: always,
+    },
+    Field {
         key: "equipotential_spacing",
         name: "equipotential spacing",
-        doc: "The least distance between neighboring equipotential lines, in output pixels, 4 to 64; finer lines fade in as the gaps widen toward twice this (with `equipotentials`).",
+        doc: "The least distance between neighboring equipotential lines, in output pixels, 4 to 64; finer lines fade in as the gaps widen toward twice this (with `equipotentials` or `equipotential_rays`).",
         access: Access::Real(
             |s| s.equipotential_spacing,
             |s, v| s.equipotential_spacing = v,
             *slider_range::GRID_SPACING.start(),
             *slider_range::GRID_SPACING.end(),
         ),
-        parents: &["equipotentials"],
-        shows: |s| s.equipotentials,
+        parents: &["equipotentials", "equipotential_rays"],
+        shows: grid_on,
     },
     Field {
         key: "equipotential_width",
         name: "equipotential width",
-        doc: "The equipotential lines' width in output pixels, 0.5 to 8 (with `equipotentials`).",
+        doc: "The equipotential lines' width in output pixels, 0.5 to 8 (with `equipotentials` or `equipotential_rays`).",
         access: Access::Real(
             |s| s.equipotential_width,
             |s, v| s.equipotential_width = v,
             *slider_range::GRID_WIDTH.start(),
             *slider_range::GRID_WIDTH.end(),
         ),
-        parents: &["equipotentials"],
-        shows: |s| s.equipotentials,
+        parents: &["equipotentials", "equipotential_rays"],
+        shows: grid_on,
     },
     Field {
         key: "equipotential_strength",
         name: "equipotential strength",
-        doc: "The line color's share on an equipotential line, 0 to 1 (with `equipotentials`).",
+        doc: "The line color's share on an equipotential line, 0 to 1 (with `equipotentials` or `equipotential_rays`).",
         access: Access::Real(
             |s| s.equipotential_strength,
             |s, v| s.equipotential_strength = v,
             *slider_range::GRID_STRENGTH.start(),
             *slider_range::GRID_STRENGTH.end(),
         ),
-        parents: &["equipotentials"],
-        shows: |s| s.equipotentials,
+        parents: &["equipotentials", "equipotential_rays"],
+        shows: grid_on,
     },
     Field {
         key: "equipotential_color",
         name: "equipotential color",
-        doc: "The equipotential lines' color, as display-space [r, g, b] (with `equipotentials`).",
+        doc: "The equipotential lines' color, as display-space [r, g, b] (with `equipotentials` or `equipotential_rays`).",
         access: Access::Rgb(|s| s.equipotential_color, |s, v| s.equipotential_color = v),
-        parents: &["equipotentials"],
-        shows: |s| s.equipotentials,
+        parents: &["equipotentials", "equipotential_rays"],
+        shows: grid_on,
     },
     // Duotone or Binary: one choice (`palette_mode`), held in the session as two switches. Off is
     // the absence of the key, and never written; Binary wins when both are set, as

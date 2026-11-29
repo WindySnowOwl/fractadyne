@@ -2892,6 +2892,12 @@ panel-stat-gloss-hover = Deixa uma estatística de cada órbita definir a força
 panel-stat-gloss-amount = Quantidade
 panel-stat-gloss-amount-hover = Quanto a estatística define a força do reflexo: 1 faz o reflexo segui-la por completo, 0 deixa o reflexo como está.
 panel-stat-gloss-off = O brilho molda o reflexo da luz de relevo: em Efeitos, ative "Iluminação de relevo 3D" e "Inclinação pela distância", e ponha Reflexo acima de 0.
+panel-angle-phase = Fase do ângulo
+panel-angle-phase-hover = Gira a paleta ao longo de cada faixa de escape pelo ângulo com que cada órbita escapa, com qualquer método: as cores se abrem em leque ao longo das linhas de campo e recomeçam em cada faixa. O número indica quantos ciclos da paleta uma volta completa do ângulo percorre, negativo no sentido contrário; um número inteiro não deixa emenda, e 0 desativa. Ao sair de 0, a vista é recalculada uma vez; depois disso, só é recolorida. Também --angle-phase X para --render.
+panel-binary-decomposition = Decomposição binária
+panel-binary-decomposition-hover = Escurece a metade de cada célula cuja órbita escapou abaixo do eixo real, com qualquer método: células claras e escuras se alternam ao redor do conjunto. Com o sombreamento das bordas, e os degraus para faixas planas, dá a imagem clássica de distância, iterações e decomposição. Ao ativá-la, a vista é recalculada uma vez. Também --binary-decomposition para --render.
+panel-binary-decomposition-strength = Intensidade
+panel-binary-decomposition-strength-hover = Quanto a metade é escurecida: 0 nada, 1 até o preto.
 panel-trap-shape = Forma da armadilha
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
@@ -3058,6 +3064,8 @@ panel-edge-inside-hover = Sombrear em vez disso rumo à cor do interior: a borda
 
 panel-equipotentials = Linhas equipotenciais
 panel-equipotentials-hover = Desenha linhas ao longo dos níveis da contagem de escape, como as curvas de nível de um mapa. Onde os níveis se afastam surgem linhas mais finas, então as linhas ficam mais ou menos à mesma distância na tela em qualquer profundidade. (Mandelbrot, Multibrot e Phoenix.)
+panel-equipotential-rays = Raios
+panel-equipotential-rays-hover = Desenha raios externos: linhas que saem do conjunto cruzando as linhas equipotenciais. Com as linhas equipotenciais, formam uma malha de células quase quadradas; sem elas, os raios são desenhados sozinhos. Usam as configurações abaixo. Ao ativá-los, a vista é recalculada uma vez. (Mandelbrot, Multibrot e Phoenix.)
 panel-equipotential-spacing = Espaçamento
 panel-equipotential-spacing-hover = A menor distância entre linhas vizinhas, em pixels de tela; linhas mais finas surgem aos poucos conforme os vãos crescem até o dobro.
 panel-equipotential-width = Largura
@@ -3066,7 +3074,7 @@ panel-equipotential-strength = Intensidade
 panel-equipotential-color = Cor
 panel-equipotential-color-hover = A cor das linhas.
 # At the top of Effects when relief lighting, the glow or edge shading is on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family } não tem estimativa de distância, então a iluminação de relevo, o brilho, o sombreamento das bordas e as linhas equipotenciais não mudam nada aqui.
+panel-effects-no-de = { $family } não tem estimativa de distância, então a iluminação de relevo, o brilho, o sombreamento das bordas, as linhas equipotenciais e os raios não mudam nada aqui.
 
 ## The control panel: Overlays
 

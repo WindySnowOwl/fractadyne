@@ -354,6 +354,10 @@ fn every_session_field_survives_save_and_reload() {
         equipotential_width: 2.5,
         equipotential_strength: 0.35,
         equipotential_color: [0.9, 0.8, 0.1],
+        equipotential_rays: true,
+        angle_phase: -1.25,
+        binary_decomposition: true,
+        binary_decomposition_strength: 0.8,
         color_method: "trap".into(),
         stripe_freq: 3.5,
         stripe_tail: true,
@@ -915,6 +919,8 @@ fn a_session_written_before_the_coloring_spec_reads_and_writes_the_same_keys() {
         "stat_bump", "stat_bump_height",
         // The gloss (E5).
         "stat_gloss", "stat_gloss_amount",
+        // The angle colorings and the rays (D1).
+        "angle_phase", "binary_decomposition", "binary_decomposition_strength", "equipotential_rays",
     ];
     assert_eq!(keys.len(), 27 + SINCE.len(), "a coloring field was added: list it in SINCE");
     for k in keys.keys() {

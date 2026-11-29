@@ -41,6 +41,20 @@ fn the_shader_writes_a_distance_exactly_where_the_caps_say() {
     assert!(custom.contains("let de = 1.0e30;"), "a custom formula now writes a distance: update caps(CUSTOM)");
 }
 
+/// `formula::bailout` against the shader's escape test: the angle colorings (coloring plan D1) read
+/// ln|z| from the count's fraction by the escape radius.
+#[test]
+fn the_shader_escapes_at_the_radius_core_says() {
+    let wgsl = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/mandelbrot.wgsl"));
+    assert!(
+        wgsl.contains("fn bail2_of(f: u32) -> f32 { return select(256.0 * 256.0, 128.0 * 128.0, f == 12u); }"),
+        "bail2_of changed: update formula::bailout"
+    );
+    for id in 0..formula::COUNT {
+        assert_eq!(formula::bailout(id), if id == 12 { 128.0 } else { 256.0 }, "formula {id}");
+    }
+}
+
 /// `FormulaCaps::orbit_statistics` against the shader: Newton's converged pixel returns no
 /// statistics (`AUX_NONE`), which is why the panel does not offer the methods that read them there.
 #[test]

@@ -2812,6 +2812,12 @@ panel-stat-gloss-hover = 讓每條軌道的一個統計量決定浮雕光高光�
 panel-stat-gloss-amount = 比例
 panel-stat-gloss-amount-hover = 統計量決定高光強弱的程度：1 讓高光完全隨統計量變化，0 讓高光保持原樣。
 panel-stat-gloss-off = 光澤紋理塑造浮雕光的高光：請在「效果」中開啟「3D 浮雕光影」和「依距離的坡度」，並把光澤設為大於 0。
+panel-angle-phase = 角度相位
+panel-angle-phase-hover = 無論使用哪種方法，都依每條軌道逃逸時的角度，沿每條逃逸帶轉動調色盤：顏色沿場線呈扇形展開，並在每條帶中重新開始。數值表示角度轉一整圈經過多少個調色盤週期，負值方向相反；整數不會留下接縫，0 為關閉。從 0 改為其他值時，檢視會重新計算一次，之後只重新著色。--render 也可使用 --angle-phase X。
+panel-binary-decomposition = 二元分解
+panel-binary-decomposition-hover = 無論使用哪種方法，都把軌道在實軸下方逃逸的那一半小格變暗：集合周圍明暗小格交替出現。搭配邊緣著色，再用階梯得到平坦的色帶，就是距離、迭代次數與分解結合的經典畫面。開啟時檢視會重新計算一次。--render 也可使用 --binary-decomposition。
+panel-binary-decomposition-strength = 強度
+panel-binary-decomposition-strength-hover = 這一半變暗的程度：0 為不變，1 為全黑。
 panel-trap-shape = 陷阱形狀
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
@@ -2978,6 +2984,8 @@ panel-edge-inside-hover = 改為染向內部的顏色：集合的邊緣隨之融
 
 panel-equipotentials = 等勢線
 panel-equipotentials-hover = 像地圖上的等高線一樣，沿逃逸次數相等的位置畫線。在數值間隔拉開的地方會加入更細的線，因此在任何深度下，線條在螢幕上的間距都大致相同。（曼德博、多重曼德博和鳳凰。）
+panel-equipotential-rays = 外射線
+panel-equipotential-rays-hover = 繪製外射線：從集合向外延伸、與等勢線相交的線。與等勢線一起構成近似正方形小格的網格；沒有等勢線時只繪製射線。使用下面的設定。開啟時檢視會重新計算一次。（Mandelbrot、Multibrot 和 Phoenix。）
 panel-equipotential-spacing = 間距
 panel-equipotential-spacing-hover = 相鄰線條之間的最小距離，以螢幕像素計；間隙擴大到兩倍的過程中，更細的線會逐漸淡入。
 panel-equipotential-width = 寬度
@@ -2986,7 +2994,7 @@ panel-equipotential-strength = 強度
 panel-equipotential-color = 顏色
 panel-equipotential-color-hover = 線條的顏色。
 # At the top of Effects when relief lighting, the glow or edge shading is on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family } 沒有距離估計，因此浮雕光影、光暈、邊緣著色和等勢線在這裡不起作用。
+panel-effects-no-de = { $family } 沒有距離估計，因此浮雕光影、光暈、邊緣著色、等勢線和外射線在這裡不起作用。
 
 ## The control panel: Overlays
 

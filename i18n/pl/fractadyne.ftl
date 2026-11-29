@@ -2984,6 +2984,12 @@ panel-stat-gloss-hover = Pozwala statystyce każdej orbity ustalać, jak silny j
 panel-stat-gloss-amount = Udział
 panel-stat-gloss-amount-hover = Na ile statystyka ustala siłę połysku: 1 sprawia, że całkiem za nią podąża, 0 zostawia połysk bez zmian.
 panel-stat-gloss-off = Wzór połysku kształtuje połysk światła reliefu: w Efektach włącz „Oświetlenie reliefu 3D” i „Nachylenie z odległości” i ustaw Połysk powyżej 0.
+panel-angle-phase = Faza kąta
+panel-angle-phase-hover = Obraca paletę wzdłuż każdego pasma ucieczki według kąta, pod jakim każda orbita ucieka, przy dowolnej metodzie: kolory rozchodzą się wachlarzem wzdłuż linii pola i zaczynają się od nowa w każdym paśmie. Liczba określa, ile cykli palety przypada na pełny obrót kąta, ujemna w przeciwną stronę; liczba całkowita nie zostawia szwu, a 0 wyłącza efekt. Zmiana z 0 raz przelicza widok; potem zmienia się tylko kolor. Także --angle-phase X dla --render.
+panel-binary-decomposition = Dekompozycja binarna
+panel-binary-decomposition-hover = Przyciemnia tę połowę każdej komórki, której orbita uciekła poniżej osi rzeczywistej, przy dowolnej metodzie: wokół zbioru na przemian pojawiają się jasne i ciemne komórki. Z cieniowaniem krawędzi, a także ze stopniami dla płaskich pasm, daje klasyczny obraz łączący odległość, liczbę iteracji i dekompozycję. Włączenie raz przelicza widok. Także --binary-decomposition dla --render.
+panel-binary-decomposition-strength = Siła
+panel-binary-decomposition-strength-hover = Jak mocno przyciemniana jest połowa: 0 wcale, 1 aż do czerni.
 panel-trap-shape = Kształt pułapki
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
@@ -3150,6 +3156,8 @@ panel-edge-inside-hover = Cieniuj zamiast tego w stronę koloru wnętrza: brzeg 
 
 panel-equipotentials = Linie ekwipotencjalne
 panel-equipotentials-hover = Rysuje linie wzdłuż poziomów liczby iteracji do ucieczki, jak poziomice na mapie. Tam, gdzie poziomy się rozchodzą, pojawiają się drobniejsze linie, więc na każdej głębokości linie pozostają na ekranie mniej więcej w tej samej odległości od siebie. (Mandelbrot, Multibrot i Phoenix.)
+panel-equipotential-rays = Promienie
+panel-equipotential-rays-hover = Rysuje promienie zewnętrzne: linie biegnące od zbioru w poprzek linii ekwipotencjalnych. Z liniami ekwipotencjalnymi tworzą siatkę prawie kwadratowych komórek; bez nich rysowane są same promienie. Używają ustawień poniżej. Włączenie raz przelicza widok. (Mandelbrot, Multibrot i Phoenix.)
 panel-equipotential-spacing = Odstęp
 panel-equipotential-spacing-hover = Najmniejsza odległość między sąsiednimi liniami, w pikselach ekranu; drobniejsze linie pojawiają się stopniowo, gdy odstępy rosną do dwukrotności tej wartości.
 panel-equipotential-width = Szerokość
@@ -3158,7 +3166,7 @@ panel-equipotential-strength = Siła
 panel-equipotential-color = Kolor
 panel-equipotential-color-hover = Kolor linii.
 # At the top of Effects when relief lighting, the glow or edge shading is on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
-panel-effects-no-de = { $family } nie ma estymacji odległości, więc oświetlenie reliefu, poświata, cieniowanie krawędzi i linie ekwipotencjalne nic tu nie zmieniają.
+panel-effects-no-de = { $family } nie ma estymacji odległości, więc oświetlenie reliefu, poświata, cieniowanie krawędzi, linie ekwipotencjalne i promienie nic tu nie zmieniają.
 
 ## The control panel: Overlays
 
