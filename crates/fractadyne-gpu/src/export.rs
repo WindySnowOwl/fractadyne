@@ -3349,7 +3349,10 @@ fn render_iter_tiled_impl(
     let bpp = 16u32;
     let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let mut pixels = vec![0.0_f32; (w as usize) * (h as usize) * 4];
-    let read_aux = strip || accum;
+    // Any statistic, the final angle alone included: since the angle is written at escape (B8)
+    // rather than accumulated, a lanes render of Decomposition, or of `--lanes angle`, asked for an
+    // aux plane this did not read ("buffer/size mismatch: expected N, got 0", 2026-11-28).
+    let read_aux = strip || !stats.is_empty();
     let mut aux_pixels = if read_aux { vec![0.0_f32; (w as usize) * (h as usize) * 4] } else { Vec::new() };
     let mut ctr_sum = [0u64; crate::COUNTER_SLOTS];
 

@@ -13393,12 +13393,16 @@ zoom = \"1e94\"
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the tour point's coordinate");
             let (re, im) = (at("-1.178853950372678747911373866849720956148855"), at("0.1853420232408490265512092752061929308714979"));
             // (name, method, magnification, iterations, statistics asked for besides the method's)
-            let cases: [(&str, crate::ColorMethod, f64, u32, Option<StatSet>); 5] = [
+            // The final angle alone (written at escape, not accumulated, B8): Decomposition's. (Under
+            // Smooth the same path runs, but the color pass reads no angle, so the control there
+            // could not tell the lanes from nothing.)
+            let cases: [(&str, crate::ColorMethod, f64, u32, Option<StatSet>); 6] = [
                 ("smooth 1e10x", crate::ColorMethod::Smooth, 1e10, 8_000, None),
                 ("smooth 1e32x", crate::ColorMethod::Smooth, 1e32, 25_000, None),
                 ("stripe 1e10x + gbuffer", crate::ColorMethod::Stripe, 1e10, 8_000, Some(StatSet::GBUFFER)),
                 ("stripe 1e32x", crate::ColorMethod::Stripe, 1e32, 25_000, None),
                 ("decomposition 1e32x + gbuffer", crate::ColorMethod::Decomposition, 1e32, 25_000, Some(StatSet::GBUFFER)),
+                ("decomposition 1e32x, the angle alone", crate::ColorMethod::Decomposition, 1e32, 25_000, None),
             ];
             let mut reqs = Vec::new();
             for (name, method, mag, iters, extra) in cases {
