@@ -63,8 +63,9 @@ impl MethodNote {
 
     /// The capabilities whose absence this note reports: it is said of a method that can do none of
     /// them (and only where the view would otherwise give them, [`method_notes`]). The normalized
-    /// export is the one capability no note reports: the panel's "Normalize deep colors" grays
-    /// itself out for every method but Smooth and says why, which covers every method it refuses.
+    /// export is the one capability no note reports: it fits Smooth alone, as the live view's
+    /// "Normalize deep colors" does (a checkbox that stays enabled and changes nothing for the
+    /// others), and `--normalize` says so on the command line.
     pub(crate) const fn reads(self) -> &'static [Capability] {
         match self {
             MethodNote::NoSkip => &[Capability::Series, Capability::Bla],

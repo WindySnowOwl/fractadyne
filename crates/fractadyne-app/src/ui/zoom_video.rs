@@ -261,6 +261,7 @@ impl FractadyneApp {
         }
         let dir = self.dialog_dir_default();
         let reads_angle = self.picture_reads_angle();
+        let fits = self.coloring.color_method.can(crate::Capability::NormalizedExport);
         let z = &mut self.zoom_video;
         z.centre = (
             fractadyne_core::to_decimal_string(&self.viewport.center_x),
@@ -283,7 +284,7 @@ impl FractadyneApp {
             None
         };
         // The session's own normalization is honored anyway; the box adds it when it is off.
-        z.normalize = self.coloring.normalize_live;
+        z.normalize = self.coloring.normalize_live && fits;
         if z.out.is_empty() {
             z.out = dir.join("zoom-video.mp4").display().to_string();
         }
@@ -380,6 +381,8 @@ impl FractadyneApp {
             .default_width(470.0)
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
+                // The palette can follow the depth only under the method that colors by the count.
+                let fits = self.coloring.color_method.can(crate::Capability::NormalizedExport);
                 let z = &mut self.zoom_video;
                 ui.label(
                     egui::RichText::new(tr!(
@@ -501,7 +504,9 @@ impl FractadyneApp {
                         ui.end_row();
                     });
                     ui.checkbox(&mut z.bla, tr!(zoom_video_bla)).on_hover_text(tr!(zoom_video_bla_hover));
-                    ui.checkbox(&mut z.normalize, tr!(zoom_video_normalize)).on_hover_text(tr!(zoom_video_normalize_hover));
+                    ui.add_enabled(fits, egui::Checkbox::new(&mut z.normalize, tr!(zoom_video_normalize)))
+                        .on_hover_text(tr!(zoom_video_normalize_hover))
+                        .on_disabled_hover_text(tr!(zoom_video_normalize_off));
                     ui.checkbox(&mut z.keep, tr!(zoom_video_keep)).on_hover_text(tr!(zoom_video_keep_hover));
                     // The folder on a line of its own, as wide as the video file's: a path is the
                     // one thing here too long for a field beside a checkbox.

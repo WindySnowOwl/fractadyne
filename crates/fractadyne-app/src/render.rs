@@ -5571,9 +5571,9 @@ impl FractadyneApp {
     /// field into per-pixel speckle (corpus 14/15). Two passes: the tiled iteration buffer
     /// (`render_iter_tiled`, any size), then a CPU min/max over the escaped pixels to set
     /// `cycle = sweeps/range`, `offset = -min·cycle`, then color; supersampled and box-downsampled.
-    /// Returns `None` (caller falls back to the normal export) for a method colored by a statistic
-    /// (Decomposition's angle included: it is not in the count's range), a frame that accumulates one
-    /// for another reason (the final angle alone, for the angle colorings, is carried), an all-interior
+    /// Returns `None` (caller falls back to the normal export) for a method not colored by the escape
+    /// count (any but Smooth: its value is not in the count's range), a frame that accumulates a
+    /// statistic (the final angle alone, for the angle colorings, is carried), an all-interior
     /// frame (nothing to normalize), or a supersampled size past the single-texture color cap.
     /// `prev_smoothed` carries the EMA of the escape-value range from earlier frames of a TOUR, so
     /// the palette mapping does not BREATHE frame to frame: normalizing each frame to its own

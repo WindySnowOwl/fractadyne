@@ -266,9 +266,9 @@ fn the_shader_constants_are_the_table() {
 /// everywhere; the running statistics keep BLA but lose the series, the walk, glitch correction,
 /// the normalized export and strips; decomposition's final angle, read at escape, keeps BLA, the
 /// series and the walk (B8), goes through the corrector too (D1), and loses strips, which keep the
-/// main lane alone, and the normalized export, which fits the escape count's range (it was let in by
-/// D1 and came out one flat color, 2026-11-29). A change here changes what a menu or a dialog
-/// offers, so it should be deliberate.
+/// main lane alone. The normalized export fits the escape count's range, so it is Smooth's alone
+/// (Decomposition came out one flat color with it, and Distance and Fringe lost theirs,
+/// 2026-11-29). A change here changes what a menu or a dialog offers, so it should be deliberate.
 #[test]
 fn the_capability_table_is_the_established_one() {
     use Capability::*;
@@ -276,7 +276,8 @@ fn the_capability_table_is_the_established_one() {
     for m in ColorMethod::ALL {
         let can: Vec<Capability> = Capability::ALL.into_iter().filter(|c| m.can(*c)).collect();
         let want: &[Capability] = match m {
-            Smooth | Distance | Fringe => &Capability::ALL,
+            Smooth => &Capability::ALL,
+            Distance | Fringe => &[GlitchCorrection, Strips, LiveWalk, Series, Bla],
             Stripe | TriangleIneq | OrbitTrap => &[Bla],
             Decomposition => &[GlitchCorrection, LiveWalk, Series, Bla],
         };

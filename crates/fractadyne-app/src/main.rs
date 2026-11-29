@@ -5363,6 +5363,11 @@ pub(crate) struct LayoutRects {
     /// The Navigate section's rotation dial (design/view-rotation.md R4), likewise: `--uitest`'s
     /// `turned-dial*` steps press and double-click on it.
     pub(crate) view_dial: Option<egui::Rect>,
+    /// The line under Method that says Angle phase is on (coloring plan D1), likewise, and the Method
+    /// box above it: `--uitest`'s `angle-note-click` step clicks the line, then expects it gone with
+    /// the box still on screen.
+    pub(crate) phase_note: Option<egui::Rect>,
+    pub(crate) method_box: Option<egui::Rect>,
     /// The dual view's two panes, the set's then the Julia pane, as the last dual frame laid them
     /// out: `--uitest`'s `julia-linked*` steps read the color at each one's center.
     pub(crate) dual_panes: Option<[egui::Rect; 2]>,
@@ -7413,6 +7418,8 @@ struct DialogState {
     /// `--uitest` only: scroll the panel to the rotation dial in Navigate (the `turned-dial*`
     /// screens: earlier steps leave the panel scrolled down past it).
     uitest_navigate_scroll: bool,
+    /// The same for the Coloring section's Method row (the `angle-note-click` step).
+    uitest_method_scroll: bool,
     /// Minimap overview enabled (persisted).
     minimap: bool,
     /// "Script to current view" export dialog open, plus its inputs (a notation caption and the
@@ -9028,6 +9035,7 @@ impl FractadyneApp {
                 uitest_effects_scroll: false,
                 uitest_inside_trap_scroll: false,
                 uitest_navigate_scroll: false,
+                uitest_method_scroll: false,
                 minimap: s.minimap,
                 script_export_open: false,
                 script_export_note: String::new(),
@@ -10293,6 +10301,17 @@ impl FractadyneApp {
                      range however the count is divided."
                 );
             }
+        }
+        // A normalized export fits the escape count, which only Smooth colors by. (A tour's own
+        // coloring may differ from this one.)
+        if args.iter().any(|a| a == "--normalize")
+            && !args.iter().any(|a| a == "--render-tour")
+            && !self.coloring.color_method.can(Capability::NormalizedExport)
+        {
+            eprintln!(
+                "fractadyne: --normalize has no effect with --method {}: it fits the palette to the escape counts, and only the smooth method colors by them.",
+                self.coloring.color_method.key()
+            );
         }
         // Output format from the file extension.
         if let Some(out) = &self.render_cli.out {
@@ -19572,10 +19591,13 @@ impl eframe::App for FractadyneApp {
         // by the last frame's rect landed where the dial had been (the full walk, 2026-11-22: a
         // drag to the dial's top came out below its middle, 3pi/2). At most 120 frames a step:
         // a dial that never draws still lets the step end, and its check says where it was.
-        use crate::UiPointer::{LightDialMove, LightDialPress, LightDialRelease, ViewDialMove, ViewDialPress, ViewDialRelease};
+        use crate::UiPointer::{LightDialMove, LightDialPress, LightDialRelease, PhaseNoteMove, PhaseNotePress, PhaseNoteRelease, ViewDialMove, ViewDialPress, ViewDialRelease};
         let dial = match self.harness.uitest_pointer.front() {
             Some(LightDialMove(..) | LightDialPress(..) | LightDialRelease(..)) => Some(self.perf.layout.light_dial),
             Some(ViewDialMove(..) | ViewDialPress(..) | ViewDialRelease(..)) => Some(self.perf.layout.view_dial),
+            Some(PhaseNoteMove | PhaseNotePress) => Some(self.perf.layout.phase_note),
+            // Not the release: the press may already have ended the line.
+            Some(PhaseNoteRelease) => None,
             _ => None,
         };
         if let Some(now) = dial {

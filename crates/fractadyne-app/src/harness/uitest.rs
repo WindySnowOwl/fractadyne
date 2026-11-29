@@ -554,6 +554,9 @@ enum Screen {
     AngleBinary,
     /// ...neither but the rays alone: another picture, no pass...
     AngleRays,
+    /// ...then Angle phase at 1 alone, and a click on the line under Method that says it is on: the
+    /// phase at 0, and the line gone...
+    AngleNoteClick,
     /// ...then all three with the Effects section open, for their rows (no comparison).
     AnglePanel,
     /// The relief light's surface and highlight (coloring plan C5): the Julia-link point in Smooth,
@@ -1611,6 +1614,7 @@ fn build_steps() -> Vec<Step> {
         screen("angle-phase", Screen::AnglePhase),
         screen("angle-binary", Screen::AngleBinary),
         screen("angle-rays", Screen::AngleRays),
+        screen("angle-note-click", Screen::AngleNoteClick),
         screen("angle-panel", Screen::AnglePanel),
         screen("relief-classic", Screen::ReliefClassic),
         screen("relief-steep", Screen::ReliefSteep),
@@ -3456,6 +3460,7 @@ impl FractadyneApp {
         self.dialogs.uitest_effects_scroll = false;
         self.dialogs.uitest_inside_trap_scroll = false;
         self.dialogs.uitest_navigate_scroll = false;
+        self.dialogs.uitest_method_scroll = false;
         if self.dialogs.uitest_effects_open == Some(true) {
             self.dialogs.uitest_effects_open = Some(false);
             self.coloring.color_method = crate::ColorMethod::Smooth;
@@ -4596,7 +4601,7 @@ impl FractadyneApp {
             }
             // D1: the equipotential steps' view, none of their lines; each angle coloring in turn, then
             // all three with the Effects section open for the rows.
-            Screen::AngleOff | Screen::AnglePhase | Screen::AngleBinary | Screen::AngleRays | Screen::AnglePanel => {
+            Screen::AngleOff | Screen::AnglePhase | Screen::AngleBinary | Screen::AngleRays | Screen::AngleNoteClick | Screen::AnglePanel => {
                 let all = matches!(s, Screen::AnglePanel);
                 self.coloring.color_method = crate::ColorMethod::Smooth;
                 self.coloring.interior = Some(crate::InteriorMode::Solid);
@@ -4605,10 +4610,18 @@ impl FractadyneApp {
                 self.coloring.palette_aa = false;
                 self.dialogs.right_panel_open = true;
                 self.effects.edge = false;
-                self.coloring.angle_phase = if all || matches!(s, Screen::AnglePhase) { 1.0 } else { 0.0 };
+                self.coloring.angle_phase = if all || matches!(s, Screen::AnglePhase | Screen::AngleNoteClick) { 1.0 } else { 0.0 };
                 self.coloring.binary_decomposition = all || matches!(s, Screen::AngleBinary);
                 self.coloring.binary_strength = fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT;
                 self.coloring.rays = all || matches!(s, Screen::AngleRays);
+                if matches!(s, Screen::AngleNoteClick) {
+                    use crate::UiPointer::{PhaseNoteMove as M, PhaseNotePress as P, PhaseNoteRelease as R};
+                    // The steps before can leave the panel scrolled past the line.
+                    self.dialogs.uitest_method_scroll = true;
+                    self.harness.uitest_pointer = [M, M, M, M, M, M, P, R].into_iter().collect();
+                    self.harness.uitest_dial_seen = None;
+                    self.harness.uitest_dial_waits = 0;
+                }
                 if all {
                     self.dialogs.uitest_effects_open = Some(true);
                     self.dialogs.uitest_effects_scroll = true;
@@ -5336,6 +5349,7 @@ impl FractadyneApp {
                     | Screen::AnglePhase
                     | Screen::AngleBinary
                     | Screen::AngleRays
+                    | Screen::AngleNoteClick
                     | Screen::AnglePanel
                     | Screen::ReliefClassic
                     | Screen::ReliefSteep
@@ -6337,6 +6351,25 @@ impl FractadyneApp {
 
         if let StepKind::Screen(Screen::Equipotentials) = step.kind {
             self.uitest_equipotential_checks(ut, inside_view.as_ref(), ran_why, &mut checks);
+        }
+
+        // ---- the line under Method while Angle phase is on (user, 2026-11-29) ----
+        // The events are placed by where the line was drawn, so without it nothing is clicked and the
+        // phase stays at 1. Gone afterwards counts only with the Method box above it on screen: with
+        // the panel scrolled past both (the first walk, 2026-11-29) a line still drawn would pass too.
+        if let StepKind::Screen(Screen::AngleNoteClick) = step.kind {
+            let (note, method) = (self.perf.layout.phase_note, self.perf.layout.method_box);
+            let phase = self.coloring.angle_phase;
+            let ok = phase == 0.0 && note.is_none() && method.is_some() && self.harness.uitest_pointer.is_empty();
+            checks.push(Check {
+                name: "angle-note-click-sets-the-phase-to-0".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "Angle phase {phase} (it was 1); the line at {note:?}, the Method box at {method:?}; {} pointer events left; {} frames waited for the line to stay put",
+                    self.harness.uitest_pointer.len(),
+                    self.harness.uitest_dial_waits
+                ),
+            });
         }
 
         // ---- the angle colorings and the rays (coloring plan D1) ----

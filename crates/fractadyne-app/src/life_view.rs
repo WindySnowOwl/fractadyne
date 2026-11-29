@@ -61,6 +61,12 @@ pub(crate) enum UiPointer {
     ViewDialMove(f32, f32),
     ViewDialPress(f32, f32),
     ViewDialRelease(f32, f32),
+    /// The pointer on the middle of the line under Method that says Angle phase is on, where the last
+    /// frame drew it (`LayoutRects::phase_note`): moved there, the primary button pressed there,
+    /// released there. Nothing when it did not draw on screen.
+    PhaseNoteMove,
+    PhaseNotePress,
+    PhaseNoteRelease,
     /// A key pressed with these modifiers, its physical key the same (the `turned-keys` step's
     /// `[` and `]`).
     Key(egui::Key, egui::Modifiers),
@@ -503,6 +509,18 @@ impl FractadyneApp {
                     },
                 });
             }
+            UiPointer::PhaseNoteMove | UiPointer::PhaseNotePress | UiPointer::PhaseNoteRelease => {
+                let pos = self.perf.layout.phase_note?.center();
+                return Some(match p {
+                    UiPointer::PhaseNoteMove => egui::Event::PointerMoved(pos),
+                    _ => egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: matches!(p, UiPointer::PhaseNotePress),
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                });
+            }
             UiPointer::Key(key, modifiers) => {
                 return Some(egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers });
             }
@@ -566,6 +584,9 @@ impl FractadyneApp {
             | UiPointer::LightDialMove(..)
             | UiPointer::LightDialPress(..)
             | UiPointer::LightDialRelease(..)
+            | UiPointer::PhaseNoteMove
+            | UiPointer::PhaseNotePress
+            | UiPointer::PhaseNoteRelease
             | UiPointer::ViewDialMove(..)
             | UiPointer::ViewDialPress(..)
             | UiPointer::ViewDialRelease(..)
