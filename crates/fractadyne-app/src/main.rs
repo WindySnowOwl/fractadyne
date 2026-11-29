@@ -5372,6 +5372,10 @@ pub(crate) struct LayoutRects {
     /// steps click both).
     pub(crate) normalize_box: Option<egui::Rect>,
     pub(crate) fit_range_box: Option<egui::Rect>,
+    /// The panel's Scale list, likewise, and whether it is open (the `tip-scale-*` and
+    /// `scale-click-*` steps).
+    pub(crate) scale_box: Option<egui::Rect>,
+    pub(crate) scale_open: bool,
     /// The dual view's two panes, the set's then the Julia pane, as the last dual frame laid them
     /// out: `--uitest`'s `julia-linked*` steps read the color at each one's center.
     pub(crate) dual_panes: Option<[egui::Rect; 2]>,
@@ -5385,6 +5389,7 @@ impl LayoutRects {
             PanelSpot::PhaseNote => self.phase_note,
             PanelSpot::Normalize => self.normalize_box,
             PanelSpot::FitRange => self.fit_range_box,
+            PanelSpot::Scale => self.scale_box,
         }
     }
 }
@@ -7436,7 +7441,8 @@ struct DialogState {
     uitest_navigate_scroll: bool,
     /// The same for the Coloring section's Method row (the `angle-note-click` step).
     uitest_method_scroll: bool,
-    /// The same for "Normalize deep colors" (the `normalize-boxes-*` steps).
+    /// The same for "Normalize deep colors" (the `normalize-boxes-*`, `tip-*` and `scale-click-*`
+    /// steps).
     uitest_normalize_scroll: bool,
     /// Minimap overview enabled (persisted).
     minimap: bool,

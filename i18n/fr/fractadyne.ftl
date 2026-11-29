@@ -2963,6 +2963,8 @@ panel-scale-hover =
 
     Une plage très asymétrique prend le logarithme même en Linéaire.
 panel-scale-off-hover = S’applique une fois la palette ajustée à la plage de la vue : activez « Normaliser les couleurs profondes » ou « Toujours ajuster la plage ».
+panel-scale-method-hover = Échelle détermine comment la palette s’ajuste au compte d’échappement ou aux valeurs du piège orbital : elle s’applique avec Itération lissée et Piège orbital.
+panel-scale-trap-off-hover = Avec Piège orbital, Échelle s’applique une fois que « Toujours ajuster la plage » ajuste la palette aux valeurs du piège.
 panel-equalize = Égaliser
 panel-equalize-hover =
     Répartit la palette pour que chaque couleur couvre à peu près la même part de l'image, selon la part de l'image qu'occupe chaque plage de comptes d'échappement (coloration par histogramme). Utile quand une couleur envahit la vue et que le détail est serré dans une mince bande des autres.

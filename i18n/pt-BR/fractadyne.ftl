@@ -2962,6 +2962,8 @@ panel-scale-hover =
 
     Uma faixa muito assimétrica usa o logaritmo mesmo em Linear.
 panel-scale-off-hover = Vale depois que a paleta é ajustada à faixa da vista: ative "Normalizar cores profundas" ou "Sempre ajustar a faixa".
+panel-scale-method-hover = Escala define como a paleta se ajusta à contagem de escape ou aos valores da armadilha de órbita, então vale com Iteração suave e Armadilha de órbita.
+panel-scale-trap-off-hover = Com Armadilha de órbita, Escala vale depois que "Sempre ajustar a faixa" ajusta a paleta aos valores da armadilha.
 panel-equalize = Equalizar
 panel-equalize-hover =
     Distribui a paleta para que cada cor cubra mais ou menos a mesma parte da imagem, conforme quanto da imagem cada faixa de contagens de escape preenche (coloração por histograma). Use quando uma cor inunda a vista e o detalhe fica espremido numa faixa estreita das outras.

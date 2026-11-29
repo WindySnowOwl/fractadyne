@@ -3054,6 +3054,8 @@ panel-scale-hover =
 
     Mocno skośny zakres bierze logarytm nawet przy Liniowej.
 panel-scale-off-hover = Działa, gdy paleta jest dopasowana do zakresu widoku: włącz „Normalizuj głębokie kolory” lub „Zawsze dopasuj zakres”.
+panel-scale-method-hover = Skala określa, jak paleta jest dopasowywana do liczby iteracji do ucieczki lub wartości pułapki orbity, więc działa z Gładką iteracją i Pułapką orbity.
+panel-scale-trap-off-hover = Przy Pułapce orbity skala działa, gdy „Zawsze dopasuj zakres” dopasuje paletę do wartości pułapki.
 panel-equalize = Wyrównaj
 panel-equalize-hover =
     Rozkłada paletę tak, by każdy kolor pokrywał mniej więcej tę samą część obrazu, zależnie od tego, ile obrazu wypełnia każdy zakres liczby ucieczek (barwienie histogramem). Przydaje się, gdy jeden kolor zalewa widok, a szczegóły są ściśnięte w wąskim pasie pozostałych.

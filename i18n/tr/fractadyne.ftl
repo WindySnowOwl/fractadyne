@@ -2954,6 +2954,8 @@ panel-scale-hover =
 
     Çok çarpık bir aralık Doğrusal'da bile logaritmayı alır.
 panel-scale-off-hover = Palet görünümün aralığına sığdırıldığında geçerlidir: "Derin renkleri normalleştir" veya "Her zaman aralığa sığdır" seçeneğini açın.
+panel-scale-method-hover = Ölçek, paletin kaçış sayısına ya da yörünge tuzağının değerlerine nasıl sığdırılacağını belirler, bu yüzden Yumuşak yineleme ve Yörünge tuzağı ile geçerlidir.
+panel-scale-trap-off-hover = Yörünge tuzağı ile Ölçek, "Her zaman aralığa sığdır" paleti tuzağın değerlerine sığdırdığında geçerlidir.
 panel-equalize = Eşitle
 panel-equalize-hover =
     Paleti, her kaçış sayısı aralığının resmin ne kadarını doldurduğuna göre yayar; böylece her renk resmin aşağı yukarı aynı payını kaplar (histogram renklendirme). Bir renk görünümü kapladığında ve ayrıntı diğerlerinin dar bir şeridine sıkıştığında kullanın.

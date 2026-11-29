@@ -2882,6 +2882,8 @@ panel-scale-hover =
 
     Rentang yang sangat miring tetap memakai logaritma walau dengan Linear.
 panel-scale-off-hover = Berlaku setelah palet disesuaikan dengan rentang tampilan: nyalakan "Normalkan warna dalam" atau "Selalu sesuaikan rentang".
+panel-scale-method-hover = Skala mengatur cara palet disesuaikan dengan hitungan lolos atau nilai perangkap orbit, jadi berlaku dengan Iterasi halus dan Perangkap orbit.
+panel-scale-trap-off-hover = Dengan Perangkap orbit, Skala berlaku setelah "Selalu sesuaikan rentang" menyesuaikan palet dengan nilai perangkap.
 panel-equalize = Ratakan
 panel-equalize-hover =
     Menyebarkan palet agar setiap warna menutupi bagian gambar yang kurang lebih sama, menurut seberapa banyak gambar yang diisi tiap rentang hitungan lolos (pewarnaan histogram). Gunakan saat satu warna membanjiri tampilan dan detailnya terjepit di pita sempit warna lain.

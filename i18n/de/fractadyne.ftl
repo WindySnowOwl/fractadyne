@@ -2963,6 +2963,8 @@ panel-scale-hover =
 
     Ein stark schiefer Bereich nimmt auch unter Linear den Logarithmus.
 panel-scale-off-hover = Wirkt, sobald die Palette an den Bereich der Ansicht angepasst ist: „Tiefe Farben normalisieren“ oder „Bereich immer anpassen“ einschalten.
+panel-scale-method-hover = Skala legt fest, wie die Palette an die Fluchtzahl oder die Werte der Orbitfalle angepasst wird, und wirkt daher mit Glatte Iteration und Orbitfalle.
+panel-scale-trap-off-hover = Mit Orbitfalle wirkt Skala, sobald „Bereich immer anpassen“ die Palette an die Werte der Falle anpasst.
 panel-equalize = Ausgleichen
 panel-equalize-hover =
     Verteilt die Palette so, dass jede Farbe etwa den gleichen Anteil des Bildes bedeckt, je nachdem, wie viel des Bildes jeder Bereich der Fluchtzahlen füllt (Histogramm-Färbung). Nützlich, wenn eine Farbe die Ansicht flutet und die Details in einen schmalen Streifen der anderen gedrängt sind.

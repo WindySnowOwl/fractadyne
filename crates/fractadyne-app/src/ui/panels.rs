@@ -561,6 +561,21 @@ mod view_turn_dial_tests;
 #[path = "../../tests/unit/ui/panels/slider_reset_tests.rs"]
 mod slider_reset_tests;
 
+/// Whether the live view fits the palette to the picture's own values under `method`
+/// (`live_norm_window`), given "Normalize deep colors" (or `--normalize`) and "Always fit range":
+/// Smooth under either, the orbit trap under the second alone, no other method.
+fn palette_fitted(method: ColorMethod, normalize: bool, fit_range: bool) -> bool {
+    match method {
+        ColorMethod::Smooth => normalize || fit_range,
+        ColorMethod::OrbitTrap => fit_range,
+        ColorMethod::Stripe | ColorMethod::TriangleIneq | ColorMethod::Distance | ColorMethod::Fringe | ColorMethod::Decomposition => false,
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/panels/palette_fitted_tests.rs"]
+mod palette_fitted_tests;
+
 pub(crate) fn labelled<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.horizontal(|ui| {
         // PAD to the column rather than laying the label out inside a fixed-size child: a
@@ -630,15 +645,28 @@ impl FractadyneApp {
             .on_disabled_hover_text(tr!(panel_normalize_method_hover))
     }
 
-    /// Whether the palette is fitted to a range, so that the Scale's curve applies (C2).
+    /// Whether the palette is fitted under the chosen method ([`palette_fitted`]), so that the
+    /// Scale's curve (C2) and Equalize (C6) apply.
     fn scale_applies(&self) -> bool {
-        // "Always fit range" makes a mapping on its own (for the orbit trap it is the only one), so
-        // it enables this as the guard does.
-        self.coloring.normalize_live || self.coloring.normalize || self.coloring.normalize_fit
+        let c = &self.coloring;
+        palette_fitted(c.color_method, c.normalize_live || c.normalize, c.normalize_fit)
+    }
+
+    /// Why the Scale is grayed out, where it is.
+    fn scale_off_reason(&self) -> String {
+        match self.coloring.color_method {
+            ColorMethod::Smooth => tr!(panel_scale_off_hover),
+            ColorMethod::OrbitTrap => tr!(panel_scale_trap_off_hover),
+            _ => tr!(panel_scale_method_hover),
+        }
     }
 
     /// Scale (coloring plan C2, what "Log color scale" was): the curve the fitted palette takes the
-    /// values through. A list in the panel.
+    /// values through. A list in the panel. Grayed, with the reason, where it would change no pixel
+    /// (user, 2026-11-29; measured in every method); the choice is kept.
+    ///
+    /// ⛔The reason goes in `on_disabled_hover_text`: egui shows `on_hover_text` only on an enabled
+    /// control, so the one this had there never showed.
     pub(crate) fn scale_row(&mut self, ui: &mut egui::Ui) {
         let live = self.scale_applies();
         // INDENTED, because it is a sub-option of the checkboxes above it — the same idiom the
@@ -666,22 +694,21 @@ impl FractadyneApp {
                             ui.selectable_value(&mut self.coloring.transfer, t, transfer_label(t));
                         }
                     });
-                r.response.on_hover_text(if live { tr!(panel_scale_hover) } else { tr!(panel_scale_off_hover) });
+                let rect = r.response.rect;
+                self.perf.layout.scale_box = ui.clip_rect().contains_rect(rect).then_some(rect);
+                self.perf.layout.scale_open = r.inner.is_some();
+                r.response.on_hover_text(tr!(panel_scale_hover)).on_disabled_hover_text(self.scale_off_reason());
             });
         });
     }
 
     /// Equalize (coloring plan C6): how much histogram coloring is mixed into the fitted palette, a
     /// slider indented under the Scale, drawn the same in the panel and the Color menu. Grayed where
-    /// it would change no pixel, with the reason: no normalization (the Scale's), a method other
-    /// than Smooth and the orbit trap (it spreads the escape count, or the trap's values: C6c), or
-    /// the orbit trap without "Always fit range" (the trap's only fit, `live_norm_window`).
+    /// the Scale is, as it would change no pixel there either, with its own reasons (it spreads the
+    /// escape count, or the trap's values: C6c).
     pub(crate) fn equalize_row(&mut self, ui: &mut egui::Ui) {
         let method = self.coloring.color_method;
-        let trap = method == ColorMethod::OrbitTrap;
-        let fitted = if trap { self.coloring.normalize_fit } else { self.scale_applies() };
-        let live = (method == ColorMethod::Smooth || trap) && fitted;
-        ui.add_enabled_ui(live, |ui| {
+        ui.add_enabled_ui(self.scale_applies(), |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(ui.spacing().indent * 0.5);
                 ui.label(tr!(panel_equalize));
@@ -716,7 +743,8 @@ impl FractadyneApp {
                 }
             })
             .response
-            .on_hover_text(if live { tr!(panel_scale_hover) } else { tr!(panel_scale_off_hover) });
+            .on_hover_text(tr!(panel_scale_hover))
+            .on_disabled_hover_text(self.scale_off_reason());
         });
     }
 
@@ -730,6 +758,8 @@ impl FractadyneApp {
         self.perf.layout.method_box = None;
         self.perf.layout.normalize_box = None;
         self.perf.layout.fit_range_box = None;
+        self.perf.layout.scale_box = None;
+        self.perf.layout.scale_open = false;
         if !self.fullscreen && self.dialogs.right_panel_open {
         let panel = egui::SidePanel::right("coloring_panel")
             .default_width(280.0)

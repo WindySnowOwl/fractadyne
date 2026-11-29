@@ -2883,6 +2883,8 @@ panel-scale-hover =
 
     范围严重偏斜时，即使选线性也会采用对数。
 panel-scale-off-hover = 调色板适配视图范围后生效：请打开“归一化深层颜色”或“始终适配范围”。
+panel-scale-method-hover = 刻度决定调色板如何适配逃逸次数或轨道陷阱的值，因此适用于平滑迭代和轨道陷阱。
+panel-scale-trap-off-hover = 使用轨道陷阱时，“始终适配范围”将调色板适配到陷阱的值后，刻度才生效。
 panel-equalize = 均衡
 panel-equalize-hover =
     按逃逸次数的各个区间占画面的多少来铺开调色板，使每种颜色覆盖画面中大致相同的份额（直方图着色）。当一种颜色淹没画面、细节挤在其他颜色的一条窄带里时使用。

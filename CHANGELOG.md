@@ -130,11 +130,12 @@ detail is in the git history.
   can use, even with the default settings, so those two lost their colors. They now keep the
   colors of a plain export. `--normalize` says when it has no effect, and the zoom video window's
   box for it is grayed out with the reason.
-- **Normalize deep colors and Always fit range gray out where they do nothing.** Normalize deep
-  colors works with Smooth iteration only, and Always fit range with Smooth iteration and Orbit
-  trap; with any other method they could still be ticked but changed nothing. Now each is grayed
-  out there, in the panel and the Color menu, and says why when the pointer rests on it. Their
-  settings are kept for when you go back.
+- **Normalize deep colors, Always fit range and Scale gray out where they do nothing.** Normalize
+  deep colors works with Smooth iteration only, and Always fit range with Smooth iteration and
+  Orbit trap. Scale works where they fit the palette: with Smooth iteration while either is on,
+  and with Orbit trap while Always fit range is on. Elsewhere they could still be changed but did
+  nothing. Now each is grayed out there, in the panel and the Color menu, and says why when the
+  pointer rests on it. Their settings are kept for when you go back.
 - **Decomposition exports take glitch correction.** An export colored by Decomposition used to
   skip it, and now takes it as the smooth count does. With the angle options above on, a method
   keeps the glitch correction and Normalize it has without them. A normalized export that uses
