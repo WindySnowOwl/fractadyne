@@ -15,6 +15,7 @@ pub(crate) mod palette_browser;
 pub(crate) mod method_list;
 pub(crate) mod method_sheet;
 pub(crate) mod color_hook_dialog;
+pub(crate) mod sheet_fill;
 pub(crate) mod sheet_render;
 pub(crate) mod textbook;
 mod menus;

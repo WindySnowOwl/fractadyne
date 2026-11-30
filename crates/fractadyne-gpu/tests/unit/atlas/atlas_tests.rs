@@ -1,4 +1,4 @@
-use crate::atlas_tap_stride;
+use crate::{atlas_tap_stride, atlas_taps};
 
 /// The samples a row of one pixel's block the color pass reads (`fs_color`'s tap loop): texels
 /// `first, first + stride, …` below `n`, `first` = stride / 2.
@@ -25,4 +25,23 @@ fn a_thumbnail_reads_at_most_two_by_two_samples_and_all_of_them_up_to_ss_2() {
     assert_eq!((4 / 2..8).step_by(4).collect::<Vec<u32>>(), vec![2, 6]);
     // The view's own passes leave it at 0: every texel, from the first.
     assert_eq!(taps_a_row(8, 0), 8);
+}
+
+/// `atlas_taps`, which sizes the app's batches of thumbnails, against `fs_color`'s loop written out:
+/// its box (`taps`), the one more a half overhang takes (`n`), and the stride.
+#[test]
+fn a_thumbnails_texel_count_is_what_the_color_pass_reads() {
+    for ss in 1..=16u32 {
+        for aa_filter in 0..=16u32 {
+            let taps = ss.max(aa_filter.max(1));
+            let n = taps + ((taps - ss) & 1);
+            let row = taps_a_row(n, atlas_tap_stride(ss));
+            assert_eq!(atlas_taps(ss, aa_filter), row * row, "ss {ss}, box {aa_filter}");
+        }
+    }
+    // Supersampled 1 to 8 times, with no wider box.
+    assert_eq!((1..=8).map(|ss| atlas_taps(ss, 1)).collect::<Vec<u32>>(), [1, 4, 1, 4, 4, 4, 4, 4]);
+    // A frame below the display's resolution, its box wider than a pixel: 6 and half a texel each side.
+    assert_eq!(atlas_taps(1, 6), 49);
+    assert_eq!(atlas_taps(0, 0), 1);
 }

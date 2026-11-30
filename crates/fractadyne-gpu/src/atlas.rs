@@ -3,11 +3,21 @@
 //! texture that egui draws from.
 //!
 //! ⭐**Nothing is iterated.** Coloring is its own pass over the iteration texture the view already
-//! holds, so a thumbnail costs one small color pass, however deep the view: each palette is one
-//! draw of `fs_color` into a cell of one texture, all in one submission. Each thumbnail uses the
-//! coloring the view was last drawn with (`ViewResources::last_cu`) — method, cycle, offset,
-//! normalization, lighting — with only the palette swapped, so it shows what choosing that
-//! palette would show.
+//! holds, so a thumbnail costs one small color pass, however deep the view: `fs_color` drawn into a
+//! cell of one texture. Each thumbnail uses the coloring the view was last drawn with
+//! (`ViewResources::last_cu`) — method, cycle, offset, normalization, lighting — with only the
+//! palette swapped, so it shows what choosing that palette would show.
+//!
+//! ⭐**Drawn in strips across all the cells, not a cell at a time** ([`draw_cells`]): every cell's
+//! first 16 rows, then every cell's next 16. Each cell reads the same places in the view's texture.
+//! They are far apart (16 texels from one thumbnail texel to the next, for a 320-wide thumbnail of a
+//! 5068x7714 texture), and drawn whole, a cell seems to read more than the GPU's caches hold, so
+//! the next one fetches it all again. A strip is small enough to still be there. The pixels are the
+//! same: 190 cells of that texture took an RTX 3070 70 to 71 ms, not 843 to 1002, and 190 of a
+//! 5792x8816 one an RTX 3080 67 to 70 ms, not 855 to 882 (2026-11-30).
+//!
+//! ⭐**A few cells at a time**: [`new_atlas`] makes the texture, and the app draws the cells into it
+//! in batches, each a submission, the next once the last is back (`ui::sheet_fill` in the app).
 //!
 //! ⚠**Color space.** `fs_color` writes display values into a non-sRGB target, which is what the
 //! screen shows. egui samples a registered texture as LINEAR and encodes it for display, so the
@@ -27,6 +37,7 @@ pub struct AtlasPalette {
 
 /// What one cell of an atlas shows ([`render_atlas`]): the view's texture through a palette, with
 /// the view's own coloring or another method's.
+#[derive(Clone, Copy)]
 pub struct AtlasCell<'a> {
     pub palette: &'a AtlasPalette,
     /// `None`: the coloring the view was last drawn with, exactly (the palette browser's cells, and
@@ -54,8 +65,15 @@ pub struct CellColoring {
     pub interior: fractadyne_core::coloring::InteriorShading,
 }
 
-/// A rendered atlas. Hold it to keep drawing it; hand it back to [`render_palette_atlas`] to redraw
-/// in place, or to [`free_palette_atlas`] when done.
+/// Rows of each thumbnail drawn at a time ([`draw_cells`]). Chosen on an RTX 3070 (2026-11-30, 190
+/// cells): on a 5068x7714 texture, 4, 8, 16, 32 and 64 rows took the GPU 76, 60, 71, 79 and 82 ms
+/// (the 8 and the 32 from one run each), and on a 2172x3306 one 12, 11, 11, 15 and 22 ms. Fewer rows
+/// are more draws: the processor took 12 to 16, 7 to 16, 5 to 7, 4 to 6 and 3 ms to prepare and
+/// record them all (whole cells: 2 to 5, once 12).
+const STRIP_ROWS: u32 = 16;
+
+/// An atlas of thumbnails. Hold it to keep showing it; hand it to [`new_atlas`] to use its texture
+/// again, or to [`free_palette_atlas`] when done.
 pub struct PaletteAtlas {
     texture: wgpu::Texture,
     /// What egui draws it by.
@@ -63,10 +81,11 @@ pub struct PaletteAtlas {
     /// One thumbnail's size in texels.
     pub cell: [u32; 2],
     pub cols: u32,
-    /// How many thumbnails it holds, in the order the palettes were given.
+    /// How many thumbnails it has room for.
     pub count: usize,
-    /// The view texture it was colored from: its size in texels and the supersampling factor its
-    /// pixels were built at (each thumbnail texel averages `source_ss`² of them).
+    /// The view texture its cells were last drawn from: its size in texels and the supersampling
+    /// factor its pixels were built at ([`crate::atlas_taps`] of its texels make a thumbnail's). 0
+    /// before any are drawn.
     pub source_size: [u32; 2],
     pub source_ss: u32,
 }
@@ -100,8 +119,8 @@ pub enum AtlasError {
 }
 
 /// Draw `palettes` over view `view_id`'s current iteration texture into an atlas of `cols` columns
-/// of `cell`-sized thumbnails, each with the view's own coloring. `reuse` is the previous atlas:
-/// redrawn in place (keeping its egui id) when the size matches, freed otherwise.
+/// of `cell`-sized thumbnails, each with the view's own coloring, all in one submission
+/// ([`render_atlas`]).
 pub fn render_palette_atlas(
     rs: &egui_wgpu::RenderState,
     view_id: u32,
@@ -132,6 +151,8 @@ pub fn render_inside_palette_atlas(
 }
 
 /// [`render_palette_atlas`] for cells that may each color the texture another way ([`AtlasCell`]).
+/// ⚠One submission, for a few cells (the UI test's probes): a window's sheet is drawn in batches
+/// ([`new_atlas`], [`draw_cells`]).
 pub fn render_atlas(
     rs: &egui_wgpu::RenderState,
     view_id: u32,
@@ -140,12 +161,99 @@ pub fn render_atlas(
     cols: u32,
     reuse: Option<PaletteAtlas>,
 ) -> Result<PaletteAtlas, AtlasError> {
-    if palettes.is_empty() || cell[0] == 0 || cell[1] == 0 || cols == 0 {
-        if let Some(old) = reuse {
-            free_palette_atlas(rs, old);
+    let mut atlas = new_atlas(rs, palettes.len(), cell, cols, reuse)?;
+    let cells: Vec<(usize, AtlasCell)> = palettes.iter().copied().enumerate().collect();
+    match draw_cells(rs, view_id, &mut atlas, &cells) {
+        Ok(()) => Ok(atlas),
+        Err(e) => {
+            free_palette_atlas(rs, atlas);
+            Err(e)
         }
+    }
+}
+
+/// An atlas with room for `count` thumbnails of `cell` texels, `cols` across: their pictures are
+/// drawn into it by [`draw_cells`]. `reuse` is the previous atlas: its texture, with the pictures in
+/// it, and its egui id are used again when the size matches, and freed otherwise.
+pub fn new_atlas(
+    rs: &egui_wgpu::RenderState,
+    count: usize,
+    cell: [u32; 2],
+    cols: u32,
+    reuse: Option<PaletteAtlas>,
+) -> Result<PaletteAtlas, AtlasError> {
+    let device = &rs.device;
+    let format = rs.renderer.read().callback_resources.get::<Renderer>().map(|r| r.target_format);
+    let size = [cols.saturating_mul(cell[0]), (count as u32).div_ceil(cols.max(1)).saturating_mul(cell[1])];
+    let max = device.limits().max_texture_dimension_2d;
+    let problem = if count == 0 || cell[0] == 0 || cell[1] == 0 || cols == 0 {
+        Some(AtlasError::Empty)
+    } else if format.is_none() {
+        Some(AtlasError::NoView)
+    } else if size[0] > max || size[1] > max {
+        Some(AtlasError::TooLarge)
+    } else {
+        None
+    };
+    let (format, reuse) = match (problem, format, reuse) {
+        (None, Some(_), Some(old)) if old.texture.size().width == size[0] && old.texture.size().height == size[1] => {
+            return Ok(PaletteAtlas { texture: old.texture, id: old.id, cell, cols, count, source_size: [0, 0], source_ss: 0 });
+        }
+        (None, Some(format), old) => (format, old),
+        (problem, _, old) => {
+            if let Some(old) = old {
+                free_palette_atlas(rs, old);
+            }
+            return Err(problem.unwrap_or(AtlasError::NoView));
+        }
+    };
+    if let Some(old) = reuse {
+        free_palette_atlas(rs, old);
+    }
+    let srgb = format.add_srgb_suffix();
+    let view_formats: &[wgpu::TextureFormat] = if srgb != format { &[srgb] } else { &[] };
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("fractadyne.palette_atlas"),
+        size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        // COPY_SRC: `read_cell`, the UI test's look at one cell.
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+        view_formats,
+    });
+    let sampled = texture.create_view(&wgpu::TextureViewDescriptor { format: Some(srgb), ..Default::default() });
+    let id = rs.renderer.write().register_native_texture(device, &sampled, wgpu::FilterMode::Linear);
+    Ok(PaletteAtlas { texture, id, cell, cols, count, source_size: [0, 0], source_ss: 0 })
+}
+
+/// Draw `cells` of `atlas`, each given with its place in it, over view `view_id`'s current iteration
+/// texture, in one submission. The other cells keep their pictures.
+pub fn draw_cells(
+    rs: &egui_wgpu::RenderState,
+    view_id: u32,
+    atlas: &mut PaletteAtlas,
+    cells: &[(usize, AtlasCell)],
+) -> Result<(), AtlasError> {
+    draw_cells_by(rs, view_id, atlas, cells, STRIP_ROWS)
+}
+
+/// [`draw_cells`] in strips of `rows` rows, which change how long it takes and not one pixel: the UI
+/// test draws a cell undivided to hold the browser's to that.
+pub fn draw_cells_by(
+    rs: &egui_wgpu::RenderState,
+    view_id: u32,
+    atlas: &mut PaletteAtlas,
+    cells: &[(usize, AtlasCell)],
+    rows: u32,
+) -> Result<(), AtlasError> {
+    let rows = rows.max(1);
+    let cells: Vec<(u32, &AtlasCell)> = cells.iter().filter(|(k, _)| *k < atlas.count).map(|(k, c)| (*k as u32, c)).collect();
+    if cells.is_empty() {
         return Err(AtlasError::Empty);
     }
+    let (cell, cols) = (atlas.cell, atlas.cols);
     // What the draw needs from the live renderer, cloned out so the lock is not held while encoding.
     let found = {
         let guard = rs.renderer.read();
@@ -162,63 +270,26 @@ pub fn render_atlas(
                     v.aux_view.clone(),
                     v.last_ss.max(1),
                     cu,
-                    r.target_format,
                     v.lut_buf.clone(),
                     v.size,
                 )
             })
         })
     };
-    let Some((pipeline, bgl, tex_view, aux_view, ss, cu, format, view_lut, source_size)) = found else {
-        if let Some(old) = reuse {
-            free_palette_atlas(rs, old);
-        }
+    let Some((pipeline, bgl, tex_view, aux_view, ss, cu, view_lut, source_size)) = found else {
         return Err(AtlasError::NoView);
     };
     let device = &rs.device;
-    let rows = (palettes.len() as u32).div_ceil(cols);
-    let size = [cols * cell[0], rows * cell[1]];
-    let max = device.limits().max_texture_dimension_2d;
-    if size[0] > max || size[1] > max {
-        if let Some(old) = reuse {
-            free_palette_atlas(rs, old);
-        }
-        return Err(AtlasError::TooLarge);
-    }
-    let srgb = format.add_srgb_suffix();
-    let (texture, old_id) = match reuse {
-        Some(old) if old.texture.size().width == size[0] && old.texture.size().height == size[1] => {
-            (old.texture, Some(old.id))
-        }
-        other => {
-            if let Some(old) = other {
-                free_palette_atlas(rs, old);
-            }
-            let view_formats: &[wgpu::TextureFormat] = if srgb != format { &[srgb] } else { &[] };
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("fractadyne.palette_atlas"),
-                size: wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                // COPY_SRC: `read_cell`, the UI test's look at one cell.
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
-                view_formats,
-            });
-            (texture, None)
-        }
-    };
 
     // One uniform and one LUT buffer per palette: every draw reads its own, since writes to a
     // single buffer between draws of one submission would all land before any of them ran. A cell
     // takes the slot of the view's LUT buffer it does not replace by a copy on the GPU below: the
     // interior palette (its second slot) under an outside palette, the outside palette (its first)
     // under an inside one.
-    let mut lut_bufs = Vec::with_capacity(palettes.len());
-    let bind_groups: Vec<wgpu::BindGroup> = palettes
+    let mut lut_bufs = Vec::with_capacity(cells.len());
+    let bind_groups: Vec<wgpu::BindGroup> = cells
         .iter()
-        .map(|c| {
+        .map(|(_, c)| {
             let p = c.palette;
             let lut_buf = make_lut_buffer(device);
             lut_bufs.push((lut_buf.clone(), c.inside.is_some()));
@@ -273,7 +344,7 @@ pub fn render_atlas(
         })
         .collect();
 
-    let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let target = atlas.texture.create_view(&wgpu::TextureViewDescriptor::default());
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("fractadyne.palette_atlas"),
     });
@@ -292,34 +363,29 @@ pub fn render_atlas(
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &target,
                 resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                // The other cells keep theirs (and a new texture starts as zeros).
+                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
         });
         pass.set_pipeline(&pipeline);
-        for (k, bg) in bind_groups.iter().enumerate() {
-            let (col, row) = ((k as u32) % cols, (k as u32) / cols);
-            let (x, y) = (col * cell[0], row * cell[1]);
-            pass.set_viewport(x as f32, y as f32, cell[0] as f32, cell[1] as f32, 0.0, 1.0);
-            pass.set_scissor_rect(x, y, cell[0], cell[1]);
-            pass.set_bind_group(0, bg, &[]);
-            pass.draw(0..3, 0..1);
+        // Every cell's first strip, then every cell's next (the module doc). The viewport is the
+        // whole cell's, so each pixel is what one undivided draw would give.
+        for top in (0..cell[1]).step_by(rows as usize) {
+            for ((k, _), bg) in cells.iter().zip(&bind_groups) {
+                let (x, y) = ((k % cols) * cell[0], (k / cols) * cell[1]);
+                pass.set_viewport(x as f32, y as f32, cell[0] as f32, cell[1] as f32, 0.0, 1.0);
+                pass.set_scissor_rect(x, y + top, cell[0], rows.min(cell[1] - top));
+                pass.set_bind_group(0, bg, &[]);
+                pass.draw(0..3, 0..1);
+            }
         }
     }
     rs.queue.submit(Some(encoder.finish()));
-
-    let sampled = texture.create_view(&wgpu::TextureViewDescriptor { format: Some(srgb), ..Default::default() });
-    let mut renderer = rs.renderer.write();
-    let id = match old_id {
-        Some(id) => {
-            renderer.update_egui_texture_from_wgpu_texture(device, &sampled, wgpu::FilterMode::Linear, id);
-            id
-        }
-        None => renderer.register_native_texture(device, &sampled, wgpu::FilterMode::Linear),
-    };
-    Ok(PaletteAtlas { texture, id, cell, cols, count: palettes.len(), source_size, source_ss: ss })
+    (atlas.source_size, atlas.source_ss) = (source_size, ss);
+    Ok(())
 }
 
 /// Cell `k`'s texels as the atlas holds them, rows top to bottom, as display-space RGBA8 (a BGRA
@@ -390,6 +456,15 @@ pub fn read_cell(rs: &egui_wgpu::RenderState, atlas: &PaletteAtlas, k: usize) ->
 /// Let egui forget an atlas; the texture goes with it.
 pub fn free_palette_atlas(rs: &egui_wgpu::RenderState, atlas: PaletteAtlas) {
     rs.renderer.write().free_texture(&atlas.id);
+}
+
+/// How many of view `view_id`'s texels a thumbnail of `cell` texels reads now
+/// ([`crate::atlas_taps`] for each of its own).
+pub fn cell_texels(rs: &egui_wgpu::RenderState, view_id: u32, cell: [u32; 2]) -> u64 {
+    let guard = rs.renderer.read();
+    let view = guard.callback_resources.get::<Renderer>().and_then(|r| r.views.get(&view_id));
+    let taps = view.and_then(|v| Some(crate::atlas_taps(v.last_ss, v.last_cu?.aa_filter))).unwrap_or(1);
+    u64::from(taps) * u64::from(cell[0]) * u64::from(cell[1])
 }
 
 /// How many times view `view_id`'s iteration texture has been written: a thumbnail drawn at one

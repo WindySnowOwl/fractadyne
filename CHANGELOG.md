@@ -502,6 +502,15 @@ detail is in the git history.
   whose small pass waited behind the app's own thumbnails keeps its limit now. Work that is slow
   by itself is limited as before. Time the app spends on the rest of the frame before it sends
   the work no longer counts either: a first frame of 6.5 s at start-up counted as the card's.
+- **The palette browser no longer stops the app.** Over a view supersampled several times, its
+  thumbnails could hold the graphics card for about a second, and Fractadyne with it. All 190 of a
+  pane at 7× took an RTX 3070 0.8 to 1.0 s, and at 8× an RTX 3080 0.9 s. In the dual view one pane's
+  followed the other's, 2 s in all on the 3070, and Windows resets a graphics driver that one job
+  holds for 2 s, so a slower card could have crashed. While the views refined, they were drawn again
+  as often as every 0.4 s. The same pictures, drawn in another order, now take the card under a
+  tenth of that time. They are also drawn a few at a time, those on screen first, so the views keep
+  moving between them. Until a thumbnail is drawn, it shows its palette as a strip. The method
+  preview draws its pictures the same way. Giving a saved gradient a tag no longer redraws them.
 - **The first start after an update no longer times the graphics card at its idle speed.** On a
   graphics card Fractadyne has no measurements for, the first start of a new version times the
   card, and the speed it finds limits how much work one pass may give it. That start compiles the

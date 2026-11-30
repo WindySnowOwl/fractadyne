@@ -975,6 +975,17 @@ pub fn atlas_tap_stride(ss: u32) -> u32 {
     ss.max(1).div_ceil(2)
 }
 
+/// How many texels of a view's texture one texel of its thumbnail averages, for a view supersampled
+/// `ss` times and drawn with a box of `aa_filter` texels: `fs_color`'s loop, at the thumbnails' stride
+/// ([`atlas_tap_stride`]). The palette anti-aliasing and the relief read a few more.
+pub fn atlas_taps(ss: u32, aa_filter: u32) -> u32 {
+    let (ss, stride) = (ss.max(1), atlas_tap_stride(ss));
+    let taps = ss.max(aa_filter.max(1));
+    // A box that overhangs by half a texel each side takes one more (`half_ends`).
+    let row = (taps + ((taps - ss) & 1)).saturating_sub(stride / 2).div_ceil(stride);
+    row * row
+}
+
 /// How the color pass band-limits the palette over each pixel's footprint (coloring plan C8): the
 /// box filter `palette_box` is the same; what differs is how wide a pixel's footprint is taken to be.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -1,5 +1,6 @@
-//! The app's own GPU work that is no view's: the thumbnail sheets of the palette browser and the
-//! method sheet, each one submission on the views' own queue, so a view's next frame waits behind it.
+//! The app's own GPU work that is no view's: the thumbnails of the palette browser and the method
+//! sheet, drawn a batch at a time (`ui::sheet_fill`), each batch one submission on the views' own
+//! queue, so a view's next frame waits behind it.
 //!
 //! ⭐**Why it is counted.** A view's wall-clock cap (`render::wall_cap_step`) is priced by how long
 //! its work takes to come back, which is the one clock that cannot be fooled (design/
@@ -9,7 +10,10 @@
 //! the 4e6 floor or near it. In the two records that cover it their 7.9e6-step passes, 0.04 to
 //! 0.06 ms by the GPU's own timer, came back after 0.9 and 1.0 s. On another RTX 3070 the app stopped
 //! for 0.65 s there too, just after the browser had sent two sheets of 191 thumbnails, one of them
-//! from a 5730x6612 texture (2026-11-29). Which sheet took it was not measured.
+//! from a 5730x6612 texture (2026-11-29). A sheet was then a single submission. Timed by themselves,
+//! those of views held at 7 and 8 times supersampling took the GPU 0.8 to 1.0 s each, on that card
+//! and on an RTX 3080 (2026-11-30). In batches none has come back after more than 111 ms in those
+//! steps, but how long one takes is still the card's to say, so it still counts.
 //!
 //! What is known here is only that such work was still unfinished when a view's frame was sent;
 //! `render::wall_price` says what that may excuse, which is little: small work that comes back late is
@@ -31,12 +35,14 @@ pub(crate) const STRETCH_US: u64 = 2_000_000;
 pub(crate) struct OtherWork {
     sent: u64,
     /// The STRETCH they are in, and when it began: from a job sent with none of them unfinished to
-    /// the last one's end. A dual view's two sheets are one stretch.
+    /// the last one's end. Batches go one at a time, so each is usually a stretch of its own.
     stretch: u64,
     began: u64,
     /// The newest job known to be complete, when that was seen, and how long it took to come back
     /// (both µs, `app_micros`). Jobs complete in the order they were sent.
     done: Arc<[AtomicU64; 3]>,
+    /// The longest any job took to come back since [`Self::take_worst_ms`], in µs.
+    worst: Arc<AtomicU64>,
     reported: u64,
 }
 
@@ -49,10 +55,12 @@ impl OtherWork {
             self.began = now;
         }
         self.sent += 1;
-        let (seq, done) = (self.sent, self.done.clone());
+        let (seq, done, worst) = (self.sent, self.done.clone(), self.worst.clone());
         move |at: u64| {
+            let took = at.saturating_sub(now);
+            worst.fetch_max(took, SeqCst);
             done[1].store(at, SeqCst);
-            done[2].store(at.saturating_sub(now), SeqCst);
+            done[2].store(took, SeqCst);
             done[0].fetch_max(seq, SeqCst);
         }
     }
@@ -66,6 +74,12 @@ impl OtherWork {
         if unfinished && at <= self.began + STRETCH_US { self.stretch } else { 0 }
     }
 
+    /// The longest any job has taken from being sent to being seen complete, in ms, since this was
+    /// last asked (the UI test's check that no thumbnails hold the GPU).
+    pub(crate) fn take_worst_ms(&self) -> f64 {
+        self.worst.swap(0, SeqCst) as f64 / 1000.0
+    }
+
     /// The newest job's milliseconds from being sent to being seen complete, once for each.
     pub(crate) fn finished(&mut self) -> Option<f64> {
         let seq = self.done[0].load(SeqCst);
@@ -77,13 +91,13 @@ impl OtherWork {
 }
 
 impl crate::FractadyneApp {
-    /// A thumbnail sheet has just been submitted to `queue`, the views' own.
+    /// A batch of thumbnails has just been submitted to `queue`, the views' own.
     pub(crate) fn note_other_work(&mut self, queue: &eframe::wgpu::Queue) {
         let finish = self.perf.other_work.send(crate::app_micros());
         queue.on_submitted_work_done(move || finish(crate::app_micros()));
     }
 
-    /// Says in the log that a sheet took long to come back ([`LONG_MS`]), every few seconds at most.
+    /// Says in the log that a batch took long to come back ([`LONG_MS`]), every few seconds at most.
     pub(crate) fn report_other_work(&mut self) {
         if let Some(ms) = self.perf.other_work.finished().filter(|&ms| ms >= LONG_MS) {
             if let Some(held) = self.perf.other_work_line.admit(crate::diag::elapsed_ms(), 5_000) {
