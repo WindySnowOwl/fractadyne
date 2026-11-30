@@ -84,7 +84,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "lanes", "hook", "transfer", "edges", "equipotentials", "relief", "equalize", "palette-oklab",
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
-    "angle-colorings", "walk-state", "worker-families",
+    "angle-colorings", "walk-state", "worker-families", "hold-view",
 ];
 
 /// Groups that run ONLY when named. ⛔Kept out of `GROUPS` so a bare `--selftest` never pays for
@@ -10276,6 +10276,13 @@ impl FractadyneApp {
             }
         }
 
+        // ---- a held picture is placed by the view that drew it, direct or deep: `hold_view` ----
+        if want("hold-view") {
+            for c in self.hold_view_checks() {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
         // ⭐EXPONENTIAL-MAP STRIPS (`design/zoom-video.md` §7, phase E0's gate; `harness/expmap_check`):
         // a strip's texels against the arbitrary-precision oracle at the points the CPU geometry
         // puts them, in each arithmetic mode a strip renders in, with a quarter-turn control.
@@ -17255,6 +17262,7 @@ mod wait_alive_tests;
 mod frame_signature_tests;
 
 mod count_base;
+mod hold_view;
 mod round_trip;
 mod tour_trap_fit;
 mod view_rotation;

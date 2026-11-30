@@ -467,6 +467,15 @@ detail is in the git history.
   iterations, going from Smooth to Orbit trap and back left the whole view in the inside's color.
   A picture calculated over several frames was taken as still there after another calculation had
   replaced it, so nothing calculated it again. It is now calculated again.
+- **Home is no longer drawn 8 times too large.** A view that takes several frames to calculate
+  keeps the last picture on screen until it is done. A shallow view placed that picture where the
+  last deep view's had gone. After a jump between two deep views, a Home that takes several frames
+  could fill the view at 8 times its size, each time it was calculated. Each picture is now placed
+  by the view it was drawn at. A jump from Home to a deep view magnifies Home around the new place,
+  as a jump between deep views does: the first one kept Home still, and later ones could fill the
+  view with a single color. So could a jump of more than about 10^12 times between deep views,
+  which is magnified too now. A shallow view reached from a much deeper one keeps that picture at
+  full size, where its true size would be a dot.
 - **Changing the inside's coloring updates a deep view and the overview map.** Past about 10^10×,
   a settled view shows the average of many jittered samples, which starts over when its coloring
   changes. A change to the inside (its palette, its fit, solid or orbit trap, or a solid inside's

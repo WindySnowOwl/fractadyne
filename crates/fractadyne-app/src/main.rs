@@ -2007,12 +2007,17 @@ struct Perf {
     /// prefer-detail view; dropped — revealing the completed frame whole — when nothing composes.
     hold_active: [bool; 2],
     /// The hold snapshot's display transform `(uv_off_x, uv_off_y, uv_scale)`, captured ONCE at
-    /// snapshot time from the frozen-frame bookkeeping (the snapshot holds the PRE-motion frame,
-    /// but `frozen_center` is overwritten by the very first compose iterate — so the transform
-    /// must be pinned here or later gate frames would mis-place the hold at identity).
+    /// snapshot time from the view that drew it (`RefCache::drawn_view`: the snapshot holds the
+    /// PRE-motion frame, but that record is overwritten by the very first compose iterate — so the
+    /// transform must be pinned here or later gate frames would mis-place the hold at identity).
     hold_uv: [[f32; 3]; 2],
     /// The hold snapshot's turn against the view (`frame_plan::hold_turn`; `[0, 0]`: none).
     hold_turn: [[f32; 2]; 2],
+    /// The view that drew the picture in the hold: `RefCache::drawn_view` as the snapshot was taken,
+    /// or a worker frame's own. What a direct view's hold is placed by again when the view moves
+    /// under it (Undo or a bookmark while the one before is still being calculated: no gesture
+    /// breaks the hold there, and a direct view needs no reference, so no freeze does either).
+    hold_view: [Option<DrawnView>; 2],
     /// True while a view's settle grid has tiles left — holds the AA ramp and keeps repaints coming.
     tile_pending: [bool; 2],
     /// Progressive on-settle supersampling (deep-zoom despeckle): samples folded so far, whether the
@@ -2963,6 +2968,7 @@ impl Default for Perf {
             hold_active: [false, false],
             hold_uv: [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]],
             hold_turn: [[0.0; 2]; 2],
+            hold_view: [None, None],
             tile_turn: u64::MAX,
             interact_frame: [0, 0],
             fe_iter_frame: [0, 0],
@@ -6234,14 +6240,21 @@ struct RefCache {
     /// trap aggregate is the trap's own, so the tree is patched when the live trap changes (only
     /// while the trap is accumulated). `None` = never built / unknown.
     bla_trap: Option<Trap>,
-    /// View (center + log2 magnification) the current iteration texture was rendered at. A freeze
-    /// uses this to zoom-reproject the frozen frame — scaling/panning it to follow the dive until a
-    /// fresh reference lands (see `build_params`). `None` until the first real render.
+    /// View (center + log2 magnification) the last PERTURBATION frame was rendered at (or the pin or
+    /// worker frame adopted since). A freeze uses this to zoom-reproject the frozen frame —
+    /// scaling/panning it to follow the dive until a fresh reference lands (see `build_params`) —
+    /// unless a direct frame has drawn the texture since ([`Self::drawn_view`]). `None` until the
+    /// first real render.
     frozen_center: Option<[fractadyne_core::BigFloat; 2]>,
     frozen_l2: f64,
     /// …and its rotation (design/view-rotation.md): a held frame at another angle than the view is
     /// shown turned by the difference (`frame_plan::hold_turn`).
     frozen_rot: f64,
+    /// The view a DIRECT frame last drew the texture at, until a perturbation frame, a pin or a
+    /// worker frame is latched over it. Apart from `frozen_*`, which also paces the reuse hold, the
+    /// pins and the refresh clock, so a direct frame moves none of it; without this a held picture
+    /// was placed by the last DEEP frame's view whatever had been drawn since (2026-11-29).
+    direct_view: Option<DrawnView>,
     /// When the frozen frame was rendered — ages the reuse-hold so a SLOW dive still refreshes
     /// real detail on a time floor (`REFRESH_MAX_SECS`), not just every `REFRESH_OCTAVES` of zoom.
     frozen_at: Option<Instant>,
@@ -6276,6 +6289,30 @@ struct RefCache {
     growth_deferred: bool,
 }
 
+/// Where a picture was drawn: its center, its magnification (log2) and its angle.
+#[derive(Clone, PartialEq)]
+struct DrawnView {
+    center: [fractadyne_core::BigFloat; 2],
+    l2: f64,
+    rot: f64,
+}
+
+impl RefCache {
+    /// The view the last picture was drawn at, whichever arithmetic drew it: what every held
+    /// picture is placed by (`FractadyneApp::place_held`). `None` before the first.
+    fn drawn_view(&self) -> Option<DrawnView> {
+        self.direct_view.clone().or_else(|| {
+            let center = self.frozen_center.clone()?;
+            Some(DrawnView { center, l2: self.frozen_l2, rot: self.frozen_rot })
+        })
+    }
+
+    /// Has anything been drawn ([`Self::drawn_view`])?
+    fn has_drawn(&self) -> bool {
+        self.direct_view.is_some() || self.frozen_center.is_some()
+    }
+}
+
 impl Default for RefCache {
     fn default() -> Self {
         Self {
@@ -6302,6 +6339,7 @@ impl Default for RefCache {
             frozen_center: None,
             frozen_l2: 0.0,
             frozen_rot: 0.0,
+            direct_view: None,
             frozen_at: None,
             frozen_upp_l2: 0.0,
             frozen_frame: 0,
