@@ -84,7 +84,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "lanes", "hook", "transfer", "edges", "equipotentials", "relief", "equalize", "palette-oklab",
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
-    "angle-colorings",
+    "angle-colorings", "walk-state",
 ];
 
 /// Groups that run ONLY when named. ⛔Kept out of `GROUPS` so a bare `--selftest` never pays for
@@ -10262,6 +10262,13 @@ impl FractadyneApp {
             });
         }
 
+        // ---- a walk whose state another calculation freed starts again: `walk_state` ----
+        if want("walk-state") {
+            for c in self.walk_state_checks() {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
         // ⭐EXPONENTIAL-MAP STRIPS (`design/zoom-video.md` §7, phase E0's gate; `harness/expmap_check`):
         // a strip's texels against the arbitrary-precision oracle at the points the CPU geometry
         // puts them, in each arithmetic mode a strip renders in, with a quarter-turn control.
@@ -17247,3 +17254,4 @@ mod view_rotation;
 mod angle_colorings;
 mod basins;
 mod main_stack;
+mod walk_state;

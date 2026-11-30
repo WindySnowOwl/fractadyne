@@ -63,6 +63,12 @@ max = 0
 why = "W6 (§7.6 gate 1): a GPU reading named a frame where the GPU ran no pass, the display served a hold the app had not verified, or the climb judged a reading the shader ran to a cap"
 
 [[rule]]
+name = "walk-state-gone"
+token = "⚠WALK STATE GONE"
+max = 0
+why = "a walk's pass resumed per-pixel state the GPU had freed, so it ran on a blank one: a finished walk's empty tail then draws every pixel as inside, a black picture (2026-11-29, Smooth after Orbit trap at 1e30x)"
+
+[[rule]]
 name = "unusable-view"
 token = "⚠UNUSABLE VIEW"
 max = 0

@@ -3037,6 +3037,10 @@ pub mod ran_why {
     /// for the climb's probe once a walk ends. It arms no iterate timer (there is no cost to
     /// measure), so no timing will ever answer it, and the timestamps-starved check must not wait.
     pub const EMPTY: u64 = 64;
+    /// Not a reason: the pass resumed a walk whose per-pixel state this view no longer holds
+    /// (`resumes_without_state`), so it ran on a blank one. A finished walk's empty tail then draws
+    /// every pixel as inside: a black picture that nothing re-dispatched (2026-11-29).
+    pub const NO_STATE: u64 = 128;
 }
 
 /// What the display gate did with a hold the app asked for (`MandelbrotParams::hold_out`, W6): the
@@ -3557,9 +3561,19 @@ pub(crate) fn pixels_after_pass(prev: Option<u64>, view_stamp: u64, whole_frame:
     }
 }
 
+/// Does this pass resume a walk whose per-pixel state the view does not hold ([`ran_why::NO_STATE`])?
+/// A walk's first pass starts at 0 and makes its own state; every later one, its empty tail too,
+/// loads what the pass before it stored. `fits`: a state of this pass's size and kind is there.
+pub(crate) fn resumes_without_state(range: Option<[u32; 2]>, fits: bool) -> bool {
+    range.is_some_and(|[start, _]| start > 0) && !fits
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/content_stamp_tests.rs"]
 mod content_stamp_tests;
+#[cfg(test)]
+#[path = "../tests/unit/resume_state_tests.rs"]
+mod resume_state_tests;
 
 /// Bind-group layout for the progressive-SSAA **accumulate** pass (`fs_accum`): the running-mean
 /// uniform (0), this frame's freshly-shaded color (1), and the previous running average (2).
@@ -5562,6 +5576,19 @@ impl CallbackTrait for MandelbrotParams {
                         (Some([s, e]), Some(_), Some(_)) if s >= e
                     ) {
                         ran_why::EMPTY
+                    } else {
+                        0
+                    }
+                    // …and one that resumes a walk whose state is not there (freed below by any
+                    // other pass, or never this size or kind): the chunk branch makes a blank one.
+                    | if chunk_pipeline.is_some()
+                        && resolve_pipeline.is_some()
+                        && resumes_without_state(
+                            self.chunk_range,
+                            view.chunk_state.as_ref().is_some_and(|s| s.size == size && s.targets == chunk_targets),
+                        )
+                    {
+                        ran_why::NO_STATE
                     } else {
                         0
                     };

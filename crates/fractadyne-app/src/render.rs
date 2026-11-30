@@ -6966,6 +6966,7 @@ impl FractadyneApp {
                 partial: self.ref_cache[vidx].partial,
                 chunk_charge: crate::tunables::cost().chunk_charge,
                 step_walk,
+                state_gone: self.perf.walk_state_gone[vs],
                 state: decide::WalkState {
                     sig: self.perf.chunk_sig[vs],
                     walk_view: self.perf.chunk_walk_view[vs],
@@ -7001,6 +7002,10 @@ impl FractadyneApp {
                         ),
                     );
                 }
+            }
+            // The same still view calculating again: it keeps to its walk now (`Perf::walk_again`).
+            if id.restarted && !interacting && id_in.state_gone && id_in.state.sig == id.sig {
+                self.perf.walk_again[vs] = Some(view_key);
             }
             if id.clear_ledger {
                 self.perf.chunk_bands[vs] = [0; crate::tunables::CHUNK_BANDS];
@@ -8209,6 +8214,12 @@ impl FractadyneApp {
             ct.live_stamp = pos_sig;
             ct.live_complete =
                 complete_by_construction(pin_frame || pin_started, chunk_range, gpu_iter, shader_iter, has_ref);
+        }
+        // Whether the GPU holds the state a walk resumes from once it has run this frame
+        // (`Perf::walk_state_gone`): a walk's pass stores it and anything else frees it. A frozen
+        // frame, or a settle grid's zero-area hold, sends nothing and leaves it as it is.
+        if params.reproject == 0 && tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
+            self.perf.walk_state_gone[vs] = chunk_range.is_none();
         }
         if crate::diag::trace_on("tile") {
             let ct = &self.perf.content[vsub];
@@ -9695,6 +9706,8 @@ impl FractadyneApp {
                 // the resolution shrink below — a priced frame the dispatch ceiling (`live_cap`), a
                 // probe `live_probe_cap`.
                 || (interacting && !live_refresh && gpu_iter > crate::tunables::MOTION_STEP_OPEN)
+                // …and so is a still view whose walk had to start again (`Perf::walk_again`).
+                || (!interacting && self.perf.walk_again[vidx] == Some(view_key))
                 || (!live_refresh
                     && spx.saturating_mul(gpu_iter.max(1) as u64)
                         > if interacting && !live_refresh {
@@ -10731,6 +10744,8 @@ impl FractadyneApp {
                     // Its pixels are wholly the worker's view, which no `pos_sig` of this device
                     // names: name them with the render's own tag (`MandelbrotParams::adopt_stamp`).
                     ct.live_stamp = ct.live_tag;
+                    // The GPU ends any walk of its own as it takes the frame in.
+                    self.perf.walk_state_gone[vs] = true;
                     if !display_hold {
                         // Nothing gates the display: the texture it reprojects is now whole, and
                         // this frame's transform is taken from the worker frame's view.

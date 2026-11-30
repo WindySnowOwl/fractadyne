@@ -558,6 +558,8 @@ impl FractadyneApp {
     }
 
     pub(crate) fn build_lsystem_params(&mut self, resolution: [u32; 2], ss: u32) -> fractadyne_gpu::MandelbrotParams {
+        // Drawn into view 0's texture, which ends the fractal's walk there.
+        self.perf.walk_state_gone[0] = true;
         self.lsystem.animate();
         let want = self.lsystem_walk_key(resolution);
         let (centre, upp_log2) = (want.centre.clone(), want.upp_log2);

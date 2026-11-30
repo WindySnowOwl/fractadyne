@@ -1898,6 +1898,10 @@ pub(crate) struct WalkIdInputs {
     /// completes. Recordings made before it read false.
     #[serde(default)]
     pub(crate) step_walk: bool,
+    /// The GPU no longer holds the walk's per-pixel state (`Perf::walk_state_gone`): it ran something
+    /// else since the walk's last pass. Recordings made before it read false.
+    #[serde(default)]
+    pub(crate) state_gone: bool,
     pub(crate) state: WalkState,
 }
 
@@ -1982,7 +1986,9 @@ pub(crate) fn decide_walk_id(i: &WalkIdInputs) -> WalkIdDecision {
         // pre-step abandons on every input that could: orbit change, caller reproject,
         // drift, pan, panel), so the cursor advance further down is safe — and
         // belt-checked at the commit point after the freeze anyway.
-    } else if st.sig != sig || interacting {
+    } else if st.sig != sig || interacting || i.state_gone {
+        // (A walk whose state the GPU freed restarts at the same signature and keeps its ledger: the
+        // prices are still its own. A pin above sends nothing but its walk's passes while it lives.)
         restarted = true;
         // ⭐⭐A NEW SUPERSAMPLING SAMPLE KEEPS THE LEDGER. Each sample of a settled view's
         // progressive supersampling is the same view at a new sub-pixel jitter: the walk

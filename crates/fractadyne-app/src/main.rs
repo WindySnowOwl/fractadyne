@@ -1484,6 +1484,9 @@ struct Perf {
     /// How many of those passes carried each reason bit (`fractadyne_gpu::ran_why`, bit `b` at
     /// index `b`): the UI test tells a pass a change caused (KEY, FORCED) from a probe's or a walk's.
     gpu_ran_why: [[u64; 7]; 2],
+    /// Passes the GPU says resumed a walk with no state to resume (`fractadyne_gpu::ran_why::NO_STATE`),
+    /// per view since start. Any is a fault: it iterated or resolved a blank state.
+    walk_no_state: [u64; 2],
     hold_verified_sent: [(u64, bool); 2],
     hold_checked: [u64; 2],
     /// Whether the frame being built is a live-refresh pass (set in `build_params`, read where the
@@ -1811,6 +1814,18 @@ struct Perf {
     /// judge whether it threw progress away (`frame_plan::walk_restart_discards`); 0 once a pin's
     /// walk is adopted (it was used, not lost).
     chunk_walk_end: [u32; 2],
+    /// The GPU does not hold the per-pixel state each view's walk resumes from, so the walk must
+    /// start again even where its signature is unchanged. Only a walk's passes keep that state: the
+    /// GPU frees it as it runs anything else (a whole frame, a settle tile, a Life or L-system
+    /// frame, a worker's frame into the live texture). Set when the view is handed one of those, or
+    /// when the GPU reports a pass that resumed without it (`walk_no_state`); cleared when a walk's
+    /// pass is. Without it a finished walk was taken as still on screen when its signature came back
+    /// (Smooth after Orbit trap, 2026-11-29): its empty tail ran on a blank state, a black picture.
+    walk_state_gone: [bool; 2],
+    /// The still view (`render::GridKey`) whose walk last had to start again for that: it keeps to
+    /// its walk, even under a budget a whole frame would fit. Otherwise a budget that swung across
+    /// the frame's cost would calculate the same picture whole, then as a walk, without end.
+    walk_again: [Option<render::GridKey>; 2],
     /// W4's A4: walks restarted with part of their progress thrown away — per view since start,
     /// and PENDING for the next frame record (`walk_restarted`), cleared when it is written.
     walk_restarts: [u64; 2],
@@ -2740,6 +2755,7 @@ impl Default for Perf {
             prov: [Default::default(); 2],
             gpu_ran_frames: [std::collections::VecDeque::new(), std::collections::VecDeque::new()],
             gpu_ran_why: [[0; 7]; 2],
+            walk_no_state: [0, 0],
             hold_verified_sent: [(0, false); 2],
             hold_checked: [0, 0],
             live_pass: [false, false],
@@ -2883,6 +2899,8 @@ impl Default for Perf {
             chunk_sig: [render::WalkSig::NONE; 2],
             chunk_walk_view: [render::WalkSig::NONE; 2],
             chunk_walk_end: [0, 0],
+            walk_state_gone: [false, false],
+            walk_again: [None, None],
             walk_restarts: [0, 0],
             walk_restart_pending: [false, false],
             walk_restarts_superseded: [0, 0],
@@ -20086,6 +20104,17 @@ impl eframe::App for FractadyneApp {
                     }
                     if self.perf.gpu_ran_frames[v].len() > 256 {
                         self.perf.gpu_ran_frames[v].pop_front();
+                    }
+                    if word & fractadyne_gpu::ran_why::NO_STATE != 0 {
+                        self.perf.walk_no_state[v] += 1;
+                        diag::log_line(
+                            "render",
+                            &format!("⚠WALK STATE GONE: view {v}: frame {ran}'s pass resumed a walk whose state the GPU had freed"),
+                        );
+                        // Whatever freed it unseen, the walk starts again rather than leaving its
+                        // blank picture up.
+                        self.perf.walk_state_gone[v] = true;
+                        self.schedule_repaint(ctx);
                     }
                 }
                 // …and its check that the display gate served no hold the app had not verified.
