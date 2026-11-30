@@ -6738,26 +6738,42 @@ impl FractadyneApp {
                     detail: format!("the slowest batch of thumbnails came back {worst:.0} ms after it was sent (0: none came back; at most 400)"),
                 }
             });
-            // Drawn in batches and in strips, each thumbnail is its own palette's and, to the byte,
-            // what drawing it alone and undivided gives.
+            // Drawn in batches and in strips, each thumbnail is up to date, its own palette's, and to
+            // the byte what drawing it alone and undivided gives. Two on screen, and six all over the
+            // list. A warning if the card was too slow for the ones off the screen, so that they were
+            // given up (`ui::sheet_fill`). ⚠Out of date any other way is a fault: one late batch left
+            // the ones off the screen out of date for good on PLUTO's RTX 3070 (2026-11-30).
             if matches!(sc, Screen::PaletteBrowserDual) {
                 let last = fractadyne_color::PRESETS.len() - 1;
-                let ks = [0, 1, last / 3, last / 2, last - 1, last];
-                let mut same = 0;
+                let mut ks: Vec<usize> = self.browser_on_screen().iter().copied().filter(|k| *k <= last).take(2).collect();
+                let on_screen = ks.clone();
+                ks.extend([0, 1, last / 3, last / 2, last - 1, last]);
+                let now = crate::app_micros();
+                let (mut same, mut seen, mut given_up) = (0, 0, true);
                 for v in [0, 1] {
-                    same += ks.iter().filter(|k| self.browser_cell_and_alone(v, **k, **k).is_some_and(|(a, b)| a == b)).count();
+                    let pairs: Vec<_> = ks.iter().filter_map(|k| self.browser_cell_and_alone(v, *k, *k)).collect();
+                    seen += pairs.len();
+                    same += pairs.iter().filter(|(a, b)| a == b).count();
+                    given_up &= pairs.len() == ks.len() || self.palette_browser.fill[v].rest(now).is_none();
                 }
-                let other = self.browser_cell_and_alone(0, 1, last).is_some_and(|(a, b)| a != b);
+                let want = 2 * ks.len();
+                let k = on_screen.first().copied().unwrap_or(0);
+                let of = if k == last { 0 } else { last };
+                let other = self.browser_cell_and_alone(0, k, of).is_some_and(|(a, b)| a != b);
                 let detail = format!(
-                    "{same} of {} thumbnails match the same palette drawn alone, undivided, in the same place; another palette there: {}",
-                    2 * ks.len(),
+                    "{same} of {seen} thumbnails match the same palette drawn alone, undivided, in the same place; {} out of date{}; \
+                     another palette there: {}",
+                    want - seen,
+                    if seen < want && given_up { " (too slow here, and given up)" } else { "" },
                     if other { "different" } else { "the same, or not read" }
                 );
-                checks.push(if same == 2 * ks.len() && other {
-                    pass("browser-cells", detail)
-                } else {
-                    Check { name: "browser-cells".into(), verdict: Verdict::Fail, detail }
-                });
+                let right = same == seen && seen >= 2 * on_screen.len() && !on_screen.is_empty() && other;
+                let verdict = match (right, seen == want, given_up) {
+                    (true, true, _) => Verdict::Pass,
+                    (true, false, true) => Verdict::Warn,
+                    _ => Verdict::Fail,
+                };
+                checks.push(Check { name: "browser-cells".into(), verdict, detail });
             }
         }
 

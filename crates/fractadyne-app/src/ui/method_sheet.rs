@@ -261,11 +261,13 @@ impl crate::FractadyneApp {
             return;
         }
         self.begin_method_round(ctx, &rs, plan);
+        let now = crate::app_micros();
         if !self.thumbnails_out(&rs.device) {
-            self.draw_method_batch(&rs);
+            self.draw_method_batch(&rs, now);
         }
-        if self.method_sheet_filling() {
-            ctx.request_repaint();
+        let m = &self.method_sheet;
+        if m.atlas.is_some() {
+            m.fill.keep_going(&m.on_screen, now, ctx);
         }
     }
 
@@ -331,14 +333,14 @@ impl crate::FractadyneApp {
     }
 
     /// Draw the next batch of recolor cells. Only when no batch is out ([`Self::thumbnails_out`]).
-    fn draw_method_batch(&mut self, rs: &eframe::egui_wgpu::RenderState) {
+    fn draw_method_batch(&mut self, rs: &eframe::egui_wgpu::RenderState, now: u64) {
         if self.method_sheet.atlas.is_none() {
             return;
         }
         let next: Vec<(usize, SheetCell)> = self
             .method_sheet
             .fill
-            .next(&self.method_sheet.on_screen)
+            .next(&self.method_sheet.on_screen, now)
             .into_iter()
             .filter_map(|k| Some((k, *self.method_sheet.atlas_cells.get(k)?)))
             .collect();
@@ -366,7 +368,7 @@ impl crate::FractadyneApp {
         match atlas::draw_cells(rs, 0, a, &cells) {
             Ok(()) => {
                 let drawn: Vec<usize> = cells.iter().map(|(k, _)| *k).collect();
-                let back = m.fill.sent(&drawn, crate::app_micros());
+                let back = m.fill.sent(&drawn, &m.on_screen, crate::app_micros());
                 rs.queue.on_submitted_work_done(move || back(crate::app_micros()));
                 self.note_other_work(&rs.queue);
             }

@@ -359,13 +359,19 @@ impl crate::FractadyneApp {
         b.open && (0..2).any(|v| b.atlas[v].is_some() && b.fill[v].busy(&b.on_screen))
     }
 
+    /// The thumbnails on screen as the window was last laid out, for the UI test.
+    pub(crate) fn browser_on_screen(&self) -> &[usize] {
+        &self.palette_browser.on_screen
+    }
+
     /// For the UI test: thumbnail `k` of view `v` as its atlas holds it, and palette `of` drawn
-    /// alone and undivided in its place in an atlas laid out the same. Both RGBA8.
+    /// alone and undivided in its place in an atlas laid out the same. Both RGBA8. `None` if the
+    /// thumbnail is out of date: on a slow card those off the screen can be ([`SheetFill`]).
     /// ⚠In its place: drawn in the corner of another atlas, 0 to 48 of a thumbnail's 155840 pixels
     /// came out different (the position a pixel reads is rounded with its place in the atlas).
     pub(crate) fn browser_cell_and_alone(&self, v: usize, k: usize, of: usize) -> Option<(Vec<u8>, Vec<u8>)> {
         let (rs, a) = (self.render_state.as_ref()?, self.palette_browser.atlas[v].as_ref()?);
-        if !self.palette_browser.fill[v].shows(k) {
+        if !self.palette_browser.fill[v].current(k) {
             return None;
         }
         let held = atlas::read_cell(rs, a, k)?;
@@ -408,6 +414,7 @@ impl crate::FractadyneApp {
         for &v in views {
             self.begin_browser_round(ctx, &rs, v);
         }
+        let now = crate::app_micros();
         // What is on screen is known from the window's second frame.
         if self.palette_browser.open_frames > 0 && !self.thumbnails_out(&rs.device) {
             let b = &self.palette_browser;
@@ -415,13 +422,14 @@ impl crate::FractadyneApp {
             // Every view's on screen before any other.
             let next = held()
                 .find(|v| b.fill[*v].wants(&b.on_screen))
-                .or_else(|| held().find(|v| !b.fill[*v].next(&b.on_screen).is_empty()));
+                .or_else(|| held().find(|v| !b.fill[*v].next(&b.on_screen, now).is_empty()));
             if let Some(v) = next {
-                self.draw_browser_batch(&rs, v);
+                self.draw_browser_batch(&rs, v, now);
             }
         }
-        if self.browser_filling() {
-            ctx.request_repaint();
+        let b = &self.palette_browser;
+        for v in views.iter().filter(|v| b.atlas[**v].is_some()) {
+            b.fill[*v].keep_going(&b.on_screen, now, ctx);
         }
     }
 
@@ -470,8 +478,8 @@ impl crate::FractadyneApp {
 
     /// Draw the next batch of view `v`'s thumbnails. Only when no batch is out
     /// ([`Self::thumbnails_out`]).
-    fn draw_browser_batch(&mut self, rs: &eframe::egui_wgpu::RenderState, v: usize) {
-        let next = self.palette_browser.fill[v].next(&self.palette_browser.on_screen);
+    fn draw_browser_batch(&mut self, rs: &eframe::egui_wgpu::RenderState, v: usize, now: u64) {
+        let next = self.palette_browser.fill[v].next(&self.palette_browser.on_screen, now);
         // A palette that is gone has no table: the round its going starts leaves it out.
         let palettes: Vec<(usize, AtlasPalette)> = next
             .into_iter()
@@ -509,7 +517,7 @@ impl crate::FractadyneApp {
                     );
                 }
                 let drawn: Vec<usize> = cells.iter().map(|(k, _)| *k).collect();
-                let back = b.fill[v].sent(&drawn, crate::app_micros());
+                let back = b.fill[v].sent(&drawn, &b.on_screen, crate::app_micros());
                 rs.queue.on_submitted_work_done(move || back(crate::app_micros()));
                 self.note_other_work(&rs.queue);
             }

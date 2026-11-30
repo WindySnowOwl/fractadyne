@@ -4,17 +4,30 @@ use super::*;
 /// A round of these starts with six.
 const HEAVY: u64 = 320 * 487 * 4;
 
-/// Sends the next batch and brings it back `ms` later. Returns its cells.
-fn step(f: &mut SheetFill, on_screen: &[usize], ms: f64) -> Vec<usize> {
-    assert!(!f.waiting());
-    let cells = f.next(on_screen);
+/// When every batch below is sent, in µs. [`step_at`] takes a time of its own.
+const T: u64 = 1_000_000;
+
+/// Sends the next batch at `now` and brings it back `ms` later. Returns its cells.
+fn step_at(f: &mut SheetFill, on_screen: &[usize], now: u64, ms: f64) -> Vec<usize> {
+    assert!(!f.waiting(now));
+    let cells = f.next(on_screen, now);
     if !cells.is_empty() {
-        let back = f.sent(&cells, 1_000_000);
-        assert!(f.waiting() && f.is_out(), "a batch is out until it comes back");
-        back(1_000_000 + (ms * 1000.0) as u64);
-        assert!(!f.waiting() && !f.is_out());
+        let back = f.sent(&cells, on_screen, now);
+        assert!(f.waiting(now) && f.is_out(), "a batch is out until it comes back");
+        let then = now + (ms * 1000.0) as u64;
+        back(then);
+        assert!(!f.waiting(then) && !f.is_out());
     }
     cells
+}
+
+/// [`step_at`] the same time, so that a rest never ends.
+fn step(f: &mut SheetFill, on_screen: &[usize], ms: f64) -> Vec<usize> {
+    step_at(f, on_screen, T, ms)
+}
+
+fn next(f: &SheetFill, on_screen: &[usize]) -> Vec<usize> {
+    f.next(on_screen, T)
 }
 
 fn begun(count: usize, texels: u64) -> SheetFill {
@@ -25,10 +38,10 @@ fn begun(count: usize, texels: u64) -> SheetFill {
 
 #[test]
 fn the_first_batch_is_small_and_always_a_cell() {
-    assert_eq!(begun(190, HEAVY).next(&[]).len(), 6);
-    assert_eq!(begun(190, HEAVY / 4).next(&[]).len(), 25);
-    assert_eq!(begun(190, u64::MAX).next(&[]).len(), 1);
-    assert_eq!(begun(190, 0).next(&[]).len(), 190);
+    assert_eq!(next(&begun(190, HEAVY), &[]).len(), 6);
+    assert_eq!(next(&begun(190, HEAVY / 4), &[]).len(), 25);
+    assert_eq!(next(&begun(190, u64::MAX), &[]).len(), 1);
+    assert_eq!(next(&begun(190, 0), &[]).len(), 190);
 }
 
 #[test]
@@ -54,7 +67,7 @@ fn every_cell_is_drawn_once_a_round() {
     assert_eq!(seen[..2], [100, 7]);
     seen.sort_unstable();
     assert_eq!(seen, (0..190).collect::<Vec<_>>());
-    assert!(f.next(&[100, 7]).is_empty() && !f.wants(&[100, 7]));
+    assert!(next(&f, &[100, 7]).is_empty() && !f.wants(&[100, 7]));
 }
 
 #[test]
@@ -101,20 +114,82 @@ fn a_part_of_a_batch_says_nothing_of_a_larger_one() {
 }
 
 #[test]
-fn after_a_late_first_batch_only_the_cells_on_screen_are_drawn() {
+fn after_a_late_first_batch_the_cells_off_the_screen_rest() {
     let mut f = begun(190, HEAVY);
     assert_eq!(step(&mut f, &[9], 300.0), [9, 0, 1, 2, 3, 4]);
-    assert!(f.next(&[9]).is_empty() && !f.busy(&[9]), "none on screen is out of date");
+    assert!(next(&f, &[9]).is_empty() && !f.wants(&[9]), "none on screen is out of date");
+    assert!(f.busy(&[9]), "the others are still to come");
     // Scrolled: the cells now on screen are drawn.
     assert_eq!(step(&mut f, &[20, 21], 300.0), [20, 21]);
-    assert!(f.next(&[20, 21]).is_empty());
+    assert!(next(&f, &[20, 21]).is_empty());
     // One back soon: the others again.
     assert_eq!(step(&mut f, &[22], 20.0), [22]);
     assert_eq!(step(&mut f, &[22], 300.0), [5, 6, 7, 8, 10, 11]);
-    assert!(f.next(&[22]).is_empty());
-    // So does a new round.
+    assert!(next(&f, &[22]).is_empty());
+    // And a new round.
     f.begin(190, HEAVY, true);
-    assert_eq!(f.next(&[22]), [22, 0, 1, 2, 3, 4]);
+    assert_eq!(next(&f, &[22]), [22, 0, 1, 2, 3, 4]);
+}
+
+/// PLUTO's RTX 3070 (2026-11-30): the first batch of the last round came back after 148 ms, behind
+/// the views' own work, and nothing was drawn after it. Every thumbnail past the first 24 kept its
+/// old picture: with the browser's test looking at six a pane, 4 of 12 were the current ones.
+#[test]
+fn one_late_first_batch_stops_nothing_for_good() {
+    let on_screen: Vec<usize> = (60..78).collect();
+    let mut f = begun(190, HEAVY / 4);
+    let first = step_at(&mut f, &on_screen, T, 148.0);
+    assert_eq!(first.len(), 25, "the 18 on screen, and 7 others");
+    let back = T + 148_000;
+    assert_eq!(f.rest(back), Some(REST * 148_000));
+    let rested = back + REST * 148_000;
+    assert!(f.next(&on_screen, rested - 1).is_empty());
+    assert_eq!(f.rest(rested), Some(0));
+    let mut now = rested;
+    let mut drawn = first.len();
+    while f.busy(&on_screen) {
+        drawn += step_at(&mut f, &on_screen, now, 20.0).len();
+        now += 20_000;
+        assert!(now < rested + 1_000_000, "{drawn} drawn");
+    }
+    assert_eq!(drawn, 190);
+    assert!((0..190).all(|k| f.current(k)) && !f.current(190));
+}
+
+/// A card that really is slow: after four late batches of cells off the screen, each after ten times
+/// as long as the one before took, no more of them. Those on screen are still drawn, and being late
+/// themselves counts for nothing. A batch back soon, or a new round, starts the count again.
+#[test]
+fn the_cells_off_the_screen_are_given_up_after_four_late_batches() {
+    let mut f = begun(190, HEAVY);
+    let mut now = T;
+    let mut tries = 0;
+    while let Some(rest) = f.rest(now) {
+        now += rest;
+        assert_eq!(step_at(&mut f, &[9], now, 500.0).len(), 6);
+        now += 500_000;
+        tries += 1;
+        // Scrolled, over and over: late too, but not counted.
+        for k in [40 + 2 * tries, 41 + 2 * tries] {
+            assert_eq!(step_at(&mut f, &[k], now, 500.0), [k]);
+            now += 500_000;
+        }
+        assert!(tries <= MAX_LATE as usize);
+    }
+    assert_eq!(tries, MAX_LATE as usize);
+    assert!(!f.busy(&[9]) && f.next(&[9], u64::MAX).is_empty());
+    assert!(f.current(9) && !f.current(189), "some cells are left as they were");
+    assert!(f.busy(&[180]), "one on screen is still drawn");
+    assert_eq!(step_at(&mut f, &[180], now, 20.0), [180]);
+    assert_eq!(f.rest(now), Some(0), "and back soon, it starts the count again");
+    for _ in 0..MAX_LATE {
+        now += f.rest(now).expect("not given up yet");
+        step_at(&mut f, &[], now, 500.0);
+        now += 500_000;
+    }
+    assert_eq!(f.rest(now), None);
+    f.begin(190, HEAVY, true);
+    assert_eq!(f.rest(now), Some(0));
 }
 
 /// The view is drawn again while a round is under way, and the cells come from what it is now: an
@@ -134,16 +209,16 @@ fn once_the_view_has_changed_no_batch_is_larger_than_a_first_one() {
     // A batch sent before it changed, back soon after it did: still six.
     let mut f = begun(1000, HEAVY / 4);
     step(&mut f, &[], 10.0);
-    let cells = f.next(&[]);
+    let cells = next(&f, &[]);
     assert_eq!(cells.len(), 50);
-    let back = f.sent(&cells, 0);
+    let back = f.sent(&cells, &[], T);
     f.changed(HEAVY);
-    back(10_000);
-    assert!(!f.waiting());
-    assert_eq!(f.next(&[]).len(), 6);
+    back(T + 10_000);
+    assert!(!f.waiting(T + 10_000));
+    assert_eq!(next(&f, &[]).len(), 6);
     // And cheaper again: a first batch of what it is now, not what the batches had grown to.
     f.changed(HEAVY / 4);
-    assert_eq!(f.next(&[]).len(), 25);
+    assert_eq!(next(&f, &[]).len(), 25);
     // A new round grows again.
     f.begin(1000, HEAVY, true);
     assert_eq!(step(&mut f, &[], 10.0).len(), 6);
@@ -174,41 +249,46 @@ fn a_round_keeps_the_pictures_that_are_still_the_cells_own() {
 fn an_earlier_rounds_batch_is_waited_for_but_does_not_size_the_next() {
     for ms in [5, 500] {
         let mut f = begun(190, HEAVY);
-        let cells = f.next(&[]);
-        let back = f.sent(&cells, 0);
+        let cells = next(&f, &[]);
+        let back = f.sent(&cells, &[], T);
         f.begin(190, HEAVY, true);
-        assert!(f.waiting(), "still out");
-        back(ms * 1000);
-        assert!(!f.waiting());
-        assert_eq!(f.next(&[]).len(), 6, "{ms} ms");
+        assert!(f.waiting(T), "still out");
+        back(T + ms * 1000);
+        assert!(!f.waiting(T + ms * 1000));
+        assert_eq!(next(&f, &[]).len(), 6, "{ms} ms");
+        assert_eq!(f.rest(T), Some(0), "{ms} ms: nor make it rest");
     }
 }
 
 /// Whatever a card takes, if it is steady while the view is: no batch takes the GPU longer than a
-/// first one, or than twice [`GROW_MS`]. Each takes `fixed`, and `per_cell` for each cell, and is
-/// seen to be back at the next frame after that. In half the cases the view changes after two
-/// batches, and from then a cell takes 20 times as long.
+/// first one, or than twice [`GROW_MS`], and every cell is drawn unless [`MAX_LATE`] batches in a row
+/// are late. Each takes `fixed`, and `per_cell` for each cell, and is seen to be back at the next
+/// frame after that. In half the cases the view changes after two batches, and from then a cell takes
+/// 20 times as long.
 #[test]
 fn no_batch_takes_longer_than_a_first_one_or_twice_the_time_that_lets_one_grow() {
-    let (mut grew, mut changed) = (0, 0);
+    let (mut grew, mut changed, mut gave_up, mut finished) = (0, 0, 0, 0);
     for texels in [320 * 184, HEAVY / 4, HEAVY, 40 * HEAVY] {
         for per_cell in [0.01, 0.1, 0.35, 1.0, 5.3, 20.0, 60.0, 250.0] {
             for fixed in [0.0, 5.0, 30.0, 100.0] {
                 for frame in [7.0, 16.7, 33.3] {
                     for changes in [false, true] {
                         let mut f = begun(1000, texels);
-                        let mut first = f.next(&[4, 5]).len();
+                        let mut first = next(&f, &[4, 5]).len();
                         let mut per_cell = per_cell;
                         let mut batches = 0;
+                        let mut now = T;
                         while f.busy(&[4, 5]) {
+                            now += f.rest(now).filter(|_| !f.wants(&[4, 5])).unwrap_or(0);
                             if changes && batches == 2 {
                                 per_cell *= 20.0;
                                 f.changed(texels * 4);
-                                first = begun(1000, texels * 4).next(&[4, 5]).len();
+                                first = next(&begun(1000, texels * 4), &[4, 5]).len();
                                 changed += 1;
                             }
                             let cost = |n: usize| fixed + per_cell * n as f64;
-                            let n = f.next(&[4, 5]).len();
+                            let n = f.next(&[4, 5], now).len();
+                            assert!(n > 0, "busy, with nothing to draw even after the rest");
                             let limit = cost(first).max(2.0 * GROW_MS);
                             assert!(
                                 cost(n) <= limit + 1e-9,
@@ -216,15 +296,22 @@ fn no_batch_takes_longer_than_a_first_one_or_twice_the_time_that_lets_one_grow()
                                 cost(n)
                             );
                             grew += usize::from(n > first);
-                            step(&mut f, &[4, 5], (cost(n) / frame).ceil().max(1.0) * frame);
+                            let ms = (cost(n) / frame).ceil().max(1.0) * frame;
+                            step_at(&mut f, &[4, 5], now, ms);
+                            now += (ms * 1000.0) as u64;
                             batches += 1;
                             assert!(batches <= 1000);
                         }
                         assert!(!f.wants(&[4, 5]), "the cells on screen are always drawn");
+                        let all = (0..1000).all(|k| f.current(k));
+                        assert_eq!(all, f.rest(now).is_some() || all, "all of them, or given up");
+                        gave_up += usize::from(!all);
+                        finished += usize::from(all);
                     }
                 }
             }
         }
     }
-    assert!(grew > 100 && changed > 100, "batches grew {grew} times and the view changed {changed}: without them this shows nothing");
+    let seen = [grew, changed, gave_up, finished];
+    assert!(seen.iter().all(|n| *n > 100), "grew, changed, gave up, finished: {seen:?}: without all four this shows little");
 }

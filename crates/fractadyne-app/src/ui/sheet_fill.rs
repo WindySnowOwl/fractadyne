@@ -21,6 +21,13 @@
 //! RTX 3070 at 7 times supersampling a cell took about 5 ms where each was drawn whole, and 0.4 ms
 //! where 190 were drawn in strips (a small batch was not timed by itself).
 
+//!
+//! ⛔**One late batch says little.** Late is the card being slow, or busy with the views just then.
+//! The first version drew only the cells on screen for the rest of a round after one late first
+//! batch. A settled view starts no more rounds, so on PLUTO's RTX 3070, whose first batch came back
+//! after 148 ms, every thumbnail past the first 24 kept its old picture (2026-11-30). Now those off
+//! the screen are tried again after a rest ([`REST`]), [`MAX_LATE`] times in all.
+
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::Arc;
 
@@ -30,9 +37,14 @@ pub(crate) const FIRST_TEXELS: u64 = 4_000_000;
 /// back once a frame, so this is a little over two frames at 60 Hz.
 pub(crate) const GROW_MS: f64 = 40.0;
 /// A batch back later than this, in ms, makes the next half as large. If it was no larger than a
-/// first one, only the cells on screen are drawn, until a batch comes back soon or a new round
-/// begins: the card is slow, or busy with the views.
+/// first one, the card is slow or busy with the views: only the cells on screen are drawn for
+/// [`REST`] times as long as it took.
 pub(crate) const SHRINK_MS: f64 = 80.0;
+/// See [`SHRINK_MS`]. At most about a tenth of the time then goes on the cells off the screen.
+pub(crate) const REST: u64 = 10;
+/// This many late batches in a row that drew cells off the screen, each no larger than a first one:
+/// no more of those cells until a batch comes back soon or a new round begins.
+pub(crate) const MAX_LATE: u32 = 4;
 
 /// The drawing of one sheet.
 #[derive(Default)]
@@ -47,8 +59,10 @@ pub(crate) struct SheetFill {
     batch: usize,
     /// The view has changed since the round began: no batch is larger than a first one.
     changed: bool,
-    /// Draw only the cells on screen ([`SHRINK_MS`]).
-    slow: bool,
+    /// Until when only the cells on screen are drawn, in µs ([`REST`]), and how many batches in a row
+    /// that drew others were late ([`MAX_LATE`]).
+    rest_until: u64,
+    late: u32,
     flight: Option<Flight>,
 }
 
@@ -56,6 +70,8 @@ pub(crate) struct SheetFill {
 struct Flight {
     round: u32,
     cells: usize,
+    /// It drew cells that were not on screen.
+    others: bool,
     /// The µs it took to come back, 0 until it has.
     took: Arc<AtomicU64>,
 }
@@ -77,7 +93,8 @@ impl SheetFill {
         self.first = first_batch(texels);
         self.batch = self.first;
         self.changed = false;
-        self.slow = false;
+        self.rest_until = 0;
+        self.late = 0;
     }
 
     /// What the cells are drawn from has changed since the round began, and the next round is still
@@ -92,22 +109,27 @@ impl SheetFill {
         self.flight.is_some()
     }
 
-    /// Whether the batch that was sent is still out. Once it is back, its time sizes the next one,
-    /// unless it was an earlier round's, whose cells may have cost something else.
-    pub(crate) fn waiting(&mut self) -> bool {
+    /// Whether the batch that was sent is still out at `now` (µs, `crate::app_micros`). Once it is
+    /// back, its time sizes the next one, unless it was an earlier round's, whose cells may have
+    /// cost something else.
+    pub(crate) fn waiting(&mut self, now: u64) -> bool {
         let Some(f) = &self.flight else { return false };
         let us = f.took.load(SeqCst);
         if us == 0 {
             return true;
         }
-        let (ms, cells) = (us as f64 / 1000.0, f.cells);
+        let (ms, cells, others) = (us as f64 / 1000.0, f.cells, f.others);
         if f.round == self.round {
             if ms < GROW_MS {
                 // Twice the batch that was quick, which may have been a part of what was allowed.
                 self.batch = self.batch.max(cells.saturating_mul(2));
-                self.slow = false;
+                self.rest_until = 0;
+                self.late = 0;
             } else if ms > SHRINK_MS {
-                self.slow = cells <= self.first;
+                if cells <= self.first {
+                    self.rest_until = now.saturating_add(us.saturating_mul(REST));
+                    self.late += u32::from(others);
+                }
                 self.batch = (cells / 2).max(self.first);
             }
         }
@@ -119,34 +141,46 @@ impl SheetFill {
         self.drawn.get(k).is_some_and(|r| *r != self.round)
     }
 
+    /// Whether cell `k` was drawn this round.
+    pub(crate) fn current(&self, k: usize) -> bool {
+        self.drawn.get(k).is_some_and(|r| *r == self.round)
+    }
+
+    /// How long until the cells off the screen are drawn again, in µs: 0 now, `None` not this round
+    /// unless a batch comes back soon.
+    pub(crate) fn rest(&self, now: u64) -> Option<u64> {
+        (self.late < MAX_LATE).then(|| self.rest_until.saturating_sub(now))
+    }
+
     /// Whether any cell of `on_screen` is out of date.
     pub(crate) fn wants(&self, on_screen: &[usize]) -> bool {
         on_screen.iter().any(|k| self.stale(*k))
     }
 
-    /// The cells of the next batch: the ones of `on_screen` that are out of date, then the others.
-    /// Empty when none is left to draw.
-    pub(crate) fn next(&self, on_screen: &[usize]) -> Vec<usize> {
+    /// The cells of the next batch at `now`: the ones of `on_screen` that are out of date, then,
+    /// unless they are to wait ([`Self::rest`]), the others. Empty when there is none to draw now.
+    pub(crate) fn next(&self, on_screen: &[usize], now: u64) -> Vec<usize> {
         let most = if self.changed { self.first } else { self.batch };
         let mut cells: Vec<usize> = on_screen.iter().copied().filter(|k| self.stale(*k)).take(most).collect();
-        if !self.slow {
+        if self.rest(now) == Some(0) {
             let room = most - cells.len();
             cells.extend((0..self.drawn.len()).filter(|k| self.stale(*k) && !on_screen.contains(k)).take(room));
         }
         cells
     }
 
-    /// `cells` have just been submitted, at `now`. Call what this returns, with the time, once the
-    /// queue has finished them (`Queue::on_submitted_work_done`, asked for at once). Both are in µs
-    /// (`crate::app_micros`).
-    pub(crate) fn sent(&mut self, cells: &[usize], now: u64) -> impl FnOnce(u64) + Send + 'static {
+    /// `cells` have just been submitted, at `now`, with `on_screen` on screen. Call what this
+    /// returns, with the time, once the queue has finished them (`Queue::on_submitted_work_done`,
+    /// asked for at once).
+    pub(crate) fn sent(&mut self, cells: &[usize], on_screen: &[usize], now: u64) -> impl FnOnce(u64) + Send + 'static {
         for k in cells {
             if let Some(r) = self.drawn.get_mut(*k) {
                 *r = self.round;
             }
         }
         let took = Arc::new(AtomicU64::new(0));
-        self.flight = Some(Flight { round: self.round, cells: cells.len(), took: took.clone() });
+        let others = cells.iter().any(|k| !on_screen.contains(k));
+        self.flight = Some(Flight { round: self.round, cells: cells.len(), others, took: took.clone() });
         move |at: u64| took.store(at.saturating_sub(now).max(1), SeqCst)
     }
 
@@ -155,9 +189,20 @@ impl SheetFill {
         self.drawn.get(k).is_some_and(|r| *r > 0)
     }
 
-    /// Whether a batch is out or there are cells left to draw.
+    /// Whether a batch is out or there are cells left to draw, now or after a rest.
     pub(crate) fn busy(&self, on_screen: &[usize]) -> bool {
-        self.is_out() || !self.next(on_screen).is_empty()
+        let others = self.late < MAX_LATE && (0..self.drawn.len()).any(|k| self.stale(k));
+        self.is_out() || self.wants(on_screen) || others
+    }
+
+    /// Asks `ctx` for the frame that has something to do here, if any: the next one, or the one
+    /// after the rest.
+    pub(crate) fn keep_going(&self, on_screen: &[usize], now: u64, ctx: &egui::Context) {
+        if self.is_out() || !self.next(on_screen, now).is_empty() {
+            ctx.request_repaint();
+        } else if let (true, Some(us)) = (self.busy(on_screen), self.rest(now)) {
+            crate::diag::repaint_after(ctx, std::time::Duration::from_micros(us));
+        }
     }
 }
 
@@ -170,9 +215,10 @@ impl crate::FractadyneApp {
         }
         // Hear of one that is back now, not at the end of this frame. This doesn't wait.
         let _ = device.poll(eframe::wgpu::Maintain::Poll);
+        let now = crate::app_micros();
         let mut out = false;
         for fill in self.palette_browser.fill.iter_mut().chain([&mut self.method_sheet.fill]) {
-            out |= fill.waiting();
+            out |= fill.waiting(now);
         }
         out
     }
