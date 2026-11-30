@@ -264,6 +264,9 @@ enum Screen {
     /// second, not seconds.
     PanDragBase,
     PanDrag,
+    /// "Fit to view", from the panel's own code, at a deep view in the point trap: it waits for the
+    /// view, tries every length on its thread, and takes 32 (`selftest`'s `trap-fit-view` has the rest).
+    TrapTailFit,
     /// A turned view in the window (design/view-rotation.md, R3), five steps on one shallow view:
     /// the live picture against an export of the view unturned (the CONTROL: how far the two
     /// differ anyway) and turned 30 degrees (no further off, and the wrong angle far more); a drag
@@ -1695,6 +1698,7 @@ fn build_steps() -> Vec<Step> {
         screen("color-hook-error", Screen::ColorHookError),
         screen("color-hook-turned-off", Screen::ColorHookTurnedOff),
         // Last: they leave the view turned and click-to-zoom on, which nothing after should inherit.
+        screen("trap-tail-fit", Screen::TrapTailFit),
         screen("turned-live-base", Screen::TurnedLiveBase),
         screen("turned-live", Screen::TurnedLive),
         screen("turned-drag", Screen::TurnedDrag),
@@ -1820,6 +1824,8 @@ impl FractadyneApp {
                         | Screen::PaletteBrowserDualJulia
                         | Screen::InsidePaletteBrowser,
                     ) => (250u64, 20_000u64),
+                    // Its view's reference and picture, then a device of its own and eleven pictures.
+                    StepKind::Screen(Screen::TrapTailFit) => (500u64, 60_000u64),
                     // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
                     StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
                     StepKind::Screen(_) => (250u64, 3_000u64),
@@ -1981,6 +1987,8 @@ impl FractadyneApp {
                     // The thumbnails of both windows, drawn a few at a time.
                     || self.browser_filling()
                     || self.method_sheet_filling()
+                    // "Fit to view", which waits for the view and then tries eleven settings.
+                    || self.trap_fit.busy()
                     // ⭐The switch-cost steps also wait for a reference build: a method switch that
                     // changes the statistics set rebuilds the reference's tree in the background
                     // (`same_reference` asks the set), and its pass, landing after the capture, was
@@ -3965,6 +3973,24 @@ impl FractadyneApp {
                 let (x, y) = at(30);
                 q.push_back(ViewRelease(x, y));
                 self.harness.uitest_pointer = q;
+            }
+            Screen::TrapTailFit => {
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.dialogs.right_panel_open = true;
+                self.viewport.rotation = 0.0;
+                self.render_cfg.aa = 1;
+                let v = crate::harness::corpus_view::corpus_view(crate::harness::corpus_view::DIVE_1E77);
+                (self.render_cfg.auto_iter, self.render_cfg.max_iter) = (false, v.iters);
+                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
+                self.coloring.interior = None;
+                self.coloring.trap_type = crate::TrapType::Point;
+                self.coloring.trap_place = crate::TrapPlace::DEFAULT;
+                (self.coloring.trap_tail, self.coloring.trap_tail_len) = (true, 256);
+                self.viewport.set_center_log2mag(v.re, v.im, v.log2mag);
+                self.invalidate_refs();
+                self.pointer.settle_t = [-1.0e9, -1.0e9];
+                self.ask_trap_fit();
             }
             Screen::TurnedLiveBase | Screen::TurnedLive => {
                 self.set_show_mode(crate::ShowMode::Set);
@@ -6788,6 +6814,22 @@ impl FractadyneApp {
                 };
                 checks.push(Check { name: "browser-cells".into(), verdict, detail });
             }
+        }
+
+        // ---- "Fit to view": every length was tried, and 32 taken ----
+        if let StepKind::Screen(Screen::TrapTailFit) = step.kind {
+            let c = &self.coloring;
+            let tried = self.trap_fit.last.as_ref().map_or(0, |s| s.len());
+            let detail = format!(
+                "{tried} of {} settings scored, {:?} the best; Tail only {}, length {}; under way: {}",
+                crate::trap_fit::TAILS.len(),
+                self.trap_fit.last.as_deref().and_then(crate::trap_fit::choose),
+                if c.trap_tail { "on" } else { "off" },
+                c.trap_tail_len,
+                self.trap_fit.busy()
+            );
+            let ok = tried == crate::trap_fit::TAILS.len() && c.trap_tail && c.trap_tail_len == 32 && !self.trap_fit.busy();
+            checks.push(Check { name: "trap-tail-fit".into(), verdict: if ok { Verdict::Pass } else { Verdict::Fail }, detail });
         }
 
         // ---- what the method list says a switch costs, against the GPU (coloring plan B6) ----

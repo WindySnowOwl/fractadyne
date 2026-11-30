@@ -3071,6 +3071,21 @@ panel-tail-length-hover = Window length in iterations. Short windows (8–32) gi
 panel-trap-tail = Tail only (deep zoom)
 panel-trap-tail-hover = Count each orbit's late approaches to the trap more than its early ones: a hit's distance counts as twice as far for every tail length of iterations before the orbit's end. At extreme depth every orbit follows the reference for all but its last iterations and comes nearest the trap in that shared stretch, so the whole orbit's nearest approach is one color for the whole view; the tail draws the trap again. Short orbits barely change. Also --trap-tail N for --render.
 panel-trap-tail-length-hover = Iterations over which a hit's distance doubles. Shorter tails show more of each orbit's last iterations, finer and busier; longer ones come back toward the whole orbit's nearest approach.
+# The button under the orbit trap's Tail only that tries the tail off and at ten lengths, and keeps the best.
+panel-trap-fit = Fit to view
+panel-trap-fit-hover = Find the setting that best shows the trap's own shape in this view. Fractadyne tries Tail only off and at ten lengths from 4 to 4,096 on a small picture of the view, then keeps the best one, so it can turn Tail only on or off. If none shows the trap, it tries again on a larger picture. Only the outside of the set is judged.
+# Beside Cancel while Fit to view works. $number = which setting it is trying, $total = how many there are.
+panel-trap-fit-trying = Trying { $number } of { $total }…
+# The same, when no setting showed the trap and it tries them again on a larger picture.
+panel-trap-fit-larger = Looking closer: { $number } of { $total }…
+# Beside Cancel while Fit to view waits for the view to finish its calculation.
+panel-trap-fit-waiting = Waiting for the view…
+# What Fit to view did. $length = the tail length it chose, in iterations.
+trap-fit-length = Fit to view: a tail of { $length } iterations
+trap-fit-off = Fit to view: the trap shows best here with Tail only off
+trap-fit-none = Fit to view: no tail length shows the trap here, so nothing was changed
+# $error = a technical reason.
+trap-fit-failed = Fit to view failed: { $error }
 panel-band-texture = Band texture
 panel-band-texture-hover = Let a statistic of each orbit move the band edges along its texture: the bands keep their colors and order, and every edge feathers along the field lines, into fur or flame with the stripe average, into longer strands with the triangle inequality. The view then calculates the statistic too, slower at depth. Also --band-texture NAME for --render.
 panel-band-texture-none = None

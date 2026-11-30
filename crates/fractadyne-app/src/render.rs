@@ -528,7 +528,7 @@ impl FractadyneApp {
 /// settings. Triangle-inequality needs `cmag` (= |c_ref| = |Z_1|, since Z_0 = 0 ⇒ Z_1 = c) and the
 /// formula's degree `power`, both fixed by the reference. The stripe and trap aggregates depend on
 /// the stripe density and the trap shape, so a stripe or trap tree is rebuilt when either changes.
-fn aux_agg_from_orbit(
+pub(crate) fn aux_agg_from_orbit(
     orbit: &[[f32; 4]],
     stripe_freq: f64,
     stripe_tail_alpha: f64,
