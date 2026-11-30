@@ -1808,6 +1808,18 @@ impl FractadyneApp {
                     // the sinc and the square wave, 2.6 s on the RX 6800 XT, which the 3 s cap cut
                     // short at 9-11 (PLUTO dev.11/dev.12, 2026-11-26). It captures once they are done.
                     StepKind::Screen(Screen::MethodSheet) => (250u64, 10_000u64),
+                    // The palette browser draws its thumbnails a few at a time, the next once the last
+                    // are seen to be back (`ui::sheet_fill`). Where frames are slow that is slow too:
+                    // on PLUTO's RTX 3070 (2026-11-30) the 3 s cap came first. With that card's delays
+                    // on an RTX 3080 and the panes at 6 to 8 times supersampling it took 12.5 s.
+                    StepKind::Screen(
+                        Screen::PaletteBrowser
+                        | Screen::PaletteBrowserTags
+                        | Screen::PaletteBrowserDeep
+                        | Screen::PaletteBrowserDual
+                        | Screen::PaletteBrowserDualJulia
+                        | Screen::InsidePaletteBrowser,
+                    ) => (250u64, 20_000u64),
                     // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
                     StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
                     StepKind::Screen(_) => (250u64, 3_000u64),
@@ -6741,8 +6753,9 @@ impl FractadyneApp {
             // Drawn in batches and in strips, each thumbnail is up to date, its own palette's, and to
             // the byte what drawing it alone and undivided gives. Two on screen, and six all over the
             // list. A warning if the card was too slow for the ones off the screen, so that they were
-            // given up (`ui::sheet_fill`). ⚠Out of date any other way is a fault: one late batch left
-            // the ones off the screen out of date for good on PLUTO's RTX 3070 (2026-11-30).
+            // given up (`ui::sheet_fill`). ⚠Out of date any other way is a fault: on PLUTO's RTX 3070,
+            // whose frames alone made every batch look late, this found the ones off the screen out
+            // of date for good, and then still waiting to be drawn (2026-11-30).
             if matches!(sc, Screen::PaletteBrowserDual) {
                 let last = fractadyne_color::PRESETS.len() - 1;
                 let mut ks: Vec<usize> = self.browser_on_screen().iter().copied().filter(|k| *k <= last).take(2).collect();

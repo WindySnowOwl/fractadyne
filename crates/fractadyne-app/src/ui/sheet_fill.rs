@@ -22,11 +22,17 @@
 //! where 190 were drawn in strips (a small batch was not timed by itself).
 
 //!
-//! ⛔**One late batch says little.** Late is the card being slow, or busy with the views just then.
-//! The first version drew only the cells on screen for the rest of a round after one late first
-//! batch. A settled view starts no more rounds, so on PLUTO's RTX 3070, whose first batch came back
-//! after 148 ms, every thumbnail past the first 24 kept its old picture (2026-11-30). Now those off
-//! the screen are tried again after a rest ([`REST`]), [`MAX_LATE`] times in all.
+//! ⛔**A batch's time is mostly not the batch's.** A batch is seen to be back only as a frame starts,
+//! and frames can be slow with the card idle: PLUTO's RTX 3070 draws them in threes, two at once and
+//! then one that waits about 100 ms, all through a walk, so there 5 ms of work comes back after 100
+//! to 210 ms. So what makes a batch smaller ([`SHRINK_MS`]) is not what says that the card is
+//! slow ([`LATE_MS`]).
+//!
+//! ⛔**And one late batch says little**: it can have waited behind the views. The first version drew
+//! only the cells on screen for the rest of a round after one first batch over 80 ms. A settled
+//! view starts no more rounds, so on that card every thumbnail past the first 24 kept its old
+//! picture (2026-11-30). Now those off the screen are tried again after a rest ([`REST`]),
+//! [`MAX_LATE`] times in all.
 
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::Arc;
@@ -36,11 +42,13 @@ pub(crate) const FIRST_TEXELS: u64 = 4_000_000;
 /// A batch back sooner than this, in ms, lets the next be twice as large. A batch is only seen to be
 /// back once a frame, so this is a little over two frames at 60 Hz.
 pub(crate) const GROW_MS: f64 = 40.0;
-/// A batch back later than this, in ms, makes the next half as large. If it was no larger than a
-/// first one, the card is slow or busy with the views: only the cells on screen are drawn for
-/// [`REST`] times as long as it took.
+/// A batch back later than this, in ms, makes the next half as large, but no smaller than a first one.
 pub(crate) const SHRINK_MS: f64 = 80.0;
-/// See [`SHRINK_MS`]. At most about a tenth of the time then goes on the cells off the screen.
+/// A batch no larger than a first one that is back later than this, in ms, means that the card is
+/// slow, or busy with the views: only the cells on screen are drawn for [`REST`] times as long as it
+/// took. Well over what slow frames alone make of one (210 ms, the module doc).
+pub(crate) const LATE_MS: f64 = 300.0;
+/// See [`LATE_MS`]. At most about a tenth of the time then goes on the cells off the screen.
 pub(crate) const REST: u64 = 10;
 /// This many late batches in a row that drew cells off the screen, each no larger than a first one:
 /// no more of those cells until a batch comes back soon or a new round begins.
@@ -126,7 +134,7 @@ impl SheetFill {
                 self.rest_until = 0;
                 self.late = 0;
             } else if ms > SHRINK_MS {
-                if cells <= self.first {
+                if ms > LATE_MS && cells <= self.first {
                     self.rest_until = now.saturating_add(us.saturating_mul(REST));
                     self.late += u32::from(others);
                 }

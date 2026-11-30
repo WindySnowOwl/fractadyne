@@ -117,32 +117,69 @@ fn a_part_of_a_batch_says_nothing_of_a_larger_one() {
 fn after_a_late_first_batch_the_cells_off_the_screen_rest() {
     let mut f = begun(190, HEAVY);
     assert_eq!(step(&mut f, &[9], 300.0), [9, 0, 1, 2, 3, 4]);
+    assert_eq!(f.rest(T), Some(0), "not late at 300 ms");
+    f.begin(190, HEAVY, true);
+    assert_eq!(step(&mut f, &[9], 301.0), [9, 0, 1, 2, 3, 4]);
     assert!(next(&f, &[9]).is_empty() && !f.wants(&[9]), "none on screen is out of date");
     assert!(f.busy(&[9]), "the others are still to come");
     // Scrolled: the cells now on screen are drawn.
-    assert_eq!(step(&mut f, &[20, 21], 300.0), [20, 21]);
+    assert_eq!(step(&mut f, &[20, 21], 301.0), [20, 21]);
     assert!(next(&f, &[20, 21]).is_empty());
     // One back soon: the others again.
     assert_eq!(step(&mut f, &[22], 20.0), [22]);
-    assert_eq!(step(&mut f, &[22], 300.0), [5, 6, 7, 8, 10, 11]);
+    assert_eq!(step(&mut f, &[22], 301.0), [5, 6, 7, 8, 10, 11]);
     assert!(next(&f, &[22]).is_empty());
     // And a new round.
     f.begin(190, HEAVY, true);
     assert_eq!(next(&f, &[22]), [22, 0, 1, 2, 3, 4]);
 }
 
-/// PLUTO's RTX 3070 (2026-11-30): the first batch of the last round came back after 148 ms, behind
-/// the views' own work, and nothing was drawn after it. Every thumbnail past the first 24 kept its
-/// old picture: with the browser's test looking at six a pane, 4 of 12 were the current ones.
+/// PLUTO's RTX 3070 (2026-11-30). It draws frames in threes: two 17 ms apart, then one 105 ms later,
+/// and a batch, however little work, is seen to be back some frames after it was sent: here one to
+/// four, so after 17 to 244 ms (the longest there was 210). Over 80 ms counted as late once: first
+/// that stopped every thumbnail past the first 24 from being drawn, then it made them rest so long
+/// that the UI test took its picture before they were. Now none rests, and drawing them all takes
+/// no longer than a first batch at a time would.
+#[test]
+fn slow_frames_alone_make_nothing_rest() {
+    const FRAMES: [u64; 3] = [17_000, 17_000, 105_000];
+    let on_screen: Vec<usize> = (60..78).collect();
+    let mut longest = 0;
+    for texels in [HEAVY / 4, HEAVY] {
+        for later in 1..=4 {
+            for start in 0..3 {
+                let mut f = begun(190, texels);
+                let (mut frame, mut now, mut drawn) = (start, T, 0);
+                while f.busy(&on_screen) {
+                    assert_eq!(f.rest(now), Some(0), "{drawn} drawn, {later} frames later");
+                    let took: u64 = (0..later).map(|k| FRAMES[(frame + k) % 3]).sum();
+                    longest = longest.max(took);
+                    drawn += step_at(&mut f, &on_screen, now, took as f64 / 1000.0).len();
+                    frame += later;
+                    now += took;
+                }
+                assert_eq!(drawn, 190);
+                let first = if texels == HEAVY { 6 } else { 25 };
+                // At worst one first batch each time: what the slow frames themselves cost.
+                let worst = (190usize.div_ceil(first) as u64) * 139_000 * later as u64 / 3 + 139_000;
+                assert!(now - T <= worst, "{} ms, over {} ({texels} texels, {later} frames later)", (now - T) / 1000, worst / 1000);
+            }
+        }
+    }
+    assert!(longest > 210_000 && longest < (LATE_MS * 1000.0) as u64, "{longest} us shows nothing");
+}
+
+/// One batch that is late, behind a view's own work say, stops nothing for good. A settled view starts
+/// no other round, so the rest must be followed by the others.
 #[test]
 fn one_late_first_batch_stops_nothing_for_good() {
     let on_screen: Vec<usize> = (60..78).collect();
     let mut f = begun(190, HEAVY / 4);
-    let first = step_at(&mut f, &on_screen, T, 148.0);
+    let first = step_at(&mut f, &on_screen, T, 400.0);
     assert_eq!(first.len(), 25, "the 18 on screen, and 7 others");
-    let back = T + 148_000;
-    assert_eq!(f.rest(back), Some(REST * 148_000));
-    let rested = back + REST * 148_000;
+    let back = T + 400_000;
+    assert_eq!(f.rest(back), Some(REST * 400_000));
+    let rested = back + REST * 400_000;
     assert!(f.next(&on_screen, rested - 1).is_empty());
     assert_eq!(f.rest(rested), Some(0));
     let mut now = rested;
