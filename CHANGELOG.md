@@ -214,6 +214,8 @@ detail is in the git history.
   orbit follows the reference for all but its last iterations and comes nearest the trap in that
   shared stretch, so a deep view colored by the trap came out one color; with the tail the trap
   draws again, its bands threading the seahorse valley at 1e20x where the view was one flat red.
+  It can also do so where every orbit once came closer to the trap than the graphics card can
+  measure, as at one view at 1e124x.
   Shorter tails show more of each orbit's last iterations, finer and busier; longer ones come back
   toward the whole orbit's nearest approach, and short orbits change little. It applies to the
   method's trap and the inside's own, and keeps the deep-zoom acceleration. A view file keeps it

@@ -1976,9 +1976,9 @@ pub struct BlaNode {
     /// trap's (`agg_trap`) when the inside has none. GPU: the node's fifth vec4, `.y`.
     pub agg_trap_in: f64,
     /// The trap's nearest approach over the same range with every hit aged by the trap's tail
-    /// (`AuxAggParams::trap_tail`, F4 part 5): min over the range of each distance times
-    /// 2^(iterations from it to the range's end / tail) ([`crate::coloring::merge_trap_aged`]); the
-    /// plain minimum with the tail off. GPU: the node's fifth vec4, `.z`; the inside's own, `.w`.
+    /// (`AuxAggParams::trap_tail`, F4 part 5): min over the range of each distance grown by
+    /// 2^(iterations from it to the range's end / tail) ([`crate::coloring::trap_tail_age`],
+    /// [`crate::coloring::merge_trap_aged`]); the plain minimum with the tail off. GPU: the node's fifth vec4, `.z`; the inside's own, `.w`.
     pub agg_trap_aged: f64,
     pub agg_trap_in_aged: f64,
 }
