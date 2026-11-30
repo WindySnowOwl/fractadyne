@@ -495,7 +495,8 @@ frame_record! {
     read_prov_kind: u8,
     /// Schema 11 (W6, U14): whether the GPU actually RAN an iterate pass for the PREVIOUS frame of this
     /// view, and why (`fractadyne_gpu::ran_why` bits: 1 forced — a new orbit, BLA tree or resize —, 2
-    /// key, 4 tile, 8 chunk range, 16 probe nonce, 32 split). The app's `dispatched` is a plan; this is
+    /// key, 4 tile, 8 chunk range, 16 probe nonce, 32 split; 64: it iterated nothing; 128: it resumed
+    /// a walk with no state to resume). The app's `dispatched` is a plan; this is
     /// what happened, a frame late because the GPU prepares a frame after its record is written.
     prev_gpu_ran: bool,
     prev_gpu_why: u8,

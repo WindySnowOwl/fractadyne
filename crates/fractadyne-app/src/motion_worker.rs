@@ -121,6 +121,12 @@ pub(crate) fn adopt_target(real: bool, display_hold: bool, hold_copy: bool) -> A
     }
 }
 
+/// Whether a moving frame is one to offer the worker: no orbit statistics, and a family the chunk
+/// passes draw (`live_offer` says why).
+pub(crate) fn worker_draws(params: &fractadyne_gpu::MandelbrotParams) -> bool {
+    params.iter_stats().is_empty() && params.resumable()
+}
+
 /// A worker pass at least this long is logged (`pump_live`): a single draw the card does not
 /// interrupt, against a pass target of a few milliseconds.
 pub(crate) const WORKER_LONG_PASS_MS: f64 = 100.0;
@@ -272,7 +278,9 @@ impl FractadyneApp {
         // Decomposition's final angle alone could walk on the twin since coloring plan B8 (its
         // resolve writes the angle), but the worker's aux readback and the window's adoption of it
         // have no test of their own, so it is not offered either (TODO.md).
-        if !params.iter_stats().is_empty() {
+        // ⭐Nor is a frame of a family the twin cannot walk (2026-11-29, `MandelbrotParams::resumable`),
+        // for the same reason: one pass holds it only where the window is quick anyway.
+        if !worker_draws(params) {
             return;
         }
         // Within the second device's reference budget (`gpu_worker::reference_budget`): a moving

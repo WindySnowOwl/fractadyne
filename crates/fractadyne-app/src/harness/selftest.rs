@@ -84,7 +84,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "lanes", "hook", "transfer", "edges", "equipotentials", "relief", "equalize", "palette-oklab",
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
-    "angle-colorings", "walk-state",
+    "angle-colorings", "walk-state", "worker-families",
 ];
 
 /// Groups that run ONLY when named. ⛔Kept out of `GROUPS` so a bare `--selftest` never pays for
@@ -10262,6 +10262,13 @@ impl FractadyneApp {
             });
         }
 
+        // ---- a worker draws every family as the window does: `worker_families` ----
+        if want("worker-families") {
+            for c in self.worker_family_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
         // ---- a walk whose state another calculation freed starts again: `walk_state` ----
         if want("walk-state") {
             for c in self.walk_state_checks() {
@@ -17255,3 +17262,4 @@ mod angle_colorings;
 mod basins;
 mod main_stack;
 mod walk_state;
+mod worker_families;

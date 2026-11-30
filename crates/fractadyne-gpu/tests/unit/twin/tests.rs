@@ -141,6 +141,20 @@ fn a_gbuffers_escaped_share_counts_only_escaped_texels() {
     assert_eq!(g(&[]).escaped_share(), 0.0);
 }
 
+/// ⭐A family the chunk passes do not implement never walks on the twin (2026-11-29): they drew it
+/// with Mandelbrot's step around its own reference, and the window showed the result while it
+/// zoomed. The same capability the window and the exports ask, for every family there is.
+#[test]
+fn only_a_family_the_chunk_passes_implement_walks() {
+    use fractadyne_core::coloring::ColorMethod;
+    use fractadyne_core::formula::{caps, BURNING_SHIP, COUNT, MANDELBROT};
+    let of = |formula| MandelbrotParams { formula, color_method: ColorMethod::Smooth.gpu_id(), ..MandelbrotParams::default() };
+    for f in 0..COUNT {
+        assert_eq!(walkable(&of(f), true), caps(f).resumable_passes, "formula {f}");
+    }
+    assert!(walkable(&of(MANDELBROT), true) && !walkable(&of(BURNING_SHIP), true), "both kinds are there");
+}
+
 /// ⭐A frame that accumulates orbit statistics as the orbit runs never walks on the twin
 /// (2026-11-19): a walk's resolve writes `AUX_NONE` into those lanes, and the window adopted the
 /// result — stripe-average coloring of an empty aux plane is one flat color, which a deep zoom

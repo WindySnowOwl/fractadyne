@@ -196,7 +196,9 @@ impl AdoptFrame {
 }
 
 /// ⭐Whether [`LiveTwin::walk`] may spread `base` over chunked passes (`chunk_ok`: the device has the
-/// resumable pipelines for its mode). A custom formula only with resumable passes, and ⭐(2026-11-19)
+/// resumable pipelines for its mode). ⭐(2026-11-29) Only a frame the chunk passes can draw
+/// ([`MandelbrotParams::resumable`]): they draw any other family with Mandelbrot's step around its
+/// own reference, and a zoom of Burning Ship 3 flashed those pictures. And ⭐(2026-11-19)
 /// NO frame that accumulates orbit statistics as the orbit runs (stripe, triangle inequality, orbit
 /// trap): the chunk state carries no aux, so a walk's `fs_resolve` writes `AUX_NONE`
 /// (`(0, 0, 1e30, 0)`) into those lanes of every pixel. The window never chunks such a frame
@@ -208,7 +210,7 @@ impl AdoptFrame {
 /// otherwise is not the twin's to render. Decomposition's final angle alone walks: the resolve
 /// writes it from the state's z (coloring plan B8).
 pub fn walkable(base: &MandelbrotParams, chunk_ok: bool) -> bool {
-    chunk_ok && base.custom.as_ref().is_none_or(|c| c.resumable) && !base.iter_stats().accumulates()
+    chunk_ok && base.resumable() && !base.iter_stats().accumulates()
 }
 
 /// The live renderer on a device of its own, driven without a window: each [`Self::frame`] is one
@@ -733,6 +735,13 @@ impl Renderer {
 }
 
 impl MandelbrotParams {
+    /// Whether the chunk passes can draw this frame's family at all: the capability the window's
+    /// `resumable` and an export's ([`crate::ExportRequest::resumable`]) ask, and for a custom formula
+    /// its module's. They draw any other with Mandelbrot's step.
+    pub fn resumable(&self) -> bool {
+        fractadyne_core::formula::caps(self.formula).resumable_passes && self.custom.as_ref().is_none_or(|c| c.resumable)
+    }
+
     /// This frame's params for a headless renderer ([`LiveTwin`]): every sink dropped — a twin's
     /// readings must never land in the window's — and no hold, reprojection, supersampling or
     /// adoption.
