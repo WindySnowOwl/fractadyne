@@ -1498,7 +1498,8 @@ pub(crate) const TAIL_DF32_DEFAULT: u64 = 1;
 /// in mandelbrot.wgsl): a pixel whose state repeats bit for bit (z; or the reference index, reduced
 /// into the reference's own cycle by `ref_fold`, and δz) can never escape, so it ends as interior
 /// at the repeat instead of at `max_iter`, with the same output, orbit statistics included (the
-/// trap's nearest approach is final by the repeat). A Multibrot 8 Julia set at 267,346 iterations
+/// trap's nearest approach is final by the repeat; with its tail on, the orbit's last cycle is run
+/// and the hits before it aged to there, `aux_past_repeat`). A Multibrot 8 Julia set at 267,346 iterations
 /// (2026-11-06, RTX 3080, 1080x1512) took 6,777 ms with it off and 11 ms with it on; a Multibrot 7
 /// orbit-trap view at 6.4e6× and 250,000 iterations (2026-11-07, 1920x1200 ×2) took 56.9 s of GPU
 /// time off and 12.4 s on; bit for bit the same pictures. 0 = every interior pixel runs to

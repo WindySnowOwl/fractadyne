@@ -7,10 +7,9 @@
 //! cross, so with a short tail the pixel's trap value is how far off it settled. Every inside pixel is
 //! held to the same steps in f64 on the CPU, and the axis's apart.
 //!
-//! ⚠With the exact-repeat check off (`set_cycle_check`), so that every orbit runs all its iterations,
-//! as on the CPU. The check stops an inside orbit that has begun to repeat, and with the tail on its
-//! older hits are then aged only as far as that (TODO): with it on, 56 of the 65 pixels on the
-//! axis were over 2% off (2026-11-30).
+//! With the exact-repeat check as shipped (on). It stops an inside orbit that has begun to repeat, and
+//! until that day's fix the tail then aged its older hits only as far as that: 56 of the 65
+//! pixels on the axis were over 2% off. `trap-tail-repeat` holds the rest of that fix.
 
 use super::SelfCheck;
 use fractadyne_core::Viewport;
@@ -64,7 +63,6 @@ impl crate::FractadyneApp {
         let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the view's coordinate");
         vp.set_center_mag(at("0"), at("0.3"), 6.0);
         let mut checks = Vec::new();
-        fractadyne_gpu::set_cycle_check(false);
         for tail in [0, TAIL] {
             self.coloring.trap_tail = tail > 0;
             let got = lanes(self, device, queue, &vp);
@@ -90,7 +88,7 @@ impl crate::FractadyneApp {
                 } else {
                     "the trap's tail forgets a hit of exactly 0".into()
                 },
-                params: format!("the set's imaginary axis down the middle of {N}x{N} at 6x, the cross, {ITERS} iterations, tail {tail}, every orbit run to its end; inside pixels against the CPU"),
+                params: format!("the set's imaginary axis down the middle of {N}x{N} at 6x, the cross, {ITERS} iterations, tail {tail}; inside pixels against the CPU"),
                 result: format!("(inside in both, over 2% off, exactly 0): {axis:?} on the axis, {rest:?} elsewhere"),
                 threshold: if tail == 0 {
                     "at least 20 on the axis and 500 elsewhere; all on the axis exactly 0; at most 2% off in each"
@@ -100,7 +98,6 @@ impl crate::FractadyneApp {
                 pass: axis[0] >= 20 && rest[0] >= 500 && zeros_ok && axis[1] * 50 <= axis[0] && rest[1] * 50 <= rest[0],
             });
         }
-        fractadyne_gpu::set_cycle_check(crate::tunables::cost().cycle_check == 1);
         let ((fractal, julia, method, interior), (ty, place, on, len), (iters, auto)) = saved;
         (self.fractal, self.julia_mode, self.coloring.color_method, self.coloring.interior) = (fractal, julia, method, interior);
         (self.coloring.trap_type, self.coloring.trap_place, self.coloring.trap_tail, self.coloring.trap_tail_len) = (ty, place, on, len);

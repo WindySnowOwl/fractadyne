@@ -85,7 +85,16 @@ pub(crate) const GROUPS: &[&str] = &[
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
+    "trap-tail-repeat",
 ];
+
+/// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
+/// its center, and the height of a view that frames it (the minibrot is 3.3e-8 across).
+const MB7_MINIBROT: [&str; 2] = ["0.77409898094802687130", "0.24418224534626276068"];
+const MB7_MINIBROT_SPAN: f64 = 5.54e-8;
+/// A Multibrot 4 Julia set most of whose iterations, in the direct loop, are the inside's, for the
+/// checks that time the exact-repeat check there.
+const MB4_JULIA_C: (f64, f64) = (0.3229505482631078, 0.9832962099634425);
 
 /// Groups that run ONLY when named. ⛔Kept out of `GROUPS` so a bare `--selftest` never pays for
 /// them — each costs minutes, not milliseconds. Which means a full run never runs them either: it
@@ -1463,7 +1472,7 @@ impl FractadyneApp {
             let saved = (self.fractal, self.julia_mode, self.julia_c, self.render_cfg.max_iter, self.render_cfg.auto_iter, self.coloring.color_method);
             self.fractal = FractalKind::from_name("Multibrot 4").unwrap_or(FractalKind::Mandelbrot);
             self.julia_mode = true;
-            self.julia_c = (0.3229505482631078, 0.9832962099634425);
+            self.julia_c = MB4_JULIA_C;
             // 20,000, not the 267,346 that found it: with the check off this pass is the old cost,
             // and on a slow card (the GT 710) it must stay well inside the watchdog.
             self.render_cfg.max_iter = 20_000;
@@ -1558,10 +1567,10 @@ impl FractadyneApp {
             self.coloring.color_method = crate::ColorMethod::OrbitTrap;
             self.coloring.trap_type = crate::TrapType::Point;
             let (w, h) = (256u32, 160u32);
-            let span = 5.54e-8; // the minibrot is 3.3e-8 across
+            let span = MB7_MINIBROT_SPAN;
             let mut vp = Viewport::new(w as f64, h as f64);
-            vp.center_x = fractadyne_core::parse_bf("0.77409898094802687130").unwrap();
-            vp.center_y = fractadyne_core::parse_bf("0.24418224534626276068").unwrap();
+            vp.center_x = fractadyne_core::parse_bf(MB7_MINIBROT[0]).unwrap();
+            vp.center_y = fractadyne_core::parse_bf(MB7_MINIBROT[1]).unwrap();
             vp.units_per_pixel = fractadyne_core::FloatExp::from_f64(span / h as f64);
             vp.precision = fractadyne_core::precision_for_magnification(4.0 / span);
             let mut req = self.current_export_request_for(&vp, false);
@@ -8615,6 +8624,13 @@ impl FractadyneApp {
         // ---- the orbit trap's tail forgets a hit of exactly 0: `trap_tail_zero` ----
         if want("trap-tail-zero") {
             for c in self.trap_tail_zero_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
+        // ---- the trap's tail past an orbit's exact repeat: `trap_tail_repeat` ----
+        if want("trap-tail-repeat") {
+            for c in self.trap_tail_repeat_checks(device, queue) {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
@@ -17280,6 +17296,7 @@ mod hold_view;
 mod round_trip;
 mod tour_trap_fit;
 mod trap_fit_view;
+mod trap_tail_repeat;
 mod trap_tail_zero;
 mod view_rotation;
 mod angle_colorings;
