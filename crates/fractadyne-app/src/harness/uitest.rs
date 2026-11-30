@@ -3846,6 +3846,16 @@ impl FractadyneApp {
         self.harness.uitest_pointer.clear();
     }
 
+    /// Scroll the Controls panel to its bottom. Nothing to scroll before its first frame, so a walk of
+    /// these steps alone starts its first at the top; the deep base, and the full walk, do not.
+    fn uitest_scroll_panel_down(&mut self, ctx: &egui::Context) {
+        if let Some(id) = self.perf.layout.panel_scroll {
+            let mut state = egui::scroll_area::State::load(ctx, id).unwrap_or_default();
+            state.offset.y = 1.0e4;
+            state.store(ctx, id);
+        }
+    }
+
     /// A formula slider or value step's formula, with its slider's default value, and its view.
     fn uitest_show_slider_formula(&mut self, source: &str, deep: bool) {
         self.set_show_mode(crate::ShowMode::Set);
@@ -4217,8 +4227,14 @@ impl FractadyneApp {
                 self.pointer.settle_t = [-1.0e9, -1.0e9];
                 self.ask_trap_fit();
             }
-            Screen::FormulaSliderBase => self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false),
-            Screen::FormulaSliderDeepBase => self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true),
+            // From the bottom of the panel, as someone left it there: the formula's sliders, at its
+            // top, must come into view with the formula. (The full walk's earlier steps leave the panel
+            // scrolled, and all four steps failed in it with nothing on screen to drag, 2026-11-30.)
+            Screen::FormulaSliderBase | Screen::FormulaSliderDeepBase => {
+                let deep = matches!(s, Screen::FormulaSliderDeepBase);
+                self.uitest_scroll_panel_down(ctx);
+                self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
+            }
             Screen::FormulaValue => {
                 self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false);
                 self.render_cfg.max_iter = 20_000;
@@ -4236,6 +4252,7 @@ impl FractadyneApp {
             // (`uitest_close_all`), and a drag without them drew that instead.
             Screen::FormulaSlider | Screen::FormulaSliderDeep => {
                 use crate::UiPointer::{FormulaTrackMove, FormulaTrackPress, FormulaTrackRelease};
+                // (Not from the panel's bottom: the same formula again doesn't scroll it, by design.)
                 let deep = matches!(s, Screen::FormulaSliderDeep);
                 self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
                 let (from, to) = UITEST_SLIDER_DRAG;

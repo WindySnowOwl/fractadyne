@@ -424,7 +424,7 @@ detail is in the git history.
 - **Sliders for custom formulas.** A formula can have sliders of its own. Under the parameters in
   the Custom formula dialog, Add a slider gives one number of a parameter (its real or its
   imaginary part) a name, a range and a default, and that slider is in the Controls panel whenever
-  the formula is showing. Dragging it changes the picture as it moves. Beyond about 10,000x a
+  the formula is showing; the panel scrolls to its sliders as it appears. Dragging one changes the picture as it moves. Beyond about 10,000x a
   formula that deep-zooms calculates a new reference orbit for each value, so a deep view follows
   the slider more slowly. A value typed beside a slider can be outside its range, and a
   double-click on the slider goes back to the default. Each slider is a comment line in the
@@ -437,8 +437,11 @@ detail is in the git history.
   Now one shader serves every value. Apply shows a new value at once, and a tour
   that changes a parameter compiles each formula once instead of once for each value. A tour of
   1,003 keyframes with 841 values starts in under 5 s instead of about 21, and each frame with a new value takes
-  about 0.1 s instead of 1.4 (RTX 3080, at 480x270). The pictures are the same, and calculating
-  them takes as long as before: within 2% on an RTX 3080, in all three precision modes.
+  about 0.1 s instead of 1.4 (RTX 3080, at 480x270). Calculating a picture takes as long as
+  before: within 2% on an RTX 3080, in all three precision modes. Pictures are the same but for
+  rounding, where a parameter is the exponent of a power, such as `z^p1`, which is calculated in
+  single precision. In the one reference image of such a formula 61 of 2,073,600 pixels changed, 7
+  of them by more than 8 levels of 255, and the new values are at least as near the exact ones.
 - **The parameter fields of the Custom formula dialog are equally wide.** The field for the
   real part was too narrow to show more than a few digits.
 - **Quaternion fractals in the formula collection.** Eight formulas in a new Quaternions group show

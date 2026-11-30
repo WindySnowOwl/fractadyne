@@ -35,6 +35,9 @@ pub(crate) struct FormulaDialog {
     /// The starting view of the entry last loaded (from the collection or the library), and the
     /// text it came with: Apply goes there while the text is still that entry's.
     pub(crate) loaded_view: Option<(String, StartView)>,
+    /// Which formula's sliders the Controls panel last scrolled to (a hash of its text; 0, none):
+    /// it scrolls to them once, when a formula that has any appears, wherever it was loaded from.
+    pub(crate) sliders_seen: u64,
     /// The text Copy last put on the clipboard: "Copied" shows while the formula is still that.
     pub(crate) copied: Option<String>,
 }
@@ -63,6 +66,7 @@ impl Default for FormulaDialog {
             pending: None,
             save_name: String::new(),
             loaded_view: None,
+            sliders_seen: 0,
             copied: None,
         }
     }

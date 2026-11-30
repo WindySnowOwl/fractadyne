@@ -100,13 +100,20 @@ impl FractadyneApp {
         lines::read(&c.source).0.into_iter().filter(|s| c.shader.reads(s.param)).collect()
     }
 
-    /// The Controls panel's section for them, while a formula that has any is showing.
+    /// The Controls panel's section for them, while a formula that has any is showing. The panel
+    /// scrolls to it when that formula appears, so that its sliders show wherever the panel was; not
+    /// when only a value changed, nor as a tour plays.
     pub(crate) fn formula_slider_section(&mut self, ui: &mut egui::Ui) {
+        use std::hash::{Hash, Hasher};
         let sliders = self.shown_formula_sliders();
         if sliders.is_empty() {
+            self.formula_dialog.sliders_seen = 0;
             return;
         }
-        egui::CollapsingHeader::new(tr!(panel_section_formula))
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.custom.as_ref().map(|c| &c.source).hash(&mut h);
+        let seen = std::mem::replace(&mut self.formula_dialog.sliders_seen, h.finish());
+        let section = egui::CollapsingHeader::new(tr!(panel_section_formula))
             .id_salt("fractadyne.panel.formula")
             .default_open(true)
             .show(ui, |ui| {
@@ -114,6 +121,9 @@ impl FractadyneApp {
                     self.formula_slider_row(ui, s);
                 }
             });
+        if seen != self.formula_dialog.sliders_seen && !self.tour_playing() {
+            section.header_response.scroll_to_me(Some(egui::Align::Min));
+        }
     }
 
     fn formula_slider_row(&mut self, ui: &mut egui::Ui, s: &FormulaSlider) {

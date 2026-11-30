@@ -801,7 +801,7 @@ impl FractadyneApp {
                 });
                 ui.separator();
                 // Scroll the sections when they don't fit the window height (header stays pinned).
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                let scrolled = egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
 
                 if self.fractal == FractalKind::Life {
                     // The family's own name (`FractalKind::name`), as the heading always read.
@@ -1793,6 +1793,7 @@ impl FractadyneApp {
                         });
                 }
                 });
+                self.perf.layout.panel_scroll = Some(scrolled.id);
             });
             self.perf.layout.right_panel = Some(panel.response.rect);
         } else {

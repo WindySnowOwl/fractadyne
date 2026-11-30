@@ -5407,6 +5407,9 @@ pub(crate) struct LayoutRects {
     /// The track of the first of a custom formula's sliders, likewise: `--uitest`'s
     /// `formula-slider*` steps drag it.
     pub(crate) formula_track: Option<egui::Rect>,
+    /// The Controls panel's scroll area, which `--uitest`'s `formula-slider*` steps scroll down
+    /// before they show their formula.
+    pub(crate) panel_scroll: Option<egui::Id>,
     /// The Effects section's light dial, when it drew wholly inside the panel's visible area:
     /// `--uitest`'s `light-dial-*` steps press, drag and double-click on it.
     pub(crate) light_dial: Option<egui::Rect>,
