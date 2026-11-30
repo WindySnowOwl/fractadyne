@@ -1594,9 +1594,6 @@ fn build_steps() -> Vec<Step> {
         screen("method-cost-distance", Screen::MethodCostDistance),
         screen("method-cost-df32-stripe", Screen::MethodCostDf32Stripe),
         screen("method-cost-df32-trap", Screen::MethodCostDf32Trap),
-        screen("walk-back-smooth", Screen::WalkBackSmooth),
-        screen("walk-back-trap", Screen::WalkBackTrap),
-        screen("walk-back-again", Screen::WalkBackAgain),
         screen("method-sheet", Screen::MethodSheet),
         screen("method-sheet-calculated", Screen::MethodSheetCalculated),
         screen("method-sheet-deep", Screen::MethodSheetDeep),
@@ -1607,6 +1604,12 @@ fn build_steps() -> Vec<Step> {
         screen("method-sheet-deep-priced", Screen::MethodSheetDeepPriced),
         screen("method-sheet-deep-asked", Screen::MethodSheetDeepAsked),
         screen("method-sheet-deep-asked-done", Screen::MethodSheetDeepAskedDone),
+        // Here because the step after sets its own iterations. Before method-sheet, their large
+        // count let its automatic one climb on past 5,000, each change starting the sheet over: on
+        // an RTX 3070 it had calculated 2 of its 15 cells by the cap, where it had 12 (2026-11-29).
+        screen("walk-back-smooth", Screen::WalkBackSmooth),
+        screen("walk-back-trap", Screen::WalkBackTrap),
+        screen("walk-back-again", Screen::WalkBackAgain),
         screen("inside-solid", Screen::InsideSolid),
         screen("inside-color", Screen::InsideColor),
         screen("inside-trap", Screen::InsideTrap),
