@@ -340,6 +340,16 @@ pub(crate) fn hold_transform(gap_oct: f64, jumped: bool, stepping: bool, off: (f
     ([(-off.0 as f32) * shift, (off.1 as f32) * shift, home_step_hold_scale(scale, stepping)], code)
 }
 
+/// The octaves of zoom in past the 2^-40 [`hold_transform`] can scale an offset by, whole ones and
+/// the rest: what the offset it is given must already be divided by. 0 up to 40 octaves. Past
+/// them the offset in spans of the view is that many octaves too large for its scale to bring
+/// back (Home to a view at 1e30: 10^13 pixels off the screen, and a flat field in its place), and
+/// past 2^1024 it is no number at all; so the whole octaves go into the bignum offset's exponent.
+pub(crate) fn offset_octaves_past_floor(gap_oct: f64) -> (i32, f64) {
+    let past = (-gap_oct + f64::from(super::hold_scale_floor(false).log2())).max(0.0);
+    (past as i32, past.fract())
+}
+
 /// A held frame's center offset `off` in the view's spans along the PLANE's axes (x along Re, y
 /// along Im), as spans along the SCREEN's axes (x right, y up) on a view turned `deg`, `h_over_w`
 /// its aspect (design/view-rotation.md): what [`hold_transform`] takes. Unturned, `off` itself.
@@ -372,6 +382,15 @@ pub(crate) fn hold_turn(held_rot: f64, view_rot: f64) -> [f32; 2] {
 /// below 1) is not touched.
 pub(crate) fn home_step_hold_scale(scale: f32, stepping: bool) -> f32 {
     if stepping { scale.min(1.0) } else { scale }
+}
+
+/// Whether a DIRECT view keeps its held picture at full size, centered, as a stepped Home does
+/// ([`home_step_hold_scale`]): one drawn more than the jump bound (`tunables::HELD_JUMP_MAX_OCT`)
+/// further in, `gap_oct` octaves from it. At its true scale such a picture is a speck in its own
+/// average color, a solid panel for as long as the view takes (Home after any deep view). A nearer
+/// one keeps its true place. A direct view holds only while it is still: nothing slides against it.
+pub(crate) fn direct_hold_full_size(gap_oct: f64) -> bool {
+    gap_oct > crate::tunables::HELD_JUMP_MAX_OCT
 }
 
 /// The held frame's translation factor during a stepped Home: 0, the picture centered. The stops'

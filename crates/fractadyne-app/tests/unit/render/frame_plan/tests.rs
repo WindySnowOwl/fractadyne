@@ -296,6 +296,39 @@ fn a_stepped_homes_held_frame_is_never_shrunk() {
     assert_eq!(home_step_hold_shift(4.0, false), 4.0);
 }
 
+#[test]
+fn a_direct_view_keeps_a_far_deeper_picture_at_full_size() {
+    // Home after a view at 1e30: at its true scale, a speck in its average color.
+    assert!(direct_hold_full_size(100.0));
+    assert!(direct_hold_full_size(60_000.0));
+    // Up to the jump bound it is where it was drawn, 8 times smaller at most; and so is every
+    // picture from further out, which only magnifies.
+    for gap in [3.0, 1.0, 0.0, -3.0, -100.0] {
+        assert!(!direct_hold_full_size(gap), "gap {gap}");
+    }
+}
+
+#[test]
+fn a_held_pictures_offset_is_at_its_true_scale_however_far_the_jump() {
+    // Within 40 octaves nothing is taken off: every glide, dive and click keeps its bits.
+    for gap in [40.0, 0.0, -0.5, -6.64, -39.9, -40.0] {
+        assert_eq!(offset_octaves_past_floor(gap), (0, 0.0), "gap {gap}");
+    }
+    // Past them, what is taken off and the transform's own scale make the true one.
+    for gap in [-40.25, -80.0, -99.657, -500.5] {
+        let (octaves, part) = offset_octaves_past_floor(gap);
+        assert!((0.0..1.0).contains(&part), "gap {gap}: {part}");
+        // A point 0.3 of the held frame's width right of its center and 0.1 of its height up.
+        let spans = gap.abs().exp2();
+        let cut = (-(f64::from(octaves) + part)).exp2();
+        let (t, code) = hold_transform(gap, true, false, (0.3 * spans * cut, 0.1 * spans * cut));
+        assert_eq!(code, hold_floor::JUMP_BOUND);
+        let (cx, cy) = held_uv(t, (0.5, 0.5));
+        assert!((cx - 0.8).abs() < 1.0e-5 && (cy - 0.4).abs() < 1.0e-5, "gap {gap}: the center shows ({cx}, {cy})");
+    }
+    assert_eq!(offset_octaves_past_floor(-60_040.0), (60_000, 0.0));
+}
+
 /// Where `fs_color` samples the held frame for screen point `uv` (x right, y down, 0..1), the
 /// reprojection's own formula with an aspect fit of 1.
 fn held_uv(t: [f32; 3], uv: (f32, f32)) -> (f32, f32) {

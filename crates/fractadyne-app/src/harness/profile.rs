@@ -534,13 +534,14 @@ impl crate::FractadyneApp {
             // Cold reference state per window, then seed the tour clock at the window start.
             self.invalidate_refs();
             // ...and cold PRESENTER state: `invalidate_refs` keeps the frozen-frame bookkeeping
-            // (`frozen_center`/`frozen_l2`), which the GUI relies on across a fractal switch. A
+            // (`RefCache::drawn_view`), which the GUI relies on across a fractal switch. A
             // window here TELEPORTS 60+ decades from the previous one, so a held frame would
             // "reproject" the previous window's texture at the 2^-40 clamp — `mag max` read 1e12
             // (measured 2026-09-15) for a stall a real glide never shows. Start each window the
             // way a fresh app starts: nothing frozen, the first hold is a static one.
             for vc in self.ref_cache.iter_mut() {
                 vc.frozen_center = None;
+                vc.direct_view = None;
                 vc.frozen_l2 = 0.0;
                 vc.frozen_at = None;
                 vc.frozen_upp_l2 = 0.0;

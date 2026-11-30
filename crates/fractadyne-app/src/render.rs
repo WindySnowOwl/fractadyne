@@ -8245,7 +8245,7 @@ impl FractadyneApp {
         // W4: what this frame IS, decided once, from what it handed the GPU (`frame_plan::classify`).
         let kind = crate::render::frame_plan::classify(crate::render::frame_plan::FrameFacts {
             reproject: params.reproject != 0,
-            has_frozen: self.ref_cache[vi].frozen_center.is_some(),
+            has_frozen: self.ref_cache[vi].has_drawn(),
             interacting,
             pin_pass: pin_frame
                 || self.perf.pin[vsub].as_ref().is_some_and(|p| p.started_frame == self.perf.frame_idx),
@@ -8338,11 +8338,19 @@ impl FractadyneApp {
     /// (`frozen − now`) and the view's center `off` from the held frame's, in spans of the view now
     /// along the plane's axes (turned here into the held frame's screen axes), the held frame
     /// rendered at `held_rot`; with the turn between the two (`[0, 0]`: none).
-    /// ⭐The ONE site the four hold transforms (the freeze, a worker frame, the two snapshots) take
-    /// it from, so the bound they apply cannot differ — and the bound that applied goes into the
-    /// frame record (`hold_floor`, U39: whether a jump clamp put the held frame on screen at a
-    /// smaller magnification than the view's).
-    fn hold_transform_for(&mut self, v: usize, gap_oct: f64, off: (f64, f64), held_rot: f64) -> ([f32; 3], [f32; 2]) {
+    /// ⭐The ONE site the hold transforms (the freeze, a worker frame, the two snapshots, a direct
+    /// view's) take it from, so the bound they apply cannot differ — and the bound that applied goes
+    /// into the frame record (`hold_floor`, U39: whether a jump clamp put the held frame on screen at
+    /// a smaller magnification than the view's). `full`: at full size at most, and centered, as
+    /// during a stepped Home.
+    fn hold_transform_for(
+        &mut self,
+        v: usize,
+        gap_oct: f64,
+        off: (f64, f64),
+        held_rot: f64,
+        full: bool,
+    ) -> ([f32; 3], [f32; 2]) {
         // `off` is along the plane's axes: the held frame's screen axes are turned by its own angle,
         // and the view's against them by the difference (`frame_plan::hold_turn`, the color pass's
         // `uv_turn`).
@@ -8352,7 +8360,7 @@ impl FractadyneApp {
         // U39: the jump floor only where a jump stands between the held frame and the view
         // (`frame_plan::hold_jump_next`), never inferred from a zoom velocity only Space writes.
         let jumped = self.perf.hold_jump[v.min(1)];
-        let stepping = self.perf.hold_home_step[v.min(1)];
+        let stepping = self.perf.hold_home_step[v.min(1)] || full;
         let (t, code) = crate::render::frame_plan::hold_transform(gap_oct, jumped, stepping, off);
         // The held picture keeps the colors it had when the jump came (`Perf::jump_win`), taken on
         // the jump's first held frame — before anything at the new view could feed the window — and
@@ -8364,6 +8372,34 @@ impl FractadyneApp {
         let p = &mut self.perf.hold_floor_pending[v.min(1)];
         *p = (*p).max(code);
         (t, turn)
+    }
+
+    /// View `v`'s picture drawn at `held` (`RefCache::drawn_view`), placed for the view at `center`
+    /// and `2^l2` (its span as a mantissa over `2^delta_exp`): [`Self::hold_transform_for`].
+    /// Unmoved when nothing has been drawn: the first picture is this view's. `direct`: the view
+    /// now is (`frame_plan::direct_hold_full_size`).
+    #[allow(clippy::too_many_arguments)]
+    fn place_held(
+        &mut self,
+        v: usize,
+        held: Option<&crate::DrawnView>,
+        center: &[fractadyne_core::BigFloat; 2],
+        l2: f64,
+        delta_exp: i32,
+        span: (f64, f64),
+        precision: usize,
+        direct: bool,
+    ) -> ([f32; 3], [f32; 2]) {
+        let Some(held) = held else { return ([0.0, 0.0, 1.0], [0.0, 0.0]) };
+        let gap = held.l2 - l2;
+        let (octaves, part) = crate::render::frame_plan::offset_octaves_past_floor(gap);
+        let off = |i: usize, span: f64| {
+            let d = fractadyne_core::ref_offset_mantissa(&center[i], &held.center[i], delta_exp + octaves, precision);
+            d / span * (-part).exp2()
+        };
+        let off = (off(0, span.0), off(1, span.1));
+        let full = direct && crate::render::frame_plan::direct_hold_full_size(gap);
+        self.hold_transform_for(v, gap, off, held.rot, full)
     }
 
     /// A moving df32 frame of view `lr` did not render live, for `why`: remember it, and under
@@ -8558,6 +8594,7 @@ impl FractadyneApp {
                     self.ref_cache[vsub].frozen_center = Some(pin.center_bf.clone());
                     self.ref_cache[vsub].frozen_l2 = pin.log2mag;
                     self.ref_cache[vsub].frozen_rot = pin.rotation;
+                    self.ref_cache[vsub].direct_view = None;
                     self.ref_cache[vsub].frozen_upp_l2 = pin.upp_l2;
                     self.ref_cache[vsub].frozen_at = Some(Instant::now());
                     self.ref_cache[vsub].frozen_frame = pin.started_frame;
@@ -8991,8 +9028,12 @@ impl FractadyneApp {
         // would only be abandoned for it.
         let worker_hold = worker_q
             .is_some_and(|q| crate::tunables::cost().worker_yield == 1 || q >= res_scale.min(1.0).log2() - 1.0e-9);
+        // ⭐…and never a DIRECT frame's picture: the drift and the age above are the last deep
+        // frame's, so a view coming back to one it had left kept Home's picture as its own. Its
+        // first frame is a real one, as on a first visit.
         let reuse_wanted = is_pert
             && interacting
+            && self.ref_cache[view_id as usize].direct_view.is_none()
             && !live_refresh
             && !self.autopilot.stepping
             && ((frozen_drift < REFRESH_OCTAVES && (frozen_fresh || zoom_drift < REFRESH_MIN_DRIFT)) || worker_hold);
@@ -10455,8 +10496,12 @@ impl FractadyneApp {
             // iterating with no orbit). A fresh view with nothing rendered falls to the static hold /
             // blank below.
             if too_stale || self.ref_cache[vi].ref_pt.is_none() {
-                match self.ref_cache[vi].frozen_center.clone() {
-                    Some(fc) => {
+                // Placed by the view that drew the texture, a DIRECT frame's included (the first deep
+                // frames after Home): by the last deep frame's, Home's picture went wherever that
+                // view's would have, for a place elsewhere off the screen, a flat field.
+                let (held, span) = (self.ref_cache[vi].drawn_view(), (span_mantissa.x, span_mantissa.y));
+                match held.map(|h| self.place_held(vi, Some(&h), &center_bf, log2mag, delta_exp, span, precision, false)) {
+                    Some(([ox, oy, scale], turn)) => {
                         // uv_scale = span_now/span_frozen = 2^(l2_frozen − l2_now); ≤ 1 as we dive in.
                         // The lower bound must stay tiny: `uv_off` below is `px · scale`, so if `scale`
                         // is clamped ABOVE its true value (while the view keeps diving) the held frame
@@ -10481,12 +10526,6 @@ impl FractadyneApp {
                         // the act at 2^174 on 2026-09-18). A dive, by contrast, must keep its true
                         // scale or the held frame slides. `hold_scale_floor` owns that split, and
                         // `frame_plan::hold_transform` keeps the offset at the true scale either way.
-                        let px = fractadyne_core::ref_offset_mantissa(&center_bf[0], &fc[0], delta_exp, precision)
-                            / span_mantissa.x;
-                        let py = fractadyne_core::ref_offset_mantissa(&center_bf[1], &fc[1], delta_exp, precision)
-                            / span_mantissa.y;
-                        let ([ox, oy, scale], turn) =
-                            self.hold_transform_for(vi, self.ref_cache[vi].frozen_l2 - log2mag, (px, py), self.ref_cache[vi].frozen_rot);
                         reproject_scale = scale;
                         reproject_turn = turn;
                         reproject = Some([ox, oy]);
@@ -10507,7 +10546,7 @@ impl FractadyneApp {
             // The triggers are printed alongside so the cause arrives with the symptom.
             if interacting && self.perf.glide_probe_left[vi] > 0 {
                 self.perf.glide_probe_left[vi] -= 1;
-                let held = match (reproject.is_some(), self.ref_cache[vi].frozen_center.is_some()) {
+                let held = match (reproject.is_some(), self.ref_cache[vi].has_drawn()) {
                     (false, _) => "real",
                     (true, true) => "reproject",
                     (true, false) => "static(BLACK)",
@@ -10521,11 +10560,7 @@ impl FractadyneApp {
                         self.perf.frame_idx,
                         drift.map_or("none".to_string(), |(x, y)| format!("{:.2},{:.2}", x, y)),
                         mode as u32,
-                        if self.ref_cache[vi].frozen_center.is_some() {
-                            log2mag - self.ref_cache[vi].frozen_l2
-                        } else {
-                            0.0
-                        },
+                        self.ref_cache[vi].drawn_view().map_or(0.0, |d| log2mag - d.l2),
                         // What the held frame is ACTUALLY magnified by after `hold_scale_floor`.
                         // `gap` is the raw discrepancy; this is the transform that reached the
                         // screen, so the two together say whether the clamp bound this frame.
@@ -10727,6 +10762,7 @@ impl FractadyneApp {
                 self.ref_cache[vi].frozen_center = Some(t.center_bf.clone());
                 self.ref_cache[vi].frozen_l2 = t.log2mag;
                 self.ref_cache[vi].frozen_rot = t.rotation;
+                self.ref_cache[vi].direct_view = None;
                 self.ref_cache[vi].frozen_at = Some(Instant::now());
                 self.ref_cache[vi].frozen_frame = t.frame;
                 self.ref_cache[vi].frozen_res = t.res_log2;
@@ -10736,6 +10772,7 @@ impl FractadyneApp {
                 bl::emit(vi, bl::Kind::WorkerFrame, into_hold as u32, 0, 0.0);
                 if into_hold {
                     self.perf.content[vsub].hold_verified = true;
+                    self.perf.hold_view[vs] = self.ref_cache[vi].drawn_view();
                 } else {
                     // Complete by construction, and checked to hold a picture on the worker.
                     let ct = &mut self.perf.content[vsub];
@@ -10754,7 +10791,8 @@ impl FractadyneApp {
                             / span_mantissa.x;
                         let py = fractadyne_core::ref_offset_mantissa(&center_bf[1], &t.center_bf[1], delta_exp, precision)
                             / span_mantissa.y;
-                        let ([ox, oy, scale], turn) = self.hold_transform_for(vi, t.log2mag - log2mag, (px, py), t.rotation);
+                        let ([ox, oy, scale], turn) =
+                            self.hold_transform_for(vi, t.log2mag - log2mag, (px, py), t.rotation, false);
                         reproject_scale = scale;
                         reproject_turn = turn;
                         reproject = Some([ox, oy]);
@@ -10809,24 +10847,15 @@ impl FractadyneApp {
                 worker_adopt = Some((d.frame, into_hold, stamp));
             }
             // Present-gate snapshot transform: captured ONCE from the same math as the freeze —
-            // the snapshot holds the frame `frozen_center` still describes at this instant, and
+            // the snapshot holds the frame `drawn_view` still describes at this instant, and
             // the very next block overwrites that bookkeeping with the current view. The view is
             // static while gated (interaction breaks the gate), so the stored transform stays
             // valid for the whole composition.
             if hold_copy {
-                (self.perf.hold_uv[vs], self.perf.hold_turn[vs]) = match self.ref_cache[vi].frozen_center.clone() {
-                    Some(fc) => {
-                        let px = fractadyne_core::ref_offset_mantissa(
-                            &center_bf[0], &fc[0], delta_exp, precision,
-                        ) / span_mantissa.x;
-                        let py = fractadyne_core::ref_offset_mantissa(
-                            &center_bf[1], &fc[1], delta_exp, precision,
-                        ) / span_mantissa.y;
-                        self.hold_transform_for(vi, self.ref_cache[vi].frozen_l2 - log2mag, (px, py), self.ref_cache[vi].frozen_rot)
-                    }
-                    // Nothing frozen (e.g. the very first render): the snapshot IS this view — 1:1.
-                    None => ([0.0, 0.0, 1.0], [0.0, 0.0]),
-                };
+                let (held, span) = (self.ref_cache[vi].drawn_view(), (span_mantissa.x, span_mantissa.y));
+                (self.perf.hold_uv[vs], self.perf.hold_turn[vs]) =
+                    self.place_held(vi, held.as_ref(), &center_bf, log2mag, delta_exp, span, precision, false);
+                self.perf.hold_view[vs] = held;
             }
             // While a PIN (or its dirty residue) gates the display, the snapshot transform is
             // recomputed EVERY frame against the LIVE view — the frozen bookkeeping still
@@ -10835,23 +10864,16 @@ impl FractadyneApp {
             // overwrites `frozen_center` on its very first frame.) On pin frames the frame locals
             // describe the PINNED view, so the live values saved in the pre-step are used.
             if pin_gate && !hold_copy {
-                (self.perf.hold_uv[vs], self.perf.hold_turn[vs]) = match self.ref_cache[vi].frozen_center.clone() {
-                    Some(fc) => {
-                        let l2 = if pin_frame { live_l2 } else { log2mag };
-                        let cbf = live_center_bf.as_ref().unwrap_or(&center_bf);
-                        let (de, smx, smy, prec) = if pin_frame {
-                            (live_de, live_smx, live_smy, live_prec)
-                        } else {
-                            (delta_exp, span_mantissa.x, span_mantissa.y, precision)
-                        };
-                        let px =
-                            fractadyne_core::ref_offset_mantissa(&cbf[0], &fc[0], de, prec) / smx;
-                        let py =
-                            fractadyne_core::ref_offset_mantissa(&cbf[1], &fc[1], de, prec) / smy;
-                        self.hold_transform_for(vi, self.ref_cache[vi].frozen_l2 - l2, (px, py), self.ref_cache[vi].frozen_rot)
-                    }
-                    None => ([0.0, 0.0, 1.0], [0.0, 0.0]),
+                let l2 = if pin_frame { live_l2 } else { log2mag };
+                let cbf = live_center_bf.as_ref().unwrap_or(&center_bf);
+                let (de, span, prec) = if pin_frame {
+                    (live_de, (live_smx, live_smy), live_prec)
+                } else {
+                    (delta_exp, (span_mantissa.x, span_mantissa.y), precision)
                 };
+                let held = self.ref_cache[vi].drawn_view();
+                (self.perf.hold_uv[vs], self.perf.hold_turn[vs]) =
+                    self.place_held(vi, held.as_ref(), cbf, l2, de, span, prec, false);
             }
             // When this frame will actually re-iterate (not a freeze/pan reprojection), remember the
             // view it renders — the next freeze reprojects the resulting texture relative to it —
@@ -10891,6 +10913,7 @@ impl FractadyneApp {
                 self.ref_cache[vi].frozen_center = Some(center_bf.clone());
                 self.ref_cache[vi].frozen_l2 = log2mag;
                 self.ref_cache[vi].frozen_rot = view_rot;
+                self.ref_cache[vi].direct_view = None;
                 self.ref_cache[vi].frozen_upp_l2 = upp_l2;
                 self.ref_cache[vi].frozen_at = Some(Instant::now());
                 self.ref_cache[vi].frozen_frame = self.perf.frame_idx;
@@ -10990,6 +11013,37 @@ impl FractadyneApp {
                     bla = vc.bla.clone();
                     bla_on = 1;
                 }
+            }
+        }
+        // ---- a DIRECT view's half of the same records ----
+        // A direct view holds its last picture while it walks (`decide::decide_present`), and none of
+        // the section above runs for it: its snapshot was displayed by the last DEEP hold's
+        // transform, so after a jump between two deep views Home was drawn 8 times too large
+        // until each of its walks ended (2026-11-29; PLUTO's RTX 3070, and any card whose Home takes
+        // several passes). In the section's own order: the snapshot's place first, from the view
+        // that drew it, then this frame's view, since its pass draws over that.
+        // ⭐A snapshot KEPT while the view moved is placed again, from its own view, and stands across
+        // a jump: a still view moves by nothing else, and the frames drawn under the hold since the
+        // last jump had ended that one. Undone to Home part-way through another view, Home's own
+        // picture stayed where it had been for that view.
+        if mode.is_direct() {
+            let drawn = self.ref_cache[vi].drawn_view();
+            let here = Some(crate::DrawnView { center: center_bf.clone(), l2: log2mag, rot: view_rot });
+            let moved = display_hold && !hold_copy && drawn != here;
+            if hold_copy {
+                self.perf.hold_view[vs] = drawn;
+            } else if moved {
+                self.perf.hold_jump[vi.min(1)] = true;
+            }
+            if hold_copy || moved {
+                let (held, span) = (self.perf.hold_view[vs].clone(), (span_mantissa.x, span_mantissa.y));
+                (self.perf.hold_uv[vs], self.perf.hold_turn[vs]) =
+                    self.place_held(vi, held.as_ref(), &center_bf, log2mag, delta_exp, span, precision, true);
+            }
+            // (A settle grid's zero-area hold draws nothing.)
+            if tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
+                self.ref_cache[vi].direct_view = here;
+                self.perf.hold_jump[vi.min(1)] = false;
             }
         }
 
