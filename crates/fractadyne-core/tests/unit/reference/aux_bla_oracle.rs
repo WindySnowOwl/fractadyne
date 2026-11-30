@@ -605,6 +605,57 @@ fn the_inside_trap_has_its_own_aggregate_lane() {
     assert_eq!(patched, gpu, "patching the lanes gives the tree built with them");
 }
 
+/// The tail forgets a hit of 0, and one too near for f32, as it forgets any other: an orbit that sits
+/// at 0.25 from the cross but for two early hits, one exactly on it and one 1e-30 away. By the end of
+/// the orbit, 1,800 iterations on, a tail of 4 has forgotten both, in the trap's lane and the
+/// inside's own, in the complex tree, the fold tree and the aux-only rebuild. With the tail off the
+/// nearest is still the 0, and a hit of 0 eight iterations old is still the nearest with it on.
+/// (2026-11-30: 0 grew to 0, so at two deep views every pixel read exactly 0 at every length.)
+#[test]
+fn the_trap_tail_forgets_a_hit_of_zero() {
+    use crate::coloring::TrapType;
+    let orbit_with = |hits: &[(usize, f32)]| -> Vec<[f32; 4]> {
+        let mut o = vec![[0.5f32, 0.25, 0.0, 0.0]; 2_049];
+        o[0] = [0.0; 4];
+        for &(k, x) in hits {
+            o[k] = [x, 0.5, 0.0, 0.0];
+        }
+        o
+    };
+    // The inside's own trap, a point exactly where the first hit is: its hits are 0 and 1e-30 too, and
+    // the rest of the orbit is sqrt(0.5^2 + 0.25^2) from it.
+    let inside = (TrapType::Point, crate::coloring::TrapPlace { center: [0.0, 0.5], ..crate::coloring::TrapPlace::DEFAULT });
+    let lanes = |hits: &[(usize, f32)], tail: u32| -> Vec<[f64; 2]> {
+        let orbit = orbit_with(hits);
+        let aux = AuxAggParams {
+            trap_type: TrapType::Cross,
+            trap_in: Some(inside),
+            trap_tail: tail,
+            ..AuxAggParams::default()
+        };
+        let complex = build_bla_mandel(&orbit, FloatExp::from_f64(1e-9), 1.0e-6, aux.clone());
+        let fold = super::bla_fold::build_bla_fold(&orbit, FloatExp::from_f64(1e-9), 1.0e-6, aux.clone(), formula::BURNING_SHIP);
+        let root = |l: &[f32; 7]| [f64::from(l[5]), f64::from(l[6])];
+        let (c, f) = (&complex.last().unwrap()[0], &fold.last().unwrap()[0]);
+        vec![
+            [c.agg_trap_aged, c.agg_trap_in_aged],
+            [f.agg_trap_aged, f.agg_trap_in_aged],
+            root(bla_aux_lanes(&orbit, aux).last().unwrap()),
+        ]
+    };
+    let early = [(1usize, 0.0f32), (200, 1.0e-30)];
+    for [trap, inside] in lanes(&early, 4) {
+        assert!((trap - 0.25).abs() < 1e-6, "a tail of 4 forgets both hits: {trap}");
+        assert!((inside - 0.3125f64.sqrt()).abs() < 1e-6, "the inside's own: {inside}");
+    }
+    for [trap, inside] in lanes(&early, 0) {
+        assert_eq!((trap, inside), (0.0, 0.0), "with the tail off the nearest is the hit of 0");
+    }
+    for [trap, inside] in lanes(&[(2_040, 0.0)], 4) {
+        assert!(trap < 1e-15 && inside < 1e-15, "a hit of 0 eight iterations old is still the nearest: {trap}, {inside}");
+    }
+}
+
 /// The trap's tail (F4 part 5): every node's aged lanes, the trap's and the inside's own, are the
 /// brute-force aged minimum over its landing range, each distance times 2^(its age at the range's
 /// end / tail), in the complex tree, the fold tree and the aux-only rebuild alike; with the tail off
@@ -612,7 +663,7 @@ fn the_inside_trap_has_its_own_aggregate_lane() {
 /// many levels (sabotage: merging without the age is caught at level 1).
 #[test]
 fn the_trap_tail_ages_every_hit_by_its_distance_from_the_end() {
-    use crate::coloring::{trap_tail_factor, TrapPlace, TrapType};
+    use crate::coloring::{trap_tail_age, trap_tail_factor, TrapPlace, TrapType};
     let p = crate::precision_for_octaves(4);
     let cx = crate::parse_bf("-0.7436438870371587").unwrap();
     let cy = crate::parse_bf("0.1318259042053119").unwrap();
@@ -629,8 +680,8 @@ fn the_trap_tail_ages_every_hit_by_its_distance_from_the_end() {
                 let (x, y) = sample_xy(&orbit[k]);
                 let age = trap_tail_factor(tail, (end - k) as u32);
                 let d = aux_trap_dist(x, y, &aux);
-                t = t.min(d * age);
-                tin = tin.min(aux_trap_in_dist(x, y, &aux, d) * age);
+                t = t.min(trap_tail_age(d, age));
+                tin = tin.min(trap_tail_age(aux_trap_in_dist(x, y, &aux, d), age));
             }
             (t, tin)
         };

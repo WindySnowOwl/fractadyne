@@ -84,7 +84,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "lanes", "hook", "transfer", "edges", "equipotentials", "relief", "equalize", "palette-oklab",
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
-    "angle-colorings", "walk-state", "worker-families", "hold-view",
+    "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero",
 ];
 
 /// Groups that run ONLY when named. ⛔Kept out of `GROUPS` so a bare `--selftest` never pays for
@@ -8608,6 +8608,13 @@ impl FractadyneApp {
         // ---- the view's rotation (design/view-rotation.md): `view_rotation` ----
         if want("view-rotation") {
             for c in self.view_rotation_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
+        // ---- the orbit trap's tail forgets a hit of exactly 0: `trap_tail_zero` ----
+        if want("trap-tail-zero") {
+            for c in self.trap_tail_zero_checks(device, queue) {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
@@ -17265,6 +17272,7 @@ mod count_base;
 mod hold_view;
 mod round_trip;
 mod tour_trap_fit;
+mod trap_tail_zero;
 mod view_rotation;
 mod angle_colorings;
 mod basins;

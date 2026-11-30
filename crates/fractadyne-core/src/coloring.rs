@@ -599,11 +599,33 @@ pub fn trap_tail_factor(tail: u32, span: u32) -> f64 {
     if tail == 0 { 1.0 } else { (f64::from(span) / f64::from(tail)).min(126.0).exp2() }
 }
 
+/// What a trap's tail adds to a hit's distance before it grows ([`trap_tail_age`]): what the color
+/// pass floors a distance at (`-log2(max(d, 1e-20))`), so only a hit nearer than it can draw.
+pub const TRAP_TAIL_FLOOR: f64 = 1.0e-20;
+
+/// A hit at distance `d` (or an aged one) once it has grown by `factor` ([`trap_tail_factor`]): as
+/// `d` + [`TRAP_TAIL_FLOOR`] would, less the floor, so that aging in two parts or in one is the same
+/// and a new hit is exactly `d`.
+///
+/// The tail forgets a hit by growing its distance, and by the plain product 0 only grew to 0: an
+/// orbit that landed on the trap, or came nearer it than f32 can hold, stayed at 0 however long ago
+/// that was. At two deep views of the corpus (1e124x and 1e148x) every pixel's value was 0 at every
+/// length tried (2026-11-30). Nor is a hit of 1e-40 forgotten in time by the product alone: it takes
+/// 133 tails to grow to 1, and with the floor 66. Distances far above the floor age as they did.
+///
+/// ⭐**Each step of the shader's is one multiply-add** (`aux_step`: the product is
+/// `trap_tail_g`, the addend `trap_tail_b`), in place of the multiply. A `max` with the floor on top of
+/// the multiply did as well, and cost the direct path 2.6% of its time with the tail off too (an RTX 3080 and an RTX
+/// 3070, 2026-11-30).
+pub fn trap_tail_age(d: f64, factor: f64) -> f64 {
+    d * factor + TRAP_TAIL_FLOOR * (factor - 1.0)
+}
+
 /// Two consecutive runs' aged nearest approaches merged, `x` then `y` of `y_span` iterations: `x`'s
-/// hits are `y_span` iterations older by the end of `y` ([`trap_tail_factor`]). Off, the plain
-/// minimum.
+/// hits are `y_span` iterations older by the end of `y` ([`trap_tail_factor`], [`trap_tail_age`]).
+/// Off, the plain minimum.
 pub fn merge_trap_aged(x: f64, y: f64, y_span: u32, tail: u32) -> f64 {
-    if tail == 0 { x.min(y) } else { (x * trap_tail_factor(tail, y_span)).min(y) }
+    if tail == 0 { x.min(y) } else { trap_tail_age(x, trap_tail_factor(tail, y_span)).min(y) }
 }
 
 /// `deg` wrapped into [-180, 180).

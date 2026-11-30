@@ -150,14 +150,19 @@ pub(crate) struct IterUniforms {
     pub(crate) basin_k: [f32; 4],
 }
 
-/// The trap's tail for the shader (`trap_tail_g`, `trap_tail_inv`): a tail of `tail` iterations
-/// (`fractadyne_core::coloring::Trap::tail`) while the frame accumulates the trap; else, and for 0,
-/// `[1, 0, 0, 0]`, which leaves every distance as it was.
+/// The trap's tail for the shader (`trap_tail_g`, `trap_tail_inv`, `trap_tail_b`,
+/// `trap_tail_floor`): a tail of `tail` iterations (`fractadyne_core::coloring::Trap::tail`) while
+/// the frame accumulates the trap; else, and for 0, `[1, 0, 0, 0]`, which leaves every distance as it
+/// was. One iteration grows an aged distance `t` to `t * g + b`
+/// (`fractadyne_core::coloring::trap_tail_age` by `g`).
 pub(crate) fn trap_tail_row(tail: u32, accumulated: bool) -> [f32; 4] {
     if tail == 0 || !accumulated {
         return [1.0, 0.0, 0.0, 0.0];
     }
-    [fractadyne_core::coloring::trap_tail_growth(tail) as f32, (1.0 / f64::from(tail)) as f32, 0.0, 0.0]
+    let floor = fractadyne_core::coloring::TRAP_TAIL_FLOOR;
+    // g - 1 by `exp_m1`: 2^(1/tail) is close to 1.
+    let b = floor * (std::f64::consts::LN_2 / f64::from(tail)).exp_m1();
+    [fractadyne_core::coloring::trap_tail_growth(tail) as f32, (1.0 / f64::from(tail)) as f32, b as f32, floor as f32]
 }
 
 /// A trap outline as the iterate shader reads it (coloring plan F4, part 4): its cells, indices and
