@@ -12,6 +12,24 @@ fn a_worker_frame_goes_where_the_display_reads() {
     assert_eq!(adopt_target(false, true, true), Adopt::Live);
 }
 
+/// ⭐(2026-11-29) A family the worker's chunk passes cannot draw is not offered to it: it came back
+/// drawn with Mandelbrot's step, and the window showed it. Nor is a frame with orbit statistics.
+#[test]
+fn the_worker_is_offered_only_frames_its_passes_draw() {
+    use fractadyne_core::coloring::ColorMethod;
+    use fractadyne_core::formula::{caps, BURNING_SHIP, COUNT, MANDELBROT};
+    let of = |formula, method: ColorMethod| fractadyne_gpu::MandelbrotParams {
+        formula,
+        color_method: method.gpu_id(),
+        ..Default::default()
+    };
+    for f in 0..COUNT {
+        assert_eq!(worker_draws(&of(f, ColorMethod::Smooth)), caps(f).resumable_passes, "formula {f}");
+    }
+    assert!(worker_draws(&of(MANDELBROT, ColorMethod::Smooth)) && !worker_draws(&of(BURNING_SHIP, ColorMethod::Smooth)));
+    assert!(!worker_draws(&of(MANDELBROT, ColorMethod::OrbitTrap)), "orbit statistics");
+}
+
 #[test]
 fn a_frame_is_ranked_by_how_it_shows_the_view_now() {
     // Sharp and current: 0. Magnified one octave: -1. Half the texels: one more octave down.

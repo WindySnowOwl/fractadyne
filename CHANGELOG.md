@@ -456,6 +456,17 @@ detail is in the git history.
   equipotential lines, the palette's anti-aliasing and relief lighting. Those passes are now
   computed in extended range, at no measurable cost. Such views can look different: detail finer
   than a pixel now takes the palette's average color where it showed as noise.
+- **Zooming a Burning Ship, Tricorn, Celtic or Buffalo no longer flashes another picture.** While
+  you zoom, the second graphics card draws some of the moving frames (by default, the main card
+  stands in for it). It drew a deep one in passes that know only the Mandelbrot set, Multibrot 3 to
+  8 and custom formulas, so the others came out as a mix of their own formula and Mandelbrot's, and
+  flashed on screen: a wheel-like zoom of Burning Ship 3 from about 10^20× showed 202 of them in
+  nine seconds. The card that draws the window draws those frames now. Pictures at rest and exports
+  never came from those passes.
+- **Going back to a coloring method no longer turns the picture black.** At a deep view with many
+  iterations, going from Smooth to Orbit trap and back left the whole view in the inside's color.
+  A picture calculated over several frames was taken as still there after another calculation had
+  replaced it, so nothing calculated it again. It is now calculated again.
 - **Changing the inside's coloring updates a deep view and the overview map.** Past about 10^10×,
   a settled view shows the average of many jittered samples, which starts over when its coloring
   changes. A change to the inside (its palette, its fit, solid or orbit trap, or a solid inside's
