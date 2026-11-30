@@ -1966,6 +1966,9 @@ impl FractadyneApp {
                             let s = self.sheet_cell_size();
                             self.method_sheet.render.busy(s[0] as u64 * s[1] as u64, self.sheet_budget_s())
                         })
+                    // The thumbnails of both windows, drawn a few at a time.
+                    || self.browser_filling()
+                    || self.method_sheet_filling()
                     // ⭐The switch-cost steps also wait for a reference build: a method switch that
                     // changes the statistics set rebuilds the reference's tree in the background
                     // (`same_reference` asks the set), and its pass, landing after the capture, was
@@ -4169,6 +4172,7 @@ impl FractadyneApp {
                     crate::ui::palette_browser::BrowserPanes::Both
                 };
                 self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Outside);
+                self.perf.other_work.take_worst_ms();
             }
             Screen::MethodList | Screen::MethodListNoDerivative | Screen::MethodTooltipRecalculates => {
                 self.set_show_mode(crate::ShowMode::Set);
@@ -6717,6 +6721,44 @@ impl FractadyneApp {
                     detail: format!("dual {}: thumbnails drawn for views {drawn:?}, wanted {want:?}", self.dual),
                 }
             });
+            // The thumbnails never hold the GPU: 400 ms is the frame-stall tripwire's own limit
+            // (`budget-blind`). With all of a pane's in one submission, right after the steps that
+            // leave the panes at 7 or 8 times supersampling (`pan-drag`; a walk of just these steps
+            // shows it best), the slowest came back after 1969 ms on an RTX 3070 and 976 ms on an
+            // RTX 3080. In batches: 16 to 39 ms, and 32 to 111 ms (2026-11-30).
+            // (The Julia step may have none to draw: the step before drew them.)
+            let worst = self.perf.other_work.take_worst_ms();
+            let some = worst > 0.0 || matches!(sc, Screen::PaletteBrowserDualJulia);
+            checks.push(if some && worst < 400.0 {
+                pass("browser-no-stall", format!("the slowest batch of thumbnails came back {worst:.0} ms after it was sent"))
+            } else {
+                Check {
+                    name: "browser-no-stall".into(),
+                    verdict: Verdict::Fail,
+                    detail: format!("the slowest batch of thumbnails came back {worst:.0} ms after it was sent (0: none came back; at most 400)"),
+                }
+            });
+            // Drawn in batches and in strips, each thumbnail is its own palette's and, to the byte,
+            // what drawing it alone and undivided gives.
+            if matches!(sc, Screen::PaletteBrowserDual) {
+                let last = fractadyne_color::PRESETS.len() - 1;
+                let ks = [0, 1, last / 3, last / 2, last - 1, last];
+                let mut same = 0;
+                for v in [0, 1] {
+                    same += ks.iter().filter(|k| self.browser_cell_and_alone(v, **k, **k).is_some_and(|(a, b)| a == b)).count();
+                }
+                let other = self.browser_cell_and_alone(0, 1, last).is_some_and(|(a, b)| a != b);
+                let detail = format!(
+                    "{same} of {} thumbnails match the same palette drawn alone, undivided, in the same place; another palette there: {}",
+                    2 * ks.len(),
+                    if other { "different" } else { "the same, or not read" }
+                );
+                checks.push(if same == 2 * ks.len() && other {
+                    pass("browser-cells", detail)
+                } else {
+                    Check { name: "browser-cells".into(), verdict: Verdict::Fail, detail }
+                });
+            }
         }
 
         // ---- what the method list says a switch costs, against the GPU (coloring plan B6) ----

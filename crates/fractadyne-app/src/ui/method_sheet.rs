@@ -13,6 +13,7 @@
 //! beside 3 and 6. A method the family cannot color by (`ColorMethod::lacks`) has no cell: it would
 //! be one flat color.
 
+use crate::ui::sheet_fill::SheetFill;
 use crate::{ColorMethod, ColoringLabel, InteriorMode, Stat, StatSet, TrapType};
 use fractadyne_core::coloring::MethodGroup;
 use fractadyne_gpu::atlas::{self, AtlasCell, AtlasPalette, CellColoring, PaletteAtlas};
@@ -157,10 +158,14 @@ pub(crate) struct MethodSheet {
     /// (`ui::sheet_render`, step 4).
     pub(crate) render: crate::ui::sheet_render::SheetRender,
     atlas: Option<PaletteAtlas>,
-    /// The recolor cells the atlas holds, in its order, and what it was drawn for, and when.
+    /// The recolor cells the atlas is for, in its order, which of them are drawn (a few at a time:
+    /// [`SheetFill`]), what the round of them was begun for, and when.
     atlas_cells: Vec<SheetCell>,
+    pub(crate) fill: SheetFill,
     drawn_for: Option<SheetKey>,
     drawn_at: Option<std::time::Instant>,
+    /// The recolor cells on screen as the window was last laid out.
+    on_screen: Vec<usize>,
 }
 
 /// Everything a drawn atlas depends on.
@@ -238,8 +243,14 @@ impl crate::FractadyneApp {
         !matches!(self.fractal, crate::FractalKind::Life | crate::FractalKind::LSystem)
     }
 
-    /// Redraw the atlas of recolor cells when what it shows has changed, at most every
-    /// [`REDRAW_PACE`].
+    /// Whether recolor cells are still being drawn.
+    pub(crate) fn method_sheet_filling(&self) -> bool {
+        let m = &self.method_sheet;
+        m.open && m.atlas.is_some() && m.fill.busy(&m.on_screen)
+    }
+
+    /// Begin a round of the recolor cells when what they show has changed, at most every
+    /// [`REDRAW_PACE`], and draw the next batch of them.
     fn refresh_method_atlas(&mut self, ctx: &egui::Context, plan: &[(MethodGroup, Vec<(SheetCell, CellSource)>)]) {
         let Some(rs) = self.render_state.clone() else { return };
         if !self.sheet_can_draw() {
@@ -249,7 +260,24 @@ impl crate::FractadyneApp {
             self.method_sheet.drawn_for = None;
             return;
         }
-        let Some(writes) = atlas::view_writes(&rs, 0) else { return };
+        self.begin_method_round(ctx, &rs, plan);
+        if !self.thumbnails_out(&rs.device) {
+            self.draw_method_batch(&rs);
+        }
+        if self.method_sheet_filling() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Begin a round of the recolor cells if what they show has changed since the last one, and that
+    /// was [`REDRAW_PACE`] ago.
+    fn begin_method_round(
+        &mut self,
+        ctx: &egui::Context,
+        rs: &eframe::egui_wgpu::RenderState,
+        plan: &[(MethodGroup, Vec<(SheetCell, CellSource)>)],
+    ) {
+        let Some(writes) = atlas::view_writes(rs, 0) else { return };
         let recolor: Vec<SheetCell> =
             plan.iter().flat_map(|(_, cs)| cs.iter()).filter(|(_, s)| *s == CellSource::Recolor).map(|(c, _)| *c).collect();
         let cells_sig = {
@@ -264,49 +292,93 @@ impl crate::FractadyneApp {
         };
         let cell = self.sheet_cell_size();
         let key = SheetKey { writes, colouring: self.accum_color_sig(0), cells: cells_sig, cell };
-        if self.method_sheet.drawn_for == Some(key) {
+        let last = self.method_sheet.drawn_for;
+        if last == Some(key) {
             return;
         }
         if let Some(at) = self.method_sheet.drawn_at {
             let since = at.elapsed();
-            if since < REDRAW_PACE && self.method_sheet.atlas.is_some() {
+            let m = &mut self.method_sheet;
+            if let Some(a) = m.atlas.as_ref().filter(|_| since < REDRAW_PACE) {
+                // The round under way goes on, drawn from what the view is now.
+                m.fill.changed(atlas::cell_texels(rs, 0, a.cell));
                 crate::diag::repaint_after(ctx, REDRAW_PACE - since);
                 return;
             }
+        }
+        let count = recolor.len();
+        let (cell, cols) = crate::ui::palette_browser::atlas_layout(count as u32, cell, rs.device.limits().max_texture_dimension_2d);
+        let texels = atlas::cell_texels(rs, 0, cell);
+        let m = &mut self.method_sheet;
+        let old = m.atlas.take();
+        let old_id = old.as_ref().map(|a| a.id);
+        match atlas::new_atlas(rs, count, cell, cols, old) {
+            Ok(a) => {
+                // The same cells in the same places: out of date, but each still its own picture.
+                let same = last.is_some_and(|l| l.cells == key.cells && l.cell == key.cell);
+                m.fill.begin(count, texels, same && old_id == Some(a.id));
+                m.atlas = Some(a);
+                m.atlas_cells = recolor;
+                m.drawn_for = Some(key);
+            }
+            Err(e) => {
+                crate::diag::log_line("method-sheet", &format!("cells not drawn: {e:?}"));
+                m.atlas_cells.clear();
+                m.drawn_for = None;
+            }
+        }
+        m.drawn_at = Some(std::time::Instant::now());
+    }
+
+    /// Draw the next batch of recolor cells. Only when no batch is out ([`Self::thumbnails_out`]).
+    fn draw_method_batch(&mut self, rs: &eframe::egui_wgpu::RenderState) {
+        if self.method_sheet.atlas.is_none() {
+            return;
+        }
+        let next: Vec<(usize, SheetCell)> = self
+            .method_sheet
+            .fill
+            .next(&self.method_sheet.on_screen)
+            .into_iter()
+            .filter_map(|k| Some((k, *self.method_sheet.atlas_cells.get(k)?)))
+            .collect();
+        if next.is_empty() {
+            return;
         }
         let lut = self.bake_palette(&self.active_gradient());
         let palette = AtlasPalette { lut: lut.entries, smooth: lut.smooth };
         let in_use = self.sheet_cell_in_use();
         // The cell in use is the view exactly (its own rate, its normalization); every other cell
         // takes its method's rate and no range mapping.
-        let cells: Vec<AtlasCell> = recolor
+        let cells: Vec<(usize, AtlasCell)> = next
             .iter()
-            .map(|c| AtlasCell {
-                palette: &palette,
-                coloring: (*c != in_use).then(|| CellColoring {
+            .map(|(k, c)| {
+                let coloring = (*c != in_use).then(|| CellColoring {
                     method: c.method,
                     cycle: self.color_cycle_for(c.method),
                     interior: self.interior_shading_shown(c.method),
-                }),
-                inside: None,
+                });
+                (*k, AtlasCell { palette: &palette, coloring, inside: None })
             })
             .collect();
-        let (cell, cols) = crate::ui::palette_browser::atlas_layout(cells.len() as u32, cell, rs.device.limits().max_texture_dimension_2d);
-        let old = self.method_sheet.atlas.take();
-        match atlas::render_atlas(&rs, 0, &cells, cell, cols, old) {
-            Ok(a) => {
+        let m = &mut self.method_sheet;
+        let Some(a) = m.atlas.as_mut() else { return };
+        match atlas::draw_cells(rs, 0, a, &cells) {
+            Ok(()) => {
+                let drawn: Vec<usize> = cells.iter().map(|(k, _)| *k).collect();
+                let back = m.fill.sent(&drawn, crate::app_micros());
+                rs.queue.on_submitted_work_done(move || back(crate::app_micros()));
                 self.note_other_work(&rs.queue);
-                self.method_sheet.atlas = Some(a);
-                self.method_sheet.atlas_cells = recolor;
-                self.method_sheet.drawn_for = Some(key);
             }
             Err(e) => {
                 crate::diag::log_line("method-sheet", &format!("cells not drawn: {e:?}"));
-                self.method_sheet.atlas_cells.clear();
-                self.method_sheet.drawn_for = None;
+                if let Some(a) = m.atlas.take() {
+                    atlas::free_palette_atlas(rs, a);
+                }
+                m.atlas_cells.clear();
+                m.drawn_for = None;
             }
         }
-        self.method_sheet.drawn_at = Some(std::time::Instant::now());
     }
 
     /// Make `c` the coloring in use, as choosing its method (and its shape or density) does.
@@ -337,6 +409,7 @@ impl crate::FractadyneApp {
         } else {
             self.method_sheet.render.stop();
         }
+        self.method_sheet.on_screen.clear();
         let in_use = self.sheet_cell_in_use();
         let aspect = (self.viewport.height_px / self.viewport.width_px.max(1.0)).clamp(0.2, 5.0) as f32;
         let thumb = egui::vec2(THUMB_W, (THUMB_W * aspect).round());
@@ -402,11 +475,16 @@ impl crate::FractadyneApp {
         let img = egui::Rect::from_min_size(rect.min, size);
         let painter = ui.painter_at(rect.expand(4.0));
         let k = self.method_sheet.atlas_cells.iter().position(|x| *x == c);
+        if let Some(k) = k.filter(|_| ui.is_rect_visible(rect)) {
+            self.method_sheet.on_screen.push(k);
+        }
         let full_uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         match (&self.method_sheet.atlas, k) {
-            (Some(a), Some(k)) if src == CellSource::Recolor && k < a.count => {
+            (Some(a), Some(k)) if src == CellSource::Recolor && k < a.count && self.method_sheet.fill.shows(k) => {
                 painter.image(a.id, img, a.uv(k), egui::Color32::WHITE);
             }
+            // Its batch is still to come.
+            (Some(_), _) if src == CellSource::Recolor => self.sheet_blank(&painter, img),
             _ if src == CellSource::Render => {
                 use crate::ui::sheet_render::{fmt_eta, CellView};
                 let size = self.sheet_cell_size();
@@ -491,12 +569,17 @@ impl crate::FractadyneApp {
         resp.on_hover_ui(|ui| self.method_tooltip(ui, c.method, offered)).clicked()
     }
 
+    /// A cell with no picture yet: the palette along its bottom edge.
+    fn sheet_blank(&self, painter: &egui::Painter, img: egui::Rect) {
+        painter.rect_filled(img, egui::CornerRadius::same(2), painter.ctx().style().visuals.extreme_bg_color);
+        let strip = egui::Rect::from_min_size(img.left_bottom() - egui::vec2(0.0, 10.0), egui::vec2(img.width(), 10.0));
+        crate::paint_gradient(painter, strip, &self.active_gradient().bake(fractadyne_color::segment::LUT_SIZE));
+    }
+
     /// A cell with no picture: the palette under a note that it needs its own calculation, and
     /// `status` under that. Returns the note's bottom edge, for a button below it.
     fn sheet_placeholder(&self, ui: &egui::Ui, painter: &egui::Painter, img: egui::Rect, status: &str) -> f32 {
-        painter.rect_filled(img, egui::CornerRadius::same(2), ui.visuals().extreme_bg_color);
-        let strip = egui::Rect::from_min_size(img.left_bottom() - egui::vec2(0.0, 10.0), egui::vec2(img.width(), 10.0));
-        crate::paint_gradient(painter, strip, &self.active_gradient().bake(fractadyne_color::segment::LUT_SIZE));
+        self.sheet_blank(painter, img);
         let text = if status.is_empty() { tr!(method_sheet_needs_render) } else { format!("{}\n{status}", tr!(method_sheet_needs_render)) };
         // Each line centered: a centered job lays its rows out around x = 0.
         let mut job = egui::text::LayoutJob::simple(text, egui::TextStyle::Small.resolve(ui.style()), ui.visuals().weak_text_color(), img.width() - 16.0);

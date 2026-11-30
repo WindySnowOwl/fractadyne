@@ -4,9 +4,11 @@
 //!
 //! ⭐**The thumbnails are the view, recolored, not re-rendered.** `fractadyne_gpu::atlas` colors
 //! the main view's iteration texture through each palette into one atlas, so a thumbnail shows what
-//! choosing that palette would show, at any depth, for one small color pass each. It is redrawn
+//! choosing that palette would show, at any depth, for one small color pass each. They are redrawn
 //! when the view's texture or its coloring changes (`view_writes`, `chosen_color_sig`), paced while
-//! a view refines, and not at all once it has settled.
+//! a view refines, and not at all once it has settled. Each redraw is a few thumbnails at a time,
+//! those on screen first, so it never holds up the app ([`SheetFill`]); one not drawn yet shows
+//! its palette as a strip.
 //!
 //! Resting the pointer on a thumbnail previews it on the view, exactly as the palette lists do
 //! (`crate::palette_preview`): the browser reports itself as an open picker while it is shown.
@@ -21,8 +23,9 @@
 //! as outside" choice, and previews through the inside's own picker preview.
 
 use crate::palette_preview::{InsideRow, PaletteRow};
+use crate::ui::sheet_fill::SheetFill;
 use fractadyne_color::tags::{self, TagGroup, TAGS};
-use fractadyne_gpu::atlas::{self, AtlasPalette, PaletteAtlas};
+use fractadyne_gpu::atlas::{self, AtlasCell, AtlasPalette, PaletteAtlas};
 
 /// Thumbnail width on screen, in points.
 const THUMB_W: f32 = 140.0;
@@ -100,11 +103,14 @@ pub(crate) struct PaletteBrowser {
     pub(crate) panes: BrowserPanes,
     /// Whether it chooses the outside's palette or the inside's ([`PaletteBrowser::open_for`]).
     pub(crate) target: BrowserTarget,
-    /// One atlas per view (the dual view's two panes), what each was drawn for (`AtlasKey`), and
-    /// when.
+    /// One atlas per view (the dual view's two panes), which of its thumbnails are drawn, what its
+    /// round of them was begun for (`AtlasKey`), and when.
     atlas: [Option<PaletteAtlas>; 2],
+    pub(crate) fill: [SheetFill; 2],
     drawn_for: [Option<AtlasKey>; 2],
     drawn_at: [Option<std::time::Instant>; 2],
+    /// The thumbnails on screen as the window was last laid out.
+    on_screen: Vec<usize>,
     /// The tag being typed for a saved gradient.
     new_tag: String,
     /// The measured tags of each saved gradient, and the library they were measured for.
@@ -138,9 +144,18 @@ impl PaletteBrowser {
 struct AtlasKey {
     writes: u64,
     colouring: u64,
-    library: u64,
+    /// The saved gradients' colors, in order (`palettes_sig`).
+    palettes: u64,
     cell: [u32; 2],
     target: BrowserTarget,
+}
+
+impl AtlasKey {
+    /// Whether an atlas drawn for `other` holds the same palettes in the same places: its pictures
+    /// are then out of date, but still each thumbnail's own.
+    fn same_cells(&self, other: &AtlasKey) -> bool {
+        AtlasKey { writes: self.writes, colouring: self.colouring, ..*other } == *self
+    }
 }
 
 /// One palette in the browser: its row (what the preview and the lists call it), its name, its
@@ -241,6 +256,17 @@ impl crate::FractadyneApp {
         h.finish()
     }
 
+    /// A signature of the saved gradients' colors, in their order: what their thumbnails depend on
+    /// (not their names or tags, so giving one a tag redraws nothing).
+    fn palettes_sig(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for g in &self.saved_gradients {
+            format!("{:?}", g.segment).hash(&mut h);
+        }
+        h.finish()
+    }
+
     /// Every palette the browser lists, built-in first, then the user's saved gradients.
     fn browser_entries(&mut self) -> Vec<Entry> {
         let sig = self.library_sig();
@@ -278,21 +304,25 @@ impl crate::FractadyneApp {
         out
     }
 
-    /// The baked table of every listed palette, in the browser's order.
-    fn browser_luts(&self) -> Vec<AtlasPalette> {
-        // As choosing each would color the view: with the palette's brightness, contrast and
-        // saturation (`bake_palette`).
-        let lut = |g: fractadyne_color::segment::Gradient| {
-            let l = self.bake_palette(&g);
-            AtlasPalette { lut: l.entries, smooth: l.smooth }
+    /// How many palettes the browser lists: the presets, then (for the outside) the saved ones, in
+    /// the order `browser_entries` gives them.
+    fn browser_len(&self) -> usize {
+        let saved = if self.palette_browser.target == BrowserTarget::Outside { self.saved_gradients.len() } else { 0 };
+        fractadyne_color::PRESETS.len() + saved
+    }
+
+    /// The baked table of palette `k` of them, as choosing it would color the view: with the
+    /// palette's brightness, contrast and saturation (`bake_palette`).
+    fn browser_lut(&self, k: usize) -> Option<AtlasPalette> {
+        let gradient = match fractadyne_color::PRESETS.get(k) {
+            Some(p) => fractadyne_color::segment::Gradient::from_stops(p.name, p.stops),
+            None => {
+                let g = self.saved_gradients.get(k - fractadyne_color::PRESETS.len())?;
+                crate::segments_to_gradient(&g.name, &g.segment)
+            }
         };
-        // In the order `browser_entries` lists them: the presets, then (for the outside) the saved.
-        let saved = if self.palette_browser.target == BrowserTarget::Outside { &self.saved_gradients[..] } else { &[] };
-        fractadyne_color::PRESETS
-            .iter()
-            .map(|p| lut(fractadyne_color::segment::Gradient::from_stops(p.name, p.stops)))
-            .chain(saved.iter().map(|g| lut(crate::segments_to_gradient(&g.name, &g.segment))))
-            .collect()
+        let l = self.bake_palette(&gradient);
+        Some(AtlasPalette { lut: l.entries, smooth: l.smooth })
     }
 
     /// Whether the orbit trap colors the inside, so the browser can choose the inside's palette.
@@ -317,9 +347,34 @@ impl crate::FractadyneApp {
         (vp.height_px / vp.width_px.max(1.0)).clamp(0.2, 5.0)
     }
 
-    /// The views whose thumbnails are drawn now, for the UI test.
+    /// The views whose thumbnails are all drawn, for the UI test.
     pub(crate) fn browser_drawn_views(&self) -> Vec<usize> {
-        (0..2).filter(|v| self.palette_browser.atlas[*v].is_some()).collect()
+        let b = &self.palette_browser;
+        (0..2).filter(|v| b.atlas[*v].is_some() && !b.fill[*v].busy(&b.on_screen)).collect()
+    }
+
+    /// Whether thumbnails are still being drawn.
+    pub(crate) fn browser_filling(&self) -> bool {
+        let b = &self.palette_browser;
+        b.open && (0..2).any(|v| b.atlas[v].is_some() && b.fill[v].busy(&b.on_screen))
+    }
+
+    /// For the UI test: thumbnail `k` of view `v` as its atlas holds it, and palette `of` drawn
+    /// alone and undivided in its place in an atlas laid out the same. Both RGBA8.
+    /// ⚠In its place: drawn in the corner of another atlas, 0 to 48 of a thumbnail's 155840 pixels
+    /// came out different (the position a pixel reads is rounded with its place in the atlas).
+    pub(crate) fn browser_cell_and_alone(&self, v: usize, k: usize, of: usize) -> Option<(Vec<u8>, Vec<u8>)> {
+        let (rs, a) = (self.render_state.as_ref()?, self.palette_browser.atlas[v].as_ref()?);
+        if !self.palette_browser.fill[v].shows(k) {
+            return None;
+        }
+        let held = atlas::read_cell(rs, a, k)?;
+        let palette = self.browser_lut(of)?;
+        let mut probe = atlas::new_atlas(rs, a.count, a.cell, a.cols, None).ok()?;
+        let cells = [(k, AtlasCell { palette: &palette, coloring: None, inside: None })];
+        let alone = atlas::draw_cells_by(rs, v as u32, &mut probe, &cells, a.cell[1]).ok().and_then(|()| atlas::read_cell(rs, &probe, k));
+        atlas::free_palette_atlas(rs, probe);
+        Some((held, alone?))
     }
 
     /// Let go of every atlas.
@@ -333,8 +388,8 @@ impl crate::FractadyneApp {
         }
     }
 
-    /// Redraw each shown view's atlas when what it shows has changed, at most every
-    /// [`REDRAW_PACE`]; free the atlas of a view no longer shown.
+    /// Begin a round of each shown view's thumbnails when what they show has changed, at most every
+    /// [`REDRAW_PACE`], and draw the next batch of them; free the atlas of a view no longer shown.
     fn refresh_palette_atlas(&mut self, ctx: &egui::Context) {
         let Some(rs) = self.render_state.clone() else { return };
         if !self.browser_can_thumbnail() {
@@ -350,63 +405,121 @@ impl crate::FractadyneApp {
                 self.palette_browser.drawn_for[v] = None;
             }
         }
-        let mut luts: Option<Vec<AtlasPalette>> = None;
         for &v in views {
-            let Some(writes) = atlas::view_writes(&rs, v as u32) else { continue };
-            let aspect = self.browser_aspect(v);
-            let cell = [CELL_W, ((CELL_W as f64) * aspect).round().max(8.0) as u32];
-            let target = self.palette_browser.target;
-            let key = AtlasKey { writes, colouring: self.chosen_color_sig(v), library: self.library_sig(), cell, target };
-            if self.palette_browser.drawn_for[v] == Some(key) {
-                continue;
+            self.begin_browser_round(ctx, &rs, v);
+        }
+        // What is on screen is known from the window's second frame.
+        if self.palette_browser.open_frames > 0 && !self.thumbnails_out(&rs.device) {
+            let b = &self.palette_browser;
+            let held = || views.iter().copied().filter(|v| b.atlas[*v].is_some());
+            // Every view's on screen before any other.
+            let next = held()
+                .find(|v| b.fill[*v].wants(&b.on_screen))
+                .or_else(|| held().find(|v| !b.fill[*v].next(&b.on_screen).is_empty()));
+            if let Some(v) = next {
+                self.draw_browser_batch(&rs, v);
             }
-            if let Some(at) = self.palette_browser.drawn_at[v] {
-                let since = at.elapsed();
-                if since < REDRAW_PACE && self.palette_browser.atlas[v].is_some() {
-                    crate::diag::repaint_after(ctx, REDRAW_PACE - since);
-                    continue;
-                }
+        }
+        if self.browser_filling() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Begin a round of view `v`'s thumbnails if what they show has changed since the last one, and
+    /// that was [`REDRAW_PACE`] ago.
+    fn begin_browser_round(&mut self, ctx: &egui::Context, rs: &eframe::egui_wgpu::RenderState, v: usize) {
+        let Some(writes) = atlas::view_writes(rs, v as u32) else { return };
+        let aspect = self.browser_aspect(v);
+        let cell = [CELL_W, ((CELL_W as f64) * aspect).round().max(8.0) as u32];
+        let target = self.palette_browser.target;
+        let key = AtlasKey { writes, colouring: self.chosen_color_sig(v), palettes: self.palettes_sig(), cell, target };
+        let last = self.palette_browser.drawn_for[v];
+        if last == Some(key) {
+            return;
+        }
+        if let Some(at) = self.palette_browser.drawn_at[v] {
+            let since = at.elapsed();
+            let b = &mut self.palette_browser;
+            if let Some(a) = b.atlas[v].as_ref().filter(|_| since < REDRAW_PACE) {
+                // The round under way goes on, drawn from what the view is now.
+                b.fill[v].changed(atlas::cell_texels(rs, v as u32, a.cell));
+                crate::diag::repaint_after(ctx, REDRAW_PACE - since);
+                return;
             }
-            let luts = luts.get_or_insert_with(|| self.browser_luts());
-            let (cell, cols) = atlas_layout(luts.len() as u32, cell, rs.device.limits().max_texture_dimension_2d);
-            let old = self.palette_browser.atlas[v].take();
-            let drawn = match target {
-                BrowserTarget::Outside => atlas::render_palette_atlas(&rs, v as u32, luts, cell, cols, old),
-                BrowserTarget::Inside => {
-                    // The view's inside with a palette of its own, as choosing one would shade it.
-                    let m = self.shown_method();
-                    let shading = fractadyne_core::coloring::InteriorShading::for_view(self.coloring.interior_of(m), m, true);
-                    atlas::render_inside_palette_atlas(&rs, v as u32, luts, shading, cell, cols, old)
-                }
-            };
-            match drawn {
-                Ok(a) => {
-                    self.note_other_work(&rs.queue);
-                    if crate::diag::trace_on("palette") {
-                        crate::diag::trace(
-                            "palette",
-                            format!(
-                                "browser thumbnails of view {v}: {} cells of {}x{} from a {}x{} texture at ss {} \
-                                 (writes {writes}, frame {})",
-                                a.count,
-                                a.cell[0],
-                                a.cell[1],
-                                a.source_size[0],
-                                a.source_size[1],
-                                a.source_ss,
-                                self.perf.frame_idx
-                            ),
-                        );
-                    }
-                    self.palette_browser.atlas[v] = Some(a);
-                    self.palette_browser.drawn_for[v] = Some(key);
-                }
-                Err(e) => {
-                    crate::diag::log_line("palette", &format!("browser thumbnails of view {v} not drawn: {e:?}"));
-                    self.palette_browser.drawn_for[v] = None;
-                }
+        }
+        let count = self.browser_len();
+        let (cell, cols) = atlas_layout(count as u32, cell, rs.device.limits().max_texture_dimension_2d);
+        let texels = atlas::cell_texels(rs, v as u32, cell);
+        let b = &mut self.palette_browser;
+        let old = b.atlas[v].take();
+        let old_id = old.as_ref().map(|a| a.id);
+        match atlas::new_atlas(rs, count, cell, cols, old) {
+            Ok(a) => {
+                let keep = old_id == Some(a.id) && last.is_some_and(|l| key.same_cells(&l));
+                b.fill[v].begin(count, texels, keep);
+                b.atlas[v] = Some(a);
+                b.drawn_for[v] = Some(key);
             }
-            self.palette_browser.drawn_at[v] = Some(std::time::Instant::now());
+            Err(e) => {
+                crate::diag::log_line("palette", &format!("browser thumbnails of view {v} not drawn: {e:?}"));
+                b.drawn_for[v] = None;
+            }
+        }
+        b.drawn_at[v] = Some(std::time::Instant::now());
+    }
+
+    /// Draw the next batch of view `v`'s thumbnails. Only when no batch is out
+    /// ([`Self::thumbnails_out`]).
+    fn draw_browser_batch(&mut self, rs: &eframe::egui_wgpu::RenderState, v: usize) {
+        let next = self.palette_browser.fill[v].next(&self.palette_browser.on_screen);
+        // A palette that is gone has no table: the round its going starts leaves it out.
+        let palettes: Vec<(usize, AtlasPalette)> = next
+            .into_iter()
+            .filter(|k| *k < self.browser_len())
+            .filter_map(|k| Some((k, self.browser_lut(k)?)))
+            .collect();
+        if palettes.is_empty() {
+            return;
+        }
+        // For the inside: the view's inside with a palette of its own, as choosing one would shade it.
+        let inside = (self.palette_browser.target == BrowserTarget::Inside).then(|| {
+            let m = self.shown_method();
+            fractadyne_core::coloring::InteriorShading::for_view(self.coloring.interior_of(m), m, true)
+        });
+        let cells: Vec<(usize, AtlasCell)> =
+            palettes.iter().map(|(k, p)| (*k, AtlasCell { palette: p, coloring: None, inside })).collect();
+        let b = &mut self.palette_browser;
+        let Some(a) = b.atlas[v].as_mut() else { return };
+        match atlas::draw_cells(rs, v as u32, a, &cells) {
+            Ok(()) => {
+                if crate::diag::trace_on("palette") {
+                    crate::diag::trace(
+                        "palette",
+                        format!(
+                            "browser thumbnails of view {v}: {} of {} cells of {}x{} from a {}x{} texture at ss {} (frame {})",
+                            cells.len(),
+                            a.count,
+                            a.cell[0],
+                            a.cell[1],
+                            a.source_size[0],
+                            a.source_size[1],
+                            a.source_ss,
+                            self.perf.frame_idx
+                        ),
+                    );
+                }
+                let drawn: Vec<usize> = cells.iter().map(|(k, _)| *k).collect();
+                let back = b.fill[v].sent(&drawn, crate::app_micros());
+                rs.queue.on_submitted_work_done(move || back(crate::app_micros()));
+                self.note_other_work(&rs.queue);
+            }
+            Err(e) => {
+                crate::diag::log_line("palette", &format!("browser thumbnails of view {v} not drawn: {e:?}"));
+                if let Some(a) = b.atlas[v].take() {
+                    atlas::free_palette_atlas(rs, a);
+                }
+                b.drawn_for[v] = None;
+            }
         }
     }
 
@@ -464,6 +577,7 @@ impl crate::FractadyneApp {
         let views = self.browser_views();
         let aspect = views.iter().map(|v| self.browser_aspect(*v)).fold(0.0_f64, f64::max) as f32;
         let thumb = egui::vec2(THUMB_W * views.len() as f32 + 4.0 * (views.len() as f32 - 1.0), (THUMB_W * aspect).round());
+        self.palette_browser.on_screen.clear();
         let mut open = true;
         let mut close = false;
         let mut pick: Option<PaletteRow> = None;
@@ -638,10 +752,15 @@ impl crate::FractadyneApp {
         chosen: Option<PaletteRow>,
     ) -> Option<PaletteRow> {
         let (cell, resp) = ui.allocate_exact_size(egui::vec2(size.x, size.y + NAME_H), egui::Sense::click());
+        if ui.is_rect_visible(cell) {
+            self.palette_browser.on_screen.push(k);
+        }
         let img = egui::Rect::from_min_size(cell.min, size);
         let painter = ui.painter_at(cell.expand(4.0));
         let views = self.browser_views();
-        let drawn: Vec<&PaletteAtlas> = views.iter().filter_map(|v| self.palette_browser.atlas[*v].as_ref()).filter(|a| k < a.count).collect();
+        let b = &self.palette_browser;
+        let drawn: Vec<&PaletteAtlas> =
+            views.iter().filter(|v| b.fill[**v].shows(k)).filter_map(|v| b.atlas[*v].as_ref()).filter(|a| k < a.count).collect();
         match drawn.len() == views.len() {
             true => {
                 // Each view's picture in its own part of the cell, at its own aspect, centered.
