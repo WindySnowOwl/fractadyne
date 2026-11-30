@@ -6,6 +6,9 @@
 //! picture to the bit. Then the fit itself must choose the length that is clearly the best there (32:
 //! 22% over the next, 2026-11-30).
 //!
+//! A phase that Animate the phase turns is not the user changing the trap, so it must not end a fit.
+//! Anything else that changes the trap must.
+//!
 //! And at `09-deep-6.1e500.fdn` with the cross, where a first small picture shows nothing of the trap
 //! and a larger one does, the fit must look at the larger one.
 
@@ -120,6 +123,27 @@ impl crate::FractadyneApp {
                 && found.len() == trap_fit::TAILS.len()
                 && first.is_none()
                 && chosen.is_some_and(|t| t >= 128),
+        });
+        let animation = (self.coloring.trap_phase_anim, self.anim.palette_anim_speed);
+        self.coloring.trap_type = crate::TrapType::Sine;
+        self.anim.palette_anim_speed = 0.1;
+        let key = |app: &mut Self, animating: bool, phase: f32, x: f32| {
+            app.coloring.trap_phase_anim = animating;
+            (app.coloring.trap_place.phase, app.coloring.trap_place.center[0]) = (phase, x);
+            (app.trap_fit_key(), app.trap_phase_animating())
+        };
+        let (turning, turned) = (key(self, true, 10.0, 0.0), key(self, true, 75.0, 0.0));
+        let moved = key(self, true, 75.0, 0.25);
+        let (still, set) = (key(self, false, 10.0, 0.0), key(self, false, 75.0, 0.0));
+        (self.coloring.trap_phase_anim, self.anim.palette_anim_speed) = animation;
+        let seen = [turning.1 && turned.1 && moved.1 && !still.1 && !set.1, turning.0 == turned.0, turned.0 != moved.0, still.0 != set.0];
+        checks.push(SelfCheck {
+            category: "consistency",
+            name: "an animated trap phase does not end a fit, and anything else that changes the trap does".into(),
+            params: "the sine wave trap, its phase at 10 and 75 degrees, animated and not, and moved while animated".into(),
+            result: format!("(animating only where it should, animated: the same fit, moved: another, set by hand: another): {seen:?}"),
+            threshold: "all four",
+            pass: seen == [true; 4],
         });
         let ((fractal, julia, method, interior), (ty, place, on, len), (iters, auto, bla)) = saved;
         (self.fractal, self.julia_mode, self.coloring.color_method, self.coloring.interior) = (fractal, julia, method, interior);

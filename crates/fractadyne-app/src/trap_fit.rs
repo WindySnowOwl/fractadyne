@@ -290,12 +290,21 @@ impl crate::FractadyneApp {
     }
 
     /// What a fit's answer is for, all of it the user's: the view, and the trap with its tail.
-    fn trap_fit_key(&self) -> u64 {
+    /// ⭐Not a trap's phase while Animate the phase turns it: that is another after every picture, so
+    /// a fit would end as soon as it began.
+    pub(crate) fn trap_fit_key(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.sheet_place_hash(&mut h);
         self.coloring.color_method.key().hash(&mut h);
-        self.coloring.trap().key_bits().hash(&mut h);
+        let mut trap = self.coloring.trap();
+        if self.trap_phase_animating() {
+            trap.place.phase = 0.0;
+            if let Some((_, place)) = &mut trap.inside {
+                place.phase = 0.0;
+            }
+        }
+        trap.key_bits().hash(&mut h);
         h.finish()
     }
 
@@ -324,6 +333,7 @@ impl crate::FractadyneApp {
         let Some(key) = self.trap_fit.key else { return };
         if !self.trap_fit_offered() || key != self.trap_fit_key() {
             self.trap_fit.stop();
+            self.set_toast(tr!(trap_fit_stopped), ctx);
             return;
         }
         if let Some(r) = self.trap_fit.running.as_ref().filter(|r| r.source != self.trap_fit_source()) {

@@ -3073,7 +3073,7 @@ panel-trap-tail-hover = Count each orbit's late approaches to the trap more than
 panel-trap-tail-length-hover = Iterations over which a hit's distance doubles. Shorter tails show more of each orbit's last iterations, finer and busier; longer ones come back toward the whole orbit's nearest approach.
 # The button under the orbit trap's Tail only that tries the tail off and at ten lengths, and keeps the best.
 panel-trap-fit = Fit to view
-panel-trap-fit-hover = Find the setting that best shows the trap's own shape in this view. Fractadyne tries Tail only off and at ten lengths from 4 to 4,096 on a small picture of the view, then keeps the best one, so it can turn Tail only on or off. If none shows the trap, it tries again on a larger picture. Only the outside of the set is judged.
+panel-trap-fit-hover = Find the setting that best shows the trap's own shape in this view. Fractadyne tries Tail only off and at ten lengths from 4 to 4,096 on a small picture of the view, then keeps the best one, so it can turn Tail only on or off. If none shows the trap, it tries again on a larger picture. Only the outside of the set is judged, and in the dual view only the left side.
 # Beside Cancel while Fit to view works. $number = which setting it is trying, $total = how many there are.
 panel-trap-fit-trying = Trying { $number } of { $total }…
 # The same, when no setting showed the trap and it tries them again on a larger picture.
@@ -3084,6 +3084,8 @@ panel-trap-fit-waiting = Waiting for the view…
 trap-fit-length = Fit to view: a tail of { $length } iterations
 trap-fit-off = Fit to view: the trap shows best here with Tail only off
 trap-fit-none = Fit to view: no tail length shows the trap here, so nothing was changed
+# The user changed something while it worked, so its answer would not fit.
+trap-fit-stopped = Fit to view stopped: the view or the trap changed
 # $error = a technical reason.
 trap-fit-failed = Fit to view failed: { $error }
 panel-band-texture = Band texture
