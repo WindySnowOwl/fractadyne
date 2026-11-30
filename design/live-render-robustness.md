@@ -2937,6 +2937,10 @@ What §5.1 specifies, adapted to today's code and to what the shadow and the two
   dispatch-to-completion time and steps) and reacts only past `TDR_LATENCY_ACCEPT_MS` (600 ms),
   aiming back at 400. Settled passes are sized to land near 400 ms and a completion reads a frame or
   two late, so a 400 ms trigger would make the cap a second controller of every walk.
+  ⭐Since 2026-11-29 (`wall_price`) a late completion sets nothing where the app's own thumbnails
+  were still ahead of a small job, a job that size has come back at once, and no other stretch of
+  them excused the reading before; the clock starts when the `update` that planned the job is done
+  (`work_sent_at`). Everything else cuts as it did.
 - **Not deleted, deliberately:** the `wall_fallback` latch is still the only way a device without
   timestamps learns a budget (the one-sided cap can lower a size, never grow one); the
   present-throttle vetoes stay, and the cap gained one, because under a throttle the callbacks fire

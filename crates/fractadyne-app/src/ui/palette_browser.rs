@@ -381,6 +381,7 @@ impl crate::FractadyneApp {
             };
             match drawn {
                 Ok(a) => {
+                    self.note_other_work(&rs.queue);
                     if crate::diag::trace_on("palette") {
                         crate::diag::trace(
                             "palette",

@@ -1340,12 +1340,16 @@ pub(crate) fn settle_strip(full: [u32; 4], row: u32, per_row: u64, admitted: u64
 }
 
 /// The latest completed registration of a view's work (`Perf::view_done`): its sequence, its time
-/// from dispatch to the completion callback, and the steps it carried.
+/// from dispatch to the completion callback, the steps it carried and their arithmetic
+/// (`RenderMode`'s code), and the stretch of the app's own work that is no view's (`other_work`)
+/// still unfinished when it was sent: 0 = none.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct ViewDone {
     pub seq: u64,
     pub price_us: u64,
     pub steps: u64,
+    pub mode: u32,
+    pub behind: u64,
 }
 
 /// SETTLE-TILE SERIALIZATION: does this view's next settle tile (`next_steps`) wait? The input is
@@ -1452,7 +1456,8 @@ pub(crate) fn admit(learned: u64, wall_cap: u64, bootstrap: u64, confident: bool
 
 /// One reading of the WALL-CLOCK CAP (design §5.1's `wall_budget`, made one-sided by the evidence):
 /// `steps` dispatched and `ms` from its dispatch to the GPU's completion callback (`Perf::view_done`,
-/// which includes any work queued ahead of it, so it errs long). 0 = no cap.
+/// which includes any work queued ahead of it, so it errs long: [`wall_price`] decides the few that
+/// do not count). 0 = no cap.
 ///
 /// It only ever says "too high". It does not exist until a dispatch is SLOW past
 /// `TDR_LATENCY_ACCEPT_MS` (600 ms): the dispatch is then shrunk by [`budget_step`]'s arithmetic
@@ -1499,6 +1504,82 @@ pub(crate) fn wall_cap_step(cap: u64, steps: u64, ms: f64, explicit: bool) -> u6
     }
 }
 
+/// When a view's job can have started, for its completion's price: planned at `planned`, in an
+/// `update` done with its frame at `update_done` (both `app_micros`). eframe submits only after that
+/// `update`, so nothing between the two was the GPU's, and it can be seconds. On two of PLUTO's
+/// start-ups (2026-11-24) the first frame's `update` took 6.5 and 7.1 s, and its 2.8e8-step job cut
+/// the cap as if it had taken 6.6 and 7.0: nearly all of that frame, and almost nothing else (the
+/// frames after it took under 0.2 s).
+///
+/// ⚠Not what happens in the frames AFTER: a completion is noticed when the queue is next polled, so
+/// a stall there still counts (1.6 s of a third start-up's 7.8), as does one while eframe paints.
+/// `update_done` is from before `planned` where no `update` has finished since (its first frame):
+/// then `planned` stands.
+pub(crate) fn work_sent_at(planned: u64, update_done: u64) -> u64 {
+    planned.max(update_done)
+}
+
+/// A view's wall-clock cap and what its next reading may be excused by ([`wall_price`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct WallState {
+    /// [`wall_cap_step`]'s cap: 0 = none.
+    pub cap: u64,
+    /// The stretch that excused the last reading: 0 = it was not excused.
+    pub excused: u64,
+}
+
+/// One completed job of a view against its wall-clock cap ([`wall_cap_step`]), unless the job was late
+/// because it WAITED. `quick` is the largest job, in each arithmetic (by `RenderMode`'s code), known
+/// to come back at once (`WALL_QUICK_SHARE`) with nothing of the app's own ahead of it.
+///
+/// ⭐**What may be excused, and why so little.** A completion counts the wait, so a 7.9e6-step pass
+/// behind the palette browser's thumbnails came back after 0.9 s and cut its view's cap to the floor
+/// (`other_work`). But a SMALL job that is late is also the strongest sign there is that the per-step
+/// cost has collapsed ([`budget_step`]), and no clock here can tell the two apart: the GPU's own timer
+/// for the pass was not to be trusted on the RX 6800 XT, whose slow frames only this cap saw
+/// (2026-10-12), and after a stall the job's completion and the one before it are noticed together,
+/// so the difference between them can be nothing. So a late job sets nothing only where ALL of this
+/// holds, and any one missing cuts as before:
+/// - work of the app's own was still unfinished when it was sent (`ViewDone::behind`), in a stretch
+///   of it that began at most the watchdog's limit before (`other_work::STRETCH_US`);
+/// - it was no larger than the opening guess, what a card is given unmeasured
+///   (`TDR_BOOTSTRAP_STEPS`, never a calibrated one);
+/// - a job at least as large, in the same arithmetic, has come back at once: it was late by ten
+///   times or more at that size;
+/// - no OTHER stretch excused the reading before it.
+///
+/// ⭐**A stretch excuses every job that waited behind it, not just one.** Several are in flight when
+/// it ends, and they come back over a frame or two: with one excused at a time, the next one's
+/// reading, 21 ms later, cut the cap all the same (RTX 3070, 2026-11-29). Each was sized and sent
+/// before any of them came back, so no cap could have changed it; what a cap bounds is what is sent
+/// next, and the first job sent once the stretch is over has nothing ahead of it to excuse it.
+///
+/// An excused reading changes nothing at all; one that was late and not excused also takes back
+/// what `quick` said of its arithmetic. With nothing of the app's own ahead this is
+/// [`wall_cap_step`], to the step.
+pub(crate) fn wall_price(s: WallState, quick: &mut [u64; 3], done: &ViewDone, explicit: bool) -> WallState {
+    let c = crate::tunables::cost();
+    let (ms, late_ms) = (done.price_us as f64 / 1000.0, c.tdr_latency_accept_ms);
+    let late = done.steps > 0 && ms > late_ms;
+    let known = quick.get_mut(done.mode as usize);
+    if late
+        && done.behind != 0
+        && (s.excused == 0 || s.excused == done.behind)
+        && done.steps <= c.tdr_bootstrap_steps
+        && known.as_ref().is_some_and(|q| done.steps <= **q)
+    {
+        return WallState { cap: s.cap, excused: done.behind };
+    }
+    if let Some(q) = known {
+        if late {
+            *q = 0;
+        } else if done.behind == 0 && ms > 0.0 && ms <= late_ms * crate::tunables::WALL_QUICK_SHARE {
+            *q = (*q).max(done.steps);
+        }
+    }
+    WallState { cap: wall_cap_step(s.cap, done.steps, ms, explicit), excused: 0 }
+}
+
 /// The largest supersampling a live view of `px` pixels may be drawn at so its G-buffer stays in its
 /// share of the card's memory (`LIVE_GBUFFER_VRAM_DIVISOR`; `views` panes share it evenly). At
 /// least 1: below that only the resolution could give, and the budget's shrink already owns that.
@@ -1524,6 +1605,9 @@ mod live_ss_cap_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/render/pricing/admission_tests.rs"]
 mod admission_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/render/pricing/wall_price_tests.rs"]
+mod wall_price_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/render/pricing/settle_tile_tests.rs"]
 mod settle_tile_tests;
