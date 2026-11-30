@@ -606,3 +606,96 @@ params = [["0.4", "0"], ["0", "0.25"]]
 center = ["0", "0"]
 zoom = "1.2"
 iterations = 400
+
+# ---- Quaternions ----
+# A quaternion q = z + w·j, with z and w complex and j·z = conj(z)·j. A formula keeps w from step to
+# step, so these are 2D slices of four-dimensional sets. |w| is the squared modulus here, so
+# q² = (z² - |w|) + 2·Re(z)·w·j, and |z| + |w| is |q| squared.
+
+[[formula]]
+name = "Quaternion Julia set, lobed cut"
+category = "Quaternions"
+about = "The Julia set of q² + p₂ in four dimensions, p₂ = −0.75 + 0.11i, cut at right angles to the usual plane: the real part across, the j part up. p₁ moves the cut along i."
+source = "z = real(c) + flip(p1), w = imag(c):\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+params = [["0", "0"], ["-0.75", "0.11"]]
+[formula.view]
+center = ["0", "0"]
+zoom = "1.2"
+iterations = 400
+
+[[formula]]
+name = "Quaternion Julia set, star cut"
+category = "Quaternions"
+about = "The same cut at p₂ = −0.2 + 0.8i. The usual plane shows this set as a thin, twisting chain; cut this way it is a four-pointed star."
+source = "z = real(c) + flip(p1), w = imag(c):\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+params = [["0", "0"], ["-0.2", "0.8"]]
+[formula.view]
+center = ["0", "0"]
+zoom = "1.6"
+iterations = 400
+
+[[formula]]
+name = "Quaternion Julia set, shifted cut"
+category = "Quaternions"
+about = "The star cut a quarter of a unit along i (p₁ = 0.25): it breaks into arcs and feathery strands. Try other values of p₁."
+source = "z = real(c) + flip(p1), w = imag(c):\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+params = [["0.25", "0"], ["-0.2", "0.8"]]
+[formula.view]
+center = ["0", "0"]
+zoom = "1.6"
+iterations = 400
+
+[[formula]]
+name = "Quaternion Julia set, off the plane"
+category = "Quaternions"
+about = "The Julia set of q² + p₂ at p₂ = −0.2 + 0.8i, in a plane parallel to the usual one and p₁ = 0.35 along j from it, where the chain comes apart. p₁ = 0 is the ordinary Julia set."
+source = "z = c, w = p1:\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+params = [["0.35", "0"], ["-0.2", "0.8"]]
+[formula.view]
+center = ["0", "0"]
+zoom = "1.6"
+iterations = 400
+
+[[formula]]
+name = "Quaternion Mandelbrot, off-plane start"
+category = "Quaternions"
+about = "q² + c from q = p₁·j, p₁ = 0.4. From 0 it is the Mandelbrot set exactly. This start does not commute with c, so pieces of the set come loose from its edge."
+source = "w = p1:\nt = z*z - |w| + c\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+params = [["0.4", "0"]]
+[formula.view]
+center = ["-0.5", "0"]
+zoom = "1"
+iterations = 400
+
+[[formula]]
+name = "Quaternion Mandelbrot with a j term"
+category = "Quaternions"
+about = "q² + p₁·j·q + c from 0, p₁ = 1. Multiplying by j does not commute with c, and only a teardrop is left, long bands streaming from it. At p₁ = 0 it is the Mandelbrot set."
+source = "w = 0:\nt = z*z - |w| - p1*conj(w) + c\nw = 2*real(z)*w + p1*conj(z)\nz = t\n|z| + |w| <= 64"
+params = [["1", "0"]]
+[formula.view]
+center = ["-0.2", "0"]
+zoom = "4"
+iterations = 400
+
+[[formula]]
+name = "Quaternion Mandelbrot, off the plane"
+category = "Quaternions"
+about = "q² + c + p₁·j from 0, p₁ = 0.5: a plane parallel to the usual one. In four dimensions this set is the Mandelbrot set spun about its real axis, and this is a slice through it."
+source = "w = 0:\nt = z*z - |w| + c\nw = 2*real(z)*w + p1\nz = t\n|z| + |w| <= 64"
+params = [["0.5", "0"]]
+[formula.view]
+center = ["-0.2", "0"]
+zoom = "1.2"
+iterations = 400
+
+[[formula]]
+name = "Quaternion cubic, off the plane"
+category = "Quaternions"
+about = "q³ + c + p₁·j from 0, p₁ = 0.5: the same kind of slice at power 3."
+source = "w = 0:\ns = z*z - |w|\nu = 2*real(z)*w\nt = s*z - u*conj(w) + c\nw = s*w + u*conj(z) + p1\nz = t\n|z| + |w| <= 64"
+params = [["0.5", "0"]]
+[formula.view]
+center = ["0", "0"]
+zoom = "1.4"
+iterations = 400

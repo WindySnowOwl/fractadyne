@@ -8348,7 +8348,7 @@ Mockups: [design/mockups/](design/mockups/).
   custom formulas in the custom formula library"; after the coloring work). A small picture on each
   row of Fractal ▸ Custom formula ▸ Library, beside the name. Each entry already carries its
   starting view (`StartView`: center, zoom, iterations, the Julia constant). Not rendered live: a
-  custom formula compiles a shader of its own (~1.4 s on the RTX 3080), so the 56 of the collection
+  custom formula compiles a shader of its own (~1.4 s on the RTX 3080), so the 64 of the collection
   alone would take over a minute each time the library opened. The plan (feasibility answered
   2026-11-19):
   - The collection: rendered once by a script (the app's own `--render` at each entry's starting
