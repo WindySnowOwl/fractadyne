@@ -1815,6 +1815,13 @@ pub(crate) const HELD_MAX_OCT: f64 = 0.5;
 /// glide and tour took this floor and slid (U39).
 pub(crate) const HELD_JUMP_MAX_OCT: f64 = 3.0;
 
+/// How soon a view's work comes back when it is no work to speak of, as a share of the time at which
+/// the wall-clock cap acts (`TDR_LATENCY_ACCEPT_MS`, 600 ms: so 60 ms). A job at least as large as a
+/// late one must have come back this soon, with nothing ahead of it, before the late one may be put
+/// down to what it waited behind (`render::wall_price`): late by ten times or more at that size. A
+/// card where no job that size has come back this soon never has one excused.
+pub(crate) const WALL_QUICK_SHARE: f64 = 0.1;
+
 /// The longest a held picture standing across a jump stays up, once the new view's compose is done,
 /// waiting for the new view's palette window (`decide::PresentInputs::await_map`), seconds. The
 /// window comes from the compose's own escape-range reading, back a few frames after its last pass

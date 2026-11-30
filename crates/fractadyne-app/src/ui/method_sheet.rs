@@ -295,6 +295,7 @@ impl crate::FractadyneApp {
         let old = self.method_sheet.atlas.take();
         match atlas::render_atlas(&rs, 0, &cells, cell, cols, old) {
             Ok(a) => {
+                self.note_other_work(&rs.queue);
                 self.method_sheet.atlas = Some(a);
                 self.method_sheet.atlas_cells = recolor;
                 self.method_sheet.drawn_for = Some(key);

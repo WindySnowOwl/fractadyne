@@ -8,7 +8,7 @@ use crate::tunables::{SETTLE_COMPLETION_TIMEOUT_US, SETTLE_INFLIGHT_MAX};
 const TILE: u64 = 8_062_084_800;
 
 fn done(price_ms: u64, steps: u64) -> ViewDone {
-    ViewDone { seq: 1, price_us: price_ms * 1000, steps }
+    ViewDone { seq: 1, price_us: price_ms * 1000, steps, ..Default::default() }
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn outstanding_work_is_counted_from_registration_until_its_callback() {
     assert_eq!(p.view_outstanding(0), 2);
     assert_eq!(p.view_outstanding(1), 0, "the other view's queue is its own");
     // …and the callback records the one that completed (they fire in order).
-    *p.view_done[0].lock().unwrap() = ViewDone { seq: 1, price_us: 30_000, steps: TILE };
+    *p.view_done[0].lock().unwrap() = ViewDone { seq: 1, price_us: 30_000, steps: TILE, ..Default::default() };
     assert_eq!(p.view_outstanding(0), 1);
     assert_eq!(p.view_last_done(0).price_us, 30_000);
     p.view_done[0].lock().unwrap().seq = 2;

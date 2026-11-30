@@ -110,6 +110,7 @@ mod sysinfo;
 mod theme;
 mod tone;
 mod calibration;
+mod other_work;
 mod timing_witness;
 mod tunables;
 mod txt_location;
@@ -1599,6 +1600,16 @@ struct Perf {
     /// `view_done`. Never latched; frozen only while presents are throttled. The admission bounds
     /// every dispatch by it (`ADMISSION`).
     wall_cap: [u64; 2],
+    /// What excused each view's last such reading as a wait (0: nothing did), and the largest job
+    /// known to come back at once, by arithmetic and for both views (`render::wall_price`); what
+    /// excuses one is the app's own work in the same queue.
+    wall_excused: [u64; 2],
+    wall_quick: [u64; 3],
+    wall_excused_line: [diag::LineLimiter; 2],
+    other_work: other_work::OtherWork,
+    other_work_line: diag::LineLimiter,
+    /// When the last `update` was done with its frame (`app_micros`): `render::work_sent_at`.
+    update_done_at: u64,
     /// The `view_done` sequence last priced into `wall_cap`.
     view_priced_seq: [u64; 2],
     /// The last frame a reading reached this view's learned budget: a GPU reading, or the wall
@@ -2795,6 +2806,12 @@ impl Default for Perf {
             prev_offscreen_ms: 0.0,
             wall_probe: [None, None],
             wall_cap: [0, 0],
+            wall_excused: [0, 0],
+            wall_quick: [0; 3],
+            wall_excused_line: [diag::LineLimiter::default(), diag::LineLimiter::default()],
+            other_work: other_work::OtherWork::default(),
+            other_work_line: diag::LineLimiter::default(),
+            update_done_at: 0,
             view_priced_seq: [0, 0],
             fed_frame: [0, 0],
             first_unfed_dispatch: [0, 0],
@@ -19896,6 +19913,7 @@ impl eframe::App for FractadyneApp {
         self.poll_formula_compile(ctx);
         // The coloring hook: a saved file rebuilt, and its color pipeline made before a frame needs it.
         self.poll_coloring_hook(ctx);
+        self.report_other_work();
         // Motion-jam bookkeeping: retire completed full-size dispatches (the callbacks fired
         // since last frame), then arm registrations owed from LAST frame's dispatches — eframe
         // has submitted that work by now, so `on_submitted_work_done` covers it and nothing
@@ -19933,12 +19951,25 @@ impl eframe::App for FractadyneApp {
                 if done.seq > self.perf.view_priced_seq[v] {
                     self.perf.view_priced_seq[v] = done.seq;
                     if self.perf.present_throttle < render::PRESENT_THROTTLE_FRAMES {
-                        self.perf.wall_cap[v] = render::wall_cap_step(
-                            self.perf.wall_cap[v],
-                            done.steps,
-                            done.price_us as f64 / 1000.0,
-                            !self.render_cfg.auto_iter,
-                        );
+                        let was = render::WallState { cap: self.perf.wall_cap[v], excused: self.perf.wall_excused[v] };
+                        let now = render::wall_price(was, &mut self.perf.wall_quick, &done, !self.render_cfg.auto_iter);
+                        (self.perf.wall_cap[v], self.perf.wall_excused[v]) = (now.cap, now.excused);
+                        if now.excused != 0 {
+                            if let Some(held) = self.perf.wall_excused_line[v].admit(diag::elapsed_ms(), 2_000) {
+                                diag::log_line(
+                                    "render",
+                                    &format!(
+                                        "v{v}: a {:.3e}-step job came back after {:.0} ms behind the app's own thumbnails; \
+                                         its wall cap stays {} (a job of {:.3e} has come back at once){}",
+                                        done.steps as f64,
+                                        done.price_us as f64 / 1000.0,
+                                        if now.cap == 0 { "off".to_string() } else { format!("{:.3e}", now.cap as f64) },
+                                        self.perf.wall_quick.get(done.mode as usize).map_or(0.0, |&q| q as f64),
+                                        if held > 0 { format!(" (+{held} held back)") } else { String::new() },
+                                    ),
+                                );
+                            }
+                        }
                     }
                 }
                 // The settle-tile gate (see `Perf::view_reg_pending`): one registration covers all
@@ -19947,13 +19978,15 @@ impl eframe::App for FractadyneApp {
                     let seq = self.perf.view_reg_seq[v] + 1;
                     self.perf.view_reg_seq[v] = seq;
                     self.perf.view_reg_at[v] = app_micros();
-                    let (at, steps) = (self.perf.view_dispatch_at[v], self.perf.view_dispatch_steps[v]);
+                    let at = render::work_sent_at(self.perf.view_dispatch_at[v], self.perf.update_done_at);
+                    let steps = self.perf.view_dispatch_steps[v];
+                    let (mode, behind) = (self.perf.budget_mode[v], self.perf.other_work.ahead_of(at));
                     let done = self.perf.view_done[v].clone();
                     q.on_submitted_work_done(move || {
                         let price_us = app_micros().saturating_sub(at);
                         if let Ok(mut d) = done.lock() {
                             if seq > d.seq {
-                                *d = render::ViewDone { seq, price_us, steps };
+                                *d = render::ViewDone { seq, price_us, steps, mode, behind };
                             }
                         }
                     });
@@ -21158,6 +21191,7 @@ impl eframe::App for FractadyneApp {
         self.uitest_note_text(ctx);
         self.emit_frame_records(ctx, body_ms);
         self.perf.prev_body_ms = body_ms;
+        self.perf.update_done_at = app_micros();
         // A file picker this frame held open is a person choosing, not a dispatch (`diag::modal`).
         self.perf.offscreen_ms += diag::take_modal_ms();
         self.perf.prev_offscreen_ms = self.perf.offscreen_ms;

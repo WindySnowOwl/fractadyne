@@ -494,6 +494,14 @@ detail is in the git history.
   supersampling of the finished views, so they were drawn again, coarse, then again at each step
   back up, allocating new buffers each time. It now judges only a view whose own work could have
   made the frame slow.
+- **Waiting behind the palette browser no longer counts as a slow graphics card.** A guard limits
+  how much work a view may send at once when its work takes over 0.6 s to come back. It counted
+  the wait as well. Opening the palette browser in the dual view could hold the app up for 0.7 to
+  1 s on an RTX 3070, and both views, whose small passes had waited behind its thumbnails, were
+  then held to a fraction of their usual work until enough quick passes had come back. A view
+  whose small pass waited behind the app's own thumbnails keeps its limit now. Work that is slow
+  by itself is limited as before. Time the app spends on the rest of the frame before it sends
+  the work no longer counts either: a first frame of 6.5 s at start-up counted as the card's.
 - **The first start after an update no longer times the graphics card at its idle speed.** On a
   graphics card Fractadyne has no measurements for, the first start of a new version times the
   card, and the speed it finds limits how much work one pass may give it. That start compiles the
