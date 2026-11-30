@@ -2,6 +2,12 @@
 //! their files as they are built in. ⛔Never typed in: a coordinate copied by hand for
 //! `trap-fit-view` had digits wrong where nothing would have shown it (2026-11-30).
 
+/// `04-seahorse-1e12.fdn` (at 3.9e12x).
+pub(crate) const SEAHORSE_4E12: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../validation/corpus/locations/04-seahorse-1e12.fdn"));
+/// `08-deep-6.6e43.fdn` (at 8.9e43x).
+pub(crate) const DEEP_9E43: &str =
+    include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../validation/corpus/locations/08-deep-6.6e43.fdn"));
 /// `35-field-dive-1p47e77.fdn`.
 pub(crate) const DIVE_1E77: &str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../validation/corpus/locations/35-field-dive-1p47e77.fdn"));

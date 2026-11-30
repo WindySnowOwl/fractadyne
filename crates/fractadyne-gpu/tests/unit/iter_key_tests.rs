@@ -18,6 +18,20 @@ fn the_stripe_tail_changes_the_iteration_key() {
     assert!(key(params(true, 16)) != key(params(true, 4)), "a new tail length must re-iterate");
 }
 
+/// A custom formula's values are read from the uniform, so a new one is the same module
+/// (`CustomShader::key`): the frame's key must go by the picture, or the old frame would stay.
+#[test]
+fn another_value_of_a_custom_formulas_parameter_changes_the_iteration_key() {
+    let formula = fractadyne_core::ir::parse::parse("z = z^2 + p1*c").unwrap();
+    let a = custom::build(&formula, &[(0.5, 0.0)]).unwrap();
+    let b = a.with_params(&[(0.5, 1.0e-9)]).unwrap();
+    let key = |c: Option<&custom::CustomShader>| MandelbrotParams { custom: c.cloned().map(Arc::new), ..MandelbrotParams::default() }.iter_key([64, 64], 0, 0);
+    assert_eq!(a.key, b.key, "the control: one module");
+    assert!(key(Some(&a)) == key(Some(&a.clone())), "the same values must give the same key");
+    assert!(key(Some(&a)) != key(Some(&b)), "another value must re-iterate");
+    assert!(key(None) != key(Some(&a)));
+}
+
 /// B2: the key holds what the iteration accumulates, not the method on screen. Smooth and
 /// Distance accumulate nothing, so switching between them only recolors; a statistic's parameter
 /// (stripe frequency and tail, trap shape) counts only while that statistic is accumulated.

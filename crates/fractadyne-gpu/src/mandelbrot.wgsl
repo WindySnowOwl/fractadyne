@@ -1130,6 +1130,10 @@ struct IterU {
     // 1/period, ln r (or ln ε), the fraction's scale, the formula (1 linear, 2 superattracting).
     basin_a: vec4<f32>,
     basin_k: vec4<f32>,
+    // A CUSTOM FORMULA'S PARAMETERS p1 to p5 (custom.rs `CustomShader::params`), each df32: (re hi, re
+    // lo, im hi, im lo); zeros for a built-in. Its generated step reads them from here, so a new
+    // value needs no new module.
+    cparam: array<vec4<f32>, 5>,
 };
 @group(0) @binding(0) var<uniform> iu: IterU;
 // Reference orbit as double-single: each Z_n = (re.hi, im.hi, re.lo, im.lo). When BLA is on,

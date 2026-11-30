@@ -779,6 +779,7 @@ impl FractadyneApp {
     pub(crate) fn draw_right_panel(&mut self, ctx: &egui::Context) {
         // Set again below where the Cycle slider and the light's dial draw this frame.
         self.perf.layout.cycle_slider = None;
+        self.perf.layout.formula_track = None;
         self.perf.layout.light_dial = None;
         self.perf.layout.phase_note = None;
         self.perf.layout.method_box = None;
@@ -815,6 +816,7 @@ impl FractadyneApp {
                         .default_open(true)
                         .show(ui, |ui| self.lsystem_panel(ui));
                 }
+                self.formula_slider_section(ui);
                 egui::CollapsingHeader::new(tr!(panel_section_navigate)).id_salt("fractadyne.panel.navigate").default_open(true).show(ui, |ui| {
                 labelled(ui, &tr!(panel_zoom_speed), |ui| {
                     ui.add(

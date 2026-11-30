@@ -77,6 +77,7 @@ mod farm;
 mod harness;
 mod custom_formula;
 mod formula_library;
+mod formula_sliders;
 mod fractal;
 mod life_view;
 pub(crate) use life_view::UiPointer;
@@ -1362,6 +1363,8 @@ struct Perf {
     /// Reactive builds dropped because the reference installed while they ran fits the view
     /// better (`render::reactive_build_overtaken`), per view, cumulative (`--zoomtest`).
     overtaken_installs: [u64; 2],
+    /// References thrown away because the custom formula's values changed while they were built.
+    other_values_refs: [u64; 2],
     /// Latched once per session: a build rate this high is a bug, not a workload (the reactive
     /// path plus a full lookahead queue is single digits per second).
     build_storm_warned: bool,
@@ -1782,7 +1785,8 @@ struct Perf {
     ui_compile_ms: f64,
     /// Milliseconds the start-up speed probe took (`render::speed_probe`), or its re-check where that
     /// runs on this thread (OpenGL, `render::speed_probe::recheck`), or start-up's shader build or
-    /// the wait for it (`startup_shaders`), run this frame BEFORE its interval is measured: handed to
+    /// the wait for it (`startup_shaders`), or the UI walk's formula steps' own exports, run this
+    /// frame BEFORE its interval is measured: handed to
     /// `ui_compile_ms` once it is, so the NEXT interval discounts it.
     pub(crate) startup_probe_ms: f64,
     /// ⭐DIAGNOSTIC INSTRUMENT (`FRACTADYNE_BLA_DROP_FRAMES=N`, default off). Frames of BLA
@@ -2728,6 +2732,7 @@ impl Default for Perf {
             prefetch_count: 0,
             lookahead_installs: 0,
             overtaken_installs: [0, 0],
+            other_values_refs: [0, 0],
             build_storm_warned: false,
             rate_t0: None,
             recompute_per_s: 0.0,
@@ -5399,6 +5404,9 @@ pub(crate) struct LayoutRects {
     /// The Coloring section's Cycle slider (its track and number), when it drew wholly inside the
     /// panel's visible area: `--uitest`'s `slider-*` steps click and double-click its track.
     pub(crate) cycle_slider: Option<egui::Rect>,
+    /// The track of the first of a custom formula's sliders, likewise: `--uitest`'s
+    /// `formula-slider*` steps drag it.
+    pub(crate) formula_track: Option<egui::Rect>,
     /// The Effects section's light dial, when it drew wholly inside the panel's visible area:
     /// `--uitest`'s `light-dial-*` steps press, drag and double-click on it.
     pub(crate) light_dial: Option<egui::Rect>,
@@ -11509,6 +11517,22 @@ impl FractadyneApp {
 
     /// Drop both per-view reference caches (call when the formula/mode/center changes
     /// such that the cached references no longer apply).
+    /// Drop the references built for other values of the custom formula's parameters, as a slider
+    /// changes one. Unlike [`Self::invalidate_refs`], a build in flight is left to finish: its thread
+    /// runs on either way, so dropping it on every frame of a drag would pile up bignum builds. Its
+    /// result is for other values, and is thrown away when it is in (`RecomputeResult::custom`); the
+    /// next build starts then. Nor is what the view has learned (its iterations, its color range)
+    /// reset: the picture changes little from one frame of a drag to the next.
+    fn drop_other_values_refs(&mut self) {
+        for cache in &mut self.ref_cache {
+            cache.ref_pt = None;
+        }
+        self.pending_coarse = [None, None];
+        self.pending_install = [None, None];
+        self.ref_prefetch.clear();
+        self.hold_prefetch.clear();
+    }
+
     fn invalidate_refs(&mut self) {
         self.ref_cache[0].ref_pt = None;
         self.ref_cache[1].ref_pt = None;
@@ -19693,9 +19717,12 @@ impl eframe::App for FractadyneApp {
         // by the last frame's rect landed where the dial had been (the full walk, 2026-11-22: a
         // drag to the dial's top came out below its middle, 3pi/2). At most 120 frames a step:
         // a dial that never draws still lets the step end, and its check says where it was.
-        use crate::UiPointer::{LightDialMove, LightDialPress, LightDialRelease, SpotMove, SpotPress, SpotRelease, ViewDialMove, ViewDialPress, ViewDialRelease};
+        use crate::UiPointer::{FormulaTrackMove, LightDialMove, LightDialPress, LightDialRelease, SpotMove, SpotPress, SpotRelease, ViewDialMove, ViewDialPress, ViewDialRelease};
         let dial = match self.harness.uitest_pointer.front() {
             Some(LightDialMove(..) | LightDialPress(..) | LightDialRelease(..)) => Some(self.perf.layout.light_dial),
+            // Only the first: the slider's section opens as the step begins, and a drag's own events
+            // follow one another at once.
+            Some(FormulaTrackMove(_)) if !ctx.input(|i| i.pointer.any_down()) => Some(self.perf.layout.formula_track),
             Some(ViewDialMove(..) | ViewDialPress(..) | ViewDialRelease(..)) => Some(self.perf.layout.view_dial),
             Some(SpotMove(s) | SpotPress(s)) => Some(self.perf.layout.spot(*s)),
             // The release follows its press at once.

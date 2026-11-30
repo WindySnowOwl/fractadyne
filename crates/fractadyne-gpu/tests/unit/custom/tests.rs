@@ -124,7 +124,7 @@ fn powers_hybrids_parameters_and_functions_generate_valid_modules() {
     assert!(s.source.contains("switch (iter % 3u)") && s.source.contains("default: { return custom_phase2(z, c, zp); }"));
     assert!((s.power - 12f32.cbrt()).abs() < 1e-6);
 
-    // z² + p0·z + c, parameter baked as a df32 literal.
+    // z² + p0·z + c, its parameter read from the uniform as df32, whatever the value.
     let mut b = Builder::new();
     let z = b.push(Op::Z);
     let s2 = b.push(Op::Sqr(z));
@@ -136,7 +136,9 @@ fn powers_hybrids_parameters_and_functions_generate_valid_modules() {
     let formula = single(b.finish(out).unwrap());
     assert!(matches!(build(&formula, &[]), Err(CustomError::Ir(IrError::MissingParam { index: 0, supplied: 0 }))));
     let s = build(&formula, &[(0.1, -0.25)]).unwrap();
-    assert!(s.source.contains(&format!("cset(vec2<f32>(0.1, {:?}), vec2<f32>(-0.25, 0.0))", (0.1 - 0.1f32 as f64) as f32)));
+    assert!(s.source.contains("= cset(iu.cparam[0].xy, iu.cparam[0].zw);"));
+    assert_eq!(s.params[0], [0.1, (0.1 - 0.1f32 as f64) as f32, -0.25, 0.0]);
+    assert_eq!(s.params[1..], [[0.0; 4]; PARAMS - 1]);
 
     // Every elementary function and a complex power: valid, and the f32 tier.
     for (name, op) in [
@@ -190,6 +192,68 @@ fn powers_hybrids_parameters_and_functions_generate_valid_modules() {
     let s = build(&single(b.finish(out).unwrap()), &[]).unwrap();
     assert!(s.source.contains("df_mul(v5.re, vec2<f32>(0.1,"), "an inexact f32 scale uses df_mul");
     assert_eq!(s.precision, Precision::Df32);
+}
+
+/// A formula that reads p1 and p3 (and not p2), as `z = z^2 + p1*z + p3`.
+fn reads_p1_and_p3() -> Formula {
+    let mut b = Builder::new();
+    let z = b.push(Op::Z);
+    let s = b.push(Op::Sqr(z));
+    let (p1, p3) = (b.push(Op::Param(0)), b.push(Op::Param(2)));
+    let pz = b.push(Op::Mul(p1, z));
+    let t = b.push(Op::Add(s, pz));
+    let out = b.push(Op::Add(t, p3));
+    single(b.finish(out).unwrap())
+}
+
+#[test]
+fn another_value_is_the_same_module_and_another_picture() {
+    let f = reads_p1_and_p3();
+    let a = build(&f, &[(0.5, 0.0), (9.0, 9.0), (1.0, -2.0)]).unwrap();
+    assert_eq!(a.params[0], [0.5, 0.0, 0.0, 0.0]);
+    assert_eq!(a.params[2], [1.0, 0.0, -2.0, 0.0]);
+    // Each number on its own: a new picture from the same module, as building it afresh makes it.
+    let mut pictures = vec![a.picture];
+    for values in [
+        [(0.25, 0.0), (9.0, 9.0), (1.0, -2.0)],
+        [(0.5, 1.0e-30), (9.0, 9.0), (1.0, -2.0)],
+        [(0.5 + 1.0e-12, 0.0), (9.0, 9.0), (1.0, -2.0)],
+        [(0.5, 0.0), (9.0, 9.0), (1.5, -2.0)],
+        [(0.5, 0.0), (9.0, 9.0), (1.0, 2.0)],
+        [(1.0, -2.0), (9.0, 9.0), (0.5, 0.0)],
+    ] {
+        let b = a.with_params(&values).unwrap();
+        let fresh = build(&f, &values).unwrap();
+        assert!(Arc::ptr_eq(&a.source, &b.source), "{values:?}: the module is shared, not made again");
+        assert_eq!((b.key, &*fresh.source), (a.key, &*a.source), "{values:?}");
+        assert_eq!((b.picture, b.params), (fresh.picture, fresh.params), "{values:?}");
+        assert!(!pictures.contains(&b.picture), "{values:?} drew the picture of other values");
+        pictures.push(b.picture);
+    }
+    assert_eq!([0, 1, 2, 3, PARAMS].map(|i| a.reads(i)), [true, false, true, false, false]);
+    // One the formula does not read is no part of the picture, whatever it is.
+    let unread = a.with_params(&[(0.5, 0.0), (-1.0e300, 3.0), (1.0, -2.0), (7.0, 7.0)]).unwrap();
+    assert_eq!((unread.picture, unread.params), (a.picture, a.params));
+    // Another formula with the same values is another picture too.
+    let other = build(&single(builtin_step(f::MANDELBROT).unwrap()), &[]).unwrap();
+    assert!(other.key != a.key && other.picture != a.picture);
+    assert_eq!(uniform_params(None), [[0.0; 4]; PARAMS]);
+    assert_eq!(uniform_params(Some(&a)), a.params);
+}
+
+#[test]
+fn a_value_that_does_not_fit_is_refused_and_so_is_a_missing_one() {
+    let f = reads_p1_and_p3();
+    let a = build(&f, &[(0.0, 0.0); 3]).unwrap();
+    assert!(matches!(a.with_params(&[(0.0, 0.0); 2]), Err(CustomError::Ir(IrError::MissingParam { index: 2, supplied: 2 }))));
+    assert!(matches!(a.with_params(&[(0.0, 1.0e39), (0.0, 0.0), (0.0, 0.0)]), Err(CustomError::OutOfRange(v)) if v == 1.0e39));
+    assert!(matches!(a.with_params(&[(0.0, 0.0), (0.0, 0.0), (f64::NAN, 0.0)]), Err(CustomError::OutOfRange(_))));
+    // More than the uniform holds.
+    let mut b = Builder::new();
+    let k = b.push(Op::Param(PARAMS as u16));
+    let z = b.push(Op::Z);
+    let out = b.push(Op::Add(z, k));
+    assert!(matches!(build(&single(b.finish(out).unwrap()), &[(0.0, 0.0); PARAMS + 1]), Err(CustomError::Invalid(_))));
 }
 
 #[test]

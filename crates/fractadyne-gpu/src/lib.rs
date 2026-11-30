@@ -148,6 +148,9 @@ pub(crate) struct IterUniforms {
     /// …and its constants: `(1/period, ln r or ln ε, the fraction's scale, the formula: 1 linear,
     /// 2 superattracting)`.
     pub(crate) basin_k: [f32; 4],
+    /// A CUSTOM FORMULA'S PARAMETERS (the shader's `cparam`, [`custom::uniform_params`]); zeros for a
+    /// built-in. The last rows, so no field moved.
+    pub(crate) cparam: [[f32; 4]; custom::PARAMS],
 }
 
 /// The trap's tail for the shader (`trap_tail_g`, `trap_tail_inv`, `trap_tail_b`,
@@ -1258,7 +1261,8 @@ struct IterKey {
     orbit_id: u64,
     mode: u32,
     formula: u32,
-    /// The custom formula's shader key (0 for a built-in): every custom formula is `formula` 1000.
+    /// The custom formula's picture key, its parameters' values included (0 for a built-in): every
+    /// custom formula is `formula` 1000.
     custom: u64,
     julia: u32,
     delta_exp: i32,
@@ -3401,7 +3405,7 @@ pub(crate) fn shader_module_for(
             pipeline_compile::set_source(c.key);
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("fractadyne.custom"),
-                source: wgpu::ShaderSource::Wgsl(c.source.as_str().into()),
+                source: wgpu::ShaderSource::Wgsl((*c.source).into()),
             })
         }
     }
@@ -4786,7 +4790,7 @@ impl MandelbrotParams {
             orbit_id: self.orbit_id,
             mode: self.mode,
             formula: self.formula,
-            custom: self.custom.as_ref().map_or(0, |c| c.key),
+            custom: self.custom.as_ref().map_or(0, |c| c.picture),
             julia: self.julia,
             delta_exp: self.delta_exp,
             orbit_stats: orbit_stats.bits(),
@@ -5685,6 +5689,7 @@ impl CallbackTrait for MandelbrotParams {
                 view_rot: view_rot_row(self.rotation),
                 basin_a: basin_rows(self.basin.as_ref()).0,
                 basin_k: basin_rows(self.basin.as_ref()).1,
+                cparam: custom::uniform_params(self.custom.as_deref()),
             };
             // A split pass is a single full-frame pass by definition (`MandelbrotParams::split`).
             let split_on = self.split[0] > 1 && self.chunk_range.is_none() && self.tile.is_none();
@@ -6526,8 +6531,8 @@ pub fn live_iter_pipeline(render_state: &egui_wgpu::RenderState, mode: u32) -> O
 /// layouts, and deliver them on the returned channel. The render thread otherwise builds them on
 /// the first frame that draws the formula — ~0.8 s on the RTX 3080 before mode 2 (`fs_iterate`,
 /// the chunk pass and its resolve; design/custom-formulas.md §5.1), more with the floatexp chunk
-/// pair, a frozen window on every Apply, and every
-/// parameter change is a new module. `None` when the renderer is not installed yet, on OpenGL (see
+/// pair, a frozen window on every Apply. Another parameter value is the same module, compiled once
+/// ([`custom_ready`]). `None` when the renderer is not installed yet, on OpenGL (see
 /// the body), or the thread could not start (the render thread's own build still covers it).
 pub fn compile_custom_async(
     render_state: &egui_wgpu::RenderState,
@@ -6556,6 +6561,13 @@ pub fn compile_custom_async(
         })
         .ok()?;
     Some(rx)
+}
+
+/// Whether the renderer already holds `shader`'s pipelines: it drew this formula last, with
+/// whatever parameter values.
+pub fn custom_ready(render_state: &egui_wgpu::RenderState, shader: &custom::CustomShader) -> bool {
+    let guard = render_state.renderer.read();
+    guard.callback_resources.get::<Renderer>().is_some_and(|r| r.custom.as_ref().map(|p| p.key) == Some(shader.key))
 }
 
 /// Make sure the renderer holds `shader`'s pipelines, compiling them HERE, on the caller's thread,

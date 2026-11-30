@@ -26,6 +26,7 @@
 //! so a generated built-in step is the built-in step's own helper calls.
 
 use fractadyne_core::ir::{Cmp, Formula, Func, Op, Program, Round, Val};
+use std::sync::Arc;
 
 /// The renderer's WGSL ([`crate::renderer_wgsl`]), which a custom formula's module is cut from.
 fn fixed() -> &'static str {
@@ -97,12 +98,22 @@ pub enum Precision {
 }
 
 /// A custom formula's complete shader module, ready to compile.
+///
+/// ⭐**Its module does not depend on the parameters' values** ([`Self::params`], read from the iterate
+/// uniform), so a new value costs no compile ([`Self::with_params`]): the pipelines go by
+/// [`Self::key`], and anything that keeps a PICTURE (a frame, a walk, a thumbnail) by
+/// [`Self::picture`], which the values are part of.
 #[derive(Clone, Debug)]
 pub struct CustomShader {
     /// The WGSL module: the fixed module with the generated step spliced in.
-    pub source: String,
-    /// FNV-1a of `source` — the pipeline-cache key.
+    pub source: Arc<str>,
+    /// FNV-1a of `source`: the pipeline-cache key, the same whatever the parameters' values.
     pub key: u64,
+    /// `key` and the parameters' values: what a frame of this formula is told apart by.
+    pub picture: u64,
+    /// `p1`.. as the iterate uniform holds them (`IterU.cparam`): each df32, `[re hi, re lo, im
+    /// hi, im lo]`; zeros for one the formula does not read.
+    pub params: [[f32; 4]; PARAMS],
     /// The escape degree smooth coloring divides by (2 where the formula has none).
     pub power: f32,
     pub precision: Precision,
@@ -114,6 +125,8 @@ pub struct CustomShader {
     /// Whether the chunked passes may carry it: not a formula with Fractint's sections, whose
     /// persistent variables and init live only in the single-pass direct loop.
     pub resumable: bool,
+    /// Which parameters the formula reads.
+    reads: [bool; PARAMS],
 }
 
 /// A custom formula's cost per step relative to Mandelbrot, for the dispatch ceiling
@@ -197,9 +210,25 @@ impl From<fractadyne_core::ir::IrError> for CustomError {
     }
 }
 
-/// Build (and validate) the shader module for `formula` with its parameter values baked in.
-pub fn build(formula: &Formula, params: &[(f64, f64)]) -> Result<CustomShader, CustomError> {
-    let need = formula.param_count();
+/// How many parameters the iterate uniform holds (`IterU.cparam`): as many as a formula may have.
+pub const PARAMS: usize = fractadyne_core::ir::parse::MAX_PARAMS;
+
+/// Which parameters `formula` reads (`p3` alone, say, reads the third and not the first two).
+pub fn params_read(formula: &Formula) -> Result<[bool; PARAMS], CustomError> {
+    let mut read = [false; PARAMS];
+    for op in formula.init().into_iter().chain(formula.phases()).flat_map(|p| p.insts()) {
+        if let Op::Param(p) = *op {
+            let n = p as usize + 1;
+            *read.get_mut(p as usize).ok_or_else(|| CustomError::Invalid(format!("{n} parameters; a formula has at most {PARAMS}")))? = true;
+        }
+    }
+    Ok(read)
+}
+
+/// The parameters' values as the iterate uniform holds them. One the formula does not read is 0
+/// whatever its value: it is never refused, and never tells two pictures apart.
+fn param_rows(params: &[(f64, f64)], read: &[bool; PARAMS]) -> Result<[[f32; 4]; PARAMS], CustomError> {
+    let need = read.iter().rposition(|r| *r).map_or(0, |i| i + 1);
     if params.len() < need {
         return Err(fractadyne_core::ir::IrError::MissingParam {
             index: (need - 1) as u16,
@@ -207,14 +236,52 @@ pub fn build(formula: &Formula, params: &[(f64, f64)]) -> Result<CustomShader, C
         }
         .into());
     }
+    let mut rows = [[0.0; 4]; PARAMS];
+    for ((row, &(re, im)), _) in rows.iter_mut().zip(params).zip(read).filter(|(_, r)| **r) {
+        let ((a, b), (c, d)) = (df_parts(re)?, df_parts(im)?);
+        *row = [a, b, c, d];
+    }
+    Ok(rows)
+}
+
+/// [`CustomShader::picture`]: the module's key and every bit of the values.
+fn picture_key(key: u64, params: &[[f32; 4]; PARAMS]) -> u64 {
+    let mut bytes = key.to_le_bytes().to_vec();
+    bytes.extend(params.iter().flatten().flat_map(|v| v.to_bits().to_le_bytes()));
+    fnv1a(&bytes)
+}
+
+/// The iterate uniform's parameter rows (`IterU.cparam`) for a frame: zeros for a built-in.
+pub(crate) fn uniform_params(custom: Option<&CustomShader>) -> [[f32; 4]; PARAMS] {
+    custom.map_or([[0.0; 4]; PARAMS], |c| c.params)
+}
+
+impl CustomShader {
+    /// Whether the formula reads parameter `param` (0 for `p1`).
+    pub fn reads(&self, param: usize) -> bool {
+        self.reads.get(param).copied().unwrap_or(false)
+    }
+
+    /// The same formula with other values: the module, and so its compiled pipelines, as they are.
+    pub fn with_params(&self, params: &[(f64, f64)]) -> Result<CustomShader, CustomError> {
+        let params = param_rows(params, &self.reads)?;
+        Ok(CustomShader { params, picture: picture_key(self.key, &params), ..self.clone() })
+    }
+}
+
+/// Build (and validate) the shader module for `formula`, for the parameter values `params`, which
+/// the module itself does not hold.
+pub fn build(formula: &Formula, params: &[(f64, f64)]) -> Result<CustomShader, CustomError> {
+    let reads = params_read(formula)?;
+    let params = param_rows(params, &reads)?;
     let power = formula.escape_degree().filter(|d| *d > 1.0 && d.is_finite()).unwrap_or(2.0) as f32;
-    let (mut step, precision) = step_source(formula, params)?;
+    let (mut step, precision) = step_source(formula)?;
     let perturbation = fractadyne_core::ir::perturb::perturbed_formula(formula);
     match &perturbation {
         Ok(p) => {
-            step.push_str(&pstep_source(p, params)?);
-            step.push_str(&fstep_source(p, params)?);
-            step.push_str(&fxstep_source(p, params)?);
+            step.push_str(&pstep_source(p)?);
+            step.push_str(&fstep_source(p)?);
+            step.push_str(&fxstep_source(p)?);
         }
         // Never dispatched (the app renders a non-perturbable formula directly), but the
         // perturbation paths call them, so they must exist.
@@ -228,9 +295,13 @@ fn custom_fxstep(z: Fe, dz: Fe, dc: Fe, iter: u32) -> Fe { return dz; }
     step.push_str(&format!("const CUSTOM_PHASES: u32 = {}u;\n", formula.phases().len()));
     let source = splice(&step, power, formula.init().is_some(), formula.has_bailout())?;
     validate(&source)?;
+    let key = fnv1a(source.as_bytes());
     Ok(CustomShader {
-        key: fnv1a(source.as_bytes()),
-        source,
+        key,
+        picture: picture_key(key, &params),
+        params,
+        reads,
+        source: source.into(),
         power,
         precision,
         cost_factor: cost_factor(formula),
@@ -254,7 +325,7 @@ fn phase_dispatch(out: &mut String, name: &str, args: &str, n: usize) {
 }
 
 /// The generated functions: one per phase, and `custom_step` choosing by iteration.
-fn step_source(formula: &Formula, params: &[(f64, f64)]) -> Result<(String, Precision), CustomError> {
+fn step_source(formula: &Formula) -> Result<(String, Precision), CustomError> {
     let mut out = String::new();
     let mut precision = Precision::Df32;
     // Fractint's persistent variables and the bailout's verdict: per-invocation globals, zero (and
@@ -267,14 +338,14 @@ fn step_source(formula: &Formula, params: &[(f64, f64)]) -> Result<(String, Prec
     }
     if let Some(init) = formula.init() {
         out.push_str("fn custom_init(z: Cdf, c: Cdf) -> Cdf {\n");
-        if phase_body(init, params, &mut out)? == Precision::F32 {
+        if phase_body(init, &mut out)? == Precision::F32 {
             precision = Precision::F32;
         }
         out.push_str("}\n");
     }
     for (k, prog) in formula.phases().iter().enumerate() {
         out.push_str(&format!("fn custom_phase{k}(z: Cdf, c: Cdf, zp: Cdf) -> Cdf {{\n"));
-        if phase_body(prog, params, &mut out)? == Precision::F32 {
+        if phase_body(prog, &mut out)? == Precision::F32 {
             precision = Precision::F32;
         }
         out.push_str("}\n");
@@ -290,11 +361,11 @@ fn step_source(formula: &Formula, params: &[(f64, f64)]) -> Result<(String, Prec
 /// The perturbed step: `custom_pstep(Z, δz, δc, iter)` → δz', over `custom_pphase{k}(Z, C, δz, δc)`
 /// with `C` the REFERENCE's c — the Julia constant, or the view center less the reference offset
 /// (which is how the perturbation paths define δc: pixel − reference).
-fn pstep_source(perturbed: &Formula, params: &[(f64, f64)]) -> Result<String, CustomError> {
+fn pstep_source(perturbed: &Formula) -> Result<String, CustomError> {
     let mut out = String::new();
     for (k, prog) in perturbed.phases().iter().enumerate() {
         out.push_str(&format!("fn custom_pphase{k}(z: Cdf, c: Cdf, dz: Cdf, dc: Cdf) -> Cdf {{\n"));
-        phase_body(prog, params, &mut out)?;
+        phase_body(prog, &mut out)?;
         out.push_str("}\n");
     }
     out.push_str(
@@ -319,7 +390,7 @@ fn custom_pstep(z: Cdf, dz: Cdf, dc: Cdf, iter: u32) -> Cdf {
 
 /// One `let` per instruction. In a perturbed program (the df32 step), a product of a perturbation
 /// and a full-size `B ± P` takes the latter as [`wide_operand`] forms it.
-fn phase_body(prog: &Program, params: &[(f64, f64)], out: &mut String) -> Result<Precision, CustomError> {
+fn phase_body(prog: &Program, out: &mut String) -> Result<Precision, CustomError> {
     let mut precision = Precision::Df32;
     let v = |i: Val| format!("v{}", i.index());
     let class = classes(prog);
@@ -333,7 +404,7 @@ fn phase_body(prog: &Program, params: &[(f64, f64)], out: &mut String) -> Result
         };
         let (expr, f32_tier) = match folded {
             Some(e) => (e, false),
-            None => cdf_expr(i, op, params, &v, out)?,
+            None => cdf_expr(i, op, &v, out)?,
         };
         if f32_tier {
             precision = Precision::F32;
@@ -357,7 +428,6 @@ fn phase_body(prog: &Program, params: &[(f64, f64)], out: &mut String) -> Result
 fn cdf_expr(
     i: usize,
     op: &Op,
-    params: &[(f64, f64)],
     v: &dyn Fn(Val) -> String,
     out: &mut String,
 ) -> Result<(String, bool), CustomError> {
@@ -366,10 +436,8 @@ fn cdf_expr(
         Op::Z => "z".to_string(),
         Op::C => "c".to_string(),
         Op::ZPrev => "zp".to_string(),
-        Op::Param(p) => {
-            let (re, im) = params[p as usize];
-            format!("cset({}, {})", df(re)?, df(im)?)
-        }
+        // From the uniform, which a new value changes without a new module (`CustomShader::params`).
+        Op::Param(p) => format!("cset(iu.cparam[{p}].xy, iu.cparam[{p}].zw)"),
         Op::Const(re, im) => format!("cset({}, {})", df(re)?, df(im)?),
         Op::Add(a, b) => format!("c_add({}, {})", v(a), v(b)),
         Op::Sub(a, b) => format!("c_sub({}, {})", v(a), v(b)),
@@ -591,11 +659,11 @@ fn pow2(k: f64) -> bool {
 /// perturbation in between in floatexp (`Fe`), so nothing underflows past f32's exponent floor
 /// (1e-38) — which is where the df32 step stops, at ~1e36×. Reference-side and full-size values
 /// stay df32. Same phases and `C` as [`pstep_source`].
-fn fstep_source(perturbed: &Formula, params: &[(f64, f64)]) -> Result<String, CustomError> {
+fn fstep_source(perturbed: &Formula) -> Result<String, CustomError> {
     let mut out = String::new();
     for (k, prog) in perturbed.phases().iter().enumerate() {
         out.push_str(&format!("fn custom_fphase{k}(z: Cdf, c: Cdf, dz: Fe, dc: Fe) -> Fe {{\n"));
-        fphase_body(prog, params, &mut out)?;
+        fphase_body(prog, &mut out)?;
         out.push_str("}\n");
     }
     out.push_str("fn custom_fstep(z: Cdf, dz: Fe, dc: Fe, iter: u32) -> Fe {\n    let c = custom_cref();\n");
@@ -609,7 +677,7 @@ fn fstep_source(perturbed: &Formula, params: &[(f64, f64)]) -> Result<String, Cu
 /// `/`, a fold or a difference function, and adds one to a reference value to make a `Full` —
 /// all of which have floatexp forms. Anything else still gets code: a perturbation where df32 is
 /// needed is collapsed to df32 (exact while it is inside f32's range, as the df32 step has it).
-fn fphase_body(prog: &Program, params: &[(f64, f64)], out: &mut String) -> Result<(), CustomError> {
+fn fphase_body(prog: &Program, out: &mut String) -> Result<(), CustomError> {
     let mut class: Vec<Class> = Vec::with_capacity(prog.insts().len());
     for (i, op) in prog.insts().iter().enumerate() {
         let c = |x: Val| class[x.index()];
@@ -670,7 +738,7 @@ fn fphase_body(prog: &Program, params: &[(f64, f64)], out: &mut String) -> Resul
                     return Err(CustomError::Invalid("the previous iterate in a perturbed step".into()));
                 }
                 let all_ref = op.operands().all(|x| c(x) == Class::Ref);
-                let (e, _) = cdf_expr(i, op, params, &d, out)?;
+                let (e, _) = cdf_expr(i, op, &d, out)?;
                 (e, if all_ref { Class::Ref } else { Class::Full })
             }
         };
@@ -695,11 +763,11 @@ fn fphase_body(prog: &Program, params: &[(f64, f64)], out: &mut String) -> Resul
 /// floatexp: a reference-side value may be as small as the dip, and `B + P` is no longer full size.
 /// It runs only on a dip sample ([`fe_advance`]), so the cost of the wider arithmetic is paid about
 /// once per period. Same phases and `C` as [`fstep_source`].
-fn fxstep_source(perturbed: &Formula, params: &[(f64, f64)]) -> Result<String, CustomError> {
+fn fxstep_source(perturbed: &Formula) -> Result<String, CustomError> {
     let mut out = String::new();
     for (k, prog) in perturbed.phases().iter().enumerate() {
         out.push_str(&format!("fn custom_fxphase{k}(z: Fe, c: Cdf, dz: Fe, dc: Fe) -> Fe {{\n"));
-        fxphase_body(prog, params, &mut out)?;
+        fxphase_body(prog, &mut out)?;
         out.push_str("}\n");
     }
     out.push_str("fn custom_fxstep(z: Fe, dz: Fe, dc: Fe, iter: u32) -> Fe {\n    let c = custom_cref();\n");
@@ -712,7 +780,7 @@ fn fxstep_source(perturbed: &Formula, params: &[(f64, f64)]) -> Result<String, C
 /// and the folds have floatexp forms; anything else (a function of a reference value, a power, a
 /// comparison) is computed in df32 from its collapsed operands and widened back, which is what
 /// [`fphase_body`] computes for it on every other step.
-fn fxphase_body(prog: &Program, params: &[(f64, f64)], out: &mut String) -> Result<(), CustomError> {
+fn fxphase_body(prog: &Program, out: &mut String) -> Result<(), CustomError> {
     let v = |x: Val| format!("v{}", x.index());
     // An operand as df32 (the collapse the df32 forms need).
     let d = |x: Val| format!("fe_to_cdf(v{})", x.index());
@@ -757,7 +825,7 @@ fn fxphase_body(prog: &Program, params: &[(f64, f64)], out: &mut String) -> Resu
         };
         let expr = match fe {
             Some(e) => e,
-            None => format!("fe_from_cdf({})", cdf_expr(i, op, params, &d, out)?.0),
+            None => format!("fe_from_cdf({})", cdf_expr(i, op, &d, out)?.0),
         };
         out.push_str(&format!("    let v{i} = {expr};\n"));
     }
@@ -1075,13 +1143,18 @@ fn lit(v: f32) -> String {
     format!("{v:?}")
 }
 
-/// An `f64` as a df32 literal `vec2<f32>(hi, lo)` — the split `pack_sample` uses.
-fn df(v: f64) -> Result<String, CustomError> {
+/// An `f64` as a df32 value `(hi, lo)` — the split `pack_sample` uses.
+fn df_parts(v: f64) -> Result<(f32, f32), CustomError> {
     let hi = v as f32;
     if !hi.is_finite() {
         return Err(CustomError::OutOfRange(v));
     }
-    let lo = (v - hi as f64) as f32;
+    Ok((hi, (v - hi as f64) as f32))
+}
+
+/// An `f64` as a df32 literal `vec2<f32>(hi, lo)`.
+fn df(v: f64) -> Result<String, CustomError> {
+    let (hi, lo) = df_parts(v)?;
     Ok(format!("vec2<f32>({}, {})", lit(hi), lit(lo)))
 }
 

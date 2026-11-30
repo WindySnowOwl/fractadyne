@@ -59,7 +59,7 @@ fn main() {
     use fractadyne_core::{formula as f, ir};
     let custom = |ids: &[u32]| {
         let phases = ids.iter().map(|&id| ir::builtin_step(id).unwrap()).collect();
-        fractadyne_gpu::custom::build(&ir::Formula::new(phases).unwrap(), &[]).unwrap().source
+        fractadyne_gpu::custom::build(&ir::Formula::new(phases).unwrap(), &[]).unwrap().source.to_string()
     };
     for variant in 0..10u32 {
         let r = 300 + (stamp % 5000) as u32 * 8 + variant; // an integer: exact in f32

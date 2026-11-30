@@ -2249,6 +2249,7 @@ impl<'a> TileRenderer<'a> {
             view_rot: crate::view_rot_row(req.rotation),
             basin_a: crate::basin_rows(req.basin.as_ref()).0,
             basin_k: crate::basin_rows(req.basin.as_ref()).1,
+            cparam: crate::custom::uniform_params(req.custom.as_deref()),
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -3485,6 +3486,7 @@ fn render_iter_tiled_impl(
                 view_rot: crate::view_rot_row(req.rotation),
                 basin_a: crate::basin_rows(req.basin.as_ref()).0,
                 basin_k: crate::basin_rows(req.basin.as_ref()).1,
+                cparam: crate::custom::uniform_params(req.custom.as_deref()),
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4060,6 +4062,7 @@ impl GatherPass {
                 view_rot: crate::view_rot_row(req.rotation),
                 basin_a: crate::basin_rows(req.basin.as_ref()).0,
                 basin_k: crate::basin_rows(req.basin.as_ref()).1,
+                cparam: crate::custom::uniform_params(req.custom.as_deref()),
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4457,6 +4460,7 @@ fn render_iter_passes(
         view_rot: crate::view_rot_row(req.rotation),
         basin_a: crate::basin_rows(req.basin.as_ref()).0,
         basin_k: crate::basin_rows(req.basin.as_ref()).1,
+        cparam: crate::custom::uniform_params(req.custom.as_deref()),
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {

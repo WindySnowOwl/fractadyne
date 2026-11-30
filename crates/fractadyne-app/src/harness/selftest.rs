@@ -85,7 +85,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
-    "trap-tail-repeat",
+    "trap-tail-repeat", "formula-params",
 ];
 
 /// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
@@ -8631,6 +8631,13 @@ impl FractadyneApp {
         // ---- the trap's tail past an orbit's exact repeat: `trap_tail_repeat` ----
         if want("trap-tail-repeat") {
             for c in self.trap_tail_repeat_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
+        // ---- a custom formula's parameters, read from the uniform: `formula_params` ----
+        if want("formula-params") {
+            for c in self.formula_params_checks(device, queue) {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
@@ -17292,6 +17299,7 @@ mod wait_alive_tests;
 mod frame_signature_tests;
 
 mod count_base;
+mod formula_params;
 mod hold_view;
 mod round_trip;
 mod tour_trap_fit;

@@ -64,6 +64,12 @@ pub(crate) enum UiPointer {
     CycleTrackMove,
     CycleTrackPress,
     CycleTrackRelease,
+    /// The pointer on the track of a custom formula's first slider, this far along it (0 to 1), where
+    /// the last frame drew it (`LayoutRects::formula_track`): moved there, the primary button pressed
+    /// there, released there. Nothing when it did not draw on screen.
+    FormulaTrackMove(f32),
+    FormulaTrackPress(f32),
+    FormulaTrackRelease(f32),
     /// The pointer on the Effects section's light dial, at a point given as fractions of the rect
     /// the last frame drew it in (`LayoutRects::light_dial`): moved there, the primary button
     /// pressed there, released there. Nothing when it did not draw on screen.
@@ -511,6 +517,19 @@ impl FractadyneApp {
                     },
                 });
             }
+            UiPointer::FormulaTrackMove(f) | UiPointer::FormulaTrackPress(f) | UiPointer::FormulaTrackRelease(f) => {
+                let r = self.perf.layout.formula_track?;
+                let pos = egui::pos2(r.left() + r.width() * f, r.center().y);
+                return Some(match p {
+                    UiPointer::FormulaTrackMove(_) => egui::Event::PointerMoved(pos),
+                    _ => egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: matches!(p, UiPointer::FormulaTrackPress(_)),
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                });
+            }
             UiPointer::LightDialMove(fx, fy) | UiPointer::LightDialPress(fx, fy) | UiPointer::LightDialRelease(fx, fy) => {
                 let r = self.perf.layout.light_dial?;
                 let pos = r.min + egui::vec2(r.width() * fx, r.height() * fy);
@@ -596,6 +615,9 @@ impl FractadyneApp {
             | UiPointer::CycleTrackMove
             | UiPointer::CycleTrackPress
             | UiPointer::CycleTrackRelease
+            | UiPointer::FormulaTrackMove(_)
+            | UiPointer::FormulaTrackPress(_)
+            | UiPointer::FormulaTrackRelease(_)
             | UiPointer::LightDialMove(..)
             | UiPointer::LightDialPress(..)
             | UiPointer::LightDialRelease(..)
