@@ -259,6 +259,32 @@ impl crate::FractadyneApp {
             }
             r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_tail_length_hover), tr!(panel_double_click_reset)));
         }
+        if self.trap_fit_offered() {
+            self.trap_fit_row(ui);
+        }
+    }
+
+    /// "Fit to view" (`crate::trap_fit`): its button, or Cancel and how far it has come. There
+    /// whether the tail is on or off, since it can turn it either way.
+    fn trap_fit_row(&mut self, ui: &mut egui::Ui) {
+        if !self.trap_fit.busy() {
+            if ui.button(tr!(panel_trap_fit)).on_hover_text(tr!(panel_trap_fit_hover)).clicked() {
+                self.ask_trap_fit();
+            }
+            return;
+        }
+        let total = crate::trap_fit::TAILS.len() as u32;
+        let status = match self.trap_fit.progress() {
+            Some((0, n)) => tr!(panel_trap_fit_trying, number = (n + 1).min(total), total = total),
+            Some((_, n)) => tr!(panel_trap_fit_larger, number = (n + 1).min(total), total = total),
+            None => tr!(panel_trap_fit_waiting),
+        };
+        ui.horizontal(|ui| {
+            if ui.button(tr!(dlg_cancel)).clicked() {
+                self.trap_fit.stop();
+            }
+            ui.add(egui::Label::new(egui::RichText::new(status).weak()).truncate());
+        });
     }
 
     /// The trap method's inside, when the trap colors it: a trap of its own, or the method's (the

@@ -221,6 +221,15 @@ detail is in the git history.
   method's trap and the inside's own, and keeps the deep-zoom acceleration. A view file keeps it
   (`trap_tail` and `trap_tail_len`), a tour's keyframes can state it, and on the command line it
   is `--trap-tail N`.
+- **Fit to view chooses the trap's tail for you.** No one tail length suits every view: one that
+  shows the trap clearly in one can show only the escape count in another, or noise. Fit to view,
+  under Tail only, tries Tail only off and at ten lengths from 4 to 4,096 on a small picture of the
+  view, and keeps the one that shows most of the trap's own shape, so it can turn Tail only on
+  or off. If none does, it tries them on a larger picture, and if none does there either, it says so
+  and changes nothing. It works in the background and can be canceled, and needs the orbit trap to
+  color the outside of the set. Over 13 views, each with two trap shapes, it chose the best setting
+  in 21 of the 24 cases where one shows the trap, and one nearly as good in the rest. Always using
+  the default, 256, showed less than half as much in 10 of them. Saved views don't change.
 - **An orbit trap in the shape of your own drawing.** The trap shape Outline takes its shape from
   an SVG file: Load SVG... under Trap shape reads the drawing's paths and shapes (rectangles,
   circles, ellipses, lines, polylines and polygons, with their transforms; text and images are left

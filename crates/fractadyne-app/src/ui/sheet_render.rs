@@ -440,24 +440,8 @@ impl crate::FractadyneApp {
     pub(crate) fn sheet_render_key(&self, size: [u32; 2]) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        let julia = self.julia_mode && !self.dual;
-        fractadyne_core::to_decimal_string(&self.viewport.center_x).hash(&mut h);
-        fractadyne_core::to_decimal_string(&self.viewport.center_y).hash(&mut h);
-        self.viewport.units_per_pixel.log2().to_bits().hash(&mut h);
-        let rot = fractadyne_core::rotation_bits(self.viewport.rotation);
-        if rot != 0 {
-            rot.hash(&mut h);
-        }
-        self.fractal.name().hash(&mut h);
-        self.custom_formula_metadata().hash(&mut h);
-        julia.hash(&mut h);
-        self.dual.hash(&mut h);
-        self.julia_c.0.to_bits().hash(&mut h);
-        self.julia_c.1.to_bits().hash(&mut h);
-        self.render_cfg.max_iter.hash(&mut h);
-        self.render_cfg.auto_iter.hash(&mut h);
-        self.export_eff_iter(&self.viewport, julia).hash(&mut h);
-        self.ref_cache[0].orbit_id.hash(&mut h);
+        self.sheet_place_hash(&mut h);
+        self.sheet_source_hash(&mut h);
         let mut spec = self.coloring_spec();
         spec.color_method.clear();
         spec.trap_type.clear();
@@ -467,6 +451,37 @@ impl crate::FractadyneApp {
         self.effects.de_phase.to_bits().hash(&mut h);
         size.hash(&mut h);
         h.finish()
+    }
+
+    /// Hashes where view 0 is and of what: the user's part of what a small picture of it depends on,
+    /// but for its coloring.
+    pub(crate) fn sheet_place_hash(&self, h: &mut impl std::hash::Hasher) {
+        use std::hash::Hash;
+        let julia = self.julia_mode && !self.dual;
+        fractadyne_core::to_decimal_string(&self.viewport.center_x).hash(h);
+        fractadyne_core::to_decimal_string(&self.viewport.center_y).hash(h);
+        self.viewport.units_per_pixel.log2().to_bits().hash(h);
+        let rot = fractadyne_core::rotation_bits(self.viewport.rotation);
+        if rot != 0 {
+            rot.hash(h);
+        }
+        self.fractal.name().hash(h);
+        self.custom_formula_metadata().hash(h);
+        julia.hash(h);
+        self.dual.hash(h);
+        self.julia_c.0.to_bits().hash(h);
+        self.julia_c.1.to_bits().hash(h);
+    }
+
+    /// Hashes the rest of it: the iterations, which can be automatic, and the reference, which the app
+    /// can replace by itself.
+    pub(crate) fn sheet_source_hash(&self, h: &mut impl std::hash::Hasher) {
+        use std::hash::Hash;
+        let julia = self.julia_mode && !self.dual;
+        self.render_cfg.max_iter.hash(h);
+        self.render_cfg.auto_iter.hash(h);
+        self.export_eff_iter(&self.viewport, julia).hash(h);
+        self.ref_cache[0].orbit_id.hash(h);
     }
 
     /// The view on screen at `size` pixels: the same center, the same vertical span.

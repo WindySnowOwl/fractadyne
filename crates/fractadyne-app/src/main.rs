@@ -98,6 +98,7 @@ mod coloring_fields;
 mod coloring_hook;
 mod startup_shaders;
 mod trap_cycle;
+mod trap_fit;
 mod trap_outline;
 mod view_coloring;
 mod scripting;
@@ -7912,6 +7913,8 @@ struct FractadyneApp {
     palette_browser: crate::ui::palette_browser::PaletteBrowser,
     /// Color ▸ Preview methods… (`ui::method_sheet`, coloring plan B7).
     method_sheet: crate::ui::method_sheet::MethodSheet,
+    /// "Fit to view", beside the orbit trap's Tail only.
+    trap_fit: crate::trap_fit::TrapFit,
     /// Color ▸ Custom coloring… (`ui::color_hook_dialog`, coloring plan B10).
     color_hook_dialog: crate::ui::color_hook_dialog::ColorHookDialog,
     /// A second graphics device for the live view (`--worker-gpu`, `design/multi-gpu-live.md`);
@@ -9196,6 +9199,7 @@ impl FractadyneApp {
             startup_gpu: startup_shaders::StartupGpu::Ready,
             palette_browser: Default::default(),
             method_sheet: Default::default(),
+            trap_fit: Default::default(),
             color_hook_dialog: Default::default(),
             gpu_worker: None,
             export_extra: Vec::new(),
@@ -19914,6 +19918,7 @@ impl eframe::App for FractadyneApp {
         // The coloring hook: a saved file rebuilt, and its color pipeline made before a frame needs it.
         self.poll_coloring_hook(ctx);
         self.report_other_work();
+        self.trap_fit_step(ctx);
         // Motion-jam bookkeeping: retire completed full-size dispatches (the callbacks fired
         // since last frame), then arm registrations owed from LAST frame's dispatches — eframe
         // has submitted that work by now, so `on_submitted_work_done` covers it and nothing

@@ -68,6 +68,7 @@
 //! - the export-request builder (`render.rs`) records the profiler's setup timings
 //!   ([`profile::ProfSetup`], `FractadyneApp::prof`).
 
+pub(crate) mod corpus_view;
 pub(crate) mod autodive;
 pub(crate) mod banner;
 pub(crate) mod bench_bignum;
