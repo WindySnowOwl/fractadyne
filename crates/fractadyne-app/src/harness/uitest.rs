@@ -363,6 +363,16 @@ enum Screen {
     MethodCostDistance,
     MethodCostDf32Stripe,
     MethodCostDf32Trap,
+    /// A finished walk, another calculation, and back: the deep recolor view under Smooth, at more
+    /// iterations than one dispatch may ever carry at this size, so a card that can walk it does
+    /// whatever its budget has learned...
+    WalkBackSmooth,
+    /// ...then under Orbit trap, which no walk can calculate: the GPU frees the walk's state...
+    WalkBackTrap,
+    /// ...and under Smooth again, the walk's own signature. The picture must be the first one, and
+    /// no pass may have resumed the state that is gone (black on 2026-11-29: the finished walk's
+    /// empty tail ran on a blank state).
+    WalkBackAgain,
     /// The method sheet (coloring plan B7) on the home view: the count and the distance recolor,
     /// every statistic waits for a calculation of its own.
     MethodSheet,
@@ -837,6 +847,10 @@ struct StepResult {
     palette_map: (Option<(f32, f32)>, f32, f32, u32),
     /// The turned steps (R3): the live picture's mean luma difference from an export of its view.
     live_export_diff: Option<f64>,
+    /// Both views' passes so far that resumed a walk with no state (`Perf::walk_no_state`), and
+    /// whether view 0's picture is a finished walk's, at capture.
+    no_state: u64,
+    walked: bool,
 }
 
 /// A 16x16 luma thumbnail of the left ~45% of the frame, vertically inset past the toolbar and
@@ -1580,6 +1594,9 @@ fn build_steps() -> Vec<Step> {
         screen("method-cost-distance", Screen::MethodCostDistance),
         screen("method-cost-df32-stripe", Screen::MethodCostDf32Stripe),
         screen("method-cost-df32-trap", Screen::MethodCostDf32Trap),
+        screen("walk-back-smooth", Screen::WalkBackSmooth),
+        screen("walk-back-trap", Screen::WalkBackTrap),
+        screen("walk-back-again", Screen::WalkBackAgain),
         screen("method-sheet", Screen::MethodSheet),
         screen("method-sheet-calculated", Screen::MethodSheetCalculated),
         screen("method-sheet-deep", Screen::MethodSheetDeep),
@@ -1769,7 +1786,10 @@ impl FractadyneApp {
                         | Screen::TurnedDial
                         | Screen::TurnedDialReset
                         | Screen::TurnedCtrlDrag
-                        | Screen::TurnedKeys,
+                        | Screen::TurnedKeys
+                        | Screen::WalkBackSmooth
+                        | Screen::WalkBackTrap
+                        | Screen::WalkBackAgain,
                     ) => (500u64, 30_000u64),
                     // A dive never settles: capture after this long.
                     StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
@@ -2296,6 +2316,40 @@ impl FractadyneApp {
             }
             _ => None,
         }
+    }
+
+    /// The `walk-back-again` step's check (2026-11-29): its picture is `walk-back-smooth`'s to well
+    /// under a level, where `walk-back-trap`'s is another (the control that the trap was drawn
+    /// between them). Both Smooth pictures must be a finished walk's and the trap's must not, or the
+    /// step never met what it is for. A card that cannot walk this view has nothing to lose: a
+    /// warning says so.
+    fn uitest_walk_back_check(&self, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, walked: bool, checks: &mut Vec<Check>) {
+        let step = |name: &str| ut.results.iter().rev().find(|r| r.name == name);
+        let mean = |r: Option<&StepResult>| -> Option<f64> {
+            let (px, _) = view?;
+            let (prev, _) = r?.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
+            let s: f64 = px.iter().zip(prev).enumerate().filter(|(i, _)| i % 4 != 3).map(|(_, (a, b))| (*a as f64 - *b as f64).abs()).sum();
+            Some(s / (3 * (px.len() / 4)).max(1) as f64)
+        };
+        let (smooth, trap) = (step("walk-back-smooth"), step("walk-back-trap"));
+        let (same, other) = (mean(smooth), mean(trap));
+        let walks = (smooth.map(|r| r.walked), trap.map(|r| r.walked), walked);
+        let can = crate::render::actuators::can_chunk(self.perf.actuators.as_ref(), RenderMode::Floatexp);
+        let ok = walks == (Some(true), Some(false), true) && same.is_some_and(|d| d < 0.5) && other.is_some_and(|d| d >= 4.0);
+        checks.push(Check {
+            name: "walk-back-is-the-same-picture".into(),
+            verdict: match (can, ok) {
+                (false, _) => Verdict::Warn,
+                (true, true) => Verdict::Pass,
+                (true, false) => Verdict::Fail,
+            },
+            detail: format!(
+                "{} iterations; mean difference in levels from walk-back-smooth {same:?} (want under 0.5), from walk-back-trap {other:?} (want 4 or more); \
+                 a finished walk's picture at smooth, trap, here: {walks:?} (want Some(true), Some(false), true){}",
+                self.render_cfg.max_iter,
+                if can { "" } else { "; this card cannot walk a floatexp view" }
+            ),
+        });
     }
 
     /// The `palette-aa` step's checks (C8), against `palette-aa-base`: ticking the box recolors the
@@ -4910,9 +4964,29 @@ impl FractadyneApp {
                     self.harness.uitest_sheet_budget = Some(0.0);
                 }
             }
+            // The trap-recolor steps' deep view under Smooth, at half as many steps again as the most
+            // any explicit count's dispatch may carry, whatever the budget has learned.
+            Screen::WalkBackSmooth => {
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.render_cfg.aa = 1;
+                self.render_cfg.auto_iter = false;
+                let px = (self.viewport.width_px * self.viewport.height_px).max(1.0);
+                let ask = 1.5 * crate::tunables::cost().explicit_steps_ceil as f64 / px;
+                self.render_cfg.max_iter = (ask.ceil() as u32).clamp(25_000, crate::MAX_ITER_LIMIT);
+                self.coloring.normalize_live = false;
+                self.coloring.normalize_fit = false;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.trap_type = crate::TrapType::Point;
+                let (cx, cy) = crate::arg_center("uitest", TRAP_RECOLOR_AT.0, TRAP_RECOLOR_AT.1, TRAP_RECOLOR_LOG2MAG);
+                self.viewport.set_center_log2mag(cx, cy, TRAP_RECOLOR_LOG2MAG);
+                self.pointer.settle_t = [-1.0e9, -1.0e9]; // settled, not interacting
+            }
             // EXACTLY what the method list does (`ui::method_list`): set the method.
-            Screen::MethodCostTrap | Screen::MethodCostDf32Trap => self.coloring.color_method = crate::ColorMethod::OrbitTrap,
-            Screen::MethodCostSmooth => self.coloring.color_method = crate::ColorMethod::Smooth,
+            Screen::MethodCostTrap | Screen::MethodCostDf32Trap | Screen::WalkBackTrap => {
+                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
+            }
+            Screen::MethodCostSmooth | Screen::WalkBackAgain => self.coloring.color_method = crate::ColorMethod::Smooth,
             Screen::MethodCostDistance => self.coloring.color_method = crate::ColorMethod::Distance,
             // The stripe tail's point at 1e8x: the df32 band, where a statistics frame takes neither
             // series nor BLA and accumulates only what its method reads.
@@ -5380,6 +5454,11 @@ impl FractadyneApp {
         let mid_fp = band_fingerprint(&image.pixels, w as usize, h as usize, (w as usize * 45) / 100, (w as usize * 75) / 100);
         let tiled = self.tile_state_present(0);
         let ran_why = self.perf.gpu_ran_why[0];
+        let no_state = self.perf.walk_no_state[0] + self.perf.walk_no_state[1];
+        let walked = self.perf.chunk_governed[0]
+            && !self.perf.chunk_pending[0]
+            && self.perf.chunk_walk_end[0] > 0
+            && self.perf.chunk_cursor[0] >= self.perf.chunk_walk_end[0];
         let iter_at_capture = self.perf.last_eff_iter;
         let palette_map = {
             let m = self.export_map(false);
@@ -5450,6 +5529,9 @@ impl FractadyneApp {
                     | Screen::ColorHookFringe
                     | Screen::ColorHookError
                     | Screen::ColorHookTurnedOff
+                    | Screen::WalkBackSmooth
+                    | Screen::WalkBackTrap
+                    | Screen::WalkBackAgain
             )
         );
         let inside_view = inside_step.then(|| self.uitest_inside_size()).and_then(|s| {
@@ -5468,21 +5550,22 @@ impl FractadyneApp {
         };
 
         let is_live = matches!(step.kind, StepKind::Live(_));
-        // "Not blank": a rendered UI or fractal has tonal spread. A flat frame is suspicious.
-        // Shallow live views (Direct/Df32) MUST show structure at these coords — a black frame is a
-        // real bug (FAIL). A deep Floatexp view can legitimately be dark near an interior minibrot,
-        // and the adaptive budget may not fully ramp within the settle — ambiguous, so WARN. Pure
-        // UI screens always have chrome, so a flat one is only a WARN.
+        // "Not blank": a rendered UI or fractal has tonal spread, so a flat one is a bug (FAIL). On
+        // the canvas alone: the control panel stands inside the image's central 60%, and a deep view
+        // calculated black passed every walk with it (2026-11-29: spread 14 with the panel, 0
+        // without; of 236 steps only the two flat by design below and the deep live view were flat).
+        // A deep Floatexp live view can legitimately be dark near an interior minibrot, and the
+        // adaptive budget may not fully ramp within the settle — ambiguous, so WARN.
         let deep_ambiguous =
             matches!(&step.kind, StepKind::Live(v) if v.expect == RenderMode::Floatexp);
-        let blank = luma_stddev < 3.0 && buckets <= 2;
+        let (_, canvas_sd, canvas_buckets) = canvas_stats(&image.pixels, w as usize, h as usize, self.central_rect_px);
+        let blank = canvas_sd < 3.0 && canvas_buckets <= 2;
         if let StepKind::Screen(sc @ (Screen::NoDerivative | Screen::NoStatistics)) = step.kind {
             // Flat by design: Distance on a family without a distance estimate, or a statistics
             // method on one that records none, colors the whole view one color. The note under the
             // Method box says so, and this holds it to that, on the canvas alone (the panel stands
             // inside the image's central 60% here).
-            let (_, sd, b) = canvas_stats(&image.pixels, w as usize, h as usize, self.central_rect_px);
-            let one_color = sd < 3.0 && b <= 2;
+            let (sd, b, one_color) = (canvas_sd, canvas_buckets, blank);
             checks.push(Check {
                 name: if matches!(sc, Screen::NoDerivative) {
                     "distance without a derivative is one color".into()
@@ -5498,11 +5581,27 @@ impl FractadyneApp {
         } else if blank {
             checks.push(Check {
                 name: "frame not blank".into(),
-                verdict: if is_live && !deep_ambiguous { Verdict::Fail } else { Verdict::Warn },
-                detail: format!("stddev {luma_stddev:.1}, {buckets} luma buckets — looks flat"),
+                verdict: if deep_ambiguous { Verdict::Warn } else { Verdict::Fail },
+                detail: format!("canvas stddev {canvas_sd:.1}, {canvas_buckets} luma buckets — looks flat"),
             });
         } else {
-            checks.push(pass("frame not blank", format!("stddev {luma_stddev:.1}, {buckets} buckets")));
+            checks.push(pass("frame not blank", format!("canvas stddev {canvas_sd:.1}, {canvas_buckets} buckets")));
+        }
+
+        // ---- no pass resumed a walk whose state the GPU had freed (2026-11-29) ----
+        // Passes since the last step that was captured (a timed-out one records 0). Said on every
+        // step it happens in, and on the walk-back steps, which are there for it, either way.
+        let walk_back = matches!(step.kind, StepKind::Screen(Screen::WalkBackSmooth | Screen::WalkBackTrap | Screen::WalkBackAgain));
+        let before = ut.results.iter().map(|r| r.no_state).max().unwrap_or(0);
+        if walk_back || no_state > before {
+            checks.push(Check {
+                name: "walk-resumes-its-own-state".into(),
+                verdict: if no_state == before { Verdict::Pass } else { Verdict::Fail },
+                detail: format!("{} passes resumed a walk with no state since the last step", no_state - before),
+            });
+        }
+        if let StepKind::Screen(Screen::WalkBackAgain) = step.kind {
+            self.uitest_walk_back_check(ut, inside_view.as_ref(), walked, &mut checks);
         }
 
         if matches!(step.kind, StepKind::Screen(Screen::LifeDraw)) {
@@ -6856,6 +6955,8 @@ impl FractadyneApp {
             iter_at_capture,
             palette_map,
             live_export_diff,
+            no_state,
+            walked,
         }
     }
 
@@ -6969,6 +7070,8 @@ impl FractadyneApp {
             iter_at_capture: 0,
             palette_map: (None, 0.0, 0.0, 0),
             live_export_diff: None,
+            no_state: 0,
+            walked: false,
         }
     }
 
@@ -7130,6 +7233,8 @@ fn timeout_result(step: &Step) -> StepResult {
         iter_at_capture: 0,
         palette_map: (None, 0.0, 0.0, 0),
         live_export_diff: None,
+        no_state: 0,
+        walked: false,
     }
 }
 

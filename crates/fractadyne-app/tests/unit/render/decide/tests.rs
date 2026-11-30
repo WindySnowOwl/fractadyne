@@ -1149,6 +1149,7 @@ fn walk_id() -> WalkIdInputs {
         partial: false,
         chunk_charge: 1,
         step_walk: false,
+        state_gone: false,
         state: WalkState {
             sig: super::super::WalkSig::NONE,
             walk_view: super::super::WalkSig::NONE,
@@ -1206,6 +1207,44 @@ fn every_input_the_signature_folds_restarts_the_walk() {
         assert_eq!(d.restart_lost, Some((3_000, 20_000, base)), "{what}: a part-way walk is counted lost");
         assert_eq!((d.state.restarts, d.state.epoch), (1, 8), "{what}");
     }
+}
+
+#[test]
+fn a_walk_whose_state_the_gpu_freed_starts_again_with_its_ledger() {
+    // The same view (its signature unchanged) after another calculation: the per-pixel state it
+    // would resume from is gone, its bands' prices are still its own.
+    let i = WalkIdInputs { state_gone: true, ..walk_id() };
+    let d = decide_walk_id(&i);
+    assert!(d.restarted && !d.clear_ledger);
+    assert_eq!((d.cur, d.state.cursor, d.state.idx, d.state.epoch), (0, 0, 0, 8));
+    assert_eq!((d.state.last_range, d.state.running), (None, None), "nothing of the old walk is sent again");
+    assert_eq!(d.state.sig, i.state.sig, "it is still this view's walk");
+    assert_eq!(d.restart_lost, Some((3_000, 20_000, i.state.sig)), "a part-way walk is counted lost");
+}
+
+#[test]
+fn a_finished_walk_whose_state_the_gpu_freed_starts_again_too() {
+    // The black picture of 2026-11-29: its empty tail was sent instead, and ran on a blank state.
+    let mut i = WalkIdInputs { state_gone: true, ..walk_id() };
+    (i.state.cursor, i.state.last_range) = (20_000, Some([20_000, 20_000]));
+    let d = decide_walk_id(&i);
+    assert!(d.restarted && d.restart_lost.is_none(), "a finished walk has no progress to lose");
+    assert_eq!((d.cur, d.state.cursor), (0, 0));
+    // Nothing freed it: the finished walk stays finished.
+    let kept = decide_walk_id(&WalkIdInputs { state_gone: false, ..i });
+    assert!(!kept.restarted);
+    assert_eq!(kept.cur, 20_000);
+}
+
+#[test]
+fn a_freed_walk_of_another_view_still_clears_the_ledger_and_a_pin_goes_on() {
+    let i = WalkIdInputs { state_gone: true, ..walk_id() };
+    let moved = decide_walk_id(&WalkIdInputs { magnification: 2.0e30, ..i.clone() });
+    assert!(moved.restarted && moved.clear_ledger);
+    // A pin sends nothing but its own walk's passes while it lives.
+    let pin = decide_walk_id(&WalkIdInputs { pin_frame: true, interacting: true, ..i });
+    assert!(!pin.restarted);
+    assert_eq!(pin.cur, 3_000);
 }
 
 #[test]

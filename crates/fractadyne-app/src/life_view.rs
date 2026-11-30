@@ -388,6 +388,8 @@ fn rebuild(u: &Universe, rule: Rule) -> Universe {
 impl FractadyneApp {
     /// The Life frame: playback for this frame, the coloring, and the universe's commands.
     pub(crate) fn build_life_params(&mut self, now: f64, resolution: [u32; 2], ss: u32) -> fractadyne_gpu::MandelbrotParams {
+        // Drawn into view 0's texture, which ends the fractal's walk there.
+        self.perf.walk_state_gone[0] = true;
         // A download that arrived: changes waiting for it, or a save.
         if let Some(u) = self.life.take_download() {
             if let Some(path) = self.life.save_to.take() {
