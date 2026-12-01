@@ -267,6 +267,10 @@ parameter spaces at arbitrary angles", Fractal Forums). The Slice tool tilts one
   8), sessions, the formula library and tours (format 5). The format numbers are for older
   builds, which would otherwise ignore the key and draw the formula untilted. A line that does
   not read is an error, never no slice.
+- **The dialog** has no field for the slice, and two formulas can differ in their slice alone. A
+  loaded entry keeps its own until it is shown or the panel changes the slice on screen. Otherwise
+  the dialog's formula has the slice on screen while it is the one showing, or still compiling to
+  be (`FormulaDialog::slice_line`).
 - **Tests:** unit tests of the rewrite (against text written out, and the perturbed step against
   bignum), the model and the stores; the self-test group `formula-slice` (every mode against the
   formula worked out by hand, the cut anchor as a control, views); and the UI steps

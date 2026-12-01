@@ -199,6 +199,7 @@ impl FractadyneApp {
         let values_only = tilts(&c.slice) == tilts(&slice);
         match c.with_slice(slice).and_then(|f| f.with_params(params)) {
             Ok(new) => {
+                self.formula_dialog.slice_changed(&new.source);
                 if self.formula_dialog.source == new.source {
                     for (k, &(re, im)) in new.params.iter().enumerate() {
                         if c.params[k] != (re, im) {
