@@ -1470,6 +1470,13 @@ struct Perf {
     /// W6: the first frame, since the last GPU reading arrived, at which the GPU RAN a pass — what the
     /// timestamps-starved check ages (`render::unread_too_long`). `None` = nothing outstanding.
     unpriced_since: [Option<u64>; 2],
+    /// The last frame each view was drawn, and the frame since which it has been on screen without a
+    /// break (`render::view_shown`; `None` while it is not).
+    view_drawn: [u64; 2],
+    shown_since: [Option<u64>; 2],
+    /// How many times the wall-clock fallback has turned on (`wall_fallback`): what the UI steps
+    /// `dual-close-mid-pass` and `dual-reopen` count.
+    starve_trips: u32,
     /// W6: the view the GPU says each live texture's pixels wholly are after its last frame
     /// (`MandelbrotParams::pixels_stamp_out`; `u64::MAX` = blank or mixed), and what its display gate
     /// did with an asked-for hold (`MandelbrotParams::hold_out`: `frame << 8 | hold_why`).
@@ -2767,6 +2774,9 @@ impl Default for Perf {
             live_prov: [Default::default(), Default::default()],
             gpu_ran: [Default::default(), Default::default()],
             unpriced_since: [None, None],
+            view_drawn: [0, 0],
+            shown_since: [None, None],
+            starve_trips: 0,
             pixels_stamp: [
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),
@@ -20236,13 +20246,17 @@ impl eframe::App for FractadyneApp {
                         );
                     }
                 }
-                if ran > 0
-                    && word & fractadyne_gpu::ran_why::EMPTY == 0
-                    && ran > self.perf.ts_reading_frame[v]
-                    && self.perf.unpriced_since[v].is_none()
-                {
-                    self.perf.unpriced_since[v] = Some(ran);
-                }
+                // (`frame_idx` is still the last frame's here: a view on screen was drawn in it.)
+                let now = self.perf.frame_idx;
+                self.perf.shown_since[v] = render::view_shown(self.perf.view_drawn[v], now)
+                    .then(|| self.perf.shown_since[v].unwrap_or(now));
+                let pass = (ran > 0 && word & fractadyne_gpu::ran_why::EMPTY == 0).then_some(ran);
+                self.perf.unpriced_since[v] = render::unread_since(
+                    self.perf.unpriced_since[v],
+                    pass,
+                    self.perf.ts_reading_frame[v],
+                    self.perf.shown_since[v],
+                );
             }
             // An EXTRA timer's reading (`TIMER_SLOTS`): a pin pass's own price, parked or in flight,
             // and nothing else — every rate and budget below was tuned on the iterate timer's cadence
@@ -20358,6 +20372,7 @@ impl eframe::App for FractadyneApp {
                     // budget to the compositor's 1 Hz clock, which is how the 2026-09-04 session
                     // got its budget crushed to bootstrap overnight.)
                     self.perf.wall_fallback = true;
+                    self.perf.starve_trips += 1;
                     diag::log_line(
                         "wgpu",
                         &format!(

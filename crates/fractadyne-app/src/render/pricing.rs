@@ -396,6 +396,32 @@ pub(crate) fn unread_too_long(unread_since: Option<u64>, now: u64, limit: u64) -
     unread_since.is_some_and(|f| now.saturating_sub(f) >= limit)
 }
 
+/// How many frames a view may go undrawn and still count as on screen ([`view_shown`]).
+const SHOWN_FRAMES: u64 = 2;
+
+/// Is a view on screen: was it drawn in the last [`SHOWN_FRAMES`] frames? `drawn` is the last frame
+/// it was (0, never). A view's GPU readings are published only as it is drawn, so while it is not,
+/// none can come.
+pub(crate) fn view_shown(drawn: u64, now: u64) -> bool {
+    drawn > 0 && now.saturating_sub(drawn) <= SHOWN_FRAMES
+}
+
+/// The first pass whose reading a view still waits for (`Perf::unpriced_since`), what the wall-clock
+/// fallback ages ([`unread_too_long`]). `cur` is that so far, `pass` the frame the GPU last ran one
+/// of its passes (`None`: never, or one that iterated nothing and will never be timed), `read` the
+/// frame its last reading came, and `shown_since` the frame since which it has been on screen
+/// without a break (`None`: it is not).
+///
+/// ⭐A view off screen waits for nothing, and one back on screen counts from its return: the pass it
+/// was hidden on can be read only now. Until 2026-11-30 a view kept waiting after it was hidden. A
+/// dual view closed while its second pane's pass was out turned the fallback on 30 frames later,
+/// and each reading of the first view turned it off again and the second view's check on (35 times
+/// in 8 s on PLUTO's RTX 3070), so the first view's budget was priced by the wall clock in turns.
+pub(crate) fn unread_since(cur: Option<u64>, pass: Option<u64>, read: u64, shown_since: Option<u64>) -> Option<u64> {
+    let shown = shown_since?;
+    cur.or_else(|| pass.filter(|&p| p > read).map(|p| p.max(shown)))
+}
+
 /// One step of the WALL-CLOCK cost probe: fold `dt` into the in-flight probe and, once two frames
 /// have passed since it was armed, return the `(ms, steps)` pair to price.
 ///
@@ -1632,3 +1658,6 @@ mod retreat_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/render/pricing/calibrated_open_tests.rs"]
 mod calibrated_open_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/render/pricing/unread_tests.rs"]
+mod unread_tests;

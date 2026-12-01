@@ -242,6 +242,11 @@ enum Screen {
     /// the previous formula. The pair is the check; neither screen means anything alone.
     DualFormulaA,
     DualFormulaB,
+    /// The dual view's second pane closes one frame after its pass ran, so that pass's reading can
+    /// never arrive (a pane's readings are published only while it is drawn)...
+    DualCloseMidPass,
+    /// ...and opens again: its readings must come back.
+    DualReopen,
     /// Field report 2026-08-30: panning FROM THE MINIMAP leaves rectangular blocks of stale
     /// image. The minimap moves the viewport with `pan_complex` and never marks the view as
     /// interacting, so `view_gen` — the only part of the settle key that stands for the center —
@@ -1046,6 +1051,14 @@ pub(crate) struct UiTest {
     /// finished, then an export of that picture.
     second_value: Option<f64>,
     first_export: Option<Vec<u8>>,
+    /// `dual-close-mid-pass` and `dual-reopen`: the frame the step began, and, once its pane has
+    /// closed, the frame it closed, that pass's frame, and how often the fallback had turned on by
+    /// then (for `dual-reopen`, by the time that step began).
+    pane_step: u64,
+    pane_closed: Option<(u64, u64, u32)>,
+    /// The iterations (automatic or not, and how many) and anti-aliasing before those two steps: the
+    /// next step's setup puts them back.
+    restore_render: Option<(bool, u32, u32)>,
 }
 
 /// Where a walk records that it started, and then that it finished.
@@ -1130,6 +1143,9 @@ impl UiTest {
             turned_before: None,
             second_value: None,
             first_export: None,
+            pane_step: 0,
+            pane_closed: None,
+            restore_render: None,
         }
     }
 }
@@ -1764,6 +1780,8 @@ fn build_steps() -> Vec<Step> {
         screen("formula-value", Screen::FormulaValue),
         screen("formula-value-sections", Screen::FormulaValueSections),
         screen("formula-slider-editor", Screen::FormulaSliderEditor),
+        screen("dual-close-mid-pass", Screen::DualCloseMidPass),
+        screen("dual-reopen", Screen::DualReopen),
         screen("turned-live-base", Screen::TurnedLiveBase),
         screen("turned-live", Screen::TurnedLive),
         screen("turned-drag", Screen::TurnedDrag),
@@ -1805,6 +1823,20 @@ impl FractadyneApp {
                     self.coloring.palette_idx = i;
                 }
                 let step = ut.steps[ut.idx].clone();
+                if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen)) {
+                    let c = &self.render_cfg;
+                    ut.restore_render.get_or_insert((c.auto_iter, c.max_iter, c.aa));
+                    ut.pane_step = self.perf.frame_idx;
+                    if let Some((.., trips)) = ut.pane_closed.as_mut() {
+                        *trips = self.perf.starve_trips;
+                    }
+                } else if let Some((auto, iter, aa)) = ut.restore_render.take() {
+                    (self.render_cfg.auto_iter, self.render_cfg.max_iter, self.render_cfg.aa) = (auto, iter, aa);
+                    self.set_show_mode(crate::ShowMode::Set);
+                }
+                if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass)) {
+                    ut.pane_closed = None;
+                }
                 let palette_before = self.coloring.palette_idx;
                 // No key held over from the step before (`turned-ctrl-drag` holds Ctrl).
                 self.harness.uitest_modifiers = egui::Modifiers::NONE;
@@ -1904,6 +1936,7 @@ impl FractadyneApp {
                     ) => (1_500u64, 60_000u64),
                     // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
                     StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
+                    StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen) => (500u64, 20_000u64),
                     StepKind::Screen(_) => (250u64, 3_000u64),
                     // Live: a generous hard cap so even a slow box's progressive reference build can
                     // finish (ref-settled gate) before the cap forces a capture.
@@ -2006,6 +2039,14 @@ impl FractadyneApp {
                     ctx.request_repaint();
                     ut.settle_until = now + std::time::Duration::from_millis(400);
                 }
+                // This runs after the frame's readings were checked and before its panes are drawn.
+                if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::DualCloseMidPass)) && ut.pane_closed.is_none() {
+                    let (ran, read) = (self.uitest_second_pane_pass(), self.perf.ts_reading_frame[1]);
+                    if ran > ut.pane_step && ran == self.perf.frame_idx && ran > read {
+                        ut.pane_closed = Some((self.perf.frame_idx, ran, self.perf.starve_trips));
+                        self.set_show_mode(crate::ShowMode::Set);
+                    }
+                }
                 let ref_building = self.recompute_rx[0].is_some();
                 let ref_settled = ol > 0
                     && !ref_building
@@ -2065,6 +2106,17 @@ impl FractadyneApp {
                     || self.method_sheet_filling()
                     // "Fit to view", which waits for the view and then tries eleven settings.
                     || self.trap_fit.busy()
+                    // Past the frames the check for lost readings waits (30), twice over; a pane opened
+                    // again, its reading too.
+                    || match &ut.steps[ut.idx].kind {
+                        StepKind::Screen(Screen::DualCloseMidPass) => {
+                            !ut.pane_closed.is_some_and(|(f, ..)| self.perf.frame_idx >= f + 60)
+                        }
+                        StepKind::Screen(Screen::DualReopen) => {
+                            self.perf.frame_idx < ut.pane_step + 60 || self.perf.ts_reading_frame[1] <= ut.pane_step
+                        }
+                        _ => false,
+                    }
                     // A deep view after its formula's slider moved: the reference for its last value.
                     || (matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::FormulaSliderDeepBase | Screen::FormulaSliderDeep))
                         && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
@@ -2579,6 +2631,43 @@ impl FractadyneApp {
     /// colored (the control), an export of the view gray too, and no pass (a recolor).
     /// The C2 steps, each against the step before: another picture (mean difference 4 levels or more,
     /// the control that the curve, the wrap and the steps ran), and no pass (they recolor).
+    /// The frame the GPU last ran a pass of the second pane, 0 if none (or one that iterated nothing,
+    /// which has no reading to wait for).
+    fn uitest_second_pane_pass(&self) -> u64 {
+        let word = self.perf.gpu_ran[1].load(std::sync::atomic::Ordering::SeqCst);
+        if word & fractadyne_gpu::ran_why::EMPTY == 0 { word >> 8 } else { 0 }
+    }
+
+    /// `dual-close-mid-pass` (the second pane closed on an unread pass) and `dual-reopen`: the
+    /// wall-clock fallback has not turned on since it closed, and the pane's readings come back.
+    fn uitest_closed_pane_check(&self, reopened: bool, ut: &UiTest) -> Check {
+        let name = if reopened { "a pane opened again has its readings back" } else { "a pane closed mid-pass starves nothing" };
+        let Some((frame, ran, trips)) = ut.pane_closed else {
+            return Check {
+                name: name.into(),
+                verdict: Verdict::Warn,
+                detail: "the second pane ran no pass to close it on: nothing was tested".into(),
+            };
+        };
+        let (on, read, now) = (self.perf.starve_trips - trips, self.perf.ts_reading_frame[1], self.perf.frame_idx);
+        // Closed: the pass must still be unread, or it proved nothing. Opened again: read since.
+        let exercised = if reopened { read > ut.pane_step } else { ran > read && now >= frame + 45 };
+        let verdict = match (on, exercised) {
+            (0, true) => Verdict::Pass,
+            (0, false) if !reopened => Verdict::Warn,
+            _ => Verdict::Fail,
+        };
+        Check {
+            name: name.into(),
+            verdict,
+            detail: format!(
+                "closed at frame {frame}, its last pass ran at {ran}; the second pane's last reading came at {read}; now \
+                 frame {now}; the wall-clock fallback turned on {on} times since {}",
+                if reopened { "it opened again" } else { "the close" }
+            ),
+        }
+    }
+
     fn uitest_palette_scale_checks(&self, sc: Screen, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
         let before = if matches!(sc, Screen::PaletteScale) { "palette-scale-linear" } else { "palette-scale" };
         let b = ut.results.iter().rev().find(|r| r.name == before);
@@ -4110,6 +4199,20 @@ impl FractadyneApp {
             // ...and now switch the formula WITHOUT touching the canvas. Nothing else changes:
             // still dual, still settled. This is the reported gesture exactly.
             Screen::DualFormulaB => self.set_fractal(crate::FractalKind::Celtic),
+            // Both panes at home at `dual-formula-a`'s iterations and anti-aliasing: the second has
+            // passes to run. (`uitest_frame` closes it, on the frame after one ran.)
+            Screen::DualCloseMidPass => {
+                self.render_cfg.auto_iter = false;
+                self.render_cfg.max_iter = 30_000;
+                self.render_cfg.aa = 2;
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.set_show_mode(crate::ShowMode::Both);
+                self.perf.view_gen = [self.perf.frame_idx + 1, self.perf.frame_idx + 1];
+            }
+            Screen::DualReopen => {
+                self.set_show_mode(crate::ShowMode::Both);
+                self.perf.view_gen = [self.perf.frame_idx + 1, self.perf.frame_idx + 1];
+            }
             // A detailed single view, reached the ordinary way, and left to settle completely —
             // a COMPLETED tile grid is the precondition for the bug.
             Screen::MinimapBase => {
@@ -6395,6 +6498,14 @@ impl FractadyneApp {
                     detail: "no preceding dual-formula-a step to compare against".into(),
                 }),
             }
+        }
+
+        // ---- a second pane closed while its pass is out starves nothing (2026-11-30) ----
+        // Its reading never arrives, and the check for lost readings went on counting from its pass:
+        // the wall-clock fallback turned on 30 frames later, and again after every reading of the
+        // first view (35 times in 8 s on PLUTO's RTX 3070).
+        if let StepKind::Screen(sc @ (Screen::DualCloseMidPass | Screen::DualReopen)) = step.kind {
+            checks.push(self.uitest_closed_pane_check(matches!(sc, Screen::DualReopen), ut));
         }
 
         // ---- the explorer's solve-and-jump actually lands on the point (user feature) ----
