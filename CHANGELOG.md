@@ -465,6 +465,14 @@ detail is in the git history.
   the slice (`formula_slice`, format 8), as sessions and saved formulas do, and earlier versions
   say the file is newer. Tours take `formula_slice` (tour format 5), and its slope glides from
   keyframe to keyframe. On the command line it is `--formula-slice`.
+- **Two formulas in the collection drew wrong deep pictures, in 0.3.0 too.** "Mandelbrot, tilted
+  toward its Julia sets" and "Mandelbrot, tilted by a complex slope" had their tilted start written
+  into the formula, and 0.3.0's notes said they zoom as deep as any other. They did not: with a
+  slope of 1, in the seahorse valley, that formula was right at 1e13x and noise at 1e16x. Both are
+  now z² + c with a slice. Their pictures are the same at their starting views, and sharp to about
+  1e4x to 1e5x. Their tilt is now under Slice in the Controls panel. A view or a formula you saved
+  keeps the old text, so its deep pictures are still wrong: load the formula from the collection
+  again.
 - **Quaternion fractals in the formula collection.** Eight formulas in a new Quaternions group show
   2D slices of four-dimensional sets: quaternion Julia sets cut at right angles to the usual plane
   or beside it, three variations on the Mandelbrot set, and a cubic.

@@ -573,16 +573,17 @@ julia = ["0.56667", "0"]
 # A two-parameter family's parameter space has four real dimensions; a picture is a plane through it.
 # A plane that keeps the picture conformal is a complex line, and any complex line that moves c is the
 # c-plane picture with the other parameter an affine function of c (pauldelbrot, "Slicing parameter
-# spaces at arbitrary angles", Fractal Forums, 2026-11-16). Written so, a slice is a step formula,
-# and deep zoom works. A tilted start z0 = s(c) is written shifted, w = z - s:
-# w' = (w + s)^2 + c - s, w0 = 0, the same bounded orbits.
+# spaces at arbitrary angles", Fractal Forums, 2026-11-16). With a tilted parameter it can be written
+# as a step formula, and deep zoom works. A tilted start is a slice (the slice line: what is tilted;
+# the slope; a point c it goes through; the start there), drawn directly. Never write one as text,
+# w' = (w + s)^2 + c - s from 0: its deep pictures are wrong.
 
 [[formula]]
 name = "Mandelbrot, tilted toward its Julia sets"
 category = "Slices"
-about = "A plane through the four-dimensional space of z² + c: c is the pixel, and each orbit starts at p₂ + p₁·c instead of 0. p₁ = 0 is the Mandelbrot set, p₁ = 1 the same set again (that start is the orbit's first step), and other values tilt the plane toward the Julia sets."
-source = "z = z^2 + 2*(p2 + p1*c)*z + (p2 + p1*c)^2 + c - (p2 + p1*c)\n; @param p1 \"Tilt\" -1 1 0.5\n; @param p2 \"Start\" -1 1 0"
-params = [["0.5", "0"], ["0", "0"]]
+about = "A plane through the four-dimensional space of z² + c: c is the pixel, and each orbit starts at 0.5·c instead of 0. The slope is under Slice, in the Controls panel: 0 is the Mandelbrot set, 1 the same set again (that start is the orbit's first step), and other slopes tilt the plane toward the Julia sets."
+source = "z = z^2 + c"
+slice = "start;0.5,0;0,0;0,0"
 [formula.view]
 center = ["-0.4", "0"]
 zoom = "0.9"
@@ -591,9 +592,9 @@ iterations = 400
 [[formula]]
 name = "Mandelbrot, tilted by a complex slope"
 category = "Slices"
-about = "The same tilt with p₁ = 0.35 + 0.35i: a complex slope turns the plane in a direction no real angle reaches, and the picture is no longer symmetric about the real axis."
-source = "z = z^2 + 2*(p2 + p1*c)*z + (p2 + p1*c)^2 + c - (p2 + p1*c)\n; @param p1 \"Tilt, real part\" -1 1 0.35\n; @param p1.im \"Tilt, imaginary part\" -1 1 0.35\n; @param p2 \"Start\" -1 1 0"
-params = [["0.35", "0.35"], ["0", "0"]]
+about = "The same tilt with a slope of 0.35 + 0.35i: a complex slope turns the plane in a direction no real angle reaches, and the picture is no longer symmetric about the real axis."
+source = "z = z^2 + c"
+slice = "start;0.35,0.35;0,0;0,0"
 [formula.view]
 center = ["-0.35", "0.05"]
 zoom = "0.9"

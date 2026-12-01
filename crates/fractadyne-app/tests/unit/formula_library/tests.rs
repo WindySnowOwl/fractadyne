@@ -253,13 +253,15 @@ struct Frame {
 }
 
 /// `e` rendered on the CPU at its starting view, `w`×`h`, as the GPU iterates it: z₀ = 0 and c the
-/// pixel (Julia mode: z₀ the pixel and c the constant), escape past |z| = 256 — or, for a formula
+/// pixel (Julia mode: z₀ the pixel and c the constant), or what its slice gives at c
+/// (`CustomFormula::at`); escape past |z| = 256 — or, for a formula
 /// with its own bailout, where that ends the orbit before the cap (the shader's test replaces the
 /// radius) — a value that stops being finite tamed to an escape (`fractadyne_gpu::custom::tame_f64`).
 fn render(e: &SavedFormula, w: usize, h: usize, max_iter: u32) -> Frame {
     let params: Vec<(f64, f64)> =
         e.params.iter().map(|[re, im]| (re.parse().expect("re"), im.parse().expect("im"))).collect();
-    let cf = crate::custom_formula::CustomFormula::compile(&e.source, &params)
+    let cf = crate::formula_slice::Slice::from_text(&e.slice)
+        .and_then(|s| crate::custom_formula::CustomFormula::compile_sliced(&e.source, &params, s))
         .unwrap_or_else(|why| panic!("{}: {why}", e.name));
     let v = e.view.as_ref().unwrap_or_else(|| panic!("{}: no starting view", e.name));
     let l2 = v.log2_zoom().expect("zoom");
@@ -272,11 +274,10 @@ fn render(e: &SavedFormula, w: usize, h: usize, max_iter: u32) -> Frame {
     for j in 0..h {
         for i in 0..w {
             let p = (cx + ((i as f64 + 0.5) / w as f64 - 0.5) * wide, cy + (0.5 - (j as f64 + 0.5) / h as f64) * tall);
-            let (z0, c) = match julia {
-                Some(k) => (p, k),
-                None => ((0.0, 0.0), p),
-            };
-            let pts = fractadyne_core::ir::orbit_points(&cf.formula, z0, c, &cf.params, max_iter as usize, bail2)
+            let c = julia.unwrap_or(p);
+            let (start, params) = cf.at(c);
+            let z0 = if julia.is_some() { p } else { start };
+            let pts = fractadyne_core::ir::orbit_points(&cf.formula, z0, c, &params, max_iter as usize, bail2)
                 .expect("parameters supplied");
             let finite = |&(x, y): &(f64, f64)| x.is_finite() && y.is_finite();
             let gone = if cf.formula.has_bailout() {
@@ -411,7 +412,40 @@ fn every_collection_formula_with_parameters_has_sliders_at_its_values() {
         with += usize::from(!s.is_empty());
         sliders += s.len();
     }
-    assert!(with >= 19 && sliders >= 25, "{with} formulas with {sliders} sliders");
+    // (19 until the two tilted Mandelbrots became slices, whose sliders are the Slice section's.)
+    assert!(with >= 17 && sliders >= 25, "{with} formulas with {sliders} sliders");
+}
+
+/// The two tilted Mandelbrots are slices, which are drawn directly: as text (what they were in
+/// 0.3.0) their deep pictures were wrong. At their starting views, where the text was right, the
+/// pictures are the same; without the slice (the control) they are not.
+#[test]
+fn the_tilted_mandelbrots_are_slices_that_draw_what_the_text_drew() {
+    let text = "z = z^2 + 2*(p2 + p1*c)*z + (p2 + p1*c)^2 + c - (p2 + p1*c)";
+    for (name, slope) in [
+        ("Mandelbrot, tilted toward its Julia sets", ["0.5", "0"]),
+        ("Mandelbrot, tilted by a complex slope", ["0.35", "0.35"]),
+    ] {
+        let e = collection().iter().find(|e| e.name == name).unwrap();
+        let slice = crate::formula_slice::Slice::from_text(&e.slice).unwrap();
+        let cf = crate::custom_formula::CustomFormula::compile_sliced(&e.source, &[], slice).unwrap();
+        assert!(cf.slice.is_some() && cf.shader.perturbation.is_err(), "{name}");
+        let params = vec![slope.map(String::from), ["0", "0"].map(String::from)];
+        let was = SavedFormula { source: text.into(), params, slice: String::new(), ..e.clone() };
+        let untilted = SavedFormula { slice: String::new(), ..e.clone() };
+        let now = render(e, 96, 60, 400);
+        // The text's orbit is the slice's moved by its start, so a count can be one step apart.
+        let off = |other: &SavedFormula| {
+            let other = render(other, 96, 60, 400);
+            let apart = now.px.iter().zip(&other.px).filter(|(a, b)| match (a, b) {
+                (Some(a), Some(b)) => a.abs_diff(*b) > 1,
+                (a, b) => a != b,
+            });
+            apart.count() as f64 / now.px.len() as f64
+        };
+        let (same, control) = (off(&was), off(&untilted));
+        assert!(same <= 0.01 && control >= 0.1, "{name}: {same:.4} from the text, {control:.4} from z² + c");
+    }
 }
 
 /// THE gate: every formula in the collection, rendered at its starting view, shows a picture —
