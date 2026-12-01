@@ -1,5 +1,6 @@
 //! The self-test `formula-slice`: a custom formula along a slice (`ir::slice`) draws the picture of
-//! the formula with the slice worked out by hand, in every mode it is drawn in, and a view keeps it.
+//! the formula with the slice worked out by hand, in every mode it is drawn in, a view keeps it, and
+//! the formula dialog applies and saves a formula with its own.
 //!
 //! At a deep point the slice's anchor is that point's every digit, and the slope 1: with `c' = 2c −
 //! anchor`, `z² + c + p1` is then z² + c at half the magnification. An anchor cut to `f64` (the
@@ -200,6 +201,7 @@ impl crate::FractadyneApp {
         self.julia_mode = false;
         checks.push(self.slice_depth_check());
         checks.push(self.slice_view_check());
+        checks.push(self.slice_dialog_check());
         let ((fractal, julia, julia_c, custom, method), (iters, auto)) = saved;
         (self.fractal, self.julia_mode, self.julia_c, self.custom) = (fractal, julia, julia_c, custom);
         self.coloring.color_method = method;
@@ -274,6 +276,108 @@ impl crate::FractadyneApp {
             result: format!("formats {formats:?}, slice keys {keys:?}; restored {back}, taken away {gone}, refused {refused}"),
             threshold: "formats 8 and 2, 1 and 0 keys; restored to every digit, taken away by a view without one, and refused unread",
             pass: formats == ("8".into(), "2".into()) && keys == (1, 0) && back && gone && refused,
+        }
+    }
+}
+
+impl crate::FractadyneApp {
+    /// The dialog has no field for the slice, and formulas can differ in theirs alone, as two of the
+    /// collection's do. Through the app's own Apply, Save, panel change and dialog opening, each
+    /// step's slice must be the one that was chosen last. (`FormulaDialog::slice_line`'s rules have
+    /// unit tests; this is whether the app calls them.)
+    fn slice_dialog_check(&mut self) -> SelfCheck {
+        use crate::formula_library::{collection, SavedFormula};
+        let ctx = eframe::egui::Context::default();
+        let dialog = std::mem::take(&mut self.formula_dialog);
+        let viewport = self.viewport.clone();
+        // Without their views: this is about the slice.
+        let tilted: Vec<SavedFormula> =
+            collection().iter().filter(|e| !e.slice.is_empty()).map(|e| SavedFormula { view: None, ..e.clone() }).collect();
+        let mut wrong: Vec<String> = Vec::new();
+        let mut steps = 0;
+        let mut compiled_first = false;
+        if let [a, b, ..] = tilted.as_slice() {
+            let of = |line: &str| Slice::from_text(line).ok().flatten();
+            let (in_a, in_b) = (of(&a.slice), of(&b.slice));
+            if a.source != b.source || in_a.is_none() || in_a == in_b {
+                wrong.push("the collection's two do not differ in their slice alone".into());
+            }
+            let turned = in_a.clone().map(|s| Slice { slope: (-0.2, 0.1), ..s });
+            let mut check = |name: &str, got: Option<Slice>, want: &Option<Slice>| {
+                steps += 1;
+                if got != *want {
+                    wrong.push(format!("{name}: {got:?}"));
+                }
+            };
+            let shown = |app: &Self| app.custom.as_ref().and_then(|c| c.slice.clone());
+            let saved = |app: &Self| of(&app.dialog_formula_entry("x").slice);
+            let show = |app: &mut Self, source: &str, slice: &Option<Slice>| {
+                app.custom = CustomFormula::compile_sliced(source, &[], slice.clone()).ok().map(Arc::new);
+                app.fractal = FractalKind::Custom;
+            };
+            // The app does this every frame.
+            let settle = |app: &mut Self| {
+                let t = std::time::Instant::now();
+                while app.formula_dialog.pending.is_some() && t.elapsed().as_secs() < 60 {
+                    app.poll_formula_compile(&ctx);
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            };
+
+            // Untilted on screen, the first loaded: Save has its slice, and so has Apply, clicked again
+            // while it compiles (or at once, if it already is).
+            show(self, &a.source, &None);
+            self.formula_dialog.load_entry(a);
+            check("loaded over no slice, saved", saved(self), &in_a);
+            self.apply_dialog_formula();
+            self.apply_dialog_formula();
+            settle(self);
+            check("loaded over no slice, applied twice", shown(self), &in_a);
+            // The second, over the first: the same text, another slice.
+            self.formula_dialog.load_entry(b);
+            check("loaded over another slice, saved", saved(self), &in_b);
+            self.apply_dialog_formula();
+            settle(self);
+            check("loaded over another slice, applied", shown(self), &in_b);
+            // It showed, so the dialog follows the screen: here another slice of it, as from a view file.
+            show(self, &a.source, &turned);
+            check("changed on screen since, saved", saved(self), &turned);
+            self.apply_dialog_formula();
+            settle(self);
+            check("changed on screen since, applied", shown(self), &turned);
+            // Loaded, then a change in the panel, which is later.
+            self.formula_dialog.load_entry(b);
+            self.set_formula_slice(in_a.clone(), &[], &ctx);
+            settle(self);
+            check("changed in the panel after loading, saved", saved(self), &in_a);
+            // The dialog opened while another fractal shows, and Apply there.
+            self.fractal = FractalKind::Mandelbrot;
+            self.open_formula_dialog();
+            check("opened while another fractal shows, saved", saved(self), &in_a);
+            self.apply_dialog_formula();
+            settle(self);
+            check("opened while another fractal shows, applied", shown(self), &in_a);
+            // A tilt chosen in the panel, still compiling: a formula nothing else here compiles.
+            let own = "z = z^2 + 1.0625*c";
+            show(self, own, &None);
+            self.open_formula_dialog();
+            self.set_formula_slice(in_b.clone(), &[], &ctx);
+            compiled_first = self.formula_dialog.pending.is_some() && shown(self).is_none();
+            check("a tilt still compiling, saved", saved(self), &in_b);
+            settle(self);
+            check("a tilt still compiling, shown", shown(self), &in_b);
+        } else {
+            wrong.push(format!("{} sliced formulas in the collection", tilted.len()));
+        }
+        self.formula_dialog = dialog;
+        self.viewport = viewport;
+        SelfCheck {
+            category: "consistency",
+            name: "the formula dialog applies and saves a formula with its own slice".into(),
+            params: "the collection's two that differ in their slice alone, loaded, applied, saved and changed in turn".into(),
+            result: format!("{steps} checked; wrong: {wrong:?}; a tilt was caught while it compiled: {compiled_first}"),
+            threshold: "11 checked, none wrong, and one caught while it compiled",
+            pass: steps == 11 && wrong.is_empty() && compiled_first,
         }
     }
 }

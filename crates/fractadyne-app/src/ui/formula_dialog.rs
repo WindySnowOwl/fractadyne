@@ -239,6 +239,23 @@ impl FractadyneApp {
         self.formula_dialog.slice_line(pending.or_else(shown))
     }
 
+    /// The dialog's Apply.
+    pub(crate) fn apply_dialog_formula(&mut self) {
+        let used = parse(&self.formula_dialog.source).map(|f| f.param_count()).unwrap_or(0);
+        let result = self.formula_dialog.parsed_params(used).and_then(|p| {
+            let slice = crate::formula_slice::Slice::from_text(&self.formula_dialog_slice_line())?;
+            CustomFormula::compile_sliced(&self.formula_dialog.source, &p, slice)
+        });
+        match result {
+            Ok(c) => {
+                self.formula_dialog.error = None;
+                let view = self.formula_dialog.view_for_apply();
+                self.apply_custom_formula_async(c, view);
+            }
+            Err(e) => self.formula_dialog.error = Some(e),
+        }
+    }
+
     /// Apply `c` once its pipelines are compiled OFF the render thread, which otherwise builds them
     /// on the first frame that draws it (`prepare_custom_now`): ~1.4 s of frozen window. Until
     /// then the view keeps rendering what it shows. With pipelines that are ready, as when only a
@@ -575,21 +592,7 @@ impl FractadyneApp {
             self.formula_library.open = true;
         }
         if apply {
-            let result = self
-                .formula_dialog
-                .parsed_params(used)
-                .and_then(|p| {
-                    let slice = crate::formula_slice::Slice::from_text(&self.formula_dialog_slice_line())?;
-                    CustomFormula::compile_sliced(&self.formula_dialog.source, &p, slice)
-                });
-            match result {
-                Ok(c) => {
-                    self.formula_dialog.error = None;
-                    let view = self.formula_dialog.view_for_apply();
-                    self.apply_custom_formula_async(c, view);
-                }
-                Err(e) => self.formula_dialog.error = Some(e),
-            }
+            self.apply_dialog_formula();
         }
         self.formula_dialog.open = open;
     }
