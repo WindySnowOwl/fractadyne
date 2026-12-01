@@ -72,3 +72,84 @@ fn what_a_tour_cannot_show_is_refused_with_the_keyframe_named() {
     );
     refused("[[keyframe]]\nid = \"k\"\nt = 0.0\nformula = \"z = z^2 + p1\"\nformula_params = [[inf, 0.0]]\n", "not a finite number");
 }
+
+/// A format 4 tour, whose formula values glide.
+fn tour4(body: &str) -> super::Playback {
+    parse_tour_text(&format!("format_version = 4\nname = \"t\"\n{body}")).expect("the tour parses")
+}
+
+/// The first two parameters of the formula a tour shows at `e`.
+fn values(p: &super::Playback, e: f64) -> [(f64, f64); 2] {
+    let c = p.sample(e).custom.expect("the frame carries its formula");
+    [c.params[0], c.params[1]]
+}
+
+const TWO_VALUES: &str = "[[keyframe]]\nt = 0.0\nformula = \"z = z^3 - p1*z + p2 + c\"\n\
+     formula_params = [[0.5, 0.0], [0.0, 1.0]]\nhold = 1.0\n\
+     [[keyframe]]\nt = 3.0\nease = \"linear\"\nformula_params = [[0.75, -0.5], [0.0, 1.0]]\nhold = 1.0\n";
+
+#[test]
+fn from_format_4_the_values_glide_and_both_parts_of_them() {
+    let p = tour4(TWO_VALUES);
+    // Held at the first keyframe, gliding from 1 to 3 s, held at the second.
+    assert_eq!(values(&p, 0.0), [(0.5, 0.0), (0.0, 1.0)]);
+    assert_eq!(values(&p, 1.0), [(0.5, 0.0), (0.0, 1.0)]);
+    let mid = values(&p, 2.0);
+    assert!((mid[0].0 - 0.625).abs() < 1e-12 && (mid[0].1 + 0.25).abs() < 1e-12, "{mid:?}");
+    assert_eq!(mid[1], (0.0, 1.0), "a value that both keyframes have stays");
+    let late = values(&p, 2.5);
+    assert!((late[0].0 - 0.6875).abs() < 1e-12 && (late[0].1 + 0.375).abs() < 1e-12, "{late:?}");
+    // ⭐Exactly the second keyframe's on its arrival, and on into its hold.
+    for e in [3.0, 3.5, 4.0] {
+        assert_eq!(values(&p, e), [(0.75, -0.5), (0.0, 1.0)], "at {e}");
+    }
+    // Its shader is the first keyframe's: a glide compiles nothing.
+    let key = |e: f64| p.sample(e).custom.unwrap().shader.key;
+    assert_eq!(key(2.0), key(0.0));
+    // But its picture is not: whatever keeps a picture must see the new values.
+    let picture = |e: f64| p.sample(e).custom.unwrap().shader.picture;
+    assert_ne!(picture(2.0), picture(0.0));
+    assert_ne!(picture(2.0), picture(2.5));
+}
+
+#[test]
+fn the_values_take_the_arriving_keyframes_ease() {
+    let linear = tour4(TWO_VALUES);
+    let smooth = tour4(&TWO_VALUES.replace("ease = \"linear\"\n", ""));
+    let at = |p: &super::Playback| values(p, 1.5)[0].0;
+    assert!((at(&linear) - 0.5625).abs() < 1e-12, "a quarter of the way: {}", at(&linear));
+    assert!(at(&smooth) < at(&linear), "the default ease starts slower: {}", at(&smooth));
+}
+
+#[test]
+fn an_older_tour_still_steps_its_values() {
+    for format in [2, 3] {
+        let p = parse_tour_text(&format!("format_version = {format}\nname = \"t\"\n{TWO_VALUES}")).unwrap();
+        assert_eq!(values(&p, 2.0)[0], (0.5, 0.0), "format {format}: the keyframe it left");
+        assert_eq!(values(&p, 3.0)[0], (0.75, -0.5), "format {format}: the keyframe it reached");
+        assert!(!p.sample(2.0).values_glide, "format {format}");
+    }
+    assert!(tour4(TWO_VALUES).sample(2.0).values_glide);
+}
+
+#[test]
+fn a_new_formula_steps_where_it_starts() {
+    let p = tour4(
+        "[[keyframe]]\nt = 0.0\nformula = \"z = z^3 - p1*z + c\"\nformula_params = [[0.5, 0.0]]\nhold = 1.0\n\
+         [[keyframe]]\nt = 3.0\nease = \"linear\"\nformula = \"z = z^4 - p1*z + c\"\nformula_params = [[0.75, 0.0]]\n",
+    );
+    let mid = p.sample(2.0).custom.unwrap();
+    assert_eq!((mid.source.as_str(), mid.params[0]), ("z = z^3 - p1*z + c", (0.5, 0.0)));
+    assert_eq!(p.sample(3.0).custom.unwrap().source, "z = z^4 - p1*z + c");
+}
+
+#[test]
+fn a_tour_without_new_values_shares_its_formula() {
+    // Nothing to glide: every frame shows the one compiled formula, not a copy of it.
+    let p = tour4(
+        "[[keyframe]]\nt = 0.0\nformula = \"z = z^3 - p1*z + c\"\nformula_params = [[0.5, 0.0]]\n\
+         [[keyframe]]\nt = 2.0\nzoom = 4.0\n",
+    );
+    let (a, b) = (p.sample(0.0).custom.unwrap(), p.sample(1.0).custom.unwrap());
+    assert!(std::sync::Arc::ptr_eq(&a, &b));
+}

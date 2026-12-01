@@ -290,6 +290,10 @@ enum Screen {
     /// one whose sections keep it in a single pass, which the GPU's key draws again.
     FormulaValue,
     FormulaValueSections,
+    /// A tour (format 4) whose formula values glide, played live: at home, where no reference is
+    /// needed, and in the corpus's 3.9e12x view, where each value needs its own.
+    TourValuesHome,
+    TourValuesDeep,
     /// The Custom formula dialog's slider editor: two sliders, one with numbers of 1e-13, which must
     /// fit their fields, a line that does not read and a slider for a parameter the formula does not use.
     FormulaSliderEditor,
@@ -656,7 +660,43 @@ fn step_exports_a_formula(kind: &StepKind) -> bool {
                 | Screen::FormulaSliderDeep
                 | Screen::FormulaValue
                 | Screen::FormulaValueSections
+                | Screen::TourValuesHome
+                | Screen::TourValuesDeep
         )
+    )
+}
+
+/// What the `tour-values-*` steps saw while their tour played: its frames, how many values it set
+/// and how many frames started a new picture (the key changed), and while the values glided, the
+/// longest time between two of those.
+#[derive(Clone, Default)]
+struct TourSeen {
+    frames: u32,
+    values: u32,
+    pictures: u32,
+    last_value: Option<u64>,
+    passes: u64,
+    last_picture: Option<Instant>,
+    longest_ms: f64,
+    started: Option<Instant>,
+    took_s: f64,
+}
+
+/// The `tour-values-*` steps' tour: held 0.5 s at the first value, gliding until 3 s, held 0.5 s at
+/// the last.
+fn uitest_values_tour(deep: bool) -> String {
+    use crate::harness::corpus_view::{corpus_field, SEAHORSE_4E12};
+    let field = |k| corpus_field(SEAHORSE_4E12, k);
+    let (re, im, zoom, iters, formula, first, last) = if deep {
+        (field("center_re"), field("center_im"), field("zoom"), field("max_iter"), UITEST_SLIDER_DEEP, "[1e-13, 0.0]", "[-4e-13, 2e-13]")
+    } else {
+        ("-0.5", "0", "1", "2000", UITEST_SLIDER_HOME, "[0.2, 0.0]", "[0.6, 0.2]")
+    };
+    format!(
+        "format_version = 4\nname = \"The values glide\"\n\
+         [[keyframe]]\nt = 0\nre = \"{re}\"\nim = \"{im}\"\nzoom = \"{zoom}\"\nmax_iter = {iters}\n\
+         formula = '''\n{formula}'''\nformula_params = [{first}]\nhold = 0.5\n\
+         [[keyframe]]\nt = 3\nease = \"linear\"\nformula_params = [{last}]\nhold = 0.5\n"
     )
 }
 
@@ -1059,6 +1099,10 @@ pub(crate) struct UiTest {
     /// The iterations (automatic or not, and how many) and anti-aliasing before those two steps: the
     /// next step's setup puts them back.
     restore_render: Option<(bool, u32, u32)>,
+    /// A `tour-values-*` step: its tour, until it starts (once an export of its first picture is
+    /// made), and what it saw while it played.
+    tour_text: Option<String>,
+    tour_seen: Option<TourSeen>,
 }
 
 /// Where a walk records that it started, and then that it finished.
@@ -1146,6 +1190,8 @@ impl UiTest {
             pane_step: 0,
             pane_closed: None,
             restore_render: None,
+            tour_text: None,
+            tour_seen: None,
         }
     }
 }
@@ -1779,6 +1825,8 @@ fn build_steps() -> Vec<Step> {
         screen("formula-slider-deep", Screen::FormulaSliderDeep),
         screen("formula-value", Screen::FormulaValue),
         screen("formula-value-sections", Screen::FormulaValueSections),
+        screen("tour-values-home", Screen::TourValuesHome),
+        screen("tour-values-deep", Screen::TourValuesDeep),
         screen("formula-slider-editor", Screen::FormulaSliderEditor),
         screen("dual-close-mid-pass", Screen::DualCloseMidPass),
         screen("dual-reopen", Screen::DualReopen),
@@ -1840,7 +1888,17 @@ impl FractadyneApp {
                 let palette_before = self.coloring.palette_idx;
                 // No key held over from the step before (`turned-ctrl-drag` holds Ctrl).
                 self.harness.uitest_modifiers = egui::Modifiers::NONE;
+                // A tour the last step played stays up once it ends, and holds its settings.
+                if self.playback.is_some() {
+                    self.stop_playback();
+                }
                 self.uitest_apply(ctx, &step);
+                ut.tour_seen = None;
+                ut.tour_text = match step.kind {
+                    StepKind::Screen(Screen::TourValuesHome) => Some(uitest_values_tour(false)),
+                    StepKind::Screen(Screen::TourValuesDeep) => Some(uitest_values_tour(true)),
+                    _ => None,
+                };
                 ut.first_export = None;
                 ut.second_value =
                     matches!(step.kind, StepKind::Screen(Screen::FormulaValue | Screen::FormulaValueSections)).then_some(UITEST_SECOND_VALUE);
@@ -1932,7 +1990,9 @@ impl FractadyneApp {
                         | Screen::FormulaSliderDeepBase
                         | Screen::FormulaSliderDeep
                         | Screen::FormulaValue
-                        | Screen::FormulaValueSections,
+                        | Screen::FormulaValueSections
+                        | Screen::TourValuesHome
+                        | Screen::TourValuesDeep,
                     ) => (1_500u64, 60_000u64),
                     // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
                     StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
@@ -2048,6 +2108,9 @@ impl FractadyneApp {
                     ctx.request_repaint();
                     ut.settle_until = now + std::time::Duration::from_millis(400);
                 }
+                if let Some(seen) = ut.tour_seen.as_mut() {
+                    self.uitest_watch_tour(seen, now);
+                }
                 // This runs after the frame's readings were checked and before its panes are drawn.
                 if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::DualCloseMidPass)) && ut.pane_closed.is_none() {
                     let (ran, read) = (self.uitest_second_pane_pass(), self.perf.ts_reading_frame[1]);
@@ -2133,8 +2196,13 @@ impl FractadyneApp {
                         }
                         _ => false,
                     }
-                    // A deep view after its formula's slider moved: the reference for its last value.
-                    || (matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::FormulaSliderDeepBase | Screen::FormulaSliderDeep))
+                    // A `tour-values-*` step's tour, until it ends.
+                    || (ut.tour_seen.is_some() && self.playback.as_ref().is_some_and(|p| !p.finished))
+                    // A deep view after its formula's values moved: the reference for the last ones.
+                    || (matches!(
+                        ut.steps[ut.idx].kind,
+                        StepKind::Screen(Screen::FormulaSliderDeepBase | Screen::FormulaSliderDeep | Screen::TourValuesDeep)
+                    )
                         && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
                     // ⭐The switch-cost steps also wait for a reference build: a method switch that
                     // changes the statistics set rebuilds the reference's tree in the background
@@ -2176,6 +2244,24 @@ impl FractadyneApp {
                             Some(Ok(c)) => self.apply_custom_formula_async(c, None),
                             other => self.pending_toast = Some(format!("formula-value: {:?}", other.map(|o| o.err()))),
                         }
+                        ut.settle_until = now + std::time::Duration::from_millis(1_500);
+                        ut.quiet_since = now;
+                    }
+                    // The first value's picture is up: export it, then play the tour.
+                    if let Some(text) = ut.tour_text.take() {
+                        let exporting = Instant::now();
+                        ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
+                        self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
+                        match crate::scripting::parse_tour_text(&text) {
+                            Ok(pb) => {
+                                self.begin_playback(pb);
+                                let why = self.perf.gpu_ran_why[0];
+                                ut.tour_seen =
+                                    Some(TourSeen { started: Some(Instant::now()), passes: (why[0] + why[1]) as u64, ..Default::default() });
+                            }
+                            Err(e) => self.pending_toast = Some(format!("tour-values: {e}")),
+                        }
+                        (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
                         ut.settle_until = now + std::time::Duration::from_millis(1_500);
                         ut.quiet_since = now;
                     }
@@ -2441,6 +2527,65 @@ impl FractadyneApp {
             detail: format!("the module {key:x} (it was {first_key:x}), its pipelines ready: {ready}; the longest gap between frames {gap:.0} ms"),
         });
         (off, None)
+    }
+
+    /// One frame of a `tour-values-*` step's tour, before it is drawn ([`TourSeen`]).
+    fn uitest_watch_tour(&self, seen: &mut TourSeen, now: Instant) {
+        let Some(pb) = self.playback.as_ref().filter(|p| !p.finished) else {
+            if seen.took_s == 0.0 {
+                seen.took_s = seen.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
+            }
+            return;
+        };
+        seen.frames += 1;
+        let value = self.custom.as_ref().map(|c| c.shader.picture);
+        if value != seen.last_value {
+            seen.values += 1;
+            seen.last_value = value;
+        }
+        let why = self.perf.gpu_ran_why[0];
+        let passes = (why[0] + why[1]) as u64;
+        let gliding = pb.cur_t > 0.5 && pb.cur_t < 3.0;
+        let started = passes > seen.passes;
+        seen.passes = passes;
+        seen.pictures += u32::from(started);
+        if let Some(at) = seen.last_picture.filter(|_| gliding) {
+            seen.longest_ms = seen.longest_ms.max(now.duration_since(at).as_secs_f64() * 1000.0);
+        }
+        // Outside the glide nothing changes, so nothing is owed a picture.
+        if started || !gliding {
+            seen.last_picture = Some(now);
+        }
+    }
+
+    /// The `tour-values-*` steps' check: the tour set many values, at home new pictures followed them,
+    /// and the last one's is on screen at the end.
+    fn uitest_tour_values_check(&self, deep: bool, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let name = if deep { "a deep tour's gliding values end on the last one's picture" } else { "a tour's gliding values are drawn" };
+        let seen = ut.tour_seen.clone().unwrap_or_default();
+        let off = self.uitest_export_view(self.uitest_canvas_size()).and_then(|e| self.uitest_canvas_diff(image, &e));
+        let old = ut.first_export.as_deref().and_then(|e| self.uitest_canvas_diff(image, e));
+        let last = if deep { (-4e-13, 2e-13) } else { (0.6, 0.2) };
+        let value = self.custom.as_ref().map(|c| c.params[0]);
+        let mode = self.render_mode(self.fractal, false, self.viewport.magnification());
+        let right = matches!((off, old), (Some(a), Some(o)) if a <= 3.0 && o >= 4.0 * a.max(1.0));
+        let ended = value == Some(last) && self.playback.as_ref().is_some_and(|p| p.finished) && mode.is_direct() != deep;
+        // ⚠A view that needs a reference for each value draws almost none of them while they glide (3
+        // or 4 pictures in 2.5 s, 2026-11-30, TODO.md): the next one comes before its picture. It must
+        // still end on the last value's picture (`right`), and the app keep up.
+        let moved = seen.values >= 20
+            && ut.max_gap_ms <= 250.0
+            && (deep || (seen.pictures >= 20 && seen.longest_ms <= 250.0));
+        Check {
+            name: name.into(),
+            verdict: if right && ended && moved { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "{mode:?}; {} frames in {:.1} s set {} values and started {} pictures; while they glided, at most {:.0} ms between two; \
+                 the longest gap between frames {:.0} ms; it ended at {value:?}; the live picture against an export of it {off:?} \
+                 levels, against the first value's {old:?}; {} references thrown away for older values",
+                seen.frames, seen.took_s, seen.values, seen.pictures, seen.longest_ms, ut.max_gap_ms, self.perf.other_values_refs[0]
+            ),
+        }
     }
 
     /// The `formula-value*` steps' check: the second value's picture is on screen, the same module's.
@@ -4366,6 +4511,9 @@ impl FractadyneApp {
                 self.formula_dialog.params[1] = ("1".into(), "0".into());
             }
             Screen::FormulaValueSections => self.uitest_show_slider_formula(UITEST_VALUE_SECTIONS, false),
+            // The tour's first picture; `uitest_frame` starts the tour once it is up.
+            Screen::TourValuesHome => self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false),
+            Screen::TourValuesDeep => self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true),
             // Down on the track where its value is, 20 small moves, one long one to where it is let go.
             // ⚠The base's formula and view again: every step begins on Mandelbrot
             // (`uitest_close_all`), and a drag without them drew that instead.
@@ -6979,6 +7127,9 @@ impl FractadyneApp {
         // ---- a turned view in the window (design/view-rotation.md, R3) ----
         if let StepKind::Screen(sc @ (Screen::FormulaValue | Screen::FormulaValueSections)) = step.kind {
             self.uitest_formula_value_checks(sc, ut, image, &mut checks);
+        }
+        if let StepKind::Screen(sc @ (Screen::TourValuesHome | Screen::TourValuesDeep)) = step.kind {
+            checks.push(self.uitest_tour_values_check(matches!(sc, Screen::TourValuesDeep), ut, image));
         }
         let mut slider_base = None;
         let live_export_diff = match step.kind {

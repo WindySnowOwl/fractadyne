@@ -11,7 +11,7 @@
 
 use super::SelfCheck;
 use crate::custom_formula::CustomFormula;
-use crate::harness::corpus_view::{corpus_view, SEAHORSE_4E12};
+use crate::harness::corpus_view::{corpus_field, corpus_view, SEAHORSE_4E12};
 use crate::FractalKind;
 use fractadyne_core::Viewport;
 use std::sync::Arc;
@@ -42,10 +42,6 @@ impl crate::FractadyneApp {
     /// The tour's frames, one value each, as RGBA8 from their PNGs, rendered by the tour's own loop.
     #[inline(never)]
     fn tfv_tour_frames(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue) -> Result<Vec<Vec<u8>>, String> {
-        let field = |key: &str| {
-            let line = SEAHORSE_4E12.lines().find_map(|l| l.split_once('=').filter(|(k, _)| k.trim() == key));
-            line.map(|(_, v)| v.trim().to_string()).ok_or(format!("the corpus view has no {key}"))
-        };
         let dir = std::env::temp_dir().join(format!("fractadyne-selftest-tour-formula-values-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -59,10 +55,10 @@ impl crate::FractadyneApp {
             if i == 0 {
                 script += &format!(
                     "re = \"{}\"\nim = \"{}\"\nzoom = \"{}\"\nmax_iter = {}\nformula = \"{FORMULA}\"\n",
-                    field("center_re")?,
-                    field("center_im")?,
-                    field("zoom")?,
-                    field("max_iter")?
+                    corpus_field(SEAHORSE_4E12, "center_re"),
+                    corpus_field(SEAHORSE_4E12, "center_im"),
+                    corpus_field(SEAHORSE_4E12, "zoom"),
+                    corpus_field(SEAHORSE_4E12, "max_iter")
                 );
             }
         }
