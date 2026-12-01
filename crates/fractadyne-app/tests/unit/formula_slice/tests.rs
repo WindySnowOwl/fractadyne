@@ -232,15 +232,25 @@ fn a_tilted_start_is_drawn_directly_and_a_tilted_parameter_is_not() {
     for g in [&start, &steeper, &other, &start.between(&steeper, 0.5).unwrap(), &read] {
         assert!(g.shader.perturbation.is_err());
         assert_eq!(g.depth_note(), tr!(formula_depth_direct, why = tr!(formula_depth_why_tilted_start)));
+        assert_eq!(g.slice_depth_note(), Some(g.depth_note()), "and the Slice section says so");
     }
     let param = f.with_slice(Some(tilted(Axis::Param(0), (1.0, 0.0), NEAR, (0.0, 0.0)))).unwrap();
     assert!(param.shader.perturbation.is_ok() && param.depth_note() == f.depth_note());
+    assert_eq!((f.slice_depth_note(), param.slice_depth_note()), (None, None), "nothing to say");
     assert_eq!(start.with_slice(None).unwrap().depth_note(), f.depth_note(), "without it, deep again");
     // Tilting an exponent makes it vary with c, which has no deep form.
     let power = CustomFormula::compile("z^p1 + c", &[(2.5, 0.0)]).unwrap();
     assert!(power.shader.perturbation.is_ok());
     let tilted_power = power.with_slice(Some(tilted(Axis::Param(0), (0.1, 0.0), NEAR, (0.0, 0.0)))).unwrap();
     assert!(tilted_power.shader.perturbation.is_err() && tilted_power.depth_note() != power.depth_note());
+    assert_eq!(
+        tilted_power.slice_depth_note(),
+        Some(tr!(formula_depth_direct, why = tr!(formula_depth_why_power))),
+        "the Slice section says it of an exponent too"
+    );
+    // With no slice there is nothing to say, though the formula itself may be drawn directly.
+    let direct = CustomFormula::compile("z^c + p1", &[(0.5, 0.0)]).unwrap();
+    assert!(direct.shader.perturbation.is_err() && direct.slice_depth_note().is_none());
 }
 
 /// How far apart two planes are: their slopes, and their bignum offsets.

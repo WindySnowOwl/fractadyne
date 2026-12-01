@@ -258,6 +258,9 @@ parameter spaces at arbitrary angles", Fractal Forums). The Slice tool tilts one
   views have a second reference for that, from the critical point. A slice would need one with
   δc, and the formula's critical points. The collection's two entries that write a tilted start
   as text have the bug (TODO).
+- **A tilted exponent is drawn directly too**, at any slope: it varies with `c`, and such a power
+  has no deep form (§5.1). The formula alone may have one, so the Slice section says what the
+  slice has (`slice_depth_note`). The formula dialog's note is for the text alone.
 - **In a Julia view** the start is the pixel, so a tilted start is flat there (slope and offset 0).
   A tilted parameter takes its value at the Julia constant.
 - **Stored** as one line (`p1;slope;anchor`, or `start;slope;anchor;start`) in view files (format

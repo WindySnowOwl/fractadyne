@@ -113,6 +113,12 @@ impl CustomFormula {
         depth_note_of(self.shader.perturbation.as_ref().err().map(|why| why.0))
     }
 
+    /// What the Slice section says when the picture along a slice has no deep zoom: a tilted start
+    /// never has, and a tilted exponent has not, though the formula itself may.
+    pub(crate) fn slice_depth_note(&self) -> Option<String> {
+        (self.slice.is_some() && self.shader.perturbation.is_err()).then(|| self.depth_note())
+    }
+
     /// What renders: the formula, rewritten along its slice if it has one.
     pub(crate) fn drawn(&self) -> &ir::Formula {
         self.drawn.as_ref().unwrap_or(&self.formula)

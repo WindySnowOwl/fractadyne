@@ -108,8 +108,8 @@ impl FractadyneApp {
                 egui::CollapsingHeader::new(tr!(slice_points))
                     .id_salt("fractadyne.panel.slice.points")
                     .show(ui, |ui| self.slice_points_rows(ui, &c, s.axis, &name));
-                if s.axis == Axis::Start {
-                    ui.label(egui::RichText::new(c.depth_note()).weak().small());
+                if let Some(note) = c.slice_depth_note() {
+                    ui.label(egui::RichText::new(note).weak().small());
                 }
             });
     }

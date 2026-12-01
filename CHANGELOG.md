@@ -458,11 +458,12 @@ detail is in the git history.
   changes across the picture along with c. Nothing changes until the slope does, and dragging
   it compiles nothing. The plane turns about the point that was the view's center when you chose
   what to tilt. Use the view's center turns it about the new center from then on, and Through
-  two points tilts it to go through two points you type. Deep zoom works for a tilted
-  parameter, as the point the plane goes through keeps every digit. It does not for a tilted
-  start, which is sharp to about 1e4x to 1e5x (a Julia view of it too). View files keep the
-  slice (`formula_slice`, format 8), as sessions and saved formulas do, and earlier versions say
-  the file is newer. Tours take `formula_slice` (tour format 5), and its slope glides from
+  two points tilts it to go through two points you type. A tilted parameter zooms as deep as
+  the formula does, unless it is an exponent: the point the plane goes through keeps every
+  digit. A tilted exponent or start has no deep zoom. From when you choose it, the picture is
+  sharp to about 1e4x to 1e5x (a Julia view of it too), and the section says so. View files keep
+  the slice (`formula_slice`, format 8), as sessions and saved formulas do, and earlier versions
+  say the file is newer. Tours take `formula_slice` (tour format 5), and its slope glides from
   keyframe to keyframe. On the command line it is `--formula-slice`.
 - **Quaternion fractals in the formula collection.** Eight formulas in a new Quaternions group show
   2D slices of four-dimensional sets: quaternion Julia sets cut at right angles to the usual plane
