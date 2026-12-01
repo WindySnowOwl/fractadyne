@@ -215,6 +215,49 @@ impl Cmp {
 }
 
 impl Op {
+    /// The same instruction with each operand `v` replaced by `f(v)`.
+    pub fn map_operands(self, f: impl Fn(Val) -> Val) -> Op {
+        match self {
+            Op::Add(a, b) => Op::Add(f(a), f(b)),
+            Op::Sub(a, b) => Op::Sub(f(a), f(b)),
+            Op::Mul(a, b) => Op::Mul(f(a), f(b)),
+            Op::Div(a, b) => Op::Div(f(a), f(b)),
+            Op::Pow(a, b) => Op::Pow(f(a), f(b)),
+            Op::Sqr(a) => Op::Sqr(f(a)),
+            Op::PowI(a, n) => Op::PowI(f(a), n),
+            Op::Scale(a, k) => Op::Scale(f(a), k),
+            Op::Neg(a) => Op::Neg(f(a)),
+            Op::Conj(a) => Op::Conj(f(a)),
+            Op::AbsRe(a) => Op::AbsRe(f(a)),
+            Op::AbsIm(a) => Op::AbsIm(f(a)),
+            Op::Re(a) => Op::Re(f(a)),
+            Op::Im(a) => Op::Im(f(a)),
+            Op::Norm(a) => Op::Norm(f(a)),
+            Op::Func(g, a) => Op::Func(g, f(a)),
+            Op::DiffAbsRe(a, b) => Op::DiffAbsRe(f(a), f(b)),
+            Op::DiffAbsIm(a, b) => Op::DiffAbsIm(f(a), f(b)),
+            Op::DiffTanh(a, b) => Op::DiffTanh(f(a), f(b)),
+            Op::DiffTan(a, b) => Op::DiffTan(f(a), f(b)),
+            Op::DiffLog(a, b) => Op::DiffLog(f(a), f(b)),
+            Op::DiffSqrt(a, b) => Op::DiffSqrt(f(a), f(b)),
+            Op::DiffPow(a, b, k) => Op::DiffPow(f(a), f(b), f(k)),
+            Op::Cmp(cmp, a, b) => Op::Cmp(cmp, f(a), f(b)),
+            Op::And(a, b) => Op::And(f(a), f(b)),
+            Op::Or(a, b) => Op::Or(f(a), f(b)),
+            Op::Select(c, a, b) => Op::Select(f(c), f(a), f(b)),
+            Op::Round(r, a) => Op::Round(r, f(a)),
+            leaf @ (Op::Z
+            | Op::C
+            | Op::ZPrev
+            | Op::Param(_)
+            | Op::Const(..)
+            | Op::Delta
+            | Op::DeltaC
+            | Op::Var(_)
+            | Op::MaxIter) => leaf,
+        }
+    }
+
     /// The operands this instruction reads.
     pub fn operands(&self) -> impl Iterator<Item = Val> {
         let (a, b, c) = match *self {
@@ -460,51 +503,12 @@ impl Program {
         }
         let mut map = vec![0u32; self.insts.len()];
         let mut insts = Vec::with_capacity(self.insts.len());
-        let remap = |v: Val, map: &[u32]| Val(map[v.index()]);
         for (i, op) in self.insts.iter().enumerate() {
             if !live[i] {
                 continue;
             }
             map[i] = insts.len() as u32;
-            insts.push(match *op {
-                Op::Add(a, b) => Op::Add(remap(a, &map), remap(b, &map)),
-                Op::Sub(a, b) => Op::Sub(remap(a, &map), remap(b, &map)),
-                Op::Mul(a, b) => Op::Mul(remap(a, &map), remap(b, &map)),
-                Op::Div(a, b) => Op::Div(remap(a, &map), remap(b, &map)),
-                Op::Pow(a, b) => Op::Pow(remap(a, &map), remap(b, &map)),
-                Op::Sqr(a) => Op::Sqr(remap(a, &map)),
-                Op::PowI(a, n) => Op::PowI(remap(a, &map), n),
-                Op::Scale(a, k) => Op::Scale(remap(a, &map), k),
-                Op::Neg(a) => Op::Neg(remap(a, &map)),
-                Op::Conj(a) => Op::Conj(remap(a, &map)),
-                Op::AbsRe(a) => Op::AbsRe(remap(a, &map)),
-                Op::AbsIm(a) => Op::AbsIm(remap(a, &map)),
-                Op::Re(a) => Op::Re(remap(a, &map)),
-                Op::Im(a) => Op::Im(remap(a, &map)),
-                Op::Norm(a) => Op::Norm(remap(a, &map)),
-                Op::Func(f, a) => Op::Func(f, remap(a, &map)),
-                Op::DiffAbsRe(a, b) => Op::DiffAbsRe(remap(a, &map), remap(b, &map)),
-                Op::DiffAbsIm(a, b) => Op::DiffAbsIm(remap(a, &map), remap(b, &map)),
-                Op::DiffTanh(a, b) => Op::DiffTanh(remap(a, &map), remap(b, &map)),
-                Op::DiffTan(a, b) => Op::DiffTan(remap(a, &map), remap(b, &map)),
-                Op::DiffLog(a, b) => Op::DiffLog(remap(a, &map), remap(b, &map)),
-                Op::DiffSqrt(a, b) => Op::DiffSqrt(remap(a, &map), remap(b, &map)),
-                Op::DiffPow(a, b, k) => Op::DiffPow(remap(a, &map), remap(b, &map), remap(k, &map)),
-                Op::Cmp(cmp, a, b) => Op::Cmp(cmp, remap(a, &map), remap(b, &map)),
-                Op::And(a, b) => Op::And(remap(a, &map), remap(b, &map)),
-                Op::Or(a, b) => Op::Or(remap(a, &map), remap(b, &map)),
-                Op::Select(c, a, b) => Op::Select(remap(c, &map), remap(a, &map), remap(b, &map)),
-                Op::Round(r, a) => Op::Round(r, remap(a, &map)),
-                leaf @ (Op::Z
-                | Op::C
-                | Op::ZPrev
-                | Op::Param(_)
-                | Op::Const(..)
-                | Op::Delta
-                | Op::DeltaC
-                | Op::Var(_)
-                | Op::MaxIter) => leaf,
-            });
+            insts.push(op.map_operands(|v| Val(map[v.index()])));
         }
         let vars = self.vars.iter().map(|&(k, v)| (k, Val(map[v.index()]))).collect();
         let cond = self.cond.map(|v| Val(map[v.index()]));
@@ -1474,6 +1478,23 @@ impl<'f, F: IrField> Machine<'f, F> {
         S::pos(self.pool.len() - 1)
     }
 
+    /// Give parameter `index` this value instead of the `f64` one it was made with, everywhere the
+    /// formula reads it. Before the first step.
+    fn set_param(&mut self, index: u16, value: (F, F))
+    where
+        F: Clone,
+    {
+        let formula = self.formula;
+        for (k, lv) in self.leaves.iter().enumerate() {
+            let Some(prog) = formula.phases.get(k).or(formula.init.as_ref()) else { continue };
+            for (leaf, _) in lv.iter().zip(&prog.insts).filter(|(_, op)| **op == Op::Param(index)) {
+                let cs = leaf.expect("converted in new()");
+                self.pool[cs.re.slot as usize] = value.0.clone();
+                self.pool[cs.im.slot as usize] = value.1.clone();
+            }
+        }
+    }
+
     fn at(&self, s: S) -> &F {
         &self.pool[s.slot as usize]
     }
@@ -1853,6 +1874,24 @@ pub fn reference_orbit_in(
     max_iter: u32,
     p: usize,
 ) -> Result<(Vec<[f32; 4]>, u32, OrbitTail), IrError> {
+    reference_orbit_at(backend, formula, z0x, z0y, cx, cy, params, None, max_iter, p)
+}
+
+/// [`reference_orbit_in`] of a slice ([`slice`]) whose offset is `offset` in bignum, not its `f64`
+/// in `params`: at depth, the plane an `f64` names is not the one asked for.
+#[allow(clippy::too_many_arguments)]
+pub fn reference_orbit_at(
+    backend: crate::BackendChoice,
+    formula: &Formula,
+    z0x: &BigFloat,
+    z0y: &BigFloat,
+    cx: &BigFloat,
+    cy: &BigFloat,
+    params: &[(f64, f64)],
+    offset: Option<[&BigFloat; 2]>,
+    max_iter: u32,
+    p: usize,
+) -> Result<(Vec<[f32; 4]>, u32, OrbitTail), IrError> {
     if !formula.bignum_evaluable() {
         return Err(IrError::NotBignum);
     }
@@ -1863,11 +1902,11 @@ pub fn reference_orbit_in(
     out.push([xh, yh, xl, yl]); // Z_0
     let tail = match backend {
         crate::BackendChoice::Astro => {
-            run_reference::<BigFloat>(&mut out, formula, z0x, z0y, cx, cy, params, max_iter, p)?
+            run_reference::<BigFloat>(&mut out, formula, z0x, z0y, cx, cy, params, offset, max_iter, p)?
         }
         #[cfg(feature = "rug")]
         crate::BackendChoice::Rug => {
-            run_reference::<rug::Float>(&mut out, formula, z0x, z0y, cx, cy, params, max_iter, p)?
+            run_reference::<rug::Float>(&mut out, formula, z0x, z0y, cx, cy, params, offset, max_iter, p)?
         }
     };
     let len = out.len() as u32;
@@ -1913,6 +1952,7 @@ fn run_reference<B: RefBackend + IrField>(
     cx: &BigFloat,
     cy: &BigFloat,
     params: &[(f64, f64)],
+    offset: Option<[&BigFloat; 2]>,
     max_iter: u32,
     p: usize,
 ) -> Result<OrbitTail, IrError> {
@@ -1922,6 +1962,9 @@ fn run_reference<B: RefBackend + IrField>(
     let zp = (B::from_carrier(&zero, ctx), B::from_carrier(&zero, ctx));
     let c = (B::from_carrier(cx, ctx), B::from_carrier(cy, ctx));
     let mut m = Machine::new(formula, z, zp, c, params, f64::from(max_iter), ctx)?;
+    if let Some([re, im]) = offset {
+        m.set_param(slice::OFFSET, (B::from_carrier(re, ctx), B::from_carrier(im, ctx)));
+    }
     let mut escaped = false;
     // The reference orbit's escape test on the truncated `f64` view, by the rule
     // `crate::reference::run_orbit_gen` follows (lower from degree 7, where the next sample
@@ -1961,6 +2004,9 @@ pub mod syntax;
 
 /// Perturbed steps derived from a formula (deep zoom).
 pub mod perturb;
+
+/// Planes through a formula's parameter space.
+pub mod slice;
 
 /// Fractint's `.frm` formula files, read into the formula language.
 pub mod frm;
