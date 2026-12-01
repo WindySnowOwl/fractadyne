@@ -323,3 +323,34 @@ fn two_points_make_the_plane_through_both() {
     // A slope past f64 is refused.
     assert!(Slice::through(Axis::Param(0), &params, (to(["0", "0"]), (0.0, 0.0)), (to(["1e-300", "0"]), (1e300, 0.0))).is_none());
 }
+
+/// Every center the app can print is an anchor it reads back: the home views' are short numbers,
+/// and -0.5 prints as "-5.e-1", with no digit after its point (PLUTO's walk, 2026-12-01).
+#[test]
+fn every_printed_center_reads_back_as_an_anchor() {
+    let mut values: Vec<BigFloat> = Vec::new();
+    for v in [0.0, -0.0, -0.5, 0.5, 1.0, -1.0, 2.0, -0.75, 0.25, 10.0, -100.0, 1e-5, 3e7, 1e-300, 1e300, -0.4, 0.1] {
+        for bits in [64, 128, 256] {
+            values.push(BigFloat::from_f64(v, bits));
+        }
+    }
+    let mut odd = 0;
+    for k in crate::FractalKind::ALL {
+        let (x, y) = k.default_center();
+        values.extend([BigFloat::from_f64(x, 64), BigFloat::from_f64(y, 64)]);
+    }
+    for v in &values {
+        let text = fractadyne_core::to_decimal_string(v);
+        odd += usize::from(text.contains(".e"));
+        let anchor = anchor_number(&text).unwrap_or_else(|| panic!("{text:?} is not read as an anchor"));
+        let s = Slice::flat(Axis::Param(0), [anchor.clone(), anchor]);
+        let back = Slice::parse(&s.line()).unwrap_or_else(|e| panic!("{text:?}: {e}"));
+        assert_eq!(back, s);
+        // And as the number it is, in bignum and in f64.
+        let read = fractadyne_core::parse_bf_prec(&back.anchor[0], 256).unwrap();
+        let off = fractadyne_core::to_f64(&fractadyne_core::bf_sub(&read, v, 256)).abs();
+        assert!(off <= 1e-18 * fractadyne_core::to_f64(v).abs(), "{text:?} is {off:e} off");
+        assert_eq!(back.anchor[0].parse::<f64>().unwrap(), fractadyne_core::to_f64(v), "{text:?}");
+    }
+    assert!(odd > 0, "the control: some of them print with no digit after the point");
+}
