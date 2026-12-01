@@ -1494,6 +1494,9 @@ impl FractadyneApp {
             // a cold pass, and the RX 6800 XT's timestamps read a cold pass far short: this check read
             // 8.12 ms with it against 7.66 ms without there (2026-11-13), both artifacts, where the
             // RTX 3080 read 1.80 against 32.51.
+            // Timed in rounds that alternate the two, and judged by the median round
+            // (`speed_rounds`): once each, with the check on first, the RX 6800 XT failed 5 of 20 runs
+            // at 3.75 to 4.82 times as fast (2026-12-01).
             let timed = |on: bool| {
                 fractadyne_gpu::set_cycle_check(on);
                 match fractadyne_gpu::render_iter_timed(device, queue, &req, 3) {
@@ -1506,8 +1509,17 @@ impl FractadyneApp {
                     Err(_) => (None, f64::NAN),
                 }
             };
-            let (on, on_ms) = timed(true);
-            let (off, off_ms) = timed(false);
+            // 0: with the check on; 1: with it off. The pictures are each one's first.
+            let (mut pictures, mut ms) = ([None, None], [Vec::new(), Vec::new()]);
+            for round in 0..speed_rounds::ROUNDS {
+                for i in speed_rounds::order(round) {
+                    let (picture, t) = timed(i == 0);
+                    pictures[i] = pictures[i].take().or(picture);
+                    ms[i].push(t);
+                }
+            }
+            let ([on, off], [on_ms, off_ms]) = (pictures, ms);
+            let faster = speed_rounds::median_ratio(&off_ms, &on_ms);
             fractadyne_gpu::set_cycle_check(true);
             let walk = fractadyne_gpu::render_iter_chunked(device, queue, &req, 3_000).ok();
             fractadyne_gpu::set_cycle_check(crate::tunables::cost().cycle_check == 1);
@@ -1517,10 +1529,11 @@ impl FractadyneApp {
                     let (d_off, d_walk) = (differ(&a.pixels, &b.pixels), differ(&a.pixels, &c.pixels));
                     let cycling = a.pixels.chunks(4).filter(|p| p[0] < 0.0).count();
                     (
-                        req.mode == 1 && d_off == 0 && d_walk == 0 && cycling > 0 && on_ms * 4.0 < off_ms,
+                        req.mode == 1 && d_off == 0 && d_walk == 0 && cycling > 0 && faster > 4.0,
                         format!(
                             "mode {}; {d_off} texels differ from the check off, {d_walk} from a walk in \
-                             3,000-iteration windows; {cycling} interior px; {on_ms:.2} ms against {off_ms:.2} ms",
+                             3,000-iteration windows; {cycling} interior px; {faster:.2} times as fast; \
+                             each round's ms {on_ms:.2?} against {off_ms:.2?}",
                             req.mode
                         ),
                     )
@@ -1532,7 +1545,7 @@ impl FractadyneApp {
                 name: "exact-repeat check: the same picture, sooner".into(),
                 params: "Multibrot 4 Julia c 0.32295+0.98330i, 256x358, 20k iter, check on/off + 3k windows".into(),
                 result,
-                threshold: "direct; 0 texels differ either way; interior px > 0; on < off / 4",
+                threshold: "direct; 0 texels differ either way; interior px > 0; the median of 5 alternated rounds over 4 times as fast",
                 pass,
             });
         }
@@ -17318,6 +17331,7 @@ mod formula_params;
 mod formula_slice;
 mod hold_view;
 mod round_trip;
+mod speed_rounds;
 mod tour_formula_values;
 mod tour_trap_fit;
 mod trap_fit_view;
