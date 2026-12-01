@@ -5256,9 +5256,13 @@ fn grid_level(mu: f32, s: f32, lines: f32) -> f32 {
 
 // How many rays a turn level `k` draws: `ray_base`^k, multiplied out so it is a whole power exactly
 // (`fractadyne_core::coloring::ray_lines`; `exp` is a few rays off at the fine levels).
+// ⛔Counted in whole numbers, to a fixed bound (the base is 2 or more, so 24 steps reach 2^24).
+// With a float counter and no fixed bound, the one such loop in these shaders, the RX 6800 XT
+// drew the same number of rays everywhere (AMD driver 26.11.2, 2026-11-30).
 fn ray_lines(k: f32) -> f32 {
     var n = 1.0;
-    for (var i = 0.0; i < k && n * cu.ray_base <= 16777216.0; i = i + 1.0) {
+    for (var i = 0; i < 24; i = i + 1) {
+        if (!(f32(i) < k) || n * cu.ray_base > 16777216.0) { break; }
         n = n * cu.ray_base;
     }
     return n;
