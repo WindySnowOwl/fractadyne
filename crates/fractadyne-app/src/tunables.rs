@@ -1592,9 +1592,11 @@ pub(crate) const WORKER_YIELD_DEFAULT: u64 = 0;
 /// (design/custom-formulas.md 4.10, `render::value_refresh`), as far as it is built: 1 = while it
 /// moves, such a view draws one set of values at a time, with that set's own reference, and a
 /// pinned refresh stops before any pass on other values than its own (`PinStop::Values`). The
-/// reuse hold still keeps the old picture, so no pass runs that did not. Off until all
-/// of it is built and tested: it makes passes run where none do now, and that part of the app
-/// has lost devices.
+/// reuse hold still keeps the old picture. ⚠Where frames are so slow that a drag is taken as
+/// stopped, a stop can start a refresh of one pass while the view moves, with this off too. With
+/// it on, as many stops can, or more where references are slow to build (`value-false-stop`).
+/// Off until all of it is built and tested: the rest makes passes run where none do now, and
+/// that part of the app has lost devices.
 pub(crate) const VALUE_REFRESH_DEFAULT: u64 = 0;
 
 /// The wall, ms, each pass of the second card's motion-refresh walk is sized for (`WalkPricer`;
