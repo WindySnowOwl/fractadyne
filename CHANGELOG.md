@@ -444,6 +444,13 @@ detail is in the git history.
   of them by more than 8 levels of 255, and the new values are at least as near the exact ones.
 - **The parameter fields of the Custom formula dialog are equally wide.** The field for the
   real part was too narrow to show more than a few digits.
+- **A custom formula's parameters glide in a tour.** Between two keyframes with the same formula,
+  `formula_params` now moves smoothly from the first one's values to the second one's, as the
+  camera and the Julia parameter do, with the arriving keyframe's ease. A tour asks for it with
+  `format_version = 4`; an older tour still steps its values at each keyframe. A rendered tour
+  draws every frame's own values. Live playback draws them smoothly in a shallow view. In a deep
+  one, where each value needs its own reference orbit, the picture waits until they stop, and
+  then shows the last ones.
 - **Quaternion fractals in the formula collection.** Eight formulas in a new Quaternions group show
   2D slices of four-dimensional sets: quaternion Julia sets cut at right angles to the usual plane
   or beside it, three variations on the Mandelbrot set, and a cubic.

@@ -24,13 +24,16 @@ pub(crate) struct CorpusView {
     pub(crate) iters: u32,
 }
 
+/// The text of the field `key` of `fdn`, a corpus view. Panics if it has none: these are built in.
+pub(crate) fn corpus_field<'a>(fdn: &'a str, key: &str) -> &'a str {
+    let line = fdn.lines().find_map(|l| l.split_once('=').filter(|(k, _)| k.trim() == key));
+    line.map(|(_, v)| v.trim()).unwrap_or_else(|| panic!("a corpus view with no {key}"))
+}
+
 /// Reads `fdn`, the text of a corpus view. Panics on one that does not hold a Mandelbrot view: these
 /// are built in.
 pub(crate) fn corpus_view(fdn: &str) -> CorpusView {
-    let field = |key: &str| {
-        let line = fdn.lines().find_map(|l| l.split_once('=').filter(|(k, _)| k.trim() == key));
-        line.map(|(_, v)| v.trim()).unwrap_or_else(|| panic!("a corpus view with no {key}"))
-    };
+    let field = |key: &str| corpus_field(fdn, key);
     assert_eq!((field("fractal"), field("julia")), ("Mandelbrot", "0"), "a corpus view of something else");
     let at = |key: &str| {
         let text = field(key);

@@ -16,7 +16,12 @@ use serde::Deserialize;
 ///
 /// 3 — `[render.coloring] light_angle` in degrees, counterclockwise from the right (user,
 /// 2026-11-28; radians in v2, which still plays: `resolve_coloring` converts its value).
-pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 3;
+///
+/// 4 — `formula_params` glide from keyframe to keyframe, as `julia_re`/`julia_im` do (user,
+/// 2026-11-30). An older tour steps them at the keyframe, as it always did (`Playback::values_glide`).
+pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 4;
+/// The first format whose `formula_params` glide.
+const VALUES_GLIDE_FORMAT: u32 = 4;
 /// The oldest format this build plays: v2 (v1 is refused with a migration message).
 pub(crate) const SCRIPT_FORMAT_MIN: u32 = 2;
 
@@ -629,9 +634,8 @@ struct KeyframeFile {
     /// forward like `fractal`. Each distinct formula is compiled once, when the script is read.
     #[serde(default)]
     formula: Option<String>,
-    /// The formula's parameters p1, p2, … as `[re, im]` pairs. Stepped at the keyframe, NOT
-    /// interpolated: every parameter value is its own shader module, which a glide cannot compile
-    /// per frame.
+    /// The formula's parameters p1, p2, … as `[re, im]` pairs. From format 4 they glide to the next
+    /// keyframe's, where it has the same formula; before it they step at the keyframe.
     #[serde(default)]
     formula_params: Option<Vec<[f64; 2]>>,
     #[serde(default)]
@@ -798,7 +802,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
         repeatable: false,
         summary: "Script-wide settings.",
         fields: &[
-            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 3 (2 still plays, its `[render.coloring] light_angle` read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
+            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 4 (3 and 2 still play: their `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
             SchemaField { name: "name", ty: "string", default: "\"\"", doc: "Display name (shown in render progress and the end-of-script toast)." },
             SchemaField { name: "loop", ty: "bool", default: "false", doc: "Loop the tour during live playback (Tools -> Play tour)." },
             SchemaField { name: "render", ty: "[render]", default: "{}", doc: "How the tour is meant to be rendered — see below." },
@@ -890,7 +894,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "palette", ty: "string", default: "(inherit)", doc: "Palette id, preset id (`lunar-new-year`) or name, or an older preset number; interpolated between keyframes." },
             SchemaField { name: "fractal", ty: "string", default: "(inherit)", doc: "Fractal family name (e.g. \"Mandelbrot\", \"Burning Ship\"), or \"Custom\" with a formula." },
             SchemaField { name: "formula", ty: "string", default: "(inherit)", doc: "A custom formula's step, as the Custom formula dialog takes it (\"z = z^3 - p1*z + c\"; a multi-line string for several statements). Implies fractal = \"Custom\". Each distinct formula is compiled once, when the script is read." },
-            SchemaField { name: "formula_params", ty: "array of [re, im]", default: "(inherit)", doc: "The formula's parameters p1, p2, ... e.g. [[0.5, 0.0]]. Given alone, they re-parameterize the inherited formula. Stepped at the keyframe, not interpolated." },
+            SchemaField { name: "formula_params", ty: "array of [re, im]", default: "(inherit)", doc: "The formula's parameters p1, p2, ... e.g. [[0.5, 0.0]]. Given alone, they re-parameterize the inherited formula. From format 4 they are interpolated between keyframes with the same formula text, with the arriving keyframe's ease; where the text changes, and in formats 2 and 3, they step at the keyframe. A rendered tour draws every frame's own values. Live playback shows each value in a shallow view, but a deep one, where each value needs its own reference orbit, keeps its picture until the values stop." },
             SchemaField { name: "julia", ty: "bool", default: "(inherit)", doc: "Julia mode for the family." },
             SchemaField { name: "dual", ty: "bool", default: "(inherit)", doc: "Show the linked dual view (Mandelbrot + its Julia set side by side)." },
             SchemaField { name: "dual_split", ty: "float", default: "(inherit)", doc: "Fraction of the width given to the LEFT (Mandelbrot) panel of the dual view, 0.15..0.85 — what dragging the divider sets. Interpolated between keyframes; the viewer's own split is restored when the tour ends." },
@@ -1016,7 +1020,7 @@ pub(crate) fn tour_schema_markdown() -> String {
     s.push_str(
         "## Example\n\n\
          ```toml\n\
-         format_version = 3\n\
+         format_version = 4\n\
          name = \"Mini tour\"\n\n\
          [render]\n\
          size = \"1920x1080\"\n\
@@ -1860,6 +1864,8 @@ pub(crate) struct Sampled {
     pub(crate) fractal: FractalKind,
     /// The custom formula this frame shows when `fractal` is `Custom`.
     pub(crate) custom: Option<std::sync::Arc<crate::custom_formula::CustomFormula>>,
+    /// Its values glide in this tour ([`Playback::values_glide`]).
+    pub(crate) values_glide: bool,
     pub(crate) julia: bool,
     pub(crate) dual: bool,
     /// Dual-view split (left-panel fraction) when the script states one; `None` = leave the
@@ -1925,6 +1931,8 @@ pub(crate) struct Playback {
     /// exactly why it is an Option rather than a path everyone assumes exists.
     pub(crate) source: Option<std::path::PathBuf>,
     kfs: Vec<Kf>,
+    /// A custom formula's values glide from keyframe to keyframe (format 4 on), or step (before).
+    values_glide: bool,
     pub(crate) total: f64,
     /// Repeat when the end is reached (`loop` in the script; toggled by the status-bar transport).
     pub(crate) loop_: bool,
@@ -2088,12 +2096,13 @@ impl Playback {
             }
         }
         let a = &self.kfs[i];
-        let mk = |cx, cy, lm, julia_c, orbit, max_iter, palette, dual_split, ls, phases, rotate| Sampled {
+        let mk = |cx, cy, lm, custom, julia_c, orbit, max_iter, palette, dual_split, ls, phases, rotate| Sampled {
             cx,
             cy,
             logmag: lm,
             fractal: a.fractal,
-            custom: a.custom.clone(),
+            custom,
+            values_glide: self.values_glide,
             julia: a.julia,
             dual: a.dual,
             dual_split,
@@ -2113,7 +2122,7 @@ impl Playback {
                 TourPalette::Preset(i) => PaletteApply::Preset(*i),
                 TourPalette::Stops(s) => PaletteApply::Stops(s.clone()),
             });
-            return mk(a.cx.clone(), a.cy.clone(), a.logmag, a.julia_c, a.orbit, a.max_iter, pal,
+            return mk(a.cx.clone(), a.cy.clone(), a.logmag, a.custom.clone(), a.julia_c, a.orbit, a.max_iter, pal,
                       a.dual_split, a.ls.clone(), a.phases, a.rotate);
         }
         // Gliding a → b over its move window, with b's easing.
@@ -2131,6 +2140,16 @@ impl Playback {
         let julia_c = match (a.julia_c, b.julia_c) {
             (Some(ja), Some(jb)) => Some(lerp2(ja, jb)),
             (x, _) => x,
+        };
+        // A custom formula's values glide too, where both keyframes have its text (format 4): its
+        // shader is the same, so nothing compiles. One of another text steps at the keyframe.
+        let custom = match (&a.custom, &b.custom) {
+            (Some(ca), Some(cb)) if self.values_glide && ca.source == cb.source && ca.params != cb.params => {
+                let params: Vec<(f64, f64)> = ca.params.iter().zip(&cb.params).map(|(&x, &y)| lerp2(x, y)).collect();
+                // Both ends' values fit the formula, so a value between them does.
+                ca.with_params(&params).map(std::sync::Arc::new).ok().or_else(|| a.custom.clone())
+            }
+            (x, _) => x.clone(),
         };
         let orbit = match (a.orbit, b.orbit) {
             (Some(oa), Some(ob)) => Some(lerp2(oa, ob)),
@@ -2209,7 +2228,7 @@ impl Playback {
         let phases = a.phases.lerp(b.phases, ease);
         // The view turns with the glide too, unwrapped: 0 then 360 is one full turn.
         let rotate = a.rotate + (b.rotate - a.rotate) * ease;
-        mk(cx, cy, lm, julia_c, orbit, max_iter, palette, dual_split, ls, phases, rotate)
+        mk(cx, cy, lm, custom, julia_c, orbit, max_iter, palette, dual_split, ls, phases, rotate)
     }
 
     /// Is the camera stationary at time `e` — inside a keyframe's hold, or past the final one?
@@ -3188,6 +3207,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
         name: if sf.name.is_empty() { "Script".to_string() } else { sf.name },
         source: None, // set by the loaders below; a synthesized tour has no file
         kfs,
+        values_glide: sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) >= VALUES_GLIDE_FORMAT,
         total,
         started: false,
         loop_: sf.loop_,
@@ -5327,15 +5347,23 @@ impl FractadyneApp {
     }
 
     /// Install the custom formula a tour frame shows, as Apply would — only when it, or a value of
-    /// its parameters, differs from what is installed; references built for another are dropped. Nothing to do for a frame of a built-in family.
+    /// its parameters, differs from what is installed; references built for another are dropped.
+    /// Nothing to do for a frame of a built-in family. In a tour whose values glide, new values of the
+    /// formula installed are a slider drag's: a new one comes on every frame
+    /// (`drop_other_values_refs`).
     pub(crate) fn install_tour_formula(&mut self, s: &Sampled) {
         let Some(c) = &s.custom else { return };
-        if self.custom.as_ref().is_some_and(|cur| cur.shader.picture == c.shader.picture && cur.source == c.source) {
+        let same_text = self.custom.as_ref().is_some_and(|cur| cur.source == c.source);
+        if same_text && self.custom.as_ref().is_some_and(|cur| cur.shader.picture == c.shader.picture) {
             return;
         }
         crate::calibration::set_custom_factor(c.shader.cost_factor);
         self.custom = Some(c.clone());
-        self.invalidate_refs();
+        if same_text && s.values_glide {
+            self.drop_other_values_refs();
+        } else {
+            self.invalidate_refs();
+        }
     }
 
     /// Restore the live settings a standardized benchmark overrode.
