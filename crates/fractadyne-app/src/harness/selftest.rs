@@ -1496,7 +1496,10 @@ impl FractadyneApp {
             // RTX 3080 read 1.80 against 32.51.
             // Timed in rounds that alternate the two, and judged by the median round
             // (`speed_rounds`): once each, with the check on first, the RX 6800 XT failed 5 of 20 runs
-            // at 3.75 to 4.82 times as fast (2026-12-01).
+            // at 3.75 to 4.82 times as fast (2026-12-01). The limit was 4, and that card is at about
+            // 4.1: the median of rounds was steadier there, and still failed 2 of 10 runs (the least,
+            // 3.89; the least single round of 50, 3.62). It is 3 on every card, the user's choice: the
+            // RTX 3080 and 3070 are at 17 and 18.5, and a check that never fires should be at 1.
             let timed = |on: bool| {
                 fractadyne_gpu::set_cycle_check(on);
                 match fractadyne_gpu::render_iter_timed(device, queue, &req, 3) {
@@ -1529,7 +1532,7 @@ impl FractadyneApp {
                     let (d_off, d_walk) = (differ(&a.pixels, &b.pixels), differ(&a.pixels, &c.pixels));
                     let cycling = a.pixels.chunks(4).filter(|p| p[0] < 0.0).count();
                     (
-                        req.mode == 1 && d_off == 0 && d_walk == 0 && cycling > 0 && faster > 4.0,
+                        req.mode == 1 && d_off == 0 && d_walk == 0 && cycling > 0 && faster > 3.0,
                         format!(
                             "mode {}; {d_off} texels differ from the check off, {d_walk} from a walk in \
                              3,000-iteration windows; {cycling} interior px; {faster:.2} times as fast; \
@@ -1545,7 +1548,7 @@ impl FractadyneApp {
                 name: "exact-repeat check: the same picture, sooner".into(),
                 params: "Multibrot 4 Julia c 0.32295+0.98330i, 256x358, 20k iter, check on/off + 3k windows".into(),
                 result,
-                threshold: "direct; 0 texels differ either way; interior px > 0; the median of 5 alternated rounds over 4 times as fast",
+                threshold: "direct; 0 texels differ either way; interior px > 0; the median of 5 alternated rounds over 3 times as fast",
                 pass,
             });
         }
