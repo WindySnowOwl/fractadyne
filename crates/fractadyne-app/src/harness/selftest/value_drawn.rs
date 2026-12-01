@@ -9,7 +9,7 @@
 //! with the old reference still there; a build for the values SET that arrives for a view drawing
 //! others; an export taken in the middle. The control is the same with the setting off.
 
-use super::value_stop::{Under, FORMULA, PANEL};
+use super::value_stop::{Under, BUDGET, FORMULA, PANEL};
 use super::SelfCheck;
 use crate::custom_formula::CustomFormula;
 use crate::harness::corpus_view::{corpus_view, SEAHORSE_4E12};
@@ -40,7 +40,7 @@ impl Asked {
 
 impl crate::FractadyneApp {
     /// Sets the formula with other values as a slider does (`show_formula_values`).
-    fn value_drawn_set(&mut self, f: &Arc<CustomFormula>) {
+    pub(super) fn value_drawn_set(&mut self, f: &Arc<CustomFormula>) {
         self.custom = Some(f.clone());
         self.drop_other_values_refs();
     }
@@ -95,8 +95,10 @@ impl crate::FractadyneApp {
         let still = self.planned_value_frame(false);
         a.ask("still: draws what is set", still.drawn == key(0));
         self.value_drawn_reference(false, &mut a, "still");
-        self.planned_value_frame(false);
-        a.ask("still: its picture is of that", self.ref_cache[0].shown_values == Some(key(0)));
+        // ⛔A whole one. The reuse hold keeps no other: over a walk's first pass a refresh starts, ends
+        // unshown, and the latest values are taken up at once (`value_false_stop`).
+        let whole = self.planned_whole_picture(PANEL, BUDGET);
+        a.ask("still: its picture is whole, and of that", whole && self.ref_cache[0].shown_values == Some(key(0)));
 
         // That picture is up, so new values are taken up at once, and not by the old reference.
         self.value_drawn_set(&f[1]);

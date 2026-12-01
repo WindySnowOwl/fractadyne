@@ -23,7 +23,7 @@ use std::sync::Arc;
 pub(super) const PANEL: [u32; 2] = [32, 24];
 /// Less than the whole ask (32 x 24 pixels of 60,000 iterations, 4.6e7 steps), so that a refresh
 /// takes several passes.
-const BUDGET: u64 = 8_000_000;
+pub(super) const BUDGET: u64 = 8_000_000;
 pub(super) const FORMULA: &str = "z = z^2 + c + p1";
 /// A tenth and a fifth of the view's height.
 const FIRST: (f64, f64) = (1e-13, 0.0);
@@ -83,9 +83,15 @@ struct Found {
 
 impl crate::FractadyneApp {
     /// One frame of the planned view, moving or still.
-    #[inline(never)]
     pub(super) fn planned_value_frame(&mut self, moving: bool) -> Planned {
-        self.perf.fe_budget = [BUDGET; 2];
+        self.planned_value_frame_of(moving, PANEL, BUDGET)
+    }
+
+    /// [`Self::planned_value_frame`] on another panel (the viewport is of its size), at most `budget`
+    /// steps a pass.
+    #[inline(never)]
+    pub(super) fn planned_value_frame_of(&mut self, moving: bool, panel: [u32; 2], budget: u64) -> Planned {
+        self.perf.fe_budget = [budget; 2];
         self.perf.fe_budget_ok = [true; 2];
         self.perf.frame_idx += 1;
         self.perf.fed_frame = [self.perf.frame_idx; 2];
@@ -97,12 +103,13 @@ impl crate::FractadyneApp {
         let (center, span) = (self.viewport.center_f64(), self.viewport.complex_span_fe());
         let (mag, l2) = (self.viewport.magnification(), self.viewport.log2_magnification());
         let iters = self.render_cfg.max_iter;
-        let p = self.build_params(center_bf, center, span, mag, l2, self.fractal, false, iters, moving, 1, PANEL, 0, None);
-        // What the GPU would say once it had drawn a whole picture: these pixels are that view's. The
-        // reuse hold keeps no other picture, so without it every frame here would be a new one.
-        // ⛔Never of a pinned refresh's pass, which is not a whole picture.
+        let p = self.build_params(center_bf, center, span, mag, l2, self.fractal, false, iters, moving, 1, panel, 0, None);
+        // What the GPU would say: these pixels are all of that view. The reuse hold keeps no other
+        // picture, so without it every frame here would be a new one. Not of a pinned refresh's pass.
+        // ⛔Whether they are a WHOLE picture is the app's to say (`ContentTrack::live_complete`), never
+        // this function's: one that said so of a walk's first pass hid what a view does after it was
+        // taken as stopped in the middle of a drag (`value_false_stop`).
         if p.reproject == 0 && self.perf.pin[0].is_none() {
-            self.perf.content[0].live_complete = true;
             let stamp = self.perf.content[0].live_stamp;
             self.perf.pixels_stamp[0].store(stamp, std::sync::atomic::Ordering::SeqCst);
         }
@@ -115,6 +122,14 @@ impl crate::FractadyneApp {
             drawn: p.custom.as_ref().map_or(0, |s| s.picture),
             bits,
         }
+    }
+
+    /// Plans still frames until the app says that their picture is whole. Whether it did.
+    pub(super) fn planned_whole_picture(&mut self, panel: [u32; 2], budget: u64) -> bool {
+        (0..400).any(|_| {
+            self.planned_value_frame_of(false, panel, budget);
+            self.perf.content[0].live_complete
+        })
     }
 
     /// Runs `test` on the planned view: `first` at 3.9e12x on a small panel, its whole reference built.
@@ -186,7 +201,7 @@ impl crate::FractadyneApp {
         out
     }
 
-    /// A refresh of `formula` begun afresh: a still frame is drawn, the view goes an octave deeper and
+    /// A refresh of `formula` begun afresh: a whole picture is drawn, the view goes an octave deeper and
     /// moves, and a refresh of it starts and plans a later pass. Then it is left as `under`. Whether
     /// all of that happened. ⚠The reference on hand is taken for `formula`'s: nothing is drawn by it.
     #[inline(never)]
@@ -201,9 +216,9 @@ impl crate::FractadyneApp {
         self.perf.chunk_cursor[0] = 0;
         self.perf.walk_state_gone[0] = false;
         self.viewport.set_center_log2mag(v.re.clone(), v.im.clone(), v.log2mag - 1.0);
-        self.planned_value_frame(false);
+        let whole = self.planned_whole_picture(PANEL, BUDGET);
         self.viewport.set_center_log2mag(v.re, v.im, v.log2mag);
-        let begun = (0..20).any(|_| {
+        let begun = whole && (0..20).any(|_| {
             let f = self.planned_value_frame(true);
             f.later && !f.differs && self.perf.pin[0].is_some()
         });
