@@ -1941,7 +1941,11 @@ impl FractadyneApp {
                     // step, counts every pass from here on. On PLUTO's RTX 3070 the 3 s cap came while
                     // it was still smaller, and the redraw at full size counted against the preview (4
                     // of 13 walks that reached it, 2026-11-30).
-                    StepKind::Screen(Screen::MethodSheetDeep | Screen::MethodSheetDeepTriangle) => (500u64, 30_000u64),
+                    StepKind::Screen(Screen::MethodSheetDeep) => (500u64, 30_000u64),
+                    // At least as long as its old 3 s cap gave it: ended 0.8 s in, once the view was
+                    // already done, its `sheet-cell-is-the-view` check once read the view before its own
+                    // colors had settled (1 of 3 runs on PLUTO's RTX 3070, dev.44, 2026-11-30).
+                    StepKind::Screen(Screen::MethodSheetDeepTriangle) => (2_500u64, 30_000u64),
                     StepKind::Screen(_) => (250u64, 3_000u64),
                     // Live: a generous hard cap so even a slow box's progressive reference build can
                     // finish (ref-settled gate) before the cap forces a capture.
