@@ -20,7 +20,7 @@ Script-wide settings.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `format_version` | int | (required) | Schema version the script targets: 4 (3 and 2 still play: their `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render. |
+| `format_version` | int | (required) | Schema version the script targets: 5 (4, 3 and 2 still play: they may not use `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render. |
 | `name` | string | "" | Display name (shown in render progress and the end-of-script toast). |
 | `loop` | bool | false | Loop the tour during live playback (Tools -> Play tour). |
 | `render` | [render] | {} | How the tour is meant to be rendered — see below. |
@@ -199,6 +199,7 @@ A camera waypoint. The view eases from the previous keyframe to this one, ARRIVI
 | `fractal` | string | (inherit) | Fractal family name (e.g. "Mandelbrot", "Burning Ship"), or "Custom" with a formula. |
 | `formula` | string | (inherit) | A custom formula's step, as the Custom formula dialog takes it ("z = z^3 - p1*z + c"; a multi-line string for several statements). Implies fractal = "Custom". Each distinct formula is compiled once, when the script is read. |
 | `formula_params` | array of [re, im] | (inherit) | The formula's parameters p1, p2, ... e.g. [[0.5, 0.0]]. Given alone, they re-parameterize the inherited formula. From format 4 they are interpolated between keyframes with the same formula text, with the arriving keyframe's ease; where the text changes, and in formats 2 and 3, they step at the keyframe. A rendered tour draws every frame's own values. Live playback shows each value in a shallow view, but a deep one, where each value needs its own reference orbit, keeps its picture until the values stop. |
+| `formula_slice` | string | (inherit) | The formula's slice (format 5): a tilted plane through its parameter space. "p1;0.5,0;-0.75,0.1" tilts p1 (any of p1 to p5 the formula uses) with the complex slope 0.5 through c = -0.75 + 0.1i, where p1 keeps its own value; "start;0.5,0;0,0;0.1,0" tilts where orbits start, 0.1 at c = 0. The slope and the start glide between keyframes with the same formula text, tilting the same thing through the same c; otherwise the formula steps. "" = no slice, as new formula text has. |
 | `julia` | bool | (inherit) | Julia mode for the family. |
 | `dual` | bool | (inherit) | Show the linked dual view (Mandelbrot + its Julia set side by side). |
 | `dual_split` | float | (inherit) | Fraction of the width given to the LEFT (Mandelbrot) panel of the dual view, 0.15..0.85 — what dragging the divider sets. Interpolated between keyframes; the viewer's own split is restored when the tour ends. |

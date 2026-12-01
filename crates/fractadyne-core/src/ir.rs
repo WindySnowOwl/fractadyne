@@ -1877,6 +1877,22 @@ pub fn reference_orbit_in(
     reference_orbit_at(backend, formula, z0x, z0y, cx, cy, params, None, max_iter, p)
 }
 
+/// [`reference_orbit`] of a slice, with its offset in bignum ([`reference_orbit_at`]).
+#[allow(clippy::too_many_arguments)]
+pub fn reference_orbit_sliced(
+    formula: &Formula,
+    z0x: &BigFloat,
+    z0y: &BigFloat,
+    cx: &BigFloat,
+    cy: &BigFloat,
+    params: &[(f64, f64)],
+    offset: Option<[&BigFloat; 2]>,
+    max_iter: u32,
+    p: usize,
+) -> Result<(Vec<[f32; 4]>, u32, OrbitTail), IrError> {
+    reference_orbit_at(crate::backend::selected(), formula, z0x, z0y, cx, cy, params, offset, max_iter, p)
+}
+
 /// [`reference_orbit_in`] of a slice ([`slice`]) whose offset is `offset` in bignum, not its `f64`
 /// in `params`: at depth, the plane an `f64` names is not the one asked for.
 #[allow(clippy::too_many_arguments)]

@@ -121,6 +121,7 @@ impl FractadyneApp {
             name: name.to_string(),
             source: d.source.clone(),
             params: d.params[..used].iter().map(|(re, im)| [re.clone(), im.clone()]).collect(),
+            slice: self.formula_dialog_slice_line(),
             ..Default::default()
         };
         // The view on screen goes with it only if it is this formula's: saving text that was never
@@ -139,6 +140,7 @@ impl FractadyneApp {
             name: name.to_string(),
             source: c.source.clone(),
             params: c.params[..c.params_used()].iter().map(|(re, im)| [re.to_string(), im.to_string()]).collect(),
+            slice: c.slice_line(),
             view: Some(self.current_start_view()),
             ..Default::default()
         })
@@ -202,7 +204,10 @@ impl FractadyneApp {
         let compiled = self
             .formula_dialog
             .parsed_params(used)
-            .and_then(|p| crate::custom_formula::CustomFormula::compile(&e.source, &p));
+            .and_then(|p| {
+                let slice = crate::formula_slice::Slice::from_text(&e.slice)?;
+                crate::custom_formula::CustomFormula::compile_sliced(&e.source, &p, slice)
+            });
         match compiled {
             Ok(c) => self.apply_custom_formula_async(c, e.view.clone()),
             Err(why) => {

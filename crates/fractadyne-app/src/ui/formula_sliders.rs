@@ -97,7 +97,8 @@ impl FractadyneApp {
     /// The sliders of the custom formula on screen, for the parameters it reads.
     pub(crate) fn shown_formula_sliders(&self) -> Vec<FormulaSlider> {
         let Some(c) = self.custom.as_ref().filter(|_| self.fractal == FractalKind::Custom) else { return Vec::new() };
-        lines::read(&c.source).0.into_iter().filter(|s| c.shader.reads(s.param)).collect()
+        // Not `shader.reads`: a tilted parameter's value is still where the slice's plane is.
+        lines::read(&c.source).0.into_iter().filter(|s| c.reads(s.param)).collect()
     }
 
     /// The Controls panel's section for them, while a formula that has any is showing. The panel

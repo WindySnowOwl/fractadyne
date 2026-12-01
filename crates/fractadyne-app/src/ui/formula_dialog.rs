@@ -35,6 +35,8 @@ pub(crate) struct FormulaDialog {
     /// The starting view of the entry last loaded (from the collection or the library), and the
     /// text it came with: Apply goes there while the text is still that entry's.
     pub(crate) loaded_view: Option<(String, StartView)>,
+    /// The slice of the entry last loaded, by its text, as `loaded_view` is.
+    pub(crate) loaded_slice: Option<(String, String)>,
     /// Which formula's sliders the Controls panel last scrolled to (a hash of its text; 0, none):
     /// it scrolls to them once, when a formula that has any appears, wherever it was loaded from.
     pub(crate) sliders_seen: u64,
@@ -66,6 +68,7 @@ impl Default for FormulaDialog {
             pending: None,
             save_name: String::new(),
             loaded_view: None,
+            loaded_slice: None,
             sliders_seen: 0,
             copied: None,
         }
@@ -116,6 +119,7 @@ impl FormulaDialog {
         self.save_name = e.name.clone();
         self.error = None;
         self.loaded_view = e.view.clone().map(|v| (e.source.clone(), v));
+        self.loaded_slice = (!e.slice.is_empty()).then(|| (e.source.clone(), e.slice.clone()));
     }
 
     /// The loaded entry's starting view, if the text is still that entry's.
@@ -176,6 +180,24 @@ impl FractadyneApp {
             self.invalidate_refs();
         }
         self.set_fractal(crate::FractalKind::Custom);
+    }
+
+    /// The slice the dialog's formula is applied and saved with: the one on screen while that shows this
+    /// formula (compared parsed: a comment or a slider line changes nothing), else the loaded entry's
+    /// while this is still its formula. Another starts without one. "" = none.
+    pub(crate) fn formula_dialog_slice_line(&self) -> String {
+        let text = self.formula_dialog.source.trim();
+        let parsed = fractadyne_core::ir::parse::parse(text);
+        let same = |other: &str| {
+            other.trim() == text || parsed.as_ref().is_ok_and(|f| fractadyne_core::ir::parse::parse(other).is_ok_and(|g| g == *f))
+        };
+        match self.custom.as_ref().filter(|c| self.fractal == crate::FractalKind::Custom && same(&c.source)) {
+            Some(c) => c.slice_line(),
+            None => match &self.formula_dialog.loaded_slice {
+                Some((src, line)) if same(src) => line.clone(),
+                _ => String::new(),
+            },
+        }
     }
 
     /// Apply `c` once its pipelines are compiled OFF the render thread, which otherwise builds them
@@ -434,7 +456,9 @@ impl FractadyneApp {
                     });
                     let view_kept = self.formula_dialog.view_for_apply().is_some();
                     let d = &mut self.formula_dialog;
-                    if crate::ui::formula_sliders::editor(ui, &mut d.source, &mut d.params, &reads) {
+                    // The ones a text can name: a slice's rows come after them.
+                    let named: [bool; fractadyne_core::ir::parse::MAX_PARAMS] = std::array::from_fn(|i| reads[i]);
+                    if crate::ui::formula_sliders::editor(ui, &mut d.source, &mut d.params, &named) {
                         d.error = None;
                         // A starting view goes with its text, sliders or not.
                         if let Some((src, _)) = d.loaded_view.as_mut().filter(|_| view_kept) {
@@ -515,7 +539,10 @@ impl FractadyneApp {
             let result = self
                 .formula_dialog
                 .parsed_params(used)
-                .and_then(|p| CustomFormula::compile(&self.formula_dialog.source, &p));
+                .and_then(|p| {
+                    let slice = crate::formula_slice::Slice::from_text(&self.formula_dialog_slice_line())?;
+                    CustomFormula::compile_sliced(&self.formula_dialog.source, &p, slice)
+                });
             match result {
                 Ok(c) => {
                     self.formula_dialog.error = None;

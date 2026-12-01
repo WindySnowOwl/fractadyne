@@ -33,6 +33,9 @@ pub(crate) struct SavedFormula {
     /// `p1`… as typed, `[re, im]` — only the ones the formula reads.
     #[serde(default)]
     pub(crate) params: Vec<[String; 2]>,
+    /// Its slice, as one line (`formula_slice::Slice::line`); empty without one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) slice: String,
     /// Where Apply shows it: without one, a formula opens on the home view, which for many is not
     /// where the picture is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -156,14 +159,16 @@ impl SavedFormula {
             name,
             source,
             params,
+            // ⛔Never cut to a length: half an anchor's digits are another plane.
+            slice: one_line(&self.slice).trim().to_string(),
             view: self.view.and_then(StartView::tidy),
             about: line(&self.about, 400),
             category: line(&self.category, 60),
         })
     }
 
-    /// The same formula, whatever the names: the same source and parameter values (a parameter
-    /// missing on one side is 0, as the formula reads it; "0.50" is "0.5").
+    /// The same formula, whatever the names: the same source, slice and parameter values (a
+    /// parameter missing on one side is 0, as the formula reads it; "0.50" is "0.5").
     pub(crate) fn same_formula(&self, other: &SavedFormula) -> bool {
         let same_number = |a: &str, b: &str| match (a.trim().parse::<f64>(), b.trim().parse::<f64>()) {
             (Ok(x), Ok(y)) => x == y,
@@ -172,6 +177,7 @@ impl SavedFormula {
         let zero = ["0".to_string(), "0".to_string()];
         let n = self.params.len().max(other.params.len());
         self.source.trim() == other.source.trim()
+            && self.slice.trim() == other.slice.trim()
             && (0..n).all(|i| {
                 let (a, b) = (self.params.get(i).unwrap_or(&zero), other.params.get(i).unwrap_or(&zero));
                 same_number(&a[0], &b[0]) && same_number(&a[1], &b[1])

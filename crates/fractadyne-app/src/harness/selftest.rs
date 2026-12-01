@@ -6266,12 +6266,12 @@ impl FractadyneApp {
                 }
                 self.fractal = FractalKind::Custom;
                 self.julia_mode = false;
-                self.custom = Some(std::sync::Arc::new(crate::custom_formula::CustomFormula {
-                    source: label.to_string(),
-                    params: padded.clone(),
-                    formula: formula.clone(),
-                    shader: std::sync::Arc::new(shader),
-                }));
+                self.custom = Some(std::sync::Arc::new(crate::custom_formula::CustomFormula::from_parts(
+                    label.to_string(),
+                    padded.clone(),
+                    formula.clone(),
+                    shader,
+                )));
                 for &mag in &mags {
                     let mut vp = Viewport::new(N as f64, N as f64);
                     vp.center_x = centre[0].clone();
@@ -6493,12 +6493,12 @@ impl FractadyneApp {
                 self.fractal = FractalKind::Custom;
                 self.julia_mode = julia;
                 self.julia_c = (0.56667, 0.0); // the classic Phoenix Julia constant (p = −0.5)
-                self.custom = Some(std::sync::Arc::new(crate::custom_formula::CustomFormula {
-                    source: label.to_string(),
-                    params: padded.clone(),
-                    formula: formula.clone(),
-                    shader: std::sync::Arc::new(shader),
-                }));
+                self.custom = Some(std::sync::Arc::new(crate::custom_formula::CustomFormula::from_parts(
+                    label.to_string(),
+                    padded.clone(),
+                    formula.clone(),
+                    shader,
+                )));
                 self.render_cfg.max_iter = max_iter;
                 let mut vp = Viewport::new(N as f64, N as f64);
                 vp.center_x = bf(at.0);

@@ -6,8 +6,13 @@
 //! (pauldelbrot, "Slicing parameter spaces at arbitrary angles", Fractal Forums, 2026-11-16):
 //! - a tilted PARAMETER reads `offset + slope·c` wherever the formula reads it;
 //! - a tilted START, `z₀ = s` with `s = offset + slope·c`, is the step shifted: with `w = z − s`,
-//!   `w' = f(w + s) − s` from `w = 0`, whose orbit is `z`'s moved by `−s`. So nothing starts
-//!   anywhere but 0, and deep zoom works as it does for the formula itself.
+//!   `w' = f(w + s) − s` from `w = 0`, whose orbit is `z`'s moved by `−s`. ⛔It must be drawn
+//!   DIRECTLY (the app's `CustomFormula` sees to it). Its perturbed step is exact, but its deep
+//!   pictures are not (2026-12-01, the seahorse valley, slope 1, where the picture is z² + c's
+//!   one step ahead): right to at least 1e10x, its counts beyond a 1/1000 px shift at 1e13x, and at
+//!   1e16x a plausible picture that is wrong. The likely reason, not tested: an orbit that passes
+//!   near 0, where a formula's own would go on from the reference's start (a rebase), has no
+//!   reference to go on from, as this one starts elsewhere. Julia views have a second one.
 //!
 //! Both are a rewrite of the formula, so everything made from it (the shader, the perturbed step,
 //! the derivative the distance estimate uses, which is then the one along the slice) is the
@@ -22,6 +27,7 @@
 
 use super::parse::MAX_PARAMS;
 use super::{Formula, Op, Program, Val};
+use astro_float::BigFloat;
 
 /// The parameter that holds a slice's slope: past the ones a formula text can name.
 pub const SLOPE: u16 = MAX_PARAMS as u16;
@@ -69,6 +75,18 @@ pub fn slice(formula: &Formula, axis: Axis) -> Result<Formula, NotSliceable> {
         vars: formula.vars,
         init: formula.init.as_ref().map(|p| rewrite(p, axis)),
     })
+}
+
+/// [`OFFSET`] for the plane through `anchor`, where the tilted thing has the value `value`:
+/// `value - slope*anchor`, to `p` bits.
+pub fn offset(value: (f64, f64), slope: (f64, f64), anchor: [&BigFloat; 2], p: usize) -> [BigFloat; 2] {
+    let rm = crate::RM;
+    let bf = |v: f64| BigFloat::from_f64(v, p);
+    let (tx, ty) = (bf(slope.0), bf(slope.1));
+    let [ax, ay] = anchor;
+    let re = tx.mul(ax, p, rm).sub(&ty.mul(ay, p, rm), p, rm);
+    let im = tx.mul(ay, p, rm).add(&ty.mul(ax, p, rm), p, rm);
+    [bf(value.0).sub(&re, p, rm), bf(value.1).sub(&im, p, rm)]
 }
 
 fn rewrite(prog: &Program, axis: Axis) -> Program {

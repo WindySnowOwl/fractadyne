@@ -4141,6 +4141,10 @@ gpu2-state-pinned = { $state } (set by --worker-gpu)
 formula-depth-deep = Deep zoom by perturbation, extended range past 1e28x as for the built-in fractals (every step iterated: no series approximation or BLA for custom formulas yet).
 # $why: what the formula has that keeps it off the deep-zoom path (one of the formula-depth-why messages below).
 formula-depth-direct = Direct rendering ({ $why } has no deep-zoom form yet): sharp until one single-precision step of c spans a pixel — about 1e4x to 1e5x, and less deep away from the origin.
+# Why a slice cannot tilt what was asked (the dialog's and the panel's Slice, and files).
+formula-slice-unused = The slice tilts a parameter this formula does not use.
+formula-slice-own-start = The slice tilts where orbits start, but this formula has an init section, which sets that itself.
+formula-depth-why-tilted-start = a tilted start
 formula-depth-why-init = an init section
 formula-depth-why-bailout = a bailout of its own
 formula-depth-why-variable = a variable kept from step to step
