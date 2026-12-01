@@ -817,6 +817,7 @@ impl FractadyneApp {
                         .show(ui, |ui| self.lsystem_panel(ui));
                 }
                 self.formula_slider_section(ui);
+                self.formula_slice_section(ui);
                 egui::CollapsingHeader::new(tr!(panel_section_navigate)).id_salt("fractadyne.panel.navigate").default_open(true).show(ui, |ui| {
                 labelled(ui, &tr!(panel_zoom_speed), |ui| {
                     ui.add(

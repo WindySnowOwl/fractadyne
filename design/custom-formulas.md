@@ -233,6 +233,49 @@ their lines. A drag leaves the reference build in flight to finish, and throws i
 it is for an older value. The hybrid editor is a grid of per-line checkboxes and a power, as in KF/F3. The fuller
 editor of mockup `07` comes later.
 
+### 4.9 Slices (2026-12-01)
+
+A picture is a plane through the formula's parameter space. One that keeps it conformal and moves
+`c` is the plane of `c` with something else an affine function of `c` (pauldelbrot, "Slicing
+parameter spaces at arbitrary angles", Fractal Forums). The Slice tool tilts one thing at a time.
+
+- **It is a rewrite of the IR** (`ir::slice`), so everything made from the formula is the slice's:
+  the shader, the perturbed step, and the derivative the distance estimate uses. A tilted parameter
+  reads `offset + slope·c`. A tilted start `z₀ = s = offset + slope·c` is `w' = f(w + s) − s` from
+  `w = 0`. The formula the user wrote is kept beside it: its parameters, its sliders and the
+  orbit overlay are that one's.
+- **The slope and the offset are two more rows of `IterU.cparam`**, which no text can name, so only
+  tilting something else compiles.
+- **The anchor is decimal text.** `offset = value − slope·anchor`. At depth an f64 offset is
+  another plane, so the reference orbit takes it in bignum (`reference_orbit_at`), read from the
+  text at its own precision. A `BigFloat` made from the text will not do: one from "0.1" has 64
+  bits, and printing it and reading it back gives another number and a longer text. The GPU's df32
+  offset is enough, as it only adds `slope·δc`. ⛔The anchor is part of `CustomShader::picture`
+  (`tagged`): the rows are equal for two anchors that differ past f64.
+- ⛔**A tilted start is drawn directly.** Perturbed, its picture looks right and is wrong when deep
+  (seen between 1e13x and 1e16x in the seahorse valley). The likely reason, not tested: an orbit
+  that passes near 0 has no reference to go on from, as the reference starts elsewhere. Julia
+  views have a second reference for that, from the critical point. A slice would need one with
+  δc, and the formula's critical points. The collection's two entries that write a tilted start
+  as text have the bug (TODO).
+- **A tilted exponent is drawn directly too**, at any slope: it varies with `c`, and such a power
+  has no deep form (§5.1). The formula alone may have one, so the Slice section says what the
+  slice has (`slice_depth_note`). The formula dialog's note is for the text alone.
+- **In a Julia view** the start is the pixel, so a tilted start is flat there (slope and offset 0).
+  A tilted parameter takes its value at the Julia constant.
+- **Stored** as one line (`p1;slope;anchor`, or `start;slope;anchor;start`) in view files (format
+  8), sessions, the formula library and tours (format 5). The format numbers are for older
+  builds, which would otherwise ignore the key and draw the formula untilted. A line that does
+  not read is an error, never no slice.
+- **The dialog** has no field for the slice, and two formulas can differ in their slice alone. A
+  loaded entry keeps its own until it is shown or the panel changes the slice on screen. Otherwise
+  the dialog's formula has the slice on screen while it is the one showing, or still compiling to
+  be (`FormulaDialog::slice_line`).
+- **Tests:** unit tests of the rewrite (against text written out, and the perturbed step against
+  bignum), the model and the stores; the self-test group `formula-slice` (every mode against the
+  formula worked out by hand, the cut anchor as a control, views); and the UI steps
+  `formula-slice-flat`, `-param` and `-start`.
+
 ## 5. Phases and gates
 
 | Phase | Content | Gate (must be green before the next phase) |

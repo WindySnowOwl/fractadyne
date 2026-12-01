@@ -35,6 +35,13 @@ pub(crate) struct FormulaDialog {
     /// The starting view of the entry last loaded (from the collection or the library), and the
     /// text it came with: Apply goes there while the text is still that entry's.
     pub(crate) loaded_view: Option<(String, StartView)>,
+    /// The slice ("" = none) of the entry last loaded, by its text, as `loaded_view` is. Until that
+    /// entry is shown ([`FormulaDialog::now_showing`]) or the panel changes the slice on screen
+    /// ([`FormulaDialog::slice_changed`]), it goes before the one on screen: two entries can differ
+    /// in their slice alone.
+    pub(crate) loaded_slice: Option<(String, String)>,
+    /// The Controls panel's "Through two points" boxes.
+    pub(crate) slice_points: crate::ui::formula_slice::SlicePoints,
     /// Which formula's sliders the Controls panel last scrolled to (a hash of its text; 0, none):
     /// it scrolls to them once, when a formula that has any appears, wherever it was loaded from.
     pub(crate) sliders_seen: u64,
@@ -44,7 +51,7 @@ pub(crate) struct FormulaDialog {
 
 /// A formula waiting for its pipelines (`fractadyne_gpu::compile_custom_async`).
 pub(crate) struct PendingFormula {
-    formula: CustomFormula,
+    pub(super) formula: CustomFormula,
     /// Where to show it once it is ready.
     view: Option<StartView>,
     rx: std::sync::mpsc::Receiver<fractadyne_gpu::PreparedCustom>,
@@ -66,6 +73,8 @@ impl Default for FormulaDialog {
             pending: None,
             save_name: String::new(),
             loaded_view: None,
+            loaded_slice: None,
+            slice_points: Default::default(),
             sliders_seen: 0,
             copied: None,
         }
@@ -83,6 +92,12 @@ pub(crate) fn clipboard_text(source: &str, params: &[(String, String)]) -> Strin
         s.push_str(&format!("\n; p{} = {}, {}", i + 1, part(re), part(im)));
     }
     s
+}
+
+/// Whether two texts are the same formula: compared parsed, so a comment or a slider line changes
+/// nothing.
+fn same_formula(a: &str, b: &str) -> bool {
+    a.trim() == b.trim() || matches!((parse(a.trim()), parse(b.trim())), (Ok(a), Ok(b)) if a == b)
 }
 
 #[cfg(test)]
@@ -116,12 +131,50 @@ impl FormulaDialog {
         self.save_name = e.name.clone();
         self.error = None;
         self.loaded_view = e.view.clone().map(|v| (e.source.clone(), v));
+        self.loaded_slice = Some((e.source.clone(), e.slice.clone()));
+    }
+
+    /// Put a formula that was applied in the dialog. While it is on screen the dialog follows its
+    /// slice there; otherwise it holds the slice itself, or Apply would show it without one.
+    fn load_applied(&mut self, c: &CustomFormula, on_screen: bool) {
+        self.source = c.source.clone();
+        self.set_params(&c.params);
+        self.loaded_slice = (!on_screen).then(|| (c.source.clone(), c.slice_line()));
+    }
+
+    /// `c` is on screen now. If it is the loaded entry, slice and all, the dialog follows the slice
+    /// on screen from here. Another (an older Apply, only now compiled) leaves the entry's alone.
+    fn now_showing(&mut self, c: &CustomFormula) {
+        let is_it = |(src, line): &(String, String)| {
+            same_formula(src, &c.source) && crate::formula_slice::Slice::from_text(line).is_ok_and(|s| s == c.slice)
+        };
+        if self.loaded_slice.as_ref().is_some_and(is_it) {
+            self.loaded_slice = None;
+        }
+    }
+
+    /// The panel changed the slice of `source`: the dialog follows it, as its fields follow the
+    /// panel's sliders.
+    pub(crate) fn slice_changed(&mut self, source: &str) {
+        if self.loaded_slice.as_ref().is_some_and(|(src, _)| same_formula(src, source)) {
+            self.loaded_slice = None;
+        }
     }
 
     /// The loaded entry's starting view, if the text is still that entry's.
     fn view_for_apply(&self) -> Option<StartView> {
         let (src, v) = self.loaded_view.as_ref()?;
         (src.trim() == self.source.trim()).then(|| v.clone())
+    }
+
+    /// The slice the dialog's formula is applied and saved with: the loaded entry's while this is still
+    /// its formula (until `loaded_slice` is let go), else the one `shown` has while that is this
+    /// formula. Another starts without one. "" = none.
+    fn slice_line(&self, shown: Option<&CustomFormula>) -> String {
+        match &self.loaded_slice {
+            Some((src, line)) if same_formula(src, &self.source) => line.clone(),
+            _ => shown.filter(|c| same_formula(&c.source, &self.source)).map(CustomFormula::slice_line).unwrap_or_default(),
+        }
     }
 
     /// The typed parameters, or which one is not a number.
@@ -144,8 +197,7 @@ impl FractadyneApp {
     /// Open the dialog on the current custom formula (or the default one).
     pub(crate) fn open_formula_dialog(&mut self) {
         if let Some(c) = self.custom.clone() {
-            self.formula_dialog.source = c.source.clone();
-            self.formula_dialog.set_params(&c.params);
+            self.formula_dialog.load_applied(&c, self.fractal == crate::FractalKind::Custom);
             // Named as its library entry, if it is one, so Save updates that entry.
             if let Some(i) = self.live_library_formula() {
                 self.formula_dialog.save_name = self.saved_formulas[i].name.clone();
@@ -169,6 +221,7 @@ impl FractadyneApp {
                 c.shader.cost_factor
             ),
         );
+        self.formula_dialog.now_showing(&c);
         self.custom = Some(std::sync::Arc::new(c));
         if self.fractal == crate::FractalKind::Custom {
             // `set_fractal` is a no-op for the family already shown, but the step changed: a
@@ -176,6 +229,14 @@ impl FractadyneApp {
             self.invalidate_refs();
         }
         self.set_fractal(crate::FractalKind::Custom);
+    }
+
+    /// The slice the dialog's formula is applied and saved with ([`FormulaDialog::slice_line`]). A
+    /// formula still compiling counts as the one on screen: it is about to be.
+    pub(crate) fn formula_dialog_slice_line(&self) -> String {
+        let pending = self.formula_dialog.pending.as_ref().map(|p| &p.formula);
+        let shown = || self.custom.as_deref().filter(|_| self.fractal == crate::FractalKind::Custom);
+        self.formula_dialog.slice_line(pending.or_else(shown))
     }
 
     /// Apply `c` once its pipelines are compiled OFF the render thread, which otherwise builds them
@@ -434,7 +495,9 @@ impl FractadyneApp {
                     });
                     let view_kept = self.formula_dialog.view_for_apply().is_some();
                     let d = &mut self.formula_dialog;
-                    if crate::ui::formula_sliders::editor(ui, &mut d.source, &mut d.params, &reads) {
+                    // The ones a text can name: a slice's rows come after them.
+                    let named: [bool; fractadyne_core::ir::parse::MAX_PARAMS] = std::array::from_fn(|i| reads[i]);
+                    if crate::ui::formula_sliders::editor(ui, &mut d.source, &mut d.params, &named) {
                         d.error = None;
                         // A starting view goes with its text, sliders or not.
                         if let Some((src, _)) = d.loaded_view.as_mut().filter(|_| view_kept) {
@@ -515,7 +578,10 @@ impl FractadyneApp {
             let result = self
                 .formula_dialog
                 .parsed_params(used)
-                .and_then(|p| CustomFormula::compile(&self.formula_dialog.source, &p));
+                .and_then(|p| {
+                    let slice = crate::formula_slice::Slice::from_text(&self.formula_dialog_slice_line())?;
+                    CustomFormula::compile_sliced(&self.formula_dialog.source, &p, slice)
+                });
             match result {
                 Ok(c) => {
                     self.formula_dialog.error = None;

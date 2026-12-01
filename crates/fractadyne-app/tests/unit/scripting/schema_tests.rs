@@ -48,9 +48,11 @@ fn stopping_playback_restores_interaction() {
         "im",
         "zoom",
         "fractal",
-        // A tour that shows a custom formula leaves you on it, as it leaves you on its family.
+        // A tour that shows a custom formula leaves you on it, as it leaves you on its family: its
+        // values and its slice with it.
         "formula",
         "formula_params",
+        "formula_slice",
         "julia",
         "dual",
         "julia_re",

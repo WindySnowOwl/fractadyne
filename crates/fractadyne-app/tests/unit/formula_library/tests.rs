@@ -513,3 +513,21 @@ fn a_deep_starting_view_keeps_its_whole_center() {
     };
     assert!(huge.tidy().is_none(), "past the limit: no view, not a cut one");
 }
+
+/// A saved formula keeps its slice, to every digit and at any length: half an anchor's digits are
+/// another plane. A library without one is written as it always was.
+#[test]
+fn a_formulas_slice_round_trips_whole() {
+    let long = format!("p1;0.5,0.0;-0.{},0.1", "123456789".repeat(400));
+    let mut e = entry("Tilted", "z = z^2 + p1*z + c", &[("0.25", "0")]);
+    e.slice = format!("  {long}\r\n");
+    let e = e.tidy().unwrap();
+    assert_eq!(e.slice, long);
+    let plain = entry("Plain", "z = z^2 + p1*z + c", &[("0.25", "0")]);
+    let text = file_text(&[e.clone(), plain.clone()]);
+    assert_eq!(text.matches("slice").count(), 1, "only the sliced one says so");
+    let back = parse_file(&text).unwrap();
+    assert_eq!(back.iter().find(|b| b.name == "Tilted").unwrap().slice, long);
+    assert!(back.iter().find(|b| b.name == "Plain").unwrap().slice.is_empty());
+    assert!(e.same_formula(&e) && !e.same_formula(&plain), "a slice makes it another formula");
+}

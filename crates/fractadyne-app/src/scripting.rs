@@ -19,7 +19,12 @@ use serde::Deserialize;
 ///
 /// 4 — `formula_params` glide from keyframe to keyframe, as `julia_re`/`julia_im` do (user,
 /// 2026-11-30). An older tour steps them at the keyframe, as it always did (`Playback::values_glide`).
-pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 4;
+///
+/// 5 — `formula_slice`, a custom formula's slice. Bumped although the key is additive, and refused in
+/// an older format, because an older build plays the formula untilted: this way it warns first.
+pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 5;
+/// The first format that may slice a formula.
+pub(crate) const SLICE_FORMAT: u32 = 5;
 /// The first format whose `formula_params` glide.
 const VALUES_GLIDE_FORMAT: u32 = 4;
 /// The oldest format this build plays: v2 (v1 is refused with a migration message).
@@ -638,6 +643,11 @@ struct KeyframeFile {
     /// keyframe's, where it has the same formula; before it they step at the keyframe.
     #[serde(default)]
     formula_params: Option<Vec<[f64; 2]>>,
+    /// The formula's slice (format 5), as one line (`formula_slice::Slice::line`): what is tilted, the
+    /// slope, the anchor and, for the start, where orbits start there. "" = none. New formula text
+    /// starts with none.
+    #[serde(default)]
+    formula_slice: Option<String>,
     #[serde(default)]
     julia: Option<bool>,
     /// Easing for the glide arriving at this keyframe: `smooth` (default), `linear`, `smoother`,
@@ -802,7 +812,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
         repeatable: false,
         summary: "Script-wide settings.",
         fields: &[
-            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 4 (3 and 2 still play: their `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
+            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 5 (4, 3 and 2 still play: they may not use `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
             SchemaField { name: "name", ty: "string", default: "\"\"", doc: "Display name (shown in render progress and the end-of-script toast)." },
             SchemaField { name: "loop", ty: "bool", default: "false", doc: "Loop the tour during live playback (Tools -> Play tour)." },
             SchemaField { name: "render", ty: "[render]", default: "{}", doc: "How the tour is meant to be rendered — see below." },
@@ -895,6 +905,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "fractal", ty: "string", default: "(inherit)", doc: "Fractal family name (e.g. \"Mandelbrot\", \"Burning Ship\"), or \"Custom\" with a formula." },
             SchemaField { name: "formula", ty: "string", default: "(inherit)", doc: "A custom formula's step, as the Custom formula dialog takes it (\"z = z^3 - p1*z + c\"; a multi-line string for several statements). Implies fractal = \"Custom\". Each distinct formula is compiled once, when the script is read." },
             SchemaField { name: "formula_params", ty: "array of [re, im]", default: "(inherit)", doc: "The formula's parameters p1, p2, ... e.g. [[0.5, 0.0]]. Given alone, they re-parameterize the inherited formula. From format 4 they are interpolated between keyframes with the same formula text, with the arriving keyframe's ease; where the text changes, and in formats 2 and 3, they step at the keyframe. A rendered tour draws every frame's own values. Live playback shows each value in a shallow view, but a deep one, where each value needs its own reference orbit, keeps its picture until the values stop." },
+            SchemaField { name: "formula_slice", ty: "string", default: "(inherit)", doc: "The formula's slice (format 5): a tilted plane through its parameter space. \"p1;0.5,0;-0.75,0.1\" tilts p1 (any of p1 to p5 the formula uses) with the complex slope 0.5 through c = -0.75 + 0.1i, where p1 keeps its own value; \"start;0.5,0;0,0;0.1,0\" tilts where orbits start, 0.1 at c = 0. The slope and the start glide between keyframes with the same formula text, tilting the same thing through the same c; otherwise the formula steps. \"\" = no slice, as new formula text has." },
             SchemaField { name: "julia", ty: "bool", default: "(inherit)", doc: "Julia mode for the family." },
             SchemaField { name: "dual", ty: "bool", default: "(inherit)", doc: "Show the linked dual view (Mandelbrot + its Julia set side by side)." },
             SchemaField { name: "dual_split", ty: "float", default: "(inherit)", doc: "Fraction of the width given to the LEFT (Mandelbrot) panel of the dual view, 0.15..0.85 — what dragging the divider sets. Interpolated between keyframes; the viewer's own split is restored when the tour ends." },
@@ -2141,14 +2152,11 @@ impl Playback {
             (Some(ja), Some(jb)) => Some(lerp2(ja, jb)),
             (x, _) => x,
         };
-        // A custom formula's values glide too, where both keyframes have its text (format 4): its
-        // shader is the same, so nothing compiles. One of another text steps at the keyframe.
+        // A custom formula's values glide too, where both keyframes have its text (format 4) and, if
+        // it is sliced, tilt the same thing through the same point (format 5): its shader is the
+        // same, so nothing compiles. Otherwise it steps at the keyframe (`CustomFormula::between`).
         let custom = match (&a.custom, &b.custom) {
-            (Some(ca), Some(cb)) if self.values_glide && ca.source == cb.source && ca.params != cb.params => {
-                let params: Vec<(f64, f64)> = ca.params.iter().zip(&cb.params).map(|(&x, &y)| lerp2(x, y)).collect();
-                // Both ends' values fit the formula, so a value between them does.
-                ca.with_params(&params).map(std::sync::Arc::new).ok().or_else(|| a.custom.clone())
-            }
+            (Some(ca), Some(cb)) if self.values_glide => ca.between(cb, ease).map(std::sync::Arc::new).or_else(|| a.custom.clone()),
             (x, _) => x.clone(),
         };
         let orbit = match (a.orbit, b.orbit) {
@@ -2898,8 +2906,11 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             fractal = FractalKind::from_name(name)
                 .ok_or_else(|| format!("keyframe {id}: unknown fractal \"{name}\""))?;
         }
-        // A custom formula: its text (or new parameters for the one in force), compiled once.
-        if k.formula.is_some() || k.formula_params.is_some() {
+        // A custom formula: its text (or new parameters or a slice for the one in force), compiled once.
+        if k.formula_slice.is_some() && sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < SLICE_FORMAT {
+            return Err(format!("keyframe {id}: `formula_slice` needs format_version = {SLICE_FORMAT}"));
+        }
+        if k.formula.is_some() || k.formula_params.is_some() || k.formula_slice.is_some() {
             if k.fractal.is_some() && fractal != FractalKind::Custom {
                 return Err(format!(
                     "keyframe {id}: `formula` is a custom formula, but fractal = \"{}\"; \
@@ -2911,7 +2922,8 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
                 (Some(src), _) => src.clone(),
                 (None, Some(c)) => c.source.clone(),
                 (None, None) => {
-                    return Err(format!("keyframe {id}: `formula_params` with no `formula` to apply them to"))
+                    let key = if k.formula_params.is_some() { "formula_params` with no `formula` to apply them to" } else { "formula_slice` with no `formula` to slice" };
+                    return Err(format!("keyframe {id}: `{key}"));
                 }
             };
             let params: Vec<(f64, f64)> = match &k.formula_params {
@@ -2930,17 +2942,26 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             if params.iter().any(|(re, im)| !(re.is_finite() && im.is_finite())) {
                 return Err(format!("keyframe {id}: a formula parameter is not a finite number"));
             }
+            let slice = match &k.formula_slice {
+                Some(text) => crate::formula_slice::Slice::from_text(text).map_err(|e| format!("keyframe {id}: {e}"))?,
+                None if k.formula.is_some() => None,
+                None => custom.as_ref().and_then(|c| c.slice.clone()),
+            };
+            let tilts = |s: &Option<crate::formula_slice::Slice>| s.as_ref().map(|s| s.axis);
             // One compile for each text: a new value only changes what the module is given, so a tour
             // that sweeps a parameter no longer compiles one module for every keyframe. (They took
             // ~10 ms each: the slices video's 1098 held the UI thread for 10-13 s.)
-            let c = match compiled.iter().find(|c| c.source == source).cloned() {
-                Some(c) if c.params == crate::custom_formula::filled(&source, &params) => c,
+            // (And one for each thing it tilts: a new slope or anchor is only values too.)
+            let c = match compiled.iter().find(|c| c.source == source && tilts(&c.slice) == tilts(&slice)).cloned() {
+                Some(c) if c.params == crate::custom_formula::filled(&source, &params) && c.slice == slice => c,
                 Some(c) => std::sync::Arc::new(
-                    c.with_params(&params).map_err(|e| format!("keyframe {id}: the formula's parameters do not fit: {e}"))?,
+                    c.with_params(&params)
+                        .and_then(|c| c.with_slice(slice))
+                        .map_err(|e| format!("keyframe {id}: the formula's parameters do not fit: {e}"))?,
                 ),
                 None => {
                     let c = std::sync::Arc::new(
-                        crate::custom_formula::CustomFormula::compile(&source, &params)
+                        crate::custom_formula::CustomFormula::compile_sliced(&source, &params, slice)
                             .map_err(|e| format!("keyframe {id}: the formula does not compile: {e}"))?,
                     );
                     compiled.push(c.clone());
@@ -5353,7 +5374,8 @@ impl FractadyneApp {
     /// (`drop_other_values_refs`).
     pub(crate) fn install_tour_formula(&mut self, s: &Sampled) {
         let Some(c) = &s.custom else { return };
-        let same_text = self.custom.as_ref().is_some_and(|cur| cur.source == c.source);
+        // The text and, where it is sliced, what it tilts: another module is another formula.
+        let same_text = self.custom.as_ref().is_some_and(|cur| cur.source == c.source && cur.shader.key == c.shader.key);
         if same_text && self.custom.as_ref().is_some_and(|cur| cur.shader.picture == c.shader.picture) {
             return;
         }

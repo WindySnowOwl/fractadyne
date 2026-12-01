@@ -490,6 +490,7 @@ fn every_session_field_survives_save_and_reload() {
         fractal: "Burning Ship".into(),
         custom_formula: "z = z^2 + c\n; a comment".into(),
         custom_params: vec![[0.5, -0.25]],
+        custom_slice: "p1;0.5,0.0;-0.75,0.1".into(),
         formula_textbook: true,
         life: "rule=B3/S23\npattern=bo$2bo$3o!\n".into(),
         lsystem: "lsystem=name x\\naxiom F\n".into(),

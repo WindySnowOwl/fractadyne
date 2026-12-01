@@ -676,6 +676,9 @@ pub struct SessionState {
     pub custom_formula: String,
     #[serde(default)]
     pub custom_params: Vec<[f64; 2]>,
+    /// Its slice, as one line (the app's `formula_slice::Slice::line`); empty without one.
+    #[serde(default)]
+    pub custom_slice: String,
     /// The formula editor shows the formula typeset (Textbook) rather than as text. Off by default,
     /// so a session from before the toggle opens the editor as it always did.
     #[serde(default)]
@@ -1223,6 +1226,7 @@ impl Default for SessionState {
             fractal: default_fractal(),
             custom_formula: String::new(),
             custom_params: Vec::new(),
+            custom_slice: String::new(),
             formula_textbook: false,
             life: String::new(),
             lsystem: String::new(),

@@ -77,6 +77,7 @@ mod farm;
 mod harness;
 mod custom_formula;
 mod formula_library;
+mod formula_slice;
 mod formula_sliders;
 mod fractal;
 mod life_view;
@@ -1011,7 +1012,7 @@ pub(crate) fn crash_view_fdn() -> Option<String> {
         v.auto_iter as u32,
         v.custom
             .as_ref()
-            .map(|c| format!("formula={}\nformula_params={}\n", c.source_line(), c.params_line()))
+            .map(|c| c.view_lines())
             .unwrap_or_default(),
     ))
 }
@@ -8889,7 +8890,9 @@ impl FractadyneApp {
             None
         } else {
             let params: Vec<(f64, f64)> = s.custom_params.iter().map(|p| (p[0], p[1])).collect();
-            match custom_formula::CustomFormula::compile(&s.custom_formula, &params) {
+            let made = formula_slice::Slice::from_text(&s.custom_slice)
+                .and_then(|slice| custom_formula::CustomFormula::compile_sliced(&s.custom_formula, &params, slice));
+            match made {
                 Ok(c) => Some(std::sync::Arc::new(c)),
                 Err(e) => {
                     diag::log_line("start", &format!("saved custom formula dropped: {e}"));
@@ -9624,7 +9627,11 @@ impl FractadyneApp {
                     crate::exit(2)
                 }),
             };
-            match custom_formula::CustomFormula::compile(src, &params) {
+            let slice = formula_slice::Slice::from_text(val("--formula-slice").map_or("", |s| s.as_str())).unwrap_or_else(|e| {
+                eprintln!("fractadyne: --formula-slice: {e} (expected \"p1;slope re,im;anchor re,im\", or \"start;…;start re,im\").");
+                crate::exit(2)
+            });
+            match custom_formula::CustomFormula::compile_sliced(src, &params, slice) {
                 Ok(c) => {
                     calibration::set_custom_factor(c.shader.cost_factor);
                     self.custom = Some(std::sync::Arc::new(c));
@@ -9635,6 +9642,10 @@ impl FractadyneApp {
                     crate::exit(2)
                 }
             }
+        } else if val("--formula-slice").is_some() {
+            // Never ignored: without its formula it would draw something else.
+            eprintln!("fractadyne: --formula-slice needs --formula \"<step>\".");
+            crate::exit(2)
         } else if self.fractal == FractalKind::Custom && self.custom.is_none() {
             eprintln!("fractadyne: --fractal Custom needs --formula \"<step>\" (or a saved custom formula).");
             crate::exit(2)
@@ -10936,6 +10947,7 @@ impl FractadyneApp {
                 .as_ref()
                 .map(|c| c.params[..c.params_used()].iter().map(|p| [p.0, p.1]).collect())
                 .unwrap_or_default(),
+            custom_slice: self.custom.as_ref().map(|c| c.slice_line()).unwrap_or_default(),
             formula_textbook: self.formula_dialog.textbook,
             life: self.life_lines(),
             lsystem: self.lsystem_lines(),
