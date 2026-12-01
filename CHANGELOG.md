@@ -421,6 +421,12 @@ detail is in the git history.
   double-click puts a slider back. A view file and the command line carry them
   (`palette_brightness`, `palette_contrast`, `palette_saturation`; `--palette-brightness` and so
   on).
+- **Quaternion fractals in the formula collection.** Eight formulas in a new Quaternions group show
+  2D slices of four-dimensional sets: quaternion Julia sets cut at right angles to the usual plane
+  or beside it, three variations on the Mandelbrot set, and a cubic.
+  They are in the Custom formula dialog's Examples and the formula library's Collection. Each has a
+  parameter that moves the slice or changes the set. Like every formula that carries a
+  second variable, they draw without deep zoom, sharp to about 10,000x to 100,000x.
 - **Copy a custom formula as text.** The Custom formula dialog has a Copy button, in Text and
   Textbook mode alike, that puts the formula on the clipboard as text, so you can share it in a
   post or a message: the formula as written, then each parameter it uses as a comment

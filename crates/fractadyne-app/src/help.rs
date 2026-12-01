@@ -205,7 +205,7 @@ pub(crate) fn help_fractals(ui: &mut egui::Ui) {
     help_p(ui, &tr!(help_fractals_custom_textbook));
     help_p(ui, &tr!(help_fractals_custom_numbers));
     help_p(ui, &tr!(help_fractals_custom_library));
-    help_p(ui, &tr!(help_fractals_custom_collection));
+    help_p(ui, &tr!(help_fractals_custom_collection, count = crate::formula_library::collection().len()));
 }
 
 pub(crate) fn help_methodology(ui: &mut egui::Ui) {
