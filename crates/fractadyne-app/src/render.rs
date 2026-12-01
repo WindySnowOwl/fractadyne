@@ -493,6 +493,13 @@ pub(crate) struct RecomputeInputs {
     nucleus: bool,
 }
 
+impl RecomputeResult {
+    /// The custom formula's values it was built for (`CustomShader::picture`), else 0.
+    pub(crate) fn custom_key(&self) -> u64 {
+        self.custom
+    }
+}
+
 impl RecomputeInputs {
     /// Hand the worker `r` to reuse — extend, or take as it is — instead of picking and building
     /// afresh. `try_reuse_reference` still checks its precision and its drift against this view,
@@ -2886,6 +2893,13 @@ impl FractadyneApp {
     /// the previous safe reference on screen; `ref_ext_futile` remembers the verdict so the
     /// quality gate doesn't re-request the same doomed build every settle (cleared with the view).
     fn install_recompute_now(&mut self, vi: usize, mut res: RecomputeResult) {
+        // ⛔One for other values than the view draws is never its reference: with `VALUE_REFRESH`, a
+        // build started ahead (a tour's, a glide's) is for the values SET.
+        if self.perf.value_refresh && res.custom != self.view_reference_key(vi.min(1)) {
+            self.perf.other_values_refs[vi.min(1)] += 1;
+            refwaste_log("install", "OTHER-VALUES", res.ref_ms + res.series_ms + res.bla_ms);
+            return;
+        }
         if !res.coarse_stage {
             self.note_ref_source(&res);
         }
@@ -3204,6 +3218,7 @@ impl FractadyneApp {
         }
         let vc = &mut self.ref_cache[vi];
         vc.ref_pt = Some(res.rp);
+        vc.ref_values = res.custom;
         vc.orbit = res.orbit;
         vc.orbit_len = res.orbit_len;
         vc.crit = res.crit;
@@ -8321,7 +8336,11 @@ impl FractadyneApp {
             r.val_seq = val_seq;
             r.val_bits = value_refresh::seen_bits(
                 values_now != 0 && !mode.is_direct() && !offscreen,
-                value_refresh::Values { set: values_now, drawn: values_now, shown: rc.shown_values },
+                value_refresh::Values {
+                    set: if self.perf.value_refresh { self.perf.values_set[vsub] } else { values_now },
+                    drawn: values_now,
+                    shown: rc.shown_values,
+                },
                 self.perf.pin[vsub].as_ref().map(|p| p.values),
             );
             r.plan_calls = r.plan_calls.saturating_add(1);
@@ -8464,11 +8483,61 @@ impl FractadyneApp {
         }
     }
 
-    /// Build the GPU params for one fractal view, computing the perturbation
-    /// reference (deep Mandelbrot) or selecting the direct df32 path. Shared by the
-    /// single view and both panels of the dual view.
+    /// [`Self::build_params_drawing`], which see, of the custom formula the view draws. With
+    /// `VALUE_REFRESH` on, that can be other than the one set (`value_refresh`): it is `self.custom`
+    /// while the frame is built, and at no other time.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn build_params(
+        &mut self,
+        center_bf: [fractadyne_core::BigFloat; 2],
+        center: (f64, f64),
+        span: (fractadyne_core::FloatExp, fractadyne_core::FloatExp),
+        magnification: f64,
+        log2mag: f64,
+        fractal: FractalKind,
+        julia: bool,
+        eff_iter: u32,
+        interacting: bool,
+        aa_target: u32,
+        resolution: [u32; 2],
+        view_id: u32,
+        reproject: Option<[f32; 2]>,
+    ) -> MandelbrotParams {
+        if !self.perf.value_refresh {
+            return self.build_params_drawing(
+                center_bf, center, span, magnification, log2mag, fractal, julia, eff_iter, interacting, aa_target,
+                resolution, view_id, reproject,
+            );
+        }
+        let v = (view_id as usize).min(1);
+        self.perf.values_set[v] = self.custom_key_for(fractal);
+        let drawing = self.choose_drawn(fractal, julia, magnification, interacting, v);
+        let refresh = self.perf.pin[v].as_ref().map(|p| (p.started_frame, p.values));
+        let set = std::mem::replace(&mut self.custom, drawing);
+        self.drop_refs_of_other_values(v);
+        let params = self.build_params_drawing(
+            center_bf, center, span, magnification, log2mag, fractal, julia, eff_iter, interacting, aa_target,
+            resolution, view_id, reproject,
+        );
+        let drawn = self.custom_key_for(fractal);
+        self.custom = set;
+        // A refresh of the values drawn that ended, and not on the screen (`Progress::ended_unshown`).
+        // ⛔One of other values, which `must_stop` ended, is not one of these.
+        if let Some((started, own)) = refresh.filter(|&(_, own)| own == drawn) {
+            let running = self.perf.pin[v].as_ref().is_some_and(|p| p.started_frame == started);
+            if !running && self.ref_cache[v].shown_values != Some(own) {
+                self.drawn[v].ended_unshown = true;
+            }
+        }
+        params
+    }
+
+    /// Build the GPU params for one fractal view, computing the perturbation
+    /// reference (deep Mandelbrot) or selecting the direct df32 path. Shared by the
+    /// single view and both panels of the dual view. Of `self.custom`, as [`Self::build_params`] has
+    /// it, where it is a custom formula's.
+    #[allow(clippy::too_many_arguments)]
+    fn build_params_drawing(
         &mut self,
         center_bf: [fractadyne_core::BigFloat; 2],
         center: (f64, f64),
@@ -8497,8 +8566,7 @@ impl FractadyneApp {
         // The pin's verdict runs FIRST, on the live inputs: `Adopt` must land before `reuse_hold`
         // reads `frozen_l2`, and only `Continue` licenses the shadowing.
         let vsub = (view_id as usize).min(1);
-        // The custom formula's values this frame draws: those set, whatever a pin began with
-        // (`value_refresh`). Only recorded.
+        // The custom formula's values this frame draws, whatever a pin began with (`value_refresh`).
         let values_now = self.custom_key_for(fractal);
         // The pane's rotation (a pin frame's is the pin's: see the shadowing below).
         let view_rot = if view_id == 1 { self.julia_viewport.rotation } else { self.viewport.rotation };
@@ -11435,6 +11503,10 @@ mod overtaken_tests;
 
 fn same_reference(vc: &crate::RefCache, res: &RecomputeResult, orbit_stats: crate::StatSet) -> bool {
     vc.ref_pt.as_ref() == Some(&res.rp)
+        // ⛔A custom formula's values are another orbit, though they leave the point and often the
+        // length as they were. Until `VALUE_REFRESH` a change of them always dropped the reference
+        // first.
+        && vc.ref_values == res.custom
         && vc.orbit_len == res.orbit_len
         && vc.partial == res.partial
         && vc.orbit_prec >= res.prec

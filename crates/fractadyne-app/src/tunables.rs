@@ -1589,8 +1589,10 @@ pub(crate) const WORKER_MOTION_DEFAULT: u64 = 1;
 pub(crate) const WORKER_YIELD_DEFAULT: u64 = 0;
 
 /// A deep view redraws while a slider or a tour changes a custom formula's values
-/// (design/custom-formulas.md 4.10, `render::value_refresh`), as far as it is built: 1 = a pinned
-/// refresh stops before any pass on other values than its own (`PinStop::Values`). Off until all
+/// (design/custom-formulas.md 4.10, `render::value_refresh`), as far as it is built: 1 = while it
+/// moves, such a view draws one set of values at a time, with that set's own reference, and a
+/// pinned refresh stops before any pass on other values than its own (`PinStop::Values`). The
+/// reuse hold still keeps the old picture, so no pass runs that did not. Off until all
 /// of it is built and tested: it makes passes run where none do now, and that part of the app
 /// has lost devices.
 pub(crate) const VALUE_REFRESH_DEFAULT: u64 = 0;

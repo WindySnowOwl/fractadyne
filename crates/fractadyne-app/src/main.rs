@@ -1372,6 +1372,9 @@ struct Perf {
     /// `VALUE_REFRESH`, as the app started. A field, as a self-test plans frames both ways and may
     /// not run under another setting.
     value_refresh: bool,
+    /// With it on, the values set as each view's frame began (the frame record's: the ones drawn
+    /// can be others).
+    values_set: [u64; 2],
     /// Latched once per session: a build rate this high is a bug, not a workload (the reactive
     /// path plus a full lookahead queue is single digits per second).
     build_storm_warned: bool,
@@ -2749,6 +2752,7 @@ impl Default for Perf {
             other_values_refs: [0, 0],
             value_seq: [(0, 0); 2],
             value_refresh: crate::tunables::cost().value_refresh == 1,
+            values_set: [0, 0],
             build_storm_warned: false,
             rate_t0: None,
             recompute_per_s: 0.0,
@@ -6239,6 +6243,10 @@ impl Default for TourRenderUi {
 #[derive(Clone)]
 struct RefCache {
     ref_pt: Option<[fractadyne_core::BigFloat; 2]>,
+    /// What the reference was built for (`RecomputeResult::custom`: a custom formula's values, else
+    /// 0). With `VALUE_REFRESH` it outlives a change of the values set, so it has to say
+    /// (`render::value_refresh`).
+    ref_values: u64,
     orbit: std::sync::Arc<Vec<[f32; 4]>>,
     orbit_len: u32,
     /// A Julia view's critical orbit, built with `orbit` (`render::critical_orbit`); empty otherwise.
@@ -6369,6 +6377,7 @@ impl Default for RefCache {
     fn default() -> Self {
         Self {
             ref_pt: None,
+            ref_values: 0,
             orbit: std::sync::Arc::new(Vec::new()),
             orbit_len: 0,
             crit: std::sync::Arc::new(Vec::new()),
@@ -8159,6 +8168,8 @@ struct FractadyneApp {
     /// A progressive cold start's coarse preview, parked between arrival and its usefulness probe
     /// (`probe_pending_coarse`) — never installed sight-unseen; see `RecomputeResult::coarse_stage`.
     pending_coarse: [Option<crate::render::RecomputeResult>; 2],
+    /// What each view draws of a custom formula, where that can be other than the one set.
+    drawn: [crate::render::value_refresh::DrawnFormula; 2],
     /// A finished reference build parked because installing it would abort a young pinned
     /// refresh (`render::install_recompute`, `PIN_INSTALL_DEFER_FRAMES`); installed the frame the
     /// pin ends. Counts as "in flight" for the reactive spawn gate.
@@ -9364,6 +9375,7 @@ impl FractadyneApp {
             update_prompt_open: false,
             ref_cache: [RefCache::default(), RefCache::default()],
             pending_coarse: [None, None],
+            drawn: Default::default(),
             pending_install: [None, None],
             orbit_cache_mb: s.orbit_cache_mb.max(64),
             recompute_rx: [None, None],
@@ -11561,12 +11573,16 @@ impl FractadyneApp {
     /// result is for other values, and is thrown away when it is in (`RecomputeResult::custom`); the
     /// next build starts then. Nor is what the view has learned (its iterations, its color range)
     /// reset: the picture changes little from one frame of a drag to the next.
+    /// With `VALUE_REFRESH`, a view keeps the reference of the values it draws, and drops it as it
+    /// takes up others (`drop_refs_of_other_values`). Only those built ahead go here.
     fn drop_other_values_refs(&mut self) {
-        for cache in &mut self.ref_cache {
-            cache.ref_pt = None;
+        if !self.perf.value_refresh {
+            for cache in &mut self.ref_cache {
+                cache.ref_pt = None;
+            }
+            self.pending_coarse = [None, None];
+            self.pending_install = [None, None];
         }
-        self.pending_coarse = [None, None];
-        self.pending_install = [None, None];
         self.ref_prefetch.clear();
         self.hold_prefetch.clear();
     }

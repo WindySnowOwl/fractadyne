@@ -304,8 +304,21 @@ drifted, and does not ask about the values.
   its values change (`value_refresh::must_stop`, `PinStop::Values`). The self-test `value-stop`
   plans frames with the reference kept, and draws nothing. Off, it must mix values; on, it must
   not. The values a split refresh records as it starts are for stage 3's tests.
-- **Next,** all off by default until the last: the values drawn (the rest of stage 2); the reuse
-  hold (stage 3); the full tests (stage 4).
+- **Stage 2, part 2 (done, off by default):** a moving deep view draws one set of values at a
+  time (`choose_drawn`, `to_draw`). `build_params` puts that formula in `self.custom` while it
+  builds the frame, and the one set back after, so all of a frame is of one set, and an export, a
+  rendered tour or the panel sees only the one set. The reference outlives a change of the values
+  set, so it says which it is for (`RefCache::ref_values`). It is checked as it is installed (a
+  build started ahead is for the values set) and before every frame (the values may have changed
+  while the view drew directly), and `same_reference` compares it.
+- ⛔**Only the first refresh of a set of values keeps them.** When one ends unshown, the next
+  starts in the same frame, of the same values. If that kept them too, a drag into values that
+  are all inside would stick until it ended. `must_stop` ends the next one before its second
+  pass. The self-test `value-drawn` found this, not the unit tests: their simulation started the
+  next refresh a frame later than the app does. It follows the app's order now, and one of its
+  tests must show the old rule sticking.
+- **Next,** all off by default until the last: the reuse hold (stage 3), then the full tests
+  (stage 4).
 
 ## 5. Phases and gates
 
