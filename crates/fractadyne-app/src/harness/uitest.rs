@@ -1937,6 +1937,11 @@ impl FractadyneApp {
                     // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
                     StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
                     StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen) => (500u64, 20_000u64),
+                    // Their deep view at its full size (see `busy`): `method-sheet-preview`, the next
+                    // step, counts every pass from here on. On PLUTO's RTX 3070 the 3 s cap came while
+                    // it was still smaller, and the redraw at full size counted against the preview (4
+                    // of 13 walks that reached it, 2026-11-30).
+                    StepKind::Screen(Screen::MethodSheetDeep | Screen::MethodSheetDeepTriangle) => (500u64, 30_000u64),
                     StepKind::Screen(_) => (250u64, 3_000u64),
                     // Live: a generous hard cap so even a slow box's progressive reference build can
                     // finish (ref-settled gate) before the cap forces a capture.
@@ -2104,6 +2109,13 @@ impl FractadyneApp {
                     // The thumbnails of both windows, drawn a few at a time.
                     || self.browser_filling()
                     || self.method_sheet_filling()
+                    // The steps before `method-sheet-preview`: their view drawn below its full size,
+                    // which a redraw at full size follows.
+                    || (matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::MethodSheetDeep | Screen::MethodSheetDeepTriangle))
+                        && {
+                            let (rec, vp) = (&self.perf.rec[0], &self.viewport);
+                            rec.res_w > 0 && (rec.res_w < vp.width_px.round() as u32 || rec.res_h < vp.height_px.round() as u32)
+                        })
                     // "Fit to view", which waits for the view and then tries eleven settings.
                     || self.trap_fit.busy()
                     // Past the frames the check for lost readings waits (30), twice over; a pane opened
