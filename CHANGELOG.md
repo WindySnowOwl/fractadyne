@@ -547,6 +547,11 @@ detail is in the git history.
   the second view was still calculating when it closed, its last time never came. The app then
   kept switching the remaining view between the two ways of timing, until the second view was
   opened again. A view that is not on screen no longer counts as waiting for a time.
+- **A rendered tour shows a custom formula's new values on time.** In a tour exported as frames,
+  a deep view showed a change to a custom formula's parameters one frame late. While it draws a
+  frame, the app prepares the next one's reference orbit, and it prepared it with the values of
+  the frame it was drawing. It now uses the next frame's, and checks them before using it. Views
+  shallow enough to need no reference orbit were right, and so was the live view.
 - **The palette browser no longer stops the app.** Over a view supersampled several times, its
   thumbnails could hold the graphics card for about a second, and Fractadyne with it. All 190 of a
   pane at 7× took an RTX 3070 0.8 to 1.0 s, and at 8× an RTX 3080 0.9 s. In the dual view one pane's

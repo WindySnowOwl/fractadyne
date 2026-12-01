@@ -703,8 +703,12 @@ pub(crate) fn holding_for_reference(view: usize, autopilot_active: bool, ref_wai
 /// ⭐The BLA tree's aggregate lanes are inputs too ([`BlaAux`]): a tour whose trap's phase turns from
 /// frame to frame (a keyframe `trap_phase`) builds frame N+1's reference while frame N renders, and a
 /// tree folded for frame N's phase would skip frame N+1's orbits by the wrong trap distances.
-fn precomputed_matches(r: &RecomputeResult, eff_iter: u32, precision: usize, aux: BlaAux) -> bool {
-    r.iter == eff_iter && r.req_prec == precision && BlaAux::of(r) == aux
+///
+/// ⭐So are a custom formula and its values (`custom`, [`FractadyneApp::custom_reference_key`]). Until
+/// 2026-11-30 they were not compared, and a tour whose values changed from frame to frame drew each
+/// deep frame about the reference of the values before it (the self-test `tour-formula-values`).
+fn precomputed_matches(r: &RecomputeResult, eff_iter: u32, precision: usize, aux: BlaAux, custom: u64) -> bool {
+    r.iter == eff_iter && r.req_prec == precision && BlaAux::of(r) == aux && r.custom == custom
 }
 
 /// What a reference's BLA tree folds into its aggregate lanes, as the app's coloring sets it: the
@@ -4807,7 +4811,11 @@ impl FractadyneApp {
                     // iteration count + precision; otherwise (stale, or none) compute it now.
                     // Fallback is always safe.
                     let res = match src {
-                        RefSource::Precomputed(r) if precomputed_matches(&r, eff_iter, precision, self.bla_aux()) => *r,
+                        RefSource::Precomputed(r)
+                            if precomputed_matches(&r, eff_iter, precision, self.bla_aux(), self.custom_reference_key()) =>
+                        {
+                            *r
+                        }
                         RefSource::ProbeOnly(r) => *r,
                         _ => {
                             let inputs = self
