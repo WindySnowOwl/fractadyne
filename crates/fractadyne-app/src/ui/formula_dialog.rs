@@ -37,6 +37,8 @@ pub(crate) struct FormulaDialog {
     pub(crate) loaded_view: Option<(String, StartView)>,
     /// The slice of the entry last loaded, by its text, as `loaded_view` is.
     pub(crate) loaded_slice: Option<(String, String)>,
+    /// The Controls panel's "Through two points" boxes.
+    pub(crate) slice_points: crate::ui::formula_slice::SlicePoints,
     /// Which formula's sliders the Controls panel last scrolled to (a hash of its text; 0, none):
     /// it scrolls to them once, when a formula that has any appears, wherever it was loaded from.
     pub(crate) sliders_seen: u64,
@@ -46,7 +48,7 @@ pub(crate) struct FormulaDialog {
 
 /// A formula waiting for its pipelines (`fractadyne_gpu::compile_custom_async`).
 pub(crate) struct PendingFormula {
-    formula: CustomFormula,
+    pub(super) formula: CustomFormula,
     /// Where to show it once it is ready.
     view: Option<StartView>,
     rx: std::sync::mpsc::Receiver<fractadyne_gpu::PreparedCustom>,
@@ -69,6 +71,7 @@ impl Default for FormulaDialog {
             save_name: String::new(),
             loaded_view: None,
             loaded_slice: None,
+            slice_points: Default::default(),
             sliders_seen: 0,
             copied: None,
         }

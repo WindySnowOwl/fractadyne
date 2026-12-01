@@ -11,6 +11,7 @@ pub(crate) mod formula_dialog;
 pub(crate) mod formula_editor;
 pub(crate) mod formula_keypad;
 pub(crate) mod formula_library;
+pub(crate) mod formula_slice;
 pub(crate) mod formula_sliders;
 pub(crate) mod palette_browser;
 pub(crate) mod method_list;

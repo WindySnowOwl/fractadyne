@@ -242,3 +242,84 @@ fn a_tilted_start_is_drawn_directly_and_a_tilted_parameter_is_not() {
     let tilted_power = power.with_slice(Some(tilted(Axis::Param(0), (0.1, 0.0), NEAR, (0.0, 0.0)))).unwrap();
     assert!(tilted_power.shader.perturbation.is_err() && tilted_power.depth_note() != power.depth_note());
 }
+
+/// How far apart two planes are: their slopes, and their bignum offsets.
+fn apart(a: &(Slice, Vec<(f64, f64)>), b: &(Slice, Vec<(f64, f64)>)) -> f64 {
+    assert_eq!(a.0.axis, b.0.axis);
+    let (x, y) = (a.0.offset(&a.1, 512), b.0.offset(&b.1, 512));
+    let d = |i: usize| fractadyne_core::to_f64(&fractadyne_core::bf_sub(&x[i], &y[i], 512));
+    d(0).hypot(d(1)) + (a.0.slope.0 - b.0.slope.0).hypot(a.0.slope.1 - b.0.slope.1)
+}
+
+/// "Use the view's center": the same plane, by another of its points.
+#[test]
+fn another_anchor_is_the_same_plane() {
+    let params = vec![(0.25, -0.5), (2.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)];
+    let to = |s: [&str; 2]| s.map(str::to_string);
+    for axis in [Axis::Param(0), Axis::Start] {
+        let s = tilted(axis, (0.5, -1.25), NEAR, if axis == Axis::Start { (0.1, 0.2) } else { (0.0, 0.0) });
+        let there = to(["1.5", "-0.375"]);
+        let moved = s.anchored(&params, there.clone());
+        assert_eq!(moved.0.anchor, there);
+        assert!(apart(&moved, &(s.clone(), params.clone())) < 1e-15, "{axis:?}");
+        assert_eq!(moved.1[1..], params[1..], "no other parameter moves");
+        assert_eq!(moved.1[0] == params[0], axis == Axis::Start, "a tilted parameter's value is the one there");
+        assert_ne!(moved.0.value(&moved.1), s.value(&params));
+        // Back again, to within an f64 of it.
+        let back = moved.0.anchored(&moved.1, s.anchor.clone());
+        assert!(apart(&back, &(s.clone(), params.clone())) < 1e-15);
+        // With slope 0 nothing moves at all, whatever the digits.
+        let flat = Slice { slope: (0.0, 0.0), ..s.clone() };
+        let (f, p) = flat.anchored(&params, to(["123456789.5", "1e-40"]));
+        assert_eq!((f.value(&p), &p), (flat.value(&params), &params));
+        assert_eq!(f.offset(&p, 256), flat.offset(&params, 256));
+    }
+    // Two anchors that are one f64 are still two: a steep plane's value there differs.
+    let s = tilted(Axis::Param(0), (1e20, 0.0), NEAR, (0.0, 0.0));
+    let (_, p) = s.anchored(&params, to(NEARER));
+    assert!((p[0].1 - (params[0].1 - 1e-10)).abs() < 1e-16, "1e-30 of c is 1e-10 of it: {:?}", p[0]);
+}
+
+/// A new slice changes nothing until its slope does.
+#[test]
+fn a_flat_slice_draws_what_was_drawn() {
+    let f = CustomFormula::compile("z^2 + p1*conj(z) + c", &[(0.3, -0.2)]).unwrap();
+    let mut compared = 0;
+    for axis in [Axis::Param(0), Axis::Start] {
+        let g = f.with_slice(Some(Slice::flat(axis, NEAR.map(str::to_string)))).unwrap();
+        for c in [(0.1, 0.2), (-0.8, 0.15), (-1.2, 0.0)] {
+            let own = fractadyne_core::ir::orbit_points(&f.formula, (0.0, 0.0), c, &f.params, 50, 1e4).unwrap();
+            assert_eq!(fractadyne_core::ir::orbit_points(g.drawn(), (0.0, 0.0), c, &g.values(false), 50, 1e4).unwrap(), own);
+            compared += own.len();
+        }
+    }
+    assert!(compared > 100, "{compared}");
+}
+
+#[test]
+fn two_points_make_the_plane_through_both() {
+    let params = vec![(9.0, 9.0), (2.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)];
+    let to = |s: [&str; 2]| s.map(str::to_string);
+    for axis in [Axis::Param(0), Axis::Start] {
+        let (p, q) = ((to(["-0.75", "0.1"]), (0.25, -0.5)), (to(["0.5", "1.1"]), (1.5, 0.75)));
+        let (s, got) = Slice::through(axis, &params, p.clone(), q.clone()).unwrap();
+        assert_eq!((s.axis, &s.anchor, s.value(&got)), (axis, &p.0, p.1));
+        assert_eq!(got[1..], params[1..]);
+        let there = s.at(&got, (0.5, 1.1));
+        assert!((there.0 - q.1 .0).hypot(there.1 - q.1 .1) < 1e-15, "{axis:?}: {there:?}");
+        // The other way round it is the same plane.
+        let other = Slice::through(axis, &params, q.clone(), p.clone()).unwrap();
+        assert!(apart(&(s, got), &other) < 1e-14, "{axis:?}");
+        // The same c twice does not move c.
+        assert!(Slice::through(axis, &params, p.clone(), (p.0.clone(), q.1)).is_none());
+        assert!(Slice::through(axis, &params, p.clone(), (to(["-0.750", "1e-1"]), q.1)).is_none(), "as numbers, not text");
+    }
+    // Points that are one f64, 1e-30 apart: the slope is the difference, not a division by 0.
+    let (s, _) = Slice::through(Axis::Param(0), &params, (to(NEARER), (0.0, 0.0)), (to(NEAR), (1e-30, 0.0))).unwrap();
+    assert!(s.slope.0.abs() < 1e-12 && (s.slope.1 + 1.0).abs() < 1e-12, "{:?}", s.slope);
+    // ...and 1e-200 apart, whose square is 0.
+    let (s, _) = Slice::through(Axis::Param(0), &params, (to(["0", "0"]), (0.0, 0.0)), (to(["1e-200", "0"]), (2e-200, 0.0))).unwrap();
+    assert!((s.slope.0 - 2.0).abs() < 1e-12 && s.slope.1 == 0.0, "{:?}", s.slope);
+    // A slope past f64 is refused.
+    assert!(Slice::through(Axis::Param(0), &params, (to(["0", "0"]), (0.0, 0.0)), (to(["1e-300", "0"]), (1e300, 0.0))).is_none());
+}

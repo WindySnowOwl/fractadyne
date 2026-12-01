@@ -62,6 +62,60 @@ impl Slice {
         (v.0 + t.0 * d.0 - t.1 * d.1, v.1 + t.0 * d.1 + t.1 * d.0)
     }
 
+    /// A slice of slope 0 through `anchor`, and the start 0: what it draws is what `params` drew.
+    pub(crate) fn flat(axis: Axis, anchor: [String; 2]) -> Self {
+        Slice { axis, slope: (0.0, 0.0), anchor, start: (0.0, 0.0) }
+    }
+
+    /// The same plane by another point of it: anchored at `anchor`, with the value it has there. It
+    /// gives the slice and the parameters. That value is rounded to `f64`, so a tilted plane moves by
+    /// up to about 1e-16, which a deep view shows; one of slope 0 does not move at all.
+    pub(crate) fn anchored(&self, params: &[(f64, f64)], anchor: [String; 2]) -> (Self, Vec<(f64, f64)>) {
+        let (v, t) = (self.value(params), self.slope);
+        let d = [0, 1].map(|i| anchor_difference(&anchor[i], &self.anchor[i]));
+        let value = if t == (0.0, 0.0) { v } else { (v.0 + t.0 * d[0] - t.1 * d[1], v.1 + t.0 * d[1] + t.1 * d[0]) };
+        let moved = Slice { anchor, ..self.clone() };
+        moved.with_value(params, value)
+    }
+
+    /// The slice with `value` at its anchor, and the parameters that go with it: the value is a
+    /// parameter's, or where orbits start.
+    fn with_value(mut self, params: &[(f64, f64)], value: (f64, f64)) -> (Self, Vec<(f64, f64)>) {
+        let mut params = params.to_vec();
+        match self.axis {
+            Axis::Param(k) => {
+                if let Some(p) = params.get_mut(k as usize) {
+                    *p = value;
+                }
+            }
+            Axis::Start => self.start = value,
+        }
+        (self, params)
+    }
+
+    /// The plane through two points, each a `c` and the value there, anchored at the first; and the
+    /// parameters that go with it. None where both have the same `c`: that plane does not move c (it
+    /// is the Julia side, which Julia mode draws). None past what `f64` holds, too.
+    pub(crate) fn through(
+        axis: Axis,
+        params: &[(f64, f64)],
+        first: ([String; 2], (f64, f64)),
+        second: ([String; 2], (f64, f64)),
+    ) -> Option<(Self, Vec<(f64, f64)>)> {
+        let d = [0, 1].map(|i| anchor_difference(&second.0[i], &first.0[i]));
+        let v = (second.1 .0 - first.1 .0, second.1 .1 - first.1 .1);
+        // Scaled first, so that points 1e-200 apart do not square to 0.
+        let scale = d[0].abs().max(d[1].abs());
+        if scale == 0.0 || !scale.is_finite() {
+            return None;
+        }
+        let (x, y) = (d[0] / scale, d[1] / scale);
+        let m = (x * x + y * y) * scale;
+        let slope = ((v.0 * x + v.1 * y) / m, (v.1 * x - v.0 * y) / m);
+        (slope.0.is_finite() && slope.1.is_finite())
+            .then(|| Slice { axis, slope, anchor: first.0, start: (0.0, 0.0) }.with_value(params, first.1))
+    }
+
     /// One line: what is tilted, the slope, the anchor and, for a start, where orbits start there.
     /// `p1;0.5,0.0;-0.75,0.1` or `start;0.5,0.0;0.0,0.0;0.1,0.0`.
     pub(crate) fn line(&self) -> String {
@@ -101,6 +155,18 @@ impl Slice {
                 None => (0.0, 0.0),
             },
         })
+    }
+}
+
+/// `a − b` for two numbers of anchors, in `f64`: taken in bignum, as they may agree in every digit an
+/// `f64` has and still not be the same.
+fn anchor_difference(a: &str, b: &str) -> f64 {
+    // As many bits as the longer of them has digits for, and room for a small difference.
+    let p = 256 + 4 * a.len().max(b.len());
+    let read = |s: &str| fractadyne_core::parse_bf_prec(s, p);
+    match (read(a), read(b)) {
+        (Some(a), Some(b)) => fractadyne_core::to_f64(&fractadyne_core::bf_sub(&a, &b, p)),
+        _ => 0.0,
     }
 }
 
