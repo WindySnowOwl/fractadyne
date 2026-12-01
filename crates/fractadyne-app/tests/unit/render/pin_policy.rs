@@ -12,6 +12,7 @@ fn pin() -> PinnedRefresh {
         magnification: 1.0e31,
         log2mag: 103.0,
         rotation: 0.0,
+        values: 0,
         upp_l2: -110.0,
         eff_iter: 1_000_000,
         gpu_iter: 1_000_000,

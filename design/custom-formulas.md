@@ -276,6 +276,32 @@ parameter spaces at arbitrary angles", Fractal Forums). The Slice tool tilts one
   formula worked out by hand, the cut anchor as a control, views, the dialog); and the UI steps
   `formula-slice-flat`, `-param` and `-start`.
 
+### 4.10 A deep view while its values change (2026-12-01, in progress)
+
+New values need their own reference, and in a deep view their picture takes several frames. While a
+slider or a tour moves them, such a view shows its old picture until they stop. Two rules do it.
+The frame a reference arrives in must hold the picture (`hold_unreferenced`, which stays), and by
+the next the values have moved again. And the reuse hold keeps a picture until the zoom has
+drifted, and does not ask about the values.
+
+- **The answer:** a moving view draws one set of values until their picture is on screen, and then
+  takes up the latest. The reuse hold may keep only a picture of the values being drawn, for the
+  whole of a refresh. The frame goes down the path a deep zoom's refresh takes, with its budgets.
+- ⛔**A refresh stops before any pass on other values than its own.** This is asked before the
+  pin's verdict, and of a split refresh too. `WalkSig` has the values, so a walk that is not
+  pinned restarts; a pinned one skips that test, and would resume one value's state under
+  another's. Today the dropped reference ends it first.
+- **Values that are never shown do not hold the view.** A refresh that ends without being shown
+  (`PinStop::Blank`: nothing escaped) gives way to the latest values, and so does a wait of
+  `VALUE_WAIT_FRAMES`. ⛔A refresh that stopped because the values changed is not one of the new
+  values: counted as one, it skips their picture. Another module (another text, or a slice that
+  tilts something else) is never put off.
+- **Stage 1 (done):** the frame record's `val_bits` and `val_seq` (schema 13,
+  `render::value_refresh`), which say what the app does today. The rules above are written as pure
+  functions, with unit tests that go through every case and through whole drags, a new value on
+  every frame included. Each goes in with its first use. Then stages 2 to 4, all off by default
+  until the last: the stop and the values drawn; the reuse hold; the full tests.
+
 ## 5. Phases and gates
 
 | Phase | Content | Gate (must be green before the next phase) |

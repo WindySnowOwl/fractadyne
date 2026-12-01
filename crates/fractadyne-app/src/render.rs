@@ -144,6 +144,7 @@ pub(crate) use actuators::Actuators;
 /// §5.3, W4): `FrameKind`, decided once from what the frame handed the GPU, and `WalkSig`, built in
 /// one place.
 pub(crate) mod frame_plan;
+pub(crate) mod value_refresh;
 pub(crate) use frame_plan::{Resolution, WalkSig};
 /// The live frame's decisions as pure functions over a recorded inputs struct, and their recorder
 /// (design/live-render-robustness.md §5.4, W5); `--replay` (src/harness/replay.rs) replays them.
@@ -8307,8 +8308,22 @@ impl FractadyneApp {
         // (tiled settles can) overwrites the first; `plan_calls` says how many there were.
         {
             use crate::diag::frame_record::present;
+            // The values this frame's pass reads (`build_params`' `values_now`).
+            let values_now = self.custom_key_for(fractal);
+            let offscreen = self.render_cli.run;
+            let taken_up = &mut self.perf.value_seq[vsub];
+            if taken_up.0 != values_now {
+                *taken_up = (values_now, taken_up.1.wrapping_add(1));
+            }
+            let val_seq = taken_up.1;
             let rc = &self.ref_cache[vi];
             let r = &mut self.perf.rec[vsub];
+            r.val_seq = val_seq;
+            r.val_bits = value_refresh::seen_bits(
+                values_now != 0 && !mode.is_direct() && !offscreen,
+                value_refresh::Values { set: values_now, drawn: values_now, shown: rc.shown_values },
+                self.perf.pin[vsub].as_ref().map(|p| p.values),
+            );
             r.plan_calls = r.plan_calls.saturating_add(1);
             r.mode = mode.to_u32().min(u8::MAX as u32) as u8;
             r.res_w = resolution[0];
@@ -8482,6 +8497,9 @@ impl FractadyneApp {
         // The pin's verdict runs FIRST, on the live inputs: `Adopt` must land before `reuse_hold`
         // reads `frozen_l2`, and only `Continue` licenses the shadowing.
         let vsub = (view_id as usize).min(1);
+        // The custom formula's values this frame draws: those set, whatever a pin began with
+        // (`value_refresh`). Only recorded.
+        let values_now = self.custom_key_for(fractal);
         // The pane's rotation (a pin frame's is the pin's: see the shadowing below).
         let view_rot = if view_id == 1 { self.julia_viewport.rotation } else { self.viewport.rotation };
         // The panel-size PARAM, saved before `resolution` is rebound downstream: the pin captures
@@ -8622,6 +8640,7 @@ impl FractadyneApp {
                     // drift → `reuse_hold` reprojects the new texture (the reveal, through the
                     // ordinary freeze path — a proven drop, not a new gate); large drift → the
                     // next pin starts this same frame, snapshotting the fresh texture.
+                    self.ref_cache[vsub].shown_values = Some(pin.values);
                     self.ref_cache[vsub].frozen_center = Some(pin.center_bf.clone());
                     self.ref_cache[vsub].frozen_l2 = pin.log2mag;
                     self.ref_cache[vsub].frozen_rot = pin.rotation;
@@ -10664,6 +10683,7 @@ impl FractadyneApp {
                     magnification,
                     log2mag,
                     rotation: view_rot,
+                    values: values_now,
                     upp_l2,
                     eff_iter,
                     gpu_iter,
@@ -10747,6 +10767,7 @@ impl FractadyneApp {
                         magnification,
                         log2mag,
                         rotation: view_rot,
+                        values: values_now,
                         upp_l2,
                         eff_iter,
                         gpu_iter,
@@ -10799,6 +10820,7 @@ impl FractadyneApp {
             let l2_now = if pin_frame { live_l2 } else { log2mag };
             if let Some((d, into_hold)) = self.live_take(vi, interacting, l2_now, real_frame, display_hold, hold_copy) {
                 let t = &d.ticket;
+                self.ref_cache[vi].shown_values = None;
                 self.ref_cache[vi].frozen_center = Some(t.center_bf.clone());
                 self.ref_cache[vi].frozen_l2 = t.log2mag;
                 self.ref_cache[vi].frozen_rot = t.rotation;
@@ -10950,6 +10972,7 @@ impl FractadyneApp {
                         );
                     }
                 }
+                self.ref_cache[vi].shown_values = Some(values_now);
                 self.ref_cache[vi].frozen_center = Some(center_bf.clone());
                 self.ref_cache[vi].frozen_l2 = log2mag;
                 self.ref_cache[vi].frozen_rot = view_rot;
@@ -11083,6 +11106,7 @@ impl FractadyneApp {
             // (A settle grid's zero-area hold draws nothing.)
             if tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
                 self.ref_cache[vi].direct_view = here;
+                self.ref_cache[vi].shown_values = Some(values_now);
                 self.perf.hold_jump[vi.min(1)] = false;
             }
         }
@@ -11325,6 +11349,10 @@ pub(crate) struct PinnedRefresh {
     /// The view's rotation its passes render at (design/view-rotation.md): a turn stops it
     /// ([`PinStop::Turn`]), and an adopted pin's frame is held at this angle (`RefCache::frozen_rot`).
     pub(crate) rotation: f64,
+    /// The custom formula's values its first pass drew. ⛔The walk's identity has the values, but a
+    /// pin skips its test, so a pass on others would go on from this one's state
+    /// (`value_refresh`). Only recorded so far.
+    pub(crate) values: u64,
     pub(crate) upp_l2: f64,
     /// The caller's iteration appetite at pin time (substituted as the frame's `eff_iter`).
     pub(crate) eff_iter: u32,

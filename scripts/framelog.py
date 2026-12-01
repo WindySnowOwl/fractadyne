@@ -417,6 +417,19 @@ def summarize(path, view=0, target_ms=400.0, out=sys.stdout):
             p(f"  holds asked / served   {asked} / {served}; shown live instead {refused}")
             p(f"  reuse-hold refused     {sum(1 for r in recs if r['reuse_refused'])} (the live texture not a verified picture of the believed view); "
               f"moving frames whose pixels were not the believed view {stale}")
+    if "val_bits" in recs[0]:
+        # A custom formula's values in a deep view (schema 13; `render::value_refresh::seen`).
+        deep = [r for r in recs if r["val_bits"] & 1]
+        if deep:
+            def having(bit, rows):
+                return sum(1 for r in rows if r["val_bits"] & bit)
+            moving = [r for r in deep if r["interacting"]]
+            took = sum(1 for a, b in zip(deep, deep[1:]) if a["val_seq"] != b["val_seq"])
+            p(f"  formula values, deep    {len(deep)} frames ({len(moving)} moving), other values taken up {took} times; "
+              f"the picture was of other values than those drawn on {having(4, deep)} ({having(4, moving)} moving), "
+              f"of unknown ones on {having(8, deep)}")
+            p(f"    drew other values than those set on {having(2, deep)}; "
+              f"a refresh of OTHER values than those drawn was running on {having(16, deep)}")
     fb = [r["fe_budget"] for r in recs]
     p(f"  budget                 first {fb[0]:.3e}  last {fb[-1]:.3e}  min {min(fb):.3e}  max {max(fb):.3e}")
     ctr = [r for r in recs if r["ctr_new"]]

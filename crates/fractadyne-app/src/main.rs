@@ -1366,6 +1366,9 @@ struct Perf {
     overtaken_installs: [u64; 2],
     /// References thrown away because the custom formula's values changed while they were built.
     other_values_refs: [u64; 2],
+    /// The custom formula's values each view last drew, and how many times it has taken up others
+    /// (the frame record's `val_seq`). Only recorded.
+    value_seq: [(u64, u16); 2],
     /// Latched once per session: a build rate this high is a bug, not a workload (the reactive
     /// path plus a full lookahead queue is single digits per second).
     build_storm_warned: bool,
@@ -2741,6 +2744,7 @@ impl Default for Perf {
             lookahead_installs: 0,
             overtaken_installs: [0, 0],
             other_values_refs: [0, 0],
+            value_seq: [(0, 0); 2],
             build_storm_warned: false,
             rate_t0: None,
             recompute_per_s: 0.0,
@@ -6295,6 +6299,10 @@ struct RefCache {
     /// pins and the refresh clock, so a direct frame moves none of it; without this a held picture
     /// was placed by the last DEEP frame's view whatever had been drawn since (2026-11-29).
     direct_view: Option<DrawnView>,
+    /// The values of a custom formula the last picture drawn is of (`CustomShader::picture`; 0: no
+    /// custom formula), taken wherever its view is, a direct frame's too. `None`: not known. There
+    /// is none yet, or it is the second graphics card's. Only recorded (`render::value_refresh`).
+    shown_values: Option<u64>,
     /// When the frozen frame was rendered — ages the reuse-hold so a SLOW dive still refreshes
     /// real detail on a time floor (`REFRESH_MAX_SECS`), not just every `REFRESH_OCTAVES` of zoom.
     frozen_at: Option<Instant>,
@@ -6380,6 +6388,7 @@ impl Default for RefCache {
             frozen_l2: 0.0,
             frozen_rot: 0.0,
             direct_view: None,
+            shown_values: None,
             frozen_at: None,
             frozen_upp_l2: 0.0,
             frozen_frame: 0,

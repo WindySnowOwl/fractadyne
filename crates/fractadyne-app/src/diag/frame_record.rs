@@ -52,7 +52,7 @@ use std::time::Duration;
 
 /// Bumped whenever a field is added, removed, retyped or reordered. Every record and every file
 /// header carries it, and a reader must refuse a schema it does not know rather than guess.
-pub(crate) const SCHEMA: u16 = 12;
+pub(crate) const SCHEMA: u16 = 13;
 /// Records the in-memory ring (and `frames.bin`) holds. At the 1–5 fps of the failing cadence
 /// that is 14–68 minutes of one view — the ring lengthens in TIME exactly as the app slows down,
 /// the opposite of the 24-entry decision ring it supersedes.
@@ -513,6 +513,14 @@ frame_record! {
     /// Schema 12 (W6, U43): this frame colored a held snapshot under the map it was taken under,
     /// not the live one.
     norm_frozen: bool,
+    /// Schema 13: a custom formula's values in a deep view (`render::value_refresh::seen`, bits: 1
+    /// a live perturbation view of one, and without it no others; 2 the values drawn are not those
+    /// set; 4 the picture on screen is of other values than those drawn; 8 which values it is of is
+    /// not known; 16 a refresh is running of other values than those drawn, whose pass would mix
+    /// the two). And how many times the view has taken up other values (low 16 bits; counted
+    /// whatever it draws): the same number is the same values, for as long as they are kept.
+    val_bits: u8,
+    val_seq: u16,
 
     // ---- the user's input this frame (window-wide; the same on both views' records)
     in_wheel: f32,
