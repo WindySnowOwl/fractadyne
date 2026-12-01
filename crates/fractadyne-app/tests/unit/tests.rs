@@ -338,6 +338,8 @@ palette_custom=0,0.25,0.5,0,0,0,1,1,0.2,0.1,1,0,0,0,0,0,0;\
 ///   view — which the sample is — carries none of them, and their round-trip has its own selftest.
 /// - `formula` / `formula_params` appear ONLY in a Custom view (see `custom_formula_metadata`); the
 ///   sample is a built-in view, and their round trip is `a_custom_view_round_trips_its_formula`.
+///   `formula_slice` appears ONLY where that formula is sliced (format 8); its round trip is the
+///   selftest group `formula-slice`.
 /// - `rule` / `pattern` / `pattern_origin` / `pattern_generation` / `generation` / `pattern_name`
 ///   appear ONLY in a Life view (see `life_metadata`); their round trip is
 ///   `a_life_view_round_trips_its_universe`.
@@ -361,7 +363,7 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "rotation", "julia_view_rotation",
     "thumb", "checksum",
     "center_re_expr", "center_im_expr", "center_re_offset", "center_im_offset",
-    "formula", "formula_params",
+    "formula", "formula_params", "formula_slice",
     "rule", "pattern", "pattern_origin", "pattern_generation", "generation", "pattern_name",
     "lsystem", "lsystem_order", "lsystem_angle", "lsystem_width", "lsystem_colour",
     "iter_div",

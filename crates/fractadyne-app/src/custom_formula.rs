@@ -6,7 +6,8 @@
 //! else is rebuilt from it. A formula that no longer parses (a file from a newer build, a hand
 //! edit) is reported and the view falls back to Mandelbrot rather than rendering something else.
 
-use fractadyne_core::ir;
+use crate::formula_slice::Slice;
+use fractadyne_core::ir::{self, slice::Axis};
 use fractadyne_gpu::custom::CustomShader;
 use std::sync::Arc;
 
@@ -15,26 +16,198 @@ pub(crate) struct CustomFormula {
     pub(crate) source: String,
     /// `p1`…`p5`, always all of them ([`filled`]).
     pub(crate) params: Vec<(f64, f64)>,
+    /// What the text says, whatever the slice: its parameters are the ones the user gives.
     pub(crate) formula: ir::Formula,
+    /// The plane it is drawn along, if that is not the plane of `c`.
+    pub(crate) slice: Option<Slice>,
+    /// Renders it in a view of `c`.
     pub(crate) shader: Arc<CustomShader>,
+    /// `formula` along the slice, if there is one ([`Self::drawn`]).
+    drawn: Option<ir::Formula>,
+    /// Renders it in a Julia view, where that differs ([`Self::flat_in_julia`]).
+    julia: Option<Arc<CustomShader>>,
 }
 
 impl CustomFormula {
     /// Parse `source`, generate and validate the shader, and take `params` ([`filled`]). The error
     /// is a sentence for the user (a parse error names its line and column).
     pub(crate) fn compile(source: &str, params: &[(f64, f64)]) -> Result<Self, String> {
+        Self::compile_sliced(source, params, None)
+    }
+
+    /// [`Self::compile`] along `slice`.
+    pub(crate) fn compile_sliced(source: &str, params: &[(f64, f64)], slice: Option<Slice>) -> Result<Self, String> {
         let formula = ir::parse::parse(source).map_err(|e| e.to_string())?;
-        let params = filled(source, params);
-        let shader = fractadyne_gpu::custom::build(&formula, &params).map_err(|e| e.to_string())?;
-        Ok(CustomFormula { source: source.to_string(), params, formula, shader: Arc::new(shader) })
+        Self::build(source.to_string(), filled(source, params), formula, slice)
+    }
+
+    fn build(source: String, params: Vec<(f64, f64)>, formula: ir::Formula, slice: Option<Slice>) -> Result<Self, String> {
+        let drawn = match &slice {
+            Some(s) => Some(ir::slice::slice(&formula, s.axis).map_err(crate::formula_slice::why_not)?),
+            None => None,
+        };
+        let rows = slice.as_ref().map_or_else(|| params.clone(), |s| s.rows(&params, false));
+        let shader = fractadyne_gpu::custom::build(drawn.as_ref().unwrap_or(&formula), &rows).map_err(|e| e.to_string())?;
+        Self { source, params, formula, slice, shader: Arc::new(shader), drawn, julia: None }.given()
+    }
+
+    /// A formula that is not from text, and its shader: for the self-tests.
+    pub(crate) fn from_parts(source: String, params: Vec<(f64, f64)>, formula: ir::Formula, shader: CustomShader) -> Self {
+        CustomFormula { source, params, formula, slice: None, shader: Arc::new(shader), drawn: None, julia: None }
+    }
+
+    /// The same module given this formula's values: what a frame is drawn with.
+    fn given(mut self) -> Result<Self, String> {
+        let with = |rows: &[(f64, f64)]| self.shader.with_params(rows).map_err(|e| e.to_string());
+        let (shader, julia) = match &self.slice {
+            None => (with(&self.params)?, None),
+            // ⛔The anchor is part of the picture, digit for digit: at depth, two that differ past
+            // `f64` are two planes, and the rows cannot tell them apart.
+            Some(s) => (
+                with(&s.rows(&self.params, false))?.tagged(s.line().as_bytes()),
+                if self.flat_in_julia() { Some(with(&s.rows(&self.params, true))?) } else { None },
+            ),
+        };
+        // ⛔A tilted start is drawn directly, at every depth: deep, its perturbed picture looks right
+        // and is wrong (`ir::slice`). A Julia view of it is too, though it is not tilted there: one
+        // answer (`FractadyneApp::perturbs`) serves both.
+        let mut shader = shader;
+        if self.slice.as_ref().is_some_and(|s| s.axis == Axis::Start) {
+            shader.perturbation = Err(ir::perturb::NotPerturbable(TILTED_START));
+        }
+        self.shader = Arc::new(shader);
+        self.julia = julia.map(Arc::new);
+        Ok(self)
+    }
+
+    fn clone_parts(&self) -> Self {
+        CustomFormula {
+            source: self.source.clone(),
+            params: self.params.clone(),
+            formula: self.formula.clone(),
+            slice: self.slice.clone(),
+            shader: self.shader.clone(),
+            drawn: self.drawn.clone(),
+            julia: self.julia.clone(),
+        }
     }
 
     /// The same formula with other values: its shader's module does not hold them, so nothing is
     /// generated or compiled. The error is a value too large for the GPU.
     pub(crate) fn with_params(&self, params: &[(f64, f64)]) -> Result<Self, String> {
-        let params = filled(&self.source, params);
-        let shader = self.shader.with_params(&params).map_err(|e| e.to_string())?;
-        Ok(CustomFormula { source: self.source.clone(), params, formula: self.formula.clone(), shader: Arc::new(shader) })
+        CustomFormula { params: filled(&self.source, params), ..self.clone_parts() }.given()
+    }
+
+    /// The same formula and values along another slice, or none. A new slope, anchor or start is
+    /// only new values; tilting something else is another module.
+    pub(crate) fn with_slice(&self, slice: Option<Slice>) -> Result<Self, String> {
+        match (&self.slice, &slice) {
+            (Some(a), Some(b)) if a.axis == b.axis => CustomFormula { slice, ..self.clone_parts() }.given(),
+            (None, None) => Ok(self.clone_parts()),
+            _ => Self::build(self.source.clone(), self.params.clone(), self.formula.clone(), slice),
+        }
+    }
+
+    /// How deep it renders, its slice included ([`depth_note_for`] is for a text alone).
+    pub(crate) fn depth_note(&self) -> String {
+        depth_note_of(self.shader.perturbation.as_ref().err().map(|why| why.0))
+    }
+
+    /// What the Slice section says when the picture along a slice has no deep zoom: a tilted start
+    /// never has, and a tilted exponent has not, though the formula itself may.
+    pub(crate) fn slice_depth_note(&self) -> Option<String> {
+        (self.slice.is_some() && self.shader.perturbation.is_err()).then(|| self.depth_note())
+    }
+
+    /// What renders: the formula, rewritten along its slice if it has one.
+    pub(crate) fn drawn(&self) -> &ir::Formula {
+        self.drawn.as_ref().unwrap_or(&self.formula)
+    }
+
+    /// A Julia view starts at the pixel, so a tilted start is not tilted there. (Its step is
+    /// shifted by the start, which would draw the Julia set moved.) With slope and offset 0 it is
+    /// the formula itself.
+    fn flat_in_julia(&self) -> bool {
+        self.slice.as_ref().is_some_and(|s| s.axis == Axis::Start)
+    }
+
+    /// What renders a frame of it.
+    pub(crate) fn shader_for(&self, julia: bool) -> &Arc<CustomShader> {
+        self.julia.as_ref().filter(|_| julia).unwrap_or(&self.shader)
+    }
+
+    /// The values [`Self::drawn`] reads, in a view of `c` or a Julia view.
+    pub(crate) fn values(&self, julia: bool) -> Vec<(f64, f64)> {
+        match &self.slice {
+            Some(s) => s.rows(&self.params, julia && self.flat_in_julia()),
+            None => self.params.clone(),
+        }
+    }
+
+    /// The slice's offset to `p` bits, for a reference orbit (`ir::reference_orbit_sliced`); None where
+    /// the one among [`Self::values`] is exact.
+    pub(crate) fn offset(&self, julia: bool, p: usize) -> Option<[fractadyne_core::BigFloat; 2]> {
+        self.slice.as_ref().filter(|_| !(julia && self.flat_in_julia())).map(|s| s.offset(&self.params, p))
+    }
+
+    /// Where the orbit of the FORMULA starts in a view of `c`, and its parameters, at `c`: what the
+    /// slice gives there, in `f64`. (The step that renders a tilted start moves the orbit.) In a
+    /// Julia view the start is the pixel: only the parameters are used.
+    pub(crate) fn at(&self, c: (f64, f64)) -> ((f64, f64), Vec<(f64, f64)>) {
+        let mut params = self.params.clone();
+        let mut start = (0.0, 0.0);
+        if let Some(s) = &self.slice {
+            let v = s.at(&self.params, c);
+            match s.axis {
+                Axis::Param(k) => params[k as usize] = v,
+                Axis::Start => start = v,
+            }
+        }
+        (start, params)
+    }
+
+    /// Whether the formula reads parameter `param` (0 for `p1`), tilted or not.
+    pub(crate) fn reads(&self, param: usize) -> bool {
+        fractadyne_gpu::custom::params_read(&self.formula).is_ok_and(|r| r.get(param) == Some(&true))
+    }
+
+    /// The slice's line ([`Slice::line`]), empty without one.
+    pub(crate) fn slice_line(&self) -> String {
+        self.slice.as_ref().map(Slice::line).unwrap_or_default()
+    }
+
+    /// A view file's lines for it: `formula=`, `formula_params=` and, along a slice,
+    /// `formula_slice=`.
+    pub(crate) fn view_lines(&self) -> String {
+        let mut s = format!("formula={}\nformula_params={}\n", self.source_line(), self.params_line());
+        if self.slice.is_some() {
+            s.push_str(&format!("formula_slice={}\n", self.slice_line()));
+        }
+        s
+    }
+
+    /// `t` of the way to `other`'s values: its parameters, and its slice's slope and start. None
+    /// where they do not glide, so a tour steps: another text, or a slice that tilts something else
+    /// or goes through another anchor. None where nothing differs, too.
+    pub(crate) fn between(&self, other: &Self, t: f64) -> Option<Self> {
+        let glides = self.source == other.source
+            && match (&self.slice, &other.slice) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.axis == b.axis && a.anchor == b.anchor,
+                _ => false,
+            };
+        if !glides || (self.params == other.params && self.slice == other.slice) {
+            return None;
+        }
+        let mix = |x: (f64, f64), y: (f64, f64)| (x.0 + (y.0 - x.0) * t, x.1 + (y.1 - x.1) * t);
+        let params = self.params.iter().zip(&other.params).map(|(&x, &y)| mix(x, y)).collect();
+        let slice = self.slice.as_ref().zip(other.slice.as_ref()).map(|(a, b)| Slice {
+            slope: mix(a.slope, b.slope),
+            start: mix(a.start, b.start),
+            ..a.clone()
+        });
+        // Both ends' values fit the GPU, so a value between them does.
+        CustomFormula { params, slice, ..self.clone_parts() }.given().ok()
     }
 
     /// How many of `p1`…`p5` the formula reads.
@@ -83,16 +256,24 @@ pub(crate) fn filled(source: &str, given: &[(f64, f64)]) -> Vec<(f64, f64)> {
 /// (338 distinct values of 48,400 pixels): the limit is where one f32 step of `c` spans a pixel,
 /// whatever the formula's precision tier.
 pub(crate) fn depth_note_for(formula: &ir::Formula) -> String {
-    match ir::perturb::perturbed_formula(formula) {
-        Ok(_) => tr!(formula_depth_deep),
-        Err(why) => tr!(formula_depth_direct, why = not_perturbable(why.0)),
+    depth_note_of(ir::perturb::perturbed_formula(formula).err().map(|why| why.0))
+}
+
+fn depth_note_of(why_not_deep: Option<&'static str>) -> String {
+    match why_not_deep {
+        None => tr!(formula_depth_deep),
+        Some(why) => tr!(formula_depth_direct, why = not_perturbable(why)),
     }
 }
+
+/// Why a tilted start is drawn directly ([`not_perturbable`] says it in the language in use).
+const TILTED_START: &str = "a tilted start";
 
 /// What keeps a formula off the deep-zoom path, in the language in use: the core names it in
 /// English (`ir::perturb::NotPerturbable`), and a reason this list does not know shows as written.
 fn not_perturbable(why: &'static str) -> String {
     match why {
+        TILTED_START => tr!(formula_depth_why_tilted_start),
         "an init section" => tr!(formula_depth_why_init),
         "a bailout of its own" => tr!(formula_depth_why_bailout),
         "a variable kept from step to step" => tr!(formula_depth_why_variable),

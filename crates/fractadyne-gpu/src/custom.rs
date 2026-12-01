@@ -210,8 +210,9 @@ impl From<fractadyne_core::ir::IrError> for CustomError {
     }
 }
 
-/// How many parameters the iterate uniform holds (`IterU.cparam`): as many as a formula may have.
-pub const PARAMS: usize = fractadyne_core::ir::parse::MAX_PARAMS;
+/// How many parameters the iterate uniform holds (`IterU.cparam`): as many as a formula may have,
+/// then a slice's slope and offset (`ir::slice`).
+pub const PARAMS: usize = fractadyne_core::ir::slice::ROWS;
 
 /// Which parameters `formula` reads (`p3` alone, say, reads the third and not the first two).
 pub fn params_read(formula: &Formula) -> Result<[bool; PARAMS], CustomError> {
@@ -260,6 +261,14 @@ impl CustomShader {
     /// Whether the formula reads parameter `param` (0 for `p1`).
     pub fn reads(&self, param: usize) -> bool {
         self.reads.get(param).copied().unwrap_or(false)
+    }
+
+    /// The same, its picture told apart by `tag` as well: what it draws depends on something the
+    /// rows do not hold (a slice's anchor, whose digits past `f64` pick another plane at depth).
+    pub fn tagged(self, tag: &[u8]) -> CustomShader {
+        let mut bytes = self.picture.to_le_bytes().to_vec();
+        bytes.extend(tag);
+        CustomShader { picture: fnv1a(&bytes), ..self }
     }
 
     /// The same formula with other values: the module, and so its compiled pipelines, as they are.

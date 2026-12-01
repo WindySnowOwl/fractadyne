@@ -294,6 +294,12 @@ enum Screen {
     /// needed, and in the corpus's 3.9e12x view, where each value needs its own.
     TourValuesHome,
     TourValuesDeep,
+    /// A custom formula's slice, set through the panel's own function: flat (slope 0), which must
+    /// draw what the formula draws; a tilted parameter; and a tilted start, which is drawn directly.
+    /// The panel's Slice section is in the screenshots.
+    FormulaSliceFlat,
+    FormulaSliceParam,
+    FormulaSliceStart,
     /// The Custom formula dialog's slider editor: two sliders, one with numbers of 1e-13, which must
     /// fit their fields, a line that does not read and a slider for a parameter the formula does not use.
     FormulaSliderEditor,
@@ -662,6 +668,9 @@ fn step_exports_a_formula(kind: &StepKind) -> bool {
                 | Screen::FormulaValueSections
                 | Screen::TourValuesHome
                 | Screen::TourValuesDeep
+                | Screen::FormulaSliceFlat
+                | Screen::FormulaSliceParam
+                | Screen::FormulaSliceStart
         )
     )
 }
@@ -707,6 +716,8 @@ const UITEST_SLIDER_HOME: &str = "z = z^2 + p1*conj(z) + c\n; @param p1 \"Blend\
 const UITEST_SLIDER_DEEP: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" -5e-13 5e-13 1e-13";
 /// How far along the slider's track they press (about where both defaults are) and let go.
 const UITEST_SLIDER_DRAG: (f32, f32) = (0.6, 0.1);
+/// The `formula-slice-*` steps' slope.
+const UITEST_SLICE_SLOPE: (f64, f64) = (0.5, 0.25);
 /// The `formula-value-sections` step's formula, whose init section and bailout keep it in one pass,
 /// and the value both `formula-value*` steps apply second.
 const UITEST_VALUE_SECTIONS: &str = "w = p1:\nt = z*z - |w| + c\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64\n; @param p1 \"Start along j\" -1 1 0.2";
@@ -1827,6 +1838,9 @@ fn build_steps() -> Vec<Step> {
         screen("formula-value-sections", Screen::FormulaValueSections),
         screen("tour-values-home", Screen::TourValuesHome),
         screen("tour-values-deep", Screen::TourValuesDeep),
+        screen("formula-slice-flat", Screen::FormulaSliceFlat),
+        screen("formula-slice-param", Screen::FormulaSliceParam),
+        screen("formula-slice-start", Screen::FormulaSliceStart),
         screen("formula-slider-editor", Screen::FormulaSliderEditor),
         screen("dual-close-mid-pass", Screen::DualCloseMidPass),
         screen("dual-reopen", Screen::DualReopen),
@@ -1992,7 +2006,10 @@ impl FractadyneApp {
                         | Screen::FormulaValue
                         | Screen::FormulaValueSections
                         | Screen::TourValuesHome
-                        | Screen::TourValuesDeep,
+                        | Screen::TourValuesDeep
+                        | Screen::FormulaSliceFlat
+                        | Screen::FormulaSliceParam
+                        | Screen::FormulaSliceStart,
                     ) => (1_500u64, 60_000u64),
                     // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
                     StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
@@ -2584,6 +2601,34 @@ impl FractadyneApp {
                  the longest gap between frames {:.0} ms; it ended at {value:?}; the live picture against an export of it {off:?} \
                  levels, against the first value's {old:?}; {} references thrown away for older values",
                 seen.frames, seen.took_s, seen.values, seen.pictures, seen.longest_ms, ut.max_gap_ms, self.perf.other_values_refs[0]
+            ),
+        }
+    }
+
+    /// The `formula-slice-*` steps' check: the live picture is the slice's, against an export of it
+    /// and one of the formula without it. Flat, the two are the same.
+    fn uitest_slice_check(&self, sc: Screen, image: &egui::ColorImage) -> Check {
+        use fractadyne_core::ir::slice::Axis;
+        let size = self.uitest_canvas_size();
+        let own = self.uitest_export_view(size).and_then(|e| self.uitest_canvas_diff(image, &e));
+        let plain = self.custom.as_ref().and_then(|c| c.with_slice(None).ok()).map(|c| c.shader);
+        let without = plain.and_then(|s| self.uitest_export_view_with(size, |r| r.custom = Some(s))).and_then(|e| self.uitest_canvas_diff(image, &e));
+        let (flat, start) = (matches!(sc, Screen::FormulaSliceFlat), matches!(sc, Screen::FormulaSliceStart));
+        let slice = self.custom.as_ref().and_then(|c| c.slice.clone());
+        let asked = slice.as_ref().is_some_and(|s| {
+            s.axis == if start { Axis::Start } else { Axis::Param(0) } && s.slope == if flat { (0.0, 0.0) } else { UITEST_SLICE_SLOPE }
+        });
+        let right = match (own, without) {
+            (Some(a), Some(b)) => a <= 3.0 && if flat { b <= 3.0 } else { b >= 4.0 * a.max(1.0) },
+            _ => false,
+        };
+        let deep = self.custom.as_ref().map(|c| c.shader.perturbation.is_ok());
+        Check {
+            name: "a slice is drawn".into(),
+            verdict: if asked && right && deep == Some(!start) && self.formula_dialog.pending.is_none() { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "{:?}; the live picture against an export of it {own:?} levels, against one without the slice {without:?}; it may go deep: {deep:?}",
+                slice.map(|s| s.line())
             ),
         }
     }
@@ -4514,6 +4559,17 @@ impl FractadyneApp {
             // The tour's first picture; `uitest_frame` starts the tour once it is up.
             Screen::TourValuesHome => self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false),
             Screen::TourValuesDeep => self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true),
+            Screen::FormulaSliceFlat | Screen::FormulaSliceParam | Screen::FormulaSliceStart => {
+                use fractadyne_core::ir::slice::Axis;
+                self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false);
+                let axis = if matches!(s, Screen::FormulaSliceStart) { Axis::Start } else { Axis::Param(0) };
+                let mut slice = crate::formula_slice::Slice::flat(axis, self.center_anchor());
+                if !matches!(s, Screen::FormulaSliceFlat) {
+                    slice.slope = UITEST_SLICE_SLOPE;
+                }
+                let params = self.custom.as_ref().map(|c| c.params.clone()).unwrap_or_default();
+                self.set_formula_slice(Some(slice), &params, ctx);
+            }
             // Down on the track where its value is, 20 small moves, one long one to where it is let go.
             // ⚠The base's formula and view again: every step begins on Mandelbrot
             // (`uitest_close_all`), and a drag without them drew that instead.
@@ -7130,6 +7186,9 @@ impl FractadyneApp {
         }
         if let StepKind::Screen(sc @ (Screen::TourValuesHome | Screen::TourValuesDeep)) = step.kind {
             checks.push(self.uitest_tour_values_check(matches!(sc, Screen::TourValuesDeep), ut, image));
+        }
+        if let StepKind::Screen(sc @ (Screen::FormulaSliceFlat | Screen::FormulaSliceParam | Screen::FormulaSliceStart)) = step.kind {
+            checks.push(self.uitest_slice_check(sc, image));
         }
         let mut slider_base = None;
         let live_export_diff = match step.kind {

@@ -474,8 +474,13 @@ impl FractadyneApp {
                 match self.custom.as_ref().filter(|_| self.fractal == FractalKind::Custom) {
                     // The core's id-keyed step would fall back to Mandelbrot for id 1000; the IR
                     // interpreter iterates the formula itself.
-                    Some(cf) => fractadyne_core::ir::orbit_points(&cf.formula, z0, c, &cf.params, ORBIT_MAX, 1.0e8)
-                        .unwrap_or_default(),
+                    Some(cf) => {
+                        // Along its slice, at this point: the formula's own orbit, not the one the
+                        // shader iterates, which a tilted start moves.
+                        let (start, params) = cf.at(c);
+                        let z0 = if is_julia { z0 } else { start };
+                        fractadyne_core::ir::orbit_points(&cf.formula, z0, c, &params, ORBIT_MAX, 1.0e8).unwrap_or_default()
+                    }
                     None => fractadyne_core::orbit_points(z0, c, formula, ORBIT_MAX, 1.0e8),
                 }
             };

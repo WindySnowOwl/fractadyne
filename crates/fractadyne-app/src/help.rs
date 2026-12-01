@@ -203,6 +203,7 @@ pub(crate) fn help_fractals(ui: &mut egui::Ui) {
     help_p(ui, &tr!(help_fractals_custom_sections));
     help_p(ui, &tr!(help_fractals_custom_editor));
     help_p(ui, &tr!(help_fractals_custom_sliders));
+    help_p(ui, &tr!(help_fractals_custom_slice));
     help_p(ui, &tr!(help_fractals_custom_textbook));
     help_p(ui, &tr!(help_fractals_custom_numbers));
     help_p(ui, &tr!(help_fractals_custom_library));
@@ -325,6 +326,7 @@ pub(crate) const CLI_REFERENCE: &[CliRef] = {
         Flag("--fractal NAME", "Family, e.g. \"Mandelbrot\" or \"Burning Ship\"."),
         Flag("--formula STEP", "A custom formula's step in Fractint-style expressions, e.g. \"z = z^3 - p1*z + c\" (implies --fractal Custom; deep zoom unless a power's exponent varies with z or c, direct rendering then)."),
         Flag("--formula-params LIST", "The custom formula's parameters p1…p5 as re,im;re,im;…"),
+        Flag("--formula-slice LINE", "A tilted plane through its parameter space: what is tilted, the slope and the anchor, e.g. \"p1;0.5,0;-0.75,0.1\"; for the start, where orbits start at the anchor too, e.g. \"start;0.5,0;0,0;0.1,0\"."),
         Flag("--center X Y", "View center (full-precision decimals or expressions: -3/4, -0.5 + 0.25*cos(pi/4))."),
         Flag("--zoom M", "Magnification, e.g. 2e7 or 1.0e23.9 (any depth; a bad value is fatal)."),
         Flag("--rotate DEG", "Turn the view: the picture turns counterclockwise about its center by DEG degrees (-180 to 180; a value outside goes around). A zoom video (--render-zoom-video, --assemble) is turned by it in every frame, on top of any --assemble-rotate."),

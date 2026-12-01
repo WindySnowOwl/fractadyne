@@ -238,7 +238,13 @@ pub(crate) fn stamp_watermark(pixels: &mut [f32], w: u32, h: u32, ov: &WmOverlay
 /// and `julia_view_rotation=` for a dual view's Julia pane. Written only by a turned view, for the
 /// reason of 2: an older build would show it unturned and say only "unknown key". A file without
 /// the key is unturned: the reader sets 0, never keeps the rotation on screen.
-pub(crate) const VIEW_FORMAT_VERSION: u32 = 7;
+///
+/// 8 — `formula_slice=` (a custom formula's slice, `formula_slice::Slice::line`). Written only by a
+/// sliced view, for the reason of 2: an older build would draw the formula untilted. A file
+/// without the key has none.
+pub(crate) const VIEW_FORMAT_VERSION: u32 = 8;
+/// What a sliced view writes (format 8), whatever else it is.
+pub(crate) const VIEW_FORMAT_SLICE: u32 = 8;
 /// What a turned view writes (format 7), whatever else it is.
 pub(crate) const VIEW_FORMAT_ROTATION: u32 = 7;
 
@@ -366,6 +372,8 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     // A custom formula's source text (one line, `\n`/`\\` escaped) and its parameters p1…p5 as
     // `re,im;re,im;…`. Written only with `fractal=Custom`, so a built-in view is unchanged.
     "formula", "formula_params",
+    // Its slice, where it has one (format 8).
+    "formula_slice",
     // A Life universe (format 3): the rule, the cells as one line of RLE runs at
     // `pattern_generation` (their top-left at `pattern_origin`), and the generation on screen —
     // reached again by running the difference, which Life's determinism makes exact.
@@ -1201,6 +1209,9 @@ impl FractadyneApp {
         let format = if coloring_text.lines().any(|l| l.starts_with("light_angle=")) { format.max(VIEW_FORMAT_LIGHT_DEGREES) } else { format };
         // A turned view (format 7): only a view that writes a rotation says so.
         let format = if scale.contains("rotation=") || dual.contains("julia_view_rotation=") { format.max(VIEW_FORMAT_ROTATION) } else { format };
+        // A sliced formula (format 8): an older build would draw it untilted.
+        let sliced = self.fractal == FractalKind::Custom && self.custom.as_ref().is_some_and(|c| c.slice.is_some());
+        let format = if sliced { format.max(VIEW_FORMAT_SLICE) } else { format };
         format!(
             "app=Fractadyne\nversion={}\nformat_version={}\nsaved_unix={}\nsaved={}\n\
              notes={}\nfractal={}\njulia={}\n{julia_c}\
@@ -1393,10 +1404,11 @@ impl FractadyneApp {
         }
     }
 
-    /// `formula=` and `formula_params=` for a Custom view; empty for a built-in family.
+    /// `formula=`, `formula_params=` and perhaps `formula_slice=` for a Custom view; empty for a
+    /// built-in family.
     pub(crate) fn custom_formula_metadata(&self) -> String {
         match self.custom.as_ref().filter(|_| self.fractal == FractalKind::Custom) {
-            Some(c) => format!("formula={}\nformula_params={}\n", c.source_line(), c.params_line()),
+            Some(c) => c.view_lines(),
             None => String::new(),
         }
     }
@@ -1508,13 +1520,18 @@ impl FractadyneApp {
                 match (get("formula").filter(|s| !s.trim().is_empty()), params) {
                     (Some(src), Some(params)) => {
                         let src = crate::custom_formula::unescape_line(&src);
-                        match crate::custom_formula::CustomFormula::compile(&src, &params) {
+                        // A slice that does not read is a problem too, never the formula untilted.
+                        let made = crate::formula_slice::Slice::from_text(&get("formula_slice").unwrap_or_default()).and_then(|slice| {
+                            crate::custom_formula::CustomFormula::compile_sliced(&src, &params, slice)
+                                .map_err(|e| format!("the custom formula does not compile: {e}"))
+                        });
+                        match made {
                             Ok(c) => {
                                 crate::calibration::set_custom_factor(c.shader.cost_factor);
                                 self.custom = Some(std::sync::Arc::new(c));
                                 self.fractal = FractalKind::Custom;
                             }
-                            Err(e) => report.problems.push(format!("the custom formula does not compile: {e}")),
+                            Err(e) => report.problems.push(e),
                         }
                     }
                     (Some(_), None) => report.problems.push("formula_params is not a list of re,im pairs".into()),

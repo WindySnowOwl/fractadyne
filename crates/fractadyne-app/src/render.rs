@@ -1570,8 +1570,12 @@ fn build_orbit(rp: &[fractadyne_core::BigFloat; 2], orbit_iter: u32, inp: &Recom
     let (o, len, tail) = match &inp.custom {
         // Only a formula with a perturbed step reaches here, and those evaluate in bignum (no
         // division or functions) with every parameter supplied.
-        Some(c) => fc::ir::reference_orbit(&c.formula, &z0x, &z0y, &cx0, &cy0, &c.params, cap, orbit_prec)
-            .expect("a perturbable custom formula evaluates in bignum"),
+        Some(c) => {
+            let offset = c.offset(inp.julia, orbit_prec);
+            let offset = offset.as_ref().map(|[re, im]| [re, im]);
+            fc::ir::reference_orbit_sliced(c.drawn(), &z0x, &z0y, &cx0, &cy0, &c.values(inp.julia), offset, cap, orbit_prec)
+                .expect("a perturbable custom formula evaluates in bignum")
+        }
         // ⭐A minibrot-centered view's orbit closes on itself: the build stops at the period and
         // the shader wraps (see `OrbitPeriod`), instead of walking the whole cap — at 1e10000×,
         // 137,396 steps instead of 4.12 million. Julia's orbit starts at the center, not 0.
@@ -4924,7 +4928,7 @@ impl FractadyneApp {
             max_iter: req_max_iter,
             mode: mode.to_u32(),
             formula: self.fractal.formula_id(),
-            custom: self.custom_shader_for(self.fractal),
+            custom: self.custom_shader_for(self.fractal, julia),
             color_hook: self.color_hook_for(self.fractal),
             hook_params: self.coloring.hook.gpu_params(),
             wrap: self.coloring.wrap.gpu_id(),
@@ -7453,16 +7457,19 @@ impl FractadyneApp {
     pub(crate) fn custom_shader_for(
         &self,
         fractal: FractalKind,
+        julia: bool,
     ) -> Option<std::sync::Arc<fractadyne_gpu::custom::CustomShader>> {
-        (fractal == FractalKind::Custom).then(|| self.custom.as_ref().map(|c| c.shader.clone())).flatten()
+        (fractal == FractalKind::Custom).then(|| self.custom.as_ref().map(|c| c.shader_for(julia).clone())).flatten()
     }
 
     /// The key that tells two renders of `fractal` apart where `formula_id` cannot: every custom
     /// formula is id 1000, so caches keyed on the id alone would serve one formula's frame for
     /// another's, or one parameter value's for another's. 0 for a built-in.
     /// ⛔`CustomShader::picture`, never its `key`: a new value is the same module.
+    ///
+    /// A view of `c`'s, for a Julia view too: there it tells apart all that differ, and more.
     pub(crate) fn custom_key_for(&self, fractal: FractalKind) -> u64 {
-        self.custom_shader_for(fractal).map_or(0, |s| s.picture)
+        self.custom_shader_for(fractal, false).map_or(0, |s| s.picture)
     }
 
     /// The custom formula a reference orbit for `fractal` is built from: `Some` only for a
@@ -8015,7 +8022,7 @@ impl FractadyneApp {
             julia_c,
             mode: mode.to_u32(),
             formula: fractal.formula_id(),
-            custom: self.custom_shader_for(fractal),
+            custom: self.custom_shader_for(fractal, julia),
             color_hook: self.color_hook_for(fractal),
             hook_params: self.coloring.hook.gpu_params(),
             wrap: self.coloring.wrap.gpu_id(),

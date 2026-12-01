@@ -9,17 +9,17 @@ use fractadyne_core::ir::parse::MAX_PARAMS;
 use std::sync::Arc;
 
 /// The width the panel gives a slider's name, as its other rows' labels.
-const NAME_W: f32 = 104.0;
+pub(super) const NAME_W: f32 = 104.0;
 /// The width of a slider's name in the editor.
 const NAME_FIELD_W: f32 = 130.0;
 /// The width of a number's field, in the panel and in the editor: as wide as [`short`] needs.
-const NUMBER_W: f32 = 72.0;
+pub(super) const NUMBER_W: f32 = 72.0;
 /// The largest number the editor's range fields take: inside the GPU's own range.
 const FIELD_MAX: f64 = 1.0e30;
 
 /// A slider's name in a column `width` wide. It is the author's own words, so a long one is cut
 /// short, and resting on it shows the whole.
-fn name_label(ui: &mut egui::Ui, name: &str, width: f32) {
+pub(super) fn name_label(ui: &mut egui::Ui, name: &str, width: f32) {
     let h = ui.spacing().interact_size.y;
     ui.allocate_ui_with_layout(egui::vec2(width, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.set_min_width(width);
@@ -56,7 +56,7 @@ pub(crate) fn fixed_field(ui: &mut egui::Ui, field: egui::TextEdit<'_>, width: f
 /// as its text: at a range of 1e-12 "-0.00000000000046" widened the whole panel, so that a drag
 /// resized the picture. And it takes back the text it shows, rounded, when it is clicked and left:
 /// with six decimals 5e-13 became 0 (2026-11-30).
-fn number_field(ui: &mut egui::Ui, id: egui::Id, v: f64) -> Option<f64> {
+pub(super) fn number_field(ui: &mut egui::Ui, id: egui::Id, v: f64) -> Option<f64> {
     let whole = v.to_string();
     let editing = ui.data(|d| d.get_temp::<String>(id));
     let mut text = editing.clone().unwrap_or_else(|| short(v));
@@ -97,7 +97,8 @@ impl FractadyneApp {
     /// The sliders of the custom formula on screen, for the parameters it reads.
     pub(crate) fn shown_formula_sliders(&self) -> Vec<FormulaSlider> {
         let Some(c) = self.custom.as_ref().filter(|_| self.fractal == FractalKind::Custom) else { return Vec::new() };
-        lines::read(&c.source).0.into_iter().filter(|s| c.shader.reads(s.param)).collect()
+        // Not `shader.reads`: a tilted parameter's value is still where the slice's plane is.
+        lines::read(&c.source).0.into_iter().filter(|s| c.reads(s.param)).collect()
     }
 
     /// The Controls panel's section for them, while a formula that has any is showing. The panel
@@ -174,16 +175,31 @@ impl FractadyneApp {
                 if self.formula_dialog.source == c.source {
                     self.formula_dialog.set_value(param, part, value);
                 }
-                self.custom = Some(Arc::new(new));
-                self.drop_other_values_refs();
-                // Both views are in motion while it drags, as the Julia view is while the pointer
-                // drives its constant.
-                self.pointer.settle_t = [ctx.input(|i| i.time); 2];
-                self.schedule_repaint(ctx);
+                // A tilt of this formula still compiling (the Slice section) gets the value too, or it
+                // would put the old one back.
+                if let Some(p) = self.formula_dialog.pending.as_mut().filter(|p| p.formula.source == new.source) {
+                    if let Ok(f) = p.formula.with_params(&new.params) {
+                        p.formula = f;
+                    }
+                }
+                self.show_formula_values(Arc::new(new), ctx);
             }
             // Past what the GPU holds (only a typed value can be): the old one stays.
             Err(e) => self.set_toast(e, ctx),
         }
+    }
+}
+
+impl FractadyneApp {
+    /// Show new values of the custom formula on screen, whose module is the same: a slider's, or its
+    /// slice's.
+    pub(super) fn show_formula_values(&mut self, new: Arc<crate::custom_formula::CustomFormula>, ctx: &egui::Context) {
+        self.custom = Some(new);
+        self.drop_other_values_refs();
+        // Both views are in motion while it drags, as the Julia view is while the pointer drives its
+        // constant.
+        self.pointer.settle_t = [ctx.input(|i| i.time); 2];
+        self.schedule_repaint(ctx);
     }
 }
 

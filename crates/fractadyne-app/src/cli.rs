@@ -48,6 +48,7 @@ const VALUE_FLAGS: &[(&str, usize)] = &[
     ("--julia-c", 2),
     ("--formula", 1),
     ("--formula-params", 1),
+    ("--formula-slice", 1),
     ("--hook-params", 1),
     ("--trap-center", 1),
     ("--interior-trap-center", 1),
