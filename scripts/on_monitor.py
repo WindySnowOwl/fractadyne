@@ -14,6 +14,13 @@ scaling, and never crosses a scaling boundary. Moving it after it opens would: w
 window at the default spot and moves it there afterward, and a move from a 150% monitor to a 100%
 one is the WM_DPICHANGED path where the monitor-drag growth bug lives (GitHub #2).
 
+With `--adapter` the app lists the graphics cards before it makes its window. Listing them for
+OpenGL makes NVIDIA's driver create a hidden window first, which takes the position, and the
+app's window opens on the primary monitor (2026-11-30: found with the app on a desktop of its
+own, listing every window it made). So with `--adapter` this sets `WGPU_BACKEND=vulkan`, unless
+it is set already or the mode opens no window (`HEADLESS`), and says so. Check that a run's
+window did land there: at 100% scaling its captures are 1280x800, at 150% 1920x1200.
+
 Monitors: `right` (default), `left`, `primary`, or a device name as `--list` prints it
 (`DISPLAY3` or `\\\\.\\DISPLAY3`). The exit code is the command's. On other systems the command
 just runs.
@@ -25,6 +32,10 @@ import sys
 # Distance from the monitor's work-area corner, in that monitor's pixels: clear of the edge, and
 # of a taskbar placed at the top or left.
 MARGIN = 40
+
+# Modes that open no window (checked: --selftest, --render), or that run on every graphics API
+# themselves (--gputest): the starts of their flags. `--adapter` sets no backend for them.
+HEADLESS = ("--gputest", "--list-adapters", "--selftest", "--render", "--bench", "--profile")
 
 
 def monitors():
@@ -161,8 +172,19 @@ def run_at(cmd, x, y, cwd=None, env=None):
         kernel32.CloseHandle(pi.hProcess)
 
 
+def backend_for(cmd, env):
+    """The `WGPU_BACKEND` to set for `cmd`, or None to leave it: see the top of this file."""
+    if "--adapter" not in cmd or (env if env is not None else os.environ).get("WGPU_BACKEND"):
+        return None
+    return None if any(str(a).startswith(HEADLESS) for a in cmd) else "vulkan"
+
+
 def run(cmd, where="right", cwd=None, env=None, say=print):
     """`subprocess.run(cmd).returncode`, with the first window on monitor `where`."""
+    backend = backend_for(cmd, env) if os.name == "nt" else None
+    if backend:
+        env = dict(env if env is not None else os.environ, WGPU_BACKEND=backend)
+        say("on_monitor: --adapter, so WGPU_BACKEND=%s (or the window opens on the primary)" % backend)
     if os.name != "nt":
         return subprocess.run(cmd, cwd=cwd, env=env).returncode
     m = pick(where, monitors())
