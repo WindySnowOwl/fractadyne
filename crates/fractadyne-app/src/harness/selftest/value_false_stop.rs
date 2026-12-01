@@ -5,7 +5,7 @@
 //! A drag has stopped when no value has changed for `SETTLE_DELAY` (180 ms). At 47 ms a frame, as on
 //! the RX 6800 XT, some values are kept for longer. In a drag of 64 values (2026-12-01, the setting
 //! off) that happened 8 times: the stopped view began a full-size walk, and the next value ended it.
-//! The reuse hold keeps only a whole picture, so it refused that one, and 7 times a pinned refresh
+//! The reuse hold keeps only a whole picture, so it refused that one, and each time a pinned refresh
 //! started while the view moved. Each sent one pass: on the next frame the reuse hold has its way
 //! again, and the refresh is dropped. Where frames are fast, nothing is sent while it moves.
 //!
@@ -31,8 +31,9 @@ use std::sync::Arc;
 
 const NAME: &str = "a drag taken as stopped again and again: no refresh sends a second pass while it moves";
 /// The RX 6800 XT's drag, a letter a frame: `m` moving, `s` taken as stopped, a capital for new
-/// values.
-const DRAG: &str = "MMMmmmsMMMmmmmMMmMmmmMmMMmmmMmMMmmmsMMMmmmsMMMmMmmmMMmMmmmMMmMmmmMmMMmmmsMMMmmmsMMmMmmmMMmMmmmMMmMmmmMmMMmmmsMMMmmmsMMmMmmmMMmMmmmMmMMmmmMmMMmmmsMMM";
+/// values. ⛔To its last moving frame, past its last new value, where it starts its eighth refresh.
+/// Cut at that value, the setting seemed to start one more in a release build (8 against 7).
+const DRAG: &str = "MMMmmmsMMMmmmmMMmMmmmMmMMmmmMmMMmmmsMMMmmmsMMMmMmmmMMmMmmmMMmMmmmMmMMmmmsMMMmmmsMMmMmmmMMmMmmmMMmMmmmMmMMmmmsMMMmmmsMMmMmmmMMmMmmmMmMMmmmMmMMmmmsMMMmmm";
 /// How many times it was taken as stopped.
 const STOPS: usize = 8;
 /// How long each of its frames took.

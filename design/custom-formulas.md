@@ -320,19 +320,24 @@ drifted, and does not ask about the values.
 - ⛔**Where frames are slow, a deep drag sends passes while it moves, today.** At 47 ms a frame
   (RX 6800 XT, the setting off), some values are kept for more than the 180 ms that end a motion.
   The app took the drag as stopped 8 times and began a full-size walk each time. The next value
-  left it unfinished, the reuse hold refused it, and a pinned refresh started: 7 times. Each sent
+  left it unfinished, the reuse hold refused it, and a pinned refresh started: 8 times. Each sent
   one pass, as the reuse hold has its way again on the next frame and the refresh is dropped. So
   a deep drag is not always a drag with no passes: compare a run with the setting on with one of
   it off, on the same card.
 - The self-test `value-false-stop` plans that drag, off and on, and draws nothing. Off, it does
   what the card did. On, stops of one frame send nothing, as the reference for the values they
-  take up is not there yet. Once a stop lasts until a picture is begun, on starts one more
-  refresh in the drag than off (8, against 7). No refresh sends a second pass, nothing mixes, and
-  no pass has more steps. ⛔A fixed number of frames will not do for those stops: how soon a
+  take up is not there yet. Once a stop lasts until a picture is begun, on starts 8 refreshes,
+  one a stop. Off starts as many (8) where references come quickly, as in a release build. In a
+  slower debug build off starts 5 or 6: each new value drops the reference, and the next can come
+  too late. On keeps it, and still starts 8. ⛔The first count, 8 against 7 in a release build,
+  came from cutting the drag at its last new value, before off's eighth. No refresh sends a
+  second pass, nothing mixes, and no pass has more steps. ⛔A fixed number of frames will not do
+  for those stops: how soon a
   reference comes depends on the machine. In a debug build three frames started none, so the
   check passed with nothing to check, and missed a planted fault. It now fails when none starts.
 - ⛔**For stage 3:** when a running refresh may go on with the setting on (planted, planned only),
-  this drag plans 103 more passes while it moves; off, the same change plans 1. The plan has no
+  this drag plans about 100 more passes while it moves (96 to 105 in four readings of a debug
+  build); off, the same change plans 0 or 1. The plan has no
   readings, a fixed budget and no wait for a pass to land. It says that many passes will be asked
   for, not how many a card would run.
 - **Next,** all off by default until the last: the reuse hold (stage 3), then the full tests
