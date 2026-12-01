@@ -827,6 +827,8 @@ fn fam_pow_df(b: Cdf, d: u32) -> Cdf {
 // by the repeat every point of the cycle has been through `aux_step`, so the trap's nearest
 // approach is already final. Measured on a Multibrot 7 orbit-trap view at 6.4e6× and 250,000
 // iterations: 0.5% of the samples were interior and took 85% of the frame's iterations.
+// ⚠Not with the trap's TAIL on (2026-11-30): its older hits go on aging past the repeat, so there
+// the orbit's end is worked out (`aux_past_repeat`) instead of taken as it stands.
 fn cycle_check_on(f: u32) -> bool {
     return (f <= 7u || is_fam(f)) && (iu.tail_on & 2u) == 0u;
 }
@@ -1926,6 +1928,26 @@ fn aux_fold_run(a: ptr<function, Aux>, agg: vec4<f32>, span: u32, extra: vec4<f3
     }
     (*a).n = (*a).n + f32(span);
 }
+// What an inside orbit that has begun to repeat (`cycle_check_on`) still has to run for the trap's
+// tail, with `left` iterations to go and repeating every `period`: the iterations to run, 0 to end
+// here. Every one of them would age its older hits, so ending at the repeat kept hits that should
+// have been forgotten: with the cross and a tail of 256, 43-58% of the inside's pixels were visibly
+// off at home and in the period-2 bulb, drawing curves from each orbit's first steps (2026-11-30).
+// The deep loops (mode 2), which have no such check, never did. The whole cycles left but one age the hits at once, as a skipped
+// run does (`aux_fold_run`), and the last cycle, with the odd iterations after it, is run as
+// usual: it meets every point of the cycle, each later than any visit the skip leaves out.
+// 0 where nothing reads an aged hit: no statistics, the tail off, or the basins coloring the inside.
+fn aux_past_repeat(a: ptr<function, Aux>, period: u32, left: u32) -> u32 {
+    if ((iu.aux_on & 1u) == 0u || !(iu.trap_tail_inv > 0.0) || iu.basin_a.w != 0.0) { return 0u; }
+    let cycles = left / period;
+    if (cycles < 2u) { return left; }
+    let skip = (cycles - 1u) * period;
+    let f = exp2(min(f32(skip) * iu.trap_tail_inv, 126.0));
+    let b = iu.trap_tail_floor * (f - 1.0);
+    (*a).trap = (*a).trap * f + b;
+    if (iu.trap_in_enabled != 0u) { (*a).trap_in = (*a).trap_in * f + b; }
+    return left - skip;
+}
 // Pack the accumulated statistics into the aux target. `frac` is the fractional part
 // of the smooth iteration count (blends the last two averages for a continuous result).
 fn aux_pack(a: Aux, frac: f32, zf: vec2<f32>) -> vec4<f32> {
@@ -2087,13 +2109,17 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         // @@CUSTOM_INIT_BEGIN — a custom formula's init section, run once from z₀ (`custom.rs`).
         // @@CUSTOM_INIT_END
         // The exact-repeat check (`cycle_check_on`): z as last saved, and when it is next replaced.
-        let cyc_on = cycle_check_on(iu.formula);
+        var cyc_on = cycle_check_on(iu.formula);
         var cyc_z = z;
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
         // The honest step past the critical point (`honest_step`): the power, 0 = never, and the radius.
         let hon_d = honest_power(iu.formula);
         let hon_r2 = honest_r2(hon_d, c);
+        // Run at most twice: the second time, for the end of an orbit that repeats (`aux_past_repeat`).
+        // ⛔Around the loop, not in it: in it, the same lines cost a trap's frames 7% here and 4% in
+        // mode 0, the tail off too (RTX 3080, 2026-11-30).
+        loop {
         loop {
             if (iter >= iu.max_iter) { break; }
             if (newton) {
@@ -2192,13 +2218,22 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 // @@CUSTOM_BAILOUT_END
                 if (cyc_on) {
                     // z repeated bit for bit: this arithmetic cycles from here on and the pixel can
-                    // never escape, so it ends now as the interior it would be at `max_iter`.
+                    // never escape, so it ends now as the interior it would be at `max_iter`
+                    // (after `aux_past_repeat`, below, with the trap's tail on).
                     cyc_k = cyc_k + 1u;
                     if (cdf_bits_eq(z, cyc_z)) { break; }
                     if (cyc_k == cyc_at) { cyc_z = z; cyc_at = cyc_at * 2u; }
                 }
             }
         }
+        // Neither escaped nor at the limit: it repeats, every `cyc_k - cyc_at / 2` steps (z was last
+        // saved at step `cyc_at / 2`). With the trap's tail on the loop above runs once more, for its end.
+        if (escaped || iter >= iu.max_iter) { break; }
+        let left = aux_past_repeat(&aux, cyc_k - cyc_at / 2u, iu.max_iter - iter);
+        if (left == 0u) { break; }
+        iter = iu.max_iter - left;
+        cyc_on = false;
+        } // the pass past a repeat
         if (!escaped) {
             atomicAdd(&counters[CTR_MAXITER], 1u);
             trap_hist_commit(aux, gx, gy, true);
@@ -2815,7 +2850,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         // reduced into the reference's own cycle when it has one (`ref_fold` in lib.rs), else
         // `ref_n` itself: a pixel inside the reference's minibrot follows it, δz settles onto a cycle,
         // and `ref_n` only climbs, so without the fold its state never repeated.
-        let cyc_on = cycle_check_on(iu.formula);
+        var cyc_on = cycle_check_on(iu.formula);
+        var cyc_skip: u32 = 0u; // the iterations the tail skipped past a repeat: never executed
         var cyc_n = ref_n;
         if (iu.fold_by != 0u && cyc_n >= iu.fold_end) {
             let n0 = iu.fold_end - iu.fold_by;
@@ -2825,6 +2861,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         var cyc_ref = cyc_n;
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
+        // Run at most twice, as the direct loop (`aux_past_repeat`).
+        loop {
         loop {
             if (iter >= iu.max_iter) { break; }
             n_full = n_full + 1u; // mode 0 has no skip: every trip is one full step
@@ -2968,14 +3006,22 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 if (cyc_n == iu.fold_end) { cyc_n = cyc_n - iu.fold_by; }
                 // The same index and δz, bit for bit: the next steps are the ones already taken
                 // (escape and glitch tests included), so the pixel ends as the interior it would be
-                // at `max_iter`.
+                // at `max_iter` (after `aux_past_repeat`, below, with the trap's tail on).
                 cyc_k = cyc_k + 1u;
                 if (cyc_n == cyc_ref && cdf_bits_eq(dz, cyc_dz)) { break; }
                 if (cyc_k == cyc_at) { cyc_dz = dz; cyc_ref = cyc_n; cyc_at = cyc_at * 2u; }
             }
         }
+        // As the direct loop's: what is neither escaped nor at the limit repeats.
+        if (escaped || iter >= iu.max_iter) { break; }
+        let left = aux_past_repeat(&aux, cyc_k - cyc_at / 2u, iu.max_iter - iter);
+        if (left == 0u) { break; }
+        cyc_skip = iu.max_iter - left - iter;
+        iter = iu.max_iter - left;
+        cyc_on = false;
+        } // the pass past a repeat
         ctr_commit(n_rebase, n_ext, n_bla);
-        step_commit(gx, gy, n_bla + n_full, n_full, n_big, iter);
+        step_commit(gx, gy, n_bla + n_full, n_full, n_big, iter - cyc_skip);
         if (!escaped) {
             atomicAdd(&counters[CTR_MAXITER], 1u);
             trap_hist_commit(aux, gx, gy, true);
