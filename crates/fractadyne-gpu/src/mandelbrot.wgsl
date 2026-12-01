@@ -5256,13 +5256,9 @@ fn grid_level(mu: f32, s: f32, lines: f32) -> f32 {
 
 // How many rays a turn level `k` draws: `ray_base`^k, multiplied out so it is a whole power exactly
 // (`fractadyne_core::coloring::ray_lines`; `exp` is a few rays off at the fine levels).
-// ⛔Counted in whole numbers, to a fixed bound (the base is 2 or more, so 24 steps reach 2^24).
-// With a float counter and no fixed bound, the one such loop in these shaders, the RX 6800 XT
-// drew the same number of rays everywhere (AMD driver 26.11.2, 2026-11-30).
 fn ray_lines(k: f32) -> f32 {
     var n = 1.0;
-    for (var i = 0; i < 24; i = i + 1) {
-        if (!(f32(i) < k) || n * cu.ray_base > 16777216.0) { break; }
+    for (var i = 0.0; i < k && n * cu.ray_base <= 16777216.0; i = i + 1.0) {
         n = n * cu.ray_base;
     }
     return n;
@@ -5282,7 +5278,11 @@ fn ray_level(turn: f32, slope: f32, k: f32) -> f32 {
 fn ray_cover(m: vec4<f32>, a: vec4<f32>) -> f32 {
     let slope = angle_slope(m);
     if (slope <= 0.0 || a.a == 0.0) { return 0.0; }
-    let lev = -log(slope * max(cu.grid_spacing, 1.0)) / log(cu.ray_base);
+    // ⛔log2, not log: the RX 6800 XT (AMD driver 26.11.2) loses the minus of `-log(x) / log(b)`, so it
+    // took the rays' level with the wrong sign, crowded by the set and nearly none far from it
+    // (2026-11-30). Eight ways of writing it, each compiled alone: `log(x) / -log(b)` and
+    // `(0 - log(x)) / log(b)` lose it too; log2, or the minus outside the quotient, keeps it.
+    let lev = -log2(slope * max(cu.grid_spacing, 1.0)) / log2(cu.ray_base);
     let k0 = floor(lev);
     let turn = angle_turn(a);
     let cov = max(ray_level(turn, slope, k0), smoothstep(0.0, 1.0, lev - k0) * ray_level(turn, slope, k0 + 1.0));
