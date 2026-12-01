@@ -256,8 +256,8 @@ parameter spaces at arbitrary angles", Fractal Forums). The Slice tool tilts one
   (seen between 1e13x and 1e16x in the seahorse valley). The likely reason, not tested: an orbit
   that passes near 0 has no reference to go on from, as the reference starts elsewhere. Julia
   views have a second reference for that, from the critical point. A slice would need one with
-  δc, and the formula's critical points. The collection's two entries that write a tilted start
-  as text have the bug (TODO).
+  δc, and the formula's critical points. A tilted start written as text has the bug too (TODO).
+  Two entries of the collection were written so until 2026-12-01, and are slices now.
 - **A tilted exponent is drawn directly too**, at any slope: it varies with `c`, and such a power
   has no deep form (§5.1). The formula alone may have one, so the Slice section says what the
   slice has (`slice_depth_note`). The formula dialog's note is for the text alone.
@@ -273,7 +273,7 @@ parameter spaces at arbitrary angles", Fractal Forums). The Slice tool tilts one
   be (`FormulaDialog::slice_line`).
 - **Tests:** unit tests of the rewrite (against text written out, and the perturbed step against
   bignum), the model and the stores; the self-test group `formula-slice` (every mode against the
-  formula worked out by hand, the cut anchor as a control, views); and the UI steps
+  formula worked out by hand, the cut anchor as a control, views, the dialog); and the UI steps
   `formula-slice-flat`, `-param` and `-start`.
 
 ## 5. Phases and gates
