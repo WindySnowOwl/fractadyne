@@ -35,6 +35,9 @@ pub(crate) struct FormulaDialog {
     /// The starting view of the entry last loaded (from the collection or the library), and the
     /// text it came with: Apply goes there while the text is still that entry's.
     pub(crate) loaded_view: Option<(String, StartView)>,
+    /// Which formula's sliders the Controls panel last scrolled to (a hash of its text; 0, none):
+    /// it scrolls to them once, when a formula that has any appears, wherever it was loaded from.
+    pub(crate) sliders_seen: u64,
     /// The text Copy last put on the clipboard: "Copied" shows while the formula is still that.
     pub(crate) copied: Option<String>,
 }
@@ -63,6 +66,7 @@ impl Default for FormulaDialog {
             pending: None,
             save_name: String::new(),
             loaded_view: None,
+            sliders_seen: 0,
             copied: None,
         }
     }
@@ -90,6 +94,13 @@ impl FormulaDialog {
         for (i, slot) in self.params.iter_mut().enumerate() {
             let (re, im) = params.get(i).copied().unwrap_or((0.0, 0.0));
             *slot = (re.to_string(), im.to_string());
+        }
+    }
+
+    /// One number's field, as a slider in the Controls panel moves it.
+    pub(crate) fn set_value(&mut self, param: usize, part: crate::formula_sliders::Part, value: f64) {
+        if let Some((re, im)) = self.params.get_mut(param) {
+            *(if part == crate::formula_sliders::Part::Re { re } else { im }) = value.to_string();
         }
     }
 
@@ -168,15 +179,19 @@ impl FractadyneApp {
     }
 
     /// Apply `c` once its pipelines are compiled OFF the render thread, which otherwise builds them
-    /// on the first frame that draws it (`prepare_custom_now`): ~1.4 s of frozen window on every
-    /// Apply, and every parameter change is a new module. Until then the view keeps rendering what it shows. With
-    /// no renderer to compile against, applies at once (the render thread compiles). `view`: where
+    /// on the first frame that draws it (`prepare_custom_now`): ~1.4 s of frozen window. Until
+    /// then the view keeps rendering what it shows. With pipelines that are ready, as when only a
+    /// parameter's value changed, or with no renderer to compile against (the render thread compiles),
+    /// it applies at once. `view`: where
     /// to show it — a collection or library entry's starting view — once it is shown.
     pub(crate) fn apply_custom_formula_async(&mut self, c: CustomFormula, view: Option<StartView>) {
         let rx = self
             .render_state
             .as_ref()
+            .filter(|rs| !fractadyne_gpu::custom_ready(rs, &c.shader))
             .and_then(|rs| fractadyne_gpu::compile_custom_async(rs, c.shader.clone()));
+        // Applied at once, it replaces an older Apply still compiling too.
+        self.formula_dialog.pending = None;
         match rx {
             // A newer Apply replaces an older one still compiling; that worker's result is dropped.
             Some(rx) => {
@@ -240,6 +255,7 @@ impl FractadyneApp {
         // message that describes the text on screen can never be stale.
         let check = parse(&self.formula_dialog.source);
         let used = check.as_ref().map(|f| f.param_count()).unwrap_or(0);
+        let reads = check.as_ref().ok().and_then(|f| fractadyne_gpu::custom::params_read(f).ok()).unwrap_or_default();
         egui::Window::new(tr!(formula_dialog_title))
             .id(egui::Id::new("fractadyne.formula-dialog"))
             .open(&mut open)
@@ -410,11 +426,21 @@ impl FractadyneApp {
                     egui::Grid::new("formula_params").num_columns(3).show(ui, |ui| {
                         for (i, (re, im)) in self.formula_dialog.params[..used].iter_mut().enumerate() {
                             ui.label(format!("p{}", i + 1));
-                            ui.add(egui::TextEdit::singleline(re).desired_width(140.0).hint_text("re"));
-                            ui.add(egui::TextEdit::singleline(im).desired_width(140.0).hint_text("im"));
+                            use crate::ui::formula_sliders::fixed_field;
+                            fixed_field(ui, egui::TextEdit::singleline(re).hint_text("re"), 140.0);
+                            fixed_field(ui, egui::TextEdit::singleline(im).hint_text("im"), 140.0);
                             ui.end_row();
                         }
                     });
+                    let view_kept = self.formula_dialog.view_for_apply().is_some();
+                    let d = &mut self.formula_dialog;
+                    if crate::ui::formula_sliders::editor(ui, &mut d.source, &mut d.params, &reads) {
+                        d.error = None;
+                        // A starting view goes with its text, sliders or not.
+                        if let Some((src, _)) = d.loaded_view.as_mut().filter(|_| view_kept) {
+                            *src = d.source.clone();
+                        }
+                    }
                 }
                 if let Ok(f) = &check {
                     ui.label(egui::RichText::new(crate::custom_formula::depth_note_for(f)).weak().small());

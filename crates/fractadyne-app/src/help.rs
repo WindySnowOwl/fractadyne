@@ -202,6 +202,7 @@ pub(crate) fn help_fractals(ui: &mut egui::Ui) {
     help_p(ui, &tr!(help_fractals_custom_text));
     help_p(ui, &tr!(help_fractals_custom_sections));
     help_p(ui, &tr!(help_fractals_custom_editor));
+    help_p(ui, &tr!(help_fractals_custom_sliders));
     help_p(ui, &tr!(help_fractals_custom_textbook));
     help_p(ui, &tr!(help_fractals_custom_numbers));
     help_p(ui, &tr!(help_fractals_custom_library));

@@ -890,7 +890,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "palette", ty: "string", default: "(inherit)", doc: "Palette id, preset id (`lunar-new-year`) or name, or an older preset number; interpolated between keyframes." },
             SchemaField { name: "fractal", ty: "string", default: "(inherit)", doc: "Fractal family name (e.g. \"Mandelbrot\", \"Burning Ship\"), or \"Custom\" with a formula." },
             SchemaField { name: "formula", ty: "string", default: "(inherit)", doc: "A custom formula's step, as the Custom formula dialog takes it (\"z = z^3 - p1*z + c\"; a multi-line string for several statements). Implies fractal = \"Custom\". Each distinct formula is compiled once, when the script is read." },
-            SchemaField { name: "formula_params", ty: "array of [re, im]", default: "(inherit)", doc: "The formula's parameters p1, p2, ... e.g. [[0.5, 0.0]]. Given alone, they re-parameterize the inherited formula. Stepped at the keyframe, not interpolated: each value is its own shader module." },
+            SchemaField { name: "formula_params", ty: "array of [re, im]", default: "(inherit)", doc: "The formula's parameters p1, p2, ... e.g. [[0.5, 0.0]]. Given alone, they re-parameterize the inherited formula. Stepped at the keyframe, not interpolated." },
             SchemaField { name: "julia", ty: "bool", default: "(inherit)", doc: "Julia mode for the family." },
             SchemaField { name: "dual", ty: "bool", default: "(inherit)", doc: "Show the linked dual view (Mandelbrot + its Julia set side by side)." },
             SchemaField { name: "dual_split", ty: "float", default: "(inherit)", doc: "Fraction of the width given to the LEFT (Mandelbrot) panel of the dual view, 0.15..0.85 — what dragging the divider sets. Interpolated between keyframes; the viewer's own split is restored when the tour ends." },
@@ -2897,7 +2897,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             };
             let params: Vec<(f64, f64)> = match &k.formula_params {
                 Some(ps) => ps.iter().map(|[re, im]| (*re, *im)).collect(),
-                // New text without parameters: the ones it reads are 0, as in the dialog.
+                // New text without parameters: its sliders' defaults, else 0 (`custom_formula::filled`).
                 None if k.formula.is_some() => Vec::new(),
                 None => custom.as_ref().map(|c| c.params.clone()).unwrap_or_default(),
             };
@@ -2911,21 +2911,23 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             if params.iter().any(|(re, im)| !(re.is_finite() && im.is_finite())) {
                 return Err(format!("keyframe {id}: a formula parameter is not a finite number"));
             }
-            let mut padded = params.clone();
-            padded.resize(fractadyne_core::ir::parse::MAX_PARAMS, (0.0, 0.0));
-            let c = match compiled.iter().find(|c| c.source == source && c.params == padded) {
-                Some(c) => c.clone(),
+            // One compile for each text: a new value only changes what the module is given, so a tour
+            // that sweeps a parameter no longer compiles one module for every keyframe. (They took
+            // ~10 ms each: the slices video's 1098 held the UI thread for 10-13 s.)
+            let c = match compiled.iter().find(|c| c.source == source).cloned() {
+                Some(c) if c.params == crate::custom_formula::filled(&source, &params) => c,
+                Some(c) => std::sync::Arc::new(
+                    c.with_params(&params).map_err(|e| format!("keyframe {id}: the formula's parameters do not fit: {e}"))?,
+                ),
                 None => {
                     let c = std::sync::Arc::new(
                         crate::custom_formula::CustomFormula::compile(&source, &params)
                             .map_err(|e| format!("keyframe {id}: the formula does not compile: {e}"))?,
                     );
                     compiled.push(c.clone());
-                    // A finished compile is work: a tour that sweeps a parameter compiles one per
-                    // keyframe, ~10 ms each, and the slices video's 1098 held the UI thread for
-                    // 10-13 s with nothing stamped, so the watchdog logged "possible hang" and the
-                    // log check failed a render that was fine. A compile that never returns still
-                    // lets the stall clock run out.
+                    // A finished compile is work, and a tour may hold many formulas: without this the
+                    // watchdog logged "possible hang" over the compiles of a tour that was fine. One
+                    // that never returns still lets the stall clock run out.
                     crate::diag::alive();
                     c
                 }
@@ -5318,12 +5320,11 @@ impl FractadyneApp {
         }
     }
 
-    /// Install the custom formula a tour frame shows, as Apply would — only when it differs from
-    /// the one installed, so every frame of a stretch reuses one module; references built for
-    /// another formula are dropped. Nothing to do for a frame of a built-in family.
+    /// Install the custom formula a tour frame shows, as Apply would — only when it, or a value of
+    /// its parameters, differs from what is installed; references built for another are dropped. Nothing to do for a frame of a built-in family.
     pub(crate) fn install_tour_formula(&mut self, s: &Sampled) {
         let Some(c) = &s.custom else { return };
-        if self.custom.as_ref().is_some_and(|cur| cur.shader.key == c.shader.key && cur.source == c.source) {
+        if self.custom.as_ref().is_some_and(|cur| cur.shader.picture == c.shader.picture && cur.source == c.source) {
             return;
         }
         crate::calibration::set_custom_factor(c.shader.cost_factor);

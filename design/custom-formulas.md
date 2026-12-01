@@ -188,6 +188,14 @@ The shader is restructured so every formula-specific piece sits behind **named f
   on every edit, so the preview needs no separate pipeline. The perturbation paths are the cost.
 - The restructuring of the fixed module is its own **byte-neutral** step, gated by the goldens, the
   self-test's bit-exact checks and the F3 corpus, before any generated code exists.
+- **Parameters are not part of the module (2026-11-30).** Their values were constants in it, so each
+  one was a compile. The generated steps read them from the iterate uniform (`IterU.cparam`, a df32
+  pair for each part), which costs nothing measurable (0.985 to 1.017 of the time with constants,
+  RTX 3080, in direct, df32 and floatexp). The pictures are the same but for how a power's exponent
+  rounds, as a constant or from the uniform (61 of 2,073,600 pixels of the `z^p1 + c` golden, no
+  further from 60-digit arithmetic). So a module has two keys: `CustomShader::key`, its
+  pipelines' and the same for every value, and `CustomShader::picture`, with the values, which
+  everything that keeps a picture goes by.
 
 ### 4.6 Cost and safety
 
@@ -208,13 +216,21 @@ subset (Fractint has none), so a step's cost is bounded by its size.
 - KFR import maps `FractalType`/`Power` to a built-in where one matches, and otherwise
   `HybridFormula` to an opcode program — instead of forcing Mandelbrot. F3 `.f3.toml` import reads the
   `[[formula]]` blocks.
+- **A formula's sliders are in its text (2026-11-30)**, as comment lines: `; @param p1 "Name" min max
+  default`, the form of a coloring hook's. The text is the formula's identity and the one thing
+  every store keeps, so no file format changed, and a reader without sliders sees a comment. The
+  values stay where they were. A value not given is its slider's default, else 0.
 
 ### 4.8 User interface
 
 First: a formula dialog with a text field, the front-end choice, parameter widgets from the formula's
 declarations, compile errors mapped to lines (naga spans for generated WGSL are ours, not the user's —
 errors are reported against the source text), and a capability line ("deep zoom: yes / to 1e4× only,
-because …"). The hybrid editor is a grid of per-line checkboxes and a power, as in KF/F3. The fuller
+because …"). **Sliders (2026-11-30):** a section at the top of the Controls panel, while a formula that
+has any is showing (the panel scrolls to it as the formula appears), so that they work with the dialog
+closed; the dialog adds, edits and removes
+their lines. A drag leaves the reference build in flight to finish, and throws its orbit away when
+it is for an older value. The hybrid editor is a grid of per-line checkboxes and a power, as in KF/F3. The fuller
 editor of mockup `07` comes later.
 
 ## 5. Phases and gates

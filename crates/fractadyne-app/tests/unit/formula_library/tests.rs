@@ -388,6 +388,32 @@ fn the_collection_reads_in_full() {
     }
 }
 
+/// Every formula of the collection that reads parameters has sliders for them: each line reads, no
+/// parameter it reads is left without one, and each default is the value the formula is drawn with,
+/// inside its range, so a double-click on the slider puts the collection's picture back.
+#[test]
+fn every_collection_formula_with_parameters_has_sliders_at_its_values() {
+    use crate::formula_sliders::{read, Part};
+    let (mut with, mut sliders) = (0, 0);
+    for e in collection() {
+        let cf = crate::custom_formula::CustomFormula::compile(&e.source, &[]).unwrap_or_else(|why| panic!("{}: {why}", e.name));
+        let (s, bad) = read(&e.source);
+        assert!(bad.is_empty(), "{}: {bad:?}", e.name);
+        for i in 0..cf.params.len() {
+            assert_eq!(cf.shader.reads(i), s.iter().any(|s| s.param == i), "{}: p{}", e.name, i + 1);
+        }
+        for s in &s {
+            let [re, im] = &e.params[s.param];
+            let v: f64 = if s.part == Part::Re { re } else { im }.parse().unwrap();
+            assert!(s.default == v && s.min < s.max && (s.min..=s.max).contains(&v), "{}: {s:?}, drawn at {v}", e.name);
+            assert!(!s.name.is_empty() && s.name.chars().count() <= 24, "{}: {s:?}", e.name);
+        }
+        with += usize::from(!s.is_empty());
+        sliders += s.len();
+    }
+    assert!(with >= 19 && sliders >= 25, "{with} formulas with {sliders} sliders");
+}
+
 /// THE gate: every formula in the collection, rendered at its starting view, shows a picture —
 /// structure, a boundary, something in the middle, and not noise. The judge is held to its job by
 /// controls it must fail (a view of nothing, a formula that never escapes, noise) and one it must

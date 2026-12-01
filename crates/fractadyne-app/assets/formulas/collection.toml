@@ -2,6 +2,9 @@
 # Collection tab of Fractal > Formula library. Written for Fractadyne from the mathematics; every
 # entry has a starting view, and a test renders each one there and checks the picture is there.
 #
+# A formula with parameters has a slider for each number worth changing (its "; @param" lines), whose
+# default is the value it is drawn with.
+#
 # zoom is the magnification (1 = the home view, 4 units tall); julia, when present, shows the
 # Julia set for that constant.
 
@@ -146,7 +149,7 @@ iterations = 300
 name = "Cubic with a parameter"
 category = "Blends and hybrids"
 about = "z³ − p₁z + c: a slice of the cubic family, its two critical points pulled apart by p₁."
-source = "z = z^3 - p1*z + c"
+source = "z = z^3 - p1*z + c\n; @param p1 \"Split\" -1.5 1.5 0.5"
 params = [["0.5", "0"]]
 [formula.view]
 center = ["0", "0"]
@@ -157,7 +160,7 @@ iterations = 300
 name = "Hybrid square"
 category = "Blends and hybrids"
 about = "z² plus a share of its conjugate: t = z², z = t + p₁·t̄ + c."
-source = "t = sqr(z)\nz = t + p1*conj(t) + c"
+source = "t = sqr(z)\nz = t + p1*conj(t) + c\n; @param p1 \"Conjugate share\" -1 1 0.25"
 params = [["0.25", "0"]]
 [formula.view]
 center = ["-0.5", "0"]
@@ -168,7 +171,7 @@ iterations = 300
 name = "Mandelbrot–Burning Ship blend"
 category = "Blends and hybrids"
 about = "Halfway between the two: (1 − p₁)z² + p₁·(|x| + i|y|)² + c."
-source = "z = (1 - p1)*z^2 + p1*abs(z)^2 + c"
+source = "z = (1 - p1)*z^2 + p1*abs(z)^2 + c\n; @param p1 \"Blend\" 0 1 0.5"
 params = [["0.5", "0"]]
 [formula.view]
 center = ["0", "0"]
@@ -179,7 +182,7 @@ iterations = 300
 name = "Mandelbrot–Tricorn blend"
 category = "Blends and hybrids"
 about = "(1 − p₁)z² + p₁·z̄² + c: the Mandelbrot set losing its imaginary stretch."
-source = "z = (1 - p1)*z^2 + p1*conj(z)^2 + c"
+source = "z = (1 - p1)*z^2 + p1*conj(z)^2 + c\n; @param p1 \"Blend\" 0 1 0.25"
 params = [["0.25", "0"]]
 [formula.view]
 center = ["-0.5", "0"]
@@ -190,7 +193,7 @@ iterations = 300
 name = "Conjugate term"
 category = "Blends and hybrids"
 about = "z² + p₁·z̄ + c."
-source = "z = z^2 + p1*conj(z) + c"
+source = "z = z^2 + p1*conj(z) + c\n; @param p1 \"Conjugate term\" -1 1 0.5"
 params = [["0.5", "0"]]
 [formula.view]
 center = ["-0.5", "0"]
@@ -231,7 +234,7 @@ iterations = 300
 name = "Quadratic plus cubic"
 category = "Blends and hybrids"
 about = "z³ + p₁z² + c."
-source = "z = z^3 + p1*z^2 + c"
+source = "z = z^3 + p1*z^2 + c\n; @param p1 \"Quadratic term\" -2 2 1"
 params = [["1", "0"]]
 [formula.view]
 center = ["0", "0"]
@@ -242,7 +245,7 @@ iterations = 300
 name = "Sine-perturbed Mandelbrot"
 category = "Blends and hybrids"
 about = "z² + c + p₁·sin z."
-source = "z = z^2 + c + p1*sin(z)"
+source = "z = z^2 + c + p1*sin(z)\n; @param p1 \"Sine\" -1 1 0.5"
 params = [["0.5", "0"]]
 [formula.view]
 center = ["-0.3", "0"]
@@ -558,7 +561,7 @@ iterations = 300
 name = "Phoenix with a parameter"
 category = "Fractint classics"
 about = "z ↦ z² + c + p₁·y, y the step before's z (from 0): Ushiki's Phoenix Julia set at c = 0.56667, p₁ = −0.5, with p₁ free to change."
-source = "t = z\nz = z*z + c + p1*y\ny = t"
+source = "t = z\nz = z*z + c + p1*y\ny = t\n; @param p1 \"Step before\" -1 1 -0.5"
 params = [["-0.5", "0"]]
 [formula.view]
 center = ["0", "0"]
@@ -578,7 +581,7 @@ julia = ["0.56667", "0"]
 name = "Mandelbrot, tilted toward its Julia sets"
 category = "Slices"
 about = "A plane through the four-dimensional space of z² + c: c is the pixel, and each orbit starts at p₂ + p₁·c instead of 0. p₁ = 0 is the Mandelbrot set, p₁ = 1 the same set again (that start is the orbit's first step), and other values tilt the plane toward the Julia sets."
-source = "z = z^2 + 2*(p2 + p1*c)*z + (p2 + p1*c)^2 + c - (p2 + p1*c)"
+source = "z = z^2 + 2*(p2 + p1*c)*z + (p2 + p1*c)^2 + c - (p2 + p1*c)\n; @param p1 \"Tilt\" -1 1 0.5\n; @param p2 \"Start\" -1 1 0"
 params = [["0.5", "0"], ["0", "0"]]
 [formula.view]
 center = ["-0.4", "0"]
@@ -589,7 +592,7 @@ iterations = 400
 name = "Mandelbrot, tilted by a complex slope"
 category = "Slices"
 about = "The same tilt with p₁ = 0.35 + 0.35i: a complex slope turns the plane in a direction no real angle reaches, and the picture is no longer symmetric about the real axis."
-source = "z = z^2 + 2*(p2 + p1*c)*z + (p2 + p1*c)^2 + c - (p2 + p1*c)"
+source = "z = z^2 + 2*(p2 + p1*c)*z + (p2 + p1*c)^2 + c - (p2 + p1*c)\n; @param p1 \"Tilt, real part\" -1 1 0.35\n; @param p1.im \"Tilt, imaginary part\" -1 1 0.35\n; @param p2 \"Start\" -1 1 0"
 params = [["0.35", "0.35"], ["0", "0"]]
 [formula.view]
 center = ["-0.35", "0.05"]
@@ -600,7 +603,7 @@ iterations = 400
 name = "Cubic family, tilted plane"
 category = "Slices"
 about = "z³ + 3a·z² + c, the cubic family with critical points 0 and −2a, whose two parameters span four dimensions. Here a = p₁ + p₂·c, so p₂ tilts the plane away from a = p₁; the orbit of the critical point 0 is drawn."
-source = "z = z^3 + 3*(p1 + p2*c)*z^2 + c"
+source = "z = z^3 + 3*(p1 + p2*c)*z^2 + c\n; @param p1 \"Plane\" -1 1 0.4\n; @param p2 \"Tilt, real part\" -1 1 0\n; @param p2.im \"Tilt, imaginary part\" -1 1 0.25"
 params = [["0.4", "0"], ["0", "0.25"]]
 [formula.view]
 center = ["0", "0"]
@@ -616,7 +619,7 @@ iterations = 400
 name = "Quaternion Julia set, lobed cut"
 category = "Quaternions"
 about = "The Julia set of q² + p₂ in four dimensions, p₂ = −0.75 + 0.11i, cut at right angles to the usual plane: the real part across, the j part up. p₁ moves the cut along i."
-source = "z = real(c) + flip(p1), w = imag(c):\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+source = "z = real(c) + flip(p1), w = imag(c):\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64\n; @param p1 \"Where it cuts\" -1 1 0\n; @param p2 \"Constant, real part\" -1.5 0.5 -0.75\n; @param p2.im \"Constant, imaginary part\" -1 1 0.11"
 params = [["0", "0"], ["-0.75", "0.11"]]
 [formula.view]
 center = ["0", "0"]
@@ -627,7 +630,7 @@ iterations = 400
 name = "Quaternion Julia set, star cut"
 category = "Quaternions"
 about = "The same cut at p₂ = −0.2 + 0.8i. The usual plane shows this set as a thin, twisting chain; cut this way it is a four-pointed star."
-source = "z = real(c) + flip(p1), w = imag(c):\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+source = "z = real(c) + flip(p1), w = imag(c):\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64\n; @param p1 \"Where it cuts\" -1 1 0\n; @param p2 \"Constant, real part\" -1.5 0.5 -0.2\n; @param p2.im \"Constant, imaginary part\" -1 1 0.8"
 params = [["0", "0"], ["-0.2", "0.8"]]
 [formula.view]
 center = ["0", "0"]
@@ -638,7 +641,7 @@ iterations = 400
 name = "Quaternion Julia set, shifted cut"
 category = "Quaternions"
 about = "The star cut a quarter of a unit along i (p₁ = 0.25): it breaks into arcs and feathery strands. Try other values of p₁."
-source = "z = real(c) + flip(p1), w = imag(c):\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+source = "z = real(c) + flip(p1), w = imag(c):\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64\n; @param p1 \"Where it cuts\" -1 1 0.25\n; @param p2 \"Constant, real part\" -1.5 0.5 -0.2\n; @param p2.im \"Constant, imaginary part\" -1 1 0.8"
 params = [["0.25", "0"], ["-0.2", "0.8"]]
 [formula.view]
 center = ["0", "0"]
@@ -649,7 +652,7 @@ iterations = 400
 name = "Quaternion Julia set, off the plane"
 category = "Quaternions"
 about = "The Julia set of q² + p₂ at p₂ = −0.2 + 0.8i, in a plane parallel to the usual one and p₁ = 0.35 along j from it, where the chain comes apart. p₁ = 0 is the ordinary Julia set."
-source = "z = c, w = p1:\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+source = "z = c, w = p1:\nt = z*z - |w| + p2\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64\n; @param p1 \"Off the plane\" -1 1 0.35\n; @param p2 \"Constant, real part\" -1.5 0.5 -0.2\n; @param p2.im \"Constant, imaginary part\" -1 1 0.8"
 params = [["0.35", "0"], ["-0.2", "0.8"]]
 [formula.view]
 center = ["0", "0"]
@@ -660,7 +663,7 @@ iterations = 400
 name = "Quaternion Mandelbrot, off-plane start"
 category = "Quaternions"
 about = "q² + c from q = p₁·j, p₁ = 0.4. From 0 it is the Mandelbrot set exactly. This start does not commute with c, so pieces of the set come loose from its edge."
-source = "w = p1:\nt = z*z - |w| + c\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64"
+source = "w = p1:\nt = z*z - |w| + c\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64\n; @param p1 \"Start along j\" -1 1 0.4"
 params = [["0.4", "0"]]
 [formula.view]
 center = ["-0.5", "0"]
@@ -671,7 +674,7 @@ iterations = 400
 name = "Quaternion Mandelbrot with a j term"
 category = "Quaternions"
 about = "q² + p₁·j·q + c from 0, p₁ = 1. Multiplying by j does not commute with c, and only a teardrop is left, long bands streaming from it. At p₁ = 0 it is the Mandelbrot set."
-source = "w = 0:\nt = z*z - |w| - p1*conj(w) + c\nw = 2*real(z)*w + p1*conj(z)\nz = t\n|z| + |w| <= 64"
+source = "w = 0:\nt = z*z - |w| - p1*conj(w) + c\nw = 2*real(z)*w + p1*conj(z)\nz = t\n|z| + |w| <= 64\n; @param p1 \"j term\" -1.5 1.5 1"
 params = [["1", "0"]]
 [formula.view]
 center = ["-0.2", "0"]
@@ -682,7 +685,7 @@ iterations = 400
 name = "Quaternion Mandelbrot, off the plane"
 category = "Quaternions"
 about = "q² + c + p₁·j from 0, p₁ = 0.5: a plane parallel to the usual one. In four dimensions this set is the Mandelbrot set spun about its real axis, and this is a slice through it."
-source = "w = 0:\nt = z*z - |w| + c\nw = 2*real(z)*w + p1\nz = t\n|z| + |w| <= 64"
+source = "w = 0:\nt = z*z - |w| + c\nw = 2*real(z)*w + p1\nz = t\n|z| + |w| <= 64\n; @param p1 \"Off the plane\" -1 1 0.5"
 params = [["0.5", "0"]]
 [formula.view]
 center = ["-0.2", "0"]
@@ -693,7 +696,7 @@ iterations = 400
 name = "Quaternion cubic, off the plane"
 category = "Quaternions"
 about = "q³ + c + p₁·j from 0, p₁ = 0.5: the same kind of slice at power 3."
-source = "w = 0:\ns = z*z - |w|\nu = 2*real(z)*w\nt = s*z - u*conj(w) + c\nw = s*w + u*conj(z) + p1\nz = t\n|z| + |w| <= 64"
+source = "w = 0:\ns = z*z - |w|\nu = 2*real(z)*w\nt = s*z - u*conj(w) + c\nw = s*w + u*conj(z) + p1\nz = t\n|z| + |w| <= 64\n; @param p1 \"Off the plane\" -1 1 0.5"
 params = [["0.5", "0"]]
 [formula.view]
 center = ["0", "0"]

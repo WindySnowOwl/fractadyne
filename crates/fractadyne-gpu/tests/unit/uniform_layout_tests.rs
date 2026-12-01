@@ -305,6 +305,10 @@ fn iter_uniform_matches_the_shader() {
     assert_eq!(wgsl_field_offset(&fields, "count_base"), std::mem::offset_of!(super::IterUniforms, count_row), "IterU.count_base");
     // The view's rotation row (design/view-rotation.md).
     assert_eq!(wgsl_field_offset(&fields, "view_rot"), std::mem::offset_of!(super::IterUniforms, view_rot), "IterU.view_rot");
+    // A custom formula's parameters: the last rows, one for each a formula may have.
+    assert_eq!(wgsl_field_offset(&fields, "cparam"), std::mem::offset_of!(super::IterUniforms, cparam), "IterU.cparam");
+    let (_, ty) = fields.iter().find(|(n, _)| n == "cparam").expect("cparam");
+    assert_eq!(*ty, format!("array<vec4<f32>, {}>", crate::custom::PARAMS));
 }
 
 /// The renderer module survives the pipeline-constant step wgpu runs when it builds a pipeline with

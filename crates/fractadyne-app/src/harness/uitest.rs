@@ -267,6 +267,27 @@ enum Screen {
     /// "Fit to view", from the panel's own code, at a deep view in the point trap: it waits for the
     /// view, tries every length on its thread, and takes 32 (`selftest`'s `trap-fit-view` has the rest).
     TrapTailFit,
+    /// A custom formula's slider, dragged with the pointer (`ui::formula_sliders`): two steps at home
+    /// and two at the corpus's 3.9e12x view, where every value needs a reference of its own. The
+    /// `Base` one shows the value it starts from, which the next drags the slider's track away
+    /// from, its last move a long one, so that a reference is being built for an older value as
+    /// the drag ends. The live picture must then be a fresh export's, whose reference is its own,
+    /// and not the first value's; and no shader may have been compiled. In the deep pair the value
+    /// shifts the picture, so one drawn from an older value's reference is out of place.
+    FormulaSliderBase,
+    FormulaSlider,
+    FormulaSliderDeepBase,
+    FormulaSliderDeep,
+    /// Another value applied over a settled view, as the dialog's Apply does when only a value
+    /// changed: the same module, and nothing moving, so only the keys that tell two pictures apart
+    /// can have the new one drawn (a drag draws it anyway). Two formulas, as each of two keys can
+    /// hide the other: one whose frame is a walk in chunks, which the app's key starts again, and
+    /// one whose sections keep it in a single pass, which the GPU's key draws again.
+    FormulaValue,
+    FormulaValueSections,
+    /// The Custom formula dialog's slider editor: two sliders, one with numbers of 1e-13, which must
+    /// fit their fields, a line that does not read and a slider for a parameter the formula does not use.
+    FormulaSliderEditor,
     /// A turned view in the window (design/view-rotation.md, R3), five steps on one shallow view:
     /// the live picture against an export of the view unturned (the CONTROL: how far the two
     /// differ anyway) and turned 30 degrees (no further off, and the wrong angle far more); a drag
@@ -619,6 +640,35 @@ enum Screen {
 const UITEST_ASKED_CELL: crate::ui::method_sheet::SheetCell =
     crate::ui::method_sheet::SheetCell { method: crate::ColorMethod::Decomposition, trap: None, stripe_freq: None };
 
+/// Whether a step's record exports a custom formula's view (its time is then left out of the frame).
+fn step_exports_a_formula(kind: &StepKind) -> bool {
+    matches!(
+        kind,
+        StepKind::Screen(
+            Screen::FormulaSliderBase
+                | Screen::FormulaSlider
+                | Screen::FormulaSliderDeepBase
+                | Screen::FormulaSliderDeep
+                | Screen::FormulaValue
+                | Screen::FormulaValueSections
+        )
+    )
+}
+
+/// The `formula-slider*` steps' formulas, each with one slider: at home a blend with the Tricorn, and
+/// deep (the corpus's 3.9e12x view, 1e-12 tall) a constant added to every step, which shifts the
+/// picture by that much.
+const UITEST_SLIDER_HOME: &str = "z = z^2 + p1*conj(z) + c\n; @param p1 \"Blend\" -1 1 0.2";
+const UITEST_SLIDER_DEEP: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" -5e-13 5e-13 1e-13";
+/// How far along the slider's track they press (about where both defaults are) and let go.
+const UITEST_SLIDER_DRAG: (f32, f32) = (0.6, 0.1);
+/// The `formula-value-sections` step's formula, whose init section and bailout keep it in one pass,
+/// and the value both `formula-value*` steps apply second.
+const UITEST_VALUE_SECTIONS: &str = "w = p1:\nt = z*z - |w| + c\nw = 2*real(z)*w\nz = t\n|z| + |w| <= 64\n; @param p1 \"Start along j\" -1 1 0.2";
+const UITEST_SECOND_VALUE: f64 = 0.7;
+/// The `formula-slider-editor` step's text: see there.
+const UITEST_SLIDER_EDITOR: &str = "z = z^2 + p1*conj(z) + p2*c\n; @param p1 \"Blend\" -1 1 0.2\n; @param p1.im \"Imaginary part\" -5e-13 5e-13 1e-13\n; @param p2 \"Turned round\" 1 0\n; @param p4 \"Not used\" 0 1";
+
 /// Cycle as the `slider-*` steps set it before they click: away from the default and from where a
 /// click near the track's left end puts it.
 const UITEST_SLIDER_FROM: f32 = 0.6;
@@ -850,6 +900,8 @@ struct StepResult {
     palette_map: (Option<(f32, f32)>, f32, f32, u32),
     /// The turned steps (R3): the live picture's mean luma difference from an export of its view.
     live_export_diff: Option<f64>,
+    /// A formula slider's base step: an export of its view, its module's key, and the panel's width.
+    slider_base: Option<(Vec<u8>, u64, f32)>,
     /// Both views' passes so far that resumed a walk with no state (`Perf::walk_no_state`), and
     /// whether view 0's picture is a finished walk's, at capture.
     no_state: u64,
@@ -990,6 +1042,10 @@ pub(crate) struct UiTest {
     pan_rec_from: u64,
     /// The view before a turned step's gesture (its drag or click), for its check.
     turned_before: Option<crate::Viewport>,
+    /// A `formula-value*` step: the value still to apply once the first one's picture is
+    /// finished, then an export of that picture.
+    second_value: Option<f64>,
+    first_export: Option<Vec<u8>>,
 }
 
 /// Where a walk records that it started, and then that it finished.
@@ -1072,6 +1128,8 @@ impl UiTest {
             restore_palette: None,
             pan_rec_from: 0,
             turned_before: None,
+            second_value: None,
+            first_export: None,
         }
     }
 }
@@ -1699,6 +1757,13 @@ fn build_steps() -> Vec<Step> {
         screen("color-hook-turned-off", Screen::ColorHookTurnedOff),
         // Last: they leave the view turned and click-to-zoom on, which nothing after should inherit.
         screen("trap-tail-fit", Screen::TrapTailFit),
+        screen("formula-slider-base", Screen::FormulaSliderBase),
+        screen("formula-slider", Screen::FormulaSlider),
+        screen("formula-slider-deep-base", Screen::FormulaSliderDeepBase),
+        screen("formula-slider-deep", Screen::FormulaSliderDeep),
+        screen("formula-value", Screen::FormulaValue),
+        screen("formula-value-sections", Screen::FormulaValueSections),
+        screen("formula-slider-editor", Screen::FormulaSliderEditor),
         screen("turned-live-base", Screen::TurnedLiveBase),
         screen("turned-live", Screen::TurnedLive),
         screen("turned-drag", Screen::TurnedDrag),
@@ -1744,6 +1809,9 @@ impl FractadyneApp {
                 // No key held over from the step before (`turned-ctrl-drag` holds Ctrl).
                 self.harness.uitest_modifiers = egui::Modifiers::NONE;
                 self.uitest_apply(ctx, &step);
+                ut.first_export = None;
+                ut.second_value =
+                    matches!(step.kind, StepKind::Screen(Screen::FormulaValue | Screen::FormulaValueSections)).then_some(UITEST_SECOND_VALUE);
                 if matches!(step.kind, StepKind::Screen(Screen::PanDrag)) {
                     ut.pan_rec_from = crate::diag::frame_record::since(0).1;
                 }
@@ -1826,6 +1894,14 @@ impl FractadyneApp {
                     ) => (250u64, 20_000u64),
                     // Its view's reference and picture, then a device of its own and eleven pictures.
                     StepKind::Screen(Screen::TrapTailFit) => (500u64, 60_000u64),
+                    StepKind::Screen(
+                        Screen::FormulaSliderBase
+                        | Screen::FormulaSlider
+                        | Screen::FormulaSliderDeepBase
+                        | Screen::FormulaSliderDeep
+                        | Screen::FormulaValue
+                        | Screen::FormulaValueSections,
+                    ) => (1_500u64, 60_000u64),
                     // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
                     StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
                     StepKind::Screen(_) => (250u64, 3_000u64),
@@ -1989,6 +2065,9 @@ impl FractadyneApp {
                     || self.method_sheet_filling()
                     // "Fit to view", which waits for the view and then tries eleven settings.
                     || self.trap_fit.busy()
+                    // A deep view after its formula's slider moved: the reference for its last value.
+                    || (matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::FormulaSliderDeepBase | Screen::FormulaSliderDeep))
+                        && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
                     // ⭐The switch-cost steps also wait for a reference build: a method switch that
                     // changes the statistics set rebuilds the reference's tree in the background
                     // (`same_reference` asks the set), and its pass, landing after the capture, was
@@ -2020,6 +2099,19 @@ impl FractadyneApp {
                 });
                 let settling =
                     busy || now.duration_since(ut.quiet_since) < std::time::Duration::from_millis(350);
+                if !settling && now >= ut.settle_until {
+                    if let Some(v) = ut.second_value.take() {
+                        let exporting = Instant::now();
+                        ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
+                        self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
+                        match self.custom.clone().map(|c| c.with_params(&[(v, 0.0)])) {
+                            Some(Ok(c)) => self.apply_custom_formula_async(c, None),
+                            other => self.pending_toast = Some(format!("formula-value: {:?}", other.map(|o| o.err()))),
+                        }
+                        ut.settle_until = now + std::time::Duration::from_millis(1_500);
+                        ut.quiet_since = now;
+                    }
+                }
                 let ready = now >= ut.settle_until
                     && match &ut.steps[ut.idx].kind {
                         // ⚠**A SETTLED REFERENCE IS NOT A FINISHED PICTURE.** This waited only on
@@ -2056,7 +2148,18 @@ impl FractadyneApp {
                 });
                 if let Some(image) = shot {
                     let step = ut.steps[ut.idx].clone();
+                    let recording = Instant::now();
                     let res = self.uitest_record(&ut, &step, &image);
+                    // ⚠The formula steps' record exports the view, here on the UI thread, and an export
+                    // of a custom formula compiles its own pipelines first: over a second when
+                    // the driver has none of them cached. The app does neither, so that time is left
+                    // out of its frame, as its own compiles are. (Counted, a build's first walk
+                    // failed the log check: an RTX 3070's frame budget saw a 1.1 s frame its GPU
+                    // timing could not explain, 2026-11-30.) ⛔Not `ui_compile_ms` itself: this runs
+                    // before the frame's interval is measured, so that came off the one before.
+                    if step_exports_a_formula(&step.kind) {
+                        self.perf.startup_probe_ms += recording.elapsed().as_secs_f64() * 1000.0;
+                    }
                     ut.results.push(res);
                     ut.advance();
                 } else if Instant::now() >= ut.hard_until {
@@ -2170,6 +2273,126 @@ impl FractadyneApp {
         Some(fractadyne_export::to_srgb8(&r.pixels))
     }
 
+    /// The canvas's size, as an export of it is made.
+    fn uitest_canvas_size(&self) -> [u32; 2] {
+        let [_, _, w, h] = self.central_rect_px.map(|v| v as u32);
+        [w, h]
+    }
+
+    /// Mean |difference| of the luma averaged over 12-pixel blocks, across the canvas's middle 60%,
+    /// the screenshot against an export of the canvas's size. Blocks, not pixels: at depth a view is
+    /// mostly sub-pixel dust, where the two drawings' sampling alone differs by tens of levels a
+    /// pixel (25 measured, the turned steps' view unturned), while a picture that is turned or out of
+    /// place moves whole blocks.
+    fn uitest_canvas_diff(&self, image: &egui::ColorImage, e: &[u8]) -> Option<f64> {
+        const B: usize = 12;
+        let [cx, cy, cw, ch] = self.central_rect_px.map(|v| v as usize);
+        let iw = image.size[0];
+        if cw < 10 * B || ch < 10 * B || e.len() < cw * ch * 4 {
+            return None;
+        }
+        let luma = |r: u8, g: u8, b: u8| 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
+        let (mut sum, mut n) = (0.0, 0usize);
+        for by in (ch / 5..ch * 4 / 5 - B).step_by(B) {
+            for bx in (cw / 5..cw * 4 / 5 - B).step_by(B) {
+                let (mut a, mut b) = (0.0, 0.0);
+                for y in by..by + B {
+                    for x in bx..bx + B {
+                        let p = *image.pixels.get((cy + y) * iw + cx + x)?;
+                        let q = &e[(y * cw + x) * 4..][..4];
+                        a += luma(p.r(), p.g(), p.b());
+                        b += luma(q[0], q[1], q[2]);
+                    }
+                }
+                sum += (a - b).abs() / (B * B) as f64;
+                n += 1;
+            }
+        }
+        Some(sum / n.max(1) as f64)
+    }
+
+    /// The formula slider steps' checks. A base step returns an export of its view, which the drag
+    /// after it is held against too (the value it started from), and how far the live picture is
+    /// from it (the CONTROL: how far the two differ anyway).
+    fn uitest_formula_slider_checks(&self, sc: Screen, ut: &UiTest, image: &egui::ColorImage, checks: &mut Vec<Check>) -> (Option<f64>, Option<(Vec<u8>, u64, f32)>) {
+        let deep = matches!(sc, Screen::FormulaSliderDeepBase | Screen::FormulaSliderDeep);
+        let verdict = |ok: bool| if ok { Verdict::Pass } else { Verdict::Fail };
+        let (value, key, sliders) = match self.custom.as_ref() {
+            Some(c) => (c.params[0].0, c.shader.key, self.shown_formula_sliders()),
+            None => (f64::NAN, 0, Vec::new()),
+        };
+        let now = self.uitest_export_view(self.uitest_canvas_size());
+        let off = now.as_deref().and_then(|e| self.uitest_canvas_diff(image, e));
+        let mode = self.render_mode(self.fractal, false, self.viewport.magnification());
+        let right_mode = mode.is_direct() != deep;
+        let track = self.perf.layout.formula_track;
+        // ⭐No value widens the panel: every one of the four steps has the first one's width. (A long
+        // number beside the deep slider's did, so a drag could resize the picture, 2026-11-30.)
+        let width = self.perf.layout.right_panel.map_or(f32::NAN, |r| r.width());
+        let first_w = ut.results.iter().find_map(|r| r.slider_base.as_ref().map(|b| b.2)).unwrap_or(width);
+        checks.push(Check {
+            name: "formula-slider-panel-width".into(),
+            verdict: verdict((width - first_w).abs() < 0.5),
+            detail: format!("the panel is {width:.1} points wide at {value:e}; it was {first_w:.1} at the first slider step"),
+        });
+        if matches!(sc, Screen::FormulaSliderBase | Screen::FormulaSliderDeepBase) {
+            // The text's default, as no value was given, on the one slider it names.
+            let ok = sliders.len() == 1 && value == sliders[0].default && track.is_some() && right_mode && off.is_some_and(|d| d.is_finite());
+            checks.push(Check {
+                name: "formula-slider-shown".into(),
+                verdict: verdict(ok),
+                detail: format!("sliders {sliders:?}; value {value:e}; the track at {track:?}; {mode:?}; the live picture against an export of it: {off:?} levels (the control)"),
+            });
+            return (off, now.map(|e| (e, key, width)));
+        }
+        let base = if deep { "formula-slider-deep-base" } else { "formula-slider-base" };
+        let base = ut.results.iter().rev().find(|r| r.name == base);
+        let control = base.and_then(|r| r.live_export_diff);
+        let (first, first_key) = base.and_then(|r| r.slider_base.as_ref()).map_or((None, 0), |(e, k, _)| (Some(e.as_slice()), *k));
+        let old = first.and_then(|e| self.uitest_canvas_diff(image, e));
+        // Where it was let go, along the range, to within a tenth of it (the handle's own width).
+        let along = sliders.first().map(|s| (value - s.min) / (s.max - s.min));
+        let moved = along.is_some_and(|a| (a - f64::from(UITEST_SLIDER_DRAG.1)).abs() < 0.1);
+        let right = matches!((off, old, control), (Some(a), Some(o), Some(c)) if a <= 2.0 * c + 3.0 && o >= 4.0 * a.max(1.0));
+        checks.push(Check {
+            name: "formula-slider-drag".into(),
+            verdict: verdict(moved && right && right_mode),
+            detail: format!(
+                "dragged to {along:?} of its range (let go at {}), value {value:e}, {} pointer events left; {mode:?}; the live picture against a fresh export {off:?} levels, \
+                 against the first value's {old:?}, the control {control:?}; {} references thrown away for older values",
+                UITEST_SLIDER_DRAG.1,
+                self.harness.uitest_pointer.len(),
+                self.perf.other_values_refs[0],
+            ),
+        });
+        let ready = self.custom.as_ref().zip(self.render_state.as_ref()).is_some_and(|(c, rs)| fractadyne_gpu::custom_ready(rs, &c.shader));
+        let gap = ut.max_gap_ms;
+        checks.push(Check {
+            name: "formula-slider-no-compile".into(),
+            verdict: verdict(first_key != 0 && key == first_key && ready && gap < 400.0),
+            detail: format!("the module {key:x} (it was {first_key:x}), its pipelines ready: {ready}; the longest gap between frames {gap:.0} ms"),
+        });
+        (off, None)
+    }
+
+    /// The `formula-value*` steps' check: the second value's picture is on screen, the same module's.
+    fn uitest_formula_value_checks(&self, sc: Screen, ut: &UiTest, image: &egui::ColorImage, checks: &mut Vec<Check>) {
+        let (value, resumable) = self.custom.as_ref().map_or((f64::NAN, false), |c| (c.params[0].0, c.shader.resumable));
+        let ready = self.custom.as_ref().zip(self.render_state.as_ref()).is_some_and(|(c, rs)| fractadyne_gpu::custom_ready(rs, &c.shader));
+        let off = self.uitest_export_view(self.uitest_canvas_size()).and_then(|e| self.uitest_canvas_diff(image, &e));
+        let old = ut.first_export.as_deref().and_then(|e| self.uitest_canvas_diff(image, e));
+        let right = matches!((off, old), (Some(a), Some(o)) if a <= 3.0 && o >= 4.0 * a.max(1.0));
+        let kind = resumable == matches!(sc, Screen::FormulaValue);
+        let ok = right && kind && ready && value == UITEST_SECOND_VALUE && self.formula_dialog.pending.is_none();
+        checks.push(Check {
+            name: "formula-value-applied".into(),
+            verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "value {value}, in chunks: {resumable}, its pipelines ready: {ready}; the live picture against a fresh export {off:?} levels, against the first value's {old:?}"
+            ),
+        });
+    }
+
     /// The turned steps' checks (design/view-rotation.md, R3), on the view the step leaves:
     /// - `turned-live-base`: the live picture's mean luma difference (12-pixel blocks) from an export
     ///   of the same view at the canvas's size (the CONTROL: how far the two differ anyway), returned
@@ -2186,37 +2409,8 @@ impl FractadyneApp {
         let verdict = |ok: bool| if ok { Verdict::Pass } else { Verdict::Fail };
         match sc {
             Screen::TurnedLiveBase | Screen::TurnedLive => {
-                let [cx, cy, cw, ch] = self.central_rect_px.map(|v| v as usize);
-                let iw = image.size[0];
-                // Mean |difference| of the luma averaged over 12-pixel blocks, across the canvas's
-                // middle 60%, the screenshot against an export. Blocks, not pixels: at this depth the
-                // view is mostly sub-pixel dust, where the two drawings' sampling alone differs by
-                // tens of levels a pixel (25 measured, unturned), while a turn moves whole blocks.
-                let against = |e: &[u8]| -> Option<f64> {
-                    const B: usize = 12;
-                    if cw < 10 * B || ch < 10 * B || e.len() < cw * ch * 4 {
-                        return None;
-                    }
-                    let luma = |r: u8, g: u8, b: u8| 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
-                    let (mut sum, mut n) = (0.0, 0usize);
-                    for by in (ch / 5..ch * 4 / 5 - B).step_by(B) {
-                        for bx in (cw / 5..cw * 4 / 5 - B).step_by(B) {
-                            let (mut a, mut b) = (0.0, 0.0);
-                            for y in by..by + B {
-                                for x in bx..bx + B {
-                                    let p = *image.pixels.get((cy + y) * iw + cx + x)?;
-                                    let q = &e[(y * cw + x) * 4..][..4];
-                                    a += luma(p.r(), p.g(), p.b());
-                                    b += luma(q[0], q[1], q[2]);
-                                }
-                            }
-                            sum += (a - b).abs() / (B * B) as f64;
-                            n += 1;
-                        }
-                    }
-                    Some(sum / n.max(1) as f64)
-                };
-                let size = [cw as u32, ch as u32];
+                let against = |e: &[u8]| self.uitest_canvas_diff(image, e);
+                let size = self.uitest_canvas_size();
                 let at_angle = self.uitest_export_view(size).and_then(|e| against(&e));
                 if matches!(sc, Screen::TurnedLiveBase) {
                     checks.push(Check {
@@ -3652,6 +3846,47 @@ impl FractadyneApp {
         self.harness.uitest_pointer.clear();
     }
 
+    /// Scroll the Controls panel to its bottom. Nothing to scroll before its first frame, so a walk of
+    /// these steps alone starts its first at the top; the deep base, and the full walk, do not.
+    fn uitest_scroll_panel_down(&mut self, ctx: &egui::Context) {
+        if let Some(id) = self.perf.layout.panel_scroll {
+            let mut state = egui::scroll_area::State::load(ctx, id).unwrap_or_default();
+            state.offset.y = 1.0e4;
+            state.store(ctx, id);
+        }
+    }
+
+    /// A formula slider or value step's formula, with its slider's default value, and its view.
+    fn uitest_show_slider_formula(&mut self, source: &str, deep: bool) {
+        self.set_show_mode(crate::ShowMode::Set);
+        self.dialogs.right_panel_open = true;
+        self.formula_dialog.open = false;
+        self.viewport.rotation = 0.0;
+        // As the turned steps' base: the live frame and an export of it then differ only by how each
+        // is drawn.
+        (self.render_cfg.aa, self.render_cfg.auto_iter, self.render_cfg.max_iter) = (1, false, 2_000);
+        self.coloring.color_method = crate::ColorMethod::Smooth;
+        self.coloring.interior = None;
+        self.coloring.normalize_live = false;
+        self.effects.light = false;
+        self.dialogs.minimap = false;
+        self.click_zoom = false;
+        match crate::custom_formula::CustomFormula::compile(source, &[]) {
+            Ok(c) => self.apply_custom_formula(c),
+            Err(e) => self.pending_toast = Some(format!("formula-slider: {e}")),
+        }
+        if deep {
+            let v = crate::harness::corpus_view::corpus_view(crate::harness::corpus_view::SEAHORSE_4E12);
+            self.render_cfg.max_iter = v.iters;
+            self.viewport.set_center_log2mag(v.re, v.im, v.log2mag);
+        } else {
+            let at = |x: f64| fractadyne_core::BigFloat::from_f64(x, 64);
+            self.viewport.set_center_mag(at(-0.5), at(0.0), 1.0);
+        }
+        self.invalidate_refs();
+        self.pointer.settle_t = [-1.0e9, -1.0e9];
+    }
+
     fn uitest_open_screen(&mut self, ctx: &egui::Context, s: Screen) {
         match s {
             Screen::Home => {
@@ -3991,6 +4226,42 @@ impl FractadyneApp {
                 self.invalidate_refs();
                 self.pointer.settle_t = [-1.0e9, -1.0e9];
                 self.ask_trap_fit();
+            }
+            // From the bottom of the panel, as someone left it there: the formula's sliders, at its
+            // top, must come into view with the formula. (The full walk's earlier steps leave the panel
+            // scrolled, and all four steps failed in it with nothing on screen to drag, 2026-11-30.)
+            Screen::FormulaSliderBase | Screen::FormulaSliderDeepBase => {
+                let deep = matches!(s, Screen::FormulaSliderDeepBase);
+                self.uitest_scroll_panel_down(ctx);
+                self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
+            }
+            Screen::FormulaValue => {
+                self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false);
+                self.render_cfg.max_iter = 20_000;
+            }
+            Screen::FormulaSliderEditor => {
+                self.open_formula_dialog();
+                self.formula_dialog.textbook = false;
+                self.formula_dialog.source = UITEST_SLIDER_EDITOR.into();
+                self.formula_dialog.params[0] = ("0.2".into(), "0".into());
+                self.formula_dialog.params[1] = ("1".into(), "0".into());
+            }
+            Screen::FormulaValueSections => self.uitest_show_slider_formula(UITEST_VALUE_SECTIONS, false),
+            // Down on the track where its value is, 20 small moves, one long one to where it is let go.
+            // ⚠The base's formula and view again: every step begins on Mandelbrot
+            // (`uitest_close_all`), and a drag without them drew that instead.
+            Screen::FormulaSlider | Screen::FormulaSliderDeep => {
+                use crate::UiPointer::{FormulaTrackMove, FormulaTrackPress, FormulaTrackRelease};
+                // (Not from the panel's bottom: the same formula again doesn't scroll it, by design.)
+                let deep = matches!(s, Screen::FormulaSliderDeep);
+                self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
+                let (from, to) = UITEST_SLIDER_DRAG;
+                let mut q: std::collections::VecDeque<_> = [FormulaTrackMove(from), FormulaTrackPress(from)].into_iter().collect();
+                q.extend((1..=20).map(|k| FormulaTrackMove(from - 0.01 * k as f32)));
+                q.extend([FormulaTrackMove(to), FormulaTrackRelease(to)]);
+                self.harness.uitest_dial_seen = None;
+                self.harness.uitest_dial_waits = 0;
+                self.harness.uitest_pointer = q;
             }
             Screen::TurnedLiveBase | Screen::TurnedLive => {
                 self.set_show_mode(crate::ShowMode::Set);
@@ -5178,16 +5449,18 @@ impl FractadyneApp {
                 self.formula_dialog.tab = crate::ui::formula_keypad::Tab::Functions;
             }
             Screen::FormulaApplyAsync => {
-                // A parameter no step and NO EARLIER RUN used, so this module has never been
-                // compiled: the driver keeps its own on-disk shader cache, and with a fixed
-                // parameter a second walk recompiled the module in ~20 ms — measured when a
+                // A number in the TEXT that no step and NO EARLIER RUN used, so this module has never
+                // been compiled: the driver keeps its own on-disk shader cache, and with a fixed
+                // formula a second walk recompiled the module in ~20 ms — measured when a
                 // planted render-thread compile passed the freeze check below. A per-run nonce
-                // (sub-1e-6, invisible) changes the baked literal, hence the module.
+                // (sub-1e-6, invisible) changes a literal in it, hence the module. ⛔Not a
+                // parameter's value: the module holds none (2026-11-30).
                 let nonce = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.subsec_nanos() % 1_000_000) as f64
                     * 1.0e-12;
-                let (src, p) = ("z = z^4 - p1*z + c", [(0.3125 + nonce, -0.0625)]);
+                let (src, p) = (format!("z = z^4 - p1*z + {:?}*c", 1.0 + nonce), [(0.3125, -0.0625)]);
+                let src = src.as_str();
                 self.open_formula_dialog();
                 self.formula_dialog.source = src.into();
                 self.formula_dialog.params[0] = (p[0].0.to_string(), p[0].1.to_string());
@@ -6577,7 +6850,16 @@ impl FractadyneApp {
 
         // ---- equipotential lines (coloring plan C10) ----
         // ---- a turned view in the window (design/view-rotation.md, R3) ----
+        if let StepKind::Screen(sc @ (Screen::FormulaValue | Screen::FormulaValueSections)) = step.kind {
+            self.uitest_formula_value_checks(sc, ut, image, &mut checks);
+        }
+        let mut slider_base = None;
         let live_export_diff = match step.kind {
+            StepKind::Screen(sc @ (Screen::FormulaSliderBase | Screen::FormulaSlider | Screen::FormulaSliderDeepBase | Screen::FormulaSliderDeep)) => {
+                let (diff, base) = self.uitest_formula_slider_checks(sc, ut, image, &mut checks);
+                slider_base = base;
+                diff
+            }
             StepKind::Screen(sc @ (Screen::TurnedLiveBase | Screen::TurnedLive | Screen::TurnedDrag | Screen::TurnedClick | Screen::TurnedDial | Screen::TurnedDialReset | Screen::TurnedCtrlDrag | Screen::TurnedKeys | Screen::MisiDiveB)) => {
                 self.uitest_turned_checks(sc, ut, image, &mut checks)
             }
@@ -7071,6 +7353,7 @@ impl FractadyneApp {
             iter_at_capture,
             palette_map,
             live_export_diff,
+            slider_base,
             no_state,
             walked,
         }
@@ -7186,6 +7469,7 @@ impl FractadyneApp {
             iter_at_capture: 0,
             palette_map: (None, 0.0, 0.0, 0),
             live_export_diff: None,
+            slider_base: None,
             no_state: 0,
             walked: false,
         }
@@ -7349,6 +7633,7 @@ fn timeout_result(step: &Step) -> StepResult {
         iter_at_capture: 0,
         palette_map: (None, 0.0, 0.0, 0),
         live_export_diff: None,
+        slider_base: None,
         no_state: 0,
         walked: false,
     }

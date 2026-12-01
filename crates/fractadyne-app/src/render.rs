@@ -221,6 +221,9 @@ pub(crate) struct RecomputeResult {
     orbit_tail: Option<fractadyne_core::OrbitTail>,
     /// The view's `orbit_id` when this build was spawned (see `RecomputeInputs::spawn_orbit_id`).
     spawn_orbit_id: u64,
+    /// The picture key of the custom formula it was built for, its parameters' values included (0
+    /// for a built-in): its orbit serves no other value's.
+    custom: u64,
     /// The live-render panel's (role, build id) for this build (see `RecomputeInputs::blinken`).
     blinken: (u32, u32),
     /// True when this came from EXTENDING a cached reference ([`try_reuse_reference`]) rather than
@@ -1221,7 +1224,8 @@ fn take_early_reference(inputs: &RecomputeInputs) -> Option<RecomputeResult> {
 /// The first input that differs between two reference requests, by name; `None` = the same
 /// request (every field `recompute_worker` reads, and neither carries a reuse).
 fn early_inputs_differ(a: &RecomputeInputs, b: &RecomputeInputs) -> Option<&'static str> {
-    let fields: [(&'static str, bool); 17] = [
+    let custom = |i: &RecomputeInputs| i.custom.as_ref().map(|c| c.shader.picture);
+    let fields: [(&'static str, bool); 18] = [
         ("center", !same_point(&a.center_bf, &b.center_bf)),
         ("span", a.span != b.span),
         ("span mantissa", a.span_mantissa != b.span_mantissa),
@@ -1231,6 +1235,7 @@ fn early_inputs_differ(a: &RecomputeInputs, b: &RecomputeInputs) -> Option<&'sta
         ("precision", a.precision != b.precision),
         ("Julia flag", a.julia != b.julia),
         ("formula", a.formula != b.formula),
+        ("custom formula", custom(a) != custom(b)),
         ("Julia c", a.julia_c.0.to_bits() != b.julia_c.0.to_bits() || a.julia_c.1.to_bits() != b.julia_c.1.to_bits()),
         ("series approximation flag", a.do_sa != b.do_sa),
         ("BLA radius", a.bla_dc_max != b.bla_dc_max),
@@ -1877,6 +1882,7 @@ fn finish_reference(
         coarse_stage: false,
         orbit_tail,
         spawn_orbit_id: inp.spawn_orbit_id,
+        custom: inp.custom.as_ref().map_or(0, |c| c.shader.picture),
         blinken: inp.blinken,
         // The reuse path sets this on the way out; every other caller of `finish_reference` built
         // the orbit from a fresh pick. `from_disk` likewise, by `recompute_worker`.
@@ -7445,9 +7451,10 @@ impl FractadyneApp {
 
     /// The key that tells two renders of `fractal` apart where `formula_id` cannot: every custom
     /// formula is id 1000, so caches keyed on the id alone would serve one formula's frame for
-    /// another's. 0 for a built-in.
+    /// another's, or one parameter value's for another's. 0 for a built-in.
+    /// ⛔`CustomShader::picture`, never its `key`: a new value is the same module.
     pub(crate) fn custom_key_for(&self, fractal: FractalKind) -> u64 {
-        self.custom_shader_for(fractal).map_or(0, |s| s.key)
+        self.custom_shader_for(fractal).map_or(0, |s| s.picture)
     }
 
     /// The custom formula a reference orbit for `fractal` is built from: `Some` only for a
@@ -7460,6 +7467,11 @@ impl FractadyneApp {
         (fractal == FractalKind::Custom)
             .then(|| self.custom.clone().filter(|c| c.shader.perturbation.is_ok()))
             .flatten()
+    }
+
+    /// What [`RecomputeResult::custom`] must be for a reference to serve the view as it is now.
+    pub(crate) fn custom_reference_key(&self) -> u64 {
+        self.custom_reference_formula_for(self.fractal).map_or(0, |c| c.shader.picture)
     }
 
     /// Whether `fractal` renders by perturbation past the direct range: a built-in by its spec, a
@@ -9548,7 +9560,7 @@ impl FractadyneApp {
             // it did NOT reproduce in the harness, so this is the rule being restored, not a
             // confirmed fix for that report.)
             fractal.formula_id().hash(&mut h);
-            // Every custom formula is id 1000: its shader key tells them apart.
+            // Every custom formula is id 1000: its picture key, its values included, tells them apart.
             self.custom_key_for(fractal).hash(&mut h);
             julia.hash(&mut h);
             // What the iteration accumulates, and only the parameters of what it accumulates: the
@@ -10096,6 +10108,15 @@ impl FractadyneApp {
             if let Some(rx) = self.recompute_rx[vi].take() {
                 loop {
                     match rx.try_recv() {
+                        // Built for parameter values that have changed since (a formula slider): the
+                        // orbit of another picture. Not dropped when they changed, so that a drag
+                        // never runs more than one build for a view at a time: the next one, for the
+                        // values as they are then, starts once this one is in.
+                        Ok(res) if res.custom != self.custom_reference_key() => {
+                            self.perf.other_values_refs[vi.min(1)] += 1;
+                            refwaste_log("install", "OTHER-VALUES", res.ref_ms + res.series_ms + res.bla_ms);
+                            bl::emit(vi, bl::Kind::RefDropped, res.blinken.0, res.blinken.1, 0.0);
+                        }
                         Ok(res) => {
                             // Overtaken while it ran (`reactive_build_overtaken`): the installed
                             // reference fits this view better, so installing it would undo that.

@@ -6,28 +6,35 @@
 //! else is rebuilt from it. A formula that no longer parses (a file from a newer build, a hand
 //! edit) is reported and the view falls back to Mandelbrot rather than rendering something else.
 
-use fractadyne_core::ir::{self, parse::MAX_PARAMS};
+use fractadyne_core::ir;
 use fractadyne_gpu::custom::CustomShader;
 use std::sync::Arc;
 
 pub(crate) struct CustomFormula {
     /// What the user wrote, verbatim.
     pub(crate) source: String,
-    /// `p1`…`p5`, always [`MAX_PARAMS`] long (unused ones are 0).
+    /// `p1`…`p5`, always all of them ([`filled`]).
     pub(crate) params: Vec<(f64, f64)>,
     pub(crate) formula: ir::Formula,
     pub(crate) shader: Arc<CustomShader>,
 }
 
 impl CustomFormula {
-    /// Parse `source`, bake `params`, generate and validate the shader. The error is a sentence
-    /// for the user (a parse error names its line and column).
+    /// Parse `source`, generate and validate the shader, and take `params` ([`filled`]). The error
+    /// is a sentence for the user (a parse error names its line and column).
     pub(crate) fn compile(source: &str, params: &[(f64, f64)]) -> Result<Self, String> {
         let formula = ir::parse::parse(source).map_err(|e| e.to_string())?;
-        let mut params = params.to_vec();
-        params.resize(MAX_PARAMS, (0.0, 0.0));
+        let params = filled(source, params);
         let shader = fractadyne_gpu::custom::build(&formula, &params).map_err(|e| e.to_string())?;
         Ok(CustomFormula { source: source.to_string(), params, formula, shader: Arc::new(shader) })
+    }
+
+    /// The same formula with other values: its shader's module does not hold them, so nothing is
+    /// generated or compiled. The error is a value too large for the GPU.
+    pub(crate) fn with_params(&self, params: &[(f64, f64)]) -> Result<Self, String> {
+        let params = filled(&self.source, params);
+        let shader = self.shader.with_params(&params).map_err(|e| e.to_string())?;
+        Ok(CustomFormula { source: self.source.clone(), params, formula: self.formula.clone(), shader: Arc::new(shader) })
     }
 
     /// How many of `p1`…`p5` the formula reads.
@@ -49,6 +56,16 @@ impl CustomFormula {
             .collect::<Vec<_>>()
             .join(";")
     }
+}
+
+/// A value for each of `p1`…`p5`: the ones given, then each other's slider defaults
+/// ([`crate::formula_sliders::defaults`]), which are 0 without a slider.
+pub(crate) fn filled(source: &str, given: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut params = crate::formula_sliders::defaults(source);
+    for (p, g) in params.iter_mut().zip(given) {
+        *p = *g;
+    }
+    params.to_vec()
 }
 
 /// One line on how deep `formula` renders, for the dialog — of the text as typed, so the answer
