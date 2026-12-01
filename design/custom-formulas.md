@@ -299,8 +299,13 @@ drifted, and does not ask about the values.
 - **Stage 1 (done):** the frame record's `val_bits` and `val_seq` (schema 13,
   `render::value_refresh`), which say what the app does today. The rules above are written as pure
   functions, with unit tests that go through every case and through whole drags, a new value on
-  every frame included. Each goes in with its first use. Then stages 2 to 4, all off by default
-  until the last: the stop and the values drawn; the reuse hold; the full tests.
+  every frame included. Each goes in with its first use.
+- **Stage 2, part 1 (done, off by default):** with `VALUE_REFRESH` on, a pinned refresh stops when
+  its values change (`value_refresh::must_stop`, `PinStop::Values`). The self-test `value-stop`
+  plans frames with the reference kept, and draws nothing. Off, it must mix values; on, it must
+  not. The values a split refresh records as it starts are for stage 3's tests.
+- **Next,** all off by default until the last: the values drawn (the rest of stage 2); the reuse
+  hold (stage 3); the full tests (stage 4).
 
 ## 5. Phases and gates
 

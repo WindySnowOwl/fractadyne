@@ -1,6 +1,14 @@
 use super::*;
 
 #[test]
+fn a_refresh_stops_before_a_pass_on_other_values() {
+    for (own, next) in (0..3).flat_map(|a| (0..3).map(move |b| (a, b))) {
+        assert_eq!(must_stop(true, own, next), own != next, "{own} then {next}");
+        assert!(!must_stop(false, own, next), "switched off, it is as today");
+    }
+}
+
+#[test]
 fn the_record_says_what_differs() {
     use seen::*;
     let v = |set, drawn, shown| Values { set, drawn, shown };

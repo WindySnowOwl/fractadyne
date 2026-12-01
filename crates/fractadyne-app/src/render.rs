@@ -8561,7 +8561,14 @@ impl FractadyneApp {
                     && crate::motion_worker::frame_quality(rc.frozen_res, rc.frozen_l2, log2mag)
                         >= crate::motion_worker::frame_quality(pin_res, p.log2mag, log2mag)
             });
-            let verdict = if superseded {
+            // ⛔Before everything that could go on with it, show it or run its next set: a pass on other
+            // values than its own would mix two pictures (`value_refresh`).
+            let other_values = self.perf.pin[vsub]
+                .as_ref()
+                .is_some_and(|p| value_refresh::must_stop(self.perf.value_refresh, p.values, values_now));
+            let verdict = if other_values {
+                PinVerdict::Stop(PinStop::Values)
+            } else if superseded {
                 self.perf.live_stats[vsub].superseded += 1;
                 PinVerdict::Stop(PinStop::Superseded)
             } else {
@@ -8727,7 +8734,7 @@ impl FractadyneApp {
                         PinStop::Drift | PinStop::Pan | PinStop::Turn => bl::Abandon::Drift,
                         PinStop::Age => bl::Abandon::Age,
                         PinStop::Superseded => bl::Abandon::Superseded,
-                        PinStop::Orbit | PinStop::Panel => bl::Abandon::Rekeyed,
+                        PinStop::Orbit | PinStop::Panel | PinStop::Values => bl::Abandon::Rekeyed,
                         _ => bl::Abandon::Other,
                     };
                     bl::emit(vsub, bl::Kind::PinAbandon, why as u32, 0, 0.0);
@@ -11536,6 +11543,9 @@ pub(crate) enum PinStop {
     Settled,
     /// The reference changed (install or extension) — resume state is for another orbit.
     Orbit,
+    /// The custom formula's values are no longer the pin's (`VALUE_REFRESH`,
+    /// `value_refresh::must_stop`). Not one of [`pin_verdict`]'s: decided before it is asked.
+    Values,
     /// The live view zoomed past `PIN_ABANDON_OCTAVES` — re-pin at the live view instead.
     Drift,
     /// The live view panned the pinned content out of the picture.

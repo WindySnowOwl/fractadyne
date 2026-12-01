@@ -1369,6 +1369,9 @@ struct Perf {
     /// The custom formula's values each view last drew, and how many times it has taken up others
     /// (the frame record's `val_seq`). Only recorded.
     value_seq: [(u64, u16); 2],
+    /// `VALUE_REFRESH`, as the app started. A field, as a self-test plans frames both ways and may
+    /// not run under another setting.
+    value_refresh: bool,
     /// Latched once per session: a build rate this high is a bug, not a workload (the reactive
     /// path plus a full lookahead queue is single digits per second).
     build_storm_warned: bool,
@@ -2745,6 +2748,7 @@ impl Default for Perf {
             overtaken_installs: [0, 0],
             other_values_refs: [0, 0],
             value_seq: [(0, 0); 2],
+            value_refresh: crate::tunables::cost().value_refresh == 1,
             build_storm_warned: false,
             rate_t0: None,
             recompute_per_s: 0.0,

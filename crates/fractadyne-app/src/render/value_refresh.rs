@@ -1,14 +1,17 @@
 //! Which values of a custom formula a deep live view draws while they change (a slider drag, a
 //! tour's gliding values; design/custom-formulas.md 4.10), as far as it is built.
 //!
-//! Today such a view draws the values that are set, and keeps its old picture until they stop. What
-//! is here is what the frame record says of it ([`seen_bits`]), and nothing decides by it.
+//! Today such a view draws the values that are set, and keeps its old picture until they stop. The
+//! frame record says so ([`seen_bits`]), and nothing decides by that. With `VALUE_REFRESH` (off
+//! by default), a refresh also stops when its values change ([`must_stop`]).
 //!
 //! ⛔**A pass on other values than its refresh's would mix two pictures.** A walk that is not pinned
 //! restarts when its values change: its identity (`WalkSig`) has them. A PINNED one skips that test
 //! (`decide`: "every sig input above is captured"), and the values are not captured, so it would
 //! resume one picture's state under another's values. A value's change drops the view's reference,
-//! and today that ends such a pin before its next pass. [`seen::REFRESH_DIFFERS`] says if one is not.
+//! and today that ends such a pin before its next pass. A view that keeps drawing one set of values
+//! will not drop it, so [`must_stop`] does not rely on it. [`seen::REFRESH_DIFFERS`] says if a pass
+//! could have mixed two.
 //!
 //! Values are named by their key, `CustomShader::picture`: the text, its values, and its slice with
 //! every digit of its anchor. 0 is no custom formula.
@@ -23,6 +26,14 @@ pub(crate) struct Values {
     /// Those of the picture on screen. `None`: not known. There is none yet, or it is the second
     /// graphics card's.
     pub(crate) shown: Option<u64>,
+}
+
+/// Whether a refresh must stop before its next pass: `refresh` is what its passes so far drew, and
+/// `drawing` is what the next would. ⛔Asked before the pin's verdict, which goes on past a change of
+/// reference at the same point (`same_point`), may show a finished walk of the old values, and for
+/// a split refresh asks nothing of the reference.
+pub(crate) fn must_stop(on: bool, refresh: u64, drawing: u64) -> bool {
+    on && refresh != drawing
 }
 
 /// The bits of the frame record's `val_bits`. Part of its schema: append, never renumber.
