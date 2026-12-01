@@ -542,6 +542,11 @@ detail is in the git history.
   whose small pass waited behind the app's own thumbnails keeps its limit now. Work that is slow
   by itself is limited as before. Time the app spends on the rest of the frame before it sends
   the work no longer counts either: a first frame of 6.5 s at start-up counted as the card's.
+- **Closing the dual view no longer upsets the remaining view's timing.** Each view times its
+  work on the graphics card, and the app falls back to the clock when those times stop coming. If
+  the second view was still calculating when it closed, its last time never came. The app then
+  kept switching the remaining view between the two ways of timing, until the second view was
+  opened again. A view that is not on screen no longer counts as waiting for a time.
 - **The palette browser no longer stops the app.** Over a view supersampled several times, its
   thumbnails could hold the graphics card for about a second, and Fractadyne with it. All 190 of a
   pane at 7× took an RTX 3070 0.8 to 1.0 s, and at 8× an RTX 3080 0.9 s. In the dual view one pane's

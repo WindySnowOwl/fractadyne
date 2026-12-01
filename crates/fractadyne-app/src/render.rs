@@ -8111,7 +8111,11 @@ impl FractadyneApp {
             // deep views apart. See `ViewResources::content_stamp`.
             view_stamp: pos_sig,
             provenance: Default::default(), // completed below, once the frame's kind is classified
-            ran_out: Some(self.perf.gpu_ran[vsub].clone()),
+            ran_out: Some({
+                // This frame draws the view (`Perf::view_drawn`).
+                self.perf.view_drawn[vsub] = self.perf.frame_idx;
+                self.perf.gpu_ran[vsub].clone()
+            }),
             content_stamp_out: Some(self.perf.content_stamp[vsub].clone()),
             adopt: None,
             adopt_hold: false,
