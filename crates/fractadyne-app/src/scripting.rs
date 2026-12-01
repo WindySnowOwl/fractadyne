@@ -4382,7 +4382,13 @@ impl FractadyneApp {
                         // and a tree for this frame's phase fails `precomputed_matches` there.
                         let held = (self.coloring.trap_place, self.coloring.interior_trap_place);
                         s2.phases.apply(&mut self.coloring.trap_place, &mut self.coloring.interior_trap_place);
+                        // ⭐And with its custom formula and values: a reference is their orbit. Built
+                        // with this frame's, it drew the successor with them (2026-11-30).
+                        let held_custom = s2.custom.clone().map(|c| self.custom.replace(c));
                         let spawned = self.spawn_export_reference_reusing(&vp2, self.julia_mode, budget2, &cands2);
+                        if let Some(c) = held_custom {
+                            self.custom = c;
+                        }
                         (self.coloring.trap_place, self.coloring.interior_trap_place) = held;
                         if let Some(p) = spawned {
                             pending_ref = Some((nfi, p));

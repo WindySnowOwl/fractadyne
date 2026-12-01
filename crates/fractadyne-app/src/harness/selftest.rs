@@ -85,7 +85,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
-    "trap-tail-repeat", "formula-params",
+    "trap-tail-repeat", "formula-params", "tour-formula-values",
 ];
 
 /// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
@@ -14347,6 +14347,14 @@ zoom = \"1e94\"
             }
         }
 
+        // ---- A rendered tour's frames show their own formula values (2026-11-30) ----
+        // Not the frame before's, whose reference the frame after it was given: `tour_formula_values`.
+        if want("tour-formula-values") {
+            for c in self.tour_formula_values_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
         // ---- A tour frame fits the orbit trap's palettes to its own values (2026-11-26) ----
         // As the live view fits them to the screen's ("Always fit range", the inside's fit):
         // `tour_trap_fit`.
@@ -17302,6 +17310,7 @@ mod count_base;
 mod formula_params;
 mod hold_view;
 mod round_trip;
+mod tour_formula_values;
 mod tour_trap_fit;
 mod trap_fit_view;
 mod trap_tail_repeat;
