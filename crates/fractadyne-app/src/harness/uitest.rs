@@ -703,17 +703,39 @@ struct TourSeen {
     /// values and resolution) and the values on screen then; the capture asked for when a value
     /// refresh's picture came up while the values moved, and those made (at most [`VALUE_SHOTS`]),
     /// held against exports at their own values once the step is over; captures whose reply never
-    /// came; and the formula the step began with, for the control.
+    /// came; and the formula the step began with, for the control. Then, for each capture, its
+    /// distance from the export at its own values, from the one at the step's first values, and the
+    /// two exports' from each other ([`FractadyneApp::uitest_value_exports`]).
     value_pin: Option<(u64, [u32; 2])>,
     value_shown: Option<u64>,
     value_shot: Option<ValueShot>,
     value_shots: Vec<ValueShot>,
     value_lost: u32,
     first_formula: Option<std::sync::Arc<crate::custom_formula::CustomFormula>>,
+    value_diffs: Vec<[Option<f64>; 3]>,
 }
 
 /// The most value pictures a step captures (`TourSeen::value_shots`).
 const VALUE_SHOTS: usize = 8;
+
+/// Mean |difference| of the luma of two exports of `res` pixels across the middle 60% of each axis
+/// (the region [`FractadyneApp::uitest_cells_diff`] reads): how far apart two values' pictures are.
+fn exports_apart(a: &[u8], b: &[u8], res: [u32; 2]) -> Option<f64> {
+    let (w, h) = (res[0] as usize, res[1] as usize);
+    if w < 5 || h < 5 || a.len() < w * h * 4 || b.len() < w * h * 4 {
+        return None;
+    }
+    let luma = |q: &[u8]| 0.299 * f64::from(q[0]) + 0.587 * f64::from(q[1]) + 0.114 * f64::from(q[2]);
+    let (mut sum, mut n) = (0.0, 0usize);
+    for y in h / 5..h * 4 / 5 {
+        for x in w / 5..w * 4 / 5 {
+            let i = (y * w + x) * 4;
+            sum += (luma(&a[i..i + 4]) - luma(&b[i..i + 4])).abs();
+            n += 1;
+        }
+    }
+    (n > 0).then(|| sum / n as f64)
+}
 
 /// A value refresh's picture on screen while the values moved (stage 3): its formula, its resolution,
 /// the frame its capture was asked on, and the screenshot.
@@ -2398,6 +2420,7 @@ impl FractadyneApp {
                 if let Some(image) = shot {
                     let step = ut.steps[ut.idx].clone();
                     let recording = Instant::now();
+                    self.uitest_value_exports(&mut ut, &step);
                     let res = self.uitest_record(&ut, &step, &image);
                     // ⚠The formula steps' record exports the view, here on the UI thread, and an export
                     // of a custom formula compiles its own pipelines first: over a second when
@@ -2697,7 +2720,7 @@ impl FractadyneApp {
     /// moved is captured (at most [`VALUE_SHOTS`]): the values the refresh running at the last frame drew
     /// are the ones on screen now. The screenshot comes back next frame, while the screen still shows
     /// that picture (the next refresh's display gate holds it); the export it is held against waits for
-    /// the step's end ([`Self::uitest_value_pictures_check`]), off the frames being watched.
+    /// the step's end ([`Self::uitest_value_exports`]), off the frames being watched.
     fn uitest_watch_value_pictures(&self, ctx: &egui::Context, seen: &mut TourSeen) {
         if seen.value_shot.as_ref().is_some_and(|s| s.image.is_none()) {
             let reply = ctx.input(|i| {
@@ -2730,24 +2753,64 @@ impl FractadyneApp {
         seen.value_pin = self.perf.pin[0].as_ref().filter(|p| p.value).map(|p| (p.values, p.resolution.get()));
     }
 
-    /// Stage 3's check of the pictures [`Self::uitest_watch_value_pictures`] captured: each against an
-    /// export at its own values, and against one at the values the step began with, both at the
-    /// picture's own size ([`Self::uitest_cells_diff`]). Its own within 3 levels, and the step's first
-    /// values at least four times as far from one of them, so the comparison can tell values apart.
-    /// With none captured (the setting off, or none came up while the values moved) there is nothing
-    /// to hold, and it says so.
-    fn uitest_value_pictures_check(&self, ut: &UiTest) -> Check {
-        let seen = ut.tour_seen.clone().unwrap_or_default();
-        let (mut own, mut other) = (Vec::new(), Vec::new());
+    /// Stage 3: each picture [`Self::uitest_watch_value_pictures`] captured, against an export at its
+    /// own values and one at the values the step began with, both at the picture's own size
+    /// ([`Self::uitest_cells_diff`]), and the two exports against each other ([`exports_apart`]), once
+    /// the step is over ([`Self::uitest_value_pictures_check`] reads them).
+    ///
+    /// ⛔Each export builds ITS OWN reference. In a deep view a formula's values are in its reference
+    /// orbit, and `z^2 + c + p1`'s p1 ONLY there (the step of the pixels' differences from it has
+    /// none). An export that swapped only the shader kept the reference of the step's last values, so
+    /// both came out the last values' picture: 57.7 levels from the RX 6800 XT's first capture, each,
+    /// 2026-12-01. So `self.custom` is swapped for each export and put back after:
+    /// [`Self::current_export_request_for`] builds a fresh reference from it and leaves the live
+    /// view's alone. An export is made once for each formula and size.
+    fn uitest_value_exports(&mut self, ut: &mut UiTest, step: &Step) {
+        if !matches!(step.kind, StepKind::Screen(Screen::TourValuesDeep | Screen::FormulaSliderDeepLong)) {
+            return;
+        }
+        let Some(seen) = ut.tour_seen.as_mut() else { return };
+        let saved = self.custom.clone();
+        let first_formula = seen.first_formula.clone();
+        // An export, by its formula's picture key and its size.
+        type Made = ((u64, [u32; 2]), Option<Vec<u8>>);
+        let mut made: Vec<Made> = Vec::new();
+        let mut diffs = Vec::new();
         for s in &seen.value_shots {
             let Some(image) = s.image.as_deref() else { continue };
-            let against = |f: &crate::custom_formula::CustomFormula| {
-                self.uitest_export_view_with(s.res, |r| r.custom = Some(f.shader.clone()))
-                    .and_then(|e| self.uitest_cells_diff(image, &e, s.res))
-            };
-            own.push(against(&s.formula));
-            other.push(seen.first_formula.as_deref().and_then(|f| against(f)));
+            let mut pair = [None, None];
+            for (slot, f) in pair.iter_mut().zip([Some(&s.formula), first_formula.as_ref()]) {
+                let Some(f) = f else { continue };
+                let key = (f.shader.picture, s.res);
+                if let Some((_, e)) = made.iter().find(|(k, _)| *k == key) {
+                    slot.clone_from(e);
+                    continue;
+                }
+                self.custom = Some(f.clone());
+                crate::diag::alive();
+                let e = self.uitest_export_view(s.res);
+                made.push((key, e.clone()));
+                *slot = e;
+            }
+            let [own, first] = pair;
+            let diff = |e: &Option<Vec<u8>>| e.as_deref().and_then(|e| self.uitest_cells_diff(image, e, s.res));
+            let apart = own.as_deref().zip(first.as_deref()).and_then(|(a, b)| exports_apart(a, b, s.res));
+            diffs.push([diff(&own), diff(&first), apart]);
         }
+        self.custom = saved;
+        seen.value_diffs = diffs;
+    }
+
+    /// Stage 3's check of the pictures [`Self::uitest_watch_value_pictures`] captured, from
+    /// [`Self::uitest_value_exports`]: each within 3 levels of the export at its own values, and the
+    /// step's first values at least four times as far from one of them, so the comparison can tell
+    /// values apart (two exports that came out the same cannot pass). With none captured (the setting
+    /// off, or none came up while the values moved) there is nothing to hold, and it says so.
+    fn uitest_value_pictures_check(&self, ut: &UiTest) -> Check {
+        let seen = ut.tour_seen.clone().unwrap_or_default();
+        let own: Vec<Option<f64>> = seen.value_diffs.iter().map(|d| d[0]).collect();
+        let other: Vec<Option<f64>> = seen.value_diffs.iter().map(|d| d[1]).collect();
+        let apart: Vec<Option<f64>> = seen.value_diffs.iter().map(|d| d[2]).collect();
         let worst = own.iter().map(|d| d.unwrap_or(f64::INFINITY)).fold(0.0, f64::max);
         let farthest = other.iter().map(|d| d.unwrap_or(0.0)).fold(0.0, f64::max);
         let pass = own.is_empty() || (worst <= 3.0 && farthest >= 4.0 * worst.max(1.0));
@@ -2757,12 +2820,13 @@ impl FractadyneApp {
             verdict: if pass { Verdict::Pass } else { Verdict::Fail },
             detail: format!(
                 "{} value pictures captured while the values moved ({} captures lost), at {:?}; against exports at their own values \
-                 and size [{}] levels, at the values the step began with [{}]",
+                 and size [{}] levels, at the values the step began with [{}]; the two exports apart [{}]",
                 own.len(),
                 seen.value_lost,
                 seen.value_shots.iter().map(|s| s.res).collect::<Vec<_>>(),
                 list(&own),
                 list(&other),
+                list(&apart),
             ),
         }
     }
