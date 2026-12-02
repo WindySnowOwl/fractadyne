@@ -340,6 +340,19 @@ drifted, and does not ask about the values.
   build); off, the same change plans 0 or 1. The plan has no
   readings, a fixed budget and no wait for a pass to land. It says that many passes will be asked
   for, not how many a card would run.
+- **In real windows (2026-12-01), off and then on, on four cards** (PLUTO's RX 6800 XT and RTX
+  3070, this PC's RTX 3070 and RTX 3080; 3 deep drags and 3 at home each way, 48 in all, with
+  `FRACTADYNE_TRACE=gpu` so every deep pass has a time): no stop rule was met. On the two slow
+  cards (45 to 47 ms a frame), on sent at most one refresh of one pass a stop, no larger than
+  off's (PLUTO's RTX 3070: 4, then 0 and 0; off 4 in each). On the two fast ones (about 18 ms),
+  a drag is never taken as stopped, and nothing was sent while it moved, off or on. The longest
+  deep pass took 24 ms, and every final picture was right. The picture on screen did not change
+  during the drag, as stage 2 does not change it.
+- ⛔**A GPU time that lands on a frame that only reprojects is dropped where there is no
+  calibration** (`Perf::paired_reading_prices`): on both RTX 3070s (`ceilings.toml` has the RTX
+  3080 and the RX 6800 XT only), and in floatexp on every card (`calibration::opening_for`). The
+  app then learns nothing from that pass. The drags were at 2^42, a mode the RX 6800 XT is
+  calibrated for.
 - **Next,** all off by default until the last: the reuse hold (stage 3), then the full tests
   (stage 4).
 
