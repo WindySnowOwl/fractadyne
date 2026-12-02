@@ -426,6 +426,18 @@ impl crate::FractadyneApp {
         self.perf.value_refresh = true;
         self.perf.value_motion = c.on;
         self.perf.value_limits = Default::default();
+        // The made-up GPU is the whole GPU here: nothing of an earlier group's frames is in flight, and
+        // nothing they measured sizes these passes. Run after the rest of the self-test, the motion jam
+        // counted their dispatches, which no completion ever took off, and held every pass of the
+        // case where the start-up budget binds to the opening guess: it never saw its bound (792 of 793,
+        // 2026-12-01). `value_motion_case` puts all of it back.
+        self.perf.meter = Default::default();
+        (self.perf.motion_step_last, self.perf.motion_work_last) = ([0; 2], [0; 2]);
+        (self.perf.full_inflight, self.perf.full_reg_pending) = (Default::default(), Default::default());
+        self.perf.chunk_late[0] = Default::default();
+        self.perf.late_readings[0].clear();
+        self.perf.chunk_pass_dt[0] = 0.0;
+        self.perf.chunk_bands[0] = [0; crate::tunables::CHUNK_BANDS];
         // ⛔The viewport keeps its size (a larger panel is the same view in more pixels, of the same
         // shape): resized, the view would be another depth, with a reference still to build.
         if !self.planned_whole_picture(c.panel, c.budget) {
