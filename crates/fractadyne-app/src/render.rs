@@ -7467,6 +7467,32 @@ impl FractadyneApp {
         if let Some(v) = d.hold_verified {
             self.perf.content[vs.min(1)].hold_verified = v;
         }
+        // ⭐Stage 3 (the user, 2026-12-02): a walk at rest that keeps a value refresh's picture shows its
+        // own once that has converged (`value_refresh::walk_converged`), and goes on underneath: the GPU
+        // serves the snapshot only while it is verified, and shows the walk live without it. ⛔Only a
+        // reading of a pass sent at rest counts: one of a moving pass after the snapshot would reveal a
+        // texture the drag left half drawn. So a moving frame moves the mark on (a frame planned as
+        // moving at the stop, `Limits::settling`, is one).
+        if let Some(since) = self.perf.hold_value_pic[vs] {
+            let ct = &mut self.perf.content[vs.min(1)];
+            let ready = ct.last.as_ref().is_some_and(|r| {
+                crate::render::value_refresh::walk_converged(r.tag, r.cursor, r.escaped, r.px, r.esc_max_bits, since)
+            });
+            if !d.display_hold {
+                self.perf.hold_value_pic[vs] = None;
+            } else if interacting {
+                self.perf.hold_value_pic[vs] = Some(self.perf.frame_idx);
+            } else if ready && ct.hold_verified {
+                ct.hold_verified = false;
+                self.perf.hold_value_pic[vs] = None;
+                if crate::diag::trace_on("tile") {
+                    crate::diag::trace(
+                        "tile",
+                        format!("value-hold-reveal v={vs} f={}: the walk at rest has converged; shown over the value picture", self.perf.frame_idx),
+                    );
+                }
+            }
+        }
         if let Some(p) = d.aa_probe {
             self.perf.aa_probe[vs] = Some((p.ss, p.frame, 0.0, p.steps));
         }
@@ -8780,6 +8806,7 @@ impl FractadyneApp {
                     // ordinary freeze path — a proven drop, not a new gate); large drift → the
                     // next pin starts this same frame, snapshotting the fresh texture.
                     self.ref_cache[vsub].shown_values = Some(pin.values);
+                    self.perf.texture_value_pic[vsub] = pin.value;
                     self.ref_cache[vsub].frozen_center = Some(pin.center_bf.clone());
                     self.ref_cache[vsub].frozen_l2 = pin.log2mag;
                     self.ref_cache[vsub].frozen_rot = pin.rotation;
@@ -11002,6 +11029,7 @@ impl FractadyneApp {
             if let Some((d, into_hold)) = self.live_take(vi, interacting, l2_now, real_frame, display_hold, hold_copy) {
                 let t = &d.ticket;
                 self.ref_cache[vi].shown_values = None;
+                self.perf.texture_value_pic[vi] = false;
                 self.ref_cache[vi].frozen_center = Some(t.center_bf.clone());
                 self.ref_cache[vi].frozen_l2 = t.log2mag;
                 self.ref_cache[vi].frozen_rot = t.rotation;
@@ -11017,6 +11045,7 @@ impl FractadyneApp {
                     self.perf.content[vsub].hold_verified = true;
                     self.perf.hold_view[vs] = self.ref_cache[vi].drawn_view();
                     self.perf.hold_values[vs] = None;
+                    self.perf.hold_value_pic[vs] = None;
                 } else {
                     // Complete by construction, and checked to hold a picture on the worker.
                     let ct = &mut self.perf.content[vsub];
@@ -11102,6 +11131,7 @@ impl FractadyneApp {
                 self.perf.hold_view[vs] = held;
                 // …and whose values it is, before the latch below names the texture's new ones.
                 self.perf.hold_values[vs] = self.ref_cache[vi].shown_values;
+                self.perf.hold_value_pic[vs] = self.perf.texture_value_pic[vi].then_some(self.perf.frame_idx);
             }
             // While a PIN (or its dirty residue) gates the display, the snapshot transform is
             // recomputed EVERY frame against the LIVE view — the frozen bookkeeping still
@@ -11157,6 +11187,7 @@ impl FractadyneApp {
                     }
                 }
                 self.ref_cache[vi].shown_values = Some(values_now);
+                self.perf.texture_value_pic[vi] = false;
                 self.ref_cache[vi].frozen_center = Some(center_bf.clone());
                 self.ref_cache[vi].frozen_l2 = log2mag;
                 self.ref_cache[vi].frozen_rot = view_rot;
@@ -11280,6 +11311,7 @@ impl FractadyneApp {
             if hold_copy {
                 self.perf.hold_view[vs] = drawn;
                 self.perf.hold_values[vs] = self.ref_cache[vi].shown_values;
+                self.perf.hold_value_pic[vs] = self.perf.texture_value_pic[vi].then_some(self.perf.frame_idx);
             } else if moved {
                 self.perf.hold_jump[vi.min(1)] = true;
             }
@@ -11292,6 +11324,7 @@ impl FractadyneApp {
             if tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
                 self.ref_cache[vi].direct_view = here;
                 self.ref_cache[vi].shown_values = Some(values_now);
+                self.perf.texture_value_pic[vi] = false;
                 self.perf.hold_jump[vi.min(1)] = false;
             }
         }

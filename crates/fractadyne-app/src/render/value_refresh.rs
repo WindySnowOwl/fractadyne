@@ -508,6 +508,23 @@ pub(crate) fn pin_policy(value_pin: bool, settling: bool, base: super::RefreshPo
     }
 }
 
+/// Has a walk at rest that keeps a value refresh's picture (the small one drawn at the stop, or one
+/// adopted while moving) a picture of its own to show instead (the user, 2026-12-02)? Its latest
+/// reading (`tag`, `cursor`, `escaped` of `px`, the top of its escapes `esc_max_bits`) is of a pass sent
+/// after the snapshot was taken (`since`: a still view runs nothing else), it shows a picture, and the
+/// walk is past `RANGE_TOP_MARGIN` times the top of the escapes it has seen: none came in the last
+/// fifth of it, the test a pin's early finish makes (`RefreshPolicy::Converged`). ⛔Held to the walk's
+/// end, PLUTO's RTX 3070 showed the 32x24 picture for 25 s; its walk passed this 2.9 s after let-go.
+pub(crate) fn walk_converged(tag: u64, cursor: u32, escaped: u32, px: u32, esc_max_bits: u32, since: u64) -> bool {
+    let top = f32::from_bits(esc_max_bits);
+    tag > since
+        && super::content_has_detail(escaped, px)
+        && esc_max_bits != u32::MAX
+        && top.is_finite()
+        && top > 0.0
+        && f64::from(cursor) >= f64::from(top) * crate::tunables::RANGE_TOP_MARGIN
+}
+
 /// The frame record's stage 3 bits ([`seen`]).
 pub(crate) fn motion_bits(value_pin: bool, held: bool, cut_out: bool) -> u8 {
     let bit = |on: bool, bit: u8| if on { bit } else { 0 };

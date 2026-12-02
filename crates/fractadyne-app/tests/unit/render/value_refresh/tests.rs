@@ -483,3 +483,17 @@ fn a_value_refresh_at_the_stop_ends_once_its_picture_has_converged() {
     assert_eq!(pin_policy(false, true, Full), Full);
     assert_eq!(pin_policy(false, false, Converged), Converged);
 }
+
+#[test]
+fn a_walk_at_rest_shows_itself_over_a_value_picture_once_converged() {
+    let top = 3764.0f32.to_bits();
+    // PLUTO's RTX 3070 (2026-12-02): every escape by 3,764; past 1.25 times that, it shows itself.
+    assert!(walk_converged(1300, 4849, 716_625, 716_625, top, 790));
+    assert!(!walk_converged(1300, 4068, 716_625, 716_625, top, 790));
+    // Only a reading of a pass sent after the snapshot: the snapshot's own frame and before are not the walk's.
+    assert!(!walk_converged(790, 9000, 716_625, 716_625, top, 790));
+    // Nothing escaped yet, or no range read: not yet.
+    assert!(!walk_converged(1300, 9000, 0, 716_625, 0, 790));
+    assert!(!walk_converged(1300, 9000, 5, 716_625, u32::MAX, 790));
+    assert!(!walk_converged(1300, 9000, 5, 716_625, f32::NAN.to_bits(), 790));
+}

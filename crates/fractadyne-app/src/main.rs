@@ -2060,6 +2060,12 @@ struct Perf {
     /// snapshot was taken; `None`: not known, or a second card's frame). Only recorded: the frame
     /// record's values on screen (`value_refresh::on_screen`).
     hold_values: [Option<u64>; 2],
+    /// The live texture holds a picture a value refresh drew (`PinnedRefresh::value`, adopted), until
+    /// another frame is latched over it.
+    texture_value_pic: [bool; 2],
+    /// The hold snapshot is of such a picture: the frame it was taken on (`None`: it is not). A walk at
+    /// rest shows its own picture over it once that has converged (`value_refresh::walk_converged`).
+    hold_value_pic: [Option<u64>; 2],
     /// True while a view's settle grid has tiles left — holds the AA ramp and keeps repaints coming.
     tile_pending: [bool; 2],
     /// Progressive on-settle supersampling (deep-zoom despeckle): samples folded so far, whether the
@@ -3027,6 +3033,8 @@ impl Default for Perf {
             hold_turn: [[0.0; 2]; 2],
             hold_view: [None, None],
             hold_values: [None, None],
+            texture_value_pic: [false, false],
+            hold_value_pic: [None, None],
             tile_turn: u64::MAX,
             interact_frame: [0, 0],
             fe_iter_frame: [0, 0],
