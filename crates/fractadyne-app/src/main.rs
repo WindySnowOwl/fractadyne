@@ -1372,6 +1372,11 @@ struct Perf {
     /// `VALUE_REFRESH`, as the app started. A field, as a self-test plans frames both ways and may
     /// not run under another setting.
     value_refresh: bool,
+    /// `VALUE_REFRESH` 2, stage 3: a moving deep view draws the values it is at (implies
+    /// `value_refresh`). A field for the same reason.
+    value_motion: bool,
+    /// Stage 3's limits, per view (`render::value_refresh::Limits`).
+    value_limits: [crate::render::value_refresh::Limits; 2],
     /// With it on, the values set as each view's frame began (the frame record's: the ones drawn
     /// can be others).
     values_set: [u64; 2],
@@ -2751,7 +2756,9 @@ impl Default for Perf {
             overtaken_installs: [0, 0],
             other_values_refs: [0, 0],
             value_seq: [(0, 0); 2],
-            value_refresh: crate::tunables::cost().value_refresh == 1,
+            value_refresh: crate::tunables::cost().value_refresh >= 1,
+            value_motion: crate::tunables::cost().value_refresh == 2,
+            value_limits: Default::default(),
             values_set: [0, 0],
             build_storm_warned: false,
             rate_t0: None,

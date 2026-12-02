@@ -26,6 +26,7 @@ fn pin() -> PinnedRefresh {
         started_frame: 1_000,
         split: 0,
         split_next: 0,
+        value: false,
     }
 }
 

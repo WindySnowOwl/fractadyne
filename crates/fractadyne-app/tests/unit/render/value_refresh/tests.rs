@@ -286,3 +286,148 @@ fn a_stopped_refresh_is_not_one_of_the_new_values() {
     assert_eq!((right.shown.len(), right.stopped, right.mixed), (42, 43, 0));
     assert_eq!(drag(How { stopped_counts: true, ..half }).shown.len(), 0, "the mistake");
 }
+
+// ---- stage 3 (`VALUE_REFRESH` 2) ----
+
+#[test]
+fn a_moving_view_wants_a_picture_of_the_values_it_draws() {
+    assert!(wants_picture(true, true, true, Some(1), 2));
+    assert!(wants_picture(true, true, true, None, 2), "not known whose: not of them");
+    assert!(!wants_picture(true, true, true, Some(2), 2), "its own picture is up");
+    assert!(!wants_picture(false, true, true, Some(1), 2), "switched off");
+    assert!(!wants_picture(true, false, true, Some(1), 2), "not a live deep view of a custom formula");
+    assert!(!wants_picture(true, true, false, Some(1), 2), "not moving (or a pin's frame, or a live refresh's)");
+    assert!(!wants_picture(true, true, true, Some(1), 0), "no custom formula");
+}
+
+#[test]
+fn a_value_refresh_starts_only_with_nothing_in_flight_and_nothing_cut_out() {
+    let mut l = Limits::default();
+    assert!(l.may_start(0));
+    assert!(!l.may_start(1), "a pass of the view is in flight");
+    l.cut_out = true;
+    assert!(!l.may_start(0), "cut out");
+    l.still();
+    assert!(l.may_start(0), "the view was still");
+    l.late = true;
+    assert!(!l.may_start(0), "a late pass runs");
+    l.finished(5);
+    assert!(l.may_start(0), "it has finished");
+}
+
+#[test]
+fn a_cap_grows_only_by_a_gpu_reading_within_the_target() {
+    let s = 1_000_000;
+    // Within the target, a GPU reading: to what fits, never past twice the pass.
+    assert_eq!(next_cap(s, s, PassTime::Gpu(5.0)), 2 * s);
+    assert_eq!(next_cap(s, s, PassTime::Gpu(1.0)), 2 * s, "fits ten times as many, but only twice");
+    assert_eq!(next_cap(s, s, PassTime::Gpu(8.0)), s * 10 / 8);
+    assert_eq!(next_cap(3 * s, s, PassTime::Gpu(5.0)), 3 * s, "a fast pass never lowers it");
+    // A completion within the target: nothing (limit 4).
+    assert_eq!(next_cap(s, s, PassTime::Completion(1.0)), s);
+    assert_eq!(next_cap(s, s, PassTime::Completion(0.0)), s);
+    // Over the target, whatever the time came from: to what would have fit.
+    assert_eq!(next_cap(s, s, PassTime::Gpu(20.0)), s / 2);
+    assert_eq!(next_cap(s, s, PassTime::Completion(40.0)), s / 4);
+    assert_eq!(next_cap(s / 10, s, PassTime::Gpu(20.0)), s / 10, "never above what it was");
+    assert_eq!(next_cap(s, s, PassTime::Gpu(1.0e9)), 1, "at least one step");
+    // Nothing to go on: a 0, NaN, a negative or an endless time, a pass of no steps.
+    for t in [PassTime::Gpu(0.0), PassTime::Gpu(f64::NAN), PassTime::Gpu(-1.0), PassTime::Completion(f64::INFINITY)] {
+        assert_eq!(next_cap(s, s, t), s, "{t:?}");
+    }
+    assert_eq!(next_cap(s, 0, PassTime::Gpu(5.0)), s);
+}
+
+#[test]
+fn a_pass_is_timed_by_its_reading_or_after_a_wait_by_its_completion() {
+    let w = crate::tunables::PIN_PRICE_WAIT_FRAMES;
+    let p = ValuePass { frame: 100, steps: 1, refresh: 100, sent_us: 1_000_000, done_us: 0 };
+    assert_eq!(pass_time(&p, Some(3.0), 101, 16.0), Some(PassTime::Gpu(3.0)), "a reading, at once");
+    assert_eq!(pass_time(&p, None, 100 + 10 * w, 16.0), None, "not seen to have finished");
+    let done = ValuePass { done_us: 1_080_000, ..p };
+    assert_eq!(pass_time(&done, None, 100 + w - 1, 16.0), None, "its reading may still come");
+    // 80 ms to its completion, less two 16 ms frames of the pipeline's.
+    assert_eq!(pass_time(&done, None, 100 + w, 16.0), Some(PassTime::Completion(48.0)));
+    assert_eq!(pass_time(&done, None, 100 + w, 50.0), Some(PassTime::Completion(0.0)), "never below 0");
+    assert_eq!(pass_time(&done, Some(f64::NAN), 100 + w, 0.0), Some(PassTime::Completion(80.0)), "an unusable reading is none");
+}
+
+#[test]
+fn a_refresh_cap_follows_its_own_passes_and_no_others() {
+    let mut l = Limits::default();
+    l.begin(10, 1_000, 1_000);
+    assert_eq!((l.refresh, l.cap), (10, 1_000), "it starts at its first pass");
+    l.sent(12, 1_000, 2_000);
+    assert_eq!(l.timed(10, PassTime::Gpu(2.0)), None);
+    assert_eq!(l.cap, 2_000, "the first pass's reading");
+    // Another refresh begins at its own size, and a pass of the one before sizes nothing of it.
+    l.begin(20, 500, 3_000);
+    assert_eq!(l.cap, 500);
+    assert_eq!(l.timed(12, PassTime::Gpu(1.0)), None);
+    assert_eq!(l.cap, 500, "a pass of the refresh before");
+    assert!(l.untimed.iter().flatten().all(|p| p.frame != 12), "timed once");
+    assert_eq!(l.timed(12, PassTime::Gpu(80.0)), None, "and never again");
+    assert!(!l.cut_out);
+    // A pass of 50 ms or more cuts out, once, and shrinks the cap: 500 x 10 / 50.
+    assert_eq!(l.timed(20, PassTime::Completion(50.0)), Some(50.0));
+    assert!(l.cut_out && !l.may_start(0));
+    assert_eq!(l.cap, 100);
+    // Just under it does not.
+    let mut m = Limits::default();
+    m.begin(30, 1_000, 0);
+    assert_eq!(m.timed(30, PassTime::Gpu(49.9)), None);
+    assert!(!m.cut_out);
+}
+
+#[test]
+fn passes_are_seen_to_finish_when_the_queue_is_empty() {
+    let mut l = Limits { late: true, ..Default::default() };
+    l.begin(10, 1_000, 1_000);
+    l.finished(900);
+    assert!(!l.late, "a late pass is over");
+    assert_eq!(l.untimed[0].map(|p| p.done_us), Some(1_000), "never before it went out");
+    l.sent(11, 1_000, 2_000);
+    l.finished(5_000);
+    let done: Vec<_> = l.untimed.iter().flatten().map(|p| (p.frame, p.done_us)).collect();
+    assert_eq!(done, vec![(10, 1_000), (11, 5_000)], "a pass seen to finish keeps its time");
+    // Full, the oldest goes.
+    for f in 12..20 {
+        l.sent(f, 1, 0);
+    }
+    let frames: Vec<_> = l.untimed.iter().flatten().map(|p| p.frame).collect();
+    assert_eq!(frames.len(), UNTIMED_MAX);
+    assert!(frames.iter().all(|&f| f >= 20 - UNTIMED_MAX as u64), "{frames:?}");
+}
+
+#[test]
+fn a_pass_is_late_only_in_the_queue_past_the_gates_wait() {
+    assert!(is_late(1, 170_001, 170_000));
+    assert!(!is_late(1, 170_000, 170_000));
+    assert!(!is_late(0, 1_000_000, 170_000), "finished");
+}
+
+#[test]
+fn tests_can_make_a_value_refresh_small() {
+    use crate::render::frame_plan::value_side_scale as side;
+    assert_eq!(side(true, 0.5, [1280, 800], 0), 0.5, "no limit");
+    assert_eq!(side(true, 0.5, [1280, 800], 32), 32.0 / 1280.0);
+    assert_eq!(side(true, 0.01, [1280, 800], 32), 0.01, "never larger than it would be");
+    assert_eq!(side(true, 1.0, [600, 900], 450), 0.5, "by the longest side");
+    assert_eq!(side(false, 0.5, [1280, 800], 32), 0.5, "only a frame that opens a value refresh");
+    assert_eq!(cap_iters(0, 1_000), 0, "no cap");
+    assert_eq!(cap_iters(10_000, 1_000), 10);
+    assert_eq!(cap_iters(10, 1_000), 1, "at least one");
+    assert_eq!(cap_iters(u64::MAX, 1), u32::MAX);
+    assert_eq!(cap_iters(5, 0), 5);
+}
+
+#[test]
+fn the_record_has_three_more_bits_of_its_own() {
+    use seen::*;
+    assert_eq!(motion_bits(false, false, false), 0);
+    assert_eq!(motion_bits(true, false, false), VALUE_PIN);
+    assert_eq!(motion_bits(false, true, false), VALUE_HELD);
+    assert_eq!(motion_bits(false, false, true), VALUE_CUT);
+    let all = [TRACKED, SET_DIFFERS, SHOWN_DIFFERS, SHOWN_UNKNOWN, REFRESH_DIFFERS, VALUE_PIN, VALUE_HELD, VALUE_CUT];
+    assert_eq!(all.iter().fold(0u8, |a, b| a | b), u8::MAX, "eight bits, one each");
+}

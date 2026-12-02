@@ -517,7 +517,8 @@ frame_record! {
     /// a live perturbation view of one, and without it no others; 2 the values drawn are not those
     /// set; 4 the picture on screen is of other values than those drawn; 8 which values it is of is
     /// not known; 16 a refresh is running of other values than those drawn, whose pass would mix
-    /// the two). And how many times the view has taken up other values (low 16 bits; counted
+    /// the two; and with `VALUE_REFRESH` 2, stage 3: 32 a value refresh is running, 64 a limit kept
+    /// one from starting, 128 value refreshes are cut out). And how many times the view has taken up other values (low 16 bits; counted
     /// whatever it draws): the same number is the same values, for as long as they are kept.
     val_bits: u8,
     val_seq: u16,

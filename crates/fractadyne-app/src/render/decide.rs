@@ -2249,6 +2249,14 @@ pub(crate) struct WalkDispatchInputs {
     /// 0, the old floor.
     #[serde(default)]
     pub(crate) card_ms_per_step: f64,
+    /// A VALUE REFRESH's pass (`value_refresh`, stage 3): the pin gate never escapes on the wall clock
+    /// (a pass that late stops the refresh instead, before this is asked), and a pass, or the moving
+    /// frame that opens one, carries no more than `value_cap_iters` iterations (0 = no cap), after
+    /// every other bound. Absent, as in every recording made before them: no cap, the escape as before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) no_escape: bool,
+    #[serde(default, skip_serializing_if = "zero_u32")]
+    pub(crate) value_cap_iters: u32,
     pub(crate) state: DispatchState,
 }
 
@@ -2421,9 +2429,10 @@ pub(crate) fn decide_walk_dispatch(i: &WalkDispatchInputs) -> WalkDispatchDecisi
                 i.last_dt_ms,
                 i.pin_timeout_scaled == 1,
             );
-            if st.pin_inflight > 0 && age_us > limit_us {
+            if st.pin_inflight > 0 && age_us > limit_us && !i.no_escape {
                 // ⚠An ESCAPE, counted and (the first per view) logged: the next pin pass
-                // goes out with this one possibly still running.
+                // goes out with this one possibly still running. (Never a value refresh's: one pass
+                // at a time, and one that late stops its refresh, `value_refresh::is_late`.)
                 st.pin_escapes = st.pin_escapes.saturating_add(1);
                 // The caller logs the first per view, always on, and traces the rest under `tile`.
                 events.push(DispatchEvent::PinEscape { age_us, limit_us, registered, n: st.pin_escapes });
@@ -2633,6 +2642,13 @@ pub(crate) fn decide_walk_dispatch(i: &WalkDispatchInputs) -> WalkDispatchDecisi
                 }
             } else {
                 (end, band)
+            };
+            // ⭐A VALUE REFRESH's pass, or the moving frame that opens one, carries no more than its cap
+            // (`value_refresh` limits 2 and 4), after every bound above, the pin's floor included.
+            let end = if i.value_cap_iters > 0 && (pin_frame || interacting) {
+                end.min(real_lo.saturating_add(i.value_cap_iters)).max(real_lo + 1).min(walk_end)
+            } else {
+                end
             };
             // START stays `cur` (0 on the first pass) so the shader takes its SA-seed
             // branch; the live work is [real_lo, end).

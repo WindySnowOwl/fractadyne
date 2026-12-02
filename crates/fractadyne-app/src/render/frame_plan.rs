@@ -449,6 +449,17 @@ pub(crate) fn refresh_scale(live_single_pass: bool, motion_scale: f64, res_scale
     if live_single_pass { motion_scale } else { res_scale }
 }
 
+/// Stage 3 (`value_refresh`): the scale of a frame that opens a value refresh (`opens`), no more than
+/// puts the panel's longest side at `side` pixels (`VALUE_REFRESH_SIDE`, for tests; 0 = no limit). Any
+/// other frame keeps `res_scale`.
+pub(crate) fn value_side_scale(opens: bool, res_scale: f64, panel: [u32; 2], side: u64) -> f64 {
+    let longest = panel[0].max(panel[1]);
+    if !opens || side == 0 || longest == 0 {
+        return res_scale;
+    }
+    res_scale.min(side as f64 / f64::from(longest))
+}
+
 impl crate::FractadyneApp {
     /// `build_params` stage (W4, §5.3): the MOVING frame's scale — the work budget's bound, the
     /// rate-aware refresh cap, the measured AIMD (`Perf::motion_res`, per view) and the

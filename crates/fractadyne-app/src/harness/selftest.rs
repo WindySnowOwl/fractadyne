@@ -86,7 +86,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
     "trap-tail-repeat", "formula-params", "tour-formula-values", "formula-slice", "value-stop", "value-drawn",
-    "value-false-stop",
+    "value-false-stop", "value-motion",
 ];
 
 /// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
@@ -10358,6 +10358,13 @@ impl FractadyneApp {
             }
         }
 
+        // ---- stage 3: a moving deep view draws the values it is at, with a made-up GPU: `value_motion` ----
+        if want("value-motion") {
+            for c in self.value_motion_checks() {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
         // ---- a held picture is placed by the view that drew it, direct or deep: `hold_view` ----
         if want("hold-view") {
             for c in self.hold_view_checks() {
@@ -17364,6 +17371,7 @@ mod trap_tail_repeat;
 mod trap_tail_zero;
 mod value_drawn;
 mod value_false_stop;
+mod value_motion;
 mod value_stop;
 mod view_rotation;
 mod angle_colorings;

@@ -14,7 +14,24 @@
 //!   is dropped before a frame that draws others.
 //! - A refresh stops when its values change ([`must_stop`]).
 //!
-//! The reuse hold still keeps the old picture: a value's refresh does not start yet.
+//! At 1 the reuse hold still keeps the old picture. At 2 (stage 3) a moving view keeps it only if
+//! it is of the values drawn ([`wants_picture`]), and otherwise starts a new picture, as a zoom's
+//! refresh does. A refresh started so is a VALUE REFRESH (`PinnedRefresh::value`), and four limits
+//! hold for those only, whatever the card ([`Limits`]):
+//!
+//! 1. One pass at a time: never another until the last has finished. A pass still running past
+//!    the pin gate's wait stops its refresh ([`is_late`]), and none starts until it has finished.
+//! 2. Start small: a refresh's first pass is no larger than the start-up budget
+//!    (`Perf::bootstrap_steps`), and each after it no larger than its cap, which starts at the
+//!    first pass's size.
+//! 3. A cut-out: a pass that took [`CUT_OUT_MS`] or more stops value refreshes until the view is
+//!    still. The old picture stays.
+//! 4. No growth without a reading: only a GPU reading of the refresh's own pass lets its cap grow
+//!    ([`next_cap`]). Where the card or the mode has no calibration, a reading that lands on a
+//!    frame that only reprojects is dropped (`Perf::paired_reading_prices`), and the pass is then
+//!    priced by its completion, which can only shrink the cap.
+//!
+//! A value picture that fits one pass is drawn as any moving frame is, and is no refresh.
 //!
 //! ⛔**A pass on other values than its refresh's would mix two pictures.** A walk that is not pinned
 //! restarts when its values change: its identity (`WalkSig`) has them. A PINNED one skips that test
@@ -149,6 +166,39 @@ impl crate::FractadyneApp {
         }
     }
 
+    /// Stage 3, once a frame for view `v` before anything is sized: what has come of its value passes.
+    /// With the pin queue empty they have finished, and a late one is over. Their times, as they come,
+    /// size the next pass ([`Limits::timed`]) and may cut value refreshes out. A still view ends the
+    /// cut-out.
+    pub(crate) fn value_times(&mut self, v: usize, moving: bool) {
+        if !self.perf.value_motion {
+            return;
+        }
+        let p = &mut self.perf;
+        if p.pin_inflight[v] == 0 {
+            p.value_limits[v].finished(p.pin_done_at[v].load(std::sync::atomic::Ordering::Relaxed));
+        }
+        for k in 0..UNTIMED_MAX {
+            let Some(pass) = p.value_limits[v].untimed[k] else { continue };
+            let gpu = p.late_readings[v].iter().find(|r| r.0 == pass.frame).map(|r| r.1).or_else(|| {
+                (p.pin_pass_frame[v] == pass.frame && p.pin_pass_gpu_ms[v] >= 0.0).then_some(p.pin_pass_gpu_ms[v])
+            });
+            let Some(t) = pass_time(&pass, gpu, p.frame_idx, p.frame_period_ms) else { continue };
+            if let Some(ms) = p.value_limits[v].timed(pass.frame, t) {
+                crate::diag::log_line(
+                    "render",
+                    &format!(
+                        "value refresh v{v}: a pass took {ms:.1} ms ({}): none starts again until the view is still",
+                        if matches!(t, PassTime::Gpu(_)) { "its GPU time" } else { "to its completion, no GPU time came" },
+                    ),
+                );
+            }
+        }
+        if !moving {
+            p.value_limits[v].still();
+        }
+    }
+
     /// What a reference must have been built for to be view `v`'s: the formula it draws, whether or
     /// not a frame of it is being built.
     pub(crate) fn view_reference_key(&self, v: usize) -> u64 {
@@ -188,6 +238,13 @@ pub(crate) mod seen {
     pub(crate) const SHOWN_UNKNOWN: u8 = 8;
     /// ⛔A refresh is running, of other values than those drawn. A pass then would mix the two.
     pub(crate) const REFRESH_DIFFERS: u8 = 16;
+    /// Stage 3: the refresh running is a value refresh (`PinnedRefresh::value`).
+    pub(crate) const VALUE_PIN: u8 = 32;
+    /// Stage 3: the frame wanted a new picture of its values, and a limit kept the old one.
+    pub(crate) const VALUE_HELD: u8 = 64;
+    /// Stage 3: value refreshes are cut out until the view is still (a pass took `CUT_OUT_MS` or
+    /// more, or ran late).
+    pub(crate) const VALUE_CUT: u8 = 128;
 }
 
 /// What the frame record says of a view's values ([`seen`]). `refresh`: a running refresh's.
@@ -201,6 +258,184 @@ pub(crate) fn seen_bits(tracked: bool, v: Values, refresh: Option<u64>) -> u8 {
         | bit(v.shown.is_some_and(|s| s != v.drawn), seen::SHOWN_DIFFERS)
         | bit(v.shown.is_none(), seen::SHOWN_UNKNOWN)
         | bit(refresh.is_some_and(|r| r != v.drawn), seen::REFRESH_DIFFERS)
+}
+
+// ---- Stage 3 (`VALUE_REFRESH` 2): a moving deep view draws the values it is at ----
+
+/// A value pass that took this long or longer, ms, stops value refreshes until the view is still
+/// (limit 3): half of what stops a test of them.
+pub(crate) const CUT_OUT_MS: f64 = 50.0;
+/// What a value refresh's passes are sized for, ms: a moving pass's.
+pub(crate) const PASS_TARGET_MS: f64 = crate::tunables::MOTION_PASS_MS;
+/// How many of a view's value passes are kept until their times come. One is in flight at a time,
+/// and a time comes within `PIN_PRICE_WAIT_FRAMES` of its pass, so a few are plenty.
+pub(crate) const UNTIMED_MAX: usize = 4;
+
+/// Whether a frame wants a new picture of the values it draws (stage 3's one rule): a moving frame
+/// of a live deep view of a custom formula, whose picture on screen is not of them. `None`, not
+/// known whose it is, is not of them.
+pub(crate) fn wants_picture(on: bool, tracked: bool, moving: bool, shown: Option<u64>, drawn: u64) -> bool {
+    on && tracked && moving && drawn != 0 && shown != Some(drawn)
+}
+
+/// One pass of a value refresh, kept until its time comes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ValuePass {
+    /// The frame it went out on (its GPU reading names it), and its nominal steps.
+    pub(crate) frame: u64,
+    pub(crate) steps: u64,
+    /// The refresh it is of: that refresh's first frame.
+    pub(crate) refresh: u64,
+    /// When it went out, and when it was seen to have finished (µs, `app_micros`; 0 = not yet).
+    pub(crate) sent_us: u64,
+    pub(crate) done_us: u64,
+}
+
+/// What a value pass took.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum PassTime {
+    /// Its own GPU reading, ms.
+    Gpu(f64),
+    /// No reading came: the wall time to its completion less the pipeline's, ms, as the walk's
+    /// pricing has it (`decide_walk_price`'s stand-in).
+    Completion(f64),
+}
+
+impl PassTime {
+    pub(crate) fn ms(self) -> f64 {
+        match self {
+            PassTime::Gpu(ms) | PassTime::Completion(ms) => ms,
+        }
+    }
+}
+
+/// A view's value refreshes, as far as stage 3's limits need to know them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Limits {
+    /// The value refresh running, or the last one: its first frame (0 = none yet).
+    pub(crate) refresh: u64,
+    /// The steps its next pass may carry (limits 2 and 4).
+    pub(crate) cap: u64,
+    /// Its passes, and those of earlier ones, whose times have not come.
+    pub(crate) untimed: [Option<ValuePass>; UNTIMED_MAX],
+    /// No value refresh starts until the view is still (limit 3).
+    pub(crate) cut_out: bool,
+    /// A value pass ran past the pin gate's wait: its refresh was stopped, and none starts until the
+    /// view's pin passes have all finished (limit 1).
+    pub(crate) late: bool,
+    /// The frame on which a value refresh was wanted and a limit held it back (the record's
+    /// [`seen::VALUE_HELD`]).
+    pub(crate) held_frame: u64,
+}
+
+impl Limits {
+    /// May a value refresh start, with `inflight` of the view's pin passes in the queue? Not while
+    /// cut out, nor while a late pass runs, nor while any pass is in flight (limits 1 and 3).
+    pub(crate) fn may_start(&self, inflight: u32) -> bool {
+        !self.cut_out && !self.late && inflight == 0
+    }
+
+    /// A value refresh began on `frame` with a pass of `steps`, sent at `sent_us`: its cap starts at
+    /// that pass's size (limit 2).
+    pub(crate) fn begin(&mut self, frame: u64, steps: u64, sent_us: u64) {
+        self.refresh = frame;
+        self.cap = steps.max(1);
+        self.sent(frame, steps, sent_us);
+    }
+
+    /// Another pass of the refresh running went out.
+    pub(crate) fn sent(&mut self, frame: u64, steps: u64, sent_us: u64) {
+        let pass = ValuePass { frame, steps, refresh: self.refresh, sent_us, done_us: 0 };
+        // Full, the oldest goes untimed: it can no longer make a cap grow.
+        let k = self.untimed.iter().position(Option::is_none).unwrap_or_else(|| {
+            (0..UNTIMED_MAX).min_by_key(|&k| self.untimed[k].map_or(0, |p| p.frame)).unwrap_or(0)
+        });
+        self.untimed[k] = Some(pass);
+    }
+
+    /// None of the view's pin passes is in the queue, the last having finished at `done_us`: those
+    /// not yet seen to have finished have, and a late one is over.
+    pub(crate) fn finished(&mut self, done_us: u64) {
+        self.late = false;
+        for p in self.untimed.iter_mut().flatten().filter(|p| p.done_us == 0) {
+            p.done_us = done_us.max(p.sent_us);
+        }
+    }
+
+    /// The pass that went out on `frame` took `t`. The cap of the refresh running follows it
+    /// ([`next_cap`]); a pass of an earlier refresh sizes nothing. `Some(ms)`: the cut-out begins.
+    pub(crate) fn timed(&mut self, frame: u64, t: PassTime) -> Option<f64> {
+        let k = self.untimed.iter().position(|p| p.is_some_and(|p| p.frame == frame))?;
+        let pass = self.untimed[k].take()?;
+        if self.refresh != 0 && pass.refresh == self.refresh {
+            self.cap = next_cap(self.cap, pass.steps, t);
+        }
+        let ms = t.ms();
+        (ms >= CUT_OUT_MS && !self.cut_out).then(|| {
+            self.cut_out = true;
+            ms
+        })
+    }
+
+    /// The view is still: the cut-out ends.
+    pub(crate) fn still(&mut self) {
+        self.cut_out = false;
+    }
+}
+
+/// A value pass's time: its GPU reading if one came (`gpu`), or else, once the pass is seen to have
+/// finished and `PIN_PRICE_WAIT_FRAMES` have passed since it went out (`frame` is now), its
+/// completion's stand-in. `None`: not yet.
+pub(crate) fn pass_time(p: &ValuePass, gpu: Option<f64>, frame: u64, frame_period_ms: f64) -> Option<PassTime> {
+    if let Some(ms) = gpu.filter(|ms| ms.is_finite() && *ms >= 0.0) {
+        return Some(PassTime::Gpu(ms));
+    }
+    if p.done_us == 0 || frame.saturating_sub(p.frame) < crate::tunables::PIN_PRICE_WAIT_FRAMES {
+        return None;
+    }
+    let wall = p.done_us.saturating_sub(p.sent_us) as f64 / 1000.0;
+    let period = if frame_period_ms.is_finite() { frame_period_ms.max(0.0) } else { 0.0 };
+    Some(PassTime::Completion((wall - f64::from(crate::tunables::PIN_PASS_FRAMES) * period).max(0.0)))
+}
+
+/// The cap after a pass of `steps` of the refresh took `t` (limits 2 and 4). A pass over
+/// [`PASS_TARGET_MS`] shrinks it to what would have fit, whatever the time came from. Only a GPU
+/// reading within the target lets it grow: to what fits the target at that pass's speed, never past
+/// twice that pass. A completion within the target changes nothing, and a time of 0 says nothing
+/// (the RX 6800 XT's timestamps read 0.0 for passes that ran).
+pub(crate) fn next_cap(cap: u64, steps: u64, t: PassTime) -> u64 {
+    let ms = t.ms();
+    if steps == 0 || !(ms > 0.0) || !ms.is_finite() {
+        return cap;
+    }
+    let fit = (steps as f64 * PASS_TARGET_MS / ms).min(u64::MAX as f64) as u64;
+    match t {
+        _ if ms > PASS_TARGET_MS => cap.min(fit.max(1)),
+        PassTime::Gpu(_) => cap.max(fit.min(steps.saturating_mul(2))),
+        PassTime::Completion(_) => cap,
+    }
+}
+
+/// Is a value pass late? One still in the queue (`inflight`) `age_us` after it went out, past the
+/// pin gate's wait (`limit_us`, `render::pin_gate_timeout_us`): the gate would let another out
+/// behind it, and a value refresh stops instead (limit 1).
+pub(crate) fn is_late(inflight: u32, age_us: u64, limit_us: u64) -> bool {
+    inflight > 0 && age_us > limit_us
+}
+
+/// The iterations a pass of `px` samples may carry under a cap of `cap` steps, at least one; 0 = no
+/// cap.
+pub(crate) fn cap_iters(cap: u64, px: u64) -> u32 {
+    if cap == 0 {
+        return 0;
+    }
+    u32::try_from(cap / px.max(1)).unwrap_or(u32::MAX).max(1)
+}
+
+/// The frame record's stage 3 bits ([`seen`]).
+pub(crate) fn motion_bits(value_pin: bool, held: bool, cut_out: bool) -> u8 {
+    let bit = |on: bool, bit: u8| if on { bit } else { 0 };
+    bit(value_pin, seen::VALUE_PIN) | bit(held, seen::VALUE_HELD) | bit(cut_out, seen::VALUE_CUT)
 }
 
 #[cfg(test)]
