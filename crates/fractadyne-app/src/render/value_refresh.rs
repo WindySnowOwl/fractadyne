@@ -25,7 +25,8 @@
 //!    (`Perf::bootstrap_steps`), and each after it no larger than its cap, which starts at the
 //!    first pass's size.
 //! 3. A cut-out: a pass that took [`CUT_OUT_MS`] or more stops value refreshes until the view is
-//!    still. The old picture stays.
+//!    still. The old picture stays until then, and at the stop a value refresh draws the values
+//!    stopped at first ([`Limits::settling`]).
 //! 4. No growth without a reading: only a GPU reading of the refresh's own pass lets its cap grow
 //!    ([`next_cap`]). Where the card or the mode has no calibration, a reading that lands on a
 //!    frame that only reprojects is dropped (`Perf::paired_reading_prices`), and the pass is then
@@ -199,6 +200,23 @@ impl crate::FractadyneApp {
         }
     }
 
+    /// Stage 3: whether this still frame of view `v` is planned as a moving one ([`Limits::settling`]),
+    /// by the picture on screen as the last frame left it.
+    pub(crate) fn value_settling(&mut self, v: usize, fractal: FractalKind, julia: bool, magnification: f64, moving: bool) -> bool {
+        let applies = self.perf.value_motion
+            && fractal == FractalKind::Custom
+            && !self.render_cli.run
+            && !self.live_render_mode(fractal, julia, magnification).is_direct();
+        let shown = on_screen(
+            self.perf.hold_active[v],
+            self.perf.content[v].hold_verified,
+            self.perf.hold_values[v],
+            self.ref_cache[v].shown_values,
+        );
+        let values = self.custom_key_for(fractal);
+        self.perf.value_limits[v].settling(applies, moving, shown, values, crate::app_micros())
+    }
+
     /// What a reference must have been built for to be view `v`'s: the formula it draws, whether or
     /// not a frame of it is being built.
     pub(crate) fn view_reference_key(&self, v: usize) -> u64 {
@@ -263,8 +281,12 @@ pub(crate) fn seen_bits(tracked: bool, v: Values, refresh: Option<u64>) -> u8 {
 // ---- Stage 3 (`VALUE_REFRESH` 2): a moving deep view draws the values it is at ----
 
 /// A value pass that took this long or longer, ms, stops value refreshes until the view is still
-/// (limit 3): half of what stops a test of them.
-pub(crate) const CUT_OUT_MS: f64 = 50.0;
+/// (limit 3): half of what stops a test of them. The default; a test may set another
+/// (`VALUE_CUT_OUT_MS`).
+pub(crate) const CUT_OUT_MS: f64 = crate::tunables::VALUE_CUT_OUT_MS_DEFAULT;
+/// How long, ms, a still view's frames may be planned as a moving view's for a picture of the values
+/// it stopped at ([`Limits::settling`]). Past it the view settles as it would have.
+pub(crate) const SETTLE_MS: f64 = 3000.0;
 /// What a value refresh's passes are sized for, ms: a moving pass's.
 pub(crate) const PASS_TARGET_MS: f64 = crate::tunables::MOTION_PASS_MS;
 /// How many of a view's value passes are kept until their times come. One is in flight at a time,
@@ -326,6 +348,11 @@ pub(crate) struct Limits {
     /// The frame on which a value refresh was wanted and a limit held it back (the record's
     /// [`seen::VALUE_HELD`]).
     pub(crate) held_frame: u64,
+    /// When the view stopped with no picture of its values up, µs (`app_micros`), while its frames
+    /// are planned as a moving view's ([`Limits::settling`]); 0 = not.
+    pub(crate) settle_from: u64,
+    /// The view moved on its last frame.
+    pub(crate) was_moving: bool,
 }
 
 impl Limits {
@@ -371,7 +398,7 @@ impl Limits {
             self.cap = next_cap(self.cap, pass.steps, t);
         }
         let ms = t.ms();
-        (ms >= CUT_OUT_MS && !self.cut_out).then(|| {
+        (ms >= crate::tunables::cost().value_cut_out_ms && !self.cut_out).then(|| {
             self.cut_out = true;
             ms
         })
@@ -380,6 +407,29 @@ impl Limits {
     /// The view is still: the cut-out ends.
     pub(crate) fn still(&mut self) {
         self.cut_out = false;
+    }
+
+    /// Stage 3 at the stop (the user, 2026-12-02): is this still frame planned as a moving one, so a
+    /// value refresh draws the values the view stopped at (`values`)? From the first still frame after
+    /// motion, while the picture on screen (`on_screen`, [`on_screen`]) is not of them, for at most
+    /// [`SETTLE_MS`]. ⛔Without it the walk at rest held the picture on screen until it finished, the
+    /// drag's first one when value refreshes had been cut out: 23-30 s on PLUTO's RTX 3070.
+    /// `applies`: stage 3 is on, and this is a live deep view of a custom formula.
+    pub(crate) fn settling(&mut self, applies: bool, moving: bool, on_screen: Option<u64>, values: u64, now_us: u64) -> bool {
+        if !applies || moving || values == 0 {
+            self.settle_from = 0;
+            self.was_moving = applies && moving && values != 0;
+            return false;
+        }
+        if std::mem::take(&mut self.was_moving) {
+            self.settle_from = now_us.max(1);
+        }
+        let over = now_us.saturating_sub(self.settle_from) as f64 > SETTLE_MS * 1000.0;
+        if self.settle_from == 0 || on_screen == Some(values) || over {
+            self.settle_from = 0;
+            return false;
+        }
+        true
     }
 }
 
@@ -430,6 +480,32 @@ pub(crate) fn cap_iters(cap: u64, px: u64) -> u32 {
         return 0;
     }
     u32::try_from(cap / px.max(1)).unwrap_or(u32::MAX).max(1)
+}
+
+/// The values of the picture on screen, for the frame record: the held picture's while one is shown
+/// (`display_hold`, over a snapshot: `hold_verified`), and otherwise the texture's (`texture`,
+/// `RefCache::shown_values`). ⛔The texture's alone said a picture of the last values was up for the
+/// whole walk after a drag, while the snapshot of the drag's first values stood over it (PLUTO's RTX
+/// 3070, 2026-12-02).
+pub(crate) fn on_screen(display_hold: bool, hold_verified: bool, held: Option<u64>, texture: Option<u64>) -> Option<u64> {
+    if display_hold && hold_verified {
+        held
+    } else {
+        texture
+    }
+}
+
+/// The policy a pinned refresh's verdict goes by: a value refresh at the stop ([`Limits::settling`])
+/// ends once its picture has converged (`RefreshPolicy::Converged`), whatever the view's own (`base`).
+/// It is the small first picture of the values stopped at, and the walk at rest goes on to the end:
+/// walked to its whole ask on this PC's RTX 3070 it took 22 passes (0.8 s), every pixel escaped by
+/// 3,800 of 60,000 iterations (2026-12-02).
+pub(crate) fn pin_policy(value_pin: bool, settling: bool, base: super::RefreshPolicy) -> super::RefreshPolicy {
+    if value_pin && settling {
+        super::RefreshPolicy::Converged
+    } else {
+        base
+    }
 }
 
 /// The frame record's stage 3 bits ([`seen`]).

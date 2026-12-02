@@ -171,6 +171,9 @@ pub(crate) struct Cost {
     /// For tests: the longest side a value refresh may have, px (`VALUE_REFRESH_SIDE_DEFAULT`; 0 = no
     /// limit).
     pub value_side: u64,
+    /// For tests: a value pass that took this long or longer, ms, stops value refreshes until the
+    /// view is still (`VALUE_CUT_OUT_MS_DEFAULT`).
+    pub value_cut_out_ms: f64,
     /// The wall each of the second card's walk passes is sized for, ms (`WORKER_PASS_MS_DEFAULT`).
     pub worker_pass_ms: f64,
     /// How far past the view the autopilot's first Misiurewicz stage solves, octaves
@@ -266,6 +269,7 @@ impl Default for Cost {
             worker_yield: WORKER_YIELD_DEFAULT,
             value_refresh: VALUE_REFRESH_DEFAULT,
             value_side: VALUE_REFRESH_SIDE_DEFAULT,
+            value_cut_out_ms: VALUE_CUT_OUT_MS_DEFAULT,
             worker_pass_ms: WORKER_PASS_MS_DEFAULT,
             misi_first_stage_oct: MISI_FIRST_STAGE_OCT_DEFAULT,
             pin_band_span: PIN_BAND_SPAN_DEFAULT,
@@ -797,6 +801,15 @@ pub(crate) fn apply_overrides(pairs: &[(String, String)]) -> Result<(), String> 
                     .ok_or_else(|| format!("--set VALUE_REFRESH_SIDE: '{raw}' is not 0 (no limit) or a side of 16 to 16384 px"))?;
                 p.to_string()
             }
+            "VALUE_CUT_OUT_MS" => {
+                let p = c.value_cut_out_ms;
+                c.value_cut_out_ms = raw
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && (0.0..=1000.0).contains(v))
+                    .ok_or_else(|| format!("--set VALUE_CUT_OUT_MS: '{raw}' is not a number of ms from 0 to 1000"))?;
+                p.to_string()
+            }
             "WORKER_YIELD" => {
                 let p = c.worker_yield;
                 c.worker_yield = match raw.as_str() {
@@ -978,7 +991,7 @@ pub(crate) const OVERRIDABLE: &str = "TDR_BUDGET_MS, TDR_EXPLICIT_BUDGET_MS, \
     EXPLICIT_DISPATCH_CAP, TDR_MAX_TILES, TDR_TILES_CEIL, BLA_EPS, PASS_FIXED_MS, MOTION_NEED_QUANTILE, MOTION_NEED_SOURCE, READING_POOL, \
     DEAD_MAN, DISPATCH_CEILING, SETTLE_SERIALIZE, ADMISSION, PIN_TIMEOUT_SCALED, TAIL_DF32, CYCLE_CHECK, HONEST_STEP, EXPORT_POLL_MS, REF_OVERLAP, EARLY_REF, TILE_OCCUPANCY, LIVE_REFRESH, \
     ORBIT_LEN_CAP, RENORM, TILE_PACK, RENORM_BLA, ORBIT_SCHEDULE, NUCLEUS_REF, NUCLEUS_REF_LIVE, SA_TRACE, CHUNK_CHARGE, \
-    CHUNK_SHUFFLE, WORKER_MOTION, WORKER_YIELD, VALUE_REFRESH, VALUE_REFRESH_SIDE, WORKER_PASS_MS, MISI_FIRST_STAGE_OCT, RECORD_COST_PPM, REUSE_MAX_WRAPS, PIN_BAND_SPAN, REF_OVERTAKEN_DROP, SA_TRACE_LIVE_STEPS, GROWTH_IN_WORK, PIN_GROWTH_LANE, PRE_SWITCH_PROBE, STARTUP_PROBE, BAND_FLOATEXP, WALK_STEPS, PIN_SPAN_PRICED, TIMER_SLOTS, \
+    CHUNK_SHUFFLE, WORKER_MOTION, WORKER_YIELD, VALUE_REFRESH, VALUE_REFRESH_SIDE, VALUE_CUT_OUT_MS, WORKER_PASS_MS, MISI_FIRST_STAGE_OCT, RECORD_COST_PPM, REUSE_MAX_WRAPS, PIN_BAND_SPAN, REF_OVERTAKEN_DROP, SA_TRACE_LIVE_STEPS, GROWTH_IN_WORK, PIN_GROWTH_LANE, PRE_SWITCH_PROBE, STARTUP_PROBE, BAND_FLOATEXP, WALK_STEPS, PIN_SPAN_PRICED, TIMER_SLOTS, \
     WALK_SERIALIZE, WALK_ONSET, ACCUM_TIME_CAP_MS, NORM_TOP_QUANTILE, ASSEMBLE_PIECE_MAX";
 
 #[cfg(test)]
@@ -1624,6 +1637,11 @@ pub(crate) const VALUE_REFRESH_DEFAULT: u64 = 0;
 /// resolution is scaled down to it, `frame_plan::value_side_scale`). Tests start at 32 and double. 0 = no
 /// limit.
 pub(crate) const VALUE_REFRESH_SIDE_DEFAULT: u64 = 0;
+
+/// Stage 3's cut-out (`value_refresh::Limits::timed`): a value pass that took this long or longer,
+/// ms, stops value refreshes until the view is still. A setting so a test can make a fast card cut
+/// out as a slow one does (PLUTO's RTX 3070, 2026-12-02).
+pub(crate) const VALUE_CUT_OUT_MS_DEFAULT: f64 = 50.0;
 
 /// The wall, ms, each pass of the second card's motion-refresh walk is sized for (`WalkPricer`;
 /// the measurements are at `fractadyne_gpu::WALK_PASS_MS`). One pass is one draw, which the GPU does

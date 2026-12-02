@@ -8344,6 +8344,9 @@ impl FractadyneApp {
             }
             let val_seq = taken_up.1;
             let rc = &self.ref_cache[vi];
+            // …of the picture on screen: a held one's while it is shown.
+            let shown =
+                value_refresh::on_screen(display_hold, self.perf.content[vsub].hold_verified, self.perf.hold_values[vs], rc.shown_values);
             let r = &mut self.perf.rec[vsub];
             r.val_seq = val_seq;
             r.val_bits = value_refresh::seen_bits(
@@ -8351,7 +8354,7 @@ impl FractadyneApp {
                 value_refresh::Values {
                     set: if self.perf.value_refresh { self.perf.values_set[vsub] } else { values_now },
                     drawn: values_now,
-                    shown: rc.shown_values,
+                    shown,
                 },
                 self.perf.pin[vsub].as_ref().map(|p| p.values),
             );
@@ -8523,21 +8526,29 @@ impl FractadyneApp {
         view_id: u32,
         reproject: Option<[f32; 2]>,
     ) -> MandelbrotParams {
+        let v = (view_id as usize).min(1);
+        // Stage 3's limits (`value_refresh::Limits`): what has come of this view's value passes. A still
+        // view ends the cut-out, one that settles too (below): a value pass there may take long.
+        self.value_times(v, interacting);
         if !self.perf.value_refresh {
             return self.build_params_drawing(
                 center_bf, center, span, magnification, log2mag, fractal, julia, eff_iter, interacting, aa_target,
                 resolution, view_id, reproject,
             );
         }
-        let v = (view_id as usize).min(1);
         self.perf.values_set[v] = self.custom_key_for(fractal);
         let drawing = self.choose_drawn(fractal, julia, magnification, interacting, v);
         let refresh = self.perf.pin[v].as_ref().map(|p| (p.started_frame, p.values));
         let set = std::mem::replace(&mut self.custom, drawing);
         self.drop_refs_of_other_values(v);
+        // ⭐Stage 3 at the stop (`Limits::settling`): until a picture of the values the view stopped at
+        // is up, its frames are planned as a moving view's (one sample a pixel), so a value refresh
+        // draws them small first, and the walk at rest then holds that picture, not the drag's first.
+        let settling = self.value_settling(v, fractal, julia, magnification, interacting);
+        let (moving, aa) = if settling { (true, 1) } else { (interacting, aa_target) };
         let params = self.build_params_drawing(
-            center_bf, center, span, magnification, log2mag, fractal, julia, eff_iter, interacting, aa_target,
-            resolution, view_id, reproject,
+            center_bf, center, span, magnification, log2mag, fractal, julia, eff_iter, moving, aa, resolution, view_id,
+            reproject,
         );
         let drawn = self.custom_key_for(fractal);
         self.custom = set;
@@ -8588,8 +8599,6 @@ impl FractadyneApp {
         let vsub = (view_id as usize).min(1);
         // The custom formula's values this frame draws, whatever a pin began with (`value_refresh`).
         let values_now = self.custom_key_for(fractal);
-        // Stage 3's limits (`value_refresh::Limits`): what has come of this view's value passes.
-        self.value_times(vsub, interacting);
         // The pane's rotation (a pin frame's is the pin's: see the shadowing below).
         let view_rot = if view_id == 1 { self.julia_viewport.rotation } else { self.viewport.rotation };
         // The panel-size PARAM, saved before `resolution` is rebound downstream: the pin captures
@@ -8733,7 +8742,12 @@ impl FractadyneApp {
                         panel: panel_res,
                         frame_idx: self.perf.frame_idx,
                         cursor: self.perf.chunk_cursor[vsub],
-                        policy: self.refresh_policy(),
+                        // A value refresh at the stop ends once its picture has converged.
+                        policy: value_refresh::pin_policy(
+                            pin.value,
+                            self.perf.value_limits[vsub].settle_from != 0,
+                            self.refresh_policy(),
+                        ),
                         detail: ct.detail_for(tag).map(|d| d && !blackout),
                         reading_final: ct.reading_final_for(tag, pin.gpu_iter),
                         converged: ct.converged_for(tag),
@@ -11002,6 +11016,7 @@ impl FractadyneApp {
                 if into_hold {
                     self.perf.content[vsub].hold_verified = true;
                     self.perf.hold_view[vs] = self.ref_cache[vi].drawn_view();
+                    self.perf.hold_values[vs] = None;
                 } else {
                     // Complete by construction, and checked to hold a picture on the worker.
                     let ct = &mut self.perf.content[vsub];
@@ -11085,6 +11100,8 @@ impl FractadyneApp {
                 (self.perf.hold_uv[vs], self.perf.hold_turn[vs]) =
                     self.place_held(vi, held.as_ref(), &center_bf, log2mag, delta_exp, span, precision, false);
                 self.perf.hold_view[vs] = held;
+                // …and whose values it is, before the latch below names the texture's new ones.
+                self.perf.hold_values[vs] = self.ref_cache[vi].shown_values;
             }
             // While a PIN (or its dirty residue) gates the display, the snapshot transform is
             // recomputed EVERY frame against the LIVE view — the frozen bookkeeping still
@@ -11262,6 +11279,7 @@ impl FractadyneApp {
             let moved = display_hold && !hold_copy && drawn != here;
             if hold_copy {
                 self.perf.hold_view[vs] = drawn;
+                self.perf.hold_values[vs] = self.ref_cache[vi].shown_values;
             } else if moved {
                 self.perf.hold_jump[vi.min(1)] = true;
             }

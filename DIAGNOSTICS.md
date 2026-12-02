@@ -466,7 +466,9 @@ all, once a pass has taken 50 ms or more, until the view is still. The always-on
 vN: a pass took … ms …` and `value refresh vN: its pass is still running after … ms …` mark the cut-out
 and the late stop, and the frame record's `val_bits` 32, 64 and 128 show each frame. — and
 `VALUE_REFRESH_SIDE` (default 0, no limit; 16 to 16384, for tests of stage 3): the longest side, px, a
-value refresh may have.
+value refresh may have — and `VALUE_CUT_OUT_MS` (default 50; 0 to 1000, for tests of stage 3): a value pass
+that took this long or longer, ms, stops value refreshes until the view is still, so a fast card can be made
+to cut out as a slow one does.
 
 - **Not a configuration surface.** The defaults are the only tested path: the self-test, the
   goldens, `--bench-matrix` and `--livetest` all assume them. `--selftest` carries a check that

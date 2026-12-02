@@ -431,3 +431,55 @@ fn the_record_has_three_more_bits_of_its_own() {
     let all = [TRACKED, SET_DIFFERS, SHOWN_DIFFERS, SHOWN_UNKNOWN, REFRESH_DIFFERS, VALUE_PIN, VALUE_HELD, VALUE_CUT];
     assert_eq!(all.iter().fold(0u8, |a, b| a | b), u8::MAX, "eight bits, one each");
 }
+
+#[test]
+fn the_record_names_the_held_pictures_values_while_one_is_shown() {
+    // A hold over a snapshot shows the snapshot: its values, whatever the texture under it holds.
+    assert_eq!(on_screen(true, true, Some(1), Some(7)), Some(1));
+    // Not known whose the snapshot is (a second card's frame): not known.
+    assert_eq!(on_screen(true, true, None, Some(7)), None);
+    // A hold with no snapshot shows the texture live; no hold shows the texture.
+    assert_eq!(on_screen(true, false, Some(1), Some(7)), Some(7));
+    assert_eq!(on_screen(false, true, Some(1), Some(7)), Some(7));
+    assert_eq!(on_screen(false, false, None, None), None);
+}
+
+#[test]
+fn a_view_that_stops_is_planned_as_moving_until_a_picture_of_its_values_is_up() {
+    let mut l = Limits::default();
+    let ms = |t: f64| (t * 1000.0) as u64;
+    // Moving: never.
+    assert!(!l.settling(true, true, Some(1), 9, ms(0.0)));
+    // The first still frame after motion, a picture of other values up: from now on.
+    assert!(l.settling(true, false, Some(1), 9, ms(10.0)));
+    assert!(l.settling(true, false, Some(1), 9, ms(20.0)));
+    // Its picture up: over, and it stays over while the view is still.
+    assert!(!l.settling(true, false, Some(9), 9, ms(30.0)));
+    assert!(!l.settling(true, false, Some(1), 9, ms(40.0)));
+    // Never past `SETTLE_MS`.
+    assert!(!l.settling(true, true, Some(1), 9, ms(50.0)));
+    assert!(l.settling(true, false, Some(1), 9, ms(60.0)));
+    assert!(l.settling(true, false, None, 9, ms(60.0 + SETTLE_MS)));
+    assert!(!l.settling(true, false, None, 9, ms(61.0 + SETTLE_MS)));
+    // Its picture already up at the stop: not at all.
+    let mut m = Limits::default();
+    assert!(!m.settling(true, true, Some(9), 9, ms(0.0)));
+    assert!(!m.settling(true, false, Some(9), 9, ms(10.0)));
+    // A still view that never moved, or one this does not apply to: not at all.
+    let mut n = Limits::default();
+    assert!(!n.settling(true, false, Some(1), 9, ms(0.0)));
+    assert!(!n.settling(false, true, Some(1), 9, ms(10.0)));
+    assert!(!n.settling(false, false, Some(1), 9, ms(20.0)));
+    assert!(!n.settling(true, true, Some(1), 0, ms(30.0)));
+    assert!(!n.settling(true, false, Some(1), 0, ms(40.0)));
+}
+
+#[test]
+fn a_value_refresh_at_the_stop_ends_once_its_picture_has_converged() {
+    use crate::render::RefreshPolicy::{Converged, Full};
+    assert_eq!(pin_policy(true, true, Full), Converged);
+    // Any other refresh goes by the view's own policy.
+    assert_eq!(pin_policy(true, false, Full), Full);
+    assert_eq!(pin_policy(false, true, Full), Full);
+    assert_eq!(pin_policy(false, false, Converged), Converged);
+}

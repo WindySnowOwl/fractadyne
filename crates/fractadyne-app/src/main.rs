@@ -2056,6 +2056,10 @@ struct Perf {
     /// under it (Undo or a bookmark while the one before is still being calculated: no gesture
     /// breaks the hold there, and a direct view needs no reference, so no freeze does either).
     hold_view: [Option<DrawnView>; 2],
+    /// The values of the custom formula the picture in the hold is of (`RefCache::shown_values` as the
+    /// snapshot was taken; `None`: not known, or a second card's frame). Only recorded: the frame
+    /// record's values on screen (`value_refresh::on_screen`).
+    hold_values: [Option<u64>; 2],
     /// True while a view's settle grid has tiles left — holds the AA ramp and keeps repaints coming.
     tile_pending: [bool; 2],
     /// Progressive on-settle supersampling (deep-zoom despeckle): samples folded so far, whether the
@@ -3022,6 +3026,7 @@ impl Default for Perf {
             hold_uv: [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]],
             hold_turn: [[0.0; 2]; 2],
             hold_view: [None, None],
+            hold_values: [None, None],
             tile_turn: u64::MAX,
             interact_frame: [0, 0],
             fe_iter_frame: [0, 0],
