@@ -56,6 +56,8 @@ pub(crate) struct HarnessModes {
     /// while the panel was still open, so the reflow after hiding it can be compared against what
     /// the layout actually did rather than against the panel's nominal width.
     pub(crate) uitest_central_w: Option<f32>,
+    /// `--uitest`: the grid and color of the frame the window last drew ([`super::uitest::DrawnFrame`]).
+    pub(crate) uitest_drawn: Option<super::uitest::DrawnFrame>,
     pub(crate) uitest_panel_w: Option<f32>,
     /// The supersampling the walk's `trap-phase-animating` screen replaced, put back by the next.
     pub(crate) uitest_held_aa: Option<u32>,

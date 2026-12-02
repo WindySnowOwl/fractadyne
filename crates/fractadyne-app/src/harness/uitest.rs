@@ -713,6 +713,9 @@ struct TourSeen {
     value_lost: u32,
     first_formula: Option<std::sync::Arc<crate::custom_formula::CustomFormula>>,
     value_diffs: Vec<[Option<f64>; 3]>,
+    /// The captures and their exports as pictures, written after the step's screenshot
+    /// ([`FractadyneApp::uitest_save_value_pictures`]): name, size, RGBA8.
+    value_pngs: Vec<(String, [u32; 2], Vec<u8>)>,
 }
 
 /// The most value pictures a step captures (`TourSeen::value_shots`).
@@ -738,13 +741,64 @@ fn exports_apart(a: &[u8], b: &[u8], res: [u32; 2]) -> Option<f64> {
 }
 
 /// A value refresh's picture on screen while the values moved (stage 3): its formula, its resolution,
-/// the frame its capture was asked on, and the screenshot.
+/// the frame its capture was asked on, the screenshot, and the grid and color that frame was drawn
+/// with.
 #[derive(Clone)]
 struct ValueShot {
     formula: std::sync::Arc<crate::custom_formula::CustomFormula>,
     res: [u32; 2],
     asked: u64,
     image: Option<std::sync::Arc<egui::ColorImage>>,
+    drawn: Option<DrawnFrame>,
+}
+
+/// The grid and color of a frame the window drew, beside its values: its span on each axis, and its
+/// palette map as it was drawn (gliding between windows, with the phase it carries), equalization, a
+/// dissolve under way, and the box and palette footprint it was colored through. A value picture's
+/// exports are made with these ([`FractadyneApp::uitest_export_drawn`]), so they differ from it by the
+/// values alone.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DrawnFrame {
+    frame: u64,
+    span: fractadyne_core::SpanMantissa,
+    delta_exp: i32,
+    cycle: f32,
+    offset: f32,
+    norm_mode: u32,
+    norm_lo: f32,
+    equalize: Option<fractadyne_gpu::Equalize>,
+    palette_fade: fractadyne_gpu::PaletteFade,
+    aa_filter: u32,
+    aa_palette: fractadyne_gpu::PaletteAa,
+    aa_sample: u32,
+}
+
+impl DrawnFrame {
+    /// The frame's color onto `r`.
+    fn color_onto(&self, r: &mut fractadyne_gpu::ExportRequest) {
+        r.cycle = self.cycle;
+        r.offset = self.offset;
+        r.norm_mode = self.norm_mode;
+        r.norm_lo = self.norm_lo;
+        r.equalize = self.equalize;
+        r.palette_fade = self.palette_fade;
+        r.aa_filter = self.aa_filter;
+        r.aa_palette = self.aa_palette;
+        r.aa_sample = self.aa_sample;
+    }
+
+    /// The frame's span in `r`'s exponent.
+    fn span_in(&self, r: &fractadyne_gpu::ExportRequest) -> fractadyne_core::SpanMantissa {
+        let k = 2f64.powi(self.delta_exp - r.delta_exp);
+        fractadyne_core::SpanMantissa::new(self.span.x * k, self.span.y * k)
+    }
+}
+
+/// Save `bytes` (RGBA8 of `size`) as `dir/name`, a picture of a UI test to look at; a failure is logged.
+fn uitest_save_rgba(dir: &std::path::Path, name: &str, size: [u32; 2], bytes: &[u8]) {
+    if let Err(e) = fractadyne_export::write_png_rgba8(&dir.join(name), size[0], size[1], bytes, None) {
+        crate::diag::log_line("harness", &format!("uitest: {name} not saved: {e}"));
+    }
 }
 
 /// The `tour-values-*` steps' tour: held 0.5 s at the first value, gliding until 3 s, held 0.5 s at
@@ -2422,6 +2476,7 @@ impl FractadyneApp {
                     let recording = Instant::now();
                     self.uitest_value_exports(&mut ut, &step);
                     let res = self.uitest_record(&ut, &step, &image);
+                    self.uitest_save_value_pictures(&mut ut);
                     // ⚠The formula steps' record exports the view, here on the UI thread, and an export
                     // of a custom formula compiles its own pipelines first: over a second when
                     // the driver has none of them cached. The app does neither, so that time is left
@@ -2533,9 +2588,19 @@ impl FractadyneApp {
 
     /// [`Self::uitest_export_view`] with the request changed by `edit` after it is built.
     fn uitest_export_view_with(&self, size: [u32; 2], edit: impl FnOnce(&mut fractadyne_gpu::ExportRequest)) -> Option<Vec<u8>> {
+        self.uitest_export_on(&self.sheet_cell_viewport(size), size, edit)
+    }
+
+    /// An export of `vp` at `size`, one sample a pixel, on the window's device, the request changed by
+    /// `edit` after it is built, as RGBA8.
+    fn uitest_export_on(
+        &self,
+        vp: &fractadyne_core::Viewport,
+        size: [u32; 2],
+        edit: impl FnOnce(&mut fractadyne_gpu::ExportRequest),
+    ) -> Option<Vec<u8>> {
         let rs = self.render_state.as_ref()?;
-        let vp = self.sheet_cell_viewport(size);
-        let mut req = self.current_export_request_for(&vp, self.julia_mode && !self.dual);
+        let mut req = self.current_export_request_for(vp, self.julia_mode && !self.dual);
         req.width = size[0];
         req.height = size[1];
         req.ss = 1;
@@ -2722,6 +2787,12 @@ impl FractadyneApp {
     /// that picture (the next refresh's display gate holds it); the export it is held against waits for
     /// the step's end ([`Self::uitest_value_exports`]), off the frames being watched.
     fn uitest_watch_value_pictures(&self, ctx: &egui::Context, seen: &mut TourSeen) {
+        // The grid and color of the frame a capture was asked on, noted as its panes were drawn
+        // (`uitest_note_drawn`), here by the next frame's hook. ⚠`update` runs this hook, then steps
+        // `frame_idx`, then draws the panes: the frame asked at N is noted as N + 1.
+        if let Some(shot) = seen.value_shot.as_mut().filter(|s| s.drawn.is_none()) {
+            shot.drawn = self.harness.uitest_drawn.filter(|d| d.frame == shot.asked + 1);
+        }
         if seen.value_shot.as_ref().is_some_and(|s| s.image.is_none()) {
             let reply = ctx.input(|i| {
                 i.events.iter().find_map(|e| match e {
@@ -2730,6 +2801,8 @@ impl FractadyneApp {
                 })
             });
             match (reply, seen.value_shot.take()) {
+                // Without its frame's grid there is nothing fair to hold it against: lost.
+                (Some(_), Some(shot)) if shot.drawn.is_none() => seen.value_lost += 1,
                 (Some(image), Some(mut shot)) => {
                     shot.image = Some(image);
                     seen.value_shots.push(shot);
@@ -2745,7 +2818,7 @@ impl FractadyneApp {
             let formula = self.drawn[0].formula.clone().filter(|f| f.shader.picture == values);
             let room = seen.value_shot.is_none() && seen.value_shots.len() < VALUE_SHOTS;
             if let (Some(formula), true, Some(true)) = (formula, room, self.uitest_values_moving()) {
-                seen.value_shot = Some(ValueShot { formula, res, asked: self.perf.frame_idx, image: None });
+                seen.value_shot = Some(ValueShot { formula, res, asked: self.perf.frame_idx, image: None, drawn: None });
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
             }
         }
@@ -2754,9 +2827,10 @@ impl FractadyneApp {
     }
 
     /// Stage 3: each picture [`Self::uitest_watch_value_pictures`] captured, against an export at its
-    /// own values and one at the values the step began with, both at the picture's own size
-    /// ([`Self::uitest_cells_diff`]), and the two exports against each other ([`exports_apart`]), once
-    /// the step is over ([`Self::uitest_value_pictures_check`] reads them).
+    /// own values and one at the values the step began with, both on the grid of the frame it shows
+    /// ([`Self::uitest_export_drawn`], [`Self::uitest_cells_diff`]), and the two exports against each
+    /// other ([`exports_apart`]), once the step is over ([`Self::uitest_value_pictures_check`] reads
+    /// them). The pictures are kept to be written after the step's screenshot.
     ///
     /// ⛔Each export builds ITS OWN reference. In a deep view a formula's values are in its reference
     /// orbit, and `z^2 + c + p1`'s p1 ONLY there (the step of the pixels' differences from it has
@@ -2764,69 +2838,174 @@ impl FractadyneApp {
     /// both came out the last values' picture: 57.7 levels from the RX 6800 XT's first capture, each,
     /// 2026-12-01. So `self.custom` is swapped for each export and put back after:
     /// [`Self::current_export_request_for`] builds a fresh reference from it and leaves the live
-    /// view's alone. An export is made once for each formula and size.
+    /// view's alone.
     fn uitest_value_exports(&mut self, ut: &mut UiTest, step: &Step) {
         if !matches!(step.kind, StepKind::Screen(Screen::TourValuesDeep | Screen::FormulaSliderDeepLong)) {
             return;
         }
+        let idx = ut.idx;
         let Some(seen) = ut.tour_seen.as_mut() else { return };
         let saved = self.custom.clone();
         let first_formula = seen.first_formula.clone();
-        // An export, by its formula's picture key and its size.
-        type Made = ((u64, [u32; 2]), Option<Vec<u8>>);
-        let mut made: Vec<Made> = Vec::new();
         let mut diffs = Vec::new();
-        for s in &seen.value_shots {
-            let Some(image) = s.image.as_deref() else { continue };
-            let mut pair = [None, None];
-            for (slot, f) in pair.iter_mut().zip([Some(&s.formula), first_formula.as_ref()]) {
-                let Some(f) = f else { continue };
-                let key = (f.shader.picture, s.res);
-                if let Some((_, e)) = made.iter().find(|(k, _)| *k == key) {
-                    slot.clone_from(e);
-                    continue;
-                }
+        for (i, s) in seen.value_shots.iter().enumerate() {
+            let (Some(image), Some(drawn)) = (s.image.as_deref(), s.drawn) else { continue };
+            let mut export = |f: &std::sync::Arc<crate::custom_formula::CustomFormula>| {
                 self.custom = Some(f.clone());
                 crate::diag::alive();
-                let e = self.uitest_export_view(s.res);
-                made.push((key, e.clone()));
-                *slot = e;
-            }
-            let [own, first] = pair;
+                self.uitest_export_drawn(s.res, &drawn)
+            };
+            let own = export(&s.formula);
+            let first = first_formula.as_ref().and_then(&mut export);
             let diff = |e: &Option<Vec<u8>>| e.as_deref().and_then(|e| self.uitest_cells_diff(image, e, s.res));
             let apart = own.as_deref().zip(first.as_deref()).and_then(|(a, b)| exports_apart(a, b, s.res));
             diffs.push([diff(&own), diff(&first), apart]);
+            let name = |what: &str| format!("{idx:02}-{}-value{i}-{what}.png", step.name);
+            if let Some((size, canvas, cells)) = self.uitest_canvas_cells(image, s.res) {
+                seen.value_pngs.push((name("screen"), size, canvas));
+                seen.value_pngs.push((name("cells"), s.res, cells));
+            }
+            for (what, e) in [("export-own", own), ("export-first", first)] {
+                if let Some(e) = e {
+                    seen.value_pngs.push((name(what), s.res, e));
+                }
+            }
         }
         self.custom = saved;
         seen.value_diffs = diffs;
     }
 
+    /// An export of the view at `res` on the grid of a frame the window drew, colored as it was.
+    /// ⛔Not [`Self::uitest_export_view`]'s square pixels: a reduced frame fills the canvas on both
+    /// axes (the GPU's step is the span over the texture's size, each axis), its texels not square.
+    /// Square pixels fitted to the height were 1.85% wider at 32x23 on a 975x714 canvas, their
+    /// columns drifted off the frame's, and the dust of a right picture read 2.4-7.3 levels off it,
+    /// the more the farther from the center column (RTX 3080, 2026-12-02; on the frame's grid,
+    /// 0.9-1.7). The request is built over a region that holds the frame's on both axes, so its
+    /// reference serves it, then narrowed to the frame's; a frame wider than that is not compared
+    /// (logged; the check then reads it as off).
+    fn uitest_export_drawn(&self, res: [u32; 2], d: &DrawnFrame) -> Option<Vec<u8>> {
+        let mut vp = self.viewport.clone();
+        vp.set_size(f64::from(res[0]), f64::from(res[1]));
+        let fit = (self.viewport.width_px / f64::from(res[0].max(1))).max(self.viewport.height_px / f64::from(res[1].max(1)));
+        vp.units_per_pixel = self.viewport.units_per_pixel * fractadyne_core::FloatExp::from_f64(fit);
+        let wide = std::cell::Cell::new(false);
+        let e = self.uitest_export_on(&vp, res, |r| {
+            let span = d.span_in(r);
+            if span.x <= r.span_mantissa.x * 1.000_001 && span.y <= r.span_mantissa.y * 1.000_001 {
+                r.span_mantissa = span;
+            } else {
+                crate::diag::log_line(
+                    "harness",
+                    &format!("uitest: a value picture's frame spans {span:?}, past its export's {:?}: not compared", r.span_mantissa),
+                );
+                wide.set(true);
+            }
+            d.color_onto(r);
+        });
+        e.filter(|_| !wide.get())
+    }
+
+    /// Note the grid and color of the frame the window is drawing ([`DrawnFrame`]), for a `--uitest`
+    /// value picture's exports. Nothing outside a UI test.
+    pub(crate) fn uitest_note_drawn(&mut self, p: &fractadyne_gpu::MandelbrotParams) {
+        if self.harness.uitest.is_none() {
+            return;
+        }
+        self.harness.uitest_drawn = Some(DrawnFrame {
+            frame: self.perf.frame_idx,
+            span: p.span_mantissa,
+            delta_exp: p.delta_exp,
+            cycle: p.cycle,
+            offset: p.offset,
+            norm_mode: p.norm_mode,
+            norm_lo: p.norm_lo,
+            equalize: p.equalize,
+            palette_fade: p.palette_fade,
+            aa_filter: p.aa_filter,
+            aa_palette: p.aa_palette,
+            aa_sample: p.aa_sample,
+        });
+    }
+
+    /// The screenshot's canvas (its size, RGBA8) and its average over the cells one pixel of `res`
+    /// covers (RGBA8: what [`Self::uitest_cells_diff`] holds against an export).
+    fn uitest_canvas_cells(&self, image: &egui::ColorImage, res: [u32; 2]) -> Option<([u32; 2], Vec<u8>, Vec<u8>)> {
+        let [cx, cy, cw, ch] = self.central_rect_px.map(|v| v as usize);
+        let (rw, rh) = (res[0] as usize, res[1] as usize);
+        let iw = image.size[0];
+        if rw == 0 || rh == 0 || cw < rw || ch < rh || cx + cw > iw || (cy + ch) * iw > image.pixels.len() {
+            return None;
+        }
+        let px = |x: usize, y: usize| image.pixels[(cy + y) * iw + cx + x];
+        let mut canvas = Vec::with_capacity(cw * ch * 4);
+        for y in 0..ch {
+            for x in 0..cw {
+                let p = px(x, y);
+                canvas.extend_from_slice(&[p.r(), p.g(), p.b(), 255]);
+            }
+        }
+        let mut cells = Vec::with_capacity(rw * rh * 4);
+        for y in 0..rh {
+            for x in 0..rw {
+                let (mut a, mut m) = ([0.0f64; 3], 0usize);
+                for py in y * ch / rh..(y + 1) * ch / rh {
+                    for qx in x * cw / rw..(x + 1) * cw / rw {
+                        let p = px(qx, py);
+                        a[0] += f64::from(p.r());
+                        a[1] += f64::from(p.g());
+                        a[2] += f64::from(p.b());
+                        m += 1;
+                    }
+                }
+                let m = m.max(1) as f64;
+                cells.extend_from_slice(&[(a[0] / m).round() as u8, (a[1] / m).round() as u8, (a[2] / m).round() as u8, 255]);
+            }
+        }
+        Some(([cw as u32, ch as u32], canvas, cells))
+    }
+
+    /// Write the pictures [`Self::uitest_value_exports`] kept, after the step's screenshot: the
+    /// window's checker (`onright.py`) reads the oldest picture as the window's.
+    fn uitest_save_value_pictures(&self, ut: &mut UiTest) {
+        let dir = ut.out_dir.clone();
+        if let Some(seen) = ut.tour_seen.as_mut() {
+            for (name, size, bytes) in std::mem::take(&mut seen.value_pngs) {
+                uitest_save_rgba(&dir, &name, size, &bytes);
+            }
+        }
+    }
+
     /// Stage 3's check of the pictures [`Self::uitest_watch_value_pictures`] captured, from
-    /// [`Self::uitest_value_exports`]: each within 3 levels of the export at its own values, and the
-    /// step's first values at least four times as far from one of them, so the comparison can tell
-    /// values apart (two exports that came out the same cannot pass). With none captured (the setting
-    /// off, or none came up while the values moved) there is nothing to hold, and it says so.
+    /// [`Self::uitest_value_exports`], each judged on its own (the user, 2026-12-02): every one within
+    /// 3 levels of the export at its own values. It also counts the ones the step's first values are
+    /// at least four times as far from: only those can tell values apart (one taken before the values
+    /// moved far cannot, nor two exports that came out the same). With none of those it still passes
+    /// and says so; the runs that read it treat that like none captured. With none captured (the
+    /// setting off, or none came up while the values moved) there is nothing to hold, and it says so.
     fn uitest_value_pictures_check(&self, ut: &UiTest) -> Check {
         let seen = ut.tour_seen.clone().unwrap_or_default();
         let own: Vec<Option<f64>> = seen.value_diffs.iter().map(|d| d[0]).collect();
         let other: Vec<Option<f64>> = seen.value_diffs.iter().map(|d| d[1]).collect();
         let apart: Vec<Option<f64>> = seen.value_diffs.iter().map(|d| d[2]).collect();
         let worst = own.iter().map(|d| d.unwrap_or(f64::INFINITY)).fold(0.0, f64::max);
-        let farthest = other.iter().map(|d| d.unwrap_or(0.0)).fold(0.0, f64::max);
-        let pass = own.is_empty() || (worst <= 3.0 && farthest >= 4.0 * worst.max(1.0));
+        let tell = seen.value_diffs.iter().filter(|d| matches!((d[0], d[1]), (Some(o), Some(f)) if f >= 4.0 * o.max(1.0))).count();
+        let pass = worst <= 3.0;
         let list = |v: &[Option<f64>]| v.iter().map(|d| d.map_or("-".to_string(), |d| format!("{d:.1}"))).collect::<Vec<_>>().join(", ");
         Check {
             name: "value-pictures-own".into(),
             verdict: if pass { Verdict::Pass } else { Verdict::Fail },
             detail: format!(
                 "{} value pictures captured while the values moved ({} captures lost), at {:?}; against exports at their own values \
-                 and size [{}] levels, at the values the step began with [{}]; the two exports apart [{}]",
+                 and size [{}] levels, at the values the step began with [{}]; the two exports apart [{}]; {} of them tell the values \
+                 apart",
                 own.len(),
                 seen.value_lost,
                 seen.value_shots.iter().map(|s| s.res).collect::<Vec<_>>(),
                 list(&own),
                 list(&other),
                 list(&apart),
+                tell,
             ),
         }
     }
