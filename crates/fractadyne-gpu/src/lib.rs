@@ -3581,6 +3581,18 @@ pub(crate) fn pixels_after_pass(prev: Option<u64>, view_stamp: u64, whole_frame:
     }
 }
 
+/// Does the display serve the hold snapshot? Only while the app asks for it (`display_hold`), the app
+/// verified it as a picture (`hold_verified`), and a snapshot exists whose pixels were the view the app
+/// named for them (`stamp_ok`: `None` = no snapshot). Otherwise the display shows the live texture. The ONE
+/// rule: the frame's gate (its uniforms and `hold_out`), the kept picture's inputs and `paint` all ask it.
+/// ⛔`paint` and the kept picture asked only for a snapshot and `display_hold`, so a snapshot the app had
+/// stopped verifying stayed on screen while the rest of the frame was set up for the live texture: stage 3's
+/// reveal, which un-verifies the walk at rest's coarse value picture once the walk has converged, never
+/// showed, and on PLUTO's RTX 3070 the coarse picture stood ~24 s after let-go (2026-12-02).
+pub(crate) fn serves_hold(display_hold: bool, hold_verified: bool, stamp_ok: Option<bool>) -> bool {
+    display_hold && hold_verified && stamp_ok == Some(true)
+}
+
 /// Does this pass resume a walk whose per-pixel state the view does not hold ([`ran_why::NO_STATE`])?
 /// A walk's first pass starts at 0 and makes its own state; every later one, its empty tail too,
 /// loads what the pass before it stored. `fits`: a state of this pass's size and kind is there.
@@ -3594,6 +3606,9 @@ mod content_stamp_tests;
 #[cfg(test)]
 #[path = "../tests/unit/resume_state_tests.rs"]
 mod resume_state_tests;
+#[cfg(test)]
+#[path = "../tests/unit/hold_gate_tests.rs"]
+mod hold_gate_tests;
 
 /// Bind-group layout for the progressive-SSAA **accumulate** pass (`fs_accum`): the running-mean
 /// uniform (0), this frame's freshly-shaded color (1), and the previous running average (2).
@@ -5353,7 +5368,7 @@ impl CallbackTrait for MandelbrotParams {
         // first consumer that is not a `format!`) whose pixels are the view the app named. Otherwise
         // the display shows live — the cold-start fallback — and says why (`hold_out`).
         let stamp_ok = view.hold.as_ref().is_some_and(|h| h.stamp_ok);
-        let gate = self.display_hold && view.hold.is_some() && self.hold_verified && stamp_ok;
+        let gate = serves_hold(self.display_hold, self.hold_verified, view.hold.as_ref().map(|h| h.stamp_ok));
         if let Some(o) = &self.hold_out {
             let why = if !self.display_hold {
                 0
@@ -6325,11 +6340,11 @@ impl CallbackTrait for MandelbrotParams {
 
         // ---- the colored picture, kept (see `ViewResources::color_keep`) ----
         // The inputs as `paint` will color them: the hold snapshot's textures when it serves the
-        // display (the same choice `paint` makes), else the live ones.
+        // display (`serves_hold`, the choice `paint` makes), else the live ones.
         let packed = view.paint_px.load(std::sync::atomic::Ordering::Relaxed);
         let px = [(packed >> 32) as u32, packed as u32];
-        let shown_bg = match (&view.hold, self.display_hold) {
-            (Some(h), true) => &h.bg,
+        let shown_bg = match &view.hold {
+            Some(h) if serves_hold(self.display_hold, self.hold_verified, Some(h.stamp_ok)) => &h.bg,
             _ => &view.color_bg,
         };
         let sig = {
@@ -6434,9 +6449,11 @@ impl CallbackTrait for MandelbrotParams {
                     }
                 }
                 // Present-gate: while a composite builds invisibly in the live G-buffer, the
-                // screen samples the HOLD snapshot instead (see `MandelbrotParams::display_hold`).
-                let bg = match (&view.hold, self.display_hold) {
-                    (Some(h), true) => &h.bg,
+                // screen samples the HOLD snapshot instead (see `MandelbrotParams::display_hold`),
+                // by the frame's own rule (`serves_hold`): a snapshot the app no longer verifies, or
+                // of another view, is not shown, and the live texture is.
+                let bg = match &view.hold {
+                    Some(h) if serves_hold(self.display_hold, self.hold_verified, Some(h.stamp_ok)) => &h.bg,
                     _ => &view.color_bg,
                 };
                 render_pass.set_pipeline(r.color_pipeline_for(self.color_hook.as_ref().map(|h| h.key)));
