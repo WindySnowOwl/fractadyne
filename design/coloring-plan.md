@@ -2026,8 +2026,8 @@ coloring in these places, so sequence the two with care:
 
 The user (2026-12-03): "For the .4 beta 1 release, let's target finishing the coloring work with
 these items" (the orbit-shape colorings, F3). The work comes after the deep-drag work (stage 3 of
-`VALUE_REFRESH`, which has its own plan), in this order unless a dependency says otherwise. **The
-scope below is proposed, not yet confirmed by the user.**
+`VALUE_REFRESH`, which has its own plan), in this order unless a dependency says otherwise. The user confirmed this scope
+and order (2026-12-03, "yes").
 
 | Order | Item                                                                                                                                  | Why in this release                                    |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |

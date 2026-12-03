@@ -8218,8 +8218,8 @@ Mockups: [design/mockups/](design/mockups/).
 
 - [ ] ⭐**0.4.0-beta.1 TARGET: finish the coloring work, with the orbit-shape colorings** (the user,
   2026-12-03: "For the .4 beta 1 release, let's target finishing the coloring work with these
-  items."). After the deep-drag work (stage 3 of `VALUE_REFRESH`). The proposed scope is in
-  `design/coloring-plan.md` §11, NOT yet confirmed by the user: the 0.7 ms color pass, D3, the D4
+  items."). After the deep-drag work (stage 3 of `VALUE_REFRESH`). The scope, confirmed by the user the same day ("yes"), is in
+  `design/coloring-plan.md` §11: the 0.7 ms color pass, D3, the D4
   and D1 follow-ups below, F2, F3 (orbit shape, the next item) and F4's text outlines; F1, F5, F6
   and G1 to G8 after it.
 - [ ] **Orbit shape: color by the shape of the orbit** (the user, 2026-12-03: "Is there a coloring
