@@ -721,24 +721,70 @@ struct TourSeen {
 /// The most value pictures a step captures (`TourSeen::value_shots`).
 const VALUE_SHOTS: usize = 8;
 
-/// Mean |difference| of the luma of two exports of `res` pixels across the middle 60% of each axis
-/// (the region [`FractadyneApp::uitest_cells_diff`] reads): how far apart two values' pictures are.
+/// Mean |difference| of the luma of two exports of `res` pixels on [`value_grid`] (what
+/// [`FractadyneApp::uitest_cells_diff`] reads): how far apart two values' pictures are.
 fn exports_apart(a: &[u8], b: &[u8], res: [u32; 2]) -> Option<f64> {
-    let (w, h) = (res[0] as usize, res[1] as usize);
-    if w < 5 || h < 5 || a.len() < w * h * 4 || b.len() < w * h * 4 {
+    let n = res[0] as usize * res[1] as usize;
+    if a.len() < n * 4 || b.len() < n * 4 {
         return None;
     }
-    let luma = |q: &[u8]| 0.299 * f64::from(q[0]) + 0.587 * f64::from(q[1]) + 0.114 * f64::from(q[2]);
+    value_grid_diff(&rgba_luma(&a[..n * 4]), &rgba_luma(&b[..n * 4]), res)
+}
+
+/// The luma of each RGBA8 pixel.
+fn rgba_luma(p: &[u8]) -> Vec<f64> {
+    p.chunks_exact(4).map(|q| 0.299 * f64::from(q[0]) + 0.587 * f64::from(q[1]) + 0.114 * f64::from(q[2])).collect()
+}
+
+/// The most cells across that a value picture is judged on ([`value_grid`]).
+const VALUE_GRID_COLS: usize = 32;
+
+/// The grid a value picture of `res` pixels is judged on: at most [`VALUE_GRID_COLS`] cells across,
+/// the picture's own aspect down, each cell the mean of the texels it covers. A picture of 32 pixels
+/// or fewer across is judged texel by texel, as before. A larger one is averaged down (the user,
+/// 2026-12-02, "a"): single texels in the deepest filaments differ between a value picture and its
+/// export, a larger picture has more of them, and texel by texel they grew its measure with its size
+/// alone (RX 6800 XT: 1.0-2.0 levels at 32, 2.4-2.7 at 128, by look each its own values' picture).
+fn value_grid(res: [u32; 2]) -> [usize; 2] {
+    let (w, h) = (res[0] as usize, res[1] as usize);
+    let cols = w.min(VALUE_GRID_COLS);
+    let rows = if cols == w { h } else { ((h * cols + w / 2) / w.max(1)).clamp(1, h.max(1)) };
+    [cols, rows]
+}
+
+/// Mean |difference| of two pictures' luma (one value per pixel of `res`, row by row) on
+/// [`value_grid`], across the middle 60% of each axis. Both are averaged over the same pixels in
+/// each cell. The window keeps out the app's panels at the canvas's edges: one starts ~78.5% across,
+/// and a 128-pixel grid's window took a sliver of it in (2026-12-02).
+fn value_grid_diff(a: &[f64], b: &[f64], res: [u32; 2]) -> Option<f64> {
+    let (w, h) = (res[0] as usize, res[1] as usize);
+    if w < 5 || h < 5 || a.len() < w * h || b.len() < w * h {
+        return None;
+    }
+    let [gw, gh] = value_grid(res);
     let (mut sum, mut n) = (0.0, 0usize);
-    for y in h / 5..h * 4 / 5 {
-        for x in w / 5..w * 4 / 5 {
-            let i = (y * w + x) * 4;
-            sum += (luma(&a[i..i + 4]) - luma(&b[i..i + 4])).abs();
-            n += 1;
+    for gy in gh / 5..gh * 4 / 5 {
+        for gx in gw / 5..gw * 4 / 5 {
+            let (mut sa, mut sb, mut m) = (0.0, 0.0, 0usize);
+            for y in gy * h / gh..(gy + 1) * h / gh {
+                for x in gx * w / gw..(gx + 1) * w / gw {
+                    sa += a[y * w + x];
+                    sb += b[y * w + x];
+                    m += 1;
+                }
+            }
+            if m > 0 {
+                sum += (sa - sb).abs() / m as f64;
+                n += 1;
+            }
         }
     }
     (n > 0).then(|| sum / n as f64)
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/uitest/value_grid_tests.rs"]
+mod value_grid_tests;
 
 /// A value refresh's picture on screen while the values moved (stage 3): its formula, its resolution,
 /// the frame its capture was asked on, the screenshot, and the grid and color that frame was drawn
@@ -2978,7 +3024,7 @@ impl FractadyneApp {
 
     /// Stage 3's check of the pictures [`Self::uitest_watch_value_pictures`] captured, from
     /// [`Self::uitest_value_exports`], each judged on its own (the user, 2026-12-02): every one within
-    /// 3 levels of the export at its own values. It also counts the ones the step's first values are
+    /// 3 levels of the export at its own values ([`value_grid`]). It also counts the ones the step's first values are
     /// at least four times as far from: only those can tell values apart (one taken before the values
     /// moved far cannot, nor two exports that came out the same). With none of those it still passes
     /// and says so; the runs that read it treat that like none captured. With none captured (the
@@ -2998,7 +3044,7 @@ impl FractadyneApp {
             detail: format!(
                 "{} value pictures captured while the values moved ({} captures lost), at {:?}; against exports at their own values \
                  and size [{}] levels, at the values the step began with [{}]; the two exports apart [{}]; {} of them tell the values \
-                 apart",
+                 apart; judged on grids of {:?} cells",
                 own.len(),
                 seen.value_lost,
                 seen.value_shots.iter().map(|s| s.res).collect::<Vec<_>>(),
@@ -3006,14 +3052,16 @@ impl FractadyneApp {
                 list(&other),
                 list(&apart),
                 tell,
+                seen.value_shots.iter().map(|s| value_grid(s.res)).collect::<Vec<_>>(),
             ),
         }
     }
 
     /// Mean |difference| of the luma between an export of `res` pixels and the screenshot's canvas
-    /// averaged over the cells one of its pixels covers, across the middle 60% of each axis: a picture
-    /// a value refresh drew at 32 pixels, against the same 32 pixels, not against a full-size export
-    /// that its own coarseness would put tens of levels away.
+    /// averaged over the cells one of its pixels covers, on [`value_grid`] across the middle 60% of
+    /// each axis: a picture a value refresh drew at 32 pixels, against the same 32 pixels, not against
+    /// a full-size export that its own coarseness would put tens of levels away; a larger one, both
+    /// averaged down to at most 32 cells across.
     fn uitest_cells_diff(&self, image: &egui::ColorImage, e: &[u8], res: [u32; 2]) -> Option<f64> {
         let [cx, cy, cw, ch] = self.central_rect_px.map(|v| v as usize);
         let (rw, rh) = (res[0] as usize, res[1] as usize);
@@ -3022,9 +3070,9 @@ impl FractadyneApp {
             return None;
         }
         let luma = |r: u8, g: u8, b: u8| 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
-        let (mut sum, mut n) = (0.0, 0usize);
-        for y in rh / 5..rh * 4 / 5 {
-            for x in rw / 5..rw * 4 / 5 {
+        let mut screen = Vec::with_capacity(rw * rh);
+        for y in 0..rh {
+            for x in 0..rw {
                 let (mut a, mut m) = (0.0, 0usize);
                 for py in y * ch / rh..(y + 1) * ch / rh {
                     for px in x * cw / rw..(x + 1) * cw / rw {
@@ -3033,12 +3081,10 @@ impl FractadyneApp {
                         m += 1;
                     }
                 }
-                let q = &e[(y * rw + x) * 4..][..4];
-                sum += (a / m.max(1) as f64 - luma(q[0], q[1], q[2])).abs();
-                n += 1;
+                screen.push(a / m.max(1) as f64);
             }
         }
-        (n > 0).then(|| sum / n as f64)
+        value_grid_diff(&screen, &rgba_luma(&e[..rw * rh * 4]), res)
     }
 
     /// The `tour-values-*` steps' check: the tour set many values, at home new pictures followed them,
