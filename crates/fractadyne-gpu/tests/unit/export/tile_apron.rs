@@ -39,6 +39,41 @@ fn an_apron_keeps_the_planned_area_and_fits_the_state() {
     }
 }
 
+/// A frame smaller than the tile holds its chunk state at the frame's size, and every tile the loop can
+/// cut still fits, with its apron (2026-12-04: a 55x41 trap export made a 2048-px square state, ~537 MB,
+/// and its next submission waited ~11 ms for it).
+#[test]
+fn the_state_is_no_larger_than_the_frame() {
+    let (w, h) = (55u32, 41u32);
+    for ss in [1u32, 2] {
+        for apron in [0u32, 1] {
+            let (_, _, _, st) = apron_plan(2048, w, h, ss, false, apron);
+            assert_eq!(st, [w * ss, h * ss], "ss {ss} apron {apron}");
+            let (t, _, _, st) = apron_plan(24, w, h, ss, false, apron);
+            for cap in 16..=t.max(16) {
+                let mut ty0 = 0;
+                while ty0 < h {
+                    let th = cap.min(h - ty0);
+                    let mut tx0 = 0;
+                    while tx0 < w {
+                        let tw = cap.min(w - tx0).min(th.max(16));
+                        let [l, top, r, b] = tile_apron_sides(tx0, ty0, tw, th, w, h, apron);
+                        assert!(
+                            (tw + l + r) * ss <= st[0] && (th + top + b) * ss <= st[1],
+                            "ss {ss} apron {apron} cap {cap}: the tile at {tx0},{ty0}, {tw}x{th}, in the state {st:?}"
+                        );
+                        tx0 += tw;
+                    }
+                    ty0 += th;
+                }
+            }
+        }
+        // Smaller on one side only: the other keeps the planned side.
+        let (_, _, _, st) = apron_plan(256, 3000, 41, ss, false, 0);
+        assert_eq!(st, [256 * ss, 41 * ss], "ss {ss}");
+    }
+}
+
 /// The apron is on the sides that have a neighboring tile, never past the frame's edges.
 #[test]
 fn the_apron_is_on_the_sides_with_a_neighbor() {
