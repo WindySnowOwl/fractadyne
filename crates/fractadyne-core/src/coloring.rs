@@ -479,6 +479,25 @@ impl StatSet {
         }
         false
     }
+    /// The trap is the only statistic in the set accumulated as the orbit runs (the final angle may
+    /// be there too: it is read off the final z). A chunk pass can carry the trap's running values
+    /// between passes (`fractadyne_gpu`'s `ExportRequest::trap_chunks`), not the stripe's or the
+    /// triangle inequality's sums.
+    pub const fn accumulates_trap_alone(self) -> bool {
+        let mut any = false;
+        let mut i = 0;
+        while i < Stat::ALL.len() {
+            let s = Stat::ALL[i];
+            if self.has(s) && !s.spec().at_escape {
+                if !matches!(s, Stat::Trap) {
+                    return false;
+                }
+                any = true;
+            }
+            i += 1;
+        }
+        any
+    }
     /// The statistics in the set, in the table's order.
     pub fn iter(self) -> impl Iterator<Item = Stat> {
         Stat::ALL.into_iter().filter(move |s| self.has(*s))

@@ -176,12 +176,15 @@ pub struct OutlineGpu {
     pub data: Vec<[f32; 4]>,
     pub layout: fractadyne_core::outline::GpuLayout,
     pub key: u64,
+    /// Its longest cell list: the most segments one step's distance can scan (the trap's price in a
+    /// chunked export, `ExportRequest::trap_serial_ms`).
+    pub longest: u32,
 }
 
 impl OutlineGpu {
     pub fn of(outline: &fractadyne_core::outline::Outline) -> OutlineGpu {
         let (data, layout) = outline.gpu_data();
-        OutlineGpu { data, layout, key: outline.key() }
+        OutlineGpu { data, layout, key: outline.key(), longest: outline.longest_cell() as u32 }
     }
 }
 
@@ -3262,6 +3265,22 @@ pub(crate) fn iter_constants(rn_bla: bool, tier: TrapTier) -> &'static std::coll
         if tier >= TrapTier::Outline {
             m.insert("TRAP_DRAWING".to_string(), 1.0);
         }
+        m
+    })
+}
+
+/// [`iter_constants`] for a chunk pass: with `CHUNK_AUX` on for a trap frame's
+/// (`ExportRequest::trap_chunks`), and its trap tier; a plain frame's are exactly `iter_constants`'.
+pub(crate) fn chunk_constants(rn_bla: bool, tier: TrapTier, aux: bool) -> &'static std::collections::HashMap<String, f64> {
+    use std::collections::HashMap;
+    type Map = std::sync::OnceLock<HashMap<String, f64>>;
+    static MAPS: [Map; 8] = [const { Map::new() }; 8];
+    if !aux {
+        return iter_constants(rn_bla, tier);
+    }
+    MAPS[usize::from(rn_bla) | (tier as usize) << 1].get_or_init(|| {
+        let mut m = iter_constants(rn_bla, tier).clone();
+        m.insert("CHUNK_AUX".to_string(), 1.0);
         m
     })
 }

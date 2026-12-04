@@ -4963,7 +4963,8 @@ impl FractadyneApp {
             de_width: self.effects.de_width,
             de_phase: self.effects.de_phase,
             color_method: self.coloring.color_method.gpu_id(),
-            orbit_stats: self.coloring.orbit_stats(mode),
+            // What the picture reads, without the deep G-buffer bundle (`export_orbit_stats`).
+            orbit_stats: self.coloring.export_orbit_stats(mode),
             stripe_freq: self.coloring.stripe_freq,
             stripe_tail: self.coloring.stripe_tail,
             stripe_tail_len: self.coloring.stripe_tail_len,

@@ -681,3 +681,27 @@ fn the_sine_wave_s_phase_shifts_it_along_itself() {
     }
     assert!(TrapType::SquareWave.spec().phased);
 }
+
+/// A chunk pass carries the trap's running values, not the stripe's or the triangle inequality's sums:
+/// `accumulates_trap_alone` is the trap with nothing else accumulated (the final angle aside, read off
+/// the final z), and false for a set that accumulates nothing.
+#[test]
+fn only_the_trap_alone_is_a_trap_frame_that_chunks() {
+    let of = StatSet::of;
+    assert!(of(Stat::Trap).accumulates_trap_alone());
+    assert!(of(Stat::Trap).with(Stat::Angle).accumulates_trap_alone());
+    assert!(!StatSet::NONE.accumulates_trap_alone());
+    assert!(!of(Stat::Angle).accumulates_trap_alone());
+    assert!(!of(Stat::Stripe).accumulates_trap_alone());
+    assert!(!of(Stat::Triangle).accumulates_trap_alone());
+    assert!(!of(Stat::Trap).with(Stat::Stripe).accumulates_trap_alone());
+    assert!(!of(Stat::Trap).with(Stat::Triangle).accumulates_trap_alone());
+    assert!(!StatSet::GBUFFER.accumulates_trap_alone());
+    // Every set that accumulates the trap alone accumulates (the chunk scope adds it, never others).
+    for bits in 0..16u32 {
+        let s = Stat::ALL.iter().filter(|x| bits & (1 << (**x as u32)) != 0).fold(StatSet::NONE, |s, x| s.with(*x));
+        if s.accumulates_trap_alone() {
+            assert!(s.accumulates() && s.has(Stat::Trap), "{s}");
+        }
+    }
+}
