@@ -241,6 +241,11 @@ detail is in the git history.
   the SVG; on the command line it is `--trap outline --trap-outline FILE.svg`. Frames that draw no
   outline keep the speed they had: its code is compiled only into pipelines of its own, built in
   the background once a view has a drawing.
+- **The Outline trap draws much faster.** At every iteration each pixel measured its distance to
+  every line of the drawing near it, a hundred or more for a detailed drawing. Now it stops as soon
+  as no line left can be nearer, or the trap's value can no longer change, and the picture is
+  exactly the same. A view at 100,000 iterations with a detailed drawing on both the outside and the
+  inside trap rendered 4 to 6 times faster on an RTX 3080.
 - **Move, turn and size the orbit trap.** Under Trap shape the panel now has the trap's center, x
   and y, and a rotation for the cross and a size, its radius, for the circle. Where the trap sits
   decides which orbits come near it, so moving it rearranges the bands and rings it draws, inside the

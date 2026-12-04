@@ -127,7 +127,7 @@ fn the_gpu_data_holds_the_same_cells_indices_and_segments() {
     let (v, l) = o.gpu_data();
     assert_eq!(l.len as usize, v.len());
     assert_eq!(l.idx as usize, GRID * GRID / 2);
-    assert_eq!((l.segs - l.idx) as usize, o.idx.len().div_ceil(4));
+    assert_eq!((l.segs - l.idx) as usize, o.idx.len().div_ceil(2));
     assert_eq!((l.len - l.segs) as usize, o.segs.len());
     // Every cell, back from the packed form, and its first index and segment.
     for (c, &(start, count)) in o.cells.iter().enumerate() {
@@ -135,9 +135,99 @@ fn the_gpu_data_holds_the_same_cells_indices_and_segments() {
         let (s, n) = if c % 2 == 0 { (q[0], q[1]) } else { (q[2], q[3]) };
         assert_eq!((s as u32, n as u32), (start, count), "cell {c}");
         if count > 0 {
-            let k = v[l.idx as usize + start as usize / 4][start as usize % 4] as usize;
+            let e = v[l.idx as usize + start as usize / 2];
+            let off = 2 * (start as usize % 2);
+            let k = e[off] as usize;
             assert_eq!(k, o.idx[start as usize] as usize);
+            assert_eq!(e[off + 1], o.near[start as usize] as f32);
             assert_eq!(v[l.segs as usize + k][0], o.segs[k][0] as f32);
         }
+        // Each list is nearest-first by the distance beside it.
+        let near = &o.near[start as usize..(start + count) as usize];
+        assert!(near.windows(2).all(|w| w[0] <= w[1]), "cell {c}'s list is out of order");
     }
+}
+
+/// The iterate shader's `trap_outline_dist` in f32, read from the packed data as the shader reads it.
+/// `stop`: with its early stops and its proof against `limit` (`None` = proven: the trap keeps
+/// `limit`); without them, the full scan.
+fn shader_scan(v: &[[f32; 4]], l: GpuLayout, w: [f32; 2], limit: f32, size: Option<f32>, stop: bool) -> Option<f32> {
+    let dom = DOMAIN as f32;
+    let q = [w[0].clamp(-dom, dom), w[1].clamp(-dom, dom)];
+    let cell_w = 2.0 * dom / GRID as f32;
+    let c = |x: f32| (((x + dom) / cell_w).floor().max(0.0) as usize).min(GRID - 1);
+    let (cx, cy) = (c(q[0]), c(q[1]));
+    let ci = cy * GRID + cx;
+    let cv = v[l.cells as usize + ci / 2];
+    let (start, count) = if ci % 2 == 0 { (cv[0], cv[1]) } else { (cv[2], cv[3]) };
+    let ws = (w[0] - q[0]).hypot(w[1] - q[1]);
+    let center = [(cx as f32 + 0.5) * cell_w - dom, (cy as f32 + 0.5) * cell_w - dom];
+    let rq = (q[0] - center[0]).hypot(q[1] - center[1]) + SKIP_MARGIN as f32;
+    let seg = |s: [f32; 4]| {
+        let (abx, aby) = (s[2] - s[0], s[3] - s[1]);
+        let (apx, apy) = (q[0] - s[0], q[1] - s[1]);
+        let t = ((apx * abx + apy * aby) / (abx * abx + aby * aby)).clamp(0.0, 1.0);
+        (apx - abx * t).hypot(apy - aby * t)
+    };
+    let mut d = 3.0e38f32;
+    for k in 0..count as usize {
+        let j = start as usize + k;
+        let e = v[l.idx as usize + j / 2];
+        let (si, near) = if j % 2 == 0 { (e[0], e[1]) } else { (e[2], e[3]) };
+        if stop {
+            let lo = near - rq;
+            if lo >= d {
+                break;
+            }
+            if size.is_none_or(|s| s > 0.0) {
+                let t = size.map_or(ws + lo, |s| (ws + lo) * s);
+                if t >= limit {
+                    return None;
+                }
+            }
+        }
+        d = d.min(seg(v[l.segs as usize + si as usize]));
+    }
+    Some(ws + d)
+}
+
+#[test]
+fn the_shaders_early_stopping_scan_gives_the_full_scans_distance() {
+    // The heart, and a ring of many short segments (long lists at one distance), over and past the domain,
+    // against limits from far below to far above the distance, scaled and not.
+    let ring: Vec<[f64; 2]> = (0..=600)
+        .map(|i| {
+            let t = std::f64::consts::TAU * i as f64 / 600.0;
+            [t.cos(), t.sin()]
+        })
+        .collect();
+    let (mut stopped, mut proven) = (0usize, 0usize);
+    for paths in [vec![heart()], vec![ring]] {
+        let o = Outline::from_paths(&paths).unwrap();
+        let (v, l) = o.gpu_data();
+        for p in probes() {
+            let w = [p[0] as f32, p[1] as f32];
+            for size in [None, Some(0.37f32), Some(2.5)] {
+                let full = shader_scan(&v, l, w, 0.0, size, false).unwrap();
+                let scaled = size.map_or(full, |s| full * s);
+                for f in [0.0f32, 0.25, 0.9, 0.999, 1.0, 1.001, 1.1, 4.0, 1e30] {
+                    let limit = scaled * f;
+                    match shader_scan(&v, l, w, limit, size, true) {
+                        // The same bits: the caller's minimum is then the full scan's.
+                        Some(d) => {
+                            assert_eq!(d.to_bits(), full.to_bits(), "at {w:?}, size {size:?}, limit {limit}");
+                            stopped += 1;
+                        }
+                        // Proven: the full scan's scaled distance is at least the limit, so the minimum keeps it.
+                        None => {
+                            assert!(scaled >= limit, "at {w:?}, size {size:?}: proven {limit} over {scaled}");
+                            proven += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Both ways of stopping were exercised.
+    assert!(stopped > 1000 && proven > 1000, "stopped {stopped}, proven {proven}");
 }

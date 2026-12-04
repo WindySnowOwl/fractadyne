@@ -8,7 +8,9 @@
 //! be the nearest one for some point in it (the ones within the cell center's nearest distance plus
 //! the cell's diameter), so a point tests only its cell's list. The same lists, in the same order,
 //! go to the GPU ([`Outline::gpu_data`]), so the shader's f32 distance and this f64 one (the BLA
-//! aggregates' and the CPU judges') come from the same segments.
+//! aggregates' and the CPU judges') come from the same segments. Each list entry goes with its
+//! distance from the cell's center, the order the list is in, so the shader's scan can stop where no
+//! later entry can be nearer (see `trap_outline_dist` in the iterate shader, and [`SKIP_MARGIN`]).
 //!
 //! The drawing is stored as text ([`Outline::text`]): its polylines, centered on their bounding box
 //! and scaled so the farthest point is 1 from that center, each coordinate at five decimals. A view
@@ -33,6 +35,11 @@ pub const DOMAIN: f64 = 2.0;
 /// drawing with hundreds of segments at one distance from a cell (rings around one center) reaches
 /// it; the distance there is then from those segments, the same on the CPU and the GPU.
 pub const MAX_CELL: usize = 192;
+/// What the shader's scan takes off every bound before it stops on one, in the unit frame: f32 rounding of
+/// the stored distances, the cell's center, a point's distance from it and each segment's distance stays
+/// under 1e-6 in the domain, so 1e-4 keeps a stop from passing over a segment the full scan would find
+/// nearer, a hundred times over, and costs the scan almost none of its stops.
+pub const SKIP_MARGIN: f64 = 1e-4;
 
 const CELL: f64 = 2.0 * DOMAIN / GRID as f64;
 
@@ -69,6 +76,8 @@ pub struct Outline {
     cells: Vec<(u32, u32)>,
     /// The cells' segment lists, each nearest-first from the cell's center.
     idx: Vec<u32>,
+    /// Beside `idx`, each entry's distance from its cell's center: what its list is sorted by.
+    near: Vec<f64>,
     /// The canonical text (what a view stores).
     text: String,
 }
@@ -78,7 +87,8 @@ pub struct Outline {
 pub struct GpuLayout {
     /// The cells, two per vec4: [start, count, start, count].
     pub cells: u32,
-    /// The segment indices, four per vec4.
+    /// The lists' entries, two per vec4: [segment index, its distance from the cell's center, index,
+    /// distance].
     pub idx: u32,
     /// The segments, one per vec4: [x0, y0, x1, y1].
     pub segs: u32,
@@ -170,8 +180,8 @@ impl Outline {
         if segs.is_empty() {
             return Err(OutlineError::Empty);
         }
-        let (cells, idx) = build_grid(&segs);
-        Ok(Self { segs, cells, idx, text: text.to_string() })
+        let (cells, idx, near) = build_grid(&segs);
+        Ok(Self { segs, cells, idx, near, text: text.to_string() })
     }
 
     /// The canonical text, as a view stores it.
@@ -217,15 +227,17 @@ impl Outline {
 
     /// What the GPU reads, as vec4s appended to its reference buffer, and where each part starts.
     pub fn gpu_data(&self) -> (Vec<[f32; 4]>, GpuLayout) {
-        let mut v: Vec<[f32; 4]> = Vec::with_capacity(GRID * GRID / 2 + self.idx.len() / 4 + self.segs.len() + 2);
+        let mut v: Vec<[f32; 4]> = Vec::with_capacity(GRID * GRID / 2 + self.idx.len() / 2 + self.segs.len() + 2);
         for pair in self.cells.chunks(2) {
             v.push([pair[0].0 as f32, pair[0].1 as f32, pair[1].0 as f32, pair[1].1 as f32]);
         }
         let idx = v.len() as u32;
-        for quad in self.idx.chunks(4) {
+        // An index (under MAX_SEGMENTS) is exact as an f32.
+        for (ks, ds) in self.idx.chunks(2).zip(self.near.chunks(2)) {
             let mut q = [0.0f32; 4];
-            for (i, &k) in quad.iter().enumerate() {
-                q[i] = k as f32;
+            for (i, (&k, &d)) in ks.iter().zip(ds).enumerate() {
+                q[2 * i] = k as f32;
+                q[2 * i + 1] = d as f32;
             }
             v.push(q);
         }
@@ -246,11 +258,13 @@ fn fmt5(v: f64) -> String {
 /// Each cell's candidate list: the segments within (the nearest one's distance from the cell's
 /// center + the cell's diameter) of that center, nearest first, at most [`MAX_CELL`]. Exact: for a
 /// point p in the cell, |p - c| <= r, so its nearest segment s* has d(c, s*) <= d(p, s*) + r <=
-/// d(p, s_c) + r <= d_c + 2r, s_c being the center's nearest.
-fn build_grid(segs: &[[f64; 4]]) -> (Vec<(u32, u32)>, Vec<u32>) {
+/// d(p, s_c) + r <= d_c + 2r, s_c being the center's nearest. Beside the lists, each entry's
+/// distance from the center.
+fn build_grid(segs: &[[f64; 4]]) -> (Vec<(u32, u32)>, Vec<u32>, Vec<f64>) {
     let r = CELL * std::f64::consts::FRAC_1_SQRT_2;
     let mut cells = Vec::with_capacity(GRID * GRID);
     let mut idx = Vec::new();
+    let mut near = Vec::new();
     let mut d: Vec<(f64, u32)> = Vec::with_capacity(segs.len());
     for row in 0..GRID {
         for col in 0..GRID {
@@ -264,9 +278,10 @@ fn build_grid(segs: &[[f64; 4]]) -> (Vec<(u32, u32)>, Vec<u32>) {
             d.truncate(MAX_CELL);
             cells.push((idx.len() as u32, d.len() as u32));
             idx.extend(d.iter().map(|e| e.1));
+            near.extend(d.iter().map(|e| e.0));
         }
     }
-    (cells, idx)
+    (cells, idx, near)
 }
 
 #[cfg(test)]

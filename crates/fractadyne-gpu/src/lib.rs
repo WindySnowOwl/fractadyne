@@ -168,8 +168,8 @@ pub(crate) fn trap_tail_row(tail: u32, accumulated: bool) -> [f32; 4] {
     [fractadyne_core::coloring::trap_tail_growth(tail) as f32, (1.0 / f64::from(tail)) as f32, b as f32, floor as f32]
 }
 
-/// A trap outline as the iterate shader reads it (coloring plan F4, part 4): its cells, indices and
-/// segments ([`fractadyne_core::outline::Outline::gpu_data`]), appended to the reference buffer
+/// A trap outline as the iterate shader reads it (coloring plan F4, part 4): its cells, list entries
+/// (each index with its distance from its cell's center) and segments ([`fractadyne_core::outline::Outline::gpu_data`]), appended to the reference buffer
 /// after everything else, and its key, which says when to upload it again.
 #[derive(Debug)]
 pub struct OutlineGpu {

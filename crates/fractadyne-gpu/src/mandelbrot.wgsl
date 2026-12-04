@@ -1652,7 +1652,9 @@ override TRAP_WAVES: bool = false;
 // RTX 3070's trap matrix (2026-11-25). Off, the test below folds away and every other pipeline runs
 // the code it ran. (Not TRAP_OUTLINE: that is the outline shape's id, generated from core.)
 override TRAP_DRAWING: bool = false;
-fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, size: f32, inv: f32, phase: f32, harm: u32) -> f32 {
+// `limit`: the value the caller takes the minimum against. Only the outline uses it, to stop its scan;
+// what it returns then is `limit` itself, so the minimum is the one a full scan gives.
+fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, size: f32, inv: f32, phase: f32, harm: u32, limit: f32) -> f32 {
     var w = zf;
     if (on != 0u) {
         let d = zf - c;
@@ -1661,7 +1663,10 @@ fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, siz
     var s: f32;
     if (ty == TRAP_CROSS) { s = min(abs(w.x), abs(w.y)); }
     else if (ty == TRAP_CIRCLE) { s = abs(length(w) - 1.0); }
-    else if (TRAP_DRAWING && ty == TRAP_OUTLINE) { s = trap_outline_dist(w); }
+    else if (TRAP_DRAWING && ty == TRAP_OUTLINE) {
+        s = trap_outline_dist(w, limit, on, size);
+        if (s < 0.0) { return limit; }
+    }
     else if (TRAP_EXTRA) { s = trap_extra_dist(w, ty, phase, harm); }
     else { s = length(w); }
     if (on != 0u) { s = s * size; }
@@ -1794,7 +1799,16 @@ fn outline_seg_dist(p: vec2<f32>, s: vec4<f32>) -> f32 {
 // through the same cells and lists. Inside the grid's square the exact distance to the nearest
 // segment of w's cell list; outside it, the distance to the square plus the outline's from there.
 // With no outline uploaded, the point's.
-fn trap_outline_dist(w: vec2<f32>) -> f32 {
+// ⭐THE SCAN STOPS EARLY, AND ITS DISTANCE IS THE FULL SCAN'S TO THE BIT (2026-12-03: a 100,000-iteration
+// view whose inside ran every entry of its lists every iteration took 15 s to fill on an RTX 3080, and
+// the same pass cost 1,500 ms where it cost 19 ms without the outline). A list is nearest-first by each
+// entry's distance from the cell's center, which rides beside its index, and no segment of it is nearer
+// q than that distance less |q - center|: the entry's bound `lo`. Once `lo` reaches the nearest
+// distance found, no later entry can be nearer. Once `lo`, scaled as the caller scales the distance,
+// reaches `limit` (the value the caller takes the minimum against), the caller keeps `limit` whatever
+// the rest of the list holds: -1 says so. OUTLINE_SKIP_MARGIN (core `outline::SKIP_MARGIN`) comes off
+// every bound, for f32 rounding; core's unit tests run this scan in f32 against the full one.
+fn trap_outline_dist(w: vec2<f32>, limit: f32, on: u32, size: f32) -> f32 {
     if (iu.outline_on == 0u) { return length(w); }
     let q = clamp(w, vec2<f32>(-OUTLINE_DOMAIN), vec2<f32>(OUTLINE_DOMAIN));
     let cell_w = 2.0 * OUTLINE_DOMAIN / f32(OUTLINE_GRID);
@@ -1804,14 +1818,28 @@ fn trap_outline_dist(w: vec2<f32>) -> f32 {
     let se = select(cv.xy, cv.zw, (ci & 1u) == 1u);
     let start = u32(se.x);
     let count = u32(se.y);
+    let ws = length(w - q);
+    let center = (vec2<f32>(c) + 0.5) * cell_w - OUTLINE_DOMAIN;
+    let rq = length(q - center) + OUTLINE_SKIP_MARGIN;
+    // A limit is proven only through a scale that keeps order.
+    let can_prove = on == 0u || size > 0.0;
     var d = 3.0e38;
     for (var k = 0u; k < count; k = k + 1u) {
         let j = start + k;
-        let iv = reference[iu.outline_idx + j / 4u];
-        let si = u32(iv[j % 4u]);
-        d = min(d, outline_seg_dist(q, reference[iu.outline_segs + si]));
+        let e = reference[iu.outline_idx + j / 2u];
+        let entry = select(e.xy, e.zw, (j & 1u) == 1u);
+        let lo = entry.y - rq;
+        if (lo >= d) { break; }
+        if (can_prove) {
+            // lo < d here, so the full scan's distance is at least lo, and the caller's scaled one at
+            // least t: the same sum and product, and rounding keeps order.
+            var t = ws + lo;
+            if (on != 0u) { t = t * size; }
+            if (t >= limit) { return -1.0; }
+        }
+        d = min(d, outline_seg_dist(q, reference[iu.outline_segs + u32(entry.x)]));
     }
-    return length(w - q) + d;
+    return ws + d;
 }
 // The S curve's top bowl: the arc of radius TRAP_S_RADIUS about (0, TRAP_S_RADIUS) from angle 0
 // counterclockwise to 270 degrees, measured in its own frame (its bisector, 135 degrees, turned up;
@@ -1830,12 +1858,12 @@ fn trap_s_bowl(w: vec2<f32>) -> f32 {
     // 70% of the 9.3e78 minibrot's pixels differed, 2026-11-24).
     return abs(length(p) - r);
 }
-fn trap_dist(zf: vec2<f32>) -> f32 {
-    return trap_dist_of(zf, iu.trap_type, iu.trap_on, iu.trap_c, iu.trap_turn, iu.trap_size, iu.trap_inv, iu.trap_phase, iu.trap_harm);
+fn trap_dist(zf: vec2<f32>, limit: f32) -> f32 {
+    return trap_dist_of(zf, iu.trap_type, iu.trap_on, iu.trap_c, iu.trap_turn, iu.trap_size, iu.trap_inv, iu.trap_phase, iu.trap_harm, limit);
 }
 // The inside's own trap's distance (`trap_in_*`), measured as `trap_dist` measures the trap's.
-fn trap_in_dist(zf: vec2<f32>) -> f32 {
-    return trap_dist_of(zf, iu.trap_in_type, iu.trap_in_on, iu.trap_in_c, iu.trap_in_turn, iu.trap_in_size, iu.trap_in_inv, iu.trap_in_phase, iu.trap_in_harm);
+fn trap_in_dist(zf: vec2<f32>, limit: f32) -> f32 {
+    return trap_dist_of(zf, iu.trap_in_type, iu.trap_in_on, iu.trap_in_c, iu.trap_in_turn, iu.trap_in_size, iu.trap_in_inv, iu.trap_in_phase, iu.trap_in_harm, limit);
 }
 fn aux_step(a: ptr<function, Aux>, zf: vec2<f32>, cmag: f32, power_f: f32) {
     let st = iu.orbit_stats;
@@ -1844,10 +1872,13 @@ fn aux_step(a: ptr<function, Aux>, zf: vec2<f32>, cmag: f32, power_f: f32) {
         // earlier hit's distance first grows by trap_tail_g, doubling over the tail's length, so a hit
         // the pixel's orbit shared with every other pixel's long ago loses to its own late ones, one
         // of exactly 0 too (trap_tail_b). Off, trap_tail_g is 1 and trap_tail_b 0, and the sum exact:
-        // as before. A multiply-add: a `max` beside the product cost the direct path 2.6%.
-        (*a).trap = min((*a).trap * iu.trap_tail_g + iu.trap_tail_b, trap_dist(zf));
+        // as before. A multiply-add: a `max` beside the product cost the direct path 2.6%. The distance
+        // is given what it is compared with, so an outline's scan can stop (`trap_outline_dist`).
+        let lim = (*a).trap * iu.trap_tail_g + iu.trap_tail_b;
+        (*a).trap = min(lim, trap_dist(zf, lim));
         if (iu.trap_in_enabled != 0u) {
-            (*a).trap_in = min((*a).trap_in * iu.trap_tail_g + iu.trap_tail_b, trap_in_dist(zf));
+            let lim_in = (*a).trap_in * iu.trap_tail_g + iu.trap_tail_b;
+            (*a).trap_in = min(lim_in, trap_in_dist(zf, lim_in));
         }
     }
     if ((st & STAT_STRIPE) != 0u) {
