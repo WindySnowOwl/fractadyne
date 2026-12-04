@@ -11,6 +11,7 @@
 //! there the third does too; in modes 0 and 1 they are separately compiled programs that can round a
 //! pixel apart (the note at `ExportResult::tiles_total`), so those are counted. Last, where every step
 //! scans a full list, the windows keep each pass short: that frame is never rendered in one dispatch.
+//! And one device's exports keep a trap chunker's pipelines between them (`fractadyne_gpu::ExportCache`).
 
 use super::SelfCheck;
 use crate::{ColorMethod, FractalKind, InteriorMode, TrapPlace, TrapType};
@@ -96,6 +97,7 @@ impl crate::FractadyneApp {
                 self.coloring.set_outline(Some(o), "selftest star".into());
                 checks.extend(self.trap_windows_frames(device, queue));
                 checks.push(self.trap_windows_bundle(device, queue));
+                checks.push(self.trap_windows_cache(device, queue));
             }
             None => checks.push(SelfCheck {
                 category: "IterChunk",
@@ -265,6 +267,68 @@ impl crate::FractadyneApp {
             ),
             result,
             threshold: "mode 2; the export's set chunks and the bundled one does not; 0 texels differ",
+            pass,
+        }
+    }
+
+    /// One device's exports keep a trap chunker's pipelines between them (`fractadyne_gpu::ExportCache`,
+    /// the method sheet's and the second card's workers): the first export through a cache builds them,
+    /// the next finds them, and both are, bit for bit, the picture of an export that builds its own.
+    /// Built for each export, a trap cell of the sheet took ~90 ms against ~40 on the RTX 3080, and 1-12
+    /// s on the RTX 3070's first walk of a build (2026-12-04).
+    #[inline(never)]
+    fn trap_windows_cache(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue) -> SelfCheck {
+        self.julia_mode = false;
+        self.coloring.trap_place = TrapPlace::DEFAULT;
+        self.coloring.interior = Some(InteriorMode::Trap);
+        self.coloring.interior_trap = Some(TrapType::Outline);
+        self.coloring.interior_trap_place = TrapPlace { rotation: 45.0, size: 0.5, ..TrapPlace::DEFAULT };
+        self.render_cfg.max_iter = 3_000;
+        let vp = view("-0.5", "0", 1.0, W, H);
+        let mut req = self.current_export_request_for(&vp, false);
+        (req.width, req.height, req.ss) = (W, H, 1);
+        req.aa_palette = fractadyne_gpu::PaletteAa::Off;
+        use std::sync::atomic::{AtomicBool, AtomicU32};
+        let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
+        let cache = fractadyne_gpu::ExportCache::new(device);
+        let own = fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok();
+        let first = fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &cache).ok();
+        let after_first = cache.counts();
+        let second = fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &cache).ok();
+        let (built, found) = cache.counts();
+        let (pass, result) = match (&own, &first, &second) {
+            (Some(o), Some(a), Some(b)) if o.pixels.len() == a.pixels.len() && a.pixels.len() == b.pixels.len() => {
+                let (da, db) = (texels_differ(&o.pixels, &a.pixels), texels_differ(&o.pixels, &b.pixels));
+                let chunked = |x: &fractadyne_gpu::ExportResult| x.tiles_total > 0 && x.tiles_chunked == x.tiles_total;
+                (
+                    req.trap_chunks()
+                        && req.mode == 1
+                        && chunked(o)
+                        && chunked(a)
+                        && chunked(b)
+                        && after_first == (1, 0)
+                        && built == 1
+                        && found >= 1
+                        && da == 0
+                        && db == 0,
+                    format!(
+                        "mode {}; chunkers built {} and found {} after the first export through the cache, {built} and {found} after the \
+                         second; against the export that built its own: {da} and {db} of {} texels differ",
+                        req.mode,
+                        after_first.0,
+                        after_first.1,
+                        o.pixels.len() / 4
+                    ),
+                )
+            }
+            _ => (false, format!("a render failed (the trap {} in windows)", if req.trap_chunks() { "is" } else { "is NOT" })),
+        };
+        SelfCheck {
+            category: "IterChunk",
+            name: "one device's trap exports keep their chunker's pipelines and draw the same picture".into(),
+            params: format!("home, {W}x{H}, 3,000 iterations, a star outline outside and its turned outline inside; once alone, twice through one cache"),
+            result,
+            threshold: "direct, every tile chunked; one chunker built by the first export through the cache and found by the second; 0 texels differ",
             pass,
         }
     }

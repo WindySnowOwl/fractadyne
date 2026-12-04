@@ -396,14 +396,20 @@ fn spawn_worker(card: eframe::wgpu::AdapterInfo, ctx: egui::Context) -> Worker {
     let (done_tx, rx) = mpsc::channel::<Done>();
     let spawned = std::thread::Builder::new().name("fd-method-sheet".into()).spawn(move || {
         let own = crate::gpu_worker::open_headless("same", &card, crate::gpu_choice::backends(), "fractadyne.method-sheet");
+        // The device's chunker pipelines, kept from one cell to the next (`fractadyne_gpu::ExportCache`):
+        // built for each cell, a trap cell took ~90 ms against ~40 on the RTX 3080, seconds cold.
+        let own = own.map(|h| {
+            let cache = fractadyne_gpu::ExportCache::new(&h.device);
+            (h, cache)
+        });
         for job in jobs {
             let t0 = Instant::now();
             let result = match &own {
                 Err(e) => Err(JobError::NoDevice(e.clone())),
                 Ok(_) if job.cancel.load(Relaxed) => Err(JobError::Canceled),
-                Ok(h) => {
+                Ok((h, cache)) => {
                     let progress = AtomicU32::new(0);
-                    match fractadyne_gpu::render_export(&h.device, &h.queue, &job.req, &progress, &job.cancel) {
+                    match fractadyne_gpu::render_export_cached(&h.device, &h.queue, &job.req, &progress, &job.cancel, cache) {
                         Ok(r) => Ok(Rendered {
                             size: [r.width, r.height],
                             rgba: fractadyne_export::to_srgb8(&r.pixels),

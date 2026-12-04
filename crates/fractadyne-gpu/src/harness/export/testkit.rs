@@ -16,7 +16,7 @@ pub fn render_export_unchunked(
     progress: &std::sync::atomic::AtomicU32,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<ExportResult, GpuError> {
-    render_export_impl(device, queue, req, progress, cancel, false)
+    render_export_impl(device, queue, req, progress, cancel, false, None)
 }
 
 /// `render_iter` drawn as the live view's SPLIT refresh draws a frame (`MandelbrotParams::split`):
