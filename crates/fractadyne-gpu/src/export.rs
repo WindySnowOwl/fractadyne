@@ -419,6 +419,58 @@ impl ExportRequest {
         crate::trap_tier(self.iter_stats(), self.trap_type, self.trap_place, self.trap_in)
     }
 
+    /// ⭐A trap frame whose tiles iterate in windows (2026-12-03, local plan trap-windows-2026-12-03):
+    /// the trap is the only statistic accumulated as the orbit runs, so a chunk pass carries its
+    /// running values in the fourth state target (`CHUNK_AUX` in the shader). Such a frame was one
+    /// dispatch a tile over every iteration, and one pixel's chain bounded the pass whatever the tile's
+    /// area: an outline's worst step cost ~14 us of it on an RTX 3080, ~1.4 s a trap at 100,000
+    /// iterations, and a headless render lost the device. Not with the trap's tail (the single pass
+    /// works its end out in closed form where it finds an orbit's repeat, which a pass split elsewhere
+    /// finds later), a custom formula (its module replaces the chunk bodies), or the inside's own trap
+    /// and the basins together (one slot for both; the app never has both).
+    pub fn trap_chunks(&self) -> bool {
+        self.iter_stats().accumulates_trap_alone()
+            && self.trap_tail == 0
+            && self.custom.is_none()
+            && !(self.trap_in.is_some() && self.basin.is_some())
+    }
+
+    /// The traps one step measures, each as its scan's worst count of segments: an outline's longest
+    /// cell list, 0 for any other shape (an outline without one measures as the point).
+    fn trap_scans(&self) -> impl Iterator<Item = u32> + '_ {
+        use fractadyne_core::coloring::TrapType;
+        let longest = self.outline.as_deref().map_or(0, |o| o.longest);
+        let scan = move |gpu_id: u32| if gpu_id == TrapType::Outline.gpu_id() { longest } else { 0 };
+        let outside = self.iter_stats().has(fractadyne_core::coloring::Stat::Trap).then(|| scan(self.trap_type));
+        let inside = self.trap_in.map(|(t, _)| scan(t.gpu_id()));
+        outside.into_iter().chain(inside)
+    }
+
+    /// The most one iteration of a trap frame's chunk pass may cost along ONE pixel's chain, ms: what
+    /// opens its first window (`ChunkPricer::with_serial`). The plain floor (`CHUNK_SERIAL_FLOOR_IPMS`)
+    /// and each trap's worst: `TRAP_SEG_SERIAL_MS` a segment of an outline's longest list, else
+    /// `TRAP_SHAPE_SERIAL_MS`.
+    pub(crate) fn trap_serial_ms(&self) -> f64 {
+        1.0 / CHUNK_SERIAL_FLOOR_IPMS
+            + self
+                .trap_scans()
+                .map(|n| if n > 0 { f64::from(n) * TRAP_SEG_SERIAL_MS } else { TRAP_SHAPE_SERIAL_MS })
+                .sum::<f64>()
+    }
+
+    /// The card's measured cost of one pixel-step in this request's mode (`card_step_ms`), with the
+    /// most a trap frame's traps add to it: `TRAP_SEG_STEPS` of the card's direct steps a segment of an
+    /// outline's longest list, else `TRAP_SHAPE_STEPS`. Plain where the frame does not chunk its trap.
+    pub(crate) fn card_step_ms_priced(&self, trap: bool) -> Option<f64> {
+        let c = card_step_ms(self.mode)?;
+        if !trap {
+            return Some(c);
+        }
+        let direct = card_step_ms(1).unwrap_or(c);
+        let steps: f64 = self.trap_scans().map(|n| if n > 0 { f64::from(n) * TRAP_SEG_STEPS } else { TRAP_SHAPE_STEPS }).sum();
+        Some(c + steps * direct)
+    }
+
     /// Where the trap outline starts in the reference buffer ([`Self::upload_reference`]): last.
     fn outline_base(&self) -> usize {
         let rn_bla = if self.rn_bla_k() > 0 { self.rn_bla.len() } else { 0 };
@@ -688,6 +740,19 @@ const CHUNK_CHEAP_MS: f64 = 100.0;
 /// where the true serial chain rate is lower, the FIRST hot chunk halves the window and raises
 /// the high-water mark, so subsequent openings tighten; the exposure is one bounded overshoot.
 const CHUNK_SERIAL_FLOOR_IPMS: f64 = 1000.0;
+/// A trap frame's chunk pass (`ExportRequest::trap_chunks`): what one segment of an outline's
+/// scan may add to an iteration along one pixel's chain, ms. Measured 2026-12-03 on the RTX 3080 where
+/// every step scans a full 192-entry list: ~14 us a step at 1k, 4k and 16k px alike, ~0.073 us a
+/// segment; 0.5 us leaves ~7x for slower cards, and every later window is priced from measured walls.
+const TRAP_SEG_SERIAL_MS: f64 = 5.0e-4;
+/// The same for any other trap shape: the circle measured ~0.3 us a step a trap there.
+const TRAP_SHAPE_SERIAL_MS: f64 = 2.0e-3;
+/// What one segment of an outline's scan adds to a pixel-step at full occupancy, in the card's direct
+/// steps: measured ~0.53 there (a full 192-entry scan 5.5e-7 ms a step at 512x512, the calibrated
+/// direct step 5.35e-9).
+const TRAP_SEG_STEPS: f64 = 1.0;
+/// The same for any other trap shape (two circles measured ~2.4 direct steps with the step itself).
+const TRAP_SHAPE_STEPS: f64 = 8.0;
 /// Window floor in the NORMAL cost regime: keeps the pass count bounded (a 4M ask is at most
 /// ~244 passes) — per-pass fixed overhead is ~1 ms, so the floor bounds chunking overhead well
 /// under the serial work it prices.
@@ -994,6 +1059,14 @@ impl ChunkPricer {
     /// The card's measured cost per pixel-step (`card_step_ms`) over a tile of `tile_samples`: one
     /// iteration of the whole tile costs at least that on a card whose throughput, not one pixel's
     /// chain, bounds the pass, so the opening window is priced from it where it is the higher.
+    /// A trap frame's worst serial cost of one iteration (`ExportRequest::trap_serial_ms`), where it
+    /// is the higher: the first window opens no wider than that allows.
+    pub(crate) fn with_serial(mut self, ms_per_iter: f64) -> Self {
+        if ms_per_iter.is_finite() && ms_per_iter > 0.0 {
+            self.worst_ms_per_iter = self.worst_ms_per_iter.max(ms_per_iter);
+        }
+        self
+    }
     pub(crate) fn with_card(mut self, ms_per_step: Option<f64>, tile_samples: u64) -> Self {
         if let Some(c) = ms_per_step.filter(|c| c.is_finite() && *c > 0.0) {
             self.worst_ms_per_iter = self.worst_ms_per_iter.max(c * tile_samples as f64);
@@ -1138,6 +1211,7 @@ impl Packer {
         state_bgl: &wgpu::BindGroupLayout,
         tile_size: [u32; 2],
         rn_bla: bool,
+        aux: Option<fractadyne_core::coloring::TrapTier>,
     ) -> Self {
         let storage = |binding, read_only| wgpu::BindGroupLayoutEntry {
             binding,
@@ -1174,7 +1248,7 @@ impl Packer {
         let formats = [ITER_FORMAT; 4];
         let pass_pipeline = crate::fullscreen_pipeline_c(
             device, shader, &layout, "fs_iterate_chunk_fe_packed", &formats, "export.pack_pass",
-            crate::iter_constants(rn_bla, fractadyne_core::coloring::TrapTier::Base),
+            crate::chunk_constants(rn_bla, aux.unwrap_or_default(), aux.is_some()),
         );
         let gather_pipeline =
             fullscreen_pipeline(device, shader, &layout, "fs_pack_gather", &formats, "export.pack_gather");
@@ -1402,8 +1476,10 @@ impl TileChunker {
         max_size: [u32; 2],
         steps: bool,
         rn_bla: bool,
+        aux: Option<fractadyne_core::coloring::TrapTier>,
     ) -> Self {
-        let targets: usize = if fe { 4 } else { 3 };
+        // A trap frame's running values ride in the fourth target in every mode (`CHUNK_AUX`).
+        let targets: usize = if fe || aux.is_some() { 4 } else { 3 };
         let state_bgl = crate::state_bind_group_layout_n(device, targets as u32);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("export.tilechunk_layout"),
@@ -1415,14 +1491,18 @@ impl TileChunker {
             device,
             shader,
             &layout,
-            if fe { "fs_iterate_chunk_fe" } else { "fs_iterate_chunk" },
+            match (fe, aux.is_some()) {
+                (true, _) => "fs_iterate_chunk_fe",
+                (false, true) => "fs_iterate_chunk_aux",
+                (false, false) => "fs_iterate_chunk",
+            },
             &chunk_formats[..targets],
             "export.tilechunk_pipeline",
-            crate::iter_constants(rn_bla, fractadyne_core::coloring::TrapTier::Base),
+            crate::chunk_constants(rn_bla, aux.unwrap_or_default(), aux.is_some()),
         );
         let resolve_pipeline = fullscreen_pipeline(
-            device, shader, &layout, "fs_resolve", &[ITER_FORMAT, ITER_FORMAT],
-            "export.tilechunk_resolve",
+            device, shader, &layout, if aux.is_some() { "fs_resolve_aux" } else { "fs_resolve" },
+            &[ITER_FORMAT, ITER_FORMAT], "export.tilechunk_resolve",
         );
         let state = [
             crate::make_state_textures(device, max_size, targets),
@@ -1436,7 +1516,7 @@ impl TileChunker {
             && steps
             && crate::tile_pack_on()
             && max_size[0] as u64 * max_size[1] as u64 <= PACK_MAX_TILE_AREA)
-            .then(|| Packer::new(device, shader, iter_bgl, &state_bgl, max_size, rn_bla));
+            .then(|| Packer::new(device, shader, iter_bgl, &state_bgl, max_size, rn_bla, aux));
         Self { chunk_pipeline, resolve_pipeline, state, state_bg, pack }
     }
 
@@ -1756,6 +1836,8 @@ struct ExportPlan {
     chunk_scope: bool,
     occupancy: bool,
     rn_bla: bool,
+    /// A trap frame whose tiles iterate in windows (`ExportRequest::trap_chunks`): its trap tier.
+    aux: Option<fractadyne_core::coloring::TrapTier>,
     state_size: [u32; 2],
     /// Output pixels each tile iterates past every side that has a neighboring tile (its apron):
     /// 1 for a lit export, whose relief reads a 3x3 neighborhood, or one with a statistic bump (E4),
@@ -1842,13 +1924,16 @@ fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: 
     // floor tile could still exceed a small budget, so drop the floor to 16² when one is set.
     let budget = req.work_budget.unwrap_or(TILE_WORK_BUDGET);
     let fe = req.mode == 2;
+    // A trap frame carries its running values in a fourth state target (`trap_chunks`).
+    let trap = req.trap_chunks();
     let chunk_scope = allow_chunking
         && (req.mode == 1 || req.mode == 0 || req.mode == 2)
         && req.resumable()
-        // Not with statistics accumulated as the orbit runs: the chunk state carries none. The
-        // final angle alone chunks, the resolve writing it from the state's z (B8).
-        && !req.iter_stats().accumulates()
-        && limits.max_color_attachment_bytes_per_sample >= if fe { 64 } else { 48 };
+        // Not with statistics accumulated as the orbit runs, but the trap's: the chunk state carries
+        // no others. The final angle alone chunks, the resolve writing it from the state's z (B8).
+        && (!req.iter_stats().accumulates() || trap)
+        && limits.max_color_attachment_bytes_per_sample >= if fe || trap { 64 } else { 48 };
+    let aux = (chunk_scope && trap).then(|| req.trap_tier());
     // A pass target (`ExportRequest::pass_ms`) prices chunk windows and step caps; where the
     // iterate cannot chunk, the tile is the pass, and only a smaller work budget shortens it.
     let budget = match req.pass_ms.filter(|m| m.is_finite() && *m > 0.0) {
@@ -1879,12 +1964,15 @@ fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: 
     // scope since beta.124 (`ST_GLITCHED`).
     // Mode 2 in chunk scope: occupancy-sized tiles run as step-bounded passes (see
     // `OCC_TILE_SAMPLES`). Everything else keeps the nominal-work tile, which is its bound.
-    let occupancy = chunk_scope && fe && crate::tile_occupancy_on();
+    // ⛔Not a trap frame's: a step-bounded pass is sized from a prior of ~1.5 ns a pixel-step, and an
+    // outline's worst step costs ~550 ns at full occupancy (RTX 3080): its windows are priced instead.
+    let occupancy = chunk_scope && fe && crate::tile_occupancy_on() && aux.is_none();
     let tile_work = if occupancy { occupancy_tile(by_work, ss) } else { by_work };
     // The card's own bound (`CARD_STEP_MS`): one pass of the fewest iterations a pass can hold
     // (a step-bounded pass's floor, a chunk window's floor, or the whole ask where the tile is the
-    // pass) over the tile costs about `CHUNK_HOT_MS` at the card's measured cost per step.
-    let by_card = card_step_ms(req.mode).map_or(u32::MAX, |c| {
+    // pass) over the tile costs about `CHUNK_HOT_MS` at the card's measured cost per step; a trap
+    // frame's at the trap's worst step.
+    let by_card = req.card_step_ms_priced(aux.is_some()).map_or(u32::MAX, |c| {
         let window = if occupancy {
             STEP_MIN_CAP
         } else if chunk_scope {
@@ -1904,7 +1992,7 @@ fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: 
     // their state is allocated at that size; the others are at most `tile` square.
     let apron = u32::from(apron);
     let (tile, row_h, col_w, state_size) = apron_plan(tile, w, h, ss, occupancy, apron);
-    ExportPlan { w, h, ss, tile, row_h, col_w, fe, chunk_scope, occupancy, rn_bla: req.rn_bla_k() > 0, state_size, apron }
+    ExportPlan { w, h, ss, tile, row_h, col_w, fe, chunk_scope, occupancy, rn_bla: req.rn_bla_k() > 0, aux, state_size, apron }
 }
 
 /// One tile's output and what it cost (see [`ExportResult`] for the meaning of each figure).
@@ -2019,7 +2107,7 @@ impl<'a> TileRenderer<'a> {
         // in up to 64 times per render, where that setup was measured at ~7 s (bench scene 04,
         // 14.3 s -> 21.7 s).
         let chunker: Option<TileChunker> = if plan.chunk_scope {
-            Some(TileChunker::new(device, &shader, &iter_bgl, plan.fe, plan.state_size, plan.occupancy, plan.rn_bla))
+            Some(TileChunker::new(device, &shader, &iter_bgl, plan.fe, plan.state_size, plan.occupancy, plan.rn_bla, plan.aux))
         } else {
             None
         };
@@ -2158,7 +2246,9 @@ impl<'a> TileRenderer<'a> {
             color_pipeline,
             color_bgl,
             chunker,
-            pricer: ChunkPricer::for_pass(req.pass_ms).with_card(card_step_ms(req.mode), plan_tile_samples(&plan)),
+            pricer: ChunkPricer::for_pass(req.pass_ms)
+                .with_card(req.card_step_ms_priced(plan.aux.is_some()), plan_tile_samples(&plan))
+                .with_serial(if plan.aux.is_some() { req.trap_serial_ms() } else { 0.0 }),
             steps: StepPricer::for_pass(req.pass_ms).with_card(card_step_ms(req.mode)),
             running_read,
             iter_uniform,
@@ -3533,7 +3623,7 @@ fn render_iter_tiled_impl(
                 chunker =
                     Some(TileChunker::new(
                         device, shader, iter_bgl, req.mode == 2, state_size, occupancy,
-                        occupancy && req.rn_bla_k() > 0,
+                        occupancy && req.rn_bla_k() > 0, None,
                     ));
             }
             // Chunked tiles iterate BEFORE the main encoder, one polled submission per window;

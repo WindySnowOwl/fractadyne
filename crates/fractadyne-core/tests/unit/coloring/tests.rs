@@ -252,10 +252,12 @@ fn the_shader_constants_are_the_table() {
     }
     // ...and the square wave's most harmonics.
     assert_eq!(ids.matches(&format!("const TRAP_HARMONICS_MAX: u32 = {HARMONICS_MAX}u;")).count(), 1);
-    // ...and the outline's grid (F4 part 4): its cells per side and its half-width.
+    // ...and the outline's grid (F4 part 4): its cells per side and its half-width, and the margin its
+    // scan's stops take off every bound.
     assert_eq!(ids.matches(&format!("const OUTLINE_GRID: u32 = {}u;", crate::outline::GRID)).count(), 1);
     assert_eq!(ids.matches(&format!("const OUTLINE_DOMAIN: f32 = {:?};", crate::outline::DOMAIN as f32)).count(), 1);
-    assert_eq!(consts, ColorMethod::ALL.len() + TrapType::ALL.len() + Stat::ALL.len() + InteriorShading::ALL.len() + dims.len() + 1 + 2);
+    assert_eq!(ids.matches(&format!("const OUTLINE_SKIP_MARGIN: f32 = {:?};", crate::outline::SKIP_MARGIN as f32)).count(), 1);
+    assert_eq!(consts, ColorMethod::ALL.len() + TrapType::ALL.len() + Stat::ALL.len() + InteriorShading::ALL.len() + dims.len() + 1 + 3);
     // Every other line is a comment or blank, so the block can go anywhere at module scope.
     for l in ids.lines().filter(|l| !l.starts_with("const ")) {
         assert!(l.is_empty() || l.starts_with("//"), "{l:?}");
@@ -678,4 +680,28 @@ fn the_sine_wave_s_phase_shifts_it_along_itself() {
         assert!((a - b).abs() < 1e-12, "the square wave at ({x}, {y}): {a} vs {b}");
     }
     assert!(TrapType::SquareWave.spec().phased);
+}
+
+/// A chunk pass carries the trap's running values, not the stripe's or the triangle inequality's sums:
+/// `accumulates_trap_alone` is the trap with nothing else accumulated (the final angle aside, read off
+/// the final z), and false for a set that accumulates nothing.
+#[test]
+fn only_the_trap_alone_is_a_trap_frame_that_chunks() {
+    let of = StatSet::of;
+    assert!(of(Stat::Trap).accumulates_trap_alone());
+    assert!(of(Stat::Trap).with(Stat::Angle).accumulates_trap_alone());
+    assert!(!StatSet::NONE.accumulates_trap_alone());
+    assert!(!of(Stat::Angle).accumulates_trap_alone());
+    assert!(!of(Stat::Stripe).accumulates_trap_alone());
+    assert!(!of(Stat::Triangle).accumulates_trap_alone());
+    assert!(!of(Stat::Trap).with(Stat::Stripe).accumulates_trap_alone());
+    assert!(!of(Stat::Trap).with(Stat::Triangle).accumulates_trap_alone());
+    assert!(!StatSet::GBUFFER.accumulates_trap_alone());
+    // Every set that accumulates the trap alone accumulates (the chunk scope adds it, never others).
+    for bits in 0..16u32 {
+        let s = Stat::ALL.iter().filter(|x| bits & (1 << (**x as u32)) != 0).fold(StatSet::NONE, |s, x| s.with(*x));
+        if s.accumulates_trap_alone() {
+            assert!(s.accumulates() && s.has(Stat::Trap), "{s}");
+        }
+    }
 }

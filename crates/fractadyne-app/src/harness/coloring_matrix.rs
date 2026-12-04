@@ -742,6 +742,19 @@ fn shoot(
         .map_err(|e| e.to_string())
 }
 
+/// [`shoot`] in one dispatch a tile, whatever the request's chunk scope (`render_export_unchunked`).
+fn shoot_single(
+    dev: &eframe::wgpu::Device,
+    q: &eframe::wgpu::Queue,
+    req: &fractadyne_gpu::ExportRequest,
+) -> Result<Shot, String> {
+    let progress = std::sync::atomic::AtomicU32::new(0);
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    fractadyne_gpu::render_export_unchunked(dev, q, req, &progress, &cancel)
+        .map(|r| Shot { px: r.pixels, w: r.width, iterate_ms: r.iterate_ms, color_ms: r.color_ms })
+        .map_err(|e| e.to_string())
+}
+
 /// A 2× box downscale of sRGB8 pixels (the per-variant sheet's cells).
 fn half(px: &[u8], w: u32, h: u32) -> Vec<u8> {
     let (w2, h2) = ((w / 2) as usize, (h / 2) as usize);
@@ -1196,11 +1209,26 @@ impl crate::FractadyneApp {
                         dump("determinism", &g.px, &g2.px);
                     }
                     if shown.accumulates() && other.accumulates() {
-                        let d = differ(&a.px, &g.px);
+                        // ⭐A trap cell runs in iteration windows (`ExportRequest::trap_chunks`) and its
+                        // G-buffer render, which adds the stripe and triangle sums, cannot. In modes 0 and 1
+                        // those are separately compiled programs that can round a pixel apart (473 channels
+                        // of Multibrot 3 at 1e6x under the sinc, below what the evidence shows, 2026-12-04),
+                        // so there the G-buffer is held to the cell in one dispatch a tile. Mode 2's two
+                        // programs agree bit for bit, and its windowed cell is held to the G-buffer as it is.
+                        let single = (req.trap_chunks() && req.mode != 2).then(|| shoot_single(dev, q, &req));
+                        let base: &[f32] = match &single {
+                            Some(Ok(s)) => &s.px,
+                            Some(Err(e)) => {
+                                m.fails.push(("render", format!("the cell in one dispatch a tile: {e}")));
+                                &a.px
+                            }
+                            None => &a.px,
+                        };
+                        let d = differ(base, &g.px);
                         m.gbuffer_diff = Some(d);
                         if d > 0 {
                             m.fails.push(("gbuffer", format!("{d} channels differ from the {} render", req_g.orbit_stats)));
-                            dump("gbuffer", &a.px, &g.px);
+                            dump("gbuffer", base, &g.px);
                         }
                     } else {
                         // One side accumulates nothing as the orbit runs: the other is a different

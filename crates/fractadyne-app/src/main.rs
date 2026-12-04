@@ -5022,6 +5022,18 @@ pub(crate) fn size_preset_label(label: &str) -> String {
     }
 }
 
+/// The height of an export `width` px wide at the aspect `aspect` (an [`EXPORT_ASPECTS`] key, or
+/// "window") from a `view_w`×`view_h`-px view: "window", and a key not in the table, take the view's
+/// own aspect ([`FractadyneApp::export_height`]).
+pub(crate) fn export_height_for(width: u32, aspect: &str, view_w: f64, view_h: f64) -> u32 {
+    let ratio = if aspect == "window" {
+        (view_w / view_h.max(1.0)).max(1.0e-6)
+    } else {
+        EXPORT_ASPECTS.iter().find(|(k, _)| *k == aspect).map(|(_, r)| *r).unwrap_or(view_w / view_h.max(1.0))
+    };
+    ((width as f64) / ratio).round().max(1.0) as u32
+}
+
 /// The [`EXPORT_ASPECTS`] key matching `w × h`, or `None` when no listed ratio reproduces it.
 /// The tolerance is half a pixel of height at this width: that is exactly the condition for the
 /// dialog's `round()`-ed height to come back as `h`, so a `Some` here is a promise the preset
@@ -7358,9 +7370,23 @@ impl ColoringConfig {
     /// [`Self::orbit_stats_of`] with the inside colored by `inside` (B5: the Inside list asks it to
     /// say which choice recolors the frame on screen).
     pub(crate) fn orbit_stats_with(&self, method: ColorMethod, mode: RenderMode, inside: InteriorMode) -> StatSet {
+        self.orbit_stats_built(method, mode, inside, true)
+    }
+    /// The statistics an EXPORT of the view accumulates in `mode`: [`Self::orbit_stats`] without the
+    /// deep G-buffer bundle ([`ColorMethod::orbit_stats_at`]), which serves only a live frame's switch
+    /// between the methods that read it. An export colors with its one method, and each statistic
+    /// accumulates on its own (`aux_step`: a lane's value does not depend on what else is
+    /// accumulated), so its picture is the same; without the stripe and triangle sums a deep trap
+    /// frame's export runs in iteration windows (`ExportRequest::trap_chunks`, 2026-12-03).
+    pub(crate) fn export_orbit_stats(&self, mode: RenderMode) -> StatSet {
+        self.orbit_stats_built(self.color_method, mode, self.interior_of(self.color_method), false)
+    }
+    /// [`Self::orbit_stats_with`], with the deep G-buffer bundle where `bundle` (a live frame) and the
+    /// tunables allow it.
+    fn orbit_stats_built(&self, method: ColorMethod, mode: RenderMode, inside: InteriorMode, bundle: bool) -> StatSet {
         let set = match self.orbit_stats_override {
             Some(s) => s.union(method.orbit_stats()),
-            None => method.orbit_stats_at(mode.is_floatexp() && crate::tunables::cost().gbuffer_deep == 1),
+            None => method.orbit_stats_at(bundle && mode.is_floatexp() && crate::tunables::cost().gbuffer_deep == 1),
         };
         // ...and what a coloring hook reads (B10), whatever the method...
         let set = set.union(self.hook.stats());
@@ -9717,6 +9743,10 @@ impl FractadyneApp {
             });
             self.viewport.width_px = w as f64;
             self.viewport.height_px = h as f64;
+            // A HEIGHT given is the image's (`cli::cli_export_aspect`): the session's Export aspect
+            // replaced it without a word (2026-12-03: a saved 16:9 turned `--size 640x400` into
+            // 640x360). A CLI render never saves the session, so the user's own aspect is untouched.
+            self.export.aspect = crate::cli::cli_export_aspect(size_h, &self.export.aspect);
         }
         // `--zoom-log2 L` sets magnification = 2^L directly. `--zoom` takes a magnification
         // string and goes through `parse_zoom_to_log2` — the SAME parser the go-to field uses,
@@ -18003,16 +18033,7 @@ impl FractadyneApp {
     /// view's pixel aspect (same as the render); a fixed key uses that ratio. Uses the pixel aspect,
     /// not `complex_span` (which saturates to 0 past ~1e308× → a bogus 1-px height).
     fn export_height(&self) -> u32 {
-        let ratio = if self.export.aspect == "window" {
-            (self.viewport.width_px / self.viewport.height_px.max(1.0)).max(1.0e-6)
-        } else {
-            EXPORT_ASPECTS
-                .iter()
-                .find(|(k, _)| *k == self.export.aspect)
-                .map(|(_, r)| *r)
-                .unwrap_or(self.viewport.width_px / self.viewport.height_px.max(1.0))
-        };
-        ((self.export.width as f64) / ratio).round().max(1.0) as u32
+        export_height_for(self.export.width, &self.export.aspect, self.viewport.width_px, self.viewport.height_px)
     }
 
     /// How much more of the plane the export will show than the window, as `(axis, percent)`, or
