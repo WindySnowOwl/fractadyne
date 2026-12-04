@@ -616,6 +616,10 @@ detail is in the git history.
   Fractadyne holds, how much the system has free, and how many graphics objects it keeps on the
   card and how large they are; a crash report shows that history. A session whose memory grows
   can then say from when, and whether it is the program's or the graphics card's.
+- **`--size WIDTHxHEIGHT` renders that size.** A command-line render took its height from the
+  Export dialog's saved aspect instead, without saying so: with 16:9 saved, `--render --size
+  640x400` wrote a 640x360 image. A height given is now the image's; a bare width still takes its
+  height from the saved aspect.
 
 ## 0.3.0 (2026-11-19)
 

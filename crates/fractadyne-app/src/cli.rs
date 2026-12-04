@@ -126,6 +126,18 @@ pub(crate) fn missing_tour_flag(args: &[String]) -> Option<&'static str> {
 #[path = "../tests/unit/cli/missing_tour_flag_tests.rs"]
 mod missing_tour_flag_tests;
 
+/// The Export aspect a CLI render takes from `--size` (its height, when given) and the session's
+/// aspect `session`: a height given is the image's own, so "window", the frame's aspect, which
+/// `apply_cli_render` has just set to WIDTHxHEIGHT; a bare width keeps the session's aspect, which
+/// then gives the height.
+pub(crate) fn cli_export_aspect(size_h: Option<u32>, session: &str) -> String {
+    if size_h.is_some() { "window".to_string() } else { session.to_string() }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/cli/size_height.rs"]
+mod size_height;
+
 /// `--lanes LIST` (with `--render-lanes`): the orbit statistics to accumulate besides the method's
 /// own, as their keys joined by `,` or `+` (`stripe,trap`), `gbuffer` (every statistic BLA folds),
 /// `all` (the angle too, which turns BLA off for the frame), or `none`. An unknown key is an error
