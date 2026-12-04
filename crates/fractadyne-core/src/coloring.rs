@@ -1254,6 +1254,7 @@ pub fn wgsl_ids() -> String {
     // The outline's grid (`crate::outline`): cells per side and the half-width of the square it covers.
     let _ = writeln!(s, "const OUTLINE_GRID: u32 = {}u;", crate::outline::GRID);
     let _ = writeln!(s, "const OUTLINE_DOMAIN: f32 = {:?};", crate::outline::DOMAIN as f32);
+    let _ = writeln!(s, "const OUTLINE_SKIP_MARGIN: f32 = {:?};", crate::outline::SKIP_MARGIN as f32);
     for st in Stat::ALL {
         let _ = writeln!(s, "const {}: u32 = {}u;", st.spec().wgsl, st.bit());
     }

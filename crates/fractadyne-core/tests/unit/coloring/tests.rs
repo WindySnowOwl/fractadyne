@@ -252,10 +252,12 @@ fn the_shader_constants_are_the_table() {
     }
     // ...and the square wave's most harmonics.
     assert_eq!(ids.matches(&format!("const TRAP_HARMONICS_MAX: u32 = {HARMONICS_MAX}u;")).count(), 1);
-    // ...and the outline's grid (F4 part 4): its cells per side and its half-width.
+    // ...and the outline's grid (F4 part 4): its cells per side and its half-width, and the margin its
+    // scan's stops take off every bound.
     assert_eq!(ids.matches(&format!("const OUTLINE_GRID: u32 = {}u;", crate::outline::GRID)).count(), 1);
     assert_eq!(ids.matches(&format!("const OUTLINE_DOMAIN: f32 = {:?};", crate::outline::DOMAIN as f32)).count(), 1);
-    assert_eq!(consts, ColorMethod::ALL.len() + TrapType::ALL.len() + Stat::ALL.len() + InteriorShading::ALL.len() + dims.len() + 1 + 2);
+    assert_eq!(ids.matches(&format!("const OUTLINE_SKIP_MARGIN: f32 = {:?};", crate::outline::SKIP_MARGIN as f32)).count(), 1);
+    assert_eq!(consts, ColorMethod::ALL.len() + TrapType::ALL.len() + Stat::ALL.len() + InteriorShading::ALL.len() + dims.len() + 1 + 3);
     // Every other line is a comment or blank, so the block can go anywhere at module scope.
     for l in ids.lines().filter(|l| !l.starts_with("const ")) {
         assert!(l.is_empty() || l.starts_with("//"), "{l:?}");
