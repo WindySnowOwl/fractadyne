@@ -139,6 +139,8 @@ impl Worker {
                     let _counted = crate::diag::mem_timeline::DeviceGuard::register("worker", &device);
                     // This card's compiles are its own driver's (`Headless::compile_tag`).
                     fractadyne_gpu::pipeline_compile::set_adapter(compile_tag);
+                    // Its exports' chunker pipelines, kept from one sample to the next on this device.
+                    let cache = fractadyne_gpu::ExportCache::new(&device);
                     let mut answered = 0u32;
                     // The live renderer on this device, built at the first motion refresh, and the
                     // pricing its walks carry from one to the next.
@@ -183,7 +185,9 @@ impl Worker {
                                     panel.push(b);
                                 }
                             };
-                            match fractadyne_gpu::pass_sink::with(sink, || fractadyne_gpu::render_export(&device, &queue, &job.req, &progress, &cancel)) {
+                            match fractadyne_gpu::pass_sink::with(sink, || {
+                                fractadyne_gpu::render_export_cached(&device, &queue, &job.req, &progress, &cancel, &cache)
+                            }) {
                                 Ok(r) => (Some(Arc::new(sample_of(r))), None),
                                 Err(fractadyne_gpu::GpuError::Canceled) => (None, None),
                                 Err(e) => (None, Some(format!("{e}"))),
