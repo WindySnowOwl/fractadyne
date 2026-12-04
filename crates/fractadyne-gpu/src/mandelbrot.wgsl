@@ -1652,6 +1652,13 @@ override TRAP_WAVES: bool = false;
 // RTX 3070's trap matrix (2026-11-25). Off, the test below folds away and every other pipeline runs
 // the code it ran. (Not TRAP_OUTLINE: that is the outline shape's id, generated from core.)
 override TRAP_DRAWING: bool = false;
+// ⭐A TRAP FRAME'S CHUNK PASSES (2026-12-03, local plan trap-windows-2026-12-03): set only on the chunk
+// pipelines of a frame that accumulates the orbit trap (with the inside's own trap or the basins'
+// count, never both), whose running values ride between passes in st_exp's y, z, w
+// (`chunk_aux_out`). A trap frame was one dispatch a tile over every iteration, so one pixel's chain
+// bounded the pass whatever its area: an outline's worst step cost ~14 us of it on an RTX 3080, ~1.4 s
+// at 100,000 iterations. Off, every test on it folds away and every other pipeline runs what it ran.
+override CHUNK_AUX: bool = false;
 // `limit`: the value the caller takes the minimum against. Only the outline uses it, to stop its scan;
 // what it returns then is `limit` itself, so the minimum is the one a full scan gives.
 fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, size: f32, inv: f32, phase: f32, harm: u32, limit: f32) -> f32 {
@@ -2041,6 +2048,36 @@ fn aux_interior(a: Aux, zf: vec2<f32>) -> vec4<f32> {
         return aux_pack(b, 0.0, zf);
     }
     return AUX_NONE;
+}
+// A trap frame's running statistics between chunk passes (CHUNK_AUX), st_exp's y, z, w: the trap,
+// then the inside's own trap, or with the basins (D4) the orbit point's index and the basins' count.
+// The app never has both (the inside's trap needs the Trap inside, the basins the Basin inside) and
+// does not chunk a frame that does. Every value is stored as it is, so a pixel resumes with the very
+// values the single pass carries on; the stripe and triangle sums are not stored (out of scope), and
+// for a trap frame they are 0 whatever `n` is (`aux_pack`).
+fn chunk_aux_out(a: Aux) -> vec3<f32> {
+    if (iu.basin_a.w != 0.0) { return vec3<f32>(a.trap, a.bn, a.basin); }
+    return vec3<f32>(a.trap, a.trap_in, 0.0);
+}
+fn chunk_aux_load(se: vec4<f32>, a0: Aux) -> Aux {
+    var a = a0;
+    a.trap = se.y;
+    if (iu.basin_a.w != 0.0) { a.bn = se.z; a.basin = se.w; } else { a.trap_in = se.z; }
+    return a;
+}
+// The fourth state target's texel a chunk pass stores: `x` (mode 2's derivative exponent, else 0) and,
+// in a trap frame's passes, its running statistics.
+fn chunk_exp(x: f32, a: Aux) -> vec4<f32> {
+    if (CHUNK_AUX) {
+        let v = chunk_aux_out(a);
+        return vec4<f32>(x, v.x, v.y, v.z);
+    }
+    return vec4<f32>(x, 0.0, 0.0, 0.0);
+}
+// The st_z texel a settled INSIDE pixel of a trap frame keeps: its last z (x, z channels, where the
+// resolve reads a full z), for `aux_interior`'s final angle. Nothing reads a settled pixel's δz.
+fn chunk_z_inside(zf: vec2<f32>) -> vec4<f32> {
+    return vec4<f32>(zf.x, 0.0, zf.y, 0.0);
 }
 
 // Where an escaped pixel sits inside its iteration band, 0..1: the weight `aux_pack` blends the
@@ -3244,6 +3281,21 @@ fn info_pack(iter: u32, status: f32, ch2: f32, dexp: f32) -> vec4<f32> {
 @fragment
 fn fs_iterate_chunk(in: VsOut) -> ChunkOut {
     ob_arm(); // keep two_prod's product opaque (see `ob`)
+    let o = chunk_at(in, vec4<f32>(0.0));
+    return ChunkOut(o.z, o.dz, o.info);
+}
+// A trap frame's direct and mode-0 chunk pass (CHUNK_AUX): the same body with a fourth target, st_exp,
+// for the running statistics. ⛔Only this entry point reads st_exp: `fs_iterate_chunk`'s pipelines
+// have three state bindings, and an entry point may not use a binding its layout lacks.
+@fragment
+fn fs_iterate_chunk_aux(in: VsOut) -> ChunkOut4 {
+    ob_arm(); // keep two_prod's product opaque (see `ob`)
+    var se = vec4<f32>(0.0);
+    if (iu.start_iter > 0u) { se = textureLoad(st_exp, vec2<i32>(i32(in.pos.x), i32(in.pos.y)), 0); }
+    return chunk_at(in, se);
+}
+// The body of both: `se`, the fourth target's texel of a trap frame's pixel resuming (else 0).
+fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
     // Pixel coordinate mapping — identical to fs_iterate's prologue.
     // @@STRIP_CHUNK_BEGIN
     let step_re = iu.step.xy;
@@ -3286,7 +3338,7 @@ fn fs_iterate_chunk(in: VsOut) -> ChunkOut {
         // from 0 whatever the window.
         if (info_status(sm) != ST_RUNNING || info_iter(sm) < iu.start_iter) {
             // Already settled (escaped or interior), or stale — pass state through unchanged.
-            return ChunkOut(sz, sdz, sm);
+            return ChunkOut4(sz, sdz, sm, se);
         }
     }
 
@@ -3321,6 +3373,15 @@ fn fs_iterate_chunk(in: VsOut) -> ChunkOut {
         else if (fam_holo(iu.formula)) { power_f = f32(fam_power(iu.formula)); }
         var zf = vec2<f32>(z.re.x, z.im.x);
         var escaped = false;
+        // A trap frame's running statistics (CHUNK_AUX), from z₀ as the single pass starts them, or
+        // as the last pass left them. The same |c| the single pass gives the triangle term.
+        var aux: Aux;
+        var cmag = 0.0;
+        if (CHUNK_AUX) {
+            cmag = length(vec2<f32>(c.re.x, c.im.x));
+            aux = aux_init(vec2<f32>(z.re.x, z.im.x));
+            if (iu.start_iter > 0u) { aux = chunk_aux_load(se, aux); }
+        }
         // The exact-repeat check, as fs_iterate's direct branch (`cycle_check_on`), saved afresh
         // in each pass: a repeat inside one window ends the pixel as interior for every later one.
         let cyc_on = cycle_check_on(iu.formula);
@@ -3371,6 +3432,8 @@ fn fs_iterate_chunk(in: VsOut) -> ChunkOut {
             // @@CUSTOM_CHUNK_STEP_END
             iter = iter + 1u;
             zf = vec2<f32>(z.re.x, z.im.x);
+            // Where the single pass takes it: after z, before the escape test.
+            if (CHUNK_AUX && (iu.aux_on & 1u) == 1u) { aux_step(&aux, zf, cmag, power_f); }
             if (dot(zf, zf) > bail2) { escaped = true; break; }
             if (cyc_on) {
                 cyc_k = cyc_k + 1u;
@@ -3392,10 +3455,12 @@ fn fs_iterate_chunk(in: VsOut) -> ChunkOut {
             // `fs_resolve` exactly as at `max_iter`.
             status = ST_INTERIOR;
         }
-        return ChunkOut(
+        // (A settled inside keeps its full z here already: the resolve's final angle reads it.)
+        return ChunkOut4(
             vec4<f32>(z.re.x, z.re.y, z.im.x, z.im.y),
             vec4<f32>(dz.re.x, dz.re.y, dz.im.x, dz.im.y),
             info_pack(iter, status, smit_out, 0.0),
+            chunk_exp(0.0, aux),
         );
     } else {
         // ---------------- df32 perturbation (mode 0): δz vs the reference orbit ----------------
@@ -3462,6 +3527,37 @@ fn fs_iterate_chunk(in: VsOut) -> ChunkOut {
         var escaped = false;
         var glitched = false;
         var n_rebase: u32 = 0u;
+        // A trap frame's running statistics (CHUNK_AUX), as the single pass's mode-0 branch starts
+        // them (from Z₀, and |c| from the view's center or the Julia c), or as the last pass left them.
+        var aux: Aux;
+        var cmag = 0.0;
+        if (CHUNK_AUX) {
+            cmag = select(
+                length(vec2<f32>(iu.center.x, iu.center.y)),
+                length(vec2<f32>(iu.julia_c.x, iu.julia_c.y)),
+                iu.julia == 1u,
+            );
+            let r0a = reference[0];
+            aux = aux_init(vec2<f32>(r0a.x, r0a.y));
+            if (iu.start_iter > 0u) { aux = chunk_aux_load(se, aux); }
+        }
+        // A trap frame's exact-repeat check (CHUNK_AUX): the single pass's mode-0 check (the reference
+        // index folded into the reference's own cycle, and δz), saved afresh in each pass as mode 1's
+        // is. Without it every inside pixel ran all its iterations, two outline scans a step: 704 ms
+        // against the single pass's 66 at a 100,000-iteration view (160x100, 2026-12-03). The trap's
+        // and the basins' values are final at a repeat (the trap's tail is out of scope), so ending
+        // there changes no picture; only an inside pixel's final angle, which nothing colors by.
+        let cyc_on = CHUNK_AUX && cycle_check_on(iu.formula);
+        var cyc_n = ref_n;
+        if (cyc_on && iu.fold_by != 0u && cyc_n >= iu.fold_end) {
+            let n0 = iu.fold_end - iu.fold_by;
+            cyc_n = n0 + (cyc_n - n0) % iu.fold_by;
+        }
+        var cyc_dz = dz;
+        var cyc_ref = cyc_n;
+        var cyc_k: u32 = 0u;
+        var cyc_at: u32 = 1u;
+        var cycled = false;
         loop {
             if (iter >= stop) { break; }
             n_full = n_full + 1u;
@@ -3507,6 +3603,8 @@ fn fs_iterate_chunk(in: VsOut) -> ChunkOut {
             z_full_re = df_add(rn.re, dz.re);
             z_full_im = df_add(rn.im, dz.im);
             zf = vec2<f32>(z_full_re.x, z_full_im.x);
+            // Where the single pass takes it: after z, before the glitch and escape tests.
+            if (CHUNK_AUX && (iu.aux_on & 1u) == 1u) { aux_step(&aux, zf, cmag, power_f); }
             let z2m = dot(zf, zf);
             // Pauldelbrot glitch detection — the same test, operands and ORDER as fs_iterate's
             // mode-0 branch (glitch BEFORE escape; a pixel that satisfies both must land on the
@@ -3543,16 +3641,26 @@ fn fs_iterate_chunk(in: VsOut) -> ChunkOut {
                 }
             }
             // @@CUSTOM_CHUNK_REBASE_END
+            if (cyc_on) {
+                // `cyc_n` follows `ref_n` as in the single pass (the note there).
+                let rebased = ref_n == 0u || (crit_on() && ref_n == iu.crit_at);
+                cyc_n = select(cyc_n + 1u, ref_n, rebased);
+                if (cyc_n == iu.fold_end) { cyc_n = cyc_n - iu.fold_by; }
+                cyc_k = cyc_k + 1u;
+                if (cyc_n == cyc_ref && cdf_bits_eq(dz, cyc_dz)) { cycled = true; break; }
+                if (cyc_k == cyc_at) { cyc_dz = dz; cyc_ref = cyc_n; cyc_at = cyc_at * 2u; }
+            }
         }
         ctr_commit(n_rebase, 0u, 0u);
         step_commit(gx, gy, n_full, n_full, 0u, iter - iter0);
         if (glitched) {
             // Settled as unreliable: the stored δz/derivative/ref_n are inert (the resolve reads
             // only the status), and every later chunk passes this through untouched.
-            return ChunkOut(
+            return ChunkOut4(
                 vec4<f32>(dz.re.x, dz.re.y, dz.im.x, dz.im.y),
                 vec4<f32>(D.m.re.x, D.m.re.y, D.m.im.x, D.m.im.y),
                 info_pack(iter, ST_GLITCHED, f32(ref_n), f32(D.e)),
+                chunk_exp(0.0, aux),
             );
         }
         if (escaped) {
@@ -3565,19 +3673,23 @@ fn fs_iterate_chunk(in: VsOut) -> ChunkOut {
             esc_range_commit(smit);
             // At escape the δ is no longer needed — store the FULL z so the resolve can shade
             // without knowing the reference, plus the derivative mantissa/exponent for DE.
-            return ChunkOut(
+            return ChunkOut4(
                 vec4<f32>(z_full_re.x, z_full_re.y, z_full_im.x, z_full_im.y),
                 vec4<f32>(D.m.re.x, D.m.re.y, D.m.im.x, D.m.im.y),
                 info_pack(iter, status, smit, f32(D.e)),
+                chunk_exp(0.0, aux),
             );
         }
-        if (iter >= iu.max_iter) {
+        if (iter >= iu.max_iter || cycled) {
             status = ST_INTERIOR;
         }
-        return ChunkOut(
-            vec4<f32>(dz.re.x, dz.re.y, dz.im.x, dz.im.y),
+        var zout = vec4<f32>(dz.re.x, dz.re.y, dz.im.x, dz.im.y);
+        if (CHUNK_AUX && status == ST_INTERIOR) { zout = chunk_z_inside(zf); }
+        return ChunkOut4(
+            zout,
             vec4<f32>(D.m.re.x, D.m.re.y, D.m.im.x, D.m.im.y),
             info_pack(iter, status, f32(ref_n), f32(D.e)),
+            chunk_exp(0.0, aux),
         );
     }
 }
@@ -3728,6 +3840,21 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
         }
     }
 
+    // A trap frame's running statistics (CHUNK_AUX), as the single pass's mode-2 branch starts them
+    // (from Z₀; |c| from the view's center or the Julia c), or as the last pass left them in st_exp.
+    var aux: Aux;
+    var cmag = 0.0;
+    if (CHUNK_AUX) {
+        cmag = select(
+            length(vec2<f32>(iu.center.x, iu.center.y)),
+            length(vec2<f32>(iu.julia_c.x, iu.julia_c.y)),
+            iu.julia == 1u,
+        );
+        let r0a = reference[0];
+        aux = aux_init(vec2<f32>(r0a.x, r0a.y));
+        if (iu.start_iter > 0u) { aux = chunk_aux_load(se, aux); }
+    }
+
     if (iu.start_iter > 0u) {
         // `fe_make`, not `fe_norm`: the stored pair is already normalized, and re-normalizing a
         // restored value would make a pixel depend on where the frame happened to split.
@@ -3746,6 +3873,29 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
         D = fe_add(fe_add(A, fe_scale(fe_mul(B, dc), 2.0)), fe_scale(fe_mul(C, dc2), 3.0));
         iter = iu.sa_skip;
         ref_n = iu.sa_skip;
+        // A trap frame's prefix statistics, folded out of the BLA tree exactly as the single pass
+        // folds them (coloring plan A5a, the note there).
+        if (CHUNK_AUX && (iu.aux_on & 1u) == 1u && bla_levels > 0u) {
+            var pp = 0u;
+            var l = bla_levels;
+            loop {
+                if (l == 0u || pp >= iu.sa_skip) { break; }
+                l = l - 1u;
+                let stepn = 1u << l;
+                if (pp + stepn > iu.sa_skip) { continue; }
+                let j = pp >> l;
+                if (j >= bla_len[l]) { continue; }
+                let agg = reference[iu.orbit_len + (bla_off[l] + j) * BLA_NODE + 3u];
+                let span = u32(agg.x);
+                if (span == 0u) { break; } // a corrupt node: fold no further, never spin
+                let extra = reference[iu.orbit_len + (bla_off[l] + j) * BLA_NODE + 4u];
+                aux_fold_run(&aux, agg, span, extra, false);
+                pp = pp + span;
+            }
+            let zs = orbit_cdf(reference[iu.sa_skip]);
+            let dzs = fe_lo_f32(dz);
+            aux.prev_abs = length(vec2<f32>(zs.re.x + dzs.x, zs.im.x + dzs.y));
+        }
         // A periodic reference's skip may be its period: wrap before the first step.
         if (ref_n + 1u >= iu.orbit_len) {
             dz = fe_sub(fe_add(orbit_fe(reference[ref_n]), dz), orbit_fe(reference[0]));
@@ -3863,7 +4013,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
         }
         // BLA: skip 2^l reference steps at once while |δz| is within the merged validity radius;
         // revert to a lower level (ultimately a full step) on escape overshoot. Verbatim from
-        // fs_iterate's mode-2 branch minus the aux aggregate (aux is out of scope here).
+        // fs_iterate's mode-2 branch; its aux aggregate is folded only in a trap frame's passes.
         if (bla_levels > 0u && !no_skip) {
             let dzmag = fe_abs_sf(dz);
             var applied = false;
@@ -3904,6 +4054,11 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
                 ref_n = nref;
                 iter = iter + span;
                 zf = vec2<f32>(zx, zy);
+                // A trap frame folds the node's aggregate over the run, as the single pass does.
+                if (CHUNK_AUX && (iu.aux_on & 1u) == 1u) {
+                    aux_fold_run(&aux, reference[node + 3u], span, reference[node + 4u], true);
+                    aux.prev_abs = length(zf);
+                }
                 n_bla = n_bla + 1u;
                 // Rebase at the BLA landing: a near-zero orbit dip makes |z_full| ~ |δz|, so the
                 // Zhuoran condition can hold even here. Mirrors the full-step rebase below — see
@@ -3940,6 +4095,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             iter = iter + 1u;
             let zfull_d = c_add(orbit_cdf(reference[ref_n]), dzd);
             zf = vec2<f32>(zfull_d.re.x, zfull_d.im.x);
+            if (CHUNK_AUX && (iu.aux_on & 1u) == 1u) { aux_step(&aux, zf, cmag, power_f); }
             if (dot(zf, zf) > bail2) {
                 // The escape store reads `z_full`: exact round trip, |z| > 256.
                 z_full = fe_from_cdf(zfull_d);
@@ -4039,6 +4195,8 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
         let Znfe = orbit_fe(rn);
         z_full = fe_add(Znfe, dz);
         zf = fe_lo_f32(z_full);
+        // Where the single pass takes it: after z, before the glitch and escape tests.
+        if (CHUNK_AUX && (iu.aux_on & 1u) == 1u) { aux_step(&aux, zf, cmag, power_f); }
         let z2 = dot(zf, zf);
         // Pauldelbrot glitch detection — same test, operands and ORDER as fs_iterate's mode-2
         // branch: compared in scalar floatexp, never squared f32 (the f32 form underflows to
@@ -4102,7 +4260,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             vec4<f32>(zc.re.x, zc.re.y, zc.im.x, zc.im.y),
             vec4<f32>(D.m.re.x, D.m.re.y, D.m.im.x, D.m.im.y),
             info_pack(iter, status, smit, f32(D.e)),
-            vec4<f32>(0.0),
+            chunk_exp(0.0, aux),
         );
     }
     if (iter >= iu.max_iter) {
@@ -4114,11 +4272,13 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
     // Still running: δz mantissa + its exponent in info ch3, derivative mantissa + its exponent
     // in st_exp ch0. FE_ZERO_E (-1e9) round-trips exactly through f32 (1e9 = 1953125 * 2^9, and
     // 1953125 < 2^24), as does a -3670-ish exponent at 1e1105x.
+    var zout = vec4<f32>(dz.m.re.x, dz.m.re.y, dz.m.im.x, dz.m.im.y);
+    if (CHUNK_AUX && status == ST_INTERIOR) { zout = chunk_z_inside(zf); }
     return ChunkOut4(
-        vec4<f32>(dz.m.re.x, dz.m.re.y, dz.m.im.x, dz.m.im.y),
+        zout,
         vec4<f32>(D.m.re.x, D.m.re.y, D.m.im.x, D.m.im.y),
         info_pack(iter, status, f32(ref_n), f32(dz.e)),
-        vec4<f32>(f32(D.e), 0.0, 0.0, 0.0),
+        chunk_exp(f32(D.e), aux),
     );
 }
 // @@CUSTOM_CHUNK_FE_END
@@ -4220,6 +4380,40 @@ fn fs_pack_scatter(v: PackScatter) -> ChunkOut4 {
 // display the host loop refreshes after each batch.
 @fragment
 fn fs_resolve(in: VsOut) -> FragOut {
+    return resolve_at(in);
+}
+// A trap frame's resolve (CHUNK_AUX's frames, four state bindings): `fs_resolve`'s, with the aux lane
+// the single pass writes, from the running statistics in st_exp through the same `aux_escape` and
+// `aux_interior`, and the trap's value histogram ("Always fit range") once a pixel, as the single
+// pass commits it. ⛔Only this entry point reads st_exp (see `fs_iterate_chunk_aux`).
+@fragment
+fn fs_resolve_aux(in: VsOut) -> FragOut {
+    var o = resolve_at(in);
+    let p = vec2<i32>(i32(in.pos.x), i32(in.pos.y));
+    let st = info_status(textureLoad(st_meta, p, 0));
+    if (st != ST_ESCAPED && st != ST_INTERIOR) { return o; }
+    let a = chunk_aux_load(textureLoad(st_exp, p, 0), aux_init(vec2<f32>(0.0, 0.0)));
+    // The full z at escape, an inside pixel's last z (`chunk_z_inside`; mode 1 keeps its full z).
+    let sz = textureLoad(st_z, p, 0);
+    let zf = vec2<f32>(sz.x, sz.z);
+    let gx = iu.px_offset.x + in.pos.x;
+    let gy = iu.px_offset.y + in.pos.y;
+    if (st == ST_INTERIOR) {
+        trap_hist_commit(a, gx, gy, true);
+        o.aux = aux_interior(a, zf);
+        return o;
+    }
+    var power_f = 2.0;
+    if (iu.formula == 1u) { power_f = 3.0; }
+    else if (iu.formula == 2u) { power_f = 4.0; }
+    else if (iu.formula == 3u) { power_f = 5.0; }
+    else if (fam_holo(iu.formula)) { power_f = f32(fam_power(iu.formula)); }
+    trap_hist_commit(a, gx, gy, false);
+    o.aux = aux_escape(a, band_pos(dot(zf, zf), power_f, bail2_of(iu.formula)), zf);
+    return o;
+}
+// The body of both resolves.
+fn resolve_at(in: VsOut) -> FragOut {
     let p = vec2<i32>(i32(in.pos.x), i32(in.pos.y));
     let sz = textureLoad(st_z, p, 0);
     let sdz = textureLoad(st_dz, p, 0);

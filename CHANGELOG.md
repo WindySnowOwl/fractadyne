@@ -246,6 +246,14 @@ detail is in the git history.
   as no line left can be nearer, or the trap's value can no longer change, and the picture is
   exactly the same. A view at 100,000 iterations with a detailed drawing on both the outside and the
   inside trap rendered 4 to 6 times faster on an RTX 3080.
+- **Orbit trap exports work in short passes.** An export colored by the orbit trap calculated each
+  part of the picture in one go, every iteration at once. With a detailed drawing on both the
+  outside and the inside trap at 100,000 iterations, one part could take longer than Windows allows
+  a graphics card, and the driver reset the card. Such exports now calculate in short runs of
+  iterations, as the other colorings already did: the picture is the same, every pass stays short,
+  and a large export can be much faster (a 640x400 export of a deep trap view took 0.23 s on an RTX
+  3080 instead of 1.4 s). The live view, the trap's tail, custom formulas and the stripe and triangle
+  colorings still calculate as before.
 - **Move, turn and size the orbit trap.** Under Trap shape the panel now has the trap's center, x
   and y, and a rotation for the cross and a size, its radius, for the circle. Where the trap sits
   decides which orbits come near it, so moving it rearranges the bands and rings it draws, inside the

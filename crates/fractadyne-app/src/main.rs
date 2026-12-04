@@ -7328,9 +7328,23 @@ impl ColoringConfig {
     /// [`Self::orbit_stats_of`] with the inside colored by `inside` (B5: the Inside list asks it to
     /// say which choice recolors the frame on screen).
     pub(crate) fn orbit_stats_with(&self, method: ColorMethod, mode: RenderMode, inside: InteriorMode) -> StatSet {
+        self.orbit_stats_built(method, mode, inside, true)
+    }
+    /// The statistics an EXPORT of the view accumulates in `mode`: [`Self::orbit_stats`] without the
+    /// deep G-buffer bundle ([`ColorMethod::orbit_stats_at`]), which serves only a live frame's switch
+    /// between the methods that read it. An export colors with its one method, and each statistic
+    /// accumulates on its own (`aux_step`: a lane's value does not depend on what else is
+    /// accumulated), so its picture is the same; without the stripe and triangle sums a deep trap
+    /// frame's export runs in iteration windows (`ExportRequest::trap_chunks`, 2026-12-03).
+    pub(crate) fn export_orbit_stats(&self, mode: RenderMode) -> StatSet {
+        self.orbit_stats_built(self.color_method, mode, self.interior_of(self.color_method), false)
+    }
+    /// [`Self::orbit_stats_with`], with the deep G-buffer bundle where `bundle` (a live frame) and the
+    /// tunables allow it.
+    fn orbit_stats_built(&self, method: ColorMethod, mode: RenderMode, inside: InteriorMode, bundle: bool) -> StatSet {
         let set = match self.orbit_stats_override {
             Some(s) => s.union(method.orbit_stats()),
-            None => method.orbit_stats_at(mode.is_floatexp() && crate::tunables::cost().gbuffer_deep == 1),
+            None => method.orbit_stats_at(bundle && mode.is_floatexp() && crate::tunables::cost().gbuffer_deep == 1),
         };
         // ...and what a coloring hook reads (B10), whatever the method...
         let set = set.union(self.hook.stats());
