@@ -341,6 +341,31 @@ fn a_cap_grows_only_by_a_gpu_reading_within_the_target() {
 }
 
 #[test]
+fn without_calibration_a_value_pass_never_grows_past_the_start_up_budget() {
+    // Step 4 case 6 (RTX 3080, floatexp): a refresh opened at the start-up budget, and each GPU reading
+    // of 0.1 ms (its pixels escaped early) doubled its cap, to 4.17e9 against 4e8.
+    let startup = 400_000_000;
+    let mut l = Limits::default();
+    l.begin(10, startup, 0);
+    let mut sent = startup;
+    for frame in 11..15 {
+        l.sent(frame, sent, 0);
+        assert_eq!(l.timed(frame, PassTime::Gpu(0.1)), None);
+        sent = pass_cap(l.cap, false, startup);
+        assert_eq!(sent, startup, "no calibration: held, frame {frame}");
+    }
+    assert_eq!(l.cap, 2 * startup, "the cap the readings earned; each pass grows only from the one before");
+    assert_eq!(pass_cap(l.cap, true, startup), 2 * startup, "calibrated: the readings size it");
+    // A slow pass still makes it smaller, below the start-up budget (limit 4).
+    l.sent(20, startup, 0);
+    assert_eq!(l.timed(20, PassTime::Gpu(20.0)), None);
+    assert_eq!(pass_cap(l.cap, false, startup), startup / 2);
+    assert_eq!(pass_cap(l.cap, true, startup), startup / 2);
+    // A smaller start-up budget (the rate-derived guess fell) binds at once.
+    assert_eq!(pass_cap(2 * startup, false, startup / 4), startup / 4);
+}
+
+#[test]
 fn at_the_stop_a_value_pass_is_sized_for_any_pins_target() {
     let s = 1_000_000;
     const { assert!(STOP_PASS_TARGET_MS > PASS_TARGET_MS, "the stop's target is the larger") };

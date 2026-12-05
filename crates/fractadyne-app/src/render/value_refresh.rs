@@ -23,7 +23,8 @@
 //!    the pin gate's wait stops its refresh ([`is_late`]), and none starts until it has finished.
 //! 2. Start small: a refresh's first pass is no larger than the start-up budget
 //!    (`Perf::bootstrap_steps`), and each after it no larger than its cap, which starts at the
-//!    first pass's size.
+//!    first pass's size. Where the mode has no calibration, no pass is larger than the start-up
+//!    budget, whatever its readings say ([`pass_cap`]).
 //! 3. A cut-out: a pass that took [`CUT_OUT_MS`] or more stops value refreshes until the view is
 //!    still. The old picture stays until then, and at the stop a value refresh draws the values
 //!    stopped at first ([`Limits::settling`]).
@@ -502,6 +503,21 @@ pub(crate) fn next_cap(cap: u64, steps: u64, t: PassTime, target_ms: f64) -> u64
 /// behind it, and a value refresh stops instead (limit 1).
 pub(crate) fn is_late(inflight: u32, age_us: u64, limit_us: u64) -> bool {
     inflight > 0 && age_us > limit_us
+}
+
+/// The steps a value refresh's next pass may carry: its cap (limits 2 and 4), and where the view's
+/// mode has no calibration (`calibrated`, `Perf::calibrated_mode`: both RTX 3070s, floatexp on every
+/// card) never more than the start-up budget (`startup`, `Perf::bootstrap_steps`), whatever its
+/// readings say (the user, 2026-12-05). ⛔Without it a floatexp drag on the RTX 3080 grew its passes to
+/// 4.17e9 steps against a start-up budget of 4e8: each GPU reading of 0.0-0.1 ms (pixels that escaped
+/// early) doubled the cap, as [`next_cap`] allows (step 4 case 6). The readings are of the refresh's own
+/// frames, so dropping those that land on a frame that only reprojects did not hold it.
+pub(crate) fn pass_cap(cap: u64, calibrated: bool, startup: u64) -> u64 {
+    if calibrated {
+        cap
+    } else {
+        cap.min(startup)
+    }
 }
 
 /// The iterations a pass of `px` samples may carry under a cap of `cap` steps, at least one; 0 = no

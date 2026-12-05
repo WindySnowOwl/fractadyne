@@ -10252,9 +10252,14 @@ impl FractadyneApp {
             h.finish()
         };
         // Stage 3's caps (`value_refresh` limits 2 and 4): a value refresh's pass no larger than its cap,
-        // and the frame that opens one no larger than the start-up budget.
+        // nor than the start-up budget where the mode has no calibration, and the frame that opens one no
+        // larger than the start-up budget.
         let value_cap = if value_pin {
-            self.perf.value_limits[vsub].cap
+            value_refresh::pass_cap(
+                self.perf.value_limits[vsub].cap,
+                self.perf.calibrated_mode(vsub),
+                self.perf.bootstrap_steps(vsub),
+            )
         } else if value_go {
             self.perf.bootstrap_steps(vsub)
         } else {
