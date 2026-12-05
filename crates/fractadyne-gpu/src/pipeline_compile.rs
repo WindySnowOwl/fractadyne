@@ -30,7 +30,9 @@
 //! each headless device on its own instance, so a cache looked up by `wgpu::Device` was handed to a
 //! same-card twin whose instance has no such cache (wgpu-core panic, `PipelineCache[Id(0,1)] does
 //! not exist`, 2026-10-16). It needs the cache passed in by whoever owns the device, or every
-//! device on one instance.
+//! device on one instance. A thread that owns its device and renders many exports on it keeps their
+//! module and pipelines so (`export::ExportCache`: the method sheet's worker and the second card's,
+//! 2026-12-04); every other export still builds its own.
 
 use std::cell::Cell;
 use std::collections::HashSet;

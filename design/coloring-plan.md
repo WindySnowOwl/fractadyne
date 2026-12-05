@@ -228,7 +228,7 @@ constants, `selftest.rs:517-577`); `GROUPS` is not checked against the `want` ta
 | D. Escape-data methods          | D1–D3  | B8             | angle colorings, exact count past 8.4M, interior period                                                                                                     |
 | E. Statistic combinations       | E1–E5  | B3, B5         | warped bands, statistic near filaments, two-layer blend, bump, specular by statistic                                                                        |
 | F. New per-iteration statistics | F1–F6  | B2, F2         | exponential smoothing, second aux target, orbit shape, parametric traps, atom domains, pixel-width traps                                                    |
-| G. Research methods             | G1–G8  | as listed      | interior DE, interior coordinates, second derivative, fold DE, two-plane, multi-degree, texture effects, user scripts                                       |
+| G. Research methods             | G1–G8  | as listed      | interior DE, interior coordinates, second derivative, fold DE, two-plane, multi-degree, texture effects, user scripts (G8, done as B10)                     |
 
 Critical path: **A6 → B1 → B2 → B3 → B7**, with **A1 → B4 → B6 → B7** beside it. Everything in
 C needs B4 (C4 also B5); E needs B3 and B5; F needs B2. Phase A steps are independent of each
@@ -1822,7 +1822,7 @@ is one of them (spike).
 | G5  | Mandelbrot + Julia ideas                                            | Tan Lei texture transfer (median defect 0.01–0.06 iterations, about 10% of pixels off by more than one), derivative-ratio deviation, post-critical trap for the Julia view                                                           |
 | G6  | Multi-degree ideas                                                  | auto light angle at arg σ + 180°, crossing-point navigator, degree channels                                                                                                                                                          |
 | G7  | Texture effects                                                     | supersample variance, LIC, thin film, material shading, zoom-anchored phase, rebase-event sampling                                                                                                                                   |
-| G8  | User-scriptable coloring                                            | a WGSL snippet over the G-buffer; shares the custom-formula codegen                                                                                                                                                                  |
+| G8  | User-scriptable coloring                                            | done as B10 (`2f9648d2`, merge `2f5db211`): a WGSL function over the lanes, Color ▸ Custom coloring…, `--coloring-hook FILE`                                                                                                         |
 
 Each G item starts with a prototype on the B1 view set and a written verdict before any shader
 work. The period-locked palette is not listed: its prototype failed.
@@ -2019,7 +2019,7 @@ coloring in these places, so sequence the two with care:
 | D2        | done: the count base, stage 1 (exports, stills, tours, lanes) merged, stage 2 (the live view) done | stage 1 `cfa04833` (merge `5f765664`); stage 2 recorded with the next step                |
 | D4        | done: the basins inside for Julia views (z^d + c), the parameter plane one color                   | recorded at the merge                                                                     |
 | D1        | done: Angle phase, Binary decomposition and the rays, over any method                              | recorded at the merge                                                                     |
-| D3, F, G  | not started (F4 from part 4's text outlines)                                                       |                                                                                           |
+| D3, F, G  | not started (F4 from part 4's text outlines; G8 shipped as B10)                                    |                                                                                           |
 | F3        | planned for 0.4.0-beta.1 (§11): the orbit-shape method, prototype 2026-12-03                       |                                                                                           |
 
 ## 11. Release target: 0.4.0-beta.1 (2026-12-03)
@@ -2040,4 +2040,4 @@ and order (2026-12-03, "yes").
 | 7     | F4's text outlines                                                                                                                    | the user's request (2026-11-14)                        |
 
 Proposed for after 0.4.0-beta.1: F1 (exponential smoothing for Newton), F5 (atom domains), F6
-(pixel-width traps), G1 to G8 (research; each starts with a prototype).
+(pixel-width traps), G1 to G7 (research; each starts with a prototype; G8 shipped as B10).

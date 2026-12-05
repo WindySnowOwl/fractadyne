@@ -2446,6 +2446,9 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
         extra.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Extra));
         waves.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Waves));
         outline.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Outline));
+        // Then the trap windows' chunk pipelines, which only exports build: left to the first trap
+        // export, cold, the RTX 3070's method sheet waited 1-12 s a cell (2026-12-04).
+        export::warm_trap_chunks(&device);
     });
 }
 

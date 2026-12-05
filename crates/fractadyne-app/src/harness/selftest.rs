@@ -2070,14 +2070,49 @@ impl FractadyneApp {
                     .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export, unpacked): {e}"))
                     .ok();
                 fractadyne_gpu::set_tile_pack(crate::tunables::cost().tile_pack == 1);
-                let (pass, result) = match (&packed, &flat) {
-                    (Some(p), Some(f)) if p.pixels.len() == f.pixels.len() => {
+                // Twice through one device's cache (`ExportCache`: the method sheet's and the second
+                // card's workers): the first export builds the packer's pipelines, the next finds
+                // them, and both draw the packed picture (2026-12-04).
+                let cache = fractadyne_gpu::ExportCache::new(device);
+                let cached_a = fractadyne_gpu::render_export_cached(device, queue, &pack_req, &progress, &cancel, &cache)
+                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export_cached, first): {e}"))
+                    .ok();
+                let packers_first = cache.packer_counts();
+                let cached_b = fractadyne_gpu::render_export_cached(device, queue, &pack_req, &progress, &cancel, &cache)
+                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export_cached, second): {e}"))
+                    .ok();
+                let packers = cache.packer_counts();
+                let (pass, result) = match (&packed, &flat, &cached_a, &cached_b) {
+                    (Some(p), Some(f), Some(a), Some(b))
+                        if p.pixels.len() == f.pixels.len() && a.pixels.len() == p.pixels.len() && b.pixels.len() == p.pixels.len() =>
+                    {
                         let diffs = bit_exact(&p.pixels, &f.pixels);
+                        let (da, db) = (bit_exact(&p.pixels, &a.pixels), bit_exact(&p.pixels, &b.pixels));
                         (
-                            diffs == 0 && p.tiles_total == 1 && p.packs >= 2 && f.packs == 0,
+                            diffs == 0
+                                && p.tiles_total == 1
+                                && p.packs >= 2
+                                && f.packs == 0
+                                && a.packs >= 2
+                                && b.packs >= 2
+                                && packers_first.0 == 1
+                                && packers.0 == 1
+                                && packers.1 > packers_first.1
+                                && da == 0
+                                && db == 0,
                             format!(
-                                "{diffs} texels differ; {} tile(s), {} passes, packed {} times (unpacked twin: {})",
-                                p.tiles_total, p.chunk_passes, p.packs, f.packs
+                                "{diffs} texels differ; {} tile(s), {} passes, packed {} times (unpacked twin: {}); through one cache: \
+                                 packers built {} and found {}, then {} and {}, packed {} and {} times, {da} and {db} texels differ",
+                                p.tiles_total,
+                                p.chunk_passes,
+                                p.packs,
+                                f.packs,
+                                packers_first.0,
+                                packers_first.1,
+                                packers.0,
+                                packers.1,
+                                a.packs,
+                                b.packs
                             ),
                         )
                     }
@@ -2086,9 +2121,9 @@ impl FractadyneApp {
                 push_check(&mut checks, &mut last_check_t, SelfCheck {
                     category: "IterChunk",
                     name: "packed tails: a packed tile matches its unpacked twin".into(),
-                    params: "corpus07 1e30x, 4M iter, 1024px in one tile, TILE_PACK 1 vs 0".into(),
+                    params: "corpus07 1e30x, 4M iter, 1024px in one tile, TILE_PACK 1 vs 0; packed twice more through one cache".into(),
                     result,
-                    threshold: "0 texels differ, 1 tile, packed at least twice",
+                    threshold: "0 texels differ, 1 tile, packed at least twice; through one cache the packer built once and found by the second export, 0 texels differ",
                     pass,
                 });
             }

@@ -1203,13 +1203,23 @@ struct Packer {
     tex: [f32; 2],
 }
 
-impl Packer {
-    fn new(
+/// A [`Packer`]'s pipelines and its lists' layout: they depend on neither the export's size nor its
+/// view, only on the constants and the chunker's state layout, so an [`ExportCache`] keeps them beside
+/// the chunker's.
+#[derive(Clone)]
+struct PackPipelines {
+    bgl: wgpu::BindGroupLayout,
+    pass: wgpu::RenderPipeline,
+    gather: wgpu::RenderPipeline,
+    scatter: wgpu::RenderPipeline,
+}
+
+impl PackPipelines {
+    fn build(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
         iter_bgl: &wgpu::BindGroupLayout,
         state_bgl: &wgpu::BindGroupLayout,
-        tile_size: [u32; 2],
         rn_bla: bool,
         aux: Option<fractadyne_core::coloring::TrapTier>,
     ) -> Self {
@@ -1290,6 +1300,13 @@ impl Packer {
             multiview: None,
             cache: None,
         }));
+        Self { bgl, pass: pass_pipeline, gather: gather_pipeline, scatter: scatter_pipeline }
+    }
+}
+
+impl Packer {
+    /// `pipes` are built for `state_bgl`, the chunker's state layout ([`PackPipelines::build`]).
+    fn new(device: &wgpu::Device, pipes: PackPipelines, state_bgl: &wgpu::BindGroupLayout, tile_size: [u32; 2]) -> Self {
         let area = tile_size[0] as u64 * tile_size[1] as u64;
         let list = |label| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -1309,7 +1326,7 @@ impl Packer {
         let bg = |k: usize| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("export.pack_bg"),
-                layout: &bgl,
+                layout: &pipes.bgl,
                 entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 1, resource: lists[k].as_entire_binding() },
@@ -1330,9 +1347,9 @@ impl Packer {
         ];
         let tex = crate::state_texture_size(tile_size);
         Self {
-            pass_pipeline,
-            gather_pipeline,
-            scatter_pipeline,
+            pass_pipeline: pipes.pass,
+            gather_pipeline: pipes.gather,
+            scatter_pipeline: pipes.scatter,
             uniform,
             lists,
             bg,
@@ -1453,6 +1470,271 @@ impl Packer {
 /// shared by every tile (chunk 0 of each tile initializes from scratch, so no cross-tile state
 /// survives; passes are scissored to the tile's sample rect so out-of-tile texels neither burn
 /// iterations nor pollute the per-tile event counters).
+/// What a [`TileChunker`]'s pipelines are built from beside the device and the fixed shader: the key
+/// an [`ExportCache`] keeps them by.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct ChunkKey {
+    fe: bool,
+    rn_bla: bool,
+    aux: Option<fractadyne_core::coloring::TrapTier>,
+}
+
+impl ChunkKey {
+    /// A trap frame's running values ride in the fourth target in every mode (`CHUNK_AUX`).
+    fn targets(self) -> usize {
+        if self.fe || self.aux.is_some() {
+            4
+        } else {
+            3
+        }
+    }
+}
+
+/// A [`TileChunker`]'s pipelines: they depend on neither the export's size nor its view.
+#[derive(Clone)]
+struct ChunkPipelines {
+    chunk: wgpu::RenderPipeline,
+    resolve: wgpu::RenderPipeline,
+    state_bgl: wgpu::BindGroupLayout,
+}
+
+impl ChunkPipelines {
+    fn build(device: &wgpu::Device, shader: &wgpu::ShaderModule, iter_bgl: &wgpu::BindGroupLayout, key: ChunkKey) -> Self {
+        let targets = key.targets();
+        let state_bgl = crate::state_bind_group_layout_n(device, targets as u32);
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("export.tilechunk_layout"),
+            bind_group_layouts: &[iter_bgl, &state_bgl],
+            push_constant_ranges: &[],
+        });
+        let chunk_formats = [ITER_FORMAT; 4];
+        let chunk = crate::fullscreen_pipeline_c(
+            device,
+            shader,
+            &layout,
+            match (key.fe, key.aux.is_some()) {
+                (true, _) => "fs_iterate_chunk_fe",
+                (false, true) => "fs_iterate_chunk_aux",
+                (false, false) => "fs_iterate_chunk",
+            },
+            &chunk_formats[..targets],
+            "export.tilechunk_pipeline",
+            crate::chunk_constants(key.rn_bla, key.aux.unwrap_or_default(), key.aux.is_some()),
+        );
+        let resolve = fullscreen_pipeline(
+            device, shader, &layout, if key.aux.is_some() { "fs_resolve_aux" } else { "fs_resolve" },
+            &[ITER_FORMAT, ITER_FORMAT], "export.tilechunk_resolve",
+        );
+        Self { chunk, resolve, state_bgl }
+    }
+}
+
+/// ⭐**AN EXPORT'S SHADER AND PIPELINES KEPT BETWEEN EXPORTS, BY WHOEVER OWNS THE DEVICE.** Every export builds its
+/// pipelines again (`pipeline_compile`'s note), tens of ms each from a warm driver cache, and since trap
+/// windows (`ExportRequest::trap_chunks`) a trap export builds a chunker's two besides: the method
+/// sheet's trap cells went from ~40 to ~90 ms each on the RTX 3080 (2026-12-04), and on the first walk
+/// of a new build on the RTX 3070, its driver's cache cold, to 1-12 s, so the sheet missed cells. A
+/// thread that renders many exports on ONE device it opened (the method sheet's worker, the second
+/// card's) keeps one of these beside that device and renders through [`render_export_cached`]: each
+/// kind of chunker is built once. So are the fixed shader's module, its layouts, and the iterate and
+/// color pipelines, which every export made again: ~40 ms of each export's setup on the RTX 3080, most
+/// of a plain method sheet cell (2026-12-04). A floatexp chunker's packed tails' pipelines ([`Packer`])
+/// are kept beside it: they were 25-60 ms of a deep sheet cell's.
+///
+/// ⛔One device only. A wgpu 24 device's id is unique only within its instance, and the app opens each
+/// headless device on its own (`pipeline_compile`), so a cache cannot find its device by looking: it
+/// is made with it, and refuses another it can tell apart ([`Self::serves`]). The fixed shader only: a
+/// custom formula's export builds its own, as before.
+pub struct ExportCache {
+    device: wgpu::Device,
+    chunkers: std::sync::Mutex<Vec<(ChunkKey, ChunkPipelines)>>,
+    /// Chunkers built, and found built, through this cache.
+    built: std::sync::atomic::AtomicU32,
+    found: std::sync::atomic::AtomicU32,
+    /// The fixed shader's module and layouts, made by the first export through this cache.
+    base: std::sync::OnceLock<ExportBase>,
+    /// The iterate pipelines by their constants (`iter_constants`: the u-space BLA and the trap tier).
+    iters: std::sync::Mutex<Vec<((bool, fractadyne_core::coloring::TrapTier), crate::iter_split::ModePipelines)>>,
+    /// The color pipelines by their hook's text (`None`: the fixed one), the [`HOOKS_KEPT`] latest hooks'.
+    colors: std::sync::Mutex<Vec<(Option<String>, wgpu::RenderPipeline)>>,
+    /// Iterate and color pipelines built, and found built, through this cache.
+    pipes_built: std::sync::atomic::AtomicU32,
+    pipes_found: std::sync::atomic::AtomicU32,
+    /// The packed tails' pipelines of the floatexp chunkers, by their constants (u-space BLA, trap
+    /// tier), and those built and found built through this cache.
+    packers: std::sync::Mutex<Vec<(PackKey, PackPipelines)>>,
+    packs_built: std::sync::atomic::AtomicU32,
+    packs_found: std::sync::atomic::AtomicU32,
+}
+
+/// What a floatexp chunker's packed tails' pipelines are built from beside the device, the fixed shader
+/// and the chunker's state layout: the u-space BLA and the trap tier.
+type PackKey = (bool, Option<fractadyne_core::coloring::TrapTier>);
+
+/// The color hooks whose pipelines an [`ExportCache`] keeps: a hook is the user's own text, any number
+/// of them in a session.
+const HOOKS_KEPT: usize = 8;
+
+/// What every export makes before its pipelines from the device and its shader alone: the module, and
+/// the iterate and color passes' layouts. An [`ExportCache`] keeps the fixed shader's.
+#[derive(Clone)]
+struct ExportBase {
+    shader: wgpu::ShaderModule,
+    iter_bgl: wgpu::BindGroupLayout,
+    color_bgl: wgpu::BindGroupLayout,
+    iter_layout: wgpu::PipelineLayout,
+    color_layout: wgpu::PipelineLayout,
+}
+
+impl ExportBase {
+    /// The fixed shader's, or a custom formula's when given.
+    fn new(device: &wgpu::Device, custom: Option<&crate::custom::CustomShader>) -> Self {
+        let shader = crate::shader_module_for(device, custom);
+        let iter_bgl = iter_bind_group_layout(device);
+        let color_bgl = color_bind_group_layout(device);
+        let iter_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("export.iter_layout"),
+            bind_group_layouts: &[&iter_bgl],
+            push_constant_ranges: &[],
+        });
+        let color_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("export.color_layout"),
+            bind_group_layouts: &[&color_bgl],
+            push_constant_ranges: &[],
+        });
+        Self { shader, iter_bgl, color_bgl, iter_layout, color_layout }
+    }
+}
+
+/// The value of `key` in `list`, made by `build` the first time, and whether it was found; counted in
+/// `counts` (built, found).
+fn kept_or_built<K: PartialEq, V: Clone>(
+    list: &std::sync::Mutex<Vec<(K, V)>>,
+    key: K,
+    build: impl FnOnce() -> V,
+    counts: (&std::sync::atomic::AtomicU32, &std::sync::atomic::AtomicU32),
+) -> (V, bool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut kept = list.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, v)) = kept.iter().find(|(k, _)| *k == key) {
+        counts.1.fetch_add(1, Relaxed);
+        return (v.clone(), true);
+    }
+    let v = build();
+    kept.push((key, v.clone()));
+    counts.0.fetch_add(1, Relaxed);
+    (v, false)
+}
+
+impl ExportCache {
+    /// A cache for the exports on `device`, and on no other.
+    pub fn new(device: &wgpu::Device) -> Self {
+        Self {
+            device: device.clone(),
+            chunkers: std::sync::Mutex::new(Vec::new()),
+            built: std::sync::atomic::AtomicU32::new(0),
+            found: std::sync::atomic::AtomicU32::new(0),
+            base: std::sync::OnceLock::new(),
+            iters: std::sync::Mutex::new(Vec::new()),
+            colors: std::sync::Mutex::new(Vec::new()),
+            pipes_built: std::sync::atomic::AtomicU32::new(0),
+            pipes_found: std::sync::atomic::AtomicU32::new(0),
+            packers: std::sync::Mutex::new(Vec::new()),
+            packs_built: std::sync::atomic::AtomicU32::new(0),
+            packs_found: std::sync::atomic::AtomicU32::new(0),
+        }
+    }
+
+    /// May it serve an export on `device`?
+    fn serves(&self, device: &wgpu::Device) -> bool {
+        self.device == *device
+    }
+
+    /// The chunker pipelines of `key`, built by `build` the first time; and whether they were found.
+    fn chunker(&self, key: ChunkKey, build: impl FnOnce() -> ChunkPipelines) -> (ChunkPipelines, bool) {
+        kept_or_built(&self.chunkers, key, build, (&self.built, &self.found))
+    }
+
+    /// The packed tails' pipelines of a floatexp chunker with the constants `key` (u-space BLA, trap
+    /// tier), built by `build` the first time; and whether they were found.
+    fn packer(
+        &self,
+        key: PackKey,
+        build: impl FnOnce() -> PackPipelines,
+    ) -> (PackPipelines, bool) {
+        kept_or_built(&self.packers, key, build, (&self.packs_built, &self.packs_found))
+    }
+
+    /// The fixed shader's module and layouts, made the first time.
+    fn base(&self) -> ExportBase {
+        // As making the module says (`shader_module`): the pipelines built next are the fixed shader's.
+        crate::pipeline_compile::set_source(0);
+        self.base.get_or_init(|| ExportBase::new(&self.device, None)).clone()
+    }
+
+    /// The iterate pipelines of the constants `rn_bla` and `tier` (`iter_constants`), built by `build`
+    /// the first time.
+    fn iter(
+        &self,
+        rn_bla: bool,
+        tier: fractadyne_core::coloring::TrapTier,
+        build: impl FnOnce() -> crate::iter_split::ModePipelines,
+    ) -> crate::iter_split::ModePipelines {
+        kept_or_built(&self.iters, (rn_bla, tier), build, (&self.pipes_built, &self.pipes_found)).0
+    }
+
+    /// The color pipeline of `hook` (`None`: the fixed one), built by `build` the first time. A new
+    /// hook past the [`HOOKS_KEPT`] latest takes the place of the oldest.
+    fn color(&self, hook: Option<&crate::color_hook::ColorHook>, build: impl FnOnce() -> wgpu::RenderPipeline) -> wgpu::RenderPipeline {
+        let key = hook.map(|h| h.text.clone());
+        if key.is_some() {
+            let mut kept = self.colors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !kept.iter().any(|(k, _)| *k == key) && kept.iter().filter(|(k, _)| k.is_some()).count() >= HOOKS_KEPT {
+                if let Some(i) = kept.iter().position(|(k, _)| k.is_some()) {
+                    kept.remove(i);
+                }
+            }
+        }
+        kept_or_built(&self.colors, key, build, (&self.pipes_built, &self.pipes_found)).0
+    }
+
+    /// `(built, found)`: the chunkers built through this cache, and those it found built.
+    pub fn counts(&self) -> (u32, u32) {
+        use std::sync::atomic::Ordering::Relaxed;
+        (self.built.load(Relaxed), self.found.load(Relaxed))
+    }
+
+    /// `(built, found)`: the iterate and color pipelines built through this cache, and those it found
+    /// built.
+    pub fn pipeline_counts(&self) -> (u32, u32) {
+        use std::sync::atomic::Ordering::Relaxed;
+        (self.pipes_built.load(Relaxed), self.pipes_found.load(Relaxed))
+    }
+
+    /// `(built, found)`: the packed tails' pipelines built through this cache, and those it found built.
+    pub fn packer_counts(&self) -> (u32, u32) {
+        use std::sync::atomic::Ordering::Relaxed;
+        (self.packs_built.load(Relaxed), self.packs_found.load(Relaxed))
+    }
+}
+
+/// Build the trap windows' chunk pipelines of every trap tier once on `device`, so the driver's cache
+/// holds them before an export needs them: the start-up worker that builds the live trap pipelines
+/// (`warm_trap_shapes`) does it after those. Cold, the driver's cache empty after an update, a build is
+/// seconds; left to the first trap export, the RTX 3070's method sheet waited 1-12 s a cell on the
+/// first walk of a new build (2026-12-04). Direct and df32 frames' (`fs_iterate_chunk_aux`), without the
+/// u-space BLA: the sheet's, and most exports'.
+pub fn warm_trap_chunks(device: &wgpu::Device) {
+    use fractadyne_core::coloring::TrapTier;
+    let shader = shader_module(device);
+    let iter_bgl = iter_bind_group_layout(device);
+    for tier in [TrapTier::Base, TrapTier::Extra, TrapTier::Waves, TrapTier::Outline] {
+        let t = std::time::Instant::now();
+        let _ = ChunkPipelines::build(device, &shader, &iter_bgl, ChunkKey { fe: false, rn_bla: false, aux: Some(tier) });
+        eprintln!("[fd-gpu] the trap windows' {tier:?} chunk pipelines built on a worker in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+    }
+}
+
 struct TileChunker {
     chunk_pipeline: wgpu::RenderPipeline,
     resolve_pipeline: wgpu::RenderPipeline,
@@ -1467,6 +1749,8 @@ impl TileChunker {
     /// `max_size` is the largest sample grid any tile can ask for (static tile bound x ss).
     /// `steps`: the tiles will run as step-bounded passes ([`Self::run_tile_steps`]). `rn_bla`: the
     /// iterate compiles in the renormalized step's u-space BLA ([`crate::iter_constants`]).
+    /// `cache`: the pipelines kept for the device's exports ([`ExportCache`]), where the caller keeps
+    /// them and the export's shader is the fixed one.
     #[allow(clippy::too_many_arguments)]
     fn new(
         device: &wgpu::Device,
@@ -1477,47 +1761,54 @@ impl TileChunker {
         steps: bool,
         rn_bla: bool,
         aux: Option<fractadyne_core::coloring::TrapTier>,
+        cache: Option<&ExportCache>,
     ) -> Self {
-        // A trap frame's running values ride in the fourth target in every mode (`CHUNK_AUX`).
-        let targets: usize = if fe || aux.is_some() { 4 } else { 3 };
-        let state_bgl = crate::state_bind_group_layout_n(device, targets as u32);
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("export.tilechunk_layout"),
-            bind_group_layouts: &[iter_bgl, &state_bgl],
-            push_constant_ranges: &[],
-        });
-        let chunk_formats = [ITER_FORMAT; 4];
-        let chunk_pipeline = crate::fullscreen_pipeline_c(
-            device,
-            shader,
-            &layout,
-            match (fe, aux.is_some()) {
-                (true, _) => "fs_iterate_chunk_fe",
-                (false, true) => "fs_iterate_chunk_aux",
-                (false, false) => "fs_iterate_chunk",
-            },
-            &chunk_formats[..targets],
-            "export.tilechunk_pipeline",
-            crate::chunk_constants(rn_bla, aux.unwrap_or_default(), aux.is_some()),
-        );
-        let resolve_pipeline = fullscreen_pipeline(
-            device, shader, &layout, if aux.is_some() { "fs_resolve_aux" } else { "fs_resolve" },
-            &[ITER_FORMAT, ITER_FORMAT], "export.tilechunk_resolve",
-        );
+        let t = std::time::Instant::now();
+        let key = ChunkKey { fe, rn_bla, aux };
+        let build = || ChunkPipelines::build(device, shader, iter_bgl, key);
+        let (pipes, found) = match cache {
+            Some(c) if c.serves(device) => c.chunker(key, build),
+            Some(_) => {
+                eprintln!("[fd-export] an export cache was handed another device: its chunker is built afresh");
+                (build(), false)
+            }
+            None => (build(), false),
+        };
+        let targets = key.targets();
         let state = [
             crate::make_state_textures(device, max_size, targets),
             crate::make_state_textures(device, max_size, targets),
         ];
         let state_bg = [
-            crate::make_state_bg(device, &state_bgl, &state[0]),
-            crate::make_state_bg(device, &state_bgl, &state[1]),
+            crate::make_state_bg(device, &pipes.state_bgl, &state[0]),
+            crate::make_state_bg(device, &pipes.state_bgl, &state[1]),
         ];
+        // The packed tails' pipelines, kept beside the chunker's where the caller keeps those.
+        let mut pack_found = None;
         let pack = (fe
             && steps
             && crate::tile_pack_on()
             && max_size[0] as u64 * max_size[1] as u64 <= PACK_MAX_TILE_AREA)
-            .then(|| Packer::new(device, shader, iter_bgl, &state_bgl, max_size, rn_bla, aux));
-        Self { chunk_pipeline, resolve_pipeline, state, state_bg, pack }
+            .then(|| {
+                let build = || PackPipelines::build(device, shader, iter_bgl, &pipes.state_bgl, rn_bla, aux);
+                let (pp, kept) = match cache {
+                    Some(c) if c.serves(device) => c.packer((rn_bla, aux), build),
+                    _ => (build(), false),
+                };
+                pack_found = Some(kept);
+                Packer::new(device, pp, &pipes.state_bgl, max_size)
+            });
+        if tile_trace_on() {
+            let kept = |k: bool| if k { "kept from an earlier export" } else { "built" };
+            eprintln!(
+                "[fd-export] chunker ready in {:.1} ms ({:?}; its pipelines {}{})",
+                t.elapsed().as_secs_f64() * 1000.0,
+                key,
+                kept(found),
+                pack_found.map_or(String::new(), |k| format!(", its packer's {}", kept(k)))
+            );
+        }
+        Self { chunk_pipeline: pipes.chunk, resolve_pipeline: pipes.resolve, state, state_bg, pack }
     }
 
     /// Run one tile's iterate as bounded chunk passes over `[0, max_iter)`, one submission each
@@ -1816,7 +2107,20 @@ pub fn render_export(
     progress: &std::sync::atomic::AtomicU32,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<ExportResult, GpuError> {
-    render_export_impl(device, queue, req, progress, cancel, true)
+    render_export_impl(device, queue, req, progress, cancel, true, None)
+}
+
+/// [`render_export`] with the chunkers' pipelines kept in `cache` between the exports of `device` (see
+/// [`ExportCache`]): for a thread that renders many on one device it owns.
+pub fn render_export_cached(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    req: &ExportRequest,
+    progress: &std::sync::atomic::AtomicU32,
+    cancel: &std::sync::atomic::AtomicBool,
+    cache: &ExportCache,
+) -> Result<ExportResult, GpuError> {
+    render_export_impl(device, queue, req, progress, cancel, true, Some(cache))
 }
 
 /// What every tile of one export shares, decided once from the request and the device limits: the
@@ -1861,17 +2165,23 @@ fn export_plan(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: bool)
 /// so the area it iterates is the planned one and every bound (texture, buffer, work, card) holds
 /// as without; the state has room for the wall-adaptive cap's floor of 16 px (`export_tile_cap`,
 /// which can lift a smaller planned tile to it) and the apron around it. `(tile, row_h, col_w,
-/// state_size)`; with no apron exactly the plan as before.
+/// state_size)`; with no apron exactly the plan as before. The state is no larger than the frame.
 fn apron_plan(tile: u32, w: u32, h: u32, ss: u32, occupancy: bool, apron: u32) -> (u32, u32, u32, [u32; 2]) {
     let tile = if apron > 0 { tile.saturating_sub(2 * apron).max(1) } else { tile };
     let (row_h, col_w) = (balanced_extent(h, tile), balanced_extent(w, tile));
+    // ⭐**NO LARGER THAN THE FRAME.** No tile is, nor its apron, which stops at the frame's edges
+    // (`tile_apron_sides`), but the nominal tile is: 2048 for a 55x41 export, whose state was then a
+    // 2048-px square, ~537 MB for a trap frame's two sets of four targets. Made for each export, it
+    // cost each trap cell of the method sheet ~11 ms on the RTX 3080 before its first window, the
+    // export's next submission waiting for it (2026-12-04).
+    let frame = [w * ss, h * ss];
     let state_size = if occupancy {
         [(col_w + 2 * apron) * ss, (row_h + 2 * apron) * ss]
     } else if apron > 0 {
         let side = (tile.max(16) + 2 * apron) * ss;
-        [side, side]
+        [side.min(frame[0]), side.min(frame[1])]
     } else {
-        [tile * ss, tile * ss]
+        [(tile * ss).min(frame[0]), (tile * ss).min(frame[1])]
     };
     (tile, row_h, col_w, state_size)
 }
@@ -2053,37 +2363,54 @@ struct TileRenderer<'a> {
 }
 
 impl<'a> TileRenderer<'a> {
-    fn new(device: &'a wgpu::Device, queue: &'a wgpu::Queue, req: &'a ExportRequest, plan: ExportPlan) -> Result<Self, GpuError> {
+    /// `cache`: the device's kept shader and pipelines ([`ExportCache`]); a custom formula's are never kept.
+    fn new(
+        device: &'a wgpu::Device,
+        queue: &'a wgpu::Queue,
+        req: &'a ExportRequest,
+        plan: ExportPlan,
+        cache: Option<&ExportCache>,
+    ) -> Result<Self, GpuError> {
         let (w, h, ss) = (plan.w, plan.h, plan.ss);
-        let shader = crate::shader_module_for(device, req.custom.as_deref());
-        let iter_bgl = iter_bind_group_layout(device);
-        let color_bgl = color_bind_group_layout(device);
-        let iter_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("export.iter_layout"),
-            bind_group_layouts: &[&iter_bgl],
-            push_constant_ranges: &[],
-        });
-        let color_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("export.color_layout"),
-            bind_group_layouts: &[&color_bgl],
-            push_constant_ranges: &[],
-        });
+        // The fixed shader's module, layouts and pipelines from the cache the device's owner keeps
+        // (`ExportCache`); without one, or for a custom formula, this export builds its own.
+        let cache = match cache.filter(|_| req.custom.is_none()) {
+            Some(c) if !c.serves(device) => {
+                eprintln!("[fd-export] an export cache was handed another device: this export builds its own pipelines");
+                None
+            }
+            c => c,
+        };
+        let ExportBase { shader, iter_bgl, color_bgl, iter_layout, color_layout } =
+            cache.map_or_else(|| ExportBase::new(device, req.custom.as_deref()), ExportCache::base);
         // The u-space BLA is compiled into every iterate pipeline of a render whose request carries a
         // tree — the single-pass control included, so the two agree as they do without one.
         // Split on OpenGL (`iter_split`); a custom formula's module keeps its own, leaner mode 2.
-        let split = match req.custom {
-            None => crate::iter_split::SplitModules::new(device, crate::renderer_wgsl(), "export.shader"),
-            Some(_) => None,
+        let build_iter = || {
+            let split = match req.custom {
+                None => crate::iter_split::SplitModules::new(device, crate::renderer_wgsl(), "export.shader"),
+                Some(_) => None,
+            };
+            crate::iter_split::SplitModules::build(split.as_ref(), &shader, |m, half| {
+                crate::fullscreen_pipeline_c(
+                    device, m, &iter_layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
+                    &format!("export.iter_pipeline{half}"), crate::iter_constants(plan.rn_bla, req.trap_tier()),
+                )
+            })
         };
-        let iter_pipeline = crate::iter_split::SplitModules::build(split.as_ref(), &shader, |m, half| {
-            crate::fullscreen_pipeline_c(
-                device, m, &iter_layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
-                &format!("export.iter_pipeline{half}"), crate::iter_constants(plan.rn_bla, req.trap_tier()),
+        let iter_pipeline = match cache {
+            Some(c) => c.iter(plan.rn_bla, req.trap_tier(), build_iter),
+            None => build_iter(),
+        };
+        let build_color = || {
+            crate::color_hook::color_pipeline(
+                device, &shader, &color_layout, EXPORT_FORMAT, "export.color_pipeline", req.color_hook.as_deref(),
             )
-        });
-        let color_pipeline = crate::color_hook::color_pipeline(
-            device, &shader, &color_layout, EXPORT_FORMAT, "export.color_pipeline", req.color_hook.as_deref(),
-        );
+        };
+        let color_pipeline = match cache {
+            Some(c) => c.color(req.color_hook.as_deref(), build_color),
+            None => build_color(),
+        };
 
         // ⚠BUILT UP FRONT WHEN IN SCOPE, NOT LAZILY — and that is a CORRECTNESS requirement, not a
         // preference. `fs_iterate` and `fs_iterate_chunk` are separate entry points compiled
@@ -2103,11 +2430,22 @@ impl<'a> TileRenderer<'a> {
         // The cost the old note worried about is still respected: a tile that does not need splitting
         // runs ONE window, i.e. the same single dispatch it always did, plus one `fs_resolve` pass.
         // What we now pay unconditionally within scope is the two pipelines and the ping-pong state
-        // textures. The corrector's loop (`render_iter_tiled`) keeps its lazy build for now — it calls
+        // textures (the pipelines once per device where its owner keeps an `ExportCache`, as the method
+        // sheet's and the second card's workers do). The corrector's loop (`render_iter_tiled`) keeps its lazy build for now — it calls
         // in up to 64 times per render, where that setup was measured at ~7 s (bench scene 04,
         // 14.3 s -> 21.7 s).
         let chunker: Option<TileChunker> = if plan.chunk_scope {
-            Some(TileChunker::new(device, &shader, &iter_bgl, plan.fe, plan.state_size, plan.occupancy, plan.rn_bla, plan.aux))
+            Some(TileChunker::new(
+                device,
+                &shader,
+                &iter_bgl,
+                plan.fe,
+                plan.state_size,
+                plan.occupancy,
+                plan.rn_bla,
+                plan.aux,
+                cache,
+            ))
         } else {
             None
         };
@@ -2769,14 +3107,15 @@ fn render_export_impl(
     progress: &std::sync::atomic::AtomicU32,
     cancel: &std::sync::atomic::AtomicBool,
     allow_chunking: bool,
+    cache: Option<&ExportCache>,
 ) -> Result<ExportResult, GpuError> {
     let auto = req.count_base == crate::CountBase::Auto;
     let resolved = resolve_count_base(device, queue, req)?;
     let req = resolved.as_ref().unwrap_or(req);
-    let out = render_export_at(device, queue, req, progress, cancel, allow_chunking)?;
+    let out = render_export_at(device, queue, req, progress, cancel, allow_chunking, cache)?;
     if below_count_base(auto, &out) {
         let again = ExportRequest { count_base: crate::CountBase::Fixed(0), ..req.clone() };
-        return render_export_at(device, queue, &again, progress, cancel, allow_chunking);
+        return render_export_at(device, queue, &again, progress, cancel, allow_chunking, cache);
     }
     Ok(out)
 }
@@ -2789,11 +3128,12 @@ fn render_export_at(
     progress: &std::sync::atomic::AtomicU32,
     cancel: &std::sync::atomic::AtomicBool,
     allow_chunking: bool,
+    cache: Option<&ExportCache>,
 ) -> Result<ExportResult, GpuError> {
     use std::sync::atomic::Ordering::Relaxed;
     let plan = export_plan(&device.limits(), req, allow_chunking);
     let (w, h, ss, tile) = (plan.w, plan.h, plan.ss, plan.tile);
-    let mut renderer = TileRenderer::new(device, queue, req, plan)?;
+    let mut renderer = TileRenderer::new(device, queue, req, plan, cache)?;
     let mut sum = TileSum::new(w, h);
 
     // Wall-adaptive cap (see `export_tile_cap`, `TileCap`): starts at the nominal bound, then prices
@@ -2994,7 +3334,7 @@ fn tile_renderer<'a>(
     plan: ExportPlan,
     iter_only: bool,
 ) -> Result<TileRenderer<'a>, GpuError> {
-    let mut r = TileRenderer::new(device, queue, req, plan)?;
+    let mut r = TileRenderer::new(device, queue, req, plan, None)?;
     r.iter_only = iter_only;
     Ok(r)
 }
@@ -3020,7 +3360,7 @@ fn render_multi_impl(
     }
     if devices.len() == 1 || !export_splits(&limits, req) {
         let (d, q) = devices[0];
-        let r = render_export_impl(d, q, req, progress, cancel, true)?;
+        let r = render_export_impl(d, q, req, progress, cancel, true, None)?;
         let share = DeviceShare { tiles: r.tiles_total, pixels: r.width as u64 * r.height as u64, iterate_ms: r.iterate_ms, color_ms: r.color_ms, error: None };
         return Ok((r, vec![share]));
     }
@@ -3505,9 +3845,10 @@ fn render_iter_tiled_impl(
     // loop's budget is nominal too, and its dark-core tiles are exactly where nominal != real.
     let mut tcap = TileCap::new(tile);
     // Step-bounded tiles split the frame into EQUAL rows and columns (see `balanced_extent`), and
-    // their state is allocated at that size; the others are at most `tile` square.
+    // their state is allocated at that size; the others are at most `tile` square, and no larger than
+    // the frame (`apron_plan`'s note).
     let (row_h, col_w) = (balanced_extent(h, tile), balanced_extent(w, tile));
-    let state_size = if occupancy { [col_w, row_h] } else { [tile, tile] };
+    let state_size = if occupancy { [col_w, row_h] } else { [tile.min(w), tile.min(h)] };
     let mut ty0 = 0u32;
     while ty0 < h {
         let th = if occupancy { row_h.min(h - ty0) } else { tcap.cap.min(h - ty0) };
@@ -3623,7 +3964,7 @@ fn render_iter_tiled_impl(
                 chunker =
                     Some(TileChunker::new(
                         device, shader, iter_bgl, req.mode == 2, state_size, occupancy,
-                        occupancy && req.rn_bla_k() > 0, None,
+                        occupancy && req.rn_bla_k() > 0, None, None,
                     ));
             }
             // Chunked tiles iterate BEFORE the main encoder, one polled submission per window;
