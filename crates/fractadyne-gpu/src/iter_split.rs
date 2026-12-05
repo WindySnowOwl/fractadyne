@@ -82,6 +82,7 @@ fn is_gl(_device: &wgpu::Device) -> bool {
 }
 
 /// One iterate entry point's pipeline: whole, or the two halves of a split.
+#[derive(Clone)]
 pub(crate) struct ModePipelines {
     /// The whole pipeline, or the half with modes 0 and 1.
     main: wgpu::RenderPipeline,
