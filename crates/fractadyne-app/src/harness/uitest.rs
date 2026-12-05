@@ -6832,29 +6832,36 @@ impl FractadyneApp {
         // "Not blank": a rendered UI or fractal has tonal spread, so a flat one is a bug (FAIL). On
         // the canvas alone: the control panel stands inside the image's central 60%, and a deep view
         // calculated black passed every walk with it (2026-11-29: spread 14 with the panel, 0
-        // without; of 236 steps only the two flat by design below and the deep live view were flat).
+        // without; of 236 steps only the two flat by design below and the deep live view were flat;
+        // a third flat by design came later).
         // A deep Floatexp live view can legitimately be dark near an interior minibrot, and the
         // adaptive budget may not fully ramp within the settle — ambiguous, so WARN.
         let deep_ambiguous =
             matches!(&step.kind, StepKind::Live(v) if v.expect == RenderMode::Floatexp);
         let (_, canvas_sd, canvas_buckets) = canvas_stats(&image.pixels, w as usize, h as usize, self.central_rect_px);
         let blank = canvas_sd < 3.0 && canvas_buckets <= 2;
-        if let StepKind::Screen(sc @ (Screen::NoDerivative | Screen::NoStatistics)) = step.kind {
+        if let StepKind::Screen(sc @ (Screen::NoDerivative | Screen::NoStatistics | Screen::FormulaSliderDeepInside)) = step.kind {
             // Flat by design: Distance on a family without a distance estimate, or a statistics
             // method on one that records none, colors the whole view one color. The note under the
             // Method box says so, and this holds it to that, on the canvas alone (the panel stands
-            // inside the image's central 60% here).
+            // inside the image's central 60% here). So does a view whose formula puts all of it
+            // inside, as every value of `formula-slider-deep-inside`'s drag does.
             let (sd, b, one_color) = (canvas_sd, canvas_buckets, blank);
+            let inside = matches!(sc, Screen::FormulaSliderDeepInside);
             checks.push(Check {
-                name: if matches!(sc, Screen::NoDerivative) {
-                    "distance without a derivative is one color".into()
-                } else {
-                    "stripe without orbit statistics is one color".into()
+                name: match sc {
+                    Screen::NoDerivative => "distance without a derivative is one color".into(),
+                    Screen::NoStatistics => "stripe without orbit statistics is one color".into(),
+                    _ => "a view all inside is one color".into(),
                 },
                 verdict: if one_color { Verdict::Pass } else { Verdict::Fail },
                 detail: format!(
                     "canvas stddev {sd:.1}, {b} luma buckets{}",
-                    if one_color { "" } else { ": the panel's note says one color, and the view is not" }
+                    match (one_color, inside) {
+                        (true, _) => "",
+                        (false, true) => ": the values put the whole view inside, and the view is not one color",
+                        (false, false) => ": the panel's note says one color, and the view is not",
+                    }
                 ),
             });
         } else if blank {
