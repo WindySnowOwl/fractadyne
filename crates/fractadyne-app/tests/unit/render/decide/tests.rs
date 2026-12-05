@@ -657,6 +657,7 @@ fn walk() -> WalkPriceInputs {
         pin_dispatch_at: 0,
         late_readings: Vec::new(),
         pin_inflight_max: 1,
+        value_px: 0,
         no_timestamps: false,
         growth_in_work: false,
         knee_px: 0,
@@ -679,6 +680,7 @@ fn walk() -> WalkPriceInputs {
             band_ms_len: [0; crate::tunables::CHUNK_BANDS],
             band_ms_px: [0; crate::tunables::CHUNK_BANDS],
             late_px: [0; LATE_MAX],
+            late_value_px: [0; LATE_MAX],
             onset_work: 0,
             band_px: [0; crate::tunables::CHUNK_BANDS],
             step_cap_last: 0,
@@ -854,6 +856,36 @@ fn a_pin_pass_released_before_its_reading_is_priced_by_that_reading() {
     assert_eq!(e.ledger.bands[0], 545 + 545 / 4);
     assert_eq!(e.ledger.late, [None; LATE_MAX]);
     assert!((e.ledger.pass_dt - 12.5).abs() < 1e-9);
+}
+
+/// A VALUE refresh's pass remembers its pixels with the licenses it earns (`band_px`), whether its
+/// price is fed at once or parked and fed in the first frame of the walk that follows; an ordinary
+/// pin's does not. Unremembered, the walk at rest after a stage 3 stop took the refresh's licenses,
+/// earned at a quarter of its pixels, over all of them: a 132.9 ms pass (step 4 case 2, RTX 3080,
+/// 2026-12-05).
+#[test]
+fn a_value_refreshs_licenses_hold_at_its_own_pixels() {
+    // Its reading in hand: priced at once.
+    let at_once = |value_px| decide_walk_price(&WalkPriceInputs { pin_pass_gpu_ms: 12.5, value_px, ..released_pin_pass() });
+    let v = at_once(200_000);
+    assert_eq!((v.ledger.bands[0], v.ledger.late), (545 + 545 / 4, [None; LATE_MAX]), "priced at once");
+    assert_eq!(v.ledger.band_px[0], 200_000);
+    assert_eq!(at_once(0).ledger.band_px[0], 0, "an ordinary pin's pixels are not remembered");
+    // Parked for its reading, which lands in the first frame of the walk at rest.
+    let d = decide_walk_price(&WalkPriceInputs { value_px: 200_000, ..released_pin_pass() });
+    assert_eq!((d.ledger.late[0].map(|l| l.0), d.ledger.late_value_px[0]), (Some(545), 200_000));
+    let rest = WalkPriceInputs {
+        interacting: false,
+        pin_frame: false,
+        value_px: 0,
+        frame: 501,
+        late_readings: vec![(498, 12.5)],
+        ledger: WalkLedger { inflight: None, ..d.ledger },
+        ..released_pin_pass()
+    };
+    let e = decide_walk_price(&rest);
+    assert_eq!((e.ledger.bands[0], e.ledger.band_px[0]), (545 + 545 / 4, 200_000), "at its own pixels");
+    assert_eq!(e.ledger.late_value_px, [0; LATE_MAX], "the slot empties with its price");
 }
 
 #[test]

@@ -6861,6 +6861,8 @@ impl FractadyneApp {
                 late_readings: self.perf.late_readings[vs].clone(),
                 // One pass at a time for a value refresh (`value_refresh` limit 1).
                 pin_inflight_max: if value_pin { 1 } else { crate::tunables::pin_inflight_max(self.perf.ts_supported) },
+                // A value refresh's passes record their pixels with the licenses they earn.
+                value_px: if value_pin { u32::try_from(spx.saturating_mul(u64::from(ss).pow(2))).unwrap_or(u32::MAX) } else { 0 },
                 no_timestamps: !self.perf.ts_supported,
                 growth_in_work: crate::tunables::cost().growth_in_work == 1,
                 pin_growth_lane: crate::tunables::cost().pin_growth_lane == 1,
@@ -6883,6 +6885,7 @@ impl FractadyneApp {
                     band_ms_len: self.perf.chunk_band_ms_len[vs],
                     band_ms_px: self.perf.chunk_band_ms_px[vs],
                     late_px: self.perf.chunk_late_px[vs],
+                    late_value_px: self.perf.chunk_late_value_px[vs],
                     onset_work: self.perf.chunk_onset_work[vs],
                     band_px: self.perf.chunk_band_px[vs],
                     step_cap_last: self.perf.chunk_step_cap_last[vs],
@@ -6906,6 +6909,7 @@ impl FractadyneApp {
             self.perf.chunk_band_ms_len[vs] = price.ledger.band_ms_len;
             self.perf.chunk_band_ms_px[vs] = price.ledger.band_ms_px;
             self.perf.chunk_late_px[vs] = price.ledger.late_px;
+            self.perf.chunk_late_value_px[vs] = price.ledger.late_value_px;
             self.perf.chunk_onset_work[vs] = price.ledger.onset_work;
             self.perf.chunk_band_px[vs] = price.ledger.band_px;
             self.perf.chunk_step_cap_last[vs] = price.ledger.step_cap_last;
@@ -7058,6 +7062,7 @@ impl FractadyneApp {
                 // A parked price belongs to the ledger it was earned in.
                 self.perf.chunk_late[vs] = [None; decide::LATE_MAX];
                 self.perf.chunk_late_px[vs] = [0; decide::LATE_MAX];
+                self.perf.chunk_late_value_px[vs] = [0; decide::LATE_MAX];
                 self.perf.late_readings[vs].clear();
             }
             if id.restarted {

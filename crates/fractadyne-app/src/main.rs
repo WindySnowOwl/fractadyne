@@ -2011,6 +2011,9 @@ struct Perf {
     chunk_band_ms_px: [[u32; crate::tunables::CHUNK_BANDS]; 2],
     /// The pixels each parked pin pass ran at (`decide::WalkLedger::late_px`).
     chunk_late_px: [[u32; render::decide::LATE_MAX]; 2],
+    /// The pixels each parked VALUE refresh pass ran at, 0 for an ordinary pin's
+    /// (`decide::WalkLedger::late_value_px`).
+    chunk_late_value_px: [[u32; render::decide::LATE_MAX]; 2],
     /// The settled walk's license past the view's escape onset, in work (`decide::WalkLedger::
     /// onset_work`, `WALK_ONSET`): cleared and shed with the band licenses.
     chunk_onset_work: [u64; 2],
@@ -3015,6 +3018,7 @@ impl Default for Perf {
             chunk_band_ms_len: [[0; crate::tunables::CHUNK_BANDS]; 2],
             chunk_band_ms_px: [[0; crate::tunables::CHUNK_BANDS]; 2],
             chunk_late_px: [[0; render::decide::LATE_MAX]; 2],
+            chunk_late_value_px: [[0; render::decide::LATE_MAX]; 2],
             chunk_onset_work: [0; 2],
             chunk_band_px: [[0; crate::tunables::CHUNK_BANDS]; 2],
             walk_onset: [0; 2],
