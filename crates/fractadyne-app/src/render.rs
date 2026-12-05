@@ -8879,6 +8879,12 @@ impl FractadyneApp {
                             self.perf.content[vsub].blank_walks.saturating_add(1);
                         self.perf.blank_walks_total[vsub] =
                             self.perf.blank_walks_total[vsub].wrapping_add(1);
+                        // Stage 3 at the stop: a value refresh's blank is its values' picture, and the
+                        // walk at rest draws it (`value_refresh::Limits::ended_blank`).
+                        let blank_values = self.perf.pin[vsub].as_ref().filter(|p| p.value).map(|p| p.values);
+                        if let Some(values) = blank_values {
+                            self.perf.value_limits[vsub].ended_blank(values);
+                        }
                     }
                     // A pin the view outran (drift / age) is the strongest "too slow at this
                     // resolution" reading there is; other abandons say nothing about cost.

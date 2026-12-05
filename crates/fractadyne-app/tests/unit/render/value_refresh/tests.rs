@@ -318,24 +318,81 @@ fn a_value_refresh_starts_only_with_nothing_in_flight_and_nothing_cut_out() {
 #[test]
 fn a_cap_grows_only_by_a_gpu_reading_within_the_target() {
     let s = 1_000_000;
+    let t10 = PASS_TARGET_MS;
+    assert_eq!(t10, 10.0, "the moving target these numbers are for");
     // Within the target, a GPU reading: to what fits, never past twice the pass.
-    assert_eq!(next_cap(s, s, PassTime::Gpu(5.0)), 2 * s);
-    assert_eq!(next_cap(s, s, PassTime::Gpu(1.0)), 2 * s, "fits ten times as many, but only twice");
-    assert_eq!(next_cap(s, s, PassTime::Gpu(8.0)), s * 10 / 8);
-    assert_eq!(next_cap(3 * s, s, PassTime::Gpu(5.0)), 3 * s, "a fast pass never lowers it");
+    assert_eq!(next_cap(s, s, PassTime::Gpu(5.0), t10), 2 * s);
+    assert_eq!(next_cap(s, s, PassTime::Gpu(1.0), t10), 2 * s, "fits ten times as many, but only twice");
+    assert_eq!(next_cap(s, s, PassTime::Gpu(8.0), t10), s * 10 / 8);
+    assert_eq!(next_cap(3 * s, s, PassTime::Gpu(5.0), t10), 3 * s, "a fast pass never lowers it");
     // A completion within the target: nothing (limit 4).
-    assert_eq!(next_cap(s, s, PassTime::Completion(1.0)), s);
-    assert_eq!(next_cap(s, s, PassTime::Completion(0.0)), s);
+    assert_eq!(next_cap(s, s, PassTime::Completion(1.0), t10), s);
+    assert_eq!(next_cap(s, s, PassTime::Completion(0.0), t10), s);
     // Over the target, whatever the time came from: to what would have fit.
-    assert_eq!(next_cap(s, s, PassTime::Gpu(20.0)), s / 2);
-    assert_eq!(next_cap(s, s, PassTime::Completion(40.0)), s / 4);
-    assert_eq!(next_cap(s / 10, s, PassTime::Gpu(20.0)), s / 10, "never above what it was");
-    assert_eq!(next_cap(s, s, PassTime::Gpu(1.0e9)), 1, "at least one step");
+    assert_eq!(next_cap(s, s, PassTime::Gpu(20.0), t10), s / 2);
+    assert_eq!(next_cap(s, s, PassTime::Completion(40.0), t10), s / 4);
+    assert_eq!(next_cap(s / 10, s, PassTime::Gpu(20.0), t10), s / 10, "never above what it was");
+    assert_eq!(next_cap(s, s, PassTime::Gpu(1.0e9), t10), 1, "at least one step");
     // Nothing to go on: a 0, NaN, a negative or an endless time, a pass of no steps.
     for t in [PassTime::Gpu(0.0), PassTime::Gpu(f64::NAN), PassTime::Gpu(-1.0), PassTime::Completion(f64::INFINITY)] {
-        assert_eq!(next_cap(s, s, t), s, "{t:?}");
+        assert_eq!(next_cap(s, s, t, t10), s, "{t:?}");
     }
-    assert_eq!(next_cap(s, 0, PassTime::Gpu(5.0)), s);
+    assert_eq!(next_cap(s, 0, PassTime::Gpu(5.0), t10), s);
+}
+
+#[test]
+fn at_the_stop_a_value_pass_is_sized_for_any_pins_target() {
+    let s = 1_000_000;
+    const { assert!(STOP_PASS_TARGET_MS > PASS_TARGET_MS, "the stop's target is the larger") };
+    let at_stop = |ms: f64| (s as f64 * STOP_PASS_TARGET_MS / ms) as u64;
+    // A 12 ms pass: over the moving target, within the stop's.
+    assert_eq!(next_cap(s, s, PassTime::Gpu(12.0), PASS_TARGET_MS), s * 10 / 12);
+    assert_eq!(next_cap(s, s, PassTime::Gpu(12.0), STOP_PASS_TARGET_MS), at_stop(12.0));
+    // A completion still cannot grow it there (limit 4), and twice the pass is still the most.
+    assert_eq!(next_cap(s, s, PassTime::Completion(12.0), STOP_PASS_TARGET_MS), s);
+    assert_eq!(next_cap(s, s, PassTime::Gpu(1.0), STOP_PASS_TARGET_MS), 2 * s);
+    // The view's refreshes: moving, the moving target; at the stop, the stop's; once its picture is up,
+    // the moving one again.
+    let ms = |t: f64| (t * 1000.0) as u64;
+    let mut l = Limits::default();
+    assert!(!l.settling(true, true, Some(1), 9, ms(0.0)));
+    l.begin(10, s, 0);
+    assert_eq!(l.timed(10, PassTime::Gpu(12.0)), None);
+    assert_eq!(l.cap, s * 10 / 12, "moving");
+    assert!(l.settling(true, false, Some(1), 9, ms(10.0)));
+    l.begin(20, s, 0);
+    assert_eq!(l.timed(20, PassTime::Gpu(12.0)), None);
+    assert_eq!(l.cap, at_stop(12.0), "at the stop");
+    assert!(!l.settling(true, false, Some(9), 9, ms(20.0)));
+    l.begin(30, s, 0);
+    assert_eq!(l.timed(30, PassTime::Gpu(12.0)), None);
+    assert_eq!(l.cap, s * 10 / 12, "its picture up");
+}
+
+#[test]
+fn a_value_refresh_that_ends_blank_at_the_stop_ends_the_stop() {
+    let ms = |t: f64| (t * 1000.0) as u64;
+    let mut l = Limits::default();
+    assert!(!l.settling(true, true, Some(1), 9, ms(0.0)));
+    // While moving, a blank is no stop's: nothing changes.
+    l.ended_blank(9);
+    assert!(!l.blank_stop && l.may_start(0));
+    // At the stop, a blank of other values than those stopped at, or of none, changes nothing either.
+    assert!(l.settling(true, false, Some(1), 9, ms(10.0)));
+    l.ended_blank(8);
+    l.ended_blank(0);
+    assert!(l.settling(true, false, Some(1), 9, ms(20.0)));
+    assert!(l.may_start(0));
+    // Of the values stopped at: the stop is over, and no value refresh starts, in the frame it ended in
+    // too (that frame was planned as a moving one).
+    l.ended_blank(9);
+    assert!(!l.may_start(0), "not in the frame it ended in");
+    assert!(!l.settling(true, false, Some(1), 9, ms(30.0)), "the walk at rest draws them");
+    assert!(!l.may_start(0), "nor after");
+    // Until the view moves again; its next stop is planned as a moving one again.
+    assert!(!l.settling(true, true, Some(1), 7, ms(40.0)));
+    assert!(l.may_start(0));
+    assert!(l.settling(true, false, Some(1), 7, ms(50.0)));
 }
 
 #[test]

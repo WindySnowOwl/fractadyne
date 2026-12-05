@@ -289,6 +289,12 @@ pub(crate) const CUT_OUT_MS: f64 = crate::tunables::VALUE_CUT_OUT_MS_DEFAULT;
 pub(crate) const SETTLE_MS: f64 = 3000.0;
 /// What a value refresh's passes are sized for, ms: a moving pass's.
 pub(crate) const PASS_TARGET_MS: f64 = crate::tunables::MOTION_PASS_MS;
+/// …and at the stop ([`Limits::settling`]), ms: any pin pass's (`MOTION_PIN_TARGET_MS`), which bounds a
+/// value refresh's pass besides. The view is still, so its passes need not keep a drag smooth. Growth
+/// still takes a GPU reading of the pass (limit 4). ⛔Held to the moving target, an all-inside stop on
+/// the RTX 3080 ran passes of 0.4e9-0.9e9 steps, ~12 ms each and one a 35 ms frame: ~1.1 s for each
+/// picture at 0.71 of the size (2026-12-04, step 4 case 2).
+pub(crate) const STOP_PASS_TARGET_MS: f64 = crate::tunables::MOTION_PIN_TARGET_MS;
 /// How many of a view's value passes are kept until their times come. One is in flight at a time,
 /// and a time comes within `PIN_PRICE_WAIT_FRAMES` of its pass, so a few are plenty.
 pub(crate) const UNTIMED_MAX: usize = 4;
@@ -353,13 +359,18 @@ pub(crate) struct Limits {
     pub(crate) settle_from: u64,
     /// The view moved on its last frame.
     pub(crate) was_moving: bool,
+    /// The values the view stopped at, while its frames are planned as a moving view's.
+    pub(crate) settle_values: u64,
+    /// A value refresh of them ended blank ([`Limits::ended_blank`]): none starts until the view moves.
+    pub(crate) blank_stop: bool,
 }
 
 impl Limits {
     /// May a value refresh start, with `inflight` of the view's pin passes in the queue? Not while
-    /// cut out, nor while a late pass runs, nor while any pass is in flight (limits 1 and 3).
+    /// cut out, nor while a late pass runs, nor while any pass is in flight (limits 1 and 3), nor at a
+    /// stop whose values' refresh ended blank ([`Limits::ended_blank`]).
     pub(crate) fn may_start(&self, inflight: u32) -> bool {
-        !self.cut_out && !self.late && inflight == 0
+        !self.cut_out && !self.late && !self.blank_stop && inflight == 0
     }
 
     /// A value refresh began on `frame` with a pass of `steps`, sent at `sent_us`: its cap starts at
@@ -390,12 +401,14 @@ impl Limits {
     }
 
     /// The pass that went out on `frame` took `t`. The cap of the refresh running follows it
-    /// ([`next_cap`]); a pass of an earlier refresh sizes nothing. `Some(ms)`: the cut-out begins.
+    /// ([`next_cap`]), for [`STOP_PASS_TARGET_MS`] at the stop and [`PASS_TARGET_MS`] otherwise; a pass
+    /// of an earlier refresh sizes nothing. `Some(ms)`: the cut-out begins.
     pub(crate) fn timed(&mut self, frame: u64, t: PassTime) -> Option<f64> {
         let k = self.untimed.iter().position(|p| p.is_some_and(|p| p.frame == frame))?;
         let pass = self.untimed[k].take()?;
         if self.refresh != 0 && pass.refresh == self.refresh {
-            self.cap = next_cap(self.cap, pass.steps, t);
+            let target = if self.settle_from != 0 { STOP_PASS_TARGET_MS } else { PASS_TARGET_MS };
+            self.cap = next_cap(self.cap, pass.steps, t, target);
         }
         let ms = t.ms();
         (ms >= crate::tunables::cost().value_cut_out_ms && !self.cut_out).then(|| {
@@ -414,11 +427,14 @@ impl Limits {
     /// motion, while the picture on screen (`on_screen`, [`on_screen`]) is not of them, for at most
     /// [`SETTLE_MS`]. ⛔Without it the walk at rest held the picture on screen until it finished, the
     /// drag's first one when value refreshes had been cut out: 23-30 s on PLUTO's RTX 3070.
-    /// `applies`: stage 3 is on, and this is a live deep view of a custom formula.
+    /// `applies`: stage 3 is on, and this is a live deep view of a custom formula. Meanwhile its value
+    /// passes are sized for [`STOP_PASS_TARGET_MS`], and a value refresh of the values that ends blank
+    /// ends it ([`Limits::ended_blank`]).
     pub(crate) fn settling(&mut self, applies: bool, moving: bool, on_screen: Option<u64>, values: u64, now_us: u64) -> bool {
         if !applies || moving || values == 0 {
             self.settle_from = 0;
             self.was_moving = applies && moving && values != 0;
+            self.blank_stop &= !moving;
             return false;
         }
         if std::mem::take(&mut self.was_moving) {
@@ -429,7 +445,21 @@ impl Limits {
             self.settle_from = 0;
             return false;
         }
+        self.settle_values = values;
         true
+    }
+
+    /// A value refresh of `values` walked to its whole ask and nothing in it escaped (`PinStop::Blank`,
+    /// which never takes the screen). At the stop, of the values stopped at, that is their picture: the
+    /// whole view inside. Another refresh would draw it again, so the stop is over: no value refresh
+    /// starts until the view moves, and the walk at rest draws the picture at full size, as with stage 3
+    /// off. ⛔Without it an all-inside stop drew one value refresh after another until [`SETTLE_MS`]:
+    /// the final picture 4.3 s after let-go against 1.0-1.3 s off (RTX 3080, 2026-12-04, step 4 case 2).
+    pub(crate) fn ended_blank(&mut self, values: u64) {
+        if self.settle_from != 0 && values != 0 && values == self.settle_values {
+            self.settle_from = 0;
+            self.blank_stop = true;
+        }
     }
 }
 
@@ -448,19 +478,20 @@ pub(crate) fn pass_time(p: &ValuePass, gpu: Option<f64>, frame: u64, frame_perio
     Some(PassTime::Completion((wall - f64::from(crate::tunables::PIN_PASS_FRAMES) * period).max(0.0)))
 }
 
-/// The cap after a pass of `steps` of the refresh took `t` (limits 2 and 4). A pass over
-/// [`PASS_TARGET_MS`] shrinks it to what would have fit, whatever the time came from. Only a GPU
-/// reading within the target lets it grow: to what fits the target at that pass's speed, never past
-/// twice that pass. A completion within the target changes nothing, and a time of 0 says nothing
-/// (the RX 6800 XT's timestamps read 0.0 for passes that ran).
-pub(crate) fn next_cap(cap: u64, steps: u64, t: PassTime) -> u64 {
+/// The cap after a pass of `steps` of the refresh took `t` (limits 2 and 4), for passes of
+/// `target_ms` ([`PASS_TARGET_MS`], or [`STOP_PASS_TARGET_MS`] at the stop). A pass over the target
+/// shrinks it to what would have fit, whatever the time came from. Only a GPU reading within the
+/// target lets it grow: to what fits the target at that pass's speed, never past twice that pass. A
+/// completion within the target changes nothing, and a time of 0 says nothing (the RX 6800 XT's
+/// timestamps read 0.0 for passes that ran).
+pub(crate) fn next_cap(cap: u64, steps: u64, t: PassTime, target_ms: f64) -> u64 {
     let ms = t.ms();
     if steps == 0 || !(ms > 0.0) || !ms.is_finite() {
         return cap;
     }
-    let fit = (steps as f64 * PASS_TARGET_MS / ms).min(u64::MAX as f64) as u64;
+    let fit = (steps as f64 * target_ms / ms).min(u64::MAX as f64) as u64;
     match t {
-        _ if ms > PASS_TARGET_MS => cap.min(fit.max(1)),
+        _ if ms > target_ms => cap.min(fit.max(1)),
         PassTime::Gpu(_) => cap.max(fit.min(steps.saturating_mul(2))),
         PassTime::Completion(_) => cap,
     }
