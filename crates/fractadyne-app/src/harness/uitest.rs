@@ -298,6 +298,13 @@ enum Screen {
     /// home (the control) and in the deep view, counting the pictures drawn while it moves.
     FormulaSliderLong,
     FormulaSliderDeepLong,
+    /// Stage 3, step 4 (local/deep-value-motion-2026-11-30/stage3-plan.md): the deep long drag with a slider
+    /// that moves the whole view inside the main cardioid ([`UITEST_SLIDER_INSIDE`]): nothing escapes, so
+    /// every pass does all its work. The view must not be held, and no pass may run long.
+    FormulaSliderDeepInside,
+    /// Stage 3, step 4: the deep long drag in a floatexp view ([`UITEST_SLIDER_FE`] at the corpus's 8.9e43x),
+    /// where no card has a calibration: its value refreshes' passes stay at the start-up size, each timed.
+    FormulaSliderDeepFe,
     /// A custom formula's slice, set through the panel's own function: flat (slope 0), which must
     /// draw what the formula draws; a tilted parameter; and a tilted start, which is drawn directly.
     /// The panel's Slice section is in the screenshots.
@@ -674,6 +681,8 @@ fn step_exports_a_formula(kind: &StepKind) -> bool {
                 | Screen::TourValuesDeep
                 | Screen::FormulaSliderLong
                 | Screen::FormulaSliderDeepLong
+                | Screen::FormulaSliderDeepInside
+                | Screen::FormulaSliderDeepFe
                 | Screen::FormulaSliceFlat
                 | Screen::FormulaSliceParam
                 | Screen::FormulaSliceStart
@@ -720,6 +729,20 @@ struct TourSeen {
 
 /// The most value pictures a step captures (`TourSeen::value_shots`).
 const VALUE_SHOTS: usize = 8;
+
+/// Stage 3: the deep steps whose value pictures are captured while the values move and held against exports at their
+/// own values ([`FractadyneApp::uitest_value_pictures_check`]).
+fn deep_value_step(kind: &StepKind) -> bool {
+    matches!(
+        kind,
+        StepKind::Screen(
+            Screen::TourValuesDeep
+                | Screen::FormulaSliderDeepLong
+                | Screen::FormulaSliderDeepInside
+                | Screen::FormulaSliderDeepFe
+        )
+    )
+}
 
 /// Mean |difference| of the luma of two exports of `res` pixels on [`value_grid`] (what
 /// [`FractadyneApp::uitest_cells_diff`] reads): how far apart two values' pictures are.
@@ -870,6 +893,14 @@ fn uitest_values_tour(deep: bool) -> String {
 /// picture by that much.
 const UITEST_SLIDER_HOME: &str = "z = z^2 + p1*conj(z) + c\n; @param p1 \"Blend\" -1 1 0.2";
 const UITEST_SLIDER_DEEP: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" -5e-13 5e-13 1e-13";
+/// The `formula-slider-deep-inside` step's: the same shift from 0 to 0.5 (default 0, the deep view). From about
+/// 0.045 on (0.09 of the track; there |1 - sqrt(1 - 4c)| = 0.96) it moves the whole view, 1e-12 tall at
+/// -0.7436+0.1318i, inside the main cardioid:
+/// the long drag (0.6 to 0.85 to 0.25 of the track) sets only such values, ending at 0.125, where
+/// |1 - sqrt(1 - 4c)| = 0.88 < 1.
+const UITEST_SLIDER_INSIDE: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" 0 0.5 0";
+/// The `formula-slider-deep-fe` step's: the deep shift at the corpus's 8.9e43x view, 4.5e-44 tall.
+const UITEST_SLIDER_FE: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" -2e-44 2e-44 4e-45";
 /// How far along the slider's track they press (about where both defaults are) and let go.
 const UITEST_SLIDER_DRAG: (f32, f32) = (0.6, 0.1);
 /// The `formula-slider-*long` steps' drag: how many moves, one a frame (2.7 s of them at 18 ms a
@@ -2006,6 +2037,8 @@ fn build_steps() -> Vec<Step> {
         screen("tour-values-deep", Screen::TourValuesDeep),
         screen("formula-slider-long", Screen::FormulaSliderLong),
         screen("formula-slider-deep-long", Screen::FormulaSliderDeepLong),
+        screen("formula-slider-deep-inside", Screen::FormulaSliderDeepInside),
+        screen("formula-slider-deep-fe", Screen::FormulaSliderDeepFe),
         screen("formula-slice-flat", Screen::FormulaSliceFlat),
         screen("formula-slice-param", Screen::FormulaSliceParam),
         screen("formula-slice-start", Screen::FormulaSliceStart),
@@ -2081,7 +2114,15 @@ impl FractadyneApp {
                     StepKind::Screen(Screen::TourValuesDeep) => Some(uitest_values_tour(true)),
                     _ => None,
                 };
-                ut.long_drag = matches!(step.kind, StepKind::Screen(Screen::FormulaSliderLong | Screen::FormulaSliderDeepLong));
+                ut.long_drag = matches!(
+                    step.kind,
+                    StepKind::Screen(
+                        Screen::FormulaSliderLong
+                            | Screen::FormulaSliderDeepLong
+                            | Screen::FormulaSliderDeepInside
+                            | Screen::FormulaSliderDeepFe
+                    )
+                );
                 ut.first_export = None;
                 ut.second_value =
                     matches!(step.kind, StepKind::Screen(Screen::FormulaValue | Screen::FormulaValueSections)).then_some(UITEST_SECOND_VALUE);
@@ -2178,6 +2219,8 @@ impl FractadyneApp {
                         | Screen::TourValuesDeep
                         | Screen::FormulaSliderLong
                         | Screen::FormulaSliderDeepLong
+                        | Screen::FormulaSliderDeepInside
+                        | Screen::FormulaSliderDeepFe
                         | Screen::FormulaSliceFlat
                         | Screen::FormulaSliceParam
                         | Screen::FormulaSliceStart,
@@ -2296,7 +2339,7 @@ impl FractadyneApp {
                     ctx.request_repaint();
                     ut.settle_until = now + std::time::Duration::from_millis(400);
                 }
-                let deep_values = matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::TourValuesDeep | Screen::FormulaSliderDeepLong));
+                let deep_values = deep_value_step(&ut.steps[ut.idx].kind);
                 if let Some(seen) = ut.tour_seen.as_mut() {
                     self.uitest_watch_tour(seen, now);
                     if deep_values {
@@ -2396,7 +2439,12 @@ impl FractadyneApp {
                     || (matches!(
                         ut.steps[ut.idx].kind,
                         StepKind::Screen(
-                            Screen::FormulaSliderDeepBase | Screen::FormulaSliderDeep | Screen::TourValuesDeep | Screen::FormulaSliderDeepLong
+                            Screen::FormulaSliderDeepBase
+                                | Screen::FormulaSliderDeep
+                                | Screen::TourValuesDeep
+                                | Screen::FormulaSliderDeepLong
+                                | Screen::FormulaSliderDeepInside
+                                | Screen::FormulaSliderDeepFe
                         )
                     )
                         && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
@@ -2886,7 +2934,7 @@ impl FractadyneApp {
     /// [`Self::current_export_request_for`] builds a fresh reference from it and leaves the live
     /// view's alone.
     fn uitest_value_exports(&mut self, ut: &mut UiTest, step: &Step) {
-        if !matches!(step.kind, StepKind::Screen(Screen::TourValuesDeep | Screen::FormulaSliderDeepLong)) {
+        if !deep_value_step(&step.kind) {
             return;
         }
         let idx = ut.idx;
@@ -3151,6 +3199,35 @@ impl FractadyneApp {
                 self.perf.other_values_refs[0]
             ),
         }
+    }
+
+    /// The `formula-slider-deep-inside` step's check: the long drag's (the last value's picture on screen,
+    /// far from the first value's; let go where meant; the app kept up), and the step tests what it is
+    /// named after: the last values' export is one color, the inside's (nothing escaped). Its own name, so
+    /// a judge can tell it from the deep long drag's.
+    fn uitest_inside_drag_check(&self, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let mut c = self.uitest_long_drag_check(true, ut, image);
+        let export = self.uitest_export_view(self.uitest_canvas_size());
+        let inside = export.as_deref().is_some_and(|e| e.len() >= 4 && e.chunks_exact(4).all(|p| p == &e[..4]));
+        c.name = "a deep slider drag over values that put the whole view inside ends on its picture".into();
+        if !inside {
+            c.verdict = Verdict::Fail;
+        }
+        c.detail = format!("the last values' export one color (all inside): {inside}; {}", c.detail);
+        c
+    }
+
+    /// The `formula-slider-deep-fe` step's check: the long drag's, and the view was floatexp (what the step is
+    /// named after). Its passes' sizes and times are the judge's, from the frame records.
+    fn uitest_fe_drag_check(&self, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let mut c = self.uitest_long_drag_check(true, ut, image);
+        let fe = self.render_mode(self.fractal, false, self.viewport.magnification()).is_floatexp();
+        c.name = "a deep slider drag in a floatexp view ends on the last value's picture".into();
+        if !fe {
+            c.verdict = Verdict::Fail;
+        }
+        c.detail = format!("floatexp: {fe}; {}", c.detail);
+        c
     }
 
     /// The `formula-slice-*` steps' check: the live picture is the slice's, against an export of it
@@ -5111,6 +5188,14 @@ impl FractadyneApp {
             Screen::FormulaSliderLong | Screen::FormulaSliderDeepLong => {
                 let deep = matches!(s, Screen::FormulaSliderDeepLong);
                 self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
+            }
+            Screen::FormulaSliderDeepInside => self.uitest_show_slider_formula(UITEST_SLIDER_INSIDE, true),
+            Screen::FormulaSliderDeepFe => {
+                self.uitest_show_slider_formula(UITEST_SLIDER_FE, true);
+                let v = crate::harness::corpus_view::corpus_view(crate::harness::corpus_view::DEEP_9E43);
+                self.render_cfg.max_iter = v.iters;
+                self.viewport.set_center_log2mag(v.re, v.im, v.log2mag);
+                self.invalidate_refs();
             }
             Screen::FormulaSliceFlat | Screen::FormulaSliceParam | Screen::FormulaSliceStart => {
                 use fractadyne_core::ir::slice::Axis;
@@ -7743,8 +7828,14 @@ impl FractadyneApp {
         if let StepKind::Screen(sc @ (Screen::FormulaSliderLong | Screen::FormulaSliderDeepLong)) = step.kind {
             checks.push(self.uitest_long_drag_check(matches!(sc, Screen::FormulaSliderDeepLong), ut, image));
         }
+        if let StepKind::Screen(Screen::FormulaSliderDeepInside) = step.kind {
+            checks.push(self.uitest_inside_drag_check(ut, image));
+        }
+        if let StepKind::Screen(Screen::FormulaSliderDeepFe) = step.kind {
+            checks.push(self.uitest_fe_drag_check(ut, image));
+        }
         // Stage 3: the value pictures a deep drag or tour put up while the values moved.
-        if let StepKind::Screen(Screen::TourValuesDeep | Screen::FormulaSliderDeepLong) = step.kind {
+        if deep_value_step(&step.kind) {
             checks.push(self.uitest_value_pictures_check(ut));
         }
         if let StepKind::Screen(sc @ (Screen::FormulaSliceFlat | Screen::FormulaSliceParam | Screen::FormulaSliceStart)) = step.kind {
