@@ -2005,17 +2005,23 @@ fn export_plan(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: bool)
 /// so the area it iterates is the planned one and every bound (texture, buffer, work, card) holds
 /// as without; the state has room for the wall-adaptive cap's floor of 16 px (`export_tile_cap`,
 /// which can lift a smaller planned tile to it) and the apron around it. `(tile, row_h, col_w,
-/// state_size)`; with no apron exactly the plan as before.
+/// state_size)`; with no apron exactly the plan as before. The state is no larger than the frame.
 fn apron_plan(tile: u32, w: u32, h: u32, ss: u32, occupancy: bool, apron: u32) -> (u32, u32, u32, [u32; 2]) {
     let tile = if apron > 0 { tile.saturating_sub(2 * apron).max(1) } else { tile };
     let (row_h, col_w) = (balanced_extent(h, tile), balanced_extent(w, tile));
+    // ⭐**NO LARGER THAN THE FRAME.** No tile is, nor its apron, which stops at the frame's edges
+    // (`tile_apron_sides`), but the nominal tile is: 2048 for a 55x41 export, whose state was then a
+    // 2048-px square, ~537 MB for a trap frame's two sets of four targets. Made for each export, it
+    // cost each trap cell of the method sheet ~11 ms on the RTX 3080 before its first window, the
+    // export's next submission waiting for it (2026-12-04).
+    let frame = [w * ss, h * ss];
     let state_size = if occupancy {
         [(col_w + 2 * apron) * ss, (row_h + 2 * apron) * ss]
     } else if apron > 0 {
         let side = (tile.max(16) + 2 * apron) * ss;
-        [side, side]
+        [side.min(frame[0]), side.min(frame[1])]
     } else {
-        [tile * ss, tile * ss]
+        [(tile * ss).min(frame[0]), (tile * ss).min(frame[1])]
     };
     (tile, row_h, col_w, state_size)
 }
@@ -3669,9 +3675,10 @@ fn render_iter_tiled_impl(
     // loop's budget is nominal too, and its dark-core tiles are exactly where nominal != real.
     let mut tcap = TileCap::new(tile);
     // Step-bounded tiles split the frame into EQUAL rows and columns (see `balanced_extent`), and
-    // their state is allocated at that size; the others are at most `tile` square.
+    // their state is allocated at that size; the others are at most `tile` square, and no larger than
+    // the frame (`apron_plan`'s note).
     let (row_h, col_w) = (balanced_extent(h, tile), balanced_extent(w, tile));
-    let state_size = if occupancy { [col_w, row_h] } else { [tile, tile] };
+    let state_size = if occupancy { [col_w, row_h] } else { [tile.min(w), tile.min(h)] };
     let mut ty0 = 0u32;
     while ty0 < h {
         let th = if occupancy { row_h.min(h - ty0) } else { tcap.cap.min(h - ty0) };
