@@ -1203,13 +1203,23 @@ struct Packer {
     tex: [f32; 2],
 }
 
-impl Packer {
-    fn new(
+/// A [`Packer`]'s pipelines and its lists' layout: they depend on neither the export's size nor its
+/// view, only on the constants and the chunker's state layout, so an [`ExportCache`] keeps them beside
+/// the chunker's.
+#[derive(Clone)]
+struct PackPipelines {
+    bgl: wgpu::BindGroupLayout,
+    pass: wgpu::RenderPipeline,
+    gather: wgpu::RenderPipeline,
+    scatter: wgpu::RenderPipeline,
+}
+
+impl PackPipelines {
+    fn build(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
         iter_bgl: &wgpu::BindGroupLayout,
         state_bgl: &wgpu::BindGroupLayout,
-        tile_size: [u32; 2],
         rn_bla: bool,
         aux: Option<fractadyne_core::coloring::TrapTier>,
     ) -> Self {
@@ -1290,6 +1300,13 @@ impl Packer {
             multiview: None,
             cache: None,
         }));
+        Self { bgl, pass: pass_pipeline, gather: gather_pipeline, scatter: scatter_pipeline }
+    }
+}
+
+impl Packer {
+    /// `pipes` are built for `state_bgl`, the chunker's state layout ([`PackPipelines::build`]).
+    fn new(device: &wgpu::Device, pipes: PackPipelines, state_bgl: &wgpu::BindGroupLayout, tile_size: [u32; 2]) -> Self {
         let area = tile_size[0] as u64 * tile_size[1] as u64;
         let list = |label| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -1309,7 +1326,7 @@ impl Packer {
         let bg = |k: usize| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("export.pack_bg"),
-                layout: &bgl,
+                layout: &pipes.bgl,
                 entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 1, resource: lists[k].as_entire_binding() },
@@ -1330,9 +1347,9 @@ impl Packer {
         ];
         let tex = crate::state_texture_size(tile_size);
         Self {
-            pass_pipeline,
-            gather_pipeline,
-            scatter_pipeline,
+            pass_pipeline: pipes.pass,
+            gather_pipeline: pipes.gather,
+            scatter_pipeline: pipes.scatter,
             uniform,
             lists,
             bg,
@@ -1512,25 +1529,101 @@ impl ChunkPipelines {
     }
 }
 
-/// ⭐**A CHUNKER'S PIPELINES KEPT BETWEEN EXPORTS, BY WHOEVER OWNS THE DEVICE.** Every export builds its
+/// ⭐**AN EXPORT'S SHADER AND PIPELINES KEPT BETWEEN EXPORTS, BY WHOEVER OWNS THE DEVICE.** Every export builds its
 /// pipelines again (`pipeline_compile`'s note), tens of ms each from a warm driver cache, and since trap
 /// windows (`ExportRequest::trap_chunks`) a trap export builds a chunker's two besides: the method
 /// sheet's trap cells went from ~40 to ~90 ms each on the RTX 3080 (2026-12-04), and on the first walk
 /// of a new build on the RTX 3070, its driver's cache cold, to 1-12 s, so the sheet missed cells. A
 /// thread that renders many exports on ONE device it opened (the method sheet's worker, the second
 /// card's) keeps one of these beside that device and renders through [`render_export_cached`]: each
-/// kind of chunker is built once.
+/// kind of chunker is built once. So are the fixed shader's module, its layouts, and the iterate and
+/// color pipelines, which every export made again: ~40 ms of each export's setup on the RTX 3080, most
+/// of a plain method sheet cell (2026-12-04). A floatexp chunker's packed tails' pipelines ([`Packer`])
+/// are kept beside it: they were 25-60 ms of a deep sheet cell's.
 ///
 /// ⛔One device only. A wgpu 24 device's id is unique only within its instance, and the app opens each
 /// headless device on its own (`pipeline_compile`), so a cache cannot find its device by looking: it
 /// is made with it, and refuses another it can tell apart ([`Self::serves`]). The fixed shader only: a
-/// custom formula's chunkers are built for each export, as before.
+/// custom formula's export builds its own, as before.
 pub struct ExportCache {
     device: wgpu::Device,
     chunkers: std::sync::Mutex<Vec<(ChunkKey, ChunkPipelines)>>,
     /// Chunkers built, and found built, through this cache.
     built: std::sync::atomic::AtomicU32,
     found: std::sync::atomic::AtomicU32,
+    /// The fixed shader's module and layouts, made by the first export through this cache.
+    base: std::sync::OnceLock<ExportBase>,
+    /// The iterate pipelines by their constants (`iter_constants`: the u-space BLA and the trap tier).
+    iters: std::sync::Mutex<Vec<((bool, fractadyne_core::coloring::TrapTier), crate::iter_split::ModePipelines)>>,
+    /// The color pipelines by their hook's text (`None`: the fixed one), the [`HOOKS_KEPT`] latest hooks'.
+    colors: std::sync::Mutex<Vec<(Option<String>, wgpu::RenderPipeline)>>,
+    /// Iterate and color pipelines built, and found built, through this cache.
+    pipes_built: std::sync::atomic::AtomicU32,
+    pipes_found: std::sync::atomic::AtomicU32,
+    /// The packed tails' pipelines of the floatexp chunkers, by their constants (u-space BLA, trap
+    /// tier), and those built and found built through this cache.
+    packers: std::sync::Mutex<Vec<(PackKey, PackPipelines)>>,
+    packs_built: std::sync::atomic::AtomicU32,
+    packs_found: std::sync::atomic::AtomicU32,
+}
+
+/// What a floatexp chunker's packed tails' pipelines are built from beside the device, the fixed shader
+/// and the chunker's state layout: the u-space BLA and the trap tier.
+type PackKey = (bool, Option<fractadyne_core::coloring::TrapTier>);
+
+/// The color hooks whose pipelines an [`ExportCache`] keeps: a hook is the user's own text, any number
+/// of them in a session.
+const HOOKS_KEPT: usize = 8;
+
+/// What every export makes before its pipelines from the device and its shader alone: the module, and
+/// the iterate and color passes' layouts. An [`ExportCache`] keeps the fixed shader's.
+#[derive(Clone)]
+struct ExportBase {
+    shader: wgpu::ShaderModule,
+    iter_bgl: wgpu::BindGroupLayout,
+    color_bgl: wgpu::BindGroupLayout,
+    iter_layout: wgpu::PipelineLayout,
+    color_layout: wgpu::PipelineLayout,
+}
+
+impl ExportBase {
+    /// The fixed shader's, or a custom formula's when given.
+    fn new(device: &wgpu::Device, custom: Option<&crate::custom::CustomShader>) -> Self {
+        let shader = crate::shader_module_for(device, custom);
+        let iter_bgl = iter_bind_group_layout(device);
+        let color_bgl = color_bind_group_layout(device);
+        let iter_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("export.iter_layout"),
+            bind_group_layouts: &[&iter_bgl],
+            push_constant_ranges: &[],
+        });
+        let color_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("export.color_layout"),
+            bind_group_layouts: &[&color_bgl],
+            push_constant_ranges: &[],
+        });
+        Self { shader, iter_bgl, color_bgl, iter_layout, color_layout }
+    }
+}
+
+/// The value of `key` in `list`, made by `build` the first time, and whether it was found; counted in
+/// `counts` (built, found).
+fn kept_or_built<K: PartialEq, V: Clone>(
+    list: &std::sync::Mutex<Vec<(K, V)>>,
+    key: K,
+    build: impl FnOnce() -> V,
+    counts: (&std::sync::atomic::AtomicU32, &std::sync::atomic::AtomicU32),
+) -> (V, bool) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut kept = list.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, v)) = kept.iter().find(|(k, _)| *k == key) {
+        counts.1.fetch_add(1, Relaxed);
+        return (v.clone(), true);
+    }
+    let v = build();
+    kept.push((key, v.clone()));
+    counts.0.fetch_add(1, Relaxed);
+    (v, false)
 }
 
 impl ExportCache {
@@ -1541,6 +1634,14 @@ impl ExportCache {
             chunkers: std::sync::Mutex::new(Vec::new()),
             built: std::sync::atomic::AtomicU32::new(0),
             found: std::sync::atomic::AtomicU32::new(0),
+            base: std::sync::OnceLock::new(),
+            iters: std::sync::Mutex::new(Vec::new()),
+            colors: std::sync::Mutex::new(Vec::new()),
+            pipes_built: std::sync::atomic::AtomicU32::new(0),
+            pipes_found: std::sync::atomic::AtomicU32::new(0),
+            packers: std::sync::Mutex::new(Vec::new()),
+            packs_built: std::sync::atomic::AtomicU32::new(0),
+            packs_found: std::sync::atomic::AtomicU32::new(0),
         }
     }
 
@@ -1551,22 +1652,69 @@ impl ExportCache {
 
     /// The chunker pipelines of `key`, built by `build` the first time; and whether they were found.
     fn chunker(&self, key: ChunkKey, build: impl FnOnce() -> ChunkPipelines) -> (ChunkPipelines, bool) {
-        use std::sync::atomic::Ordering::Relaxed;
-        let mut kept = self.chunkers.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((_, p)) = kept.iter().find(|(k, _)| *k == key) {
-            self.found.fetch_add(1, Relaxed);
-            return (p.clone(), true);
+        kept_or_built(&self.chunkers, key, build, (&self.built, &self.found))
+    }
+
+    /// The packed tails' pipelines of a floatexp chunker with the constants `key` (u-space BLA, trap
+    /// tier), built by `build` the first time; and whether they were found.
+    fn packer(
+        &self,
+        key: PackKey,
+        build: impl FnOnce() -> PackPipelines,
+    ) -> (PackPipelines, bool) {
+        kept_or_built(&self.packers, key, build, (&self.packs_built, &self.packs_found))
+    }
+
+    /// The fixed shader's module and layouts, made the first time.
+    fn base(&self) -> ExportBase {
+        // As making the module says (`shader_module`): the pipelines built next are the fixed shader's.
+        crate::pipeline_compile::set_source(0);
+        self.base.get_or_init(|| ExportBase::new(&self.device, None)).clone()
+    }
+
+    /// The iterate pipelines of the constants `rn_bla` and `tier` (`iter_constants`), built by `build`
+    /// the first time.
+    fn iter(
+        &self,
+        rn_bla: bool,
+        tier: fractadyne_core::coloring::TrapTier,
+        build: impl FnOnce() -> crate::iter_split::ModePipelines,
+    ) -> crate::iter_split::ModePipelines {
+        kept_or_built(&self.iters, (rn_bla, tier), build, (&self.pipes_built, &self.pipes_found)).0
+    }
+
+    /// The color pipeline of `hook` (`None`: the fixed one), built by `build` the first time. A new
+    /// hook past the [`HOOKS_KEPT`] latest takes the place of the oldest.
+    fn color(&self, hook: Option<&crate::color_hook::ColorHook>, build: impl FnOnce() -> wgpu::RenderPipeline) -> wgpu::RenderPipeline {
+        let key = hook.map(|h| h.text.clone());
+        if key.is_some() {
+            let mut kept = self.colors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !kept.iter().any(|(k, _)| *k == key) && kept.iter().filter(|(k, _)| k.is_some()).count() >= HOOKS_KEPT {
+                if let Some(i) = kept.iter().position(|(k, _)| k.is_some()) {
+                    kept.remove(i);
+                }
+            }
         }
-        let p = build();
-        kept.push((key, p.clone()));
-        self.built.fetch_add(1, Relaxed);
-        (p, false)
+        kept_or_built(&self.colors, key, build, (&self.pipes_built, &self.pipes_found)).0
     }
 
     /// `(built, found)`: the chunkers built through this cache, and those it found built.
     pub fn counts(&self) -> (u32, u32) {
         use std::sync::atomic::Ordering::Relaxed;
         (self.built.load(Relaxed), self.found.load(Relaxed))
+    }
+
+    /// `(built, found)`: the iterate and color pipelines built through this cache, and those it found
+    /// built.
+    pub fn pipeline_counts(&self) -> (u32, u32) {
+        use std::sync::atomic::Ordering::Relaxed;
+        (self.pipes_built.load(Relaxed), self.pipes_found.load(Relaxed))
+    }
+
+    /// `(built, found)`: the packed tails' pipelines built through this cache, and those it found built.
+    pub fn packer_counts(&self) -> (u32, u32) {
+        use std::sync::atomic::Ordering::Relaxed;
+        (self.packs_built.load(Relaxed), self.packs_found.load(Relaxed))
     }
 }
 
@@ -1635,17 +1783,29 @@ impl TileChunker {
             crate::make_state_bg(device, &pipes.state_bgl, &state[0]),
             crate::make_state_bg(device, &pipes.state_bgl, &state[1]),
         ];
+        // The packed tails' pipelines, kept beside the chunker's where the caller keeps those.
+        let mut pack_found = None;
         let pack = (fe
             && steps
             && crate::tile_pack_on()
             && max_size[0] as u64 * max_size[1] as u64 <= PACK_MAX_TILE_AREA)
-            .then(|| Packer::new(device, shader, iter_bgl, &pipes.state_bgl, max_size, rn_bla, aux));
+            .then(|| {
+                let build = || PackPipelines::build(device, shader, iter_bgl, &pipes.state_bgl, rn_bla, aux);
+                let (pp, kept) = match cache {
+                    Some(c) if c.serves(device) => c.packer((rn_bla, aux), build),
+                    _ => (build(), false),
+                };
+                pack_found = Some(kept);
+                Packer::new(device, pp, &pipes.state_bgl, max_size)
+            });
         if tile_trace_on() {
+            let kept = |k: bool| if k { "kept from an earlier export" } else { "built" };
             eprintln!(
-                "[fd-export] chunker ready in {:.1} ms ({:?}; its pipelines {})",
+                "[fd-export] chunker ready in {:.1} ms ({:?}; its pipelines {}{})",
                 t.elapsed().as_secs_f64() * 1000.0,
                 key,
-                if found { "kept from an earlier export" } else { "built" }
+                kept(found),
+                pack_found.map_or(String::new(), |k| format!(", its packer's {}", kept(k)))
             );
         }
         Self { chunk_pipeline: pipes.chunk, resolve_pipeline: pipes.resolve, state, state_bg, pack }
@@ -2203,7 +2363,7 @@ struct TileRenderer<'a> {
 }
 
 impl<'a> TileRenderer<'a> {
-    /// `cache`: the device's kept chunker pipelines ([`ExportCache`]); a custom formula's are never kept.
+    /// `cache`: the device's kept shader and pipelines ([`ExportCache`]); a custom formula's are never kept.
     fn new(
         device: &'a wgpu::Device,
         queue: &'a wgpu::Queue,
@@ -2212,35 +2372,45 @@ impl<'a> TileRenderer<'a> {
         cache: Option<&ExportCache>,
     ) -> Result<Self, GpuError> {
         let (w, h, ss) = (plan.w, plan.h, plan.ss);
-        let shader = crate::shader_module_for(device, req.custom.as_deref());
-        let iter_bgl = iter_bind_group_layout(device);
-        let color_bgl = color_bind_group_layout(device);
-        let iter_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("export.iter_layout"),
-            bind_group_layouts: &[&iter_bgl],
-            push_constant_ranges: &[],
-        });
-        let color_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("export.color_layout"),
-            bind_group_layouts: &[&color_bgl],
-            push_constant_ranges: &[],
-        });
+        // The fixed shader's module, layouts and pipelines from the cache the device's owner keeps
+        // (`ExportCache`); without one, or for a custom formula, this export builds its own.
+        let cache = match cache.filter(|_| req.custom.is_none()) {
+            Some(c) if !c.serves(device) => {
+                eprintln!("[fd-export] an export cache was handed another device: this export builds its own pipelines");
+                None
+            }
+            c => c,
+        };
+        let ExportBase { shader, iter_bgl, color_bgl, iter_layout, color_layout } =
+            cache.map_or_else(|| ExportBase::new(device, req.custom.as_deref()), ExportCache::base);
         // The u-space BLA is compiled into every iterate pipeline of a render whose request carries a
         // tree — the single-pass control included, so the two agree as they do without one.
         // Split on OpenGL (`iter_split`); a custom formula's module keeps its own, leaner mode 2.
-        let split = match req.custom {
-            None => crate::iter_split::SplitModules::new(device, crate::renderer_wgsl(), "export.shader"),
-            Some(_) => None,
+        let build_iter = || {
+            let split = match req.custom {
+                None => crate::iter_split::SplitModules::new(device, crate::renderer_wgsl(), "export.shader"),
+                Some(_) => None,
+            };
+            crate::iter_split::SplitModules::build(split.as_ref(), &shader, |m, half| {
+                crate::fullscreen_pipeline_c(
+                    device, m, &iter_layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
+                    &format!("export.iter_pipeline{half}"), crate::iter_constants(plan.rn_bla, req.trap_tier()),
+                )
+            })
         };
-        let iter_pipeline = crate::iter_split::SplitModules::build(split.as_ref(), &shader, |m, half| {
-            crate::fullscreen_pipeline_c(
-                device, m, &iter_layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
-                &format!("export.iter_pipeline{half}"), crate::iter_constants(plan.rn_bla, req.trap_tier()),
+        let iter_pipeline = match cache {
+            Some(c) => c.iter(plan.rn_bla, req.trap_tier(), build_iter),
+            None => build_iter(),
+        };
+        let build_color = || {
+            crate::color_hook::color_pipeline(
+                device, &shader, &color_layout, EXPORT_FORMAT, "export.color_pipeline", req.color_hook.as_deref(),
             )
-        });
-        let color_pipeline = crate::color_hook::color_pipeline(
-            device, &shader, &color_layout, EXPORT_FORMAT, "export.color_pipeline", req.color_hook.as_deref(),
-        );
+        };
+        let color_pipeline = match cache {
+            Some(c) => c.color(req.color_hook.as_deref(), build_color),
+            None => build_color(),
+        };
 
         // ⚠BUILT UP FRONT WHEN IN SCOPE, NOT LAZILY — and that is a CORRECTNESS requirement, not a
         // preference. `fs_iterate` and `fs_iterate_chunk` are separate entry points compiled
@@ -2274,7 +2444,7 @@ impl<'a> TileRenderer<'a> {
                 plan.occupancy,
                 plan.rn_bla,
                 plan.aux,
-                cache.filter(|_| req.custom.is_none()),
+                cache,
             ))
         } else {
             None

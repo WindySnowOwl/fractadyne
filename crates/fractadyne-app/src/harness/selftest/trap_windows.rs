@@ -272,8 +272,10 @@ impl crate::FractadyneApp {
     }
 
     /// One device's exports keep a trap chunker's pipelines between them (`fractadyne_gpu::ExportCache`,
-    /// the method sheet's and the second card's workers): the first export through a cache builds them,
-    /// the next finds them, and both are, bit for bit, the picture of an export that builds its own.
+    /// the method sheet's and the second card's workers), and their iterate and color pipelines: the
+    /// first export through a cache builds them, the next finds them, and both are, bit for bit, the
+    /// picture of an export that builds its own. The iterate and color pipelines and the shader's module
+    /// were ~40 ms of every export's setup on the RTX 3080 (2026-12-04).
     /// Built for each export, a trap cell of the sheet took ~90 ms against ~40 on the RTX 3080, and 1-12
     /// s on the RTX 3070's first walk of a build (2026-12-04).
     #[inline(never)]
@@ -293,9 +295,10 @@ impl crate::FractadyneApp {
         let cache = fractadyne_gpu::ExportCache::new(device);
         let own = fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok();
         let first = fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &cache).ok();
-        let after_first = cache.counts();
+        let (after_first, pipes_first) = (cache.counts(), cache.pipeline_counts());
         let second = fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &cache).ok();
         let (built, found) = cache.counts();
+        let (pipes_built, pipes_found) = cache.pipeline_counts();
         let (pass, result) = match (&own, &first, &second) {
             (Some(o), Some(a), Some(b)) if o.pixels.len() == a.pixels.len() && a.pixels.len() == b.pixels.len() => {
                 let (da, db) = (texels_differ(&o.pixels, &a.pixels), texels_differ(&o.pixels, &b.pixels));
@@ -309,14 +312,20 @@ impl crate::FractadyneApp {
                         && after_first == (1, 0)
                         && built == 1
                         && found >= 1
+                        && pipes_first == (2, 0)
+                        && pipes_built == 2
+                        && pipes_found >= 2
                         && da == 0
                         && db == 0,
                     format!(
                         "mode {}; chunkers built {} and found {} after the first export through the cache, {built} and {found} after the \
-                         second; against the export that built its own: {da} and {db} of {} texels differ",
+                         second; iterate and color pipelines built {} and found {}, then {pipes_built} and {pipes_found}; against the \
+                         export that built its own: {da} and {db} of {} texels differ",
                         req.mode,
                         after_first.0,
                         after_first.1,
+                        pipes_first.0,
+                        pipes_first.1,
                         o.pixels.len() / 4
                     ),
                 )
@@ -328,7 +337,7 @@ impl crate::FractadyneApp {
             name: "one device's trap exports keep their chunker's pipelines and draw the same picture".into(),
             params: format!("home, {W}x{H}, 3,000 iterations, a star outline outside and its turned outline inside; once alone, twice through one cache"),
             result,
-            threshold: "direct, every tile chunked; one chunker built by the first export through the cache and found by the second; 0 texels differ",
+            threshold: "direct, every tile chunked; one chunker and the iterate and color pipelines built by the first export through the cache and found by the second; 0 texels differ",
             pass,
         }
     }
