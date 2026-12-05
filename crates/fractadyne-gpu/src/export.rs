@@ -1203,13 +1203,23 @@ struct Packer {
     tex: [f32; 2],
 }
 
-impl Packer {
-    fn new(
+/// A [`Packer`]'s pipelines and its lists' layout: they depend on neither the export's size nor its
+/// view, only on the constants and the chunker's state layout, so an [`ExportCache`] keeps them beside
+/// the chunker's.
+#[derive(Clone)]
+struct PackPipelines {
+    bgl: wgpu::BindGroupLayout,
+    pass: wgpu::RenderPipeline,
+    gather: wgpu::RenderPipeline,
+    scatter: wgpu::RenderPipeline,
+}
+
+impl PackPipelines {
+    fn build(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
         iter_bgl: &wgpu::BindGroupLayout,
         state_bgl: &wgpu::BindGroupLayout,
-        tile_size: [u32; 2],
         rn_bla: bool,
         aux: Option<fractadyne_core::coloring::TrapTier>,
     ) -> Self {
@@ -1290,6 +1300,13 @@ impl Packer {
             multiview: None,
             cache: None,
         }));
+        Self { bgl, pass: pass_pipeline, gather: gather_pipeline, scatter: scatter_pipeline }
+    }
+}
+
+impl Packer {
+    /// `pipes` are built for `state_bgl`, the chunker's state layout ([`PackPipelines::build`]).
+    fn new(device: &wgpu::Device, pipes: PackPipelines, state_bgl: &wgpu::BindGroupLayout, tile_size: [u32; 2]) -> Self {
         let area = tile_size[0] as u64 * tile_size[1] as u64;
         let list = |label| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -1309,7 +1326,7 @@ impl Packer {
         let bg = |k: usize| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("export.pack_bg"),
-                layout: &bgl,
+                layout: &pipes.bgl,
                 entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 1, resource: lists[k].as_entire_binding() },
@@ -1330,9 +1347,9 @@ impl Packer {
         ];
         let tex = crate::state_texture_size(tile_size);
         Self {
-            pass_pipeline,
-            gather_pipeline,
-            scatter_pipeline,
+            pass_pipeline: pipes.pass,
+            gather_pipeline: pipes.gather,
+            scatter_pipeline: pipes.scatter,
             uniform,
             lists,
             bg,
@@ -1521,7 +1538,8 @@ impl ChunkPipelines {
 /// card's) keeps one of these beside that device and renders through [`render_export_cached`]: each
 /// kind of chunker is built once. So are the fixed shader's module, its layouts, and the iterate and
 /// color pipelines, which every export made again: ~40 ms of each export's setup on the RTX 3080, most
-/// of a plain method sheet cell (2026-12-04).
+/// of a plain method sheet cell (2026-12-04). A floatexp chunker's packed tails' pipelines ([`Packer`])
+/// are kept beside it: they were 25-60 ms of a deep sheet cell's.
 ///
 /// ⛔One device only. A wgpu 24 device's id is unique only within its instance, and the app opens each
 /// headless device on its own (`pipeline_compile`), so a cache cannot find its device by looking: it
@@ -1542,7 +1560,16 @@ pub struct ExportCache {
     /// Iterate and color pipelines built, and found built, through this cache.
     pipes_built: std::sync::atomic::AtomicU32,
     pipes_found: std::sync::atomic::AtomicU32,
+    /// The packed tails' pipelines of the floatexp chunkers, by their constants (u-space BLA, trap
+    /// tier), and those built and found built through this cache.
+    packers: std::sync::Mutex<Vec<(PackKey, PackPipelines)>>,
+    packs_built: std::sync::atomic::AtomicU32,
+    packs_found: std::sync::atomic::AtomicU32,
 }
+
+/// What a floatexp chunker's packed tails' pipelines are built from beside the device, the fixed shader
+/// and the chunker's state layout: the u-space BLA and the trap tier.
+type PackKey = (bool, Option<fractadyne_core::coloring::TrapTier>);
 
 /// The color hooks whose pipelines an [`ExportCache`] keeps: a hook is the user's own text, any number
 /// of them in a session.
@@ -1612,6 +1639,9 @@ impl ExportCache {
             colors: std::sync::Mutex::new(Vec::new()),
             pipes_built: std::sync::atomic::AtomicU32::new(0),
             pipes_found: std::sync::atomic::AtomicU32::new(0),
+            packers: std::sync::Mutex::new(Vec::new()),
+            packs_built: std::sync::atomic::AtomicU32::new(0),
+            packs_found: std::sync::atomic::AtomicU32::new(0),
         }
     }
 
@@ -1623,6 +1653,16 @@ impl ExportCache {
     /// The chunker pipelines of `key`, built by `build` the first time; and whether they were found.
     fn chunker(&self, key: ChunkKey, build: impl FnOnce() -> ChunkPipelines) -> (ChunkPipelines, bool) {
         kept_or_built(&self.chunkers, key, build, (&self.built, &self.found))
+    }
+
+    /// The packed tails' pipelines of a floatexp chunker with the constants `key` (u-space BLA, trap
+    /// tier), built by `build` the first time; and whether they were found.
+    fn packer(
+        &self,
+        key: PackKey,
+        build: impl FnOnce() -> PackPipelines,
+    ) -> (PackPipelines, bool) {
+        kept_or_built(&self.packers, key, build, (&self.packs_built, &self.packs_found))
     }
 
     /// The fixed shader's module and layouts, made the first time.
@@ -1669,6 +1709,12 @@ impl ExportCache {
     pub fn pipeline_counts(&self) -> (u32, u32) {
         use std::sync::atomic::Ordering::Relaxed;
         (self.pipes_built.load(Relaxed), self.pipes_found.load(Relaxed))
+    }
+
+    /// `(built, found)`: the packed tails' pipelines built through this cache, and those it found built.
+    pub fn packer_counts(&self) -> (u32, u32) {
+        use std::sync::atomic::Ordering::Relaxed;
+        (self.packs_built.load(Relaxed), self.packs_found.load(Relaxed))
     }
 }
 
@@ -1737,17 +1783,29 @@ impl TileChunker {
             crate::make_state_bg(device, &pipes.state_bgl, &state[0]),
             crate::make_state_bg(device, &pipes.state_bgl, &state[1]),
         ];
+        // The packed tails' pipelines, kept beside the chunker's where the caller keeps those.
+        let mut pack_found = None;
         let pack = (fe
             && steps
             && crate::tile_pack_on()
             && max_size[0] as u64 * max_size[1] as u64 <= PACK_MAX_TILE_AREA)
-            .then(|| Packer::new(device, shader, iter_bgl, &pipes.state_bgl, max_size, rn_bla, aux));
+            .then(|| {
+                let build = || PackPipelines::build(device, shader, iter_bgl, &pipes.state_bgl, rn_bla, aux);
+                let (pp, kept) = match cache {
+                    Some(c) if c.serves(device) => c.packer((rn_bla, aux), build),
+                    _ => (build(), false),
+                };
+                pack_found = Some(kept);
+                Packer::new(device, pp, &pipes.state_bgl, max_size)
+            });
         if tile_trace_on() {
+            let kept = |k: bool| if k { "kept from an earlier export" } else { "built" };
             eprintln!(
-                "[fd-export] chunker ready in {:.1} ms ({:?}; its pipelines {})",
+                "[fd-export] chunker ready in {:.1} ms ({:?}; its pipelines {}{})",
                 t.elapsed().as_secs_f64() * 1000.0,
                 key,
-                if found { "kept from an earlier export" } else { "built" }
+                kept(found),
+                pack_found.map_or(String::new(), |k| format!(", its packer's {}", kept(k)))
             );
         }
         Self { chunk_pipeline: pipes.chunk, resolve_pipeline: pipes.resolve, state, state_bg, pack }
