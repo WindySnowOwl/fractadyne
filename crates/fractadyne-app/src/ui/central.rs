@@ -1467,6 +1467,8 @@ impl FractadyneApp {
                     if self.perf.tile_pending[0] || self.perf.chunk_pending[0] || self.palette_moving(0) {
                         self.schedule_repaint(ctx);
                     }
+                    // What a `--uitest` value picture's exports are made on.
+                    self.uitest_note_drawn(&params);
                     add_mandelbrot(ui.painter(), rect, params);
                 }
 

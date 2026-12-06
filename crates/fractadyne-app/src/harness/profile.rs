@@ -542,6 +542,7 @@ impl crate::FractadyneApp {
             for vc in self.ref_cache.iter_mut() {
                 vc.frozen_center = None;
                 vc.direct_view = None;
+                vc.shown_values = None;
                 vc.frozen_l2 = 0.0;
                 vc.frozen_at = None;
                 vc.frozen_upp_l2 = 0.0;

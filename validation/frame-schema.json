@@ -1,10 +1,10 @@
 {
-  "schema": 12,
+  "schema": 13,
   "slot_bytes": 640,
   "slot_header_bytes": 32,
   "header_bytes": 4096,
   "ring_len": 4096,
-  "payload_bytes": 573,
+  "payload_bytes": 576,
   "slot_magic": "FDFR",
   "file_magic": "FDFH",
   "fields": [
@@ -145,6 +145,8 @@
     ["live_pixels_ok", "bool"],
     ["reuse_refused", "bool"],
     ["norm_frozen", "bool"],
+    ["val_bits", "u8"],
+    ["val_seq", "u16"],
     ["in_wheel", "f32"],
     ["in_zoom", "f32"],
     ["in_drag_dx", "f32"],

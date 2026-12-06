@@ -12,6 +12,12 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A formula's slider redraws a deep view as you drag it.** In a deep zoom, moving a custom
+  formula's slider, or a tour gliding its values, kept the old picture on screen until the values
+  stopped and the whole view was drawn again, which on a slow graphics card could take many seconds.
+  Now the view draws small, quick pictures of the values you are at, as often as the card allows,
+  and the picture of the values you stop at comes up within about a second. Where the whole view is
+  inside the set, it can take up to 3 s longer than before on a slow card.
 - **The window opens at once, and says why the first start takes longer.** The first start after
   Fractadyne or the graphics driver is installed or updated compiles the graphics shaders, which
   takes a while (about 10 s on an RTX 3080, longer on OpenGL), and until now the window stayed

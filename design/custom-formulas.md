@@ -41,17 +41,17 @@ program is for: deep zoom. Concretely:
 
 ## 3. Assumptions, validated
 
-| # | Assumption | How it was checked | Result |
-|---|---|---|---|
-| A1 | Fractint `.frm` is the de facto interchange format with the largest corpus | Survey of readers (Ultra Fractal, ChaosPro, Gnofract 4D, Iterated Dynamics) and corpora | Holds. Orgform: 29,348 entries, **20,181 distinct formula bodies** (counted) |
-| A2 | Nothing in `.frm` or the UF corpus supplies deep-zoom forms | Survey | Holds. UF6 perturbation sections appear in 2 shipped and 3 public UF formulas; `.frm` has none |
-| A3 | The Fraktaler-3 / Kalles Fraktaler hybrid opcode model covers the deep-zoom community's formulas and 8 of our 10 built-ins | `crates/fractadyne-core/tests/opcode_equivalence.rs`: the opcode program applied at every point of the core's own orbits (~120,000 steps) | **Bit for bit** for Mandelbrot, Multibrot 3/4/5, Tricorn, Burning Ship, Celtic, Buffalo. Phoenix and Newton are not expressible |
-| A4 | The opcode perturbation rules (reimplemented from the published math, incl. `diffabs`) are cancellation-free | Exact rational arithmetic vs the f64 perturbed update, 3,000 cases per program, deltas 1e-9…1e-14, including deltas straddling a fold | Worst error **1.0e-15–2.7e-15 relative** for all eight programs; naive f64 differencing: up to **178%** |
-| A5 | A first `.frm` subset without the screen/random features covers most of the corpus | Scan of Orgform (excluding `whitesq scrnpix scrnmax rand lastsqr cosxx`) | **88.5%** of distinct bodies; adding `cosxx` (4.8%, = conj(cos)) makes it ~93%. `fn1..fn4` in 34.5%, `p1..p5` in 70%, `if` in 8.5% |
-| A6 | A generated per-formula shader compiles fast enough to use | `crates/fractadyne-gpu/examples/shader_compile_bench.rs`, RTX 3080, Vulkan, cold driver cache | naga parse+validate ~10 ms. Today's all-formula module: iterate **~4.0–4.2 s**, resumable 0.32–0.36 s, resumable-floatexp 1.4–1.7 s. Specialized to one formula: iterate **0.9–1.6 s**, 0.29–0.32 s, 0.58–1.1 s (1.8–3.0 s for the three). **Too slow per keystroke; fine per "apply", cached after** |
-| A7 | Real deep-zoom parameter files carry their formulas | Kalles Fraktaler's 88 example `.kfr` files | 74 carry `HybridFormula` strings (e.g. `0/1\|0,0,0,0,2,1,0;0,0,0,0,0,0,0;0`) |
-| A8 | Automatic deep zoom is feasible only for a class of formulas | Published theory (§11) and the corpus classification | Orgform bodies: polynomial 10.3%, +abs/conj 5.7%, rational 15.9%, non-integer powers 7.7%, transcendental/`fn` 40.4%, branching 17.4% |
-| A9 | Our license forbids porting the reference implementations | `Cargo.toml`: `MIT OR Apache-2.0`; KF/F3/`et`/Imagina AGPL, Iterated Dynamics / formula-compiler GPL | Holds: reimplement from the published math |
+| #   | Assumption                                                                                                                 | How it was checked                                                                                                                        | Result                                                                                                                                                                                                                                                                                                |
+| --- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1  | Fractint `.frm` is the de facto interchange format with the largest corpus                                                 | Survey of readers (Ultra Fractal, ChaosPro, Gnofract 4D, Iterated Dynamics) and corpora                                                   | Holds. Orgform: 29,348 entries, **20,181 distinct formula bodies** (counted)                                                                                                                                                                                                                          |
+| A2  | Nothing in `.frm` or the UF corpus supplies deep-zoom forms                                                                | Survey                                                                                                                                    | Holds. UF6 perturbation sections appear in 2 shipped and 3 public UF formulas; `.frm` has none                                                                                                                                                                                                        |
+| A3  | The Fraktaler-3 / Kalles Fraktaler hybrid opcode model covers the deep-zoom community's formulas and 8 of our 10 built-ins | `crates/fractadyne-core/tests/opcode_equivalence.rs`: the opcode program applied at every point of the core's own orbits (~120,000 steps) | **Bit for bit** for Mandelbrot, Multibrot 3/4/5, Tricorn, Burning Ship, Celtic, Buffalo. Phoenix and Newton are not expressible                                                                                                                                                                       |
+| A4  | The opcode perturbation rules (reimplemented from the published math, incl. `diffabs`) are cancellation-free               | Exact rational arithmetic vs the f64 perturbed update, 3,000 cases per program, deltas 1e-9…1e-14, including deltas straddling a fold     | Worst error **1.0e-15–2.7e-15 relative** for all eight programs; naive f64 differencing: up to **178%**                                                                                                                                                                                               |
+| A5  | A first `.frm` subset without the screen/random features covers most of the corpus                                         | Scan of Orgform (excluding `whitesq scrnpix scrnmax rand lastsqr cosxx`)                                                                  | **88.5%** of distinct bodies; adding `cosxx` (4.8%, = conj(cos)) makes it ~93%. `fn1..fn4` in 34.5%, `p1..p5` in 70%, `if` in 8.5%                                                                                                                                                                    |
+| A6  | A generated per-formula shader compiles fast enough to use                                                                 | `crates/fractadyne-gpu/examples/shader_compile_bench.rs`, RTX 3080, Vulkan, cold driver cache                                             | naga parse+validate ~10 ms. Today's all-formula module: iterate **~4.0–4.2 s**, resumable 0.32–0.36 s, resumable-floatexp 1.4–1.7 s. Specialized to one formula: iterate **0.9–1.6 s**, 0.29–0.32 s, 0.58–1.1 s (1.8–3.0 s for the three). **Too slow per keystroke; fine per "apply", cached after** |
+| A7  | Real deep-zoom parameter files carry their formulas                                                                        | Kalles Fraktaler's 88 example `.kfr` files                                                                                                | 74 carry `HybridFormula` strings (e.g. `0/1\|0,0,0,0,2,1,0;0,0,0,0,0,0,0;0`)                                                                                                                                                                                                                          |
+| A8  | Automatic deep zoom is feasible only for a class of formulas                                                               | Published theory (§11) and the corpus classification                                                                                      | Orgform bodies: polynomial 10.3%, +abs/conj 5.7%, rational 15.9%, non-integer powers 7.7%, transcendental/`fn` 40.4%, branching 17.4%                                                                                                                                                                 |
+| A9  | Our license forbids porting the reference implementations                                                                  | `Cargo.toml`: `MIT OR Apache-2.0`; KF/F3/`et`/Imagina AGPL, Iterated Dynamics / formula-compiler GPL                                      | Holds: reimplement from the published math                                                                                                                                                                                                                                                            |
 
 Not yet measured: compile times on the RX 6800 XT; UF6 `#z` semantics inside `perturbloop` (inferred
 from shipped code, not documented).
@@ -83,14 +83,14 @@ which programs qualify.
 
 Everything else is **generated from the IR**:
 
-| Artifact | How |
-|---|---|
-| Bignum reference step | tree-walking interpreter over astro-float (and rug when enabled) |
-| f64 overlay step, CPU oracle | the same interpreter over f64 |
-| WGSL direct step (f32 / df32) | code generation, one expression per statement |
-| WGSL perturbed step (df32, floatexp) | rule-table derivation (§4.4), where the IR is in the deep-zoom class |
-| Derivatives (distance estimate, Newton zoom, BLA) | forward-mode duals over the IR |
-| Capabilities | computed from the IR (§4.3) |
+| Artifact                                          | How                                                                  |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| Bignum reference step                             | tree-walking interpreter over astro-float (and rug when enabled)     |
+| f64 overlay step, CPU oracle                      | the same interpreter over f64                                        |
+| WGSL direct step (f32 / df32)                     | code generation, one expression per statement                        |
+| WGSL perturbed step (df32, floatexp)              | rule-table derivation (§4.4), where the IR is in the deep-zoom class |
+| Derivatives (distance estimate, Newton zoom, BLA) | forward-mode duals over the IR                                       |
+| Capabilities                                      | computed from the IR (§4.3)                                          |
 
 ### 4.2 Front ends
 
@@ -117,19 +117,19 @@ Everything else is **generated from the IR**:
 
 Every formula — built-in or custom — carries a `FormulaCaps`:
 
-| Capability | Built-ins today | Custom |
-|---|---|---|
-| `julia` | spec table | yes unless convergent |
-| `perturbation` (df32 / floatexp) | all but Newton | IR in the deep-zoom class, or author-supplied `perturbloop` |
-| `series_approximation` | 0–3 | integer-power holomorphic polynomials |
-| `bla` | 0 | opcode class (2×2); polynomial holomorphic later |
-| `resumable_passes` (chunked walk / export tiles) | 0–3 | any generated formula whose state fits the attachments |
-| `distance_estimate` | 0–3, Phoenix | any formula with a derivative |
-| `nucleus_finder` | 0–3 | integer-power polynomials |
-| `feature_solvers` (Misiurewicz explorer, feature go-to, snap, autopilot target) | 0 | quadratic polynomials first |
-| `export_glitch_correction` policy | Julia or id > 3 | as for abs-family built-ins |
-| `convergent` | Newton | from the bailout kind |
-| cost factors (direct, df32) | `ceilings.toml` | measured at compile time (§4.6) |
+| Capability                                                                      | Built-ins today | Custom                                                      |
+| ------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------- |
+| `julia`                                                                         | spec table      | yes unless convergent                                       |
+| `perturbation` (df32 / floatexp)                                                | all but Newton  | IR in the deep-zoom class, or author-supplied `perturbloop` |
+| `series_approximation`                                                          | 0–3             | integer-power holomorphic polynomials                       |
+| `bla`                                                                           | 0               | opcode class (2×2); polynomial holomorphic later            |
+| `resumable_passes` (chunked walk / export tiles)                                | 0–3             | any generated formula whose state fits the attachments      |
+| `distance_estimate`                                                             | 0–3, Phoenix    | any formula with a derivative                               |
+| `nucleus_finder`                                                                | 0–3             | integer-power polynomials                                   |
+| `feature_solvers` (Misiurewicz explorer, feature go-to, snap, autopilot target) | 0               | quadratic polynomials first                                 |
+| `export_glitch_correction` policy                                               | Julia or id > 3 | as for abs-family built-ins                                 |
+| `convergent`                                                                    | Newton          | from the bailout kind                                       |
+| cost factors (direct, df32)                                                     | `ceilings.toml` | measured at compile time (§4.6)                             |
 
 **Phase 0 replaced the id gates with these flags, byte-neutral** (`formula::caps`; the gates that
 existed as id ranges: series approximation, BLA, resumable passes, the two finder rows, glitch
@@ -158,12 +158,12 @@ general symbolic algebra), with `W = Z + δ` (widened) and `B = Z` (reference):
 
 Tiers, by what the rest of the pipeline also needs:
 
-| Class | Perturbation | Rebase / critical point | BLA | SA |
-|---|---|---|---|---|
-| **Opcode programs** | rule table | critical point 0, one reference per phase | 2×2 Jacobian from duals; radius from per-op bounds, **validated by us** | no |
-| Holomorphic integer-power polynomials | rule table | critical points = roots of f′, found once in bignum | A, B from duals; radius from the second derivative bound | yes (general coefficient recurrence) |
-| Rational / transcendental | rule table (or author `perturbloop`) | must be found; may need the formula conjugated so a critical point sits at 0 (the "perturbing Nova" lesson) | none | none |
-| Branching bodies, non-integer powers | none (the reference and the pixel may take different branches) | — | — | — |
+| Class                                 | Perturbation                                                   | Rebase / critical point                                                                                     | BLA                                                                     | SA                                   |
+| ------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------ |
+| **Opcode programs**                   | rule table                                                     | critical point 0, one reference per phase                                                                   | 2×2 Jacobian from duals; radius from per-op bounds, **validated by us** | no                                   |
+| Holomorphic integer-power polynomials | rule table                                                     | critical points = roots of f′, found once in bignum                                                         | A, B from duals; radius from the second derivative bound                | yes (general coefficient recurrence) |
+| Rational / transcendental             | rule table (or author `perturbloop`)                           | must be found; may need the formula conjugated so a critical point sits at 0 (the "perturbing Nova" lesson) | none                                                                    | none                                 |
+| Branching bodies, non-integer powers  | none (the reference and the pixel may take different branches) | —                                                                                                           | —                                                                       | —                                    |
 
 A formula outside the automatic tiers still renders; the status bar states the depth limit ("this
 formula renders to 1e4× — no deep-zoom form"), as the program already does for other limits.
@@ -276,17 +276,138 @@ parameter spaces at arbitrary angles", Fractal Forums). The Slice tool tilts one
   formula worked out by hand, the cut anchor as a control, views, the dialog); and the UI steps
   `formula-slice-flat`, `-param` and `-start`.
 
+### 4.10 A deep view while its values change (2026-12-01, in progress)
+
+New values need their own reference, and in a deep view their picture takes several frames. While a
+slider or a tour moves them, such a view shows its old picture until they stop. Two rules do it.
+The frame a reference arrives in must hold the picture (`hold_unreferenced`, which stays), and by
+the next the values have moved again. And the reuse hold keeps a picture until the zoom has
+drifted, and does not ask about the values.
+
+- **The answer:** a moving view draws one set of values until their picture is on screen, and then
+  takes up the latest. The reuse hold may keep only a picture of the values being drawn, for the
+  whole of a refresh. The frame goes down the path a deep zoom's refresh takes, with its budgets.
+- ⛔**A refresh stops before any pass on other values than its own.** This is asked before the
+  pin's verdict, and of a split refresh too. `WalkSig` has the values, so a walk that is not
+  pinned restarts; a pinned one skips that test, and would resume one value's state under
+  another's. Today the dropped reference ends it first.
+- **Values that are never shown do not hold the view.** A refresh that ends without being shown
+  (`PinStop::Blank`: nothing escaped) gives way to the latest values, and so does a wait of
+  `VALUE_WAIT_FRAMES`. ⛔A refresh that stopped because the values changed is not one of the new
+  values: counted as one, it skips their picture. Another module (another text, or a slice that
+  tilts something else) is never put off.
+- **Stage 1 (done):** the frame record's `val_bits` and `val_seq` (schema 13,
+  `render::value_refresh`), which say what the app does today. The rules above are written as pure
+  functions, with unit tests that go through every case and through whole drags, a new value on
+  every frame included. Each goes in with its first use.
+- **Stage 2, part 1 (done, off by default):** with `VALUE_REFRESH` on, a pinned refresh stops when
+  its values change (`value_refresh::must_stop`, `PinStop::Values`). The self-test `value-stop`
+  plans frames with the reference kept, and draws nothing. Off, it must mix values; on, it must
+  not. The values a split refresh records as it starts are for stage 3's tests.
+- **Stage 2, part 2 (done, off by default):** a moving deep view draws one set of values at a
+  time (`choose_drawn`, `to_draw`). `build_params` puts that formula in `self.custom` while it
+  builds the frame, and the one set back after, so all of a frame is of one set, and an export, a
+  rendered tour or the panel sees only the one set. The reference outlives a change of the values
+  set, so it says which it is for (`RefCache::ref_values`). It is checked as it is installed (a
+  build started ahead is for the values set) and before every frame (the values may have changed
+  while the view drew directly), and `same_reference` compares it.
+- ⛔**Only the first refresh of a set of values keeps them.** When one ends unshown, the next
+  starts in the same frame, of the same values. If that kept them too, a drag into values that
+  are all inside would stick until it ended. `must_stop` ends the next one before its second
+  pass. The self-test `value-drawn` found this, not the unit tests: their simulation started the
+  next refresh a frame later than the app does. It follows the app's order now, and one of its
+  tests must show the old rule sticking.
+- ⛔**Where frames are slow, a deep drag sends passes while it moves, today.** At 47 ms a frame
+  (RX 6800 XT, the setting off), some values are kept for more than the 180 ms that end a motion.
+  The app took the drag as stopped 8 times and began a full-size walk each time. The next value
+  left it unfinished, the reuse hold refused it, and a pinned refresh started: 8 times. Each sent
+  one pass, as the reuse hold has its way again on the next frame and the refresh is dropped. So
+  a deep drag is not always a drag with no passes: compare a run with the setting on with one of
+  it off, on the same card.
+- The self-test `value-false-stop` plans that drag, off and on, and draws nothing. Off, it does
+  what the card did. On, stops of one frame send nothing, as the reference for the values they
+  take up is not there yet. Once a stop lasts until a picture is begun, on starts 8 refreshes,
+  one a stop. Off starts as many (8) where references come quickly, as in a release build. In a
+  slower debug build off starts 5 or 6: each new value drops the reference, and the next can come
+  too late. On keeps it, and still starts 8. ⛔The first count, 8 against 7 in a release build,
+  came from cutting the drag at its last new value, before off's eighth. No refresh sends a
+  second pass, nothing mixes, and no pass has more steps. ⛔A fixed number of frames will not do
+  for those stops: how soon a
+  reference comes depends on the machine. In a debug build three frames started none, so the
+  check passed with nothing to check, and missed a planted fault. It now fails when none starts.
+- ⛔**For stage 3:** when a running refresh may go on with the setting on (planted, planned only),
+  this drag plans about 100 more passes while it moves (96 to 105 in four readings of a debug
+  build); off, the same change plans 0 or 1. The plan has no
+  readings, a fixed budget and no wait for a pass to land. It says that many passes will be asked
+  for, not how many a card would run.
+- **In real windows (2026-12-01), off and then on, on four cards** (PLUTO's RX 6800 XT and RTX
+  3070, this PC's RTX 3070 and RTX 3080; 3 deep drags and 3 at home each way, 48 in all, with
+  `FRACTADYNE_TRACE=gpu` so every deep pass has a time): no stop rule was met. On the two slow
+  cards (45 to 47 ms a frame), on sent at most one refresh of one pass a stop, no larger than
+  off's (PLUTO's RTX 3070: 4, then 0 and 0; off 4 in each). On the two fast ones (about 18 ms),
+  a drag is never taken as stopped, and nothing was sent while it moved, off or on. The longest
+  deep pass took 24 ms, and every final picture was right. The picture on screen did not change
+  during the drag, as stage 2 does not change it.
+- ⛔**A GPU time that lands on a frame that only reprojects is dropped where there is no
+  calibration** (`Perf::paired_reading_prices`): on both RTX 3070s (`ceilings.toml` has the RTX
+  3080 and the RX 6800 XT only), and in floatexp on every card (`calibration::opening_for`). The
+  app then learns nothing from that pass. The drags were at 2^42, a mode the RX 6800 XT is
+  calibrated for.
+- **Stage 3, step 1 (built, off by default; `VALUE_REFRESH=2`, nothing drawn yet).** The user
+  approved the plan and its limits (2026-12-01). The one rule (`value_refresh::wants_picture`): a
+  moving deep view keeps the picture on screen only if it is of the values it draws; otherwise the
+  frame refuses the reuse hold and a refresh starts, marked as a value refresh
+  (`PinnedRefresh::value`). ⛔The reuse hold must stand aside on that refresh's own frames too: a
+  zoom's refresh is left alone because its view has drifted from the picture on screen, and a value
+  refresh's has not, so the hold took its second frame and dropped every one after a pass, as in
+  the slow-frame stops above. The self-test `value-motion` found it.
+- The limits, for value refreshes only, whatever the card (`value_refresh::Limits`): one pass in
+  flight, and the pin gate never escapes; a pass still in flight past the gate's wait stops the
+  refresh (`PinStop::Limit`), and none starts until the view's pin passes have all finished; the
+  frame that opens one carries no more than the start-up budget (`Perf::bootstrap_steps`), and each
+  later pass no more than a cap that starts at the first pass's size, grows only by the refresh's own
+  GPU readings (to what fits 10 ms, at most twice the pass) and shrinks on any time over 10 ms; a pass
+  of 50 ms or more, by its GPU time or, with none, its completion less two frames, stops value
+  refreshes until the view is still. The record's `val_bits` 32, 64 and 128 say which applied.
+  `VALUE_REFRESH_SIDE`, for tests, bounds a value refresh's longest side.
+- `value-motion` plans whole drags with a made-up GPU: a pass finishes after its case's time and
+  completes the pin gate's and the motion jam's counts as `update` does, and its GPU time comes in by
+  the app's own reading path, or never. Ten cases (fast, slow and very slow frames; passes of 60,
+  180 and 300 ms, and one that never finishes, after which a still frame and new values must find
+  refreshes held while it runs; dropped times; a card whose worst rate is low; the control), each
+  failing if it did not see what it is there for. A fault planted in each limit is caught. What
+  they taught: a pass just past the gate's 170 ms wait finishes before a frame can see it late, and
+  its time cuts out instead; with no GPU reading at all a refresh's passes stay at their first size,
+  so a card that never gives one shows almost nothing while moving; the start-up cap only binds where
+  a card's worst measured rate is low next to what a 10 ms pass affords (while the budget is
+  unconfident the admission is already that size, and on the RTX 3080 its calibrated opening is
+  above every pass the test sends). ⚠A resize in the middle of a value refresh stops it and starts
+  an ordinary refresh, as a zoom does, which is not held to these limits: its pass may go out while
+  the value refresh's last one runs (for step 4).
+- **Stage 3, steps 2 to 4 (done; ON BY DEFAULT since 2026-12-06, the user's yes).** Step 2 drew
+  value pictures at 32 pixels on PLUTO's two cards and this PC's; step 3 doubled the size on each;
+  step 4 ran the other cases (a slider end that puts the whole view inside, a tour's gliding values,
+  the dual view and a second graphics card, tilted slices, a floatexp view, slow frames and an
+  outside load) on the RTX 3080, this PC's RTX 3070 and PLUTO's RX 6800 XT and RTX 3070. What they
+  changed: at the stop, a value refresh that ends blank ends the stop (`Limits::ended_blank`); value
+  passes on an uncalibrated mode stay at the start-up budget (`pass_cap`); a value refresh's licenses
+  hold at its own pixels; a second card's frames carry their values and go on screen only at the
+  values drawn (`motion_worker::takes_values`); at the stop, a refresh is sized by the motion's GPU
+  readings (`DragReadings`). ⚠On a slow card a view all inside the set brings the stopped values'
+  picture up to the 3 s stop cap later than with it off: nothing escapes, so the stop's refresh
+  cannot end early. The record of every run: `local/deep-value-motion-2026-11-30/stage3-plan.md`.
+
 ## 5. Phases and gates
 
-| Phase | Content | Gate (must be green before the next phase) |
-|---|---|---|
-| **0** | `FormulaCaps`; the ~20 id gates replaced | Byte-neutral: self-test all checks, goldens 19/19, F3 corpus, `cargo test` count never decreases |
-| **1** | Expression IR; f64 and bignum interpreters; opcode programs lowered to IR | The eight opcode programs reproduce the built-ins through the IR bit for bit (A3 generalized); bignum IR orbit = `step_bf` orbit bit for bit |
-| **2** | Shader restructured into formula functions (byte-neutral); generated direct (shallow) WGSL; pipeline cache; compile-time cost calibration; minimal formula dialog; `.fdn` persistence | Fixed module byte-neutral as in phase 0; a generated Mandelbrot/Burning Ship renders equal the built-in at shallow depth (bit for bit or within a stated tolerance, measured); GPU vs CPU interpreter equivalence over a formula set |
-| **3** | `.frm` subset reader | Parses ≥ 88% of Orgform's distinct bodies (A5); rendered spot checks against the CPU interpreter; unsupported features reported, never mis-rendered |
-| **4** | Deep zoom for opcode programs: generated df32/floatexp perturbation, per-phase references, rebasing, 2×2 BLA with our own radius validation; KFR/F3 formula import | Generated perturbation renders of the eight built-in programs vs the hand-written built-ins at the corpus depths (difference measured and bounded); perturbed vs CPU bignum per-pixel oracle at 1e30, 1e100, 1e300; BLA on vs off identical within the corpus tolerance |
-| **5** | Polynomial / rational deep zoom (rule table beyond opcodes, critical points, SA for polynomials); UF6-style author `perturbloop` | Oracle checks as in phase 4 on a formula set with known critical points; Nova-type formula handled or refused explicitly |
-| **6** | Raw WGSL tier (optional) | naga validation, shallow equivalence |
+| Phase | Content                                                                                                                                                                               | Gate (must be green before the next phase)                                                                                                                                                                                                                              |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **0** | `FormulaCaps`; the ~20 id gates replaced                                                                                                                                              | Byte-neutral: self-test all checks, goldens 19/19, F3 corpus, `cargo test` count never decreases                                                                                                                                                                        |
+| **1** | Expression IR; f64 and bignum interpreters; opcode programs lowered to IR                                                                                                             | The eight opcode programs reproduce the built-ins through the IR bit for bit (A3 generalized); bignum IR orbit = `step_bf` orbit bit for bit                                                                                                                            |
+| **2** | Shader restructured into formula functions (byte-neutral); generated direct (shallow) WGSL; pipeline cache; compile-time cost calibration; minimal formula dialog; `.fdn` persistence | Fixed module byte-neutral as in phase 0; a generated Mandelbrot/Burning Ship renders equal the built-in at shallow depth (bit for bit or within a stated tolerance, measured); GPU vs CPU interpreter equivalence over a formula set                                    |
+| **3** | `.frm` subset reader                                                                                                                                                                  | Parses ≥ 88% of Orgform's distinct bodies (A5); rendered spot checks against the CPU interpreter; unsupported features reported, never mis-rendered                                                                                                                     |
+| **4** | Deep zoom for opcode programs: generated df32/floatexp perturbation, per-phase references, rebasing, 2×2 BLA with our own radius validation; KFR/F3 formula import                    | Generated perturbation renders of the eight built-in programs vs the hand-written built-ins at the corpus depths (difference measured and bounded); perturbed vs CPU bignum per-pixel oracle at 1e30, 1e100, 1e300; BLA on vs off identical within the corpus tolerance |
+| **5** | Polynomial / rational deep zoom (rule table beyond opcodes, critical points, SA for polynomials); UF6-style author `perturbloop`                                                      | Oracle checks as in phase 4 on a formula set with known critical points; Nova-type formula handled or refused explicitly                                                                                                                                                |
+| **6** | Raw WGSL tier (optional)                                                                                                                                                              | naga validation, shallow equivalence                                                                                                                                                                                                                                    |
 
 Built-ins stay on their hand-written paths throughout. Switching a built-in to generated code is a
 separate, later decision, and only if phase 4 shows the generated render is identical.
@@ -736,14 +857,14 @@ separate, later decision, and only if phase 4 shows the generated render is iden
 
 ## 7. Risks
 
-| Risk | Mitigation |
-|---|---|
-| Restructuring the fixed shader changes built-in output | Its own byte-neutral phase, gated by goldens and bit-exact self-tests |
-| Compile times on other GPUs (only the RTX 3080 measured) | Measure on the RX 6800 XT early in phase 2; preview pipeline stays small |
-| BLA radii for opcode formulas are heuristic (F3 marks them unverified) | Our own validation (BLA on vs off at depth, per formula class) before enabling |
-| Fractint semantics are underspecified | Document our choices; test against the corpus with a CPU oracle; report unsupported features |
-| Licensing of corpora | Fetch at test time; no bundling; cite |
-| Scope creep toward UF's language | Non-goal; `perturbloop` is the only UF import |
+| Risk                                                                   | Mitigation                                                                                   |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Restructuring the fixed shader changes built-in output                 | Its own byte-neutral phase, gated by goldens and bit-exact self-tests                        |
+| Compile times on other GPUs (only the RTX 3080 measured)               | Measure on the RX 6800 XT early in phase 2; preview pipeline stays small                     |
+| BLA radii for opcode formulas are heuristic (F3 marks them unverified) | Our own validation (BLA on vs off at depth, per formula class) before enabling               |
+| Fractint semantics are underspecified                                  | Document our choices; test against the corpus with a CPU oracle; report unsupported features |
+| Licensing of corpora                                                   | Fetch at test time; no bundling; cite                                                        |
+| Scope creep toward UF's language                                       | Non-goal; `perturbloop` is the only UF import                                                |
 
 ## 8. Relation to other work
 

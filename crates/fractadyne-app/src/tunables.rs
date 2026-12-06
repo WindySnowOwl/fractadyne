@@ -165,6 +165,15 @@ pub(crate) struct Cost {
     pub worker_motion: u64,
     /// Experiment: this card yields to any recent frame of the second card's (`WORKER_YIELD_DEFAULT`).
     pub worker_yield: u64,
+    /// A deep view redraws while a custom formula's values change, as far as it is built
+    /// (`VALUE_REFRESH_DEFAULT`; 0 = off, 1 = stages 1 and 2, 2 = stage 3 too).
+    pub value_refresh: u64,
+    /// For tests: the longest side a value refresh may have, px (`VALUE_REFRESH_SIDE_DEFAULT`; 0 = no
+    /// limit).
+    pub value_side: u64,
+    /// For tests: a value pass that took this long or longer, ms, stops value refreshes until the
+    /// view is still (`VALUE_CUT_OUT_MS_DEFAULT`).
+    pub value_cut_out_ms: f64,
     /// The wall each of the second card's walk passes is sized for, ms (`WORKER_PASS_MS_DEFAULT`).
     pub worker_pass_ms: f64,
     /// How far past the view the autopilot's first Misiurewicz stage solves, octaves
@@ -258,6 +267,9 @@ impl Default for Cost {
             chunk_shuffle: CHUNK_SHUFFLE_DEFAULT,
             worker_motion: WORKER_MOTION_DEFAULT,
             worker_yield: WORKER_YIELD_DEFAULT,
+            value_refresh: VALUE_REFRESH_DEFAULT,
+            value_side: VALUE_REFRESH_SIDE_DEFAULT,
+            value_cut_out_ms: VALUE_CUT_OUT_MS_DEFAULT,
             worker_pass_ms: WORKER_PASS_MS_DEFAULT,
             misi_first_stage_oct: MISI_FIRST_STAGE_OCT_DEFAULT,
             pin_band_span: PIN_BAND_SPAN_DEFAULT,
@@ -770,6 +782,34 @@ pub(crate) fn apply_overrides(pairs: &[(String, String)]) -> Result<(), String> 
                     .ok_or_else(|| format!("--set PIN_BAND_SPAN: '{raw}' is not a share of a pass from 0 (off) to 1"))?;
                 p.to_string()
             }
+            "VALUE_REFRESH" => {
+                let p = c.value_refresh;
+                c.value_refresh = match raw.as_str() {
+                    "0" => 0,
+                    "1" => 1,
+                    "2" => 2,
+                    _ => return Err(format!("--set VALUE_REFRESH: '{raw}' is not 0 (off), 1 (stages 1 and 2) or 2 (stage 3 too)")),
+                };
+                p.to_string()
+            }
+            "VALUE_REFRESH_SIDE" => {
+                let p = c.value_side;
+                c.value_side = raw
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|v| *v == 0 || (16..=16_384).contains(v))
+                    .ok_or_else(|| format!("--set VALUE_REFRESH_SIDE: '{raw}' is not 0 (no limit) or a side of 16 to 16384 px"))?;
+                p.to_string()
+            }
+            "VALUE_CUT_OUT_MS" => {
+                let p = c.value_cut_out_ms;
+                c.value_cut_out_ms = raw
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && (0.0..=1000.0).contains(v))
+                    .ok_or_else(|| format!("--set VALUE_CUT_OUT_MS: '{raw}' is not a number of ms from 0 to 1000"))?;
+                p.to_string()
+            }
             "WORKER_YIELD" => {
                 let p = c.worker_yield;
                 c.worker_yield = match raw.as_str() {
@@ -951,7 +991,7 @@ pub(crate) const OVERRIDABLE: &str = "TDR_BUDGET_MS, TDR_EXPLICIT_BUDGET_MS, \
     EXPLICIT_DISPATCH_CAP, TDR_MAX_TILES, TDR_TILES_CEIL, BLA_EPS, PASS_FIXED_MS, MOTION_NEED_QUANTILE, MOTION_NEED_SOURCE, READING_POOL, \
     DEAD_MAN, DISPATCH_CEILING, SETTLE_SERIALIZE, ADMISSION, PIN_TIMEOUT_SCALED, TAIL_DF32, CYCLE_CHECK, HONEST_STEP, EXPORT_POLL_MS, REF_OVERLAP, EARLY_REF, TILE_OCCUPANCY, LIVE_REFRESH, \
     ORBIT_LEN_CAP, RENORM, TILE_PACK, RENORM_BLA, ORBIT_SCHEDULE, NUCLEUS_REF, NUCLEUS_REF_LIVE, SA_TRACE, CHUNK_CHARGE, \
-    CHUNK_SHUFFLE, WORKER_MOTION, WORKER_YIELD, WORKER_PASS_MS, MISI_FIRST_STAGE_OCT, RECORD_COST_PPM, REUSE_MAX_WRAPS, PIN_BAND_SPAN, REF_OVERTAKEN_DROP, SA_TRACE_LIVE_STEPS, GROWTH_IN_WORK, PIN_GROWTH_LANE, PRE_SWITCH_PROBE, STARTUP_PROBE, BAND_FLOATEXP, WALK_STEPS, PIN_SPAN_PRICED, TIMER_SLOTS, \
+    CHUNK_SHUFFLE, WORKER_MOTION, WORKER_YIELD, VALUE_REFRESH, VALUE_REFRESH_SIDE, VALUE_CUT_OUT_MS, WORKER_PASS_MS, MISI_FIRST_STAGE_OCT, RECORD_COST_PPM, REUSE_MAX_WRAPS, PIN_BAND_SPAN, REF_OVERTAKEN_DROP, SA_TRACE_LIVE_STEPS, GROWTH_IN_WORK, PIN_GROWTH_LANE, PRE_SWITCH_PROBE, STARTUP_PROBE, BAND_FLOATEXP, WALK_STEPS, PIN_SPAN_PRICED, TIMER_SLOTS, \
     WALK_SERIALIZE, WALK_ONSET, ACCUM_TIME_CAP_MS, NORM_TOP_QUANTILE, ASSEMBLE_PIECE_MAX";
 
 #[cfg(test)]
@@ -1574,6 +1614,37 @@ pub(crate) const WORKER_MOTION_DEFAULT: u64 = 1;
 /// when this card's refresh could not show the view better. Measures whether this card's pins slow
 /// the second card when they share one GPU.
 pub(crate) const WORKER_YIELD_DEFAULT: u64 = 0;
+
+/// A deep view redraws while a slider or a tour changes a custom formula's values
+/// (design/custom-formulas.md 4.10, `render::value_refresh`), as far as it is built: 1 = while it
+/// moves, such a view draws one set of values at a time, with that set's own reference, and a
+/// pinned refresh stops before any pass on other values than its own (`PinStop::Values`). The
+/// reuse hold still keeps the old picture. ⚠Where frames are so slow that a drag is taken as
+/// stopped, a stop can start a refresh of one pass while the view moves, with this off too. With
+/// it on, as many stops can, or more where references are slow to build (`value-false-stop`).
+///
+/// 2 = stage 3 too: while it moves, the view keeps the picture on screen only if it is of the
+/// values it draws, and otherwise starts a new one, under limits that hold for such refreshes only
+/// (`value_refresh::Limits`): one pass at a time, and a pass still running past the pin gate's wait
+/// stops the refresh; the first pass no larger than the start-up budget, and the rest no larger than
+/// a cap that only the refresh's own GPU readings let grow (at the stop, the motion's readings); and
+/// none at all until the view is still once a pass has taken `value_refresh::CUT_OUT_MS` or more.
+///
+/// ON BY DEFAULT since 2026-12-06 (the user, after its steps 2 to 4 on four cards: the RTX 3080, this
+/// PC's RTX 3070, PLUTO's RX 6800 XT and RTX 3070). On a slow card, a view all inside the set brings
+/// the stopped values' picture up to the 3 s stop cap (`value_refresh::SETTLE_MS`) later than with it
+/// off; elsewhere it comes up in 0.2-1.3 s where off kept the old picture 1-28 s.
+pub(crate) const VALUE_REFRESH_DEFAULT: u64 = 2;
+
+/// For tests of stage 3 (`VALUE_REFRESH` 2): the longest side, px, a value refresh may have (its
+/// resolution is scaled down to it, `frame_plan::value_side_scale`). Tests start at 32 and double. 0 = no
+/// limit.
+pub(crate) const VALUE_REFRESH_SIDE_DEFAULT: u64 = 0;
+
+/// Stage 3's cut-out (`value_refresh::Limits::timed`): a value pass that took this long or longer,
+/// ms, stops value refreshes until the view is still. A setting so a test can make a fast card cut
+/// out as a slow one does (PLUTO's RTX 3070, 2026-12-02).
+pub(crate) const VALUE_CUT_OUT_MS_DEFAULT: f64 = 50.0;
 
 /// The wall, ms, each pass of the second card's motion-refresh walk is sized for (`WalkPricer`;
 /// the measurements are at `fractadyne_gpu::WALK_PASS_MS`). One pass is one draw, which the GPU does

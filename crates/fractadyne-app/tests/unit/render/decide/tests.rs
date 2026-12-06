@@ -657,6 +657,7 @@ fn walk() -> WalkPriceInputs {
         pin_dispatch_at: 0,
         late_readings: Vec::new(),
         pin_inflight_max: 1,
+        value_px: 0,
         no_timestamps: false,
         growth_in_work: false,
         knee_px: 0,
@@ -679,6 +680,7 @@ fn walk() -> WalkPriceInputs {
             band_ms_len: [0; crate::tunables::CHUNK_BANDS],
             band_ms_px: [0; crate::tunables::CHUNK_BANDS],
             late_px: [0; LATE_MAX],
+            late_value_px: [0; LATE_MAX],
             onset_work: 0,
             band_px: [0; crate::tunables::CHUNK_BANDS],
             step_cap_last: 0,
@@ -854,6 +856,36 @@ fn a_pin_pass_released_before_its_reading_is_priced_by_that_reading() {
     assert_eq!(e.ledger.bands[0], 545 + 545 / 4);
     assert_eq!(e.ledger.late, [None; LATE_MAX]);
     assert!((e.ledger.pass_dt - 12.5).abs() < 1e-9);
+}
+
+/// A VALUE refresh's pass remembers its pixels with the licenses it earns (`band_px`), whether its
+/// price is fed at once or parked and fed in the first frame of the walk that follows; an ordinary
+/// pin's does not. Unremembered, the walk at rest after a stage 3 stop took the refresh's licenses,
+/// earned at a quarter of its pixels, over all of them: a 132.9 ms pass (step 4 case 2, RTX 3080,
+/// 2026-12-05).
+#[test]
+fn a_value_refreshs_licenses_hold_at_its_own_pixels() {
+    // Its reading in hand: priced at once.
+    let at_once = |value_px| decide_walk_price(&WalkPriceInputs { pin_pass_gpu_ms: 12.5, value_px, ..released_pin_pass() });
+    let v = at_once(200_000);
+    assert_eq!((v.ledger.bands[0], v.ledger.late), (545 + 545 / 4, [None; LATE_MAX]), "priced at once");
+    assert_eq!(v.ledger.band_px[0], 200_000);
+    assert_eq!(at_once(0).ledger.band_px[0], 0, "an ordinary pin's pixels are not remembered");
+    // Parked for its reading, which lands in the first frame of the walk at rest.
+    let d = decide_walk_price(&WalkPriceInputs { value_px: 200_000, ..released_pin_pass() });
+    assert_eq!((d.ledger.late[0].map(|l| l.0), d.ledger.late_value_px[0]), (Some(545), 200_000));
+    let rest = WalkPriceInputs {
+        interacting: false,
+        pin_frame: false,
+        value_px: 0,
+        frame: 501,
+        late_readings: vec![(498, 12.5)],
+        ledger: WalkLedger { inflight: None, ..d.ledger },
+        ..released_pin_pass()
+    };
+    let e = decide_walk_price(&rest);
+    assert_eq!((e.ledger.bands[0], e.ledger.band_px[0]), (545 + 545 / 4, 200_000), "at its own pixels");
+    assert_eq!(e.ledger.late_value_px, [0; LATE_MAX], "the slot empties with its price");
 }
 
 #[test]
@@ -1333,6 +1365,8 @@ fn dispatch() -> WalkDispatchInputs {
         step_cap_last: 0,
         step_wall_last: 0.0,
         card_ms_per_step: 0.0,
+        no_escape: false,
+        value_cap_iters: 0,
         state: DispatchState {
             pin_inflight: 0,
             pin_reg_pending: 0,
@@ -1511,6 +1545,51 @@ fn a_pin_pass_escapes_a_completion_that_never_comes() {
     i.state.pin_dispatch_at = 900_000;
     let held = decide_walk_dispatch(&i);
     assert!(!held.pass && held.events.is_empty() && !held.pin_dispatched);
+}
+
+#[test]
+fn a_value_refresh_never_escapes_its_gate() {
+    // The pass of `a_pin_pass_escapes_a_completion_that_never_comes`, in the queue for 500 ms, but a
+    // value refresh's (stage 3): its gate holds, and no escape is counted. The refresh stops before
+    // this is asked (`value_refresh::is_late`): this is the belt.
+    let mut i = WalkDispatchInputs { pin_frame: true, interacting: true, no_escape: true, ..dispatch() };
+    i.state.pin_inflight = 1;
+    i.state.pin_dispatch_at = 500_000;
+    let d = decide_walk_dispatch(&i);
+    assert!(d.events.is_empty() && !d.pass && !d.pin_dispatched, "{:?}", d.events);
+    assert_eq!((d.state.pin_inflight, d.state.pin_escapes), (1, 0));
+    // Once it has finished, the next goes out.
+    i.state.pin_inflight = 0;
+    let next = decide_walk_dispatch(&i);
+    assert!(next.pass && next.pin_dispatched);
+}
+
+#[test]
+fn a_value_refresh_pass_carries_no_more_than_its_cap() {
+    // A pin pass in cold band 1 goes out at the pin floor, 256 iterations (`pin_band_license`). Capped
+    // at 100, it carries 100, after every other bound, and is priced at what it carries.
+    let i = WalkDispatchInputs { pin_frame: true, interacting: true, cur: 256, budget_step: 512, ..dispatch() };
+    let uncapped = decide_walk_dispatch(&i);
+    assert_eq!(uncapped.chunk_range, Some([256, 512]), "the walk's own size");
+    let capped = decide_walk_dispatch(&WalkDispatchInputs { value_cap_iters: 100, ..i.clone() });
+    assert_eq!(capped.chunk_range, Some([256, 356]));
+    assert_eq!(capped.state.pin_pass_steps, 800_000 * 100);
+    assert_eq!(capped.state.inflight.map(|f| f.0), Some(100));
+    assert_eq!(capped.state.cursor, 356, "the walk goes on from where it stopped");
+    // A cap above what the walk sends changes nothing, and none (0) is none.
+    for cap in [0, 256, 1_000_000] {
+        assert_eq!(decide_walk_dispatch(&WalkDispatchInputs { value_cap_iters: cap, ..i.clone() }), uncapped, "{cap}");
+    }
+    // At least one iteration.
+    let one = decide_walk_dispatch(&WalkDispatchInputs { value_cap_iters: 1, ..i.clone() });
+    assert_eq!(one.chunk_range, Some([256, 257]));
+    // The moving frame that opens one is capped too.
+    let opening = WalkDispatchInputs { interacting: true, cur: 0, budget_step: 512, ..dispatch() };
+    assert_eq!(decide_walk_dispatch(&opening).chunk_range, Some([0, 256]));
+    assert_eq!(decide_walk_dispatch(&WalkDispatchInputs { value_cap_iters: 50, ..opening }).chunk_range, Some([0, 50]));
+    // A still view's walk never is.
+    let settled = dispatch();
+    assert_eq!(decide_walk_dispatch(&WalkDispatchInputs { value_cap_iters: 1, ..settled.clone() }), decide_walk_dispatch(&settled));
 }
 
 #[test]

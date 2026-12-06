@@ -1176,6 +1176,10 @@ pub(crate) struct WalkLedger {
     /// another size). (Absent when empty.)
     #[serde(default, skip_serializing_if = "no_late_px")]
     pub(crate) late_px: [u32; LATE_MAX],
+    /// The pixels each `late` pass ran at if it was a VALUE refresh's (`WalkPriceInputs::value_px`;
+    /// 0 = an ordinary pin's), by slot, for its price's `band_px`. (Absent when empty.)
+    #[serde(default, skip_serializing_if = "no_late_px")]
+    pub(crate) late_value_px: [u32; LATE_MAX],
     /// The settled walk's license past the ESCAPE ONSET (`WALK_ONSET`, `walk_onset_start`), as WORK:
     /// iterations × the pixels a pass is charged for, earned by those passes' own prices with a band
     /// license's rule (`licence_update`) and shed with the band licenses. 0 = unvisited, which opens
@@ -1189,7 +1193,8 @@ pub(crate) struct WalkLedger {
     #[serde(default, skip_serializing_if = "zero_u64")]
     pub(crate) onset_work: u64,
     /// Per iteration band: the pixels the settled pass that last priced its license was charged for
-    /// (`WALK_ONSET`; 0 = unknown, or priced by a pin). A license is a count of iterations, and it
+    /// (`WALK_ONSET`; 0 = unknown, or priced by an ordinary pin; a value refresh's pass records the
+    /// pixels it ran at, `feed_pin_price`). A license is a count of iterations, and it
     /// holds only at the pixels it was earned over: inside band 11 at the 2^704 view the running
     /// pixels fall from ~1.4M to a few hundred thousand, so a license earned at the band's end opened
     /// the next sample's first pass there at 29,596 iterations, 922 ms. A settled pass charged for
@@ -1258,6 +1263,12 @@ pub(crate) struct WalkPriceInputs {
     /// when the next goes out is parked rather than overwritten.
     #[serde(default = "one")]
     pub(crate) pin_inflight_max: u32,
+    /// This frame's pin is a VALUE refresh's (`value_refresh`), at this many pixels (its frame's `spx` x
+    /// `ss`^2); 0 = an ordinary pin, or none. Its passes' prices record them in `band_px`, so a settled
+    /// walk at more pixels takes their licenses scaled down to the same work (`feed_pin_price`).
+    /// Recordings made before it read 0.
+    #[serde(default)]
+    pub(crate) value_px: u32,
     /// The device gives no GPU timestamps: a pin pass's completion stand-in is the only price it
     /// will ever have, so it is fed at once.
     #[serde(default)]
@@ -1343,13 +1354,21 @@ pub(crate) enum WalkPriceEvent {
 /// (`pin_span_end`) charges its whole price to each band it ran in, with that band's iterations: no
 /// band can earn more than its own share of the pass proves, and an over-target price cuts every
 /// band it may have come from.
-fn feed_pin_price(led: &mut WalkLedger, band: u8, size: u32, price: f64, target_ms: f64) {
+///
+/// `value_px`: the pixels a VALUE refresh's pass ran at (0 = an ordinary pin's). They are remembered
+/// with the licenses it earned (`band_px`), so the settled walk after a stage 3 stop takes those
+/// licenses scaled down to the same work at its own pixels. Unremembered, the walk at rest after the
+/// stop's value refresh (0.5 of the size, a quarter of the pixels) opened at the refresh's licenses
+/// over four times the pixels: 5,820 iterations, then the whole 8.28e9-step budget from iteration
+/// 5,820, 132.9 ms while the card was still slow after let-go (step 4 case 2, RTX 3080, 2026-12-05;
+/// with stage 3 off that walk opens at 256 to 2,048). An ordinary pin's pixels are still not
+/// remembered: stage 3 off is unchanged.
+fn feed_pin_price(led: &mut WalkLedger, band: u8, size: u32, price: f64, target_ms: f64, value_px: u32) {
     led.pass_dt = price;
     let lane = super::pin_fast_lane(price, target_ms);
     for (b, len) in super::span_band_lengths(band, size) {
         super::chunk_band_update_with_lane(&mut led.bands, b, len, price, target_ms, lane);
-        // A pin's price is not a settled pass's: its pixels are not remembered.
-        led.band_px[b.min(crate::tunables::CHUNK_BANDS - 1)] = 0;
+        led.band_px[b.min(crate::tunables::CHUNK_BANDS - 1)] = value_px;
     }
 }
 
@@ -1394,18 +1413,27 @@ fn pin_growth_iters(size: u32, price_ms: f64, target_ms: f64) -> u32 {
     }
 }
 
-/// Park a pin pass's price in `led.late`, with the pixels it ran at (`late_px`). Full: the oldest
-/// stands on its stand-in, or goes unpriced.
-fn park_pin_price(led: &mut WalkLedger, events: &mut Vec<WalkPriceEvent>, pass: (u32, u8, u64, f64), px: u32, target_ms: f64) {
+/// Park a pin pass's price in `led.late`, with the pixels it ran at (`late_px`) and, a value refresh's,
+/// `value_px` (`late_value_px`). Full: the oldest stands on its stand-in, or goes unpriced.
+fn park_pin_price(
+    led: &mut WalkLedger,
+    events: &mut Vec<WalkPriceEvent>,
+    pass: (u32, u8, u64, f64),
+    px: u32,
+    value_px: u32,
+    target_ms: f64,
+) {
     if let Some(k) = led.late.iter().position(Option::is_none) {
         led.late[k] = Some(pass);
         led.late_px[k] = px;
+        led.late_value_px[k] = value_px;
         return;
     }
     let k = (0..LATE_MAX).min_by_key(|&k| led.late[k].map_or(u64::MAX, |l| l.2)).unwrap_or(0);
     if let Some((size, band, _, stand_in)) = led.late[k] {
         if stand_in >= 0.0 {
-            feed_pin_price(led, band, size, stand_in, target_ms);
+            let its_px = led.late_value_px[k];
+            feed_pin_price(led, band, size, stand_in, target_ms, its_px);
             events.push(WalkPriceEvent::PinPriced { band, size, price: stand_in, acc: -2.0 });
         } else {
             events.push(WalkPriceEvent::PinUnpriced { band, size });
@@ -1413,6 +1441,7 @@ fn park_pin_price(led: &mut WalkLedger, events: &mut Vec<WalkPriceEvent>, pass: 
     }
     led.late[k] = Some(pass);
     led.late_px[k] = px;
+    led.late_value_px[k] = value_px;
 }
 
 /// The chunk walk's PRICING and SIZING (`bp_chunk_tiling`'s, lifted): the wall-aware floor, the
@@ -1535,6 +1564,7 @@ pub(crate) fn decide_walk_price(i: &WalkPriceInputs) -> WalkPriceDecision {
                 events.push(WalkPriceEvent::PinUnpriced { band, size });
                 led.late[k] = None;
                 led.late_px[k] = 0;
+                led.late_value_px[k] = 0;
                 None
             }
             None => None,
@@ -1547,10 +1577,13 @@ pub(crate) fn decide_walk_price(i: &WalkPriceInputs) -> WalkPriceDecision {
                     feed_pin_cost(&mut led, band, size, price, i.orbit_len, px);
                 }
             }
-            feed_pin_price(&mut led, band, size, price, pin_target);
+            // At the pixels it ran at, whichever frame its reading lands in.
+            let its_px = led.late_value_px[k];
+            feed_pin_price(&mut led, band, size, price, pin_target, its_px);
             events.push(WalkPriceEvent::PinPriced { band, size, price, acc });
             led.late[k] = None;
             led.late_px[k] = 0;
+            led.late_value_px[k] = 0;
         }
     }
     if !interacting || pin_frame {
@@ -1670,7 +1703,7 @@ pub(crate) fn decide_walk_price(i: &WalkPriceInputs) -> WalkPriceDecision {
                     && i.frame.saturating_sub(i.pin_pass_frame) < crate::tunables::PIN_PRICE_WAIT_FRAMES
                     && acc <= target_ms * 60.0;
                 if defer {
-                    park_pin_price(&mut led, &mut events, (size, band, i.pin_pass_frame, price), pass_px, target_ms);
+                    park_pin_price(&mut led, &mut events, (size, band, i.pin_pass_frame, price), pass_px, i.value_px, target_ms);
                     events.push(WalkPriceEvent::PinDeferred { band, size, stand_in: price });
                 } else if pin_frame {
                     if i.pin_pass_gpu_ms >= 0.0 {
@@ -1679,7 +1712,7 @@ pub(crate) fn decide_walk_price(i: &WalkPriceInputs) -> WalkPriceDecision {
                             feed_pin_cost(&mut led, band, size, price, i.orbit_len, pass_px);
                         }
                     }
-                    feed_pin_price(&mut led, band, size, price, target_ms);
+                    feed_pin_price(&mut led, band, size, price, target_ms, i.value_px);
                     // Traced by the caller under `tile` (`WalkPriceEvent::PinPriced`).
                     events.push(WalkPriceEvent::PinPriced { band, size, price, acc });
                 } else if band == STEP_PASS_BAND {
@@ -1716,7 +1749,7 @@ pub(crate) fn decide_walk_price(i: &WalkPriceInputs) -> WalkPriceDecision {
                 // still in flight, and its dispatch rewrites the in-flight record. Park this one's
                 // price for its own reading instead of losing it: at two in flight the motiontest
                 // priced 26 pin passes across 70 pins, the licenses barely grew, and 50 pins drifted out.
-                park_pin_price(&mut led, &mut events, (size, band, i.pin_pass_frame, -1.0), pass_px, target_ms);
+                park_pin_price(&mut led, &mut events, (size, band, i.pin_pass_frame, -1.0), pass_px, i.value_px, target_ms);
                 events.push(WalkPriceEvent::PinDeferred { band, size, stand_in: -1.0 });
                 led.inflight = None;
             } else {
@@ -2249,6 +2282,14 @@ pub(crate) struct WalkDispatchInputs {
     /// 0, the old floor.
     #[serde(default)]
     pub(crate) card_ms_per_step: f64,
+    /// A VALUE REFRESH's pass (`value_refresh`, stage 3): the pin gate never escapes on the wall clock
+    /// (a pass that late stops the refresh instead, before this is asked), and a pass, or the moving
+    /// frame that opens one, carries no more than `value_cap_iters` iterations (0 = no cap), after
+    /// every other bound. Absent, as in every recording made before them: no cap, the escape as before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) no_escape: bool,
+    #[serde(default, skip_serializing_if = "zero_u32")]
+    pub(crate) value_cap_iters: u32,
     pub(crate) state: DispatchState,
 }
 
@@ -2421,9 +2462,10 @@ pub(crate) fn decide_walk_dispatch(i: &WalkDispatchInputs) -> WalkDispatchDecisi
                 i.last_dt_ms,
                 i.pin_timeout_scaled == 1,
             );
-            if st.pin_inflight > 0 && age_us > limit_us {
+            if st.pin_inflight > 0 && age_us > limit_us && !i.no_escape {
                 // ⚠An ESCAPE, counted and (the first per view) logged: the next pin pass
-                // goes out with this one possibly still running.
+                // goes out with this one possibly still running. (Never a value refresh's: one pass
+                // at a time, and one that late stops its refresh, `value_refresh::is_late`.)
                 st.pin_escapes = st.pin_escapes.saturating_add(1);
                 // The caller logs the first per view, always on, and traces the rest under `tile`.
                 events.push(DispatchEvent::PinEscape { age_us, limit_us, registered, n: st.pin_escapes });
@@ -2633,6 +2675,13 @@ pub(crate) fn decide_walk_dispatch(i: &WalkDispatchInputs) -> WalkDispatchDecisi
                 }
             } else {
                 (end, band)
+            };
+            // ⭐A VALUE REFRESH's pass, or the moving frame that opens one, carries no more than its cap
+            // (`value_refresh` limits 2 and 4), after every bound above, the pin's floor included.
+            let end = if i.value_cap_iters > 0 && (pin_frame || interacting) {
+                end.min(real_lo.saturating_add(i.value_cap_iters)).max(real_lo + 1).min(walk_end)
+            } else {
+                end
             };
             // START stays `cur` (0 on the first pass) so the shader takes its SA-seed
             // branch; the live work is [real_lo, end).

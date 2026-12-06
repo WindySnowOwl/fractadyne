@@ -56,6 +56,10 @@ pub(crate) struct HarnessModes {
     /// while the panel was still open, so the reflow after hiding it can be compared against what
     /// the layout actually did rather than against the panel's nominal width.
     pub(crate) uitest_central_w: Option<f32>,
+    /// `--uitest`: the grid and color of the frame the window last drew ([`super::uitest::DrawnFrame`]).
+    pub(crate) uitest_drawn: Option<super::uitest::DrawnFrame>,
+    /// `--uitest`: the size of the second card's frame the main view last took in (`--worker-gpu`).
+    pub(crate) uitest_worker_res: Option<[u32; 2]>,
     pub(crate) uitest_panel_w: Option<f32>,
     /// The supersampling the walk's `trap-phase-animating` screen replaced, put back by the next.
     pub(crate) uitest_held_aa: Option<u32>,
@@ -73,6 +77,9 @@ pub(crate) struct HarnessModes {
     /// (see `raw_input_hook`).
     pub(crate) uitest_dial_seen: Option<egui::Rect>,
     pub(crate) uitest_dial_waits: u32,
+    /// `--uitest`'s case 7 steps (`formula-slider-deep-slow` and `-held`): the UI thread held on purpose in
+    /// `raw_input_hook` ([`super::uitest::UiHold`]); none between steps.
+    pub(crate) uitest_hold: Option<super::uitest::UiHold>,
     /// The modifier keys `--uitest` holds down for its queued pointer events (the `turned-ctrl-drag`
     /// step's Ctrl), put on the app's own input each frame; none between steps.
     pub(crate) uitest_modifiers: egui::Modifiers,

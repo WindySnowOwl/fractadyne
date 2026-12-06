@@ -294,6 +294,27 @@ enum Screen {
     /// needed, and in the corpus's 3.9e12x view, where each value needs its own.
     TourValuesHome,
     TourValuesDeep,
+    /// A long drag of the slider, [`UITEST_LONG_DRAG`] frames of it, from a picture that is up: at
+    /// home (the control) and in the deep view, counting the pictures drawn while it moves.
+    FormulaSliderLong,
+    FormulaSliderDeepLong,
+    /// Stage 3, step 4 (local/deep-value-motion-2026-11-30/stage3-plan.md): the deep long drag with a slider
+    /// that moves the whole view inside the main cardioid ([`UITEST_SLIDER_INSIDE`]): nothing escapes, so
+    /// every pass does all its work. The view must not be held, and no pass may run long.
+    FormulaSliderDeepInside,
+    /// Stage 3, step 4: the deep long drag in a floatexp view ([`UITEST_SLIDER_FE`] at the corpus's 8.9e43x),
+    /// where no card has a calibration: its value refreshes' passes stay at the start-up size, each timed.
+    FormulaSliderDeepFe,
+    /// Stage 3, step 4 case 7: the deep long drag ([`UITEST_SLIDER_DEEP`]) with the UI thread held on purpose
+    /// ([`UiHold`]): [`UITEST_HOLD_FRAME_MS`] on every frame from the press on, as other work on the PC slows each
+    /// frame (`Slow`), or [`UITEST_HOLD_MS`] on every [`UITEST_HOLD_EVERY`]th move and on the [`UITEST_HOLD_AFTER`]
+    /// frames after the release, as a screen that stops updating holds them (`Held`). No pass may go on top of another.
+    FormulaSliderDeepSlow,
+    FormulaSliderDeepHeld,
+    /// Stage 3, step 4 case 4: the deep long drag ([`UITEST_SLIDER_DEEP`]) in the dual view, the set's pane deep (stage 3
+    /// draws its values) and the Julia pane at its home view. The walk's crops and exports take the set's pane
+    /// (`uitest_view_rect_px`); each view's values must be its own.
+    FormulaSliderDeepDual,
     /// A custom formula's slice, set through the panel's own function: flat (slope 0), which must
     /// draw what the formula draws; a tilted parameter; and a tilted start, which is drawn directly.
     /// The panel's Slice section is in the screenshots.
@@ -668,6 +689,13 @@ fn step_exports_a_formula(kind: &StepKind) -> bool {
                 | Screen::FormulaValueSections
                 | Screen::TourValuesHome
                 | Screen::TourValuesDeep
+                | Screen::FormulaSliderLong
+                | Screen::FormulaSliderDeepLong
+                | Screen::FormulaSliderDeepInside
+                | Screen::FormulaSliderDeepFe
+                | Screen::FormulaSliderDeepSlow
+                | Screen::FormulaSliderDeepHeld
+                | Screen::FormulaSliderDeepDual
                 | Screen::FormulaSliceFlat
                 | Screen::FormulaSliceParam
                 | Screen::FormulaSliceStart
@@ -675,9 +703,10 @@ fn step_exports_a_formula(kind: &StepKind) -> bool {
     )
 }
 
-/// What the `tour-values-*` steps saw while their tour played: its frames, how many values it set
+/// What the `tour-values-*` and `formula-slider-*long` steps saw while their tour or drag ran: its frames, how many values it set
 /// and how many frames started a new picture (the key changed), and while the values glided, the
-/// longest time between two of those.
+/// longest time between two of those. And the longest a changed value waited for a new picture
+/// (a value that stays put owes none), and when the first pictures started, seconds after it began.
 #[derive(Clone, Default)]
 struct TourSeen {
     frames: u32,
@@ -689,6 +718,347 @@ struct TourSeen {
     longest_ms: f64,
     started: Option<Instant>,
     took_s: f64,
+    owed_since: Option<Instant>,
+    owed_ms: f64,
+    starts: Vec<f32>,
+    /// Stage 3 (`VALUE_REFRESH` 2), the deep steps: the value refresh running at the last frame (its
+    /// values and resolution) and the values on screen then; the capture asked for when a value
+    /// refresh's picture came up while the values moved, and those made (at most [`VALUE_SHOTS`]),
+    /// held against exports at their own values once the step is over; captures whose reply never
+    /// came; and the formula the step began with, for the control. Then, for each capture, its
+    /// distance from the export at its own values, from the one at the step's first values, and the
+    /// two exports' from each other ([`FractadyneApp::uitest_value_exports`]).
+    value_pin: Option<(u64, [u32; 2])>,
+    value_shown: Option<u64>,
+    value_shot: Option<ValueShot>,
+    value_shots: Vec<ValueShot>,
+    value_lost: u32,
+    first_formula: Option<std::sync::Arc<crate::custom_formula::CustomFormula>>,
+    value_diffs: Vec<[Option<f64>; 3]>,
+    /// The captures and their exports as pictures, written after the step's screenshot
+    /// ([`FractadyneApp::uitest_save_value_pictures`]): name, size, RGBA8.
+    value_pngs: Vec<(String, [u32; 2], Vec<u8>)>,
+}
+
+/// The most value pictures a step captures (`TourSeen::value_shots`).
+const VALUE_SHOTS: usize = 8;
+
+/// Stage 3: the deep steps whose value pictures are captured while the values move and held against exports at their
+/// own values ([`FractadyneApp::uitest_value_pictures_check`]).
+fn deep_value_step(kind: &StepKind) -> bool {
+    matches!(
+        kind,
+        StepKind::Screen(
+            Screen::TourValuesDeep
+                | Screen::FormulaSliderDeepLong
+                | Screen::FormulaSliderDeepInside
+                | Screen::FormulaSliderDeepFe
+                | Screen::FormulaSliderDeepSlow
+                | Screen::FormulaSliderDeepHeld
+                | Screen::FormulaSliderDeepDual
+        )
+    )
+}
+
+/// The main view's rect in a screenshot ([`FractadyneApp::uitest_view_rect_px`]): the canvas `central`,
+/// or in the dual view the set's pane, at the canvas's top left and the size `view` (physical px) the
+/// pane gave its viewport, rounded and kept inside the canvas.
+fn main_view_rect_px(central: [u32; 4], dual: bool, view: [f64; 2]) -> [u32; 4] {
+    let [x, y, w, h] = central;
+    if !dual {
+        return central;
+    }
+    let [vw, vh] = view.map(|v| v.round().max(0.0) as u32);
+    [x, y, vw.min(w), vh.min(h)]
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/uitest/view_rect_tests.rs"]
+mod view_rect_tests;
+
+/// Steps the full walk leaves out, run only when `FRACTADYNE_UITEST_ONLY` names them: stage 3's step 4
+/// cases that do not fit the gate. `formula-slider-deep-held` holds the UI thread a second at a time
+/// on purpose, which the log check reads as passes in the lethal band and a blind frame budget, with
+/// stage 3 off too. `formula-slider-deep-dual` read its final picture 3.22 levels from its export in
+/// the full walk's layout (the set's pane 469 px wide), with stage 3 off and on, on both of this PC's
+/// cards, where run alone (485 px) it read 1.32 (2026-12-06; TODO.md).
+const NAMED_ONLY: &[&str] = &["formula-slider-deep-held", "formula-slider-deep-dual"];
+
+/// Whether the walk takes the step `name`: with `only` (`FRACTADYNE_UITEST_ONLY`, comma-separated),
+/// a step whose name contains one of its entries; without it, every step but [`NAMED_ONLY`].
+fn step_wanted(name: &str, only: Option<&str>) -> bool {
+    match only.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(only) => only
+            .split(',')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .any(|w| name.contains(w)),
+        None => !NAMED_ONLY.contains(&name),
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/uitest/step_wanted_tests.rs"]
+mod step_wanted_tests;
+
+/// Stage 3, step 4 case 7 (`formula-slider-deep-slow`): the hold on every frame from the press on, ms, as other work on
+/// the PC slows each frame (PLUTO's RTX 3070 drew ~47 ms frames in the deep drag).
+const UITEST_HOLD_FRAME_MS: u64 = 30;
+/// Case 7 (`formula-slider-deep-held`): a screen that stops updating, as an occluded window presents about once a second:
+/// a hold this long, ms, on every [`UITEST_HOLD_EVERY`]th move of the drag and on each of the [`UITEST_HOLD_AFTER`]
+/// frames right after the release (the stop's value refresh in flight).
+const UITEST_HOLD_MS: u64 = 1_000;
+const UITEST_HOLD_EVERY: usize = 30;
+const UITEST_HOLD_AFTER: u32 = 3;
+/// How long the walk waits for a screenshot's reply, ms of wall clock (but for the held step's holds: [`shot_deadline`]).
+const UITEST_SHOT_REPLY_MS: u64 = 2_000;
+/// How long a step must be quiet before its screenshot, ms (but for the held step's holds: [`quiet_ms`]).
+const UITEST_QUIET_MS: f64 = 350.0;
+
+/// The UI thread held on purpose by a case 7 step: in `raw_input_hook`, before the frame's own work, so the hold falls
+/// between one frame's present and the next frame's body, where a slow present or other work on the PC puts it. The
+/// frame's body does not include it; the walk's frame gap leaves it out (`Phase::Settle`), so "the app kept up" is the
+/// app's own.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct UiHold {
+    every_frame_ms: u64,
+    every_moves: usize,
+    after_release: u32,
+    pressed: bool,
+    moves: usize,
+    left_after: u32,
+    /// The holds made, and their measured total, ms.
+    pub(crate) holds: u32,
+    pub(crate) held_ms: f64,
+    /// Held ms the walk's frame gap has not yet left out.
+    pub(crate) unseen_ms: f64,
+    /// The walk's waits (its quiet window, its screenshot reply) leave the holds out: the held step's only. Its holds are
+    /// a second long, and a wait counted in wall time ends inside them, on frames the app has hardly drawn (2026-12-05:
+    /// with stage 3 on, the step was quiet at the release, one held frame "settled" it and two more used up the reply
+    /// wait, so the walk never had its screenshot). The slow step's 30 ms holds stay in its waits, as the slowness of
+    /// its frames.
+    waits_leave_out: bool,
+    /// Each hold's end and length, ms ([`Self::held_out_of_waits`]).
+    ends: Vec<(Instant, f64)>,
+}
+
+impl UiHold {
+    /// The step's holds, if it is one of case 7's.
+    fn for_step(kind: &StepKind) -> Option<Self> {
+        match kind {
+            StepKind::Screen(Screen::FormulaSliderDeepSlow) => Some(Self {
+                every_frame_ms: UITEST_HOLD_FRAME_MS,
+                ..Default::default()
+            }),
+            StepKind::Screen(Screen::FormulaSliderDeepHeld) => Some(Self {
+                every_moves: UITEST_HOLD_EVERY,
+                after_release: UITEST_HOLD_AFTER,
+                waits_leave_out: true,
+                ..Default::default()
+            }),
+            _ => None,
+        }
+    }
+
+    /// How long to hold this frame, ms, given the pointer event it feeds (None: nothing left to feed).
+    pub(crate) fn frame(&mut self, fed: Option<crate::UiPointer>) -> u64 {
+        use crate::UiPointer::{FormulaTrackMove, FormulaTrackPress, FormulaTrackRelease};
+        let mut ms = 0;
+        match fed {
+            Some(FormulaTrackPress(_)) => self.pressed = true,
+            Some(FormulaTrackMove(_)) if self.pressed => {
+                self.moves += 1;
+                if self.every_moves > 0 && self.moves.is_multiple_of(self.every_moves) {
+                    ms = UITEST_HOLD_MS;
+                }
+            }
+            Some(FormulaTrackRelease(_)) => self.left_after = self.after_release,
+            None if self.left_after > 0 => {
+                self.left_after -= 1;
+                ms = UITEST_HOLD_MS;
+            }
+            _ => {}
+        }
+        if self.pressed {
+            ms = ms.max(self.every_frame_ms);
+        }
+        if ms > 0 {
+            self.holds += 1;
+        }
+        ms
+    }
+
+    /// A hold made: how long it took, ms.
+    pub(crate) fn took(&mut self, ms: f64) {
+        self.took_at(Instant::now(), ms);
+    }
+
+    /// A hold made that ended at `end`.
+    fn took_at(&mut self, end: Instant, ms: f64) {
+        self.held_ms += ms;
+        self.unseen_ms += ms;
+        self.ends.push((end, ms));
+    }
+
+    /// The held ms the walk's waits leave out since `t`: the holds that ended after it, if this step's waits leave
+    /// them out ([`Self::waits_leave_out`]), else none.
+    pub(crate) fn held_out_of_waits(&self, t: Instant) -> f64 {
+        if !self.waits_leave_out {
+            return 0.0;
+        }
+        self.ends
+            .iter()
+            .filter(|(end, _)| *end > t)
+            .map(|(_, ms)| ms)
+            .sum()
+    }
+}
+
+/// How long a step has been quiet, ms: since `since`, less the holds its waits leave out ([`UiHold`]).
+fn quiet_ms(now: Instant, since: Instant, hold: Option<&UiHold>) -> f64 {
+    let held = hold.map_or(0.0, |h| h.held_out_of_waits(since));
+    now.duration_since(since).as_secs_f64() * 1000.0 - held
+}
+
+/// When the walk stops waiting for a screenshot's reply that was asked for with `deadline` (then + the reply wait):
+/// later by the holds since then that the step's waits leave out ([`UiHold`]), as the reply comes frames later.
+fn shot_deadline(deadline: Instant, hold: Option<&UiHold>) -> Instant {
+    let asked = deadline
+        .checked_sub(std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS))
+        .unwrap_or(deadline);
+    let held = hold.map_or(0.0, |h| h.held_out_of_waits(asked));
+    deadline + std::time::Duration::from_secs_f64(held / 1000.0)
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/uitest/hold_tests.rs"]
+mod hold_tests;
+
+/// Mean |difference| of the luma of two exports of `res` pixels on [`value_grid`] (what
+/// [`FractadyneApp::uitest_cells_diff`] reads): how far apart two values' pictures are.
+fn exports_apart(a: &[u8], b: &[u8], res: [u32; 2]) -> Option<f64> {
+    let n = res[0] as usize * res[1] as usize;
+    if a.len() < n * 4 || b.len() < n * 4 {
+        return None;
+    }
+    value_grid_diff(&rgba_luma(&a[..n * 4]), &rgba_luma(&b[..n * 4]), res)
+}
+
+/// The luma of each RGBA8 pixel.
+fn rgba_luma(p: &[u8]) -> Vec<f64> {
+    p.chunks_exact(4).map(|q| 0.299 * f64::from(q[0]) + 0.587 * f64::from(q[1]) + 0.114 * f64::from(q[2])).collect()
+}
+
+/// The most cells across that a value picture is judged on ([`value_grid`]).
+const VALUE_GRID_COLS: usize = 32;
+
+/// The grid a value picture of `res` pixels is judged on: at most [`VALUE_GRID_COLS`] cells across,
+/// the picture's own aspect down, each cell the mean of the texels it covers. A picture of 32 pixels
+/// or fewer across is judged texel by texel, as before. A larger one is averaged down (the user,
+/// 2026-12-02, "a"): single texels in the deepest filaments differ between a value picture and its
+/// export, a larger picture has more of them, and texel by texel they grew its measure with its size
+/// alone (RX 6800 XT: 1.0-2.0 levels at 32, 2.4-2.7 at 128, by look each its own values' picture).
+fn value_grid(res: [u32; 2]) -> [usize; 2] {
+    let (w, h) = (res[0] as usize, res[1] as usize);
+    let cols = w.min(VALUE_GRID_COLS);
+    let rows = if cols == w { h } else { ((h * cols + w / 2) / w.max(1)).clamp(1, h.max(1)) };
+    [cols, rows]
+}
+
+/// Mean |difference| of two pictures' luma (one value per pixel of `res`, row by row) on
+/// [`value_grid`], across the middle 60% of each axis. Both are averaged over the same pixels in
+/// each cell. The window keeps out the app's panels at the canvas's edges: one starts ~78.5% across,
+/// and a 128-pixel grid's window took a sliver of it in (2026-12-02).
+fn value_grid_diff(a: &[f64], b: &[f64], res: [u32; 2]) -> Option<f64> {
+    let (w, h) = (res[0] as usize, res[1] as usize);
+    if w < 5 || h < 5 || a.len() < w * h || b.len() < w * h {
+        return None;
+    }
+    let [gw, gh] = value_grid(res);
+    let (mut sum, mut n) = (0.0, 0usize);
+    for gy in gh / 5..gh * 4 / 5 {
+        for gx in gw / 5..gw * 4 / 5 {
+            let (mut sa, mut sb, mut m) = (0.0, 0.0, 0usize);
+            for y in gy * h / gh..(gy + 1) * h / gh {
+                for x in gx * w / gw..(gx + 1) * w / gw {
+                    sa += a[y * w + x];
+                    sb += b[y * w + x];
+                    m += 1;
+                }
+            }
+            if m > 0 {
+                sum += (sa - sb).abs() / m as f64;
+                n += 1;
+            }
+        }
+    }
+    (n > 0).then(|| sum / n as f64)
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/uitest/value_grid_tests.rs"]
+mod value_grid_tests;
+
+/// A value refresh's picture on screen while the values moved (stage 3): its formula, its resolution,
+/// the frame its capture was asked on, the screenshot, the grid and color that frame was drawn with,
+/// and whether it is the second card's frame of those values (`--worker-gpu`), whose size `res` is.
+#[derive(Clone)]
+struct ValueShot {
+    formula: std::sync::Arc<crate::custom_formula::CustomFormula>,
+    res: [u32; 2],
+    asked: u64,
+    image: Option<std::sync::Arc<egui::ColorImage>>,
+    drawn: Option<DrawnFrame>,
+    worker: bool,
+}
+
+/// The grid and color of a frame the window drew, beside its values: its span on each axis, and its
+/// palette map as it was drawn (gliding between windows, with the phase it carries), equalization, a
+/// dissolve under way, and the box and palette footprint it was colored through. A value picture's
+/// exports are made with these ([`FractadyneApp::uitest_export_drawn`]), so they differ from it by the
+/// values alone.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DrawnFrame {
+    frame: u64,
+    span: fractadyne_core::SpanMantissa,
+    delta_exp: i32,
+    cycle: f32,
+    offset: f32,
+    norm_mode: u32,
+    norm_lo: f32,
+    equalize: Option<fractadyne_gpu::Equalize>,
+    palette_fade: fractadyne_gpu::PaletteFade,
+    aa_filter: u32,
+    aa_palette: fractadyne_gpu::PaletteAa,
+    aa_sample: u32,
+}
+
+impl DrawnFrame {
+    /// The frame's color onto `r`.
+    fn color_onto(&self, r: &mut fractadyne_gpu::ExportRequest) {
+        r.cycle = self.cycle;
+        r.offset = self.offset;
+        r.norm_mode = self.norm_mode;
+        r.norm_lo = self.norm_lo;
+        r.equalize = self.equalize;
+        r.palette_fade = self.palette_fade;
+        r.aa_filter = self.aa_filter;
+        r.aa_palette = self.aa_palette;
+        r.aa_sample = self.aa_sample;
+    }
+
+    /// The frame's span in `r`'s exponent.
+    fn span_in(&self, r: &fractadyne_gpu::ExportRequest) -> fractadyne_core::SpanMantissa {
+        let k = 2f64.powi(self.delta_exp - r.delta_exp);
+        fractadyne_core::SpanMantissa::new(self.span.x * k, self.span.y * k)
+    }
+}
+
+/// Save `bytes` (RGBA8 of `size`) as `dir/name`, a picture of a UI test to look at; a failure is logged.
+fn uitest_save_rgba(dir: &std::path::Path, name: &str, size: [u32; 2], bytes: &[u8]) {
+    if let Err(e) = fractadyne_export::write_png_rgba8(&dir.join(name), size[0], size[1], bytes, None) {
+        crate::diag::log_line("harness", &format!("uitest: {name} not saved: {e}"));
+    }
 }
 
 /// The `tour-values-*` steps' tour: held 0.5 s at the first value, gliding until 3 s, held 0.5 s at
@@ -714,8 +1084,23 @@ fn uitest_values_tour(deep: bool) -> String {
 /// picture by that much.
 const UITEST_SLIDER_HOME: &str = "z = z^2 + p1*conj(z) + c\n; @param p1 \"Blend\" -1 1 0.2";
 const UITEST_SLIDER_DEEP: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" -5e-13 5e-13 1e-13";
+/// The `formula-slider-deep-inside` step's: the same shift from 0 to 0.5 (default 0, the deep view). From about
+/// 0.045 on (0.09 of the track; there |1 - sqrt(1 - 4c)| = 0.96) it moves the whole view, 1e-12 tall at
+/// -0.7436+0.1318i, inside the main cardioid:
+/// the long drag (0.6 to 0.85 to 0.25 of the track) sets only such values, ending at 0.125, where
+/// |1 - sqrt(1 - 4c)| = 0.88 < 1.
+const UITEST_SLIDER_INSIDE: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" 0 0.5 0";
+/// The `formula-slider-deep-fe` step's: the deep shift at the corpus's 8.9e43x view, 4.5e-44 tall.
+const UITEST_SLIDER_FE: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" -2e-44 2e-44 4e-45";
 /// How far along the slider's track they press (about where both defaults are) and let go.
 const UITEST_SLIDER_DRAG: (f32, f32) = (0.6, 0.1);
+/// The `formula-slider-*long` steps' drag: how many moves, one a frame (2.7 s of them at 18 ms a
+/// frame), how far along the track it turns back, and where it is let go. ⚠Both are clear of the
+/// track's ends by more than the handle's radius, 9% of an 80-point track (a fresh panel's): at 0.1
+/// and 0.95 the value stood at its ends, 2026-11-30.
+const UITEST_LONG_DRAG: usize = 150;
+const UITEST_LONG_DRAG_TURN: f32 = 0.85;
+const UITEST_LONG_DRAG_END: f32 = 0.25;
 /// The `formula-slice-*` steps' slope.
 const UITEST_SLICE_SLOPE: (f64, f64) = (0.5, 0.25);
 /// The `formula-value-sections` step's formula, whose init section and bailout keep it in one pass,
@@ -1114,6 +1499,8 @@ pub(crate) struct UiTest {
     /// made), and what it saw while it played.
     tour_text: Option<String>,
     tour_seen: Option<TourSeen>,
+    /// A `formula-slider-*long` step: its drag has not begun (it waits for the first picture too).
+    long_drag: bool,
 }
 
 /// Where a walk records that it started, and then that it finished.
@@ -1146,12 +1533,11 @@ impl UiTest {
         }
 
         // `FRACTADYNE_UITEST_ONLY=formula,welcome`: only the steps whose names contain one of these
-        // (a quick re-run of the screens a change touches; the full walk is the gate).
+        // (a quick re-run of the screens a change touches; the full walk is the gate). Without it, all
+        // but the named-only ones (`step_wanted`).
         let mut steps = build_steps();
-        if let Some(only) = std::env::var("FRACTADYNE_UITEST_ONLY").ok().filter(|v| !v.trim().is_empty()) {
-            let wanted: Vec<String> = only.split(',').map(|w| w.trim().to_owned()).filter(|w| !w.is_empty()).collect();
-            steps.retain(|s| wanted.iter().any(|w| s.name.contains(w.as_str())));
-        }
+        let only = std::env::var("FRACTADYNE_UITEST_ONLY").ok();
+        steps.retain(|s| step_wanted(&s.name, only.as_deref()));
 
         Self {
             out_dir,
@@ -1203,6 +1589,7 @@ impl UiTest {
             restore_render: None,
             tour_text: None,
             tour_seen: None,
+            long_drag: false,
         }
     }
 }
@@ -1838,6 +2225,13 @@ fn build_steps() -> Vec<Step> {
         screen("formula-value-sections", Screen::FormulaValueSections),
         screen("tour-values-home", Screen::TourValuesHome),
         screen("tour-values-deep", Screen::TourValuesDeep),
+        screen("formula-slider-long", Screen::FormulaSliderLong),
+        screen("formula-slider-deep-long", Screen::FormulaSliderDeepLong),
+        screen("formula-slider-deep-inside", Screen::FormulaSliderDeepInside),
+        screen("formula-slider-deep-fe", Screen::FormulaSliderDeepFe),
+        screen("formula-slider-deep-slow", Screen::FormulaSliderDeepSlow),
+        screen("formula-slider-deep-held", Screen::FormulaSliderDeepHeld),
+        screen("formula-slider-deep-dual", Screen::FormulaSliderDeepDual),
         screen("formula-slice-flat", Screen::FormulaSliceFlat),
         screen("formula-slice-param", Screen::FormulaSliceParam),
         screen("formula-slice-start", Screen::FormulaSliceStart),
@@ -1913,6 +2307,19 @@ impl FractadyneApp {
                     StepKind::Screen(Screen::TourValuesDeep) => Some(uitest_values_tour(true)),
                     _ => None,
                 };
+                ut.long_drag = matches!(
+                    step.kind,
+                    StepKind::Screen(
+                        Screen::FormulaSliderLong
+                            | Screen::FormulaSliderDeepLong
+                            | Screen::FormulaSliderDeepInside
+                            | Screen::FormulaSliderDeepFe
+                            | Screen::FormulaSliderDeepSlow
+                            | Screen::FormulaSliderDeepHeld
+                            | Screen::FormulaSliderDeepDual
+                    )
+                );
+                self.harness.uitest_hold = None;
                 ut.first_export = None;
                 ut.second_value =
                     matches!(step.kind, StepKind::Screen(Screen::FormulaValue | Screen::FormulaValueSections)).then_some(UITEST_SECOND_VALUE);
@@ -2007,6 +2414,13 @@ impl FractadyneApp {
                         | Screen::FormulaValueSections
                         | Screen::TourValuesHome
                         | Screen::TourValuesDeep
+                        | Screen::FormulaSliderLong
+                        | Screen::FormulaSliderDeepLong
+                        | Screen::FormulaSliderDeepInside
+                        | Screen::FormulaSliderDeepFe
+                        | Screen::FormulaSliderDeepSlow
+                        | Screen::FormulaSliderDeepHeld
+                        | Screen::FormulaSliderDeepDual
                         | Screen::FormulaSliceFlat
                         | Screen::FormulaSliceParam
                         | Screen::FormulaSliceStart,
@@ -2046,7 +2460,15 @@ impl FractadyneApp {
             }
             Phase::Settle => {
                 let now = Instant::now();
-                ut.max_gap_ms = ut.max_gap_ms.max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0);
+                // A case 7 step's holds are its own, not the app's (`UiHold`): left out of the gap.
+                let held = self
+                    .harness
+                    .uitest_hold
+                    .as_mut()
+                    .map_or(0.0, |h| std::mem::take(&mut h.unseen_ms));
+                ut.max_gap_ms = ut
+                    .max_gap_ms
+                    .max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0 - held);
                 ut.last_tick = now;
                 // The frame the live view last put on screen, against its panel: one drawn smaller
                 // and shown as it was drawn (not a held finished picture while the next one forms).
@@ -2125,8 +2547,12 @@ impl FractadyneApp {
                     ctx.request_repaint();
                     ut.settle_until = now + std::time::Duration::from_millis(400);
                 }
+                let deep_values = deep_value_step(&ut.steps[ut.idx].kind);
                 if let Some(seen) = ut.tour_seen.as_mut() {
                     self.uitest_watch_tour(seen, now);
+                    if deep_values {
+                        self.uitest_watch_value_pictures(ctx, seen);
+                    }
                 }
                 // This runs after the frame's readings were checked and before its panes are drawn.
                 if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::DualCloseMidPass)) && ut.pane_closed.is_none() {
@@ -2215,10 +2641,22 @@ impl FractadyneApp {
                     }
                     // A `tour-values-*` step's tour, until it ends.
                     || (ut.tour_seen.is_some() && self.playback.as_ref().is_some_and(|p| !p.finished))
+                    // A long drag, until its release is fed.
+                    || (ut.tour_seen.is_some() && !self.harness.uitest_pointer.is_empty())
                     // A deep view after its formula's values moved: the reference for the last ones.
                     || (matches!(
                         ut.steps[ut.idx].kind,
-                        StepKind::Screen(Screen::FormulaSliderDeepBase | Screen::FormulaSliderDeep | Screen::TourValuesDeep)
+                        StepKind::Screen(
+                            Screen::FormulaSliderDeepBase
+                                | Screen::FormulaSliderDeep
+                                | Screen::TourValuesDeep
+                                | Screen::FormulaSliderDeepLong
+                                | Screen::FormulaSliderDeepInside
+                                | Screen::FormulaSliderDeepFe
+                                | Screen::FormulaSliderDeepSlow
+                                | Screen::FormulaSliderDeepHeld
+                                | Screen::FormulaSliderDeepDual
+                        )
                     )
                         && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
                     // ⭐The switch-cost steps also wait for a reference build: a method switch that
@@ -2250,8 +2688,8 @@ impl FractadyneApp {
                         }
                     }
                 });
-                let settling =
-                    busy || now.duration_since(ut.quiet_since) < std::time::Duration::from_millis(350);
+                let hold = self.harness.uitest_hold.as_ref();
+                let settling = busy || quiet_ms(now, ut.quiet_since, hold) < UITEST_QUIET_MS;
                 if !settling && now >= ut.settle_until {
                     if let Some(v) = ut.second_value.take() {
                         let exporting = Instant::now();
@@ -2273,11 +2711,33 @@ impl FractadyneApp {
                             Ok(pb) => {
                                 self.begin_playback(pb);
                                 let why = self.perf.gpu_ran_why[0];
-                                ut.tour_seen =
-                                    Some(TourSeen { started: Some(Instant::now()), passes: (why[0] + why[1]) as u64, ..Default::default() });
+                                ut.tour_seen = Some(TourSeen {
+                                    started: Some(Instant::now()),
+                                    passes: (why[0] + why[1]) as u64,
+                                    first_formula: self.custom.clone(),
+                                    ..Default::default()
+                                });
                             }
                             Err(e) => self.pending_toast = Some(format!("tour-values: {e}")),
                         }
+                        (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
+                        ut.settle_until = now + std::time::Duration::from_millis(1_500);
+                        ut.quiet_since = now;
+                    }
+                    if std::mem::take(&mut ut.long_drag) {
+                        let exporting = Instant::now();
+                        ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
+                        self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
+                        self.uitest_queue_long_drag();
+                        self.harness.uitest_hold = UiHold::for_step(&ut.steps[ut.idx].kind);
+                        ctx.request_repaint();
+                        let why = self.perf.gpu_ran_why[0];
+                        ut.tour_seen = Some(TourSeen {
+                            started: Some(Instant::now()),
+                            passes: (why[0] + why[1]) as u64,
+                            first_formula: self.custom.clone(),
+                            ..Default::default()
+                        });
                         (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
                         ut.settle_until = now + std::time::Duration::from_millis(1_500);
                         ut.quiet_since = now;
@@ -2302,7 +2762,7 @@ impl FractadyneApp {
                     };
                 if ready || now >= ut.hard_until {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
-                    ut.hard_until = now + std::time::Duration::from_millis(2_000); // screenshot-reply timeout
+                    ut.hard_until = now + std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS);
                     ut.phase = Phase::Shot;
                     // The screenshot shows THIS frame: its text is read once it is drawn.
                     ut.capture_text = true;
@@ -2320,7 +2780,9 @@ impl FractadyneApp {
                 if let Some(image) = shot {
                     let step = ut.steps[ut.idx].clone();
                     let recording = Instant::now();
+                    self.uitest_value_exports(&mut ut, &step);
                     let res = self.uitest_record(&ut, &step, &image);
+                    self.uitest_save_value_pictures(&mut ut);
                     // ⚠The formula steps' record exports the view, here on the UI thread, and an export
                     // of a custom formula compiles its own pipelines first: over a second when
                     // the driver has none of them cached. The app does neither, so that time is left
@@ -2333,7 +2795,9 @@ impl FractadyneApp {
                     }
                     ut.results.push(res);
                     ut.advance();
-                } else if Instant::now() >= ut.hard_until {
+                } else if Instant::now()
+                    >= shot_deadline(ut.hard_until, self.harness.uitest_hold.as_ref())
+                {
                     // Reply never came — record a timeout (no image) and move on rather than hang.
                     let step = ut.steps[ut.idx].clone();
                     ut.results.push(timeout_result(&step));
@@ -2432,9 +2896,19 @@ impl FractadyneApp {
 
     /// [`Self::uitest_export_view`] with the request changed by `edit` after it is built.
     fn uitest_export_view_with(&self, size: [u32; 2], edit: impl FnOnce(&mut fractadyne_gpu::ExportRequest)) -> Option<Vec<u8>> {
+        self.uitest_export_on(&self.sheet_cell_viewport(size), size, edit)
+    }
+
+    /// An export of `vp` at `size`, one sample a pixel, on the window's device, the request changed by
+    /// `edit` after it is built, as RGBA8.
+    fn uitest_export_on(
+        &self,
+        vp: &fractadyne_core::Viewport,
+        size: [u32; 2],
+        edit: impl FnOnce(&mut fractadyne_gpu::ExportRequest),
+    ) -> Option<Vec<u8>> {
         let rs = self.render_state.as_ref()?;
-        let vp = self.sheet_cell_viewport(size);
-        let mut req = self.current_export_request_for(&vp, self.julia_mode && !self.dual);
+        let mut req = self.current_export_request_for(vp, self.julia_mode && !self.dual);
         req.width = size[0];
         req.height = size[1];
         req.ss = 1;
@@ -2444,10 +2918,18 @@ impl FractadyneApp {
         Some(fractadyne_export::to_srgb8(&r.pixels))
     }
 
-    /// The canvas's size, as an export of it is made.
+    /// The canvas's size (in the dual view, the set's pane's), as an export of it is made.
     fn uitest_canvas_size(&self) -> [u32; 2] {
-        let [_, _, w, h] = self.central_rect_px.map(|v| v as u32);
+        let [_, _, w, h] = self.uitest_view_rect_px();
         [w, h]
+    }
+
+    /// The main view's rect in a screenshot, physical px `[x, y, w, h]`: the canvas, or in the dual
+    /// view its first pane, the set's (stage 3 step 4 case 4), which starts where the canvas does
+    /// and is `self.viewport`'s size. Every crop the walk holds against an export of the view.
+    fn uitest_view_rect_px(&self) -> [u32; 4] {
+        let size = [self.viewport.width_px, self.viewport.height_px];
+        main_view_rect_px(self.central_rect_px, self.dual, size)
     }
 
     /// Mean |difference| of the luma averaged over 12-pixel blocks, across the canvas's middle 60%,
@@ -2457,7 +2939,7 @@ impl FractadyneApp {
     /// place moves whole blocks.
     fn uitest_canvas_diff(&self, image: &egui::ColorImage, e: &[u8]) -> Option<f64> {
         const B: usize = 12;
-        let [cx, cy, cw, ch] = self.central_rect_px.map(|v| v as usize);
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(|v| v as usize);
         let iw = image.size[0];
         if cw < 10 * B || ch < 10 * B || e.len() < cw * ch * 4 {
             return None;
@@ -2546,9 +3028,40 @@ impl FractadyneApp {
         (off, None)
     }
 
-    /// One frame of a `tour-values-*` step's tour, before it is drawn ([`TourSeen`]).
+    /// Down on the slider's track where its value is, [`UITEST_LONG_DRAG`] moves by way of
+    /// [`UITEST_LONG_DRAG_TURN`], and up at [`UITEST_LONG_DRAG_END`].
+    fn uitest_queue_long_drag(&mut self) {
+        use crate::UiPointer::{FormulaTrackMove, FormulaTrackPress, FormulaTrackRelease};
+        let (from, to) = (UITEST_SLIDER_DRAG.0, UITEST_LONG_DRAG_END);
+        let turn = UITEST_LONG_DRAG_TURN;
+        let (out, back) = (turn - from, turn - to);
+        let along = |k: usize| {
+            let d = k as f32 / UITEST_LONG_DRAG as f32 * (out + back);
+            if d < out { from + d } else { turn - (d - out) }
+        };
+        let mut q: std::collections::VecDeque<_> = [FormulaTrackMove(from), FormulaTrackPress(from)].into_iter().collect();
+        q.extend((1..=UITEST_LONG_DRAG).map(|k| FormulaTrackMove(along(k))));
+        q.extend([FormulaTrackMove(to), FormulaTrackRelease(to)]);
+        self.harness.uitest_dial_seen = None;
+        self.harness.uitest_dial_waits = 0;
+        self.harness.uitest_pointer = q;
+    }
+
+    /// Whether the values of a `tour-values-*` step's tour or a `formula-slider-*long` step's drag
+    /// are moving now; None once it is over.
+    fn uitest_values_moving(&self) -> Option<bool> {
+        if let Some(pb) = self.playback.as_ref() {
+            return (!pb.finished).then_some(pb.cur_t > 0.5 && pb.cur_t < 3.0);
+        }
+        // Moving from the press to the release (the two events before it are the move and the press).
+        let left = self.harness.uitest_pointer.len();
+        (left > 0).then_some(left <= UITEST_LONG_DRAG + 2)
+    }
+
+    /// One frame of a `tour-values-*` step's tour, or of a `formula-slider-*long` step's drag, before
+    /// it is drawn ([`TourSeen`]).
     fn uitest_watch_tour(&self, seen: &mut TourSeen, now: Instant) {
-        let Some(pb) = self.playback.as_ref().filter(|p| !p.finished) else {
+        let Some(gliding) = self.uitest_values_moving() else {
             if seen.took_s == 0.0 {
                 seen.took_s = seen.started.map_or(0.0, |s| s.elapsed().as_secs_f64());
             }
@@ -2559,13 +3072,22 @@ impl FractadyneApp {
         if value != seen.last_value {
             seen.values += 1;
             seen.last_value = value;
+            seen.owed_since.get_or_insert(now);
         }
         let why = self.perf.gpu_ran_why[0];
         let passes = (why[0] + why[1]) as u64;
-        let gliding = pb.cur_t > 0.5 && pb.cur_t < 3.0;
         let started = passes > seen.passes;
         seen.passes = passes;
         seen.pictures += u32::from(started);
+        if started && seen.starts.len() < 12 {
+            seen.starts.push(seen.started.map_or(0.0, |s| now.duration_since(s).as_secs_f32()));
+        }
+        if let Some(at) = seen.owed_since {
+            seen.owed_ms = seen.owed_ms.max(now.duration_since(at).as_secs_f64() * 1000.0);
+        }
+        if started {
+            seen.owed_since = None;
+        }
         if let Some(at) = seen.last_picture.filter(|_| gliding) {
             seen.longest_ms = seen.longest_ms.max(now.duration_since(at).as_secs_f64() * 1000.0);
         }
@@ -2573,6 +3095,307 @@ impl FractadyneApp {
         if started || !gliding {
             seen.last_picture = Some(now);
         }
+    }
+
+    /// Stage 3 (`VALUE_REFRESH` 2), the deep steps: a value refresh's picture that came up while the values
+    /// moved is captured (at most [`VALUE_SHOTS`]): the values the refresh running at the last frame drew
+    /// are the ones on screen now. The screenshot comes back next frame, while the screen still shows
+    /// that picture (the next refresh's display gate holds it); the export it is held against waits for
+    /// the step's end ([`Self::uitest_value_exports`]), off the frames being watched.
+    fn uitest_watch_value_pictures(&self, ctx: &egui::Context, seen: &mut TourSeen) {
+        // The grid and color of the frame a capture was asked on, noted as its panes were drawn
+        // (`uitest_note_drawn`), here by the next frame's hook. ⚠`update` runs this hook, then steps
+        // `frame_idx`, then draws the panes: the frame asked at N is noted as N + 1.
+        if let Some(shot) = seen.value_shot.as_mut().filter(|s| s.drawn.is_none()) {
+            shot.drawn = self.harness.uitest_drawn.filter(|d| d.frame == shot.asked + 1);
+        }
+        if seen.value_shot.as_ref().is_some_and(|s| s.image.is_none()) {
+            let reply = ctx.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                    _ => None,
+                })
+            });
+            match (reply, seen.value_shot.take()) {
+                // Without its frame's grid there is nothing fair to hold it against: lost.
+                (Some(_), Some(shot)) if shot.drawn.is_none() => seen.value_lost += 1,
+                (Some(image), Some(mut shot)) => {
+                    shot.image = Some(image);
+                    seen.value_shots.push(shot);
+                }
+                (None, Some(shot)) if self.perf.frame_idx <= shot.asked + 10 => seen.value_shot = Some(shot),
+                (None, Some(_)) => seen.value_lost += 1,
+                _ => {}
+            }
+        }
+        let shown = self.ref_cache[0].shown_values;
+        let came_up = seen.value_pin.filter(|&(values, _)| shown == Some(values) && seen.value_shown != shown);
+        if let Some((values, pass_res)) = came_up {
+            // ⛔A picture of these values that came up as the second card's frame is that frame, at ITS
+            // size: the window's pass of the same values gave way to it (`supersedes_values`).
+            // Exported at the pass's 243x183 against a sharp 975x735 frame on screen, two of eight
+            // pictures read 2.8 and 3.0 levels from their own values' export, the rest 1.7-1.9 at
+            // 487x367 (RTX 3070 window, RTX 3080 worker, 2026-12-06).
+            let worker = self.uitest_worker_shown();
+            let res = worker.unwrap_or(pass_res);
+            let formula = self.drawn[0].formula.clone().filter(|f| f.shader.picture == values);
+            let room = seen.value_shot.is_none() && seen.value_shots.len() < VALUE_SHOTS;
+            if let (Some(formula), true, Some(true)) = (formula, room, self.uitest_values_moving()) {
+                let asked = self.perf.frame_idx;
+                seen.value_shot = Some(ValueShot {
+                    formula,
+                    res,
+                    asked,
+                    image: None,
+                    drawn: None,
+                    worker: worker.is_some(),
+                });
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            }
+        }
+        seen.value_shown = shown;
+        seen.value_pin = self.perf.pin[0].as_ref().filter(|p| p.value).map(|p| (p.values, p.resolution.get()));
+    }
+
+    /// Stage 3: each picture [`Self::uitest_watch_value_pictures`] captured, against an export at its
+    /// own values and one at the values the step began with, both on the grid of the frame it shows
+    /// ([`Self::uitest_export_drawn`], [`Self::uitest_cells_diff`]), and the two exports against each
+    /// other ([`exports_apart`]), once the step is over ([`Self::uitest_value_pictures_check`] reads
+    /// them). The pictures are kept to be written after the step's screenshot.
+    ///
+    /// ⛔Each export builds ITS OWN reference. In a deep view a formula's values are in its reference
+    /// orbit, and `z^2 + c + p1`'s p1 ONLY there (the step of the pixels' differences from it has
+    /// none). An export that swapped only the shader kept the reference of the step's last values, so
+    /// both came out the last values' picture: 57.7 levels from the RX 6800 XT's first capture, each,
+    /// 2026-12-01. So `self.custom` is swapped for each export and put back after:
+    /// [`Self::current_export_request_for`] builds a fresh reference from it and leaves the live
+    /// view's alone.
+    fn uitest_value_exports(&mut self, ut: &mut UiTest, step: &Step) {
+        if !deep_value_step(&step.kind) {
+            return;
+        }
+        let idx = ut.idx;
+        let Some(seen) = ut.tour_seen.as_mut() else { return };
+        let saved = self.custom.clone();
+        let first_formula = seen.first_formula.clone();
+        let mut diffs = Vec::new();
+        for (i, s) in seen.value_shots.iter().enumerate() {
+            let (Some(image), Some(drawn)) = (s.image.as_deref(), s.drawn) else { continue };
+            let mut export = |f: &std::sync::Arc<crate::custom_formula::CustomFormula>| {
+                self.custom = Some(f.clone());
+                crate::diag::alive();
+                self.uitest_export_drawn(s.res, &drawn)
+            };
+            let own = export(&s.formula);
+            let first = first_formula.as_ref().and_then(&mut export);
+            let diff = |e: &Option<Vec<u8>>| e.as_deref().and_then(|e| self.uitest_cells_diff(image, e, s.res));
+            let apart = own.as_deref().zip(first.as_deref()).and_then(|(a, b)| exports_apart(a, b, s.res));
+            diffs.push([diff(&own), diff(&first), apart]);
+            let name = |what: &str| format!("{idx:02}-{}-value{i}-{what}.png", step.name);
+            if let Some((size, canvas, cells)) = self.uitest_canvas_cells(image, s.res) {
+                seen.value_pngs.push((name("screen"), size, canvas));
+                seen.value_pngs.push((name("cells"), s.res, cells));
+            }
+            for (what, e) in [("export-own", own), ("export-first", first)] {
+                if let Some(e) = e {
+                    seen.value_pngs.push((name(what), s.res, e));
+                }
+            }
+        }
+        self.custom = saved;
+        seen.value_diffs = diffs;
+    }
+
+    /// An export of the view at `res` on the grid of a frame the window drew, colored as it was.
+    /// ⛔Not [`Self::uitest_export_view`]'s square pixels: a reduced frame fills the canvas on both
+    /// axes (the GPU's step is the span over the texture's size, each axis), its texels not square.
+    /// Square pixels fitted to the height were 1.85% wider at 32x23 on a 975x714 canvas, their
+    /// columns drifted off the frame's, and the dust of a right picture read 2.4-7.3 levels off it,
+    /// the more the farther from the center column (RTX 3080, 2026-12-02; on the frame's grid,
+    /// 0.9-1.7). The request is built over a region that holds the frame's on both axes, so its
+    /// reference serves it, then narrowed to the frame's; a frame wider than that is not compared
+    /// (logged; the check then reads it as off).
+    fn uitest_export_drawn(&self, res: [u32; 2], d: &DrawnFrame) -> Option<Vec<u8>> {
+        let mut vp = self.viewport.clone();
+        vp.set_size(f64::from(res[0]), f64::from(res[1]));
+        let fit = (self.viewport.width_px / f64::from(res[0].max(1))).max(self.viewport.height_px / f64::from(res[1].max(1)));
+        vp.units_per_pixel = self.viewport.units_per_pixel * fractadyne_core::FloatExp::from_f64(fit);
+        let wide = std::cell::Cell::new(false);
+        let e = self.uitest_export_on(&vp, res, |r| {
+            let span = d.span_in(r);
+            if span.x <= r.span_mantissa.x * 1.000_001 && span.y <= r.span_mantissa.y * 1.000_001 {
+                r.span_mantissa = span;
+            } else {
+                crate::diag::log_line(
+                    "harness",
+                    &format!("uitest: a value picture's frame spans {span:?}, past its export's {:?}: not compared", r.span_mantissa),
+                );
+                wide.set(true);
+            }
+            d.color_onto(r);
+        });
+        e.filter(|_| !wide.get())
+    }
+
+    /// Note the size of a second card's frame the main view takes in (`render.rs`, after `live_take`),
+    /// for a `--uitest` value picture's exports ([`Self::uitest_worker_shown`]). Nothing outside a UI
+    /// test.
+    pub(crate) fn uitest_note_worker_frame(&mut self, v: usize, res: [u32; 2]) {
+        if v == 0 && self.harness.uitest.is_some() {
+            self.harness.uitest_worker_res = Some(res);
+        }
+    }
+
+    /// The size of the second card's frame on the main view's screen, if the texture's latest picture
+    /// is one (`frozen_by_worker`: a frame of its own or a pin's latch clears it), noted as it was
+    /// taken in ([`Self::uitest_note_worker_frame`]).
+    fn uitest_worker_shown(&self) -> Option<[u32; 2]> {
+        self.harness
+            .uitest_worker_res
+            .filter(|_| self.ref_cache[0].frozen_by_worker)
+    }
+
+    /// Note the grid and color of the frame the window is drawing ([`DrawnFrame`]), for a `--uitest`
+    /// value picture's exports. Nothing outside a UI test.
+    pub(crate) fn uitest_note_drawn(&mut self, p: &fractadyne_gpu::MandelbrotParams) {
+        if self.harness.uitest.is_none() {
+            return;
+        }
+        self.harness.uitest_drawn = Some(DrawnFrame {
+            frame: self.perf.frame_idx,
+            span: p.span_mantissa,
+            delta_exp: p.delta_exp,
+            cycle: p.cycle,
+            offset: p.offset,
+            norm_mode: p.norm_mode,
+            norm_lo: p.norm_lo,
+            equalize: p.equalize,
+            palette_fade: p.palette_fade,
+            aa_filter: p.aa_filter,
+            aa_palette: p.aa_palette,
+            aa_sample: p.aa_sample,
+        });
+    }
+
+    /// The screenshot's canvas (its size, RGBA8) and its average over the cells one pixel of `res`
+    /// covers (RGBA8: what [`Self::uitest_cells_diff`] holds against an export).
+    fn uitest_canvas_cells(&self, image: &egui::ColorImage, res: [u32; 2]) -> Option<([u32; 2], Vec<u8>, Vec<u8>)> {
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(|v| v as usize);
+        let (rw, rh) = (res[0] as usize, res[1] as usize);
+        let iw = image.size[0];
+        if rw == 0 || rh == 0 || cw < rw || ch < rh || cx + cw > iw || (cy + ch) * iw > image.pixels.len() {
+            return None;
+        }
+        let px = |x: usize, y: usize| image.pixels[(cy + y) * iw + cx + x];
+        let mut canvas = Vec::with_capacity(cw * ch * 4);
+        for y in 0..ch {
+            for x in 0..cw {
+                let p = px(x, y);
+                canvas.extend_from_slice(&[p.r(), p.g(), p.b(), 255]);
+            }
+        }
+        let mut cells = Vec::with_capacity(rw * rh * 4);
+        for y in 0..rh {
+            for x in 0..rw {
+                let (mut a, mut m) = ([0.0f64; 3], 0usize);
+                for py in y * ch / rh..(y + 1) * ch / rh {
+                    for qx in x * cw / rw..(x + 1) * cw / rw {
+                        let p = px(qx, py);
+                        a[0] += f64::from(p.r());
+                        a[1] += f64::from(p.g());
+                        a[2] += f64::from(p.b());
+                        m += 1;
+                    }
+                }
+                let m = m.max(1) as f64;
+                cells.extend_from_slice(&[(a[0] / m).round() as u8, (a[1] / m).round() as u8, (a[2] / m).round() as u8, 255]);
+            }
+        }
+        Some(([cw as u32, ch as u32], canvas, cells))
+    }
+
+    /// Write the pictures [`Self::uitest_value_exports`] kept, after the step's screenshot: the
+    /// window's checker (`onright.py`) reads the oldest picture as the window's.
+    fn uitest_save_value_pictures(&self, ut: &mut UiTest) {
+        let dir = ut.out_dir.clone();
+        if let Some(seen) = ut.tour_seen.as_mut() {
+            for (name, size, bytes) in std::mem::take(&mut seen.value_pngs) {
+                uitest_save_rgba(&dir, &name, size, &bytes);
+            }
+        }
+    }
+
+    /// Stage 3's check of the pictures [`Self::uitest_watch_value_pictures`] captured, from
+    /// [`Self::uitest_value_exports`], each judged on its own (the user, 2026-12-02): every one within
+    /// 3 levels of the export at its own values ([`value_grid`]). It also counts the ones the step's first values are
+    /// at least four times as far from: only those can tell values apart (one taken before the values
+    /// moved far cannot, nor two exports that came out the same). With none of those it still passes
+    /// and says so; the runs that read it treat that like none captured. With none captured (the
+    /// setting off, or none came up while the values moved) there is nothing to hold, and it says so.
+    fn uitest_value_pictures_check(&self, ut: &UiTest) -> Check {
+        let seen = ut.tour_seen.clone().unwrap_or_default();
+        let own: Vec<Option<f64>> = seen.value_diffs.iter().map(|d| d[0]).collect();
+        let other: Vec<Option<f64>> = seen.value_diffs.iter().map(|d| d[1]).collect();
+        let apart: Vec<Option<f64>> = seen.value_diffs.iter().map(|d| d[2]).collect();
+        let worst = own.iter().map(|d| d.unwrap_or(f64::INFINITY)).fold(0.0, f64::max);
+        let tell = seen.value_diffs.iter().filter(|d| matches!((d[0], d[1]), (Some(o), Some(f)) if f >= 4.0 * o.max(1.0))).count();
+        let pass = worst <= 3.0;
+        let list = |v: &[Option<f64>]| v.iter().map(|d| d.map_or("-".to_string(), |d| format!("{d:.1}"))).collect::<Vec<_>>().join(", ");
+        let workers: Vec<usize> = seen
+            .value_shots
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.worker)
+            .map(|(i, _)| i)
+            .collect();
+        Check {
+            name: "value-pictures-own".into(),
+            verdict: if pass { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "{} value pictures captured while the values moved ({} captures lost), at {:?}; against exports at their own values \
+                 and size [{}] levels, at the values the step began with [{}]; the two exports apart [{}]; {} of them tell the values \
+                 apart; judged on grids of {:?} cells; the second card's frames among them {:?}",
+                own.len(),
+                seen.value_lost,
+                seen.value_shots.iter().map(|s| s.res).collect::<Vec<_>>(),
+                list(&own),
+                list(&other),
+                list(&apart),
+                tell,
+                seen.value_shots.iter().map(|s| value_grid(s.res)).collect::<Vec<_>>(),
+                workers,
+            ),
+        }
+    }
+
+    /// Mean |difference| of the luma between an export of `res` pixels and the screenshot's canvas
+    /// averaged over the cells one of its pixels covers, on [`value_grid`] across the middle 60% of
+    /// each axis: a picture a value refresh drew at 32 pixels, against the same 32 pixels, not against
+    /// a full-size export that its own coarseness would put tens of levels away; a larger one, both
+    /// averaged down to at most 32 cells across.
+    fn uitest_cells_diff(&self, image: &egui::ColorImage, e: &[u8], res: [u32; 2]) -> Option<f64> {
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(|v| v as usize);
+        let (rw, rh) = (res[0] as usize, res[1] as usize);
+        let iw = image.size[0];
+        if rw < 5 || rh < 5 || cw < rw || ch < rh || e.len() < rw * rh * 4 {
+            return None;
+        }
+        let luma = |r: u8, g: u8, b: u8| 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
+        let mut screen = Vec::with_capacity(rw * rh);
+        for y in 0..rh {
+            for x in 0..rw {
+                let (mut a, mut m) = (0.0, 0usize);
+                for py in y * ch / rh..(y + 1) * ch / rh {
+                    for px in x * cw / rw..(x + 1) * cw / rw {
+                        let p = *image.pixels.get((cy + py) * iw + cx + px)?;
+                        a += luma(p.r(), p.g(), p.b());
+                        m += 1;
+                    }
+                }
+                screen.push(a / m.max(1) as f64);
+            }
+        }
+        value_grid_diff(&screen, &rgba_luma(&e[..rw * rh * 4]), res)
     }
 
     /// The `tour-values-*` steps' check: the tour set many values, at home new pictures followed them,
@@ -2603,6 +3426,118 @@ impl FractadyneApp {
                 seen.frames, seen.took_s, seen.values, seen.pictures, seen.longest_ms, ut.max_gap_ms, self.perf.other_values_refs[0]
             ),
         }
+    }
+
+    /// The `formula-slider-*long` steps' check: the drag set many values, at home new pictures
+    /// followed them, the app kept up, and the last value's picture is on screen at the end. In the
+    /// deep view the pictures are only counted: each value needs its own reference.
+    fn uitest_long_drag_check(&self, deep: bool, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let seen = ut.tour_seen.clone().unwrap_or_default();
+        let off = self.uitest_export_view(self.uitest_canvas_size()).and_then(|e| self.uitest_canvas_diff(image, &e));
+        let old = ut.first_export.as_deref().and_then(|e| self.uitest_canvas_diff(image, e));
+        let value = self.custom.as_ref().map(|c| c.params[0].0);
+        let mode = self.render_mode(self.fractal, false, self.viewport.magnification());
+        let along = self.shown_formula_sliders().first().zip(value).map(|(s, v)| (v - s.min) / (s.max - s.min));
+        let let_go = along.is_some_and(|a| (a - f64::from(UITEST_LONG_DRAG_END)).abs() < 0.1);
+        let right = matches!((off, old), (Some(a), Some(o)) if a <= 3.0 && o >= 4.0 * a.max(1.0));
+        let moved = seen.values >= 20
+            && ut.max_gap_ms <= 250.0
+            && (deep || (seen.pictures >= 20 && seen.owed_ms <= 100.0));
+        Check {
+            name: if deep { "a long deep slider drag ends on the last value's picture" } else { "a long slider drag is drawn" }.into(),
+            verdict: if right && let_go && moved && mode.is_direct() != deep { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "{mode:?}; {} frames in {:.1} s set {} values and started {} pictures, at {:?} s; a changed value waited at most \
+                 {:.0} ms for one; the longest gap between frames {:.0} ms; let go at {along:?} of its range, value {value:?}, {} pointer events left; \
+                 the live picture against an export of it {off:?} levels, against the first value's {old:?}; {} references thrown \
+                 away for older values (since the app started)",
+                seen.frames,
+                seen.took_s,
+                seen.values,
+                seen.pictures,
+                seen.starts,
+                seen.owed_ms,
+                ut.max_gap_ms,
+                self.harness.uitest_pointer.len(),
+                self.perf.other_values_refs[0]
+            ),
+        }
+    }
+
+    /// The `formula-slider-deep-inside` step's check: the long drag's (the last value's picture on screen,
+    /// far from the first value's; let go where meant; the app kept up), and the step tests what it is
+    /// named after: the last values' export is one color, the inside's (nothing escaped). Its own name, so
+    /// a judge can tell it from the deep long drag's.
+    fn uitest_inside_drag_check(&self, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let mut c = self.uitest_long_drag_check(true, ut, image);
+        let export = self.uitest_export_view(self.uitest_canvas_size());
+        let inside = export.as_deref().is_some_and(|e| e.len() >= 4 && e.chunks_exact(4).all(|p| p == &e[..4]));
+        c.name = "a deep slider drag over values that put the whole view inside ends on its picture".into();
+        if !inside {
+            c.verdict = Verdict::Fail;
+        }
+        c.detail = format!("the last values' export one color (all inside): {inside}; {}", c.detail);
+        c
+    }
+
+    /// The `formula-slider-deep-fe` step's check: the long drag's, and the view was floatexp (what the step is
+    /// named after). Its passes' sizes and times are the judge's, from the frame records.
+    fn uitest_fe_drag_check(&self, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let mut c = self.uitest_long_drag_check(true, ut, image);
+        let fe = self.render_mode(self.fractal, false, self.viewport.magnification()).is_floatexp();
+        c.name = "a deep slider drag in a floatexp view ends on the last value's picture".into();
+        if !fe {
+            c.verdict = Verdict::Fail;
+        }
+        c.detail = format!("floatexp: {fe}; {}", c.detail);
+        c
+    }
+
+    /// Case 7's check (`formula-slider-deep-slow` and `-held`): the long drag's, with the step's own holds left out of its
+    /// frame gap, and the step did what it is named after: it held the UI thread as planned ([`UiHold`]), on every frame
+    /// of the drag, or exactly once per [`UITEST_HOLD_EVERY`] moves and on the [`UITEST_HOLD_AFTER`] frames after the
+    /// release. Its own name, so a judge can tell it from the deep long drag's.
+    fn uitest_held_drag_check(&self, sc: Screen, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let mut c = self.uitest_long_drag_check(true, ut, image);
+        let h = self.harness.uitest_hold.clone().unwrap_or_default();
+        let slow = matches!(sc, Screen::FormulaSliderDeepSlow);
+        let planned = if slow {
+            h.holds as usize > UITEST_LONG_DRAG
+        } else {
+            h.holds as usize == UITEST_LONG_DRAG / UITEST_HOLD_EVERY + UITEST_HOLD_AFTER as usize
+        };
+        c.name = if slow {
+            "a deep slider drag with every frame held ends on the last value's picture"
+        } else {
+            "a deep slider drag with frames held a second ends on the last value's picture"
+        }
+        .into();
+        if !planned {
+            c.verdict = Verdict::Fail;
+        }
+        c.detail = format!(
+            "{} holds, {:.0} ms in all, as planned: {planned}; {}",
+            h.holds, h.held_ms, c.detail
+        );
+        c
+    }
+
+    /// Case 4's check (`formula-slider-deep-dual`): the long drag's, on the set's pane (the walk's
+    /// crops and exports take it in the dual view, [`Self::uitest_view_rect_px`]), and the view was
+    /// dual (what the step is named after). Each view's values, from the frame records, are the
+    /// judge's.
+    fn uitest_dual_drag_check(&self, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let mut c = self.uitest_long_drag_check(true, ut, image);
+        let dual = self.dual;
+        c.name =
+            "a deep slider drag in the dual view ends on the last value's picture in the set's pane"
+                .into();
+        if !dual {
+            c.verdict = Verdict::Fail;
+        }
+        let pane = self.uitest_view_rect_px();
+        c.detail = format!("dual: {dual}, the set's pane {pane:?} px; {}", c.detail);
+        c
     }
 
     /// The `formula-slice-*` steps' check: the live picture is the slice's, against an export of it
@@ -4559,6 +5494,26 @@ impl FractadyneApp {
             // The tour's first picture; `uitest_frame` starts the tour once it is up.
             Screen::TourValuesHome => self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false),
             Screen::TourValuesDeep => self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true),
+            // The same for a long drag, with the sliders in view (see `FormulaSliderBase`).
+            Screen::FormulaSliderLong | Screen::FormulaSliderDeepLong => {
+                let deep = matches!(s, Screen::FormulaSliderDeepLong);
+                self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
+            }
+            Screen::FormulaSliderDeepInside => self.uitest_show_slider_formula(UITEST_SLIDER_INSIDE, true),
+            Screen::FormulaSliderDeepSlow | Screen::FormulaSliderDeepHeld => {
+                self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true)
+            }
+            Screen::FormulaSliderDeepDual => {
+                self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true);
+                self.set_show_mode(crate::ShowMode::Both);
+            }
+            Screen::FormulaSliderDeepFe => {
+                self.uitest_show_slider_formula(UITEST_SLIDER_FE, true);
+                let v = crate::harness::corpus_view::corpus_view(crate::harness::corpus_view::DEEP_9E43);
+                self.render_cfg.max_iter = v.iters;
+                self.viewport.set_center_log2mag(v.re, v.im, v.log2mag);
+                self.invalidate_refs();
+            }
             Screen::FormulaSliceFlat | Screen::FormulaSliceParam | Screen::FormulaSliceStart => {
                 use fractadyne_core::ir::slice::Axis;
                 self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false);
@@ -6194,29 +7149,36 @@ impl FractadyneApp {
         // "Not blank": a rendered UI or fractal has tonal spread, so a flat one is a bug (FAIL). On
         // the canvas alone: the control panel stands inside the image's central 60%, and a deep view
         // calculated black passed every walk with it (2026-11-29: spread 14 with the panel, 0
-        // without; of 236 steps only the two flat by design below and the deep live view were flat).
+        // without; of 236 steps only the two flat by design below and the deep live view were flat;
+        // a third flat by design came later).
         // A deep Floatexp live view can legitimately be dark near an interior minibrot, and the
         // adaptive budget may not fully ramp within the settle — ambiguous, so WARN.
         let deep_ambiguous =
             matches!(&step.kind, StepKind::Live(v) if v.expect == RenderMode::Floatexp);
         let (_, canvas_sd, canvas_buckets) = canvas_stats(&image.pixels, w as usize, h as usize, self.central_rect_px);
         let blank = canvas_sd < 3.0 && canvas_buckets <= 2;
-        if let StepKind::Screen(sc @ (Screen::NoDerivative | Screen::NoStatistics)) = step.kind {
+        if let StepKind::Screen(sc @ (Screen::NoDerivative | Screen::NoStatistics | Screen::FormulaSliderDeepInside)) = step.kind {
             // Flat by design: Distance on a family without a distance estimate, or a statistics
             // method on one that records none, colors the whole view one color. The note under the
             // Method box says so, and this holds it to that, on the canvas alone (the panel stands
-            // inside the image's central 60% here).
+            // inside the image's central 60% here). So does a view whose formula puts all of it
+            // inside, as every value of `formula-slider-deep-inside`'s drag does.
             let (sd, b, one_color) = (canvas_sd, canvas_buckets, blank);
+            let inside = matches!(sc, Screen::FormulaSliderDeepInside);
             checks.push(Check {
-                name: if matches!(sc, Screen::NoDerivative) {
-                    "distance without a derivative is one color".into()
-                } else {
-                    "stripe without orbit statistics is one color".into()
+                name: match sc {
+                    Screen::NoDerivative => "distance without a derivative is one color".into(),
+                    Screen::NoStatistics => "stripe without orbit statistics is one color".into(),
+                    _ => "a view all inside is one color".into(),
                 },
                 verdict: if one_color { Verdict::Pass } else { Verdict::Fail },
                 detail: format!(
                     "canvas stddev {sd:.1}, {b} luma buckets{}",
-                    if one_color { "" } else { ": the panel's note says one color, and the view is not" }
+                    match (one_color, inside) {
+                        (true, _) => "",
+                        (false, true) => ": the values put the whole view inside, and the view is not one color",
+                        (false, false) => ": the panel's note says one color, and the view is not",
+                    }
                 ),
             });
         } else if blank {
@@ -7186,6 +8148,28 @@ impl FractadyneApp {
         }
         if let StepKind::Screen(sc @ (Screen::TourValuesHome | Screen::TourValuesDeep)) = step.kind {
             checks.push(self.uitest_tour_values_check(matches!(sc, Screen::TourValuesDeep), ut, image));
+        }
+        if let StepKind::Screen(sc @ (Screen::FormulaSliderLong | Screen::FormulaSliderDeepLong)) = step.kind {
+            checks.push(self.uitest_long_drag_check(matches!(sc, Screen::FormulaSliderDeepLong), ut, image));
+        }
+        if let StepKind::Screen(Screen::FormulaSliderDeepInside) = step.kind {
+            checks.push(self.uitest_inside_drag_check(ut, image));
+        }
+        if let StepKind::Screen(Screen::FormulaSliderDeepFe) = step.kind {
+            checks.push(self.uitest_fe_drag_check(ut, image));
+        }
+        if let StepKind::Screen(
+            sc @ (Screen::FormulaSliderDeepSlow | Screen::FormulaSliderDeepHeld),
+        ) = step.kind
+        {
+            checks.push(self.uitest_held_drag_check(sc, ut, image));
+        }
+        if let StepKind::Screen(Screen::FormulaSliderDeepDual) = step.kind {
+            checks.push(self.uitest_dual_drag_check(ut, image));
+        }
+        // Stage 3: the value pictures a deep drag or tour put up while the values moved.
+        if deep_value_step(&step.kind) {
+            checks.push(self.uitest_value_pictures_check(ut));
         }
         if let StepKind::Screen(sc @ (Screen::FormulaSliceFlat | Screen::FormulaSliceParam | Screen::FormulaSliceStart)) = step.kind {
             checks.push(self.uitest_slice_check(sc, image));

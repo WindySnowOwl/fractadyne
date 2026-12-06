@@ -144,6 +144,7 @@ pub(crate) use actuators::Actuators;
 /// §5.3, W4): `FrameKind`, decided once from what the frame handed the GPU, and `WalkSig`, built in
 /// one place.
 pub(crate) mod frame_plan;
+pub(crate) mod value_refresh;
 pub(crate) use frame_plan::{Resolution, WalkSig};
 /// The live frame's decisions as pure functions over a recorded inputs struct, and their recorder
 /// (design/live-render-robustness.md §5.4, W5); `--replay` (src/harness/replay.rs) replays them.
@@ -490,6 +491,13 @@ pub(crate) struct RecomputeInputs {
     /// is on and no audit has turned it off ([`nucleus_pick_enabled`]); the live view's builds
     /// while `NUCLEUS_REF_LIVE` is on as well ([`nucleus_pick_live_enabled`]).
     nucleus: bool,
+}
+
+impl RecomputeResult {
+    /// The custom formula's values it was built for (`CustomShader::picture`), else 0.
+    pub(crate) fn custom_key(&self) -> u64 {
+        self.custom
+    }
 }
 
 impl RecomputeInputs {
@@ -2885,6 +2893,13 @@ impl FractadyneApp {
     /// the previous safe reference on screen; `ref_ext_futile` remembers the verdict so the
     /// quality gate doesn't re-request the same doomed build every settle (cleared with the view).
     fn install_recompute_now(&mut self, vi: usize, mut res: RecomputeResult) {
+        // ⛔One for other values than the view draws is never its reference: with `VALUE_REFRESH`, a
+        // build started ahead (a tour's, a glide's) is for the values SET.
+        if self.perf.value_refresh && res.custom != self.view_reference_key(vi.min(1)) {
+            self.perf.other_values_refs[vi.min(1)] += 1;
+            refwaste_log("install", "OTHER-VALUES", res.ref_ms + res.series_ms + res.bla_ms);
+            return;
+        }
         if !res.coarse_stage {
             self.note_ref_source(&res);
         }
@@ -3203,6 +3218,7 @@ impl FractadyneApp {
         }
         let vc = &mut self.ref_cache[vi];
         vc.ref_pt = Some(res.rp);
+        vc.ref_values = res.custom;
         vc.orbit = res.orbit;
         vc.orbit_len = res.orbit_len;
         vc.crit = res.crit;
@@ -6739,6 +6755,10 @@ impl FractadyneApp {
         offscreen: bool,
         vidx: usize,
         vs: usize,
+        // Stage 3: this is a value refresh's frame, and the steps its pass, or the frame that opens
+        // one, may carry (0 = no cap; `value_refresh::Limits`).
+        value_pin: bool,
+        value_cap: u64,
     ) -> ChunkPlan {
         // This frame's pass is uncounted and charged for the whole frame until the walk below
         // says otherwise.
@@ -6839,7 +6859,10 @@ impl FractadyneApp {
                 pin_done_at: self.perf.pin_done_at[vs].load(std::sync::atomic::Ordering::Relaxed),
                 pin_dispatch_at: self.perf.pin_dispatch_at[vs],
                 late_readings: self.perf.late_readings[vs].clone(),
-                pin_inflight_max: crate::tunables::pin_inflight_max(self.perf.ts_supported),
+                // One pass at a time for a value refresh (`value_refresh` limit 1).
+                pin_inflight_max: if value_pin { 1 } else { crate::tunables::pin_inflight_max(self.perf.ts_supported) },
+                // A value refresh's passes record their pixels with the licenses they earn.
+                value_px: if value_pin { u32::try_from(spx.saturating_mul(u64::from(ss).pow(2))).unwrap_or(u32::MAX) } else { 0 },
                 no_timestamps: !self.perf.ts_supported,
                 growth_in_work: crate::tunables::cost().growth_in_work == 1,
                 pin_growth_lane: crate::tunables::cost().pin_growth_lane == 1,
@@ -6862,6 +6885,7 @@ impl FractadyneApp {
                     band_ms_len: self.perf.chunk_band_ms_len[vs],
                     band_ms_px: self.perf.chunk_band_ms_px[vs],
                     late_px: self.perf.chunk_late_px[vs],
+                    late_value_px: self.perf.chunk_late_value_px[vs],
                     onset_work: self.perf.chunk_onset_work[vs],
                     band_px: self.perf.chunk_band_px[vs],
                     step_cap_last: self.perf.chunk_step_cap_last[vs],
@@ -6885,6 +6909,7 @@ impl FractadyneApp {
             self.perf.chunk_band_ms_len[vs] = price.ledger.band_ms_len;
             self.perf.chunk_band_ms_px[vs] = price.ledger.band_ms_px;
             self.perf.chunk_late_px[vs] = price.ledger.late_px;
+            self.perf.chunk_late_value_px[vs] = price.ledger.late_value_px;
             self.perf.chunk_onset_work[vs] = price.ledger.onset_work;
             self.perf.chunk_band_px[vs] = price.ledger.band_px;
             self.perf.chunk_step_cap_last[vs] = price.ledger.step_cap_last;
@@ -7037,6 +7062,7 @@ impl FractadyneApp {
                 // A parked price belongs to the ledger it was earned in.
                 self.perf.chunk_late[vs] = [None; decide::LATE_MAX];
                 self.perf.chunk_late_px[vs] = [0; decide::LATE_MAX];
+                self.perf.chunk_late_value_px[vs] = [0; decide::LATE_MAX];
                 self.perf.late_readings[vs].clear();
             }
             if id.restarted {
@@ -7104,7 +7130,7 @@ impl FractadyneApp {
                 accum_active: self.perf.accum_active[vs],
                 walk_read_sig: self.perf.walk_read_sig[vs],
                 norm_sig_submit: self.perf.norm_sig_submit[vs],
-                pin_inflight_max: crate::tunables::pin_inflight_max(self.perf.ts_supported),
+                pin_inflight_max: if value_pin { 1 } else { crate::tunables::pin_inflight_max(self.perf.ts_supported) },
                 pin_span_share: crate::tunables::cost().pin_band_span,
                 pin_span_priced: crate::tunables::cost().pin_span_priced == 1,
                 band_ms: self.perf.chunk_band_ms[vs],
@@ -7127,6 +7153,8 @@ impl FractadyneApp {
                 step_cap_last: self.perf.chunk_step_cap_last[vs],
                 step_wall_last: self.perf.chunk_step_wall_last[vs],
                 card_ms_per_step: fractadyne_gpu::card_step_ms(RenderMode::Floatexp.to_u32()).unwrap_or(0.0),
+                no_escape: value_pin,
+                value_cap_iters: value_refresh::cap_iters(value_cap, spx.saturating_mul(u64::from(ss).pow(2))),
                 state: decide::DispatchState {
                     pin_inflight: self.perf.pin_inflight[vs],
                     pin_reg_pending: self.perf.pin_reg_pending[vs],
@@ -7218,6 +7246,12 @@ impl FractadyneApp {
             }
             if dispatch.pin_dispatched {
                 self.perf.pin_dispatch_at[vs] = crate::app_micros();
+                // …and a value refresh's pass is kept until its time comes (`value_refresh::Limits`).
+                if value_pin {
+                    let (frame, steps, at) = (self.perf.frame_idx, self.perf.pin_pass_steps[vs], self.perf.pin_dispatch_at[vs]);
+                    let px = spx.saturating_mul(u64::from(ss).pow(2));
+                    self.perf.value_limits[vs.min(1)].sent(frame, steps, px, at);
+                }
                 if let (Some([_, to]), Some((size, ..))) = (dispatch.chunk_range, dispatch.state.inflight) {
                     bl::emit(vs, bl::Kind::PinPass, to.saturating_sub(size), to, 0.0);
                 }
@@ -7439,6 +7473,32 @@ impl FractadyneApp {
         self.perf.hold_active[vs] = d.hold_active;
         if let Some(v) = d.hold_verified {
             self.perf.content[vs.min(1)].hold_verified = v;
+        }
+        // ⭐Stage 3 (the user, 2026-12-02): a walk at rest that keeps a value refresh's picture shows its
+        // own once that has converged (`value_refresh::walk_converged`), and goes on underneath: the GPU
+        // serves the snapshot only while it is verified, and shows the walk live without it. ⛔Only a
+        // reading of a pass sent at rest counts: one of a moving pass after the snapshot would reveal a
+        // texture the drag left half drawn. So a moving frame moves the mark on (a frame planned as
+        // moving at the stop, `Limits::settling`, is one).
+        if let Some(since) = self.perf.hold_value_pic[vs] {
+            let ct = &mut self.perf.content[vs.min(1)];
+            let ready = ct.last.as_ref().is_some_and(|r| {
+                crate::render::value_refresh::walk_converged(r.tag, r.cursor, r.escaped, r.px, r.esc_max_bits, since)
+            });
+            if !d.display_hold {
+                self.perf.hold_value_pic[vs] = None;
+            } else if interacting {
+                self.perf.hold_value_pic[vs] = Some(self.perf.frame_idx);
+            } else if ready && ct.hold_verified {
+                ct.hold_verified = false;
+                self.perf.hold_value_pic[vs] = None;
+                if crate::diag::trace_on("tile") {
+                    crate::diag::trace(
+                        "tile",
+                        format!("value-hold-reveal v={vs} f={}: the walk at rest has converged; shown over the value picture", self.perf.frame_idx),
+                    );
+                }
+            }
         }
         if let Some(p) = d.aa_probe {
             self.perf.aa_probe[vs] = Some((p.ss, p.frame, 0.0, p.steps));
@@ -8308,8 +8368,37 @@ impl FractadyneApp {
         // (tiled settles can) overwrites the first; `plan_calls` says how many there were.
         {
             use crate::diag::frame_record::present;
+            // The values this frame's pass reads (`build_params`' `values_now`).
+            let values_now = self.custom_key_for(fractal);
+            let offscreen = self.render_cli.run;
+            let taken_up = &mut self.perf.value_seq[vsub];
+            if taken_up.0 != values_now {
+                *taken_up = (values_now, taken_up.1.wrapping_add(1));
+            }
+            let val_seq = taken_up.1;
             let rc = &self.ref_cache[vi];
+            // …of the picture on screen: a held one's while it is shown.
+            let shown =
+                value_refresh::on_screen(display_hold, self.perf.content[vsub].hold_verified, self.perf.hold_values[vs], rc.shown_values);
             let r = &mut self.perf.rec[vsub];
+            r.val_seq = val_seq;
+            r.val_bits = value_refresh::seen_bits(
+                values_now != 0 && !mode.is_direct() && !offscreen,
+                value_refresh::Values {
+                    set: if self.perf.value_refresh { self.perf.values_set[vsub] } else { values_now },
+                    drawn: values_now,
+                    shown,
+                },
+                self.perf.pin[vsub].as_ref().map(|p| p.values),
+            );
+            if r.val_bits & value_refresh::seen::TRACKED != 0 {
+                let lim = &self.perf.value_limits[vsub];
+                r.val_bits |= value_refresh::motion_bits(
+                    self.perf.pin[vsub].as_ref().is_some_and(|p| p.value),
+                    lim.held_frame > 0 && lim.held_frame == self.perf.frame_idx,
+                    lim.cut_out,
+                );
+            }
             r.plan_calls = r.plan_calls.saturating_add(1);
             r.mode = mode.to_u32().min(u8::MAX as u32) as u8;
             r.res_w = resolution[0];
@@ -8450,11 +8539,69 @@ impl FractadyneApp {
         }
     }
 
-    /// Build the GPU params for one fractal view, computing the perturbation
-    /// reference (deep Mandelbrot) or selecting the direct df32 path. Shared by the
-    /// single view and both panels of the dual view.
+    /// [`Self::build_params_drawing`], which see, of the custom formula the view draws. With
+    /// `VALUE_REFRESH` on, that can be other than the one set (`value_refresh`): it is `self.custom`
+    /// while the frame is built, and at no other time.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn build_params(
+        &mut self,
+        center_bf: [fractadyne_core::BigFloat; 2],
+        center: (f64, f64),
+        span: (fractadyne_core::FloatExp, fractadyne_core::FloatExp),
+        magnification: f64,
+        log2mag: f64,
+        fractal: FractalKind,
+        julia: bool,
+        eff_iter: u32,
+        interacting: bool,
+        aa_target: u32,
+        resolution: [u32; 2],
+        view_id: u32,
+        reproject: Option<[f32; 2]>,
+    ) -> MandelbrotParams {
+        let v = (view_id as usize).min(1);
+        // Stage 3's limits (`value_refresh::Limits`): what has come of this view's value passes. A still
+        // view ends the cut-out, one that settles too (below): a value pass there may take long.
+        self.value_times(v, interacting);
+        if !self.perf.value_refresh {
+            return self.build_params_drawing(
+                center_bf, center, span, magnification, log2mag, fractal, julia, eff_iter, interacting, aa_target,
+                resolution, view_id, reproject,
+            );
+        }
+        self.perf.values_set[v] = self.custom_key_for(fractal);
+        let drawing = self.choose_drawn(fractal, julia, magnification, interacting, v);
+        let refresh = self.perf.pin[v].as_ref().map(|p| (p.started_frame, p.values));
+        let set = std::mem::replace(&mut self.custom, drawing);
+        self.drop_refs_of_other_values(v);
+        // ⭐Stage 3 at the stop (`Limits::settling`): until a picture of the values the view stopped at
+        // is up, its frames are planned as a moving view's (one sample a pixel), so a value refresh
+        // draws them small first, and the walk at rest then holds that picture, not the drag's first.
+        let settling = self.value_settling(v, fractal, julia, magnification, interacting);
+        let (moving, aa) = if settling { (true, 1) } else { (interacting, aa_target) };
+        let params = self.build_params_drawing(
+            center_bf, center, span, magnification, log2mag, fractal, julia, eff_iter, moving, aa, resolution, view_id,
+            reproject,
+        );
+        let drawn = self.custom_key_for(fractal);
+        self.custom = set;
+        // A refresh of the values drawn that ended, and not on the screen (`Progress::ended_unshown`).
+        // ⛔One of other values, which `must_stop` ended, is not one of these.
+        if let Some((started, own)) = refresh.filter(|&(_, own)| own == drawn) {
+            let running = self.perf.pin[v].as_ref().is_some_and(|p| p.started_frame == started);
+            if !running && self.ref_cache[v].shown_values != Some(own) {
+                self.drawn[v].ended_unshown = true;
+            }
+        }
+        params
+    }
+
+    /// Build the GPU params for one fractal view, computing the perturbation
+    /// reference (deep Mandelbrot) or selecting the direct df32 path. Shared by the
+    /// single view and both panels of the dual view. Of `self.custom`, as [`Self::build_params`] has
+    /// it, where it is a custom formula's.
+    #[allow(clippy::too_many_arguments)]
+    fn build_params_drawing(
         &mut self,
         center_bf: [fractadyne_core::BigFloat; 2],
         center: (f64, f64),
@@ -8483,6 +8630,8 @@ impl FractadyneApp {
         // The pin's verdict runs FIRST, on the live inputs: `Adopt` must land before `reuse_hold`
         // reads `frozen_l2`, and only `Continue` licenses the shadowing.
         let vsub = (view_id as usize).min(1);
+        // The custom formula's values this frame draws, whatever a pin began with (`value_refresh`).
+        let values_now = self.custom_key_for(fractal);
         // The pane's rotation (a pin frame's is the pin's: see the shadowing below).
         let view_rot = if view_id == 1 { self.julia_viewport.rotation } else { self.viewport.rotation };
         // The panel-size PARAM, saved before `resolution` is rebound downstream: the pin captures
@@ -8544,7 +8693,48 @@ impl FractadyneApp {
                     && crate::motion_worker::frame_quality(rc.frozen_res, rc.frozen_l2, log2mag)
                         >= crate::motion_worker::frame_quality(pin_res, p.log2mag, log2mag)
             });
-            let verdict = if superseded {
+            // ⛔Before everything that could go on with it, show it or run its next set: a pass on other
+            // values than its own would mix two pictures (`value_refresh`).
+            let other_values = self.perf.pin[vsub]
+                .as_ref()
+                .is_some_and(|p| value_refresh::must_stop(self.perf.value_refresh, p.values, values_now));
+            // ⭐A VALUE REFRESH (stage 3) stops when its pass in flight runs past the pin gate's wait,
+            // where the gate would let the next out behind it, and once value refreshes are cut out
+            // (`value_refresh` limits 1 and 3). The old picture stays.
+            let limited = self.perf.pin[vsub].as_ref().is_some_and(|p| p.value) && {
+                let age = crate::app_micros().saturating_sub(self.perf.pin_dispatch_at[vsub]);
+                let wait = pin_gate_timeout_us(
+                    self.perf.pin_reg_pending[vsub] == 0,
+                    self.perf.last_dt_ms,
+                    crate::tunables::cost().pin_timeout_scaled == 1,
+                );
+                let late = value_refresh::is_late(self.perf.pin_inflight[vsub], age, wait);
+                let lim = &mut self.perf.value_limits[vsub];
+                if late && !lim.late {
+                    (lim.late, lim.cut_out) = (true, true);
+                    crate::diag::log_line(
+                        "render",
+                        &format!(
+                            "value refresh v{vsub}: its pass is still running after {:.0} ms (the pin gate waits {:.0} ms): \
+                             stopped, and none starts until it has finished and the view has been still",
+                            age as f64 / 1000.0,
+                            wait as f64 / 1000.0,
+                        ),
+                    );
+                }
+                lim.late || lim.cut_out
+            };
+            // Stage 3: a worker frame on screen ends only a pin of the values it shows (`supersedes_values`).
+            let shown = self.ref_cache[vsub].shown_values;
+            let superseded = superseded
+                && self.perf.pin[vsub].as_ref().is_some_and(|p| {
+                    crate::motion_worker::supersedes_values(self.perf.value_motion, shown, p.values)
+                });
+            let verdict = if limited {
+                PinVerdict::Stop(PinStop::Limit)
+            } else if other_values {
+                PinVerdict::Stop(PinStop::Values)
+            } else if superseded {
                 self.perf.live_stats[vsub].superseded += 1;
                 PinVerdict::Stop(PinStop::Superseded)
             } else {
@@ -8591,7 +8781,12 @@ impl FractadyneApp {
                         panel: panel_res,
                         frame_idx: self.perf.frame_idx,
                         cursor: self.perf.chunk_cursor[vsub],
-                        policy: self.refresh_policy(),
+                        // A value refresh at the stop ends once its picture has converged.
+                        policy: value_refresh::pin_policy(
+                            pin.value,
+                            self.perf.value_limits[vsub].settle_from != 0,
+                            self.refresh_policy(),
+                        ),
                         detail: ct.detail_for(tag).map(|d| d && !blackout),
                         reading_final: ct.reading_final_for(tag, pin.gpu_iter),
                         converged: ct.converged_for(tag),
@@ -8623,6 +8818,8 @@ impl FractadyneApp {
                     // drift → `reuse_hold` reprojects the new texture (the reveal, through the
                     // ordinary freeze path — a proven drop, not a new gate); large drift → the
                     // next pin starts this same frame, snapshotting the fresh texture.
+                    self.ref_cache[vsub].shown_values = Some(pin.values);
+                    self.perf.texture_value_pic[vsub] = pin.value;
                     self.ref_cache[vsub].frozen_center = Some(pin.center_bf.clone());
                     self.ref_cache[vsub].frozen_l2 = pin.log2mag;
                     self.ref_cache[vsub].frozen_rot = pin.rotation;
@@ -8694,6 +8891,12 @@ impl FractadyneApp {
                             self.perf.content[vsub].blank_walks.saturating_add(1);
                         self.perf.blank_walks_total[vsub] =
                             self.perf.blank_walks_total[vsub].wrapping_add(1);
+                        // Stage 3 at the stop: a value refresh's blank is its values' picture, and the
+                        // walk at rest draws it (`value_refresh::Limits::ended_blank`).
+                        let blank_values = self.perf.pin[vsub].as_ref().filter(|p| p.value).map(|p| p.values);
+                        if let Some(values) = blank_values {
+                            self.perf.value_limits[vsub].ended_blank(values);
+                        }
                     }
                     // A pin the view outran (drift / age) is the strongest "too slow at this
                     // resolution" reading there is; other abandons say nothing about cost.
@@ -8709,7 +8912,7 @@ impl FractadyneApp {
                         PinStop::Drift | PinStop::Pan | PinStop::Turn => bl::Abandon::Drift,
                         PinStop::Age => bl::Abandon::Age,
                         PinStop::Superseded => bl::Abandon::Superseded,
-                        PinStop::Orbit | PinStop::Panel => bl::Abandon::Rekeyed,
+                        PinStop::Orbit | PinStop::Panel | PinStop::Values => bl::Abandon::Rekeyed,
                         _ => bl::Abandon::Other,
                     };
                     bl::emit(vsub, bl::Kind::PinAbandon, why as u32, 0, 0.0);
@@ -9055,6 +9258,28 @@ impl FractadyneApp {
         // …and its pass asks for the live-refresh timer (`MandelbrotParams::live_timing`).
         self.perf.live_pass[vsub] = live_refresh;
         let res_scale = crate::render::frame_plan::refresh_scale(live_refresh && !split_frame, motion_scale, res_scale);
+        // ⭐STAGE 3 (`VALUE_REFRESH` 2, `value_refresh`): a moving deep view keeps the picture on screen
+        // only if it is of the values it draws. Otherwise this frame starts a new one, as a zoom's
+        // refresh does, unless a limit keeps the old one (`Limits::may_start`). Not on a pin's frame,
+        // nor where a live refresh draws the frame anyway.
+        let value_new = value_refresh::wants_picture(
+            self.perf.value_motion,
+            fractal == FractalKind::Custom && is_pert && !self.render_cli.run,
+            interacting && !pin_frame && !live_refresh,
+            self.ref_cache[vsub].shown_values,
+            values_now,
+        );
+        let value_go = value_new && self.perf.value_limits[vsub].may_start(self.perf.pin_inflight[vsub]);
+        if value_new && !value_go {
+            self.perf.value_limits[vsub].held_frame = self.perf.frame_idx;
+        }
+        // …and a value refresh's own frames are no reuse hold's either. A zoom's refresh is left alone
+        // because its own view has drifted from the picture on screen; a value refresh's has not, and
+        // the hold took its second frame and dropped it after one pass ("Froze", as `value-false-stop`
+        // shows of a refresh that starts while the view moves). The self-test `value-motion` found it.
+        let value_pin = pin_frame && self.perf.pin[vsub].as_ref().is_some_and(|p| p.value);
+        // …at no more than the size tests give it (`VALUE_REFRESH_SIDE`).
+        let res_scale = crate::render::frame_plan::value_side_scale(value_go, res_scale, panel_res, crate::tunables::cost().value_side);
         // …or a frame from the second GPU is on screen that a refresh of this device, at the
         // resolution it would render, could not show better (`motion_worker`): a walk started now
         // would only be abandoned for it.
@@ -9067,6 +9292,8 @@ impl FractadyneApp {
             && interacting
             && self.ref_cache[view_id as usize].direct_view.is_none()
             && !live_refresh
+            && !value_go
+            && !value_pin
             && !self.autopilot.stepping
             && ((frozen_drift < REFRESH_OCTAVES && (frozen_fresh || zoom_drift < REFRESH_MIN_DRIFT)) || worker_hold);
         // ⭐W6 (U20): the reuse-hold reprojects the LIVE texture itself — outside every content check
@@ -10031,6 +10258,20 @@ impl FractadyneApp {
             }
             h.finish()
         };
+        // Stage 3's caps (`value_refresh` limits 2 and 4): a value refresh's pass no larger than its cap,
+        // nor than the start-up budget where the mode has no calibration, and the frame that opens one no
+        // larger than the start-up budget.
+        let value_cap = if value_pin {
+            value_refresh::pass_cap(
+                self.perf.value_limits[vsub].cap,
+                self.perf.calibrated_mode(vsub),
+                self.perf.bootstrap_steps(vsub),
+            )
+        } else if value_go {
+            self.perf.bootstrap_steps(vsub)
+        } else {
+            0
+        };
         let ChunkPlan { chunk_range, chunk_idx, probe_fired, pass: chunk_pass } = self.bp_chunk_tiling(
             center,
             magnification,
@@ -10056,6 +10297,8 @@ impl FractadyneApp {
             offscreen,
             vidx,
             vs,
+            value_pin,
+            value_cap,
         );
         // A whole frame at the panel's own resolution in one dispatch, no grid and no walk: a finished
         // picture, as a completed grid is. What the trap phase animation steps on
@@ -10665,6 +10908,7 @@ impl FractadyneApp {
                     magnification,
                     log2mag,
                     rotation: view_rot,
+                    values: values_now,
                     upp_l2,
                     eff_iter,
                     gpu_iter,
@@ -10678,6 +10922,7 @@ impl FractadyneApp {
                     started_frame: self.perf.frame_idx,
                     split: 0,
                     split_next: 0,
+                    value: value_go,
                 });
                 bl::emit(vsub, bl::Kind::PinStart, gpu_iter, bl::pack_res(resolution[0], resolution[1]), 0.0);
                 bl::emit(vsub, bl::Kind::PinPass, 0, end, 0.0);
@@ -10696,6 +10941,12 @@ impl FractadyneApp {
                 self.perf.pin_pass_steps[vs] = self.perf.fe_steps_last[vs];
                 self.perf.pin_pass_frame[vs] = self.perf.frame_idx;
                 self.perf.pin_pass_gpu_ms[vs] = -1.0;
+                // A value refresh's cap starts at its first pass (`value_refresh::Limits::begin`).
+                if value_go {
+                    let (frame, steps, at) = (self.perf.frame_idx, self.perf.pin_pass_steps[vs], self.perf.pin_dispatch_at[vs]);
+                    let px = spx.saturating_mul(u64::from(ss).pow(2));
+                    self.perf.value_limits[vsub].begin(frame, steps, px, at);
+                }
                 // The display gate engages NOW — the early decision could not see a start.
                 // `hold_active` was cleared there this frame, so the snapshot is fresh by
                 // construction (it must be: this pass is about to compose over the texture).
@@ -10748,6 +10999,7 @@ impl FractadyneApp {
                         magnification,
                         log2mag,
                         rotation: view_rot,
+                        values: values_now,
                         upp_l2,
                         eff_iter,
                         gpu_iter,
@@ -10761,6 +11013,7 @@ impl FractadyneApp {
                         started_frame: self.perf.frame_idx,
                         split: k,
                         split_next: 1,
+                        value: false,
                     });
                     self.perf.chunk_dirty[vsub] = true;
                     // The display gate, exactly as a walk's pin-start takes it: a snapshot only of
@@ -10798,8 +11051,20 @@ impl FractadyneApp {
             let real_frame = reproject.is_none() && !pin_frame && !pin_started && !split_started;
             // On a pin frame the locals describe the pinned view; the live one was saved.
             let l2_now = if pin_frame { live_l2 } else { log2mag };
-            if let Some((d, into_hold)) = self.live_take(vi, interacting, l2_now, real_frame, display_hold, hold_copy) {
+            if let Some((d, into_hold)) = self.live_take(
+                vi,
+                interacting,
+                l2_now,
+                real_frame,
+                display_hold,
+                hold_copy,
+                values_now,
+            ) {
                 let t = &d.ticket;
+                // With stage 3 on it is a picture of the values this frame draws (`takes_values`); off,
+                // its values are not followed, as before.
+                self.ref_cache[vi].shown_values = self.perf.value_motion.then_some(t.values);
+                self.perf.texture_value_pic[vi] = false;
                 self.ref_cache[vi].frozen_center = Some(t.center_bf.clone());
                 self.ref_cache[vi].frozen_l2 = t.log2mag;
                 self.ref_cache[vi].frozen_rot = t.rotation;
@@ -10811,9 +11076,12 @@ impl FractadyneApp {
                 self.perf.hold_jump[vi.min(1)] = false;
                 self.perf.content[vsub].note_adopt(crate::app_micros());
                 bl::emit(vi, bl::Kind::WorkerFrame, into_hold as u32, 0, 0.0);
+                self.uitest_note_worker_frame(vi, t.res);
                 if into_hold {
                     self.perf.content[vsub].hold_verified = true;
                     self.perf.hold_view[vs] = self.ref_cache[vi].drawn_view();
+                    self.perf.hold_values[vs] = self.perf.value_motion.then_some(t.values);
+                    self.perf.hold_value_pic[vs] = None;
                 } else {
                     // Complete by construction, and checked to hold a picture on the worker.
                     let ct = &mut self.perf.content[vsub];
@@ -10897,6 +11165,9 @@ impl FractadyneApp {
                 (self.perf.hold_uv[vs], self.perf.hold_turn[vs]) =
                     self.place_held(vi, held.as_ref(), &center_bf, log2mag, delta_exp, span, precision, false);
                 self.perf.hold_view[vs] = held;
+                // …and whose values it is, before the latch below names the texture's new ones.
+                self.perf.hold_values[vs] = self.ref_cache[vi].shown_values;
+                self.perf.hold_value_pic[vs] = self.perf.texture_value_pic[vi].then_some(self.perf.frame_idx);
             }
             // While a PIN (or its dirty residue) gates the display, the snapshot transform is
             // recomputed EVERY frame against the LIVE view — the frozen bookkeeping still
@@ -10951,6 +11222,8 @@ impl FractadyneApp {
                         );
                     }
                 }
+                self.ref_cache[vi].shown_values = Some(values_now);
+                self.perf.texture_value_pic[vi] = false;
                 self.ref_cache[vi].frozen_center = Some(center_bf.clone());
                 self.ref_cache[vi].frozen_l2 = log2mag;
                 self.ref_cache[vi].frozen_rot = view_rot;
@@ -11073,6 +11346,8 @@ impl FractadyneApp {
             let moved = display_hold && !hold_copy && drawn != here;
             if hold_copy {
                 self.perf.hold_view[vs] = drawn;
+                self.perf.hold_values[vs] = self.ref_cache[vi].shown_values;
+                self.perf.hold_value_pic[vs] = self.perf.texture_value_pic[vi].then_some(self.perf.frame_idx);
             } else if moved {
                 self.perf.hold_jump[vi.min(1)] = true;
             }
@@ -11084,6 +11359,8 @@ impl FractadyneApp {
             // (A settle grid's zero-area hold draws nothing.)
             if tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
                 self.ref_cache[vi].direct_view = here;
+                self.ref_cache[vi].shown_values = Some(values_now);
+                self.perf.texture_value_pic[vi] = false;
                 self.perf.hold_jump[vi.min(1)] = false;
             }
         }
@@ -11204,7 +11481,16 @@ impl FractadyneApp {
                 span: fractadyne_core::SpanMantissa::new(live_smx, live_smy),
                 precision: live_prec,
             });
-            self.live_offer(&params, interacting, real, &center_bf, log2mag, aim, panel_res);
+            self.live_offer(
+                &params,
+                interacting,
+                real,
+                &center_bf,
+                log2mag,
+                aim,
+                panel_res,
+                values_now,
+            );
         }
         // A frame that draws a trap shape above the base needs the iterate pipelines of its tier: have
         // them ready here, timed, rather than built in the paint callback, whose stall guards read a
@@ -11326,6 +11612,13 @@ pub(crate) struct PinnedRefresh {
     /// The view's rotation its passes render at (design/view-rotation.md): a turn stops it
     /// ([`PinStop::Turn`]), and an adopted pin's frame is held at this angle (`RefCache::frozen_rot`).
     pub(crate) rotation: f64,
+    /// The custom formula's values its first pass drew. ⛔The walk's identity has the values, but a
+    /// pin skips its test, so a pass on others would go on from this one's state
+    /// (`value_refresh`). Only recorded so far.
+    pub(crate) values: u64,
+    /// A VALUE REFRESH (stage 3): started because the picture on screen was not of the values the
+    /// view draws (`value_refresh::wants_picture`). Only these are held to stage 3's limits.
+    pub(crate) value: bool,
     pub(crate) upp_l2: f64,
     /// The caller's iteration appetite at pin time (substituted as the frame's `eff_iter`).
     pub(crate) eff_iter: u32,
@@ -11401,6 +11694,10 @@ mod overtaken_tests;
 
 fn same_reference(vc: &crate::RefCache, res: &RecomputeResult, orbit_stats: crate::StatSet) -> bool {
     vc.ref_pt.as_ref() == Some(&res.rp)
+        // ⛔A custom formula's values are another orbit, though they leave the point and often the
+        // length as they were. Until `VALUE_REFRESH` a change of them always dropped the reference
+        // first.
+        && vc.ref_values == res.custom
         && vc.orbit_len == res.orbit_len
         && vc.partial == res.partial
         && vc.orbit_prec >= res.prec
@@ -11509,6 +11806,12 @@ pub(crate) enum PinStop {
     Settled,
     /// The reference changed (install or extension) — resume state is for another orbit.
     Orbit,
+    /// The custom formula's values are no longer the pin's (`VALUE_REFRESH`,
+    /// `value_refresh::must_stop`). Not one of [`pin_verdict`]'s: decided before it is asked.
+    Values,
+    /// A VALUE REFRESH's pass ran past the pin gate's wait, or value refreshes are cut out (stage 3,
+    /// `value_refresh` limits 1 and 3). Not one of [`pin_verdict`]'s either.
+    Limit,
     /// The live view zoomed past `PIN_ABANDON_OCTAVES` — re-pin at the live view instead.
     Drift,
     /// The live view panned the pinned content out of the picture.

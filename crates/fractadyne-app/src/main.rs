@@ -1366,6 +1366,20 @@ struct Perf {
     overtaken_installs: [u64; 2],
     /// References thrown away because the custom formula's values changed while they were built.
     other_values_refs: [u64; 2],
+    /// The custom formula's values each view last drew, and how many times it has taken up others
+    /// (the frame record's `val_seq`). Only recorded.
+    value_seq: [(u64, u16); 2],
+    /// `VALUE_REFRESH`, as the app started. A field, as a self-test plans frames both ways and may
+    /// not run under another setting.
+    value_refresh: bool,
+    /// `VALUE_REFRESH` 2, stage 3: a moving deep view draws the values it is at (implies
+    /// `value_refresh`). A field for the same reason.
+    value_motion: bool,
+    /// Stage 3's limits, per view (`render::value_refresh::Limits`).
+    value_limits: [crate::render::value_refresh::Limits; 2],
+    /// With it on, the values set as each view's frame began (the frame record's: the ones drawn
+    /// can be others).
+    values_set: [u64; 2],
     /// Latched once per session: a build rate this high is a bug, not a workload (the reactive
     /// path plus a full lookahead queue is single digits per second).
     build_storm_warned: bool,
@@ -1997,6 +2011,9 @@ struct Perf {
     chunk_band_ms_px: [[u32; crate::tunables::CHUNK_BANDS]; 2],
     /// The pixels each parked pin pass ran at (`decide::WalkLedger::late_px`).
     chunk_late_px: [[u32; render::decide::LATE_MAX]; 2],
+    /// The pixels each parked VALUE refresh pass ran at, 0 for an ordinary pin's
+    /// (`decide::WalkLedger::late_value_px`).
+    chunk_late_value_px: [[u32; render::decide::LATE_MAX]; 2],
     /// The settled walk's license past the view's escape onset, in work (`decide::WalkLedger::
     /// onset_work`, `WALK_ONSET`): cleared and shed with the band licenses.
     chunk_onset_work: [u64; 2],
@@ -2042,6 +2059,16 @@ struct Perf {
     /// under it (Undo or a bookmark while the one before is still being calculated: no gesture
     /// breaks the hold there, and a direct view needs no reference, so no freeze does either).
     hold_view: [Option<DrawnView>; 2],
+    /// The values of the custom formula the picture in the hold is of (`RefCache::shown_values` as the
+    /// snapshot was taken; `None`: not known, or a second card's frame). Only recorded: the frame
+    /// record's values on screen (`value_refresh::on_screen`).
+    hold_values: [Option<u64>; 2],
+    /// The live texture holds a picture a value refresh drew (`PinnedRefresh::value`, adopted), until
+    /// another frame is latched over it.
+    texture_value_pic: [bool; 2],
+    /// The hold snapshot is of such a picture: the frame it was taken on (`None`: it is not). A walk at
+    /// rest shows its own picture over it once that has converged (`value_refresh::walk_converged`).
+    hold_value_pic: [Option<u64>; 2],
     /// True while a view's settle grid has tiles left — holds the AA ramp and keeps repaints coming.
     tile_pending: [bool; 2],
     /// Progressive on-settle supersampling (deep-zoom despeckle): samples folded so far, whether the
@@ -2741,6 +2768,11 @@ impl Default for Perf {
             lookahead_installs: 0,
             overtaken_installs: [0, 0],
             other_values_refs: [0, 0],
+            value_seq: [(0, 0); 2],
+            value_refresh: crate::tunables::cost().value_refresh >= 1,
+            value_motion: crate::tunables::cost().value_refresh == 2,
+            value_limits: Default::default(),
+            values_set: [0, 0],
             build_storm_warned: false,
             rate_t0: None,
             recompute_per_s: 0.0,
@@ -2986,6 +3018,7 @@ impl Default for Perf {
             chunk_band_ms_len: [[0; crate::tunables::CHUNK_BANDS]; 2],
             chunk_band_ms_px: [[0; crate::tunables::CHUNK_BANDS]; 2],
             chunk_late_px: [[0; render::decide::LATE_MAX]; 2],
+            chunk_late_value_px: [[0; render::decide::LATE_MAX]; 2],
             chunk_onset_work: [0; 2],
             chunk_band_px: [[0; crate::tunables::CHUNK_BANDS]; 2],
             walk_onset: [0; 2],
@@ -3003,6 +3036,9 @@ impl Default for Perf {
             hold_uv: [[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]],
             hold_turn: [[0.0; 2]; 2],
             hold_view: [None, None],
+            hold_values: [None, None],
+            texture_value_pic: [false, false],
+            hold_value_pic: [None, None],
             tile_turn: u64::MAX,
             interact_frame: [0, 0],
             fe_iter_frame: [0, 0],
@@ -6243,6 +6279,10 @@ impl Default for TourRenderUi {
 #[derive(Clone)]
 struct RefCache {
     ref_pt: Option<[fractadyne_core::BigFloat; 2]>,
+    /// What the reference was built for (`RecomputeResult::custom`: a custom formula's values, else
+    /// 0). With `VALUE_REFRESH` it outlives a change of the values set, so it has to say
+    /// (`render::value_refresh`).
+    ref_values: u64,
     orbit: std::sync::Arc<Vec<[f32; 4]>>,
     orbit_len: u32,
     /// A Julia view's critical orbit, built with `orbit` (`render::critical_orbit`); empty otherwise.
@@ -6307,6 +6347,10 @@ struct RefCache {
     /// pins and the refresh clock, so a direct frame moves none of it; without this a held picture
     /// was placed by the last DEEP frame's view whatever had been drawn since (2026-11-29).
     direct_view: Option<DrawnView>,
+    /// The values of a custom formula the last picture drawn is of (`CustomShader::picture`; 0: no
+    /// custom formula), taken wherever its view is, a direct frame's too. `None`: not known. There
+    /// is none yet, or it is the second graphics card's. Only recorded (`render::value_refresh`).
+    shown_values: Option<u64>,
     /// When the frozen frame was rendered — ages the reuse-hold so a SLOW dive still refreshes
     /// real detail on a time floor (`REFRESH_MAX_SECS`), not just every `REFRESH_OCTAVES` of zoom.
     frozen_at: Option<Instant>,
@@ -6369,6 +6413,7 @@ impl Default for RefCache {
     fn default() -> Self {
         Self {
             ref_pt: None,
+            ref_values: 0,
             orbit: std::sync::Arc::new(Vec::new()),
             orbit_len: 0,
             crit: std::sync::Arc::new(Vec::new()),
@@ -6392,6 +6437,7 @@ impl Default for RefCache {
             frozen_l2: 0.0,
             frozen_rot: 0.0,
             direct_view: None,
+            shown_values: None,
             frozen_at: None,
             frozen_upp_l2: 0.0,
             frozen_frame: 0,
@@ -8172,6 +8218,8 @@ struct FractadyneApp {
     /// A progressive cold start's coarse preview, parked between arrival and its usefulness probe
     /// (`probe_pending_coarse`) — never installed sight-unseen; see `RecomputeResult::coarse_stage`.
     pending_coarse: [Option<crate::render::RecomputeResult>; 2],
+    /// What each view draws of a custom formula, where that can be other than the one set.
+    drawn: [crate::render::value_refresh::DrawnFormula; 2],
     /// A finished reference build parked because installing it would abort a young pinned
     /// refresh (`render::install_recompute`, `PIN_INSTALL_DEFER_FRAMES`); installed the frame the
     /// pin ends. Counts as "in flight" for the reactive spawn gate.
@@ -9109,6 +9157,8 @@ impl FractadyneApp {
                 shot,
                 uitest,
                 uitest_central_w: None,
+                uitest_drawn: None,
+                uitest_worker_res: None,
                 uitest_panel_w: None,
                 uitest_held_aa: None,
                 uitest_async_key: None,
@@ -9116,6 +9166,7 @@ impl FractadyneApp {
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,
+                uitest_hold: None,
                 uitest_modifiers: egui::Modifiers::NONE,
                 uitest_sheet_budget: None,
                 uitest_sheet_hold: false,
@@ -9377,6 +9428,7 @@ impl FractadyneApp {
             update_prompt_open: false,
             ref_cache: [RefCache::default(), RefCache::default()],
             pending_coarse: [None, None],
+            drawn: Default::default(),
             pending_install: [None, None],
             orbit_cache_mb: s.orbit_cache_mb.max(64),
             recompute_rx: [None, None],
@@ -11578,12 +11630,16 @@ impl FractadyneApp {
     /// result is for other values, and is thrown away when it is in (`RecomputeResult::custom`); the
     /// next build starts then. Nor is what the view has learned (its iterations, its color range)
     /// reset: the picture changes little from one frame of a drag to the next.
+    /// With `VALUE_REFRESH`, a view keeps the reference of the values it draws, and drops it as it
+    /// takes up others (`drop_refs_of_other_values`). Only those built ahead go here.
     fn drop_other_values_refs(&mut self) {
-        for cache in &mut self.ref_cache {
-            cache.ref_pt = None;
+        if !self.perf.value_refresh {
+            for cache in &mut self.ref_cache {
+                cache.ref_pt = None;
+            }
+            self.pending_coarse = [None, None];
+            self.pending_install = [None, None];
         }
-        self.pending_coarse = [None, None];
-        self.pending_install = [None, None];
         self.ref_prefetch.clear();
         self.hold_prefetch.clear();
     }
@@ -12736,6 +12792,11 @@ impl FractadyneApp {
             || self.palette_moving(view_id as usize)
         {
             self.schedule_repaint(ctx);
+        }
+        // What a `--uitest` value picture's exports are made on, for the set's pane as the single view
+        // notes it (ui/central.rs): without it every value picture of the dual view was lost.
+        if view_id == 0 {
+            self.uitest_note_drawn(&params);
         }
         add_mandelbrot(ui.painter(), rect, params);
         resp
@@ -19784,7 +19845,17 @@ impl eframe::App for FractadyneApp {
                 return;
             }
         }
-        if let Some(p) = self.harness.uitest_pointer.pop_front() {
+        let fed = self.harness.uitest_pointer.pop_front();
+        // A case 7 walk step holds the UI thread here, before the frame's own work (the walk's `UiHold`).
+        if let Some(h) = self.harness.uitest_hold.as_mut() {
+            let ms = h.frame(fed);
+            if ms > 0 {
+                let t = Instant::now();
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                h.took(t.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        if let Some(p) = fed {
             if let Some(e) = self.life_pointer_event(ctx, p) {
                 if let (crate::UiPointer::CycleTrackPress | crate::UiPointer::CycleTrackRelease, Some(t)) = (p, raw_input.time) {
                     self.harness.uitest_slider_times.push((matches!(p, crate::UiPointer::CycleTrackPress), t));
