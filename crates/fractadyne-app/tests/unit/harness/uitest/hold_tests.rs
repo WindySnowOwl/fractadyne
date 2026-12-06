@@ -61,3 +61,42 @@ fn other_steps_hold_nothing_and_the_gap_leaves_out_only_what_was_held() {
     assert_eq!(h.unseen_ms, 0.5);
     assert_eq!(h.held_ms, 1003.25);
 }
+
+#[test]
+fn the_held_steps_waits_leave_out_its_holds_and_the_slow_steps_do_not() {
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + std::time::Duration::from_millis(ms);
+    let mut held = UiHold::for_step(&StepKind::Screen(Screen::FormulaSliderDeepHeld)).unwrap();
+    held.took_at(at(1_000), 1_000.0);
+    held.took_at(at(2_010), 1_000.0);
+    // The holds that ended after a wait began are left out of it; one that ended before, or as it began, is not.
+    assert_eq!(held.held_out_of_waits(at(500)), 2_000.0);
+    assert_eq!(held.held_out_of_waits(at(1_000)), 1_000.0);
+    assert_eq!(held.held_out_of_waits(at(2_010)), 0.0);
+    // Quiet since 0.5 s: at 2.6 s that is 2.1 s of wall clock, 0.1 s of it the app's own, so not yet quiet.
+    assert!((quiet_ms(at(2_600), at(500), Some(&held)) - 100.0).abs() < 1e-6);
+    assert!(quiet_ms(at(2_600), at(500), Some(&held)) < UITEST_QUIET_MS);
+    // The slow step's holds are its frames' slowness: they stay in its waits.
+    let mut slow = UiHold::for_step(&StepKind::Screen(Screen::FormulaSliderDeepSlow)).unwrap();
+    slow.took_at(at(1_000), 30.0);
+    assert_eq!(slow.held_out_of_waits(at(500)), 0.0);
+    assert!((quiet_ms(at(2_600), at(500), Some(&slow)) - 2_100.0).abs() < 1e-6);
+    assert!((quiet_ms(at(2_600), at(500), None) - 2_100.0).abs() < 1e-6);
+}
+
+#[test]
+fn a_screenshot_reply_is_waited_for_longer_by_the_held_steps_holds_since_it_was_asked_for() {
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + std::time::Duration::from_millis(ms);
+    // Asked for at 10 s: without holds the reply is waited for until 12 s.
+    let deadline = at(10_000 + UITEST_SHOT_REPLY_MS);
+    assert_eq!(shot_deadline(deadline, None), deadline);
+    let mut held = UiHold::for_step(&StepKind::Screen(Screen::FormulaSliderDeepHeld)).unwrap();
+    held.took_at(at(9_000), 1_000.0); // before it was asked for: not left out
+    held.took_at(at(11_000), 1_000.0);
+    held.took_at(at(12_000), 1_000.0);
+    assert_eq!(shot_deadline(deadline, Some(&held)), at(14_000));
+    let mut slow = UiHold::for_step(&StepKind::Screen(Screen::FormulaSliderDeepSlow)).unwrap();
+    slow.took_at(at(11_000), 30.0);
+    assert_eq!(shot_deadline(deadline, Some(&slow)), deadline);
+}

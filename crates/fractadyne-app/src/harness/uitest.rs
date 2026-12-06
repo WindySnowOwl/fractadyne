@@ -785,6 +785,10 @@ const UITEST_HOLD_FRAME_MS: u64 = 30;
 const UITEST_HOLD_MS: u64 = 1_000;
 const UITEST_HOLD_EVERY: usize = 30;
 const UITEST_HOLD_AFTER: u32 = 3;
+/// How long the walk waits for a screenshot's reply, ms of wall clock (but for the held step's holds: [`shot_deadline`]).
+const UITEST_SHOT_REPLY_MS: u64 = 2_000;
+/// How long a step must be quiet before its screenshot, ms (but for the held step's holds: [`quiet_ms`]).
+const UITEST_QUIET_MS: f64 = 350.0;
 
 /// The UI thread held on purpose by a case 7 step: in `raw_input_hook`, before the frame's own work, so the hold falls
 /// between one frame's present and the next frame's body, where a slow present or other work on the PC puts it. The
@@ -803,6 +807,14 @@ pub(crate) struct UiHold {
     pub(crate) held_ms: f64,
     /// Held ms the walk's frame gap has not yet left out.
     pub(crate) unseen_ms: f64,
+    /// The walk's waits (its quiet window, its screenshot reply) leave the holds out: the held step's only. Its holds are
+    /// a second long, and a wait counted in wall time ends inside them, on frames the app has hardly drawn (2026-12-05:
+    /// with stage 3 on, the step was quiet at the release, one held frame "settled" it and two more used up the reply
+    /// wait, so the walk never had its screenshot). The slow step's 30 ms holds stay in its waits, as the slowness of
+    /// its frames.
+    waits_leave_out: bool,
+    /// Each hold's end and length, ms ([`Self::held_out_of_waits`]).
+    ends: Vec<(Instant, f64)>,
 }
 
 impl UiHold {
@@ -816,6 +828,7 @@ impl UiHold {
             StepKind::Screen(Screen::FormulaSliderDeepHeld) => Some(Self {
                 every_moves: UITEST_HOLD_EVERY,
                 after_release: UITEST_HOLD_AFTER,
+                waits_leave_out: true,
                 ..Default::default()
             }),
             _ => None,
@@ -852,9 +865,44 @@ impl UiHold {
 
     /// A hold made: how long it took, ms.
     pub(crate) fn took(&mut self, ms: f64) {
+        self.took_at(Instant::now(), ms);
+    }
+
+    /// A hold made that ended at `end`.
+    fn took_at(&mut self, end: Instant, ms: f64) {
         self.held_ms += ms;
         self.unseen_ms += ms;
+        self.ends.push((end, ms));
     }
+
+    /// The held ms the walk's waits leave out since `t`: the holds that ended after it, if this step's waits leave
+    /// them out ([`Self::waits_leave_out`]), else none.
+    pub(crate) fn held_out_of_waits(&self, t: Instant) -> f64 {
+        if !self.waits_leave_out {
+            return 0.0;
+        }
+        self.ends
+            .iter()
+            .filter(|(end, _)| *end > t)
+            .map(|(_, ms)| ms)
+            .sum()
+    }
+}
+
+/// How long a step has been quiet, ms: since `since`, less the holds its waits leave out ([`UiHold`]).
+fn quiet_ms(now: Instant, since: Instant, hold: Option<&UiHold>) -> f64 {
+    let held = hold.map_or(0.0, |h| h.held_out_of_waits(since));
+    now.duration_since(since).as_secs_f64() * 1000.0 - held
+}
+
+/// When the walk stops waiting for a screenshot's reply that was asked for with `deadline` (then + the reply wait):
+/// later by the holds since then that the step's waits leave out ([`UiHold`]), as the reply comes frames later.
+fn shot_deadline(deadline: Instant, hold: Option<&UiHold>) -> Instant {
+    let asked = deadline
+        .checked_sub(std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS))
+        .unwrap_or(deadline);
+    let held = hold.map_or(0.0, |h| h.held_out_of_waits(asked));
+    deadline + std::time::Duration::from_secs_f64(held / 1000.0)
 }
 
 #[cfg(test)]
@@ -2615,8 +2663,8 @@ impl FractadyneApp {
                         }
                     }
                 });
-                let settling =
-                    busy || now.duration_since(ut.quiet_since) < std::time::Duration::from_millis(350);
+                let hold = self.harness.uitest_hold.as_ref();
+                let settling = busy || quiet_ms(now, ut.quiet_since, hold) < UITEST_QUIET_MS;
                 if !settling && now >= ut.settle_until {
                     if let Some(v) = ut.second_value.take() {
                         let exporting = Instant::now();
@@ -2689,7 +2737,7 @@ impl FractadyneApp {
                     };
                 if ready || now >= ut.hard_until {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
-                    ut.hard_until = now + std::time::Duration::from_millis(2_000); // screenshot-reply timeout
+                    ut.hard_until = now + std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS);
                     ut.phase = Phase::Shot;
                     // The screenshot shows THIS frame: its text is read once it is drawn.
                     ut.capture_text = true;
@@ -2722,7 +2770,9 @@ impl FractadyneApp {
                     }
                     ut.results.push(res);
                     ut.advance();
-                } else if Instant::now() >= ut.hard_until {
+                } else if Instant::now()
+                    >= shot_deadline(ut.hard_until, self.harness.uitest_hold.as_ref())
+                {
                     // Reply never came — record a timeout (no image) and move on rather than hang.
                     let step = ut.steps[ut.idx].clone();
                     ut.results.push(timeout_result(&step));
