@@ -491,6 +491,8 @@ impl Assembler {
             bind_group_layouts: &[&color_bgl],
             push_constant_ranges: &[],
         });
+        // Without Binary decomposition and the rays (`crate::angle_lines`): a strip keeps no final
+        // angle, so they would draw nothing here, and assembly refuses them (the app's `draws_angle`).
         let color_pipeline =
             crate::fullscreen_pipeline(device, &shader, &color_layout, "fs_color", &[OUT_FORMAT], "assemble.color.pipeline");
         let color_uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -667,7 +669,7 @@ impl Assembler {
                 ));
             }
             if self.hook.as_ref().map(|p| p.0) != Some(h.key) {
-                self.hook = Some((h.key, h.pipeline(device, &self.color_layout, OUT_FORMAT, "assemble.color_hook.pipeline")));
+                self.hook = Some((h.key, h.pipeline(device, &self.color_layout, OUT_FORMAT, "assemble.color_hook.pipeline", false)));
             }
         }
         let u = self.uniforms(place)?;

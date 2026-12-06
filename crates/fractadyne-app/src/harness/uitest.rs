@@ -4157,9 +4157,13 @@ impl FractadyneApp {
         });
     }
 
-    /// The angle coloring steps (D1), each against the step before: another picture (mean difference
-    /// 1 level or more). Angle phase has the frame calculated again, to carry the angle (a pass, and
-    /// the texture then has it); Binary decomposition and the rays after it recolor what is there.
+    /// The angle coloring steps (D1), each picture against the plain one (`angle-off`), so it is its
+    /// own option's alone: another picture (mean difference 1 level or more). Angle phase has the
+    /// frame calculated again, to carry the angle (a pass, and the texture then has it); Binary
+    /// decomposition and the rays after it recolor what is there (no pass since the step before).
+    /// ⛔Against the step before, as the pictures were until 2026-12-06, Binary decomposition passed
+    /// with none of it drawn, Angle phase going off changing the picture, and the rays would have by
+    /// Binary decomposition going off (a sabotaged build whose color pass had neither compiled in).
     fn uitest_angle_checks(&self, sc: Screen, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
         let (before, name) = match sc {
             Screen::AnglePhase => ("angle-off", "angle-phase-drawn-live"),
@@ -4167,8 +4171,9 @@ impl FractadyneApp {
             _ => ("angle-binary", "angle-rays-recolor"),
         };
         let b = ut.results.iter().rev().find(|r| r.name == before);
-        let r = view.zip(b).and_then(|((px, _), b)| {
-            let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
+        let plain = ut.results.iter().rev().find(|r| r.name == "angle-off");
+        let r = view.zip(plain.zip(b)).and_then(|((px, _), (o, b))| {
+            let (prev, _) = o.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
             Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
         });
@@ -4178,7 +4183,7 @@ impl FractadyneApp {
             name: name.into(),
             verdict: if ok { Verdict::Pass } else { Verdict::Fail },
             detail: format!(
-                "against {before} (mean difference in levels, passes caused; a pass expected: {calculates}): {r:?}; {:?}, rays {}",
+                "against angle-off (mean difference in levels), passes caused since {before} (a pass expected: {calculates}): {r:?}; {:?}, rays {}",
                 self.coloring.angle_coloring(),
                 self.coloring.rays
             ),

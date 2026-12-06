@@ -414,6 +414,12 @@ impl ExportRequest {
         self.angle.draws() || (self.grid.rays && self.grid.draws() && crate::aa_ln_p(self.formula) > 0.0)
     }
 
+    /// Whether this request's color pass needs Binary decomposition and the rays compiled in
+    /// ([`crate::angle_lines`], of the words [`color_uniforms_for`] gives its uniforms).
+    pub(crate) fn angle_lines(&self) -> bool {
+        crate::angle_lines(self.angle.gpu_binary(), self.grid.gpu_on())
+    }
+
     /// Which trap shapes this request's iterate pipeline needs compiled in ([`crate::trap_tier`]).
     pub fn trap_tier(&self) -> fractadyne_core::coloring::TrapTier {
         crate::trap_tier(self.iter_stats(), self.trap_type, self.trap_place, self.trap_in)
@@ -1555,8 +1561,8 @@ pub struct ExportCache {
     base: std::sync::OnceLock<ExportBase>,
     /// The iterate pipelines by their constants (`iter_constants`: the u-space BLA and the trap tier).
     iters: std::sync::Mutex<Vec<((bool, fractadyne_core::coloring::TrapTier), crate::iter_split::ModePipelines)>>,
-    /// The color pipelines by their hook's text (`None`: the fixed one), the [`HOOKS_KEPT`] latest hooks'.
-    colors: std::sync::Mutex<Vec<(Option<String>, wgpu::RenderPipeline)>>,
+    /// The color pipelines by their [`ColorKey`], the [`HOOKS_KEPT`] latest hooks'.
+    colors: std::sync::Mutex<Vec<(ColorKey, wgpu::RenderPipeline)>>,
     /// Iterate and color pipelines built, and found built, through this cache.
     pipes_built: std::sync::atomic::AtomicU32,
     pipes_found: std::sync::atomic::AtomicU32,
@@ -1574,6 +1580,10 @@ type PackKey = (bool, Option<fractadyne_core::coloring::TrapTier>);
 /// The color hooks whose pipelines an [`ExportCache`] keeps: a hook is the user's own text, any number
 /// of them in a session.
 const HOOKS_KEPT: usize = 8;
+
+/// A cached color pipeline's identity: its hook's text (`None`: the fixed one), and whether Binary
+/// decomposition and the rays are compiled in (`crate::angle_lines`).
+type ColorKey = (Option<String>, bool);
 
 /// What every export makes before its pipelines from the device and its shader alone: the module, and
 /// the iterate and color passes' layouts. An [`ExportCache`] keeps the fixed shader's.
@@ -1683,16 +1693,27 @@ impl ExportCache {
         kept_or_built(&self.iters, (rn_bla, tier), build, (&self.pipes_built, &self.pipes_found)).0
     }
 
-    /// The color pipeline of `hook` (`None`: the fixed one), built by `build` the first time. A new
-    /// hook past the [`HOOKS_KEPT`] latest takes the place of the oldest.
-    fn color(&self, hook: Option<&crate::color_hook::ColorHook>, build: impl FnOnce() -> wgpu::RenderPipeline) -> wgpu::RenderPipeline {
-        let key = hook.map(|h| h.text.clone());
-        if key.is_some() {
+    /// The color pipeline of `hook` (`None`: the fixed one), with Binary decomposition and the rays
+    /// compiled in or not (`lines`, `crate::angle_lines`), built by `build` the first time. A new hook
+    /// past the [`HOOKS_KEPT`] latest takes the place of the oldest, both of its pipelines.
+    fn color(
+        &self,
+        hook: Option<&crate::color_hook::ColorHook>,
+        lines: bool,
+        build: impl FnOnce() -> wgpu::RenderPipeline,
+    ) -> wgpu::RenderPipeline {
+        let key = (hook.map(|h| h.text.clone()), lines);
+        if let Some(text) = key.0.as_ref() {
             let mut kept = self.colors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            if !kept.iter().any(|(k, _)| *k == key) && kept.iter().filter(|(k, _)| k.is_some()).count() >= HOOKS_KEPT {
-                if let Some(i) = kept.iter().position(|(k, _)| k.is_some()) {
-                    kept.remove(i);
+            let mut hooks: Vec<&String> = Vec::new();
+            for ((k, _), _) in kept.iter() {
+                if let Some(k) = k.as_ref().filter(|k| !hooks.contains(k)) {
+                    hooks.push(k);
                 }
+            }
+            if !hooks.contains(&text) && hooks.len() >= HOOKS_KEPT {
+                let oldest = hooks[0].clone();
+                kept.retain(|((k, _), _)| k.as_ref() != Some(&oldest));
             }
         }
         kept_or_built(&self.colors, key, build, (&self.pipes_built, &self.pipes_found)).0
@@ -2402,13 +2423,14 @@ impl<'a> TileRenderer<'a> {
             Some(c) => c.iter(plan.rn_bla, req.trap_tier(), build_iter),
             None => build_iter(),
         };
+        let lines = req.angle_lines();
         let build_color = || {
             crate::color_hook::color_pipeline(
-                device, &shader, &color_layout, EXPORT_FORMAT, "export.color_pipeline", req.color_hook.as_deref(),
+                device, &shader, &color_layout, EXPORT_FORMAT, "export.color_pipeline", req.color_hook.as_deref(), lines,
             )
         };
         let color_pipeline = match cache {
-            Some(c) => c.color(req.color_hook.as_deref(), build_color),
+            Some(c) => c.color(req.color_hook.as_deref(), lines, build_color),
             None => build_color(),
         };
 
@@ -5355,7 +5377,7 @@ fn color_planes(
         push_constant_ranges: &[],
     });
     let color_pipeline = crate::color_hook::color_pipeline(
-        device, &shader, &color_layout, EXPORT_FORMAT, "coloriter.pipeline", req.color_hook.as_deref(),
+        device, &shader, &color_layout, EXPORT_FORMAT, "coloriter.pipeline", req.color_hook.as_deref(), req.angle_lines(),
     );
 
     let color_uniform = device.create_buffer(&wgpu::BufferDescriptor {

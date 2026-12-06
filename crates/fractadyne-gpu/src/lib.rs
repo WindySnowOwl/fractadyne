@@ -320,6 +320,42 @@ impl AngleColoring {
     }
 }
 
+/// Whether a color pass whose uniforms carry `binary_strength` and `grid_on` draws Binary
+/// decomposition or the rays (coloring plan D1), which only a pipeline built with
+/// [`color_constants`]`(true)` has compiled in (`ANGLE_LINES` in the shader). Their code alone cost
+/// the color pass 0.6 to 0.8 ms a frame with both off (3.1 to 3.5 ms at 3840x2160 ss 2 on the RTX
+/// 3080; coloring plan §11, item 1, 2026-12-06), so a frame that draws neither takes the pipeline
+/// without them. Asked of the very words the uniforms carry ([`AngleColoring::gpu_binary`],
+/// [`GridLines::gpu_on`], [`ColorUniforms::angle_lines`]), and true wherever the shader would draw
+/// one (a strength that is not a number too, which `gpu_binary` never makes).
+/// ⛔A color pipeline built without them draws neither: every color pass must ask this.
+pub(crate) fn angle_lines(binary_strength: f32, grid_on: u32) -> bool {
+    binary_strength > 0.0 || binary_strength.is_nan() || grid_on & 2 != 0
+}
+
+/// The color pipelines' overridable constants: `ANGLE_LINES` for a frame that draws Binary
+/// decomposition or the rays ([`angle_lines`]); off, the empty map, the shader's default.
+pub(crate) fn color_constants(lines: bool) -> &'static std::collections::HashMap<String, f64> {
+    use std::collections::HashMap;
+    type Map = std::sync::OnceLock<HashMap<String, f64>>;
+    static MAPS: [Map; 2] = [const { Map::new() }; 2];
+    MAPS[usize::from(lines)].get_or_init(|| {
+        let mut m = HashMap::new();
+        if lines {
+            m.insert("ANGLE_LINES".to_string(), 1.0);
+        }
+        m
+    })
+}
+
+impl ColorUniforms {
+    /// [`angle_lines`] of these uniforms: whether their pass needs the color pipeline with Binary
+    /// decomposition and the rays compiled in.
+    pub(crate) fn angle_lines(&self) -> bool {
+        angle_lines(self.binary_strength, self.grid_on)
+    }
+}
+
 /// `ColorUniforms.angle_nu_floor` and `.ray_base` for `formula`
 /// ([`fractadyne_core::coloring::AngleForm`]; its degree is [`aa_ln_p`]).
 pub(crate) fn angle_form_words(formula: u32) -> (f32, f32) {
@@ -2265,7 +2301,10 @@ struct Renderer {
     /// `fs_iterate` over a split refresh's tile geometry (`vs_split_tiles`; see
     /// `MandelbrotParams::split`).
     iter_split_pipeline: iter_split::ModePipelines,
-    color_pipeline: wgpu::RenderPipeline,
+    /// The color pass, and its twin with Binary decomposition and the rays compiled in
+    /// ([`angle_lines`]), which a worker builds after start-up ([`warm_color_lines`]) or the frame
+    /// that first needs it.
+    color: std::sync::Arc<ColorPair>,
     /// The color pass's pipeline layout, kept to build a coloring hook's pipeline against.
     color_layout: wgpu::PipelineLayout,
     /// The coloring hook's color pipeline ([`color_hook`], `MandelbrotParams::color_hook`): the app
@@ -2315,25 +2354,79 @@ struct Renderer {
     lsystem: Option<lsystem::LSystemRenderer>,
 }
 
-/// A coloring hook's color pipeline, for the surface's format.
+/// A color pipeline (`fs_color`) and its twin with Binary decomposition and the rays compiled in
+/// ([`angle_lines`], [`color_constants`]), the twin built the first time a frame needs it: the live
+/// view's fixed pair, and a coloring hook's.
+struct ColorPair {
+    module: wgpu::ShaderModule,
+    /// The module's source for the compile account ([`pipeline_compile::set_source`]): 0 for the
+    /// fixed shader, a hook's key for its own.
+    source: u64,
+    layout: wgpu::PipelineLayout,
+    format: wgpu::TextureFormat,
+    label: &'static str,
+    base: wgpu::RenderPipeline,
+    lines: std::sync::OnceLock<wgpu::RenderPipeline>,
+}
+
+impl ColorPair {
+    fn new(
+        device: &wgpu::Device,
+        module: wgpu::ShaderModule,
+        source: u64,
+        layout: wgpu::PipelineLayout,
+        format: wgpu::TextureFormat,
+        label: &'static str,
+    ) -> Self {
+        let base = fullscreen_pipeline_c(device, &module, &layout, "fs_color", &[format], label, color_constants(false));
+        ColorPair { module, source, layout, format, label, base, lines: std::sync::OnceLock::new() }
+    }
+
+    /// The pipeline for a frame that draws Binary decomposition or the rays (`lines`, [`angle_lines`])
+    /// or neither, the twin built here if it is not yet; `on` says where, for the log.
+    fn get(&self, device: &wgpu::Device, lines: bool, on: &str) -> &wgpu::RenderPipeline {
+        if !lines {
+            return &self.base;
+        }
+        self.lines.get_or_init(|| {
+            let t = std::time::Instant::now();
+            pipeline_compile::set_source(self.source);
+            let label = format!("{}.angle_lines", self.label);
+            let p = fullscreen_pipeline_c(device, &self.module, &self.layout, "fs_color", &[self.format], &label, color_constants(true));
+            eprintln!("[fd-gpu] {label} built on {on} in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+            p
+        })
+    }
+
+    /// [`Self::get`] where nothing can be built (the paint callback, which has no device): the frame's
+    /// prepare step got it, so the twin is there; were it not, the pass without the lines.
+    fn built(&self, lines: bool) -> &wgpu::RenderPipeline {
+        let p = if lines { self.lines.get() } else { None };
+        debug_assert!(!lines || p.is_some(), "the color pass's twin with the angle's lines was not built");
+        p.unwrap_or(&self.base)
+    }
+}
+
+/// A coloring hook's color pipelines, for the surface's format.
 struct HookPipeline {
     key: u64,
-    pipeline: wgpu::RenderPipeline,
+    pair: ColorPair,
 }
 
 impl HookPipeline {
     fn new(device: &wgpu::Device, layout: &wgpu::PipelineLayout, format: wgpu::TextureFormat, hook: &color_hook::ColorHook) -> Self {
-        HookPipeline { key: hook.key, pipeline: hook.pipeline(device, layout, format, "fractadyne.color_hook_pipeline") }
+        let pair = ColorPair::new(device, hook.module(device), hook.key, layout.clone(), format, "fractadyne.color_hook_pipeline");
+        HookPipeline { key: hook.key, pair }
     }
 }
 
 impl Renderer {
-    /// The color pipeline for a frame colored through the hook `key` (`None`: no hook): the hook's
-    /// when it is the one built, else the fixed one.
-    fn color_pipeline_for(&self, key: Option<u64>) -> &wgpu::RenderPipeline {
+    /// The color pipelines for a frame colored through the hook `key` (`None`: no hook): the hook's
+    /// when it is the one built, else the fixed ones.
+    fn color_pair_for(&self, key: Option<u64>) -> &ColorPair {
         match (&self.hook, key) {
-            (Some(h), Some(k)) if h.key == k => &h.pipeline,
-            _ => &self.color_pipeline,
+            (Some(h), Some(k)) if h.key == k => &h.pair,
+            _ => &self.color,
         }
     }
 }
@@ -2449,6 +2542,25 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
         // Then the trap windows' chunk pipelines, which only exports build: left to the first trap
         // export, cold, the RTX 3070's method sheet waited 1-12 s a cell (2026-12-04).
         export::warm_trap_chunks(&device);
+    });
+}
+
+/// Build the live view's color pipeline with Binary decomposition and the rays compiled in
+/// ([`angle_lines`]) on a worker after start-up, so the frame that first draws one finds it ready
+/// rather than compiling it in the paint callback. Not on OpenGL, for the reason
+/// [`warm_trap_shapes`] gives; there the frame that first needs it builds it.
+pub fn warm_color_lines(render_state: &egui_wgpu::RenderState) {
+    if render_state.adapter.get_info().backend == wgpu::Backend::Gl {
+        return;
+    }
+    let pair = {
+        let guard = render_state.renderer.read();
+        let Some(r) = guard.callback_resources.get::<Renderer>() else { return };
+        r.color.clone()
+    };
+    let device = render_state.device.clone();
+    let _ = std::thread::Builder::new().name("fd-color-lines".into()).spawn(move || {
+        pair.get(&device, true, "a worker");
     });
 }
 
@@ -3818,10 +3930,9 @@ impl Renderer {
         let split = iter_split::SplitModules::new(device, renderer_wgsl(), "fractadyne.shader");
         let iter_src = std::sync::Arc::new(IterSrc { shader: shader.clone(), split, layout: iter_layout.clone() });
         let (iter_pipeline, iter_split_pipeline) = iter_src.build(device, TrapTier::Base);
-        let color_pipeline = fullscreen_pipeline(
-            device, &shader, &color_layout, "fs_color", &[target_format],
-            "fractadyne.color_pipeline",
-        );
+        let color = std::sync::Arc::new(ColorPair::new(
+            device, shader.clone(), 0, color_layout.clone(), target_format, "fractadyne.color_pipeline",
+        ));
         // Upscale-copy for a tiled settle's resize (see `MandelbrotParams::tile`). Shares the color
         // pass's layout: fs_seed reads only the two texture bindings.
         let seed_pipeline = fullscreen_pipeline(
@@ -3920,7 +4031,7 @@ impl Renderer {
             outline_warming: Default::default(),
             iter_pipeline,
             iter_split_pipeline,
-            color_pipeline,
+            color,
             color_layout,
             hook: None,
             seed_pipeline,
@@ -5077,6 +5188,11 @@ impl MandelbrotParams {
     pub fn trap_tier(&self) -> TrapTier {
         trap_tier(self.iter_stats(), self.trap_type, self.trap_place, self.trap_in)
     }
+    /// Whether this frame's color pass needs Binary decomposition and the rays compiled in
+    /// ([`angle_lines`], of the words its uniforms get).
+    fn angle_lines(&self) -> bool {
+        angle_lines(self.angle.gpu_binary(), self.grid.gpu_on())
+    }
 }
 
 impl CallbackTrait for MandelbrotParams {
@@ -5171,10 +5287,13 @@ impl CallbackTrait for MandelbrotParams {
         };
         let esc_min_seed = &r.esc_min_seed;
         // Progressive-SSAA passes (disjoint fields, borrowed alongside the per-view resources).
-        // Field by field (not `color_pipeline_for`): `r` is borrowed in parts here.
+        // Field by field (not `color_pair_for`): `r` is borrowed in parts here. Binary decomposition
+        // and the rays only in the twin that has them compiled in (`angle_lines`), built here the
+        // first time if the start-up's worker has not (`warm_color_lines`).
+        let lines = self.angle_lines();
         let color_pipeline = match (&r.hook, hook_key) {
-            (Some(h), Some(k)) if h.key == k => &h.pipeline,
-            _ => &r.color_pipeline,
+            (Some(h), Some(k)) if h.key == k => h.pair.get(device, lines, "the paint callback"),
+            _ => r.color.get(device, lines, "the paint callback"),
         };
         let accum_pipeline = &r.accum_pipeline;
         let present_pipeline = &r.present_pipeline;
@@ -6478,7 +6597,7 @@ impl CallbackTrait for MandelbrotParams {
                     Some(h) if serves_hold(self.display_hold, self.hold_verified, Some(h.stamp_ok)) => &h.bg,
                     _ => &view.color_bg,
                 };
-                render_pass.set_pipeline(r.color_pipeline_for(self.color_hook.as_ref().map(|h| h.key)));
+                render_pass.set_pipeline(r.color_pair_for(self.color_hook.as_ref().map(|h| h.key)).built(self.angle_lines()));
                 render_pass.set_bind_group(0, bg, &[]);
                 render_pass.draw(0..3, 0..1);
             }

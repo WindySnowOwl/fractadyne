@@ -263,8 +263,9 @@ pub fn draw_cells_by(
             v.rendered.then(|| {
                 (
                     // Through the view's coloring hook when its frame was: a thumbnail is the view
-                    // with another palette.
-                    r.color_pipeline_for(v.last_hook).clone(),
+                    // with another palette, and with Binary decomposition and the rays where the
+                    // view's frame has them (its uniforms', which the thumbnails keep).
+                    r.color_pair_for(v.last_hook).get(&rs.device, cu.angle_lines(), "the method sheet").clone(),
                     r.color_bgl.clone(),
                     v.tex_view.clone(),
                     v.aux_view.clone(),

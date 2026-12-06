@@ -148,6 +148,8 @@ impl crate::FractadyneApp {
         self.startup_gpu = StartupGpu::Ready;
         // The trap shapes' own pipelines, compiled on a worker while the window starts (seconds cold).
         fractadyne_gpu::warm_trap_shapes(rs);
+        // And the color pass with Binary decomposition and the rays, which frames without them leave out.
+        fractadyne_gpu::warm_color_lines(rs);
         crate::log_product_fusion("main", &fusion);
         // A driver may have put its own crash handler in place of ours as it loaded.
         diag::native_crash::reinstall("the graphics driver's start-up");
