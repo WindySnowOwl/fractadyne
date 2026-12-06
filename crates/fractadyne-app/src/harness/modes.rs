@@ -75,6 +75,9 @@ pub(crate) struct HarnessModes {
     /// (see `raw_input_hook`).
     pub(crate) uitest_dial_seen: Option<egui::Rect>,
     pub(crate) uitest_dial_waits: u32,
+    /// `--uitest`'s case 7 steps (`formula-slider-deep-slow` and `-held`): the UI thread held on purpose in
+    /// `raw_input_hook` ([`super::uitest::UiHold`]); none between steps.
+    pub(crate) uitest_hold: Option<super::uitest::UiHold>,
     /// The modifier keys `--uitest` holds down for its queued pointer events (the `turned-ctrl-drag`
     /// step's Ctrl), put on the app's own input each frame; none between steps.
     pub(crate) uitest_modifiers: egui::Modifiers,

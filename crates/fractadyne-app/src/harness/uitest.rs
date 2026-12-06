@@ -305,6 +305,12 @@ enum Screen {
     /// Stage 3, step 4: the deep long drag in a floatexp view ([`UITEST_SLIDER_FE`] at the corpus's 8.9e43x),
     /// where no card has a calibration: its value refreshes' passes stay at the start-up size, each timed.
     FormulaSliderDeepFe,
+    /// Stage 3, step 4 case 7: the deep long drag ([`UITEST_SLIDER_DEEP`]) with the UI thread held on purpose
+    /// ([`UiHold`]): [`UITEST_HOLD_FRAME_MS`] on every frame from the press on, as other work on the PC slows each
+    /// frame (`Slow`), or [`UITEST_HOLD_MS`] on every [`UITEST_HOLD_EVERY`]th move and on the [`UITEST_HOLD_AFTER`]
+    /// frames after the release, as a screen that stops updating holds them (`Held`). No pass may go on top of another.
+    FormulaSliderDeepSlow,
+    FormulaSliderDeepHeld,
     /// A custom formula's slice, set through the panel's own function: flat (slope 0), which must
     /// draw what the formula draws; a tilted parameter; and a tilted start, which is drawn directly.
     /// The panel's Slice section is in the screenshots.
@@ -683,6 +689,8 @@ fn step_exports_a_formula(kind: &StepKind) -> bool {
                 | Screen::FormulaSliderDeepLong
                 | Screen::FormulaSliderDeepInside
                 | Screen::FormulaSliderDeepFe
+                | Screen::FormulaSliderDeepSlow
+                | Screen::FormulaSliderDeepHeld
                 | Screen::FormulaSliceFlat
                 | Screen::FormulaSliceParam
                 | Screen::FormulaSliceStart
@@ -740,9 +748,96 @@ fn deep_value_step(kind: &StepKind) -> bool {
                 | Screen::FormulaSliderDeepLong
                 | Screen::FormulaSliderDeepInside
                 | Screen::FormulaSliderDeepFe
+                | Screen::FormulaSliderDeepSlow
+                | Screen::FormulaSliderDeepHeld
         )
     )
 }
+
+/// Stage 3, step 4 case 7 (`formula-slider-deep-slow`): the hold on every frame from the press on, ms, as other work on
+/// the PC slows each frame (PLUTO's RTX 3070 drew ~47 ms frames in the deep drag).
+const UITEST_HOLD_FRAME_MS: u64 = 30;
+/// Case 7 (`formula-slider-deep-held`): a screen that stops updating, as an occluded window presents about once a second:
+/// a hold this long, ms, on every [`UITEST_HOLD_EVERY`]th move of the drag and on each of the [`UITEST_HOLD_AFTER`]
+/// frames right after the release (the stop's value refresh in flight).
+const UITEST_HOLD_MS: u64 = 1_000;
+const UITEST_HOLD_EVERY: usize = 30;
+const UITEST_HOLD_AFTER: u32 = 3;
+
+/// The UI thread held on purpose by a case 7 step: in `raw_input_hook`, before the frame's own work, so the hold falls
+/// between one frame's present and the next frame's body, where a slow present or other work on the PC puts it. The
+/// frame's body does not include it; the walk's frame gap leaves it out (`Phase::Settle`), so "the app kept up" is the
+/// app's own.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct UiHold {
+    every_frame_ms: u64,
+    every_moves: usize,
+    after_release: u32,
+    pressed: bool,
+    moves: usize,
+    left_after: u32,
+    /// The holds made, and their measured total, ms.
+    pub(crate) holds: u32,
+    pub(crate) held_ms: f64,
+    /// Held ms the walk's frame gap has not yet left out.
+    pub(crate) unseen_ms: f64,
+}
+
+impl UiHold {
+    /// The step's holds, if it is one of case 7's.
+    fn for_step(kind: &StepKind) -> Option<Self> {
+        match kind {
+            StepKind::Screen(Screen::FormulaSliderDeepSlow) => Some(Self {
+                every_frame_ms: UITEST_HOLD_FRAME_MS,
+                ..Default::default()
+            }),
+            StepKind::Screen(Screen::FormulaSliderDeepHeld) => Some(Self {
+                every_moves: UITEST_HOLD_EVERY,
+                after_release: UITEST_HOLD_AFTER,
+                ..Default::default()
+            }),
+            _ => None,
+        }
+    }
+
+    /// How long to hold this frame, ms, given the pointer event it feeds (None: nothing left to feed).
+    pub(crate) fn frame(&mut self, fed: Option<crate::UiPointer>) -> u64 {
+        use crate::UiPointer::{FormulaTrackMove, FormulaTrackPress, FormulaTrackRelease};
+        let mut ms = 0;
+        match fed {
+            Some(FormulaTrackPress(_)) => self.pressed = true,
+            Some(FormulaTrackMove(_)) if self.pressed => {
+                self.moves += 1;
+                if self.every_moves > 0 && self.moves.is_multiple_of(self.every_moves) {
+                    ms = UITEST_HOLD_MS;
+                }
+            }
+            Some(FormulaTrackRelease(_)) => self.left_after = self.after_release,
+            None if self.left_after > 0 => {
+                self.left_after -= 1;
+                ms = UITEST_HOLD_MS;
+            }
+            _ => {}
+        }
+        if self.pressed {
+            ms = ms.max(self.every_frame_ms);
+        }
+        if ms > 0 {
+            self.holds += 1;
+        }
+        ms
+    }
+
+    /// A hold made: how long it took, ms.
+    pub(crate) fn took(&mut self, ms: f64) {
+        self.held_ms += ms;
+        self.unseen_ms += ms;
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/uitest/hold_tests.rs"]
+mod hold_tests;
 
 /// Mean |difference| of the luma of two exports of `res` pixels on [`value_grid`] (what
 /// [`FractadyneApp::uitest_cells_diff`] reads): how far apart two values' pictures are.
@@ -2039,6 +2134,8 @@ fn build_steps() -> Vec<Step> {
         screen("formula-slider-deep-long", Screen::FormulaSliderDeepLong),
         screen("formula-slider-deep-inside", Screen::FormulaSliderDeepInside),
         screen("formula-slider-deep-fe", Screen::FormulaSliderDeepFe),
+        screen("formula-slider-deep-slow", Screen::FormulaSliderDeepSlow),
+        screen("formula-slider-deep-held", Screen::FormulaSliderDeepHeld),
         screen("formula-slice-flat", Screen::FormulaSliceFlat),
         screen("formula-slice-param", Screen::FormulaSliceParam),
         screen("formula-slice-start", Screen::FormulaSliceStart),
@@ -2121,8 +2218,11 @@ impl FractadyneApp {
                             | Screen::FormulaSliderDeepLong
                             | Screen::FormulaSliderDeepInside
                             | Screen::FormulaSliderDeepFe
+                            | Screen::FormulaSliderDeepSlow
+                            | Screen::FormulaSliderDeepHeld
                     )
                 );
+                self.harness.uitest_hold = None;
                 ut.first_export = None;
                 ut.second_value =
                     matches!(step.kind, StepKind::Screen(Screen::FormulaValue | Screen::FormulaValueSections)).then_some(UITEST_SECOND_VALUE);
@@ -2221,6 +2321,8 @@ impl FractadyneApp {
                         | Screen::FormulaSliderDeepLong
                         | Screen::FormulaSliderDeepInside
                         | Screen::FormulaSliderDeepFe
+                        | Screen::FormulaSliderDeepSlow
+                        | Screen::FormulaSliderDeepHeld
                         | Screen::FormulaSliceFlat
                         | Screen::FormulaSliceParam
                         | Screen::FormulaSliceStart,
@@ -2260,7 +2362,15 @@ impl FractadyneApp {
             }
             Phase::Settle => {
                 let now = Instant::now();
-                ut.max_gap_ms = ut.max_gap_ms.max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0);
+                // A case 7 step's holds are its own, not the app's (`UiHold`): left out of the gap.
+                let held = self
+                    .harness
+                    .uitest_hold
+                    .as_mut()
+                    .map_or(0.0, |h| std::mem::take(&mut h.unseen_ms));
+                ut.max_gap_ms = ut
+                    .max_gap_ms
+                    .max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0 - held);
                 ut.last_tick = now;
                 // The frame the live view last put on screen, against its panel: one drawn smaller
                 // and shown as it was drawn (not a held finished picture while the next one forms).
@@ -2445,6 +2555,8 @@ impl FractadyneApp {
                                 | Screen::FormulaSliderDeepLong
                                 | Screen::FormulaSliderDeepInside
                                 | Screen::FormulaSliderDeepFe
+                                | Screen::FormulaSliderDeepSlow
+                                | Screen::FormulaSliderDeepHeld
                         )
                     )
                         && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
@@ -2518,6 +2630,7 @@ impl FractadyneApp {
                         ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
                         self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
                         self.uitest_queue_long_drag();
+                        self.harness.uitest_hold = UiHold::for_step(&ut.steps[ut.idx].kind);
                         ctx.request_repaint();
                         let why = self.perf.gpu_ran_why[0];
                         ut.tour_seen = Some(TourSeen {
@@ -3227,6 +3340,35 @@ impl FractadyneApp {
             c.verdict = Verdict::Fail;
         }
         c.detail = format!("floatexp: {fe}; {}", c.detail);
+        c
+    }
+
+    /// Case 7's check (`formula-slider-deep-slow` and `-held`): the long drag's, with the step's own holds left out of its
+    /// frame gap, and the step did what it is named after: it held the UI thread as planned ([`UiHold`]), on every frame
+    /// of the drag, or exactly once per [`UITEST_HOLD_EVERY`] moves and on the [`UITEST_HOLD_AFTER`] frames after the
+    /// release. Its own name, so a judge can tell it from the deep long drag's.
+    fn uitest_held_drag_check(&self, sc: Screen, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let mut c = self.uitest_long_drag_check(true, ut, image);
+        let h = self.harness.uitest_hold.clone().unwrap_or_default();
+        let slow = matches!(sc, Screen::FormulaSliderDeepSlow);
+        let planned = if slow {
+            h.holds as usize > UITEST_LONG_DRAG
+        } else {
+            h.holds as usize == UITEST_LONG_DRAG / UITEST_HOLD_EVERY + UITEST_HOLD_AFTER as usize
+        };
+        c.name = if slow {
+            "a deep slider drag with every frame held ends on the last value's picture"
+        } else {
+            "a deep slider drag with frames held a second ends on the last value's picture"
+        }
+        .into();
+        if !planned {
+            c.verdict = Verdict::Fail;
+        }
+        c.detail = format!(
+            "{} holds, {:.0} ms in all, as planned: {planned}; {}",
+            h.holds, h.held_ms, c.detail
+        );
         c
     }
 
@@ -5190,6 +5332,9 @@ impl FractadyneApp {
                 self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
             }
             Screen::FormulaSliderDeepInside => self.uitest_show_slider_formula(UITEST_SLIDER_INSIDE, true),
+            Screen::FormulaSliderDeepSlow | Screen::FormulaSliderDeepHeld => {
+                self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true)
+            }
             Screen::FormulaSliderDeepFe => {
                 self.uitest_show_slider_formula(UITEST_SLIDER_FE, true);
                 let v = crate::harness::corpus_view::corpus_view(crate::harness::corpus_view::DEEP_9E43);
@@ -7840,6 +7985,12 @@ impl FractadyneApp {
         }
         if let StepKind::Screen(Screen::FormulaSliderDeepFe) = step.kind {
             checks.push(self.uitest_fe_drag_check(ut, image));
+        }
+        if let StepKind::Screen(
+            sc @ (Screen::FormulaSliderDeepSlow | Screen::FormulaSliderDeepHeld),
+        ) = step.kind
+        {
+            checks.push(self.uitest_held_drag_check(sc, ut, image));
         }
         // Stage 3: the value pictures a deep drag or tour put up while the values moved.
         if deep_value_step(&step.kind) {

@@ -9165,6 +9165,7 @@ impl FractadyneApp {
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,
+                uitest_hold: None,
                 uitest_modifiers: egui::Modifiers::NONE,
                 uitest_sheet_budget: None,
                 uitest_sheet_hold: false,
@@ -19838,7 +19839,17 @@ impl eframe::App for FractadyneApp {
                 return;
             }
         }
-        if let Some(p) = self.harness.uitest_pointer.pop_front() {
+        let fed = self.harness.uitest_pointer.pop_front();
+        // A case 7 walk step holds the UI thread here, before the frame's own work (the walk's `UiHold`).
+        if let Some(h) = self.harness.uitest_hold.as_mut() {
+            let ms = h.frame(fed);
+            if ms > 0 {
+                let t = Instant::now();
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                h.took(t.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        if let Some(p) = fed {
             if let Some(e) = self.life_pointer_event(ctx, p) {
                 if let (crate::UiPointer::CycleTrackPress | crate::UiPointer::CycleTrackRelease, Some(t)) = (p, raw_input.time) {
                     self.harness.uitest_slider_times.push((matches!(p, crate::UiPointer::CycleTrackPress), t));
