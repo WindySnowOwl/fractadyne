@@ -975,8 +975,8 @@ fn value_grid_diff(a: &[f64], b: &[f64], res: [u32; 2]) -> Option<f64> {
 mod value_grid_tests;
 
 /// A value refresh's picture on screen while the values moved (stage 3): its formula, its resolution,
-/// the frame its capture was asked on, the screenshot, and the grid and color that frame was drawn
-/// with.
+/// the frame its capture was asked on, the screenshot, the grid and color that frame was drawn with,
+/// and whether it is the second card's frame of those values (`--worker-gpu`), whose size `res` is.
 #[derive(Clone)]
 struct ValueShot {
     formula: std::sync::Arc<crate::custom_formula::CustomFormula>,
@@ -984,6 +984,7 @@ struct ValueShot {
     asked: u64,
     image: Option<std::sync::Arc<egui::ColorImage>>,
     drawn: Option<DrawnFrame>,
+    worker: bool,
 }
 
 /// The grid and color of a frame the window drew, beside its values: its span on each axis, and its
@@ -3105,11 +3106,26 @@ impl FractadyneApp {
         }
         let shown = self.ref_cache[0].shown_values;
         let came_up = seen.value_pin.filter(|&(values, _)| shown == Some(values) && seen.value_shown != shown);
-        if let Some((values, res)) = came_up {
+        if let Some((values, pass_res)) = came_up {
+            // ⛔A picture of these values that came up as the second card's frame is that frame, at ITS
+            // size: the window's pass of the same values gave way to it (`supersedes_values`).
+            // Exported at the pass's 243x183 against a sharp 975x735 frame on screen, two of eight
+            // pictures read 2.8 and 3.0 levels from their own values' export, the rest 1.7-1.9 at
+            // 487x367 (RTX 3070 window, RTX 3080 worker, 2026-12-06).
+            let worker = self.uitest_worker_shown();
+            let res = worker.unwrap_or(pass_res);
             let formula = self.drawn[0].formula.clone().filter(|f| f.shader.picture == values);
             let room = seen.value_shot.is_none() && seen.value_shots.len() < VALUE_SHOTS;
             if let (Some(formula), true, Some(true)) = (formula, room, self.uitest_values_moving()) {
-                seen.value_shot = Some(ValueShot { formula, res, asked: self.perf.frame_idx, image: None, drawn: None });
+                let asked = self.perf.frame_idx;
+                seen.value_shot = Some(ValueShot {
+                    formula,
+                    res,
+                    asked,
+                    image: None,
+                    drawn: None,
+                    worker: worker.is_some(),
+                });
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
             }
         }
@@ -3195,6 +3211,24 @@ impl FractadyneApp {
             d.color_onto(r);
         });
         e.filter(|_| !wide.get())
+    }
+
+    /// Note the size of a second card's frame the main view takes in (`render.rs`, after `live_take`),
+    /// for a `--uitest` value picture's exports ([`Self::uitest_worker_shown`]). Nothing outside a UI
+    /// test.
+    pub(crate) fn uitest_note_worker_frame(&mut self, v: usize, res: [u32; 2]) {
+        if v == 0 && self.harness.uitest.is_some() {
+            self.harness.uitest_worker_res = Some(res);
+        }
+    }
+
+    /// The size of the second card's frame on the main view's screen, if the texture's latest picture
+    /// is one (`frozen_by_worker`: a frame of its own or a pin's latch clears it), noted as it was
+    /// taken in ([`Self::uitest_note_worker_frame`]).
+    fn uitest_worker_shown(&self) -> Option<[u32; 2]> {
+        self.harness
+            .uitest_worker_res
+            .filter(|_| self.ref_cache[0].frozen_by_worker)
     }
 
     /// Note the grid and color of the frame the window is drawing ([`DrawnFrame`]), for a `--uitest`
@@ -3283,13 +3317,20 @@ impl FractadyneApp {
         let tell = seen.value_diffs.iter().filter(|d| matches!((d[0], d[1]), (Some(o), Some(f)) if f >= 4.0 * o.max(1.0))).count();
         let pass = worst <= 3.0;
         let list = |v: &[Option<f64>]| v.iter().map(|d| d.map_or("-".to_string(), |d| format!("{d:.1}"))).collect::<Vec<_>>().join(", ");
+        let workers: Vec<usize> = seen
+            .value_shots
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.worker)
+            .map(|(i, _)| i)
+            .collect();
         Check {
             name: "value-pictures-own".into(),
             verdict: if pass { Verdict::Pass } else { Verdict::Fail },
             detail: format!(
                 "{} value pictures captured while the values moved ({} captures lost), at {:?}; against exports at their own values \
                  and size [{}] levels, at the values the step began with [{}]; the two exports apart [{}]; {} of them tell the values \
-                 apart; judged on grids of {:?} cells",
+                 apart; judged on grids of {:?} cells; the second card's frames among them {:?}",
                 own.len(),
                 seen.value_lost,
                 seen.value_shots.iter().map(|s| s.res).collect::<Vec<_>>(),
@@ -3298,6 +3339,7 @@ impl FractadyneApp {
                 list(&apart),
                 tell,
                 seen.value_shots.iter().map(|s| value_grid(s.res)).collect::<Vec<_>>(),
+                workers,
             ),
         }
     }

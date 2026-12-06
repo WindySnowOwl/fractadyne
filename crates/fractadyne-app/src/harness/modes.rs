@@ -58,6 +58,8 @@ pub(crate) struct HarnessModes {
     pub(crate) uitest_central_w: Option<f32>,
     /// `--uitest`: the grid and color of the frame the window last drew ([`super::uitest::DrawnFrame`]).
     pub(crate) uitest_drawn: Option<super::uitest::DrawnFrame>,
+    /// `--uitest`: the size of the second card's frame the main view last took in (`--worker-gpu`).
+    pub(crate) uitest_worker_res: Option<[u32; 2]>,
     pub(crate) uitest_panel_w: Option<f32>,
     /// The supersampling the walk's `trap-phase-animating` screen replaced, put back by the next.
     pub(crate) uitest_held_aa: Option<u32>,

@@ -9158,6 +9158,7 @@ impl FractadyneApp {
                 uitest,
                 uitest_central_w: None,
                 uitest_drawn: None,
+                uitest_worker_res: None,
                 uitest_panel_w: None,
                 uitest_held_aa: None,
                 uitest_async_key: None,

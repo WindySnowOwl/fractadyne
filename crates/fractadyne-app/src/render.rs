@@ -11076,6 +11076,7 @@ impl FractadyneApp {
                 self.perf.hold_jump[vi.min(1)] = false;
                 self.perf.content[vsub].note_adopt(crate::app_micros());
                 bl::emit(vi, bl::Kind::WorkerFrame, into_hold as u32, 0, 0.0);
+                self.uitest_note_worker_frame(vi, t.res);
                 if into_hold {
                     self.perf.content[vsub].hold_verified = true;
                     self.perf.hold_view[vs] = self.ref_cache[vi].drawn_view();
