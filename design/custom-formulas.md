@@ -384,9 +384,18 @@ drifted, and does not ask about the values.
   above every pass the test sends). ⚠A resize in the middle of a value refresh stops it and starts
   an ordinary refresh, as a zoom does, which is not held to these limits: its pass may go out while
   the value refresh's last one runs (for step 4).
-- **Next,** all off by default until the last: stage 3's steps 2 to 4 (32 pixels on PLUTO's two
-  cards, then this PC's; doubling sizes; the other cases), then the user is asked about turning it on
-  and merging.
+- **Stage 3, steps 2 to 4 (done; ON BY DEFAULT since 2026-12-06, the user's yes).** Step 2 drew
+  value pictures at 32 pixels on PLUTO's two cards and this PC's; step 3 doubled the size on each;
+  step 4 ran the other cases (a slider end that puts the whole view inside, a tour's gliding values,
+  the dual view and a second graphics card, tilted slices, a floatexp view, slow frames and an
+  outside load) on the RTX 3080, this PC's RTX 3070 and PLUTO's RX 6800 XT and RTX 3070. What they
+  changed: at the stop, a value refresh that ends blank ends the stop (`Limits::ended_blank`); value
+  passes on an uncalibrated mode stay at the start-up budget (`pass_cap`); a value refresh's licenses
+  hold at its own pixels; a second card's frames carry their values and go on screen only at the
+  values drawn (`motion_worker::takes_values`); at the stop, a refresh is sized by the motion's GPU
+  readings (`DragReadings`). ⚠On a slow card a view all inside the set brings the stopped values'
+  picture up to the 3 s stop cap later than with it off: nothing escapes, so the stop's refresh
+  cannot end early. The record of every run: `local/deep-value-motion-2026-11-30/stage3-plan.md`.
 
 ## 5. Phases and gates
 
