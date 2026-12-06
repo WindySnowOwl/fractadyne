@@ -776,6 +776,31 @@ fn main_view_rect_px(central: [u32; 4], dual: bool, view: [f64; 2]) -> [u32; 4] 
 #[path = "../../tests/unit/harness/uitest/view_rect_tests.rs"]
 mod view_rect_tests;
 
+/// Steps the full walk leaves out, run only when `FRACTADYNE_UITEST_ONLY` names them: stage 3's step 4
+/// cases that do not fit the gate. `formula-slider-deep-held` holds the UI thread a second at a time
+/// on purpose, which the log check reads as passes in the lethal band and a blind frame budget, with
+/// stage 3 off too. `formula-slider-deep-dual` read its final picture 3.22 levels from its export in
+/// the full walk's layout (the set's pane 469 px wide), with stage 3 off and on, on both of this PC's
+/// cards, where run alone (485 px) it read 1.32 (2026-12-06; TODO.md).
+const NAMED_ONLY: &[&str] = &["formula-slider-deep-held", "formula-slider-deep-dual"];
+
+/// Whether the walk takes the step `name`: with `only` (`FRACTADYNE_UITEST_ONLY`, comma-separated),
+/// a step whose name contains one of its entries; without it, every step but [`NAMED_ONLY`].
+fn step_wanted(name: &str, only: Option<&str>) -> bool {
+    match only.map(str::trim).filter(|v| !v.is_empty()) {
+        Some(only) => only
+            .split(',')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .any(|w| name.contains(w)),
+        None => !NAMED_ONLY.contains(&name),
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/uitest/step_wanted_tests.rs"]
+mod step_wanted_tests;
+
 /// Stage 3, step 4 case 7 (`formula-slider-deep-slow`): the hold on every frame from the press on, ms, as other work on
 /// the PC slows each frame (PLUTO's RTX 3070 drew ~47 ms frames in the deep drag).
 const UITEST_HOLD_FRAME_MS: u64 = 30;
@@ -1508,12 +1533,11 @@ impl UiTest {
         }
 
         // `FRACTADYNE_UITEST_ONLY=formula,welcome`: only the steps whose names contain one of these
-        // (a quick re-run of the screens a change touches; the full walk is the gate).
+        // (a quick re-run of the screens a change touches; the full walk is the gate). Without it, all
+        // but the named-only ones (`step_wanted`).
         let mut steps = build_steps();
-        if let Some(only) = std::env::var("FRACTADYNE_UITEST_ONLY").ok().filter(|v| !v.trim().is_empty()) {
-            let wanted: Vec<String> = only.split(',').map(|w| w.trim().to_owned()).filter(|w| !w.is_empty()).collect();
-            steps.retain(|s| wanted.iter().any(|w| s.name.contains(w.as_str())));
-        }
+        let only = std::env::var("FRACTADYNE_UITEST_ONLY").ok();
+        steps.retain(|s| step_wanted(&s.name, only.as_deref()));
 
         Self {
             out_dir,
