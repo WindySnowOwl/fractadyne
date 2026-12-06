@@ -31,7 +31,9 @@
 //! 4. No growth without a reading: only a GPU reading of the refresh's own pass lets its cap grow
 //!    ([`next_cap`]). Where the card or the mode has no calibration, a reading that lands on a
 //!    frame that only reprojects is dropped (`Perf::paired_reading_prices`), and the pass is then
-//!    priced by its completion, which can only shrink the cap.
+//!    priced by its completion, which can only shrink the cap. At the stop, the GPU readings of the
+//!    motion's value passes size the refresh from its start ([`DragReadings`], the user,
+//!    2026-12-06): still readings, not a guess.
 //!
 //! A value picture that fits one pass is drawn as any moving frame is, and is no refresh.
 //!
@@ -313,6 +315,8 @@ pub(crate) struct ValuePass {
     /// The frame it went out on (its GPU reading names it), and its nominal steps.
     pub(crate) frame: u64,
     pub(crate) steps: u64,
+    /// The samples it ran at (0 = not known): its iterations are `steps / px`.
+    pub(crate) px: u64,
     /// The refresh it is of: that refresh's first frame.
     pub(crate) refresh: u64,
     /// When it went out, and when it was seen to have finished (µs, `app_micros`; 0 = not yet).
@@ -335,6 +339,45 @@ impl PassTime {
         match self {
             PassTime::Gpu(ms) | PassTime::Completion(ms) => ms,
         }
+    }
+}
+
+/// The GPU readings of a motion's value passes, summed: steps, iterations and ms. What a value
+/// refresh at the stop is sized by from its start ([`DragReadings::fit`]), where growing from its
+/// first pass by doubling took most of its passes. ⛔On PLUTO's RX 6800 XT an all-inside stop's
+/// refresh at 97x73 began at 3.85M steps and doubled to 6e7 by its eighth pass: 26 passes of two
+/// ~45 ms frames each, 2.56 s, its picture up 1.1 s after the walk at rest's with stage 3 off
+/// (step 4 case 2, 2026-12-06). Its drag's own readings fitted 6e7 from the start.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct DragReadings {
+    pub(crate) steps: f64,
+    pub(crate) iters: f64,
+    pub(crate) ms: f64,
+}
+
+impl DragReadings {
+    /// A pass of `steps` at `px` samples took `ms` on the GPU. A time of 0 says nothing (the RX 6800
+    /// XT's timestamps read 0.0 for passes that ran), nor does a pass of unknown samples.
+    pub(crate) fn add(&mut self, steps: u64, px: u64, ms: f64) {
+        if steps == 0 || px == 0 || !ms.is_finite() || ms <= 0.0 {
+            return;
+        }
+        self.steps += steps as f64;
+        self.iters += steps as f64 / px as f64;
+        self.ms += ms;
+    }
+
+    /// The steps a pass at `px` samples may carry to take `target_ms` by these readings: what fits
+    /// both their steps a ms (a card kept busy) and their iterations a ms (a pass of few samples runs
+    /// at its iterations' pace, whatever its steps). The sums bound each from below, so the smaller
+    /// fit is a cautious one. 0: no reading, or no samples.
+    pub(crate) fn fit(&self, px: u64, target_ms: f64) -> u64 {
+        if self.ms <= 0.0 || px == 0 {
+            return 0;
+        }
+        let by_steps = self.steps / self.ms * target_ms;
+        let by_iters = self.iters / self.ms * target_ms * px as f64;
+        by_steps.min(by_iters).min(u64::MAX as f64) as u64
     }
 }
 
@@ -364,6 +407,8 @@ pub(crate) struct Limits {
     pub(crate) settle_values: u64,
     /// A value refresh of them ended blank ([`Limits::ended_blank`]): none starts until the view moves.
     pub(crate) blank_stop: bool,
+    /// The GPU readings of this motion's value passes: a new motion starts them again.
+    pub(crate) drag: DragReadings,
 }
 
 impl Limits {
@@ -374,17 +419,28 @@ impl Limits {
         !self.cut_out && !self.late && !self.blank_stop && inflight == 0
     }
 
-    /// A value refresh began on `frame` with a pass of `steps`, sent at `sent_us`: its cap starts at
-    /// that pass's size (limit 2).
-    pub(crate) fn begin(&mut self, frame: u64, steps: u64, sent_us: u64) {
+    /// A value refresh began on `frame` with a pass of `steps` at `px` samples, sent at `sent_us`:
+    /// its cap starts at that pass's size (limit 2), and at the stop at what the motion's readings
+    /// fit [`STOP_PASS_TARGET_MS`] at its samples, if that is more ([`DragReadings::fit`]).
+    pub(crate) fn begin(&mut self, frame: u64, steps: u64, px: u64, sent_us: u64) {
         self.refresh = frame;
         self.cap = steps.max(1);
-        self.sent(frame, steps, sent_us);
+        if self.settle_from != 0 {
+            self.cap = self.cap.max(self.drag.fit(px, STOP_PASS_TARGET_MS));
+        }
+        self.sent(frame, steps, px, sent_us);
     }
 
-    /// Another pass of the refresh running went out.
-    pub(crate) fn sent(&mut self, frame: u64, steps: u64, sent_us: u64) {
-        let pass = ValuePass { frame, steps, refresh: self.refresh, sent_us, done_us: 0 };
+    /// Another pass of the refresh running went out, of `steps` at `px` samples.
+    pub(crate) fn sent(&mut self, frame: u64, steps: u64, px: u64, sent_us: u64) {
+        let pass = ValuePass {
+            frame,
+            steps,
+            px,
+            refresh: self.refresh,
+            sent_us,
+            done_us: 0,
+        };
         // Full, the oldest goes untimed: it can no longer make a cap grow.
         let k = self.untimed.iter().position(Option::is_none).unwrap_or_else(|| {
             (0..UNTIMED_MAX).min_by_key(|&k| self.untimed[k].map_or(0, |p| p.frame)).unwrap_or(0)
@@ -403,13 +459,21 @@ impl Limits {
 
     /// The pass that went out on `frame` took `t`. The cap of the refresh running follows it
     /// ([`next_cap`]), for [`STOP_PASS_TARGET_MS`] at the stop and [`PASS_TARGET_MS`] otherwise; a pass
-    /// of an earlier refresh sizes nothing. `Some(ms)`: the cut-out begins.
+    /// of an earlier refresh sizes nothing. A GPU reading joins the motion's ([`DragReadings`]); at
+    /// the stop, one within the target keeps the cap at least at what they fit (one over it still
+    /// shrinks it). `Some(ms)`: the cut-out begins.
     pub(crate) fn timed(&mut self, frame: u64, t: PassTime) -> Option<f64> {
         let k = self.untimed.iter().position(|p| p.is_some_and(|p| p.frame == frame))?;
         let pass = self.untimed[k].take()?;
+        if let PassTime::Gpu(ms) = t {
+            self.drag.add(pass.steps, pass.px, ms);
+        }
         if self.refresh != 0 && pass.refresh == self.refresh {
             let target = if self.settle_from != 0 { STOP_PASS_TARGET_MS } else { PASS_TARGET_MS };
             self.cap = next_cap(self.cap, pass.steps, t, target);
+            if self.settle_from != 0 && matches!(t, PassTime::Gpu(ms) if ms <= target) {
+                self.cap = self.cap.max(self.drag.fit(pass.px, target));
+            }
         }
         let ms = t.ms();
         (ms >= crate::tunables::cost().value_cut_out_ms && !self.cut_out).then(|| {
@@ -433,8 +497,13 @@ impl Limits {
     /// ends it ([`Limits::ended_blank`]).
     pub(crate) fn settling(&mut self, applies: bool, moving: bool, on_screen: Option<u64>, values: u64, now_us: u64) -> bool {
         if !applies || moving || values == 0 {
+            let moving_now = applies && moving && values != 0;
+            // A new motion: its own readings size its stop.
+            if !moving_now || !self.was_moving {
+                self.drag = DragReadings::default();
+            }
             self.settle_from = 0;
-            self.was_moving = applies && moving && values != 0;
+            self.was_moving = moving_now;
             self.blank_stop &= !moving;
             return false;
         }

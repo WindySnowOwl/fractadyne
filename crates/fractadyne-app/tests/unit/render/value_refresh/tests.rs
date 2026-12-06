@@ -346,10 +346,10 @@ fn without_calibration_a_value_pass_never_grows_past_the_start_up_budget() {
     // of 0.1 ms (its pixels escaped early) doubled its cap, to 4.17e9 against 4e8.
     let startup = 400_000_000;
     let mut l = Limits::default();
-    l.begin(10, startup, 0);
+    l.begin(10, startup, 0, 0);
     let mut sent = startup;
     for frame in 11..15 {
-        l.sent(frame, sent, 0);
+        l.sent(frame, sent, 0, 0);
         assert_eq!(l.timed(frame, PassTime::Gpu(0.1)), None);
         sent = pass_cap(l.cap, false, startup);
         assert_eq!(sent, startup, "no calibration: held, frame {frame}");
@@ -357,7 +357,7 @@ fn without_calibration_a_value_pass_never_grows_past_the_start_up_budget() {
     assert_eq!(l.cap, 2 * startup, "the cap the readings earned; each pass grows only from the one before");
     assert_eq!(pass_cap(l.cap, true, startup), 2 * startup, "calibrated: the readings size it");
     // A slow pass still makes it smaller, below the start-up budget (limit 4).
-    l.sent(20, startup, 0);
+    l.sent(20, startup, 0, 0);
     assert_eq!(l.timed(20, PassTime::Gpu(20.0)), None);
     assert_eq!(pass_cap(l.cap, false, startup), startup / 2);
     assert_eq!(pass_cap(l.cap, true, startup), startup / 2);
@@ -381,17 +381,110 @@ fn at_the_stop_a_value_pass_is_sized_for_any_pins_target() {
     let ms = |t: f64| (t * 1000.0) as u64;
     let mut l = Limits::default();
     assert!(!l.settling(true, true, Some(1), 9, ms(0.0)));
-    l.begin(10, s, 0);
+    l.begin(10, s, 0, 0);
     assert_eq!(l.timed(10, PassTime::Gpu(12.0)), None);
     assert_eq!(l.cap, s * 10 / 12, "moving");
     assert!(l.settling(true, false, Some(1), 9, ms(10.0)));
-    l.begin(20, s, 0);
+    l.begin(20, s, 0, 0);
     assert_eq!(l.timed(20, PassTime::Gpu(12.0)), None);
     assert_eq!(l.cap, at_stop(12.0), "at the stop");
     assert!(!l.settling(true, false, Some(9), 9, ms(20.0)));
-    l.begin(30, s, 0);
+    l.begin(30, s, 0, 0);
     assert_eq!(l.timed(30, PassTime::Gpu(12.0)), None);
     assert_eq!(l.cap, s * 10 / 12, "its picture up");
+}
+
+#[test]
+fn the_drags_readings_fit_by_steps_and_by_iterations_whichever_is_smaller() {
+    let mut d = DragReadings::default();
+    assert_eq!(d.fit(7_081, 20.0), 0, "no reading");
+    // Nothing to go on: a time of 0 (the RX 6800 XT's), an unusable one, no steps, unknown samples.
+    d.add(3_852_064, 7_081, 0.0);
+    d.add(3_852_064, 7_081, f64::NAN);
+    d.add(0, 7_081, 2.0);
+    d.add(3_852_064, 0, 2.0);
+    assert_eq!(d, DragReadings::default());
+    // Two passes of 2e6 steps at 1,000 samples (2,000 iterations each) in 10 ms.
+    d.add(2_000_000, 1_000, 4.0);
+    d.add(2_000_000, 1_000, 6.0);
+    assert_eq!((d.steps, d.iters, d.ms), (4.0e6, 4_000.0, 10.0));
+    assert_eq!(
+        d.fit(1_000, 20.0),
+        8_000_000,
+        "at their own samples both agree"
+    );
+    // A pass of few samples runs at its iterations' pace: 8,000 iterations at 100 samples.
+    assert_eq!(d.fit(100, 20.0), 800_000);
+    // One of many is held to their steps a ms.
+    assert_eq!(d.fit(1_000_000, 20.0), 8_000_000);
+    assert_eq!(d.fit(0, 20.0), 0, "no samples");
+}
+
+#[test]
+fn at_the_stop_a_value_refresh_starts_at_what_the_drags_readings_fit() {
+    // As on PLUTO's RX 6800 XT (step 4 case 2), where the stop's refresh began at 3.85M steps and its
+    // drag's readings fitted 6e7.
+    let ms = |t: f64| (t * 1000.0) as u64;
+    let px = 1_000;
+    let mut l = Limits::default();
+    assert!(!l.settling(true, true, Some(1), 9, ms(0.0)));
+    l.begin(10, 1_000_000, px, 0);
+    l.sent(11, 2_000_000, px, 0);
+    // Moving, a reading grows the cap from its first pass, at most twice that pass (limit 4).
+    assert_eq!(l.timed(10, PassTime::Gpu(2.0)), None);
+    assert_eq!(l.cap, 2_000_000, "moving: from its own pass");
+    assert_eq!(l.timed(11, PassTime::Gpu(3.0)), None);
+    assert_eq!(l.cap, 4_000_000);
+    let fit = l.drag.fit(px, STOP_PASS_TARGET_MS);
+    assert_eq!(
+        fit, 12_000_000,
+        "3e6 steps in 5 ms at the drag's samples: 1.2e7 in 20"
+    );
+    // At the stop the refresh of the values stopped at starts at what they fit, not at its small
+    // first pass.
+    assert!(l.settling(true, false, Some(1), 9, ms(10.0)));
+    l.begin(20, 3_852_064, px, 0);
+    assert_eq!(l.cap, fit);
+    // A reading within the stop's target keeps it there at least; one over it still shrinks it.
+    l.sent(21, fit, px, 0);
+    assert_eq!(l.timed(20, PassTime::Gpu(1.0)), None);
+    assert!(l.cap >= fit);
+    let before = l.cap;
+    assert_eq!(l.timed(21, PassTime::Gpu(40.0)), None);
+    assert!(l.cap < before && l.cap <= fit, "{} after {before}", l.cap);
+    // A first pass larger than the fit keeps its own size.
+    l.begin(30, 10 * fit, px, 0);
+    assert_eq!(l.cap, 10 * fit);
+}
+
+#[test]
+fn a_moving_refresh_starts_at_its_first_pass_and_a_new_motion_forgets_old_readings() {
+    let ms = |t: f64| (t * 1000.0) as u64;
+    let px = 7_081;
+    let mut l = Limits::default();
+    assert!(!l.settling(true, true, Some(1), 9, ms(0.0)));
+    l.begin(10, 1_000_000, px, 0);
+    assert_eq!(l.timed(10, PassTime::Gpu(1.0)), None);
+    assert!(l.drag.ms > 0.0);
+    l.begin(20, 1_000_000, px, 0);
+    assert_eq!(l.cap, 1_000_000, "while moving, limit 2 as before");
+    // Completions are no readings.
+    l.sent(21, 1_000_000, px, 0);
+    let had = l.drag;
+    assert_eq!(l.timed(21, PassTime::Completion(1.0)), None);
+    assert_eq!(l.drag, had);
+    // Still, then moving again: the new motion's stop is sized by its own readings only.
+    assert!(l.settling(true, false, Some(1), 9, ms(10.0)));
+    assert!(l.drag.ms > 0.0, "the stop keeps the drag's");
+    assert!(!l.settling(true, true, Some(1), 8, ms(20.0)));
+    assert_eq!(l.drag, DragReadings::default(), "a new motion");
+    assert!(l.settling(true, false, Some(1), 8, ms(30.0)));
+    l.begin(40, 1_000_000, px, 0);
+    assert_eq!(l.cap, 1_000_000, "no reading of its own: its first pass");
+    // Stage 3 not applying forgets them too.
+    l.drag.add(1_000_000, px, 1.0);
+    assert!(!l.settling(false, true, Some(1), 8, ms(40.0)));
+    assert_eq!(l.drag, DragReadings::default());
 }
 
 #[test]
@@ -423,7 +516,14 @@ fn a_value_refresh_that_ends_blank_at_the_stop_ends_the_stop() {
 #[test]
 fn a_pass_is_timed_by_its_reading_or_after_a_wait_by_its_completion() {
     let w = crate::tunables::PIN_PRICE_WAIT_FRAMES;
-    let p = ValuePass { frame: 100, steps: 1, refresh: 100, sent_us: 1_000_000, done_us: 0 };
+    let p = ValuePass {
+        frame: 100,
+        steps: 1,
+        px: 1,
+        refresh: 100,
+        sent_us: 1_000_000,
+        done_us: 0,
+    };
     assert_eq!(pass_time(&p, Some(3.0), 101, 16.0), Some(PassTime::Gpu(3.0)), "a reading, at once");
     assert_eq!(pass_time(&p, None, 100 + 10 * w, 16.0), None, "not seen to have finished");
     let done = ValuePass { done_us: 1_080_000, ..p };
@@ -437,13 +537,13 @@ fn a_pass_is_timed_by_its_reading_or_after_a_wait_by_its_completion() {
 #[test]
 fn a_refresh_cap_follows_its_own_passes_and_no_others() {
     let mut l = Limits::default();
-    l.begin(10, 1_000, 1_000);
+    l.begin(10, 1_000, 0, 1_000);
     assert_eq!((l.refresh, l.cap), (10, 1_000), "it starts at its first pass");
-    l.sent(12, 1_000, 2_000);
+    l.sent(12, 1_000, 0, 2_000);
     assert_eq!(l.timed(10, PassTime::Gpu(2.0)), None);
     assert_eq!(l.cap, 2_000, "the first pass's reading");
     // Another refresh begins at its own size, and a pass of the one before sizes nothing of it.
-    l.begin(20, 500, 3_000);
+    l.begin(20, 500, 0, 3_000);
     assert_eq!(l.cap, 500);
     assert_eq!(l.timed(12, PassTime::Gpu(1.0)), None);
     assert_eq!(l.cap, 500, "a pass of the refresh before");
@@ -456,7 +556,7 @@ fn a_refresh_cap_follows_its_own_passes_and_no_others() {
     assert_eq!(l.cap, 100);
     // Just under it does not.
     let mut m = Limits::default();
-    m.begin(30, 1_000, 0);
+    m.begin(30, 1_000, 0, 0);
     assert_eq!(m.timed(30, PassTime::Gpu(49.9)), None);
     assert!(!m.cut_out);
 }
@@ -464,17 +564,17 @@ fn a_refresh_cap_follows_its_own_passes_and_no_others() {
 #[test]
 fn passes_are_seen_to_finish_when_the_queue_is_empty() {
     let mut l = Limits { late: true, ..Default::default() };
-    l.begin(10, 1_000, 1_000);
+    l.begin(10, 1_000, 0, 1_000);
     l.finished(900);
     assert!(!l.late, "a late pass is over");
     assert_eq!(l.untimed[0].map(|p| p.done_us), Some(1_000), "never before it went out");
-    l.sent(11, 1_000, 2_000);
+    l.sent(11, 1_000, 0, 2_000);
     l.finished(5_000);
     let done: Vec<_> = l.untimed.iter().flatten().map(|p| (p.frame, p.done_us)).collect();
     assert_eq!(done, vec![(10, 1_000), (11, 5_000)], "a pass seen to finish keeps its time");
     // Full, the oldest goes.
     for f in 12..20 {
-        l.sent(f, 1, 0);
+        l.sent(f, 1, 0, 0);
     }
     let frames: Vec<_> = l.untimed.iter().flatten().map(|p| p.frame).collect();
     assert_eq!(frames.len(), UNTIMED_MAX);

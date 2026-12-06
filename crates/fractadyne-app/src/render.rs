@@ -7249,7 +7249,8 @@ impl FractadyneApp {
                 // …and a value refresh's pass is kept until its time comes (`value_refresh::Limits`).
                 if value_pin {
                     let (frame, steps, at) = (self.perf.frame_idx, self.perf.pin_pass_steps[vs], self.perf.pin_dispatch_at[vs]);
-                    self.perf.value_limits[vs.min(1)].sent(frame, steps, at);
+                    let px = spx.saturating_mul(u64::from(ss).pow(2));
+                    self.perf.value_limits[vs.min(1)].sent(frame, steps, px, at);
                 }
                 if let (Some([_, to]), Some((size, ..))) = (dispatch.chunk_range, dispatch.state.inflight) {
                     bl::emit(vs, bl::Kind::PinPass, to.saturating_sub(size), to, 0.0);
@@ -10943,7 +10944,8 @@ impl FractadyneApp {
                 // A value refresh's cap starts at its first pass (`value_refresh::Limits::begin`).
                 if value_go {
                     let (frame, steps, at) = (self.perf.frame_idx, self.perf.pin_pass_steps[vs], self.perf.pin_dispatch_at[vs]);
-                    self.perf.value_limits[vsub].begin(frame, steps, at);
+                    let px = spx.saturating_mul(u64::from(ss).pow(2));
+                    self.perf.value_limits[vsub].begin(frame, steps, px, at);
                 }
                 // The display gate engages NOW — the early decision could not see a start.
                 // `hold_active` was cleared there this frame, so the snapshot is fresh by
