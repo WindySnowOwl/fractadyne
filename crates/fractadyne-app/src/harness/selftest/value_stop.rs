@@ -133,8 +133,10 @@ impl crate::FractadyneApp {
     }
 
     /// Runs `test` on the planned view: `first` at 3.9e12x on a small panel, its whole reference built.
-    /// `test` sets `VALUE_REFRESH` as it needs it (off to begin with). Everything is put back after.
-    /// `None`: no reference in 30 s.
+    /// `test` sets `VALUE_REFRESH` as it needs it (off to begin with, stage 3 too: `value_motion`).
+    /// Everything is put back after. `None`: no reference in 30 s. ⛔Stage 3 off by its own switch: with
+    /// it on by default (2026-12-06), `value-drawn` and `value-false-stop`, which test stages 1 and 2,
+    /// ran with stage 3 on and failed 3 of their checks.
     #[inline(never)]
     pub(super) fn in_planned_value_view<T>(
         &mut self,
@@ -148,9 +150,11 @@ impl crate::FractadyneApp {
         let saved_values = (self.perf.value_refresh, self.perf.values_set, self.perf.value_seq, self.drawn.clone());
         let saved_pixels = self.perf.pixels_stamp[0].load(std::sync::atomic::Ordering::SeqCst);
         let saved_content = (self.perf.content[0].live_complete, self.perf.content[0].live_stamp, self.perf.content[0].live_tag);
+        let saved_motion = self.perf.value_motion;
         // Planned, never drawn: a card that cannot walk this view plans one here all the same.
         self.perf.actuators = Some(crate::render::Actuators::new(true, true, self.perf.ts_supported, 0));
         self.perf.value_refresh = false;
+        self.perf.value_motion = false;
         self.drawn = Default::default();
         (self.fractal, self.julia_mode) = (FractalKind::Custom, false);
         self.custom = Some(first.clone());
@@ -191,6 +195,7 @@ impl crate::FractadyneApp {
         self.perf.tile_state = [None, None];
         self.perf.tile_pending = [false, false];
         (self.perf.value_refresh, self.perf.values_set, self.perf.value_seq, self.drawn) = saved_values;
+        self.perf.value_motion = saved_motion;
         self.perf.pixels_stamp[0].store(saved_pixels, std::sync::atomic::Ordering::SeqCst);
         let ct = &mut self.perf.content[0];
         (ct.live_complete, ct.live_stamp, ct.live_tag) = saved_content;
