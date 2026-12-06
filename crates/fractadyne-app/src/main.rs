@@ -12792,6 +12792,11 @@ impl FractadyneApp {
         {
             self.schedule_repaint(ctx);
         }
+        // What a `--uitest` value picture's exports are made on, for the set's pane as the single view
+        // notes it (ui/central.rs): without it every value picture of the dual view was lost.
+        if view_id == 0 {
+            self.uitest_note_drawn(&params);
+        }
         add_mandelbrot(ui.painter(), rect, params);
         resp
     }
