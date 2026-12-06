@@ -311,6 +311,10 @@ enum Screen {
     /// frames after the release, as a screen that stops updating holds them (`Held`). No pass may go on top of another.
     FormulaSliderDeepSlow,
     FormulaSliderDeepHeld,
+    /// Stage 3, step 4 case 4: the deep long drag ([`UITEST_SLIDER_DEEP`]) in the dual view, the set's pane deep (stage 3
+    /// draws its values) and the Julia pane at its home view. The walk's crops and exports take the set's pane
+    /// (`uitest_view_rect_px`); each view's values must be its own.
+    FormulaSliderDeepDual,
     /// A custom formula's slice, set through the panel's own function: flat (slope 0), which must
     /// draw what the formula draws; a tilted parameter; and a tilted start, which is drawn directly.
     /// The panel's Slice section is in the screenshots.
@@ -691,6 +695,7 @@ fn step_exports_a_formula(kind: &StepKind) -> bool {
                 | Screen::FormulaSliderDeepFe
                 | Screen::FormulaSliderDeepSlow
                 | Screen::FormulaSliderDeepHeld
+                | Screen::FormulaSliderDeepDual
                 | Screen::FormulaSliceFlat
                 | Screen::FormulaSliceParam
                 | Screen::FormulaSliceStart
@@ -750,9 +755,26 @@ fn deep_value_step(kind: &StepKind) -> bool {
                 | Screen::FormulaSliderDeepFe
                 | Screen::FormulaSliderDeepSlow
                 | Screen::FormulaSliderDeepHeld
+                | Screen::FormulaSliderDeepDual
         )
     )
 }
+
+/// The main view's rect in a screenshot ([`FractadyneApp::uitest_view_rect_px`]): the canvas `central`,
+/// or in the dual view the set's pane, at the canvas's top left and the size `view` (physical px) the
+/// pane gave its viewport, rounded and kept inside the canvas.
+fn main_view_rect_px(central: [u32; 4], dual: bool, view: [f64; 2]) -> [u32; 4] {
+    let [x, y, w, h] = central;
+    if !dual {
+        return central;
+    }
+    let [vw, vh] = view.map(|v| v.round().max(0.0) as u32);
+    [x, y, vw.min(w), vh.min(h)]
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/uitest/view_rect_tests.rs"]
+mod view_rect_tests;
 
 /// Stage 3, step 4 case 7 (`formula-slider-deep-slow`): the hold on every frame from the press on, ms, as other work on
 /// the PC slows each frame (PLUTO's RTX 3070 drew ~47 ms frames in the deep drag).
@@ -2136,6 +2158,7 @@ fn build_steps() -> Vec<Step> {
         screen("formula-slider-deep-fe", Screen::FormulaSliderDeepFe),
         screen("formula-slider-deep-slow", Screen::FormulaSliderDeepSlow),
         screen("formula-slider-deep-held", Screen::FormulaSliderDeepHeld),
+        screen("formula-slider-deep-dual", Screen::FormulaSliderDeepDual),
         screen("formula-slice-flat", Screen::FormulaSliceFlat),
         screen("formula-slice-param", Screen::FormulaSliceParam),
         screen("formula-slice-start", Screen::FormulaSliceStart),
@@ -2220,6 +2243,7 @@ impl FractadyneApp {
                             | Screen::FormulaSliderDeepFe
                             | Screen::FormulaSliderDeepSlow
                             | Screen::FormulaSliderDeepHeld
+                            | Screen::FormulaSliderDeepDual
                     )
                 );
                 self.harness.uitest_hold = None;
@@ -2323,6 +2347,7 @@ impl FractadyneApp {
                         | Screen::FormulaSliderDeepFe
                         | Screen::FormulaSliderDeepSlow
                         | Screen::FormulaSliderDeepHeld
+                        | Screen::FormulaSliderDeepDual
                         | Screen::FormulaSliceFlat
                         | Screen::FormulaSliceParam
                         | Screen::FormulaSliceStart,
@@ -2557,6 +2582,7 @@ impl FractadyneApp {
                                 | Screen::FormulaSliderDeepFe
                                 | Screen::FormulaSliderDeepSlow
                                 | Screen::FormulaSliderDeepHeld
+                                | Screen::FormulaSliderDeepDual
                         )
                     )
                         && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
@@ -2817,10 +2843,18 @@ impl FractadyneApp {
         Some(fractadyne_export::to_srgb8(&r.pixels))
     }
 
-    /// The canvas's size, as an export of it is made.
+    /// The canvas's size (in the dual view, the set's pane's), as an export of it is made.
     fn uitest_canvas_size(&self) -> [u32; 2] {
-        let [_, _, w, h] = self.central_rect_px.map(|v| v as u32);
+        let [_, _, w, h] = self.uitest_view_rect_px();
         [w, h]
+    }
+
+    /// The main view's rect in a screenshot, physical px `[x, y, w, h]`: the canvas, or in the dual
+    /// view its first pane, the set's (stage 3 step 4 case 4), which starts where the canvas does
+    /// and is `self.viewport`'s size. Every crop the walk holds against an export of the view.
+    fn uitest_view_rect_px(&self) -> [u32; 4] {
+        let size = [self.viewport.width_px, self.viewport.height_px];
+        main_view_rect_px(self.central_rect_px, self.dual, size)
     }
 
     /// Mean |difference| of the luma averaged over 12-pixel blocks, across the canvas's middle 60%,
@@ -2830,7 +2864,7 @@ impl FractadyneApp {
     /// place moves whole blocks.
     fn uitest_canvas_diff(&self, image: &egui::ColorImage, e: &[u8]) -> Option<f64> {
         const B: usize = 12;
-        let [cx, cy, cw, ch] = self.central_rect_px.map(|v| v as usize);
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(|v| v as usize);
         let iw = image.size[0];
         if cw < 10 * B || ch < 10 * B || e.len() < cw * ch * 4 {
             return None;
@@ -3138,7 +3172,7 @@ impl FractadyneApp {
     /// The screenshot's canvas (its size, RGBA8) and its average over the cells one pixel of `res`
     /// covers (RGBA8: what [`Self::uitest_cells_diff`] holds against an export).
     fn uitest_canvas_cells(&self, image: &egui::ColorImage, res: [u32; 2]) -> Option<([u32; 2], Vec<u8>, Vec<u8>)> {
-        let [cx, cy, cw, ch] = self.central_rect_px.map(|v| v as usize);
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(|v| v as usize);
         let (rw, rh) = (res[0] as usize, res[1] as usize);
         let iw = image.size[0];
         if rw == 0 || rh == 0 || cw < rw || ch < rh || cx + cw > iw || (cy + ch) * iw > image.pixels.len() {
@@ -3224,7 +3258,7 @@ impl FractadyneApp {
     /// a full-size export that its own coarseness would put tens of levels away; a larger one, both
     /// averaged down to at most 32 cells across.
     fn uitest_cells_diff(&self, image: &egui::ColorImage, e: &[u8], res: [u32; 2]) -> Option<f64> {
-        let [cx, cy, cw, ch] = self.central_rect_px.map(|v| v as usize);
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(|v| v as usize);
         let (rw, rh) = (res[0] as usize, res[1] as usize);
         let iw = image.size[0];
         if rw < 5 || rh < 5 || cw < rw || ch < rh || e.len() < rw * rh * 4 {
@@ -3369,6 +3403,24 @@ impl FractadyneApp {
             "{} holds, {:.0} ms in all, as planned: {planned}; {}",
             h.holds, h.held_ms, c.detail
         );
+        c
+    }
+
+    /// Case 4's check (`formula-slider-deep-dual`): the long drag's, on the set's pane (the walk's
+    /// crops and exports take it in the dual view, [`Self::uitest_view_rect_px`]), and the view was
+    /// dual (what the step is named after). Each view's values, from the frame records, are the
+    /// judge's.
+    fn uitest_dual_drag_check(&self, ut: &UiTest, image: &egui::ColorImage) -> Check {
+        let mut c = self.uitest_long_drag_check(true, ut, image);
+        let dual = self.dual;
+        c.name =
+            "a deep slider drag in the dual view ends on the last value's picture in the set's pane"
+                .into();
+        if !dual {
+            c.verdict = Verdict::Fail;
+        }
+        let pane = self.uitest_view_rect_px();
+        c.detail = format!("dual: {dual}, the set's pane {pane:?} px; {}", c.detail);
         c
     }
 
@@ -5334,6 +5386,10 @@ impl FractadyneApp {
             Screen::FormulaSliderDeepInside => self.uitest_show_slider_formula(UITEST_SLIDER_INSIDE, true),
             Screen::FormulaSliderDeepSlow | Screen::FormulaSliderDeepHeld => {
                 self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true)
+            }
+            Screen::FormulaSliderDeepDual => {
+                self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true);
+                self.set_show_mode(crate::ShowMode::Both);
             }
             Screen::FormulaSliderDeepFe => {
                 self.uitest_show_slider_formula(UITEST_SLIDER_FE, true);
@@ -7991,6 +8047,9 @@ impl FractadyneApp {
         ) = step.kind
         {
             checks.push(self.uitest_held_drag_check(sc, ut, image));
+        }
+        if let StepKind::Screen(Screen::FormulaSliderDeepDual) = step.kind {
+            checks.push(self.uitest_dual_drag_check(ut, image));
         }
         // Stage 3: the value pictures a deep drag or tour put up while the values moved.
         if deep_value_step(&step.kind) {
