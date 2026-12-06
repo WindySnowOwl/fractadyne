@@ -447,26 +447,34 @@ impl ColorHook {
         std::array::from_fn(|i| self.params[i].default)
     }
 
+    /// The hook's shader module, from its source (the compile account told whose:
+    /// `pipeline_compile::set_source`).
+    pub(crate) fn module(&self, device: &wgpu::Device) -> wgpu::ShaderModule {
+        crate::pipeline_compile::set_source(self.key);
+        device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("fractadyne.color_hook"),
+            source: wgpu::ShaderSource::Wgsl(self.source.as_str().into()),
+        })
+    }
+
     /// The hook's color pipeline, `fs_color` from its module, writing `format` through `layout` (the
-    /// color pass's bind-group layout).
+    /// color pass's bind-group layout), with Binary decomposition and the rays compiled in when
+    /// `lines` (`crate::angle_lines`).
     pub(crate) fn pipeline(
         &self,
         device: &wgpu::Device,
         layout: &wgpu::PipelineLayout,
         format: wgpu::TextureFormat,
         label: &str,
+        lines: bool,
     ) -> wgpu::RenderPipeline {
-        crate::pipeline_compile::set_source(self.key);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("fractadyne.color_hook"),
-            source: wgpu::ShaderSource::Wgsl(self.source.as_str().into()),
-        });
-        crate::fullscreen_pipeline(device, &module, layout, "fs_color", &[format], label)
+        crate::fullscreen_pipeline_c(device, &self.module(device), layout, "fs_color", &[format], label, crate::color_constants(lines))
     }
 }
 
-/// The color pipeline for `hook`, or the fixed one from `shader` without: what every color pass
-/// builds.
+/// The color pipeline for `hook`, or the fixed one from `shader` without, with Binary decomposition
+/// and the rays compiled in when `lines` (`crate::angle_lines`, which the frame's uniforms must
+/// answer): what every color pass builds.
 pub(crate) fn color_pipeline(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
@@ -474,10 +482,11 @@ pub(crate) fn color_pipeline(
     format: wgpu::TextureFormat,
     label: &str,
     hook: Option<&ColorHook>,
+    lines: bool,
 ) -> wgpu::RenderPipeline {
     match hook {
-        Some(h) => h.pipeline(device, layout, format, label),
-        None => crate::fullscreen_pipeline(device, shader, layout, "fs_color", &[format], label),
+        Some(h) => h.pipeline(device, layout, format, label, lines),
+        None => crate::fullscreen_pipeline_c(device, shader, layout, "fs_color", &[format], label, crate::color_constants(lines)),
     }
 }
 

@@ -1730,8 +1730,30 @@ with Edge shading (C3) and Steps (C2).
   a time, Phase's color and its footprint cost nothing (2.4), and Binary decomposition and the
   rays each cost the whole 0.7. It is the code and not the aux plane's fetch: with the angle read
   from a uniform it took 3.0. A fetch of the angle's own, made only when drawn, made it 3.7 and
-  was taken out. The jumps would fit a step in the shader's register use, which is not shown. Not
-  fixed: TODO.md, "Coloring plan follow-ups".
+  was taken out. The jumps would fit a step in the shader's register use, which is not shown.
+- **The cost, fixed (2026-12-06, §11 item 1, `perf/color-angle-gate`):** Binary decomposition and
+  the rays are compiled only into the color pipelines of frames that draw one (the shader's
+  `ANGLE_LINES`; `fractadyne_gpu::angle_lines` asks it of the words the frame's uniforms carry), as
+  the trap shapes are into the iterate pipelines. Measured again on main first (RTX 3080, 3840x2160
+  at ss 2, five interleaved rounds): 3.1 ms at the seahorse and 3.5 at the overview; with the two
+  cut out 2.5 and 2.9; behind the constant 2.7 and 2.7; main with a nudged constant 0.00 from main.
+  The fix: 2.8 and 2.7 against main's 3.1 and 3.5; with Binary decomposition on, 3.8 and 5.0
+  against 3.9 and 4.7, inside the runs' spread. On this PC's RTX 3070, a slower card, it saves more:
+  3.2 and 3.9 ms against 4.3 and 5.1, and with Binary decomposition on 5.6 and 7.2 against 5.7 and
+  7.2. Every picture is main's to the pixel: two views by
+  five option sets through `--render`, and live (`--shot`), opened with each and switched on in a
+  running view, each with a control that the option drew. The live view's pipeline with them is
+  built on a worker after start-up (`warm_color_lines`, about 20 ms; on OpenGL by the first frame
+  that needs it), a coloring hook's by its first frame that needs it; exports build the one they
+  need; zoom videos keep the one without (a strip keeps no angle, and they refuse the options).
+  Sabotaged (`angle_lines` always false), the self-test `angle-colorings` fails 5 of its 13 checks
+  (each coloring's definition, the corrected and the normalized exports). ⛔The walk's
+  `angle-binary-recolors` passed the sabotage: it compared Binary decomposition's picture with the
+  step before, where Angle phase was on, so Angle phase going off changed the picture; the rays'
+  step would have passed the same way by Binary decomposition going off. Each angle step's picture
+  is now compared with `angle-off`'s, the passes still with the step before's: the sabotage fails
+  both (0.0 levels apart), the fix passes them (14.6 levels for Binary decomposition, 2.2 for the
+  rays; 1 or more wanted).
 - Checked: core's `angle_tests`; the self-test group `angle-colorings` (12 checks). Each option is
   its CPU definition on those seven frames, with controls; a frame without the angle keeps its
   colors to the bit; the footprint; the gather's angle equals the tiled pass's to the bit. At a
@@ -2019,6 +2041,7 @@ coloring in these places, so sequence the two with care:
 | D2        | done: the count base, stage 1 (exports, stills, tours, lanes) merged, stage 2 (the live view) done | stage 1 `cfa04833` (merge `5f765664`); stage 2 recorded with the next step                |
 | D4        | done: the basins inside for Julia views (z^d + c), the parameter plane one color                   | recorded at the merge                                                                     |
 | D1        | done: Angle phase, Binary decomposition and the rays, over any method                              | recorded at the merge                                                                     |
+| §11 (1)   | done: Binary decomposition and the rays compiled only where drawn (`ANGLE_LINES`)                  | recorded at the merge                                                                     |
 | D3, F, G  | not started (F4 from part 4's text outlines; G8 shipped as B10)                                    |                                                                                           |
 | F3        | planned for 0.4.0-beta.1 (§11): the orbit-shape method, prototype 2026-12-03                       |                                                                                           |
 
@@ -2031,7 +2054,7 @@ and order (2026-12-03, "yes").
 
 | Order | Item                                                                                                                                  | Why in this release                                    |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1     | The color pass's 0.7 ms with the angle options off (TODO.md, "Coloring plan follow-ups")                                              | every frame pays it                                    |
+| 1     | The color pass's 0.7 ms with the angle options off (TODO.md, "Coloring plan follow-ups"): done 2026-12-06 (D1, "The cost, fixed")     | every frame pays it                                    |
 | 2     | D3: the inside by its period                                                                                                          | small; G2 and the parameter plane's basins build on it |
 | 3     | D4 follow-ups: basins for the parameter plane; stop an interior orbit at the cycle                                                    | finishes D4                                            |
 | 4     | D1 follow-ups: zoom videos say what they drop; the angle options in a zoom video; a normalized export with the angle on several cards | finishes D1                                            |

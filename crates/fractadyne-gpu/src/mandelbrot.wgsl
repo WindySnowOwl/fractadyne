@@ -5175,6 +5175,14 @@ fn turn_gap(x: f32, y: f32) -> f32 {
     return abs(fract(x - y + 0.5) - 0.5);
 }
 
+// ⭐Binary decomposition and the rays are compiled only into the color pipelines of frames that draw
+// one (`fractadyne_gpu::angle_lines`, `color_constants`; 2026-12-06, coloring plan §11 item 1): their
+// code alone, both off, cost the color pass 0.6 to 0.8 ms of 3.1 to 3.5 at 3840x2160 ss 2 on the RTX
+// 3080 every frame (against main with a nudged constant, five interleaved rounds); behind this, both
+// off, as cut out, within the reading's noise. Angle phase cost nothing and is not behind it.
+// ⛔A pipeline built without it draws neither: every color pass asks `angle_lines` of its uniforms.
+override ANGLE_LINES: bool = false;
+
 // How much of a tap that spans `w` turns, centered at `turn`, is below the real axis
 // (`fractadyne_core::coloring::binary_below`).
 fn binary_below(turn: f32, w: f32) -> f32 {
@@ -5195,7 +5203,7 @@ fn binary_below(turn: f32, w: f32) -> f32 {
 // box-filtered over the tap (`tap_px`); with no distance the half has a hard edge, which the taps'
 // average smooths.
 fn binary_shaded(c: vec3<f32>, m: vec4<f32>, a: vec4<f32>) -> vec3<f32> {
-    if (cu.binary_strength <= 0.0 || !angle_held(m, a)) { return c; }
+    if (!ANGLE_LINES || cu.binary_strength <= 0.0 || !angle_held(m, a)) { return c; }
     let dark = cu.binary_strength * binary_below(angle_turn(a), angle_slope(m) * tap_px);
     if (dark <= 0.0) { return c; }
     return with_lightness(c, oklab_of(c).x * (1.0 - dark));
@@ -5528,7 +5536,7 @@ fn grid_shaded(c: vec3<f32>, m: vec4<f32>, a: vec4<f32>) -> vec3<f32> {
     if ((cu.grid_on & 1u) != 0u) {
         cov = max(grid_level(m.r, s, lines), smoothstep(0.0, 1.0, fr) * grid_level(m.r, s, 2.0 * lines));
     }
-    if ((cu.grid_on & 2u) != 0u) { cov = max(cov, ray_cover(m, a)); }
+    if (ANGLE_LINES && (cu.grid_on & 2u) != 0u) { cov = max(cov, ray_cover(m, a)); }
     let near = smoothstep(0.5, 2.0, d);
     let q = abs(m.r) * 1.1920929e-7 * s;           // μ's f32 step in output pixels
     // (`fine`, not `precise`: that is a reserved word in WGSL.)
