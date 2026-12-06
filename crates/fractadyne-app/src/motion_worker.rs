@@ -20,6 +20,9 @@
 //!   worker frame is on screen, a window pin that cannot show the view better is abandoned
 //!   (`PinStop::Superseded`). At equal resolutions the newest frame wins; a worker that has
 //!   dropped its resolution does not replace a sharper pin with a blurrier frame.
+//! - **Values** (stage 3, `VALUE_REFRESH` 2): a frame carries the custom formula's values it renders,
+//!   goes on screen only on a frame that draws those values ([`takes_values`]), and ends only a pin
+//!   of them ([`supersedes_values`]); the screen then holds a picture of known values.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -42,6 +45,9 @@ pub(crate) struct LiveTicket {
     /// Its reference stopped short of the frame's ask (`render::ref_clamps`).
     pub(crate) clamped: bool,
     pub(crate) at: Instant,
+    /// The custom formula's values it renders (`custom_key_for`, 0 for none): the values the frame
+    /// that offered it drew ([`takes_values`]).
+    pub(crate) values: u64,
 }
 
 /// A finished motion refresh waiting to be adopted.
@@ -92,6 +98,9 @@ pub(crate) struct LiveStats {
     /// Mostly interior under a cut-off reference while the autopilot dives: not adopted
     /// (`render::clamped_blackout`).
     pub(crate) cut_off: u32,
+    /// Of other values than the frame that came to adopt it draws (stage 3, [`takes_values`]): not
+    /// adopted.
+    pub(crate) other_values: u32,
     pub(crate) ms_sum: f64,
     pub(crate) passes: u32,
     pub(crate) max_pass_ms: f64,
@@ -119,6 +128,22 @@ pub(crate) fn adopt_target(real: bool, display_hold: bool, hold_copy: bool) -> A
     } else {
         Adopt::Live
     }
+}
+
+/// Stage 3 (`VALUE_REFRESH` 2, `value_motion`): whether a worker frame of `ticket` values may go on
+/// screen on a frame that draws `drawing` values. ⛔Adopted by its view alone, a value drag's worker
+/// frames took the screen with their values unknown, and ended every value refresh on the window
+/// (2026-12-05, step 4 case 4: 147 into the hold, 117 pins superseded, 84 value passes untimed, no
+/// value picture). With stage 3 off, any frame, as before.
+pub(crate) fn takes_values(value_motion: bool, ticket: u64, drawing: u64) -> bool {
+    !value_motion || ticket == drawing
+}
+
+/// Stage 3: whether a worker frame on screen, a picture of `shown` values, may end a window pin of
+/// `pin` values (`PinStop::Superseded`): only a pin of the same values, which it shows as well. A pin
+/// of other values goes on to draw them. With stage 3 off, any pin, as before.
+pub(crate) fn supersedes_values(value_motion: bool, shown: Option<u64>, pin: u64) -> bool {
+    !value_motion || shown == Some(pin)
 }
 
 /// Whether a moving frame is one to offer the worker: no orbit statistics, and a family the chunk
@@ -215,8 +240,8 @@ impl FractadyneApp {
     /// The worker's next motion refresh, offered at the end of `build_params` for view 0. `real`:
     /// `params` describe a whole frame of the view at `center_bf` / `log2mag` (a perturbation mode
     /// with its reference, not a pan drag). `aim`: on a pin frame, the live view to re-aim them at.
-    /// Off the moment the view stops moving: the job in flight is canceled and the motion's counts
-    /// are logged.
+    /// `values`: the custom formula's values `params` draw. Off the moment the view stops moving: the
+    /// job in flight is canceled and the motion's counts are logged.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn live_offer(
         &mut self,
@@ -227,6 +252,7 @@ impl FractadyneApp {
         log2mag: f64,
         aim: Option<LiveAim>,
         panel: [u32; 2],
+        values: u64,
     ) {
         let v = 0;
         let Some(w) = self.gpu_worker.as_ref().filter(|w| w.alive()) else { return };
@@ -246,7 +272,7 @@ impl FractadyneApp {
                     &format!(
                         "motion: {} frames from the worker GPU ({} offered, {:.0} ms each, {:.1} passes, longest pass {:.0} ms, \
                          res {:.2}); adopted {} live + {} into the hold; {} no better than the screen, {} overtaken, {} pins superseded, \
-                         {} pin frames outside{}{}",
+                         {} pin frames outside{}{}{}",
                         s.delivered,
                         s.offered,
                         s.ms_sum / s.delivered.max(1) as f64,
@@ -260,6 +286,7 @@ impl FractadyneApp {
                         s.superseded,
                         s.outside,
                         if s.cut_off > 0 { format!(", {} mostly interior under a cut-off reference (held back)", s.cut_off) } else { String::new() },
+                        if s.other_values > 0 { format!(", {} of other values than drawn (not adopted)", s.other_values) } else { String::new() },
                         if s.failed > 0 { format!(", {} failed", s.failed) } else { String::new() },
                     ),
                 );
@@ -350,6 +377,7 @@ impl FractadyneApp {
                 // `live_ref_fields` clamps a partial reference's count to `orbit_len - 1`.
                 clamped: self.ref_cache[v].partial && params.max_iter >= self.ref_cache[v].orbit_len.saturating_sub(1),
                 at: Instant::now(),
+                values,
             });
             self.perf.live_stats[v].offered += 1;
         }
@@ -428,10 +456,11 @@ impl FractadyneApp {
         }
     }
 
-    /// The worker frame to adopt on this frame of view `v` (the live view at `2^l2_now`), and whether
-    /// it goes into the hold — `None` when there is none, or it does not show the view better than
-    /// the frame on screen ([`frame_quality`]; a tie goes to the newer), or this frame renders the
-    /// current view itself ([`adopt_target`]).
+    /// The worker frame to adopt on this frame of view `v` (the live view at `2^l2_now`, drawing the
+    /// custom formula's `drawing` values), and whether it goes into the hold — `None` when there is
+    /// none, it is of other values ([`takes_values`]), or it does not show the view better than the
+    /// frame on screen ([`frame_quality`]; a tie goes to the newer), or this frame renders the current
+    /// view itself ([`adopt_target`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn live_take(
         &mut self,
@@ -441,11 +470,16 @@ impl FractadyneApp {
         real: bool,
         display_hold: bool,
         hold_copy: bool,
+        drawing: u64,
     ) -> Option<(LiveDelivery, bool)> {
         if v != 0 || !interacting {
             return None;
         }
         let d = self.perf.live_ready[v].take()?;
+        if !takes_values(self.perf.value_motion, d.ticket.values, drawing) {
+            self.perf.live_stats[v].other_values += 1;
+            return None;
+        }
         let rc = &self.ref_cache[v];
         let better = rc.frozen_center.is_none() || {
             let new = frame_quality(d.ticket.res_log2, d.ticket.log2mag, l2_now);

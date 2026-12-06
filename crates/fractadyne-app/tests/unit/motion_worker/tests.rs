@@ -120,3 +120,30 @@ fn a_long_worker_pass_says_what_it_ran_and_what_sized_it() {
     let first = LongestPass { index: 0, ..stepped };
     assert!(long_pass_line(&first, 1).ends_with("(pass 1 of 1); the first of its walk"));
 }
+
+#[test]
+fn with_stage_3_on_a_worker_frame_goes_on_screen_only_at_the_values_drawn() {
+    let (a, b) = (0x1111, 0x2222);
+    // Stage 3 on: a frame of the values this frame draws, and no other.
+    assert!(takes_values(true, a, a));
+    assert!(!takes_values(true, a, b));
+    // A view of no custom formula has no values (0): its frames are taken as before.
+    assert!(takes_values(true, 0, 0));
+    // Stage 3 off: any frame, as before.
+    assert!(takes_values(false, a, b));
+}
+
+#[test]
+fn with_stage_3_on_a_worker_frame_ends_only_a_pin_of_its_values() {
+    let (a, b) = (0x1111, 0x2222);
+    // On screen, a picture of a: it ends a pin of a, not one of b, which goes on to draw b.
+    assert!(supersedes_values(true, Some(a), a));
+    assert!(!supersedes_values(true, Some(a), b));
+    // Values not known on screen: no pin is ended for it.
+    assert!(!supersedes_values(true, None, a));
+    // No custom formula: both 0, as before.
+    assert!(supersedes_values(true, Some(0), 0));
+    // Stage 3 off: as before.
+    assert!(supersedes_values(false, Some(a), b));
+    assert!(supersedes_values(false, None, a));
+}

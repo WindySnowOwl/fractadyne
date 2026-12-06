@@ -8723,6 +8723,12 @@ impl FractadyneApp {
                 }
                 lim.late || lim.cut_out
             };
+            // Stage 3: a worker frame on screen ends only a pin of the values it shows (`supersedes_values`).
+            let shown = self.ref_cache[vsub].shown_values;
+            let superseded = superseded
+                && self.perf.pin[vsub].as_ref().is_some_and(|p| {
+                    crate::motion_worker::supersedes_values(self.perf.value_motion, shown, p.values)
+                });
             let verdict = if limited {
                 PinVerdict::Stop(PinStop::Limit)
             } else if other_values {
@@ -11043,9 +11049,19 @@ impl FractadyneApp {
             let real_frame = reproject.is_none() && !pin_frame && !pin_started && !split_started;
             // On a pin frame the locals describe the pinned view; the live one was saved.
             let l2_now = if pin_frame { live_l2 } else { log2mag };
-            if let Some((d, into_hold)) = self.live_take(vi, interacting, l2_now, real_frame, display_hold, hold_copy) {
+            if let Some((d, into_hold)) = self.live_take(
+                vi,
+                interacting,
+                l2_now,
+                real_frame,
+                display_hold,
+                hold_copy,
+                values_now,
+            ) {
                 let t = &d.ticket;
-                self.ref_cache[vi].shown_values = None;
+                // With stage 3 on it is a picture of the values this frame draws (`takes_values`); off,
+                // its values are not followed, as before.
+                self.ref_cache[vi].shown_values = self.perf.value_motion.then_some(t.values);
                 self.perf.texture_value_pic[vi] = false;
                 self.ref_cache[vi].frozen_center = Some(t.center_bf.clone());
                 self.ref_cache[vi].frozen_l2 = t.log2mag;
@@ -11061,7 +11077,7 @@ impl FractadyneApp {
                 if into_hold {
                     self.perf.content[vsub].hold_verified = true;
                     self.perf.hold_view[vs] = self.ref_cache[vi].drawn_view();
-                    self.perf.hold_values[vs] = None;
+                    self.perf.hold_values[vs] = self.perf.value_motion.then_some(t.values);
                     self.perf.hold_value_pic[vs] = None;
                 } else {
                     // Complete by construction, and checked to hold a picture on the worker.
@@ -11462,7 +11478,16 @@ impl FractadyneApp {
                 span: fractadyne_core::SpanMantissa::new(live_smx, live_smy),
                 precision: live_prec,
             });
-            self.live_offer(&params, interacting, real, &center_bf, log2mag, aim, panel_res);
+            self.live_offer(
+                &params,
+                interacting,
+                real,
+                &center_bf,
+                log2mag,
+                aim,
+                panel_res,
+                values_now,
+            );
         }
         // A frame that draws a trap shape above the base needs the iterate pipelines of its tier: have
         // them ready here, timed, rather than built in the paint callback, whose stall guards read a
