@@ -705,3 +705,30 @@ fn only_the_trap_alone_is_a_trap_frame_that_chunks() {
         }
     }
 }
+
+/// The inside by its period (coloring plan D3): its key and its shading's keys are what files
+/// store; the choice of shading gives the GPU's (the multiplier's, or the trap's), whatever the
+/// method; only those two walk after a repeat; the period reads no statistic and its trap shading
+/// the trap.
+#[test]
+fn the_period_inside_shades_as_chosen_and_walks() {
+    assert_eq!(InteriorMode::parse_key("period"), Some(InteriorMode::Period));
+    let keys: Vec<_> = PeriodShade::ALL.iter().map(|s| s.key()).collect();
+    assert_eq!(keys, ["multiplier", "trap"]);
+    for s in PeriodShade::ALL {
+        assert_eq!(PeriodShade::parse_key(s.key()), Some(s));
+    }
+    assert_eq!(PeriodShade::default(), PeriodShade::Multiplier);
+    for m in ColorMethod::ALL {
+        for own in [false, true] {
+            assert_eq!(InteriorShading::for_view(InteriorMode::Period, m, own, PeriodShade::Multiplier), InteriorShading::Period);
+            assert_eq!(InteriorShading::for_view(InteriorMode::Period, m, own, PeriodShade::Trap), InteriorShading::PeriodTrap);
+            assert_eq!(InteriorShading::for_view(InteriorMode::Solid, m, own, PeriodShade::Trap), InteriorShading::Solid);
+        }
+    }
+    let walking: Vec<_> = InteriorShading::ALL.into_iter().filter(|s| s.walks()).collect();
+    assert_eq!(walking, [InteriorShading::Period, InteriorShading::PeriodTrap]);
+    assert_eq!(InteriorMode::Period.reads(), None);
+    assert_eq!(PeriodShade::Multiplier.reads(), None);
+    assert_eq!(PeriodShade::Trap.reads(), Some(Stat::Trap));
+}

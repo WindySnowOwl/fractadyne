@@ -31,6 +31,8 @@ fn other_value(f: &Field) -> &'static str {
         Access::Real(..) if f.key == "stat_layer_opacity" => "0.5",
         // ...and the gloss's amount (E5).
         Access::Real(..) if f.key == "stat_gloss_amount" => "0.5",
+        // ...and the period's shading strength (D3), whose default is the top of its range.
+        Access::Real(..) if f.key == "interior_period_strength" => "0.5",
         Access::Real(..) => "2.5",
         Access::Count(..) => "77",
         Access::Choice(..) => match f.key {
@@ -48,6 +50,7 @@ fn other_value(f: &Field) -> &'static str {
             "stat_layer_blend" => "screen",
             "stat_bump" => "stripe",
             "stat_gloss" => "triangle",
+            "interior_period_shade" => "trap",
             k => panic!("no other value for the choice {k}"),
         },
         Access::Rgb(..) => "0.25,0.5,0.75",

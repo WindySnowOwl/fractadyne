@@ -28,6 +28,7 @@
 
 use crate::coloring_fields;
 use crate::{ColorMethod, InteriorMode, TrapPlace, TrapType};
+use fractadyne_core::coloring::PeriodShade;
 use fractadyne_state::ColoringSpec;
 
 /// Duotone or Binary: the two-color palettes, which win over the preset and the custom gradient
@@ -152,6 +153,9 @@ pub(crate) struct ViewColoring {
     pub(crate) interior_color: [f32; 3],
     /// The inside's palette fitted to its measured range (C4).
     pub(crate) interior_fit: bool,
+    /// What shades the period's colors inside, and how much (D3).
+    pub(crate) interior_period_shade: PeriodShade,
+    pub(crate) interior_period_strength: f32,
     /// The palette anti-aliased over each pixel's footprint (C8).
     pub(crate) palette_aa: bool,
     /// The palette's brightness, contrast and saturation (`fractadyne_color::adjust`).
@@ -244,6 +248,9 @@ impl ViewColoring {
             interior_palette: s.interior_palette.clone(),
             interior_color: s.interior_color,
             interior_fit: s.interior_fit,
+            interior_period_shade: PeriodShade::parse_key(&s.interior_period_shade)
+                .unwrap_or_default(),
+            interior_period_strength: s.interior_period_strength,
             palette_aa: s.palette_aa,
             palette_brightness: s.palette_brightness,
             palette_contrast: s.palette_contrast,
@@ -346,6 +353,8 @@ impl ViewColoring {
             interior_palette: self.interior_palette.clone(),
             interior_color: self.interior_color,
             interior_fit: self.interior_fit,
+            interior_period_shade: self.interior_period_shade.key().to_string(),
+            interior_period_strength: self.interior_period_strength,
             palette_aa: self.palette_aa,
             palette_brightness: self.palette_brightness,
             palette_contrast: self.palette_contrast,

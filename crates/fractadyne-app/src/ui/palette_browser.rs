@@ -325,9 +325,13 @@ impl crate::FractadyneApp {
         Some(AtlasPalette { lut: l.entries, smooth: l.smooth })
     }
 
-    /// Whether the orbit trap colors the inside, so the browser can choose the inside's palette.
+    /// Whether the orbit trap or the period (D3) colors the inside, so the browser can choose the
+    /// inside's palette.
     pub(crate) fn browser_inside_available(&self) -> bool {
-        self.coloring.interior_of(self.coloring.color_method) == crate::InteriorMode::Trap
+        matches!(
+            self.coloring.interior_of(self.coloring.color_method),
+            crate::InteriorMode::Trap | crate::InteriorMode::Period
+        )
     }
 
     /// Can the thumbnails show this view? Not a Game of Life or an L-system, which draw through
@@ -492,7 +496,12 @@ impl crate::FractadyneApp {
         // For the inside: the view's inside with a palette of its own, as choosing one would shade it.
         let inside = (self.palette_browser.target == BrowserTarget::Inside).then(|| {
             let m = self.shown_method();
-            fractadyne_core::coloring::InteriorShading::for_view(self.coloring.interior_of(m), m, true)
+            fractadyne_core::coloring::InteriorShading::for_view(
+                self.coloring.interior_of(m),
+                m,
+                true,
+                self.coloring.period_shade,
+            )
         });
         let cells: Vec<(usize, AtlasCell)> =
             palettes.iter().map(|(k, p)| (*k, AtlasCell { palette: p, coloring: None, inside })).collect();

@@ -18,6 +18,11 @@ detail is in the git history.
   Now the view draws small, quick pictures of the values you are at, as often as the card allows,
   and the picture of the values you stop at comes up within about a second. Where the whole view is
   inside the set, it can take up to 3 s longer than before on a slow card.
+- **Color the inside of the set by its period.** A new Inside choice, Period, colors each bulb and
+  minibrot by the period of the cycle its orbits settle onto, one color of the inside palette for
+  each period, light at each bulb's center and darker toward its edge (or shaded by the orbit trap),
+  with a strength to make the colors flat. Where an orbit settles too slowly to be found within the
+  iterations, at a bulb's edge, and past about 1e28x, the inside keeps one color.
 - **The window opens at once, and says why the first start takes longer.** The first start after
   Fractadyne or the graphics driver is installed or updated compiles the graphics shaders, which
   takes a while (about 10 s on an RTX 3080, longer on OpenGL), and until now the window stayed

@@ -87,6 +87,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
     "trap-tail-repeat", "formula-params", "tour-formula-values", "formula-slice", "value-stop", "value-drawn",
     "value-false-stop", "value-motion", "trap-windows",
+    "period-inside",
 ];
 
 /// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
@@ -8721,6 +8722,12 @@ impl FractadyneApp {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
+        // ---- the inside by its period (coloring plan D3): `period-inside` ----
+        if want("period-inside") {
+            for c in self.period_inside_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
         // ---- the angle colorings and the rays (coloring plan D1): `angle_colorings` ----
         if want("angle-colorings") {
             for c in self.angle_coloring_checks(device, queue) {
@@ -12483,6 +12490,8 @@ zoom = \"1e94\"
                 interior_palette: "ice".into(),
                 interior_color: [0.7, 0.1, 0.4],
                 interior_fit: true,
+                interior_period_shade: fractadyne_core::coloring::PeriodShade::Trap,
+                interior_period_strength: 0.4,
                 palette_aa: false,
                 palette_brightness: 0.25,
                 palette_contrast: -0.4,
@@ -12796,6 +12805,8 @@ zoom = \"1e94\"
                 interior_palette: "ember".into(),
                 interior_color: [0.9, 0.2, 0.6],
                 interior_fit: true,
+                interior_period_shade: "trap".into(),
+                interior_period_strength: 0.4,
                 palette_aa: false,
                 palette_brightness: -0.3,
                 palette_contrast: 0.6,
@@ -17422,3 +17433,6 @@ mod basins;
 mod main_stack;
 mod walk_state;
 mod worker_families;
+
+// The inside by its period (coloring plan D3), in a group of its own so the list above keeps its order.
+mod period_inside;

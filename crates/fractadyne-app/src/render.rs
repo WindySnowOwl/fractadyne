@@ -9786,7 +9786,8 @@ impl FractadyneApp {
         let band = self.live_render_mode(fractal, julia, magnification);
         let walk_possible = actuators::can_chunk(self.perf.actuators.as_ref(), band)
             && self.resumable(fractal)
-            && !self.coloring.accumulates_as_it_runs();
+            && !self.coloring.accumulates_as_it_runs()
+            && !self.coloring.period_iterates_whole(band);
         // Everything the ITERATE's output depends on that isn't covered by orbit_id / gen /
         // resolution, folded to one hash. The GPU re-renders whenever ITS IterKey changes
         // (color method, stripe frequency, trap type, SA/BLA toggles, Julia c, …) — but under a
@@ -9828,6 +9829,13 @@ impl FractadyneApp {
             // The basins' cycle (coloring plan D4), an `IterKey` field too; none, nothing.
             if let Some(b) = self.basin_for(julia) {
                 (b.point[0].to_bits(), b.point[1].to_bits(), b.period, b.log2_multiplier.to_bits()).hash(&mut h);
+            }
+            // The period's walk after a repeat (coloring plan D3), an `IterKey` field too.
+            if self
+                .interior_shading_for(self.coloring.color_method)
+                .walks()
+            {
+                "period-walk".hash(&mut h);
             }
             h.finish()
         };
@@ -9970,6 +9978,7 @@ impl FractadyneApp {
         let chunk_over = actuators::can_chunk(self.perf.actuators.as_ref(), chunk_mode)
             && self.resumable(fractal)
             && !self.coloring.accumulates_as_it_runs()
+            && !self.coloring.period_iterates_whole(chunk_mode)
             && !offscreen
             // ⚠ONE budget — `tdr_steps`, NOT the multi-tile allowance. This gate used the
             // allowance, which handed the settled compose to TILES whenever the converged

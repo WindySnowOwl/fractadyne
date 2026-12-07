@@ -5,6 +5,7 @@
 
 use super::{TwoColor, ViewColoring, KEYS};
 use crate::{ColorMethod, InteriorMode, TrapType};
+use fractadyne_core::coloring::PeriodShade;
 
 /// Read `text` the way the view reader does and apply it to `onto`.
 fn load(text: &str, onto: &ViewColoring, states: bool) -> (ViewColoring, Vec<&'static str>) {
@@ -86,6 +87,8 @@ fn scrambled() -> ViewColoring {
         interior_palette: "ice".into(),
         interior_color: [0.7, 0.1, 0.4],
         interior_fit: true,
+        interior_period_shade: PeriodShade::Trap,
+        interior_period_strength: 0.4,
         palette_aa: false,
         palette_brightness: -0.6,
         palette_contrast: 0.8,
@@ -225,6 +228,18 @@ fn variants() -> Vec<ViewColoring> {
     // The inside fitted to its range (C4), under Smooth and the trap's own inside.
     v.push(ViewColoring { interior: Some(InteriorMode::Trap), interior_fit: true, ..d.clone() });
     v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_fit: true, ..d.clone() });
+    // The inside by its period (D3): its shading and how much, and its palette.
+    v.push(ViewColoring {
+        interior: Some(InteriorMode::Period),
+        interior_period_shade: PeriodShade::Trap,
+        interior_period_strength: 0.3,
+        ..d.clone()
+    });
+    v.push(ViewColoring {
+        interior: Some(InteriorMode::Period),
+        interior_palette: "ember".into(),
+        ..d.clone()
+    });
     v.push(ViewColoring { interior_color: [0.9, 0.2, 0.6], two_color: TwoColor::Duotone, ..d.clone() });
     // The inside colored by the trap, its edges shaded toward the inside's color.
     v.push(ViewColoring { interior: Some(InteriorMode::Trap), edge: true, edge_inside: true, interior_color: [0.9, 0.2, 0.6], ..d.clone() });

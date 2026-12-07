@@ -2067,6 +2067,20 @@ fn chunk_aux_load(se: vec4<f32>, a0: Aux) -> Aux {
 }
 // The fourth state target's texel a chunk pass stores: `x` (mode 2's derivative exponent, else 0) and,
 // in a trap frame's passes, its running statistics.
+// `chunk_exp` with a period frame's kept check (coloring plan D3): its saved high words in `x` and
+// `w`, which a direct or mode-0 frame never uses (mode 2's exponent) and the period never shares
+// (the basins').
+fn chunk_exp_kept(x: f32, a: Aux, kept: vec2<f32>) -> vec4<f32> {
+    let e = chunk_exp(x, a);
+    if (CHUNK_AUX && period_walk_on()) { return vec4<f32>(kept.x, e.y, e.z, kept.y); }
+    return e;
+}
+// The kept check's length at a match at the pixel's step `k`: the steps since its last save, at
+// the power of two below (at 0 for the first step).
+fn period_kept_len(k: u32) -> u32 {
+    if (k <= 1u) { return k; }
+    return k - (1u << firstLeadingBit(k - 1u));
+}
 fn chunk_exp(x: f32, a: Aux) -> vec4<f32> {
     if (CHUNK_AUX) {
         let v = chunk_aux_out(a);
@@ -2074,6 +2088,164 @@ fn chunk_exp(x: f32, a: Aux) -> vec4<f32> {
     }
     return vec4<f32>(x, 0.0, 0.0, 0.0);
 }
+// ---- The inside by its period (coloring plan D3) ----
+// ⭐THE PERIOD IS REDUCED, NOT TAKEN AS THE CHECK FOUND IT. The exact-repeat check (`cyc_*`) ends a
+// pixel at the first BIT-FOR-BIT repeat, and that is the rounding cycle's length, often a multiple of
+// the attracting cycle's: c = -0.2 + 0.2i (main cardioid, period 1) repeats bit for bit every 3 steps
+// in f64, c = -1.1 + 0.1i (period 2) every 6 (prototype, 2026-12-06: 50 to 75% of the pixels a
+// period was found for). So a frame whose inside is colored by the period walks on from the repeat,
+// with the loop's own arithmetic, to the first step back within PERIOD_TOL of where it was: that
+// step is the period, and the multiplier |λ| = |Π f'(z_k)| over it is summed on the way as log2.
+// ⛔A RETURN COUNTS ONLY WHERE THE CYCLE ATTRACTS (|λ| < 1 over it). A satellite minibrot's
+// attracting cycle shadows its parent's REPELLING one: inside a period-159 satellite of a period-53
+// component (3e6x, self-test `period-inside`, 2026-12-06) the orbit came back within PERIOD_TOL after
+// 53 steps, |λ| = 2.6 over them, and 110 of 363 pixels read period 53. Inside the set the cycle an
+// orbit settles onto attracts, so a near return over which |λ| ≥ 1 is a shadow, never the period.
+// At most the bit-exact length, and no further than the iterations left (`cap`), so a pixel never
+// takes more steps than the limit; a walk that ends without a return gives no period (0), and the
+// inside keeps its one color there, as where the check found no repeat (the rim at a component's
+// edge). The z^d + c family only (formulas 0..3 and the holomorphic Multibrots): elsewhere 0.
+// Bit 3 of `tail_on` turns it on (`tail_word`); off, nothing here runs.
+const PERIOD_TOL: f32 = 1.0e-4;
+fn period_walk_on() -> bool { return (iu.tail_on & 8u) != 0u; }
+fn period_holo(f: u32) -> bool { return f <= 3u || fam_holo(f); }
+fn period_degree(f: u32) -> f32 {
+    if (f <= 3u) { return f32(f + 2u); }
+    return f32(fam_power(f));
+}
+// log2 |f'(w)| for z^d + c: log2 d + (d − 1) log2 |w|.
+fn period_log2_slope(w: vec2<f32>, d: f32) -> f32 {
+    return log2(d) + (d - 1.0) * 0.5 * log2(max(dot(w, w), 1.0e-38));
+}
+fn period_near(w: vec2<f32>, z0: vec2<f32>) -> bool {
+    let e = w - z0;
+    return dot(e, e) <= PERIOD_TOL * PERIOD_TOL * max(dot(z0, z0), 1.0e-12);
+}
+// The direct loops' walk from `z0` (on the cycle: a repeat ended there), as their step does it,
+// honest step included: (period, log2 |λ|), (0, 0) for none.
+fn period_walk_direct(z0: Cdf, c: Cdf, praw: u32, cap: u32) -> vec2<f32> {
+    if (!period_holo(iu.formula)) { return vec2<f32>(0.0, 0.0); }
+    let d = period_degree(iu.formula);
+    let hon_d = honest_power(iu.formula);
+    let hon_r2 = honest_r2(hon_d, c);
+    let zf0 = vec2<f32>(z0.re.x, z0.im.x);
+    var w = z0;
+    var lg = 0.0;
+    let n = min(praw, cap);
+    for (var j: u32 = 1u; j <= n; j = j + 1u) {
+        lg = lg + period_log2_slope(vec2<f32>(w.re.x, w.im.x), d);
+        var wn: Cdf;
+        if (iu.formula == 0u) {
+            wn = c_sqr(w);
+        } else if (iu.formula == 1u) {
+            wn = c_mul(c_sqr(w), w);
+        } else if (iu.formula == 2u) {
+            wn = c_sqr(c_sqr(w));
+        } else if (iu.formula == 3u) {
+            wn = c_mul(c_sqr(c_sqr(w)), w);
+        } else {
+            wn = fam_direct(iu.formula, w);
+        }
+        wn = c_add(wn, c);
+        if (hon_d != 0u && honest_step(w, hon_r2)) { wn = mb_step_h(w, hon_d, c); }
+        w = wn;
+        if (lg < 0.0 && period_near(vec2<f32>(w.re.x, w.im.x), zf0)) { return vec2<f32>(f32(j), lg); }
+    }
+    return vec2<f32>(0.0, 0.0);
+}
+// The perturbed step's δ-update for the z^d + c family, as mode 0's loop writes it (without δc).
+fn period_pert_delta(f: u32, z: Cdf, dz: Cdf) -> Cdf {
+    if (f == 1u) {
+        let z2 = c_sqr(z); let dz2 = c_sqr(dz); let dz3 = c_mul(dz2, dz);
+        let t = c_add(c_scale(c_mul(z2, dz), 3.0), c_scale(c_mul(z, dz2), 3.0));
+        return c_add(t, dz3);
+    } else if (f == 2u) {
+        let z2 = c_sqr(z); let z3 = c_mul(z2, z);
+        let dz2 = c_sqr(dz); let dz3 = c_mul(dz2, dz); let dz4 = c_sqr(dz2);
+        var t = c_scale(c_mul(z3, dz), 4.0);
+        t = c_add(t, c_scale(c_mul(z2, dz2), 6.0));
+        t = c_add(t, c_scale(c_mul(z, dz3), 4.0));
+        return c_add(t, dz4);
+    } else if (f == 3u) {
+        let z2 = c_sqr(z); let z3 = c_mul(z2, z); let z4 = c_sqr(z2);
+        let dz2 = c_sqr(dz); let dz3 = c_mul(dz2, dz); let dz4 = c_sqr(dz2); let dz5 = c_mul(dz4, dz);
+        var t = c_scale(c_mul(z4, dz), 5.0);
+        t = c_add(t, c_scale(c_mul(z3, dz2), 10.0));
+        t = c_add(t, c_scale(c_mul(z2, dz3), 10.0));
+        t = c_add(t, c_scale(c_mul(z, dz4), 5.0));
+        return c_add(t, dz5);
+    } else if (fam_holo(f)) {
+        return fam_pert_df(f, z, dz);
+    }
+    return c_add(c_two(c_mul(z, dz)), c_sqr(dz));
+}
+// Mode 0's walk from the reference index `ref0` and δz `dz0`, stepping and rebasing as its loop does:
+// (period, log2 |λ|), (0, 0) for none. A return is the loop's own repeat test loosened: the same
+// phase of the reference (`cyc_n`'s rule, folded into the reference's own cycle) and δz back within
+// PERIOD_TOL of itself, relative to its own size. ⛔Never the full z: at a satellite minibrot the
+// orbit shadows its parent's cycle and the full z came back within PERIOD_TOL after 53 and after
+// 106 of 159 steps (3e6x, 2026-12-06), |λ| < 1 over the 106; the reference's phase there is another,
+// and δz carries the pixel's own difference at full relative precision at any depth.
+fn period_walk_pert(ref0: u32, dz0: Cdf, dc: Cdf, praw: u32, cap: u32) -> vec2<f32> {
+    if (!period_holo(iu.formula)) { return vec2<f32>(0.0, 0.0); }
+    let d = period_degree(iu.formula);
+    var ref_n = ref0;
+    var dz = dz0;
+    var lg = 0.0;
+    var ph0 = ref0;
+    if (iu.fold_by != 0u && ph0 >= iu.fold_end) {
+        let n0 = iu.fold_end - iu.fold_by;
+        ph0 = n0 + (ph0 - n0) % iu.fold_by;
+    }
+    var ph = ph0;
+    let d0 = vec2<f32>(dz0.re.x, dz0.im.x);
+    let tol2 = PERIOD_TOL * PERIOD_TOL * max(dot(d0, d0), 1.0e-38);
+    let n = min(praw, cap);
+    for (var j: u32 = 1u; j <= n; j = j + 1u) {
+        let z = orbit_cdf(reference[ref_n]);
+        lg = lg + period_log2_slope(vec2<f32>(z.re.x + dz.re.x, z.im.x + dz.im.x), d);
+        dz = c_add(period_pert_delta(iu.formula, z, dz), dc);
+        ref_n = ref_n + 1u;
+        let rn = orbit_cdf(reference[ref_n]);
+        let zr_full = df_add(rn.re, dz.re);
+        let zi_full = df_add(rn.im, dz.im);
+        let zf = vec2<f32>(zr_full.x, zi_full.x);
+        var rebased = false;
+        if (rebase_df32(dot(zf, zf), zf, dz) || ref_n + 1u >= seg_end(ref_n)) {
+            let r0 = orbit_cdf(reference[0]);
+            let dr = cset(df_sub(zr_full, r0.re), df_sub(zi_full, r0.im));
+            let zfull = cset(zr_full, zi_full);
+            if (rebase_crit_df(zfull, dr)) {
+                dz = zfull;
+                ref_n = iu.crit_at;
+            } else {
+                dz = dr;
+                ref_n = 0u;
+            }
+            rebased = true;
+        }
+        ph = select(ph + 1u, ref_n, rebased);
+        if (ph == iu.fold_end && iu.fold_by != 0u) { ph = ph - iu.fold_by; }
+        if (ph == ph0 && lg < 0.0) {
+            let e = c_sub(dz, dz0);
+            let ef = vec2<f32>(e.re.x, e.im.x);
+            if (dot(ef, ef) <= tol2) { return vec2<f32>(f32(j), lg); }
+        }
+    }
+    return vec2<f32>(0.0, 0.0);
+}
+// An interior pixel's aux with the period's lanes: the stripe's holds the period (0 for none), the
+// triangle's log2 |λ|; the trap's and the angle's are kept. Off, `a` as it is.
+fn period_aux(a: vec4<f32>, pw: vec2<f32>) -> vec4<f32> {
+    if (!period_walk_on()) { return a; }
+    return vec4<f32>(pw.x, pw.y, a.z, a.w);
+}
+// A resolved interior pixel's: the chunk pass left (period, log2 |λ|) in its meta's last two words.
+fn period_aux_resolved(a: vec4<f32>, st: f32, sm: vec4<f32>) -> vec4<f32> {
+    if (st != ST_INTERIOR) { return a; }
+    return period_aux(a, sm.zw);
+}
+
 // The st_z texel a settled INSIDE pixel of a trap frame keeps: its last z (x, z channels, where the
 // resolve reads a full z), for `aux_interior`'s final angle. Nothing reads a settled pixel's δz.
 fn chunk_z_inside(zf: vec2<f32>) -> vec4<f32> {
@@ -2188,6 +2360,11 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         // The honest step past the critical point (`honest_step`): the power, 0 = never, and the radius.
         let hon_d = honest_power(iu.formula);
         let hon_r2 = honest_r2(hon_d, c);
+        // The repeat's state, for the period's walk (D3, `period_walk_direct`): the bit-exact length,
+        // z there, and the iterations then.
+        var rep_len: u32 = 0u;
+        var rep_z = z;
+        var rep_iter: u32 = 0u;
         // Run at most twice: the second time, for the end of an orbit that repeats (`aux_past_repeat`).
         // ⛔Around the loop, not in it: in it, the same lines cost a trap's frames 7% here and 4% in
         // mode 0, the tail off too (RTX 3080, 2026-11-30).
@@ -2301,6 +2478,9 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         // Neither escaped nor at the limit: it repeats, every `cyc_k - cyc_at / 2` steps (z was last
         // saved at step `cyc_at / 2`). With the trap's tail on the loop above runs once more, for its end.
         if (escaped || iter >= iu.max_iter) { break; }
+        rep_len = cyc_k - cyc_at / 2u;
+        rep_z = z;
+        rep_iter = iter;
         let left = aux_past_repeat(&aux, cyc_k - cyc_at / 2u, iu.max_iter - iter);
         if (left == 0u) { break; }
         iter = iu.max_iter - left;
@@ -2309,7 +2489,12 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         if (!escaped) {
             atomicAdd(&counters[CTR_MAXITER], 1u);
             trap_hist_commit(aux, gx, gy, true);
-            let aux_out = aux_interior(aux, zf);
+            var aux_out = aux_interior(aux, zf);
+            if (period_walk_on()) {
+                var pw = vec2<f32>(0.0, 0.0);
+                if (rep_len > 0u) { pw = period_walk_direct(rep_z, c, rep_len, iu.max_iter - rep_iter); }
+                aux_out = period_aux(aux_out, pw);
+            }
             return FragOut(vec4<f32>(-1.0, 0.0, 0.0, 1.0e30), aux_out);
         }
         if (newton) {
@@ -2933,6 +3118,11 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         var cyc_ref = cyc_n;
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
+        // The repeat's state, for the period's walk (D3, `period_walk_pert`), as the direct loop's.
+        var rep_len: u32 = 0u;
+        var rep_ref: u32 = 0u;
+        var rep_dz = dz;
+        var rep_iter: u32 = 0u;
         // Run at most twice, as the direct loop (`aux_past_repeat`).
         loop {
         loop {
@@ -3086,6 +3276,10 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         }
         // As the direct loop's: what is neither escaped nor at the limit repeats.
         if (escaped || iter >= iu.max_iter) { break; }
+        rep_len = cyc_k - cyc_at / 2u;
+        rep_ref = ref_n;
+        rep_dz = dz;
+        rep_iter = iter;
         let left = aux_past_repeat(&aux, cyc_k - cyc_at / 2u, iu.max_iter - iter);
         if (left == 0u) { break; }
         cyc_skip = iu.max_iter - left - iter;
@@ -3097,7 +3291,12 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         if (!escaped) {
             atomicAdd(&counters[CTR_MAXITER], 1u);
             trap_hist_commit(aux, gx, gy, true);
-            let aux_out = aux_interior(aux, zf);
+            var aux_out = aux_interior(aux, zf);
+            if (period_walk_on()) {
+                var pw = vec2<f32>(0.0, 0.0);
+                if (rep_len > 0u) { pw = period_walk_pert(rep_ref, rep_dz, dc, rep_len, iu.max_iter - rep_iter); }
+                aux_out = period_aux(aux_out, pw);
+            }
             return FragOut(vec4<f32>(-1.0, 0.0, 0.0, 1.0e30), aux_out);
         }
         let mag2 = dot(zf, zf);
@@ -3386,9 +3585,18 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
         // in each pass: a repeat inside one window ends the pixel as interior for every later one.
         let cyc_on = cycle_check_on(iu.formula);
         var cyc_z = z;
+        var rep_len: u32 = 0u; // the bit-exact length at a repeat, for the period's walk (D3)
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
         var cycled = false;
+        // ⭐A frame whose inside is colored by the period (D3) keeps its check between passes: the
+        // high words of z, saved at the pixel's own steps 1, 2, 4, ... (its iteration count) in the
+        // fourth state target's free lanes (`chunk_exp_kept`), compared exactly. Saved afresh in
+        // each pass, a cycle longer than a pass was never found (mode 0's, bit for bit, ran 100 to
+        // 5,400 steps at a period-159 minibrot, 2026-12-06), and the inside came out one color.
+        let keep = CHUNK_AUX && period_walk_on();
+        var kept = zf;
+        if (keep && iu.start_iter > 0u) { kept = se.xw; }
         // The honest step, as fs_iterate's direct branch: resumed from the stored z, low word and all.
         let hon_d = honest_power(iu.formula);
         let hon_r2 = honest_r2(hon_d, c);
@@ -3437,8 +3645,13 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             if (dot(zf, zf) > bail2) { escaped = true; break; }
             if (cyc_on) {
                 cyc_k = cyc_k + 1u;
-                if (cdf_bits_eq(z, cyc_z)) { cycled = true; break; }
-                if (cyc_k == cyc_at) { cyc_z = z; cyc_at = cyc_at * 2u; }
+                if (keep) {
+                    if (all(zf == kept)) { cycled = true; rep_len = period_kept_len(iter); break; }
+                    if ((iter & (iter - 1u)) == 0u) { kept = zf; }
+                } else {
+                    if (cdf_bits_eq(z, cyc_z)) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
+                    if (cyc_k == cyc_at) { cyc_z = z; cyc_at = cyc_at * 2u; }
+                }
             }
         }
         var smit_out = smit;
@@ -3455,12 +3668,20 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             // `fs_resolve` exactly as at `max_iter`.
             status = ST_INTERIOR;
         }
+        var meta_out = info_pack(iter, status, smit_out, 0.0);
+        if (period_walk_on() && status == ST_INTERIOR) {
+            // The period's walk (D3) from the repeat; its (period, log2 |λ|) in the meta's last two
+            // words, which the resolve gives the aux lanes (`period_aux_resolved`).
+            var pw = vec2<f32>(0.0, 0.0);
+            if (cycled) { pw = period_walk_direct(z, c, rep_len, iu.max_iter - iter); }
+            meta_out = info_pack(iter, status, pw.x, pw.y);
+        }
         // (A settled inside keeps its full z here already: the resolve's final angle reads it.)
         return ChunkOut4(
             vec4<f32>(z.re.x, z.re.y, z.im.x, z.im.y),
             vec4<f32>(dz.re.x, dz.re.y, dz.im.x, dz.im.y),
-            info_pack(iter, status, smit_out, 0.0),
-            chunk_exp(0.0, aux),
+            meta_out,
+            chunk_exp_kept(0.0, aux, kept),
         );
     } else {
         // ---------------- df32 perturbation (mode 0): δz vs the reference orbit ----------------
@@ -3558,6 +3779,14 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
         var cycled = false;
+        var rep_len: u32 = 0u; // the bit-exact length at a repeat, for the period's walk (D3)
+        // The period's check kept between passes (D3; the direct branch's note), on the high words
+        // of δz, never of the full z: at depth an outside pixel follows the reference for many
+        // periods with a δz far below the full z's last f32 bit, and the full z's would repeat.
+        let keep = CHUNK_AUX && period_walk_on();
+        let iter_first = select(0u, iu.sa_skip, iu.sa_skip > 0u && iu.julia == 0u);
+        var kept = vec2<f32>(dz.re.x, dz.im.x);
+        if (keep && iu.start_iter > 0u) { kept = se.xw; }
         loop {
             if (iter >= stop) { break; }
             n_full = n_full + 1u;
@@ -3647,8 +3876,15 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
                 cyc_n = select(cyc_n + 1u, ref_n, rebased);
                 if (cyc_n == iu.fold_end) { cyc_n = cyc_n - iu.fold_by; }
                 cyc_k = cyc_k + 1u;
-                if (cyc_n == cyc_ref && cdf_bits_eq(dz, cyc_dz)) { cycled = true; break; }
-                if (cyc_k == cyc_at) { cyc_dz = dz; cyc_ref = cyc_n; cyc_at = cyc_at * 2u; }
+                if (keep) {
+                    let k = iter - iter_first;
+                    let dh = vec2<f32>(dz.re.x, dz.im.x);
+                    if (all(dh == kept)) { cycled = true; rep_len = period_kept_len(k); break; }
+                    if ((k & (k - 1u)) == 0u) { kept = dh; }
+                } else {
+                    if (cyc_n == cyc_ref && cdf_bits_eq(dz, cyc_dz)) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
+                    if (cyc_k == cyc_at) { cyc_dz = dz; cyc_ref = cyc_n; cyc_at = cyc_at * 2u; }
+                }
             }
         }
         ctr_commit(n_rebase, 0u, 0u);
@@ -3685,11 +3921,19 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
         }
         var zout = vec4<f32>(dz.re.x, dz.re.y, dz.im.x, dz.im.y);
         if (CHUNK_AUX && status == ST_INTERIOR) { zout = chunk_z_inside(zf); }
+        var meta_out = info_pack(iter, status, f32(ref_n), f32(D.e));
+        if (period_walk_on() && status == ST_INTERIOR) {
+            // The period's walk (D3), as the direct chunk's; the resolve reads only the status of a
+            // settled pixel otherwise.
+            var pw = vec2<f32>(0.0, 0.0);
+            if (cycled) { pw = period_walk_pert(ref_n, dz, dc, rep_len, iu.max_iter - iter); }
+            meta_out = info_pack(iter, status, pw.x, pw.y);
+        }
         return ChunkOut4(
             zout,
             vec4<f32>(D.m.re.x, D.m.re.y, D.m.im.x, D.m.im.y),
-            info_pack(iter, status, f32(ref_n), f32(D.e)),
-            chunk_exp(0.0, aux),
+            meta_out,
+            chunk_exp_kept(0.0, aux, kept),
         );
     }
 }
@@ -4390,7 +4634,8 @@ fn fs_resolve(in: VsOut) -> FragOut {
 fn fs_resolve_aux(in: VsOut) -> FragOut {
     var o = resolve_at(in);
     let p = vec2<i32>(i32(in.pos.x), i32(in.pos.y));
-    let st = info_status(textureLoad(st_meta, p, 0));
+    let sm = textureLoad(st_meta, p, 0);
+    let st = info_status(sm);
     if (st != ST_ESCAPED && st != ST_INTERIOR) { return o; }
     let a = chunk_aux_load(textureLoad(st_exp, p, 0), aux_init(vec2<f32>(0.0, 0.0)));
     // The full z at escape, an inside pixel's last z (`chunk_z_inside`; mode 1 keeps its full z).
@@ -4400,7 +4645,7 @@ fn fs_resolve_aux(in: VsOut) -> FragOut {
     let gy = iu.px_offset.y + in.pos.y;
     if (st == ST_INTERIOR) {
         trap_hist_commit(a, gx, gy, true);
-        o.aux = aux_interior(a, zf);
+        o.aux = period_aux_resolved(aux_interior(a, zf), st, sm);
         return o;
     }
     var power_f = 2.0;
@@ -4462,7 +4707,7 @@ fn resolve_at(in: VsOut) -> FragOut {
         if (st == ST_INTERIOR) {
             atomicAdd(&counters[CTR_MAXITER], 1u);
         }
-        return FragOut(vec4<f32>(-1.0, 0.0, 0.0, 1.0e30), AUX_NONE);
+        return FragOut(vec4<f32>(-1.0, 0.0, 0.0, 1.0e30), period_aux_resolved(AUX_NONE, st, sm));
     }
     // An escaped pixel of the resolved frame, whatever pass settled it (see CTR_ESC_COUNT).
     // Same 4×4 grid as the escape-range commit below, and the same `p`.
@@ -4678,7 +4923,9 @@ struct ColorU {
     bump_stat: u32,
     bump_height: f32,
     bump_center: f32,
-    _pad_bp: f32,
+    // How much the period's shading (coloring plan D3) darkens its colors, 0 (flat) to 1. Mirrors
+    // `ColorUniforms.period_strength`; what was `_pad_bp`.
+    period_strength: f32,
     // The gloss (coloring plan E5): its lane (0 none, 1 the stripe average, 2 the triangle
     // inequality's), its amount (0..1), the statistic's center. Mirrors `ColorUniforms.gloss_*`.
     gloss_stat: u32,
@@ -4696,6 +4943,13 @@ struct ColorU {
     binary_strength: f32,
     angle_nu_floor: f32,
     ray_base: f32,
+    // The period's shading by the trap (coloring plan D3): its lightness rises from 0 at
+    // `period_trap_lo` (v = −log2 of the trap's distance) by `period_trap_k` a unit of v, to 1.
+    // Mirrors `ColorUniforms.period_trap_lo` .. `_pad_pt`.
+    period_trap_lo: f32,
+    period_trap_k: f32,
+    _pad_pt0: f32,
+    _pad_pt1: f32,
 };
 @group(0) @binding(0) var<uniform> cu: ColorU;
 @group(0) @binding(1) var iter_tex: texture_2d<f32>;
@@ -4774,7 +5028,33 @@ fn palette_in(t_in: f32, base: u32, len: u32, interp: u32) -> vec3<f32> {
 // larger as the trap method has it, under the interior's own rate through the interior palette
 // (the outside one when the request carries none); otherwise the one interior color. (The trap
 // method's own interior, INTERIOR_METHOD, never arrives here: `coord_under` colors it.)
+// The palette step per period (coloring plan D3): 1 − 1/φ, so neighboring periods land far apart.
+// Here, in the color pass's part of the module, where a coloring hook's module has it too.
+const PERIOD_HUE_STEP: f32 = 0.381966;
 fn interior_shade(a: vec4<f32>) -> vec3<f32> {
+    // The period (D3) in the stripe's lane, 0 where none was found (the one interior color): the
+    // interior palette at a step of the golden ratio per period, so neighboring periods land far
+    // apart, its OKLab lightness scaled by the multiplier (log2 |λ| in the triangle's lane: light at
+    // a component's center, darker toward its edge) or by the trap's value (v = -log2 of
+    // the trap distance, rising across the window `period_trap_lo`, `period_trap_k`: light where the cycle comes
+    // nearest the trap), `period_strength` of the way.
+    if ((cu.interior_mode == INTERIOR_PERIOD || cu.interior_mode == INTERIOR_PERIOD_TRAP) && a.r >= 0.5) {
+        let t = a.r * PERIOD_HUE_STEP + cu.interior_offset;
+        var col: vec3<f32>;
+        if (cu.lut2_len > 0u) {
+            col = palette_in(t, LUT2_BASE, cu.lut2_len, cu.lut2_smooth);
+        } else {
+            col = palette(t);
+        }
+        var s: f32;
+        if (cu.interior_mode == INTERIOR_PERIOD) {
+            s = 0.25 + 0.75 * sqrt(max(1.0 - exp2(min(a.g, 0.0)), 0.0));
+        } else {
+            let v = -log2(max(a.b, 1.0e-20));
+            s = 0.30 + 0.70 * clamp((v - cu.period_trap_lo) * cu.period_trap_k, 0.0, 1.0);
+        }
+        return with_lightness(col, oklab_of(col).x * mix(1.0, s, cu.period_strength));
+    }
     // The basins' count (D4) in the trap's lane; -1 (never settled within the iterations) keeps
     // the one interior color.
     if (cu.interior_mode == INTERIOR_BASIN && a.b >= 0.0) {

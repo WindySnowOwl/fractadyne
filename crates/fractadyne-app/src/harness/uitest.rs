@@ -489,6 +489,14 @@ enum Screen {
     Basin,
     /// ...and the parameter plane under Basins: no cycle to settle onto, the inside one color.
     BasinPlane,
+    /// The inside by its period (coloring plan D3): the home view, its inside solid, the control...
+    PeriodSolid,
+    /// ...then colored by the period of each orbit's cycle: the inside changes and varies, the outside
+    /// does not, what the Inside list said (a calculation) is what ran, and an export of the view is
+    /// the screen...
+    Period,
+    /// ...and shaded by the trap instead of the multiplier: the inside changes again, the outside not.
+    PeriodTrap,
     /// The palette anti-aliased (C8), on the same view: first the control, Smooth with a solid
     /// inside and the anti-aliasing off...
     PaletteAaBase,
@@ -1329,6 +1337,8 @@ struct StepResult {
     inside_view: Option<(Vec<u8>, [u32; 2])>,
     inside_trap_cost: Option<crate::ui::method_list::SwitchCost>,
     inside_basin_cost: Option<crate::ui::method_list::SwitchCost>,
+    /// ...and the period (D3).
+    inside_period_cost: Option<crate::ui::method_list::SwitchCost>,
     /// View 0's passes so far by reason (`Perf::gpu_ran_why`), at capture.
     ran_why: [u64; 7],
     /// View 0's iterations at capture (`Perf::last_eff_iter`): with automatic iterations the
@@ -2141,6 +2151,9 @@ fn build_steps() -> Vec<Step> {
         screen("basin-solid", Screen::BasinSolid),
         screen("basin", Screen::Basin),
         screen("basin-plane", Screen::BasinPlane),
+        screen("period-solid", Screen::PeriodSolid),
+        screen("period", Screen::Period),
+        screen("period-trap", Screen::PeriodTrap),
         screen("palette-aa-base", Screen::PaletteAaBase),
         screen("palette-aa", Screen::PaletteAa),
         screen("palette-adjust", Screen::PaletteAdjust),
@@ -2863,7 +2876,12 @@ impl FractadyneApp {
             })
             .collect();
         let m = self.shown_method();
-        let shading = fractadyne_core::coloring::InteriorShading::for_view(self.coloring.interior_of(m), m, true);
+        let shading = fractadyne_core::coloring::InteriorShading::for_view(
+            self.coloring.interior_of(m),
+            m,
+            true,
+            self.coloring.period_shade,
+        );
         let a = atlas::render_inside_palette_atlas(rs, 0, &palettes, shading, size, presets.len() as u32, None).ok()?;
         let cells: Option<Vec<Vec<u8>>> = (0..presets.len()).map(|k| atlas::read_cell(rs, &a, k)).collect();
         atlas::free_palette_atlas(rs, a);
@@ -4529,6 +4547,184 @@ impl FractadyneApp {
         checks.push(if ok { pass("basin-export-is-the-view", detail) } else { fail("basin-export-is-the-view", detail) });
     }
 
+    /// The period's steps (coloring plan D3), against `period-solid`'s picture (its inside the solid
+    /// color exactly, its outside what is more than two pixels from that):
+    /// - `period`: the inside changed and varies (each component its period's color, shaded), the
+    ///   outside did not; what the Inside list said (a calculation) is what ran; an export of the view
+    ///   is the screen over the inside's core (8x8 block means, as the basins' step: the screen
+    ///   averages its texels, the export takes one sample a pixel).
+    /// - `period-trap`: the trap's shading changes the inside from `period`'s, and not the outside.
+    fn uitest_period_checks(
+        &self,
+        sc: Screen,
+        ut: &UiTest,
+        view: Option<&(Vec<u8>, [u32; 2])>,
+        ran_why: [u64; 7],
+        checks: &mut Vec<Check>,
+    ) {
+        use crate::ui::method_list::SwitchCost;
+        let fail = |name: &str, detail: String| Check {
+            name: name.into(),
+            verdict: Verdict::Fail,
+            detail,
+        };
+        let ic = fractadyne_state::default_interior_color();
+        let ic8 = [0, 1, 2].map(|k| (ic[k].clamp(0.0, 1.0) * 255.0 + 0.5) as i32);
+        let is_ic = |p: &[u8]| (0..3).all(|k| (p[k] as i32 - ic8[k]).abs() <= 2);
+        let Some((px, size)) = view else {
+            checks.push(fail("period", "no picture of this step".into()));
+            return;
+        };
+        let (w, h) = (size[0] as usize, size[1] as usize);
+        let step = |n: &str| ut.results.iter().rev().find(|r| r.name == n);
+        let Some(before) = step("period-solid") else {
+            checks.push(fail(
+                "period",
+                "no period-solid step to compare against".into(),
+            ));
+            return;
+        };
+        let Some((solid_px, _)) = before
+            .inside_view
+            .as_ref()
+            .filter(|b| b.1 == *size && b.0.len() == px.len())
+        else {
+            checks.push(fail(
+                "period",
+                format!("no picture from period-solid at this step's size {size:?}"),
+            ));
+            return;
+        };
+        let inside: Vec<bool> = solid_px.chunks_exact(4).map(is_ic).collect();
+        let within = |i: usize, r: i64, all: bool| {
+            let (x, y) = ((i % w) as i64, (i / w) as i64);
+            let hit = |dx: i64, dy: i64| {
+                let (u, v) = (x + dx, y + dy);
+                u >= 0
+                    && v >= 0
+                    && (u as usize) < w
+                    && (v as usize) < h
+                    && inside[v as usize * w + u as usize]
+            };
+            let mut it = (-r..=r).flat_map(|dy| (-r..=r).map(move |dx| (dx, dy)));
+            if all {
+                it.all(|(dx, dy)| hit(dx, dy))
+            } else {
+                it.any(|(dx, dy)| hit(dx, dy))
+            }
+        };
+        let is_in = |i: usize| inside[i];
+        let is_out = |i: usize| !within(i, 2, false);
+        let core = |i: usize| within(i, 2, true);
+        let diff = |a: &[u8], b: &[u8], pick: &dyn Fn(usize) -> bool| -> (f64, usize) {
+            let (mut s, mut n) = (0.0, 0usize);
+            for i in (0..w * h).filter(|i| pick(*i)) {
+                for k in 0..3 {
+                    s += (a[i * 4 + k] as f64 - b[i * 4 + k] as f64).abs();
+                }
+                n += 1;
+            }
+            (if n > 0 { s / (3 * n) as f64 } else { 0.0 }, n)
+        };
+        if matches!(sc, Screen::PeriodTrap) {
+            let Some((period_px, _)) = step("period")
+                .and_then(|r| r.inside_view.as_ref())
+                .filter(|b| b.1 == *size && b.0.len() == px.len())
+            else {
+                checks.push(fail(
+                    "period-trap",
+                    "no picture from the period step at this size".into(),
+                ));
+                return;
+            };
+            let (d_in, n_in) = diff(px, period_px, &core);
+            let (d_out, n_out) = diff(px, period_px, &is_out);
+            let detail = format!("{n_in} inside pixels changed from the multiplier's shading by {d_in:.1}; {n_out} outside pixels by {d_out:.2}");
+            let ok = n_in * 50 >= w * h && d_in >= 2.0 && d_out <= 1.0;
+            checks.push(if ok {
+                pass("period-trap-shades-the-inside", detail)
+            } else {
+                fail("period-trap-shades-the-inside", detail)
+            });
+            return;
+        }
+        let l: Vec<f64> = (0..w * h)
+            .filter(|i| is_in(*i))
+            .map(|i| {
+                0.299 * px[i * 4] as f64
+                    + 0.587 * px[i * 4 + 1] as f64
+                    + 0.114 * px[i * 4 + 2] as f64
+            })
+            .collect();
+        let m = l.iter().sum::<f64>() / l.len().max(1) as f64;
+        let spread =
+            (l.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / l.len().max(1) as f64).sqrt();
+        let n_in = l.len();
+        let (d_in, _) = diff(px, solid_px, &is_in);
+        let (d_out, n_out) = diff(px, solid_px, &is_out);
+        let claimed = before.inside_period_cost;
+        let ran = (ran_why[0] - before.ran_why[0]) + (ran_why[1] - before.ran_why[1]);
+        let detail = format!(
+            "{n_in} inside pixels of {}: changed by {d_in:.1}, luma spread {spread:.1}; {n_out} outside pixels changed by {d_out:.2}; the list said {claimed:?}, passes caused {ran}",
+            w * h
+        );
+        let ok = n_in * 20 >= w * h && d_in >= 8.0 && spread >= 2.0 && d_out <= 1.0;
+        checks.push(if ok {
+            pass("period-colors-the-inside", detail.clone())
+        } else {
+            fail("period-colors-the-inside", detail.clone())
+        });
+        let honest = matches!(claimed, Some(SwitchCost::Recalculates)) && ran > 0;
+        checks.push(if honest {
+            pass("period-switch-cost", detail)
+        } else {
+            fail("period-switch-cost", detail)
+        });
+        let blocks =
+            |a: &[u8]| -> Vec<[f64; 3]> {
+                let mut out = Vec::new();
+                for by in 0..h / 8 {
+                    for bx in 0..w / 8 {
+                        let ids: Vec<usize> = (0..64)
+                            .map(|k| (by * 8 + k / 8) * w + bx * 8 + k % 8)
+                            .collect();
+                        if ids.iter().all(|i| core(*i)) {
+                            out.push([0, 1, 2].map(|c| {
+                                ids.iter().map(|i| a[i * 4 + c] as f64).sum::<f64>() / 64.0
+                            }));
+                        }
+                    }
+                }
+                out
+            };
+        let block_diff = |a: &[[f64; 3]], b: &[[f64; 3]]| {
+            a.iter()
+                .zip(b)
+                .map(|(p, q)| (0..3).map(|k| (p[k] - q[k]).abs()).sum::<f64>() / 3.0)
+                .sum::<f64>()
+                / a.len().max(1) as f64
+        };
+        let export = self
+            .uitest_export_view(*size)
+            .filter(|e| e.len() == px.len());
+        let (detail, ok) = match &export {
+            Some(e) => {
+                let (be, bv, bs) = (blocks(e), blocks(px), blocks(solid_px));
+                let (same, control) = (block_diff(&be, &bv), block_diff(&be, &bs));
+                (
+                    format!("over {} 8x8 blocks of the inside's core: an export vs the view {same:.2}, vs the solid inside {control:.1}", be.len()),
+                    be.len() >= 10 && same <= 3.0 && control >= 10.0,
+                )
+            }
+            None => ("no export of the view".into(), false),
+        };
+        checks.push(if ok {
+            pass("period-export-is-the-view", detail)
+        } else {
+            fail("period-export-is-the-view", detail)
+        });
+    }
+
     /// The Inside steps' checks (B5), each against the step before.
     fn uitest_inside_checks(
         &self,
@@ -5877,6 +6073,34 @@ impl FractadyneApp {
                 self.coloring.interior = Some(if matches!(s, Screen::Basin) { crate::InteriorMode::Basin } else { crate::InteriorMode::Solid });
                 self.dialogs.right_panel_open = true;
             }
+            // The home view (fixed iterations, Smooth, the inside in the outside palette): the
+            // control, then the period under the multiplier's shading, then under the trap's.
+            Screen::PeriodSolid | Screen::Period | Screen::PeriodTrap => {
+                if matches!(s, Screen::PeriodSolid) {
+                    self.set_show_mode(crate::ShowMode::Set);
+                    self.set_fractal(crate::FractalKind::Mandelbrot);
+                    self.reset_view();
+                    self.render_cfg.auto_iter = false;
+                    self.render_cfg.max_iter = 2_000;
+                    self.coloring.color_method = crate::ColorMethod::Smooth;
+                    self.coloring.use_binary = false;
+                    self.coloring.use_duotone = false;
+                    self.coloring.interior_palette = None;
+                    self.coloring.period_strength =
+                        fractadyne_core::coloring::PERIOD_STRENGTH_DEFAULT;
+                }
+                self.coloring.interior = Some(if matches!(s, Screen::PeriodSolid) {
+                    crate::InteriorMode::Solid
+                } else {
+                    crate::InteriorMode::Period
+                });
+                self.coloring.period_shade = if matches!(s, Screen::PeriodTrap) {
+                    fractadyne_core::coloring::PeriodShade::Trap
+                } else {
+                    fractadyne_core::coloring::PeriodShade::Multiplier
+                };
+                self.dialogs.right_panel_open = true;
+            }
             // The parameter plane at home under Basins.
             Screen::BasinPlane => {
                 self.set_show_mode(crate::ShowMode::Set);
@@ -7079,6 +7303,9 @@ impl FractadyneApp {
                     | Screen::BasinSolid
                     | Screen::Basin
                     | Screen::BasinPlane
+                    | Screen::PeriodSolid
+                    | Screen::Period
+                    | Screen::PeriodTrap
                     | Screen::PaletteAaBase
                     | Screen::PaletteAa
                     | Screen::PaletteAdjust
@@ -7140,6 +7367,8 @@ impl FractadyneApp {
         });
         let inside_trap_cost = inside_step.then(|| self.inside_switch_cost(crate::InteriorMode::Trap));
         let inside_basin_cost = inside_step.then(|| self.inside_switch_cost(crate::InteriorMode::Basin));
+        let inside_period_cost =
+            inside_step.then(|| self.inside_switch_cost(crate::InteriorMode::Period));
         let sheet_calculated: Vec<_> = if matches!(step.kind, StepKind::Screen(Screen::MethodSheet)) {
             let plan = crate::ui::method_sheet::sheet_plan(self.fractal.caps(), self.sheet_frame());
             plan.iter()
@@ -8027,6 +8256,11 @@ impl FractadyneApp {
             self.uitest_basin_checks(sc, ut, inside_view.as_ref(), ran_why, &mut checks);
         }
 
+        // ---- the inside by its period (coloring plan D3) ----
+        if let StepKind::Screen(sc @ (Screen::Period | Screen::PeriodTrap)) = step.kind {
+            self.uitest_period_checks(sc, ut, inside_view.as_ref(), ran_why, &mut checks);
+        }
+
         // ---- the dual view's Julia pane on the set's map (coloring plan C11) ----
         if let StepKind::Screen(sc @ (Screen::JuliaLinkedOff | Screen::JuliaLinked | Screen::JuliaLinkedFit)) = step.kind {
             self.uitest_julia_link_checks(sc, image, &mut checks);
@@ -8675,6 +8909,7 @@ impl FractadyneApp {
             inside_view,
             inside_trap_cost,
             inside_basin_cost,
+            inside_period_cost,
             ran_why,
             iter_at_capture,
             palette_map,
@@ -8791,6 +9026,7 @@ impl FractadyneApp {
             inside_view: None,
             inside_trap_cost: None,
             inside_basin_cost: None,
+            inside_period_cost: None,
             ran_why: [0; 7],
             iter_at_capture: 0,
             palette_map: (None, 0.0, 0.0, 0),
@@ -8955,6 +9191,7 @@ fn timeout_result(step: &Step) -> StepResult {
         inside_view: None,
         inside_trap_cost: None,
         inside_basin_cost: None,
+        inside_period_cost: None,
         ran_why: [0; 7],
         iter_at_capture: 0,
         palette_map: (None, 0.0, 0.0, 0),

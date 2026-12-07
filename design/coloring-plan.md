@@ -1682,6 +1682,53 @@ stop (3) are not done.
   steps `basin-solid`, `basin`, `basin-plane`, and renders looked at to 1e70 (floatexp) on the
   rabbit's α point and on Multibrot 3 and 5.
 
+**D3 as built (2026-12-06).** The inside by its period, as the user chose from the prototype
+(2026-12-06, `local/research_notes/Fractal coloring methods/prototype/period`: "yes with Point trap as
+a second option", the rim accepted).
+
+- An Inside choice, Period (key `period`): the interior palette at a step of 1 − 1/φ a period, turned
+  by the inside's offset, so neighboring periods land far apart; its OKLab lightness shaded by the
+  cycle's multiplier (0.25 + 0.75·√(1 − |λ|): light at a component's center, darker toward its edge)
+  or by the trap (0.30 + 0.70 × v = −log2 of the trap's distance across the inside's measured window
+  of trap values, else 0 to 8), `interior_period_strength` of the way (default 1, the prototype's).
+  View keys `interior_period_shade` (multiplier, trap) and `interior_period_strength`; CLI
+  `--interior period`, `--interior-period-shade`, `--interior-period-strength`.
+- The period: the exact-repeat check ends a pixel at its first bit-for-bit repeat, and a walk from
+  there (`period_walk_direct`, `period_walk_pert`; bit 3 of `tail_on`) finds the period, summing
+  log2 |λ| on the way. ⛔The bit-exact length is the rounding cycle's, a multiple of the period for
+  50 to 75% of the pixels (the prototype); it is only the walk's bound. ⛔A return counts only where
+  the cycle attracts (|λ| < 1 over it), and in mode 0 only at the same phase of the reference with δz
+  back within 1e-4 of its own size, never by the full z: a period-159 satellite's orbit shadows its
+  parent's cycle and came back within 1e-4 after 53 steps (|λ| = 2.6) and after 106 (|λ| < 1) at 3e6x.
+  Direct: back within 1e-4 of z, where |λ| < 1. The walk goes no further than the iterations left,
+  so a pixel never takes more steps than the limit. Into an interior pixel's aux lanes: the stripe's
+  the period (0 for none), the triangle's log2 |λ|; the trap's lane kept for the trap's shading.
+- The paths: the single pass; an export's iteration windows through the four-target passes
+  (`ExportRequest::period_chunks`) with the repeat check KEPT between passes, the high words of z
+  (direct) or δz (mode 0) in the fourth target's free lanes (`chunk_exp_kept`): saved afresh in each
+  pass, as before, mode 0's bit-exact cycles (100 to 5,400 steps there) were never found in a pass of
+  1,000 and the inside came out one color. The live view iterates a Period frame whole
+  (`period_iterates_whole`), as a frame with statistics. The tiled path (lanes, the corrected and the
+  normalized exports) carries the aux plane for it (`Carry::reads_aux`) and does not chunk it. Zoom
+  videos refuse it (strips keep no aux lanes).
+- Where there is no period: the z^d + c family only (Mandelbrot, Multibrot 3 to 8); none past the
+  df32 range (floatexp, from 1e28x: no repeat check); the rim, where an orbit repeats after the
+  iteration limit; a Julia view has one period for its whole inside (the basins, D4, are its choice).
+- Frames without Period: the same to the pixel (seven kinds: direct, mode 0, the trap inside, Stripe,
+  the trap method, a Julia set's basins) and the same iterate time within the runs' spread (RTX 3080,
+  1920x1080 ss 2: the overview 35.0 ms against main's 36.4, the seahorse 133.6 against 133.7, a
+  mode-0 minibrot 684.6 against 674.5, the ranges overlapping).
+- Also: the view writes the inside's palette under Basins and Period too (it did only under the
+  trap: a Basins view reopened with the session's palette); the trap's rows, and the trap's phase
+  animation, count the period's trap shading as drawing the trap (`inside_reads_trap`).
+- Checked: the self-test group `period-inside` (7 checks: the GPU's period and |λ| against the CPU's
+  in f64 on the direct path, 0 off of 2,288 Mandelbrot and 1,764 Multibrot 3 pixels, and df32, 0 off
+  of 363 at a period-159 minibrot at 3e6x; a frame in iteration windows the single pass's to the
+  texel, direct and df32; the switch claim; the trap shading's lanes); the walk steps `period-solid`,
+  `period`, `period-trap` (the inside changed and varied, the outside not; the claim; an export of the
+  view is the screen); core's `the_period_inside_shades_as_chosen_and_walks`. The group found the
+  aux plane dropped by the lanes path, the long cycles lost in passes and the satellite's shadows.
+
 **D1 as built (2026-11-29).** Angle phase, Binary decomposition and the rays, as the user chose from
 the prototype (2026-11-28; `local/research_notes/Fractal coloring methods/prototype/angle`). The
 classic look (distance, dwell and decomposition) is no setting of its own: Binary decomposition
@@ -2042,7 +2089,8 @@ coloring in these places, so sequence the two with care:
 | D4        | done: the basins inside for Julia views (z^d + c), the parameter plane one color                   | recorded at the merge                                                                     |
 | D1        | done: Angle phase, Binary decomposition and the rays, over any method                              | recorded at the merge                                                                     |
 | §11 (1)   | done: Binary decomposition and the rays compiled only where drawn (`ANGLE_LINES`)                  | recorded at the merge                                                                     |
-| D3, F, G  | not started (F4 from part 4's text outlines; G8 shipped as B10)                                    |                                                                                           |
+| D3        | done: the inside by its period, shaded by the multiplier or the trap                               | recorded at the merge                                                                     |
+| F, G      | not started (F4 from part 4's text outlines; G8 shipped as B10)                                    |                                                                                           |
 | F3        | planned for 0.4.0-beta.1 (§11): the orbit-shape method, prototype 2026-12-03                       |                                                                                           |
 
 ## 11. Release target: 0.4.0-beta.1 (2026-12-03)
@@ -2055,7 +2103,7 @@ and order (2026-12-03, "yes").
 | Order | Item                                                                                                                                  | Why in this release                                    |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | 1     | The color pass's 0.7 ms with the angle options off (TODO.md, "Coloring plan follow-ups"): done 2026-12-06 (D1, "The cost, fixed")     | every frame pays it                                    |
-| 2     | D3: the inside by its period                                                                                                          | small; G2 and the parameter plane's basins build on it |
+| 2     | D3: the inside by its period: done 2026-12-06 ("D3 as built")                                                                         | small; G2 and the parameter plane's basins build on it |
 | 3     | D4 follow-ups: basins for the parameter plane; stop an interior orbit at the cycle                                                    | finishes D4                                            |
 | 4     | D1 follow-ups: zoom videos say what they drop; the angle options in a zoom video; a normalized export with the angle on several cards | finishes D1                                            |
 | 5     | F2: a fifth aux lane                                                                                                                  | F3 needs a lane                                        |

@@ -386,6 +386,9 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     // the live normalization. Each written only when the picture depends on it and it is not the
     // default, so an ordinary view is byte-identical to one written before the keys existed.
     "method", "stripe_freq", "stripe_tail", "stripe_tail_len", "interior", "interior_palette", "interior_fit", "trap",
+    // The inside by its period (coloring plan D3).
+    "interior_period_shade",
+    "interior_period_strength",
     // The trap's placement (coloring plan F4).
     "trap_x", "trap_y", "trap_rotation", "trap_size", "trap_phase", "trap_harmonics", "trap_sine_harmonics",
     // The trap's tail (coloring plan F4, part 5), the method's trap and the inside's.
@@ -495,6 +498,8 @@ const TYPED_VIEW_KEYS: &[(&str, ValueKind)] = &[
     ("interior", ValueKind::Interior),
     ("interior_palette", ValueKind::Id),
     ("interior_fit", ValueKind::Flag),
+    ("interior_period_shade", ValueKind::PeriodShade),
+    ("interior_period_strength", ValueKind::Float),
     ("trap", ValueKind::Trap),
     ("trap_x", ValueKind::Float),
     ("trap_y", ValueKind::Float),
@@ -594,6 +599,8 @@ enum ValueKind {
     Trap,
     /// What colors the inside (`InteriorMode::key`).
     Interior,
+    /// What shades the period's colors inside (`PeriodShade::key`, coloring plan D3).
+    PeriodShade,
     /// `duotone` or `binary` (`view_coloring::TwoColor`).
     PaletteMode,
     /// A color: three numbers separated by commas.
@@ -626,6 +633,7 @@ impl ValueKind {
             ValueKind::Method => crate::ColorMethod::ALL.iter().any(|m| m.key() == v),
             ValueKind::Trap => crate::TrapType::ALL.iter().any(|t| t.key() == v),
             ValueKind::Interior => crate::InteriorMode::parse_key(v).is_some(),
+            ValueKind::PeriodShade => crate::PeriodShade::parse_key(v).is_some(),
             ValueKind::PaletteMode => crate::view_coloring::TwoColor::from_key(v).is_some(),
             ValueKind::Transfer => fractadyne_core::coloring::Transfer::parse_key(v).is_some(),
             ValueKind::Wrap => fractadyne_core::coloring::Wrap::parse_key(v).is_some(),
@@ -658,6 +666,9 @@ impl ValueKind {
             ValueKind::BlendMode => one_of(fractadyne_core::coloring::BlendMode::ALL.iter().map(|b| b.key()).collect()),
             ValueKind::EdgeCurve => one_of(fractadyne_core::coloring::EdgeCurve::ALL.iter().map(|c| c.key()).collect()),
             ValueKind::Interior => one_of(crate::InteriorMode::ALL.iter().map(|m| m.key()).collect()),
+            ValueKind::PeriodShade => {
+                one_of(crate::PeriodShade::ALL.iter().map(|m| m.key()).collect())
+            }
             ValueKind::PaletteMode => {
                 one_of(crate::view_coloring::TwoColor::ON.iter().filter_map(|m| m.key()).collect())
             }

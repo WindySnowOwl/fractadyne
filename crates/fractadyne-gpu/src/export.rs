@@ -441,6 +441,25 @@ impl ExportRequest {
             && !(self.trap_in.is_some() && self.basin.is_some())
     }
 
+    /// A frame whose inside is colored by the period (coloring plan D3) iterates in windows through
+    /// the same four-target passes as a trap frame: their fourth target keeps the repeat check
+    /// between passes (`chunk_exp_kept` in the shader), which three targets have no room for, and a
+    /// cycle longer than one pass is found as the single pass finds it. Direct and df32 only (mode 2
+    /// has no repeat check and no period), not a custom formula's, and not with the trap's tail.
+    pub fn period_chunks(&self) -> bool {
+        self.interior.shading.walks()
+            && self.mode != 2
+            && self.custom.is_none()
+            && self.trap_tail == 0
+            && (!self.iter_stats().accumulates() || self.iter_stats().accumulates_trap_alone())
+    }
+
+    /// Whether this request's windows run through the four-target passes: a trap frame's
+    /// ([`Self::trap_chunks`]) or a period frame's ([`Self::period_chunks`]).
+    pub fn aux_chunks(&self) -> bool {
+        self.trap_chunks() || self.period_chunks()
+    }
+
     /// The traps one step measures, each as its scan's worst count of segments: an outline's longest
     /// cell list, 0 for any other shape (an outline without one measures as the point).
     fn trap_scans(&self) -> impl Iterator<Item = u32> + '_ {
@@ -2255,8 +2274,9 @@ fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: 
     // floor tile could still exceed a small budget, so drop the floor to 16² when one is set.
     let budget = req.work_budget.unwrap_or(TILE_WORK_BUDGET);
     let fe = req.mode == 2;
-    // A trap frame carries its running values in a fourth state target (`trap_chunks`).
-    let trap = req.trap_chunks();
+    // A trap frame carries its running values in a fourth state target (`trap_chunks`), and a period
+    // frame its kept repeat check (`period_chunks`).
+    let trap = req.aux_chunks();
     let chunk_scope = allow_chunking
         && (req.mode == 1 || req.mode == 0 || req.mode == 2)
         && req.resumable()
@@ -2579,7 +2599,7 @@ impl<'a> TileRenderer<'a> {
             bump_stat: crate::stat_bump_words(req.color_method, req.stat_bump).0,
             bump_height: crate::stat_bump_words(req.color_method, req.stat_bump).1,
             bump_center: crate::stat_bump_words(req.color_method, req.stat_bump).2,
-            _pad_bp: 0.0,
+            period_strength: iw.period_strength,
             gloss_stat: crate::stat_gloss_words(req.color_method, req.stat_gloss).0,
             gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss).1,
             gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss).2,
@@ -2588,6 +2608,9 @@ impl<'a> TileRenderer<'a> {
             binary_strength: req.angle.gpu_binary(),
             angle_nu_floor: crate::angle_form_words(req.formula).0,
             ray_base: crate::angle_form_words(req.formula).1,
+            period_trap_lo: iw.period_trap[0],
+            period_trap_k: iw.period_trap[1],
+            _pad_pt: [0.0; 2],
         };
         queue.write_buffer(&color_uniform, 0, bytemuck::bytes_of(&cu));
         let split = |v: f64| -> (f32, f32) {
@@ -2686,7 +2709,7 @@ impl<'a> TileRenderer<'a> {
             start_iter: 0,
             end_iter: 0,
             gather: [0; 2],
-            tail: crate::tail_word(),
+            tail: crate::tail_word(req.interior.shading.walks()),
             rn: req.rn_uniform(),
             map: req.map,
             fold: self.fold,
@@ -3634,6 +3657,14 @@ impl Carry {
             _ => fractadyne_core::coloring::StatSet::NONE,
         }
     }
+    /// Whether the aux plane comes back: a statistic [`Carry::of`] carries, or an inside colored by
+    /// the period (coloring plan D3), whose lanes an interior pixel writes at its repeat with no
+    /// statistic at all (`period_aux` in the shader). ⛔Asked of the statistics alone, a corrected,
+    /// normalized or lanes render of such a frame read no aux plane, and its inside came out one
+    /// color (the self-test `period-inside`, 2026-12-06).
+    fn reads_aux(self, req: &ExportRequest) -> bool {
+        !self.of(req).is_empty() || (!matches!(self, Carry::Nothing) && req.interior.shading.walks())
+    }
 }
 
 /// [`render_iter_tiled`], and when the frame carries the final angle alone (Decomposition, or an
@@ -3730,6 +3761,9 @@ fn render_iter_tiled_impl(
     let chunk_scope = (req.mode == 1 || req.mode == 0 || req.mode == 2)
         && req.resumable()
         && !accum
+        // ...nor a period frame's kept repeat check (D3), which only the colored export's four-target
+        // passes have room for: here its tiles are single passes, as a trap frame's are.
+        && !req.interior.shading.walks()
         && device.limits().max_color_attachment_bytes_per_sample
             >= if req.mode == 2 { 64 } else { 48 };
     // Occupancy-sized, step-bounded tiles (see `OCC_TILE_SAMPLES`), mode 2 only as in
@@ -3859,7 +3893,7 @@ fn render_iter_tiled_impl(
     // Any statistic, the final angle alone included: since the angle is written at escape (B8)
     // rather than accumulated, a lanes render of Decomposition, or of `--lanes angle`, asked for an
     // aux plane this did not read ("buffer/size mismatch: expected N, got 0", 2026-11-28).
-    let read_aux = strip || !stats.is_empty();
+    let read_aux = strip || carry.reads_aux(req);
     let mut aux_pixels = if read_aux { vec![0.0_f32; (w as usize) * (h as usize) * 4] } else { Vec::new() };
     let mut ctr_sum = [0u64; crate::COUNTER_SLOTS];
 
@@ -3926,7 +3960,7 @@ fn render_iter_tiled_impl(
                 start_iter: 0,
                 end_iter: 0,
                 gather: [0; 2],
-                tail: crate::tail_word(),
+                tail: crate::tail_word(req.interior.shading.walks()),
                 rn: req.rn_uniform(),
                 map: req.map,
                 fold,
@@ -4381,7 +4415,8 @@ impl GatherPass {
             return Ok(out);
         }
         let stats = Carry::AtEscape.of(req);
-        if !stats.is_empty() {
+        let read_aux = Carry::AtEscape.reads_aux(req);
+        if read_aux {
             out.aux = vec![0.0_f32; n_total * 4];
         }
         let max_dim = device.limits().max_texture_dimension_2d.max(1) as u64;
@@ -4502,7 +4537,7 @@ impl GatherPass {
                 start_iter: 0,
                 end_iter: 0,
                 gather: [gw, n as u32],
-                tail: crate::tail_word(),
+                tail: crate::tail_word(req.interior.shading.walks()),
                 rn: req.rn_uniform(),
                 map: req.map,
                 fold,
@@ -4548,7 +4583,7 @@ impl GatherPass {
                 usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
-            let aux_buf = (!stats.is_empty()).then(|| {
+            let aux_buf = read_aux.then(|| {
                 device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("gather.readback_aux"),
                     size: (padded_bpr * gh) as u64,
@@ -4900,7 +4935,7 @@ fn render_iter_passes(
         start_iter: 0,
         end_iter: 0,
         gather: [0; 2],
-        tail: crate::tail_word(),
+        tail: crate::tail_word(req.interior.shading.walks()),
         rn: req.rn_uniform(),
         map: req.map,
         fold: req.ref_fold(),
@@ -5281,7 +5316,7 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         bump_stat: crate::stat_bump_words(req.color_method, req.stat_bump).0,
         bump_height: crate::stat_bump_words(req.color_method, req.stat_bump).1,
         bump_center: crate::stat_bump_words(req.color_method, req.stat_bump).2,
-        _pad_bp: 0.0,
+        period_strength: iw.period_strength,
         gloss_stat: crate::stat_gloss_words(req.color_method, req.stat_gloss).0,
         gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss).1,
         gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss).2,
@@ -5290,6 +5325,9 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         binary_strength: req.angle.gpu_binary(),
         angle_nu_floor: crate::angle_form_words(req.formula).0,
         ray_base: crate::angle_form_words(req.formula).1,
+        period_trap_lo: iw.period_trap[0],
+        period_trap_k: iw.period_trap[1],
+        _pad_pt: [0.0; 2],
     }
 }
 

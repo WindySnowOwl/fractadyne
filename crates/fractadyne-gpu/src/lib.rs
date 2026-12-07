@@ -823,13 +823,15 @@ pub fn set_honest_step(on: bool) {
 }
 
 /// The uniform row carrying the tail-phase switch (bit 0 of its first word), the exact-repeat
-/// check's OFF bit (bit 1) and the honest step's OFF bit (bit 2). The OFF bits are set only when a
-/// feature is turned off, so a row built without them reads as on.
-pub(crate) fn tail_word() -> [u32; 4] {
+/// check's OFF bit (bit 1), the honest step's OFF bit (bit 2) and, for a frame whose inside is
+/// colored by the period (`walk`, [`fractadyne_core::coloring::InteriorShading::walks`]), the
+/// period's walk after a repeat (bit 3, coloring plan D3). The OFF bits are set only when a feature
+/// is turned off, so a row built without them reads as on.
+pub(crate) fn tail_word(walk: bool) -> [u32; 4] {
     let tail = TAIL_DF32.load(std::sync::atomic::Ordering::Relaxed) as u32;
     let cycle_off = !CYCLE_CHECK.load(std::sync::atomic::Ordering::Relaxed) as u32;
     let honest_off = !HONEST_STEP.load(std::sync::atomic::Ordering::Relaxed) as u32;
-    [tail | (cycle_off << 1) | (honest_off << 2), 0, 0, 0]
+    [tail | (cycle_off << 1) | (honest_off << 2) | (u32::from(walk) << 3), 0, 0, 0]
 }
 
 /// Occupancy-sized export tiles (`TILE_OCCUPANCY`, a `--set` tunable in the app; on by default).
@@ -998,7 +1000,9 @@ pub(crate) struct ColorUniforms {
     pub(crate) bump_stat: u32,
     pub(crate) bump_height: f32,
     pub(crate) bump_center: f32,
-    pub(crate) _pad_bp: f32,
+    /// How much the period's shading darkens its colors inside (coloring plan D3), 0 (flat) to 1:
+    /// [`InteriorShade::period_strength`]. In what was the bump row's pad word; `ColorU` mirrors it.
+    pub(crate) period_strength: f32,
     /// The gloss (coloring plan E5, [`stat_gloss_words`]): its lane (`BandTexture::gpu_id`, 0 none),
     /// its amount and the statistic's center; a new 16-byte row. `ColorU.gloss_*` mirror them.
     pub(crate) gloss_stat: u32,
@@ -1014,6 +1018,12 @@ pub(crate) struct ColorUniforms {
     pub(crate) binary_strength: f32,
     pub(crate) angle_nu_floor: f32,
     pub(crate) ray_base: f32,
+    /// The period's shading by the trap (coloring plan D3): its lightness rises from 0 at
+    /// `period_trap_lo` (v = −log2 of the trap's distance) by `period_trap_k` a unit of v, to 1
+    /// ([`InteriorShade::period_trap`]). A new 16-byte row; `ColorU` mirrors it.
+    pub(crate) period_trap_lo: f32,
+    pub(crate) period_trap_k: f32,
+    pub(crate) _pad_pt: [f32; 2],
 }
 
 /// [`ColorUniforms::tap_stride`] for a palette-browser thumbnail colored from a texture built at
@@ -1335,6 +1345,9 @@ struct IterKey {
     rotation: u64,
     /// The basins' rows (D4), as bits: another cycle or none re-iterates.
     basin: [[u32; 4]; 2],
+    /// The period's walk after a repeat (D3): on or off re-iterates (an inside pixel's aux lanes
+    /// carry the period or not).
+    walk: bool,
     /// A Life frame's display key (`LifeRenderer::update`): the cells, the mapping, the texture.
     /// 0 for every escape-time frame.
     life: u64,
@@ -4440,18 +4453,37 @@ pub struct InteriorShade {
     /// The interior palette, baked as the outside one is; `None`: the outside palette.
     pub lut: Option<Arc<Vec<[f32; 4]>>>,
     pub lut_smooth: bool,
-    /// The interior's palette rate and offset: the trap's value × `cycle` + `offset`.
+    /// The interior's palette rate and offset: the trap's value × `cycle` + `offset`. Under the
+    /// period (D3) the offset turns the period's colors along the palette.
     pub cycle: f32,
     pub offset: f32,
+    /// How much the period's shading darkens its colors (D3), 0 (flat) to 1.
+    pub period_strength: f32,
+    /// The period's shading by the trap (D3): the window of v = −log2 of the trap's distance its
+    /// lightness rises across, as `[lo, 1 / (hi − lo)]`.
+    pub period_trap: [f32; 2],
 }
 
 impl Default for InteriorShade {
     fn default() -> Self {
-        Self { shading: Default::default(), lut: None, lut_smooth: true, cycle: 1.0, offset: 0.0 }
+        Self {
+            shading: Default::default(),
+            lut: None,
+            lut_smooth: true,
+            cycle: 1.0,
+            offset: 0.0,
+            period_strength: 1.0,
+            period_trap: PERIOD_TRAP_WINDOW,
+        }
     }
 }
 
-/// The color uniform's interior words ([`ColorUniforms::interior_mode`] and the row after it).
+/// The period's trap shading's window where none was measured (D3, [`InteriorShade::period_trap`]):
+/// v = −log2 of the trap's distance from 0 to 8, a point trap's from 1 to 1/256.
+pub const PERIOD_TRAP_WINDOW: [f32; 2] = [0.0, 0.125];
+
+/// The color uniform's interior words ([`ColorUniforms::interior_mode`] and the row after it, and
+/// the period's strength).
 #[derive(Clone, Copy)]
 pub(crate) struct InteriorWords {
     pub(crate) mode: u32,
@@ -4459,6 +4491,8 @@ pub(crate) struct InteriorWords {
     pub(crate) lut2_smooth: u32,
     pub(crate) cycle: f32,
     pub(crate) offset: f32,
+    pub(crate) period_strength: f32,
+    pub(crate) period_trap: [f32; 2],
 }
 
 impl InteriorShade {
@@ -4466,7 +4500,17 @@ impl InteriorShade {
     /// uniform's interior words: every color pass that binds a LUT buffer goes through here.
     pub(crate) fn upload(&self, queue: &wgpu::Queue, buf: &wgpu::Buffer) -> InteriorWords {
         let (lut2_len, lut2_smooth) = write_lut2(queue, buf, self.lut.as_deref().map(|v| v.as_slice()), self.lut_smooth);
-        InteriorWords { mode: self.shading.gpu_id(), lut2_len, lut2_smooth, cycle: self.cycle, offset: self.offset }
+        let period_strength = if self.period_strength.is_finite() { self.period_strength.clamp(0.0, 1.0) } else { 0.0 };
+        let period_trap = if self.period_trap.iter().all(|v| v.is_finite()) { self.period_trap } else { PERIOD_TRAP_WINDOW };
+        InteriorWords {
+            mode: self.shading.gpu_id(),
+            lut2_len,
+            lut2_smooth,
+            cycle: self.cycle,
+            offset: self.offset,
+            period_strength,
+            period_trap,
+        }
     }
 }
 
@@ -4958,6 +5002,7 @@ impl MandelbrotParams {
                 let (a, k) = basin_rows(self.basin.as_ref());
                 [a.map(f32::to_bits), k.map(f32::to_bits)]
             },
+            walk: self.interior.shading.walks(),
             life,
             lsystem,
         }
@@ -5651,7 +5696,7 @@ impl CallbackTrait for MandelbrotParams {
             bump_stat: stat_bump_words(self.color_method, self.stat_bump).0,
             bump_height: stat_bump_words(self.color_method, self.stat_bump).1,
             bump_center: stat_bump_words(self.color_method, self.stat_bump).2,
-            _pad_bp: 0.0,
+            period_strength: iw.period_strength,
             gloss_stat: stat_gloss_words(self.color_method, self.stat_gloss).0,
             gloss_amount: stat_gloss_words(self.color_method, self.stat_gloss).1,
             gloss_center: stat_gloss_words(self.color_method, self.stat_gloss).2,
@@ -5660,6 +5705,9 @@ impl CallbackTrait for MandelbrotParams {
             binary_strength: self.angle.gpu_binary(),
             angle_nu_floor: angle_form_words(self.formula).0,
             ray_base: angle_form_words(self.formula).1,
+            period_trap_lo: iw.period_trap[0],
+            period_trap_k: iw.period_trap[1],
+            _pad_pt: [0.0; 2],
         };
         queue.write_buffer(&view.color_uniform, 0, bytemuck::bytes_of(&cu));
         view.last_cu = Some(cu);
@@ -5832,7 +5880,7 @@ impl CallbackTrait for MandelbrotParams {
                 start_iter: 0,
                 end_iter: 0,
                 gather: [0; 2],
-                tail: tail_word(),
+                tail: tail_word(self.interior.shading.walks()),
                 rn: self.rn_uniform(),
                 map: StripMap::default(),
                 fold,

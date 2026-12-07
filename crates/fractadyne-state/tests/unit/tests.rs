@@ -414,6 +414,8 @@ fn every_session_field_survives_save_and_reload() {
         interior_palette: "jellyfish".into(),
         interior_color: [0.3, 0.2, 0.1],
         interior_fit: true,
+        interior_period_shade: "trap".into(),
+        interior_period_strength: 0.45,
         palette_aa: false,
         palette_brightness: 0.35,
         palette_contrast: -0.45,
@@ -922,6 +924,8 @@ fn a_session_written_before_the_coloring_spec_reads_and_writes_the_same_keys() {
         "stat_gloss", "stat_gloss_amount",
         // The angle colorings and the rays (D1).
         "angle_phase", "binary_decomposition", "binary_decomposition_strength", "equipotential_rays",
+        // The inside by its period (D3).
+        "interior_period_shade", "interior_period_strength",
     ];
     assert_eq!(keys.len(), 27 + SINCE.len(), "a coloring field was added: list it in SINCE");
     for k in keys.keys() {

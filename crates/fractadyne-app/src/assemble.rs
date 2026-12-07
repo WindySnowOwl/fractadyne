@@ -1093,6 +1093,13 @@ impl crate::FractadyneApp {
                         turn them off to assemble"
                 .into());
         }
+        // The same for the inside by its period (coloring plan D3): found as each orbit repeats and
+        // kept in lanes a strip does not keep.
+        if colour.interior.shading.walks() {
+            return Err("an inside colored by the period reads each orbit's cycle, which strips do not keep; \
+                        choose another inside to assemble"
+                .into());
+        }
         let layers = fractadyne_gpu::layers_for_frame(fw * ss, fh * ss);
         let layout = self.assembly_window(&colour);
         let asm = Assembler::with_layout(device, shape_of(dive), [fw, fh], ss, layers, layout).map_err(|e| e.to_string())?;
