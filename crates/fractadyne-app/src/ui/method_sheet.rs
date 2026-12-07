@@ -417,7 +417,7 @@ impl crate::FractadyneApp {
         let thumb = egui::vec2(THUMB_W, (THUMB_W * aspect).round());
         let (mut open, mut close) = (true, false);
         let mut pick: Option<SheetCell> = None;
-        egui::Window::new(tr!(method_sheet_title))
+        let shown = egui::Window::new(tr!(method_sheet_title))
             .id(egui::Id::new("fractadyne.method-preview"))
             .open(&mut open)
             .default_size([4.0 * (THUMB_W + GAP) + 30.0, 720.0])
@@ -463,6 +463,14 @@ impl crate::FractadyneApp {
                     }
                 });
             });
+        // The pointer resting on the window starts the cells past the budget (`sheet_render`).
+        let on = shown.is_some_and(|r| {
+            ctx.pointer_hover_pos()
+                .is_some_and(|p| r.response.rect.contains(p))
+        });
+        self.method_sheet
+            .render
+            .pointer_on(on, std::time::Instant::now());
         if let Some(c) = pick {
             self.sheet_choose(c);
         }

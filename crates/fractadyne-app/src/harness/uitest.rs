@@ -464,8 +464,12 @@ enum Screen {
     MethodSheetDeepPriced,
     /// ...the Decomposition cell's Render, captured without waiting for it (a cell in progress)...
     MethodSheetDeepAsked,
-    /// ...and once it is done: that cell, and no other.
+    /// ...and once it is done: that cell, and no other...
     MethodSheetDeepAskedDone,
+    /// ...and with the pointer resting on the sheet, a cell past the budget starts with no Render
+    /// pressed, captured without waiting for it (the user's request, 2026-12-07). The steps before
+    /// are its control: the same sheet, the pointer elsewhere, nothing past the budget started.
+    MethodSheetDeepRest,
     /// The home view in Smooth with the inside solid (coloring plan B5): the picture, and what the
     /// Inside list says choosing the trap would cost...
     InsideSolid,
@@ -2143,6 +2147,7 @@ fn build_steps() -> Vec<Step> {
         screen("method-sheet-deep-priced", Screen::MethodSheetDeepPriced),
         screen("method-sheet-deep-asked", Screen::MethodSheetDeepAsked),
         screen("method-sheet-deep-asked-done", Screen::MethodSheetDeepAskedDone),
+        screen("method-sheet-deep-rest", Screen::MethodSheetDeepRest),
         // Here because the step after sets its own iterations. Before method-sheet, their large
         // count let its automatic one climb on past 5,000, each change starting the sheet over: on
         // an RTX 3070 it had calculated 2 of its 15 cells by the cap, where it had 12 (2026-11-29).
@@ -2630,12 +2635,15 @@ impl FractadyneApp {
                     // An L-system walk still on its thread: the picture is the last walk's.
                     || (self.fractal == crate::FractalKind::LSystem && self.lsystem.busy())
                     // The method sheet's cells that calculate by themselves (B7 step 4), but in the
-                    // step that captures one in progress.
+                    // steps that capture one in progress: the rest step waits for its cell to start.
                     || (self.method_sheet.open
-                        && !matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::MethodSheetDeepAsked))
-                        && {
-                            let s = self.sheet_cell_size();
-                            self.method_sheet.render.busy(s[0] as u64 * s[1] as u64, self.sheet_budget_s())
+                        && match ut.steps[ut.idx].kind {
+                            StepKind::Screen(Screen::MethodSheetDeepAsked) => false,
+                            StepKind::Screen(Screen::MethodSheetDeepRest) => !self.method_sheet.render.rest_in_flight(),
+                            _ => {
+                                let s = self.sheet_cell_size();
+                                self.method_sheet.render.busy(s[0] as u64 * s[1] as u64, self.sheet_budget_s())
+                            }
                         })
                     // The thumbnails of both windows, drawn a few at a time.
                     || self.browser_filling()
@@ -5072,6 +5080,19 @@ impl FractadyneApp {
                 let detail = format!("the asked cell under way: {going}; {done} calculated");
                 checks.push(if going && done == 0 { pass("sheet-asked-cell-starts", detail) } else { fail("sheet-asked-cell-starts", detail) });
             }
+            // Held too: a cell past the budget under way, started by the pointer resting on the sheet
+            // (no Render pressed). Its control is `sheet-prices-cells`: the pointer elsewhere, none.
+            // The sheet stays open from the step before (each step closes it and this one opens it in
+            // the same frame), so the asked cell is there, calculated: one, and no other yet.
+            Screen::MethodSheetDeepRest => {
+                let going = r.rest_in_flight();
+                let detail = format!("a cell past the budget under way, started by the pointer resting on the sheet: {going}; {done} calculated (the asked step's), {priced} of {wanted} priced, budget 0");
+                checks.push(if going && done <= 1 && wanted > 0 {
+                    pass("sheet-rest-starts-cell", detail)
+                } else {
+                    fail("sheet-rest-starts-cell", detail)
+                });
+            }
             _ => {
                 // That cell, no other; and it is a picture of this view (ANTI-VACUITY: against the
                 // view's own coloring, Stripe, it must differ, and it must not be flat).
@@ -6745,6 +6766,24 @@ impl FractadyneApp {
                     self.harness.uitest_sheet_hold = true;
                 }
             }
+            // The pointer onto the sheet's first cell that needs its own calculation, top left and
+            // in sight, and resting there (several events, all to the same place: the first land
+            // before the sheet has drawn). ⚠Not the asked cell: it is below the window's edge until
+            // scrolled to, and a pointer sent there is off the window (the first run, 2026-12-07).
+            // Held, as the asked step.
+            Screen::MethodSheetDeepRest => {
+                use crate::ui::method_sheet::{sheet_plan, CellSource};
+                self.method_sheet.open = true;
+                self.harness.uitest_sheet_budget = Some(0.0);
+                self.harness.uitest_sheet_hold = true;
+                let first = sheet_plan(self.fractal.caps(), self.sheet_frame())
+                    .into_iter()
+                    .flat_map(|(_, cs)| cs)
+                    .find(|(_, s)| *s == CellSource::Render)
+                    .map_or(UITEST_ASKED_CELL, |(c, _)| c);
+                self.harness.uitest_pointer =
+                    std::iter::repeat_n(crate::UiPointer::OnSheetCell(first), 6).collect();
+            }
             // The deep step's setup is the trap-recolor view's, below; the sheet stays open across
             // the switch to Triangle.
             Screen::MethodSheetDeepTriangle => {
@@ -6800,6 +6839,8 @@ impl FractadyneApp {
             // The trap-recolor steps' deep view under Smooth, at half as many steps again as the most
             // any explicit count's dispatch may carry, whatever the budget has learned.
             Screen::WalkBackSmooth => {
+                // The pointer leaves where `method-sheet-deep-rest` left it, on the sheet.
+                self.harness.uitest_pointer = [crate::UiPointer::Gone].into_iter().collect();
                 self.set_show_mode(crate::ShowMode::Set);
                 self.set_fractal(crate::FractalKind::Mandelbrot);
                 self.render_cfg.aa = 1;
@@ -8581,7 +8622,15 @@ impl FractadyneApp {
         }
 
         // ---- the method sheet's calculated cells (coloring plan B7, step 4) ----
-        if let StepKind::Screen(sc @ (Screen::MethodSheet | Screen::MethodSheetCalculated | Screen::MethodSheetDeepPriced | Screen::MethodSheetDeepAsked | Screen::MethodSheetDeepAskedDone)) = step.kind {
+        if let StepKind::Screen(
+            sc @ (Screen::MethodSheet
+            | Screen::MethodSheetCalculated
+            | Screen::MethodSheetDeepPriced
+            | Screen::MethodSheetDeepAsked
+            | Screen::MethodSheetDeepAskedDone
+            | Screen::MethodSheetDeepRest),
+        ) = step.kind
+        {
             self.uitest_sheet_render_checks(sc, ut, &sheet_calculated, &mut checks);
         }
 

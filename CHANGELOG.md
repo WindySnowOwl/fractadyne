@@ -12,6 +12,13 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The Preview methods window calculates its pictures without a click.** A method the view on
+  screen cannot be recolored into needs a calculation of its own, and the window priced each one
+  from a much smaller test picture scaled up by its pixels. On a fast graphics card that priced every
+  one at several seconds when each took about a tenth of a second, so all of them waited for their
+  Render button. Now the price follows what the card does with a small picture, so they come up by
+  themselves, and resting the pointer on the window starts the ones still priced over the limit as
+  well, the quickest first. A cell's Cancel button stops it, and it then waits for Render.
 - **Zoom videos say which coloring options they cannot draw.** A zoom video is built from strips
   that keep no statistics of the orbits, so Band texture, Layer, Bump and Gloss under Smooth
   iteration, an inside colored by the orbit trap or the basins, and a custom coloring that reads a
