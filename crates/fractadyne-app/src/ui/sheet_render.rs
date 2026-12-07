@@ -16,6 +16,15 @@
 //! itself; past it, it shows the estimate and a Render button. A statistic the live frame does not
 //! hold may also lose the live tree's skipping (`aux_lanes_stale`), which is why the live frame's
 //! own cost cannot price it.
+//!
+//! ⭐**Scaled by the pixels only above the card's occupancy knee** (`calibration::knee_px`): below
+//! it a pass costs about what one at the knee does, whatever its pixels. Scaled by the pixels alone,
+//! a 55x25 probe of 59 ms priced its 440x200 cell at 3.8 s, which then took 112 ms, and every cell
+//! of the sheet waited for its Render button (RTX 3080, the user's session, 2026-12-07).
+//!
+//! ⭐**The pointer resting on the sheet starts the cells past the budget too** ([`REST_START`],
+//! the user's request, 2026-12-07): the cheapest first, one at a time, each then going on as one
+//! asked for (its Cancel button). One its Cancel button stopped is not started again that way.
 
 use super::method_sheet::{CellSource, SheetCell};
 use fractadyne_core::coloring::MethodGroup;
@@ -34,6 +43,9 @@ pub(crate) const PROBE_LIMIT: Duration = Duration::from_secs(2);
 const SETTLE: Duration = Duration::from_millis(500);
 /// How often the sheet looks for a finished cell while one is under way.
 const POLL: Duration = Duration::from_millis(100);
+/// How long the pointer must rest on the sheet's window before the cells past the budget start: a
+/// pointer passing over it starts nothing.
+pub(crate) const REST_START: Duration = Duration::from_millis(500);
 
 /// A probe, to price a cell, or the cell itself.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -64,11 +76,13 @@ pub(crate) struct Estimate {
 }
 
 /// A cell of `cell_px` pixels priced from its probe: the probe's GPU time scaled by the pixels,
-/// plus `fixed_ms`, the least a probe this session spent outside its passes (setup, the
-/// reference's upload, the read-back, the submissions' latency: none of it grows with the
-/// pixels). With no GPU timer, the probe's whole time scaled. A stopped probe gives a floor.
-pub(crate) fn estimate(p: Probe, cell_px: u64, fixed_ms: f64) -> Estimate {
-    let ratio = cell_px as f64 / p.px.max(1) as f64;
+/// each side counted as no fewer than `knee_px` (the card's occupancy knee: below it a pass costs
+/// what one at the knee does; 0, none known: the pixels alone), plus `fixed_ms`, the least a probe
+/// this session spent outside its passes (setup, the reference's upload, the read-back, the
+/// submissions' latency: none of it grows with the pixels). With no GPU timer, the probe's whole
+/// time scaled. A stopped probe gives a floor.
+pub(crate) fn estimate(p: Probe, cell_px: u64, fixed_ms: f64, knee_px: u64) -> Estimate {
+    let ratio = cell_px.max(knee_px) as f64 / p.px.max(knee_px).max(1) as f64;
     if p.stopped {
         return Estimate { secs: p.wall_ms * ratio / 1000.0, at_least: true };
     }
@@ -84,12 +98,19 @@ pub(crate) struct CellStatus {
     pub(crate) failed: bool,
     /// Its Render button was pressed.
     pub(crate) asked: bool,
+    /// Its Cancel button stopped it: the pointer resting on the sheet does not start it again.
+    pub(crate) declined: bool,
 }
 
 /// The next job: a cell the user asked for first; then a price for every cell, before any is paid
 /// for (probes cost a sixty-fourth of their cells); then, in the sheet's order, the cells whose
-/// estimate is within `budget_s`. `None`: nothing left to do by itself.
-pub(crate) fn next_job(cells: &[CellStatus], budget_s: f64) -> Option<(usize, JobKind)> {
+/// estimate is within `budget_s`; then, with `resting` (the pointer resting on the sheet), the rest,
+/// the cheapest first, but for one its Cancel button stopped. `None`: nothing left to do by itself.
+pub(crate) fn next_job(
+    cells: &[CellStatus],
+    budget_s: f64,
+    resting: bool,
+) -> Option<(usize, JobKind)> {
     let open = |c: &CellStatus| !c.rendered && !c.failed;
     if let Some(i) = cells.iter().position(|c| open(c) && c.asked) {
         return Some((i, JobKind::Full));
@@ -97,10 +118,23 @@ pub(crate) fn next_job(cells: &[CellStatus], budget_s: f64) -> Option<(usize, Jo
     if let Some(i) = cells.iter().position(|c| open(c) && c.estimate.is_none()) {
         return Some((i, JobKind::Probe));
     }
+    if let Some(i) = cells.iter().position(|c| {
+        open(c)
+            && c.estimate
+                .is_some_and(|e| !e.at_least && e.secs <= budget_s)
+    }) {
+        return Some((i, JobKind::Full));
+    }
+    if !resting {
+        return None;
+    }
+    let secs = |c: &CellStatus| c.estimate.map_or(f64::INFINITY, |e| e.secs);
     cells
         .iter()
-        .position(|c| open(c) && c.estimate.is_some_and(|e| !e.at_least && e.secs <= budget_s))
-        .map(|i| (i, JobKind::Full))
+        .enumerate()
+        .filter(|(_, c)| open(c) && !c.declined)
+        .min_by(|(_, a), (_, b)| secs(a).total_cmp(&secs(b)))
+        .map(|(i, _)| (i, JobKind::Full))
 }
 
 /// A time as `m:ss`, or `h:mm:ss` from an hour, rounded up (an estimate never reads `0:00`).
@@ -139,6 +173,7 @@ struct CellState {
     rgba: Option<(Vec<u8>, [u32; 2])>,
     failed: bool,
     asked: bool,
+    declined: bool,
 }
 
 struct InFlight {
@@ -150,6 +185,8 @@ struct InFlight {
     started: Instant,
     /// Stopped at [`PROBE_LIMIT`] (not by a change of view).
     stopped: bool,
+    /// Started past the budget because the pointer rested on the sheet.
+    by_rest: bool,
 }
 
 struct Job {
@@ -195,6 +232,8 @@ pub(crate) struct SheetRender {
     fixed_ms: Option<f64>,
     /// Why no cell can be calculated here, once known.
     broken: Option<String>,
+    /// Since when the pointer has been on the sheet's window; `None` while it is elsewhere.
+    rest_since: Option<Instant>,
 }
 
 impl SheetRender {
@@ -212,11 +251,43 @@ impl SheetRender {
 
     fn status(&self, s: &CellState, cell_px: u64) -> CellStatus {
         CellStatus {
-            estimate: s.probe.map(|p| estimate(p, cell_px, self.fixed_ms.unwrap_or(0.0))),
+            estimate: s.probe.map(|p| {
+                estimate(
+                    p,
+                    cell_px,
+                    self.fixed_ms.unwrap_or(0.0),
+                    crate::calibration::knee_px(),
+                )
+            }),
             rendered: s.tex.is_some(),
             failed: s.failed,
             asked: s.asked,
+            declined: s.declined,
         }
+    }
+
+    /// Whether the pointer is on the sheet's window this frame.
+    pub(crate) fn pointer_on(&mut self, on: bool, now: Instant) {
+        if !on {
+            self.rest_since = None;
+        } else if self.rest_since.is_none() {
+            self.rest_since = Some(now);
+        }
+    }
+
+    /// Whether the pointer has rested on the sheet for [`REST_START`]: the cells past the budget
+    /// start too.
+    fn resting(&self, now: Instant) -> bool {
+        self.rest_since
+            .is_some_and(|t| now.duration_since(t) >= REST_START)
+    }
+
+    /// Whether the job under way was started past the budget because the pointer rested on the
+    /// sheet (the UI test).
+    pub(crate) fn rest_in_flight(&self) -> bool {
+        self.in_flight
+            .as_ref()
+            .is_some_and(|f| f.by_rest && f.kind == JobKind::Full)
     }
 
     /// What cell `c` shows, for a cell of `cell_px` pixels against `budget_s`.
@@ -241,6 +312,7 @@ impl SheetRender {
     pub(crate) fn ask(&mut self, c: SheetCell) {
         if let Some((_, s)) = self.cells.iter_mut().find(|(x, _)| *x == c) {
             s.asked = true;
+            s.declined = false;
         }
     }
 
@@ -250,13 +322,15 @@ impl SheetRender {
             && self.state(c).is_some_and(|s| s.asked)
     }
 
-    /// Stop cell `c`'s calculation, and un-ask it.
+    /// Stop cell `c`'s calculation, and un-ask it: the pointer resting on the sheet does not start
+    /// it again.
     pub(crate) fn stop_cell(&mut self, c: SheetCell) {
         if let Some(f) = self.in_flight.as_ref().filter(|f| f.cell == c) {
             f.cancel.store(true, Relaxed);
         }
         if let Some((_, s)) = self.cells.iter_mut().find(|(x, _)| *x == c) {
             s.asked = false;
+            s.declined = true;
         }
     }
 
@@ -274,7 +348,7 @@ impl SheetRender {
             return false;
         }
         let statuses: Vec<CellStatus> = self.cells.iter().map(|(_, s)| self.status(s, cell_px)).collect();
-        next_job(&statuses, budget_s).is_some()
+        next_job(&statuses, budget_s, self.resting(Instant::now())).is_some()
     }
 
     /// Whether every one of the cells has a picture.
@@ -562,12 +636,26 @@ impl crate::FractadyneApp {
         let julia = self.julia_mode && !self.dual;
         let r = &self.method_sheet.render;
         let still = r.since.is_some_and(|t| now.duration_since(t) >= SETTLE);
-        let at_rest = self.recompute_rx[0].is_none() && !self.perf.tile_pending[0] && !self.perf.chunk_pending[0];
+        let at_rest = self.recompute_rx[0].is_none()
+            && !self.perf.tile_pending[0]
+            && !self.perf.chunk_pending[0];
+        let resting = r.resting(now);
         if r.in_flight.is_none() && r.broken.is_none() && still && at_rest {
-            let statuses: Vec<CellStatus> = r.cells.iter().map(|(_, s)| r.status(s, cell_px)).collect();
-            if let Some((i, kind)) = next_job(&statuses, budget) {
+            let statuses: Vec<CellStatus> =
+                r.cells.iter().map(|(_, s)| r.status(s, cell_px)).collect();
+            if let Some((i, kind)) = next_job(&statuses, budget, resting) {
                 let cell = r.cells[i].0;
-                let jsize = if kind == JobKind::Probe { probe_size(size) } else { size };
+                // Past the budget and not asked for: started because the pointer rests on the sheet.
+                let by_rest = kind == JobKind::Full
+                    && !statuses[i].asked
+                    && statuses[i]
+                        .estimate
+                        .is_some_and(|e| e.at_least || e.secs > budget);
+                let jsize = if kind == JobKind::Probe {
+                    probe_size(size)
+                } else {
+                    size
+                };
                 if self.live_reference_serves(&self.sheet_cell_viewport(jsize), julia) {
                     let req = self.sheet_cell_request(cell, jsize);
                     let job = InFlight {
@@ -578,13 +666,23 @@ impl crate::FractadyneApp {
                         cancel: Arc::new(AtomicBool::new(false)),
                         started: now,
                         stopped: false,
+                        by_rest,
                     };
                     self.method_sheet.render.send(&card, ctx, job, req);
+                    // Then it goes on as one asked for, the pointer on the sheet or not, and its
+                    // Cancel button stops it.
+                    if by_rest {
+                        self.method_sheet.render.ask(cell);
+                    }
                 }
             }
         }
         if self.method_sheet.render.busy(cell_px, budget) {
             crate::diag::repaint_after(ctx, POLL);
+        }
+        // A resting pointer sends no events: wake when it has rested long enough.
+        if let Some(t) = self.method_sheet.render.rest_since.filter(|_| !resting) {
+            crate::diag::repaint_after(ctx, REST_START.saturating_sub(now.duration_since(t)));
         }
     }
 }
