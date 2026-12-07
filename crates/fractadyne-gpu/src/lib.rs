@@ -461,21 +461,38 @@ pub(crate) fn count_row(base: u32) -> [u32; 4] {
 /// plan D4, pauldelbrot's method): one cycle point every pixel is measured against, the cycle's
 /// period, `log2|λ|` of its multiplier (below 0; -inf for a superattracting cycle) and the family's
 /// degree. Found once per view on the CPU (`fractadyne_core::cycle::attracting_cycle`). ⭐Period 0:
-/// the basins were asked for and there is no cycle (the parameter plane, another family, a
-/// constant that attracts none): every interior pixel then reads "never settled", the inside one
-/// color, rather than the trap distance its lane would otherwise hold.
+/// the basins were asked for and there is no cycle (another family, a constant that attracts none):
+/// every interior pixel then reads "never settled", the inside one color, rather than the trap
+/// distance its lane would otherwise hold. ⭐`plane`: the parameter plane (D4 point 4), where each
+/// pixel has a cycle of its own: no point; the period's walk (D3) finds each pixel's, and its count
+/// is the model's from its multiplier (`fractadyne_core::cycle::basin_model_count`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Basin {
     pub point: [f64; 2],
     pub period: u32,
     pub log2_multiplier: f64,
     pub degree: u32,
+    pub plane: bool,
+}
+
+impl Basin {
+    /// The parameter plane's basins for the family of degree `degree`.
+    pub fn plane(degree: u32) -> Basin {
+        Basin {
+            point: [0.0, 0.0],
+            period: 0,
+            log2_multiplier: 0.0,
+            degree,
+            plane: true,
+        }
+    }
 }
 
 /// The disk the basins' count is read in, about the chosen cycle point, for a cycle that attracts
 /// linearly: the prototype's (design/coloring-plan.md D4). Small enough that the orbit's distance
-/// shrinks by `|λ|` a period inside it, large enough that f32 resolves the distance there.
-pub const BASIN_EPS: f64 = 1.0e-3;
+/// shrinks by `|λ|` a period inside it, large enough that f32 resolves the distance there. The
+/// parameter plane's model reads in the same disk, its gauge.
+pub const BASIN_EPS: f64 = fractadyne_core::cycle::BASIN_EPS;
 /// Below this `|λ|` the cycle is treated as superattracting (the distance squares each period, not
 /// shrinks by `|λ|`), read in the larger disk [`BASIN_EPS_SUPER`].
 pub const BASIN_SUPER_LAMBDA: f64 = 1.0e-2;
@@ -485,11 +502,19 @@ pub const BASIN_EPS_SUPER: f64 = 1.0e-2;
 /// a cycle. A pixel first within `ε` of the point at iteration `n`, at distance `d`, counts
 /// `n / p + frac`: linearly `frac = (ln d - ln r) / (ln ε - ln r)`, `r = ε|λ|` the disk's image a
 /// period later; superattracting `frac = 1 - ln(ln d / ln ε) / ln degree`. Either way the count is
-/// the same whichever later visit reads it (a period on, `n/p` gains 1 and `frac` loses 1).
+/// the same whichever later visit reads it (a period on, `n/p` gains 1 and `frac` loses 1). The
+/// parameter plane: the switch at 2 and `(0, ln ε, 0, degree)`, for the shader's model count from
+/// each pixel's own multiplier (`basin_plane_count`).
 pub(crate) fn basin_rows(b: Option<&Basin>) -> ([f32; 4], [f32; 4]) {
     let Some(b) = b else {
         return ([0.0; 4], [0.0; 4]);
     };
+    if b.plane {
+        return (
+            [0.0, 0.0, 0.0, 2.0],
+            [0.0, BASIN_EPS.ln() as f32, 0.0, b.degree.max(2) as f32],
+        );
+    }
     if !(b.period > 0 && b.point.iter().all(|v| v.is_finite()) && b.log2_multiplier < 0.0) {
         // Asked for, no cycle: `on` -1, every interior pixel's count -1.
         return ([0.0, 0.0, 0.0, -1.0], [0.0; 4]);
@@ -4974,8 +4999,8 @@ pub struct MandelbrotParams {
     /// The view's rotation, degrees, positive turning the picture counterclockwise on the screen
     /// (`fractadyne_core::Viewport::rotation`, design/view-rotation.md). 0: unturned.
     pub rotation: f64,
-    /// The cycle a Julia view's inside settles onto, for an inside colored by its basins (D4);
-    /// `None` otherwise.
+    /// The cycle a Julia view's inside settles onto, for an inside colored by its basins (D4), or
+    /// the parameter plane's ([`Basin::plane`]); `None` otherwise.
     pub basin: Option<Basin>,
     /// Progressive-supersampling accumulation (deep-zoom despeckle), all `false` = off / classic
     /// live behavior. `accum_present`: display the running AVERAGE (from the accumulator) instead
@@ -5335,10 +5360,16 @@ impl MandelbrotParams {
         trap_tier(self.iter_stats(), self.trap_type, self.trap_place, self.trap_in)
     }
     /// Whether this frame's iterate pipeline needs the period's walk compiled in (`PERIOD_WALK`,
-    /// coloring plan D3): its inside colored by the period, on the fixed module (a custom formula has
-    /// no period; its inside keeps one color, as without the walk).
+    /// coloring plan D3): its inside colored by the period, or by the parameter plane's basins (D4
+    /// point 4, from each pixel's own cycle), on the fixed module (a custom formula has no period;
+    /// its inside keeps one color, as without the walk).
     pub fn period_walk(&self) -> bool {
-        self.interior.shading.walks() && self.custom.is_none()
+        self.walks_period() && self.custom.is_none()
+    }
+    /// Whether an interior pixel's period is found (the walk after its repeat, the aux lanes it
+    /// fills): the period's inside (D3), or the parameter plane's basins (D4 point 4).
+    pub fn walks_period(&self) -> bool {
+        self.interior.shading.walks() || self.basin.is_some_and(|b| b.plane)
     }
     /// Whether this frame's color pass needs Binary decomposition and the rays compiled in
     /// ([`angle_lines`], of the words its uniforms get).
@@ -5990,7 +6021,7 @@ impl CallbackTrait for MandelbrotParams {
                 start_iter: 0,
                 end_iter: 0,
                 gather: [0; 2],
-                tail: tail_word(self.interior.shading.walks()),
+                tail: tail_word(self.walks_period()),
                 rn: self.rn_uniform(),
                 map: StripMap::default(),
                 fold,

@@ -19,6 +19,13 @@ detail is in the git history.
   Render button. Now the price follows what the card does with a small picture, so they come up by
   themselves, and resting the pointer on the window starts the ones still priced over the limit as
   well, the quickest first. A cell's Cancel button stops it, and it then waits for Render.
+- **The Basins inside colors the Mandelbrot set too.** Basins colored a Julia set's inside by how
+  quickly each orbit settles onto the set's attracting cycle; in the Mandelbrot set every point has
+  a cycle of its own, so its inside stayed one color. Now each bulb and minibrot gets rings by how
+  quickly its orbits settle, worked out from its own cycle: one center in each, the same pattern in
+  a deep minibrot as in the main cardioid, crowding toward the edge. Multibrot sets too. Where an
+  orbit settles too slowly to repeat within the iterations, at a bulb's edge, and past about 1e28x,
+  the inside keeps one color, as with Period.
 - **Zoom videos say which coloring options they cannot draw.** A zoom video is built from strips
   that keep no statistics of the orbits, so Band texture, Layer, Bump and Gloss under Smooth
   iteration, an inside colored by the orbit trap or the basins, and a custom coloring that reads a

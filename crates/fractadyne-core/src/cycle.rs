@@ -25,6 +25,103 @@ impl Cycle {
     pub fn period(&self) -> usize {
         self.points.len()
     }
+
+    /// The multiplier `∏ f'(z_k) = ∏ d·z_k^(d−1)` over the cycle, complex (its modulus is
+    /// `2^log2_multiplier`), for `z^d + c`.
+    pub fn multiplier(&self, d: u32) -> [f64; 2] {
+        let d = d.max(2);
+        self.points.iter().fold([1.0, 0.0], |m, &z| {
+            let zp = pow(z, d - 1);
+            mul(m, [f64::from(d) * zp[0], f64::from(d) * zp[1]])
+        })
+    }
+}
+
+/// The disk the basins' count is read in (coloring plan D4), about the chosen cycle point for a cycle
+/// that attracts linearly: its gauge, the same for a Julia view's cycle and the parameter plane's
+/// model ([`basin_model_count`]).
+pub const BASIN_EPS: f64 = 1.0e-3;
+
+/// The parameter plane's basins count of a pixel whose own cycle has the multiplier `lambda`, for
+/// `z^d + c` (coloring plan D4 point 4; the prototype is `local/research_notes/Fractal coloring
+/// methods/prototype/planebasins`).
+///
+/// ⭐**To leading order the count is a function of the multiplier alone.** In coordinates scaled to
+/// the component, the return map near the cycle member whose immediate basin holds the critical
+/// point is `z^d + c'` about its fixed point `a`, `d·a^(d−1) = λ` (exactly, for the main cardioid),
+/// and the orbit starts at the critical point, `e₀ = −a`. In `u = e/a` the map is
+/// `u ← (λ/d)·u·Σ_{k=1..d} C(d,k)·u^(k−1)` from `u₀ = −1`. The count is the linear reading
+/// `n + 1 + (ln|e_n| − ln ε)/(−ln|λ|)`, `ε` [`BASIN_EPS`], taken where the map is linear, with the
+/// first Koenigs term (`ln|φ(e)| ≈ ln|e| + Re(((d−1)/2)·u/(1 − λ))`): the same at every later step,
+/// and the exact count's limit. The prototype measured it against the exact count read off each
+/// pixel's own orbit in those coordinates: the main cardioid 4.7e-6 (median), periods 2 to 18 about
+/// 0.02, a period-159 minibrot 0.003. The shader's `basin_plane_count` is this in f32, stopping at
+/// [`BASIN_MODEL_STOP_GPU`]. `None` for `|λ| ≥ 1` or a value that is not finite.
+pub fn basin_model_count(lambda: [f64; 2], d: u32) -> Option<f64> {
+    basin_model_count_at(lambda, d, 1.0e-9, true)
+}
+
+/// Where the shader stops: `|u| < BASIN_MODEL_STOP_GPU·|1 − λ|`, which the first Koenigs term
+/// makes as good as a stop a million times deeper (the unit tests hold it to that).
+pub const BASIN_MODEL_STOP_GPU: f64 = 1.0e-3;
+
+/// [`basin_model_count`], read at `|u| < stop·|1 − λ|`, with or without the first Koenigs term.
+pub(crate) fn basin_model_count_at(
+    lambda: [f64; 2],
+    d: u32,
+    stop: f64,
+    koenigs: bool,
+) -> Option<f64> {
+    let df = f64::from(d.max(2));
+    let r = lambda[0].hypot(lambda[1]);
+    if r.is_nan() || r >= 1.0 {
+        return None;
+    }
+    let ln_eps = BASIN_EPS.ln();
+    let ln_a = |ll: f64| (ll - df.ln()) / (df - 1.0);
+    if r == 0.0 {
+        return Some(0.0);
+    }
+    let ll = r.ln();
+    // So superattracting that the first step lands deep in the linear regime (|u₁| = |λ|/d): the
+    // reading there in closed form, which no underflow can reach.
+    if r < BASIN_MODEL_CLOSED {
+        return Some(2.0 + (ln_a(ll) + ll - df.ln() - ln_eps) / -ll);
+    }
+    let one_m = [1.0 - lambda[0], -lambda[1]];
+    let stop2 = stop * stop * (one_m[0] * one_m[0] + one_m[1] * one_m[1]);
+    let k = [lambda[0] / df, lambda[1] / df];
+    let mut u = [-1.0f64, 0.0];
+    let mut n = 0u64;
+    while u[0] * u[0] + u[1] * u[1] >= stop2 && n < 100_000_000 {
+        u = mul(k, mul(u, model_poly(u, d.max(2))));
+        n += 1;
+    }
+    let den = one_m[0] * one_m[0] + one_m[1] * one_m[1];
+    let corr = if koenigs {
+        (u[0] * one_m[0] + u[1] * one_m[1]) / den * (df - 1.0) * 0.5
+    } else {
+        0.0
+    };
+    let lphi = ln_a(ll) + 0.5 * (u[0] * u[0] + u[1] * u[1]).ln() + corr;
+    Some(n as f64 + 1.0 + (lphi - ln_eps) / -ll)
+}
+
+/// Below this `|λ|` [`basin_model_count`] reads the first step in closed form.
+pub const BASIN_MODEL_CLOSED: f64 = 1.0e-12;
+
+/// `Σ_{k=1..d} C(d,k)·u^(k−1)`, so that `(1 + u)^d − 1 = u·model_poly(u, d)` without the
+/// cancellation of the left side at a small `u`. Horner from the highest power.
+fn model_poly(u: [f64; 2], d: u32) -> [f64; 2] {
+    let mut p = [1.0, 0.0]; // C(d, d)
+    let mut c = 1.0f64;
+    for k in (1..d).rev() {
+        // C(d, k) = C(d, k + 1)·(k + 1)/(d − k)
+        c = c * f64::from(k + 1) / f64::from(d - k);
+        let pu = mul(p, u);
+        p = [pu[0] + c, pu[1]];
+    }
+    p
 }
 
 /// The longest period either finder looks for.

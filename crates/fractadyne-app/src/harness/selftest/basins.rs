@@ -5,9 +5,12 @@
 //! counts `n / p + frac` (`fractadyne_gpu::basin_rows`). The count is the same whichever later
 //! visit reads it, so where f32 enters the disk a period apart from f64 the two still agree. On the
 //! direct path and the df32 one, a cycle that attracts linearly (the rabbit, a period-5 bulb's) and
-//! one read by the superattracting form (near the rabbit's center). Then the parameter plane, with no
-//! cycle to settle onto (its inside one color), and the Inside list's claim that switching between
-//! the trap's inside and the basins calculates, against the lanes the GPU writes for each.
+//! one read by the superattracting form (near the rabbit's center). Then the parameter plane (D4
+//! point 4), where each pixel has a cycle of its own: the GPU's count, from the cycle the period's
+//! walk finds, against the CPU's model count from the cycle `attracting_cycle` finds
+//! (`fractadyne_core::cycle::basin_model_count`), on the direct path and the df32 one; and the Inside
+//! list's claim that switching between the trap's inside and the basins calculates, against the
+//! lanes the GPU writes for each.
 
 use super::SelfCheck;
 use fractadyne_core::Viewport;
@@ -116,32 +119,91 @@ impl crate::FractadyneApp {
                 pass: basin.is_some_and(|b| b.period > 0) && read >= 200 && off * 50 <= read && (gpu_only + cpu_only) * 50 <= read,
             });
         }
-        // The parameter plane has no cycle to settle onto: the inside one color, every interior
-        // pixel "never settled", never the trap distance its lane would otherwise carry.
+        // The parameter plane (D4 point 4): each interior pixel's count from its own cycle, the one
+        // the period's walk finds, against the CPU's model count from the one `attracting_cycle`
+        // finds in f64 with the same iterations. Past |λ| 0.98 the count is steep in λ (the edge,
+        // where it grows without bound), so those pixels are left out of the comparison. ANTI-
+        // VACUITY: the counts must spread over more than a period (a constant would not).
         self.julia_mode = false;
-        let basin = self.basin_for(false);
-        let mut vp = Viewport::new(f64::from(N), f64::from(N));
-        vp.set_center_mag(fractadyne_core::parse_bf_prec("-0.5", 256).expect("re"), fractadyne_core::parse_bf_prec("0", 256).expect("im"), 1.0);
-        let (mut inside, mut settled, mut seen) = (0usize, 0usize, None);
-        if let Some((px, aux)) = lanes(self, device, queue, &vp, false) {
-            for i in (0..px.len()).step_by(4) {
-                if px[i] < 0.0 {
-                    inside += 1;
-                    if aux[i + 2] != -1.0 {
-                        settled += 1;
-                        seen.get_or_insert(aux[i + 2]);
+        // (name, center, magnification, iterations, the render mode it must run in: 1 direct, 0 df32
+        // perturbation). ⚠At 1000x a parameter-plane export is still direct: the minibrot is what
+        // takes the perturbed walk (`period_walk_pert`).
+        type PlaneCase = (&'static str, (&'static str, &'static str), f64, u32, u32);
+        let plane_cases: [PlaneCase; 3] = [
+            ("direct", ("-0.5", "0"), 1.0, 5_000, 1),
+            (
+                "direct at 1000x, by the main cardioid's edge, |λ| 0.97",
+                ("-0.048075", "0.6190275"),
+                1_000.0,
+                5_000,
+                1,
+            ),
+            (
+                "df32 perturbation, the period-159 minibrot at 1e7",
+                ("-0.74606136053292837", "0.13373885409252123"),
+                1.07e7,
+                40_000,
+                0,
+            ),
+        ];
+        for (name, (re, im), mag, iters, want_mode) in plane_cases {
+            self.render_cfg.max_iter = iters;
+            let basin = self.basin_for(false);
+            let mut vp = Viewport::new(f64::from(N), f64::from(N));
+            let at =
+                |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the view's coordinate");
+            vp.set_center_mag(at(re), at(im), mag);
+            let mode = self.lanes_request_for(&vp, false, None).mode;
+            let (mut read, mut off, mut gpu_only, mut cpu_only, mut worst) =
+                (0usize, 0usize, 0usize, 0usize, 0.0f64);
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            if let Some((px, aux)) = lanes(self, device, queue, &vp, false) {
+                for y in (1..N as usize).step_by(2) {
+                    for x in (1..N as usize).step_by(2) {
+                        let i = (y * N as usize + x) * 4;
+                        if px[i] >= 0.0 {
+                            continue; // escaped
+                        }
+                        let c = vp.complex_at_pixel_f64(x as f64 + 0.5, y as f64 + 0.5);
+                        let cpu =
+                            fractadyne_core::cycle::attracting_cycle([c.0, c.1], 2, iters, 256)
+                                .map(|cy| cy.multiplier(2))
+                                .filter(|l| l[0].hypot(l[1]) <= 0.98)
+                                .and_then(|l| fractadyne_core::cycle::basin_model_count(l, 2));
+                        let g = f64::from(aux[i + 2]);
+                        match (g >= 0.0, cpu) {
+                            (true, Some(v)) => {
+                                read += 1;
+                                let e = (g - v).abs();
+                                worst = worst.max(e);
+                                off += (e > 0.02 + 1e-3 * v) as usize;
+                                (lo, hi) = (lo.min(v), hi.max(v));
+                            }
+                            (true, None) => gpu_only += 1,
+                            (false, Some(_)) => cpu_only += 1,
+                            (false, None) => {}
+                        }
                     }
                 }
             }
+            // Where |λ| is past 0.98 the CPU's side is left out, so a count there is the GPU's alone
+            // by design: only the CPU-alone side may not exceed its share.
+            checks.push(SelfCheck {
+                category: "consistency",
+                name: format!("the Mandelbrot set's basins count each pixel's own cycle as the CPU's model ({name})"),
+                params: format!(
+                    "{N}x{N} at {mag}x centered on ({re}, {im}), {iters} iterations, mode {mode} (want {want_mode}), every 2nd pixel inside; the basin {:?}",
+                    basin.map(|b| b.plane)
+                ),
+                result: format!(
+                    "(read in both, off by 0.02 + 0.1%, only the GPU read one, only the CPU): {:?}; the worst {worst:.4}; the CPU's counts {lo:.3} to {hi:.3}",
+                    (read, off, gpu_only, cpu_only)
+                ),
+                threshold: "the plane's basin, in the mode named; at least 200 read in both; at most 2% off and 5% read by the CPU alone; the counts spread over more than 1",
+                pass: basin.is_some_and(|b| b.plane) && mode == want_mode && read >= 200 && off * 50 <= read && cpu_only * 20 <= read && hi - lo > 1.0,
+            });
         }
-        checks.push(SelfCheck {
-            category: "consistency",
-            name: "the Mandelbrot set's inside under Basins stays one color".into(),
-            params: format!("{N}x{N} at 1x centered on -0.5, 5000 iterations; the basin {:?}", basin.map(|b| b.period)),
-            result: format!("{inside} inside, {settled} with a count other than -1 (the first {seen:?})"),
-            threshold: "a period-0 basin; at least 1000 inside, none with a count",
-            pass: basin.is_some_and(|b| b.period == 0) && inside >= 1000 && settled == 0,
-        });
+        self.render_cfg.max_iter = 5_000;
         // Between the trap's inside and the basins the statistic is the same (the trap's lane), but
         // the lane is not: the Inside list must say a switch calculates, and the GPU's lanes say
         // why (an interior pixel's lane differs between the two).

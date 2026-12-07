@@ -1915,7 +1915,7 @@ fn aux_step(a: ptr<function, Aux>, zf: vec2<f32>, cmag: f32, power_f: f32) {
     // STAT_ANGLE: nothing to accumulate — aux_pack writes the final angle.
     (*a).n = (*a).n + 1.0;
     (*a).bn = (*a).bn + 1.0;
-    if (iu.basin_a.w > 0.0 && (*a).basin < 0.0) { basin_check(a, zf); }
+    if (iu.basin_a.w == 1.0 && (*a).basin < 0.0) { basin_check(a, zf); }
 }
 // Fold a run of `span` reference iterates into the statistics, from its precomputed aggregate
 // `agg` = [span, trap_min, ΣTIA, Σstripe] (a BLA node's fourth vec4, built from the reference with
@@ -2050,19 +2050,20 @@ fn aux_interior(a: Aux, zf: vec2<f32>) -> vec4<f32> {
     return AUX_NONE;
 }
 // A trap frame's running statistics between chunk passes (CHUNK_AUX), st_exp's y, z, w: the trap,
-// then the inside's own trap, or with the basins (D4) the orbit point's index and the basins' count.
+// then the inside's own trap, or with a Julia view's basins (D4) the orbit point's index and the
+// basins' count (the parameter plane's come from the period's walk, D4 point 4: none to carry).
 // The app never has both (the inside's trap needs the Trap inside, the basins the Basin inside) and
 // does not chunk a frame that does. Every value is stored as it is, so a pixel resumes with the very
 // values the single pass carries on; the stripe and triangle sums are not stored (out of scope), and
 // for a trap frame they are 0 whatever `n` is (`aux_pack`).
 fn chunk_aux_out(a: Aux) -> vec3<f32> {
-    if (iu.basin_a.w != 0.0) { return vec3<f32>(a.trap, a.bn, a.basin); }
+    if (iu.basin_a.w == 1.0) { return vec3<f32>(a.trap, a.bn, a.basin); }
     return vec3<f32>(a.trap, a.trap_in, 0.0);
 }
 fn chunk_aux_load(se: vec4<f32>, a0: Aux) -> Aux {
     var a = a0;
     a.trap = se.y;
-    if (iu.basin_a.w != 0.0) { a.bn = se.z; a.basin = se.w; } else { a.trap_in = se.z; }
+    if (iu.basin_a.w == 1.0) { a.bn = se.z; a.basin = se.w; } else { a.trap_in = se.z; }
     return a;
 }
 // The fourth state target's texel a chunk pass stores: `x` (mode 2's derivative exponent, else 0) and,
@@ -2122,6 +2123,11 @@ fn chunk_exp(x: f32, a: Aux) -> vec4<f32> {
 // constant alone the driver still compiled the walk's functions, since a call named them: the custom
 // formula's module above took 2.27-2.41 s cold against 1.90-1.94 s with the calls cut from the text
 // and 1.91-1.99 s on main, three rounds each (RTX 3080, 2026-12-06).
+// THE PARAMETER PLANE'S BASINS (coloring plan D4 point 4) ride the same walk: each pixel's own
+// cycle is the one the walk finds, and its count is a function of that cycle's multiplier
+// (`basin_plane_count`), so the walk also sums the multiplier's argument and hands back
+// (period, count) where a period frame gets (period, log2 |λ|), the count then in the trap's lane as
+// a Julia view's (`period_aux`). The switch is the basin rows' `w` at 2 (lib.rs `basin_rows`).
 override PERIOD_WALK: bool = false;
 const PERIOD_TOL: f32 = 1.0e-4;
 // The frame colors its inside by the period: an inside pixel's aux lanes carry it (bit 3 of `tail_on`).
@@ -2141,6 +2147,69 @@ fn period_near(w: vec2<f32>, z0: vec2<f32>) -> bool {
     let e = w - z0;
     return dot(e, e) <= PERIOD_TOL * PERIOD_TOL * max(dot(z0, z0), 1.0e-12);
 }
+// The parameter plane's basins are on (D4 point 4).
+fn basin_plane_on() -> bool { return iu.basin_a.w == 2.0; }
+// arg f'(w) = (d − 1)·arg w for z^d + c, added to `ph` and kept in (−π, π].
+fn period_arg_step(ph: f32, w: vec2<f32>, d: f32) -> f32 {
+    let s = ph + (d - 1.0) * atan2(w.y, w.x);
+    return s - 6.2831855 * round(s / 6.2831855);
+}
+// What a walk that found the period `j` hands back: (period, log2 |λ|), or with the plane's basins
+// (period, count).
+fn period_found(j: u32, lg: f32, ph: f32, d: f32) -> vec2<f32> {
+    if (basin_plane_on()) { return vec2<f32>(f32(j), basin_plane_count(lg, ph, d)); }
+    return vec2<f32>(f32(j), lg);
+}
+fn bp_mul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+// The model's steps at most: past them, the reading where it got to.
+const BASIN_PLANE_CAP: u32 = 65536u;
+// ⭐THE PARAMETER PLANE'S BASINS COUNT IS, TO LEADING ORDER, A FUNCTION OF THE MULTIPLIER ALONE
+// (the prototype, local/research_notes/Fractal coloring methods/prototype/planebasins): in
+// coordinates scaled to the component, the return map near the member whose basin holds the critical
+// point is z^d + c' about its fixed point a, d·a^(d−1) = λ (exactly, for the main cardioid), and the
+// orbit starts at the critical point. In u = e/a the map is u ← (λ/d)·u·Σ C(d,k)·u^(k−1) from
+// u₀ = −1, read once |u| < 1e-3·|1 − λ| (`BASIN_MODEL_STOP_GPU`) with the first Koenigs term:
+// n + 1 + (ln|a| + ln|u| + Re(((d−1)/2)·u/(1 − λ)) − ln ε)/(−ln|λ|). The CPU twin is
+// `fractadyne_core::cycle::basin_model_count`; its tests hold this stop to one a million times
+// deeper. -1 (no count) for a cycle that does not attract.
+fn basin_plane_count(lg2: f32, ph: f32, d: f32) -> f32 {
+    let ll = lg2 * 0.6931472; // ln |λ|
+    if (!(ll < 0.0)) { return -1.0; }
+    let ln_eps = iu.basin_k.y;
+    let ln_d = log(d);
+    let ln_a = (ll - ln_d) / (d - 1.0);
+    // So superattracting that |u₁| = |λ|/d is past the stop: that first step's reading in closed
+    // form (`BASIN_MODEL_CLOSED`, 1e-12), which no underflow reaches.
+    if (ll < -27.631021) { return 2.0 + (ln_a + ll - ln_d - ln_eps) / -ll; }
+    let r = exp(ll);
+    let lam = vec2<f32>(r * cos(ph), r * sin(ph));
+    let k = lam / d;
+    let om = vec2<f32>(1.0 - lam.x, -lam.y);
+    let stop2 = 1.0e-6 * dot(om, om);
+    var u = vec2<f32>(-1.0, 0.0);
+    var n = 0u;
+    loop {
+        if (dot(u, u) < stop2 || n >= BASIN_PLANE_CAP) { break; }
+        // Σ_{k=1..d} C(d,k)·u^(k−1), Horner from the highest power: (1 + u)^d − 1 over u, without
+        // its cancellation at a small u.
+        var p = vec2<f32>(1.0, 0.0);
+        var cb = 1.0;
+        var kk = d - 1.0;
+        loop {
+            if (kk < 0.5) { break; }
+            cb = cb * (kk + 1.0) / (d - kk);
+            p = bp_mul(p, u) + vec2<f32>(cb, 0.0);
+            kk = kk - 1.0;
+        }
+        u = bp_mul(k, bp_mul(u, p));
+        n = n + 1u;
+    }
+    let corr = dot(u, om) / dot(om, om) * (d - 1.0) * 0.5;
+    let lphi = ln_a + 0.5 * log(max(dot(u, u), 1.0e-38)) + corr;
+    return f32(n) + 1.0 + (lphi - ln_eps) / -ll;
+}
 // The direct loops' walk from `z0` (on the cycle: a repeat ended there), as their step does it,
 // honest step included: (period, log2 |λ|), (0, 0) for none.
 fn period_walk_direct(z0: Cdf, c: Cdf, praw: u32, cap: u32) -> vec2<f32> {
@@ -2151,9 +2220,12 @@ fn period_walk_direct(z0: Cdf, c: Cdf, praw: u32, cap: u32) -> vec2<f32> {
     let zf0 = vec2<f32>(z0.re.x, z0.im.x);
     var w = z0;
     var lg = 0.0;
+    var arg_l = 0.0; // arg λ, for the parameter plane's basins
+    let plane = basin_plane_on();
     let n = min(praw, cap);
     for (var j: u32 = 1u; j <= n; j = j + 1u) {
         lg = lg + period_log2_slope(vec2<f32>(w.re.x, w.im.x), d);
+        if (plane) { arg_l = period_arg_step(arg_l, vec2<f32>(w.re.x, w.im.x), d); }
         var wn: Cdf;
         if (iu.formula == 0u) {
             wn = c_sqr(w);
@@ -2169,7 +2241,7 @@ fn period_walk_direct(z0: Cdf, c: Cdf, praw: u32, cap: u32) -> vec2<f32> {
         wn = c_add(wn, c);
         if (hon_d != 0u && honest_step(w, hon_r2)) { wn = mb_step_h(w, hon_d, c); }
         w = wn;
-        if (lg < 0.0 && period_near(vec2<f32>(w.re.x, w.im.x), zf0)) { return vec2<f32>(f32(j), lg); }
+        if (lg < 0.0 && period_near(vec2<f32>(w.re.x, w.im.x), zf0)) { return period_found(j, lg, arg_l, d); }
     }
     return vec2<f32>(0.0, 0.0);
 }
@@ -2220,10 +2292,13 @@ fn period_walk_pert(ref0: u32, dz0: Cdf, dc: Cdf, praw: u32, cap: u32) -> vec2<f
     var ph = ph0;
     let d0 = vec2<f32>(dz0.re.x, dz0.im.x);
     let tol2 = PERIOD_TOL * PERIOD_TOL * max(dot(d0, d0), 1.0e-38);
+    var arg_l = 0.0; // arg λ, for the parameter plane's basins
+    let plane = basin_plane_on();
     let n = min(praw, cap);
     for (var j: u32 = 1u; j <= n; j = j + 1u) {
         let z = orbit_cdf(reference[ref_n]);
         lg = lg + period_log2_slope(vec2<f32>(z.re.x + dz.re.x, z.im.x + dz.im.x), d);
+        if (plane) { arg_l = period_arg_step(arg_l, vec2<f32>(z.re.x + dz.re.x, z.im.x + dz.im.x), d); }
         dz = c_add(period_pert_delta(iu.formula, z, dz), dc);
         ref_n = ref_n + 1u;
         let rn = orbit_cdf(reference[ref_n]);
@@ -2249,15 +2324,18 @@ fn period_walk_pert(ref0: u32, dz0: Cdf, dc: Cdf, praw: u32, cap: u32) -> vec2<f
         if (ph == ph0 && lg < 0.0) {
             let e = c_sub(dz, dz0);
             let ef = vec2<f32>(e.re.x, e.im.x);
-            if (dot(ef, ef) <= tol2) { return vec2<f32>(f32(j), lg); }
+            if (dot(ef, ef) <= tol2) { return period_found(j, lg, arg_l, d); }
         }
     }
     return vec2<f32>(0.0, 0.0);
 }
 // An interior pixel's aux with the period's lanes: the stripe's holds the period (0 for none), the
-// triangle's log2 |λ|; the trap's and the angle's are kept. Off, `a` as it is.
+// triangle's log2 |λ|; the trap's and the angle's are kept. With the parameter plane's basins, the
+// count in the trap's lane, as a Julia view's (-1 where the walk found no period: one color). Off,
+// `a` as it is.
 fn period_aux(a: vec4<f32>, pw: vec2<f32>) -> vec4<f32> {
     if (!period_lanes_on()) { return a; }
+    if (basin_plane_on()) { return vec4<f32>(pw.x, 0.0, select(-1.0, pw.y, pw.x > 0.0), a.w); }
     return vec4<f32>(pw.x, pw.y, a.z, a.w);
 }
 // A resolved interior pixel's: the chunk pass left (period, log2 |λ|) in its meta's last two words.
