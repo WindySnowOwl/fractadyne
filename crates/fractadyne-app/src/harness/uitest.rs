@@ -98,6 +98,9 @@ enum Screen {
     /// The same dialog with its "How it works, and when to use Render tour instead" section open
     /// (seeded), so the walk checks the explanation fits the window.
     ZoomVideoAbout,
+    /// The same dialog refusing a coloring with the band texture and the inside colored by the
+    /// orbit trap, by name (seeded from the dialog's own rule; the coloring is put back at once).
+    ZoomVideoStats,
     /// File ▸ Render client… and Tools ▸ Render on farm…, ⚠SEEDED with a sample status (a client
     /// mid-job; a job with machines of two GPU classes and one removed): no farm is started in the
     /// walk, and the empty windows would photograph forms around no data.
@@ -1972,6 +1975,7 @@ fn build_steps() -> Vec<Step> {
         screen("zoom-video", Screen::ZoomVideo),
         screen("zoom-video-refused", Screen::ZoomVideoRefused),
         screen("zoom-video-about", Screen::ZoomVideoAbout),
+        screen("zoom-video-stats", Screen::ZoomVideoStats),
         screen("farm-client", Screen::FarmClient),
         screen("farm-client-gpus", Screen::FarmClientGpus),
         screen("farm-client-find", Screen::FarmClientFind),
@@ -5468,6 +5472,7 @@ impl FractadyneApp {
             Screen::ZoomVideo => self.uitest_seed_zoom_video(),
             Screen::ZoomVideoRefused => self.uitest_seed_zoom_video_refused(),
             Screen::ZoomVideoAbout => self.uitest_seed_zoom_video_about(),
+            Screen::ZoomVideoStats => self.uitest_seed_zoom_video_stats(),
             Screen::FarmClient => self.uitest_seed_farm_client(),
             Screen::FarmClientGpus => self.uitest_seed_farm_client_gpus(),
             Screen::FarmClientFind => self.uitest_seed_farm_client_find(),
@@ -7595,6 +7600,24 @@ impl FractadyneApp {
                 name: "the plant is drawn on to 45%".into(),
                 verdict: if ok { Verdict::Pass } else { Verdict::Fail },
                 detail: format!("(drawn, not yet) segments {split:?} at progress {}", self.lsystem.progress),
+            });
+        }
+
+        if matches!(step.kind, StepKind::Screen(Screen::ZoomVideoStats)) {
+            // A zoom video's strips keep no statistic of the orbits, so the dialog refuses what
+            // reads one beside the method, each by the name the panel gives it.
+            let why = self.zoom_video.unsupported.clone().unwrap_or_default();
+            let texture = tr!(panel_band_texture);
+            let inside = format!(
+                "{}: {}",
+                tr!(panel_inside),
+                crate::ui::method_list::inside_label(crate::InteriorMode::Trap)
+            );
+            let ok = why.contains(&texture) && why.contains(&inside);
+            checks.push(Check {
+                name: "the dialog refuses the band texture and the trap inside by name".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!("{why:?}"),
             });
         }
 

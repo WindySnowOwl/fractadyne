@@ -12,6 +12,17 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Zoom videos say which coloring options they cannot draw.** A zoom video is built from strips
+  that keep no statistics of the orbits, so Band texture, Layer, Bump and Gloss under Smooth
+  iteration, an inside colored by the orbit trap or the basins, and a custom coloring that reads a
+  statistic came out wrong in a zoom video, and nothing said so: the band texture went missing, a
+  layer turned the video nearly black, and the inside turned one flat color. Now the Render zoom
+  video window names them and keeps Render grayed out until they are off, and `--assemble` and
+  `--render-zoom-video` refuse them by name, as they already did the angle options.
+- **A normalized export with Angle phase, Binary decomposition or Rays uses every graphics card.**
+  Rendered with `--normalize --gpus`, such an export stayed on the window's card alone, as the
+  split did not carry the escape angle these colorings read. Now each card brings it back with its
+  tiles, and the picture is the same as one card's.
 - **A formula's slider redraws a deep view as you drag it.** In a deep zoom, moving a custom
   formula's slider, or a tour gliding its values, kept the old picture on screen until the values
   stopped and the whole view was drawn again, which on a slow graphics card could take many seconds.

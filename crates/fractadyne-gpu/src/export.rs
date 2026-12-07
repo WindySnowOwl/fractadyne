@@ -2396,6 +2396,9 @@ struct TileOut {
     h: u32,
     /// Linear RGBA, row-major, `w*h*4` floats.
     rgba: Vec<f32>,
+    /// An iterate-only tile's aux target the same way, where its frame carries the final angle
+    /// (coloring plan D1); else empty.
+    aux: Vec<f32>,
     counters: [u64; crate::COUNTER_SLOTS],
     iterate_ms: f64,
     color_ms: f64,
@@ -2806,7 +2809,27 @@ impl<'a> TileRenderer<'a> {
             Some(t) => t.create_view(&wgpu::TextureViewDescriptor::default()),
             None => make_iter_texture(device, [iw, ih]),
         };
-        let aux_view = make_iter_texture(device, [iw, ih]);
+        // ...and its aux target too where the frame carries the final angle (coloring plan D1): a
+        // normalized export colors from both, and a split read only the iteration values, so such
+        // an export rendered on one card.
+        let aux_tex = (self.iter_only && !req.iter_stats().is_empty()).then(|| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("export.aux_tex_read"),
+                size: wgpu::Extent3d { width: iw.max(1), height: ih.max(1), depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: crate::ITER_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            })
+        });
+        let aux_view = match &aux_tex {
+            Some(t) => t.create_view(&wgpu::TextureViewDescriptor::default()),
+            None => make_iter_texture(device, [iw, ih]),
+        };
         let color_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("export.color_tex"),
             size: wgpu::Extent3d { width: tw, height: th, depth_or_array_layers: 1 },
@@ -2830,6 +2853,14 @@ impl<'a> TileRenderer<'a> {
             size: (padded_bpr * th) as u64,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
+        });
+        let aux_buf = aux_tex.as_ref().map(|_| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("export.aux_readback"),
+                size: (padded_bpr * th) as u64,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
         });
 
         // Per-pass GPU timestamps — unconditional since D3.1 (the tile already blocks on
@@ -2985,12 +3016,31 @@ impl<'a> TileRenderer<'a> {
             },
             wgpu::Extent3d { width: tw, height: th, depth_or_array_layers: 1 },
         );
+        if let (Some(tex), Some(buf)) = (&aux_tex, &aux_buf) {
+            enc.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: buf,
+                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded_bpr), rows_per_image: Some(th) },
+                },
+                wgpu::Extent3d { width: tw, height: th, depth_or_array_layers: 1 },
+            );
+        }
         queue.submit(std::iter::once(enc.finish()));
 
         let slice = out_buf.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
+        });
+        // The aux readback is driven by the same submission: the poll that completes the one above
+        // has fired its callback too.
+        let aux_rx = aux_buf.as_ref().map(|buf| {
+            let (atx, arx) = std::sync::mpsc::channel();
+            buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+                let _ = atx.send(r);
+            });
+            arx
         });
         let ts_rx = ts.as_ref().map(|(_, _, read)| {
             let (ttx, trx) = std::sync::mpsc::channel();
@@ -3050,6 +3100,21 @@ impl<'a> TileRenderer<'a> {
         }
         drop(data);
         out_buf.unmap();
+        let mut aux = Vec::new();
+        if let (Some(buf), Some(arx)) = (&aux_buf, aux_rx) {
+            if !arx.recv().map(|r| r.is_ok()).unwrap_or(false) {
+                return Err(GpuError::Readback("the tile's aux plane could not be read back".into()));
+            }
+            let data = buf.slice(..).get_mapped_range();
+            aux = vec![0.0_f32; row_floats * th as usize];
+            for r in 0..th as usize {
+                let src = r * padded_bpr as usize;
+                let src_row: &[f32] = bytemuck::cast_slice(&data[src..src + unpadded_bpr as usize]);
+                aux[r * row_floats..(r + 1) * row_floats].copy_from_slice(src_row);
+            }
+            drop(data);
+            buf.unmap();
+        }
 
         let wall_ms = t_tile.elapsed().as_secs_f64() * 1000.0;
         if chunked.is_none() {
@@ -3070,6 +3135,7 @@ impl<'a> TileRenderer<'a> {
             w: tw,
             h: th,
             rgba,
+            aux,
             counters,
             iterate_ms,
             color_ms,
@@ -3086,6 +3152,8 @@ impl<'a> TileRenderer<'a> {
 struct TileSum {
     w: u32,
     pixels: Vec<f32>,
+    /// The aux plane the same way, from tiles that read theirs back ([`TileOut::aux`]); else empty.
+    aux: Vec<f32>,
     ctr_sum: [u64; crate::COUNTER_SLOTS],
     iterate_ms: f64,
     color_ms: f64,
@@ -3103,6 +3171,7 @@ impl TileSum {
         Self {
             w,
             pixels: vec![0.0_f32; (w as usize) * (h as usize) * 4],
+            aux: Vec::new(),
             ctr_sum: [0; crate::COUNTER_SLOTS],
             iterate_ms: 0.0,
             color_ms: 0.0,
@@ -3121,6 +3190,15 @@ impl TileSum {
         for r in 0..t.h {
             let dst = (((t.y0 + r) * self.w + t.x0) * 4) as usize;
             self.pixels[dst..dst + row_floats].copy_from_slice(&t.rgba[r as usize * row_floats..(r as usize + 1) * row_floats]);
+        }
+        if !t.aux.is_empty() {
+            if self.aux.is_empty() {
+                self.aux = vec![0.0_f32; self.pixels.len()];
+            }
+            for r in 0..t.h {
+                let dst = (((t.y0 + r) * self.w + t.x0) * 4) as usize;
+                self.aux[dst..dst + row_floats].copy_from_slice(&t.aux[r as usize * row_floats..(r as usize + 1) * row_floats]);
+            }
         }
         for (sum, &c) in self.ctr_sum.iter_mut().zip(&t.counters) {
             *sum += c;
@@ -3152,7 +3230,7 @@ impl TileSum {
             tiles_total: self.tiles_total,
             tiles_chunked: self.tiles_chunked,
             packs: self.packs,
-            aux: Vec::new(),
+            aux: self.aux,
         }
     }
 }

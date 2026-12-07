@@ -253,6 +253,34 @@ pub(crate) fn zoom_video_farm_job(z: &ZoomVideoUi, summary: String) -> crate::ui
 }
 
 impl FractadyneApp {
+    /// Why the dialog cannot make a zoom video of the current view into the depth `end_log2` (log2
+    /// of the magnification), in the order it says it; `None` when it can.
+    pub(crate) fn zoom_video_refusal(&self, end_log2: f64) -> Option<String> {
+        // What reads a statistic of each orbit beside the method (the Smooth method's textures, an
+        // inside colored by the trap or the basins, a custom coloring), named as the panel names it.
+        let unkept: Vec<String> = self
+            .coloring
+            .unkept_by_strips(self.coloring.color_method)
+            .iter()
+            .map(|u| u.label())
+            .collect();
+        if self.julia_mode {
+            Some(tr!(zoom_video_no_julia))
+        } else if !zoom_video_family(self.fractal) {
+            Some(tr!(zoom_video_no_fractal, fractal = self.fractal.name()))
+        } else if !self.coloring.color_method.can(crate::Capability::Strips) {
+            Some(tr!(zoom_video_no_method))
+        } else if self.picture_reads_angle() {
+            Some(tr!(zoom_video_no_angle))
+        } else if !unkept.is_empty() {
+            Some(tr!(zoom_video_no_stats, options = unkept.join(", ")))
+        } else if end_log2 < 1.0 {
+            Some(tr!(zoom_video_too_shallow))
+        } else {
+            None
+        }
+    }
+
     /// Open the dialog for the current view (or show the render in progress).
     pub(crate) fn open_zoom_video(&mut self) {
         if self.zoom_video.child.is_some() {
@@ -260,7 +288,7 @@ impl FractadyneApp {
             return;
         }
         let dir = self.dialog_dir_default();
-        let reads_angle = self.picture_reads_angle();
+        let unsupported = self.zoom_video_refusal(self.viewport.log2_magnification());
         let fits = self.coloring.color_method.can(crate::Capability::NormalizedExport);
         let z = &mut self.zoom_video;
         z.centre = (
@@ -270,19 +298,7 @@ impl FractadyneApp {
         z.end_log2 = self.viewport.log2_magnification();
         z.view_rotate = self.viewport.rotation;
         z.fractal = self.fractal.name().to_string();
-        z.unsupported = if self.julia_mode {
-            Some(tr!(zoom_video_no_julia))
-        } else if !zoom_video_family(self.fractal) {
-            Some(tr!(zoom_video_no_fractal, fractal = self.fractal.name()))
-        } else if !self.coloring.color_method.can(crate::Capability::Strips) {
-            Some(tr!(zoom_video_no_method))
-        } else if reads_angle {
-            Some(tr!(zoom_video_no_angle))
-        } else if z.end_log2 < 1.0 {
-            Some(tr!(zoom_video_too_shallow))
-        } else {
-            None
-        };
+        z.unsupported = unsupported;
         // The session's own normalization is honored anyway; the box adds it when it is off.
         z.normalize = self.coloring.normalize_live && fits;
         if z.out.is_empty() {
