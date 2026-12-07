@@ -527,6 +527,7 @@ fn plan_request(plan: Plan) -> (fractadyne_gpu::ExportRequest, u32) {
         tile_px_max: None,
         rotation: 0.0,
         basin: None,
+        cycle_stop: None,
         count_base: fractadyne_gpu::CountBase::Fixed(0),
     };
     (req, iters_cap)

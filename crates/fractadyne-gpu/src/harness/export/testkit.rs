@@ -255,6 +255,7 @@ pub fn render_iter_chunked_timed(
         basin_a: crate::basin_rows(req.basin.as_ref()).0,
         basin_k: crate::basin_rows(req.basin.as_ref()).1,
         cparam: crate::custom::uniform_params(req.custom.as_deref()),
+        cycle_stop: crate::cycle_stop_row(req.cycle_stop),
     };
 
     // One bounded submission per iteration range; poll-wait between them so each stays a short,

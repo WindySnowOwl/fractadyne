@@ -107,6 +107,49 @@ pub(crate) fn basin_model_count_at(
     Some(n as f64 + 1.0 + (lphi - ln_eps) / -ll)
 }
 
+/// The radius of a disk about the cycle's first point that the period's map sends into a smaller copy
+/// of itself, `q` times its radius, `q` halfway between `|λ|` and 1 (coloring plan D4 point 3, the
+/// early stop): an orbit that comes inside it stays in the cycle's basin, so a pixel there is inside
+/// and need not run to the iteration limit. ⭐`f^p(z) − a` is analytic, so over the disk its largest
+/// modulus is on the edge (the maximum modulus principle): when 128 samples of the edge all land
+/// within `q·r`, the disk does (to the samples' spacing), and by the Schwarz lemma every orbit in it
+/// then closes in on the point by at least `q` a period. ⛔Not "into half of itself": one period of a
+/// cycle with |λ| 0.97 shrinks any disk by only 0.97 (the first version found no radius there). From
+/// `cap`, and at most a quarter of the way to the nearest other cycle point, halved until the samples
+/// land, at most 30 times; `None` without one, or for a period past 4,096.
+pub fn stop_radius(cycle: &Cycle, c: [f64; 2], d: u32, cap: f64) -> Option<f64> {
+    let p = cycle.period();
+    if p == 0 || p > 4096 {
+        return None;
+    }
+    let d = d.max(2);
+    let q = 0.5 * (1.0 + cycle.log2_multiplier.exp2().min(1.0));
+    let a = cycle.points[0];
+    let nearest = cycle.points[1..]
+        .iter()
+        .map(|q| abs(sub(*q, a)))
+        .fold(f64::INFINITY, f64::min);
+    let mut r = cap.min(0.25 * nearest);
+    if !(r > 0.0 && r.is_finite()) {
+        return None;
+    }
+    for _ in 0..30 {
+        let holds = (0..128).all(|k| {
+            let t = std::f64::consts::TAU * f64::from(k) / 128.0;
+            let mut z = [a[0] + r * t.cos(), a[1] + r * t.sin()];
+            for _ in 0..p {
+                z = step(z, c, d);
+            }
+            abs(sub(z, a)) <= q * r
+        });
+        if holds {
+            return Some(r);
+        }
+        r *= 0.5;
+    }
+    None
+}
+
 /// Below this `|λ|` [`basin_model_count`] reads the first step in closed form.
 pub const BASIN_MODEL_CLOSED: f64 = 1.0e-12;
 

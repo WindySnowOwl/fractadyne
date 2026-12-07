@@ -1655,8 +1655,8 @@ parabolic c has no attracting cycle. Prototype in NumPy first, his array method 
 variant in 2, on Julia sets with c near the main cardioid's edge and in the period-3 and period-5
 bulbs, looking for seams. A new GPU regime: a capped first run, PLUTO first.
 
-**D4 as built (2026-11-28).** Julia views (point 1); the parameter plane (4) since 2026-12-07
-("D4 point 4 as built", below); the early stop (3) is not done.
+**D4 as built (2026-11-28).** Julia views (point 1); the parameter plane (4) and the early stop (3)
+since 2026-12-07 ("D4 point 4 as built" and "D4 point 3 as built", below).
 
 - The cycle: `fractadyne_core::cycle::attracting_cycle(c, d, 200000, 256)` on the CPU, once per
   constant and degree (`basin_for`, cached), for the families the series approximation covers
@@ -1681,6 +1681,37 @@ bulbs, looking for seams. A new GPU regime: a capped first run, PLUTO first.
   paths, linear and superattracting, the parameter plane one color, the switch claim), the walk
   steps `basin-solid`, `basin`, `basin-plane`, and renders looked at to 1e70 (floatexp) on the
   rabbit's α point and on Multibrot 3 and 5.
+
+**D4 point 3 as built (2026-12-07): the early stop.** Measured first, as the note asked (the rabbit's
+Julia set at its α point, 1280x800, RTX 3080): about 70% of the frame inside at 1e20 (df32), 1e30 and
+1e50 (floatexp), and the iterate time in proportion to the limit in both modes (1e20: 135, 630 and
+7,260 ms at 5,000, 20,000 and 80,000 iterations; 1e30: 320, 1,183, 4,860): ⛔the exact-repeat check
+never fires in a deep Julia view (the reference is no cycle), so the inside ran to the limit in df32
+too, not only in floatexp. ⛔The first measurement was of an all-inside view: centered on the α point
+of the DECIMAL constant, which the app's f64 constant moves by 1e-17 (`local/julia-deep-export-2026-12-07/`).
+
+- `fractadyne_core::cycle::stop_radius`: a disk about the cycle's first point that the period's map
+  sends into `q` times itself, `q` halfway between |λ| and 1, checked on 128 samples of its edge
+  (the maximum modulus principle carries the disk; by the Schwarz lemma every orbit in it then closes
+  in by `q` a period). From 1e-2, at most a quarter of the way to the nearest other cycle point,
+  halved until the samples land. ⛔Not "into half of itself": past |λ| 0.5 no disk does (the first
+  version found none at |λ| 0.97).
+- The app sends it (`cycle_stop_for`, uniform row `cycle_stop` after the custom parameters) for a
+  Julia view of the families the series approximation covers, where the inside needs nothing more
+  from the orbit: one color (Solid, the method's own but the trap's) or the basins; not where the
+  frame holds the trap but for the basins (a recolor preview could show it), not under a radius f32
+  cannot resolve about the point (1e-5), and not with `CYCLE_STOP` 0.
+- The shader (`cycle_stop_at`): in the single-pass df32 and floatexp loops and their chunk passes,
+  after the bailout test: within the radius, inside (the chunk passes' `stopped`, as at the limit);
+  with the basins, only once their count is read.
+- Measured (stop / none, `gpu_iterate`, the views above, Solid): 1e20 13 / 136, 17 / 643, 46 / 7,382
+  ms; 1e30 64 / 322, 66 / 1,205, 66 / 4,763; 1e50 93 / 339, 96 / 1,238, 99 / 4,938; under Basins
+  x3.9 to x187; every picture the same pixel for pixel. Deep Mandelbrot views, where the stop is off,
+  against main: 81.6 / 85.5 ms (df32), 12.7 / 13.1 (floatexp), no cost.
+- Checked: the core test (every orbit from a grid over the disk settles, none escapes: the rabbit, a
+  period-5 bulb's, |λ| 0.97 by the cardioid's edge); the self-test group `basins` (with the stop and
+  without, the main lanes the same bit for bit and the steps executed 31 and 21 times fewer, df32 at
+  1e20 and floatexp at 1e30).
 
 **D4 point 4 as built (2026-12-07): the parameter plane's basins, from the multiplier.** The user
 chose it from the prototype (2026-12-07, "1y";
@@ -2181,7 +2212,7 @@ and order (2026-12-03, "yes").
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
 | 1     | The color pass's 0.7 ms with the angle options off (TODO.md, "Coloring plan follow-ups"): done 2026-12-06 (D1, "The cost, fixed")                                                          | every frame pays it                                    |
 | 2     | D3: the inside by its period: done 2026-12-06 ("D3 as built")                                                                                                                              | small; G2 and the parameter plane's basins build on it |
-| 3     | D4 follow-ups: basins for the parameter plane (done 2026-12-07, "D4 point 4 as built"); stop an interior orbit at the cycle                                                                | finishes D4                                            |
+| 3     | D4 follow-ups: basins for the parameter plane (done 2026-12-07, "D4 point 4 as built"); stop an interior orbit at the cycle (done 2026-12-07, "D4 point 3 as built")                       | finishes D4                                            |
 | 4     | D1 follow-ups: zoom videos say what they drop (done 2026-12-06, refused by name); the angle options in a zoom video; a normalized export with the angle on several cards (done 2026-12-06) | finishes D1                                            |
 | 5     | F2: a fifth aux lane                                                                                                                                                                       | F3 needs a lane                                        |
 | 6     | F3: orbit shape                                                                                                                                                                            | the user's request (2026-12-03)                        |

@@ -1134,6 +1134,9 @@ struct IterU {
     // and offset (core `ir::slice`), each df32: (re hi, re lo, im hi, im lo); zeros for a built-in.
     // Its generated step reads them from here, so a new value needs no new module.
     cparam: array<vec4<f32>, 7>,
+    // THE EARLY STOP (coloring plan D4 point 3; lib.rs `cycle_stop_row`): a Julia view's cycle point
+    // and the radius within which an orbit is settled, (re, im, radius², on); zeros, off.
+    cycle_stop: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> iu: IterU;
 // Reference orbit as double-single: each Z_n = (re.hi, im.hi, re.lo, im.lo). When BLA is on,
@@ -1623,6 +1626,20 @@ fn basin_check(a: ptr<function, Aux>, zf: vec2<f32>) {
         }
         (*a).basin = (*a).bn * iu.basin_k.x + frac;
     }
+}
+// ⭐THE EARLY STOP (coloring plan D4 point 3): a Julia view's orbit within the stop radius of its
+// cycle's point (`cycle_stop`) never leaves the cycle's basin. The CPU found the radius so: the
+// period's map sends the disk into a smaller copy of itself (`fractadyne_core::cycle::stop_radius`,
+// by the maximum modulus principle). So the pixel is inside, as at the limit, and its remaining iterations
+// can go: in a deep Julia view, where the exact-repeat check never fires, they were all of the inside's
+// time (RTX 3080, 2026-12-07: the rabbit at its α point, 70% inside, 4.9 s at 80,000 iterations). The
+// app sends it only where the inside needs nothing more from the orbit (`cycle_stop_for`), and with
+// the basins it waits for their count (`basin`, -1 before).
+fn cycle_stop_at(zf: vec2<f32>, basin: f32) -> bool {
+    if (iu.cycle_stop.w == 0.0) { return false; }
+    if (iu.basin_a.w == 1.0 && basin < 0.0) { return false; }
+    let e = zf - iu.cycle_stop.xy;
+    return dot(e, e) < iu.cycle_stop.z;
 }
 // Fold one orbit point z into the running statistics — only those the frame ACCUMULATES (the
 // `orbit_stats` bits: stripe→aux.x, TIA→aux.y, trap→aux.z; the final angle, aux.w, is written at
@@ -3101,6 +3118,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             }
             if (z2 > bail2) { escaped = true; break; }
 
+            // Settled within the stop radius of a Julia view's cycle: inside (`cycle_stop_at`).
+            if (cycle_stop_at(zf, aux.basin)) { break; }
             if (sf_lt(fe_abs_sf(zfull), fe_abs_sf(dz)) || ref_n + 1u >= seg_end(ref_n)) {
                 n_rebase = n_rebase + 1u;
                 // Rebase onto reference index 0: δz = (Z_{n+1} + δz) − Z₀. Z₀ = 0 for
@@ -3324,6 +3343,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 }
             }
             if (z2 > bail2) { escaped = true; break; }
+            // Settled within the stop radius of a Julia view's cycle: inside (`cycle_stop_at`).
+            if (cycle_stop_at(zf, aux.basin)) { break; }
             let rebase_now = rebase_df32(z2, zf, dz);
             // @@CUSTOM_REBASE_BEGIN — a custom formula's module rebases PHASE-ALIGNED from here to
             // the matching END marker (a hybrid's reference index must stay ≡ iter mod phases).
@@ -3855,6 +3876,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
         var z_full_im = vec2<f32>(0.0, 0.0);
         var escaped = false;
         var glitched = false;
+        var stopped = false; // settled within the early stop's radius (`cycle_stop_at`)
         var n_rebase: u32 = 0u;
         // A trap frame's running statistics (CHUNK_AUX), as the single pass's mode-0 branch starts
         // them (from Z₀, and |c| from the view's center or the Julia c), or as the last pass left them.
@@ -3958,6 +3980,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
                 }
             }
             if (z2m > bail2) { escaped = true; break; }
+            if (cycle_stop_at(zf, aux.basin)) { stopped = true; break; }
             // Zhuoran rebase: the δ overtook the reference (or the orbit ran out) — fold the
             // full value back onto the orbit start. The single-pass branch's own test, by the one
             // function both call (`rebase_df32`).
@@ -4027,7 +4050,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
                 chunk_exp(0.0, aux),
             );
         }
-        if (iter >= iu.max_iter || cycled) {
+        if (iter >= iu.max_iter || cycled || stopped) {
             status = ST_INTERIOR;
         }
         var zout = vec4<f32>(dz.re.x, dz.re.y, dz.im.x, dz.im.y);
@@ -4334,6 +4357,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
     var z_full: Fe = fe_zero(); // full z = Z_{n+1} + δz, kept for the escape store
     var escaped = false;
     var glitched = false;
+    var stopped = false; // settled within the early stop's radius (`cycle_stop_at`)
     // Step accounting: this pass's own advance (a first pass counts its SA seed as advanced).
     let iter0 = select(0u, iter_loaded, iu.start_iter > 0u);
     var n_full: u32 = 0u;
@@ -4566,6 +4590,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             }
         }
         if (z2 > bail2) { escaped = true; break; }
+        if (cycle_stop_at(zf, aux.basin)) { stopped = true; break; }
 
         if (sf_lt(fe_abs_sf(z_full), fe_abs_sf(dz)) || ref_n + 1u >= seg_end(ref_n)) {
             n_rebase = n_rebase + 1u;
@@ -4618,7 +4643,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             chunk_exp(0.0, aux),
         );
     }
-    if (iter >= iu.max_iter) {
+    if (iter >= iu.max_iter || stopped) {
         status = ST_INTERIOR;
     }
     if (status == ST_RUNNING && (iu.step_cap > 0u || iu.count_running == 1u)) {

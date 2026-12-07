@@ -986,6 +986,9 @@ static CRASH_VIEW: std::sync::Mutex<Option<CrashView>> = std::sync::Mutex::new(N
 /// Palette cycles a period of the basins' count (coloring plan D4): the prototype's rate, a few
 /// bands of the inside palette across each pool.
 const BASIN_CYCLE: f32 = 0.35;
+/// The early stop's cycle point and radius (coloring plan D4 point 3) for the Julia constant and
+/// degree it was found for (`FractadyneApp::cycle_stop_cache`).
+type CycleStopEntry = ((u64, u64, u32), Option<[f64; 3]>);
 
 /// The `[` and `]` keys' turn, degrees (design/view-rotation.md R4), and with Shift.
 const VIEW_TURN_STEP: f64 = 15.0;
@@ -8002,6 +8005,9 @@ struct FractadyneApp {
     /// The basins' cycle (coloring plan D4, `basin_for`) for the Julia constant and degree it was
     /// found for: found once, not every frame.
     basin_cache: std::cell::RefCell<Option<((u64, u64, u32), Option<fractadyne_gpu::Basin>)>>,
+    /// The early stop's cycle point and radius (coloring plan D4 point 3, `cycle_stop_for`) for the
+    /// Julia constant and degree they were found for: found once, not every frame.
+    cycle_stop_cache: std::cell::RefCell<Option<CycleStopEntry>>,
     /// Active scripted camera tour / benchmark (None when idle).
     playback: Option<Playback>,
     /// The viewer's own iteration budget + coloring, saved while a tour overrides them and
@@ -9145,6 +9151,7 @@ impl FractadyneApp {
             },
             orbit_cache: std::cell::RefCell::new(None),
             basin_cache: std::cell::RefCell::new(None),
+            cycle_stop_cache: std::cell::RefCell::new(None),
             playback: None,
             last_script: s.last_script.clone().map(std::path::PathBuf::from),
             last_dir: s.last_dir.clone().map(std::path::PathBuf::from),

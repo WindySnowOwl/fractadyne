@@ -149,8 +149,12 @@ pub(crate) struct IterUniforms {
     /// 2 superattracting)`.
     pub(crate) basin_k: [f32; 4],
     /// A CUSTOM FORMULA'S PARAMETERS (the shader's `cparam`, [`custom::uniform_params`]); zeros for a
-    /// built-in. The last rows, so no field moved.
+    /// built-in. The last rows but one, so no field moved.
     pub(crate) cparam: [[f32; 4]; custom::PARAMS],
+    /// THE EARLY STOP (coloring plan D4 point 3, [`cycle_stop_row`]): a Julia view's cycle point and
+    /// the radius within which an orbit is settled, `(re, im, radius², on)`; zeros, off. After the
+    /// custom parameters, so no field moved.
+    pub(crate) cycle_stop: [f32; 4],
 }
 
 /// The trap's tail for the shader (`trap_tail_g`, `trap_tail_inv`, `trap_tail_b`,
@@ -529,6 +533,18 @@ pub(crate) fn basin_rows(b: Option<&Basin>) -> ([f32; 4], [f32; 4]) {
         let eps = BASIN_EPS;
         let ln_r = eps.ln() + ln_lam;
         ([b.point[0] as f32, b.point[1] as f32, (eps * eps) as f32, 1.0], [inv_p as f32, ln_r as f32, (1.0 / -ln_lam) as f32, 1.0])
+    }
+}
+
+/// The iteration uniform's early-stop row ([`IterUniforms::cycle_stop`], coloring plan D4 point 3):
+/// `(re, im, radius², 1)` for a cycle point and the radius within which an orbit is settled; zeros
+/// (off) without one, or with a value that is not finite or a radius that is not positive.
+pub(crate) fn cycle_stop_row(s: Option<[f64; 3]>) -> [f32; 4] {
+    match s {
+        Some([x, y, r]) if x.is_finite() && y.is_finite() && r > 0.0 && r.is_finite() => {
+            [x as f32, y as f32, (r * r) as f32, 1.0]
+        }
+        _ => [0.0; 4],
     }
 }
 
@@ -5002,6 +5018,10 @@ pub struct MandelbrotParams {
     /// The cycle a Julia view's inside settles onto, for an inside colored by its basins (D4), or
     /// the parameter plane's ([`Basin::plane`]); `None` otherwise.
     pub basin: Option<Basin>,
+    /// The early stop for a Julia view's inside (coloring plan D4 point 3): its cycle point and the
+    /// radius within which an orbit is settled ([`cycle_stop_row`]); `None`, every inside pixel runs
+    /// to the limit. Not in the iteration key: it changes no picture.
+    pub cycle_stop: Option<[f64; 3]>,
     /// Progressive-supersampling accumulation (deep-zoom despeckle), all `false` = off / classic
     /// live behavior. `accum_present`: display the running AVERAGE (from the accumulator) instead
     /// of this frame's color. `accum_commit`: fold this frame's (complete, jittered) color into
@@ -5317,6 +5337,7 @@ impl Default for MandelbrotParams {
             jitter: [0.0, 0.0],
             rotation: 0.0,
             basin: None,
+            cycle_stop: None,
             accum_present: false,
             accum_commit: false,
             accum_reset: false,
@@ -6035,6 +6056,7 @@ impl CallbackTrait for MandelbrotParams {
                 basin_a: basin_rows(self.basin.as_ref()).0,
                 basin_k: basin_rows(self.basin.as_ref()).1,
                 cparam: custom::uniform_params(self.custom.as_deref()),
+                cycle_stop: cycle_stop_row(self.cycle_stop),
             };
             // A split pass is a single full-frame pass by definition (`MandelbrotParams::split`).
             let split_on = self.split[0] > 1 && self.chunk_range.is_none() && self.tile.is_none();

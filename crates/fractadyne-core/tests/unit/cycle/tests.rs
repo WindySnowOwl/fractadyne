@@ -287,6 +287,61 @@ fn the_shader_s_early_stop_with_the_koenigs_term_reads_what_the_deep_one_does() 
     );
 }
 
+/// The early stop's radius (D4 point 3) for the rabbit, a period-5 bulb's Julia set and one near the
+/// main cardioid's edge: found, and every orbit started anywhere in the disk (a grid over it, edge
+/// included) settles onto the cycle point and never escapes, which is all the stop relies on.
+#[test]
+fn every_orbit_in_the_stop_disk_settles_onto_the_cycle() {
+    for c in [
+        [-0.12256116687665, 0.74486176661974],
+        [-0.495309, 0.550322],
+        [0.2, 0.52],
+    ] {
+        let cyc = attracting_cycle(c, 2, BUDGET, MAX_PERIOD).expect("an attracting cycle");
+        let r = stop_radius(&cyc, c, 2, 1e-2).expect("a stop radius");
+        assert!(r > 1e-6, "{c:?}: radius {r}");
+        let a = cyc.points[0];
+        let p = cyc.period();
+        for i in -10..=10 {
+            for j in -10..=10 {
+                let (u, v) = (f64::from(i) / 10.0, f64::from(j) / 10.0);
+                if u * u + v * v > 1.0 {
+                    continue;
+                }
+                let mut z = [a[0] + r * u, a[1] + r * v];
+                let mut worst = 0.0f64;
+                for _ in 0..3000 {
+                    for _ in 0..p {
+                        z = [z[0] * z[0] - z[1] * z[1] + c[0], 2.0 * z[0] * z[1] + c[1]];
+                        assert!(
+                            z[0].hypot(z[1]) < 4.0,
+                            "{c:?}: an orbit from the disk escaped"
+                        );
+                    }
+                    worst = worst.max((z[0] - a[0]).hypot(z[1] - a[1]));
+                }
+                assert!(worst <= r, "{c:?}: a period on, an orbit from the disk was {worst} from the point, past {r}");
+                assert!(
+                    (z[0] - a[0]).hypot(z[1] - a[1]) < 1e-6,
+                    "{c:?}: it did not settle"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        stop_radius(
+            &Cycle {
+                points: vec![],
+                log2_multiplier: -1.0
+            },
+            [0.0, 0.0],
+            2,
+            1e-2
+        ),
+        None
+    );
+}
+
 /// No jump where the first step is read in closed form, a count that grows toward the edge, and no
 /// count for a cycle that does not attract.
 #[test]

@@ -106,6 +106,8 @@ pub(crate) struct Cost {
     pub tail_df32: u64,
     /// The direct loops' exact-repeat check (`CYCLE_CHECK_DEFAULT`; 0 = off, 1 = on).
     pub cycle_check: u64,
+    /// A Julia view's inside pixels stop at its cycle (`CYCLE_STOP_DEFAULT`; 0 = off, 1 = on).
+    pub cycle_stop: u64,
     /// A deep stripe, triangle or trap frame carries the whole G-buffer (`GBUFFER_DEEP_DEFAULT`;
     /// 0 = off, 1 = on).
     pub gbuffer_deep: u64,
@@ -241,6 +243,7 @@ impl Default for Cost {
             pin_timeout_scaled: PIN_TIMEOUT_SCALED_DEFAULT,
             tail_df32: TAIL_DF32_DEFAULT,
             cycle_check: CYCLE_CHECK_DEFAULT,
+            cycle_stop: CYCLE_STOP_DEFAULT,
             gbuffer_deep: GBUFFER_DEEP_DEFAULT,
             honest_step: HONEST_STEP_DEFAULT,
             export_poll_ms: EXPORT_POLL_MS_DEFAULT,
@@ -864,6 +867,19 @@ pub(crate) fn apply_overrides(pairs: &[(String, String)]) -> Result<(), String> 
                 };
                 p.to_string()
             }
+            "CYCLE_STOP" => {
+                let p = c.cycle_stop;
+                c.cycle_stop = match raw.as_str() {
+                    "0" => 0,
+                    "1" => 1,
+                    _ => {
+                        return Err(format!(
+                            "--set CYCLE_STOP: '{raw}' is not 0 (off) or 1 (on)"
+                        ))
+                    }
+                };
+                p.to_string()
+            }
             "GBUFFER_DEEP" => {
                 let p = c.gbuffer_deep;
                 c.gbuffer_deep = match raw.as_str() {
@@ -989,7 +1005,7 @@ pub(crate) const OVERRIDABLE: &str = "TDR_BUDGET_MS, TDR_EXPLICIT_BUDGET_MS, \
     TDR_BOOTSTRAP_MS, MOTION_UNPRICED_MAX, \
     MODE_RATE_UNKNOWN_MARGIN, TDR_MIN_STEPS, TDR_STEPS_CEIL, EXPLICIT_STEPS_CEIL, \
     EXPLICIT_DISPATCH_CAP, TDR_MAX_TILES, TDR_TILES_CEIL, BLA_EPS, PASS_FIXED_MS, MOTION_NEED_QUANTILE, MOTION_NEED_SOURCE, READING_POOL, \
-    DEAD_MAN, DISPATCH_CEILING, SETTLE_SERIALIZE, ADMISSION, PIN_TIMEOUT_SCALED, TAIL_DF32, CYCLE_CHECK, HONEST_STEP, EXPORT_POLL_MS, REF_OVERLAP, EARLY_REF, TILE_OCCUPANCY, LIVE_REFRESH, \
+    DEAD_MAN, DISPATCH_CEILING, SETTLE_SERIALIZE, ADMISSION, PIN_TIMEOUT_SCALED, TAIL_DF32, CYCLE_CHECK, CYCLE_STOP, HONEST_STEP, EXPORT_POLL_MS, REF_OVERLAP, EARLY_REF, TILE_OCCUPANCY, LIVE_REFRESH, \
     ORBIT_LEN_CAP, RENORM, TILE_PACK, RENORM_BLA, ORBIT_SCHEDULE, NUCLEUS_REF, NUCLEUS_REF_LIVE, SA_TRACE, CHUNK_CHARGE, \
     CHUNK_SHUFFLE, WORKER_MOTION, WORKER_YIELD, VALUE_REFRESH, VALUE_REFRESH_SIDE, VALUE_CUT_OUT_MS, WORKER_PASS_MS, MISI_FIRST_STAGE_OCT, RECORD_COST_PPM, REUSE_MAX_WRAPS, PIN_BAND_SPAN, REF_OVERTAKEN_DROP, SA_TRACE_LIVE_STEPS, GROWTH_IN_WORK, PIN_GROWTH_LANE, PRE_SWITCH_PROBE, STARTUP_PROBE, BAND_FLOATEXP, WALK_STEPS, PIN_SPAN_PRICED, TIMER_SLOTS, \
     WALK_SERIALIZE, WALK_ONSET, ACCUM_TIME_CAP_MS, NORM_TOP_QUANTILE, ASSEMBLE_PIECE_MAX";
@@ -1545,6 +1561,14 @@ pub(crate) const TAIL_DF32_DEFAULT: u64 = 1;
 /// time off and 12.4 s on; bit for bit the same pictures. 0 = every interior pixel runs to
 /// `max_iter`, for the before/after measurement.
 pub(crate) const CYCLE_CHECK_DEFAULT: u64 = 1;
+
+/// 1 = a Julia view's inside pixels stop once settled within a radius of its attracting cycle that
+/// the period's map sends into a smaller copy of itself (coloring plan D4 point 3; the app's `cycle_stop_for`,
+/// the shader's `cycle_stop_at`), where the inside needs nothing more from the orbit. In a deep Julia
+/// view the exact-repeat check never fires, and the inside ran to the limit: the rabbit at its α
+/// point, 70% inside, took 4.9 s at 80,000 iterations at 1e30x (RTX 3080, 2026-12-07). 0 = every
+/// inside pixel runs to `max_iter`, for the before/after measurement.
+pub(crate) const CYCLE_STOP_DEFAULT: u64 = 1;
 
 /// 1 = a floatexp frame colored by stripe, triangle or a trap carries the WHOLE G-BUFFER (all three
 /// statistics; `ColorMethod::orbit_stats_at`, coloring plan B3), so a switch among them recolors

@@ -4793,6 +4793,57 @@ impl FractadyneApp {
         b
     }
 
+    /// The early stop for a view's inside pixels (coloring plan D4 point 3): a Julia view's cycle point
+    /// and the radius within which an orbit is settled (`fractadyne_core::cycle::stop_radius`), for an
+    /// inside that needs nothing more from the orbit: one color (Solid, or the method's own when it is
+    /// not the trap's) or the basins (the shader stops only once their count is read). `None` on the
+    /// parameter plane, for another family, a constant that attracts none, a radius below what f32
+    /// resolves about the point, an inside that reads the rest of the orbit, a frame that holds the
+    /// trap but for the basins (a recolor preview could show it), and with `CYCLE_STOP` 0. Found once
+    /// per constant and degree.
+    pub(crate) fn cycle_stop_for(&self, julia: bool) -> Option<[f64; 3]> {
+        use fractadyne_core::coloring::{InteriorShading, Stat};
+        if !julia
+            || crate::tunables::cost().cycle_stop != 1
+            || !self.fractal.caps().series_approximation
+        {
+            return None;
+        }
+        let m = self.coloring.color_method;
+        let shading = self.interior_shading_for(m);
+        let settled_is_enough = match shading {
+            InteriorShading::Solid | InteriorShading::Basin => true,
+            InteriorShading::Method => m != crate::ColorMethod::OrbitTrap,
+            _ => false,
+        };
+        let holds_trap = self
+            .coloring
+            .orbit_stats(RenderMode::Direct)
+            .has(Stat::Trap);
+        if !settled_is_enough || (holds_trap && shading != InteriorShading::Basin) {
+            return None;
+        }
+        let d = fractadyne_core::formula::power(self.fractal.formula_id());
+        let key = (self.julia_c.0.to_bits(), self.julia_c.1.to_bits(), d);
+        if let Some((k, s)) = self.cycle_stop_cache.borrow().as_ref() {
+            if *k == key {
+                return *s;
+            }
+        }
+        let c = [self.julia_c.0, self.julia_c.1];
+        let s = fractadyne_core::cycle::attracting_cycle(c, d, 200_000, 256).and_then(|cy| {
+            let r = fractadyne_core::cycle::stop_radius(&cy, c, d, Self::CYCLE_STOP_CAP)?;
+            let a = cy.points[0];
+            (r >= 1.0e-5 * a[0].hypot(a[1]).max(1.0)).then_some([a[0], a[1], r])
+        });
+        *self.cycle_stop_cache.borrow_mut() = Some((key, s));
+        s
+    }
+
+    /// The early stop's largest radius (coloring plan D4 point 3): `stop_radius` halves from it until the
+    /// period's map sends the disk into a smaller copy of itself.
+    const CYCLE_STOP_CAP: f64 = 1.0e-2;
+
     /// The shared body of the three request builders above; `src` selects where the reference comes
     /// from and changes NOTHING else.
     fn build_export_request(
@@ -4924,6 +4975,7 @@ impl FractadyneApp {
 
         fractadyne_gpu::ExportRequest {
             basin: self.basin_for(julia),
+            cycle_stop: self.cycle_stop_for(julia),
             width,
             height,
             work_budget: None, // default export tile budget; the tour path overrides per frame
@@ -5025,6 +5077,7 @@ pub(crate) fn params_to_request(p: &fractadyne_gpu::MandelbrotParams) -> fractad
         tile_px_max: None,
         rotation: p.rotation,
         basin: p.basin,
+        cycle_stop: p.cycle_stop,
         // The live view stores its counts as they are (coloring plan D2, stage 1), and so does a
         // render of its frame.
         count_base: fractadyne_gpu::CountBase::Fixed(0),
@@ -8177,6 +8230,7 @@ impl FractadyneApp {
             rotation: view_rot,
             // The cycle a Julia view's inside settles onto, for its basins (D4).
             basin: self.basin_for(julia),
+            cycle_stop: self.cycle_stop_for(julia),
             // Progressive on-settle supersampling command for this view (computed in
             // `drive_accumulation`). All-off on a moving/shallow/harness frame → a classic frame.
             jitter: self.perf.accum_cmd[vsub].jitter,
