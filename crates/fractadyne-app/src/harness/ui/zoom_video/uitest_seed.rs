@@ -64,6 +64,26 @@ impl FractadyneApp {
         z.progress_frames = None;
     }
 
+    /// The dialog's refusal of the inside colored by the period (coloring plan D3), shaded by the
+    /// trap so that it reads a statistic too: asked of the dialog's own rule, the coloring put back
+    /// at once, as the step before. No render.
+    pub(crate) fn uitest_seed_zoom_video_period(&mut self) {
+        self.uitest_seed_zoom_video();
+        let c = &mut self.coloring;
+        let was = (c.color_method, c.interior, c.period_shade);
+        c.color_method = crate::ColorMethod::Smooth;
+        c.interior = Some(crate::InteriorMode::Period);
+        c.period_shade = fractadyne_core::coloring::PeriodShade::Trap;
+        let why = self.zoom_video_refusal(self.zoom_video.end_log2);
+        let c = &mut self.coloring;
+        (c.color_method, c.interior, c.period_shade) = was;
+        let z = &mut self.zoom_video;
+        z.unsupported = why;
+        z.keep = false;
+        z.progress.clear();
+        z.progress_frames = None;
+    }
+
     /// The dialog with its "How it works, and when to use Render tour instead" section open, before
     /// any render: the walk checks the section's paragraphs fit the window. The section is closed
     /// again by the next seed (`about_open`), so later steps photograph the dialog as it opens.

@@ -1086,6 +1086,14 @@ impl crate::FractadyneApp {
                         assemble with smooth, distance, relief or glow"
                 .into());
         }
+        // The same for the inside by its period (coloring plan D3): found as each orbit repeats and
+        // kept in lanes a strip does not keep. Before the statistics below, which the period's
+        // shading by the trap reads too.
+        if colour.interior.shading.walks() {
+            return Err("an inside colored by the period reads each orbit's cycle, which strips do not keep; \
+                        choose another inside to assemble"
+                .into());
+        }
         // ...and so is what reads one beside the method: the Smooth method's textures, an inside
         // colored by the trap or the basins, a coloring hook. Refused, not dropped, as the angle
         // options below: each read zeros from the strips, so the video came out without it, and
@@ -1104,13 +1112,6 @@ impl crate::FractadyneApp {
         if colour.draws_angle() {
             return Err("Angle phase, Binary decomposition and Rays read each orbit's final angle, which strips do not keep; \
                         turn them off to assemble"
-                .into());
-        }
-        // The same for the inside by its period (coloring plan D3): found as each orbit repeats and
-        // kept in lanes a strip does not keep.
-        if colour.interior.shading.walks() {
-            return Err("an inside colored by the period reads each orbit's cycle, which strips do not keep; \
-                        choose another inside to assemble"
                 .into());
         }
         let layers = fractadyne_gpu::layers_for_frame(fw * ss, fh * ss);

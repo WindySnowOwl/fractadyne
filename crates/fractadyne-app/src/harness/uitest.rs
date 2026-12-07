@@ -101,6 +101,9 @@ enum Screen {
     /// The same dialog refusing a coloring with the band texture and the inside colored by the
     /// orbit trap, by name (seeded from the dialog's own rule; the coloring is put back at once).
     ZoomVideoStats,
+    /// The same dialog refusing the inside colored by the period, shaded by the trap (seeded the
+    /// same way): the cycle is what it names, not the trap's statistic.
+    ZoomVideoPeriod,
     /// File ▸ Render client… and Tools ▸ Render on farm…, ⚠SEEDED with a sample status (a client
     /// mid-job; a job with machines of two GPU classes and one removed): no farm is started in the
     /// walk, and the empty windows would photograph forms around no data.
@@ -1976,6 +1979,7 @@ fn build_steps() -> Vec<Step> {
         screen("zoom-video-refused", Screen::ZoomVideoRefused),
         screen("zoom-video-about", Screen::ZoomVideoAbout),
         screen("zoom-video-stats", Screen::ZoomVideoStats),
+        screen("zoom-video-period", Screen::ZoomVideoPeriod),
         screen("farm-client", Screen::FarmClient),
         screen("farm-client-gpus", Screen::FarmClientGpus),
         screen("farm-client-find", Screen::FarmClientFind),
@@ -5473,6 +5477,7 @@ impl FractadyneApp {
             Screen::ZoomVideoRefused => self.uitest_seed_zoom_video_refused(),
             Screen::ZoomVideoAbout => self.uitest_seed_zoom_video_about(),
             Screen::ZoomVideoStats => self.uitest_seed_zoom_video_stats(),
+            Screen::ZoomVideoPeriod => self.uitest_seed_zoom_video_period(),
             Screen::FarmClient => self.uitest_seed_farm_client(),
             Screen::FarmClientGpus => self.uitest_seed_farm_client_gpus(),
             Screen::FarmClientFind => self.uitest_seed_farm_client_find(),
@@ -7600,6 +7605,22 @@ impl FractadyneApp {
                 name: "the plant is drawn on to 45%".into(),
                 verdict: if ok { Verdict::Pass } else { Verdict::Fail },
                 detail: format!("(drawn, not yet) segments {split:?} at progress {}", self.lsystem.progress),
+            });
+        }
+
+        if matches!(step.kind, StepKind::Screen(Screen::ZoomVideoPeriod)) {
+            // The period's inside, shaded by the trap: the dialog names the cycle (D3), not the
+            // trap's statistic, which that shading reads too.
+            let why = self.zoom_video.unsupported.clone().unwrap_or_default();
+            let want = tr!(zoom_video_no_period);
+            checks.push(Check {
+                name: "the dialog refuses the period inside for its cycle".into(),
+                verdict: if why == want {
+                    Verdict::Pass
+                } else {
+                    Verdict::Fail
+                },
+                detail: format!("{why:?}"),
             });
         }
 
