@@ -1086,6 +1086,19 @@ impl crate::FractadyneApp {
                         assemble with smooth, distance, relief or glow"
                 .into());
         }
+        // ...and so is what reads one beside the method: the Smooth method's textures, an inside
+        // colored by the trap or the basins, a coloring hook. Refused, not dropped, as the angle
+        // options below: each read zeros from the strips, so the video came out without it, and
+        // nothing said so.
+        if colour.iter_stats().accumulates() {
+            let names: Vec<String> = self
+                .coloring
+                .unkept_by_strips(self.coloring.color_method)
+                .iter()
+                .map(|u| u.english())
+                .collect();
+            return Err(unkept_message(&names));
+        }
         // ⭐Refused, not dropped: the strips' frames have no angle, so a picture made with it would
         // come out as one without, and nothing would say so.
         if colour.draws_angle() {
@@ -1472,6 +1485,76 @@ impl crate::FractadyneApp {
             if normalize { ", palette normalized" } else { "" },
         ))
     }
+}
+
+/// What reads a statistic of each orbit beside the method, which a zoom video's strips do not keep
+/// ([`crate::ColoringConfig::unkept_by_strips`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unkept {
+    BandTexture,
+    Layer,
+    Bump,
+    Gloss,
+    /// The inside, colored by the trap or the basins.
+    Inside(crate::InteriorMode),
+    /// A coloring hook that reads one.
+    Hook,
+}
+
+impl Unkept {
+    /// As the panel names it, in English: the command line's refusal ([`unkept_message`]).
+    pub(crate) fn english(self) -> String {
+        match self {
+            Unkept::BandTexture => "Band texture".into(),
+            Unkept::Layer => "Layer".into(),
+            Unkept::Bump => "Bump".into(),
+            Unkept::Gloss => "Gloss".into(),
+            Unkept::Inside(m) => match m {
+                crate::InteriorMode::Trap => "Inside: Orbit trap".into(),
+                crate::InteriorMode::Basin => "Inside: Basins".into(),
+                _ => "the Inside".into(),
+            },
+            Unkept::Hook => "Custom coloring".into(),
+        }
+    }
+
+    /// As the panel names it, in the interface's language: the zoom video window's refusal.
+    pub(crate) fn label(self) -> String {
+        match self {
+            Unkept::BandTexture => tr!(panel_band_texture),
+            Unkept::Layer => tr!(panel_stat_layer),
+            Unkept::Bump => tr!(panel_stat_bump),
+            Unkept::Gloss => tr!(panel_stat_gloss),
+            Unkept::Inside(m) => format!(
+                "{}: {}",
+                tr!(panel_inside),
+                crate::ui::method_list::inside_label(m)
+            ),
+            Unkept::Hook => tr!(color_hook_title),
+        }
+    }
+}
+
+/// `names` as one list: "A", "A and B", "A, B and C".
+pub(crate) fn name_list(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// Why assembly refuses a coloring whose `names` read a statistic of each orbit beside the method
+/// ([`crate::ColoringConfig::unkept_by_strips`]): the strips keep none. With no name (a frame that
+/// accumulates one for no option named there), the coloring as a whole.
+pub(crate) fn unkept_message(names: &[String]) -> String {
+    if names.is_empty() {
+        return "this coloring reads per-orbit statistics (stripe, TIA or trap) that strips do not keep".into();
+    }
+    format!(
+        "turn off {} to assemble: each reads a per-orbit statistic (stripe, TIA or trap) that strips do not keep",
+        name_list(names)
+    )
 }
 
 #[cfg(test)]

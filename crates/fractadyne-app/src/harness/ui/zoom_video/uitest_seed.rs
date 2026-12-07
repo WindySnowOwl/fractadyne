@@ -42,6 +42,28 @@ impl FractadyneApp {
         z.progress_frames = None;
     }
 
+    /// The dialog's refusal of a coloring the strips cannot give: the dialog opened over the view
+    /// with the Smooth method's band texture on and the inside colored by the orbit trap, each read
+    /// from a statistic a strip does not keep. Asked of the dialog's own rule
+    /// (`zoom_video_refusal`), and the coloring is put back at once, so no later step draws with
+    /// them. No render.
+    pub(crate) fn uitest_seed_zoom_video_stats(&mut self) {
+        self.uitest_seed_zoom_video();
+        let c = &mut self.coloring;
+        let was = (c.color_method, c.band_texture, c.interior);
+        c.color_method = crate::ColorMethod::Smooth;
+        c.band_texture = fractadyne_core::coloring::BandTexture::Stripe;
+        c.interior = Some(crate::InteriorMode::Trap);
+        let why = self.zoom_video_refusal(self.zoom_video.end_log2);
+        let c = &mut self.coloring;
+        (c.color_method, c.band_texture, c.interior) = was;
+        let z = &mut self.zoom_video;
+        z.unsupported = why;
+        z.keep = false;
+        z.progress.clear();
+        z.progress_frames = None;
+    }
+
     /// The dialog with its "How it works, and when to use Render tour instead" section open, before
     /// any render: the walk checks the section's paragraphs fit the window. The section is closed
     /// again by the next seed (`about_open`), so later steps photograph the dialog as it opens.

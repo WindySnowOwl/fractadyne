@@ -573,3 +573,31 @@ fn a_turned_views_video_is_turned_and_a_tours_frames_turn_as_its_keyframes() {
     assert!((frames[35].1 + 0.25).abs() < 1e-9, "halfway: 90 degrees, a quarter turn clockwise in the assembly's turns: {}", frames[35].1);
     assert!((frames[60].1 + 0.5).abs() < 1e-9);
 }
+
+/// The refusal names what reads a statistic the strips do not keep, as the panel names it.
+#[test]
+fn the_refusal_names_what_reads_a_statistic() {
+    let names = |u: &[Unkept]| u.iter().map(|u| u.english()).collect::<Vec<_>>();
+    assert_eq!(
+        unkept_message(&names(&[Unkept::BandTexture])),
+        "turn off Band texture to assemble: each reads a per-orbit statistic (stripe, TIA or trap) that strips do not keep"
+    );
+    assert!(unkept_message(&names(&[
+        Unkept::BandTexture,
+        Unkept::Inside(crate::InteriorMode::Trap)
+    ]))
+    .starts_with("turn off Band texture and Inside: Orbit trap to assemble: "));
+    assert_eq!(
+        name_list(&names(&[Unkept::Layer, Unkept::Bump, Unkept::Gloss])),
+        "Layer, Bump and Gloss"
+    );
+    assert_eq!(
+        unkept_message(&[]),
+        "this coloring reads per-orbit statistics (stripe, TIA or trap) that strips do not keep"
+    );
+    assert_eq!(
+        Unkept::Inside(crate::InteriorMode::Basin).english(),
+        "Inside: Basins"
+    );
+    assert_eq!(Unkept::Hook.english(), "Custom coloring");
+}

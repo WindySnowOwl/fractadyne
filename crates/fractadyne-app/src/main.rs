@@ -7422,6 +7422,35 @@ impl ColoringConfig {
             None => set,
         }
     }
+    /// What beside `method` reads a statistic of each orbit as it runs: the Smooth method's band
+    /// texture, layer, bump and gloss (coloring plan E1 to E5), an inside colored by one (B5, D4),
+    /// and a coloring hook that reads one (B10); [`Self::orbit_stats_built`] adds what they read. A
+    /// zoom video's strips keep none of it, so the zoom video window and assembly refuse them
+    /// ([`crate::assemble::Unkept`]).
+    pub(crate) fn unkept_by_strips(&self, method: ColorMethod) -> Vec<crate::assemble::Unkept> {
+        use crate::assemble::Unkept;
+        let mut found = Vec::new();
+        if method == ColorMethod::Smooth {
+            for (texture, what) in [
+                (self.band_texture, Unkept::BandTexture),
+                (self.stat_layer, Unkept::Layer),
+                (self.stat_bump, Unkept::Bump),
+                (self.stat_gloss, Unkept::Gloss),
+            ] {
+                if texture.stat().is_some() {
+                    found.push(what);
+                }
+            }
+        }
+        let inside = self.interior_of(method);
+        if inside.reads().is_some() {
+            found.push(Unkept::Inside(inside));
+        }
+        if self.hook.stats().accumulates() {
+            found.push(Unkept::Hook);
+        }
+        found
+    }
     /// What colors the inside of a frame colored by `method` (B5): the view's choice, else the
     /// method's own.
     pub(crate) fn interior_of(&self, method: ColorMethod) -> InteriorMode {
