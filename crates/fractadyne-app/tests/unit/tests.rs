@@ -368,6 +368,9 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "lsystem", "lsystem_order", "lsystem_angle", "lsystem_width", "lsystem_colour",
     "iter_div",
     "method", "stripe_freq", "stripe_tail", "stripe_tail_len", "interior", "interior_palette", "interior_fit", "trap",
+    // Written only when the period colors the inside (D3).
+    "interior_period_shade",
+    "interior_period_strength",
     // Written only with a trap moved, turned or sized (F4).
     "trap_x", "trap_y", "trap_rotation", "trap_size", "trap_phase", "trap_harmonics", "trap_sine_harmonics",
     "interior_trap", "interior_trap_x", "interior_trap_y", "interior_trap_rotation", "interior_trap_size", "interior_trap_phase",

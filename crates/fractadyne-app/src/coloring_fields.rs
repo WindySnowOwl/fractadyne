@@ -17,6 +17,7 @@
 //! - A value out of range is clamped and named; an unreadable one keeps the current setting.
 
 use crate::{slider_range, ColorMethod, InteriorMode, TrapType};
+use fractadyne_core::coloring::PeriodShade;
 use fractadyne_core::coloring::{BandTexture, BlendMode};
 use fractadyne_state::ColoringSpec;
 
@@ -142,7 +143,31 @@ fn uses_fit(s: &ColoringSpec) -> bool {
 
 /// The inside is colored by the trap (B5): chosen so, or the trap method's own.
 fn interior_trap(s: &ColoringSpec) -> bool {
-    InteriorMode::parse_key(&s.interior).unwrap_or(InteriorMode::of_method(method(s))) == InteriorMode::Trap
+    interior(s) == InteriorMode::Trap
+}
+
+/// What colors the inside: the view's choice, else the method's own.
+fn interior(s: &ColoringSpec) -> InteriorMode {
+    InteriorMode::parse_key(&s.interior).unwrap_or(InteriorMode::of_method(method(s)))
+}
+
+/// The inside is colored through its own palette: by the trap, the basins (D4) or the period (D3).
+fn interior_paletted(s: &ColoringSpec) -> bool {
+    matches!(
+        interior(s),
+        InteriorMode::Trap | InteriorMode::Basin | InteriorMode::Period
+    )
+}
+
+/// The inside is colored by the period (D3).
+fn interior_period(s: &ColoringSpec) -> bool {
+    interior(s) == InteriorMode::Period
+}
+
+/// The period's colors inside are shaded by the trap (D3), which then measures.
+fn interior_period_trap(s: &ColoringSpec) -> bool {
+    interior_period(s)
+        && PeriodShade::parse_key(&s.interior_period_shade).unwrap_or_default() == PeriodShade::Trap
 }
 
 /// The trap is drawn: the trap method colors the outside by it, whatever colors the inside, and an
@@ -150,7 +175,7 @@ fn interior_trap(s: &ColoringSpec) -> bool {
 /// (Fixed 2026-11-25: the trap's rows asked `interior_trap`, so the trap method with another
 /// inside, a solid color, left them out of a view, which reopened on the session's trap.)
 fn trap_drawn(s: &ColoringSpec) -> bool {
-    method(s) == ColorMethod::OrbitTrap || interior_trap(s)
+    method(s) == ColorMethod::OrbitTrap || interior_trap(s) || interior_period_trap(s)
 }
 
 /// A trap the picture depends on measures from the view's outline (coloring plan F4, part 4): the
@@ -181,7 +206,7 @@ pub(crate) fn inside_color_used(s: &ColoringSpec) -> bool {
 }
 
 /// The table, in the order a view writes its keys. A row's parents come before it.
-pub(crate) const FIELDS: [Field; 79] = [
+pub(crate) const FIELDS: [Field; 81] = [
     Field {
         key: "method",
         name: "coloring method",
@@ -381,7 +406,7 @@ pub(crate) const FIELDS: [Field; 79] = [
     Field {
         key: "interior",
         name: "inside",
-        doc: "What colors the inside of the set: \"solid\" (one color), \"trap\" (how near each orbit came to the orbit trap, through `interior_palette`) or \"basin\" (how quickly each orbit settles onto the attracting cycle, in smooth bands through `interior_palette`: a Julia set's inside; elsewhere one color). Left out: the method's own (method \"trap\" colors it by its trap, every other method one color).",
+        doc: "What colors the inside of the set: \"solid\" (one color), \"trap\" (how near each orbit came to the orbit trap, through `interior_palette`), \"basin\" (how quickly each orbit settles onto the attracting cycle, in smooth bands through `interior_palette`: a Julia set's inside; elsewhere one color) or \"period\" (the period of the cycle each orbit settles onto, one color of `interior_palette` a period, shaded by `interior_period_shade`; where no repeat is found within the iterations, and past about 1e28x, one color). Left out: the method's own (method \"trap\" colors it by its trap, every other method one color).",
         access: Access::Choice(|s| &s.interior, |s, v| s.interior = v.to_string(), || {
             InteriorMode::ALL.iter().map(|m| m.key()).collect()
         }),
@@ -396,7 +421,7 @@ pub(crate) const FIELDS: [Field; 79] = [
             fractadyne_color::PRESETS.iter().map(|p| p.id).collect()
         }),
         parents: &["method", "interior"],
-        shows: interior_trap,
+        shows: interior_paletted,
     },
     Field {
         key: "interior_fit",
@@ -405,6 +430,29 @@ pub(crate) const FIELDS: [Field; 79] = [
         access: Access::Flag(|s| s.interior_fit, |s, v| s.interior_fit = v),
         parents: &["method", "interior"],
         shows: interior_trap,
+    },
+    Field {
+        key: "interior_period_shade",
+        name: "inside period shading",
+        doc: "What shades the period's colors when the period colors the inside: \"multiplier\" (each cycle's multiplier: light at a component's center, darker toward its edge) or \"trap\" (the orbit trap's value, as the trap inside measures it: light where the cycle comes nearest the trap).",
+        access: Access::Choice(|s| &s.interior_period_shade, |s, v| s.interior_period_shade = v.to_string(), || {
+            PeriodShade::ALL.iter().map(|m| m.key()).collect()
+        }),
+        parents: &["method", "interior"],
+        shows: interior_period,
+    },
+    Field {
+        key: "interior_period_strength",
+        name: "inside period shading strength",
+        doc: "How much that shading darkens the period's colors, 0 (flat) to 1 (when the period colors the inside).",
+        access: Access::Real(
+            |s| s.interior_period_strength,
+            |s, v| s.interior_period_strength = v,
+            *slider_range::PERIOD_STRENGTH.start(),
+            *slider_range::PERIOD_STRENGTH.end(),
+        ),
+        parents: &["method", "interior"],
+        shows: interior_period,
     },
     Field {
         key: "trap",

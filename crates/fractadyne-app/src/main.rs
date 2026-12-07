@@ -3421,7 +3421,10 @@ pub(crate) fn accum_jitter_seq(i: u32) -> [f32; 2] {
 // also chose the palette rate, where the trap belongs with the unbounded methods: the live view
 // handed trap frames to the chunked walk and the band's BLA, which compute no trap, and every pixel
 // read the "no statistics" value (one flat color). The rate now asks `bounded_value`.
-pub(crate) use fractadyne_core::coloring::{Capability, ColorMethod, InteriorMode, InteriorShading, Stat, StatSet, Trap, TrapPlace, TrapType};
+pub(crate) use fractadyne_core::coloring::{
+    Capability, ColorMethod, InteriorMode, InteriorShading, PeriodShade, Stat, StatSet, Trap,
+    TrapPlace, TrapType,
+};
 
 /// A coloring method's or trap shape's name in the language in use. The words are the app's; the
 /// table (`fractadyne_core::coloring`) has only the keys.
@@ -3533,6 +3536,9 @@ pub(crate) mod slider_range {
     pub(crate) const ANGLE_PHASE: RangeInclusive<f32> =
         -fractadyne_core::coloring::ANGLE_PHASE_MAX..=fractadyne_core::coloring::ANGLE_PHASE_MAX;
     pub(crate) const BINARY_STRENGTH: RangeInclusive<f32> = 0.0..=1.0;
+    /// How much the period's shading darkens its colors inside (`--interior-period-strength`,
+    /// coloring plan D3).
+    pub(crate) const PERIOD_STRENGTH: RangeInclusive<f32> = 0.0..=1.0;
     /// Equalize colors' share of histogram coloring (`--equalize`, coloring plan C6).
     pub(crate) const EQUALIZE: RangeInclusive<f32> = 0.0..=1.0;
 }
@@ -7194,6 +7200,10 @@ struct ColoringConfig {
     /// Fit the inside's palette to the trap values measured inside the set (C4, "Fit to the
     /// inside's range"): `Perf::inside_pal`. Persisted.
     interior_fit: bool,
+    /// What shades the period's colors when the period colors the inside (coloring plan D3), and
+    /// how much, 0 (flat) to 1. Persisted.
+    period_shade: PeriodShade,
+    period_strength: f32,
     /// Anti-alias the palette (C8): the distance-sized footprint ([`FractadyneApp::palette_aa`]).
     /// Persisted.
     palette_aa: bool,
@@ -7417,7 +7427,16 @@ impl ColoringConfig {
         // ...and the final angle, for the angle colorings and the rays over any method (D1)...
         let set = if self.rays || self.angle_coloring().draws() { set.with(Stat::Angle) } else { set };
         // ...and what its inside is colored by: an interior colored by the trap needs the trap.
-        match inside.reads() {
+        let set = match inside.reads() {
+            Some(st) => set.with(st),
+            None => set,
+        };
+        // ...and the period's shading by the trap (D3), which measures with the trap.
+        match self
+            .period_shade
+            .reads()
+            .filter(|_| inside == InteriorMode::Period)
+        {
             Some(st) => set.with(st),
             None => set,
         }
@@ -7426,6 +7445,22 @@ impl ColoringConfig {
     /// method's own.
     pub(crate) fn interior_of(&self, method: ColorMethod) -> InteriorMode {
         self.interior.unwrap_or(InteriorMode::of_method(method))
+    }
+    /// Whether the inside of `method`'s view reads the trap: colored by it (B5), or the period's
+    /// colors shaded by it (D3). The trap's shape and place then matter to the inside.
+    pub(crate) fn inside_reads_trap(&self, method: ColorMethod) -> bool {
+        match self.interior_of(method) {
+            InteriorMode::Trap => true,
+            InteriorMode::Period => self.period_shade == PeriodShade::Trap,
+            _ => false,
+        }
+    }
+    /// Whether a live frame in `mode` must iterate whole, not in passes (coloring plan D3): the
+    /// period colors the inside (in the direct and df32 loops, where it is found) and the live walk's
+    /// three state targets have no room to keep the repeat check between passes, so a cycle longer
+    /// than one pass would never be found. It then renders as a frame with statistics does.
+    pub(crate) fn period_iterates_whole(&self, mode: RenderMode) -> bool {
+        mode != RenderMode::Floatexp && self.interior_of(self.color_method) == InteriorMode::Period
     }
     /// Whether a frame accumulates a statistic as the orbit runs ([`StatSet::accumulates`]; not the
     /// final angle alone, read off the final z): the same answer in every band, since the G-buffer
@@ -7677,6 +7712,16 @@ fn binary_strength_of(s: f32) -> f32 {
     if s.is_finite() { s.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT }
 }
 
+/// The period's shading strength (D3), in its range; not a number, the default.
+fn period_strength_of(s: f32) -> f32 {
+    let r = slider_range::PERIOD_STRENGTH;
+    if s.is_finite() {
+        s.clamp(*r.start(), *r.end())
+    } else {
+        fractadyne_core::coloring::PERIOD_STRENGTH_DEFAULT
+    }
+}
+
 /// The statistic layer's opacity as read (E3): 0 to 1, and 1 for a value that is not a number.
 fn stat_layer_opacity_of(o: f32) -> f32 {
     if o.is_finite() { o.clamp(0.0, 1.0) } else { 1.0 }
@@ -7749,6 +7794,8 @@ fn coloring_from_session(s: &fractadyne_state::SessionState, args: &[String]) ->
         interior_palette: fractadyne_color::preset_by_id(&c.interior_palette),
         interior_color: c.interior_color,
         interior_fit: c.interior_fit,
+        period_shade: PeriodShade::parse_key(&c.interior_period_shade).unwrap_or_default(),
+        period_strength: period_strength_of(c.interior_period_strength),
         palette_aa: c.palette_aa,
         palette_adjust: fractadyne_color::adjust::PaletteAdjust {
             brightness: c.palette_brightness,
@@ -10277,7 +10324,12 @@ impl FractadyneApp {
             match crate::InteriorMode::parse_key(m) {
                 Some(i) => self.coloring.interior = Some(i),
                 None => {
-                    eprintln!("fractadyne: --interior: unknown inside \"{m}\"; use solid or trap.");
+                    let keys: Vec<&str> =
+                        crate::InteriorMode::ALL.iter().map(|m| m.key()).collect();
+                    eprintln!(
+                        "fractadyne: --interior: unknown inside \"{m}\"; use {}.",
+                        keys.join(", ")
+                    );
                     crate::exit(2)
                 }
             }
@@ -10305,6 +10357,19 @@ impl FractadyneApp {
         }
         if args.iter().any(|a| a == "--interior-fit") {
             self.coloring.interior_fit = true;
+        }
+        // The period's shading inside (coloring plan D3).
+        if let Some(k) = val("--interior-period-shade") {
+            match PeriodShade::parse_key(k) {
+                Some(s) => self.coloring.period_shade = s,
+                None => {
+                    eprintln!("fractadyne: --interior-period-shade: unknown shading \"{k}\"; use multiplier or trap.");
+                    crate::exit(2)
+                }
+            }
+        }
+        if let Some(s) = ranged("--interior-period-strength", slider_range::PERIOD_STRENGTH) {
+            self.coloring.period_strength = s;
         }
         if args.iter().any(|a| a == "--palette-aa") {
             self.coloring.palette_aa = true;
@@ -10452,8 +10517,17 @@ impl FractadyneApp {
         if args.iter().any(|a| a == "--interior-fit") && inside != crate::InteriorMode::Trap {
             eprintln!("fractadyne: --interior-fit has no effect: the trap does not color the inside (add --interior trap).");
         }
-        if val("--interior-palette").is_some() && inside != crate::InteriorMode::Trap {
-            eprintln!("fractadyne: --interior-palette has no effect: the trap does not color the inside (add --interior trap).");
+        let paletted = matches!(
+            inside,
+            crate::InteriorMode::Trap | crate::InteriorMode::Basin | crate::InteriorMode::Period
+        );
+        if val("--interior-palette").is_some() && !paletted {
+            eprintln!("fractadyne: --interior-palette has no effect: the inside is one color (add --interior trap, basin or period).");
+        }
+        if (val("--interior-period-shade").is_some() || val("--interior-period-strength").is_some())
+            && inside != crate::InteriorMode::Period
+        {
+            eprintln!("fractadyne: --interior-period-shade and --interior-period-strength have no effect: the period does not color the inside (add --interior period).");
         }
         if val("--interior-color").is_some() && inside != crate::InteriorMode::Solid {
             eprintln!("fractadyne: --interior-color has no effect: the inside is colored by the trap (add --interior solid).");
@@ -10787,6 +10861,8 @@ impl FractadyneApp {
                 .unwrap_or_default(),
             interior_color: self.coloring.interior_color,
             interior_fit: self.coloring.interior_fit,
+            interior_period_shade: self.coloring.period_shade.key().to_string(),
+            interior_period_strength: self.coloring.period_strength,
             palette_aa: self.coloring.palette_aa,
             palette_brightness: self.coloring.palette_adjust.brightness,
             palette_contrast: self.coloring.palette_adjust.contrast,
@@ -10869,6 +10945,8 @@ impl FractadyneApp {
         c.interior_palette = fractadyne_color::preset_by_id(&s.interior_palette);
         c.interior_color = s.interior_color.map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 });
         c.interior_fit = s.interior_fit;
+        c.period_shade = PeriodShade::parse_key(&s.interior_period_shade).unwrap_or_default();
+        c.period_strength = period_strength_of(s.interior_period_strength);
         c.palette_aa = s.palette_aa;
         c.palette_adjust = fractadyne_color::adjust::PaletteAdjust {
             brightness: s.palette_brightness,
@@ -14127,12 +14205,26 @@ impl FractadyneApp {
             None if shading == InteriorShading::Basin => (BASIN_CYCLE, self.coloring.offset),
             None => (self.color_cycle_for(ColorMethod::OrbitTrap), self.coloring.offset),
         };
+        // The period's shading by the trap (D3): across the inside's measured window of trap values
+        // where there is one (the trap inside's fit's, C4), else a fixed window.
+        let period_trap = match self
+            .inside_window(view)
+            .filter(|_| shading == InteriorShading::PeriodTrap)
+        {
+            Some((lo, hi)) => [
+                lo,
+                1.0 / (hi - lo).max(1.0 / fractadyne_gpu::TRAP_HIST_PER_UNIT),
+            ],
+            None => fractadyne_gpu::PERIOD_TRAP_WINDOW,
+        };
         fractadyne_gpu::InteriorShade {
             shading,
             lut_smooth: lut.as_ref().is_none_or(|l| l.smooth),
             lut: lut.map(|l| std::sync::Arc::new(l.entries)),
             cycle,
             offset,
+            period_strength: self.coloring.period_strength,
+            period_trap,
         }
     }
 
@@ -14162,7 +14254,12 @@ impl FractadyneApp {
     /// keeps its exact path unless the inside has colors of its own (a palette, or its fit).
     pub(crate) fn interior_shading_with(&self, method: ColorMethod, palette: Option<usize>) -> InteriorShading {
         let own_colors = palette.is_some() || self.coloring.interior_fit || self.coloring.trap().inside.is_some() && self.coloring.inside_trap_on(method);
-        InteriorShading::for_view(self.coloring.interior_of(method), method, own_colors)
+        InteriorShading::for_view(
+            self.coloring.interior_of(method),
+            method,
+            own_colors,
+            self.coloring.period_shade,
+        )
     }
 
     /// In-set (interior) color for the GPU. Binary/duotone use the chosen `lo` color so the
@@ -14698,7 +14795,7 @@ impl FractadyneApp {
     /// inside's own, has one. What the phase animation needs to be worth a frame.
     fn phased_trap_drawn(&self) -> bool {
         let c = &self.coloring;
-        let reads = c.color_method == ColorMethod::OrbitTrap || c.interior_of(c.color_method) == InteriorMode::Trap;
+        let reads = c.color_method == ColorMethod::OrbitTrap || c.inside_reads_trap(c.color_method);
         let t = c.trap();
         reads && (t.shape.spec().phased || t.inside.is_some_and(|(s, _)| s.spec().phased))
     }

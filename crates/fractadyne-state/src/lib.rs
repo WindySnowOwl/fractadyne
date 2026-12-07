@@ -374,6 +374,13 @@ pub struct ColoringSpec {
     /// has nothing measured and keeps the fixed rate.
     #[serde(default)]
     pub interior_fit: bool,
+    /// What shades the period's colors when the period colors the inside (coloring plan D3): a
+    /// `PeriodShade` key, "multiplier" or "trap".
+    #[serde(default = "default_interior_period_shade")]
+    pub interior_period_shade: String,
+    /// How much that shading darkens the period's colors, 0 (flat) to 1.
+    #[serde(default = "default_interior_period_strength")]
+    pub interior_period_strength: f32,
     /// Anti-alias the palette (coloring plan C8): where its bands are finer than a pixel, the pixel
     /// shows their average, over a footprint sized from the distance estimate (the next pixels'
     /// coordinates where there is none). On by default, a session from before it included; a view
@@ -1049,6 +1056,18 @@ fn default_binary_decomposition_strength() -> f32 {
     DEFAULT_BINARY_DECOMPOSITION_STRENGTH
 }
 
+/// `fractadyne_core::coloring::PeriodShade::default().key()` (the app's tests hold the two equal).
+fn default_interior_period_shade() -> String {
+    "multiplier".to_string()
+}
+
+/// `fractadyne_core::coloring::PERIOD_STRENGTH_DEFAULT` (the app's tests hold the two equal).
+pub const DEFAULT_INTERIOR_PERIOD_STRENGTH: f32 = 1.0;
+
+fn default_interior_period_strength() -> f32 {
+    DEFAULT_INTERIOR_PERIOD_STRENGTH
+}
+
 /// `fractadyne_core::coloring::TRAP_TAIL_DEFAULT` (the app's tests hold the two equal): at the
 /// seahorse at 1e20x the line trap's bands thread the valley at 256 (spread 8.1, against 0.000 for
 /// the whole orbit; 2026-11-26).
@@ -1131,6 +1150,8 @@ impl Default for ColoringSpec {
             interior_palette: String::new(),
             interior_color: default_interior_color(),
             interior_fit: false,
+            interior_period_shade: default_interior_period_shade(),
+            interior_period_strength: DEFAULT_INTERIOR_PERIOD_STRENGTH,
             palette_aa: true,
             palette_brightness: 0.0,
             palette_contrast: 0.0,

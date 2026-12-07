@@ -1323,9 +1323,7 @@ impl FractadyneApp {
                 // changes (user, 2026-11-15 and 2026-11-20).
                 ui.separator();
                 self.inside_rows(ui);
-                if self.coloring.color_method != ColorMethod::OrbitTrap
-                    && self.coloring.interior_of(self.coloring.color_method) == crate::InteriorMode::Trap
-                {
+                if self.coloring.color_method != ColorMethod::OrbitTrap && self.coloring.inside_reads_trap(self.coloring.color_method) {
                     self.trap_shape_row(ui);
                 } else if self.coloring.color_method == ColorMethod::OrbitTrap
                     && self.coloring.interior_of(ColorMethod::OrbitTrap) == crate::InteriorMode::Trap

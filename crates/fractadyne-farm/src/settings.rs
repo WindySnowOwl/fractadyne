@@ -133,6 +133,7 @@ impl RenderSettings {
             ("equipotential strength", self.coloring.equipotential_strength),
             ("angle phase", self.coloring.angle_phase),
             ("binary decomposition strength", self.coloring.binary_decomposition_strength),
+            ("inside period shading strength", self.coloring.interior_period_strength),
             ("relief steep within", self.coloring.light_steep_px),
             ("relief highlight", self.coloring.light_highlight),
             ("relief shininess", self.coloring.light_shininess),

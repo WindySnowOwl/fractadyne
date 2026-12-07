@@ -1169,13 +1169,18 @@ pub enum InteriorMode {
     /// cycle point, plus the fraction its distance there says. A Julia set's inside only (every
     /// inside point of one Julia set settles onto the same cycle); elsewhere one color.
     Basin,
+    /// The period of the cycle each orbit settles onto (coloring plan D3): one color of the inside
+    /// palette per period, shaded by [`PeriodShade`]. Found by the exact-repeat check, so in the
+    /// direct and df32 loops only, and only where the orbit repeats within the iterations; elsewhere
+    /// one color (the rim at a component's edge, the floatexp range).
+    Period,
 }
 
-const INTERIOR_KEYS: [&str; 3] = ["solid", "trap", "basin"];
+const INTERIOR_KEYS: [&str; 4] = ["solid", "trap", "basin", "period"];
 
 impl InteriorMode {
     /// Every mode, in the table's order.
-    pub const ALL: [InteriorMode; 3] = [InteriorMode::Solid, InteriorMode::Trap, InteriorMode::Basin];
+    pub const ALL: [InteriorMode; 4] = [InteriorMode::Solid, InteriorMode::Trap, InteriorMode::Basin, InteriorMode::Period];
     /// The persisted key.
     pub const fn key(self) -> &'static str {
         INTERIOR_KEYS[self as usize]
@@ -1193,11 +1198,46 @@ impl InteriorMode {
         }
     }
     /// The statistic the inside needs the frame to hold, if any. The basins' value travels in the
-    /// trap's lane (an interior pixel's; the method's trap keeps the escaped ones').
+    /// trap's lane (an interior pixel's; the method's trap keeps the escaped ones'). The period's
+    /// does not need one; shaded by the trap it does ([`PeriodShade::reads`]).
     pub const fn reads(self) -> Option<Stat> {
         match self {
             InteriorMode::Trap | InteriorMode::Basin => Some(Stat::Trap),
-            InteriorMode::Solid => None,
+            InteriorMode::Solid | InteriorMode::Period => None,
+        }
+    }
+}
+
+/// What shades the period's colors inside (coloring plan D3), a persisted choice known by its key.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub enum PeriodShade {
+    /// The cycle's multiplier |λ|: light at a component's center (λ = 0, the nucleus), darker
+    /// toward its edge (|λ| = 1), whatever the depth.
+    #[default]
+    Multiplier,
+    /// The trap's value, as the Trap inside measures it (the trap method's shape; a point at 0 by
+    /// default): light where the cycle comes nearest the trap.
+    Trap,
+}
+
+const PERIOD_SHADE_KEYS: [&str; 2] = ["multiplier", "trap"];
+
+impl PeriodShade {
+    /// Every choice, in the list's order.
+    pub const ALL: [PeriodShade; 2] = [PeriodShade::Multiplier, PeriodShade::Trap];
+    /// The persisted key.
+    pub const fn key(self) -> &'static str {
+        PERIOD_SHADE_KEYS[self as usize]
+    }
+    /// The choice a key names, if any.
+    pub fn parse_key(s: &str) -> Option<PeriodShade> {
+        PeriodShade::ALL.into_iter().find(|m| m.key() == s)
+    }
+    /// The statistic this shading needs the frame to hold, if any.
+    pub const fn reads(self) -> Option<Stat> {
+        match self {
+            PeriodShade::Trap => Some(Stat::Trap),
+            PeriodShade::Multiplier => None,
         }
     }
 }
@@ -1220,12 +1260,26 @@ pub enum InteriorShading {
     /// The basins' smooth count (D4), carried in the trap's lane, under the interior's own rate
     /// through the interior palette; one color where the orbit never settled.
     Basin,
+    /// The period (D3), carried in the stripe's lane, through the interior palette at a step of the
+    /// golden ratio per period, its lightness by the multiplier (the triangle's lane); one color
+    /// where the orbit never repeated.
+    Period,
+    /// [`InteriorShading::Period`] with its lightness by the trap's value (the trap's lane).
+    PeriodTrap,
 }
 
-const SHADING_WGSL: [&str; 4] = ["INTERIOR_METHOD", "INTERIOR_SOLID", "INTERIOR_TRAP", "INTERIOR_BASIN"];
+const SHADING_WGSL: [&str; 6] =
+    ["INTERIOR_METHOD", "INTERIOR_SOLID", "INTERIOR_TRAP", "INTERIOR_BASIN", "INTERIOR_PERIOD", "INTERIOR_PERIOD_TRAP"];
 
 impl InteriorShading {
-    pub const ALL: [InteriorShading; 4] = [InteriorShading::Method, InteriorShading::Solid, InteriorShading::Trap, InteriorShading::Basin];
+    pub const ALL: [InteriorShading; 6] = [
+        InteriorShading::Method,
+        InteriorShading::Solid,
+        InteriorShading::Trap,
+        InteriorShading::Basin,
+        InteriorShading::Period,
+        InteriorShading::PeriodTrap,
+    ];
     /// Its GPU number in this build. Never store it.
     pub const fn gpu_id(self) -> u32 {
         self as u32
@@ -1234,13 +1288,21 @@ impl InteriorShading {
     /// colors of its own (a palette of its own, or its own fitted range, C4). The trap method's own
     /// interior, in the method's colors, keeps its exact path ([`InteriorShading::Method`]: its
     /// range mapping included).
-    pub const fn for_view(mode: InteriorMode, method: ColorMethod, own_colors: bool) -> InteriorShading {
+    pub const fn for_view(mode: InteriorMode, method: ColorMethod, own_colors: bool, period: PeriodShade) -> InteriorShading {
         match (mode, method) {
             (InteriorMode::Solid, _) => InteriorShading::Solid,
             (InteriorMode::Trap, ColorMethod::OrbitTrap) if !own_colors => InteriorShading::Method,
             (InteriorMode::Trap, _) => InteriorShading::Trap,
             (InteriorMode::Basin, _) => InteriorShading::Basin,
+            (InteriorMode::Period, _) => match period {
+                PeriodShade::Multiplier => InteriorShading::Period,
+                PeriodShade::Trap => InteriorShading::PeriodTrap,
+            },
         }
+    }
+    /// Whether the iteration must find each interior pixel's period (the walk after its repeat).
+    pub const fn walks(self) -> bool {
+        matches!(self, InteriorShading::Period | InteriorShading::PeriodTrap)
     }
 }
 
@@ -1960,6 +2022,10 @@ pub fn grid_weight(mu: f64, d_px: f64, ln_p: f64, spacing: f64, width: f64, stre
 pub const ANGLE_PHASE_MAX: f32 = 4.0;
 /// How much Binary decomposition darkens its half until it is set.
 pub const BINARY_STRENGTH_DEFAULT: f32 = 0.5;
+
+/// How much the period's shading darkens its colors inside by default (coloring plan D3): fully,
+/// the prototype's look the user chose (2026-12-06).
+pub const PERIOD_STRENGTH_DEFAULT: f32 = 1.0;
 /// The angle lane's f32 step, in turns: where a step is a pixel or more the rays, which the angle
 /// places, fade as the equipotential lines do for the count's ([`GRID_PRECISION_FADE`]).
 pub const ANGLE_STEP: f64 = 1.0 / 8388608.0;

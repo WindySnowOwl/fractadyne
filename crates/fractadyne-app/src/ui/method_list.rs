@@ -145,8 +145,11 @@ impl FractadyneApp {
             return SwitchCost::InUse;
         }
         // The basins' count rides the trap's lane: into or out of them the lane is computed anew
-        // (their cycle is part of the iteration key), though both read the same statistic.
-        if (to == crate::InteriorMode::Basin) != (from == crate::InteriorMode::Basin) {
+        // (their cycle is part of the iteration key), though both read the same statistic. So does
+        // the period's (D3: the walk after a repeat is part of the key).
+        if (to == crate::InteriorMode::Basin) != (from == crate::InteriorMode::Basin)
+            || (to == crate::InteriorMode::Period) != (from == crate::InteriorMode::Period)
+        {
             return SwitchCost::Recalculates;
         }
         let same = self.method_views().into_iter().all(|(mag, julia)| {
@@ -297,7 +300,10 @@ impl FractadyneApp {
     /// interior palette selection").
     pub(crate) fn inside_palette_rows(&mut self, ui: &mut egui::Ui) {
         let inside = self.coloring.interior_of(self.coloring.color_method);
-        if !matches!(inside, crate::InteriorMode::Trap | crate::InteriorMode::Basin) {
+        if !matches!(
+            inside,
+            crate::InteriorMode::Trap | crate::InteriorMode::Basin | crate::InteriorMode::Period
+        ) {
             return;
         }
         let presets = fractadyne_color::PRESETS;
@@ -371,6 +377,38 @@ impl FractadyneApp {
         if inside == crate::InteriorMode::Trap {
             ui.checkbox(&mut self.coloring.interior_fit, tr!(panel_inside_fit)).on_hover_text(tr!(panel_inside_fit_hover));
         }
+        // The period's shading and how much of it (D3).
+        if inside == crate::InteriorMode::Period {
+            super::panels::labelled(ui, &tr!(panel_inside_period_shade), |ui| {
+                egui::ComboBox::from_id_salt("panel_inside_period_shade")
+                    .selected_text(period_shade_label(self.coloring.period_shade))
+                    .show_ui(ui, |ui| {
+                        for s in fractadyne_core::coloring::PeriodShade::ALL {
+                            ui.selectable_value(
+                                &mut self.coloring.period_shade,
+                                s,
+                                period_shade_label(s),
+                            );
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr!(panel_inside_period_shade_hover));
+            });
+            let r = super::panels::labelled(ui, &tr!(panel_inside_period_strength), |ui| {
+                ui.add(egui::Slider::new(
+                    &mut self.coloring.period_strength,
+                    crate::slider_range::PERIOD_STRENGTH,
+                ))
+            });
+            if super::panels::slider_double_clicked(&r) {
+                self.coloring.period_strength = fractadyne_core::coloring::PERIOD_STRENGTH_DEFAULT;
+            }
+            r.on_hover_text(format!(
+                "{}\n\n{}",
+                tr!(panel_inside_period_strength_hover),
+                tr!(panel_double_click_reset)
+            ));
+        }
     }
 
     /// An Inside choice's tooltip: what it shows, then what choosing it does to the frame on screen.
@@ -380,6 +418,7 @@ impl FractadyneApp {
             crate::InteriorMode::Solid => tr!(inside_solid_desc),
             crate::InteriorMode::Trap => tr!(inside_trap_desc),
             crate::InteriorMode::Basin => tr!(inside_basin_desc),
+            crate::InteriorMode::Period => tr!(inside_period_desc),
         });
         match self.inside_switch_cost(m) {
             SwitchCost::InUse => {}
@@ -399,6 +438,17 @@ pub(crate) fn inside_label(m: crate::InteriorMode) -> String {
         crate::InteriorMode::Solid => tr!(inside_solid),
         crate::InteriorMode::Trap => tr!(inside_trap),
         crate::InteriorMode::Basin => tr!(inside_basin),
+        crate::InteriorMode::Period => tr!(inside_period),
+    }
+}
+
+/// A period shading's name in the panel (coloring plan D3).
+pub(crate) fn period_shade_label(s: fractadyne_core::coloring::PeriodShade) -> String {
+    match s {
+        fractadyne_core::coloring::PeriodShade::Multiplier => {
+            tr!(panel_inside_period_shade_multiplier)
+        }
+        fractadyne_core::coloring::PeriodShade::Trap => tr!(panel_inside_period_shade_trap),
     }
 }
 
