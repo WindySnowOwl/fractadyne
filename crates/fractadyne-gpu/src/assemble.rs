@@ -11,7 +11,10 @@
 //! 2. **Color**: the app's own color pass (`fs_color` from the unchanged iterate module), with
 //!    the same uniform [`crate::color_iter_buffer_ss`] builds: every coloring that reads only the
 //!    main target (smooth, distance, relief, glow), each sample shaded and the `ss×ss` averaged.
-//!    The aux statistics (stripe, TIA, trap) are not in a strip.
+//!    The aux statistics (stripe, TIA, trap) are not in a strip. Its final angle is (`T`): a frame
+//!    colored by it (Angle phase, Binary decomposition, the rays, Decomposition) has a window that
+//!    holds it ([`WindowLayout::angle`]), and the reprojection writes the frame's aux target from it
+//!    as an iterate pass of a frame carrying the angle alone writes it.
 //!
 //! The geometry is [`fractadyne_core::ExpMap::locate`]'s, which the shader mirrors; the CPU keeps
 //! the large part of every depth exact ([`FramePlacement`]).
@@ -54,10 +57,12 @@ pub(crate) struct AssembleUniforms {
 /// What a strip window holds of each texel: only what the frames' coloring reads. The color
 /// pass (`fs_color`) reads the smooth count always, the distance estimate for the distance
 /// coloring (method 4), the glow, the edge shading (C3), the equipotential lines (C10) and the
-/// palette anti-aliased by the distance (C8), and the slope
+/// palette anti-aliased by the distance (C8), Binary decomposition (D1: its box filter's width is the
+/// angle's slope, `angle_slope`, from the distance), and the slope
 /// normal for relief lighting, and nothing else of the main target, so a frame comes out the same
 /// from a window that leaves the rest out: a smooth coloring's window is a quarter of the whole one,
-/// or half with the palette anti-aliased (the default).
+/// or half with the palette anti-aliased (the default). Decomposition reads the count as Smooth
+/// does, and the final angle, which a window holds beside it ([`WindowLayout::angle`]).
 ///
 /// ⛔A coloring that starts reading another channel must be added to [`Self::for_colour`]: the
 /// selftest's window check compares every coloring a strip allows, smooth and distance with and
@@ -75,8 +80,8 @@ pub enum WindowTexels {
 impl WindowTexels {
     /// What a frame colored with `method` (the color pass's `color_method`), relief lighting
     /// (`light`, which keeps every lane: its slope from the distance, C5, reads the distance too), the
-    /// distance glow, the edge shading or the equipotential lines (`glow`: all read the distance) and
-    /// the palette anti-aliasing `aa` reads. A method
+    /// distance glow, the edge shading, the equipotential lines and the rays, or Binary decomposition
+    /// (`glow`: all read the distance) and the palette anti-aliasing `aa` reads. A method
     /// this does not know keeps everything. (The neighbors' footprint reads the next pixels'
     /// counts, which every window holds.)
     pub fn for_colour(method: u32, light: bool, glow: bool, aa: crate::PaletteAa) -> Self {
@@ -84,8 +89,12 @@ impl WindowTexels {
         match ColorMethod::from_gpu_id(method) {
             _ if light => WindowTexels::All,
             Some(ColorMethod::Distance) => WindowTexels::CountDe,
-            Some(ColorMethod::Smooth) if glow || aa == crate::PaletteAa::Distance => WindowTexels::CountDe,
-            Some(ColorMethod::Smooth) => WindowTexels::Count,
+            Some(ColorMethod::Smooth | ColorMethod::Decomposition)
+                if glow || aa == crate::PaletteAa::Distance =>
+            {
+                WindowTexels::CountDe
+            }
+            Some(ColorMethod::Smooth | ColorMethod::Decomposition) => WindowTexels::Count,
             _ => WindowTexels::All,
         }
     }
@@ -96,7 +105,12 @@ impl WindowTexels {
         if req.color_hook.is_some() {
             return WindowTexels::All;
         }
-        Self::for_colour(req.color_method, req.light != 0, req.de_on != 0 || req.edge.on() || req.grid.draws(), req.aa_palette)
+        // Binary decomposition reads the distance for its filter's width (`binary_shaded`): without
+        // it, a point-sampled Smooth video's dark halves came out wrong (42,346 pixels of 76 frames
+        // in the selftest's window check, before this).
+        let reads_de =
+            req.de_on != 0 || req.edge.on() || req.grid.draws() || req.angle.gpu_binary() > 0.0;
+        Self::for_colour(req.color_method, req.light != 0, reads_de, req.aa_palette)
     }
 
     /// Whether a window holding this holds everything `need` reads (each holds the one before it).
@@ -227,16 +241,42 @@ pub fn layers_for_frame(w: u32, h: u32) -> u32 {
 pub struct WindowLayout {
     pub texels: WindowTexels,
     pub piece_max: u32,
+    /// Each texel's final angle too (4 bytes more, in a texture of its own), for a frame colored by
+    /// it ([`Self::reads_angle`]); and then the frame's aux target, which the reprojection fills from
+    /// it and the color pass reads.
+    pub angle: bool,
 }
 
 impl Default for WindowLayout {
-    /// Everything, in as few pieces as the card allows.
+    /// Everything but the angle, in as few pieces as the card allows.
     fn default() -> Self {
-        WindowLayout { texels: WindowTexels::All, piece_max: 0 }
+        WindowLayout {
+            texels: WindowTexels::All,
+            piece_max: 0,
+            angle: false,
+        }
     }
 }
 
 impl WindowLayout {
+    /// Whether a frame colored as `req` reads each orbit's final angle (coloring plan D1; §11, item
+    /// 4b): Angle phase, Binary decomposition or the rays over any method, Decomposition, or a
+    /// coloring hook that reads `l.angle`. Its window must hold the angle.
+    pub fn reads_angle(req: &ExportRequest) -> bool {
+        use fractadyne_core::coloring::Stat;
+        req.draws_angle()
+            || req.iter_stats().has(Stat::Angle)
+            || req
+                .color_hook
+                .as_deref()
+                .is_some_and(|h| h.stats.has(Stat::Angle))
+    }
+
+    /// Bytes a texel of the window: what of the main target it holds, and the angle.
+    pub fn texel_bytes(&self) -> u32 {
+        self.texels.bytes() + if self.angle { 4 } else { 0 }
+    }
+
     /// The widest piece on a card whose textures are `max_dim` texels (0 = unknown: no limit).
     pub fn piece_limit(&self, max_dim: u32) -> u32 {
         match (self.piece_max, max_dim) {
@@ -252,16 +292,18 @@ impl WindowLayout {
 /// each.
 pub fn window_bytes(shape: StripShape, layers: u32, layout: WindowLayout, max_dim: u32) -> u64 {
     let (pieces, piece) = strip_pieces(shape.width, layout.piece_limit(max_dim));
-    layers as u64 * pieces as u64 * piece as u64 * shape.rows as u64 * layout.texels.bytes() as u64
+    layers as u64 * pieces as u64 * piece as u64 * shape.rows as u64 * layout.texel_bytes() as u64
 }
 
 /// The GPU memory an assembler's frame takes beside its window: the `(w·ss)×(h·ss)` sample grid
-/// the reprojection fills and the frame's color target and its read-back, 16 bytes a texel each.
-pub fn frame_bytes(frame: [u32; 2], ss: u32) -> u64 {
+/// the reprojection fills, with the `angle` an aux grid as large beside it, and the frame's color
+/// target and its read-back, 16 bytes a texel each.
+pub fn frame_bytes(frame: [u32; 2], ss: u32, angle: bool) -> u64 {
     let ss = ss.max(1) as u64;
     let (w, h) = (frame[0] as u64, frame[1] as u64);
     let row = (w * 16).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as u64) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as u64;
-    w * ss * h * ss * 16 + w * h * 16 + row * h
+    let grids = if angle { 2 } else { 1 };
+    w * ss * h * ss * 16 * grids + w * h * 16 + row * h
 }
 
 /// Wait on a wgpu future. On native every one this module awaits (an error scope's pop) is ready
@@ -288,18 +330,30 @@ pub struct Assembler {
     texels: WindowTexels,
     pieces: u32,
     piece_width: u32,
+    /// Whether the window holds each texel's final angle ([`WindowLayout::angle`]).
+    angle: bool,
     resident: Vec<Option<u64>>,
     strips_tex: wgpu::Texture,
+    /// The angles, laid out as `strips_tex` (one texel when the window holds none).
+    angles_tex: wgpu::Texture,
     reproject_pipeline: wgpu::RenderPipeline,
     reproject_bg: wgpu::BindGroup,
     reproject_uniform: wgpu::Buffer,
     main_tex: wgpu::Texture,
     main_view: wgpu::TextureView,
+    /// The frame's aux target: its sample grid when the window holds the angle (the reprojection
+    /// writes it), else one zeroed texel.
+    aux_tex: wgpu::Texture,
+    aux_view: wgpu::TextureView,
     color_pipeline: wgpu::RenderPipeline,
+    /// The iterate module, for the color pipeline with Binary decomposition and the rays
+    /// (`crate::angle_lines`), built on the first frame that draws one.
+    shader: wgpu::ShaderModule,
+    color_lines: Option<wgpu::RenderPipeline>,
     /// The color pass's layout, and a coloring hook's pipeline built against it on the first frame
-    /// colored through that hook (by its key).
+    /// colored through that hook (by its key, and whether the lines are compiled in).
     color_layout: wgpu::PipelineLayout,
-    hook: Option<(u64, wgpu::RenderPipeline)>,
+    hook: Option<(u64, bool, wgpu::RenderPipeline)>,
     color_bg: wgpu::BindGroup,
     color_uniform: wgpu::Buffer,
     lut_buf: wgpu::Buffer,
@@ -356,7 +410,7 @@ impl Assembler {
         // at 2x, 13 strips of 27684x3058 ≈ 17.6 GB on a 10 GB card, a crash report one second in).
         device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let made = Self::build(device, shape, frame, ss, layers, layout.texels, pieces);
+        let made = Self::build(device, shape, frame, ss, layers, layout, pieces);
         let invalid = block_on(device.pop_error_scope());
         let oom = block_on(device.pop_error_scope());
         match oom.or(invalid) {
@@ -378,25 +432,49 @@ impl Assembler {
         frame: [u32; 2],
         ss: u32,
         layers: u32,
-        texels: WindowTexels,
+        layout: WindowLayout,
         (pieces, piece_width): (u32, u32),
     ) -> Self {
+        let (texels, angle) = (layout.texels, layout.angle);
         let (sw, sh) = (frame[0] * ss, frame[1] * ss);
-        let strips_tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("assemble.strips"),
-            size: wgpu::Extent3d { width: piece_width, height: shape.rows, depth_or_array_layers: layers * pieces },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: texels.format(),
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let strips_view = strips_tex.create_view(&wgpu::TextureViewDescriptor {
-            label: Some("assemble.strips.view"),
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
-            ..Default::default()
-        });
+        let array = |label, size: wgpu::Extent3d, format| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+        };
+        let array_view = |tex: &wgpu::Texture, label| {
+            tex.create_view(&wgpu::TextureViewDescriptor {
+                label: Some(label),
+                dimension: Some(wgpu::TextureViewDimension::D2Array),
+                ..Default::default()
+            })
+        };
+        let window = wgpu::Extent3d {
+            width: piece_width,
+            height: shape.rows,
+            depth_or_array_layers: layers * pieces,
+        };
+        let strips_tex = array("assemble.strips", window, texels.format());
+        let strips_view = array_view(&strips_tex, "assemble.strips.view");
+        // The angles beside them, or one texel the reprojection without them never reads.
+        let one = wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        };
+        let angles_tex = array(
+            "assemble.angles",
+            if angle { window } else { one },
+            wgpu::TextureFormat::R32Float,
+        );
+        let angles_view = array_view(&angles_tex, "assemble.angles.view");
 
         // Pass 1: reprojection, its own module.
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -426,6 +504,16 @@ impl Assembler {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let reproject_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -433,14 +521,26 @@ impl Assembler {
             bind_group_layouts: &[&reproject_bgl],
             push_constant_ranges: &[],
         });
-        let reproject_pipeline = crate::fullscreen_pipeline(
-            device,
-            &module,
-            &reproject_layout,
-            "fs_assemble",
-            &[crate::ITER_FORMAT],
-            "assemble.reproject.pipeline",
-        );
+        // With the angle, the frame's aux target is the second target.
+        let reproject_pipeline = if angle {
+            crate::fullscreen_pipeline(
+                device,
+                &module,
+                &reproject_layout,
+                "fs_assemble_angle",
+                &[crate::ITER_FORMAT, crate::ITER_FORMAT],
+                "assemble.reproject_angle.pipeline",
+            )
+        } else {
+            crate::fullscreen_pipeline(
+                device,
+                &module,
+                &reproject_layout,
+                "fs_assemble",
+                &[crate::ITER_FORMAT],
+                "assemble.reproject.pipeline",
+            )
+        };
         let reproject_uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("assemble.reproject.uniform"),
             size: std::mem::size_of::<AssembleUniforms>() as u64,
@@ -451,13 +551,23 @@ impl Assembler {
             label: Some("assemble.reproject.bg"),
             layout: &reproject_bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: reproject_uniform.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&strips_view) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: reproject_uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&strips_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&angles_view),
+                },
             ],
         });
 
-        // The frame-shaped main target the reprojection writes and the color pass reads, and a
-        // zeroed aux beside it.
+        // The frame-shaped main target the reprojection writes and the color pass reads, and the
+        // aux beside it.
         let grid = |label, (width, height), usage| {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
@@ -476,11 +586,26 @@ impl Assembler {
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
         );
         let main_view = main_tex.create_view(&wgpu::TextureViewDescriptor::default());
-        // ONE texel, created zeroed (wgpu zero-initializes a texture's first use): the colorings a
-        // strip supports read no aux (`coord_under` reads it for stripe, TIA, trap and
-        // decomposition only, which assembly refuses), so the color pass's unconditional load of it
-        // is never used, and a frame-sized one was 16 bytes a sample for nothing (2 GB at 8K, 2x).
-        let aux_tex = grid("assemble.aux", (1, 1), wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
+        // With the angle, frame-shaped: the reprojection writes it. Without, ONE texel, created
+        // zeroed (wgpu zero-initializes a texture's first use): the other colorings a strip supports
+        // read no aux (`coord_under` reads it for stripe, TIA and trap, which assembly refuses, and
+        // decomposition; an angle of 0 is none), so the color pass's unconditional load of it is
+        // never used, and a frame-sized one was 16 bytes a sample for nothing (2 GB at 8K, 2x).
+        let aux_tex = if angle {
+            grid(
+                "assemble.aux",
+                (sw, sh),
+                wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+            )
+        } else {
+            grid(
+                "assemble.aux",
+                (1, 1),
+                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            )
+        };
         let aux_view = aux_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
         // Pass 2: the app's color pass, from the unchanged iterate module.
@@ -491,8 +616,8 @@ impl Assembler {
             bind_group_layouts: &[&color_bgl],
             push_constant_ranges: &[],
         });
-        // Without Binary decomposition and the rays (`crate::angle_lines`): a strip keeps no final
-        // angle, so they would draw nothing here, and assembly refuses them (the app's `draws_angle`).
+        // Without Binary decomposition and the rays (`crate::angle_lines`); a frame that draws one
+        // builds the pipeline with them (`color_lines`) the first time.
         let color_pipeline =
             crate::fullscreen_pipeline(device, &shader, &color_layout, "fs_color", &[OUT_FORMAT], "assemble.color.pipeline");
         let color_uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -522,14 +647,20 @@ impl Assembler {
             texels,
             pieces,
             piece_width,
+            angle,
             resident: vec![None; layers as usize],
             strips_tex,
+            angles_tex,
             reproject_pipeline,
             reproject_bg,
             reproject_uniform,
             main_tex,
             main_view,
+            aux_tex,
+            aux_view,
             color_pipeline,
+            shader,
+            color_lines: None,
             color_layout,
             hook: None,
             color_bg,
@@ -550,6 +681,11 @@ impl Assembler {
         (self.texels, self.pieces)
     }
 
+    /// Whether the window holds each texel's final angle ([`WindowLayout::angle`]).
+    pub fn holds_angle(&self) -> bool {
+        self.angle
+    }
+
     /// Whether strip `k` is in the window.
     pub fn has_strip(&self, k: u64) -> bool {
         self.resident[(k % self.layers as u64) as usize] == Some(k)
@@ -558,11 +694,40 @@ impl Assembler {
     /// Put strip `k` into the window (slot `k mod layers`, replacing whatever was there): its main
     /// target, `width × rows` texels of `(smooth count, normal x, y, log2 DE in texels)`, of which
     /// the window keeps what it holds ([`WindowTexels`]), piece by piece (layers `slot·pieces` on).
+    /// For a window without the angle ([`Self::put_strip_with`] gives one that holds it its angles).
     pub fn put_strip(&mut self, queue: &wgpu::Queue, k: u64, main: &[f32]) -> Result<(), GpuError> {
+        self.put_strip_with(queue, k, main, None)
+    }
+
+    /// [`Self::put_strip`], with the strip's final angles (`width × rows`, in turns, 0 where its
+    /// orbit did not escape: the strip's `T`), which a window holding the angle must be given and
+    /// any other ignores.
+    pub fn put_strip_with(
+        &mut self,
+        queue: &wgpu::Queue,
+        k: u64,
+        main: &[f32],
+        angle: Option<&[f32]>,
+    ) -> Result<(), GpuError> {
         let (w, h) = (self.shape.width as usize, self.shape.rows as usize);
         if main.len() != w * h * 4 {
             return Err(GpuError::Assembly(format!("strip {k} has {} values, not {w}x{h}x4", main.len())));
         }
+        let angle = match (self.angle, angle) {
+            (false, _) => None,
+            (true, Some(a)) if a.len() == w * h => Some(a),
+            (true, Some(a)) => {
+                return Err(GpuError::Assembly(format!(
+                    "strip {k} has {} angles, not {w}x{h}",
+                    a.len()
+                )))
+            }
+            (true, None) => {
+                return Err(GpuError::Assembly(format!(
+                    "strip {k} came without its angles, which this window holds"
+                )))
+            }
+        };
         let n = self.texels.floats();
         let held: std::borrow::Cow<[f32]> = match self.texels {
             WindowTexels::All => std::borrow::Cow::Borrowed(main),
@@ -571,21 +736,40 @@ impl Assembler {
         };
         let slot = (k % self.layers as u64) as u32;
         let piece = self.piece_width as usize;
-        for p in 0..self.pieces as usize {
-            // Piece `p`: columns `p·piece ..`, read in place from the whole strip's rows.
-            let x0 = p * piece;
-            let width = piece.min(w - x0);
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.strips_tex,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d { x: 0, y: 0, z: slot * self.pieces + p as u32 },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                bytemuck::cast_slice(&held[x0 * n..]),
-                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some((w * n * 4) as u32), rows_per_image: Some(h as u32) },
-                wgpu::Extent3d { width: width as u32, height: h as u32, depth_or_array_layers: 1 },
-            );
+        // Each array its pieces: columns `p·piece ..` of piece `p`, read in place from the whole
+        // strip's rows (`n` floats a texel).
+        let write = |tex: &wgpu::Texture, data: &[f32], n: usize| {
+            for p in 0..self.pieces as usize {
+                let x0 = p * piece;
+                let width = piece.min(w - x0);
+                queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: tex,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d {
+                            x: 0,
+                            y: 0,
+                            z: slot * self.pieces + p as u32,
+                        },
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    bytemuck::cast_slice(&data[x0 * n..]),
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some((w * n * 4) as u32),
+                        rows_per_image: Some(h as u32),
+                    },
+                    wgpu::Extent3d {
+                        width: width as u32,
+                        height: h as u32,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        };
+        write(&self.strips_tex, &held, n);
+        if let Some(a) = angle {
+            write(&self.angles_tex, a, 1);
         }
         self.resident[slot as usize] = Some(k);
         Ok(())
@@ -635,13 +819,21 @@ impl Assembler {
     }
 
     fn encode_reproject(&self, enc: &mut wgpu::CommandEncoder) {
-        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("assemble.reproject.pass"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &self.main_view,
+        let target = |view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
                 resolve_target: None,
                 ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
-            })],
+            })
+        };
+        // With the angle, the frame's aux target beside the main one.
+        let mut targets = vec![target(&self.main_view)];
+        if self.angle {
+            targets.push(target(&self.aux_view));
+        }
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("assemble.reproject.pass"),
+            color_attachments: &targets,
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
@@ -662,15 +854,42 @@ impl Assembler {
                 self.texels.describe()
             )));
         }
+        if WindowLayout::reads_angle(colour) && !self.angle {
+            return Err(GpuError::Assembly(
+                "this coloring reads each orbit's final angle, and the window holds none".into(),
+            ));
+        }
+        let lines = colour.angle_lines();
         if let Some(h) = colour.color_hook.as_deref() {
-            if !h.stats.is_empty() {
+            // The final angle a strip keeps; nothing the orbit accumulates.
+            if h.stats.accumulates() {
                 return Err(GpuError::Assembly(
                     "the coloring hook reads orbit statistics, which a zoom video's strips do not keep".into(),
                 ));
             }
-            if self.hook.as_ref().map(|p| p.0) != Some(h.key) {
-                self.hook = Some((h.key, h.pipeline(device, &self.color_layout, OUT_FORMAT, "assemble.color_hook.pipeline", false)));
+            if self.hook.as_ref().map(|p| (p.0, p.1)) != Some((h.key, lines)) {
+                self.hook = Some((
+                    h.key,
+                    lines,
+                    h.pipeline(
+                        device,
+                        &self.color_layout,
+                        OUT_FORMAT,
+                        "assemble.color_hook.pipeline",
+                        lines,
+                    ),
+                ));
             }
+        } else if lines && self.color_lines.is_none() {
+            self.color_lines = Some(crate::fullscreen_pipeline_c(
+                device,
+                &self.shader,
+                &self.color_layout,
+                "fs_color",
+                &[OUT_FORMAT],
+                "assemble.color_lines.pipeline",
+                crate::color_constants(true),
+            ));
         }
         let u = self.uniforms(place)?;
         queue.write_buffer(&self.reproject_uniform, 0, bytemuck::bytes_of(&u));
@@ -692,8 +911,9 @@ impl Assembler {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            let pipeline = match (colour.color_hook.as_deref(), &self.hook) {
-                (Some(h), Some((key, p))) if *key == h.key => p,
+            let pipeline = match (colour.color_hook.as_deref(), &self.hook, &self.color_lines) {
+                (Some(h), Some((key, l, p)), _) if *key == h.key && *l == lines => p,
+                (None, _, Some(p)) if lines => p,
                 _ => &self.color_pipeline,
             };
             pass.set_pipeline(pipeline);
@@ -712,6 +932,33 @@ impl Assembler {
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("assemble.reprojected") });
         self.encode_reproject(&mut enc);
         read_texture(device, queue, enc, &self.main_tex, self.frame[0] * self.ss, self.frame[1] * self.ss)
+    }
+
+    /// [`Self::reprojected`] and the frame's aux target beside it, `(w·ss) × (h·ss)` samples of
+    /// `(0, 0, 1e30, final angle)` where the texel escaped and `(0, 0, 1e30, 0)` elsewhere, as an
+    /// iterate pass of a frame carrying the angle alone writes them. For a window holding the angle.
+    pub fn reprojected_aux(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        place: &FramePlacement,
+    ) -> Result<(Vec<f32>, Vec<f32>), GpuError> {
+        if !self.angle {
+            return Err(GpuError::Assembly("this window holds no angle".into()));
+        }
+        let main = self.reprojected(device, queue, place)?;
+        let enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("assemble.reprojected_aux"),
+        });
+        let aux = read_texture(
+            device,
+            queue,
+            enc,
+            &self.aux_tex,
+            self.frame[0] * self.ss,
+            self.frame[1] * self.ss,
+        )?;
+        Ok((main, aux))
     }
 }
 

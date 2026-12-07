@@ -96,6 +96,23 @@ fn a_window_holds_what_the_colouring_reads() {
     use fractadyne_core::coloring::ColorMethod;
     use crate::PaletteAa::{Distance, Neighbors, Off};
     let (smooth, distance) = (ColorMethod::Smooth.gpu_id(), ColorMethod::Distance.gpu_id());
+    // Decomposition (its angle held beside, `WindowLayout::angle`) reads the count as Smooth does.
+    let decomposition = ColorMethod::Decomposition.gpu_id();
+    for (aa, glow, want) in [
+        (Off, false, WindowTexels::Count),
+        (Distance, false, WindowTexels::CountDe),
+        (Off, true, WindowTexels::CountDe),
+    ] {
+        assert_eq!(
+            WindowTexels::for_colour(decomposition, false, glow, aa),
+            want
+        );
+        assert_eq!(WindowTexels::for_colour(smooth, false, glow, aa), want);
+    }
+    assert_eq!(
+        WindowTexels::for_colour(decomposition, true, false, Off),
+        WindowTexels::All
+    );
     // Smooth: the count alone; distance coloring, glow or the palette anti-aliased by the distance
     // (C8): and the DE; relief: everything.
     for aa in [Off, Neighbors] {
@@ -108,17 +125,75 @@ fn a_window_holds_what_the_colouring_reads() {
     for (m, g) in [(smooth, false), (smooth, true), (distance, false), (distance, true)] {
         assert_eq!(WindowTexels::for_colour(m, true, g, Distance), WindowTexels::All);
     }
-    // The aux methods, and a number no method has, keep everything.
-    for m in ColorMethod::ALL.into_iter().filter(|m| m.reads_aux()).map(ColorMethod::gpu_id).chain([ColorMethod::ALL.len() as u32, 99]) {
-        assert_eq!(WindowTexels::for_colour(m, false, false, Off), WindowTexels::All);
+    // The methods that read a running statistic (which assembly refuses), and a number no method
+    // has, keep everything.
+    let running = |m: &ColorMethod| m.reads_aux() && *m != ColorMethod::Decomposition;
+    for m in ColorMethod::ALL
+        .into_iter()
+        .filter(running)
+        .map(ColorMethod::gpu_id)
+        .chain([ColorMethod::ALL.len() as u32, 99])
+    {
+        assert_eq!(
+            WindowTexels::for_colour(m, false, false, Off),
+            WindowTexels::All
+        );
     }
     let shape = StripShape { width: 27_683, rows: 3_059, rows_per_octave: 3_054.0, sample_offset: 0.5, row_step: 2.27e-4, strips: 130 };
     let whole = window_bytes(shape, 14, WindowLayout::default(), 32_768);
     assert_eq!(whole, 14 * 27_683 * 3_059 * 16);
-    let count = WindowLayout { texels: WindowTexels::Count, piece_max: 0 };
+    let count = WindowLayout {
+        texels: WindowTexels::Count,
+        piece_max: 0,
+        angle: false,
+    };
     assert_eq!(window_bytes(shape, 14, count, 32_768) * 4, whole);
     // In pieces: whole pieces, the last one's spare columns too.
     let wide = StripShape { width: 36_911, ..shape };
     assert_eq!(window_bytes(wide, 15, count, 32_768), 15 * 2 * 18_456 * 3_059 * 4);
     assert_eq!(window_bytes(wide, 15, WindowLayout { piece_max: 10_000, ..count }, 32_768), 15 * 4 * 9_228 * 3_059 * 4);
+    // The final angle (coloring plan §11, item 4b): 4 bytes more a texel, laid out as the strips are,
+    // pieces and all.
+    assert_eq!(
+        window_bytes(
+            shape,
+            14,
+            WindowLayout {
+                angle: true,
+                ..count
+            },
+            32_768
+        ),
+        2 * window_bytes(shape, 14, count, 32_768)
+    );
+    assert_eq!(
+        window_bytes(
+            shape,
+            14,
+            WindowLayout {
+                angle: true,
+                ..WindowLayout::default()
+            },
+            32_768
+        ),
+        whole / 16 * 20
+    );
+    assert_eq!(
+        window_bytes(
+            wide,
+            15,
+            WindowLayout {
+                piece_max: 10_000,
+                angle: true,
+                ..count
+            },
+            32_768
+        ),
+        15 * 4 * 9_228 * 3_059 * 8
+    );
+    // ...and the frame an aux grid as large as its sample grid, 16 bytes a sample.
+    assert_eq!(
+        frame_bytes([640, 360], 2, true) - frame_bytes([640, 360], 2, false),
+        1280 * 720 * 16
+    );
 }

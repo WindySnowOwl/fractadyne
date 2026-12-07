@@ -44,6 +44,10 @@ pub(crate) struct ZoomVideoUi {
     /// (`fractadyne_gpu::WindowTexels`), refreshed every time the dialog draws, as the coloring
     /// can change while it is open. It sets the memory the dialog asks of the card.
     pub(crate) texels: fractadyne_gpu::WindowTexels,
+    /// Whether the window holds each texel's final angle too, for a coloring that reads it (Angle
+    /// phase, Binary decomposition, the rays, Decomposition: `fractadyne_gpu::WindowLayout::angle`),
+    /// refreshed as `texels` is.
+    pub(crate) angle: bool,
     /// Opens (or closes) the "How it works" section once, the next time the dialog draws: the
     /// `--uitest` walk photographs it open. `None` leaves it as the user left it.
     pub(crate) about_open: Option<bool>,
@@ -91,6 +95,7 @@ impl Default for ZoomVideoUi {
             rotate: 0.0,
             ss: 1,
             texels: fractadyne_gpu::WindowTexels::All,
+            angle: false,
             about_open: None,
             bla: true,
             normalize: false,
@@ -139,10 +144,26 @@ pub(crate) fn zoom_video_plan(z: &ZoomVideoUi, max_dim: u32) -> ZoomPlan {
     let seconds = (z.end_log2 - z.start_log2).max(0.0) / z.speed.max(1e-9);
     let frames = crate::assemble::dive_frames(z.start_log2, z.end_log2.max(z.start_log2 + 1e-9), z.speed.max(1e-9), z.fps).len() as u64;
     let layers = fractadyne_gpu::layers_for_frame(z.width * z.ss, z.height * z.ss);
-    let layout = fractadyne_gpu::WindowLayout { texels: z.texels, piece_max: 0 };
-    let gpu = fractadyne_gpu::window_bytes(crate::assemble::shape_of_map(&map, strips), layers, layout, max_dim)
-        + fractadyne_gpu::frame_bytes([z.width, z.height], z.ss);
-    ZoomPlan { frames, seconds, strips, width: map.width, rows: map.rows, layers, gpu }
+    let layout = fractadyne_gpu::WindowLayout {
+        texels: z.texels,
+        piece_max: 0,
+        angle: z.angle,
+    };
+    let gpu = fractadyne_gpu::window_bytes(
+        crate::assemble::shape_of_map(&map, strips),
+        layers,
+        layout,
+        max_dim,
+    ) + fractadyne_gpu::frame_bytes([z.width, z.height], z.ss, z.angle);
+    ZoomPlan {
+        frames,
+        seconds,
+        strips,
+        width: map.width,
+        rows: map.rows,
+        layers,
+        gpu,
+    }
 }
 
 /// The word the dialog's messages choose by (`$held`): what the window keeps of a texel.
@@ -270,8 +291,6 @@ impl FractadyneApp {
             Some(tr!(zoom_video_no_fractal, fractal = self.fractal.name()))
         } else if !self.coloring.color_method.can(crate::Capability::Strips) {
             Some(tr!(zoom_video_no_method))
-        } else if self.picture_reads_angle() {
-            Some(tr!(zoom_video_no_angle))
         } else if self.coloring.interior_of(self.coloring.color_method)
             == crate::InteriorMode::Period
         {
@@ -285,6 +304,17 @@ impl FractadyneApp {
         } else {
             None
         }
+    }
+
+    /// Whether a zoom video of the session's coloring holds each orbit's final angle in its window
+    /// (coloring plan §11, item 4b): the statistics an export of the dive's first frame carries (the
+    /// assembly's coloring is built at 1x, where Mandelbrot renders directly) have the angle exactly
+    /// when the assembler's window holds it (`fractadyne_gpu::WindowLayout::reads_angle` of that
+    /// request).
+    pub(crate) fn zoom_video_holds_angle(&self) -> bool {
+        self.coloring
+            .export_orbit_stats(crate::RenderMode::Direct)
+            .has(fractadyne_core::coloring::Stat::Angle)
     }
 
     /// Open the dialog for the current view (or show the render in progress).
@@ -391,8 +421,19 @@ impl FractadyneApp {
         let running = self.zoom_video.child.is_some();
         let card = (self.max_texture_dim, self.sysinfo.vram_mb << 20);
         // The window holds what the session's coloring reads, which can change while this is open.
-        self.zoom_video.texels =
-            fractadyne_gpu::WindowTexels::for_colour(self.coloring.color_method.gpu_id(), self.effects.light, self.effects.de, self.palette_aa());
+        // What reads the distance, as `WindowTexels::for_request` asks it of the assembly's coloring:
+        // the glow, edge shading, the equipotential lines and rays, Binary decomposition.
+        let reads_de = self.effects.de
+            || self.effects.edge_shade().on()
+            || self.effects.grid_lines(self.coloring.rays).draws()
+            || self.coloring.angle_coloring().binary > 0.0;
+        self.zoom_video.texels = fractadyne_gpu::WindowTexels::for_colour(
+            self.coloring.color_method.gpu_id(),
+            self.effects.light,
+            reads_de,
+            self.palette_aa(),
+        );
+        self.zoom_video.angle = self.zoom_video_holds_angle();
         let mut open = self.zoom_video.open;
         let (mut go, mut stop, mut browse, mut browse_keep, mut copy_cmd, mut close_dialog) = (false, false, false, false, false, false);
         let mut to_farm: Option<String> = None;
@@ -560,8 +601,20 @@ impl FractadyneApp {
                 );
                 ui.label(egui::RichText::new(&summary).monospace());
                 let gb = |b: u64| crate::i18n::decimal(b as f64 / (1u64 << 30) as f64, 1);
-                ui.label(egui::RichText::new(tr!(zoom_video_memory, size = gb(plan.gpu))).monospace().weak())
-                    .on_hover_text(tr!(zoom_video_memory_hover, layers = plan.layers, held = held_word(z.texels)));
+                let mut hover = tr!(
+                    zoom_video_memory_hover,
+                    layers = plan.layers,
+                    held = held_word(z.texels)
+                );
+                if z.angle {
+                    hover = format!("{hover} {}", tr!(zoom_video_memory_angle));
+                }
+                ui.label(
+                    egui::RichText::new(tr!(zoom_video_memory, size = gb(plan.gpu)))
+                        .monospace()
+                        .weak(),
+                )
+                .on_hover_text(hover);
                 if z.keep {
                     // ~11 bytes a texel: measured on a 720p dive's strips (31 strips, 805 MB).
                     let disk = plan.strips * plan.width as u64 * plan.rows as u64 * 11;

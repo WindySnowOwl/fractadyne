@@ -63,6 +63,8 @@ fn a_strip_file_becomes_the_main_target_an_iterate_pass_writes() {
     let de: Vec<f32> = (0..8).map(|i| i as f32 - 3.0).collect();
     let nx: Vec<f32> = (0..8).map(|i| 0.1 * i as f32).collect();
     let ny: Vec<f32> = (0..8).map(|i| -0.1 * i as f32).collect();
+    // The final angle where the texel escaped, 0 elsewhere (`strip_channels`).
+    let t: Vec<f32> = vec![0.125, 0.0, 0.0, 0.875, 0.5, 0.25, 0.375, 0.0625];
     let d = tmp("strip");
     let p = d.join("strip_000000.exr");
     fractadyne_export::write_exr_channels(
@@ -70,17 +72,35 @@ fn a_strip_file_becomes_the_main_target_an_iterate_pass_writes() {
         4,
         2,
         vec![
-            ExrChannel { name: "N", data: ExrChannelData::U32(n.clone()) },
-            ExrChannel { name: "NF", data: ExrChannelData::F32(nf.clone()) },
-            ExrChannel { name: "T", data: ExrChannelData::F32(vec![0.0; 8]) },
-            ExrChannel { name: "DE", data: ExrChannelData::F32(de.clone()) },
-            ExrChannel { name: "NX", data: ExrChannelData::F32(nx.clone()) },
-            ExrChannel { name: "NY", data: ExrChannelData::F32(ny.clone()) },
+            ExrChannel {
+                name: "N",
+                data: ExrChannelData::U32(n.clone()),
+            },
+            ExrChannel {
+                name: "NF",
+                data: ExrChannelData::F32(nf.clone()),
+            },
+            ExrChannel {
+                name: "T",
+                data: ExrChannelData::F32(t.clone()),
+            },
+            ExrChannel {
+                name: "DE",
+                data: ExrChannelData::F32(de.clone()),
+            },
+            ExrChannel {
+                name: "NX",
+                data: ExrChannelData::F32(nx.clone()),
+            },
+            ExrChannel {
+                name: "NY",
+                data: ExrChannelData::F32(ny.clone()),
+            },
         ],
         None,
     )
     .unwrap();
-    let main = strip_main(&p, &map).expect("read");
+    let main = strip_texels(&p, &map, false).expect("read").main;
     let smooth: Vec<f32> = main.chunks_exact(4).map(|t| t[0]).collect();
     assert_eq!(smooth, vec![7.25, -1.0, -2.0, (123_456_789.5f64) as f32, 1.0, 2.75, 3.125, 4.0625]);
     for i in 0..8 {
@@ -88,7 +108,76 @@ fn a_strip_file_becomes_the_main_target_an_iterate_pass_writes() {
     }
     // A strip of another size is not this dive's.
     let other = ExpMap { width: 5, ..map };
-    assert!(strip_main(&p, &other).is_err());
+    assert!(strip_texels(&p, &other, false).is_err());
+    // With the angle (a window that holds it): the main target as before, and `T` as it is.
+    let both = strip_texels(&p, &map, true).expect("read with the angle");
+    assert_eq!(both.main, main);
+    assert_eq!(both.angle.as_deref(), Some(t.as_slice()));
+    assert!(
+        strip_texels(&p, &map, false).expect("read").angle.is_none(),
+        "read only when asked"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A strip rendered in this run keeps its angles as its file would (`strip_channels`): the strip
+/// aux target's last lane where the texel escaped, 0 where it did not (inside, or not computed).
+#[test]
+fn a_rendered_strip_keeps_the_angles_its_file_would() {
+    let main = [
+        3.5f32, 0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+    ];
+    let aux = [
+        0.0f32, 3.0, 0.5, 0.25, 9.0, 9.0, 9.0, 0.75, 9.0, 9.0, 9.0, 0.5, 0.0, 0.0, 0.0, 0.875,
+    ];
+    assert_eq!(strip_angles(&main, &aux), vec![0.25, 0.0, 0.0, 0.875]);
+}
+
+/// A strip file without its `T` channel cannot give a window that holds the angle its angles.
+#[test]
+fn a_strip_without_its_angles_is_refused_for_a_window_that_holds_them() {
+    let map = ExpMap {
+        width: 2,
+        rows: 1,
+        r0_log2: 1.0,
+        layout: StripRows::Conformal,
+    };
+    let d = tmp("strip-no-t");
+    let p = d.join("strip_000000.exr");
+    let f = |v: f32| ExrChannelData::F32(vec![v; 2]);
+    fractadyne_export::write_exr_channels(
+        &p,
+        2,
+        1,
+        vec![
+            ExrChannel {
+                name: "N",
+                data: ExrChannelData::U32(vec![5, 6]),
+            },
+            ExrChannel {
+                name: "NF",
+                data: f(0.5),
+            },
+            ExrChannel {
+                name: "DE",
+                data: f(0.0),
+            },
+            ExrChannel {
+                name: "NX",
+                data: f(1.0),
+            },
+            ExrChannel {
+                name: "NY",
+                data: f(0.0),
+            },
+        ],
+        None,
+    )
+    .unwrap();
+    assert!(strip_texels(&p, &map, false).is_ok());
+    assert!(strip_texels(&p, &map, true)
+        .err()
+        .is_some_and(|e| e.contains("T channel")));
     let _ = std::fs::remove_dir_all(&d);
 }
 

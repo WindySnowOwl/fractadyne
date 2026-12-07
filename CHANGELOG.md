@@ -12,6 +12,15 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Zoom videos draw Angle phase, Binary decomposition, Rays and Decomposition.** A zoom video is
+  built from strips, and the Render zoom video window and `--assemble` refused these colorings,
+  since they read the angle at which each orbit escapes. The strips kept that angle all along: now a
+  video carries it into its frames, so they come out as a picture of the same view does, and
+  Decomposition joins the methods a video can use. Strips kept from an earlier video have the angle
+  too, so `--assemble` can recolor them this way. Colored by the angle, a video needs more graphics
+  memory, which the window counts: a 1080p video with Binary decomposition took 0.9 GB instead of
+  0.6 GB on an RTX 3080, and 2 to 4% more time a frame. The window's estimate also counts what Edge
+  shading and Equipotential lines need with the palette's anti-aliasing off, which it left out.
 - **The Preview methods window calculates its pictures without a click.** A method the view on
   screen cannot be recolored into needs a calculation of its own, and the window priced each one
   from a much smaller test picture scaled up by its pixels. On a fast graphics card that priced every
@@ -39,7 +48,7 @@ detail is in the git history.
   statistic came out wrong in a zoom video, and nothing said so: the band texture went missing, a
   layer turned the video nearly black, and the inside turned one flat color. Now the Render zoom
   video window names them and keeps Render grayed out until they are off, and `--assemble` and
-  `--render-zoom-video` refuse them by name, as they already did the angle options.
+  `--render-zoom-video` refuse them by name.
 - **A normalized export with Angle phase, Binary decomposition or Rays uses every graphics card.**
   Rendered with `--normalize --gpus`, such an export stayed on the window's card alone, as the
   split did not carry the escape angle these colorings read. Now each card brings it back with its
@@ -163,7 +172,7 @@ detail is in the git history.
   and without Equipotential lines the rays are drawn alone. Rays need a distance estimate
   (Mandelbrot, Multibrot and Phoenix); the other two work for every family but Newton. Turning on
   the first of them calculates the view once more, and after that they only recolor it. Zoom
-  videos cannot use them, and say so. View files keep them (`angle_phase`, `binary_decomposition`,
+  videos draw them too. View files keep them (`angle_phase`, `binary_decomposition`,
   `binary_decomposition_strength`, `equipotential_rays`), a tour's keyframes can state them, and on
   the command line they are `--angle-phase X`, `--binary-decomposition`,
   `--binary-decomposition-strength S` and `--equipotential-rays`.

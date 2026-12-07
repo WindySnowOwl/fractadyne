@@ -80,10 +80,41 @@ fn the_summary_is_the_dive_the_command_line_will_render() {
     assert_eq!(p.frames, crate::assemble::dive_frames(0.0, 20.0, 2.0, 30.0).len() as u64);
     assert_eq!(p.layers, fractadyne_gpu::layers_for_frame(640, 360));
     let window = p.layers as u64 * p.width as u64 * p.rows as u64 * 16;
-    assert_eq!(p.gpu, window + fractadyne_gpu::frame_bytes([640, 360], 1), "the whole window and the frame");
+    assert_eq!(
+        p.gpu,
+        window + fractadyne_gpu::frame_bytes([640, 360], 1, false),
+        "the whole window and the frame"
+    );
     // Smooth coloring's window holds the count alone: a quarter.
-    let smooth = zoom_video_plan(&ZoomVideoUi { texels: T::Count, ..dialog() }, 32768);
-    assert_eq!(smooth.gpu, window / 4 + fractadyne_gpu::frame_bytes([640, 360], 1));
+    let smooth = zoom_video_plan(
+        &ZoomVideoUi {
+            texels: T::Count,
+            ..dialog()
+        },
+        32768,
+    );
+    assert_eq!(
+        smooth.gpu,
+        window / 4 + fractadyne_gpu::frame_bytes([640, 360], 1, false)
+    );
+    // A coloring by the final angle: the window holds it too (4 bytes a texel), and the frame an aux
+    // grid.
+    let angle = zoom_video_plan(
+        &ZoomVideoUi {
+            texels: T::Count,
+            angle: true,
+            ..dialog()
+        },
+        32768,
+    );
+    assert_eq!(
+        angle.gpu,
+        window / 2 + fractadyne_gpu::frame_bytes([640, 360], 1, true)
+    );
+    assert_eq!(
+        fractadyne_gpu::frame_bytes([640, 360], 1, true),
+        fractadyne_gpu::frame_bytes([640, 360], 1, false) + 640 * 360 * 16
+    );
     // Anti-aliasing widens the strips and the window.
     let p2 = zoom_video_plan(&ZoomVideoUi { ss: 2, texels: T::All, ..dialog() }, 32768);
     assert!(p2.width > p.width * 2 - 2 && p2.gpu > p.gpu * 4);

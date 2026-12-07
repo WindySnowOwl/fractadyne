@@ -84,6 +84,67 @@ impl FractadyneApp {
         z.progress_frames = None;
     }
 
+    /// `f` asked with the colorings by the final angle on (`on`: Decomposition, with Angle phase,
+    /// Binary decomposition and the rays) or with none of them (Smooth), then the coloring put back.
+    pub(crate) fn uitest_with_angle_colorings<T>(
+        &mut self,
+        on: bool,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let c = &mut self.coloring;
+        let was = (
+            c.color_method,
+            c.angle_phase,
+            c.binary_decomposition,
+            c.binary_strength,
+            c.rays,
+        );
+        c.color_method = if on {
+            crate::ColorMethod::Decomposition
+        } else {
+            crate::ColorMethod::Smooth
+        };
+        (
+            c.angle_phase,
+            c.binary_decomposition,
+            c.binary_strength,
+            c.rays,
+        ) = if on {
+            (0.8, true, 0.6, true)
+        } else {
+            (0.0, false, 0.5, false)
+        };
+        let out = f(self);
+        let c = &mut self.coloring;
+        (
+            c.color_method,
+            c.angle_phase,
+            c.binary_decomposition,
+            c.binary_strength,
+            c.rays,
+        ) = was;
+        out
+    }
+
+    /// The dialog over a view colored by the final angle (coloring plan §11, item 4b): no refusal,
+    /// asked of the dialog's own rule with those colorings on, then put back, as the steps before;
+    /// and whether the window it prices holds the angle with them and without (for the step's check).
+    /// No render.
+    pub(crate) fn uitest_seed_zoom_video_angle(&mut self) {
+        self.uitest_seed_zoom_video();
+        let why = self.uitest_with_angle_colorings(true, |app| {
+            app.zoom_video_refusal(app.zoom_video.end_log2)
+        });
+        let with = self.uitest_with_angle_colorings(true, |app| app.zoom_video_holds_angle());
+        let without = self.uitest_with_angle_colorings(false, |app| app.zoom_video_holds_angle());
+        self.harness.uitest_zoom_angle = Some((with, without));
+        let z = &mut self.zoom_video;
+        z.unsupported = why;
+        z.keep = false;
+        z.progress.clear();
+        z.progress_frames = None;
+    }
+
     /// The dialog with its "How it works, and when to use Render tour instead" section open, before
     /// any render: the walk checks the section's paragraphs fit the window. The section is closed
     /// again by the next seed (`about_open`), so later steps photograph the dialog as it opens.

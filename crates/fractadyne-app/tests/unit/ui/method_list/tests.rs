@@ -20,8 +20,8 @@ fn every_capability_is_noted_or_told_elsewhere() {
 /// renderer's established rules give: the count and the distance give up nothing; stripe, triangle
 /// and the trap are calculated step by step between 1e4x and 1e28x (no series, no band BLA) and
 /// take BLA past it; decomposition skips as the count does (its final angle is read at escape,
-/// coloring plan B8); every statistics method is refused by glitch correction and by zoom videos'
-/// strips.
+/// coloring plan B8); every method of a running statistic is refused by glitch correction and by
+/// zoom videos' strips, which keep the final angle (§11, item 4b).
 #[test]
 fn the_notes_are_the_established_ones() {
     use MethodNote::*;
@@ -32,8 +32,9 @@ fn the_notes_are_the_established_ones() {
     for m in [ColorMethod::Stripe, ColorMethod::TriangleIneq, ColorMethod::OrbitTrap] {
         assert_eq!(notes(m), [NoSkipShallow, NoGlitchCorrection, NoZoomVideo], "{m:?}");
     }
-    // The final angle goes through the corrector (coloring plan D1).
-    assert_eq!(notes(ColorMethod::Decomposition), [NoZoomVideo]);
+    // The final angle goes through the corrector (coloring plan D1) and zoom videos' strips (§11,
+    // item 4b).
+    assert_eq!(notes(ColorMethod::Decomposition), []);
 }
 
 /// A note says a method gives something up only where the view would otherwise give it: on a
@@ -50,4 +51,5 @@ fn a_note_only_where_the_view_would_give_it() {
     let videos = Offered { zoom_video: true, ..Offered::default() };
     assert_eq!(method_notes(ColorMethod::OrbitTrap, videos), [MethodNote::NoZoomVideo]);
     assert_eq!(method_notes(ColorMethod::Distance, videos), []);
+    assert_eq!(method_notes(ColorMethod::Decomposition, videos), []);
 }

@@ -1867,7 +1867,8 @@ with Edge shading (C3) and Steps (C2).
   escape count its angle, 0 to 1, came out one flat color. The self-test's normalized check had
   only Smooth with Binary decomposition. Found 2026-11-29 from the user's question and refused
   again, as before D1, with a check that failed first. A normalized export that carries the angle
-  does not split across cards. Zoom videos refuse it (strips keep the main lane only).
+  does not split across cards. Zoom videos refused it (a strip keeps the angle, but assembly
+  carried the main lane alone): since §11 item 4b they carry it ("D1 in zoom videos" below).
 - Angle phase swamps most methods: at -1.5, Smooth, Distance, the orbit trap's outside and
   Decomposition look alike, so a method switch can look as if it did nothing (the user,
   2026-11-29). The switch itself is right: live, with the palette fitting off, Decomposition to
@@ -1900,7 +1901,7 @@ with Edge shading (C3) and Steps (C2).
   running view, each with a control that the option drew. The live view's pipeline with them is
   built on a worker after start-up (`warm_color_lines`, about 20 ms; on OpenGL by the first frame
   that needs it), a coloring hook's by its first frame that needs it; exports build the one they
-  need; zoom videos keep the one without (a strip keeps no angle, and they refuse the options).
+  need; zoom videos build the one with them on their first frame that draws one (§11, item 4b).
   Sabotaged (`angle_lines` always false), the self-test `angle-colorings` fails 5 of its 13 checks
   (each coloring's definition, the corrected and the normalized exports). ⛔The walk's
   `angle-binary-recolors` passed the sabotage: it compared Binary decomposition's picture with the
@@ -1919,6 +1920,41 @@ with Edge shading (C3) and Steps (C2).
   set, so only those turning at most 2,500 times a pixel are judged. Sabotaged, each caught by its
   own check alone: the corrector keeping the old angle, no footprint for the phase, no test for a
   missing angle.
+
+**D1 in zoom videos (2026-12-07, §11 item 4b, `feat/zoom-video-angle`).** A strip has kept each
+texel's final angle from the start (`T`, the strip module's `strip_aux`: the expression of the flat
+resolve's `aux_angle` on the same z), and assembly refused what reads it. Now:
+
+- A frame colored by the angle (`WindowLayout::reads_angle`: Angle phase, Binary decomposition and
+  the rays over any method, Decomposition, a hook reading `l.angle`) has a window holding it beside
+  the main lanes, an R32 array laid out as the strips' pieces, and the reprojection
+  (`fs_assemble_angle`) writes the frame's aux target, `(0, 0, 1e30, angle)` where the texel escaped
+  and `AUX_NONE` elsewhere, as an iterate pass of a frame carrying the angle alone writes it. The
+  color pass reads it as any export's; the pipeline with Binary decomposition and the rays is built
+  on the first frame that draws one. Strips rendered in the run give their aux target's last lane
+  (`strip_angles`), strips from a folder their `T` (`strip_texels`).
+- Decomposition goes through strips (`Capability::Strips`: no running statistic), with Smooth's
+  window (`WindowTexels::for_colour`); before it held everything, as any aux method did.
+- ⛔Binary decomposition reads the distance estimate whatever the palette's anti-aliasing (its box
+  filter's width is the angle's slope, `angle_slope`), so a point-sampled Smooth window, the count
+  alone, drew its halves wrong: 42,346 pixels of 76 frames in the self-test's window check, which
+  failed first. `for_request` counts it among what reads the distance, and the dialog's estimate asks
+  the same (it also left out edge shading and the lines).
+- Checked: the self-test group `assemble`, 8 of 8. The geometry check with the angle: 311,022
+  samples' aux the angle of the texel `locate` names, 0 wrong. The window check by 8 colorings by the
+  angle (each anti-aliased and point sampled), with its controls (the angle held in 2,516 escaped
+  samples of a frame, each coloring changing 21,060 pixels or more, each refused by a window without
+  the angle for the angle's sake). Against the flat render the angles agree better than the shifted
+  control's at every depth (81.7% within 0.01 turn against 66.2% at 1x), and a frame colored by them
+  is `color_iter_aux_ss`'s on the same samples to the bit. Sabotaged (`strip_angles` mirrored), that
+  check fails at 3 of 5 depths (1.9% against 66.2% at 1x); at the other two the control is near
+  chance. The walk step `zoom-video-angle`. Stills against the video's frames, looked at, at 2^14
+  and 2^20 for each coloring: the same cells, rays and fans; Binary decomposition's dark halves on
+  99.1% and 96.4% of the same pixels (chance 50%). The video normalizes its palette by default and a
+  still does not, which is the remaining difference.
+- Measured (RTX 3080, the seahorse dive to 2^14 at 1080p, 421 frames, two runs of three
+  interleaved rounds): the GPU 18.8 to 19.0 ms a frame plain, 19.3 to 19.5 with Binary
+  decomposition, 19.1 with Decomposition; the window 508 → 762 MB, the frame 100 → 133 MB.
 
 ### E. Statistic combinations (tier 1 after B3)
 
@@ -2208,15 +2244,15 @@ these items" (the orbit-shape colorings, F3). The work comes after the deep-drag
 `VALUE_REFRESH`, which has its own plan), in this order unless a dependency says otherwise. The user confirmed this scope
 and order (2026-12-03, "yes").
 
-| Order | Item                                                                                                                                                                                       | Why in this release                                    |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| 1     | The color pass's 0.7 ms with the angle options off (TODO.md, "Coloring plan follow-ups"): done 2026-12-06 (D1, "The cost, fixed")                                                          | every frame pays it                                    |
-| 2     | D3: the inside by its period: done 2026-12-06 ("D3 as built")                                                                                                                              | small; G2 and the parameter plane's basins build on it |
-| 3     | D4 follow-ups: basins for the parameter plane (done 2026-12-07, "D4 point 4 as built"); stop an interior orbit at the cycle (done 2026-12-07, "D4 point 3 as built")                       | finishes D4                                            |
-| 4     | D1 follow-ups: zoom videos say what they drop (done 2026-12-06, refused by name); the angle options in a zoom video; a normalized export with the angle on several cards (done 2026-12-06) | finishes D1                                            |
-| 5     | F2: a fifth aux lane                                                                                                                                                                       | F3 needs a lane                                        |
-| 6     | F3: orbit shape                                                                                                                                                                            | the user's request (2026-12-03)                        |
-| 7     | F4's text outlines                                                                                                                                                                         | the user's request (2026-11-14)                        |
+| Order | Item                                                                                                                                                                                                                              | Why in this release                                    |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1     | The color pass's 0.7 ms with the angle options off (TODO.md, "Coloring plan follow-ups"): done 2026-12-06 (D1, "The cost, fixed")                                                                                                 | every frame pays it                                    |
+| 2     | D3: the inside by its period: done 2026-12-06 ("D3 as built")                                                                                                                                                                     | small; G2 and the parameter plane's basins build on it |
+| 3     | D4 follow-ups: basins for the parameter plane (done 2026-12-07, "D4 point 4 as built"); stop an interior orbit at the cycle (done 2026-12-07, "D4 point 3 as built")                                                              | finishes D4                                            |
+| 4     | D1 follow-ups: zoom videos say what they drop (done 2026-12-06, refused by name); the angle options in a zoom video (done 2026-12-07, "D1 in zoom videos"); a normalized export with the angle on several cards (done 2026-12-06) | finishes D1                                            |
+| 5     | F2: a fifth aux lane                                                                                                                                                                                                              | F3 needs a lane                                        |
+| 6     | F3: orbit shape                                                                                                                                                                                                                   | the user's request (2026-12-03)                        |
+| 7     | F4's text outlines                                                                                                                                                                                                                | the user's request (2026-11-14)                        |
 
 Proposed for after 0.4.0-beta.1: F1 (exponential smoothing for Newton), F5 (atom domains), F6
 (pixel-width traps), G1 to G7 (research; each starts with a prototype; G8 shipped as B10).

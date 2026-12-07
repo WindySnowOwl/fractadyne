@@ -2648,8 +2648,7 @@ zoom-video-about-choose = Use this window for a straight dive into one point, an
 zoom-video-no-julia = Zoom videos dive into the Mandelbrot set and Multibrot 3–8, not Julia sets yet.
 # $fractal: the fractal's name.
 zoom-video-no-fractal = Zoom videos dive into the Mandelbrot set and Multibrot 3–8 for now, not { $fractal }.
-zoom-video-no-method = This coloring reads statistics a zoom video's strips do not keep (stripe, triangle inequality, orbit trap, decomposition): choose smooth, distance estimate, relief or glow.
-zoom-video-no-angle = Angle phase, Binary decomposition and Rays use each orbit's escape angle, which a zoom video's strips do not keep: turn them off first.
+zoom-video-no-method = This coloring reads statistics a zoom video's strips do not keep (stripe, triangle inequality, orbit trap): choose smooth, distance estimate, decomposition, relief or glow.
 zoom-video-no-stats = Turn off { $options } first: each reads an orbit statistic (stripe, triangle inequality or orbit trap) that a zoom video's strips do not keep.
 zoom-video-no-period = An inside colored by the period reads each orbit's cycle, which a zoom video's strips do not keep: choose another inside first.
 zoom-video-too-shallow = Zoom in first: the video dives from its start into the current view.
@@ -2693,6 +2692,9 @@ zoom-video-memory-hover =
         [distance] The card holds the { $layers } strips a frame shows at once. Each keeps the iteration count and the distance estimate, which this coloring reads: twice what smooth coloring needs.
        *[all] The card holds the { $layers } strips a frame shows at once. Each keeps everything relief lighting reads: four times what smooth coloring needs.
     }
+# Added after zoom-video-memory-hover when the coloring reads each orbit's escape angle (Angle phase, Binary
+# decomposition, Rays or the Decomposition method).
+zoom-video-memory-angle = Each strip also keeps every orbit's escape angle, which this coloring reads, and the frame keeps it for each sample.
 # The disk space the kept strips take (an estimate). $size: a number of gigabytes.
 zoom-video-disk = ≈{ $size } GB of strips on disk
 # $width × $height: the frame's samples; $limit: the graphics card's largest texture side.

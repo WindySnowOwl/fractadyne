@@ -89,6 +89,9 @@ pub(crate) struct HarnessModes {
     /// `--uitest`: the method sheet leaves a finished cell's answer where it is, so a step can
     /// capture the cell as it shows while it calculates.
     pub(crate) uitest_sheet_hold: bool,
+    /// `--uitest`'s step `zoom-video-angle`: whether the zoom video's window holds the final angle
+    /// with the colorings by it on and with Smooth alone, asked as the step is seeded.
+    pub(crate) uitest_zoom_angle: Option<(bool, bool)>,
     pub(crate) soak: Option<crate::harness::soak::Soak>,
     /// `--recordtest [FRAMES]`: the frame record's own gate — does it record every frame, fill
     /// every required field, and survive an abort? See `mod recordtest`.

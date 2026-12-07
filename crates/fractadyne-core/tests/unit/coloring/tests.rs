@@ -267,8 +267,9 @@ fn the_shader_constants_are_the_table() {
 /// The capability table as it stands (coloring plan B4): the methods colored from the main lane go
 /// everywhere; the running statistics keep BLA but lose the series, the walk, glitch correction,
 /// the normalized export and strips; decomposition's final angle, read at escape, keeps BLA, the
-/// series and the walk (B8), goes through the corrector too (D1), and loses strips, which keep the
-/// main lane alone. The normalized export fits the escape count's range, so it is Smooth's alone
+/// series and the walk (B8), goes through the corrector too (D1), and through strips, which keep
+/// the main lane and the angle (§11, item 4b). The normalized export fits the escape count's range,
+/// so it is Smooth's alone
 /// (Decomposition came out one flat color with it, and Distance and Fringe lost theirs,
 /// 2026-11-29). A change here changes what a menu or a dialog offers, so it should be deliberate.
 #[test]
@@ -281,7 +282,7 @@ fn the_capability_table_is_the_established_one() {
             Smooth => &Capability::ALL,
             Distance | Fringe => &[GlitchCorrection, Strips, LiveWalk, Series, Bla],
             Stripe | TriangleIneq | OrbitTrap => &[Bla],
-            Decomposition => &[GlitchCorrection, LiveWalk, Series, Bla],
+            Decomposition => &[GlitchCorrection, Strips, LiveWalk, Series, Bla],
         };
         assert_eq!(can, want, "{m:?}");
         // The deep G-buffer changes none of it: the iteration's answers read the same off the

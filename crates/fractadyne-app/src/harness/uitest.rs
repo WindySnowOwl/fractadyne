@@ -104,6 +104,7 @@ enum Screen {
     /// The same dialog refusing the inside colored by the period, shaded by the trap (seeded the
     /// same way): the cycle is what it names, not the trap's statistic.
     ZoomVideoPeriod,
+    ZoomVideoAngle,
     /// File ▸ Render client… and Tools ▸ Render on farm…, ⚠SEEDED with a sample status (a client
     /// mid-job; a job with machines of two GPU classes and one removed): no farm is started in the
     /// walk, and the empty windows would photograph forms around no data.
@@ -1985,6 +1986,7 @@ fn build_steps() -> Vec<Step> {
         screen("zoom-video-about", Screen::ZoomVideoAbout),
         screen("zoom-video-stats", Screen::ZoomVideoStats),
         screen("zoom-video-period", Screen::ZoomVideoPeriod),
+        screen("zoom-video-angle", Screen::ZoomVideoAngle),
         screen("farm-client", Screen::FarmClient),
         screen("farm-client-gpus", Screen::FarmClientGpus),
         screen("farm-client-find", Screen::FarmClientFind),
@@ -5506,6 +5508,7 @@ impl FractadyneApp {
             Screen::ZoomVideoAbout => self.uitest_seed_zoom_video_about(),
             Screen::ZoomVideoStats => self.uitest_seed_zoom_video_stats(),
             Screen::ZoomVideoPeriod => self.uitest_seed_zoom_video_period(),
+            Screen::ZoomVideoAngle => self.uitest_seed_zoom_video_angle(),
             Screen::FarmClient => self.uitest_seed_farm_client(),
             Screen::FarmClientGpus => self.uitest_seed_farm_client_gpus(),
             Screen::FarmClientFind => self.uitest_seed_farm_client_find(),
@@ -7669,6 +7672,23 @@ impl FractadyneApp {
                     Verdict::Fail
                 },
                 detail: format!("{why:?}"),
+            });
+        }
+
+        if matches!(step.kind, StepKind::Screen(Screen::ZoomVideoAngle)) {
+            // Coloring plan §11, item 4b: a zoom video's strips keep the final angle, so the dialog
+            // takes the colorings by it (Decomposition, Angle phase, Binary decomposition, the rays),
+            // and the window it prices holds the angle with them and not without.
+            let why = self.zoom_video.unsupported.clone();
+            let held = self.harness.uitest_zoom_angle;
+            checks.push(Check {
+                name: "the dialog takes the colorings by the final angle, its window holding the angle".into(),
+                verdict: if why.is_none() && held == Some((true, false)) {
+                    Verdict::Pass
+                } else {
+                    Verdict::Fail
+                },
+                detail: format!("refusal {why:?}; the window holds the angle (with them, under Smooth without them): {held:?}"),
             });
         }
 
