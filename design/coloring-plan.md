@@ -1716,8 +1716,13 @@ a second option", the rim accepted).
   iteration limit; a Julia view has one period for its whole inside (the basins, D4, are its choice).
 - Frames without Period: the same to the pixel (seven kinds: direct, mode 0, the trap inside, Stripe,
   the trap method, a Julia set's basins) and the same iterate time within the runs' spread (RTX 3080,
-  1920x1080 ss 2: the overview 35.0 ms against main's 36.4, the seahorse 133.6 against 133.7, a
-  mode-0 minibrot 684.6 against 674.5, the ranges overlapping).
+  1920x1080 ss 2, nine interleaved rounds: the overview 38.7 ms against main's 38.3, the seahorse
+  147.3 against 149.2, a mode-0 minibrot 698.4 against 709.1). ⛔The three-target chunk passes, which
+  every export's tiles run (one window a tile where it fits), carry NO period code: with the walk at
+  their exits behind a runtime test, the seahorse took 4 to 5% longer (bisected over the branch's
+  builds: 146.9 ms before the kept check, 153.3 after, main 146.4); the walk at a chunk exit and the
+  kept check are behind CHUNK_AUX, the pipeline constant, and only the four-target passes, the ones a
+  period frame runs, have them.
 - Also: the view writes the inside's palette under Basins and Period too (it did only under the
   trap: a Basins view reopened with the session's palette); the trap's rows, and the trap's phase
   animation, count the period's trap shading as drawing the trap (`inside_reads_trap`).

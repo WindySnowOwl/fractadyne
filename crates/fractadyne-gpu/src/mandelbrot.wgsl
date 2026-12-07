@@ -2072,7 +2072,9 @@ fn chunk_aux_load(se: vec4<f32>, a0: Aux) -> Aux {
 // (the basins').
 fn chunk_exp_kept(x: f32, a: Aux, kept: vec2<f32>) -> vec4<f32> {
     let e = chunk_exp(x, a);
-    if (CHUNK_AUX && period_walk_on()) { return vec4<f32>(kept.x, e.y, e.z, kept.y); }
+    if (CHUNK_AUX) {
+        if (period_walk_on()) { return vec4<f32>(kept.x, e.y, e.z, kept.y); }
+    }
     return e;
 }
 // The kept check's length at a match at the pixel's step `k`: the steps since its last save, at
@@ -3594,9 +3596,14 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
         // fourth state target's free lanes (`chunk_exp_kept`), compared exactly. Saved afresh in
         // each pass, a cycle longer than a pass was never found (mode 0's, bit for bit, ran 100 to
         // 5,400 steps at a period-159 minibrot, 2026-12-06), and the inside came out one color.
-        let keep = CHUNK_AUX && period_walk_on();
+        // ⛔Behind CHUNK_AUX ALONE, the pipeline constant, never `CHUNK_AUX && period_walk_on()`: that
+        // left a runtime branch and a live `kept` in every three-target pass's per-step check (an
+        // export's tiles run here), 4-5% of the seahorse's iterate time (2026-12-06, bisected).
+        let keep = period_walk_on();
         var kept = zf;
-        if (keep && iu.start_iter > 0u) { kept = se.xw; }
+        if (CHUNK_AUX) {
+            if (keep && iu.start_iter > 0u) { kept = se.xw; }
+        }
         // The honest step, as fs_iterate's direct branch: resumed from the stored z, low word and all.
         let hon_d = honest_power(iu.formula);
         let hon_r2 = honest_r2(hon_d, c);
@@ -3645,9 +3652,14 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             if (dot(zf, zf) > bail2) { escaped = true; break; }
             if (cyc_on) {
                 cyc_k = cyc_k + 1u;
-                if (keep) {
-                    if (all(zf == kept)) { cycled = true; rep_len = period_kept_len(iter); break; }
-                    if ((iter & (iter - 1u)) == 0u) { kept = zf; }
+                if (CHUNK_AUX) {
+                    if (keep) {
+                        if (all(zf == kept)) { cycled = true; rep_len = period_kept_len(iter); break; }
+                        if ((iter & (iter - 1u)) == 0u) { kept = zf; }
+                    } else {
+                        if (cdf_bits_eq(z, cyc_z)) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
+                        if (cyc_k == cyc_at) { cyc_z = z; cyc_at = cyc_at * 2u; }
+                    }
                 } else {
                     if (cdf_bits_eq(z, cyc_z)) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
                     if (cyc_k == cyc_at) { cyc_z = z; cyc_at = cyc_at * 2u; }
@@ -3669,7 +3681,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             status = ST_INTERIOR;
         }
         var meta_out = info_pack(iter, status, smit_out, 0.0);
-        if (period_walk_on() && status == ST_INTERIOR) {
+        if (CHUNK_AUX && period_walk_on() && status == ST_INTERIOR) {
             // The period's walk (D3) from the repeat; its (period, log2 |λ|) in the meta's last two
             // words, which the resolve gives the aux lanes (`period_aux_resolved`).
             var pw = vec2<f32>(0.0, 0.0);
@@ -3783,10 +3795,13 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
         // The period's check kept between passes (D3; the direct branch's note), on the high words
         // of δz, never of the full z: at depth an outside pixel follows the reference for many
         // periods with a δz far below the full z's last f32 bit, and the full z's would repeat.
-        let keep = CHUNK_AUX && period_walk_on();
+        // (Behind CHUNK_AUX alone, as the direct branch's note says.)
+        let keep = period_walk_on();
         let iter_first = select(0u, iu.sa_skip, iu.sa_skip > 0u && iu.julia == 0u);
         var kept = vec2<f32>(dz.re.x, dz.im.x);
-        if (keep && iu.start_iter > 0u) { kept = se.xw; }
+        if (CHUNK_AUX) {
+            if (keep && iu.start_iter > 0u) { kept = se.xw; }
+        }
         loop {
             if (iter >= stop) { break; }
             n_full = n_full + 1u;
@@ -3922,7 +3937,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
         var zout = vec4<f32>(dz.re.x, dz.re.y, dz.im.x, dz.im.y);
         if (CHUNK_AUX && status == ST_INTERIOR) { zout = chunk_z_inside(zf); }
         var meta_out = info_pack(iter, status, f32(ref_n), f32(D.e));
-        if (period_walk_on() && status == ST_INTERIOR) {
+        if (CHUNK_AUX && period_walk_on() && status == ST_INTERIOR) {
             // The period's walk (D3), as the direct chunk's; the resolve reads only the status of a
             // settled pixel otherwise.
             var pw = vec2<f32>(0.0, 0.0);
