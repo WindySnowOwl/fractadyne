@@ -14,7 +14,33 @@ fn frac_of(k: [f32; 4], d: f64) -> f64 {
 }
 
 fn basin(period: u32, log2_multiplier: f64) -> Basin {
-    Basin { point: [-0.1, 0.72], period, log2_multiplier, degree: 2 }
+    Basin {
+        point: [-0.1, 0.72],
+        period,
+        log2_multiplier,
+        degree: 2,
+        plane: false,
+    }
+}
+
+/// The parameter plane (D4 point 4): the switch at 2, `ln ε` and the degree, whatever else it holds;
+/// the shader's model count reads those.
+#[test]
+fn the_plane_switches_to_two_with_the_gauge_and_the_degree() {
+    for d in [2, 3, 8] {
+        let (a, k) = basin_rows(Some(&Basin::plane(d)));
+        assert_eq!(a, [0.0, 0.0, 0.0, 2.0]);
+        assert_eq!(k, [0.0, BASIN_EPS.ln() as f32, 0.0, d as f32]);
+    }
+    let (a, _) = basin_rows(Some(&Basin {
+        period: 3,
+        log2_multiplier: -1.0,
+        ..Basin::plane(2)
+    }));
+    assert_eq!(
+        a[3], 2.0,
+        "a plane is the plane, whatever cycle it was given"
+    );
 }
 
 /// Not asked for: both rows zero, the shader's switch (`a.w`) off.

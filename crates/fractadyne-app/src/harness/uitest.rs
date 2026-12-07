@@ -493,7 +493,8 @@ enum Screen {
     /// varies, the outside does not, what the Inside list said (a calculation) is what ran, and an
     /// export of the view is the screen...
     Basin,
-    /// ...and the parameter plane under Basins: no cycle to settle onto, the inside one color.
+    /// ...and the parameter plane under Basins (D4 point 4): each pixel's count from its own cycle,
+    /// the inside no longer the one color it was.
     BasinPlane,
     /// The inside by its period (coloring plan D3): the home view, its inside solid, the control...
     PeriodSolid,
@@ -4451,8 +4452,9 @@ impl FractadyneApp {
     /// - `basin`: against `basin-solid` (the inside: its default color exactly there), the inside
     ///   changed and varies (bands, not one color), the outside did not move, the Inside list's claim
     ///   is what ran, and an export of the view is the screen over the inside's core.
-    /// - `basin-plane`: the parameter plane's inside still the solid color (no cycle to settle onto,
-    ///   rather than the trap distance its lane would otherwise carry).
+    /// - `basin-plane`: the parameter plane's inside colored by each pixel's own count (D4 point 4):
+    ///   next to none of it the inside's solid color, which it all was before (the self-test `basins`
+    ///   holds the counts to the CPU's).
     fn uitest_basin_checks(&self, sc: Screen, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
         use crate::ui::method_list::SwitchCost;
         let fail = |name: &str, detail: String| Check { name: name.into(), verdict: Verdict::Fail, detail };
@@ -4467,9 +4469,14 @@ impl FractadyneApp {
         if matches!(sc, Screen::BasinPlane) {
             let n_in = px.chunks_exact(4).filter(|p| is_ic(p)).count();
             let detail = format!("{n_in} of {} pixels the inside's solid color {ic8:?}", w * h);
-            // The home view's inside is 6.9% of the frame here (2026-11-28); the trap's distance in
-            // its place, which this step caught before the fix, leaves next to none.
-            checks.push(if n_in * 20 >= w * h { pass("basin-plane-inside-solid", detail) } else { fail("basin-plane-inside-solid", detail) });
+            // The home view's inside is 6.9% of the frame here (2026-11-28), all of it the solid
+            // color while the plane had no count; with each pixel's own, only the rim where no
+            // period was found within the iterations keeps it.
+            checks.push(if n_in * 50 < w * h {
+                pass("basin-plane-inside-counted", detail)
+            } else {
+                fail("basin-plane-inside-counted", detail)
+            });
             return;
         }
         let step = |n: &str| ut.results.iter().rev().find(|r| r.name == n);

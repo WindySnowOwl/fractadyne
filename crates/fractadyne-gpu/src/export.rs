@@ -356,7 +356,8 @@ pub struct ExportRequest {
     /// The view's rotation, degrees, positive turning the picture counterclockwise
     /// ([`crate::MandelbrotParams::rotation`]). 0: unturned.
     pub rotation: f64,
-    /// The cycle a Julia view's inside settles onto ([`crate::MandelbrotParams::basin`]).
+    /// The cycle a Julia view's inside settles onto, or the parameter plane's
+    /// ([`crate::MandelbrotParams::basin`]).
     pub basin: Option<crate::Basin>,
     /// Test hook: the largest tile side, output px, the tiled loops may use. `None` in production.
     /// The selftest's tile-loop cases pin the pre-occupancy tile with it, so a 220-px frame still
@@ -427,9 +428,14 @@ impl ExportRequest {
 
     /// Whether this request's iterate pipelines need the period's walk compiled in (`PERIOD_WALK`,
     /// coloring plan D3), as [`crate::MandelbrotParams::period_walk`] says for a live frame: its inside
-    /// colored by the period, on the fixed module.
+    /// colored by the period or by the parameter plane's basins, on the fixed module.
     pub fn period_walk(&self) -> bool {
-        self.interior.shading.walks() && self.custom.is_none()
+        self.walks_period() && self.custom.is_none()
+    }
+
+    /// Whether an interior pixel's period is found ([`crate::MandelbrotParams::walks_period`]).
+    pub fn walks_period(&self) -> bool {
+        self.interior.shading.walks() || self.basin.is_some_and(|b| b.plane)
     }
 
     /// ⭐A trap frame whose tiles iterate in windows (2026-12-03, local plan trap-windows-2026-12-03):
@@ -454,7 +460,7 @@ impl ExportRequest {
     /// cycle longer than one pass is found as the single pass finds it. Direct and df32 only (mode 2
     /// has no repeat check and no period), not a custom formula's, and not with the trap's tail.
     pub fn period_chunks(&self) -> bool {
-        self.interior.shading.walks()
+        self.walks_period()
             && self.mode != 2
             && self.custom.is_none()
             && self.trap_tail == 0
@@ -2771,7 +2777,7 @@ impl<'a> TileRenderer<'a> {
             start_iter: 0,
             end_iter: 0,
             gather: [0; 2],
-            tail: crate::tail_word(req.interior.shading.walks()),
+            tail: crate::tail_word(req.walks_period()),
             rn: req.rn_uniform(),
             map: req.map,
             fold: self.fold,
@@ -4114,7 +4120,7 @@ fn render_iter_tiled_impl(
                 start_iter: 0,
                 end_iter: 0,
                 gather: [0; 2],
-                tail: crate::tail_word(req.interior.shading.walks()),
+                tail: crate::tail_word(req.walks_period()),
                 rn: req.rn_uniform(),
                 map: req.map,
                 fold,
@@ -4691,7 +4697,7 @@ impl GatherPass {
                 start_iter: 0,
                 end_iter: 0,
                 gather: [gw, n as u32],
-                tail: crate::tail_word(req.interior.shading.walks()),
+                tail: crate::tail_word(req.walks_period()),
                 rn: req.rn_uniform(),
                 map: req.map,
                 fold,
@@ -5096,7 +5102,7 @@ fn render_iter_passes(
         start_iter: 0,
         end_iter: 0,
         gather: [0; 2],
-        tail: crate::tail_word(req.interior.shading.walks()),
+        tail: crate::tail_word(req.walks_period()),
         rn: req.rn_uniform(),
         map: req.map,
         fold: req.ref_fold(),

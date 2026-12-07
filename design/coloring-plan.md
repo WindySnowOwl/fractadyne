@@ -1655,8 +1655,8 @@ parabolic c has no attracting cycle. Prototype in NumPy first, his array method 
 variant in 2, on Julia sets with c near the main cardioid's edge and in the period-3 and period-5
 bulbs, looking for seams. A new GPU regime: a capped first run, PLUTO first.
 
-**D4 as built (2026-11-28).** Julia views only (point 1); the parameter plane (4) and the early
-stop (3) are not done.
+**D4 as built (2026-11-28).** Julia views (point 1); the parameter plane (4) since 2026-12-07
+("D4 point 4 as built", below); the early stop (3) is not done.
 
 - The cycle: `fractadyne_core::cycle::attracting_cycle(c, d, 200000, 256)` on the CPU, once per
   constant and degree (`basin_for`, cached), for the families the series approximation covers
@@ -1682,7 +1682,63 @@ stop (3) are not done.
   steps `basin-solid`, `basin`, `basin-plane`, and renders looked at to 1e70 (floatexp) on the
   rabbit's α point and on Multibrot 3 and 5.
 
-**D3 as built (2026-12-06).** The inside by its period, as the user chose from the prototype
+**D4 point 4 as built (2026-12-07): the parameter plane's basins, from the multiplier.** The user
+chose it from the prototype (2026-12-07, "1y";
+`local/research_notes/Fractal coloring methods/prototype/planebasins/README.md`, sheets in its
+`out/`). What the prototype found:
+
+- The member to measure against must be the one whose immediate basin holds the critical point
+  (the limit of `z_{mp}`): the Julia views' farthest-from-the-barycenter member flips inside a
+  component and draws a seam through it, with speckle.
+- The Julia rule's switch to the superattracting form below |λ| 0.01 is a hard-edged disk around
+  every component's center on the plane, where λ varies per pixel; the linear form read at the
+  first entry leaves a faint ring there; read at the latest visit above the precision floor it is
+  seamless, but at a period-159 minibrot that reading is rounding noise (its last two readings
+  agreed within 1e-3 for 2.7% of the pixels).
+- ⭐**To leading order the count is a function of the multiplier alone**: in coordinates scaled to
+  the component the return map near that member is `z^d + c'` about its fixed point (exactly, for
+  the main cardioid) and the orbit starts at the critical point. The model's count from λ matched
+  the exact count, rescaled: the main cardioid 4.7e-6 (median), periods 2 to 18 about 0.02, the
+  period-159 minibrot 0.003. No second pass, no member, no orbit precision.
+
+As built:
+
+- `fractadyne_core::cycle::basin_model_count(λ, d)`, the CPU twin: in `u = e/a`,
+  `u ← (λ/d)·u·Σ C(d,k)·u^(k−1)` from `u₀ = −1`, read with the first Koenigs term once
+  `|u| < 1e-9·|1 − λ|` as `n + 1 + (ln|e_n| − ln ε)/(−ln|λ|)`; below |λ| 1e-12 the first step in
+  closed form. Unit tests hold it to the count read off the orbits of `z^2 + c` and `z^3 + c` in
+  the main component (1e-4), and the shader's stop (`1e-3·|1 − λ|`) to the deep one (2e-5 of the
+  count, against 4.6e-4 without the Koenigs term).
+- The GPU: `Basin::plane(d)` (`basin_for` on the plane, for the families the series approximation
+  covers), basin rows `w` 2. It turns on D3's walk (`walks_period`: the `PERIOD_WALK` pipelines,
+  the period lanes, the four-target chunk passes), which also sums arg λ and hands back
+  (period, count) where a period frame gets (period, log2 |λ|); `period_aux` puts the count in the
+  trap's lane, -1 where no period was found, and the color pass colors it as a Julia view's count.
+  ⛔The Julia basins' per-step check and chunk state now test `w == 1`, not `!= 0`.
+- Limits, D3's: the direct and df32 loops (no period past the floatexp switch: the inside keeps one
+  color), a period found only where the orbit repeats within the iterations (the rim).
+- ⚠A plane Basins frame still accumulates the trap (the Basins inside reads it, for the Julia
+  views' check): unneeded work on the plane. Measured (RTX 3080, 1280x800 ss 1, `gpu_iterate`,
+  median of three interleaved, warm), Solid / Period / Basins: the overview 12.3 / 13.1 / 14.5 ms,
+  the period-2 bulb 17.1 / 17.1 / 22.1, 1000x by the main cardioid's edge (direct) 15.0 / 16.4 /
+  19.6, the period-159 minibrot at 1e7 (df32) 487 / 470 / 522. The Period inside shaded by the
+  trap, which accumulates the same statistic, took 21.4 and 20.8 ms where Basins took 24.4 and
+  19.5: the trap is most of what Basins costs over Period. TODO, "Coloring plan follow-ups".
+- Checked: the self-test group `basins`, 8 of 8, the plane's three checks new, each in the render
+  mode it names (direct at 1x: 572 samples read in both, 0 off by more than 0.02 + 0.1%, the worst
+  0.18 at a count near 279, counts 1.4 to 279; direct at 1000x by the main cardioid's edge, |λ|
+  0.97: 6,400, 0 off, the worst 0.005, counts 170 to 205; df32 perturbation at the period-159
+  minibrot at 1e7, 40,000 iterations: 1,045, 0 off, the worst 0.019, counts 1.4 to 97, 34 read by
+  the CPU alone, 3%). ⛔At 1000x a parameter-plane export is still direct: the first version of the
+  second case was named df32 and never took the perturbed walk. The walk's `basin-plane` (`basin-plane-inside-counted`: 133 of 77,120 pixels the
+  solid inside color, against all of the inside, 6.9% of the frame, before); renders looked at:
+  the overview, the period-2 bulb, its center (no disk, no ring), the period-159 minibrot at 1e7
+  (df32), each as the prototype's model pictures.
+- ⛔Seen while looking (not this change's): D3's walk returns a multiple of the period (4 or 6 in
+  the period-2 bulb) for a few samples, 8 of 144,000 near the period-2 center at 160x, the same
+  samples under the Period inside, which colors them as that period; under Basins their count is
+  the multiple's (about half). TODO, "Coloring plan follow-ups".
+
 (2026-12-06, `local/research_notes/Fractal coloring methods/prototype/period`: "yes with Point trap as
 a second option", the rim accepted).
 
@@ -2125,7 +2181,7 @@ and order (2026-12-03, "yes").
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
 | 1     | The color pass's 0.7 ms with the angle options off (TODO.md, "Coloring plan follow-ups"): done 2026-12-06 (D1, "The cost, fixed")                                                          | every frame pays it                                    |
 | 2     | D3: the inside by its period: done 2026-12-06 ("D3 as built")                                                                                                                              | small; G2 and the parameter plane's basins build on it |
-| 3     | D4 follow-ups: basins for the parameter plane; stop an interior orbit at the cycle                                                                                                         | finishes D4                                            |
+| 3     | D4 follow-ups: basins for the parameter plane (done 2026-12-07, "D4 point 4 as built"); stop an interior orbit at the cycle                                                                | finishes D4                                            |
 | 4     | D1 follow-ups: zoom videos say what they drop (done 2026-12-06, refused by name); the angle options in a zoom video; a normalized export with the angle on several cards (done 2026-12-06) | finishes D1                                            |
 | 5     | F2: a fifth aux lane                                                                                                                                                                       | F3 needs a lane                                        |
 | 6     | F3: orbit shape                                                                                                                                                                            | the user's request (2026-12-03)                        |

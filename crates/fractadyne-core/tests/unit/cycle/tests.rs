@@ -160,3 +160,152 @@ fn a_stored_reference_gives_its_cycle() {
     assert!(tail.escaped);
     assert_eq!(cycle_of_reference(&orbit, len, Some(&tail), 2), None);
 }
+
+/// The period-2 bulb's multiplier is `4(1 + c)`, complex: the cycle's [`Cycle::multiplier`].
+#[test]
+fn a_cycle_s_multiplier_is_complex_and_its_modulus_the_log2_one() {
+    for c in [
+        [-0.9173735445860097, 0.22966943698602013],
+        [-1.1, 0.1],
+        [-0.8, -0.05],
+    ] {
+        let cyc = attracting_cycle(c, 2, BUDGET, MAX_PERIOD).expect("an attracting cycle");
+        let m = cyc.multiplier(2);
+        let want = [4.0 * (1.0 + c[0]), 4.0 * c[1]];
+        assert!(close(m, want, 1e-9), "{m:?} vs {want:?} at {c:?}");
+        assert!((m[0].hypot(m[1]).log2() - cyc.log2_multiplier).abs() < 1e-9);
+    }
+}
+
+/// `√w`, principal branch.
+fn csqrt(w: [f64; 2]) -> [f64; 2] {
+    let r = w[0].hypot(w[1]);
+    [
+        ((r + w[0]) / 2.0).sqrt(),
+        (((r - w[0]) / 2.0).sqrt()).copysign(w[1]),
+    ]
+}
+
+/// The exact count read off the orbit of `z^d + c` from 0, about its attracting fixed point `a`:
+/// `n + 1 + (ln|z_n − a| − ln ε)/(−ln|λ|)` at the first step past `1e-9·|λ|` from it, where the map
+/// is linear (what the prototype's R reads, in f64).
+fn orbit_count(c: [f64; 2], a: [f64; 2], lambda: [f64; 2], d: u32) -> f64 {
+    let ll = lambda[0].hypot(lambda[1]).ln();
+    let mut z = [0.0f64, 0.0];
+    for n in 0..10_000_000u64 {
+        let e = (z[0] - a[0]).hypot(z[1] - a[1]);
+        if e < 1e-9 * (-ll).exp() {
+            return n as f64 + 1.0 + (e.ln() - BASIN_EPS.ln()) / -ll;
+        }
+        let mut w = z;
+        for _ in 1..d {
+            w = [w[0] * z[0] - w[1] * z[1], w[0] * z[1] + w[1] * z[0]];
+        }
+        z = [w[0] + c[0], w[1] + c[1]];
+    }
+    panic!("the orbit did not settle at {c:?}");
+}
+
+/// ⭐For the main cardioid the model IS the map (`p = 1`): the count from the multiplier alone is the
+/// count read off each orbit, at the cardioid's center, partway out and near its edge.
+#[test]
+fn the_model_count_is_the_main_cardioid_s_count_read_off_its_orbits() {
+    for c in [
+        [0.0, 0.0001],
+        [0.2, 0.1],
+        [-0.3, 0.4],
+        [-0.6, 0.2],
+        [0.24, 0.0],
+    ] {
+        // The attracting fixed point a = (1 − √(1 − 4c))/2, λ = 2a.
+        let s = csqrt([1.0 - 4.0 * c[0], -4.0 * c[1]]);
+        let a = [(1.0 - s[0]) / 2.0, -s[1] / 2.0];
+        let lambda = [2.0 * a[0], 2.0 * a[1]];
+        assert!(
+            lambda[0].hypot(lambda[1]) < 1.0,
+            "{c:?} is not in the main cardioid"
+        );
+        let got = basin_model_count(lambda, 2).expect("a count");
+        let want = orbit_count(c, a, lambda, 2);
+        assert!(
+            (got - want).abs() < 1e-4 * want.abs().max(1.0),
+            "{got} vs {want} at {c:?}"
+        );
+    }
+}
+
+/// The same for Multibrot 3's main component: `c = a − a³` for the fixed point `a`, `λ = 3a²`.
+#[test]
+fn the_model_count_is_multibrot_3_s_count_read_off_its_orbits() {
+    for a in [[0.3f64, 0.2], [-0.1, 0.45], [0.05, -0.02]] {
+        let a3 = [
+            a[0] * a[0] * a[0] - 3.0 * a[0] * a[1] * a[1],
+            3.0 * a[0] * a[0] * a[1] - a[1] * a[1] * a[1],
+        ];
+        let c = [a[0] - a3[0], a[1] - a3[1]];
+        let lambda = [3.0 * (a[0] * a[0] - a[1] * a[1]), 6.0 * a[0] * a[1]];
+        assert!(lambda[0].hypot(lambda[1]) < 1.0);
+        let got = basin_model_count(lambda, 3).expect("a count");
+        let want = orbit_count(c, a, lambda, 3);
+        assert!(
+            (got - want).abs() < 1e-4 * want.abs().max(1.0),
+            "{got} vs {want} at a = {a:?}"
+        );
+    }
+}
+
+/// ⭐The shader stops a million times sooner ([`BASIN_MODEL_STOP_GPU`]): with the first Koenigs term
+/// it reads what the deep stop does. ANTI-VACUITY: without the term the same early stop is off by
+/// ten times more (4.6e-4 of the count at worst, 2026-12-07), so the term is what makes it good.
+#[test]
+fn the_shader_s_early_stop_with_the_koenigs_term_reads_what_the_deep_one_does() {
+    let (mut worst_with, mut worst_without) = (0.0f64, 0.0f64);
+    for d in [2, 3, 5] {
+        for (r, th) in [
+            (0.05, 0.3),
+            (0.4, 1.9),
+            (0.7, -2.5),
+            (0.9, 0.1),
+            (0.97, 3.0),
+            (0.6, 0.0),
+        ] {
+            let lambda = [r * f64::cos(th), r * f64::sin(th)];
+            let deep = basin_model_count(lambda, d).unwrap();
+            let early = basin_model_count_at(lambda, d, BASIN_MODEL_STOP_GPU, true).unwrap();
+            let bare = basin_model_count_at(lambda, d, BASIN_MODEL_STOP_GPU, false).unwrap();
+            worst_with = worst_with.max((early - deep).abs() / deep.abs().max(1.0));
+            worst_without = worst_without.max((bare - deep).abs() / deep.abs().max(1.0));
+        }
+    }
+    assert!(
+        worst_with < 2e-5,
+        "the early stop with the Koenigs term is off by {worst_with} of the count"
+    );
+    assert!(
+        worst_without > 10.0 * worst_with && worst_without > 2e-4,
+        "without the Koenigs term: {worst_without}, with: {worst_with}"
+    );
+}
+
+/// No jump where the first step is read in closed form, a count that grows toward the edge, and no
+/// count for a cycle that does not attract.
+#[test]
+fn the_model_count_is_continuous_grows_outward_and_needs_an_attracting_cycle() {
+    for d in [2, 3, 5] {
+        let lo = basin_model_count([BASIN_MODEL_CLOSED * (1.0 - 1e-9), 0.0], d).unwrap();
+        let hi = basin_model_count([BASIN_MODEL_CLOSED * (1.0 + 1e-9), 0.0], d).unwrap();
+        assert!(
+            (lo - hi).abs() < 1e-6,
+            "degree {d}: {lo} vs {hi} across the closed form"
+        );
+    }
+    let counts: Vec<f64> = [0.01, 0.3, 0.7, 0.95, 0.995]
+        .iter()
+        .map(|r| basin_model_count([*r * 0.6, *r * 0.8], 2).unwrap())
+        .collect();
+    assert!(counts.windows(2).all(|w| w[0] < w[1]), "{counts:?}");
+    assert_eq!(basin_model_count([0.0, 0.0], 2), Some(0.0));
+    assert_eq!(basin_model_count([0.6, 0.8], 2), None);
+    assert_eq!(basin_model_count([1.2, 0.0], 2), None);
+    assert_eq!(basin_model_count([f64::NAN, 0.0], 2), None);
+}

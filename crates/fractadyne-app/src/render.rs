@@ -4750,12 +4750,22 @@ impl FractadyneApp {
         if self.coloring.interior_of(self.coloring.color_method) != crate::InteriorMode::Basin {
             return None;
         }
-        let none = fractadyne_gpu::Basin { point: [0.0, 0.0], period: 0, log2_multiplier: 0.0, degree: 2 };
+        let none = fractadyne_gpu::Basin {
+            point: [0.0, 0.0],
+            period: 0,
+            log2_multiplier: 0.0,
+            degree: 2,
+            plane: false,
+        };
         // `z^d + c`: the families the series approximation covers (Mandelbrot, Multibrot 3-8).
-        if !julia || !self.fractal.caps().series_approximation {
+        if !self.fractal.caps().series_approximation {
             return Some(none);
         }
         let d = fractadyne_core::formula::power(self.fractal.formula_id());
+        // The parameter plane (D4 point 4): each pixel's own cycle, which the period's walk finds.
+        if !julia {
+            return Some(fractadyne_gpu::Basin::plane(d));
+        }
         let key = (self.julia_c.0.to_bits(), self.julia_c.1.to_bits(), d);
         if let Some((k, b)) = self.basin_cache.borrow().as_ref() {
             if *k == key {
@@ -4770,7 +4780,13 @@ impl FractadyneApp {
                 .iter()
                 .max_by(|a, b| (a[0] - bx).hypot(a[1] - by).total_cmp(&(b[0] - bx).hypot(b[1] - by)))
                 .expect("a cycle has a point");
-            fractadyne_gpu::Basin { point, period: cy.period() as u32, log2_multiplier: cy.log2_multiplier, degree: d }
+            fractadyne_gpu::Basin {
+                point,
+                period: cy.period() as u32,
+                log2_multiplier: cy.log2_multiplier,
+                degree: d,
+                plane: false,
+            }
         });
         let b = Some(b.unwrap_or(none));
         *self.basin_cache.borrow_mut() = Some((key, b));
@@ -9820,9 +9836,17 @@ impl FractadyneApp {
             if rot_bits != 0 {
                 rot_bits.hash(&mut h);
             }
-            // The basins' cycle (coloring plan D4), an `IterKey` field too; none, nothing.
+            // The basins' cycle (coloring plan D4), an `IterKey` field too, or the parameter plane's
+            // (D4 point 4, whose rows differ from "no cycle"); none, nothing.
             if let Some(b) = self.basin_for(julia) {
-                (b.point[0].to_bits(), b.point[1].to_bits(), b.period, b.log2_multiplier.to_bits()).hash(&mut h);
+                (
+                    b.point[0].to_bits(),
+                    b.point[1].to_bits(),
+                    b.period,
+                    b.log2_multiplier.to_bits(),
+                    b.plane,
+                )
+                    .hash(&mut h);
             }
             // The period's walk after a repeat (coloring plan D3), an `IterKey` field too.
             if self
