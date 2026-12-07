@@ -2306,7 +2306,9 @@ struct Renderer {
     /// draws one ([`MandelbrotParams::trap_tier`]): all three built by a worker after start-up
     /// ([`warm_trap_shapes`]), the Outline pair sooner by one of its own when a view has an outline
     /// first ([`warm_trap_outline`]); any built when the app first needs it ([`prepare_trap_shapes_now`]).
-    iter_tiers: [std::sync::Arc<TrapShapePipelines>; 3],
+    /// Then the four with the period's walk compiled in (`PERIOD_WALK`, [`MandelbrotParams::period_walk`]),
+    /// the base's built by that worker too ([`iter_slot`]).
+    iter_tiers: [std::sync::Arc<TrapShapePipelines>; 7],
     /// [`warm_trap_outline`] has started its worker: it starts one once.
     outline_warming: std::sync::atomic::AtomicBool,
     /// `fs_iterate`, whole or split by precision mode ([`iter_split`]).
@@ -2462,26 +2464,38 @@ struct CustomPipelines {
 }
 
 /// What the live iterate pipelines are built from: the module, its halves where the device splits
-/// them ([`iter_split`]) and the layout.
+/// them ([`iter_split`]) and the layout; and the walk's module and halves ([`walk_shader_module`]),
+/// made when a pair with the period's walk is first built.
 struct IterSrc {
     shader: wgpu::ShaderModule,
     split: Option<iter_split::SplitModules>,
     layout: wgpu::PipelineLayout,
+    walk: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
 }
 
 impl IterSrc {
     /// `fs_iterate` full-screen and over a split refresh's tiles, with the trap shapes of `tier` and
-    /// below compiled in.
-    fn build(&self, device: &wgpu::Device, tier: TrapTier) -> (iter_split::ModePipelines, iter_split::ModePipelines) {
-        let c = iter_constants(false, tier);
-        let tag = tier_tag(tier);
-        let iter = iter_split::SplitModules::build(self.split.as_ref(), &self.shader, |m, half| {
+    /// below compiled in, and the period's walk with `walk`.
+    fn build(&self, device: &wgpu::Device, tier: TrapTier, walk: bool) -> (iter_split::ModePipelines, iter_split::ModePipelines) {
+        let c = iter_constants(false, tier, walk);
+        let tag = format!("{}{}", tier_tag(tier), if walk { ".period" } else { "" });
+        let (shader, split) = if walk {
+            let w = self.walk.get_or_init(|| {
+                (walk_shader_module(device), iter_split::SplitModules::new(device, renderer_wgsl_walk(), "fractadyne.shader.period"))
+            });
+            (&w.0, w.1.as_ref())
+        } else {
+            (&self.shader, self.split.as_ref())
+        };
+        // Each module's pipelines under its own source (`pipeline_compile`), whichever thread builds them.
+        pipeline_compile::set_source(if walk { WALK_SOURCE } else { 0 });
+        let iter = iter_split::SplitModules::build(split, shader, |m, half| {
             fullscreen_pipeline_c(
                 device, m, &self.layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
                 &format!("fractadyne.iter_pipeline{half}{tag}"), c,
             )
         });
-        let split = iter_split::SplitModules::build(self.split.as_ref(), &self.shader, |m, half| {
+        let split = iter_split::SplitModules::build(split, shader, |m, half| {
             raster_pipeline_c(
                 device, m, &self.layout, "vs_split_tiles", "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
                 &format!("fractadyne.iter_split_pipeline{half}{tag}"), c,
@@ -2509,17 +2523,30 @@ fn tier_slot(tier: TrapTier) -> usize {
     (tier as usize).saturating_sub(1)
 }
 
-/// Build the live iterate pair with a tier's trap shapes compiled in, and say how long it took and
-/// where.
-fn build_trap_shapes(device: &wgpu::Device, src: &IterSrc, on: &str, tier: TrapTier) -> (iter_split::ModePipelines, iter_split::ModePipelines) {
+/// Where the live renderer keeps the pair of a tier and the period's walk in `iter_tiers`: the three
+/// tiers above the base without the walk first ([`tier_slot`]), then all four with it. Never the base
+/// without it, which is the renderer's own pair.
+fn iter_slot(tier: TrapTier, walk: bool) -> usize {
+    if walk {
+        3 + tier as usize
+    } else {
+        tier_slot(tier)
+    }
+}
+
+/// Build the live iterate pair with a tier's trap shapes compiled in, and the period's walk with
+/// `walk`, and say how long it took and where.
+fn build_trap_shapes(device: &wgpu::Device, src: &IterSrc, on: &str, tier: TrapTier, walk: bool) -> (iter_split::ModePipelines, iter_split::ModePipelines) {
     let t = std::time::Instant::now();
-    let p = src.build(device, tier);
+    let p = src.build(device, tier, walk);
     let what = match tier {
+        TrapTier::Base => "the base",
         TrapTier::Waves => "the trap waves'",
         TrapTier::Outline => "the trap outline's",
-        _ => "the trap shapes'",
+        TrapTier::Extra => "the trap shapes'",
     };
-    eprintln!("[fd-gpu] {what} iterate pipelines built on {on} in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+    let with = if walk { " with the period's walk" } else { "" };
+    eprintln!("[fd-gpu] {what} iterate pipelines{with} built on {on} in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
     p
 }
 
@@ -2535,11 +2562,17 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
     if render_state.adapter.get_info().backend == wgpu::Backend::Gl {
         return;
     }
-    let (src, extra, waves, outline) = {
+    let (src, extra, waves, outline, period) = {
         let guard = render_state.renderer.read();
         let Some(r) = guard.callback_resources.get::<Renderer>() else { return };
-        let tier = |t| r.iter_tiers[tier_slot(t)].clone();
-        (r.iter_src.clone(), tier(TrapTier::Extra), tier(TrapTier::Waves), tier(TrapTier::Outline))
+        let tier = |t, w| r.iter_tiers[iter_slot(t, w)].clone();
+        (
+            r.iter_src.clone(),
+            tier(TrapTier::Extra, false),
+            tier(TrapTier::Waves, false),
+            tier(TrapTier::Outline, false),
+            tier(TrapTier::Base, true),
+        )
     };
     let device = render_state.device.clone();
     // The Extra pair first, then the waves' (the sinc, the square wave, an overlaid sine wave): left
@@ -2548,10 +2581,13 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
     // 2026-11-26). Built here it also warms the driver's cache the exports' own builds hit. Then the
     // outline's: left to a view's first outline, its cold build froze the window 27 s on the RTX 3070
     // (PLUTO dev.18, 2026-11-26). Warm, the three take milliseconds.
+    // Then the pair with the period's walk (coloring plan D3), for a frame whose inside is colored by
+    // the period: its first frame would otherwise build it in the paint callback.
     let _ = std::thread::Builder::new().name("fd-trap-shapes".into()).spawn(move || {
-        extra.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Extra));
-        waves.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Waves));
-        outline.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Outline));
+        extra.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Extra, false));
+        waves.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Waves, false));
+        outline.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Outline, false));
+        period.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Base, true));
         // Then the trap windows' chunk pipelines, which only exports build: left to the first trap
         // export, cold, the RTX 3070's method sheet waited 1-12 s a cell (2026-12-04).
         export::warm_trap_chunks(&device);
@@ -2591,7 +2627,7 @@ pub fn warm_trap_outline(render_state: &egui_wgpu::RenderState) {
     let (src, pair) = {
         let guard = render_state.renderer.read();
         let Some(r) = guard.callback_resources.get::<Renderer>() else { return };
-        let pair = &r.iter_tiers[tier_slot(TrapTier::Outline)];
+        let pair = &r.iter_tiers[iter_slot(TrapTier::Outline, false)];
         if pair.get().is_some() || r.outline_warming.swap(true, std::sync::atomic::Ordering::Relaxed) {
             return;
         }
@@ -2599,30 +2635,31 @@ pub fn warm_trap_outline(render_state: &egui_wgpu::RenderState) {
     };
     let device = render_state.device.clone();
     let _ = std::thread::Builder::new().name("fd-trap-outline".into()).spawn(move || {
-        pair.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Outline));
+        pair.get_or_init(|| build_trap_shapes(&device, &src, "a worker", TrapTier::Outline, false));
     });
 }
 
-/// Have the live renderer's pipelines for the trap shapes of `tier` ready before a frame that draws
-/// one reaches the paint callback: waiting for [`warm_trap_shapes`]'s worker (its three tiers), or
+/// Have the live renderer's pipelines for the trap shapes of `tier`, and the period's walk with
+/// `walk` ([`MandelbrotParams::period_walk`]), ready before a frame that draws one reaches the paint
+/// callback: waiting for [`warm_trap_shapes`]'s worker (its three tiers and the base's walk), or
 /// building them here (OpenGL, the first time a frame draws one).
 /// `true` when they were not ready and the caller's thread waited, so the app can leave the time out
-/// of the frame's price, as for a custom formula ([`prepare_custom_now`]). The base tier is always
-/// ready.
-pub fn prepare_trap_shapes_now(render_state: &egui_wgpu::RenderState, tier: TrapTier) -> bool {
-    if tier == TrapTier::Base {
+/// of the frame's price, as for a custom formula ([`prepare_custom_now`]). The base tier without the
+/// walk is always ready.
+pub fn prepare_trap_shapes_now(render_state: &egui_wgpu::RenderState, tier: TrapTier, walk: bool) -> bool {
+    if tier == TrapTier::Base && !walk {
         return false;
     }
     let (src, pair) = {
         let guard = render_state.renderer.read();
         let Some(r) = guard.callback_resources.get::<Renderer>() else { return false };
-        let pair = &r.iter_tiers[tier_slot(tier)];
+        let pair = &r.iter_tiers[iter_slot(tier, walk)];
         if pair.get().is_some() {
             return false;
         }
         (r.iter_src.clone(), pair.clone())
     };
-    pair.get_or_init(|| build_trap_shapes(&render_state.device, &src, "the UI thread", tier));
+    pair.get_or_init(|| build_trap_shapes(&render_state.device, &src, "the UI thread", tier, walk));
     true
 }
 
@@ -2633,8 +2670,9 @@ impl CustomPipelines {
         if tier == TrapTier::Base {
             return (&self.iter, &self.iter_split);
         }
+        // A custom formula has no period (`period_holo`): never the walk.
         let x = self.extra[tier_slot(tier)].get_or_init(|| {
-            let c = iter_constants(false, tier);
+            let c = iter_constants(false, tier, false);
             let tag = tier_tag(tier);
             (
                 fullscreen_pipeline_c(device, &self.module, &self.layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT], &format!("fractadyne.custom.iter_pipeline{tag}"), c),
@@ -3374,15 +3412,19 @@ pub(crate) fn fullscreen_pipeline_c(
 /// `tier` compiles in the trap shapes above the base up to it ([`TrapTier`]: `TRAP_EXTRA` for the
 /// shapes of F4 part 3, `TRAP_WAVES` with it for the sinc and the square wave, and `TRAP_DRAWING` with
 /// both for a drawing's outline; [`trap_tier`]) for a frame that draws one; the base, the empty map
-/// again.
-pub(crate) fn iter_constants(rn_bla: bool, tier: TrapTier) -> &'static std::collections::HashMap<String, f64> {
+/// again. `walk` compiles in the period's walk (`PERIOD_WALK`, coloring plan D3) for a frame whose
+/// inside is colored by the period ([`MandelbrotParams::period_walk`]).
+pub(crate) fn iter_constants(rn_bla: bool, tier: TrapTier, walk: bool) -> &'static std::collections::HashMap<String, f64> {
     use std::collections::HashMap;
     type Map = std::sync::OnceLock<HashMap<String, f64>>;
-    static MAPS: [Map; 8] = [const { Map::new() }; 8];
-    MAPS[usize::from(rn_bla) | (tier as usize) << 1].get_or_init(|| {
+    static MAPS: [Map; 16] = [const { Map::new() }; 16];
+    MAPS[usize::from(rn_bla) | (tier as usize) << 1 | usize::from(walk) << 3].get_or_init(|| {
         let mut m = HashMap::new();
         if rn_bla {
             m.insert("RN_BLA".to_string(), 1.0);
+        }
+        if walk {
+            m.insert("PERIOD_WALK".to_string(), 1.0);
         }
         if tier >= TrapTier::Extra {
             m.insert("TRAP_EXTRA".to_string(), 1.0);
@@ -3397,17 +3439,18 @@ pub(crate) fn iter_constants(rn_bla: bool, tier: TrapTier) -> &'static std::coll
     })
 }
 
-/// [`iter_constants`] for a chunk pass: with `CHUNK_AUX` on for a trap frame's
-/// (`ExportRequest::trap_chunks`), and its trap tier; a plain frame's are exactly `iter_constants`'.
-pub(crate) fn chunk_constants(rn_bla: bool, tier: TrapTier, aux: bool) -> &'static std::collections::HashMap<String, f64> {
+/// [`iter_constants`] for a chunk pass: with `CHUNK_AUX` on for a trap or period frame's
+/// (`ExportRequest::aux_chunks`), its trap tier and the period's walk; a plain frame's are exactly
+/// `iter_constants`'.
+pub(crate) fn chunk_constants(rn_bla: bool, tier: TrapTier, aux: bool, walk: bool) -> &'static std::collections::HashMap<String, f64> {
     use std::collections::HashMap;
     type Map = std::sync::OnceLock<HashMap<String, f64>>;
-    static MAPS: [Map; 8] = [const { Map::new() }; 8];
+    static MAPS: [Map; 16] = [const { Map::new() }; 16];
     if !aux {
-        return iter_constants(rn_bla, tier);
+        return iter_constants(rn_bla, tier, walk);
     }
-    MAPS[usize::from(rn_bla) | (tier as usize) << 1].get_or_init(|| {
-        let mut m = iter_constants(rn_bla, tier).clone();
+    MAPS[usize::from(rn_bla) | (tier as usize) << 1 | usize::from(walk) << 3].get_or_init(|| {
+        let mut m = iter_constants(rn_bla, tier, walk).clone();
         m.insert("CHUNK_AUX".to_string(), 1.0);
         m
     })
@@ -3442,7 +3485,7 @@ pub(crate) fn raster_pipeline(
     formats: &[wgpu::TextureFormat],
     label: &str,
 ) -> wgpu::RenderPipeline {
-    raster_pipeline_c(device, shader, layout, vs_entry, fs_entry, formats, label, iter_constants(false, TrapTier::Base))
+    raster_pipeline_c(device, shader, layout, vs_entry, fs_entry, formats, label, iter_constants(false, TrapTier::Base, false))
 }
 
 /// [`raster_pipeline`] with its fragment stage specialized by `constants`.
@@ -3525,7 +3568,41 @@ pub(crate) fn shader_module(device: &wgpu::Device) -> wgpu::ShaderModule {
 /// (`fractadyne_core::coloring::wgsl_ids`, design/coloring-plan.md A10). Appended, not prepended,
 /// so a compiler message's line numbers are the file's. The file alone does not compile: every
 /// module must start from this text.
+/// ⛔Without the period's walk (coloring plan D3): its four calls are blanked ([`without_period_walk`]),
+/// every byte and line in its place. Only a frame whose inside is colored by the period iterates with
+/// them ([`renderer_wgsl_walk`]): in every other module, behind the pipeline constant `PERIOD_WALK`
+/// alone, the driver still compiled the walk's functions, ~20% of a cold compile (2026-12-06).
 pub fn renderer_wgsl() -> &'static str {
+    static SRC: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| without_period_walk(renderer_wgsl_walk()));
+    SRC.as_str()
+}
+
+/// What ends each of the period's walk calls in `mandelbrot.wgsl` ([`without_period_walk`]).
+pub(crate) const WALK_MARK: &str = "// @@PERIOD_WALK";
+
+/// [`pipeline_compile::set_source`]'s key for the walk's module: not 0, the fixed module's, so a
+/// pipeline of the same name and shape built from each is not read as a repeat of the other.
+pub(crate) const WALK_SOURCE: u64 = 0x0d3_9e41_0d00_0001;
+
+/// `src` with every line that holds [`WALK_MARK`] blanked: spaces for its bytes, its line end kept,
+/// so a compiler message's line and the coloring hooks' byte offsets (`color_hook`) are unchanged.
+pub(crate) fn without_period_walk(src: &str) -> String {
+    src.split_inclusive('\n')
+        .map(|line| {
+            if !line.contains(WALK_MARK) {
+                return line.to_string();
+            }
+            let body = line.trim_end_matches(['\r', '\n']);
+            format!("{}{}", " ".repeat(body.len()), &line[body.len()..])
+        })
+        .collect()
+}
+
+/// The fixed module's WGSL with the period's walk calls (coloring plan D3): the text of
+/// [`walk_shader_module`], which a frame whose inside is colored by the period iterates with, its
+/// pipelines built with `PERIOD_WALK` ([`iter_constants`]). [`renderer_wgsl`] is this with them
+/// blanked.
+pub fn renderer_wgsl_walk() -> &'static str {
     static SRC: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         // The interior palette's place in the LUT buffer (B5) between the file and the table's
         // block, which stays last (`coloring_ids_tests`).
@@ -3537,6 +3614,25 @@ pub fn renderer_wgsl() -> &'static str {
         )
     });
     SRC.as_str()
+}
+
+/// [`renderer_wgsl`], or with the period's walk ([`renderer_wgsl_walk`]) for `walk`.
+pub(crate) fn renderer_wgsl_for(walk: bool) -> &'static str {
+    if walk {
+        renderer_wgsl_walk()
+    } else {
+        renderer_wgsl()
+    }
+}
+
+/// [`shader_module`] with the period's walk ([`renderer_wgsl_walk`]): the module of a period frame's
+/// iterate and chunk pipelines alone, made where the first of them is built.
+pub(crate) fn walk_shader_module(device: &wgpu::Device) -> wgpu::ShaderModule {
+    pipeline_compile::set_source(WALK_SOURCE);
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("fractadyne.shader.period"),
+        source: wgpu::ShaderSource::Wgsl(renderer_wgsl_walk().into()),
+    })
 }
 
 /// [`shader_module`], or a custom formula's generated module ([`custom::build`]) when given. The
@@ -3941,8 +4037,13 @@ impl Renderer {
 
         // On OpenGL, two pipelines per iterate entry point, one per half of the module (`iter_split`).
         let split = iter_split::SplitModules::new(device, renderer_wgsl(), "fractadyne.shader");
-        let iter_src = std::sync::Arc::new(IterSrc { shader: shader.clone(), split, layout: iter_layout.clone() });
-        let (iter_pipeline, iter_split_pipeline) = iter_src.build(device, TrapTier::Base);
+        let iter_src = std::sync::Arc::new(IterSrc {
+            shader: shader.clone(),
+            split,
+            layout: iter_layout.clone(),
+            walk: std::sync::OnceLock::new(),
+        });
+        let (iter_pipeline, iter_split_pipeline) = iter_src.build(device, TrapTier::Base, false);
         let color = std::sync::Arc::new(ColorPair::new(
             device, shader.clone(), 0, color_layout.clone(), target_format, "fractadyne.color_pipeline",
         ));
@@ -5233,6 +5334,12 @@ impl MandelbrotParams {
     pub fn trap_tier(&self) -> TrapTier {
         trap_tier(self.iter_stats(), self.trap_type, self.trap_place, self.trap_in)
     }
+    /// Whether this frame's iterate pipeline needs the period's walk compiled in (`PERIOD_WALK`,
+    /// coloring plan D3): its inside colored by the period, on the fixed module (a custom formula has
+    /// no period; its inside keeps one color, as without the walk).
+    pub fn period_walk(&self) -> bool {
+        self.interior.shading.walks() && self.custom.is_none()
+    }
     /// Whether this frame's color pass needs Binary decomposition and the rays compiled in
     /// ([`angle_lines`], of the words its uniforms get).
     fn angle_lines(&self) -> bool {
@@ -5292,16 +5399,19 @@ impl CallbackTrait for MandelbrotParams {
         let lsystem_r = &mut r.lsystem;
         let iter_bgl = &r.iter_bgl;
         let color_bgl = &r.color_bgl;
-        // A frame that draws a trap shape above the base takes the pipelines of its tier.
+        // A frame that draws a trap shape above the base takes the pipelines of its tier, and one
+        // whose inside is colored by the period those with its walk.
         let tier = self.trap_tier();
+        let walk = self.period_walk();
         let (iter_pipeline, iter_split_pipeline) = match (self.custom.as_ref(), r.custom.as_ref()) {
             (Some(_), Some(p)) => p.iter_pair(device, tier),
             // The half for this frame's mode, when split; the uniforms below carry the same `mode`.
             _ => {
-                let (a, b) = if tier != TrapTier::Base {
+                let (a, b) = if tier != TrapTier::Base || walk {
                     // Built before this callback by the app (`prepare_trap_shapes_now`), so this build
                     // is the fallback for a caller that did not ask.
-                    let x = r.iter_tiers[tier_slot(tier)].get_or_init(|| build_trap_shapes(device, &r.iter_src, "the paint callback", tier));
+                    let x = r.iter_tiers[iter_slot(tier, walk)]
+                        .get_or_init(|| build_trap_shapes(device, &r.iter_src, "the paint callback", tier, walk));
                     (&x.0, &x.1)
                 } else {
                     (&r.iter_pipeline, &r.iter_split_pipeline)

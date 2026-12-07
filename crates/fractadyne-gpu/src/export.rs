@@ -425,6 +425,13 @@ impl ExportRequest {
         crate::trap_tier(self.iter_stats(), self.trap_type, self.trap_place, self.trap_in)
     }
 
+    /// Whether this request's iterate pipelines need the period's walk compiled in (`PERIOD_WALK`,
+    /// coloring plan D3), as [`crate::MandelbrotParams::period_walk`] says for a live frame: its inside
+    /// colored by the period, on the fixed module.
+    pub fn period_walk(&self) -> bool {
+        self.interior.shading.walks() && self.custom.is_none()
+    }
+
     /// ⭐A trap frame whose tiles iterate in windows (2026-12-03, local plan trap-windows-2026-12-03):
     /// the trap is the only statistic accumulated as the orbit runs, so a chunk pass carries its
     /// running values in the fourth state target (`CHUNK_AUX` in the shader). Such a frame was one
@@ -1283,7 +1290,8 @@ impl PackPipelines {
         let formats = [ITER_FORMAT; 4];
         let pass_pipeline = crate::fullscreen_pipeline_c(
             device, shader, &layout, "fs_iterate_chunk_fe_packed", &formats, "export.pack_pass",
-            crate::chunk_constants(rn_bla, aux.unwrap_or_default(), aux.is_some()),
+            // Mode 2's: no repeat check there, so never the period's walk.
+            crate::chunk_constants(rn_bla, aux.unwrap_or_default(), aux.is_some(), false),
         );
         let gather_pipeline =
             fullscreen_pipeline(device, shader, &layout, "fs_pack_gather", &formats, "export.pack_gather");
@@ -1502,6 +1510,8 @@ struct ChunkKey {
     fe: bool,
     rn_bla: bool,
     aux: Option<fractadyne_core::coloring::TrapTier>,
+    /// The period's walk (`PERIOD_WALK`), in a period frame's four-target passes alone.
+    walk: bool,
 }
 
 impl ChunkKey {
@@ -1544,7 +1554,7 @@ impl ChunkPipelines {
             },
             &chunk_formats[..targets],
             "export.tilechunk_pipeline",
-            crate::chunk_constants(key.rn_bla, key.aux.unwrap_or_default(), key.aux.is_some()),
+            crate::chunk_constants(key.rn_bla, key.aux.unwrap_or_default(), key.aux.is_some(), key.walk),
         );
         let resolve = fullscreen_pipeline(
             device, shader, &layout, if key.aux.is_some() { "fs_resolve_aux" } else { "fs_resolve" },
@@ -1578,8 +1588,12 @@ pub struct ExportCache {
     found: std::sync::atomic::AtomicU32,
     /// The fixed shader's module and layouts, made by the first export through this cache.
     base: std::sync::OnceLock<ExportBase>,
-    /// The iterate pipelines by their constants (`iter_constants`: the u-space BLA and the trap tier).
-    iters: std::sync::Mutex<Vec<((bool, fractadyne_core::coloring::TrapTier), crate::iter_split::ModePipelines)>>,
+    /// The fixed shader's module with the period's walk (`crate::walk_shader_module`), made by the
+    /// first export of a frame whose inside is colored by the period.
+    walk_shader: std::sync::OnceLock<wgpu::ShaderModule>,
+    /// The iterate pipelines by their constants (`iter_constants`: the u-space BLA, the trap tier and
+    /// the period's walk).
+    iters: std::sync::Mutex<Vec<(IterConsts, crate::iter_split::ModePipelines)>>,
     /// The color pipelines by their [`ColorKey`], the [`HOOKS_KEPT`] latest hooks'.
     colors: std::sync::Mutex<Vec<(ColorKey, wgpu::RenderPipeline)>>,
     /// Iterate and color pipelines built, and found built, through this cache.
@@ -1595,6 +1609,10 @@ pub struct ExportCache {
 /// What a floatexp chunker's packed tails' pipelines are built from beside the device, the fixed shader
 /// and the chunker's state layout: the u-space BLA and the trap tier.
 type PackKey = (bool, Option<fractadyne_core::coloring::TrapTier>);
+
+/// A cached iterate pipeline's constants (`iter_constants`): the u-space BLA, the trap tier and the
+/// period's walk.
+type IterConsts = (bool, fractadyne_core::coloring::TrapTier, bool);
 
 /// The color hooks whose pipelines an [`ExportCache`] keeps: a hook is the user's own text, any number
 /// of them in a session.
@@ -1664,6 +1682,7 @@ impl ExportCache {
             built: std::sync::atomic::AtomicU32::new(0),
             found: std::sync::atomic::AtomicU32::new(0),
             base: std::sync::OnceLock::new(),
+            walk_shader: std::sync::OnceLock::new(),
             iters: std::sync::Mutex::new(Vec::new()),
             colors: std::sync::Mutex::new(Vec::new()),
             pipes_built: std::sync::atomic::AtomicU32::new(0),
@@ -1677,6 +1696,13 @@ impl ExportCache {
     /// May it serve an export on `device`?
     fn serves(&self, device: &wgpu::Device) -> bool {
         self.device == *device
+    }
+
+    /// The module with the period's walk ([`crate::walk_shader_module`]), made the first time.
+    fn walk_shader(&self) -> wgpu::ShaderModule {
+        // As making the module says: the pipelines built next are the walk's.
+        crate::pipeline_compile::set_source(crate::WALK_SOURCE);
+        self.walk_shader.get_or_init(|| crate::walk_shader_module(&self.device)).clone()
     }
 
     /// The chunker pipelines of `key`, built by `build` the first time; and whether they were found.
@@ -1701,15 +1727,16 @@ impl ExportCache {
         self.base.get_or_init(|| ExportBase::new(&self.device, None)).clone()
     }
 
-    /// The iterate pipelines of the constants `rn_bla` and `tier` (`iter_constants`), built by `build`
-    /// the first time.
+    /// The iterate pipelines of the constants `rn_bla`, `tier` and `walk` (`iter_constants`), built by
+    /// `build` the first time.
     fn iter(
         &self,
         rn_bla: bool,
         tier: fractadyne_core::coloring::TrapTier,
+        walk: bool,
         build: impl FnOnce() -> crate::iter_split::ModePipelines,
     ) -> crate::iter_split::ModePipelines {
-        kept_or_built(&self.iters, (rn_bla, tier), build, (&self.pipes_built, &self.pipes_found)).0
+        kept_or_built(&self.iters, (rn_bla, tier, walk), build, (&self.pipes_built, &self.pipes_found)).0
     }
 
     /// The color pipeline of `hook` (`None`: the fixed one), with Binary decomposition and the rays
@@ -1763,15 +1790,27 @@ impl ExportCache {
 /// (`warm_trap_shapes`) does it after those. Cold, the driver's cache empty after an update, a build is
 /// seconds; left to the first trap export, the RTX 3070's method sheet waited 1-12 s a cell on the
 /// first walk of a new build (2026-12-04). Direct and df32 frames' (`fs_iterate_chunk_aux`), without the
-/// u-space BLA: the sheet's, and most exports'.
+/// u-space BLA: the sheet's, and most exports'. Then a period frame's (`ExportRequest::period_chunks`),
+/// with the period's walk, without a trap shape.
 pub fn warm_trap_chunks(device: &wgpu::Device) {
     use fractadyne_core::coloring::TrapTier;
     let shader = shader_module(device);
+    let walk_shader = crate::walk_shader_module(device);
     let iter_bgl = iter_bind_group_layout(device);
-    for tier in [TrapTier::Base, TrapTier::Extra, TrapTier::Waves, TrapTier::Outline] {
+    let kinds = [
+        (TrapTier::Base, false),
+        (TrapTier::Extra, false),
+        (TrapTier::Waves, false),
+        (TrapTier::Outline, false),
+        (TrapTier::Base, true),
+    ];
+    for (tier, walk) in kinds {
         let t = std::time::Instant::now();
-        let _ = ChunkPipelines::build(device, &shader, &iter_bgl, ChunkKey { fe: false, rn_bla: false, aux: Some(tier) });
-        eprintln!("[fd-gpu] the trap windows' {tier:?} chunk pipelines built on a worker in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
+        crate::pipeline_compile::set_source(if walk { crate::WALK_SOURCE } else { 0 });
+        let m = if walk { &walk_shader } else { &shader };
+        let _ = ChunkPipelines::build(device, m, &iter_bgl, ChunkKey { fe: false, rn_bla: false, aux: Some(tier), walk });
+        let with = if walk { " (the period's walk)" } else { "" };
+        eprintln!("[fd-gpu] the trap windows' {tier:?}{with} chunk pipelines built on a worker in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
     }
 }
 
@@ -1789,6 +1828,8 @@ impl TileChunker {
     /// `max_size` is the largest sample grid any tile can ask for (static tile bound x ss).
     /// `steps`: the tiles will run as step-bounded passes ([`Self::run_tile_steps`]). `rn_bla`: the
     /// iterate compiles in the renormalized step's u-space BLA ([`crate::iter_constants`]).
+    /// `walk`: a period frame's passes, with the period's walk compiled in (`PERIOD_WALK`; with `aux`
+    /// alone, whose fourth target keeps its repeat check).
     /// `cache`: the pipelines kept for the device's exports ([`ExportCache`]), where the caller keeps
     /// them and the export's shader is the fixed one.
     #[allow(clippy::too_many_arguments)]
@@ -1801,10 +1842,11 @@ impl TileChunker {
         steps: bool,
         rn_bla: bool,
         aux: Option<fractadyne_core::coloring::TrapTier>,
+        walk: bool,
         cache: Option<&ExportCache>,
     ) -> Self {
         let t = std::time::Instant::now();
-        let key = ChunkKey { fe, rn_bla, aux };
+        let key = ChunkKey { fe, rn_bla, aux, walk: walk && aux.is_some() };
         let build = || ChunkPipelines::build(device, shader, iter_bgl, key);
         let (pipes, found) = match cache {
             Some(c) if c.serves(device) => c.chunker(key, build),
@@ -2424,25 +2466,38 @@ impl<'a> TileRenderer<'a> {
         };
         let ExportBase { shader, iter_bgl, color_bgl, iter_layout, color_layout } =
             cache.map_or_else(|| ExportBase::new(device, req.custom.as_deref()), ExportCache::base);
+        // A frame whose inside is colored by the period iterates with the walk's module, its four-target
+        // chunk passes too; its color pass, and every other frame's pipelines, with the fixed one
+        // (`renderer_wgsl`: the walk's calls cost every module that has them ~20% of a cold compile).
+        let walk = req.period_walk();
+        let chunk_walk = walk && plan.aux.is_some();
+        let walk_shader = walk.then(|| cache.map_or_else(|| crate::walk_shader_module(device), ExportCache::walk_shader));
+        let iter_shader = walk_shader.as_ref().unwrap_or(&shader);
         // The u-space BLA is compiled into every iterate pipeline of a render whose request carries a
         // tree — the single-pass control included, so the two agree as they do without one.
         // Split on OpenGL (`iter_split`); a custom formula's module keeps its own, leaner mode 2.
         let build_iter = || {
             let split = match req.custom {
-                None => crate::iter_split::SplitModules::new(device, crate::renderer_wgsl(), "export.shader"),
+                None => crate::iter_split::SplitModules::new(device, crate::renderer_wgsl_for(walk), "export.shader"),
                 Some(_) => None,
             };
-            crate::iter_split::SplitModules::build(split.as_ref(), &shader, |m, half| {
+            crate::iter_split::SplitModules::build(split.as_ref(), iter_shader, |m, half| {
                 crate::fullscreen_pipeline_c(
                     device, m, &iter_layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
-                    &format!("export.iter_pipeline{half}"), crate::iter_constants(plan.rn_bla, req.trap_tier()),
+                    &format!("export.iter_pipeline{half}"),
+                    crate::iter_constants(plan.rn_bla, req.trap_tier(), req.period_walk()),
                 )
             })
         };
         let iter_pipeline = match cache {
-            Some(c) => c.iter(plan.rn_bla, req.trap_tier(), build_iter),
+            Some(c) => c.iter(plan.rn_bla, req.trap_tier(), req.period_walk(), build_iter),
             None => build_iter(),
         };
+        // The color pass is the fixed module's (`pipeline_compile`: each module's pipelines under its
+        // own source).
+        if walk {
+            crate::pipeline_compile::set_source(0);
+        }
         let lines = req.angle_lines();
         let build_color = || {
             crate::color_hook::color_pipeline(
@@ -2476,16 +2531,20 @@ impl<'a> TileRenderer<'a> {
         // sheet's and the second card's workers do). The corrector's loop (`render_iter_tiled`) keeps its lazy build for now — it calls
         // in up to 64 times per render, where that setup was measured at ~7 s (bench scene 04,
         // 14.3 s -> 21.7 s).
+        if chunk_walk {
+            crate::pipeline_compile::set_source(crate::WALK_SOURCE);
+        }
         let chunker: Option<TileChunker> = if plan.chunk_scope {
             Some(TileChunker::new(
                 device,
-                &shader,
+                if chunk_walk { iter_shader } else { &shader },
                 &iter_bgl,
                 plan.fe,
                 plan.state_size,
                 plan.occupancy,
                 plan.rn_bla,
                 plan.aux,
+                chunk_walk,
                 cache,
             ))
         } else {
@@ -3582,26 +3641,40 @@ pub struct IterScaffold {
 
 impl IterScaffold {
     pub fn new(device: &wgpu::Device) -> Self {
-        Self::new_for(device, None, fractadyne_core::coloring::TrapTier::Base)
+        Self::new_for(device, None, fractadyne_core::coloring::TrapTier::Base, false)
     }
 
     /// For a custom formula's module (`None` = the fixed one).
-    /// `tier`: with the trap shapes up to it compiled in ([`ExportRequest::trap_tier`]).
-    fn new_for(device: &wgpu::Device, custom: Option<&crate::custom::CustomShader>, tier: fractadyne_core::coloring::TrapTier) -> Self {
-        // Split on OpenGL (`iter_split`); a custom formula's module keeps its own, leaner mode 2.
-        let split = custom.is_none().then_some(crate::renderer_wgsl());
-        Self::from_shader(device, crate::shader_module_for(device, custom), split, tier)
+    /// `tier`: with the trap shapes up to it compiled in ([`ExportRequest::trap_tier`]); `walk`: with
+    /// the period's walk ([`ExportRequest::period_walk`]).
+    fn new_for(
+        device: &wgpu::Device,
+        custom: Option<&crate::custom::CustomShader>,
+        tier: fractadyne_core::coloring::TrapTier,
+        walk: bool,
+    ) -> Self {
+        // Split on OpenGL (`iter_split`); a custom formula's module keeps its own, leaner mode 2. A
+        // period frame's, the walk's module (`renderer_wgsl_walk`).
+        let split = custom.is_none().then_some(crate::renderer_wgsl_for(walk));
+        let shader = if walk { crate::walk_shader_module(device) } else { crate::shader_module_for(device, custom) };
+        Self::from_shader(device, shader, split, tier, walk)
     }
 
     /// For an exponential-map strip: the strip module ([`crate::strip`]), which every pipeline of a
     /// strip's render — its chunk passes, packed passes and resolve — is built from.
     fn new_strip(device: &wgpu::Device) -> Self {
         let src = crate::strip::source().expect("the strip module's slots");
-        Self::from_shader(device, crate::strip::module(device), Some(&src), fractadyne_core::coloring::TrapTier::Base)
+        Self::from_shader(device, crate::strip::module(device), Some(&src), fractadyne_core::coloring::TrapTier::Base, false)
     }
 
     /// `split_src`: the source `shader` was made from, when its iterate pipeline may be split.
-    fn from_shader(device: &wgpu::Device, shader: wgpu::ShaderModule, split_src: Option<&str>, tier: fractadyne_core::coloring::TrapTier) -> Self {
+    fn from_shader(
+        device: &wgpu::Device,
+        shader: wgpu::ShaderModule,
+        split_src: Option<&str>,
+        tier: fractadyne_core::coloring::TrapTier,
+        walk: bool,
+    ) -> Self {
         let iter_bgl = iter_bind_group_layout(device);
         let iter_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("itertiled.layout"),
@@ -3612,7 +3685,7 @@ impl IterScaffold {
         let iter_pipeline = crate::iter_split::SplitModules::build(split.as_ref(), &shader, |m, half| {
             crate::fullscreen_pipeline_c(
                 device, m, &iter_layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
-                &format!("itertiled.pipeline{half}"), crate::iter_constants(false, tier),
+                &format!("itertiled.pipeline{half}"), crate::iter_constants(false, tier, walk),
             )
         });
         Self { shader, iter_bgl, iter_pipeline }
@@ -3800,13 +3873,16 @@ fn render_iter_tiled_impl(
     // private one — same shader/layout/pipeline either way, so output is byte-identical. A caller's
     // scaffold holds the FIXED module, so a custom formula always builds its own.
     let local_scaffold;
-    let sc = match scaffold.filter(|_| req.custom.is_none() && !strip && req.trap_tier() == fractadyne_core::coloring::TrapTier::Base) {
+    // Nor a request that draws a trap shape above the base or walks to the period: it builds its own.
+    let sc = match scaffold.filter(|_| {
+        req.custom.is_none() && !strip && req.trap_tier() == fractadyne_core::coloring::TrapTier::Base && !req.period_walk()
+    }) {
         Some(s) => s,
         None => {
             local_scaffold = if strip {
                 IterScaffold::new_strip(device)
             } else {
-                IterScaffold::new_for(device, req.custom.as_deref(), req.trap_tier())
+                IterScaffold::new_for(device, req.custom.as_deref(), req.trap_tier(), req.period_walk())
             };
             &local_scaffold
         }
@@ -4020,7 +4096,7 @@ fn render_iter_tiled_impl(
                 chunker =
                     Some(TileChunker::new(
                         device, shader, iter_bgl, req.mode == 2, state_size, occupancy,
-                        occupancy && req.rn_bla_k() > 0, None, None,
+                        occupancy && req.rn_bla_k() > 0, None, false, None,
                     ));
             }
             // Chunked tiles iterate BEFORE the main encoder, one polled submission per window;
@@ -4847,13 +4923,19 @@ fn render_iter_passes(
     // A lent live pipeline is the whole-frame one (`fs_iterate` from `vs_main`), never the split-set
     // geometry, and the built-in module's, never a custom formula's.
     debug_assert!(live.is_none() || (sets.is_none() && req.custom.is_none()));
-    // ...and without the trap shapes above the base: a request that draws one builds its own.
-    let live = live.filter(|_| req.trap_tier() == fractadyne_core::coloring::TrapTier::Base);
+    // ...and without the trap shapes above the base or the period's walk: a request that draws one, or
+    // walks, builds its own.
+    let live = live.filter(|_| req.trap_tier() == fractadyne_core::coloring::TrapTier::Base && !req.period_walk());
     let own;
     let (iter_pipeline, iter_bgl) = match live {
         Some(l) => (&l.pipeline, l.iter_bgl.clone()),
         None => {
-            let shader = crate::shader_module_for(device, req.custom.as_deref());
+            // A period frame's with the walk's module (`renderer_wgsl_walk`).
+            let shader = if req.period_walk() {
+                crate::walk_shader_module(device)
+            } else {
+                crate::shader_module_for(device, req.custom.as_deref())
+            };
             let iter_bgl = iter_bind_group_layout(device);
             let iter_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("selftest.iter_layout"),
@@ -4862,7 +4944,7 @@ fn render_iter_passes(
             });
             // Split on OpenGL (`iter_split`); a custom formula's module keeps its own, leaner mode 2.
             let split = match req.custom {
-                None => crate::iter_split::SplitModules::new(device, crate::renderer_wgsl(), "selftest.shader"),
+                None => crate::iter_split::SplitModules::new(device, crate::renderer_wgsl_for(req.period_walk()), "selftest.shader"),
                 Some(_) => None,
             };
             own = crate::iter_split::SplitModules::build(split.as_ref(), &shader, |m, half| {
@@ -4870,12 +4952,13 @@ fn render_iter_passes(
                     crate::raster_pipeline_c(
                         device, m, &iter_layout, "vs_split_tiles", "fs_iterate",
                         &[ITER_FORMAT, ITER_FORMAT], &format!("selftest.iter_split_pipeline{half}"),
-                        crate::iter_constants(false, req.trap_tier()),
+                        crate::iter_constants(false, req.trap_tier(), req.period_walk()),
                     )
                 } else {
                     crate::fullscreen_pipeline_c(
                         device, m, &iter_layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
-                        &format!("selftest.iter_pipeline{half}"), crate::iter_constants(false, req.trap_tier()),
+                        &format!("selftest.iter_pipeline{half}"),
+                        crate::iter_constants(false, req.trap_tier(), req.period_walk()),
                     )
                 }
             });

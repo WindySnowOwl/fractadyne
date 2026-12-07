@@ -2107,9 +2107,27 @@ fn chunk_exp(x: f32, a: Aux) -> vec4<f32> {
 // takes more steps than the limit; a walk that ends without a return gives no period (0), and the
 // inside keeps its one color there, as where the check found no repeat (the rim at a component's
 // edge). The z^d + c family only (formulas 0..3 and the holomorphic Multibrots): elsewhere 0.
-// Bit 3 of `tail_on` turns it on (`tail_word`); off, nothing here runs.
+// Bit 3 of `tail_on` turns it on (`tail_word`) in a pipeline built with `PERIOD_WALK`; off, nothing
+// here runs.
+// ⛔THE WALK IS COMPILED INTO A PERIOD FRAME'S PIPELINES ALONE (`PERIOD_WALK`, `iter_constants`). In
+// every iterate pipeline it put a second copy of the step at four exits, every Multibrot family's
+// perturbed step among them, and each pipeline paid for it in its cold compile: a custom formula's
+// module, which never walks, compiled off the render thread in over 4 s against 2.0-2.8 s without the
+// walk on the RTX 3080, and the UI walk's step `formula-apply-async` failed on both cards; the direct
+// and mode-0 pipelines of the self-test group `cycle-check` took 18.4 s cold against 15.6 s
+// (2026-12-06). A pipeline built without it gives a period frame's inside no period (its lanes 0:
+// one color), never a wrong one.
+// ⛔AND THE FOUR CALLS ARE IN THE WALK'S MODULE ALONE (`renderer_wgsl_walk`): every other module has
+// their lines blanked (`without_period_walk`, which finds them by the mark that ends each). Behind the
+// constant alone the driver still compiled the walk's functions, since a call named them: the custom
+// formula's module above took 2.27-2.41 s cold against 1.90-1.94 s with the calls cut from the text
+// and 1.91-1.99 s on main, three rounds each (RTX 3080, 2026-12-06).
+override PERIOD_WALK: bool = false;
 const PERIOD_TOL: f32 = 1.0e-4;
-fn period_walk_on() -> bool { return (iu.tail_on & 8u) != 0u; }
+// The frame colors its inside by the period: an inside pixel's aux lanes carry it (bit 3 of `tail_on`).
+fn period_lanes_on() -> bool { return (iu.tail_on & 8u) != 0u; }
+// ...and this pipeline walks to find it.
+fn period_walk_on() -> bool { return PERIOD_WALK && period_lanes_on(); }
 fn period_holo(f: u32) -> bool { return f <= 3u || fam_holo(f); }
 fn period_degree(f: u32) -> f32 {
     if (f <= 3u) { return f32(f + 2u); }
@@ -2239,7 +2257,7 @@ fn period_walk_pert(ref0: u32, dz0: Cdf, dc: Cdf, praw: u32, cap: u32) -> vec2<f
 // An interior pixel's aux with the period's lanes: the stripe's holds the period (0 for none), the
 // triangle's log2 |λ|; the trap's and the angle's are kept. Off, `a` as it is.
 fn period_aux(a: vec4<f32>, pw: vec2<f32>) -> vec4<f32> {
-    if (!period_walk_on()) { return a; }
+    if (!period_lanes_on()) { return a; }
     return vec4<f32>(pw.x, pw.y, a.z, a.w);
 }
 // A resolved interior pixel's: the chunk pass left (period, log2 |λ|) in its meta's last two words.
@@ -2492,9 +2510,9 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             atomicAdd(&counters[CTR_MAXITER], 1u);
             trap_hist_commit(aux, gx, gy, true);
             var aux_out = aux_interior(aux, zf);
-            if (period_walk_on()) {
+            if (period_lanes_on()) {
                 var pw = vec2<f32>(0.0, 0.0);
-                if (rep_len > 0u) { pw = period_walk_direct(rep_z, c, rep_len, iu.max_iter - rep_iter); }
+                if (period_walk_on() && rep_len > 0u) { pw = period_walk_direct(rep_z, c, rep_len, iu.max_iter - rep_iter); } // @@PERIOD_WALK
                 aux_out = period_aux(aux_out, pw);
             }
             return FragOut(vec4<f32>(-1.0, 0.0, 0.0, 1.0e30), aux_out);
@@ -3294,9 +3312,9 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             atomicAdd(&counters[CTR_MAXITER], 1u);
             trap_hist_commit(aux, gx, gy, true);
             var aux_out = aux_interior(aux, zf);
-            if (period_walk_on()) {
+            if (period_lanes_on()) {
                 var pw = vec2<f32>(0.0, 0.0);
-                if (rep_len > 0u) { pw = period_walk_pert(rep_ref, rep_dz, dc, rep_len, iu.max_iter - rep_iter); }
+                if (period_walk_on() && rep_len > 0u) { pw = period_walk_pert(rep_ref, rep_dz, dc, rep_len, iu.max_iter - rep_iter); } // @@PERIOD_WALK
                 aux_out = period_aux(aux_out, pw);
             }
             return FragOut(vec4<f32>(-1.0, 0.0, 0.0, 1.0e30), aux_out);
@@ -3681,11 +3699,11 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             status = ST_INTERIOR;
         }
         var meta_out = info_pack(iter, status, smit_out, 0.0);
-        if (CHUNK_AUX && period_walk_on() && status == ST_INTERIOR) {
+        if (CHUNK_AUX && period_lanes_on() && status == ST_INTERIOR) {
             // The period's walk (D3) from the repeat; its (period, log2 |λ|) in the meta's last two
             // words, which the resolve gives the aux lanes (`period_aux_resolved`).
             var pw = vec2<f32>(0.0, 0.0);
-            if (cycled) { pw = period_walk_direct(z, c, rep_len, iu.max_iter - iter); }
+            if (period_walk_on() && cycled) { pw = period_walk_direct(z, c, rep_len, iu.max_iter - iter); } // @@PERIOD_WALK
             meta_out = info_pack(iter, status, pw.x, pw.y);
         }
         // (A settled inside keeps its full z here already: the resolve's final angle reads it.)
@@ -3941,7 +3959,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             // The period's walk (D3), as the direct chunk's; the resolve reads only the status of a
             // settled pixel otherwise.
             var pw = vec2<f32>(0.0, 0.0);
-            if (cycled) { pw = period_walk_pert(ref_n, dz, dc, rep_len, iu.max_iter - iter); }
+            if (period_walk_on() && cycled) { pw = period_walk_pert(ref_n, dz, dc, rep_len, iu.max_iter - iter); } // @@PERIOD_WALK
             meta_out = info_pack(iter, status, pw.x, pw.y);
         }
         return ChunkOut4(

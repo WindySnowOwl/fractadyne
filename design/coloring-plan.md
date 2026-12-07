@@ -1723,6 +1723,22 @@ a second option", the rim accepted).
   builds: 146.9 ms before the kept check, 153.3 after, main 146.4); the walk at a chunk exit and the
   kept check are behind CHUNK_AUX, the pipeline constant, and only the four-target passes, the ones a
   period frame runs, have them.
+- ⛔Compiled into a period frame's pipelines alone, and IN A MODULE OF ITS OWN. Every pipeline cut
+  from the fixed module carried the walk (a second copy of the step, every Multibrot family's
+  perturbed step among them, at four exits), and each paid for it in its cold compile, after every
+  update and for every new custom formula: the UI walk's step `formula-apply-async` (a z^4 formula
+  compiled off the render thread, cold by its nonce) failed on both cards of the gate, 4.5 and 4.2 s
+  against 1.8 and 1.9 s in the gate before it, and the self-test group `cycle-check` took 18.4 s cold
+  against 15.6 s. The walk is
+  behind a pipeline constant (`PERIOD_WALK`, `iter_constants`), set for a frame whose inside is
+  colored by the period on the fixed module (`MandelbrotParams::period_walk`,
+  `ExportRequest::period_walk`): the live pairs beside the trap tiers', the start-up worker building
+  the base's; the export cache's iterate and chunk pipelines keyed by it. Behind the constant alone
+  the driver still compiled the walk's functions, since a call named them (the z^4 formula 2.27 to
+  2.41 s cold against 1.91 to 1.99 s on main, three rounds each, RTX 3080), so the four calls are in
+  the walk's module alone (`renderer_wgsl_walk`): every other module, the custom formulas', the strips'
+  and the gather's among them, has their lines blanked byte for byte (`renderer_wgsl`). After: the
+  formula 1.89 to 2.51 s against main's 1.87 to 2.07 s over six rounds, one high reading among them.
 - Also: the view writes the inside's palette under Basins and Period too (it did only under the
   trap: a Basins view reopened with the session's palette); the trap's rows, and the trap's phase
   animation, count the period's trap shading as drawing the trap (`inside_reads_trap`).

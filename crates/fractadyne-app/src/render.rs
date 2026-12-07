@@ -11513,15 +11513,17 @@ impl FractadyneApp {
                 fractadyne_gpu::warm_trap_outline(rs);
             }
         }
-        if tier != fractadyne_gpu::TrapTier::Base && fractal != FractalKind::Custom {
+        // ...and so does one whose inside is colored by the period, those with its walk (D3).
+        let walk = params.period_walk();
+        if (tier != fractadyne_gpu::TrapTier::Base || walk) && fractal != FractalKind::Custom {
             if let Some(rs) = self.render_state.as_ref() {
                 let t = std::time::Instant::now();
-                if fractadyne_gpu::prepare_trap_shapes_now(rs, tier) {
+                if fractadyne_gpu::prepare_trap_shapes_now(rs, tier, walk) {
                     let ms = t.elapsed().as_secs_f64() * 1000.0;
                     self.perf.ui_compile_ms += ms;
                     crate::diag::log_line(
                         "trap",
-                        &format!("the trap shapes' pipelines ready on the UI thread after {ms:.0} ms (not priced as GPU work)"),
+                        &format!("the trap shapes' or the period's pipelines ready on the UI thread after {ms:.0} ms (not priced as GPU work)"),
                     );
                 }
             }
