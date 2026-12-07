@@ -359,6 +359,8 @@ pub struct ExportRequest {
     /// The cycle a Julia view's inside settles onto, or the parameter plane's
     /// ([`crate::MandelbrotParams::basin`]).
     pub basin: Option<crate::Basin>,
+    /// The early stop for a Julia view's inside ([`crate::MandelbrotParams::cycle_stop`]).
+    pub cycle_stop: Option<[f64; 3]>,
     /// Test hook: the largest tile side, output px, the tiled loops may use. `None` in production.
     /// The selftest's tile-loop cases pin the pre-occupancy tile with it, so a 220-px frame still
     /// runs several tiles — a single tile cannot exercise cross-tile state or mix entry points.
@@ -2791,6 +2793,7 @@ impl<'a> TileRenderer<'a> {
             basin_a: crate::basin_rows(req.basin.as_ref()).0,
             basin_k: crate::basin_rows(req.basin.as_ref()).1,
             cparam: crate::custom::uniform_params(req.custom.as_deref()),
+            cycle_stop: crate::cycle_stop_row(req.cycle_stop),
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4134,6 +4137,7 @@ fn render_iter_tiled_impl(
                 basin_a: crate::basin_rows(req.basin.as_ref()).0,
                 basin_k: crate::basin_rows(req.basin.as_ref()).1,
                 cparam: crate::custom::uniform_params(req.custom.as_deref()),
+                cycle_stop: crate::cycle_stop_row(req.cycle_stop),
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4711,6 +4715,7 @@ impl GatherPass {
                 basin_a: crate::basin_rows(req.basin.as_ref()).0,
                 basin_k: crate::basin_rows(req.basin.as_ref()).1,
                 cparam: crate::custom::uniform_params(req.custom.as_deref()),
+                cycle_stop: crate::cycle_stop_row(req.cycle_stop),
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5116,6 +5121,7 @@ fn render_iter_passes(
         basin_a: crate::basin_rows(req.basin.as_ref()).0,
         basin_k: crate::basin_rows(req.basin.as_ref()).1,
         cparam: crate::custom::uniform_params(req.custom.as_deref()),
+        cycle_stop: crate::cycle_stop_row(req.cycle_stop),
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {

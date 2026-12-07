@@ -203,6 +203,66 @@ impl crate::FractadyneApp {
                 pass: basin.is_some_and(|b| b.plane) && mode == want_mode && read >= 200 && off * 50 <= read && cpu_only * 20 <= read && hi - lo > 1.0,
             });
         }
+        // The early stop (D4 point 3): a deep Julia view, the inside solid, with its stop and without:
+        // the count lane the same bit for bit (escaped pixels' counts, the inside's -1), and with it
+        // fewer steps executed (the step counters, one pixel in 64). ANTI-VACUITY: the steps must fall
+        // under a third, which they cannot unless inside pixels stopped (the view is 70% inside).
+        // Centered on the rabbit's α point for the f64 constant the app draws (to 80 digits: a deep
+        // view of the decimal constant's α sits wholly inside or outside, 2026-12-07).
+        self.julia_mode = true;
+        self.julia_c = (-0.12256116687665, 0.74486176661974);
+        self.coloring.interior = Some(crate::InteriorMode::Solid);
+        self.render_cfg.max_iter = 20_000;
+        let alpha = (
+            "-0.27633762359311451512519774700290849524282532404062004509920036748278624223609364",
+            "0.47972798430939418491216237486464035789809875626650549141463290182795323498491949",
+        );
+        for (name, mag, want_mode) in [
+            ("df32 perturbation at 1e20", 1.0e20, 0u32),
+            ("floatexp at 1e30", 1.0e30, 2u32),
+        ] {
+            let mut vp = Viewport::new(f64::from(N), f64::from(N));
+            let at =
+                |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the view's coordinate");
+            vp.set_center_mag(at(alpha.0), at(alpha.1), mag);
+            let mut on = Box::new(self.lanes_request_for(&vp, true, None));
+            (on.width, on.height, on.ss) = (N, N, 1);
+            let mut off = on.clone();
+            off.cycle_stop = None;
+            let run = |r: &fractadyne_gpu::ExportRequest| {
+                fractadyne_gpu::render_lanes(device, queue, r, crate::tunables::CORRECT_WORK_BUDGET)
+                    .ok()
+            };
+            let (a, b) = (run(&on), run(&off));
+            let steps = |r: &fractadyne_gpu::ExportResult| {
+                fractadyne_gpu::StepStats::from_u64_slots(&r.counters).executed
+            };
+            let (same, inside, s_on, s_off) = match (&a, &b) {
+                (Some(a), Some(b)) => (
+                    a.pixels.len() == b.pixels.len()
+                        && a.pixels
+                            .iter()
+                            .zip(&b.pixels)
+                            .all(|(x, y)| x.to_bits() == y.to_bits()),
+                    b.pixels.iter().step_by(4).filter(|v| **v < 0.0).count(),
+                    steps(a),
+                    steps(b),
+                ),
+                _ => (false, 0, 0, 0),
+            };
+            checks.push(SelfCheck {
+                category: "consistency",
+                name: format!("a deep Julia view's inside stops at its cycle and draws the same ({name})"),
+                params: format!(
+                    "the rabbit's α point, {N}x{N} at {mag:e}x, 20000 iterations, the inside solid, mode {} (want {want_mode}); the stop {:?}",
+                    on.mode, on.cycle_stop
+                ),
+                result: format!("the main lanes bit for bit the same: {same}; {inside} inside; steps executed (1 in 64 px) {s_on} with the stop, {s_off} without"),
+                threshold: "a stop, in the mode named; the same lanes; at least 1000 inside; under a third of the steps",
+                pass: on.cycle_stop.is_some() && on.mode == want_mode && same && inside >= 1000 && s_on * 3 < s_off,
+            });
+        }
+        self.coloring.interior = Some(crate::InteriorMode::Basin);
         self.render_cfg.max_iter = 5_000;
         // Between the trap's inside and the basins the statistic is the same (the trap's lane), but
         // the lane is not: the Inside list must say a switch calculates, and the GPU's lanes say

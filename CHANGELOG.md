@@ -12,6 +12,13 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Deep Julia views with an inside draw many times faster.** In a deep Julia view every point of
+  the inside ran to the iteration limit, and at a high limit that was nearly all of a frame's time:
+  the rabbit's Julia set at 1e30x, 70% inside, took about 5 seconds at 80,000 iterations on an RTX
+  3080. Now a point that has come close enough to the set's attracting cycle that it can never leave
+  stops there, and the same view takes 0.07 s; at 5,000 iterations it is 5 times faster, at 80,000
+  some 50 to 150 times. The pictures are the same, pixel for pixel. It applies where the inside is
+  one color or colored by its basins; `--set CYCLE_STOP=0` turns it off for comparison.
 - **The Basins inside colors the Mandelbrot set too.** Basins colored a Julia set's inside by how
   quickly each orbit settles onto the set's attracting cycle; in the Mandelbrot set every point has
   a cycle of its own, so its inside stayed one color. Now each bulb and minibrot gets rings by how
