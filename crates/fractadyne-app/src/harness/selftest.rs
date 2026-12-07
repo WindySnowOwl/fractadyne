@@ -2395,6 +2395,76 @@ impl FractadyneApp {
                 });
             }
 
+            // ...and with the final angle carried (coloring plan D1: a normalized export with Angle
+            // phase, Binary decomposition or the rays), against the single card's path for it
+            // (`render_iter_tiled_aux`): the aux plane too, which a split did not read back, so such an
+            // export rendered on the window's card alone. Control: the angle is there (pixels whose
+            // aux lane w is not 0) and both devices rendered tiles.
+            {
+                let mut s2 = s.clone();
+                s2.ss = 1;
+                s2.orbit_stats = s2.orbit_stats.with(fractadyne_core::coloring::Stat::Angle);
+                let alone = fractadyne_gpu::render_iter_tiled_aux(
+                    device,
+                    queue,
+                    &s2,
+                    20_000_000_000,
+                    None,
+                    None,
+                    None,
+                )
+                .ok();
+                let split = twin.as_ref().map_err(|e| e.clone()).and_then(|t| {
+                    fractadyne_gpu::render_iter_multi_with(
+                        &[(device, queue), (&t.device, &t.queue)],
+                        &[0, t.compile_tag],
+                        &s2,
+                        &progress,
+                        &cancel,
+                        true,
+                    )
+                    .map_err(|e| e.to_string())
+                });
+                let (pass, result) = match (&alone, &split) {
+                    (Some(a), Ok((r, shares)))
+                        if a.pixels.len() == r.pixels.len() && a.aux.len() == r.aux.len() =>
+                    {
+                        let (dp, da) = (bit_exact(&a.pixels, &r.pixels), bit_exact(&a.aux, &r.aux));
+                        let tiles: Vec<u32> = shares.iter().map(|x| x.tiles).collect();
+                        let angles = a.aux.chunks_exact(4).filter(|p| p[3] != 0.0).count();
+                        (
+                            dp == 0 && da == 0 && tiles.len() == 2 && tiles.iter().all(|&k| k > 0) && angles > 0,
+                            format!(
+                                "{dp} of {} main and {da} of {} aux channels differ; tiles per device {tiles:?}; {angles} px with an angle",
+                                a.pixels.len(),
+                                a.aux.len()
+                            ),
+                        )
+                    }
+                    (Some(a), Ok((r, _))) => (
+                        false,
+                        format!(
+                            "sizes differ: main {} and {}, aux {} and {}",
+                            a.pixels.len(),
+                            r.pixels.len(),
+                            a.aux.len(),
+                            r.aux.len()
+                        ),
+                    ),
+                    (_, Err(e)) => (false, format!("the split did not render: {e}")),
+                    _ => (false, "the single card's render failed".into()),
+                };
+                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    category: "Worker",
+                    name: "an iteration buffer with the final angle split across this device and a twin is bit-identical, its aux plane too"
+                        .into(),
+                    params: format!("corpus07 1e30x, 20k iter, {WW}×{WH} ss 1, 48-px tiles, mode {}, the final angle carried", s2.mode),
+                    result,
+                    threshold: "0 main and 0 aux channels differ; both devices rendered tiles; some pixels have an angle",
+                    pass,
+                });
+            }
+
             // ⭐THE SECOND DEVICE'S SHORT PASSES (`ExportRequest::pass_ms`, `WORKER_PASS_MS`). Its settle
             // samples run with a pass target so that, on a card it shares with the window or the
             // desktop, no pass holds up a present; where passes split never changes a pixel, so the

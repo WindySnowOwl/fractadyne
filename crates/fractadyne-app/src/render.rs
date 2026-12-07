@@ -5766,15 +5766,9 @@ impl FractadyneApp {
         req: &fractadyne_gpu::ExportRequest,
         work_budget: u64,
     ) -> Option<fractadyne_gpu::ExportResult> {
-        // A split reads back the main plane only: a frame that carries the final angle (coloring
-        // plan D1) is one card's.
-        let carries = !req.iter_stats().is_empty();
-        if carries && !self.export_extra.is_empty() {
-            crate::diag::log_line(
-                "render",
-                "--gpus: this normalized render carries the final angle, which a split does not read back: the window's card renders it",
-            );
-        } else if !self.export_extra.is_empty() {
+        // A frame that carries the final angle (coloring plan D1) splits too: each card reads back
+        // its tiles' aux plane beside their iteration values (`TileOut::aux`).
+        if !self.export_extra.is_empty() {
             let (devices, names, adapters) =
                 crate::export::split_devices((device, queue, &self.gpu_name), &self.export_extra);
             let limits: Vec<eframe::wgpu::Limits> = devices.iter().map(|(d, _)| d.limits()).collect();

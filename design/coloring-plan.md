@@ -2052,15 +2052,15 @@ these items" (the orbit-shape colorings, F3). The work comes after the deep-drag
 `VALUE_REFRESH`, which has its own plan), in this order unless a dependency says otherwise. The user confirmed this scope
 and order (2026-12-03, "yes").
 
-| Order | Item                                                                                                                                                                     | Why in this release                                    |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| 1     | The color pass's 0.7 ms with the angle options off (TODO.md, "Coloring plan follow-ups"): done 2026-12-06 (D1, "The cost, fixed")                                        | every frame pays it                                    |
-| 2     | D3: the inside by its period                                                                                                                                             | small; G2 and the parameter plane's basins build on it |
-| 3     | D4 follow-ups: basins for the parameter plane; stop an interior orbit at the cycle                                                                                       | finishes D4                                            |
-| 4     | D1 follow-ups: zoom videos say what they drop (done 2026-12-06, refused by name); the angle options in a zoom video; a normalized export with the angle on several cards | finishes D1                                            |
-| 5     | F2: a fifth aux lane                                                                                                                                                     | F3 needs a lane                                        |
-| 6     | F3: orbit shape                                                                                                                                                          | the user's request (2026-12-03)                        |
-| 7     | F4's text outlines                                                                                                                                                       | the user's request (2026-11-14)                        |
+| Order | Item                                                                                                                                                                                       | Why in this release                                    |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| 1     | The color pass's 0.7 ms with the angle options off (TODO.md, "Coloring plan follow-ups"): done 2026-12-06 (D1, "The cost, fixed")                                                          | every frame pays it                                    |
+| 2     | D3: the inside by its period                                                                                                                                                               | small; G2 and the parameter plane's basins build on it |
+| 3     | D4 follow-ups: basins for the parameter plane; stop an interior orbit at the cycle                                                                                                         | finishes D4                                            |
+| 4     | D1 follow-ups: zoom videos say what they drop (done 2026-12-06, refused by name); the angle options in a zoom video; a normalized export with the angle on several cards (done 2026-12-06) | finishes D1                                            |
+| 5     | F2: a fifth aux lane                                                                                                                                                                       | F3 needs a lane                                        |
+| 6     | F3: orbit shape                                                                                                                                                                            | the user's request (2026-12-03)                        |
+| 7     | F4's text outlines                                                                                                                                                                         | the user's request (2026-11-14)                        |
 
 Proposed for after 0.4.0-beta.1: F1 (exponential smoothing for Newton), F5 (atom domains), F6
 (pixel-width traps), G1 to G7 (research; each starts with a prototype; G8 shipped as B10).
