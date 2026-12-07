@@ -176,21 +176,41 @@ pub(crate) fn read_dive(dir: &Path) -> Result<Dive, String> {
     })
 }
 
-/// A strip as the renderer's main target, `(smooth count, normal x, y, log2 DE in texels)` a
-/// texel, from its file: the count `N + NF` (exact in f64, then rounded once to f32), `-1` where it
-/// never escaped and `-2` where it was not computed, as an iterate pass marks them.
-pub(crate) fn strip_main(path: &Path, map: &ExpMap) -> Result<Vec<f32>, String> {
+/// A strip as the window takes it: the renderer's main target and, when the frames are colored by
+/// it, each texel's final angle (coloring plan D1, §11 item 4b).
+pub(crate) struct StripTexels {
+    pub(crate) main: Vec<f32>,
+    /// In turns, `[0, 1)`, 0 where the orbit did not escape: the file's `T`.
+    pub(crate) angle: Option<Vec<f32>>,
+}
+
+/// The final angles of a strip as the renderer returned it (`main` its main target, `aux` its strip
+/// aux target, `ExportResult::aux`), as its file's `T` keeps them (`expmap_render::strip_channels`):
+/// the angle where the texel escaped, 0 elsewhere.
+pub(crate) fn strip_angles(main: &[f32], aux: &[f32]) -> Vec<f32> {
+    main.chunks_exact(4)
+        .zip(aux.chunks_exact(4))
+        .map(|(m, a)| if m[0] >= 0.0 { a[3] } else { 0.0 })
+        .collect()
+}
+
+/// A strip from its file: the renderer's main target, `(smooth count, normal x, y, log2 DE in
+/// texels)` a texel, the count `N + NF` (exact in f64, then rounded once to f32), `-1` where it
+/// never escaped and `-2` where it was not computed, as an iterate pass marks them; and with
+/// `angle` its final angles too (its `T` channel).
+pub(crate) fn strip_texels(path: &Path, map: &ExpMap, angle: bool) -> Result<StripTexels, String> {
     use fractadyne_export::ExrChannelData as D;
     let (w, h, channels) = fractadyne_export::read_exr_all_channels(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if (w, h) != (map.width, map.rows) {
         return Err(format!("{} is {w}x{h}, not the dive's {}x{}", path.display(), map.width, map.rows));
     }
     let mut n: Option<Vec<u32>> = None;
-    let (mut nf, mut de, mut nx, mut ny) = (None, None, None, None);
+    let (mut nf, mut t, mut de, mut nx, mut ny) = (None, None, None, None, None);
     for (name, data) in channels {
         match (name.as_str(), data) {
             ("N", D::U32(v)) => n = Some(v),
             ("NF", D::F32(v)) => nf = Some(v),
+            ("T", D::F32(v)) => t = Some(v),
             ("DE", D::F32(v)) => de = Some(v),
             ("NX", D::F32(v)) => nx = Some(v),
             ("NY", D::F32(v)) => ny = Some(v),
@@ -205,6 +225,11 @@ pub(crate) fn strip_main(path: &Path, map: &ExpMap) -> Result<Vec<f32>, String> 
         nx.ok_or_else(|| missing("NX"))?,
         ny.ok_or_else(|| missing("NY"))?,
     );
+    let angle = if angle {
+        Some(t.ok_or_else(|| missing("T"))?)
+    } else {
+        None
+    };
     let mut out = vec![0f32; n.len() * 4];
     for i in 0..n.len() {
         out[i * 4] = match n[i] {
@@ -216,7 +241,7 @@ pub(crate) fn strip_main(path: &Path, map: &ExpMap) -> Result<Vec<f32>, String> 
         out[i * 4 + 2] = ny[i];
         out[i * 4 + 3] = de[i];
     }
-    Ok(out)
+    Ok(StripTexels { main: out, angle })
 }
 
 /// Where the frame at magnification `2^l` sits among the strips, for frames `height_px` pixels
@@ -691,6 +716,9 @@ impl<T: Blend> NormAnchors<T> {
     }
 }
 
+/// A strip read on a thread of its own: its texels and its escape range, or why it could not be read.
+type StripRead = Result<(StripTexels, StripRange), String>;
+
 /// Strips read from a dive's folder on threads of their own, a few ahead of the frames that need
 /// them: an 85 MB strip takes a good part of a second to decode, and a frame needs a new one only
 /// every octave. Each strip's escape range ([`StripRange`]) is kept after its texels have gone to the
@@ -699,15 +727,24 @@ pub(crate) struct StripReader {
     dive: Arc<Dive>,
     /// Summarize each strip with its ranks too (a video that equalizes, coloring plan C6b).
     ranks: bool,
-    pending: HashMap<u64, JoinHandle<Result<(Vec<f32>, StripRange), String>>>,
+    /// Read each strip's final angles too (a window that holds them).
+    angle: bool,
+    pending: HashMap<u64, JoinHandle<StripRead>>,
     /// Read, not yet taken (a strip read early for an anchor's range).
-    ready: HashMap<u64, Vec<f32>>,
+    ready: HashMap<u64, StripTexels>,
     pub(crate) ranges: HashMap<u64, Arc<StripRange>>,
 }
 
 impl StripReader {
-    pub(crate) fn new(dive: Arc<Dive>, ranks: bool) -> Self {
-        StripReader { dive, ranks, pending: HashMap::new(), ready: HashMap::new(), ranges: HashMap::new() }
+    pub(crate) fn new(dive: Arc<Dive>, ranks: bool, angle: bool) -> Self {
+        StripReader {
+            dive,
+            ranks,
+            angle,
+            pending: HashMap::new(),
+            ready: HashMap::new(),
+            ranges: HashMap::new(),
+        }
     }
 
     /// Start reading strip `k` if it is in the dive and not already read or on its way.
@@ -715,19 +752,26 @@ impl StripReader {
         if k >= self.dive.strips || self.pending.contains_key(&k) || self.ready.contains_key(&k) {
             return;
         }
-        let (dive, ranks) = (self.dive.clone(), self.ranks);
-        let h = std::thread::Builder::new().name(format!("strip-read-{k}")).spawn(move || {
-            let path = dive.dir.join(strip_file(k));
-            if !path.exists() {
-                return Err(format!(
-                    "strip {k} is not in {} (render it: --render-expmap with --expmap-strips {k})",
-                    dive.dir.display()
-                ));
-            }
-            let main = strip_main(&path, &dive.map)?;
-            let range = strip_range_ranked(&main, dive.map.width as usize, dive.map.rows as usize, ranks.then(|| dive.map.rows_per_octave()));
-            Ok((main, range))
-        });
+        let (dive, ranks, angle) = (self.dive.clone(), self.ranks, self.angle);
+        let h = std::thread::Builder::new()
+            .name(format!("strip-read-{k}"))
+            .spawn(move || {
+                let path = dive.dir.join(strip_file(k));
+                if !path.exists() {
+                    return Err(format!(
+                        "strip {k} is not in {} (render it: --render-expmap with --expmap-strips {k})",
+                        dive.dir.display()
+                    ));
+                }
+                let texels = strip_texels(&path, &dive.map, angle)?;
+                let range = strip_range_ranked(
+                    &texels.main,
+                    dive.map.width as usize,
+                    dive.map.rows as usize,
+                    ranks.then(|| dive.map.rows_per_octave()),
+                );
+                Ok((texels, range))
+            });
         match h {
             Ok(h) => {
                 self.pending.insert(k, h);
@@ -742,15 +786,20 @@ impl StripReader {
             return Ok(());
         }
         self.ask(k);
-        let h = self.pending.remove(&k).ok_or_else(|| format!("strip {k} could not be read"))?;
-        let (main, range) = h.join().map_err(|_| format!("reading strip {k} panicked"))??;
-        self.ready.insert(k, main);
+        let h = self
+            .pending
+            .remove(&k)
+            .ok_or_else(|| format!("strip {k} could not be read"))?;
+        let (texels, range) = h
+            .join()
+            .map_err(|_| format!("reading strip {k} panicked"))??;
+        self.ready.insert(k, texels);
         self.ranges.insert(k, Arc::new(range));
         Ok(())
     }
 
     /// Strip `k`'s texels, for the GPU.
-    pub(crate) fn take(&mut self, k: u64) -> Result<Vec<f32>, String> {
+    pub(crate) fn take(&mut self, k: u64) -> Result<StripTexels, String> {
         self.read(k)?;
         self.ready.remove(&k).ok_or_else(|| format!("strip {k} could not be read"))
     }
@@ -779,10 +828,12 @@ pub(crate) struct StripRenderer {
     pub(crate) plan: crate::expmap_render::DivePlan,
     dive_ref: Option<crate::render::ReuseRef>,
     next: u64,
-    ready: HashMap<u64, Vec<f32>>,
+    ready: HashMap<u64, StripTexels>,
     pub(crate) ranges: HashMap<u64, Arc<StripRange>>,
     /// Summarize each strip with its ranks too (a video that equalizes, coloring plan C6b).
     ranks: bool,
+    /// Keep each strip's final angles too (a window that holds them).
+    angle: bool,
     keep: Option<PathBuf>,
     /// Seconds spent rendering strips.
     pub(crate) render_s: f64,
@@ -887,9 +938,12 @@ impl crate::FractadyneApp {
                     secs * 1000.0
                 ),
             );
+            let angle = src
+                .angle
+                .then(|| strip_angles(&s.result.pixels, &s.result.aux));
             let main = s.result.pixels;
             src.ranges.insert(j, Arc::new(strip_range_ranked(&main, p.map.width as usize, p.map.rows as usize, src.ranks.then(|| p.map.rows_per_octave()))));
-            src.ready.insert(j, main);
+            src.ready.insert(j, StripTexels { main, angle });
             src.next += 1;
         }
         Ok(())
@@ -902,7 +956,7 @@ impl crate::FractadyneApp {
         device: &eframe::wgpu::Device,
         queue: &eframe::wgpu::Queue,
         k: u64,
-    ) -> Result<Vec<f32>, String> {
+    ) -> Result<StripTexels, String> {
         match src {
             StripSource::Folder(r) => r.take(k),
             StripSource::Render(r) => {
@@ -933,8 +987,9 @@ impl crate::FractadyneApp {
         }
         for k in first..=last {
             if !asm.has_strip(k) {
-                let main = self.take_strip(src, device, queue, k)?;
-                asm.put_strip(queue, k, &main).map_err(|e| e.to_string())?;
+                let t = self.take_strip(src, device, queue, k)?;
+                asm.put_strip_with(queue, k, &t.main, t.angle.as_deref())
+                    .map_err(|e| e.to_string())?;
             }
         }
         Ok(())
@@ -1082,8 +1137,8 @@ impl crate::FractadyneApp {
         let (fw, fh) = (dive.frame.0 as u32, dive.frame.1 as u32);
         let colour = self.assembly_colour_request(dive);
         if crate::ColorMethod::from_gpu_id(colour.color_method).is_some_and(|m| !m.can(crate::Capability::Strips)) {
-            return Err("this coloring reads per-orbit statistics (stripe, TIA, trap or decomposition) that strips do not keep; \
-                        assemble with smooth, distance, relief or glow"
+            return Err("this coloring reads per-orbit statistics (stripe, TIA or trap) that strips do not keep; \
+                        assemble with smooth, distance, decomposition, relief or glow"
                 .into());
         }
         // The same for the inside by its period (coloring plan D3): found as each orbit repeats and
@@ -1095,9 +1150,9 @@ impl crate::FractadyneApp {
                 .into());
         }
         // ...and so is what reads one beside the method: the Smooth method's textures, an inside
-        // colored by the trap or the basins, a coloring hook. Refused, not dropped, as the angle
-        // options below: each read zeros from the strips, so the video came out without it, and
-        // nothing said so.
+        // colored by the trap or the basins, a coloring hook. Refused, not dropped: each read zeros
+        // from the strips, so the video came out without it, and nothing said so. (The final angle a
+        // strip keeps: the angle colorings, the rays and Decomposition are assembled from it.)
         if colour.iter_stats().accumulates() {
             let names: Vec<String> = self
                 .coloring
@@ -1106,13 +1161,6 @@ impl crate::FractadyneApp {
                 .map(|u| u.english())
                 .collect();
             return Err(unkept_message(&names));
-        }
-        // ⭐Refused, not dropped: the strips' frames have no angle, so a picture made with it would
-        // come out as one without, and nothing would say so.
-        if colour.draws_angle() {
-            return Err("Angle phase, Binary decomposition and Rays read each orbit's final angle, which strips do not keep; \
-                        turn them off to assemble"
-                .into());
         }
         let layers = fractadyne_gpu::layers_for_frame(fw * ss, fh * ss);
         let layout = self.assembly_window(&colour);
@@ -1123,16 +1171,17 @@ impl crate::FractadyneApp {
             "assemble",
             &format!(
                 "{source}: a {} dive in {} strips of {}x{}, frames {fw}x{fh} at {ss}x{ss} samples, a window of {layers} strips \
-                 holding {} ({} piece{} a strip, {:.0} MB) and the frame ({:.0} MB)",
+                 holding {}{} ({} piece{} a strip, {:.0} MB) and the frame ({:.0} MB)",
                 dive.fractal,
                 dive.strips,
                 dive.map.width,
                 dive.map.rows,
                 held.describe(),
+                if asm.holds_angle() { " and the final angle" } else { "" },
                 pieces,
                 if pieces == 1 { "" } else { "s" },
                 fractadyne_gpu::window_bytes(shape_of(dive), layers, layout, max_dim) as f64 / 1.0e6,
-                fractadyne_gpu::frame_bytes([fw, fh], ss) as f64 / 1.0e6,
+                fractadyne_gpu::frame_bytes([fw, fh], ss, asm.holds_angle()) as f64 / 1.0e6,
             ),
         );
         if ss as f64 > dive.oversample + 1e-9 {
@@ -1149,14 +1198,16 @@ impl crate::FractadyneApp {
     }
 
     /// How the strip window is held for frames colored as `colour` (`design/zoom-video.md` §8.6):
-    /// only what that coloring reads of each texel — everything when the frames are written raw,
-    /// before coloring (`--assemble-at` with `--render-iter`) — in pieces no wider than the card's
-    /// textures (`--set ASSEMBLE_PIECE_MAX` narrower, to test).
+    /// only what that coloring reads of each texel — everything of the main target when the frames
+    /// are written raw, before coloring (`--assemble-at` with `--render-iter`), and the final angle
+    /// only for a coloring that reads it — in pieces no wider than the card's textures (`--set
+    /// ASSEMBLE_PIECE_MAX` narrower, to test).
     pub(crate) fn assembly_window(&self, colour: &fractadyne_gpu::ExportRequest) -> fractadyne_gpu::WindowLayout {
         let raw = self.render_cli.iter_mode && !self.render_cli.assemble_opts.at.is_empty();
         fractadyne_gpu::WindowLayout {
             texels: if raw { fractadyne_gpu::WindowTexels::All } else { fractadyne_gpu::WindowTexels::for_request(colour) },
             piece_max: crate::tunables::cost().assemble_piece_max.min(u32::MAX as u64) as u32,
+            angle: !raw && fractadyne_gpu::WindowLayout::reads_angle(colour),
         }
     }
 
@@ -1184,8 +1235,13 @@ impl crate::FractadyneApp {
     ) -> Result<String, String> {
         let dive = Arc::new(read_dive(dir)?);
         let opts = self.render_cli.assemble_opts.clone();
-        let (mut asm, ss, colour) = self.begin_assembly(ctx, device, &dive, &dir.display().to_string())?;
-        let mut src = StripSource::Folder(StripReader::new(dive.clone(), self.assembly_equalizes()));
+        let (mut asm, ss, colour) =
+            self.begin_assembly(ctx, device, &dive, &dir.display().to_string())?;
+        let mut src = StripSource::Folder(StripReader::new(
+            dive.clone(),
+            self.assembly_equalizes(),
+            asm.holds_angle(),
+        ));
         let (fw, fh) = (dive.frame.0 as u32, dive.frame.1 as u32);
 
         if !opts.at.is_empty() {
@@ -1309,6 +1365,7 @@ impl crate::FractadyneApp {
                 ready: HashMap::new(),
                 ranges: HashMap::new(),
                 ranks: self.assembly_equalizes(),
+                angle: asm.holds_angle(),
                 keep,
                 render_s: 0.0,
                 recent: Default::default(),

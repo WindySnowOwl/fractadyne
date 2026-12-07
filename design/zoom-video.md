@@ -701,6 +701,28 @@ The dialog now counts the frame too and warns or refuses on the total.
   The farm's disk (every strip kept until assembly, ~11 bytes a texel: ~0.9 GB a strip at 4K 2x)
   is unchanged.
 
+### 8.7 The final angle (2026-12-07, branch `feat/zoom-video-angle`; coloring plan §11, item 4b)
+
+A strip has kept each texel's final angle from the start (`T`, written by the strip module's
+`strip_aux`: the expression the flat resolve's `aux_angle` uses, on the same z), and assembly refused
+every coloring that reads it. Now a frame colored by the angle (Angle phase, Binary decomposition and
+the rays over any method, Decomposition, a hook reading `l.angle`: `WindowLayout::reads_angle`) has
+a window that holds it beside the main lanes, an R32 array laid out as the strips' pieces (4 bytes a
+texel), and the reprojection (`fs_assemble_angle`) writes the frame's aux target beside its main one
+as an iterate pass of a frame carrying the angle alone writes it: `(0, 0, 1e30, angle)` where the
+texel escaped, `(0, 0, 1e30, 0)` elsewhere. The color pass reads it as any export's; the pipeline with
+Binary decomposition and the rays is built on the first frame that draws one. A strip rendered in the
+run gives its aux target's last lane (`strip_angles`), a strip from a folder its `T`
+(`strip_texels`): the same numbers. Decomposition reads the count as Smooth does, and has its window.
+⛔Binary decomposition reads the distance estimate whatever the palette's anti-aliasing (its filter's
+width is the angle's slope), so `WindowTexels::for_request` counts it among what reads the distance.
+
+Measured (RTX 3080, the seahorse dive to 2^14 at 1080p, 421 frames, two runs of three interleaved
+rounds, medians): the GPU 18.8 to 19.0 ms a frame plain, 19.3 to 19.5 with Binary decomposition, 19.1
+with Decomposition; the window 508 MB → 762 MB (the count and distance estimate, then the angle
+too), the frame 100 MB → 133 MB. Decomposition's window held everything at first (1,271 MB), as any
+method reading the aux lane did.
+
 ## 9. Decisions for you
 
 **Decided 2026-10-27 (the user):**

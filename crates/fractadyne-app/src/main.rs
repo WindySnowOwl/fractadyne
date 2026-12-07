@@ -9253,6 +9253,7 @@ impl FractadyneApp {
                 uitest_modifiers: egui::Modifiers::NONE,
                 uitest_sheet_budget: None,
                 uitest_sheet_hold: false,
+                uitest_zoom_angle: None,
                 soak,
                 recordtest,
                 juliadive,
@@ -19238,14 +19239,6 @@ impl FractadyneApp {
         self.perf.norm_sig[view].hash(&mut h);
         self.perf.norm_locked[view].hash(&mut h);
         h.finish()
-    }
-
-    /// Whether the picture reads each orbit's final angle beside its method's (coloring plan D1): an
-    /// angle coloring, or rays a family with a distance estimate draws. Strips keep no angle, so no
-    /// zoom video can be made of it.
-    pub(crate) fn picture_reads_angle(&self) -> bool {
-        let lines = self.effects.grid_lines(self.coloring.rays);
-        self.coloring.angle_coloring().draws() || (lines.rays && lines.draws() && self.fractal.caps().distance_estimate)
     }
 
     /// The palette windows, fed and shown, that color view `view`'s frame — the ones an average

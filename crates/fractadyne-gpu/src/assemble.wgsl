@@ -7,6 +7,10 @@
 // Each sample takes the NEAREST texel: an iteration count is never interpolated (§6.2); the
 // color pass shades every sample and averages the colors, as it does for supersampling.
 //
+// A frame colored by the final angle (Angle phase, Binary decomposition, the rays, Decomposition: a
+// strip keeps the angle, its `T`) is reprojected by `fs_assemble_angle`, which writes the frame's
+// aux target beside it as an iterate pass of a frame carrying the angle alone does (`aux_angle`).
+//
 // Geometry (`fractadyne_core::ExpMap::locate` is the CPU definition this mirrors): a sample at
 // `d` samples from the frame's center lies `A − log2 d` octaves inside strip 0's outer radius, `A`
 // = r0_log2 − log2(sample spacing). The CPU splits `A` into whole octaves and a fraction, so the
@@ -61,6 +65,9 @@ struct AssembleU {
 
 @group(0) @binding(0) var<uniform> au: AssembleU;
 @group(0) @binding(1) var strips: texture_2d_array<f32>;
+// Each texel's final angle in turns (0 where its orbit did not escape), in the same layers as
+// `strips`: read only by `fs_assemble_angle` (a window without the angle binds one texel here).
+@group(0) @binding(2) var strip_angles: texture_2d_array<f32>;
 
 // atan(x) for 0 ≤ x ≤ 1, |error| ≤ 2e-8 (Abramowitz & Stegun 4.4.49). ⚠Not the built-in: WGSL
 // promises atan2 only to 4096 ULP, which on a 6,921-texel strip could move a sample by a texel.
@@ -87,19 +94,28 @@ fn atan2_turns(y: f32, x: f32) -> f32 {
     return t;
 }
 
-@fragment
-fn fs_assemble(in: VsOut) -> @location(0) vec4<f32> {
+// What a sample reads: the main target's value there, and the texel it came from (its place in its
+// piece and its layer; layer −1, outside the dive: none).
+struct Sampled {
+    main: vec4<f32>,
+    texel: vec2<i32>,
+    layer: i32,
+};
+
+// The sample at `pos` (the fragment's position in the frame's sample grid).
+fn assemble_at(pos: vec2<f32>) -> Sampled {
     // The sample's offset from the frame's center in samples, imaginary up (as `iterate_at` lays a
     // frame out). A sample nearer the center than half a sample — the center sample of an odd grid
     // — is read at half a sample: the texel there is as near as any.
-    let dx = in.pos.x - 0.5 * au.res.x;
-    let dy = 0.5 * au.res.y - in.pos.y;
+    let dx = pos.x - 0.5 * au.res.x;
+    let dy = 0.5 * au.res.y - pos.y;
     let d2 = max(dx * dx + dy * dy, 0.25);
     let s = au.depth_frac - 0.5 * log2(d2);
     let ks = floor(s);
     var rel = au.rel_base + i32(ks);
     if (rel < 0) {
-        return vec4<f32>(-2.0, 0.0, 0.0, 1.0e30); // outside the dive's first strip: never computed
+        // Outside the dive's first strip: never computed.
+        return Sampled(vec4<f32>(-2.0, 0.0, 0.0, 1.0e30), vec2<i32>(0, 0), -1);
     }
     let rows = i32(au.rows);
     var j = i32(floor((s - ks) * au.rows_per_octave + 0.5 - au.sample_offset));
@@ -118,7 +134,9 @@ fn fs_assemble(in: VsOut) -> @location(0) vec4<f32> {
     let slot = (au.first_layer + rel) % au.layers;
     // A strip wider than the card's textures is held in pieces around its circle (`strip_pieces`).
     let piece = i / au.piece_width;
-    let held = textureLoad(strips, vec2<i32>(i - piece * au.piece_width, j), slot * au.pieces + piece, 0);
+    let texel = vec2<i32>(i - piece * au.piece_width, j);
+    let layer = slot * au.pieces + piece;
+    let held = textureLoad(strips, texel, layer, 0);
     // The window holds only what the coloring reads (`WindowTexels`): what it leaves out is zero
     // here and never read by the color pass.
     var q = held;
@@ -128,7 +146,7 @@ fn fs_assemble(in: VsOut) -> @location(0) vec4<f32> {
         q = vec4<f32>(held.x, 0.0, 0.0, held.y);
     }
     if (q.x < 0.0) {
-        return q; // interior (-1) or glitched (-2): as rendered
+        return Sampled(q, texel, layer); // interior (-1) or glitched (-2): as rendered
     }
     // The distance estimate is in this texel's own (radial) size; the color pass reads it in
     // samples. log2(texel / sample) = A − (the texel's depth) + log2(row step), with A − k =
@@ -137,5 +155,28 @@ fn fs_assemble(in: VsOut) -> @location(0) vec4<f32> {
     let texel_over_sample = (au.depth_frac - kk) - (f32(j) + au.sample_offset) / au.rows_per_octave + au.log2_row_step;
     // The normal is in the plane's frame; on a rotated frame the plane turns by −φ.
     let n = vec2<f32>(au.rot_cos * q.y + au.rot_sin * q.z, -au.rot_sin * q.y + au.rot_cos * q.z);
-    return vec4<f32>(q.x, n.x, n.y, q.w + texel_over_sample);
+    return Sampled(vec4<f32>(q.x, n.x, n.y, q.w + texel_over_sample), texel, layer);
+}
+
+@fragment
+fn fs_assemble(in: VsOut) -> @location(0) vec4<f32> {
+    return assemble_at(in.pos.xy).main;
+}
+
+struct WithAngle {
+    @location(0) main: vec4<f32>,
+    @location(1) aux: vec4<f32>,
+};
+
+// `fs_assemble`, and the frame's aux target as an iterate pass of a frame that carries the final
+// angle alone writes it (`aux_angle` in the iterate module): the texel's angle where its orbit
+// escaped, else nothing (`AUX_NONE`). The color pass reads it there and at the neighboring samples.
+@fragment
+fn fs_assemble_angle(in: VsOut) -> WithAngle {
+    let s = assemble_at(in.pos.xy);
+    var aux = vec4<f32>(0.0, 0.0, 1.0e30, 0.0);
+    if (s.layer >= 0 && s.main.x >= 0.0) {
+        aux.w = textureLoad(strip_angles, s.texel, s.layer, 0).x;
+    }
+    return WithAngle(s.main, aux);
 }

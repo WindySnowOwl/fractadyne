@@ -234,7 +234,9 @@ impl ColorMethod {
             // Distance and Fringe lost their colors (2026-11-29). With Angle phase or the rays over
             // Smooth, the frame carries the angle and is fitted.
             Capability::NormalizedExport => matches!(self.spec().group, MethodGroup::EscapeCount),
-            Capability::Strips => !self.reads_aux(),
+            // A strip keeps the main lane and the final angle (its `T`), nothing the orbit
+            // accumulates: Decomposition goes through, the running statistics do not.
+            Capability::Strips => matches!(self.spec().reads, None | Some(Stat::Angle)),
             Capability::Series => !stats.blocks_iter_skip(),
             Capability::Bla => stats.rides_bla(),
         }
@@ -288,7 +290,8 @@ pub enum Capability {
     /// live view's fit is. The export's range and color passes read the main lane, and the final
     /// angle beside it for the angle colorings (coloring plan D1).
     NormalizedExport,
-    /// A picture assembled from strips (a zoom video, `--assemble`): strips keep the main lane only.
+    /// A picture assembled from strips (a zoom video, `--assemble`): strips keep the main lane and
+    /// the final angle (coloring plan §11, item 4b), no running statistic.
     Strips,
     /// The live view's walk in passes (the chunked walk, band BLA): its state carries no
     /// statistics, so it serves a frame that accumulates none; its resolve writes the final angle.
