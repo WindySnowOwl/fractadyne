@@ -739,6 +739,11 @@ struct KeyframeFile {
     /// picture once around. Inherited forward from 0 (unturned).
     #[serde(default)]
     rotate: Option<f64>,
+    /// The palette's offset here (format 6), in palette cycles: INTERPOLATED along a glide and
+    /// never wrapped, so 0 here and 2 at the next keyframe run the colors twice through their bands
+    /// (color cycling). Inherited forward; while stated it overrides the coloring's offset.
+    #[serde(default)]
+    palette_offset: Option<f64>,
     /// The coloring from here on (format 6): `[render.coloring]`'s keys, each replacing the setting
     /// when the camera arrives here and inherited forward until a later keyframe changes it.
     #[serde(default)]
@@ -781,6 +786,16 @@ const TRAP_PHASE_MAX: f64 = 360_000.0;
 
 /// The largest rotation a keyframe may state, in degrees either way: a thousand turns.
 const ROTATE_MAX: f64 = 360_000.0;
+
+/// The largest palette offset a keyframe may state, in palette cycles either way.
+const PALETTE_OFFSET_MAX: f64 = 1_000.0;
+
+/// The palette offset a sampled frame puts on the coloring: `cycles` wrapped into [0, 2), in f64,
+/// so an offset many cycles long keeps its fraction. Two cycles, not one: a mirrored palette
+/// (`wrap = "mirror"`) repeats every two, a repeated one every one.
+pub(crate) fn palette_offset_wrapped(cycles: f64) -> f32 {
+    cycles.rem_euclid(2.0) as f32
+}
 
 /// A keyframe's L-system state, inherited forward: the system (`None`: the one shown), its order
 /// (`None`: it follows the zoom), its angle (`None`: the system's), how much of it is drawn.
@@ -932,6 +947,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "trap_phase", ty: "float, degrees", default: "(inherit, else the coloring's)", doc: "The wave trap's phase here (the sine wave's or the square wave's; `[render.coloring]` `trap_phase`), in degrees and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the wave once through, 720 twice. Two keyframes at the same place with `ease = \"linear\"` turn it evenly while the camera stays still (a hold keeps its keyframe's phase). Up to a thousand turns either way." },
             SchemaField { name: "interior_trap_phase", ty: "float, degrees", default: "(inherit, else the coloring's)", doc: "The inside's own trap's phase, as `trap_phase`." },
             SchemaField { name: "rotate", ty: "float, degrees", default: "(inherit, else 0)", doc: "The view's rotation here, in degrees, positive turning the picture counterclockwise, and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the picture once around. A tour that never states it plays unturned. Up to a thousand turns either way." },
+            SchemaField { name: "palette_offset", ty: "float, palette cycles", default: "(inherit, else the coloring's)", doc: "The palette's offset here (format 6), in palette cycles and never wrapped: interpolated along the glide, so 0 here and 2 at the next keyframe run the colors twice through their bands (color cycling), and a negative step runs them the other way. Two keyframes at the same place with `ease = \"linear\"` cycle the colors evenly while the camera stays still (a hold keeps its keyframe's offset). Up to a thousand cycles either way." },
             SchemaField { name: "coloring", ty: "table", default: "(inherit, else [render.coloring])", doc: "The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = \"stripe\", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = \"dissolve\"` crossfades the change. The palette is `palette`'s." },
         ],
     },
@@ -1716,6 +1732,9 @@ struct Kf {
     phases: TrapPhases,
     /// The view's rotation, degrees, unwrapped (interpolated along a glide; 0 until stated).
     rotate: f64,
+    /// The palette's offset, palette cycles, unwrapped (interpolated along a glide; `None` until
+    /// stated: the coloring's own).
+    palette_offset: Option<f64>,
     /// The coloring keys the keyframes have named up to here, each its latest value (format 6;
     /// `None` until one does): stepped at the keyframe, not glided.
     coloring: Option<std::sync::Arc<Vec<(String, String)>>>,
@@ -1911,6 +1930,9 @@ pub(crate) struct Sampled {
     /// The view's rotation this frame, degrees, unwrapped (0: unturned); a viewport takes it
     /// wrapped ([`Sampled::turn`]).
     pub(crate) rotate: f64,
+    /// The palette's offset this frame, palette cycles, unwrapped, where the script states one; the
+    /// coloring takes it wrapped ([`palette_offset_wrapped`]).
+    pub(crate) palette_offset: Option<f64>,
     /// The coloring keys the keyframes have named up to this frame's (format 6), when any has.
     pub(crate) coloring: Option<std::sync::Arc<Vec<(String, String)>>>,
 }
@@ -2123,7 +2145,19 @@ impl Playback {
             }
         }
         let a = &self.kfs[i];
-        let mk = |cx, cy, lm, custom, julia_c, orbit, max_iter, palette, dual_split, ls, phases, rotate| Sampled {
+        let mk = |cx,
+                  cy,
+                  lm,
+                  custom,
+                  julia_c,
+                  orbit,
+                  max_iter,
+                  palette,
+                  dual_split,
+                  ls,
+                  phases,
+                  rotate,
+                  palette_offset| Sampled {
             cx,
             cy,
             logmag: lm,
@@ -2142,6 +2176,7 @@ impl Playback {
             ls,
             phases,
             rotate,
+            palette_offset,
             // Stepped at the keyframe, as the fractal is.
             coloring: a.coloring.clone(),
         };
@@ -2151,8 +2186,21 @@ impl Playback {
                 TourPalette::Preset(i) => PaletteApply::Preset(*i),
                 TourPalette::Stops(s) => PaletteApply::Stops(s.clone()),
             });
-            return mk(a.cx.clone(), a.cy.clone(), a.logmag, a.custom.clone(), a.julia_c, a.orbit, a.max_iter, pal,
-                      a.dual_split, a.ls.clone(), a.phases, a.rotate);
+            return mk(
+                a.cx.clone(),
+                a.cy.clone(),
+                a.logmag,
+                a.custom.clone(),
+                a.julia_c,
+                a.orbit,
+                a.max_iter,
+                pal,
+                a.dual_split,
+                a.ls.clone(),
+                a.phases,
+                a.rotate,
+                a.palette_offset,
+            );
         }
         // Gliding a → b over its move window, with b's easing.
         let b = &self.kfs[i + 1];
@@ -2254,7 +2302,26 @@ impl Playback {
         let phases = a.phases.lerp(b.phases, ease);
         // The view turns with the glide too, unwrapped: 0 then 360 is one full turn.
         let rotate = a.rotate + (b.rotate - a.rotate) * ease;
-        mk(cx, cy, lm, custom, julia_c, orbit, max_iter, palette, dual_split, ls, phases, rotate)
+        // The palette's offset runs with the glide, unwrapped: 0 then 2 cycles the colors twice.
+        let palette_offset = match (a.palette_offset, b.palette_offset) {
+            (Some(x), Some(y)) => Some(x + (y - x) * ease),
+            (x, _) => x,
+        };
+        mk(
+            cx,
+            cy,
+            lm,
+            custom,
+            julia_c,
+            orbit,
+            max_iter,
+            palette,
+            dual_split,
+            ls,
+            phases,
+            rotate,
+            palette_offset,
+        )
     }
 
     /// Is the camera stationary at time `e` — inside a keyframe's hold, or past the final one?
@@ -2859,6 +2926,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
     let mut ls = LsTour::default();
     let mut phases = TrapPhases::default();
     let mut rotate = 0.0f64;
+    let mut palette_offset: Option<f64> = None;
     let mut coloring: Option<std::sync::Arc<Vec<(String, String)>>> = None;
     for (i, k) in sf.keyframe.iter().enumerate() {
         let id = k.id.clone().unwrap_or_else(|| format!("#{}", i + 1));
@@ -3059,6 +3127,17 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             }
             rotate = d;
         }
+        if let Some(o) = k.palette_offset {
+            if sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < KEYFRAME_COLORING_FORMAT {
+                return Err(format!(
+                    "keyframe {id}: `palette_offset` needs format_version = {KEYFRAME_COLORING_FORMAT}"
+                ));
+            }
+            if !(o.is_finite() && o.abs() <= PALETTE_OFFSET_MAX) {
+                return Err(format!("keyframe {id}: palette_offset = {o} — palette cycles, unwrapped, up to a thousand either way (±{PALETTE_OFFSET_MAX})"));
+            }
+            palette_offset = Some(o);
+        }
         // The coloring from here on (format 6), checked as `[render.coloring]` is: each key it
         // names replaces the one before, the rest inherited.
         if let Some(t) = &k.coloring {
@@ -3148,6 +3227,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             ls: ls.clone(),
             phases,
             rotate,
+            palette_offset,
             coloring: coloring.clone(),
         });
     }
@@ -3567,6 +3647,9 @@ impl FractadyneApp {
             self.apply_script_palette(p);
         }
         s.phases.apply(&mut self.coloring.trap_place, &mut self.coloring.interior_trap_place);
+        if let Some(o) = s.palette_offset {
+            self.coloring.offset = palette_offset_wrapped(o);
+        }
     }
 
     /// Load a camera-tour script (TOML) via a file dialog and start playing it.
@@ -5745,6 +5828,10 @@ mod keyframe_coloring_tests;
 #[cfg(test)]
 #[path = "../tests/unit/scripting/rotate_tests.rs"]
 mod rotate_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/scripting/palette_offset_tests.rs"]
+mod palette_offset_tests;
 
 #[cfg(test)]
 #[path = "../tests/unit/scripting/schema_tests.rs"]

@@ -43,6 +43,8 @@ fn stopping_playback_restores_interaction() {
         "minimap",
         "trap_phase",
         "interior_trap_phase",
+        // The viewer's whole coloring goes back, its offset with it.
+        "palette_offset",
         "coloring",
     ];
     const KEPT: &[&str] = &[
