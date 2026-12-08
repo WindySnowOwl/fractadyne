@@ -393,32 +393,82 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
     assert_eq!(of(Extra), ["line", "square", "hexagon", "star", "sine", "s-curve"]);
     assert_eq!(of(Waves), ["sinc", "square-wave"]);
     assert_eq!(of(Outline), ["outline"]);
-    assert!(super::iter_constants(false, Base, false).is_empty(), "every other pipeline as before");
-    assert_eq!(super::iter_constants(false, Extra, false).get("TRAP_EXTRA"), Some(&1.0));
-    assert_eq!(super::iter_constants(false, Extra, false).get("TRAP_WAVES"), None, "the six shapes' pipelines as before");
-    let waves = super::iter_constants(false, Waves, false);
-    assert_eq!((waves.get("TRAP_EXTRA"), waves.get("TRAP_WAVES"), waves.len()), (Some(&1.0), Some(&1.0), 2));
-    assert_eq!(super::iter_constants(true, Extra, false).len(), 2);
-    assert_eq!(super::iter_constants(true, Waves, false).len(), 3);
+    assert!(
+        super::iter_constants(false, Base, false, false).is_empty(),
+        "every other pipeline as before"
+    );
+    assert_eq!(
+        super::iter_constants(false, Extra, false, false).get("TRAP_EXTRA"),
+        Some(&1.0)
+    );
+    assert_eq!(
+        super::iter_constants(false, Extra, false, false).get("TRAP_WAVES"),
+        None,
+        "the six shapes' pipelines as before"
+    );
+    let waves = super::iter_constants(false, Waves, false, false);
+    assert_eq!(
+        (
+            waves.get("TRAP_EXTRA"),
+            waves.get("TRAP_WAVES"),
+            waves.len()
+        ),
+        (Some(&1.0), Some(&1.0), 2)
+    );
+    assert_eq!(super::iter_constants(true, Extra, false, false).len(), 2);
+    assert_eq!(super::iter_constants(true, Waves, false, false).len(), 3);
     // The outline's (F4 part 4) carry every switch; the waves' and the six shapes' none of it.
-    let outline = super::iter_constants(false, Outline, false);
+    let outline = super::iter_constants(false, Outline, false, false);
     assert_eq!(
         (outline.get("TRAP_EXTRA"), outline.get("TRAP_WAVES"), outline.get("TRAP_DRAWING"), outline.len()),
         (Some(&1.0), Some(&1.0), Some(&1.0), 3)
     );
-    assert_eq!(super::iter_constants(false, Waves, false).get("TRAP_DRAWING"), None, "the waves' pipelines as before");
-    assert_eq!(super::iter_constants(true, Outline, false).len(), 4);
-    assert_eq!(super::iter_constants(true, Base, false).get("RN_BLA"), Some(&1.0));
+    assert_eq!(
+        super::iter_constants(false, Waves, false, false).get("TRAP_DRAWING"),
+        None,
+        "the waves' pipelines as before"
+    );
+    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 4);
+    assert_eq!(
+        super::iter_constants(true, Base, false, false).get("RN_BLA"),
+        Some(&1.0)
+    );
     // The period's walk (D3) in a period frame's alone, beside whatever else it needs.
     for (rn_bla, tier) in [(false, Base), (true, Base), (false, Extra), (true, Outline)] {
-        let off = super::iter_constants(rn_bla, tier, false);
-        let on = super::iter_constants(rn_bla, tier, true);
+        let off = super::iter_constants(rn_bla, tier, false, false);
+        let on = super::iter_constants(rn_bla, tier, true, false);
         assert_eq!(off.get("PERIOD_WALK"), None, "{rn_bla} {tier:?}: no walk unless asked");
         assert_eq!(on.get("PERIOD_WALK"), Some(&1.0), "{rn_bla} {tier:?}");
         assert_eq!(on.len(), off.len() + 1, "{rn_bla} {tier:?}: the walk and nothing else");
         let chunk = super::chunk_constants(rn_bla, tier, true, true);
         assert_eq!((chunk.get("CHUNK_AUX"), chunk.get("PERIOD_WALK"), chunk.len()), (Some(&1.0), Some(&1.0), off.len() + 2));
         assert_eq!(super::chunk_constants(rn_bla, tier, true, false).get("PERIOD_WALK"), None);
+    }
+    // The orbit's shape (F3) in a shape frame's alone, beside whatever else it needs; never a chunk
+    // pass's (a shape frame runs its tiles in one pass).
+    for (rn_bla, tier, walk) in [
+        (false, Base, false),
+        (true, Base, false),
+        (false, Extra, true),
+        (true, Outline, true),
+    ] {
+        let off = super::iter_constants(rn_bla, tier, walk, false);
+        let on = super::iter_constants(rn_bla, tier, walk, true);
+        assert_eq!(
+            off.get("SHAPE"),
+            None,
+            "{rn_bla} {tier:?} {walk}: no shape unless asked"
+        );
+        assert_eq!(on.get("SHAPE"), Some(&1.0), "{rn_bla} {tier:?} {walk}");
+        assert_eq!(
+            on.len(),
+            off.len() + 1,
+            "{rn_bla} {tier:?} {walk}: the shape and nothing else"
+        );
+        assert_eq!(
+            super::chunk_constants(rn_bla, tier, true, walk).get("SHAPE"),
+            None
+        );
     }
 }
 

@@ -87,7 +87,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
     "trap-tail-repeat", "formula-params", "tour-formula-values", "formula-slice", "value-stop", "value-drawn",
     "value-false-stop", "value-motion", "trap-windows",
-    "period-inside",
+    "period-inside", "orbit-shape",
 ];
 
 /// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
@@ -8804,6 +8804,12 @@ impl FractadyneApp {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
+        // ---- the orbit's shape (coloring plan F3): `orbit_shape` ----
+        if want("orbit-shape") {
+            for c in self.orbit_shape_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
         if want("main-stack") {
             for c in main_stack::main_stack_checks() {
                 push_check(&mut checks, &mut last_check_t, c);
@@ -12510,6 +12516,9 @@ zoom = \"1e94\"
                 stripe_freq: 17.0,
                 stripe_tail: true,
                 stripe_tail_len: 900,
+                orbit_shape: fractadyne_core::coloring::ShapeKind::Area,
+                shape_tail: true,
+                shape_tail_len: 900,
                 trap: TrapType::Circle,
                 trap_place: crate::TrapPlace { center: [0.3, -0.45], rotation: 25.0, size: 0.6, phase: 0.0, ..crate::TrapPlace::DEFAULT },
                 interior_trap: Some(TrapType::Cross),
@@ -12612,6 +12621,21 @@ zoom = \"1e94\"
                 ),
                 (ViewColoring { normalize_live: false, log_scale: true, ..d.clone() }, &["normalize_live=0", "log_scale=1"][..]),
                 (ViewColoring { method: ColorMethod::Decomposition, ..d.clone() }, &["method=decomposition"][..]),
+                (
+                    ViewColoring {
+                        method: ColorMethod::OrbitShape,
+                        orbit_shape: fractadyne_core::coloring::ShapeKind::Swirl,
+                        shape_tail: true,
+                        shape_tail_len: 64,
+                        ..d.clone()
+                    },
+                    &[
+                        "method=orbit-shape",
+                        "orbit_shape=swirl",
+                        "shape_tail=1",
+                        "shape_tail_len=64",
+                    ][..],
+                ),
                 // A placed trap (F4): the cross moved and turned, the circle moved and sized; each
                 // writes only what its shape uses.
                 (
@@ -12817,6 +12841,9 @@ zoom = \"1e94\"
                 stripe_freq: 9.5,
                 stripe_tail: true,
                 stripe_tail_len: 64,
+                orbit_shape: fractadyne_core::coloring::ShapeKind::Swept.key().into(),
+                shape_tail: true,
+                shape_tail_len: 300,
                 trap_type: TrapType::Circle.key().into(),
                 trap_x: 0.3,
                 trap_y: -0.45,
@@ -13739,6 +13766,7 @@ zoom = \"1e94\"
                                     Stat::Triangle => 1,
                                     Stat::Trap => 2,
                                     Stat::Angle => 3,
+                                    Stat::Shape => 0,
                                 };
                                 let (n, d) = spread(ch);
                                 format!("{} spans {d:.3} over {n} px", s.spec().key)
@@ -13750,6 +13778,7 @@ zoom = \"1e94\"
                                 Stat::Triangle => 1,
                                 Stat::Trap => 2,
                                 Stat::Angle => 3,
+                                Stat::Shape => 0,
                             };
                             let (n, d) = spread(ch);
                             n > 1000 && d > 0.01
@@ -17506,6 +17535,7 @@ mod value_stop;
 mod view_rotation;
 mod angle_colorings;
 mod basins;
+mod orbit_shape;
 mod main_stack;
 mod walk_state;
 mod worker_families;

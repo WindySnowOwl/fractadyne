@@ -24,6 +24,7 @@
 //! broken picture is a bug report, so LOOK at them.
 
 use crate::{ColorMethod, FractalKind, TrapType};
+use fractadyne_core::coloring::ShapeKind;
 use fractadyne_core::Viewport;
 use std::path::{Path, PathBuf};
 
@@ -109,16 +110,27 @@ impl Cli {
 pub(crate) struct Variant {
     pub(crate) method: ColorMethod,
     pub(crate) trap: TrapType,
-    /// The stripe average over the tail only.
+    /// What of the orbit's shape colors (F3).
+    pub(crate) shape: ShapeKind,
+    /// The stripe average, or the orbit's shape, over the tail only.
     pub(crate) tail: bool,
 }
 
 impl Variant {
-    /// The cell's name: the method's key, the trap's after it (`trap-cross`), `-tail` for the
-    /// stripe tail. Built from the table's keys, so it is stable as long as they are.
+    /// The cell's name: the method's key, the trap's or the orbit shape's after it (`trap-cross`,
+    /// `orbit-shape-swirl`), `-tail` for a tail. Built from the table's keys, so it is stable as
+    /// long as they are.
     pub(crate) fn key(self) -> String {
         match (self.method, self.tail) {
             (ColorMethod::OrbitTrap, _) => format!("{}-{}", self.method.key(), self.trap.key()),
+            (ColorMethod::OrbitShape, tail) => {
+                format!(
+                    "{}-{}{}",
+                    self.method.key(),
+                    self.shape.key(),
+                    if tail { "-tail" } else { "" }
+                )
+            }
             (m, true) => format!("{}-tail", m.key()),
             (m, false) => m.key().to_string(),
         }
@@ -131,7 +143,12 @@ impl Variant {
 pub(crate) fn variants() -> Vec<Variant> {
     let mut v = Vec::new();
     for m in ColorMethod::ALL {
-        let one = Variant { method: m, trap: TrapType::default(), tail: false };
+        let one = Variant {
+            method: m,
+            trap: TrapType::default(),
+            shape: ShapeKind::default(),
+            tail: false,
+        };
         match m {
             // Not the outline: it needs a drawing, which a matrix view does not have (it would
             // measure as the point).
@@ -139,6 +156,15 @@ pub(crate) fn variants() -> Vec<Variant> {
                 v.extend(TrapType::ALL.into_iter().filter(|t| *t != TrapType::Outline).map(|t| Variant { trap: t, ..one }))
             }
             ColorMethod::Stripe => v.extend([one, Variant { tail: true, ..one }]),
+            // Each kind of the orbit's shape, and the first over the tail (F3).
+            ColorMethod::OrbitShape => {
+                v.extend(
+                    ShapeKind::ALL
+                        .into_iter()
+                        .map(|k| Variant { shape: k, ..one }),
+                );
+                v.push(Variant { tail: true, ..one });
+            }
             _ => v.push(one),
         }
     }
@@ -992,10 +1018,23 @@ impl crate::FractadyneApp {
         let mut vc = crate::view_coloring::ViewColoring::default();
         vc.method = var.method;
         vc.trap = var.trap;
-        vc.stripe_tail = var.tail;
+        vc.orbit_shape = var.shape;
+        if var.method == ColorMethod::OrbitShape {
+            vc.shape_tail = var.tail;
+        } else {
+            vc.stripe_tail = var.tail;
+        }
         self.set_view_coloring(&vc);
         let t0 = std::time::Instant::now();
-        let req = self.current_export_request_for(vp, view.julia_c.is_some());
+        let mut req = self.current_export_request_for(vp, view.julia_c.is_some());
+        // The orbit's shape is always fitted to the frame's own values (F3), as an export fits it
+        // (`render_to_file`), and the checks below compare under that fit. At the trap's fixed rate a
+        // deep view's narrow range drew one color (multibrot3-deep-1e30, 2026-12-07, "flat: spread
+        // 0.44"), where the export of the same view has its structure.
+        let fitted = self.trap_fit_wanted() && {
+            let cancel = std::sync::atomic::AtomicBool::new(false);
+            self.fit_trap_to_frame(dev, q, &mut req, &cancel).is_some()
+        };
         let mut m = Measured {
             mode: req.mode,
             bla_on: req.bla_on == 1,
@@ -1069,8 +1108,15 @@ impl crate::FractadyneApp {
         let other = if full == shown { var.method.orbit_stats() } else { full };
         let req_g = (other != shown).then(|| {
             self.coloring.orbit_stats_override = Some(other);
-            let r = self.current_export_request_for(vp, view.julia_c.is_some());
+            let mut r = self.current_export_request_for(vp, view.julia_c.is_some());
             self.coloring.orbit_stats_override = None;
+            // A fitted cell's palette map is its own frame's (above): the same colors here.
+            if fitted {
+                (r.cycle, r.offset, r.norm_mode, r.norm_lo) =
+                    (req.cycle, req.offset, req.norm_mode, req.norm_lo);
+                r.equalize = req.equalize;
+                r.interior = req.interior.clone();
+            }
             r
         });
         // The same request again: the channels must not move.
@@ -1512,6 +1558,7 @@ impl crate::FractadyneApp {
                 "variant": c.variant.key(),
                 "method": c.variant.method.key(),
                 "trap": c.variant.trap.key(),
+                "orbit_shape": c.variant.shape.key(),
                 "stripe_tail": c.variant.tail,
             });
             match &c.outcome {

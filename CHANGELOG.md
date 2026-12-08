@@ -12,6 +12,36 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Tours can change the coloring, and a new tour shows every coloring method.** A keyframe can
+  carry a `coloring` table with any of `[render.coloring]`'s keys (tour format 6), so one tour can
+  move from Smooth iteration to the stripe average to an orbit trap and on: a change takes effect as
+  the camera arrives, and `transition = "dissolve"` crossfades it. Tours can also cycle the colors:
+  a keyframe's `palette_offset` (palette cycles, format 6) runs along the glide to the next, so 0
+  and then 2 runs the palette twice through its bands. `tours/coloring-showcase.toml` uses both:
+  nearly four minutes through every coloring method and the main options over them (the traps, the
+  escape angle and its lines, the orbit's shape, relief and bump, the inside by period and by
+  basins), then the Burning Ship, the Tricorn, Multibrot 3 and Newton's method, color cycling, and
+  a dive to 1e30x, the view turning as it zooms, each caption up long enough to read. An older
+  build warns before it plays a format 6 tour, which it would play in one coloring.
+- **An orbit trap in the shape of your own text.** The Outline trap's Drawing row has Text… beside
+  Load SVG…: type a word or a symbol and pick a font, and the letters' outlines become the trap, so
+  orbits that pass near them color the view in the shape of your lettering. The window previews the
+  outline as you type. The fonts are the five the app carries or any TrueType or OpenType file, so a
+  symbol font gives symbols; a character the font cannot draw is named rather than left out. The
+  view saves the outline itself, so it opens the same on a computer without the font. Picking the
+  Outline shape with no drawing loaded now starts from text ("Fd") with the Text window open,
+  instead of a file dialog. On the command line: `--trap-text TEXT` and `--trap-font NAME | FILE`.
+- **A new coloring method: Orbit shape.** It colors each point outside the set by the shape its
+  orbit draws as it runs, with four choices under Shape: Spikes (how sharply the orbit turns), Swirl
+  (which way and how fast it turns), Area (the area it encloses around 0) and Swept area (the area it
+  sweeps around 0). Each gives the same view a different texture to color by, smooth where the
+  escape count makes bands. The palette is always fitted to the values on screen, and Scale and
+  Equalize apply to it. At great depth every orbit follows the same path for most of its length, so
+  the whole orbits' means differ little across a view; Tail only takes the shape over each orbit's
+  last iterations instead. It works at every depth and in exports, tours, the Preview methods window
+  (a picture for each choice) and custom formulas; zoom videos cannot draw it. On the command line:
+  `--method orbit-shape`, `--orbit-shape KIND` and `--shape-tail N`. The other methods run as fast as
+  before: the shape's code is compiled only into the frames colored by it.
 - **Zoom videos draw Angle phase, Binary decomposition, Rays and Decomposition.** A zoom video is
   built from strips, and the Render zoom video window and `--assemble` refused these colorings,
   since they read the angle at which each orbit escapes. The strips kept that angle all along: now a

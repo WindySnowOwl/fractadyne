@@ -113,8 +113,14 @@ impl RenderSettings {
         if self.max_iter == 0 || self.max_iter > 10_000_000 {
             return Err(format!("iteration base {} is out of range", self.max_iter));
         }
-        if self.coloring.palette_idx > 1024 || self.coloring.stripe_tail_len > 1 << 20 || self.coloring.trap_tail_len > 1 << 20 {
-            return Err("palette index, stripe tail or trap tail out of range".into());
+        if self.coloring.palette_idx > 1024
+            || self.coloring.stripe_tail_len > 1 << 20
+            || self.coloring.trap_tail_len > 1 << 20
+            || self.coloring.shape_tail_len > 1 << 20
+        {
+            return Err(
+                "palette index, stripe tail, trap tail or orbit-shape tail out of range".into(),
+            );
         }
         if !(1..=fractadyne_state::ITER_DIV_MAX).contains(&self.coloring.iter_div) {
             return Err(format!("iteration divisor {} is out of range", self.coloring.iter_div));
@@ -153,6 +159,7 @@ impl RenderSettings {
         finite64("Julia c", self.julia_c_im)?;
         word("coloring method", &self.coloring.color_method)?;
         word("trap", &self.coloring.trap_type)?;
+        word("orbit shape", &self.coloring.orbit_shape)?;
         word("inside trap", &self.coloring.interior_trap)?;
         word("edge curve", &self.coloring.edge_curve)?;
         word("fractal", &self.fractal)?;

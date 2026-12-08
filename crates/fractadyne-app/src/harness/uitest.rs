@@ -509,6 +509,15 @@ enum Screen {
     Period,
     /// ...and shaded by the trap instead of the multiplier: the inside changes again, the outside not.
     PeriodTrap,
+    /// The orbit's shape (coloring plan F3): the seahorse valley under its spikes, the control, with
+    /// the panel's Shape row...
+    OrbitShapeSpike,
+    /// ...then its area: another picture, through a calculation of its own (the lane holds another
+    /// sum)...
+    OrbitShapeArea,
+    /// ...and the area over a 16-iteration tail: another picture again; the panel's Tail only box and
+    /// its length.
+    OrbitShapeTail,
     /// The palette anti-aliased (C8), on the same view: first the control, Smooth with a solid
     /// inside and the anti-aliasing off...
     PaletteAaBase,
@@ -573,6 +582,10 @@ enum Screen {
     /// outline in the reference buffer's last section); the panel's Drawing row with its name, and
     /// the view's text carrying the outline.
     TrapShapeOutline,
+    /// ...then text's outline (F4 part 4's second source): "Fd" in the app's own font, set as the
+    /// Text… window's Use sets it, with the window open over its preview; another picture than the
+    /// drawing's, and the view's text carrying it with the text and the font as its name.
+    TrapShapeText,
     /// ...then the point again with the trap's tail on, 4 iterations (F4 part 5): another picture
     /// than the point without it (`trap-shape-point`), the tail reaching the live view's iteration;
     /// the panel's Tail only box and its length.
@@ -693,8 +706,12 @@ enum Screen {
 
 /// The method sheet cell the `method-sheet-deep-asked` steps ask for: Decomposition, which no
 /// frame accumulates (B7 step 4).
-const UITEST_ASKED_CELL: crate::ui::method_sheet::SheetCell =
-    crate::ui::method_sheet::SheetCell { method: crate::ColorMethod::Decomposition, trap: None, stripe_freq: None };
+const UITEST_ASKED_CELL: crate::ui::method_sheet::SheetCell = crate::ui::method_sheet::SheetCell {
+    method: crate::ColorMethod::Decomposition,
+    trap: None,
+    stripe_freq: None,
+    shape: None,
+};
 
 /// Whether a step's record exports a custom formula's view (its time is then left out of the frame).
 fn step_exports_a_formula(kind: &StepKind) -> bool {
@@ -2170,6 +2187,9 @@ fn build_steps() -> Vec<Step> {
         screen("period-solid", Screen::PeriodSolid),
         screen("period", Screen::Period),
         screen("period-trap", Screen::PeriodTrap),
+        screen("orbit-shape-spike", Screen::OrbitShapeSpike),
+        screen("orbit-shape-area", Screen::OrbitShapeArea),
+        screen("orbit-shape-tail", Screen::OrbitShapeTail),
         screen("palette-aa-base", Screen::PaletteAaBase),
         screen("palette-aa", Screen::PaletteAa),
         screen("palette-adjust", Screen::PaletteAdjust),
@@ -2187,6 +2207,7 @@ fn build_steps() -> Vec<Step> {
         screen("trap-shape-point", Screen::TrapShapePoint),
         screen("trap-shape-star", Screen::TrapShapeStar),
         screen("trap-shape-outline", Screen::TrapShapeOutline),
+        screen("trap-shape-text", Screen::TrapShapeText),
         screen("trap-tail", Screen::TrapTail),
         screen("trap-sine-phase-0", Screen::TrapSinePhase0),
         screen("trap-sine-phase", Screen::TrapSinePhase),
@@ -4018,6 +4039,62 @@ impl FractadyneApp {
 
     /// The point with the trap's tail draws another picture live than without it at the same view
     /// (`trap-shape-point`; a mean difference of 3 levels or more), and the trap carries the tail.
+    /// The orbit's shape (coloring plan F3): its area draws another picture live than its spikes
+    /// (`orbit-shape-spike`; 3 levels or more at the mean), through a calculation of its own, since
+    /// the lane holds another sum; the area over a 16-iteration tail another again (1 level or more).
+    fn uitest_orbit_shape_checks(
+        &self,
+        sc: Screen,
+        ut: &UiTest,
+        view: Option<&(Vec<u8>, [u32; 2])>,
+        ran_why: [u64; 7],
+        checks: &mut Vec<Check>,
+    ) {
+        let area = matches!(sc, Screen::OrbitShapeArea);
+        let before = if area {
+            "orbit-shape-spike"
+        } else {
+            "orbit-shape-area"
+        };
+        let b = ut.results.iter().rev().find(|r| r.name == before);
+        let r = view.zip(b).and_then(|((px, _), b)| {
+            let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
+            let s: f64 = px
+                .chunks_exact(4)
+                .zip(prev.chunks_exact(4))
+                .map(|(p, q)| {
+                    (0..3)
+                        .map(|k| (p[k] as f64 - q[k] as f64).abs())
+                        .sum::<f64>()
+                })
+                .sum();
+            let ran =
+                ran_why[0].saturating_sub(b.ran_why[0]) + ran_why[1].saturating_sub(b.ran_why[1]);
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, ran))
+        });
+        let c = &self.coloring;
+        let (name, ok) = if area {
+            (
+                "orbit-shape-kind-recalculates",
+                r.is_some_and(|(d, ran)| d >= 3.0 && ran > 0)
+                    && c.orbit_shape == fractadyne_core::coloring::ShapeKind::Area,
+            )
+        } else {
+            (
+                "orbit-shape-tail-drawn-live",
+                r.is_some_and(|(d, _)| d >= 1.0) && c.shape_tail && c.shape_tail_len == 16,
+            )
+        };
+        checks.push(Check {
+            name: name.into(),
+            verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "against {before} (mean difference in levels, passes caused): {r:?}; the shape {:?}, its tail {} of {}",
+                c.orbit_shape, c.shape_tail, c.shape_tail_len
+            ),
+        });
+    }
+
     fn uitest_trap_tail_checks(&self, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, checks: &mut Vec<Check>) {
         let before = "trap-shape-point";
         let b = ut.results.iter().rev().find(|r| r.name == before);
@@ -4137,6 +4214,60 @@ impl FractadyneApp {
             name: "trap-shape-outline-in-the-view".into(),
             verdict: if carried { Verdict::Pass } else { Verdict::Fail },
             detail: format!("the view's text carries the outline and its name: {carried} ({} bytes)", text.len()),
+        });
+    }
+
+    /// Text's outline (F4 part 4): another picture live than the drawing's (`trap-shape-outline`; 3
+    /// levels or more at the mean), the Text… window open, and the view's text carrying the outline
+    /// with the text and the font as its name.
+    fn uitest_trap_text_checks(
+        &self,
+        ut: &UiTest,
+        view: Option<&(Vec<u8>, [u32; 2])>,
+        checks: &mut Vec<Check>,
+    ) {
+        let before = "trap-shape-outline";
+        let b = ut.results.iter().rev().find(|r| r.name == before);
+        let d = view.zip(b).and_then(|((px, _), b)| {
+            let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
+            let s: f64 = px
+                .chunks_exact(4)
+                .zip(prev.chunks_exact(4))
+                .map(|(p, q)| {
+                    (0..3)
+                        .map(|k| (p[k] as f64 - q[k] as f64).abs())
+                        .sum::<f64>()
+                })
+                .sum();
+            Some(s / (3 * (px.len() / 4)).max(1) as f64)
+        });
+        checks.push(Check {
+            name: "trap-shape-text-drawn-live".into(),
+            verdict: if d.is_some_and(|d| d >= 3.0) && self.trap_text_dialog.open {
+                Verdict::Pass
+            } else {
+                Verdict::Fail
+            },
+            detail: format!(
+                "against {before}, the mean difference in levels: {d:?}; the Text window open: {}",
+                self.trap_text_dialog.open
+            ),
+        });
+        let text = self.view_metadata();
+        let name = "trap_outline_name=\u{201c}Fd\u{201d} (Spline Sans)";
+        let carried = text.lines().any(|l| l.starts_with("trap_outline=M "))
+            && text.lines().any(|l| l == name);
+        checks.push(Check {
+            name: "trap-shape-text-in-the-view".into(),
+            verdict: if carried {
+                Verdict::Pass
+            } else {
+                Verdict::Fail
+            },
+            detail: format!(
+                "the view's text carries the outline and {name}: {carried} ({} bytes)",
+                text.len()
+            ),
         });
     }
 
@@ -5018,16 +5149,25 @@ impl FractadyneApp {
             .flat_map(|(_, cs)| cs)
             .filter(|(_, s)| *s == crate::ui::method_sheet::CellSource::Render)
             .count();
-        let fail = |name: &str, detail: String| Check { name: name.into(), verdict: Verdict::Fail, detail };
+        let fail = |name: &str, detail: String| Check {
+            name: name.into(),
+            verdict: Verdict::Fail,
+            detail,
+        };
         match sc {
             // Home: every such cell calculated by itself, and they differ (ANTI-VACUITY: a cell
             // colored by the wrong method, or one picture for all, would not).
             Screen::MethodSheet => {
                 let find = |m: crate::ColorMethod, f: Option<f32>| {
-                    calculated.iter().find(|(c, _, _)| c.method == m && (f.is_none() || c.stripe_freq == f)).map(|(_, b, s)| (b, *s))
+                    calculated
+                        .iter()
+                        .find(|(c, _, _)| c.method == m && (f.is_none() || c.stripe_freq == f))
+                        .map(|(_, b, s)| (b, *s))
                 };
                 let d = |a: Option<(&Vec<u8>, [u32; 2])>, b: Option<(&Vec<u8>, [u32; 2])>| {
-                    a.zip(b).filter(|(a, b)| a.1 == b.1).and_then(|(a, b)| block_mean_diff(a.0, b.0, a.1))
+                    a.zip(b)
+                        .filter(|(a, b)| a.1 == b.1)
+                        .and_then(|(a, b)| block_mean_diff(a.0, b.0, a.1))
                 };
                 let s3 = find(crate::ColorMethod::Stripe, Some(3.0));
                 let s6 = find(crate::ColorMethod::Stripe, Some(6.0));
@@ -5038,6 +5178,33 @@ impl FractadyneApp {
                     (Some(a), Some(b)) if done == wanted && wanted > 0 && r.all_rendered() && a >= 4.0 && b >= 4.0 => pass("sheet-calculates-cells", detail),
                     _ => fail("sheet-calculates-cells", detail),
                 });
+                // The orbit's shape cells (F3), each fitted to its own values on the sheet's thread:
+                // a picture, not nearly one color as at a fixed rate; saved to look at.
+                let shapes: Vec<_> = calculated
+                    .iter()
+                    .filter(|(c, _, _)| c.method == crate::ColorMethod::OrbitShape)
+                    .collect();
+                for (c, px, size) in &shapes {
+                    let kind = c.shape.map_or("none", |k| k.key());
+                    uitest_save_rgba(
+                        &ut.out_dir,
+                        &format!("sheet-cell-orbit-shape-{kind}.png"),
+                        *size,
+                        px,
+                    );
+                }
+                let spreads: Vec<(&str, f64)> = shapes
+                    .iter()
+                    .map(|(c, px, _)| (c.shape.map_or("none", |k| k.key()), luma_spread(px)))
+                    .collect();
+                let detail = format!("{} of 4 calculated; luma spreads {spreads:?}", shapes.len());
+                checks.push(
+                    if shapes.len() == 4 && spreads.iter().all(|(_, s)| *s >= 20.0) {
+                        pass("sheet-shape-cells-fitted", detail)
+                    } else {
+                        fail("sheet-shape-cells-fitted", detail)
+                    },
+                );
             }
             // The Triangle cell calculated on the export path against the live view now in
             // Triangle, as the sheet's recolor colors it (same rate, no range mapping), compared as
@@ -5277,6 +5444,8 @@ impl FractadyneApp {
         self.method_sheet.open = false;
         // The Custom coloring window, and its hook: each `color-hook-*` step sets its own.
         self.color_hook_dialog.open = false;
+        // The trap's Text… window (`trap-shape-text` opens it).
+        self.trap_text_dialog.open = false;
         self.coloring.hook.turn_off();
         self.harness.uitest_sheet_budget = None;
         self.harness.uitest_sheet_hold = false;
@@ -6111,7 +6280,11 @@ impl FractadyneApp {
                     self.coloring.use_duotone = false;
                     self.coloring.interior_fit = false;
                 }
-                self.coloring.interior = Some(if matches!(s, Screen::Basin) { crate::InteriorMode::Basin } else { crate::InteriorMode::Solid });
+                self.coloring.interior = Some(if matches!(s, Screen::Basin) {
+                    crate::InteriorMode::Basin
+                } else {
+                    crate::InteriorMode::Solid
+                });
                 self.dialogs.right_panel_open = true;
             }
             // The home view (fixed iterations, Smooth, the inside in the outside palette): the
@@ -6140,6 +6313,34 @@ impl FractadyneApp {
                 } else {
                     fractadyne_core::coloring::PeriodShade::Multiplier
                 };
+                self.dialogs.right_panel_open = true;
+            }
+            // The seahorse valley (the palette-aa steps' view) under the orbit's spikes, then its
+            // area, then the area over a short tail; the inside solid.
+            Screen::OrbitShapeSpike | Screen::OrbitShapeArea | Screen::OrbitShapeTail => {
+                use fractadyne_core::coloring::ShapeKind;
+                if matches!(s, Screen::OrbitShapeSpike) {
+                    self.set_show_mode(crate::ShowMode::Set);
+                    self.set_fractal(crate::FractalKind::Mandelbrot);
+                    self.viewport.set_center_mag(
+                        fractadyne_core::BigFloat::from_f64(-0.7435, 64),
+                        fractadyne_core::BigFloat::from_f64(0.1315, 64),
+                        800.0,
+                    );
+                    self.render_cfg.auto_iter = false;
+                    self.render_cfg.max_iter = 6000;
+                    self.coloring.use_binary = false;
+                    self.coloring.use_duotone = false;
+                }
+                self.coloring.color_method = crate::ColorMethod::OrbitShape;
+                self.coloring.interior = Some(crate::InteriorMode::Solid);
+                self.coloring.orbit_shape = if matches!(s, Screen::OrbitShapeSpike) {
+                    ShapeKind::Spike
+                } else {
+                    ShapeKind::Area
+                };
+                self.coloring.shape_tail = matches!(s, Screen::OrbitShapeTail);
+                self.coloring.shape_tail_len = 16;
                 self.dialogs.right_panel_open = true;
             }
             // The parameter plane at home under Basins.
@@ -6384,6 +6585,18 @@ impl FractadyneApp {
                 self.coloring.trap_place = crate::TrapPlace::DEFAULT;
                 self.coloring.trap_type = crate::TrapType::Outline;
                 self.coloring.trap_phase_anim = false;
+                self.dialogs.right_panel_open = true;
+            }
+            // The drawing's view and trap, with text's outline as the Text… window's Use sets it.
+            Screen::TrapShapeText => {
+                self.trap_text_dialog.text = "Fd".into();
+                self.trap_text_dialog.font = crate::trap_text::FontChoice::default();
+                let (o, name) =
+                    crate::trap_text::text_outline_in("Fd", &self.trap_text_dialog.font)
+                        .expect("the walk's text");
+                self.coloring.set_outline(Some(o), name);
+                self.coloring.trap_type = crate::TrapType::Outline;
+                self.trap_text_dialog.open = true;
                 self.dialogs.right_panel_open = true;
             }
             // F4 part 5: the point at the same view with the trap's tail on, the shortest, to show at
@@ -6810,7 +7023,12 @@ impl FractadyneApp {
                 } else {
                     crate::ColorMethod::Decomposition
                 };
-                let cell = SheetCell { method: on, trap: None, stripe_freq: None };
+                let cell = SheetCell {
+                    method: on,
+                    trap: None,
+                    stripe_freq: None,
+                    shape: None,
+                };
                 // One event a frame, and the first land before the sheet has drawn (as the palette
                 // preview's): several, all to the same place.
                 self.harness.uitest_pointer = std::iter::repeat(crate::UiPointer::OnSheetCell(cell)).take(6).collect();
@@ -7323,7 +7541,11 @@ impl FractadyneApp {
         for px in &image.pixels {
             bytes.extend_from_slice(&[px.r(), px.g(), px.b(), px.a()]);
         }
-        let meta = format!("Fractadyne --uitest step {} ({})", step.name, env!("CARGO_PKG_VERSION"));
+        let meta = format!(
+            "Fractadyne --uitest step {} ({})",
+            step.name,
+            env!("CARGO_PKG_VERSION")
+        );
         let mut checks = Vec::new();
         match fractadyne_export::write_png_rgba8(&ut.out_dir.join(&file), w, h, &bytes, Some(&meta)) {
             Ok(()) => checks.push(pass("screenshot captured", format!("{w}x{h}"))),
@@ -7367,6 +7589,9 @@ impl FractadyneApp {
                     | Screen::PeriodSolid
                     | Screen::Period
                     | Screen::PeriodTrap
+                    | Screen::OrbitShapeSpike
+                    | Screen::OrbitShapeArea
+                    | Screen::OrbitShapeTail
                     | Screen::PaletteAaBase
                     | Screen::PaletteAa
                     | Screen::PaletteAdjust
@@ -7386,6 +7611,7 @@ impl FractadyneApp {
                     | Screen::TrapSineHarmonics
                     | Screen::TrapPhaseAnimating
                     | Screen::TrapShapeOutline
+                    | Screen::TrapShapeText
                     | Screen::TrapTail
                     | Screen::BandTextureOff
                     | Screen::BandTexture
@@ -8471,8 +8697,15 @@ impl FractadyneApp {
         if let StepKind::Screen(Screen::TrapShapeOutline) = step.kind {
             self.uitest_trap_outline_checks(ut, inside_view.as_ref(), &mut checks);
         }
+        if let StepKind::Screen(Screen::TrapShapeText) = step.kind {
+            self.uitest_trap_text_checks(ut, inside_view.as_ref(), &mut checks);
+        }
         if let StepKind::Screen(Screen::TrapTail) = step.kind {
             self.uitest_trap_tail_checks(ut, inside_view.as_ref(), &mut checks);
+        }
+        if let StepKind::Screen(sc @ (Screen::OrbitShapeArea | Screen::OrbitShapeTail)) = step.kind
+        {
+            self.uitest_orbit_shape_checks(sc, ut, inside_view.as_ref(), ran_why, &mut checks);
         }
         if let StepKind::Screen(Screen::BandTexture) = step.kind {
             self.uitest_band_texture_checks(ut, inside_view.as_ref(), &mut checks);

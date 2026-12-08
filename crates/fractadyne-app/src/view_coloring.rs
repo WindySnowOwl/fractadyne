@@ -28,7 +28,7 @@
 
 use crate::coloring_fields;
 use crate::{ColorMethod, InteriorMode, TrapPlace, TrapType};
-use fractadyne_core::coloring::PeriodShade;
+use fractadyne_core::coloring::{PeriodShade, ShapeKind};
 use fractadyne_state::ColoringSpec;
 
 /// Duotone or Binary: the two-color palettes, which win over the preset and the custom gradient
@@ -71,6 +71,10 @@ pub(crate) struct ViewColoring {
     pub(crate) stripe_freq: f32,
     pub(crate) stripe_tail: bool,
     pub(crate) stripe_tail_len: u32,
+    /// Orbit-shape method (F3): what it colors by, and the tail-only mean with its length.
+    pub(crate) orbit_shape: ShapeKind,
+    pub(crate) shape_tail: bool,
+    pub(crate) shape_tail_len: u32,
     /// Orbit trap method: the shape, and where it sits, turned and sized (F4).
     pub(crate) trap: TrapType,
     pub(crate) trap_place: TrapPlace,
@@ -185,6 +189,9 @@ impl ViewColoring {
             stripe_freq: s.stripe_freq,
             stripe_tail: s.stripe_tail,
             stripe_tail_len: s.stripe_tail_len,
+            orbit_shape: ShapeKind::parse_key(&s.orbit_shape).unwrap_or_default(),
+            shape_tail: s.shape_tail,
+            shape_tail_len: s.shape_tail_len,
             trap: TrapType::from_key(&s.trap_type),
             trap_place: crate::trap_place_of(s),
             interior_trap: TrapType::parse_key(&s.interior_trap),
@@ -269,6 +276,9 @@ impl ViewColoring {
             stripe_freq: self.stripe_freq,
             stripe_tail: self.stripe_tail,
             stripe_tail_len: self.stripe_tail_len,
+            orbit_shape: self.orbit_shape.key().to_string(),
+            shape_tail: self.shape_tail,
+            shape_tail_len: self.shape_tail_len,
             trap_type: self.trap.key().to_string(),
             trap_x: self.trap_place.center[0],
             trap_y: self.trap_place.center[1],

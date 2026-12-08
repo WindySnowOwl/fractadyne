@@ -194,6 +194,11 @@ impl Outline {
         self.segs.len()
     }
 
+    /// The segments, each [x0, y0, x1, y1] in the unit frame (to draw a preview of the outline).
+    pub fn segments(&self) -> &[[f64; 4]] {
+        &self.segs
+    }
+
     /// The longest cell list (at most [`MAX_CELL`]): the most segments a distance tests.
     pub fn longest_cell(&self) -> usize {
         self.cells.iter().map(|c| c.1 as usize).max().unwrap_or(0)

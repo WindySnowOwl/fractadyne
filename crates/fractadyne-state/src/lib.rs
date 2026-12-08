@@ -262,6 +262,20 @@ pub struct ColoringSpec {
     /// Window length in iterations for `stripe_tail`.
     #[serde(default = "default_stripe_tail_len")]
     pub stripe_tail_len: u32,
+    /// The orbit-shape method's kind, by key (`fractadyne_core::coloring::ShapeKind`: "spike",
+    /// "swirl", "area", "swept"; method = "orbit-shape", coloring plan F3).
+    #[serde(default = "default_orbit_shape")]
+    pub orbit_shape: String,
+    /// The orbit's shape over the TAIL only (method = "orbit-shape"), as `stripe_tail` for the
+    /// stripe: an exponentially weighted window over the last `shape_tail_len` iterations, for a
+    /// view so deep that the whole orbit's mean, which the fit stretches, no longer varies. Off by
+    /// default: at 6e6x the whole orbit drew smooth rays and spirals where a 64-iteration tail drew
+    /// grain (coloring plan F3).
+    #[serde(default)]
+    pub shape_tail: bool,
+    /// Window length in iterations for `shape_tail`.
+    #[serde(default = "default_shape_tail_len")]
+    pub shape_tail_len: u32,
     /// Orbit-trap shape, by key (`fractadyne_core::coloring::TrapType`: "point", "cross", "circle",
     /// "line", "square", "hexagon", "star", "sine", "s-curve"; method = "trap").
     #[serde(default = "default_trap_type")]
@@ -990,6 +1004,14 @@ fn default_stripe_freq() -> f32 {
     6.0
 }
 
+fn default_orbit_shape() -> String {
+    "spike".to_string()
+}
+
+fn default_shape_tail_len() -> u32 {
+    256
+}
+
 fn default_stripe_tail_len() -> u32 {
     // Measured at 4.45e246× (2026-09-16): 16 gives the classic bold banding, 64 a subtler
     // version, 256+ is visually the full-orbit mean again — the stripe term of a chaotic orbit
@@ -1118,6 +1140,9 @@ impl Default for ColoringSpec {
             stripe_freq: default_stripe_freq(),
             stripe_tail: false,
             stripe_tail_len: default_stripe_tail_len(),
+            orbit_shape: default_orbit_shape(),
+            shape_tail: false,
+            shape_tail_len: default_shape_tail_len(),
             trap_type: default_trap_type(),
             trap_x: 0.0,
             trap_y: 0.0,

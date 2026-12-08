@@ -1213,19 +1213,37 @@ const TRAP_HIST_BUCKETS: u32 = 1216u;
 const CTR_TRAP_HIST_IN: u32 = 1689u;
 // Pixels that escaped below the frame's count base (lib.rs `CTR_BELOW_BASE`, `smooth_count`).
 const CTR_BELOW_BASE: u32 = 2905u;
-fn trap_hist_bucket(t: f32) -> u32 {
-    let pv = -log2(max(t, 1.0e-20));
+fn hist_bucket(pv: f32) -> u32 {
     return u32(clamp((pv - TRAP_HIST_LO) * TRAP_HIST_PER_UNIT, 0.0, f32(TRAP_HIST_BUCKETS - 1u)));
 }
+fn trap_hist_bucket(t: f32) -> u32 {
+    return hist_bucket(-log2(max(t, 1.0e-20)));
+}
+// The orbit's shape (F3) shares these histograms: its value (`shape_value`, the same domain) over
+// the outside in the method's, and over the inside in the inside's unless the trap colors it there.
+// A frame with the shape colors by it (only the orbit-shape method asks for it), so the trap is then
+// the inside's alone and the method's histogram is the shape's.
 fn trap_hist_commit(a: Aux, gx: f32, gy: f32, inside: bool) {
-    if ((iu.aux_on & 1u) == 1u && (iu.orbit_stats & STAT_TRAP) != 0u && (i32(gx) & 3) == 0 && (i32(gy) & 3) == 0) {
-        let k = trap_hist_bucket(a.trap);
-        atomicAdd(&counters[CTR_TRAP_HIST + k], 1u);
-        // The inside's fit spans what colors the inside: its own trap, when it has one.
-        if (inside) {
-            var ki = k;
-            if (iu.trap_in_enabled != 0u) { ki = trap_hist_bucket(a.trap_in); }
-            atomicAdd(&counters[CTR_TRAP_HIST_IN + ki], 1u);
+    if ((iu.aux_on & 1u) == 1u && (i32(gx) & 3) == 0 && (i32(gy) & 3) == 0) {
+        let shape = SHAPE && (iu.orbit_stats & STAT_SHAPE) != 0u;
+        let trap = (iu.orbit_stats & STAT_TRAP) != 0u;
+        if (shape) {
+            let ks = hist_bucket(shape_value(a));
+            if (!inside) {
+                atomicAdd(&counters[CTR_TRAP_HIST + ks], 1u);
+            } else if (!trap) {
+                atomicAdd(&counters[CTR_TRAP_HIST_IN + ks], 1u);
+            }
+        }
+        if (trap) {
+            let k = trap_hist_bucket(a.trap);
+            if (!shape) { atomicAdd(&counters[CTR_TRAP_HIST + k], 1u); }
+            // The inside's fit spans what colors the inside: its own trap, when it has one.
+            if (inside) {
+                var ki = k;
+                if (iu.trap_in_enabled != 0u) { ki = trap_hist_bucket(a.trap_in); }
+                atomicAdd(&counters[CTR_TRAP_HIST_IN + ki], 1u);
+            }
         }
     }
 }
@@ -1578,6 +1596,12 @@ struct Aux {
     trap_in: f32,  // the inside's own trap's, when it has one (`trap_in_enabled`)
     bn: f32,       // the orbit point's index, skipped runs counted (the basins', D4)
     basin: f32,    // the basins' smooth count once read, -1 before (`basin_check`)
+    // The orbit's shape (coloring plan F3; its sums are `sac_sum` and `sac_prev`, which the stripe
+    // leaves free: a frame never holds both): the previous point, the step that reached it, and the
+    // window at the point before that.
+    sh_p: vec2<f32>,
+    sh_pd: vec2<f32>,
+    sh_wpp: f32,
 };
 // ---- stripe average over the TAIL only ------------------------------------------------------
 // At extreme depth every pixel's orbit shadows the reference for all but its last few hundred
@@ -1594,7 +1618,8 @@ fn stripe_tail_on() -> bool {
     return (iu.aux_on & 2u) != 0u && (iu.orbit_stats & STAT_STRIPE) != 0u;
 }
 fn stripe_tail_alpha() -> f32 {
-    return 1.0 / f32(max(iu.aux_on >> 2u, 1u));
+    // The length in bits 2-22: the orbit's shape's kind is in 23 and 24 (`shape_kind`).
+    return 1.0 / f32(max((iu.aux_on >> 2u) & 0x1FFFFFu, 1u));
 }
 // (1 − α)^k without pow's precision cliff at large k: exp(k · ln(1 − α)).
 fn tail_decay(alpha: f32, k: f32) -> f32 {
@@ -1606,7 +1631,107 @@ fn aux_init(z0: vec2<f32>) -> Aux {
     a.tia_sum = 0.0; a.tia_prev = 0.0;
     a.n = 0.0; a.prev_abs = length(z0); a.trap = 1.0e30; a.trap_in = 1.0e30;
     a.bn = 0.0; a.basin = -1.0;
+    // No step yet: the first turn weighs 0 (`shape_ramp` of a zero step).
+    a.sh_p = z0; a.sh_pd = vec2<f32>(0.0, 0.0); a.sh_wpp = 1.0;
     return a;
+}
+// Where a skipped run (BLA, the series' prefix) lands the orbit, `z`, at reference sample `n`: the
+// triangle inequality's previous |z|, and the shape's previous point, with the step that reached it
+// and the window before it taken from the reference's (inside a skip z ≈ Z; the run's own terms come
+// from the node's lanes). With that step left unknown, the next turn weighed 0: a term dropped at
+// every skip, 8% of the spread off for the spikes in Multibrot 3 at 1e30x (2026-12-07), whose
+// whole spread is 0.12; the areas, which need no step before, were exact.
+fn aux_landed(a: ptr<function, Aux>, z: vec2<f32>, n: u32) {
+    (*a).prev_abs = length(z);
+    (*a).sh_p = z;
+    (*a).sh_pd = vec2<f32>(0.0, 0.0);
+    if (SHAPE && (iu.orbit_stats & STAT_SHAPE) != 0u && n >= 1u) {
+        let r0 = orbit_cdf(reference[n - 1u]);
+        let r1 = orbit_cdf(reference[n]);
+        let before = vec2<f32>(r0.re.x, r0.im.x);
+        (*a).sh_pd = vec2<f32>(r1.re.x, r1.im.x) - before;
+        (*a).sh_wpp = shape_window(dot(before, before));
+    }
+}
+
+// ---- The orbit's shape (coloring plan F3; core `ShapeSum` is the CPU twin) ----
+// Its kind (core `ShapeKind`: 0 spike, 1 swirl, 2 area, 3 swept), in `aux_on` bits 23 and 24.
+fn shape_kind() -> u32 {
+    return (iu.aux_on >> 23u) & 3u;
+}
+// What a step keeps of the sums before it: 1 − 1/length with the tail window on (`aux_on` bit 1
+// and its length, as the stripe's tail: a frame holds one or the other), else 1.
+fn shape_keep() -> f32 {
+    if ((iu.aux_on & 2u) == 0u) { return 1.0; }
+    return 1.0 - stripe_tail_alpha();
+}
+// A term's weight from each of its points: 1 while |z| ≤ 2, a smoothstep down to 0 at |z| = 4
+// (core `shape_window`).
+fn shape_window(m2: f32) -> f32 {
+    if (m2 <= 4.0) { return 1.0; }
+    if (m2 >= 16.0) { return 0.0; }
+    let t = (4.0 - sqrt(m2)) * 0.5;
+    return t * t * (3.0 - 2.0 * t);
+}
+// A term's weight from a step `d` landing at `z`: 0 under 1e-5 of |z|, 1 over 1e-4 (core
+// `shape_step_ramp`): a settling orbit's steps are rounding noise in f32.
+fn shape_ramp(d: vec2<f32>, z: vec2<f32>) -> f32 {
+    let rel2 = dot(d, d) / max(dot(z, z), 1.0e-30);
+    if (rel2 >= 1.0e-8) { return 1.0; }
+    if (rel2 <= 1.0e-10) { return 0.0; }
+    let t = (log2(rel2) * 0.30103 + 10.0) * 0.5;
+    return t * t * (3.0 - 2.0 * t);
+}
+// Fold the step to `zf` (core `shape_term`): the turn from the step before (spike |θ|/π, swirl
+// sin θ) or the triangle (0, previous point, zf) (area, swept), each weighted.
+fn shape_step(a: ptr<function, Aux>, zf: vec2<f32>) {
+    let p = (*a).sh_p;
+    let d = zf - p;
+    let wp = shape_window(dot(p, p));
+    let wz = shape_window(dot(zf, zf));
+    let kind = shape_kind();
+    var term = 0.0;
+    var w = 0.0;
+    if (kind <= 1u) {
+        let pd = (*a).sh_pd;
+        w = (*a).sh_wpp * wp * wz * shape_ramp(d, zf) * shape_ramp(pd, p);
+        if (w > 0.0) {
+            // d · conj(pd): the same argument as d / pd.
+            let th = atan2(d.y * pd.x - d.x * pd.y, dot(d, pd));
+            term = select(sin(th), abs(th) * 0.31830988, kind == 0u);
+        }
+    } else {
+        w = wp * wz * shape_ramp(d, zf);
+        let ar = 0.5 * (p.x * zf.y - p.y * zf.x);
+        term = select(abs(ar), ar, kind == 2u);
+    }
+    let keep = shape_keep();
+    (*a).sac_sum = (*a).sac_sum * keep + w * term;
+    (*a).sac_prev = (*a).sac_prev * keep + w;
+    (*a).sh_wpp = wp;
+    (*a).sh_p = zf;
+    (*a).sh_pd = d;
+}
+// asinh, by its definition (odd, exact at 0).
+fn asinh_f(x: f32) -> f32 {
+    let ax = abs(x);
+    return sign(x) * log(ax + sqrt(ax * ax + 1.0));
+}
+// The shape's mean as its lane holds it, the fit counts it and the color pass maps it: a fixed map
+// per kind into the trap histogram's domain (−8 to 68, `TRAP_HIST_*`), linear for the turns (spike
+// 0..1, swirl −1..1); for the areas, which run from about 0.005 (a deep view's spread) to 1 (the
+// overview's), linear below about 0.03 and logarithmic above (asinh(30 v)): asinh(1000 v) drew a
+// sharp line wherever the area passes 0 (the overview's real axis). With nothing weighed, the mean
+// 0. The GPU crate's `shape_value` mirrors it.
+fn shape_value(a: Aux) -> f32 {
+    var v = 0.0;
+    if (a.sac_prev > 0.0) { v = a.sac_sum / a.sac_prev; }
+    let k = shape_kind();
+    if (k == 0u) { return -8.0 + 76.0 * v; }
+    if (k == 1u) { return 30.0 + 38.0 * v; }
+    let s = asinh_f(30.0 * v);
+    if (k == 2u) { return 30.0 + 9.2 * s; }
+    return -8.0 + 18.4 * s;
 }
 
 // The basins' smooth count (coloring plan D4, pauldelbrot's method), read the first time the orbit
@@ -1676,6 +1801,12 @@ override TRAP_DRAWING: bool = false;
 // bounded the pass whatever its area: an outline's worst step cost ~14 us of it on an RTX 3080, ~1.4 s
 // at 100,000 iterations. Off, every test on it folds away and every other pipeline runs what it ran.
 override CHUNK_AUX: bool = false;
+// The orbit's shape (coloring plan F3), compiled in only for a frame that accumulates it (lib.rs
+// `iter_constants`; `ExportRequest::shape_pipelines`): present behind its runtime bit alone, its step
+// cost a stripe frame at 1e40x 17% (31.3 to 36.5 ms on the RTX 3080, 2026-12-07), and with the code
+// compiled out the frame ran as before (31.5). Off, every test on it folds away. Never a chunk
+// pass's: a frame with the shape runs its tiles in one pass (`aux_chunks`).
+override SHAPE: bool = false;
 // `limit`: the value the caller takes the minimum against. Only the outline uses it, to stop its scan;
 // what it returns then is `limit` itself, so the minimum is the one a full scan gives.
 fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, size: f32, inv: f32, phase: f32, harm: u32, limit: f32) -> f32 {
@@ -1930,6 +2061,7 @@ fn aux_step(a: ptr<function, Aux>, zf: vec2<f32>, cmag: f32, power_f: f32) {
         (*a).prev_abs = cur_abs;
     }
     // STAT_ANGLE: nothing to accumulate — aux_pack writes the final angle.
+    if (SHAPE && (st & STAT_SHAPE) != 0u) { shape_step(a, zf); }
     (*a).n = (*a).n + 1.0;
     (*a).bn = (*a).bn + 1.0;
     if (iu.basin_a.w == 1.0 && (*a).basin < 0.0) { basin_check(a, zf); }
@@ -1961,6 +2093,15 @@ fn aux_fold_run(a: ptr<function, Aux>, agg: vec4<f32>, span: u32, extra: vec4<f3
         }
     }
     if ((st & STAT_TRIANGLE) != 0u) { (*a).tia_sum = (*a).tia_sum + agg.z; }
+    if (SHAPE && (st & STAT_SHAPE) != 0u) {
+        // The orbit's shape (F3): the node's stripe lane holds its run's Σ w·term and the window lane
+        // its Σ w, each window-weighted with the tail on (core `shape_lanes`), so the decayed sums
+        // fold exactly.
+        var keep = 1.0;
+        if ((iu.aux_on & 2u) != 0u) { keep = tail_decay(stripe_tail_alpha(), f32(span)); }
+        (*a).sac_sum = (*a).sac_sum * keep + agg.w;
+        (*a).sac_prev = (*a).sac_prev * keep + extra.x;
+    }
     if ((st & STAT_STRIPE) != 0u) {
         if (stripe_tail_on()) {
             // Exponential tail window across the skipped span. The node's fifth vec4 holds the
@@ -2021,7 +2162,9 @@ fn aux_pack(a: Aux, frac: f32, zf: vec2<f32>) -> vec4<f32> {
         sac_avg = a.sac_sum / max(a.n, 1.0);
         sac_prev = a.sac_prev / max(a.n - 1.0, 1.0);
     }
-    let stripe = mix(sac_prev, sac_avg, frac);
+    var stripe = mix(sac_prev, sac_avg, frac);
+    // The orbit's shape takes the stripe's lane (F3).
+    if (SHAPE && (iu.orbit_stats & STAT_SHAPE) != 0u) { stripe = shape_value(a); }
     let tn = max(a.n - 1.0, 1.0);
     let tia_avg = a.tia_sum / tn;
     let tia_prev = a.tia_prev / max(a.n - 2.0, 1.0);
@@ -2742,7 +2885,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 }
                 let zs = orbit_cdf(reference[iu.sa_skip]);
                 let dzs = fe_lo_f32(dz);
-                aux.prev_abs = length(vec2<f32>(zs.re.x + dzs.x, zs.im.x + dzs.y));
+                aux_landed(&aux, vec2<f32>(zs.re.x + dzs.x, zs.im.x + dzs.y), iu.sa_skip);
             }
             // A PERIODIC reference may hand a skip of exactly its period (`orbit_len − 1`): the
             // pixel then starts on the last sample, Z_period ≈ 0, and wraps before its first step —
@@ -2867,7 +3010,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                         // [span, trap_min, ΣTIA, Σstripe] and [window, 0, 0, 0]: inside a skip each pixel
                         // stays within the node's radius of the reference, so the window folds exactly.
                         aux_fold_run(&aux, reference[node + 3u], span, reference[node + 4u], true);
-                        aux.prev_abs = length(zf);
+                        aux_landed(&aux, zf, nref);
                     }
                     n_bla = n_bla + 1u;
                     // Rebase at the BLA landing. The "δz stays small in the BLA regime ⇒ rebasing
@@ -4272,7 +4415,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             }
             let zs = orbit_cdf(reference[iu.sa_skip]);
             let dzs = fe_lo_f32(dz);
-            aux.prev_abs = length(vec2<f32>(zs.re.x + dzs.x, zs.im.x + dzs.y));
+            aux_landed(&aux, vec2<f32>(zs.re.x + dzs.x, zs.im.x + dzs.y), iu.sa_skip);
         }
         // A periodic reference's skip may be its period: wrap before the first step.
         if (ref_n + 1u >= iu.orbit_len) {
@@ -4436,7 +4579,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
                 // A trap frame folds the node's aggregate over the run, as the single pass does.
                 if (CHUNK_AUX && (iu.aux_on & 1u) == 1u) {
                     aux_fold_run(&aux, reference[node + 3u], span, reference[node + 4u], true);
-                    aux.prev_abs = length(zf);
+                    aux_landed(&aux, zf, nref);
                 }
                 n_bla = n_bla + 1u;
                 // Rebase at the BLA landing: a near-zero orbit dip makes |z_full| ~ |δz|, so the
@@ -5264,6 +5407,8 @@ fn coord_under(m: vec4<f32>, a: vec4<f32>, cycle: f32, offset: f32, mode: u32, l
         pv = fringe_turn(m);                       // the slope's direction, in turns (0..1)
     } else if (cu.color_method == METHOD_DECOMPOSITION) {
         pv = a.a;                                  // decomposition angle (0..1)
+    } else if (cu.color_method == METHOD_ORBIT_SHAPE) {
+        pv = a.r;                                  // the orbit's shape, mapped (`shape_value`)
     } else {
         pv = m.r;                                  // smooth iteration count
     }

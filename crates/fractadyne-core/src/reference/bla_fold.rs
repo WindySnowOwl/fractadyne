@@ -175,7 +175,8 @@ fn fold_level0_node(n: usize, orbit: &[[f32; 4]], eps: f64, aux: &AuxAggParams, 
         Some(rf) if rf.lt(r_power) => rf,
         _ => r_power,
     };
-    let [agg_trap, agg_tia, agg_stripe, agg_trap_in] = bla_level0_aux(n, orbit, aux);
+    // The stripe's two lanes, or the orbit's shape's (F3): its terms are the points' alone.
+    let [agg_trap, agg_tia, agg_stripe, agg_window, agg_trap_in] = bla_level0_aux(n, orbit, aux);
     BlaFoldNode {
         a,
         b: Mat2Fe::identity(),
@@ -184,7 +185,7 @@ fn fold_level0_node(n: usize, orbit: &[[f32; 4]], eps: f64, aux: &AuxAggParams, 
         agg_trap,
         agg_tia,
         agg_stripe,
-        agg_window: agg_stripe,
+        agg_window,
         agg_trap_in,
         agg_trap_aged: agg_trap,
         agg_trap_in_aged: agg_trap_in,
@@ -202,7 +203,14 @@ impl MinFe for FloatExp {
 
 /// Merge two consecutive nodes (`x` then `y`), as [`bla_merge`] with matrices: validity `|δz| ≤ r_x`
 /// and `|A_x·δz + B_x·δc| ≤ r_y` ⇒ `r = min(r_x, (r_y − ‖B_x‖·δc_max)/‖A_x‖)`.
-fn fold_merge(x: BlaFoldNode, y: BlaFoldNode, dc_max: FloatExp, tail_alpha: f64, trap_tail: u32) -> BlaFoldNode {
+fn fold_merge(
+    x: BlaFoldNode,
+    y: BlaFoldNode,
+    dc_max: FloatExp,
+    tail_alpha: f64,
+    trap_tail: u32,
+    shape: bool,
+) -> BlaFoldNode {
     let a = y.a.mul(x.a);
     let b = y.a.mul(x.b).add(y.b);
     let t = y.r - x.b.norm() * dc_max;
@@ -216,7 +224,7 @@ fn fold_merge(x: BlaFoldNode, y: BlaFoldNode, dc_max: FloatExp, tail_alpha: f64,
         span: x.span + y.span,
         agg_trap: x.agg_trap.min(y.agg_trap),
         agg_tia: x.agg_tia + y.agg_tia,
-        agg_stripe: x.agg_stripe + y.agg_stripe,
+        agg_stripe: super::merge_stripe_sum(x.agg_stripe, y.agg_stripe, y.span, tail_alpha, shape),
         agg_window: super::merge_stripe(x.agg_window, y.agg_window, y.span, tail_alpha),
         agg_trap_in: x.agg_trap_in.min(y.agg_trap_in),
         agg_trap_aged: crate::coloring::merge_trap_aged(x.agg_trap_aged, y.agg_trap_aged, y.span, trap_tail),
@@ -246,14 +254,27 @@ pub fn build_bla_fold(orbit: &[[f32; 4]], dc_max: FloatExp, eps: f64, aux: AuxAg
         agg_trap_in_aged: 0.0,
     };
     let mut lvl0 = vec![placeholder; nstep];
-    par_fill(&mut lvl0, BLA_PAR_THRESHOLD, |n| fold_level0_node(n, orbit, eps, &aux, shape, d));
+    par_fill(&mut lvl0, BLA_PAR_THRESHOLD, |n| {
+        fold_level0_node(n, orbit, eps, &aux, shape, d)
+    });
     let mut levels = vec![lvl0];
     while levels.last().unwrap().len() > 1 {
         let prev = levels.last().unwrap();
         let mut next = vec![placeholder; prev.len().div_ceil(2)];
         par_fill(&mut next, BLA_PAR_THRESHOLD, |k| {
             let j = 2 * k;
-            if j + 1 < prev.len() { fold_merge(prev[j], prev[j + 1], dc_max, aux.stripe_tail_alpha, aux.trap_tail) } else { prev[j] }
+            if j + 1 < prev.len() {
+                fold_merge(
+                    prev[j],
+                    prev[j + 1],
+                    dc_max,
+                    aux.stripe_tail_alpha,
+                    aux.trap_tail,
+                    aux.shape.is_some(),
+                )
+            } else {
+                prev[j]
+            }
         });
         levels.push(next);
     }

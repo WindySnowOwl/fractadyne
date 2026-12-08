@@ -4,7 +4,19 @@ use super::*;
 #[test]
 fn the_keys_are_the_persisted_ones() {
     let keys: Vec<_> = ColorMethod::ALL.iter().map(|m| m.key()).collect();
-    assert_eq!(keys, ["smooth", "stripe", "triangle", "trap", "distance", "fringe", "decomposition"]);
+    assert_eq!(
+        keys,
+        [
+            "smooth",
+            "stripe",
+            "triangle",
+            "trap",
+            "distance",
+            "fringe",
+            "decomposition",
+            "orbit-shape"
+        ]
+    );
     let traps: Vec<_> = TrapType::ALL.iter().map(|t| t.key()).collect();
     assert_eq!(traps, ["point", "cross", "circle", "line", "square", "hexagon", "star", "sine", "s-curve", "sinc", "square-wave", "outline"]);
 }
@@ -112,7 +124,10 @@ fn a_set_of_statistics() {
 #[test]
 fn the_gbuffer_changes_no_rule_of_a_frame_that_accumulates() {
     use Stat::*;
-    assert_eq!(StatSet::GBUFFER, StatSet::of(Stripe).with(Triangle).with(Trap));
+    assert_eq!(
+        StatSet::GBUFFER,
+        StatSet::of(Stripe).with(Triangle).with(Trap)
+    );
     for bits in 1u32..(1 << Stat::ALL.len()) {
         let s = Stat::ALL.into_iter().filter(|x| bits & x.bit() != 0).fold(StatSet::NONE, StatSet::with);
         if !s.accumulates() {
@@ -124,10 +139,11 @@ fn the_gbuffer_changes_no_rule_of_a_frame_that_accumulates() {
         assert_eq!(g.rides_bla(), s.rides_bla(), "{s}");
         assert_eq!(g.accumulates(), s.accumulates(), "{s}");
     }
-    // Every method that reads a statistic reads one in the G-buffer, or the angle.
+    // Every method that reads a statistic reads one in the G-buffer, or the angle, or the orbit's
+    // shape (which takes the stripe's lane, so the bundle holding the stripe cannot hold it: F3).
     for m in ColorMethod::ALL {
         if let Some(r) = m.reads() {
-            assert!(StatSet::GBUFFER.has(r) || r == Angle, "{m:?}");
+            assert!(StatSet::GBUFFER.has(r) || r == Angle || r == Shape, "{m:?}");
         }
     }
     // For a frame that accumulates nothing as it runs it is not free: it turns the series and the
@@ -180,14 +196,32 @@ fn the_predicate_sets_are_the_established_ones() {
     use ColorMethod::*;
     let set = |f: fn(ColorMethod) -> bool| -> Vec<ColorMethod> { ColorMethod::ALL.into_iter().filter(|m| f(*m)).collect() };
     // needs_aux
-    assert_eq!(set(ColorMethod::reads_aux), [Stripe, TriangleIneq, OrbitTrap, Decomposition]);
-    assert_eq!(set(|m| !m.orbit_stats().is_empty()), [Stripe, TriangleIneq, OrbitTrap, Decomposition]);
+    assert_eq!(
+        set(ColorMethod::reads_aux),
+        [Stripe, TriangleIneq, OrbitTrap, Decomposition, OrbitShape]
+    );
+    assert_eq!(
+        set(|m| !m.orbit_stats().is_empty()),
+        [Stripe, TriangleIneq, OrbitTrap, Decomposition, OrbitShape]
+    );
     // blocks_iter_skip: the running statistics (the final angle rides the series since B8)
-    assert_eq!(set(|m| m.orbit_stats().blocks_iter_skip()), [Stripe, TriangleIneq, OrbitTrap]);
+    assert_eq!(
+        set(|m| m.orbit_stats().blocks_iter_skip()),
+        [Stripe, TriangleIneq, OrbitTrap, OrbitShape]
+    );
     // accumulated as the orbit runs (the aux machinery, no walk in passes)
-    assert_eq!(set(|m| m.orbit_stats().accumulates()), [Stripe, TriangleIneq, OrbitTrap]);
-    assert_eq!(set(ColorMethod::bounded_value), [Stripe, TriangleIneq, Fringe, Decomposition]);
-    assert_eq!(set(ColorMethod::needs_distance_estimate), [Distance, Fringe]);
+    assert_eq!(
+        set(|m| m.orbit_stats().accumulates()),
+        [Stripe, TriangleIneq, OrbitTrap, OrbitShape]
+    );
+    assert_eq!(
+        set(ColorMethod::bounded_value),
+        [Stripe, TriangleIneq, Fringe, Decomposition]
+    );
+    assert_eq!(
+        set(ColorMethod::needs_distance_estimate),
+        [Distance, Fringe]
+    );
     // rides BLA: every method since B8 (the final angle needs no fold)
     assert_eq!(set(|m| m.orbit_stats().rides_bla()), ColorMethod::ALL);
     // Each reads its own statistic, and accumulates exactly it.
@@ -195,6 +229,7 @@ fn the_predicate_sets_are_the_established_ones() {
     assert_eq!(TriangleIneq.reads(), Some(Stat::Triangle));
     assert_eq!(OrbitTrap.reads(), Some(Stat::Trap));
     assert_eq!(Decomposition.reads(), Some(Stat::Angle));
+    assert_eq!(OrbitShape.reads(), Some(Stat::Shape));
     for m in ColorMethod::ALL {
         assert_eq!(m.orbit_stats().iter().collect::<Vec<_>>(), m.reads().into_iter().collect::<Vec<_>>(), "{m:?}");
     }
@@ -209,8 +244,28 @@ fn a_family_offers_what_it_computes() {
     let offered = |f: u32| -> Vec<ColorMethod> { ColorMethod::ALL.into_iter().filter(|m| m.offered_for(caps(f))).collect() };
     assert_eq!(offered(MANDELBROT), ColorMethod::ALL);
     assert_eq!(offered(PHOENIX), ColorMethod::ALL);
-    assert_eq!(offered(BURNING_SHIP), [Smooth, Stripe, TriangleIneq, OrbitTrap, Decomposition]);
-    assert_eq!(offered(CUSTOM), [Smooth, Stripe, TriangleIneq, OrbitTrap, Decomposition]);
+    assert_eq!(
+        offered(BURNING_SHIP),
+        [
+            Smooth,
+            Stripe,
+            TriangleIneq,
+            OrbitTrap,
+            Decomposition,
+            OrbitShape
+        ]
+    );
+    assert_eq!(
+        offered(CUSTOM),
+        [
+            Smooth,
+            Stripe,
+            TriangleIneq,
+            OrbitTrap,
+            Decomposition,
+            OrbitShape
+        ]
+    );
     assert_eq!(offered(NEWTON), [Smooth]);
     // Each with its own reason.
     assert_eq!(Distance.lacks(caps(BURNING_SHIP)), Some(Lacks::DistanceEstimate));
@@ -281,7 +336,7 @@ fn the_capability_table_is_the_established_one() {
         let want: &[Capability] = match m {
             Smooth => &Capability::ALL,
             Distance | Fringe => &[GlitchCorrection, Strips, LiveWalk, Series, Bla],
-            Stripe | TriangleIneq | OrbitTrap => &[Bla],
+            Stripe | TriangleIneq | OrbitTrap | OrbitShape => &[Bla],
             Decomposition => &[GlitchCorrection, Strips, LiveWalk, Series, Bla],
         };
         assert_eq!(can, want, "{m:?}");
@@ -311,7 +366,10 @@ fn every_method_is_under_one_heading_and_no_heading_is_empty() {
         [
             (MethodGroup::EscapeCount, vec!["smooth"]),
             (MethodGroup::Distance, vec!["distance", "fringe"]),
-            (MethodGroup::OrbitStatistics, vec!["stripe", "triangle", "trap"]),
+            (
+                MethodGroup::OrbitStatistics,
+                vec!["stripe", "triangle", "trap", "orbit-shape"]
+            ),
             (MethodGroup::Angle, vec!["decomposition"]),
         ]
     );

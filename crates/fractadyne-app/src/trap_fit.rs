@@ -318,7 +318,7 @@ impl crate::FractadyneApp {
     pub(crate) fn trap_fit_lanes(&self) -> Lanes {
         let trap = self.coloring.trap();
         Lanes {
-            stripe_freq: f64::from(self.coloring.stripe_freq),
+            stripe_freq: self.bla_lane_freq(),
             stripe_tail_alpha: self.bla_tail_alpha(),
             trap,
             outline: self.coloring.outline_for(trap),

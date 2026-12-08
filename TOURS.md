@@ -20,7 +20,7 @@ Script-wide settings.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `format_version` | int | (required) | Schema version the script targets: 5 (4, 3 and 2 still play: they may not use `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render. |
+| `format_version` | int | (required) | Schema version the script targets: 6 (5, 4, 3 and 2 still play: they may not use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render. |
 | `name` | string | "" | Display name (shown in render progress and the end-of-script toast). |
 | `loop` | bool | false | Loop the tour during live playback (Tools -> Play tour). |
 | `render` | [render] | {} | How the tour is meant to be rendered — see below. |
@@ -55,7 +55,7 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `method` | string: smooth \| stripe \| triangle \| trap \| distance \| fringe \| decomposition | "smooth" | The coloring method: smooth, stripe, triangle, trap, distance, fringe or decomposition. |
+| `method` | string: smooth \| stripe \| triangle \| trap \| distance \| fringe \| decomposition \| orbit-shape | "smooth" | The coloring method: smooth, stripe, triangle, trap, distance, fringe, decomposition or orbit-shape. |
 | `band_texture` | string: none \| stripe \| triangle | (left out) | The Smooth method's band texture: a statistic of each orbit moves the band edges along its texture, "stripe" (the stripe average, at the stripe density: fur or flame) or "triangle" (the triangle inequality average: longer strands); "none" or left out: plain bands (method "smooth"). |
 | `band_texture_amount` | float, 0 to 8 | 2 | How far the band texture moves the bands: palette cycles per unit of the statistic, 0 to 8 (with `band_texture`). |
 | `band_texture_near` | float, 0 to 64 | 0 | The band texture only near the set: the distance in output pixels over which it fades into plain bands, 0 to 64 (0 or left out: everywhere; with `band_texture`). |
@@ -73,6 +73,9 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `stripe_freq` | float, 1 to 24 | 6 | Stripe average: the stripes' density (method "stripe"). |
 | `stripe_tail` | bool | false | Stripe average over the last `stripe_tail_len` iterations only, which keeps its contrast at depth (method "stripe"). |
 | `stripe_tail_len` | int, 4 to 1048576 | 16 | The tail's length in iterations (with `stripe_tail`). |
+| `orbit_shape` | string: spike \| swirl \| area \| swept | "spike" | What the orbit's shape colors by (method "orbit-shape"): "spike" (how sharply each orbit turns), "swirl" (which way and how fast it turns), "area" (the area it encloses about 0, signed) or "swept" (the area it sweeps about 0, either way). |
+| `shape_tail` | bool | false | The orbit's shape over the last `shape_tail_len` iterations only, for views so deep that the whole orbit's mean no longer varies (method "orbit-shape"). |
+| `shape_tail_len` | int, 4 to 1048576 | 256 | The orbit's shape's tail length in iterations (with `shape_tail`). |
 | `interior` | string: solid \| trap \| basin \| period | (left out) | What colors the inside of the set: "solid" (one color), "trap" (how near each orbit came to the orbit trap, through `interior_palette`), "basin" (how quickly each orbit settles onto the attracting cycle, in smooth bands through `interior_palette`: a Julia set's inside; elsewhere one color) or "period" (the period of the cycle each orbit settles onto, one color of `interior_palette` a period, shaded by `interior_period_shade`; where no repeat is found within the iterations, and past about 1e28x, one color). Left out: the method's own (method "trap" colors it by its trap, every other method one color). |
 | `interior_palette` | string: a palette id, such as "ember" | (left out) | The palette the trap colors the inside with, a preset's id (when the inside is colored by the trap). Left out: the outside palette. |
 | `interior_fit` | bool | false | Fit the inside's palette to the trap values measured inside the set (when the inside is colored by the trap): on screen for the live view and its exports, each frame's own for a tour render. Other offline renders keep the fixed rate. |
@@ -218,6 +221,8 @@ A camera waypoint. The view eases from the previous keyframe to this one, ARRIVI
 | `trap_phase` | float, degrees | (inherit, else the coloring's) | The wave trap's phase here (the sine wave's or the square wave's; `[render.coloring]` `trap_phase`), in degrees and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the wave once through, 720 twice. Two keyframes at the same place with `ease = "linear"` turn it evenly while the camera stays still (a hold keeps its keyframe's phase). Up to a thousand turns either way. |
 | `interior_trap_phase` | float, degrees | (inherit, else the coloring's) | The inside's own trap's phase, as `trap_phase`. |
 | `rotate` | float, degrees | (inherit, else 0) | The view's rotation here, in degrees, positive turning the picture counterclockwise, and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the picture once around. A tour that never states it plays unturned. Up to a thousand turns either way. |
+| `palette_offset` | float, palette cycles | (inherit, else the coloring's) | The palette's offset here (format 6), in palette cycles and never wrapped: interpolated along the glide, so 0 here and 2 at the next keyframe run the colors twice through their bands (color cycling), and a negative step runs them the other way. Two keyframes at the same place with `ease = "linear"` cycle the colors evenly while the camera stays still (a hold keeps its keyframe's offset). Up to a thousand cycles either way. |
+| `coloring` | table | (inherit, else [render.coloring]) | The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = "stripe", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = "dissolve"` crossfades the change. The palette is `palette`'s. |
 
 ### `[[annotation]]` — repeatable
 

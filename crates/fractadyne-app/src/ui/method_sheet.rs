@@ -15,7 +15,7 @@
 
 use crate::ui::sheet_fill::SheetFill;
 use crate::{ColorMethod, ColoringLabel, InteriorMode, Stat, StatSet, TrapType};
-use fractadyne_core::coloring::MethodGroup;
+use fractadyne_core::coloring::{MethodGroup, ShapeKind};
 use fractadyne_gpu::atlas::{self, AtlasCell, AtlasPalette, CellColoring, PaletteAtlas};
 
 /// Thumbnail width on screen, in points, and a cell's width in texels (more, so egui's linear
@@ -39,6 +39,8 @@ pub(crate) struct SheetCell {
     pub(crate) trap: Option<TrapType>,
     /// The stripe density, for the stripe's cells.
     pub(crate) stripe_freq: Option<f32>,
+    /// What of the orbit's shape colors, for the orbit shape's cells (F3).
+    pub(crate) shape: Option<ShapeKind>,
 }
 
 /// How a cell gets its picture.
@@ -56,6 +58,8 @@ pub(crate) struct FrameStats {
     pub(crate) set: StatSet,
     pub(crate) stripe_freq: f32,
     pub(crate) trap: TrapType,
+    /// What of the orbit's shape the frame holds, when it holds the shape (F3).
+    pub(crate) shape: ShapeKind,
     /// The view's interior choice (B5): a cell's inside may need a statistic of its own (an
     /// interior colored by the trap needs the trap), `InteriorMode::of_method` when `None`.
     pub(crate) interior: Option<InteriorMode>,
@@ -71,6 +75,7 @@ pub(crate) fn cell_source(cell: SheetCell, frame: FrameStats) -> CellSource {
         let same = match stat {
             Stat::Stripe => cell.stripe_freq.is_none_or(|f| (f - frame.stripe_freq).abs() <= f32::EPSILON * f.abs().max(1.0)),
             Stat::Trap => cell.trap.is_none_or(|t| t == frame.trap),
+            Stat::Shape => cell.shape.is_none_or(|k| k == frame.shape),
             Stat::Triangle | Stat::Angle => true,
         };
         frame.set.has(stat) && same
@@ -89,7 +94,12 @@ pub(crate) fn sheet_plan(caps: fractadyne_core::formula::FormulaCaps, frame: Fra
     for g in MethodGroup::ALL {
         let mut cells = Vec::new();
         for m in g.methods().filter(|m| m.offered_for(caps)) {
-            let plain = SheetCell { method: m, trap: None, stripe_freq: None };
+            let plain = SheetCell {
+                method: m,
+                trap: None,
+                stripe_freq: None,
+                shape: None,
+            };
             match m.reads() {
                 Some(Stat::Trap) => {
                     // Not the outline: a cell is drawn without the view's drawing (it would show
@@ -106,6 +116,11 @@ pub(crate) fn sheet_plan(caps: fractadyne_core::formula::FormulaCaps, frame: Fra
                     freqs.sort_by(f32::total_cmp);
                     cells.extend(freqs.into_iter().map(|f| SheetCell { stripe_freq: Some(f), ..plain }));
                 }
+                // Each kind of the orbit's shape (F3), as the trap's shapes.
+                Some(Stat::Shape) => cells.extend(ShapeKind::ALL.into_iter().map(|k| SheetCell {
+                    shape: Some(k),
+                    ..plain
+                })),
                 _ => cells.push(plain),
             }
         }
@@ -185,6 +200,7 @@ impl crate::FractadyneApp {
             set: self.coloring.orbit_stats(mode),
             stripe_freq: self.coloring.stripe_freq,
             trap: self.coloring.trap_type,
+            shape: self.coloring.orbit_shape,
             interior: self.coloring.interior,
         }
     }
@@ -204,6 +220,7 @@ impl crate::FractadyneApp {
                 set: self.coloring.orbit_stats(mode),
                 stripe_freq: self.coloring.stripe_freq,
                 trap: self.coloring.trap_type,
+                shape: self.coloring.orbit_shape,
                 interior: self.coloring.interior,
             };
             cell_source(c, frame) == CellSource::Recolor
@@ -234,6 +251,7 @@ impl crate::FractadyneApp {
             method: m,
             trap: (m.reads() == Some(Stat::Trap)).then_some(self.coloring.trap_type),
             stripe_freq: (m.reads() == Some(Stat::Stripe)).then_some(self.coloring.stripe_freq),
+            shape: (m.reads() == Some(Stat::Shape)).then_some(self.coloring.orbit_shape),
         }
     }
 
@@ -289,6 +307,7 @@ impl crate::FractadyneApp {
                 c.method.key().hash(&mut h);
                 c.trap.map(|t| t.key()).hash(&mut h);
                 c.stripe_freq.map(f32::to_bits).hash(&mut h);
+                c.shape.hash(&mut h);
             }
             h.finish()
         };
@@ -391,6 +410,9 @@ impl crate::FractadyneApp {
         }
         if let Some(f) = c.stripe_freq {
             self.coloring.stripe_freq = f;
+        }
+        if let Some(k) = c.shape {
+            self.coloring.orbit_shape = k;
         }
     }
 
@@ -553,7 +575,11 @@ impl crate::FractadyneApp {
         } else if resp.hovered() {
             painter.rect_stroke(img.expand(1.0), egui::CornerRadius::same(2), ui.visuals().widgets.hovered.fg_stroke, egui::StrokeKind::Outside);
         }
-        let colour = if in_use { accent } else { ui.visuals().text_color() };
+        let colour = if in_use {
+            accent
+        } else {
+            ui.visuals().text_color()
+        };
         painter.text(
             egui::pos2(img.center().x, img.bottom() + 11.0),
             egui::Align2::CENTER_CENTER,
@@ -561,9 +587,10 @@ impl crate::FractadyneApp {
             egui::TextStyle::Body.resolve(ui.style()),
             colour,
         );
-        let variant = match (c.trap, c.stripe_freq) {
-            (Some(t), _) => Some(t.label()),
-            (_, Some(f)) => Some(tr!(method_sheet_density, density = format!("{f:.0}"))),
+        let variant = match (c.trap, c.stripe_freq, c.shape) {
+            (Some(t), _, _) => Some(t.label()),
+            (_, Some(f), _) => Some(tr!(method_sheet_density, density = format!("{f:.0}"))),
+            (_, _, Some(k)) => Some(k.label()),
             _ => None,
         };
         if let Some(v) = variant {

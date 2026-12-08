@@ -114,6 +114,7 @@ fn method_description(m: ColorMethod) -> String {
         ColorMethod::Distance => tr!(method_desc_distance),
         ColorMethod::Fringe => tr!(method_desc_fringe),
         ColorMethod::Decomposition => tr!(method_desc_decomposition),
+        ColorMethod::OrbitShape => tr!(method_desc_orbit_shape),
     }
 }
 

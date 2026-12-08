@@ -17,7 +17,7 @@
 //! - A value out of range is clamped and named; an unreadable one keeps the current setting.
 
 use crate::{slider_range, ColorMethod, InteriorMode, TrapType};
-use fractadyne_core::coloring::PeriodShade;
+use fractadyne_core::coloring::{PeriodShade, ShapeKind};
 use fractadyne_core::coloring::{BandTexture, BlendMode};
 use fractadyne_state::ColoringSpec;
 
@@ -116,6 +116,11 @@ fn stripe_used(s: &ColoringSpec) -> bool {
             && (band_texture(s) == stripe || stat_layer(s) == stripe || stat_bump(s) == stripe || stat_gloss(s) == stripe))
 }
 
+/// The orbit's shape colors the outside (coloring plan F3).
+fn shape_used(s: &ColoringSpec) -> bool {
+    method(s) == ColorMethod::OrbitShape
+}
+
 /// The equipotential lines or the rays, which share their settings, are drawn (C10, D1).
 fn grid_on(s: &ColoringSpec) -> bool {
     s.equipotentials || s.equipotential_rays
@@ -206,11 +211,11 @@ pub(crate) fn inside_color_used(s: &ColoringSpec) -> bool {
 }
 
 /// The table, in the order a view writes its keys. A row's parents come before it.
-pub(crate) const FIELDS: [Field; 81] = [
+pub(crate) const FIELDS: [Field; 84] = [
     Field {
         key: "method",
         name: "coloring method",
-        doc: "The coloring method: smooth, stripe, triangle, trap, distance, fringe or decomposition.",
+        doc: "The coloring method: smooth, stripe, triangle, trap, distance, fringe, decomposition or orbit-shape.",
         access: Access::Choice(|s| &s.color_method, |s, v| s.color_method = v.to_string(), || {
             ColorMethod::ALL.iter().map(|m| m.key()).collect()
         }),
@@ -402,6 +407,37 @@ pub(crate) const FIELDS: [Field; 81] = [
         ),
         parents: &["method", "stripe_tail"],
         shows: |s| stripe_used(s) && s.stripe_tail,
+    },
+    Field {
+        key: "orbit_shape",
+        name: "orbit shape",
+        doc: "What the orbit's shape colors by (method \"orbit-shape\"): \"spike\" (how sharply each orbit turns), \"swirl\" (which way and how fast it turns), \"area\" (the area it encloses about 0, signed) or \"swept\" (the area it sweeps about 0, either way).",
+        access: Access::Choice(|s| &s.orbit_shape, |s, v| s.orbit_shape = v.to_string(), || {
+            ShapeKind::ALL.iter().map(|k| k.key()).collect()
+        }),
+        parents: &["method"],
+        shows: shape_used,
+    },
+    Field {
+        key: "shape_tail",
+        name: "orbit shape tail",
+        doc: "The orbit's shape over the last `shape_tail_len` iterations only, for views so deep that the whole orbit's mean no longer varies (method \"orbit-shape\").",
+        access: Access::Flag(|s| s.shape_tail, |s, v| s.shape_tail = v),
+        parents: &["method"],
+        shows: shape_used,
+    },
+    Field {
+        key: "shape_tail_len",
+        name: "orbit shape tail length",
+        doc: "The orbit's shape's tail length in iterations (with `shape_tail`).",
+        access: Access::Count(
+            |s| s.shape_tail_len,
+            |s, v| s.shape_tail_len = v,
+            *slider_range::STRIPE_TAIL_LEN.start(),
+            *slider_range::STRIPE_TAIL_LEN.end(),
+        ),
+        parents: &["method", "shape_tail"],
+        shows: |s| shape_used(s) && s.shape_tail,
     },
     Field {
         key: "interior",
@@ -1182,6 +1218,21 @@ impl Access {
                     _ => false,
                 }
             }
+        }
+    }
+}
+
+/// Every setting of the table from `from` into `to`, and nothing else (the palette, the cycle and
+/// the offset travel apart, as `CARRIED_ELSEWHERE` in the tests names them): what a tour keyframe's
+/// coloring starts from (`apply_sampled_settings`), whatever palette a keyframe has put on since.
+pub(crate) fn copy_table_fields(from: &ColoringSpec, to: &mut ColoringSpec) {
+    for f in &FIELDS {
+        match f.access {
+            Access::Flag(get, set) => set(to, get(from)),
+            Access::Real(get, set, ..) => set(to, get(from)),
+            Access::Count(get, set, ..) => set(to, get(from)),
+            Access::Choice(get, set, _) => set(to, get(from)),
+            Access::Rgb(get, set) => set(to, get(from)),
         }
     }
 }

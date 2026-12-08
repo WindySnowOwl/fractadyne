@@ -33,8 +33,20 @@ fn stopping_playback_restores_interaction() {
     // Keyframe fields a script may set, split by what happens when the tour ends. The
     // "kept" list is not laziness: where the tour LEFT you is the view you keep exploring
     // from, and resetting it would throw away the thing the tour was showing you.
-    // The wave traps' phases go back with the viewer's whole coloring, as the palette does.
-    const RESTORED: &[&str] = &["max_iter", "palette", "dual_split", "orbits", "minimap", "trap_phase", "interior_trap_phase"];
+    // The wave traps' phases go back with the viewer's whole coloring, as the palette does, and so
+    // does a keyframe's coloring (format 6).
+    const RESTORED: &[&str] = &[
+        "max_iter",
+        "palette",
+        "dual_split",
+        "orbits",
+        "minimap",
+        "trap_phase",
+        "interior_trap_phase",
+        // The viewer's whole coloring goes back, its offset with it.
+        "palette_offset",
+        "coloring",
+    ];
     const KEPT: &[&str] = &[
         "id",
         "t",

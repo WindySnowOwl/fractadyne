@@ -21,6 +21,15 @@ fn lists_and_shorthands() {
     assert_eq!(lanes_stat_set("all"), Ok(StatSet::GBUFFER.with(Stat::Angle)));
     assert_eq!(lanes_stat_set("gbuffer,angle"), lanes_stat_set("all"));
     assert_eq!(lanes_stat_set("none"), Ok(StatSet::NONE));
+    // The orbit's shape takes the stripe's lane (F3): never in `all`, never beside the stripe.
+    assert!(!lanes_stat_set("all").unwrap().has(Stat::Shape));
+    assert_eq!(
+        lanes_stat_set("shape,trap"),
+        Ok(StatSet::of(Stat::Shape).with(Stat::Trap))
+    );
+    for both in ["stripe,shape", "gbuffer,shape", "all,shape"] {
+        assert!(lanes_stat_set(both).is_err(), "{both}");
+    }
     // `gbuffer` is what BLA folds: the angle, which needs no fold, is not in it.
     assert!(!StatSet::GBUFFER.has(Stat::Angle));
 }

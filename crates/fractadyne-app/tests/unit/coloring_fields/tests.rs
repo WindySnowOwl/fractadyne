@@ -51,6 +51,7 @@ fn other_value(f: &Field) -> &'static str {
             "stat_bump" => "stripe",
             "stat_gloss" => "triangle",
             "interior_period_shade" => "trap",
+            "orbit_shape" => "area",
             k => panic!("no other value for the choice {k}"),
         },
         Access::Rgb(..) => "0.25,0.5,0.75",

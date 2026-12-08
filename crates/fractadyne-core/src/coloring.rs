@@ -76,10 +76,13 @@ pub enum ColorMethod {
     /// lightness.
     Fringe,
     Decomposition,
+    /// The orbit's shape (coloring plan F3): how it turns or what it encloses, by its
+    /// [`ShapeKind`]; the palette always fitted to the frame's range of it.
+    OrbitShape,
 }
 
 /// The table, in [`ColorMethod`]'s order.
-const METHODS: [MethodSpec; 7] = [
+const METHODS: [MethodSpec; 8] = [
     MethodSpec {
         key: "smooth",
         wgsl: "METHOD_SMOOTH",
@@ -138,11 +141,22 @@ const METHODS: [MethodSpec; 7] = [
         bounded_value: true,
         group: MethodGroup::Angle,
     },
+    MethodSpec {
+        key: "orbit-shape",
+        wgsl: "METHOD_ORBIT_SHAPE",
+        reads: Some(Stat::Shape),
+        needs_distance_estimate: false,
+        // Its lane holds the mean mapped into the trap histogram's units (the GPU crate's
+        // `shape_value`), and the palette is always fitted to the frame's window of them: before
+        // the first window arrives it takes the trap's per-unit rate.
+        bounded_value: false,
+        group: MethodGroup::OrbitStatistics,
+    },
 ];
 
 impl ColorMethod {
     /// Every method, in the table's order.
-    pub const ALL: [ColorMethod; 7] = [
+    pub const ALL: [ColorMethod; 8] = [
         ColorMethod::Smooth,
         ColorMethod::Stripe,
         ColorMethod::TriangleIneq,
@@ -150,6 +164,7 @@ impl ColorMethod {
         ColorMethod::Distance,
         ColorMethod::Fringe,
         ColorMethod::Decomposition,
+        ColorMethod::OrbitShape,
     ];
     /// This method's row of the table.
     pub const fn spec(self) -> &'static MethodSpec {
@@ -368,18 +383,38 @@ pub enum Stat {
     Trap,
     /// The final angle (aux.w), decomposition's.
     Angle,
+    /// The orbit's shape (coloring plan F3), the mean of its [`ShapeKind`]'s terms: in the stripe
+    /// average's lane (aux.x), which every frame with this has free (only the orbit-shape method
+    /// asks for it, and the stripe is the Stripe method's, the Smooth method's textures' or a
+    /// hook's): [`StatSet::lanes_resolved`].
+    Shape,
 }
 
-const STATS: [StatSpec; 4] = [
+const STATS: [StatSpec; 5] = [
     StatSpec { key: "stripe", wgsl: "STAT_STRIPE", blocks_iter_skip: true, bla_aggregate: true, at_escape: false },
     StatSpec { key: "triangle", wgsl: "STAT_TRIANGLE", blocks_iter_skip: true, bla_aggregate: true, at_escape: false },
     StatSpec { key: "trap", wgsl: "STAT_TRAP", blocks_iter_skip: true, bla_aggregate: true, at_escape: false },
     StatSpec { key: "angle", wgsl: "STAT_ANGLE", blocks_iter_skip: false, bla_aggregate: false, at_escape: true },
+    // Its sums fold over a BLA skip as the stripe's do: the node's stripe lanes carry them (the
+    // stripe's sum and its tail's window, `AuxAggParams::shape`).
+    StatSpec {
+        key: "shape",
+        wgsl: "STAT_SHAPE",
+        blocks_iter_skip: true,
+        bla_aggregate: true,
+        at_escape: false,
+    },
 ];
 
 impl Stat {
     /// Every statistic, in the table's order.
-    pub const ALL: [Stat; 4] = [Stat::Stripe, Stat::Triangle, Stat::Trap, Stat::Angle];
+    pub const ALL: [Stat; 5] = [
+        Stat::Stripe,
+        Stat::Triangle,
+        Stat::Trap,
+        Stat::Angle,
+        Stat::Shape,
+    ];
     /// This statistic's row of the table.
     pub const fn spec(self) -> &'static StatSpec {
         &STATS[self as usize]
@@ -411,7 +446,9 @@ impl StatSet {
         let mut set = StatSet::NONE;
         let mut i = 0;
         while i < Stat::ALL.len() {
-            if Stat::ALL[i].spec().bla_aggregate {
+            // Not the orbit's shape: it takes the stripe's lane and node lanes, so the bundle that
+            // holds the stripe cannot hold it too (coloring plan F3).
+            if Stat::ALL[i].spec().bla_aggregate && !matches!(Stat::ALL[i], Stat::Shape) {
                 set = set.with(Stat::ALL[i]);
             }
             i += 1;
@@ -433,6 +470,17 @@ impl StatSet {
     /// Whether `s` is accumulated.
     pub const fn has(self, s: Stat) -> bool {
         self.0 & s.bit() != 0
+    }
+    /// The set as the aux lanes hold it: the orbit's shape takes the stripe average's lane (aux.x)
+    /// and its node lanes (coloring plan F3), so with both asked for the shape stays, the method's
+    /// own statistic (only the orbit-shape method asks for it), and the stripe goes: a hook's
+    /// `l.stripe` then reads the shape.
+    pub const fn lanes_resolved(self) -> StatSet {
+        if self.has(Stat::Shape) && self.has(Stat::Stripe) {
+            StatSet(self.0 & !Stat::Stripe.bit())
+        } else {
+            self
+        }
     }
     /// Whether nothing is: the frame needs no aux lane, and nothing about the iteration is
     /// restricted for coloring's sake.
@@ -520,6 +568,218 @@ impl std::fmt::Display for StatSet {
             f.write_str(s.spec().key)?;
         }
         Ok(())
+    }
+}
+
+/// What the orbit-shape method colors by (coloring plan F3; the prototype's definitions and
+/// checks, `local/research_notes/Fractal coloring methods/prototype/orbitshape/`). With the step
+/// `d_n = z_n − z_{n−1}` and the turn `θ_n = arg(d_n · conj d_{n−1})`, each a mean over the orbit:
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub enum ShapeKind {
+    /// `|θ| / π`: how sharply the orbit turns, 0 straight on, 1 straight back (the curvature
+    /// average).
+    #[default]
+    Spike,
+    /// `sin θ`: which way and how fast it turns, counterclockwise positive; 0 straight on and
+    /// straight back alike (the plain signed angle drew seams where an orbit doubles back).
+    Swirl,
+    /// `½ Im(conj z_{n−1} · z_n)`: the signed area the orbit encloses about 0, a step.
+    Area,
+    /// `½ |Im(conj z_{n−1} · z_n)|`: the area it sweeps about 0 either way, a step.
+    Swept,
+}
+
+impl ShapeKind {
+    pub const ALL: [ShapeKind; 4] = [
+        ShapeKind::Spike,
+        ShapeKind::Swirl,
+        ShapeKind::Area,
+        ShapeKind::Swept,
+    ];
+    /// The persisted key (session, view files, farm, `--orbit-shape`).
+    pub const fn key(self) -> &'static str {
+        match self {
+            ShapeKind::Spike => "spike",
+            ShapeKind::Swirl => "swirl",
+            ShapeKind::Area => "area",
+            ShapeKind::Swept => "swept",
+        }
+    }
+    pub fn parse_key(s: &str) -> Option<ShapeKind> {
+        ShapeKind::ALL.into_iter().find(|k| k.key() == s)
+    }
+    /// Its GPU number (`IterUniforms::shape_kind`) in this build. Never store it.
+    pub const fn gpu_id(self) -> u32 {
+        self as u32
+    }
+    /// It reads the turn (spike, swirl): its terms start at the second step and weigh by both
+    /// steps' lengths ([`shape_step_ramp`]). Else the area's: from the first step, by its one.
+    pub const fn turning(self) -> bool {
+        matches!(self, ShapeKind::Spike | ShapeKind::Swirl)
+    }
+    /// Its values have a sign (the way round: swirl, area); the mirror image `conj c` negates them.
+    pub const fn signed(self) -> bool {
+        matches!(self, ShapeKind::Swirl | ShapeKind::Area)
+    }
+}
+
+/// The weight an orbit-shape term takes from each of its points: 1 while `|z| ≤ 2`, a smoothstep down
+/// to 0 at `|z| = 4` (`mag2` = `|z|²`). An escaping orbit's terms so fade out continuously in `c`:
+/// no band seams, and no blend at the escape's fraction as the stripe takes.
+pub fn shape_window(mag2: f64) -> f64 {
+    if mag2 <= 4.0 {
+        return 1.0;
+    }
+    if mag2 >= 16.0 {
+        return 0.0;
+    }
+    let t = (4.0 - mag2.sqrt()) * 0.5;
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The weight a term takes from a step, by its length against where it lands (`rel2` =
+/// `|d|² / |z|²`): 0 for a step under 1e-5 of `|z|`, 1 over 1e-4 (a smoothstep in `log10 rel2`). An
+/// orbit settling on a cycle so stops counting: its turns become rounding noise (in the shader's
+/// f32 a step is only good to ~1e-7 of `|z|`), and every further area term, about 0 at weight 1,
+/// would dilute the mean, which then hung on the iteration limit. (The prototype, in f64, ramped
+/// the turns by absolute length and stopped the orbit at a fixed point instead.)
+pub fn shape_step_ramp(rel2: f64) -> f64 {
+    if rel2 >= 1.0e-8 {
+        return 1.0;
+    }
+    if rel2 <= 1.0e-10 {
+        return 0.0;
+    }
+    let t = (rel2.log10() + 10.0) * 0.5;
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// `|d|² / |z|²` for a step `d` landing at `z`, as [`shape_step_ramp`] takes it (a step landing on
+/// 0 counts as long).
+pub fn shape_rel2(d: [f64; 2], z: [f64; 2]) -> f64 {
+    (d[0] * d[0] + d[1] * d[1]) / (z[0] * z[0] + z[1] * z[1]).max(1.0e-30)
+}
+
+/// One orbit's running orbit-shape sums, as the shader's `aux_step` keeps them (the CPU twin: the
+/// definitions' tests, the BLA nodes' lanes, the self-test's judge). [`Self::step`] folds each
+/// point from the first after `z0`; [`Self::mean`] is the statistic.
+#[derive(Clone, Copy, Debug)]
+pub struct ShapeSum {
+    pub kind: ShapeKind,
+    /// The weighted sum of the terms, and the sum of their weights.
+    pub sum: f64,
+    pub weight: f64,
+    prev: [f64; 2],
+    prev_d: [f64; 2],
+    /// [`shape_rel2`] of `d_{n−1}`, negative before the first step (no turn yet).
+    prev_rel2: f64,
+    /// The window at `z_{n−1}` and at `z_{n−2}`.
+    w_prev: f64,
+    w_prev2: f64,
+    /// What each step keeps of the sums before it: 1 for the whole orbit, `1 − 1/length` with a
+    /// tail window ([`Self::with_tail`]).
+    keep: f64,
+}
+
+impl ShapeSum {
+    /// Before the orbit's first step, from `z0`.
+    pub fn new(kind: ShapeKind, z0: [f64; 2]) -> ShapeSum {
+        ShapeSum {
+            kind,
+            sum: 0.0,
+            weight: 0.0,
+            prev: z0,
+            prev_d: [0.0, 0.0],
+            prev_rel2: -1.0,
+            w_prev: shape_window(z0[0] * z0[0] + z0[1] * z0[1]),
+            w_prev2: 1.0,
+            keep: 1.0,
+        }
+    }
+
+    /// Over a tail window of `len` iterations (the shader's with `aux_on`'s tail bit): each step
+    /// keeps `1 − 1/len` of both sums before it, so the last `len` or so weigh most. 0: the whole
+    /// orbit.
+    pub fn with_tail(mut self, len: u32) -> ShapeSum {
+        self.keep = if len == 0 {
+            1.0
+        } else {
+            1.0 - 1.0 / f64::from(len.clamp(1, 1 << 20))
+        };
+        self
+    }
+
+    /// Fold the orbit's next point `z`.
+    pub fn step(&mut self, z: [f64; 2]) {
+        let (term, w) = shape_term(
+            self.kind,
+            self.prev,
+            z,
+            self.prev_d,
+            self.prev_rel2,
+            self.w_prev,
+            self.w_prev2,
+        );
+        self.sum = self.sum * self.keep + w * term;
+        self.weight = self.weight * self.keep + w;
+        let d = [z[0] - self.prev[0], z[1] - self.prev[1]];
+        self.w_prev2 = self.w_prev;
+        self.w_prev = shape_window(z[0] * z[0] + z[1] * z[1]);
+        self.prev = z;
+        self.prev_d = d;
+        self.prev_rel2 = shape_rel2(d, z);
+    }
+
+    /// The mean of the terms by their weights, or 0 when nothing has weighed (an orbit that left
+    /// `|z| < 4` at once).
+    pub fn mean(&self) -> f64 {
+        if self.weight > 0.0 {
+            self.sum / self.weight
+        } else {
+            0.0
+        }
+    }
+}
+
+/// The term the step `p → z` adds to a `kind` sum, and its weight: `pd` the step before (`pd_rel2`
+/// its [`shape_rel2`], negative for none), `w_p` and `w_pp` the windows at `p` and at the point
+/// before it. The shader's `shape_term` is this in f32.
+pub fn shape_term(
+    kind: ShapeKind,
+    p: [f64; 2],
+    z: [f64; 2],
+    pd: [f64; 2],
+    pd_rel2: f64,
+    w_p: f64,
+    w_pp: f64,
+) -> (f64, f64) {
+    let wz = shape_window(z[0] * z[0] + z[1] * z[1]);
+    let d = [z[0] - p[0], z[1] - p[1]];
+    let ramp = shape_step_ramp(shape_rel2(d, z));
+    if kind.turning() {
+        if pd_rel2 < 0.0 {
+            return (0.0, 0.0);
+        }
+        // d · conj(pd): the same argument as d / pd.
+        let xr = d[0] * pd[0] + d[1] * pd[1];
+        let xi = d[1] * pd[0] - d[0] * pd[1];
+        let th = xi.atan2(xr);
+        let w = w_pp * w_p * wz * ramp * shape_step_ramp(pd_rel2);
+        let term = if kind == ShapeKind::Spike {
+            th.abs() / std::f64::consts::PI
+        } else {
+            th.sin()
+        };
+        (term, w)
+    } else {
+        // Im(conj p · z): twice the signed triangle (0, p, z).
+        let a = p[0] * z[1] - p[1] * z[0];
+        let term = if kind == ShapeKind::Area {
+            0.5 * a
+        } else {
+            0.5 * a.abs()
+        };
+        (term, w_p * wz * ramp)
     }
 }
 
@@ -2229,3 +2489,6 @@ mod relief_tests;
 #[cfg(test)]
 #[path = "../tests/unit/coloring/layer_tests.rs"]
 mod layer_tests;
+#[cfg(test)]
+#[path = "../tests/unit/coloring/shape_tests.rs"]
+mod shape_tests;

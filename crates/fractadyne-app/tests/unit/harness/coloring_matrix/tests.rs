@@ -8,14 +8,39 @@ fn one(extra: &str) -> Result<ViewSet, String> {
     parse_views(&format!("[[view]]\nname = \"a\"\niter = 100\n{extra}"), &no_fdn)
 }
 
-/// Every method of the table gets a cell, the trap once per shape and the stripe once more over its
-/// tail; the names come from the table's keys.
+/// Every method of the table gets a cell, the trap once per shape, the stripe once more over its
+/// tail and the orbit's shape once per kind and once more over its tail; the names come from the
+/// table's keys.
 #[test]
 fn the_variants_walk_the_tables() {
     let keys: Vec<String> = variants().into_iter().map(Variant::key).collect();
     assert_eq!(
         keys,
-        ["smooth", "stripe", "stripe-tail", "triangle", "trap-point", "trap-cross", "trap-circle", "trap-line", "trap-square", "trap-hexagon", "trap-star", "trap-sine", "trap-s-curve", "trap-sinc", "trap-square-wave", "distance", "fringe", "decomposition"]
+        [
+            "smooth",
+            "stripe",
+            "stripe-tail",
+            "triangle",
+            "trap-point",
+            "trap-cross",
+            "trap-circle",
+            "trap-line",
+            "trap-square",
+            "trap-hexagon",
+            "trap-star",
+            "trap-sine",
+            "trap-s-curve",
+            "trap-sinc",
+            "trap-square-wave",
+            "distance",
+            "fringe",
+            "decomposition",
+            "orbit-shape-spike",
+            "orbit-shape-swirl",
+            "orbit-shape-area",
+            "orbit-shape-swept",
+            "orbit-shape-spike-tail",
+        ]
     );
     for m in ColorMethod::ALL {
         assert!(variants().iter().any(|v| v.method == m), "{m:?} has no cell");

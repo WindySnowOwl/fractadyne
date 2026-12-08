@@ -141,7 +141,8 @@ mod size_height;
 /// `--lanes LIST` (with `--render-lanes`): the orbit statistics to accumulate besides the method's
 /// own, as their keys joined by `,` or `+` (`stripe,trap`), `gbuffer` (every statistic BLA folds),
 /// `all` (the angle too, which turns BLA off for the frame), or `none`. An unknown key is an error
-/// that lists the keys.
+/// that lists the keys. The orbit's shape takes the stripe's lane (F3): `all` leaves it out, and a
+/// list asking for both is an error.
 pub(crate) fn lanes_stat_set(list: &str) -> Result<fractadyne_core::coloring::StatSet, String> {
     use fractadyne_core::coloring::{Stat, StatSet};
     let choices = || {
@@ -158,12 +159,18 @@ pub(crate) fn lanes_stat_set(list: &str) -> Result<fractadyne_core::coloring::St
         set = match key {
             "none" => set,
             "gbuffer" => set.union(StatSet::GBUFFER),
-            "all" => Stat::ALL.into_iter().fold(set, StatSet::with),
+            "all" => Stat::ALL
+                .into_iter()
+                .filter(|s| *s != Stat::Shape)
+                .fold(set, StatSet::with),
             _ => match Stat::ALL.into_iter().find(|s| s.spec().key == key) {
                 Some(s) => set.with(s),
                 None => return Err(format!("unknown statistic \"{key}\" ({})", choices())),
             },
         };
+    }
+    if set.has(Stat::Shape) && set.has(Stat::Stripe) {
+        return Err("shape and stripe share a lane: ask for one of them".into());
     }
     Ok(set)
 }

@@ -49,16 +49,17 @@ impl Affine {
 
 /// A piece of a subpath after its start: a line, or a cubic's two controls and its end.
 #[derive(Clone, Copy)]
-enum Piece {
+pub(crate) enum Piece {
     Line([f64; 2]),
     Cubic([f64; 2], [f64; 2], [f64; 2]),
 }
 
-/// One subpath: where it starts, its pieces, closed or not.
-struct Sub {
-    start: [f64; 2],
-    pieces: Vec<Piece>,
-    closed: bool,
+/// One subpath: where it starts, its pieces, closed or not, in its drawing's frame (y down, as an
+/// SVG's; a text's glyphs are flipped to it, `trap_text`).
+pub(crate) struct Sub {
+    pub(crate) start: [f64; 2],
+    pub(crate) pieces: Vec<Piece>,
+    pub(crate) closed: bool,
 }
 
 /// Collects subpaths in the drawing's frame, counting its points against [`MAX_RAW_POINTS`].
@@ -302,10 +303,14 @@ fn flatten(subs: &[Sub], tol: f64) -> Vec<Vec<[f64; 2]>> {
         .collect()
 }
 
-/// The outline of an SVG file's drawing (see the module's notes), flattened at [`TOLERANCE`] of its
-/// size, coarser (doubling) until it fits [`MAX_SEGMENTS`].
+/// The outline of an SVG file's drawing (see the module's notes), as [`outline_from_subs`] makes it.
 pub(crate) fn outline_from_svg(bytes: &[u8]) -> Result<Outline, String> {
-    let subs = read_svg(bytes)?;
+    outline_from_subs(&read_svg(bytes)?)
+}
+
+/// The outline of subpaths (an SVG drawing's, or a text's glyphs', `trap_text`), flattened at
+/// [`TOLERANCE`] of their size, coarser (doubling) until it fits [`MAX_SEGMENTS`].
+pub(crate) fn outline_from_subs(subs: &[Sub]) -> Result<Outline, String> {
     let pts = subs.iter().flat_map(|s| std::iter::once(&s.start).chain(s.pieces.iter().flat_map(|p| match p {
         Piece::Line(e) => vec![e],
         Piece::Cubic(a, b, e) => vec![a, b, e],
@@ -323,7 +328,7 @@ pub(crate) fn outline_from_svg(bytes: &[u8]) -> Result<Outline, String> {
     }
     let mut tol = TOLERANCE * half_diag;
     for _ in 0..8 {
-        let polys = flatten(&subs, tol);
+        let polys = flatten(subs, tol);
         let segs: usize = polys.iter().map(|p| p.len().saturating_sub(1)).sum();
         if segs <= MAX_SEGMENTS {
             return Outline::from_paths(&polys).map_err(|e| e.to_string());
@@ -446,32 +451,58 @@ impl crate::FractadyneApp {
         }
     }
 
-    /// The Drawing row under a trap whose shape is the outline: what it is, and Load SVG….
+    /// The Drawing row under a trap whose shape is the outline: what it is, Load SVG… and Text…
+    /// (`trap_text`).
     pub(crate) fn trap_outline_row(&mut self, ui: &mut eframe::egui::Ui) {
-        let mut load = false;
+        let (mut load, mut text) = (false, false);
         let name = if self.coloring.trap_outline.is_some() { self.coloring.trap_outline_name.clone() } else { tr!(trap_outline_none) };
         crate::ui::labelled(ui, &tr!(panel_trap_outline), |ui| {
-            load = ui.button(tr!(panel_trap_outline_load)).on_hover_text(tr!(panel_trap_outline_load_hover)).clicked();
+            load = ui
+                .button(tr!(panel_trap_outline_load))
+                .on_hover_text(tr!(panel_trap_outline_load_hover))
+                .clicked();
+            text = ui
+                .button(tr!(panel_trap_text))
+                .on_hover_text(tr!(panel_trap_text_hover))
+                .clicked();
             ui.add(eframe::egui::Label::new(name).truncate());
         });
         if load {
             let ctx = ui.ctx().clone();
             self.load_trap_outline(&ctx);
         }
+        if text {
+            self.trap_text_dialog.open_it();
+        }
     }
 
-    /// After a shape menu: the outline picked with none loaded asks for one; refused or cancelled,
-    /// the shape goes back to `before`.
+    /// After a shape menu: the outline picked with none loaded starts from the Text… window's
+    /// example, and that window opens to change it (Load SVG… beside it): a file dialog first, which
+    /// put the shape back when canceled, left Text… out of reach. Should the example not draw, it
+    /// asks for a drawing as before; refused or canceled, the shape goes back to `before`.
     pub(crate) fn trap_outline_picked(&mut self, ctx: &eframe::egui::Context, picked: TrapType, before: TrapType) -> TrapType {
-        // Its pipelines build on a worker meanwhile, seconds cold: the file dialog below, or the
-        // frames before the drawing's first (picked then and drawn at once, the UI thread built them).
+        // Its pipelines build on a worker meanwhile, seconds cold: the window below, or the frames
+        // before the drawing's first (picked then and drawn at once, the UI thread built them).
         if picked == TrapType::Outline && before != TrapType::Outline {
             if let Some(rs) = self.render_state.as_ref() {
                 fractadyne_gpu::warm_trap_outline(rs);
             }
         }
-        if picked == TrapType::Outline && before != TrapType::Outline && self.coloring.trap_outline.is_none() && !self.load_trap_outline(ctx) {
-            return before;
+        if picked == TrapType::Outline
+            && before != TrapType::Outline
+            && self.coloring.trap_outline.is_none()
+        {
+            self.trap_text_dialog.open_it();
+            let example = self.trap_text_dialog.text.clone();
+            match crate::trap_text::text_outline_in(&example, &self.trap_text_dialog.font) {
+                Ok((o, name)) => self.coloring.set_outline(Some(o), name),
+                Err(_) => {
+                    self.trap_text_dialog.open = false;
+                    if !self.load_trap_outline(ctx) {
+                        return before;
+                    }
+                }
+            }
         }
         picked
     }
