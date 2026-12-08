@@ -2770,20 +2770,21 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
             // Then the trap windows' chunk pipelines, which only exports build: left to the first trap
             // export, cold, the RTX 3070's method sheet waited 1-12 s a cell (2026-12-04).
             export::warm_trap_chunks(&device);
-            // Then the live trap walks' (2026-12-08): the df32 and direct ones are the exports' just
-            // built, on this renderer's layout; the floatexp ones are new to the driver.
+            // Then the live trap walks' (2026-12-08), the outline's tier alone (only a frame that
+            // draws the outline walks: `MandelbrotParams::trap_walks`): the df32 and direct ones are the
+            // exports' just built, on this renderer's layout; the floatexp ones are new to the driver.
             if let Some((layout, walks)) = walks {
                 for fe in [false, true] {
-                    for t in [
-                        TrapTier::Base,
-                        TrapTier::Extra,
-                        TrapTier::Waves,
-                        TrapTier::Outline,
-                    ] {
-                        walks[trap_walk_slot(t, fe)].get_or_init(|| {
-                            build_trap_walk(&device, &src.shader, &layout, t, fe, "a worker")
-                        });
-                    }
+                    walks[trap_walk_slot(TrapTier::Outline, fe)].get_or_init(|| {
+                        build_trap_walk(
+                            &device,
+                            &src.shader,
+                            &layout,
+                            TrapTier::Outline,
+                            fe,
+                            "a worker",
+                        )
+                    });
                 }
             }
         });
@@ -5671,8 +5672,15 @@ impl MandelbrotParams {
     /// running values in the fourth (`CHUNK_AUX`), and `fs_resolve_aux` writes its aux lane as the
     /// single pass does. Such a frame was one dispatch a tile over every iteration, one pixel's chain
     /// bounding it whatever the tile's area: ~1.4 s at 100,000 iterations of an outline's worst scan.
+    /// ⛔ONLY A FRAME THAT DRAWS THE OUTLINE (`outline`): any other shape costs at most a few plain
+    /// steps a step (`trap_shape_steps`), so its tiles stay as short as before, and its tiles show the
+    /// picture as they finish, where a walk's trap lane is one flat color until the walk resolves. On
+    /// PLUTO's RTX 3070 a point trap at 1e8x walked from the df32 band's opening budget in 18 passes and
+    /// was still flat at the UI walk's 3 s cap, where main drew it in 17 tiles (dev.65 and dev.67 against
+    /// dev.66, twice each, 2026-12-08).
     pub fn trap_walks(&self) -> bool {
         self.iter_stats().accumulates_trap_alone()
+            && self.outline.is_some()
             && self.trap_tail == 0
             && self.custom.is_none()
             && !(self.trap_in.is_some() && self.basin.is_some())

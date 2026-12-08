@@ -161,9 +161,10 @@ fn only_a_family_the_chunk_passes_implement_walks() {
 /// flat color, which a deep zoom showed for most of its frames with the default same-card worker.
 /// Smooth coloring walks wherever the device can; nothing walks without the resumable pipelines; a
 /// statistic asked for directly counts as much as the method's own. Decomposition's final angle
-/// alone walks (coloring plan B8: the resolve writes it from the state's z). ⭐Since 2026-12-08 the
-/// trap alone walks too (`MandelbrotParams::trap_walks`: its running values ride in the fourth state
-/// target), but not with its tail, the stripe or triangle sums beside it, or the period's walk.
+/// alone walks (coloring plan B8: the resolve writes it from the state's z). ⭐Since 2026-12-08 a trap
+/// that draws the outline walks too (`MandelbrotParams::trap_walks`: its running values ride in the
+/// fourth state target), but not with its tail, the stripe or triangle sums beside it, or the period's
+/// walk; any other shape keeps its tiles.
 #[test]
 fn a_frame_that_accumulates_orbit_statistics_walks_only_where_its_passes_carry_them() {
     use fractadyne_core::coloring::{ColorMethod, InteriorShading, Stat, StatSet};
@@ -175,8 +176,31 @@ fn a_frame_that_accumulates_orbit_statistics_walks_only_where_its_passes_carry_t
         assert!(p.iter_stats().accumulates(), "{m:?} accumulates statistics");
         assert!(!walkable(&p, true), "{m:?} must not walk");
     }
-    let trap = MandelbrotParams { color_method: ColorMethod::OrbitTrap.gpu_id(), ..MandelbrotParams::default() };
-    assert!(trap.iter_stats().accumulates() && trap.trap_walks(), "the trap alone accumulates, and its walk carries it");
+    let point = MandelbrotParams {
+        color_method: ColorMethod::OrbitTrap.gpu_id(),
+        ..MandelbrotParams::default()
+    };
+    assert!(
+        point.iter_stats().accumulates() && !point.trap_walks(),
+        "a point trap keeps its tiles"
+    );
+    assert!(!walkable(&point, true), "a point trap does not walk");
+    let ring: Vec<[f64; 2]> = (0..=40)
+        .map(|i| {
+            let t = std::f64::consts::TAU * f64::from(i) / 40.0;
+            [t.cos(), t.sin()]
+        })
+        .collect();
+    let outline = fractadyne_core::outline::Outline::from_paths(&[ring]).unwrap();
+    let trap = MandelbrotParams {
+        trap_type: fractadyne_core::coloring::TrapType::Outline.gpu_id(),
+        outline: Some(std::sync::Arc::new(crate::OutlineGpu::of(&outline))),
+        ..point.clone()
+    };
+    assert!(
+        trap.iter_stats().accumulates() && trap.trap_walks(),
+        "the outline trap alone accumulates, and its walk carries it"
+    );
     assert!(walkable(&trap, true), "the trap walks");
     assert!(!walkable(&trap, false));
     assert!(!walkable(&MandelbrotParams { trap_tail: 64, ..trap.clone() }, true), "not with its tail");
@@ -189,10 +213,26 @@ fn a_frame_that_accumulates_orbit_statistics_walks_only_where_its_passes_carry_t
     assert!(walkable(&decomposition, true), "the final angle alone walks");
     assert!(!walkable(&decomposition, false));
     // A statistic asked for apart from the method (an interior coloring, say) counts as the method's:
-    // the trap walks beside Smooth or the angle, the stripe does not.
-    let trap_inside = MandelbrotParams { orbit_stats: StatSet::of(Stat::Trap), ..smooth.clone() };
+    // the outline trap walks beside Smooth or the angle, the stripe does not, and a point trap beside
+    // Smooth keeps its tiles.
+    let point_inside = MandelbrotParams {
+        orbit_stats: StatSet::of(Stat::Trap),
+        ..smooth.clone()
+    };
+    assert!(
+        !walkable(&point_inside, true),
+        "a point trap beside Smooth keeps its tiles"
+    );
+    let trap_inside = MandelbrotParams {
+        outline: trap.outline.clone(),
+        ..point_inside
+    };
     assert!(walkable(&trap_inside, true));
-    let trap_inside = MandelbrotParams { orbit_stats: StatSet::of(Stat::Trap), ..decomposition.clone() };
+    let trap_inside = MandelbrotParams {
+        orbit_stats: StatSet::of(Stat::Trap),
+        outline: trap.outline.clone(),
+        ..decomposition.clone()
+    };
     assert!(walkable(&trap_inside, true), "the angle beside the trap");
     let stripe_inside = MandelbrotParams { orbit_stats: StatSet::of(Stat::Stripe), ..decomposition };
     assert!(!walkable(&stripe_inside, true), "the angle beside the stripe");

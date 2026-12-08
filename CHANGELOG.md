@@ -351,12 +351,14 @@ detail is in the git history.
   and a large export can be much faster (a 640x400 export of a deep trap view took 0.23 s on an RTX
   3080 instead of 1.4 s). The trap's tail, custom formulas and the stripe and triangle colorings
   still calculate as before.
-- **The live view's orbit traps work in short passes too.** In the window, a view colored by the
-  orbit trap calculated each part of the picture in one go, and with a detailed drawing at a few
+- **The live view's Outline trap works in short passes too.** In the window, a view colored by the
+  Outline trap calculated each part of the picture in one go, and with a detailed drawing at a few
   thousand iterations or more each pass grew long: up to two seconds on an RTX 3080, a stuttering
   window, and the risk of a driver reset. Such views now calculate in short runs of iterations as the
   other colorings do, and each pass is sized for what the trap really costs, an outline's estimated
-  from where the view's orbits go. At the view where an export once reset the card, 100,000
+  from where the view's orbits go. The other trap shapes cost far less and keep drawing as before,
+  each part showing as it finishes, their passes sized for what each shape costs (measured on an RTX
+  3080). At the view where an export once reset the card, 100,000
   iterations with a detailed drawing on both traps, the longest pass is now under a tenth of a
   second on an RTX 3080. A detailed outline at many iterations supersamples less than before, as any
   view that costs as much does. In a deep view an outline trap is no longer calculated alongside the

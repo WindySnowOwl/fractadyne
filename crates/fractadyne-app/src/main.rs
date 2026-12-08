@@ -7434,7 +7434,7 @@ impl ColoringConfig {
         fractadyne_gpu::trap_step_weight_of(mode.to_u32(), outside + inside)
     }
     /// Whether the trap the frame measures, or the inside's own, is the view's outline (F4 part 4).
-    fn trap_draws_outline(&self) -> bool {
+    pub(crate) fn trap_draws_outline(&self) -> bool {
         self.trap_outline.is_some() && self.trap().uses_outline()
     }
     /// Make `outline` the view's, under `name` (a file's or a text's); `None` clears it.

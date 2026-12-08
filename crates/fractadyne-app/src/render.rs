@@ -7786,7 +7786,8 @@ impl FractadyneApp {
 
     /// ⭐Whether a live walk can carry this frame's statistics (the live half of the trap windows,
     /// 2026-12-08): none accumulated as the orbit runs, as before, or the trap alone in a frame the
-    /// trap walk takes (`MandelbrotParams::trap_walks`): not with the trap's tail, not a custom
+    /// trap walk takes (`MandelbrotParams::trap_walks`): only where a trap draws the outline (any other
+    /// shape keeps its tiles, which show the picture as they finish), not with the trap's tail, not a custom
     /// formula's, not the inside's own trap with the basins, not an inside colored by the period or
     /// the plane's basins (their walk keeps its one pass), and only on a device with the four state
     /// targets a trap walk takes in every mode. The GPU asks the same of the params it gets and refuses
@@ -7805,6 +7806,7 @@ impl FractadyneApp {
         let basin = self.basin_for(julia);
         fractal != FractalKind::Custom
             && self.coloring.orbit_stats(band).accumulates_trap_alone()
+            && self.coloring.trap_draws_outline()
             && trap.tail == 0
             && !(trap.inside.is_some() && basin.is_some())
             && !basin.is_some_and(|b| b.plane)
