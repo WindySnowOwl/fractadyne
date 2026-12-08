@@ -885,8 +885,8 @@ fn occupancy_tile(by_work: u32, ss: u32) -> u32 {
 static CARD_STEP_MS: [std::sync::atomic::AtomicU64; 3] =
     [std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)];
 
-/// Record the card's measured worst cost of one pixel-step in `mode` (0 direct, 1 df32, 2 floatexp),
-/// ms; 0 or anything not finite and positive forgets it.
+/// Record the card's measured worst cost of one pixel-step in `mode` (0 df32, 1 direct, 2 floatexp:
+/// the app's `RenderMode` numbers), ms; 0 or anything not finite and positive forgets it.
 pub fn set_card_step_ms(mode: u32, ms: f64) {
     if let Some(slot) = CARD_STEP_MS.get(mode as usize) {
         let v = if ms.is_finite() && ms > 0.0 { ms } else { 0.0 };
@@ -899,6 +899,71 @@ pub fn card_step_ms(mode: u32) -> Option<f64> {
     let v = f64::from_bits(CARD_STEP_MS.get(mode as usize)?.load(std::sync::atomic::Ordering::Relaxed));
     (v.is_finite() && v > 0.0).then_some(v)
 }
+
+/// ⭐What one step of a frame that measures traps costs, in steps of the same frame without them, on
+/// this card in `mode` (the live half of the trap windows, 2026-12-08): 1, plus each trap's
+/// [`TRAP_SEG_STEPS`] of the card's direct steps a segment of an outline's longest cell list
+/// (`scans`: each trap's count, 0 for any other shape, which costs [`TRAP_SHAPE_STEPS`]), over the
+/// card's step in `mode`. A trap's scan is the same f32 arithmetic in every mode, so a deep frame's
+/// dearer step makes the trap a smaller share of it. The live view prices each of a trap frame's
+/// pixels as this many and the twin prices its walks the same, so a pass is sized for the trap's
+/// cost and its readings stay in plain steps. Before the card is measured a direct or df32 step
+/// counts as one direct step, the dearest guess, and a floatexp step as [`TRAP_FE_DIRECT_STEPS`].
+pub fn trap_step_weight(mode: u32, scans: impl IntoIterator<Item = u32>) -> f64 {
+    let extra: f64 = scans
+        .into_iter()
+        .map(|n| {
+            if n > 0 {
+                f64::from(n) * TRAP_SEG_STEPS
+            } else {
+                TRAP_SHAPE_STEPS
+            }
+        })
+        .sum();
+    trap_step_weight_of(mode, extra)
+}
+
+/// What an outline trap whose step reads `segments` of its lists on average adds to a step, in the
+/// card's direct steps (the call itself, its cell's lookup and its transform, then each segment), for
+/// [`trap_step_weight_of`].
+pub fn trap_outline_steps(segments: f64) -> f64 {
+    TRAP_OUTLINE_CALL_STEPS + segments.max(0.0) * TRAP_SEG_STEPS
+}
+
+/// What an outline trap's step costs before it reads a segment, in the card's direct steps: its
+/// transform, its cell's lookup and the first bound, the steps that read none. Measured on the RTX
+/// 3080 (2026-12-08, direct exports, the trefoil on both traps, iterate against Smooth's): the user's
+/// 12-03 view at 942x735, 12,894 iterations, 8.3 plain steps a step, where this prices 10.7 from its
+/// sample orbits; the seahorse valley at 2e6x, 320x200, 9.5 at 100,000 iterations and 12 at 20,000,
+/// where it prices 7.9. Within a third either way; the live budget learns the rest.
+const TRAP_OUTLINE_CALL_STEPS: f64 = 2.0;
+
+/// What any other trap shape adds to a step, in the card's direct steps.
+pub fn trap_shape_steps() -> f64 {
+    TRAP_SHAPE_STEPS
+}
+
+/// [`trap_step_weight`] for traps that add `extra` of the card's direct steps to a step between them
+/// ([`trap_outline_steps`], [`trap_shape_steps`]).
+pub fn trap_step_weight_of(mode: u32, extra: f64) -> f64 {
+    if !extra.is_finite() || extra <= 0.0 {
+        return 1.0;
+    }
+    let ratio = match (card_step_ms(1), card_step_ms(mode)) {
+        (Some(direct), Some(step)) => (direct / step).min(1.0),
+        _ if mode == 2 => 1.0 / TRAP_FE_DIRECT_STEPS,
+        _ => 1.0,
+    };
+    1.0 + extra * ratio
+}
+
+/// A floatexp step in direct steps where the card's own cost was never measured, which is every card
+/// with a calibration entry (`set_card_step_ms`: the start-up's speed check runs only on the others):
+/// far under the ~1,300 the self-test's speed check reads on the RTX 3080 (all interior, BLA and the
+/// series off), so a deep trap step is priced dear, never cheap. At one direct step, the guess for
+/// the other modes, a 1000-segment ring's deep step priced at 385 plain steps where it costs one or
+/// two, and every deep pass of it would have been hundreds of times too short.
+const TRAP_FE_DIRECT_STEPS: f64 = 64.0;
 
 /// The tile side, output px, at which one pass of `window` iterations over the tile's samples costs
 /// [`CHUNK_HOT_MS`] at `ms_per_step` (at least 16 px).

@@ -1676,6 +1676,10 @@ struct Perf {
     /// before its mode-switch check, read by `bootstrap_steps` (the opening guess) and by the
     /// calibrated climb's licence (`calibrated_mode`). 0 where the calibration vouches for none.
     calibrated_open: [(u32, u64); 2],
+    /// What one step of each view's last frame cost in plain steps (`ColoringConfig::trap_price_weight`;
+    /// 1 without a trap): stamped by `build_params` beside its mode-switch check, which marks the budget
+    /// unmeasured when it jumps (`render::price_w_jumped`).
+    price_w: [f64; 2],
     /// Each view's last frame drew a JULIA plane (`build_params` stamps it with `calibrated_open`).
     /// Its nominal steps are real ones — a Julia view takes no BLA, series skip or renormalized step
     /// — so a paired reading prices it honestly in any mode (`paired_reading_prices`).
@@ -2874,6 +2878,7 @@ impl Default for Perf {
             budget_mode: [u32::MAX, u32::MAX],
             mode_switch_frame: [u64::MAX, u64::MAX],
             calibrated_open: [(u32::MAX, 0); 2],
+            price_w: [1.0; 2],
             julia_plane: [false; 2],
             cross_open: [(u32::MAX, 0); 2],
             meter: render::Meter::default(),
@@ -7377,6 +7382,31 @@ impl ColoringConfig {
     fn outline_gpu_for(&self, trap: Trap) -> Option<std::sync::Arc<fractadyne_gpu::OutlineGpu>> {
         self.trap_outline_gpu.clone().filter(|_| trap.uses_outline())
     }
+    /// ⭐What one step of a live frame in `mode` costs in plain steps (the live half of the trap
+    /// windows, 2026-12-08; `fractadyne_gpu::trap_step_weight`): the trap's scan when the frame
+    /// measures it and the inside's own trap's beside it, as the frame's params price it
+    /// (`MandelbrotParams::trap_step_weight`). 1 for a frame without a trap.
+    pub(crate) fn trap_price_weight(&self, mode: RenderMode, orbits: &render::SampleOrbits) -> f64 {
+        let trap = self.trap();
+        let outline = self.outline_for(trap);
+        // An outline's step at what it reads on average along the view's sample orbits, under its own
+        // placement (`Outline::orbit_scan`); any other shape's at its fixed price.
+        let steps = |shape: TrapType, place: TrapPlace| match (shape, outline.as_deref()) {
+            (TrapType::Outline, Some(o)) => {
+                fractadyne_gpu::trap_outline_steps(render::outline_orbit_scan(o, place, orbits))
+            }
+            _ => fractadyne_gpu::trap_shape_steps(),
+        };
+        let outside = if self.orbit_stats(mode).has(Stat::Trap) { steps(trap.shape, trap.place) } else { 0.0 };
+        let inside = trap
+            .inside
+            .map_or(0.0, |(shape, place)| steps(shape, place));
+        fractadyne_gpu::trap_step_weight_of(mode.to_u32(), outside + inside)
+    }
+    /// Whether the trap the frame measures, or the inside's own, is the view's outline (F4 part 4).
+    fn trap_draws_outline(&self) -> bool {
+        self.trap_outline.is_some() && self.trap().uses_outline()
+    }
     /// Make `outline` the view's, under `name` (a file's or a text's); `None` clears it.
     fn set_outline(&mut self, outline: Option<fractadyne_core::outline::Outline>, name: String) {
         self.trap_outline_gpu = outline.as_ref().map(|o| std::sync::Arc::new(fractadyne_gpu::OutlineGpu::of(o)));
@@ -7425,6 +7455,11 @@ impl ColoringConfig {
     /// [`Self::orbit_stats_with`], with the deep G-buffer bundle where `bundle` (a live frame) and the
     /// tunables allow it.
     fn orbit_stats_built(&self, method: ColorMethod, mode: RenderMode, inside: InteriorMode, bundle: bool) -> StatSet {
+        // ⭐Never with an outline trap (2026-12-08): its scan makes each step up to a hundred plain
+        // steps and more, so a stripe or triangle frame carrying it would pay that for a switch that
+        // may never come, and a trap frame carrying the stripe and triangle sums could not walk
+        // (`MandelbrotParams::trap_walks`). A switch among them then calculates the frame again.
+        let bundle = bundle && !self.trap_draws_outline();
         let set = match self.orbit_stats_override {
             Some(s) => s.union(method.orbit_stats()),
             None => method.orbit_stats_at(bundle && mode.is_floatexp() && crate::tunables::cost().gbuffer_deep == 1),

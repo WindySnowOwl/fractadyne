@@ -208,9 +208,10 @@ impl AdoptFrame {
 /// showed ONE FLAT COLOR for most of its frames, the real picture only between adoptions
 /// (2026-11-18, screen captures at 2^60–2^70). Such a frame renders in one pass where it fits, and
 /// otherwise is not the twin's to render. Decomposition's final angle alone walks: the resolve
-/// writes it from the state's z (coloring plan B8).
+/// writes it from the state's z (coloring plan B8). ⭐So does a trap frame since 2026-12-08
+/// ([`MandelbrotParams::trap_walks`]): its four-target passes carry the trap's running values.
 pub fn walkable(base: &MandelbrotParams, chunk_ok: bool) -> bool {
-    chunk_ok && base.resumable() && !base.iter_stats().accumulates()
+    chunk_ok && base.resumable() && (!base.iter_stats().accumulates() || base.trap_walks())
 }
 
 /// The live renderer on a device of its own, driven without a window: each [`Self::frame`] is one
@@ -308,9 +309,19 @@ impl LiveTwin {
     ) -> Result<WalkStats, GpuError> {
         let t0 = std::time::Instant::now();
         let ss = base.ss.max(1) as u64;
-        let area = base.resolution[0].max(1) as u64 * base.resolution[1].max(1) as u64 * ss * ss;
+        // The samples as the pricer sees them: a trap frame's each as many as one of its steps costs
+        // in plain steps ([`MandelbrotParams::trap_step_weight`]), so its passes are sized for the
+        // trap and the pricer's per-step cost stays a plain step's.
+        let area =
+            (base.resolution[0].max(1) as u64 * base.resolution[1].max(1) as u64 * ss * ss) as f64;
+        let area = (area * base.trap_step_weight()).ceil() as u64;
         let max_iter = base.max_iter.max(1);
-        let chunk_ok = if base.mode == 2 { crate::chunking_mode2_available(device) } else { crate::chunking_available(device) };
+        // A trap frame walks through four targets in every mode.
+        let chunk_ok = if base.mode == 2 || base.trap_walks() {
+            crate::chunking_mode2_available(device)
+        } else {
+            crate::chunking_available(device)
+        };
         let walks = walkable(base, chunk_ok);
         let mut stats = WalkStats::default();
         if !walks {
@@ -429,7 +440,8 @@ impl LiveTwin {
             prev = (ms, active * cap as u64);
             stats.passes += 1;
             stats.max_pass_ms = stats.max_pass_ms.max(ms);
-            active = running as u64;
+            // Priced as `area` is (`walk`): a trap frame's each running sample as its step's weight.
+            active = (running as f64 * base.trap_step_weight()).ceil() as u64;
             if running == 0 {
                 break;
             }

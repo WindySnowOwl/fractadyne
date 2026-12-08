@@ -6926,6 +6926,9 @@ impl FractadyneApp {
         // one, may carry (0 = no cap; `value_refresh::Limits`).
         value_pin: bool,
         value_cap: u64,
+        // What one of the frame's steps costs in plain steps (`priced_px`): `spx` is priced already,
+        // and the occupancy knee and the walk's running pixels are priced here to match.
+        pw: f64,
     ) -> ChunkPlan {
         // This frame's pass is uncounted and charged for the whole frame until the walk below
         // says otherwise.
@@ -7033,7 +7036,7 @@ impl FractadyneApp {
                 no_timestamps: !self.perf.ts_supported,
                 growth_in_work: crate::tunables::cost().growth_in_work == 1,
                 pin_growth_lane: crate::tunables::cost().pin_growth_lane == 1,
-                knee_px: crate::calibration::knee_px(),
+                knee_px: priced_px(crate::calibration::knee_px(), pw),
                 span_priced: crate::tunables::cost().pin_span_priced == 1,
                 orbit_len: self.ref_cache[vidx].orbit_len,
                 walk_done,
@@ -7292,8 +7295,9 @@ impl FractadyneApp {
                 bands: self.perf.chunk_bands[vs],
                 orbit_len: self.ref_cache[vidx].orbit_len,
                 epoch: self.perf.chunk_walk_epoch[vs],
-                running: self.perf.chunk_running[vs],
-                knee_px: crate::calibration::knee_px(),
+                // The GPU's count of running pixels, priced as `spx` is.
+                running: self.perf.chunk_running[vs].map(|(w, at, n)| (w, at, priced_u32(n, pw))),
+                knee_px: priced_px(crate::calibration::knee_px(), pw),
                 accum_active: self.perf.accum_active[vs],
                 walk_read_sig: self.perf.walk_read_sig[vs],
                 norm_sig_submit: self.perf.norm_sig_submit[vs],
@@ -7780,6 +7784,54 @@ impl FractadyneApp {
             && actuators::can_chunk(self.perf.actuators.as_ref(), RenderMode::Floatexp)
     }
 
+    /// ⭐Whether a live walk can carry this frame's statistics (the live half of the trap windows,
+    /// 2026-12-08): none accumulated as the orbit runs, as before, or the trap alone in a frame the
+    /// trap walk takes (`MandelbrotParams::trap_walks`): not with the trap's tail, not a custom
+    /// formula's, not the inside's own trap with the basins, not an inside colored by the period or
+    /// the plane's basins (their walk keeps its one pass), and only on a device with the four state
+    /// targets a trap walk takes in every mode. The GPU asks the same of the params it gets and refuses
+    /// a walk it cannot carry (`prepare`), so a disagreement costs a clamped pass, never a picture
+    /// resolved without its lanes.
+    pub(crate) fn walk_carries_stats(
+        &self,
+        fractal: FractalKind,
+        julia: bool,
+        band: RenderMode,
+    ) -> bool {
+        if !self.coloring.accumulates_as_it_runs() {
+            return true;
+        }
+        let trap = self.coloring.trap();
+        let basin = self.basin_for(julia);
+        fractal != FractalKind::Custom
+            && self.coloring.orbit_stats(band).accumulates_trap_alone()
+            && trap.tail == 0
+            && !(trap.inside.is_some() && basin.is_some())
+            && !basin.is_some_and(|b| b.plane)
+            && self.coloring.interior_of(self.coloring.color_method) != crate::InteriorMode::Period
+            && actuators::can_chunk(self.perf.actuators.as_ref(), RenderMode::Floatexp)
+    }
+
+    /// ⭐What one step of this view's frames costs in plain steps (the live half of the trap windows,
+    /// 2026-12-08): 1 without a trap; with one, `ColoringConfig::trap_price_weight` along the view's
+    /// sample orbits (`sample_orbits`: centered at `center`, `span` wide and tall, a Julia set's at the
+    /// view's c, asking `iters` steps). Every pixel count the live budget prices is this many pixels.
+    pub(crate) fn trap_price(
+        &self,
+        band: RenderMode,
+        center: (f64, f64),
+        span: (fractadyne_core::FloatExp, fractadyne_core::FloatExp),
+        julia: bool,
+        iters: u32,
+    ) -> f64 {
+        if !self.coloring.orbit_stats(band).has(crate::Stat::Trap) {
+            return 1.0;
+        }
+        let half = (0.5 * span.0.to_f64(), 0.5 * span.1.to_f64());
+        let orbits = sample_orbits(center, half, julia.then_some(self.julia_c), iters);
+        self.coloring.trap_price_weight(band, &orbits)
+    }
+
     /// Whether `fractal`'s frames may be spread over chunked passes: the family's capability, and
     /// for a custom formula its module's — not one with Fractint's sections, whose init and
     /// persistent variables live only in the single-pass loop.
@@ -7837,6 +7889,8 @@ impl FractadyneApp {
         // A chunk pass, the climb probe or a settle tile was planned upstream (`ChunkPlan::pass`,
         // `tile_work`); whether it dispatches is decided below, after the freeze verdict.
         planned_pass: bool,
+        // What one of the frame's steps costs in plain steps (`priced_px`); `spx` is priced already.
+        pw: f64,
     ) -> MandelbrotParams {
         // The shader's count and the skip it applies (`shader_series`: the no-reference placeholder,
         // the partial-reference cap, the inversion rescue).
@@ -7975,7 +8029,14 @@ impl FractadyneApp {
         // the first tile of every grid is a key change (`key_change_steps`).
         let key_pass = key_changed && chunk_range.is_none();
         if key_pass {
-            self.perf.fe_steps_last[vs] = key_change_steps(spx, ss, gpu_iter, tile);
+            // A tile's steps are its rect's, priced here; the whole frame's, through `spx`.
+            let steps = key_change_steps(spx, ss, gpu_iter, tile);
+            let steps = if tile.is_some_and(|r| r[2] > 0 && r[3] > 0) {
+                priced_steps(steps, pw)
+            } else {
+                steps
+            };
+            self.perf.fe_steps_last[vs] = steps;
             self.perf.fe_iter_frame[vs] = self.perf.frame_idx;
         }
         // The sink is what carries the GPU timestamp back at all. Attaching it only on floatexp was
@@ -8156,7 +8217,7 @@ impl FractadyneApp {
                 let iters = if step_cap > 0 { step_cap } else { ce.saturating_sub(cs).max(1) };
                 px.saturating_mul(u64::from(iters))
             }
-            (None, Some(r)) => tile_steps(r, ss, gpu_iter),
+            (None, Some(r)) => priced_steps(tile_steps(r, ss, gpu_iter), pw),
             (None, None) => full_pass_steps(spx, ss, gpu_iter, split[0]),
         };
         // Display-honesty tripwire (`--motiontest` A3): an interacting frame whose live texture
@@ -9179,6 +9240,19 @@ impl FractadyneApp {
         let span_mantissa =
             fractadyne_core::SpanMantissa::new(span.0.mul_pow2(sm).to_f64(), span.1.mul_pow2(sm).to_f64());
 
+        // ⭐What one of this frame's steps costs in plain steps (the live half of the trap windows,
+        // 2026-12-08): 1 unless it measures an orbit trap. Every pixel count the budget prices below
+        // is this many times the pixels (`priced_px`); the iteration ask and the geometry are not.
+        let pw = held_price(
+            self.perf.price_w[(view_id as usize).min(1)],
+            self.trap_price(
+                self.live_render_mode(fractal, julia, magnification),
+                center,
+                span,
+                julia,
+                eff_iter,
+            ),
+        );
         let BudgetPlan { px, is_pert, budget, iter_cap, gpu_iter } = self.bp_frame_budget(
             center,
             magnification,
@@ -9217,9 +9291,22 @@ impl FractadyneApp {
         // bound, the rate-aware refresh cap, the measured AIMD and the visible-frame ladder, in
         // `frame_plan`, which owns every writer of a frame's resolution and scale. `motion_scale` is
         // the scale before the ladder (a live refresh's), `res_scale` after it.
-        let crate::render::frame_plan::MovingScale { motion_scale, res_scale } = self.bp_moving_scale(
-            px, gpu_iter, budget, interacting, pin_frame, view_id, fractal, julia, magnification, is_pert,
+        let crate::render::frame_plan::MovingScale {
+            motion_scale,
+            res_scale,
+        } = self.bp_moving_scale(
+            priced_px(px, pw),
+            gpu_iter,
+            budget,
+            interacting,
+            pin_frame,
+            view_id,
+            fractal,
+            julia,
+            magnification,
+            is_pert,
             resolution,
+            pw,
         );
         // REUSE-FIRST ZOOM hold decision (used by BOTH the native-res gate here and the freeze
         // trigger below — they must agree). While interacting, hold + reproject the last good frame
@@ -9272,10 +9359,13 @@ impl FractadyneApp {
         // will give it, fitted under the calibrated dispatch ceiling. df32 only: the shallow
         // perturbation mode, and one with a ceiling to keep (floatexp has none — `calibration`).
         let live_mode = self.live_render_mode(fractal, julia, magnification);
+        // Not a frame with a trap (`pw` above 1): its moving refreshes walk in passes, sized at the
+        // trap's price, rather than going out as one pass the calibration's ceiling prices plain.
         let (live_verdict, live_cap, live_probe_cap) = if interacting
             && live_mode == RenderMode::Df32Pert
             && !pin_frame
             && crate::tunables::cost().live_refresh == 1
+            && pw <= 1.0
         {
             let lr = (view_id as usize).min(1);
             let [w, h] = if motion_scale < 1.0 {
@@ -9738,6 +9828,35 @@ impl FractadyneApp {
                     );
                 }
             }
+            // ⭐…and so is a change in what a STEP costs within the mode (the live half of the trap
+            // windows, 2026-12-08): an orbit trap makes each step several plain steps, an outline's
+            // up to a hundred and more (`trap_price_weight`). The weight prices the frame's pixels
+            // (`priced_px`) and the budget stays in plain steps, but the weight is an estimate: so, as
+            // at a mode switch, the budget is marked unmeasured when it jumps (`price_w_jumped`), and
+            // the first frames at the new weight are the opening's size until their own readings
+            // price them.
+            let pw_was = std::mem::replace(&mut self.perf.price_w[vidx], pw);
+            if price_w_jumped(pw_was, pw) {
+                self.perf.meter.forget_smoothness(vidx, m);
+                self.perf.motion_step_last[vidx.min(1)] = 0;
+                self.perf.motion_work_last[vidx.min(1)] = 0;
+                self.reset_moving_scale(vidx.min(1));
+                self.perf.pin_frames_last[vidx.min(1)] = 0;
+                let cur = self.perf.fe_budget[vidx];
+                if cur != 0 {
+                    self.perf.fe_budget[vidx] = 0;
+                    self.perf.fe_budget_ok[vidx] = false;
+                }
+                crate::diag::log_line(
+                    "render",
+                    &format!(
+                        "v{vidx}: a step now costs {pw:.2} plain steps (was {pw_was:.2}): budget {:.2e} → \
+                         unmeasured (bootstrap {:.2e}), re-converging",
+                        cur as f64,
+                        self.perf.bootstrap_steps(vidx) as f64
+                    ),
+                );
+            }
         }
         // ⭐What this frame is SIZED by, kept for the reprojection decision below
         // (`frame_plan::hold_unreferenced`): a frame planned as a reprojection only because its
@@ -9956,7 +10075,7 @@ impl FractadyneApp {
         let band = self.live_render_mode(fractal, julia, magnification);
         let walk_possible = actuators::can_chunk(self.perf.actuators.as_ref(), band)
             && self.resumable(fractal)
-            && !self.coloring.accumulates_as_it_runs()
+            && self.walk_carries_stats(fractal, julia, band)
             && !self.coloring.period_iterates_whole(band);
         // Everything the ITERATE's output depends on that isn't covered by orbit_id / gen /
         // resolution, folded to one hash. The GPU re-renders whenever ITS IterKey changes
@@ -10120,7 +10239,7 @@ impl FractadyneApp {
         // what the shrink below is about to be measured against, and NOT yet shrunk itself.
         let max_tiles = self.settle_max_tiles(
             vidx,
-            (resolution[0] as u64) * (resolution[1] as u64),
+            priced_px((resolution[0] as u64) * (resolution[1] as u64), pw),
             gpu_iter,
             tdr_steps,
         );
@@ -10129,7 +10248,9 @@ impl FractadyneApp {
         } else {
             tdr_steps
         };
-        let spx = (resolution[0] as u64) * (resolution[1] as u64);
+        // ⭐The PRICED pixel count (`priced_px`; the pixels themselves for a frame without a trap):
+        // from here on every use of `spx` prices a dispatch. What sizes memory reads the resolution.
+        let spx = priced_px((resolution[0] as u64) * (resolution[1] as u64), pw);
         // Iteration-range tiling eligibility: a frame whose cost exceeds the budget even at ss=1
         // and whose mode cannot skip — DIRECT (no reference at all) or DF32-PERTURBATION (no BLA
         // in mode 0; every pixel walks the orbit step by step) — cannot be bounded by any spatial
@@ -10162,7 +10283,7 @@ impl FractadyneApp {
         let chunk_mode = self.live_render_mode(fractal, julia, magnification);
         let chunk_over = actuators::can_chunk(self.perf.actuators.as_ref(), chunk_mode)
             && self.resumable(fractal)
-            && !self.coloring.accumulates_as_it_runs()
+            && self.walk_carries_stats(fractal, julia, chunk_mode)
             && !self.coloring.period_iterates_whole(chunk_mode)
             && !offscreen
             // ⚠ONE budget — `tdr_steps`, NOT the multi-tile allowance. This gate used the
@@ -10265,7 +10386,7 @@ impl FractadyneApp {
             if iter_cost > cap && !chunk_over {
                 let f = (cap as f64 / iter_cost as f64).sqrt();
                 let r = resolution.scaled(f);
-                (r, r.px())
+                (r, priced_px(r.px(), pw))
             } else {
                 (resolution, spx)
             }
@@ -10297,7 +10418,11 @@ impl FractadyneApp {
         }
         // …and what the card's memory holds (`live_ss_cap`): the G-buffer is `spx·ss²` texels of
         // 32 bytes, which nothing else bounds short of the largest texture side.
-        let max_ss_mem = live_ss_cap(self.sysinfo.vram_mb, spx, if self.dual { 2 } else { 1 });
+        let max_ss_mem = live_ss_cap(
+            self.sysinfo.vram_mb,
+            resolution.px(),
+            if self.dual { 2 } else { 1 },
+        );
         if aa_target > max_ss_mem && self.perf.mem_ss_cap[vs] != max_ss_mem {
             self.perf.mem_ss_cap[vs] = max_ss_mem;
             crate::diag::log_line(
@@ -10369,7 +10494,8 @@ impl FractadyneApp {
             Some((res, pss, _)) => (res, pss),
             None => (resolution, ss),
         };
-        let spx = (resolution[0] as u64) * (resolution[1] as u64);
+        // Priced, as above: every use below prices a dispatch.
+        let spx = priced_px((resolution[0] as u64) * (resolution[1] as u64), pw);
         // Arm a probe only on a frame that actually RE-ITERATES (a cached frame's interval is
         // ~vsync and would wildly over-authorize): the iterate re-runs when its key inputs change
         // (ss stage, resolution, reference), and on the first settled frame after an interaction
@@ -10392,9 +10518,11 @@ impl FractadyneApp {
                 .saturating_mul((ss as u64).saturating_mul(ss as u64))
                 .saturating_mul(gpu_iter.max(1) as u64);
             if total > adm {
-                let (rect, advanced) = self.next_settle_tile(vidx, resolution, ss, gpu_iter, adm);
+                // A tile is sized by its rect's own steps, so against the admission's worth of them.
+                let (rect, advanced) =
+                    self.next_settle_tile(vidx, resolution, ss, gpu_iter, unpriced_steps(adm, pw));
                 if advanced && rect[2] > 0 && rect[3] > 0 {
-                    self.perf.fe_steps_last[vs] = tile_steps(rect, ss, gpu_iter);
+                    self.perf.fe_steps_last[vs] = priced_steps(tile_steps(rect, ss, gpu_iter), pw);
                     // This frame plans a real pass, even though the iterate KEY is unchanged (the
                     // one `fe_dispatch_frame` stamp is in `bp_finish_params`).
                     tile_work = true;
@@ -10493,6 +10621,7 @@ impl FractadyneApp {
             vs,
             value_pin,
             value_cap,
+            pw,
         );
         // A whole frame at the panel's own resolution in one dispatch, no grid and no walk: a finished
         // picture, as a completed grid is. What the trap phase animation steps on
@@ -11644,6 +11773,7 @@ impl FractadyneApp {
             pin_frame,
             split_pass.filter(|_| chunk_range.is_none() && tile.is_none()).unwrap_or([0, 0]),
             chunk_pass || tile_work,
+            pw,
         );
         // The panel the color pass fills, not this frame's (possibly motion-shrunk) iteration
         // size: the stored distance estimate is per texel, and the color pass reads it per PANEL
@@ -11713,6 +11843,21 @@ impl FractadyneApp {
                     crate::diag::log_line(
                         "trap",
                         &format!("the trap shapes' or the period's pipelines ready on the UI thread after {ms:.0} ms (not priced as GPU work)"),
+                    );
+                }
+            }
+        }
+        // ...and so does a trap frame's walk, its passes' own pipelines (the live half of the trap
+        // windows, 2026-12-08), built by the start-up's worker unless this frame is sooner.
+        if params.chunk_range.is_some() && params.trap_walks() {
+            if let Some(rs) = self.render_state.as_ref() {
+                let t = std::time::Instant::now();
+                if fractadyne_gpu::prepare_trap_walk_now(rs, tier, params.mode == 2) {
+                    let ms = t.elapsed().as_secs_f64() * 1000.0;
+                    self.perf.ui_compile_ms += ms;
+                    crate::diag::log_line(
+                        "trap",
+                        &format!("the trap walk's pipelines ready on the UI thread after {ms:.0} ms (not priced as GPU work)"),
                     );
                 }
             }

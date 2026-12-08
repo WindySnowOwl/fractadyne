@@ -1174,6 +1174,19 @@ impl Meter {
         smoothness_rate_now(&self.frame_rate[v], mode)
     }
 
+    /// Forget view `v`'s smoothness rates in `mode` (`motion_rate`, `frame_rate`): what one of its
+    /// steps costs changed (an orbit trap's price, `render::price_w_jumped`), and that price is an
+    /// estimate, so a rate read at the old one may say the new frames are cheaper than they are.
+    /// Their readers fall back to the other modes' most pessimistic, then to the opening guess.
+    /// `mode_rate` stays: it is a pessimistic minimum, which a reading at an overstated price cannot
+    /// raise, and a dearer frame's readings lower at once.
+    pub(crate) fn forget_smoothness(&mut self, v: usize, mode: u32) {
+        if let Some(s) = slot(mode) {
+            self.motion_rate[v][s] = 0.0;
+            self.frame_rate[v][s] = 0.0;
+        }
+    }
+
     /// Fold one priced dispatch into this view's per-mode SMOOTHNESS rate. Asymmetric on
     /// purpose: a reading slower than the estimate replaces it (the next pass must not be sized
     /// off a regime that has just got more expensive — entering a minibrot interior, a BLA tree
@@ -1349,6 +1362,143 @@ pub(crate) fn key_change_steps(spx: u64, ss: u32, gpu_iter: u32, tile: Option<[u
             .saturating_mul((ss as u64).saturating_mul(ss as u64))
             .saturating_mul(gpu_iter.max(1) as u64),
     }
+}
+
+/// ⭐A pixel count as the live budget PRICES it (the live half of the trap windows, 2026-12-08): each
+/// of a frame's pixels as many plain ones as one of its steps costs in plain steps (`w`,
+/// `ColoringConfig::trap_price_weight`: an orbit trap's scan beside the step, an outline's up to a
+/// hundred plain steps and more). Every budget, rate and license stays in plain steps, so a trap
+/// frame's passes, tiles and shrink come out the trap's real size, and its readings price plain
+/// frames as before. `w` of 1 (every frame without a trap) returns `px` exactly.
+pub(crate) fn priced_px(px: u64, w: f64) -> u64 {
+    if !w.is_finite() || w <= 1.0 {
+        return px;
+    }
+    (px as f64 * w).ceil().min(u64::MAX as f64) as u64
+}
+
+/// [`priced_px`] for a count kept in a `u32` (a walk's running pixels).
+pub(crate) fn priced_u32(px: u32, w: f64) -> u32 {
+    u32::try_from(priced_px(u64::from(px), w)).unwrap_or(u32::MAX)
+}
+
+/// Plain steps counted at a pixel's price: what `steps` of a frame whose step costs `w` plain steps
+/// cost (a settle tile's, counted by its rect).
+pub(crate) fn priced_steps(steps: u64, w: f64) -> u64 {
+    priced_px(steps, w)
+}
+
+/// The steps of a frame whose step costs `w` plain steps that `budget` plain steps buy (a settle
+/// tile sized by its rect against the admission).
+pub(crate) fn unpriced_steps(budget: u64, w: f64) -> u64 {
+    if !w.is_finite() || w <= 1.0 {
+        return budget;
+    }
+    (budget as f64 / w).floor() as u64
+}
+
+/// A few orbits of a view (the live view's price of an outline trap, `outline_orbit_scan`): a 6x6 grid
+/// of points over it, each iterated as z^2 + c (Julia: from the point, at the view's c) for up to 768
+/// steps or until it escapes, and a key that changes only when the view moves by half its size, zooms
+/// by an octave, or asks a different power of two of steps. Every family is sampled as z^2 + c: an
+/// estimate of where orbits go, which the live budget corrects from its passes' times.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SampleOrbits {
+    pub(crate) key: u64,
+    pub(crate) orbits: Vec<Vec<[f64; 2]>>,
+}
+
+/// The [`SampleOrbits`] of a view centered at `center`, `half` its half width and height, a Julia set's
+/// at `julia`, asking `iters` steps.
+pub(crate) fn sample_orbits(center: (f64, f64), half: (f64, f64), julia: Option<(f64, f64)>, iters: u32) -> SampleOrbits {
+    const SIDE: usize = 6;
+    const MAX_STEPS: u32 = 768;
+    let steps = iters.clamp(1, MAX_STEPS);
+    let h = half.0.abs().max(half.1.abs());
+    let q = |v: f64| if h > 1e-280 && h.is_finite() { (v / (0.5 * h)).round().to_bits() } else { v.to_bits() };
+    let mut key = 0xcbf2_9ce4_8422_2325u64;
+    for word in [
+        q(center.0),
+        q(center.1),
+        if h > 0.0 && h.is_finite() { h.log2().round().to_bits() } else { 0 },
+        julia.map_or(0, |c| c.0.to_bits() ^ c.1.to_bits().rotate_left(17)),
+        u64::from(steps.next_power_of_two()),
+    ] {
+        key = (key ^ word).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let mut orbits = Vec::with_capacity(SIDE * SIDE);
+    for i in 0..SIDE {
+        for j in 0..SIDE {
+            let off = |k: usize, w: f64| ((k as f64 + 0.5) / SIDE as f64 - 0.5) * 1.8 * w;
+            let p = (center.0 + off(i, half.0), center.1 + off(j, half.1));
+            let (mut z, c) = match julia {
+                Some(c) => (p, c),
+                None => ((0.0, 0.0), p),
+            };
+            let mut orbit = Vec::with_capacity(steps as usize);
+            for _ in 0..steps {
+                z = (z.0 * z.0 - z.1 * z.1 + c.0, 2.0 * z.0 * z.1 + c.1);
+                orbit.push([z.0, z.1]);
+                let r2 = z.0 * z.0 + z.1 * z.1;
+                if r2.is_nan() || r2 > 4.0 {
+                    break;
+                }
+            }
+            orbits.push(orbit);
+        }
+    }
+    SampleOrbits { key, orbits }
+}
+
+/// [`fractadyne_core::outline::Outline::orbit_scan`] under `place` along `orbits`, remembered for the last
+/// few outlines, placements and views it was asked of: the live view asks it every frame, and one is
+/// up to ~28,000 scans of the outline.
+pub(crate) fn outline_orbit_scan(
+    o: &fractadyne_core::outline::Outline,
+    place: fractadyne_core::coloring::TrapPlace,
+    orbits: &SampleOrbits,
+) -> f64 {
+    type Seen = Vec<((u64, [u32; 2], u32, u32, u64), f64)>;
+    static SEEN: std::sync::Mutex<Seen> = std::sync::Mutex::new(Vec::new());
+    let key = (o.key(), place.center.map(f32::to_bits), place.rotation.to_bits(), place.size.to_bits(), orbits.key);
+    if let Ok(seen) = SEEN.lock() {
+        if let Some(&(_, v)) = seen.iter().find(|e| e.0 == key) {
+            return v;
+        }
+    }
+    let v = o.orbit_scan(
+        [f64::from(place.center[0]), f64::from(place.center[1])],
+        f64::from(place.rotation),
+        f64::from(place.size),
+        &orbits.orbits,
+    );
+    if let Ok(mut seen) = SEEN.lock() {
+        if seen.len() >= 8 {
+            seen.remove(0);
+        }
+        seen.push((key, v));
+    }
+    v
+}
+
+/// The price a view keeps (`was`, its last frame's) against a new estimate `now`: the estimate moves
+/// with the sample orbits as the view moves, and each change of price past [`price_w_jumped`] restarts
+/// the budget, so an estimate within half again of the kept price keeps it.
+pub(crate) fn held_price(was: f64, now: f64) -> f64 {
+    if was > 1.0 && now > 1.0 && now <= 1.5 * was && was <= 1.5 * now {
+        was
+    } else {
+        now
+    }
+}
+
+/// Whether a view's price per step moved enough (from `was` to `now`) that its budget, learned at
+/// the old one, is marked unmeasured as at a mode switch: a quarter either way. The weight is an
+/// estimate, so the first frames at the new one are the opening's size until their own readings price
+/// them; a small change (an outline edited a little) keeps the budget.
+pub(crate) fn price_w_jumped(was: f64, now: f64) -> bool {
+    let (a, b) = (was.max(1.0), now.max(1.0));
+    a.max(b) > 1.25 * a.min(b)
 }
 
 /// The next piece of a settle tile that fits the admission: the full tile `full` (`[x, y, w, h]`,
@@ -1661,3 +1811,6 @@ mod calibrated_open_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/render/pricing/unread_tests.rs"]
 mod unread_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/render/pricing/price_weight_tests.rs"]
+mod price_weight_tests;

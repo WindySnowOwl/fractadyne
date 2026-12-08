@@ -21,7 +21,7 @@ use fractadyne_core::Viewport;
 const W: u32 = 192;
 const H: u32 = 144;
 
-fn view(re: &str, im: &str, mag: f64, w: u32, h: u32) -> Viewport {
+pub(super) fn view(re: &str, im: &str, mag: f64, w: u32, h: u32) -> Viewport {
     let mut vp = Viewport::new(f64::from(w), f64::from(h));
     let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the view's coordinate");
     vp.set_center_mag(at(re), at(im), mag);
@@ -30,7 +30,7 @@ fn view(re: &str, im: &str, mag: f64, w: u32, h: u32) -> Viewport {
 }
 
 /// A five-pointed star: ten segments, short cell lists, a scan that stops early and late.
-fn star() -> Option<Outline> {
+pub(super) fn star() -> Option<Outline> {
     let pts: Vec<[f64; 2]> = (0..=10)
         .map(|k| {
             let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * f64::from(k) / 5.0;
@@ -43,7 +43,7 @@ fn star() -> Option<Outline> {
 
 /// A ring of 1000 segments: a point near its center finds every one at one distance, so each step
 /// scans a full list (`outline::MAX_CELL`), the worst an outline costs.
-fn ring() -> Option<Outline> {
+pub(super) fn ring() -> Option<Outline> {
     let pts: Vec<[f64; 2]> = (0..=1000)
         .map(|k| {
             let a = std::f64::consts::TAU * f64::from(k % 1000) / 1000.0;

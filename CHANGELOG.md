@@ -334,8 +334,18 @@ detail is in the git history.
   a graphics card, and the driver reset the card. Such exports now calculate in short runs of
   iterations, as the other colorings already did: the picture is the same, every pass stays short,
   and a large export can be much faster (a 640x400 export of a deep trap view took 0.23 s on an RTX
-  3080 instead of 1.4 s). The live view, the trap's tail, custom formulas and the stripe and triangle
-  colorings still calculate as before.
+  3080 instead of 1.4 s). The trap's tail, custom formulas and the stripe and triangle colorings
+  still calculate as before.
+- **The live view's orbit traps work in short passes too.** In the window, a view colored by the
+  orbit trap calculated each part of the picture in one go, and with a detailed drawing at a few
+  thousand iterations or more each pass grew long: up to two seconds on an RTX 3080, a stuttering
+  window, and the risk of a driver reset. Such views now calculate in short runs of iterations as the
+  other colorings do, and each pass is sized for what the trap really costs, an outline's estimated
+  from where the view's orbits go. At the view where an export once reset the card, 100,000
+  iterations with a detailed drawing on both traps, the longest pass is now under a tenth of a
+  second on an RTX 3080. A detailed outline at many iterations supersamples less than before, as any
+  view that costs as much does. In a deep view an outline trap is no longer calculated alongside the
+  stripe and triangle colorings, so switching between them and the trap calculates the view again.
 - **Move, turn and size the orbit trap.** Under Trap shape the panel now has the trap's center, x
   and y, and a rotation for the cross and a size, its radius, for the circle. Where the trap sits
   decides which orbits come near it, so moving it rearranges the bands and rings it draws, inside the
