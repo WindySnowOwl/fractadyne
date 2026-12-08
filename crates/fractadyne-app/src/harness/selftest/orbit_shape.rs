@@ -64,8 +64,12 @@ impl crate::FractadyneApp {
             "-5.622026215230372127449695962629619262323360586420008593321040710646480406519801170093680228640766652668e-1",
             "6.428171490727752488996246566278309414729973976652820564054957159323664187387551726148229936564715015413e-1",
         );
+        let mb3 = (
+            "-7.542988421659047012682575462407727648742957195599927956575e-2",
+            "1.150837642332408274574812674609472971463521952952769779238e+0",
+        );
         // (name, center, magnification, iterations, kind, tail, BLA: 0 off, 1 on, 2 on with the
-        // series it may force on taken off again, as the aux-bla checks isolate BLA)
+        // series it may force on taken off again, as the aux-bla checks isolate BLA, the family)
         type Case = (
             &'static str,
             (&'static str, &'static str),
@@ -74,8 +78,9 @@ impl crate::FractadyneApp {
             ShapeKind,
             u32,
             u8,
+            FractalKind,
         );
-        let cases: [Case; 15] = [
+        let cases: [Case; 21] = [
             (
                 "the seahorse valley at 800x, direct",
                 ("-0.7435", "0.1315"),
@@ -84,6 +89,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Spike,
                 0,
                 1,
+                FractalKind::Mandelbrot,
             ),
             (
                 "the seahorse valley at 800x, direct",
@@ -93,6 +99,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Swirl,
                 0,
                 1,
+                FractalKind::Mandelbrot,
             ),
             (
                 "the seahorse valley at 800x, direct",
@@ -102,6 +109,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Area,
                 0,
                 1,
+                FractalKind::Mandelbrot,
             ),
             (
                 "the seahorse valley at 800x, direct",
@@ -111,9 +119,28 @@ impl crate::FractadyneApp {
                 ShapeKind::Swept,
                 0,
                 1,
+                FractalKind::Mandelbrot,
             ),
-            ("1e20x, df32", star, 1e20, 20_000, ShapeKind::Spike, 0, 1),
-            ("1e20x, df32", star, 1e20, 20_000, ShapeKind::Area, 0, 1),
+            (
+                "1e20x, df32",
+                star,
+                1e20,
+                20_000,
+                ShapeKind::Spike,
+                0,
+                1,
+                FractalKind::Mandelbrot,
+            ),
+            (
+                "1e20x, df32",
+                star,
+                1e20,
+                20_000,
+                ShapeKind::Area,
+                0,
+                1,
+                FractalKind::Mandelbrot,
+            ),
             (
                 "1e40x, floatexp, BLA",
                 star,
@@ -122,6 +149,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Spike,
                 0,
                 1,
+                FractalKind::Mandelbrot,
             ),
             (
                 "1e40x, floatexp, BLA, no series",
@@ -131,6 +159,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Spike,
                 0,
                 2,
+                FractalKind::Mandelbrot,
             ),
             (
                 "1e40x, floatexp, no BLA",
@@ -140,6 +169,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Spike,
                 0,
                 0,
+                FractalKind::Mandelbrot,
             ),
             (
                 "1e40x, floatexp, BLA",
@@ -149,6 +179,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Area,
                 0,
                 1,
+                FractalKind::Mandelbrot,
             ),
             (
                 "1e40x, floatexp, BLA, no series",
@@ -158,6 +189,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Area,
                 0,
                 2,
+                FractalKind::Mandelbrot,
             ),
             (
                 "1e40x, floatexp, no BLA",
@@ -167,6 +199,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Area,
                 0,
                 0,
+                FractalKind::Mandelbrot,
             ),
             (
                 "1e40x, floatexp, BLA, tail 256",
@@ -176,6 +209,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Spike,
                 256,
                 1,
+                FractalKind::Mandelbrot,
             ),
             (
                 "1e40x, floatexp, BLA, no series, tail 256",
@@ -185,6 +219,7 @@ impl crate::FractadyneApp {
                 ShapeKind::Spike,
                 256,
                 2,
+                FractalKind::Mandelbrot,
             ),
             (
                 "1e40x, floatexp, no BLA, tail 256",
@@ -194,10 +229,72 @@ impl crate::FractadyneApp {
                 ShapeKind::Spike,
                 256,
                 0,
+                FractalKind::Mandelbrot,
+            ),
+            (
+                "Multibrot 3 at 1e30x, floatexp, BLA",
+                mb3,
+                1e30,
+                25_000,
+                ShapeKind::Spike,
+                0,
+                1,
+                FractalKind::Multibrot3,
+            ),
+            (
+                "Multibrot 3 at 1e30x, floatexp, BLA, no series",
+                mb3,
+                1e30,
+                25_000,
+                ShapeKind::Spike,
+                0,
+                2,
+                FractalKind::Multibrot3,
+            ),
+            (
+                "Multibrot 3 at 1e30x, floatexp, no BLA",
+                mb3,
+                1e30,
+                25_000,
+                ShapeKind::Spike,
+                0,
+                0,
+                FractalKind::Multibrot3,
+            ),
+            (
+                "Multibrot 3 at 1e30x, floatexp, BLA",
+                mb3,
+                1e30,
+                25_000,
+                ShapeKind::Swirl,
+                0,
+                1,
+                FractalKind::Multibrot3,
+            ),
+            (
+                "Multibrot 3 at 1e30x, floatexp, BLA, no series",
+                mb3,
+                1e30,
+                25_000,
+                ShapeKind::Swirl,
+                0,
+                2,
+                FractalKind::Multibrot3,
+            ),
+            (
+                "Multibrot 3 at 1e30x, floatexp, no BLA",
+                mb3,
+                1e30,
+                25_000,
+                ShapeKind::Swirl,
+                0,
+                0,
+                FractalKind::Multibrot3,
             ),
         ];
         let mut checks = Vec::new();
-        for (name, (re, im), mag, iter, kind, tail, bla) in cases {
+        for (name, (re, im), mag, iter, kind, tail, bla, fractal) in cases {
+            self.fractal = fractal;
             self.render_cfg.max_iter = iter;
             self.coloring.orbit_shape = kind;
             (self.coloring.shape_tail, self.coloring.shape_tail_len) = (tail > 0, tail.max(4));
@@ -228,11 +325,12 @@ impl crate::FractadyneApp {
                         quantile(&e, 0.9),
                         e.last().copied().unwrap_or(f64::NAN),
                     );
-                    // BLA is asked of the floatexp cases, the only ones that take it, and there the
-                    // reference is a short escaper's: the series it forces on must seed them, so its
-                    // prefix fold is judged (`shape_series_cap`).
+                    // BLA is asked of the floatexp cases, the only ones that take it, and at the star
+                    // target the reference is a short escaper's: the series it forces on must seed
+                    // them, so its prefix fold is judged (`shape_series_cap`).
                     let bla_ok = !(bla > 0 && mag > 1e28) || j.bla_used;
-                    let series_ok = !(bla == 1 && mag > 1e28) || j.sa_skip > 0;
+                    let series_ok = !(bla == 1 && mag > 1e28 && fractal == FractalKind::Mandelbrot)
+                        || j.sa_skip > 0;
                     let pass = e.len() >= 40
                         && j.spread > 1e-3
                         && med <= 0.01
@@ -343,8 +441,15 @@ impl crate::FractadyneApp {
                     add_floatexp(&cx, upp.mul_f64(dx), p),
                     add_floatexp(&cy, upp.mul_f64(dy), p),
                 );
-                let (orbit, _) =
-                    fractadyne_core::reference_orbit(&zero, &zero, &c.0, &c.1, 0, iter, p);
+                let (orbit, _) = fractadyne_core::reference_orbit(
+                    &zero,
+                    &zero,
+                    &c.0,
+                    &c.1,
+                    self.fractal.formula_id(),
+                    iter,
+                    p,
+                );
                 let z0 = fractadyne_core::sample_xy(&orbit[0]);
                 let mut s = ShapeSum::new(kind, [z0.0, z0.1]).with_tail(tail);
                 for z in &orbit[1..] {

@@ -1026,7 +1026,15 @@ impl crate::FractadyneApp {
         }
         self.set_view_coloring(&vc);
         let t0 = std::time::Instant::now();
-        let req = self.current_export_request_for(vp, view.julia_c.is_some());
+        let mut req = self.current_export_request_for(vp, view.julia_c.is_some());
+        // The orbit's shape is always fitted to the frame's own values (F3), as an export fits it
+        // (`render_to_file`), and the checks below compare under that fit. At the trap's fixed rate a
+        // deep view's narrow range drew one color (multibrot3-deep-1e30, 2026-12-07, "flat: spread
+        // 0.44"), where the export of the same view has its structure.
+        let fitted = self.trap_fit_wanted() && {
+            let cancel = std::sync::atomic::AtomicBool::new(false);
+            self.fit_trap_to_frame(dev, q, &mut req, &cancel).is_some()
+        };
         let mut m = Measured {
             mode: req.mode,
             bla_on: req.bla_on == 1,
@@ -1100,8 +1108,15 @@ impl crate::FractadyneApp {
         let other = if full == shown { var.method.orbit_stats() } else { full };
         let req_g = (other != shown).then(|| {
             self.coloring.orbit_stats_override = Some(other);
-            let r = self.current_export_request_for(vp, view.julia_c.is_some());
+            let mut r = self.current_export_request_for(vp, view.julia_c.is_some());
             self.coloring.orbit_stats_override = None;
+            // A fitted cell's palette map is its own frame's (above): the same colors here.
+            if fitted {
+                (r.cycle, r.offset, r.norm_mode, r.norm_lo) =
+                    (req.cycle, req.offset, req.norm_mode, req.norm_lo);
+                r.equalize = req.equalize;
+                r.interior = req.interior.clone();
+            }
             r
         });
         // The same request again: the channels must not move.

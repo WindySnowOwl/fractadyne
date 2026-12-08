@@ -12842,7 +12842,7 @@ zoom = \"1e94\"
                 stripe_tail: true,
                 stripe_tail_len: 64,
                 orbit_shape: fractadyne_core::coloring::ShapeKind::Swept.key().into(),
-                shape_tail: false,
+                shape_tail: true,
                 shape_tail_len: 300,
                 trap_type: TrapType::Circle.key().into(),
                 trap_x: 0.3,

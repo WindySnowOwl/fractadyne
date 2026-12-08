@@ -2059,6 +2059,12 @@ is one of them (spike).
   series, which a shape frame then goes without (`RefCache::sa_shape_ok`, BLA alone) until the next
   build. ⛔The first theory, that the error came from the reference's escape, was wrong: the cap it
   gave (2,261) never bound.
+- **The landing.** Where a skip (BLA, the series' prefix) lands, the next turn needs the step that
+  reached the landing point: it is the reference's (`aux_landed` reads the two samples; inside a
+  skip z ≈ Z), with the window of the point before. Left unknown, that turn weighed 0, a term
+  dropped at every skip: invisible in the Mandelbrot set's judged views, 8% of the spread for the
+  spikes and 4% for the swirl in Multibrot 3 at 1e30x, whose whole spread is 0.12 (the gate's
+  coloring matrix, 2026-12-07); after, 0.01%. The areas, which need no step before, were exact.
 - **The cost.** Behind its runtime bit alone, the shape's step cost a stripe frame at 1e40x 17% (31.3
   to 36.5 ms, RTX 3080, interleaved against main); compiled out by text the frame ran as main. It is a
   pipeline constant, `SHAPE`, on only for a frame that accumulates the shape (`iter_constants`; the
@@ -2066,9 +2072,11 @@ is one of them (spike).
   frames timed (1e40x stripe, trap and Smooth, a stripe seahorse) are within noise of main, and every
   non-shape picture of ten (Direct, df32, floatexp; stripe, its tail, trap, basins) is identical to
   main's. The start-up worker builds the shape's pair after the walk's.
-- **Tests**: the self-test group `orbit-shape` (15 cases: the GPU lane against `ShapeSum` along each
+- **Tests**: the self-test group `orbit-shape` (21 cases: the GPU lane against `ShapeSum` along each
   sampled pixel's own orbit in arbitrary precision, as a share of the frame's spread; direct, df32,
-  floatexp with BLA and its series, without the series, without BLA, a tail); core
+  floatexp with BLA and its series, without the series, without BLA, a tail; Multibrot 3 at 1e30x);
+  the coloring matrix draws the shape fitted, as an export does (at the trap's fixed rate a deep
+  view's cells were flat); core
   `the_shape_lanes_are_the_reference_orbits_own_sums`, `the_shape_series_cap_is_where_pixels_leave_the_bla_radius`;
   the walk's `orbit-shape-spike/-area/-tail` and the method sheet's `sheet-shape-cells-fitted`; the
   view, sheet, matrix and lanes pins.

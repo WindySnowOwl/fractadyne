@@ -1635,13 +1635,23 @@ fn aux_init(z0: vec2<f32>) -> Aux {
     a.sh_p = z0; a.sh_pd = vec2<f32>(0.0, 0.0); a.sh_wpp = 1.0;
     return a;
 }
-// Where a skipped run (BLA, the series' prefix) lands the orbit, `z`: the triangle inequality's
-// previous |z|, and the shape's previous point, the step that reached it unknown (so the next turn
-// weighs 0; the run's own terms come from the node's lanes).
-fn aux_landed(a: ptr<function, Aux>, z: vec2<f32>) {
+// Where a skipped run (BLA, the series' prefix) lands the orbit, `z`, at reference sample `n`: the
+// triangle inequality's previous |z|, and the shape's previous point, with the step that reached it
+// and the window before it taken from the reference's (inside a skip z ≈ Z; the run's own terms come
+// from the node's lanes). With that step left unknown, the next turn weighed 0: a term dropped at
+// every skip, 8% of the spread off for the spikes in Multibrot 3 at 1e30x (2026-12-07), whose
+// whole spread is 0.12; the areas, which need no step before, were exact.
+fn aux_landed(a: ptr<function, Aux>, z: vec2<f32>, n: u32) {
     (*a).prev_abs = length(z);
     (*a).sh_p = z;
     (*a).sh_pd = vec2<f32>(0.0, 0.0);
+    if (SHAPE && (iu.orbit_stats & STAT_SHAPE) != 0u && n >= 1u) {
+        let r0 = orbit_cdf(reference[n - 1u]);
+        let r1 = orbit_cdf(reference[n]);
+        let before = vec2<f32>(r0.re.x, r0.im.x);
+        (*a).sh_pd = vec2<f32>(r1.re.x, r1.im.x) - before;
+        (*a).sh_wpp = shape_window(dot(before, before));
+    }
 }
 
 // ---- The orbit's shape (coloring plan F3; core `ShapeSum` is the CPU twin) ----
@@ -2875,7 +2885,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 }
                 let zs = orbit_cdf(reference[iu.sa_skip]);
                 let dzs = fe_lo_f32(dz);
-                aux_landed(&aux, vec2<f32>(zs.re.x + dzs.x, zs.im.x + dzs.y));
+                aux_landed(&aux, vec2<f32>(zs.re.x + dzs.x, zs.im.x + dzs.y), iu.sa_skip);
             }
             // A PERIODIC reference may hand a skip of exactly its period (`orbit_len − 1`): the
             // pixel then starts on the last sample, Z_period ≈ 0, and wraps before its first step —
@@ -3000,7 +3010,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                         // [span, trap_min, ΣTIA, Σstripe] and [window, 0, 0, 0]: inside a skip each pixel
                         // stays within the node's radius of the reference, so the window folds exactly.
                         aux_fold_run(&aux, reference[node + 3u], span, reference[node + 4u], true);
-                        aux_landed(&aux, zf);
+                        aux_landed(&aux, zf, nref);
                     }
                     n_bla = n_bla + 1u;
                     // Rebase at the BLA landing. The "δz stays small in the BLA regime ⇒ rebasing
@@ -4405,7 +4415,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             }
             let zs = orbit_cdf(reference[iu.sa_skip]);
             let dzs = fe_lo_f32(dz);
-            aux_landed(&aux, vec2<f32>(zs.re.x + dzs.x, zs.im.x + dzs.y));
+            aux_landed(&aux, vec2<f32>(zs.re.x + dzs.x, zs.im.x + dzs.y), iu.sa_skip);
         }
         // A periodic reference's skip may be its period: wrap before the first step.
         if (ref_n + 1u >= iu.orbit_len) {
@@ -4569,7 +4579,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
                 // A trap frame folds the node's aggregate over the run, as the single pass does.
                 if (CHUNK_AUX && (iu.aux_on & 1u) == 1u) {
                     aux_fold_run(&aux, reference[node + 3u], span, reference[node + 4u], true);
-                    aux_landed(&aux, zf);
+                    aux_landed(&aux, zf, nref);
                 }
                 n_bla = n_bla + 1u;
                 // Rebase at the BLA landing: a near-zero orbit dip makes |z_full| ~ |δz|, so the
