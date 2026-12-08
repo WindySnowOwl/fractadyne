@@ -3233,6 +3233,19 @@ trap-outline-filter = SVG drawings
 trap-outline-none = none loaded
 # $name: the file's name. $segments: how many straight lines its outline became.
 trap-outline-loaded = The outline of { $name }: { $segments } lines
+panel-trap-text = Text…
+panel-trap-text-hover = Use the outline of text as the trap: type a word or a symbol and pick a font, for a trap in the shape of your own lettering. The view saves the outline itself, so it opens the same without the font.
+trap-text-title = Trap text
+trap-text-intro = The letters' outlines become the trap: an orbit that passes near them colors by how near. Spaces only make room; a font's symbols work as letters do.
+trap-text-text = Text
+trap-text-font = Font
+trap-text-font-file = Font file…
+trap-text-font-file-hover = Use a TrueType or OpenType font file, such as one of the system's fonts (a symbol font gives symbols).
+trap-text-font-filter = Fonts
+trap-text-lines = { $segments } lines
+trap-text-refused = Cannot be used: { $reason }
+trap-text-use = Use
+trap-text-use-hover = Make this outline the trap's drawing.
 # $name: the file's name. $reason: why, in English.
 trap-outline-failed = { $name } cannot be used as an outline: { $reason }
 # After the button: the cycle's period and which of its points the trap is on (from 1).

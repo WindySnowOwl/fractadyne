@@ -352,6 +352,8 @@ pub(crate) const CLI_REFERENCE: &[CliRef] = {
         Flag("--shape-tail N", "The orbit-shape method over the tail only: an exponential window over the last N iterations of each orbit (4..=1048576; off by default, the whole orbit), for views so deep that the whole orbit's mean no longer varies. 0 turns it off."),
         Flag("--trap SHAPE", "point | cross | circle | line | square | hexagon | star | sine | s-curve | sinc | square-wave | outline (orbit-trap method; outline: the drawing --trap-outline loads)."),
         Flag("--trap-outline FILE.svg", "The outline trap's drawing: an SVG file's paths and shapes, flattened to at most 4096 lines (a file of at most 4 MB)."),
+        Flag("--trap-text TEXT", "The outline trap's drawing from text: the letters' outlines on one line, at most 64 characters, in the font of --trap-font."),
+        Flag("--trap-font NAME | FILE", "The font of --trap-text: spline-sans (the default), barlow-condensed, barlow-condensed-bold-italic, routed-gothic or share-tech-mono, which the app carries, or a TrueType or OpenType font file of at most 64 MB."),
         Flag("--trap-center X,Y", "Where the orbit trap sits in the orbit's plane, such as 0.25,-0.5 (each -4 to 4; default 0,0)."),
         Flag("--trap-rotation DEG", "Turn the trap counterclockwise by DEG degrees (-180 to 180; not the point or the circle)."),
         Flag("--trap-phase DEG", "Shift the sine wave or square wave trap along itself by DEG degrees, a full wave every 360."),

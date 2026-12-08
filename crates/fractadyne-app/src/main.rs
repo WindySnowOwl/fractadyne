@@ -102,6 +102,7 @@ mod startup_shaders;
 mod trap_cycle;
 mod trap_fit;
 mod trap_outline;
+mod trap_text;
 mod view_coloring;
 mod scripting;
 mod session_outcome;
@@ -8052,6 +8053,9 @@ struct FractadyneApp {
     /// The viewer's own iteration budget + coloring, saved while a tour overrides them and
     /// restored when it ends (a script's settings are the script's, not the session's).
     playback_restore: Option<crate::scripting::PlaybackRestore>,
+    /// The coloring table's settings as the tour began, `[render.coloring]` on them: what each tour
+    /// frame's keyframe coloring starts from (`apply_sampled_settings`, format 6); `None` with no tour.
+    tour_coloring_base: Option<fractadyne_state::ColoringSpec>,
     /// Path of the last tour script played (persisted): the toolbar ▶ button and the menu default
     /// to it, so replaying the same tour — the common case — is one click, not a file dialog.
     last_script: Option<std::path::PathBuf>,
@@ -8132,6 +8136,8 @@ struct FractadyneApp {
     trap_fit: crate::trap_fit::TrapFit,
     /// Color ▸ Custom coloring… (`ui::color_hook_dialog`, coloring plan B10).
     color_hook_dialog: crate::ui::color_hook_dialog::ColorHookDialog,
+    /// The outline trap's Text…: an outline from text in a font (`trap_text`, coloring plan F4).
+    trap_text_dialog: crate::trap_text::TrapTextDialog,
     /// A second graphics device for the live view (`--worker-gpu`, `design/multi-gpu-live.md`);
     /// `None` = one GPU, as always. Dropped (not fatal) when it is lost.
     gpu_worker: Option<gpu_worker::Worker>,
@@ -9195,6 +9201,7 @@ impl FractadyneApp {
             last_script: s.last_script.clone().map(std::path::PathBuf::from),
             last_dir: s.last_dir.clone().map(std::path::PathBuf::from),
             playback_restore: None,
+            tour_coloring_base: None,
             tour_render: TourRenderUi::default(),
             zoom_video: Default::default(),
             ref_source: std::sync::atomic::AtomicU8::new(0),
@@ -9425,6 +9432,7 @@ impl FractadyneApp {
             method_sheet: Default::default(),
             trap_fit: Default::default(),
             color_hook_dialog: Default::default(),
+            trap_text_dialog: Default::default(),
             gpu_worker: None,
             export_extra: Vec::new(),
             worker_state: gpu_worker::WorkerState::Off,
@@ -10361,6 +10369,24 @@ impl FractadyneApp {
                     crate::exit(2)
                 }
             }
+        }
+        // ...or from text in a font, as Text... makes it: a font the app carries, or a font file.
+        if let Some(text) = val("--trap-text") {
+            let font = val("--trap-font").map_or_else(crate::trap_text::FontChoice::default, |s| {
+                crate::trap_text::FontChoice::parse(s)
+            });
+            match crate::trap_text::text_outline_in(text, &font) {
+                Ok((o, name)) => self.coloring.set_outline(Some(o), name),
+                Err(reason) => {
+                    eprintln!("fractadyne: --trap-text: {reason}.");
+                    crate::exit(2)
+                }
+            }
+        } else if val("--trap-font").is_some() {
+            eprintln!(
+                "fractadyne: --trap-font: it names the font of --trap-text, which is not given."
+            );
+            crate::exit(2)
         }
         // The inside's own trap (the trap method's inside colored by a trap of its own).
         if let Some(t) = val("--interior-trap") {
@@ -21194,6 +21220,7 @@ impl eframe::App for FractadyneApp {
         self.draw_palette_browser(ctx);
         self.draw_method_sheet(ctx);
         self.draw_color_hook_dialog(ctx);
+        self.draw_trap_text_dialog(ctx);
 
         // Render a just-added bookmark's thumbnail (deferred here for GPU access; the current
         // view still matches the bookmark, since adding it didn't move the view).

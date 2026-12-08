@@ -1,0 +1,520 @@
+# Fractadyne COLORING SHOWCASE: every coloring method and the main options over them, with zooms
+# between the chapters (user, 2026-12-07: "a demo tour that walks through each of the coloring modes
+# with interesting examples and zooms").
+#
+#   Play in-app:  Tools -> Play script...
+#   Render movie: fractadyne --render-tour tours/coloring-showcase.toml --out frames --mp4
+#   One chapter:  fractadyne --render-tour tours/coloring-showcase.toml --segment orbit-shape
+#
+# A coloring changes at a keyframe (format 6's keyframe `coloring`): most changes are a keyframe at
+# the same place as the one before, with no glide between them, and `transition = "dissolve"`, so
+# the camera stops and the picture crossfades into the next coloring. A key a keyframe names holds
+# until a later one changes it, so each chapter turns off what the one before turned on.
+#
+# Between chapters the camera zooms out, pans at low zoom and zooms back in: a glide between two
+# deep places straight across the set passes through its black inside (the first render of this
+# tour had six black seconds that way).
+#
+# Timeline is 156 s; every `t` is absolute seconds from the start.
+format_version = 6
+name = "Coloring showcase"
+
+[render]
+size = "1920x1080"
+fps = 30
+ss = 2
+
+[render.coloring]
+method = "smooth"
+interior = "solid"
+
+[playback]
+pace = "settled"
+settle_timeout = 20
+
+# ============================================================ named coordinates
+[[location]]
+id = "home"
+re = "-0.6"
+im = "0.0"
+
+[[location]]
+id = "seahorse"
+re = "-0.7435"
+im = "0.1315"
+note = "Seahorse Valley: the orbit-shape self-test's view."
+
+[[location]]
+id = "elephant"
+re = "0.2925755"
+im = "-0.0149977"
+note = "Elephant Valley, as the grand tour visits it."
+
+[[location]]
+id = "spiral"
+re = "-0.74606136053292837"
+im = "0.13373885409252123"
+note = "A spiral in the seahorse valley."
+
+[[location]]
+id = "star"
+re = "-5.622026215230372127449695962629619262323360586420008593321040710646480406519801170093680228640766652668e-1"
+im = "6.428171490727752488996246566278309414729973976652820564054957159323664187387551726148229936564715015413e-1"
+note = "The star e98 target, here to 1e30x."
+
+# ============================================================ chapters
+[[segment]]
+id = "escape"
+title = "1. The escape count and the orbit's averages"
+t = 0
+
+[[segment]]
+id = "traps"
+title = "2. Orbit traps"
+t = 30
+
+[[segment]]
+id = "angles"
+title = "3. The escape angle"
+t = 44
+
+[[segment]]
+id = "orbit-shape"
+title = "4. The orbit's shape"
+t = 67
+
+[[segment]]
+id = "light"
+title = "5. Light, texture and relief"
+t = 93
+
+[[segment]]
+id = "inside"
+title = "6. The inside of the set"
+t = 111
+
+[[segment]]
+id = "deep"
+title = "7. At depth"
+t = 132
+
+# ============================================================ 1. the escape count
+[[keyframe]]
+id = "open"
+t = 0
+location = "home"
+zoom = 1.3
+max_iter = 1500
+palette = "ember"
+hold = 3
+transition = "fade"
+transition_secs = 1.0
+
+[[keyframe]]
+id = "to-seahorse"
+t = 5
+location = "seahorse"
+zoom = 1.3
+
+[[keyframe]]
+id = "smooth"
+t = 10
+zoom = 250
+max_iter = 5000
+hold = 4
+
+[[keyframe]]
+id = "stripe"
+t = 14
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { method = "stripe", stripe_freq = 6 }
+
+[[keyframe]]
+id = "triangle"
+t = 18
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { method = "triangle" }
+
+[[keyframe]]
+id = "distance"
+t = 22
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+palette = "ice"
+coloring = { method = "distance" }
+
+[[keyframe]]
+id = "fringe"
+t = 26
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { method = "fringe" }
+
+# ============================================================ 2. orbit traps
+[[keyframe]]
+id = "trap-cross"
+t = 33
+zoom = 3000
+max_iter = 6000
+palette = "coral-reef"
+hold = 3
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { method = "trap", trap = "cross" }
+
+[[keyframe]]
+id = "trap-star"
+t = 36
+hold = 3
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { trap = "star" }
+
+[[keyframe]]
+id = "trap-sine"
+t = 39
+hold = 1
+transition = "dissolve"
+transition_secs = 1.0
+trap_phase = 0
+coloring = { trap = "sine" }
+
+[[keyframe]]
+id = "trap-sine-turned"
+t = 44
+ease = "linear"
+trap_phase = 360
+
+# ============================================================ 3. the escape angle
+[[keyframe]]
+id = "out-of-seahorse"
+t = 48
+zoom = 1.3
+max_iter = 2000
+
+[[keyframe]]
+id = "to-elephant"
+t = 50
+location = "elephant"
+zoom = 1.3
+
+[[keyframe]]
+id = "decomposition"
+t = 55
+zoom = 400
+max_iter = 4000
+palette = "blueprint"
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { method = "decomposition" }
+
+[[keyframe]]
+id = "binary"
+t = 59
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+palette = "ember"
+coloring = { method = "smooth", binary_decomposition = true, binary_decomposition_strength = 0.7, equipotential_rays = true }
+
+[[keyframe]]
+id = "equipotentials"
+t = 63
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { binary_decomposition = false, equipotential_rays = false, equipotentials = true }
+
+# ============================================================ 4. the orbit's shape
+[[keyframe]]
+id = "out-of-elephant"
+t = 70
+zoom = 1.3
+max_iter = 2000
+
+[[keyframe]]
+id = "back-to-seahorse"
+t = 72
+location = "seahorse"
+zoom = 1.3
+
+[[keyframe]]
+id = "shape-spike"
+t = 77
+zoom = 800
+max_iter = 6000
+palette = "aurora"
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { equipotentials = false, method = "orbit-shape", orbit_shape = "spike" }
+
+[[keyframe]]
+id = "shape-swirl"
+t = 81
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { orbit_shape = "swirl" }
+
+[[keyframe]]
+id = "shape-area"
+t = 85
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { orbit_shape = "area" }
+
+[[keyframe]]
+id = "shape-swept"
+t = 89
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { orbit_shape = "swept" }
+
+# ============================================================ 5. light, texture, relief
+[[keyframe]]
+id = "relief"
+t = 99
+location = "spiral"
+zoom = "3e5"
+max_iter = 20000
+palette = "ember"
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { method = "smooth", light = true, light_steep = true }
+
+[[keyframe]]
+id = "band-texture"
+t = 103
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { light = false, light_steep = false, band_texture = "stripe", band_texture_amount = 3 }
+
+[[keyframe]]
+id = "bump"
+t = 107
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { band_texture = "none", stat_bump = "stripe", light = true }
+
+# ============================================================ 6. the inside
+[[keyframe]]
+id = "out-of-spiral"
+t = 116
+zoom = 1.3
+max_iter = 2000
+
+[[keyframe]]
+id = "period"
+t = 118
+location = "home"
+zoom = 1.3
+palette = "four-seasons"
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { stat_bump = "none", light = false, interior = "period" }
+
+[[keyframe]]
+id = "basins"
+t = 122
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { interior = "basin", interior_palette = "ice" }
+
+[[keyframe]]
+id = "julia"
+t = 128
+re = "0"
+im = "0"
+zoom = 1.1
+julia = true
+julia_re = -0.123
+julia_im = 0.745
+hold = 4
+transition = "dissolve"
+transition_secs = 1.0
+
+# ============================================================ 7. at depth
+[[keyframe]]
+id = "dive-start"
+t = 134
+julia = false
+location = "star"
+zoom = 2
+palette = "nebula"
+hold = 1.5
+transition = "dissolve"
+transition_secs = 1.0
+coloring = { interior = "solid", method = "orbit-shape", orbit_shape = "swirl" }
+
+[[keyframe]]
+id = "deep"
+t = 150
+zoom = "1e30"
+max_iter = 20000
+ease = "smoother"
+hold = 6
+fade_out_secs = 2.0
+
+# ============================================================ narration
+[[annotation]]
+kind = "caption"
+text = "Coloring the Mandelbrot set"
+t = 0.6
+secs = 3.0
+pos = "center"
+size = 40
+
+[[annotation]]
+kind = "caption"
+text = "Smooth iteration: how long each point takes to escape"
+t = 10.2
+secs = 3.6
+
+[[annotation]]
+kind = "caption"
+text = "Stripe average: the angle of each step of the orbit, averaged"
+t = 14.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Triangle inequality: where each step falls between its bounds"
+t = 18.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Distance estimate: how far each point lies from the set"
+t = 22.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Fringe: the direction the distance slopes"
+t = 26.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Orbit trap: how near each orbit comes to a cross"
+t = 33.2
+secs = 2.6
+
+[[annotation]]
+kind = "caption"
+text = "...to a star"
+t = 36.4
+secs = 2.4
+
+[[annotation]]
+kind = "caption"
+text = "...to a wave, its phase turning"
+t = 39.4
+secs = 4.4
+
+[[annotation]]
+kind = "caption"
+text = "Decomposition: the angle at which each orbit escapes"
+t = 55.2
+secs = 3.6
+
+[[annotation]]
+kind = "caption"
+text = "Binary decomposition and external rays, over Smooth iteration"
+t = 59.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Equipotential lines, evenly spaced at every depth"
+t = 63.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Orbit shape: how sharply each orbit turns"
+t = 77.2
+secs = 3.6
+
+[[annotation]]
+kind = "caption"
+text = "...which way it turns"
+t = 81.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "...the area it encloses"
+t = 85.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "...the area it sweeps"
+t = 89.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Relief: light from the distance estimate, 300,000x down"
+t = 99.2
+secs = 3.6
+
+[[annotation]]
+kind = "caption"
+text = "Band texture: the stripe average moving the band edges"
+t = 103.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Bump: the stripe average as a height, lit"
+t = 107.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Inside, by period: each bulb's cycle its own color"
+t = 118.2
+secs = 3.6
+
+[[annotation]]
+kind = "caption"
+text = "Basins: rings by how quickly each orbit settles"
+t = 122.4
+secs = 4.2
+
+[[annotation]]
+kind = "caption"
+text = "A Julia set's inside, by its basins"
+t = 128.4
+secs = 3.4
+
+[[annotation]]
+kind = "caption"
+text = "Down to 1e30x, colored by how each orbit swirls"
+t = 136
+secs = 4.0
+
+[[annotation]]
+kind = "caption"
+text = "Fractadyne"
+t = 151
+secs = 4.0
+pos = "center"
+size = 40

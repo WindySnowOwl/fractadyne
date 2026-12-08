@@ -20,7 +20,7 @@ Script-wide settings.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `format_version` | int | (required) | Schema version the script targets: 5 (4, 3 and 2 still play: they may not use `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render. |
+| `format_version` | int | (required) | Schema version the script targets: 6 (5, 4, 3 and 2 still play: they may not use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render. |
 | `name` | string | "" | Display name (shown in render progress and the end-of-script toast). |
 | `loop` | bool | false | Loop the tour during live playback (Tools -> Play tour). |
 | `render` | [render] | {} | How the tour is meant to be rendered — see below. |
@@ -221,6 +221,7 @@ A camera waypoint. The view eases from the previous keyframe to this one, ARRIVI
 | `trap_phase` | float, degrees | (inherit, else the coloring's) | The wave trap's phase here (the sine wave's or the square wave's; `[render.coloring]` `trap_phase`), in degrees and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the wave once through, 720 twice. Two keyframes at the same place with `ease = "linear"` turn it evenly while the camera stays still (a hold keeps its keyframe's phase). Up to a thousand turns either way. |
 | `interior_trap_phase` | float, degrees | (inherit, else the coloring's) | The inside's own trap's phase, as `trap_phase`. |
 | `rotate` | float, degrees | (inherit, else 0) | The view's rotation here, in degrees, positive turning the picture counterclockwise, and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the picture once around. A tour that never states it plays unturned. Up to a thousand turns either way. |
+| `coloring` | table | (inherit, else [render.coloring]) | The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = "stripe", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = "dissolve"` crossfades the change. The palette is `palette`'s. |
 
 ### `[[annotation]]` — repeatable
 

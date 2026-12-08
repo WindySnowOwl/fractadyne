@@ -1222,6 +1222,21 @@ impl Access {
     }
 }
 
+/// Every setting of the table from `from` into `to`, and nothing else (the palette, the cycle and
+/// the offset travel apart, as `CARRIED_ELSEWHERE` in the tests names them): what a tour keyframe's
+/// coloring starts from (`apply_sampled_settings`), whatever palette a keyframe has put on since.
+pub(crate) fn copy_table_fields(from: &ColoringSpec, to: &mut ColoringSpec) {
+    for f in &FIELDS {
+        match f.access {
+            Access::Flag(get, set) => set(to, get(from)),
+            Access::Real(get, set, ..) => set(to, get(from)),
+            Access::Count(get, set, ..) => set(to, get(from)),
+            Access::Choice(get, set, _) => set(to, get(from)),
+            Access::Rgb(get, set) => set(to, get(from)),
+        }
+    }
+}
+
 /// Read one key of the table into `spec`: `None` when the table has no such key, else whether the
 /// value was usable (clamped into range if it had to be, and named in `clamped` then).
 pub(crate) fn read_key(spec: &mut ColoringSpec, key: &str, text: &str, clamped: &mut Vec<&'static str>) -> Option<bool> {

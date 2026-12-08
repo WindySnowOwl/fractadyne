@@ -22,9 +22,15 @@ use serde::Deserialize;
 ///
 /// 5 — `formula_slice`, a custom formula's slice. Bumped although the key is additive, and refused in
 /// an older format, because an older build plays the formula untilted: this way it warns first.
-pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 5;
+///
+/// 6 — a keyframe's `coloring` table, the coloring from there on (coloring plan §11, the demo tour).
+/// Bumped and refused in an older format for the same reason: an older build plays the whole tour in
+/// one coloring.
+pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 6;
 /// The first format that may slice a formula.
 pub(crate) const SLICE_FORMAT: u32 = 5;
+/// The first format whose keyframes may change the coloring.
+pub(crate) const KEYFRAME_COLORING_FORMAT: u32 = 6;
 /// The first format whose `formula_params` glide.
 const VALUES_GLIDE_FORMAT: u32 = 4;
 /// The oldest format this build plays: v2 (v1 is refused with a migration message).
@@ -733,6 +739,10 @@ struct KeyframeFile {
     /// picture once around. Inherited forward from 0 (unturned).
     #[serde(default)]
     rotate: Option<f64>,
+    /// The coloring from here on (format 6): `[render.coloring]`'s keys, each replacing the setting
+    /// when the camera arrives here and inherited forward until a later keyframe changes it.
+    #[serde(default)]
+    coloring: Option<toml::Table>,
 }
 
 /// The wave traps' phases a keyframe states, inherited forward, in degrees and unwrapped (`None`:
@@ -812,7 +822,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
         repeatable: false,
         summary: "Script-wide settings.",
         fields: &[
-            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 5 (4, 3 and 2 still play: they may not use `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
+            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 6 (5, 4, 3 and 2 still play: they may not use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
             SchemaField { name: "name", ty: "string", default: "\"\"", doc: "Display name (shown in render progress and the end-of-script toast)." },
             SchemaField { name: "loop", ty: "bool", default: "false", doc: "Loop the tour during live playback (Tools -> Play tour)." },
             SchemaField { name: "render", ty: "[render]", default: "{}", doc: "How the tour is meant to be rendered — see below." },
@@ -922,6 +932,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "trap_phase", ty: "float, degrees", default: "(inherit, else the coloring's)", doc: "The wave trap's phase here (the sine wave's or the square wave's; `[render.coloring]` `trap_phase`), in degrees and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the wave once through, 720 twice. Two keyframes at the same place with `ease = \"linear\"` turn it evenly while the camera stays still (a hold keeps its keyframe's phase). Up to a thousand turns either way." },
             SchemaField { name: "interior_trap_phase", ty: "float, degrees", default: "(inherit, else the coloring's)", doc: "The inside's own trap's phase, as `trap_phase`." },
             SchemaField { name: "rotate", ty: "float, degrees", default: "(inherit, else 0)", doc: "The view's rotation here, in degrees, positive turning the picture counterclockwise, and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the picture once around. A tour that never states it plays unturned. Up to a thousand turns either way." },
+            SchemaField { name: "coloring", ty: "table", default: "(inherit, else [render.coloring])", doc: "The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = \"stripe\", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = \"dissolve\"` crossfades the change. The palette is `palette`'s." },
         ],
     },
     SchemaTable {
@@ -1705,6 +1716,9 @@ struct Kf {
     phases: TrapPhases,
     /// The view's rotation, degrees, unwrapped (interpolated along a glide; 0 until stated).
     rotate: f64,
+    /// The coloring keys the keyframes have named up to here, each its latest value (format 6;
+    /// `None` until one does): stepped at the keyframe, not glided.
+    coloring: Option<std::sync::Arc<Vec<(String, String)>>>,
 }
 
 /// The fully-resolved tour state at a moment in time: interpolated camera + the active keyframe's
@@ -1897,6 +1911,8 @@ pub(crate) struct Sampled {
     /// The view's rotation this frame, degrees, unwrapped (0: unturned); a viewport takes it
     /// wrapped ([`Sampled::turn`]).
     pub(crate) rotate: f64,
+    /// The coloring keys the keyframes have named up to this frame's (format 6), when any has.
+    pub(crate) coloring: Option<std::sync::Arc<Vec<(String, String)>>>,
 }
 
 impl Sampled {
@@ -2126,6 +2142,8 @@ impl Playback {
             ls,
             phases,
             rotate,
+            // Stepped at the keyframe, as the fractal is.
+            coloring: a.coloring.clone(),
         };
         // Holding at `a` (or past the final keyframe): return its state unchanged.
         if e <= a.at + a.hold || i + 1 >= n {
@@ -2841,6 +2859,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
     let mut ls = LsTour::default();
     let mut phases = TrapPhases::default();
     let mut rotate = 0.0f64;
+    let mut coloring: Option<std::sync::Arc<Vec<(String, String)>>> = None;
     for (i, k) in sf.keyframe.iter().enumerate() {
         let id = k.id.clone().unwrap_or_else(|| format!("#{}", i + 1));
         let at = match k.t {
@@ -3040,6 +3059,24 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             }
             rotate = d;
         }
+        // The coloring from here on (format 6), checked as `[render.coloring]` is: each key it
+        // names replaces the one before, the rest inherited.
+        if let Some(t) = &k.coloring {
+            let version = sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN);
+            if version < KEYFRAME_COLORING_FORMAT {
+                return Err(format!(
+                    "keyframe {id}: `coloring` needs format_version = {KEYFRAME_COLORING_FORMAT}"
+                ));
+            }
+            let mut list: Vec<(String, String)> = coloring.as_deref().cloned().unwrap_or_default();
+            for (key, value) in
+                resolve_coloring_in(Some(t), version, &format!("keyframe {id}: coloring"))?
+            {
+                list.retain(|(k, _)| *k != key);
+                list.push((key, value));
+            }
+            coloring = Some(std::sync::Arc::new(list));
+        }
         if let Some(j) = k.julia {
             julia = j;
         }
@@ -3111,6 +3148,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             ls: ls.clone(),
             phases,
             rotate,
+            coloring: coloring.clone(),
         });
     }
     let total = kfs.last().map(|k| k.at + k.hold).unwrap_or(0.0);
@@ -3297,16 +3335,25 @@ fn resolve_render(r: &RenderFile, version: u32) -> Result<TourRender, String> {
 /// key, so a misspelled coloring stops the tour instead of rendering in the viewer's. A script of
 /// format 2 states `light_angle` in radians; its value is kept in degrees, as format 3 states it.
 fn resolve_coloring(t: Option<&toml::Table>, version: u32) -> Result<Vec<(String, String)>, String> {
+    resolve_coloring_in(t, version, "[render.coloring]")
+}
+
+/// [`resolve_coloring`] for a table an error calls `what` (a keyframe's `coloring`, format 6).
+fn resolve_coloring_in(
+    t: Option<&toml::Table>,
+    version: u32,
+    what: &str,
+) -> Result<Vec<(String, String)>, String> {
     let Some(t) = t else { return Ok(Vec::new()) };
     let mut out = Vec::new();
     for (k, v) in t {
         let Some(f) = crate::coloring_fields::FIELDS.iter().find(|f| f.key == k.as_str()) else {
             return Err(format!(
-                "[render.coloring] has no key `{k}`; its keys are {}",
+                "{what} has no key `{k}`; its keys are {}",
                 crate::coloring_fields::KEYS.join(", ")
             ));
         };
-        let bad = || format!("[render.coloring] {k} = {v}: expected {}", f.tour_type());
+        let bad = || format!("{what} {k} = {v}: expected {}", f.tour_type());
         let mut text = crate::coloring_fields::toml_text(v).ok_or_else(bad)?;
         if version < 3 && k == "light_angle" {
             let rad = text.trim().parse::<f32>().map_err(|_| bad())?;
@@ -3411,14 +3458,15 @@ impl FractadyneApp {
     /// Put on a tour's `[render.coloring]` (checked when the script was read): each key it names
     /// replaces the setting, the rest stay as they are.
     pub(crate) fn apply_tour_coloring(&mut self, render: &TourRender) {
-        if render.coloring.is_empty() {
-            return;
+        if !render.coloring.is_empty() {
+            let mut spec = self.coloring_spec();
+            for (k, v) in &render.coloring {
+                crate::coloring_fields::read_key(&mut spec, k, v, &mut Vec::new());
+            }
+            self.apply_coloring_spec(&spec);
         }
-        let mut spec = self.coloring_spec();
-        for (k, v) in &render.coloring {
-            crate::coloring_fields::read_key(&mut spec, k, v, &mut Vec::new());
-        }
-        self.apply_coloring_spec(&spec);
+        // What a keyframe's coloring starts from (format 6, `apply_sampled_settings`).
+        self.tour_coloring_base = Some(self.coloring_spec());
     }
 
     /// Stop the active tour and hand the viewer their own iteration budget and coloring back.
@@ -3426,6 +3474,7 @@ impl FractadyneApp {
     /// and the tour running out — or a script's settings would silently become the session's.
     pub(crate) fn stop_playback(&mut self) {
         self.playback = None;
+        self.tour_coloring_base = None;
         // A tour's queued lookahead builds are for depths ALONG THE TOUR; nothing pumps them once
         // it stops (and the interactive pump must not inherit them), so drop them here rather
         // than hold finished orbits resident until the next `invalidate_refs`.
@@ -3497,6 +3546,22 @@ impl FractadyneApp {
         if let Some(m) = s.max_iter {
             self.render_cfg.max_iter = m;
             self.render_cfg.auto_iter = false;
+        }
+        // The keyframes' coloring (format 6): the table's settings as the tour started
+        // (`apply_tour_coloring`), with the keys the keyframes have named up to this one on them, put
+        // on only when that changes something. Not the palette, which `palette` sets below.
+        if let Some(list) = &s.coloring {
+            let now = self.coloring_spec();
+            let mut spec = now.clone();
+            if let Some(base) = &self.tour_coloring_base {
+                crate::coloring_fields::copy_table_fields(base, &mut spec);
+            }
+            for (k, v) in list.iter() {
+                crate::coloring_fields::read_key(&mut spec, k, v, &mut Vec::new());
+            }
+            if spec != now {
+                self.apply_coloring_spec(&spec);
+            }
         }
         if let Some(p) = &s.palette {
             self.apply_script_palette(p);
@@ -5672,6 +5737,10 @@ mod lsystem_tests;
 #[cfg(test)]
 #[path = "../tests/unit/scripting/trap_phase_tests.rs"]
 mod trap_phase_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/scripting/keyframe_coloring_tests.rs"]
+mod keyframe_coloring_tests;
 
 #[cfg(test)]
 #[path = "../tests/unit/scripting/rotate_tests.rs"]

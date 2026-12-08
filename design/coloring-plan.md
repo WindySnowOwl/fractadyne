@@ -2024,6 +2024,35 @@ is one of them (spike).
 - **Not measured**: the cost (estimated: one atan2, one sin and a few multiplies an iteration), f32
   sums on the GPU at depth, Julia views. A new GPU regime: rule 11.
 
+#### F4's text outlines as built (2026-12-07)
+
+The second source of F4 part 4's outlines (the user, 2026-11-14): text in a font, flattened as an
+SVG drawing's paths are (`trap_outline::outline_from_subs`, shared), so the trap and its GPU path are
+part 4's unchanged. `trap_text.rs`; the TODO's points to settle, settled:
+
+- **Where fonts come from**: the five the app already carries (Spline Sans, Barlow Condensed
+  SemiBold and Bold Italic, Routed Gothic, Share Tech Mono; SIL Open Font License), or a TrueType or
+  OpenType file the user picks, the dialog opening in the system's font folder (a collection's first
+  face). Not an enumerated list of the system's fonts: reading every installed font for its name is
+  per platform and slow, and a file dialog in the font folder names them anyway. `ttf-parser` was
+  already a dependency (the interface's CJK fonts); a file is at most 64 MB and untrusted.
+- **What the view stores**: the outline, as for SVG, its name the text and the font (“Fd” (Spline
+  Sans)), so it opens the same without the font.
+- **Layout**: one line, at most 64 characters, one glyph a character by its advance, kerned by the
+  `kern` table (a font that kerns only through GPOS by its advances); no shaping, so a script whose
+  letters join or reorder draws its isolated forms in typed order. Quadratics become cubics exactly.
+- **Distance**: to the outline, as SVG's (not to the filled glyph).
+- **Refusals in words**: no text, too long, a control character, a character the font has no glyph
+  for, a glyph drawn as a picture (a color emoji), a file that is not a font. Spaces only advance.
+- **The UI**: Text… beside Load SVG…, a window with the text, the font (and Font file…) and a
+  preview of the outline as it will be used; Use sets it. ⛔Picking the Outline shape with none
+  loaded opened the SVG file dialog and put the shape back when it was canceled, so Text… (in the
+  row that shape shows) was out of reach: it now starts from the window's example text and opens
+  the window.
+- **Tests**: unit `tests/unit/trap_text/tests.rs` (every carried font draws a word in the unit
+  frame, contours closed, a space advances, the refusals, the name); the walk's `trap-shape-text`
+  (another picture than the drawing's, the view carrying it).
+
 #### F3 as built (2026-12-07)
 
 - **The lane.** No F2: the shape takes the stripe's lane while the method is chosen, its sum in the
@@ -2314,7 +2343,8 @@ and order (2026-12-03, "yes").
 | 4     | D1 follow-ups: zoom videos say what they drop (done 2026-12-06, refused by name); the angle options in a zoom video (done 2026-12-07, "D1 in zoom videos"); a normalized export with the angle on several cards (done 2026-12-06) | finishes D1                                            |
 | 5     | F2: a fifth aux lane: not needed (2026-12-07): F3 takes the stripe's lane while it is chosen, the plan's alternative                                                                                                              | F3 needs a lane                                        |
 | 6     | F3: orbit shape: done 2026-12-07 ("F3 as built")                                                                                                                                                                                  | the user's request (2026-12-03)                        |
-| 7     | F4's text outlines                                                                                                                                                                                                                | the user's request (2026-11-14)                        |
+| 7     | F4's text outlines: done 2026-12-07 ("F4's text outlines as built", in §6 F)                                                                                                                                                      | the user's request (2026-11-14)                        |
+| 8     | A demo tour through every coloring method (the user, 2026-12-07, "when all of the coloring is done"): `tours/coloring-showcase.toml`, on tour format 6's keyframe `coloring`; done 2026-12-07                                     | the user's request (2026-12-07)                        |
 
 Proposed for after 0.4.0-beta.1: F1 (exponential smoothing for Newton), F5 (atom domains), F6
 (pixel-width traps), G1 to G7 (research; each starts with a prototype; G8 shipped as B10).

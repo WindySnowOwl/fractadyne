@@ -12,6 +12,22 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Tours can change the coloring, and a new tour shows every coloring method.** A keyframe can
+  carry a `coloring` table with any of `[render.coloring]`'s keys (tour format 6), so one tour can
+  move from Smooth iteration to the stripe average to an orbit trap and on: a change takes effect as
+  the camera arrives, and `transition = "dissolve"` crossfades it. `tours/coloring-showcase.toml`
+  uses it: two and a half minutes through every coloring method and the main options over them
+  (the traps, the escape angle and its lines, the orbit's shape, relief and bump, the inside by
+  period and by basins), with zooms between them and a dive to 1e30x at the end. An older build
+  warns before it plays a format 6 tour, which it would play in one coloring.
+- **An orbit trap in the shape of your own text.** The Outline trap's Drawing row has Text… beside
+  Load SVG…: type a word or a symbol and pick a font, and the letters' outlines become the trap, so
+  orbits that pass near them color the view in the shape of your lettering. The window previews the
+  outline as you type. The fonts are the five the app carries or any TrueType or OpenType file, so a
+  symbol font gives symbols; a character the font cannot draw is named rather than left out. The
+  view saves the outline itself, so it opens the same on a computer without the font. Picking the
+  Outline shape with no drawing loaded now starts from text ("Fd") with the Text window open,
+  instead of a file dialog. On the command line: `--trap-text TEXT` and `--trap-font NAME | FILE`.
 - **A new coloring method: Orbit shape.** It colors each point outside the set by the shape its
   orbit draws as it runs, with four choices under Shape: Spikes (how sharply the orbit turns), Swirl
   (which way and how fast it turns), Area (the area it encloses around 0) and Swept area (the area it

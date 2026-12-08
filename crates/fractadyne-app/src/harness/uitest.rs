@@ -582,6 +582,10 @@ enum Screen {
     /// outline in the reference buffer's last section); the panel's Drawing row with its name, and
     /// the view's text carrying the outline.
     TrapShapeOutline,
+    /// ...then text's outline (F4 part 4's second source): "Fd" in the app's own font, set as the
+    /// Text… window's Use sets it, with the window open over its preview; another picture than the
+    /// drawing's, and the view's text carrying it with the text and the font as its name.
+    TrapShapeText,
     /// ...then the point again with the trap's tail on, 4 iterations (F4 part 5): another picture
     /// than the point without it (`trap-shape-point`), the tail reaching the live view's iteration;
     /// the panel's Tail only box and its length.
@@ -2203,6 +2207,7 @@ fn build_steps() -> Vec<Step> {
         screen("trap-shape-point", Screen::TrapShapePoint),
         screen("trap-shape-star", Screen::TrapShapeStar),
         screen("trap-shape-outline", Screen::TrapShapeOutline),
+        screen("trap-shape-text", Screen::TrapShapeText),
         screen("trap-tail", Screen::TrapTail),
         screen("trap-sine-phase-0", Screen::TrapSinePhase0),
         screen("trap-sine-phase", Screen::TrapSinePhase),
@@ -4212,6 +4217,60 @@ impl FractadyneApp {
         });
     }
 
+    /// Text's outline (F4 part 4): another picture live than the drawing's (`trap-shape-outline`; 3
+    /// levels or more at the mean), the Text… window open, and the view's text carrying the outline
+    /// with the text and the font as its name.
+    fn uitest_trap_text_checks(
+        &self,
+        ut: &UiTest,
+        view: Option<&(Vec<u8>, [u32; 2])>,
+        checks: &mut Vec<Check>,
+    ) {
+        let before = "trap-shape-outline";
+        let b = ut.results.iter().rev().find(|r| r.name == before);
+        let d = view.zip(b).and_then(|((px, _), b)| {
+            let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
+            let s: f64 = px
+                .chunks_exact(4)
+                .zip(prev.chunks_exact(4))
+                .map(|(p, q)| {
+                    (0..3)
+                        .map(|k| (p[k] as f64 - q[k] as f64).abs())
+                        .sum::<f64>()
+                })
+                .sum();
+            Some(s / (3 * (px.len() / 4)).max(1) as f64)
+        });
+        checks.push(Check {
+            name: "trap-shape-text-drawn-live".into(),
+            verdict: if d.is_some_and(|d| d >= 3.0) && self.trap_text_dialog.open {
+                Verdict::Pass
+            } else {
+                Verdict::Fail
+            },
+            detail: format!(
+                "against {before}, the mean difference in levels: {d:?}; the Text window open: {}",
+                self.trap_text_dialog.open
+            ),
+        });
+        let text = self.view_metadata();
+        let name = "trap_outline_name=\u{201c}Fd\u{201d} (Spline Sans)";
+        let carried = text.lines().any(|l| l.starts_with("trap_outline=M "))
+            && text.lines().any(|l| l == name);
+        checks.push(Check {
+            name: "trap-shape-text-in-the-view".into(),
+            verdict: if carried {
+                Verdict::Pass
+            } else {
+                Verdict::Fail
+            },
+            detail: format!(
+                "the view's text carries the outline and {name}: {carried} ({} bytes)",
+                text.len()
+            ),
+        });
+    }
+
     fn uitest_equalize_checks(&self, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
         let before = "palette-scale-linear";
         let b = ut.results.iter().rev().find(|r| r.name == before);
@@ -5385,6 +5444,8 @@ impl FractadyneApp {
         self.method_sheet.open = false;
         // The Custom coloring window, and its hook: each `color-hook-*` step sets its own.
         self.color_hook_dialog.open = false;
+        // The trap's Text… window (`trap-shape-text` opens it).
+        self.trap_text_dialog.open = false;
         self.coloring.hook.turn_off();
         self.harness.uitest_sheet_budget = None;
         self.harness.uitest_sheet_hold = false;
@@ -6526,6 +6587,18 @@ impl FractadyneApp {
                 self.coloring.trap_phase_anim = false;
                 self.dialogs.right_panel_open = true;
             }
+            // The drawing's view and trap, with text's outline as the Text… window's Use sets it.
+            Screen::TrapShapeText => {
+                self.trap_text_dialog.text = "Fd".into();
+                self.trap_text_dialog.font = crate::trap_text::FontChoice::default();
+                let (o, name) =
+                    crate::trap_text::text_outline_in("Fd", &self.trap_text_dialog.font)
+                        .expect("the walk's text");
+                self.coloring.set_outline(Some(o), name);
+                self.coloring.trap_type = crate::TrapType::Outline;
+                self.trap_text_dialog.open = true;
+                self.dialogs.right_panel_open = true;
+            }
             // F4 part 5: the point at the same view with the trap's tail on, the shortest, to show at
             // this depth: most orbits here escape within a few dozen iterations, and at 8 the frame
             // moved 2.9 levels, the inside most (RTX 3080, 2026-11-26).
@@ -7538,6 +7611,7 @@ impl FractadyneApp {
                     | Screen::TrapSineHarmonics
                     | Screen::TrapPhaseAnimating
                     | Screen::TrapShapeOutline
+                    | Screen::TrapShapeText
                     | Screen::TrapTail
                     | Screen::BandTextureOff
                     | Screen::BandTexture
@@ -8622,6 +8696,9 @@ impl FractadyneApp {
         }
         if let StepKind::Screen(Screen::TrapShapeOutline) = step.kind {
             self.uitest_trap_outline_checks(ut, inside_view.as_ref(), &mut checks);
+        }
+        if let StepKind::Screen(Screen::TrapShapeText) = step.kind {
+            self.uitest_trap_text_checks(ut, inside_view.as_ref(), &mut checks);
         }
         if let StepKind::Screen(Screen::TrapTail) = step.kind {
             self.uitest_trap_tail_checks(ut, inside_view.as_ref(), &mut checks);
