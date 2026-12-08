@@ -2434,10 +2434,21 @@ fn period_pert_delta(f: u32, z: Cdf, dz: Cdf) -> Cdf {
 // Mode 0's walk from the reference index `ref0` and δz `dz0`, stepping and rebasing as its loop does:
 // (period, log2 |λ|), (0, 0) for none. A return is the loop's own repeat test loosened: the same
 // phase of the reference (`cyc_n`'s rule, folded into the reference's own cycle) and δz back within
-// PERIOD_TOL of itself, relative to its own size. ⛔Never the full z: at a satellite minibrot the
-// orbit shadows its parent's cycle and the full z came back within PERIOD_TOL after 53 and after
-// 106 of 159 steps (3e6x, 2026-12-06), |λ| < 1 over the 106; the reference's phase there is another,
-// and δz carries the pixel's own difference at full relative precision at any depth.
+// PERIOD_TOL of itself, relative to its own size. ⛔Never the full z against |z|: at a satellite
+// minibrot the orbit shadows its parent's cycle and the full z came back within PERIOD_TOL of |z|
+// after 53 and after 106 of 159 steps (3e6x, 2026-12-06), |λ| < 1 over the 106; the reference's phase
+// there is another, and δz carries the pixel's own difference at full relative precision at any depth.
+// ⭐⭐BUT THE SAME POINT CAN COME BACK AT ANOTHER PHASE. A rebase restarts the reference at index 0
+// where the orbit passes near 0, and where that pass is a near tie the loop rebases a step earlier on
+// one lap than on the next: after one lap the same z is described from another index, and the phase
+// test turned the return down until the description repeated too. On the RX 6800 XT 38 of 363
+// pixels of the self-test's period-159 minibrot read 318, 477, 795 or more where the CPU reads 159;
+// a diagnostic build showed each one's first same-phase return AT the multiple it read, δz there
+// within 1e-6 to 1e-7 of the start's (dev.69, 2026-12-08). So at another phase the return is the full
+// z's: the two reference points' difference (exact where they are near) plus δz's, against the same
+// PERIOD_TOL of the START'S |δz|, the pixel's own offset, which is far below the |z| the shadows came
+// back within. The same-phase test first, as before, so a card whose laps keep their phase reads
+// what it read.
 fn period_walk_pert(ref0: u32, dz0: Cdf, dc: Cdf, praw: u32, cap: u32) -> vec2<f32> {
     if (!period_holo(iu.formula)) { return vec2<f32>(0.0, 0.0); }
     let d = period_degree(iu.formula);
@@ -2481,8 +2492,15 @@ fn period_walk_pert(ref0: u32, dz0: Cdf, dc: Cdf, praw: u32, cap: u32) -> vec2<f
         }
         ph = select(ph + 1u, ref_n, rebased);
         if (ph == iu.fold_end && iu.fold_by != 0u) { ph = ph - iu.fold_by; }
-        if (ph == ph0 && lg < 0.0) {
-            let e = c_sub(dz, dz0);
+        if (lg < 0.0) {
+            var e: Cdf;
+            if (ph == ph0) {
+                e = c_sub(dz, dz0);
+            } else {
+                let zc = orbit_cdf(reference[ref_n]);
+                let z0c = orbit_cdf(reference[ref0]);
+                e = c_add(cset(df_sub(zc.re, z0c.re), df_sub(zc.im, z0c.im)), c_sub(dz, dz0));
+            }
             let ef = vec2<f32>(e.re.x, e.im.x);
             if (dot(ef, ef) <= tol2) { return period_found(j, lg, arg_l, d); }
         }
