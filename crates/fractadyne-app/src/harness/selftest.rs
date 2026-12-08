@@ -12865,6 +12865,10 @@ zoom = \"1e94\"
                 // other placements.
                 trap_phase: 30.0,
                 interior_trap_phase: -45.0,
+                trap_pivot_x: 0.25,
+                trap_pivot_y: -0.5,
+                interior_trap_pivot_x: -1.0,
+                interior_trap_pivot_y: 0.5,
                 trap_harmonics: 9,
                 interior_trap_harmonics: 3,
                 trap_sine_harmonics: 4,

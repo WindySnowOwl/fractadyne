@@ -411,7 +411,23 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
         }
         r.on_hover_text(&center_hover);
     }
-    if spec.turns {
+    // The point the shape turns around, an offset from its center (user 2026-12-08): every shape.
+    let pivot_hover = format!(
+        "{}\n\n{}",
+        tr!(panel_trap_pivot_hover),
+        tr!(panel_double_click_reset)
+    );
+    let [px, py] = &mut place.pivot;
+    for (label, value) in [(tr!(panel_trap_pivot_x), px), (tr!(panel_trap_pivot_y), py)] {
+        let r = labelled(ui, &label, |ui| {
+            ui.add(egui::Slider::new(value, crate::slider_range::TRAP_PIVOT).fixed_decimals(3))
+        });
+        if slider_double_clicked(&r) {
+            *value = 0.0;
+        }
+        r.on_hover_text(&pivot_hover);
+    }
+    if place.turns(shape) {
         let r = labelled(ui, &tr!(panel_trap_rotation), |ui| {
             ui.add(egui::Slider::new(&mut place.rotation, crate::slider_range::TRAP_ROTATION).suffix("°").fixed_decimals(1))
         });
@@ -449,15 +465,23 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
         }
         r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_sine_harmonics_hover), tr!(panel_double_click_reset)));
     }
-    // A wave's phase, and its animation at the palette's Speed (user 2026-11-25).
-    if spec.phased {
+    // A wave's phase, and its animation at the palette's Speed (user 2026-11-25); every other shape that
+    // turns takes one too, which turns it (user 2026-12-08; `TrapSpec::period`).
+    if place.takes_phase(shape) {
         let r = labelled(ui, &tr!(panel_trap_phase), |ui| {
             ui.add(egui::Slider::new(&mut place.phase, crate::slider_range::TRAP_PHASE).suffix("°").fixed_decimals(1))
         });
         if slider_double_clicked(&r) {
             place.phase = reset.phase;
         }
-        r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_phase_hover), tr!(panel_double_click_reset)));
+        let what = if spec.phased {
+            tr!(panel_trap_phase_hover)
+        } else if place.has_pivot() {
+            tr!(panel_trap_phase_pivot_hover)
+        } else {
+            tr!(panel_trap_phase_turn_hover)
+        };
+        r.on_hover_text(format!("{}\n\n{}", what, tr!(panel_double_click_reset)));
         labelled(ui, "", |ui| {
             ui.checkbox(phase_anim, tr!(panel_trap_phase_animate)).on_hover_text(tr!(panel_trap_phase_animate_hover))
         });

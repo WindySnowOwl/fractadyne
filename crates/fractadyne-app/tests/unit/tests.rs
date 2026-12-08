@@ -377,6 +377,7 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "interior_period_strength",
     // Written only with a trap moved, turned or sized (F4).
     "trap_x", "trap_y", "trap_rotation", "trap_size", "trap_phase", "trap_harmonics", "trap_sine_harmonics",
+    "trap_pivot_x", "trap_pivot_y", "interior_trap_pivot_x", "interior_trap_pivot_y",
     "interior_trap", "interior_trap_x", "interior_trap_y", "interior_trap_rotation", "interior_trap_size", "interior_trap_phase",
     "interior_trap_harmonics", "interior_trap_sine_harmonics",
     // Written only when a trap the picture uses is the outline (F4, part 4).

@@ -3211,6 +3211,16 @@ panel-trap-phase = Phase
 panel-trap-phase-hover = Shift the wave along itself: a full wave every 360°. Each phase draws its own pattern of bands.
 panel-trap-phase-animate = Animate the phase
 panel-trap-phase-animate-hover = Cycle the phase over time, at the Speed slider's rate. Each frame calculates the view again, so a deep view animates slowly.
+# The phase of a trap shape that is not a wave (user 2026-12-08): it turns the shape, on top of its
+# rotation, by one step of the shape's symmetry over 360°: 72° for the star, 90° for the square and the
+# cross, 60° for the hexagon, 180° for the line and the S curve, a full turn for the sinc and a drawing.
+panel-trap-phase-turn-hover = Turn the shape on top of its rotation: over 360° the phase turns it to the next position where it looks the same, a fifth of a turn for the star and a quarter for the square. Each phase draws its own pattern.
+# The phase of a trap that turns around a pivot off its center (user 2026-12-08): a whole turn every 360°.
+panel-trap-phase-pivot-hover = Turn the shape around its pivot, on top of its rotation: a whole turn every 360°. Each phase draws its own pattern.
+# The point a trap turns around, as an offset from its center in the orbit's plane (user 2026-12-08); x and y, as the center's.
+panel-trap-pivot-x = Pivot x
+panel-trap-pivot-y = Pivot y
+panel-trap-pivot-hover = The point the shape turns around, as an offset from its center: 0, 0 turns it about its own center. Off its center, the rotation and the phase move the shape around this point, the point and the circle too.
 # The square wave trap's harmonics (user 2026-11-25): how many of its odd harmonics are summed, 1 to 32.
 panel-trap-harmonics = Harmonics
 panel-trap-harmonics-hover = How many of the square wave's odd harmonics are added up: 1 is a sine wave, and more make its corners sharper and its sides steeper. Each one is a little more calculation in every step of every orbit. Also --trap-harmonics for --render.

@@ -305,6 +305,17 @@ pub struct ColoringSpec {
     pub interior_trap_rotation: f32,
     #[serde(default = "default_trap_size")]
     pub interior_trap_size: f32,
+    /// The point each trap turns around, as an offset from its center in the orbit's plane (user
+    /// 2026-12-08), the method's and the inside's own; 0, 0, its own center, and absent from every
+    /// session from before it: as before.
+    #[serde(default)]
+    pub trap_pivot_x: f32,
+    #[serde(default)]
+    pub trap_pivot_y: f32,
+    #[serde(default)]
+    pub interior_trap_pivot_x: f32,
+    #[serde(default)]
+    pub interior_trap_pivot_y: f32,
     /// The sine wave trap's phase, in degrees (a full wave every 360°), the method's and the
     /// inside's own; 0, and absent from every session from before it: as before.
     #[serde(default)]
@@ -1153,6 +1164,10 @@ impl Default for ColoringSpec {
             interior_trap_y: 0.0,
             interior_trap_rotation: 0.0,
             interior_trap_size: default_trap_size(),
+            trap_pivot_x: 0.0,
+            trap_pivot_y: 0.0,
+            interior_trap_pivot_x: 0.0,
+            interior_trap_pivot_y: 0.0,
             trap_phase: 0.0,
             interior_trap_phase: 0.0,
             trap_harmonics: DEFAULT_TRAP_HARMONICS,

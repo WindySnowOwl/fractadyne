@@ -3523,6 +3523,8 @@ pub(crate) mod slider_range {
     /// The orbit trap's center (each coordinate), turn in degrees and size (`--trap-center`,
     /// `--trap-rotation`, `--trap-size`; coloring plan F4). The size's slider is logarithmic.
     pub(crate) const TRAP_CENTER: RangeInclusive<f32> = -4.0..=4.0;
+    /// A trap's pivot, an offset from its center ([`fractadyne_core::coloring::TrapPlace::pivot`]).
+    pub(crate) const TRAP_PIVOT: RangeInclusive<f32> = -4.0..=4.0;
     pub(crate) const TRAP_ROTATION: RangeInclusive<f32> = -180.0..=180.0;
     /// The waves' phase, degrees: a full wave.
     pub(crate) const TRAP_PHASE: RangeInclusive<f32> = -180.0..=180.0;
@@ -3595,19 +3597,46 @@ pub(crate) fn equalize_of(v: f32) -> f32 {
 /// The trap's placement a spec carries (coloring plan F4), clamped into the panel's ranges; an
 /// unreadable number takes its default.
 pub(crate) fn trap_place_of(s: &fractadyne_state::ColoringSpec) -> TrapPlace {
-    trap_place_from(s.trap_x, s.trap_y, s.trap_rotation, s.trap_size, s.trap_phase, [s.trap_harmonics, s.trap_sine_harmonics])
+    TrapPlace {
+        pivot: trap_pivot_from(s.trap_pivot_x, s.trap_pivot_y),
+        ..trap_place_from(
+            s.trap_x,
+            s.trap_y,
+            s.trap_rotation,
+            s.trap_size,
+            s.trap_phase,
+            [s.trap_harmonics, s.trap_sine_harmonics],
+        )
+    }
+}
+
+/// A pivot a spec carries ([`TrapPlace::pivot`]), clamped into the panel's range; an unreadable number
+/// takes 0.
+fn trap_pivot_from(x: f32, y: f32) -> [f32; 2] {
+    let r = slider_range::TRAP_PIVOT;
+    let c = |v: f32| {
+        if v.is_finite() {
+            v.clamp(*r.start(), *r.end())
+        } else {
+            0.0
+        }
+    };
+    [c(x), c(y)]
 }
 
 /// The inside's own trap's placement a spec carries, as [`trap_place_of`].
 pub(crate) fn interior_trap_place_of(s: &fractadyne_state::ColoringSpec) -> TrapPlace {
-    trap_place_from(
-        s.interior_trap_x,
-        s.interior_trap_y,
-        s.interior_trap_rotation,
-        s.interior_trap_size,
-        s.interior_trap_phase,
-        [s.interior_trap_harmonics, s.interior_trap_sine_harmonics],
-    )
+    TrapPlace {
+        pivot: trap_pivot_from(s.interior_trap_pivot_x, s.interior_trap_pivot_y),
+        ..trap_place_from(
+            s.interior_trap_x,
+            s.interior_trap_y,
+            s.interior_trap_rotation,
+            s.interior_trap_size,
+            s.interior_trap_phase,
+            [s.interior_trap_harmonics, s.interior_trap_sine_harmonics],
+        )
+    }
 }
 
 /// `counts`: the square wave's harmonics and the sine wave's overlaid ones.
@@ -3620,6 +3649,7 @@ fn trap_place_from(x: f32, y: f32, rotation: f32, size: f32, phase: f32, counts:
         phase: if phase.is_finite() { fractadyne_core::coloring::wrap_degrees(phase) } else { 0.0 },
         harmonics: counts[0].clamp(*slider_range::TRAP_HARMONICS.start(), *slider_range::TRAP_HARMONICS.end()),
         sine_harmonics: counts[1].clamp(*slider_range::TRAP_HARMONICS.start(), *slider_range::TRAP_HARMONICS.end()),
+        pivot: [0.0, 0.0],
     }
 }
 
@@ -10448,6 +10478,30 @@ impl FractadyneApp {
                 }
             }
         }
+        // The point each trap turns around, an offset from its center (user 2026-12-08).
+        for (flag, place) in [
+            ("--trap-pivot", &mut self.coloring.trap_place),
+            (
+                "--interior-trap-pivot",
+                &mut self.coloring.interior_trap_place,
+            ),
+        ] {
+            if let Some(text) = val(flag) {
+                let parts: Vec<Option<f32>> = text
+                    .split(',')
+                    .map(|t| t.trim().parse::<f32>().ok().filter(|v| v.is_finite()))
+                    .collect();
+                match parts.as_slice() {
+                    [Some(x), Some(y)] => place.pivot = trap_pivot_from(*x, *y),
+                    _ => {
+                        eprintln!(
+                            "fractadyne: {flag}: \"{text}\" is not two numbers, such as 0.5,0."
+                        );
+                        crate::exit(2)
+                    }
+                }
+            }
+        }
         if let Some(d) = val("--interior-trap-rotation").map(|s| arg_parse::<f32>("--interior-trap-rotation", s, "a number of degrees")) {
             let r = slider_range::TRAP_ROTATION;
             self.coloring.interior_trap_place.rotation = d.clamp(*r.start(), *r.end());
@@ -10990,6 +11044,8 @@ impl FractadyneApp {
             trap_rotation: self.coloring.trap_place.rotation,
             trap_size: self.coloring.trap_place.size,
             trap_phase: self.coloring.trap_place.phase,
+            trap_pivot_x: self.coloring.trap_place.pivot[0],
+            trap_pivot_y: self.coloring.trap_place.pivot[1],
             trap_harmonics: self.coloring.trap_place.harmonics,
             trap_sine_harmonics: self.coloring.trap_place.sine_harmonics,
             interior_trap: self.coloring.interior_trap.map_or(String::new(), |t| t.key().to_string()),
@@ -10998,6 +11054,8 @@ impl FractadyneApp {
             interior_trap_rotation: self.coloring.interior_trap_place.rotation,
             interior_trap_size: self.coloring.interior_trap_place.size,
             interior_trap_phase: self.coloring.interior_trap_place.phase,
+            interior_trap_pivot_x: self.coloring.interior_trap_place.pivot[0],
+            interior_trap_pivot_y: self.coloring.interior_trap_place.pivot[1],
             interior_trap_harmonics: self.coloring.interior_trap_place.harmonics,
             interior_trap_sine_harmonics: self.coloring.interior_trap_place.sine_harmonics,
             trap_outline: self.coloring.trap_outline.as_ref().map_or_else(String::new, |o| o.text().to_string()),
@@ -14960,7 +15018,11 @@ impl FractadyneApp {
         let c = &self.coloring;
         let reads = c.color_method == ColorMethod::OrbitTrap || c.inside_reads_trap(c.color_method);
         let t = c.trap();
-        reads && (t.shape.spec().phased || t.inside.is_some_and(|(s, _)| s.spec().phased))
+        // The settings themselves for the pivot: the trap's placement has it folded into its center.
+        reads
+            && (c.trap_place.takes_phase(t.shape)
+                || t.inside
+                    .is_some_and(|(s, _)| c.interior_trap_place.takes_phase(s)))
     }
 
     /// Advance the palette animation for this frame (offset shift, or random morph).
@@ -15000,7 +15062,7 @@ impl FractadyneApp {
                     (Some(self.coloring.trap_type), &mut self.coloring.trap_place),
                     (self.coloring.interior_trap, &mut self.coloring.interior_trap_place),
                 ] {
-                    if shape.is_some_and(|s| s.spec().phased) {
+                    if shape.is_some_and(|s| place.takes_phase(s)) {
                         place.phase = fractadyne_core::coloring::wrap_degrees(place.phase + step);
                     }
                 }
