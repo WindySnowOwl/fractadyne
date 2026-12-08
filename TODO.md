@@ -8306,8 +8306,13 @@ Mockups: [design/mockups/](design/mockups/).
   these for beta 2"): the vibrating ring (r = 1 + a cos(nθ) cos φ, its phase a standing wave), the
   ripples (concentric circles moving outward with the phase) and the drum (the still lines of a round
   drum's (m, n) mode, exact as lines and circles; with a second mode, the phase morphing one Chladni
-  figure into the other). Planned in `design/coloring-plan.md` §12, with three questions to ask when
-  the work starts; prototype `local/research_notes/Fractal coloring methods/prototype/circular-waves/`.
+  figure into the other). Planned in `design/coloring-plan.md` §12; prototype
+  `local/research_notes/Fractal coloring methods/prototype/circular-waves/`. The user's answers
+  (2026-12-08): the ring also runs, the ripples fill the view (out to the escape circle: unbounded rings
+  turn the outside to noise, `ripples_fill.png`), the drum's second mode any (m, n) with a curated list
+  of suggestions. PROPOSED, to confirm: a fourth shape, the vibrating polygon (edges as strings pinned
+  at the corners; the user: "Also consider standing waves on the edges of polygons"), and the square
+  plate's Chladni figure as the drum's second shape (§12's two questions).
 - [ ] ⭐**0.4.0-beta.1 TARGET: finish the coloring work, with the orbit-shape colorings** (the user,
   2026-12-03: "For the .4 beta 1 release, let's target finishing the coloring work with these
   items."). After the deep-drag work (stage 3 of `VALUE_REFRESH`). The scope, confirmed by the user the same day ("yes"), is in
