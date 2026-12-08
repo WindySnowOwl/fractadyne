@@ -381,6 +381,8 @@ menu-tools-tour-from-view = 현재 뷰로 투어 만들기…
 menu-tools-tour-from-view-hover = 전체 뷰에서 현재 뷰까지 확대하는 투어를 만듭니다 — 캡션을 추가하고 다이브 시간을 정합니다. 편집, 재생, 렌더링할 수 있는 투어 스크립트(.toml)로 저장됩니다.
 menu-tools-render-tour = 투어 렌더링…
 menu-tools-render-tour-hover = 불러온 투어를 별도 프로세스에서 PNG 프레임 시퀀스(선택적으로 mp4)로 렌더링합니다.
+menu-tools-render-zoom-video = 줌 동영상 렌더링…
+menu-tools-render-zoom-video-hover = 집합 전체에서 현재 뷰까지 곧장 들어가는 다이브를 동영상으로 렌더링합니다. 다이브를 한 번만 계산하고 모든 프레임을 그것으로 만들기 때문에 보통 투어 렌더링보다 몇 배 빠르지만, 곧장 확대해 들어가는 것만 할 수 있습니다.
 menu-tools-close-player = 투어 플레이어 닫기
 menu-tools-close-player-hover = 투어를 멈추고, 플레이어를 닫고, 사용자의 반복 및 채색 설정을 복원합니다
 menu-tools-render-farm = 팜에서 렌더링…
@@ -485,6 +487,48 @@ dlg-save-failed = 저장 실패: { $error }
 dlg-gpu-not-available = GPU를 사용할 수 없음
 # The name of the plain-text file type in a save dialog (the extension .txt is added by the code).
 dlg-filter-text = 텍스트
+crash-dialog-title = Fractadyne을 종료해야 합니다
+crash-dialog-body = Fractadyne에 복구할 수 없는 오류가 발생하여 종료해야 합니다.
+
+    { $what }
+    오류: { $reason }
+
+    확인하거나 시도해 볼 사항:
+    { $tips }
+
+    충돌 보고서를 다음 위치에 저장했습니다:
+    { $path }
+
+    문제를 고칠 수 있도록 보고서를 보내 주십시오: { $url }에서 새 이슈에 첨부하거나, { $email }(으)로 이메일을 보내 주십시오. Fractadyne을 다시 시작하면 도움말 ▸ 문제 보고가 보고서를 자동으로 첨부합니다.
+
+    보고서가 있는 폴더를 여시겠습니까?
+crash-what-driver-compiling = Fractadyne의 셰이더를 컴파일하는 중에 그래픽 드라이버({ $module })가 충돌했습니다.
+crash-what-driver = 그래픽 드라이버({ $module })가 충돌했습니다.
+crash-what-device-lost = 그래픽 카드가 응답을 멈춰 드라이버가 카드를 재설정했습니다.
+crash-what-module = Fractadyne이 { $module } 내부에서 충돌했습니다.
+crash-what-native = Fractadyne이 충돌했습니다.
+crash-what-bug = Fractadyne이 자체 코드의 오류로 멈췄습니다.
+crash-what-window = 창을 열 수 없었습니다.
+crash-what-no-device = 그래픽 장치를 열 수 없었습니다. Fractadyne에는 Vulkan 또는 OpenGL 4.3 이상을 지원하는 그래픽 드라이버가 필요합니다.
+crash-what-unsupported = 이 그래픽 드라이버에는 Fractadyne에 필요한 기능이 없습니다. Fractadyne은 Vulkan 또는 OpenGL 4.3 이상에서 실행됩니다.
+crash-detail-when = 시점: { $phase }
+crash-phase-window = 시작할 때, 창을 여는 중
+crash-phase-device = 시작할 때, 그래픽 장치를 시작하는 중
+crash-phase-shaders = 시작할 때, 그래픽 셰이더를 준비하는 중
+crash-phase-running = Fractadyne 실행 중
+crash-detail-shader = 컴파일 중인 셰이더: { $shader }
+crash-detail-activity = 작업: { $activity }
+crash-detail-graphics = 그래픽: { $card }({ $api }, 드라이버 { $driver })
+crash-detail-graphics-no-driver = 그래픽: { $card }({ $api })
+crash-tip-remote = 원격 데스크톱 세션이며, 이런 세션에는 그래픽 가속이 없는 경우가 많습니다: 컴퓨터 앞에서 직접 Fractadyne을 시작하십시오.
+crash-tip-driver-vendor = { $vendor } 웹사이트에서 이 카드용 최신 그래픽 드라이버를 설치하십시오. 노트북이나 브랜드 컴퓨터(Lenovo, Dell, HP 등)는 제조사가 드라이버를 맞춤 설정하기 때문에 { $vendor } 설치 프로그램이 설치를 거부하는 경우가 많은데, 그럴 때는 컴퓨터 제조사의 지원 사이트에서 받으십시오. 컴퓨터에 처음부터 들어 있던 드라이버는 몇 년 전 것인 경우가 많습니다.
+crash-tip-driver = 그래픽 카드를 만든 회사(Intel, NVIDIA, AMD 등)의 웹사이트에서 최신 그래픽 드라이버를 설치하십시오. 노트북이나 브랜드 컴퓨터(Lenovo, Dell, HP 등)는 제조사가 드라이버를 맞춤 설정하기 때문에 설치 프로그램이 설치를 거부하는 경우가 많은데, 그럴 때는 컴퓨터 제조사의 지원 사이트에서 받으십시오. 컴퓨터에 처음부터 들어 있던 드라이버는 몇 년 전 것인 경우가 많습니다.
+crash-tip-other-card = 이 컴퓨터에 두 번째 그래픽 카드가 있다면(많은 노트북에 있습니다) 그 카드에서 Fractadyne을 시작하십시오: fractadyne --list-adapters는 카드 목록을 보여 주고, fractadyne --adapter 2는 두 번째 카드에서 시작합니다.
+crash-tip-again = Fractadyne을 다시 시작하십시오. 오류가 다시 나타나면, 충돌 보고서가 있어야 문제를 고칠 수 있습니다.
+crash-tip-next-opengl = Fractadyne을 다시 시작하십시오: Vulkan 대신 OpenGL로 시작하므로 이 충돌을 피할 수 있을지도 모르며, 이 컴퓨터에서는 계속 OpenGL을 사용합니다.
+crash-tip-newer = 더 새로운 Fractadyne이 있는지 확인하십시오(도움말 ▸ 업데이트 확인): 이 문제가 이미 고쳐졌을 수 있습니다.
+gpu-unsupported-reason = { $card }은(는) { $api }에서 셰이더당 스토리지 버퍼를 { $have }개 제공하지만, Fractadyne에는 { $need }개가 필요합니다.
+gpu-backend-failed-reason = 창에 그래픽 장치가 없습니다(eframe이 wgpu 렌더 상태를 주지 않았습니다).
 
 ## Asked after a session that did not shut down cleanly
 
@@ -1450,6 +1494,8 @@ help-key-mouse-wheel = 마우스 휠
 help-nav-wheel = 커서 쪽으로 확대/축소합니다. 빨리 돌릴수록 한 칸에 더 많이 줌합니다. 특징점에 줌 맞추기를 켜면, 미니브로트 근처에서 확대할 때 줌이 미니브로트 쪽으로 끌려갑니다.
 help-key-shift-drag = Shift+드래그
 help-nav-shift-drag = 영역 줌 — 사각형을 드래그하면 그 영역이 뷰를 채우도록 줌합니다.
+help-key-ctrl-drag = Ctrl+드래그
+help-nav-ctrl-drag = 뷰를 돌립니다: 그림이 포인터를 따라 중심을 축으로 회전합니다. 탐색 ▸ 회전에 각도가 표시되며, 그것을 더블클릭하면 뷰를 똑바로 되돌립니다.
 # $icon: the click-to-zoom toolbar button's symbol.
 help-key-click-zoom = 클릭하여 줌({ $icon })
 help-nav-click-zoom = 도구 모음의 과녁 버튼을 켭니다(단일 뷰): 그러면 왼쪽 클릭은 설정된 배수만큼 그 점으로 다이브하고, 오른쪽 클릭은 되돌아 나옵니다. 드래그는 그대로 이동입니다. 배수(2–100×)는 오른쪽 패널의 탐색에서 고릅니다. Backspace는 클릭 한 번을 되돌립니다.
@@ -1483,6 +1529,7 @@ help-options-paste = 그라데이션 편집기의 “붙여 넣기…”는 다�
 help-options-import-map = 그 옆의 “가져오기 ▸ .map…”은 Fractint나 Kalles Fraktaler .map 팔레트 파일을 불러옵니다. 이 파일은 항목 사이의 혼합 없이 반복 횟수로 색인하는 조회 표이며, 그로 인해 생기는 뚜렷한 색 단계가 바로 고전적인 Fractint 느낌을 만듭니다 — 그래서 그렇게 가져오며, “뚜렷한 띠” 확인란으로 같은 색들을 대신 부드러운 그라데이션으로 혼합할 수 있습니다. Fractint 자체 파일은 6비트 색 값에 4를 곱해 저장하므로 흰색이 255가 아니라 252입니다. Fractadyne은 그런 파일을 가져올 때 그렇다고 알려 주고 값을 기록된 그대로 두는데, Fractint 자체가 저장한 이미지에도 같은 252가 들어 있기 때문입니다.
 help-options-duotone = 듀오톤은 값을 부드러운 두 가지 색 경사(그림자 → 하이라이트)에 매핑합니다. 이진(집합)은 단순한 두 가지 색 보기입니다 — 집합 안의 점은 한 단색, 밖의 점은 다른 단색이며 그라데이션이 없습니다 — 집합의 모양을 가장 분명하게 보는 방법입니다.
 help-options-cycle = 순환은 반복 범위에 걸쳐 그라데이션이 몇 번 되풀이되는지 정합니다(촘촘하거나 느슨한 띠). 오프셋은 그라데이션 전체를 회전합니다.
+help-options-iter-div = “반복 나누기”는 색을 칠하기 전에 반복 횟수를 나누어, 순환만으로 만들 수 있는 것보다 그 배수만큼 더 느리게 그라데이션이 반복되게 합니다. 이웃한 픽셀 사이에서 탈출 횟수가 수백씩 올라가는 뷰에서는 어떤 순환 설정이든 그라데이션이 모아레가 됩니다. 8 정도로 나누면 고정된 팔레트를 유지하면서 구조가 드러납니다. 툴팁에는 그라데이션을 한 바퀴 도는 데 몇 번의 반복이 드는지 표시됩니다. 부드러운 반복 방식에만 적용되며, “항상 범위에 맞춤”을 켜면 아무것도 바뀌지 않습니다. 횟수를 어떻게 나누든 팔레트를 뷰에 맞추기 때문입니다.
 help-options-normalize = “깊은 색상 정규화”는 뷰에 실제로 있는 탈출 값의 범위에 팔레트를 맞춥니다. 깊은 뷰는 수십만 회의 반복에 걸쳐 있으며, 이것이 없으면 고정된 순환이 이웃한 픽셀 사이에서 그라데이션을 수천 번 감아, 올바른 디테일을 반점으로 바꿔 버립니다.
 help-options-log-scale = “로그 색상 척도”는 선형 대신 탈출 값의 로그로 팔레트를 펼칩니다. 깊이 들어갈수록 탈출 횟수가 높은 쪽으로 몰리므로, 선형 맞춤은 그라데이션의 대부분을 경계에 붙은 얇은 껍질에 쓰고 나머지는 거의 평평하게 남깁니다. 로그 척도는 이를 펼쳐 주며, 범위가 커지는 줌 영상에서도 색을 더 안정적으로 유지합니다.
 help-options-animate = 애니메이션은 시간에 따라 색을 순환합니다 — 정방향, 역방향, 핑퐁은 오프셋을 옮기고, 무작위 그라데이션은 부드럽게 변하는 조화로운 그라데이션을 계속 합성합니다. 속도는 초당 순환(또는 변형) 횟수를 정하며, “그라데이션 섞기”는 무작위 모드에서 새 그라데이션을 만듭니다.
@@ -1535,6 +1582,8 @@ help-fractals-custom = 사용자 정의 수식
 help-fractals-custom-text = 프랙털 ▸ 사용자 정의 수식…은 수식의 한 단계를 Fractint 방식의 식으로 받습니다: z = z^3 - p1*z + c, 또는 여러 문장(t = sqr(z), 그다음 z = t*t + c). z는 반복값, c는 픽셀(Julia 모드에서는 Julia 상수), p1-p5는 매개변수입니다. |z|는 Fractint에서처럼 절댓값의 제곱이며, 일반적인 함수를 쓸 수 있습니다(sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx, 그리고 각 부분을 반올림하는 floor, ceil, trunc, round). log는 Fractint와 복소해석학에서처럼 자연로그입니다: 많은 교과서가 ln으로 쓰는 것입니다(상용로그는 없습니다). ln, cot, coth, Re 또는 Im으로 쓴 수식은 해석되지 않습니다. 구문 검사가 써야 할 함수를 알려 주고, 버튼 하나가 고쳐 쓰며, ln을 입력하면 log를 제안합니다. 모든 단계는 섭동으로 딥 줌하며, 1e28x를 넘으면 내장 프랙털과 같은 확장 범위 산술을 사용합니다. 단, 지수가 z나 c에 따라 바뀌는 거듭제곱(예: z^c)이 있는 수식은 예외입니다: 그런 수식은 직접 경로에서 렌더링되며, c의 단정밀도 한 단계가 한 픽셀에 걸칠 때까지, 즉 약 1e4x에서 1e5x까지 선명하고, 원점에서 멀어질수록 덜 깊습니다. 수식 대화 상자가 어느 쪽인지 알려 줍니다. log, sqrt, 정수가 아닌 거듭제곱은 주값을 취하며, 주값은 음의 실수축을 가로지르며 불연속적으로 뜁니다. 섭동은 이 도약을 정확히 따르지만, 기준 궤도가 건너지 않는 곳에서 궤도가 건너는 픽셀은 그때부터 약 단정밀도로 계산되므로, 궤도가 분지 절단에 걸치는 깊은 뷰에는 그곳에 노이즈가 보입니다(측정: sqrt(z^4 + c)는 실수축에서 1e5x에서도 깨끗하고, log 수식은 1e4x에서도 노이즈가 있음). 모든 단계를 빠짐없이 반복하므로(급수 근사 없음), 반복 횟수가 높은 깊은 뷰는 내장 프랙털보다 느리게 렌더링됩니다. 경계 근처에서 함수가 들어간 수식의 궤도는 혼돈적이며, 그곳의 긴 궤도는 단정밀도로 느슨하게만 따라갈 수 있습니다: 2,000회 반복에서는 sin(z) + c 픽셀의 3분의 1이 정확한 궤도의 결과와 다르고, 60회에서는 거의 없습니다. 뷰, 세션, 내보낸 이미지는 수식의 텍스트를 보관합니다.
 help-fractals-custom-sections = Fractint의 섹션도 쓸 수 있습니다. ':' 앞의 문장은 초기화 섹션으로, 픽셀마다 한 번 실행됩니다. 마지막 문장이 비교식이면 수식 자체의 탈출 조건 검사가 되어, 그 조건이 참인 동안 반복합니다(|z| <= 100 && |z - 1| > 0.000001은 탈출하거나 1에 정착하는 궤도를 멈춥니다). if (...), elseif (...), else, endif로 문장을 고르며, 한 단계에서 값을 정하기 전에 읽은 변수는 이전 단계의 값을 가집니다(초기화 섹션의 값 또는 0). 비교식은 실수부를 비교해 1 또는 0을 내고, &&와 ||로 조합하며, 대입도 값이 됩니다(a = b = pixel). pixel, p1-p5, pi, e에는 대입할 수 있으며, 대입하기 전까지는 원래 값을 유지합니다. maxit는 반복 횟수이고 ismand는 1입니다(수식의 Mandelbrot 형태). 이런 것들이나 반올림이 들어간 수식은 딥 줌 없이 직접 경로에서 렌더링됩니다. 수식 라이브러리 > 가져오기는 Fractint .frm 파일도 읽습니다. 읽히는 항목은 각각 수식이 되고, 그 행에는 읽으면서 바뀐 내용이 표시됩니다: fn1-fn4는 Fractint의 기본값(sin, sqr, sinh, cosh)을 취합니다. 여기서는 c가 픽셀이므로 Fractint의 변수 c는 c_로 이름이 바뀝니다. Fractint에서처럼 아무것도 값을 정하지 않는 이름은 0입니다. Fractint처럼 이름 안의 공백은 제거됩니다(end if는 endif). 가져오기 메시지는 읽히지 않는 항목 수를 세고 가장 흔한 이유를 알려 줍니다: 화면과 뷰 변수(whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr, 난수는 지원하지 않습니다. 컬렉션의 Fractint 고전 수식(Magnet, Nova, Spider, Manowar 등)은 이런 섹션으로 작성되어 있습니다.
 help-fractals-custom-editor = 수식 입력란에서 괄호는 중첩 수준마다 색이 다르며, 커서 옆의 괄호 쌍은 강조되고, 짝이 없는 괄호는 빨간색으로 표시됩니다(주석 안의 괄호는 파서가 무시하므로 세지 않습니다). 이름은 입력하는 대로 완성됩니다: 두 글자를 입력하면 그렇게 시작하는 함수, 이름, 사용자 변수 목록이 나타납니다. Up과 Down으로 고르고, Tab이나 Enter로 선택하며(함수는 여는 괄호와 함께 입력됨), Esc는 목록을 닫고, 이름을 끝까지 입력한 뒤 누르는 Enter는 여전히 새 줄을 시작합니다.
+help-fractals-custom-slice = 수식의 그림은 기울일 수 있습니다. 그림은 평면입니다: 그 위에서 c가 변하고, 매개변수는 그대로입니다. 사용자 정의 수식이 표시되는 동안 컨트롤 패널에 있는 슬라이스는, 이 평면을 수식이 쓰는 매개변수 중 하나나 궤도의 시작점 쪽으로 기울여 그것도 그림을 가로질러 변하게 합니다. 기울일 대상에서 고른 뒤 기울기(실수부와 허수부)를 드래그하십시오: c가 1만큼 변할 때 그것이 얼마나 변하는지입니다. 그림은 통과하는 c 아래의 점을 축으로 회전하며, 이 점은 기울일 대상을 고를 때의 뷰 중심입니다. 뷰 중심 사용은 새 중심을 축으로 삼고, 두 점 통과는 평면이 두 점을 지나는 기울기를 찾습니다. 기울인 매개변수는 지수가 아니라면 수식만큼 깊이 확대됩니다. 기울인 지수나 시작점은 직접 그리므로, 그것을 고른 때부터 그림은 약 1e4x에서 1e5x까지 선명하며, Julia 뷰에서도 마찬가지입니다(Julia 뷰는 픽셀에서 시작하므로, 그곳에서는 기울인 시작점이 기울지 않습니다). 저장된 뷰, 세션, 저장된 수식, 투어는 슬라이스를 유지합니다.
+help-fractals-custom-sliders = 수식에 슬라이더를 둘 수 있습니다. 매개변수 아래의 슬라이더 추가는 매개변수의 숫자 하나(실수부 또는 허수부)에 이름, 범위, 기본값을 가진 슬라이더를 컨트롤 패널에 만들어 주며, 이 슬라이더는 그 수식을 어디서 불러왔든 그 수식이 표시될 때마다 나타나고, 패널은 그곳으로 스크롤됩니다. 슬라이더를 드래그하면 움직이는 대로 그림이 바뀝니다. 약 1e4x를 넘으면 딥 줌하는 수식은 값마다 새 기준 궤도를 계산하므로, 깊은 뷰는 슬라이더를 더 느리게 따라옵니다. 슬라이더 옆에 입력한 값은 범위를 벗어나도 되며, 더블클릭하면 기본값으로 돌아갑니다. 각 슬라이더는 수식 텍스트의 주석 줄 ; @param p1 "Name" min max default(허수부는 p1.im)이므로 텍스트가 가는 곳이면 어디든 함께 가며, 값이 주어지지 않은 매개변수는 슬라이더의 기본값에서 시작합니다. 해석되지 않는 줄이 있어도 수식이 멈추지는 않습니다: 대화 상자가 그 줄의 문제를 알려 줍니다.
 help-fractals-custom-textbook = 교과서(수식 위의 전환 스위치)는 수식을 교과서처럼 조판해 보여 주고, 그 자리에서 편집합니다. 텍스트에서처럼 입력하십시오: /는 앞의 항을 분수로 만들고, ^는 지수를 만들며(지수 끝에서 +, - 또는 =를 입력하면 지수에서 빠져나옴), (는 괄호, 또는 함수 이름 뒤에서는 호출, |는 절댓값 막대, 괄호 안의 쉼표는 복소수 상수를 만듭니다. 화살표 키로 수식 안을 이동하고, Up과 Down으로 분자와 분모 사이를, Tab으로 다음 빈 칸으로 이동합니다. 분수나 괄호 쌍의 시작에서 Backspace를 누르면 그것을 선택하고, 한 번 더 누르면 그것을 지우고 안의 내용은 남깁니다. 복사, 붙여 넣기, 실행 취소는 텍스트 입력란에서처럼 동작하고, 이름도 텍스트에서처럼 완성되며, 키패드는 조판된 수식에 입력합니다(□²는 캐럿 앞의 것을 제곱하고, 함수 키는 선택 영역을 감쌉니다). 모든 편집은 텍스트에 다시 기록되므로 두 보기는 항상 같은 수식을 담습니다. 편집하지 않은 줄은 간격과 주석을 그대로 유지합니다. 표기법은 계산 내용을 결코 바꾸지 않습니다: |z|는 절댓값의 제곱이며 |z|²로 표시되고, cabs(z)는 |z|로 표시되며, exp(z)는 exp(z) 그대로입니다. 해석되지 않는 줄은 빨간색으로 표시되며, 클릭하면 텍스트로 편집할 수 있습니다. LaTeX는 수식을 조판된 모양 그대로 LaTeX 소스로 복사하며, 교과서가 켜져 있는 동안에는 수식 라이브러리도 수식을 조판해 보여 줍니다.
 help-fractals-custom-numbers = 수식 안의 숫자(0.1, 1/3, pi, 매개변수)는 약 16자리의 배정밀도 값으로 읽히며, 깊은 기준 궤도는 정확히 그 값으로 반복합니다. 그래서 종이 위에서 같은 두 수식도 깊은 곳에서는 다를 수 있습니다: 0.1*z는 0.1에 가장 가까운 double을 곱하지만 z/10은 정확한 10으로 나누므로, 두 그림은 약 1e15x를 넘으면 갈라집니다(측정: 1e15x에서 픽셀의 5%, 1e17x에서 3분의 1, 1e20x에서 전부). 어느 그림이든 그 자신의 수식으로서는 올바릅니다. 공유하려는 쪽을 쓰십시오.
 help-fractals-custom-library = 대화 상자의 라이브러리에 저장은 수식과 그 매개변수를 이름을 붙여 보관합니다(라이브러리에 이미 있는 이름으로 저장하면 그 항목을 업데이트합니다). 프랙털 ▸ 수식 라이브러리…는 이를 나열해 적용, 편집, 내보내기, 삭제할 수 있게 합니다. 가져오기는 수식 파일의 수식을 아무것도 바꾸지 않고 추가합니다: 라이브러리에 이미 있는 수식은 건너뛰고, 이름이 이미 쓰인 새 수식은 “이름 (2)”가 됩니다. 라이브러리는 파일 및 데이터(정보) 아래에 표시된 폴더의 formulas.toml이며, 그 자체가 수식 파일입니다. 투어 키프레임은 수식을 formula = "..."와 formula_params = [[re, im], ...]로 담으며, 도구 > 현재 뷰로 투어 만들기가 사용자 정의 뷰에 대해 이를 기록합니다.
@@ -1572,6 +1621,8 @@ help-shortcuts-pan = 이동
 help-key-wheel = 휠
 help-shortcuts-wheel = 커서 위치에서 줌
 help-shortcuts-box-zoom = 영역 줌(사각형을 드래그해 그곳으로 줌)
+help-shortcuts-turn = 뷰 회전
+help-shortcuts-turn-keys = 뷰를 시계 반대 방향 / 시계 방향으로 15° 회전(Shift를 누르면 1°)
 # $icon: the click-to-zoom toolbar button's symbol. "tool on": while that button is on.
 help-key-click-tool = 클릭({ $icon } 도구 켬)
 help-shortcuts-click = 그 점으로 다이브. 오른쪽 클릭은 되돌아 나옴
@@ -2179,6 +2230,7 @@ farm-client-detail-job-refused = 이 작업을 거부함: { $why }
 farm-client-detail-job-over = 작업이 끝났습니다
 # $first and $last: frame numbers.
 farm-client-detail-rendering = 프레임 { $first }–{ $last } 렌더링 중
+farm-client-detail-rendering-strips = 스트립 { $first }–{ $last } 렌더링 중
 # $time: how long nobody must use the machine ("90 s", "5 min").
 farm-client-detail-in-use = 대기 중 — 누군가 이 컴퓨터를 사용하고 있습니다. { $time } 동안 아무도 사용하지 않으면 작업을 재개합니다
 farm-client-detail-paused = 일시 정지됨 — 컨트롤러에 알렸습니다
@@ -2260,6 +2312,8 @@ farm-ctl-local = 이 컴퓨터에서도 렌더링
 farm-ctl-local-hover = 이 컴퓨터도 클라이언트 하나로 셉니다.
 farm-ctl-sharing = 기준 궤도 공유
 farm-ctl-sharing-hover = 깊은 프레임의 기준 궤도는 계산에 몇 분에서 몇 시간이 걸릴 수 있습니다. 공유하면 한 번만 계산해 다른 컴퓨터에 전달합니다. 공유된 기준 궤도는 다르지만 똑같이 유효한 기준 궤도입니다: 극한 깊이에서는 자체 기준 궤도를 계산한 프레임과 몇몇 픽셀이 다를 수 있습니다.
+farm-ctl-deepest = 가장 깊은 프레임부터
+farm-ctl-deepest-hover = 가장 깊은 프레임부터 나눠 줍니다: 가장 느린 프레임은 모든 컴퓨터가 바쁠 때 나가고, 부담이 적은 얕은 프레임이 끝을 채우며, 처음 도착하는 프레임은 투어에서 가장 어려운 부분을 보여 줍니다. 각 컴퓨터는 여전히 자기 프레임을 순서대로 렌더링합니다.
 farm-ctl-key = 팜 키
 # A checkbox beside the shortened farm key: show all of it.
 farm-ctl-show-key = 표시
@@ -2294,6 +2348,7 @@ farm-ctl-phase-paused = 일시 정지됨
 farm-ctl-phase-complete = 완료
 farm-ctl-phase-stopped = 중지됨
 farm-ctl-phase-ended = 종료됨
+farm-ctl-phase-assembling = 동영상 조립 중
 
 ## Render on farm: the words after the status heading
 
@@ -2303,6 +2358,9 @@ farm-ctl-detail-preparing = 모든 클라이언트를 위해 이 컴퓨터에서
 farm-ctl-detail-no-space = 출력 폴더에 공간이 생기기를 기다리는 중
 farm-ctl-detail-paused = 일시 정지됨: 새 작업을 나눠 주지 않습니다
 farm-ctl-detail-not-rendered = 렌더링되지 않은 프레임이 있는 채로 끝났습니다 — 같은 폴더로 다시 실행하면 이어서 진행합니다
+farm-ctl-detail-strips-not-rendered = 렌더링되지 않은 스트립이 있는 채로 끝났습니다 — 다시 실행하면 이어서 진행합니다
+farm-ctl-detail-assembling = 모든 스트립이 들어왔습니다: 이 컴퓨터에서 동영상을 조립하는 중
+farm-ctl-detail-not-assembled = 스트립은 완료되었지만, 그것으로 동영상을 조립할 수 없었습니다
 farm-ctl-detail-stopped = 중지됨 — 같은 폴더로 다시 실행하면 이어서 진행합니다
 # $code: the controller process's exit code.
 farm-ctl-detail-ended = 종료됨(종료 코드 { $code })
@@ -2314,6 +2372,8 @@ farm-ctl-detail-finishing = 마무리 중
 farm-ctl-progress = { $done } / { $total } 프레임
 # Added to the progress bar. $rate: frames per second, with decimals.
 farm-ctl-progress-rate = { $rate } 프레임/s
+farm-ctl-progress-strips = { $done } / { $total } 스트립
+farm-ctl-progress-strip-time = 스트립당 { $time }
 # Added to the progress bar. $time: the time still to go ("38m 10s").
 farm-ctl-progress-eta = 약 { $time } 남음
 # Facts under the progress bar, joined with " · ". $received and $sent: kilobytes per second.
@@ -2332,6 +2392,8 @@ farm-ctl-storage-low = 출력 폴더가 거의 가득 찼습니다: 공간이 �
 farm-ctl-gpus-differ = 이 팜의 GPU가 서로 다릅니다. 그 프레임들은 약간 다르며, 정지 장면에서 드러날 수 있습니다.
 # After a warning sign. $count: the GPU classes in the farm.
 farm-ctl-gpus-differ-classes = 이 팜의 GPU가 서로 다릅니다(GPU 등급 { $count }개: 다른 GPU, 드라이버 또는 시험 렌더링). 그 프레임들은 약간 다르며, 정지 장면에서 드러날 수 있습니다.
+farm-ctl-gpus-differ-strips = 이 팜의 GPU가 서로 다릅니다. 그 스트립들은 세밀한 디테일이 서로 약간 다릅니다.
+farm-ctl-gpus-differ-classes-strips = 이 팜의 GPU가 서로 다릅니다(GPU 등급 { $count }개: 다른 GPU, 드라이버 또는 시험 렌더링). 그 스트립들은 세밀한 디테일이 서로 약간 다릅니다.
 # $gpu: this machine's GPU, API and driver.
 farm-ctl-this-gpu = 이 컴퓨터: { $gpu }
 # A machine whose GPU differs. $name: the machine; $note: how its GPU differs (in English); $adapter: its GPU.
@@ -2347,6 +2409,8 @@ farm-ctl-col-state = 상태
 farm-ctl-col-gpu = GPU
 farm-ctl-col-frames = 프레임
 farm-ctl-col-per-frame = 프레임당
+farm-ctl-col-strips = 스트립
+farm-ctl-col-per-strip = 스트립당
 # How the machine delivers its frames (a speed, or "shared drive").
 farm-ctl-col-link = 전송
 # When the controller last heard from the machine.
@@ -2412,6 +2476,7 @@ farm-ctl-render-hover = 클라이언트 수신 대기를 시작하고 그 클라
 ## The Render tour window (Tools ▸ Render tour…)
 
 tour-render-title = 투어 렌더링
+tour-render-vs-zoom-video = 투어의 모든 프레임을 각각 따로 렌더링하므로, 투어는 이동하고, 키프레임을 따르고, 어떤 프랙털과 채색이든 쓸 수 있습니다. 한 점으로 곧장 들어가는 다이브라면 도구 ▸ 줌 동영상 렌더링…이 보통 몇 배 빠릅니다.
 tour-render-out = 출력 폴더
 tour-render-browse = 찾아보기…
 tour-render-out-hover = 프레임을 기록할 전체 경로입니다.
@@ -2442,6 +2507,8 @@ tour-render-sequential = 순차
 tour-render-sequential-hover = 프레임 0, 1, 2, … 순서대로(기본값).
 tour-render-progressive = 점진
 tour-render-progressive-hover = 먼저 투어 전체를 미리 본 뒤 최대 디테일로 다듬습니다: 키프레임을 먼저 렌더링하고, 그다음 시간상 가장 큰 간격을 모든 프레임이 생길 때까지 반으로 나눕니다. 어느 쪽이든 프레임은 올바른 번호에 놓이므로 이어서 하기와 mp4는 그대로 동작합니다 — 일찍 멈추고 거친 플립북을 눈으로 확인한 뒤, 어느 순서로든 이어서 하기로 다시 시작할 수 있습니다.
+tour-render-deepest = 깊은 순서
+tour-render-deepest-hover = 가장 깊은 프레임부터 렌더링하고 위로 거슬러 올라갑니다: 가장 느린 프레임과 잘못될 가능성이 가장 큰 프레임이 먼저 오며, 각 프레임은 이미 렌더링한 더 깊은 프레임의 기준 궤도를 재사용하므로, 투어의 다이브마다 기준 궤도를 프레임마다가 아니라 한 번만 계산합니다. 프레임은 올바른 번호에 놓이므로 이어서 하기와 mp4는 그대로 동작합니다. 이 순서에서는 디졸브가 컷이 됩니다.
 # The cost of the render. $count: frames; $seconds: the tour's length in seconds; $width × $height: the frame size in pixels; $ss: the supersampling factor.
 tour-render-summary = 프레임 { $count }개 · 투어 { $seconds }s · { $width }×{ $height } ss{ $ss }
 # The disk space the frames will take (an estimate). $size: a size ("5.3 GB").
@@ -2473,6 +2540,80 @@ tour-render-failed-or-stopped = 렌더링이 실패했거나 중지되었습니�
 tour-render-no-exe = 실행 파일을 찾을 수 없습니다: { $why }
 # $why: the system's reason.
 tour-render-start-failed = 렌더링을 시작할 수 없습니다: { $why }
+zoom-video-title = 줌 동영상 렌더링
+zoom-video-view = { $fractal } · { $magnification }의 현재 뷰로({ $octaves }옥타브)
+zoom-video-intro = 이 뷰의 중심으로 곧장 들어가는 다이브입니다. 다이브를 고리 형태로 한 번만 계산하고 모든 프레임을 그것으로 만들기 때문에 보통 투어 렌더링보다 몇 배 빠르지만, 곧장 확대해 들어가는 것만 할 수 있습니다.
+zoom-video-about = 작동 방식과 투어 렌더링을 대신 써야 할 때
+zoom-video-about-how = 작동 방식: 다이브는 중심 둘레의 고리(“스트립”) 더미로 한 번만 계산되며, 고리는 배율이 두 배가 될 때마다 하나씩입니다. 각 프레임은 그 프레임에 보이는 고리에서 잘라 낸 뒤 채색하므로 프레임 비용이 적습니다: 프레임 속도를 높이거나 줌을 느리게 하면 거의 같은 시간에 더 긴 동영상이 만들어집니다.
+zoom-video-about-can = 만들 수 있는 것: 이 뷰의 중심으로 일정하게 들어가는 줌(원하면 회전하면서)이며, 대상은 Mandelbrot 집합 또는 Multibrot 3–8, 채색은 부드러운 반복, 거리 추정, 입체 조명, 글로우입니다.
+zoom-video-about-limits = 제한: 이동, 키프레임, Julia 집합이나 다른 프랙털, 그리고 스트라이프, 삼각 부등식, 궤도 트랩, 분해 채색은 쓸 수 없습니다. 그래픽 카드는 한 프레임에 보이는 모든 고리를 한꺼번에 보관하므로, 큰 크기나 안티앨리어싱에는 그래픽 메모리가 많이 필요합니다(아래 추정치가 이 카드로 충분한지 알려 줍니다). 세밀한 디테일은 따로 렌더링한 프레임과 아주 조금 다를 수 있습니다.
+zoom-video-about-tour = 투어 렌더링(도구 ▸ 투어 렌더링…)은 투어의 모든 프레임을 각각 따로 렌더링합니다: 이동하고, 키프레임을 따르고, 프랙털을 바꾸고, 어떤 채색이든 쓸 수 있으며, 필요한 메모리는 한 프레임 분량입니다. 프레임마다 전체 렌더링이므로, 길고 깊은 다이브는 훨씬 오래 걸립니다. 도구 ▸ 현재 뷰로 투어 만들기…는 이 뷰로 들어가는 다이브를 투어로 만듭니다.
+zoom-video-about-choose = 한 점으로 곧장 들어가는 다이브에는 이 창을, 그 밖의 모든 것에는 투어 렌더링을 쓰십시오.
+zoom-video-no-julia = 줌 동영상은 Mandelbrot 집합과 Multibrot 3–8로 다이브하며, Julia 집합은 아직 지원하지 않습니다.
+zoom-video-no-fractal = 줌 동영상은 지금은 Mandelbrot 집합과 Multibrot 3–8로만 다이브하며, { $fractal }은(는) 지원하지 않습니다.
+zoom-video-no-method = 이 채색은 줌 동영상의 스트립에 보관되지 않는 통계값(스트라이프, 삼각 부등식, 궤도 트랩)을 읽습니다: 부드러운 반복, 거리 추정, 분해, 입체 조명, 글로우 중에서 고르십시오.
+zoom-video-no-stats = 먼저 { $options }을(를) 끄십시오: 각각 줌 동영상의 스트립에 보관되지 않는 궤도 통계값(스트라이프, 삼각 부등식 또는 궤도 트랩)을 읽습니다.
+zoom-video-no-period = 주기로 칠하는 내부는 각 궤도의 주기 궤도를 읽는데, 줌 동영상의 스트립에는 그것이 보관되지 않습니다: 먼저 다른 내부 채색을 고르십시오.
+zoom-video-too-shallow = 먼저 확대하십시오: 동영상은 시작점에서 현재 뷰까지 다이브합니다.
+zoom-video-out = 동영상 파일
+zoom-video-need-out = 먼저 동영상 파일 이름을 정하십시오.
+zoom-video-browse = 찾아보기…
+zoom-video-filter = 동영상
+zoom-video-size = 크기
+zoom-video-size-custom = 사용자 정의…
+zoom-video-size-custom-value = 사용자 정의 — { $width }×{ $height }
+zoom-video-fps = 초당 프레임 수
+zoom-video-speed = 초당 옥타브 수
+zoom-video-speed-hover = 동영상이 확대되는 속도입니다: 1옥타브마다 배율이 두 배가 됩니다. 1초에 1옥타브면 일정한 다이브가 되며, 동영상 길이는 다이브의 옥타브 수를 이 값으로 나눈 것입니다.
+zoom-video-start = 시작 배율
+zoom-video-start-hover = 동영상이 시작하는 배율입니다(2^0은 집합 전체). 동영상은 현재 뷰에서 끝납니다.
+zoom-video-rotate = 옥타브당 회전 수
+zoom-video-rotate-hover = 다이브하면서 그림을 돌립니다: 배율이 두 배가 될 때마다의 회전 수입니다(0이면 회전 없음). 입체 조명은 화면에 고정된 채로 있습니다.
+zoom-video-ss = 안티앨리어싱
+zoom-video-ss-hover = 한 픽셀의 각 변을 따라 취하는 샘플 수입니다. 스트립이 그만큼 더 세밀하게 렌더링되므로, 2×는 약 네 배의 시간이 걸립니다.
+zoom-video-bla = BLA 가속
+zoom-video-bla-hover = 1e4×보다 깊은 스트립에서 쌍선형 근사(BLA)로 반복을 건너뜁니다. 깊은 스트립은 보통 이것으로 더 빨리 렌더링되지만, 그림이 약간 달라집니다: 미니브로트 근처에서는 몇몇 점이 반복 몇 번만큼 어긋날 수 있습니다. 끄면 모든 반복을 계산합니다.
+zoom-video-normalize = 팔레트가 깊이를 따라감(정규화)
+zoom-video-normalize-hover = 화면의 깊은 색상 정규화처럼 각 순간의 탈출 범위에 팔레트를 펼치고, 다이브를 따라 부드럽게 바꿉니다. 깊은 다이브에는 꼭 필요합니다: 약 1e50×를 넘으면 고정된 팔레트 순환은 색종이 조각처럼 흩어집니다.
+zoom-video-normalize-off = 이 옵션은 팔레트를 탈출 횟수에 맞추며, 탈출 횟수로 색을 칠하는 것은 부드러운 반복 방식뿐입니다.
+zoom-video-keep = 스트립 보관
+zoom-video-keep-hover = 스트립도 이 폴더에 기록하여, 나중에 렌더링 없이 동영상을 다시 채색할 수 있게 합니다(fractadyne --assemble FOLDER). 공간을 많이 차지합니다.
+zoom-video-summary = 프레임 { $frames }개 · 동영상 { $seconds }s · { $width }×{ $rows } 스트립 { $strips }개
+zoom-video-memory = 그래픽 메모리 ≈{ $size } GB(보이는 스트립과 프레임)
+zoom-video-memory-hover =
+    { $held ->
+        [count] 카드는 한 프레임에 보이는 스트립 { $layers }개를 한꺼번에 보관합니다. 각 스트립은 반복 횟수만 보관하며, 부드러운 채색이 읽는 것은 그것뿐입니다. 거리 추정이나 글로우는 두 배, 입체 조명은 네 배가 필요합니다.
+        [distance] 카드는 한 프레임에 보이는 스트립 { $layers }개를 한꺼번에 보관합니다. 각 스트립은 이 채색이 읽는 반복 횟수와 거리 추정을 보관합니다: 부드러운 채색에 필요한 양의 두 배입니다.
+       *[all] 카드는 한 프레임에 보이는 스트립 { $layers }개를 한꺼번에 보관합니다. 각 스트립은 입체 조명이 읽는 모든 것을 보관합니다: 부드러운 채색에 필요한 양의 네 배입니다.
+    }
+zoom-video-memory-angle = 각 스트립은 이 채색이 읽는 모든 궤도의 탈출 각도도 보관하며, 프레임은 샘플마다 그것을 보관합니다.
+zoom-video-disk = 디스크의 스트립 ≈{ $size } GB
+zoom-video-grid-too-big = 프레임의 샘플({ $width }×{ $height })이 이 그래픽 카드의 { $limit }텍셀 텍스처에 담을 수 있는 크기를 넘습니다: 크기나 안티앨리어싱을 낮추십시오.
+zoom-video-too-much-memory =
+    { $held ->
+        [count] 동영상에는 그래픽 메모리 ≈{ $need } GB가 필요하며, 이 카드의 { $have } GB로 내줄 수 있는 양보다 많습니다: 크기나 안티앨리어싱을 낮추십시오.
+       *[other] 동영상에는 그래픽 메모리 ≈{ $need } GB가 필요하며, 이 카드의 { $have } GB로 내줄 수 있는 양보다 많습니다: 크기나 안티앨리어싱을 낮추거나, 입체 조명, 거리 추정, 글로우 없이 채색하십시오. 그러면 메모리가 덜 듭니다.
+    }
+zoom-video-memory-tight = 이 카드의 { $have } GB 중 대부분이며, 이 대화 상자 뒤의 그림도 일부를 차지합니다: 렌더링 중에 모자라면 멈추고 그렇다고 알려 줍니다.
+zoom-video-separate = 지금 뷰의 채색 그대로 별도 프로세스에서 렌더링합니다(먼저 세션을 저장합니다) — 그곳에서 GPU 장치가 손실되어도 이 세션까지 함께 종료되지 않습니다.
+zoom-video-progress = { $done } / { $total } 프레임
+zoom-video-starting = 시작 중…
+zoom-video-live-paused = 라이브 뷰 일시 정지됨 — 동영상이 GPU를 독차지합니다.
+zoom-video-cancel = 취소
+zoom-video-copy-command = 명령 복사
+zoom-video-copy-command-hover = 같은 동작을 하는 명령줄을 클립보드에 복사
+zoom-video-stop = 렌더링 중지
+zoom-video-render = 렌더링
+zoom-video-render-hover = 스트립을 렌더링하고 동영상을 조립합니다
+zoom-video-all-gpus = 모든 그래픽 카드 사용({ $count }개)
+zoom-video-all-gpus-hover = 이 컴퓨터 안의 렌더 팜을 통해(--gpus all) 이 컴퓨터의 모든 그래픽 카드에서 동시에 스트립을 렌더링한 뒤, 여기서 동영상을 조립합니다. 카드 모델이 다르면 몇몇 점을 약간 다르게 그립니다.
+zoom-video-farm = 팜에서 렌더링…
+zoom-video-farm-hover = 여러 컴퓨터에서 스트립을 렌더링합니다: 이 동영상을 작업으로 하여 도구 ▸ 팜에서 렌더링…을 엽니다. 다른 컴퓨터는 파일 ▸ 렌더 클라이언트…로 참여하며, 모든 스트립이 들어오면 이 컴퓨터가 동영상을 조립합니다.
+zoom-video-finished = 동영상 완료 → { $file }
+zoom-video-failed = 렌더링 실패: { $why }
+zoom-video-failed-or-stopped = 렌더링이 실패했거나 중지되었습니다. { $last }
+zoom-video-no-exe = 실행 파일을 찾을 수 없습니다: { $why }
+zoom-video-start-failed = 렌더링을 시작할 수 없습니다: { $why }
 
 ## The Custom formula dialog (Fractal ▸ Custom formula…)
 ## The formula language itself stays as it is in every language: function names (sin, cosh, conj…),
@@ -2514,6 +2655,21 @@ formula-param-not-numbers = { $name }은(는) 숫자 쌍이 아닙니다
 # The Apply button (also in the Formula library window).
 formula-apply = 적용
 formula-dialog-apply-hover = 수식을 컴파일해 표시합니다
+formula-slider-add = 슬라이더 추가
+formula-slider-add-hover = 이 수식이 표시될 때마다 컨트롤 패널에 나타나는, 매개변수의 숫자 하나를 위한 슬라이더입니다. “; @param”으로 시작하는 줄로 수식 텍스트에 보관되므로, 수식이 가는 곳이면 어디든 함께 갑니다.
+formula-slider-defaults = 기본값 사용
+formula-slider-defaults-hover = 모든 슬라이더의 기본값을 위 입력란에 넣습니다. 적용하면 표시됩니다.
+formula-slider-name = 이름
+formula-slider-from = 최소
+formula-slider-to = 최대
+formula-slider-default = 기본값
+formula-slider-remove-hover = 이 슬라이더를 제거합니다. 매개변수는 값을 그대로 유지합니다.
+formula-slider-part-re = { $name }, 실수부
+formula-slider-part-im = { $name }, 허수부
+formula-slider-bad-parameter = { $line }행: 슬라이더는 p1부터 p5까지, 또는 그중 하나의 한 부분(예: p1.im)에만 둘 수 있습니다
+formula-slider-bad-quote = { $line }행: 슬라이더 이름에 닫는 따옴표가 필요합니다
+formula-slider-bad-range = { $line }행: 슬라이더에는 최솟값과 최댓값이 이 순서대로 필요하며, 그 뒤에 기본값을 둘 수 있습니다
+formula-slider-unread = { $name }에 슬라이더가 있지만, 수식이 { $param }을(를) 쓰지 않으므로 표시되지 않습니다
 # Shown beside Apply while the formula is being compiled.
 formula-dialog-compiling = GPU용으로 수식을 컴파일하는 중…
 # The grayed hint in an empty name box (also in the Formula library window).
@@ -2743,6 +2899,34 @@ panel-title = 컨트롤
 panel-hide-hover = 컨트롤 패널 숨기기
 # The button that brings the hidden panel back (top right of the view).
 panel-show-hover = 컨트롤 패널 표시
+panel-section-formula = 수식 슬라이더
+panel-section-slice = 슬라이스
+slice-tilt = 기울일 대상
+slice-tilt-hover = 그림은 평평한 평면입니다: 그 위에서 c가 변하고, 다른 것은 변하지 않습니다. 평면을 수식의 매개변수 중 하나나 궤도의 시작점 쪽으로 기울이면, 그것도 c와 함께 변합니다. 기울기를 바꾸기 전까지는 화면에서 아무것도 바뀌지 않습니다.
+slice-nothing = 없음
+slice-start = 궤도 시작점
+slice-slope-re = 기울기, 실수부
+slice-slope-im = 기울기, 허수부
+slice-slope-hover = c가 1만큼 변할 때 { $name }이(가) 얼마나 변하는지입니다. 0이면 평면이 기울지 않습니다.
+slice-start-re = 시작점, 실수부
+slice-start-im = 시작점, 허수부
+slice-start-hover = 평면이 지나는 점에서 궤도가 시작하는 곳입니다. 슬라이스가 없으면 0입니다.
+slice-through = 통과하는 c =
+slice-through-hover = 평면은 이 c를 지나며, 그곳에서는 기울기와 상관없이 { $name }이(가) 자기 값을 가집니다.
+
+    { $re }
+    { $im }
+slice-use-center = 뷰 중심 사용
+slice-use-center-hover = 이 평면을 유지하고, 이제부터 뷰 중심을 축으로 회전시킵니다. 약 1e13x를 넘으면 기울어진 평면이 다른 그림으로 건너뛸 수 있습니다: 그곳의 값은 약 16자리까지만 보관되기 때문입니다.
+slice-points = 두 점 통과
+slice-first-c = 첫 번째 c
+slice-first-value = 첫 번째 { $name }
+slice-second-c = 두 번째 c
+slice-second-value = 두 번째 { $name }
+slice-points-apply = 이 점들 사용
+slice-points-hover = 평면이 두 점을 모두 지나도록 기울입니다. 각 점은 c와, 그곳에서 { $name }이(가) 가지는 값입니다. 빈 칸은 0입니다.
+slice-points-bad = 각 칸에 숫자가 필요합니다.
+slice-points-same = 두 점은 c가 서로 달라야 하며, 기울기가 너무 가파를 만큼 가까워서도 안 됩니다.
 # Section headings.
 panel-section-navigate = 탐색
 panel-section-coloring = 채색
@@ -2761,6 +2945,9 @@ panel-zoom-speed = 줌 속도
 panel-zoom-speed-hover = Space를 누르고 있을 때의 연속 줌 속도(1× ≈ 1.5 s마다 2×).
 panel-snap-zoom = 특징점에 줌 맞추기
 panel-snap-zoom-hover = 마우스 휠이나 Space로 확대하는 동안, 커서 가까이의 미니브로트(또는 실수축) 쪽으로 줌을 끌어당겨, 그것이 커서 아래로 미끄러져 들어오고 줌이 그 위에 내려앉게 합니다. 특징점이 가까울수록 더 강하게 끌어당깁니다. Mandelbrot만, 단일 뷰.
+panel-view-rotation = 회전
+panel-view-rotation-hover = 뷰를 돌립니다: 그림이 중심을 축으로 이 각도만큼 시계 반대 방향으로 회전합니다. 뷰를 Ctrl+드래그하거나 [ 키와 ] 키를 눌러도 됩니다(한 번에 15°, Shift를 누르면 1°). 저장된 뷰, 북마크, 투어는 회전을 유지합니다.
+panel-view-rotation-dial-hover = 바늘은 그림의 위쪽이 있는 방향을 가리킵니다. 다이얼을 클릭하거나 드래그하면 뷰를 돌릴 수 있습니다.
 panel-click-zoom = 클릭하여 줌
 panel-click-zoom-hover = 켜면 뷰에서 왼쪽 클릭할 때 아래의 배수만큼 다이브하며(오른쪽 클릭은 되돌아 나옴), 클릭한 점이 중심이 됩니다. 드래그는 그대로 이동이고, Shift+드래그 / 오른쪽 드래그는 그대로 영역 줌입니다. Backspace는 클릭 한 번을 되돌립니다. 이중 뷰에서는 어느 패널에서나 동작하며, 이 기능이 켜져 있는 동안 Julia c 고정은 Ctrl+클릭으로 옮겨집니다. Shift를 누르고 있으면 클릭했을 때 도착할 뷰를 보여 주는 돋보기가 커서 아래에 나타나며, 누른 채로 클릭하면 그 점을 택합니다. Shift+드래그는 그대로 영역 줌입니다.
 # The click-to-zoom factor, followed by buttons 2×, 4×, 10×…
@@ -2773,9 +2960,21 @@ panel-click-zoom-snap-hover = 이동한 뒤 가장 가까운 미니브로트 핵
 
 panel-method = 방식
 panel-method-hover = 탈출 데이터를 색으로 바꾸는 방법입니다. 스트라이프 / 삼각 부등식 / 궤도 트랩 / 분해는 궤도 구조를 드러내고, 거리 추정은 경계와의 가까움에 따라 음영을 줍니다.
+coloring-needs-derivative = { $family }에는 거리 추정이 없습니다: 그 바탕이 되는 도함수를 추적하는 것은 Mandelbrot, Multibrot 3–8, Phoenix뿐입니다.
+panel-method-no-derivative = { $family }에는 거리 추정이 없어, 이 방식은 뷰 전체를 한 가지 색으로 칠합니다. 다른 방식을 고르십시오.
+coloring-needs-statistics = { $family }은(는) 궤도 통계값을 기록하지 않습니다: 그 픽셀은 탈출하지 않고 근으로 수렴하는데, 이 방식은 궤도의 통계값으로 색을 칠합니다.
+panel-method-no-statistics = { $family }은(는) 궤도 통계값을 기록하지 않아, 이 방식은 뷰 전체를 한 가지 색으로 칠합니다. 다른 방식을 고르십시오.
 panel-stripe-density = 스트라이프 밀도
 panel-stripe-tail = 꼬리만(딥 줌)
 panel-stripe-tail-hover = 스트라이프 항을 궤도 전체가 아니라 각 궤도의 마지막 N회 반복(지수 창)에 대해 평균합니다. 극한 깊이에서는 모든 궤도가 마지막 수백 회를 제외하면 기준 궤도를 그림자처럼 따라가므로, 궤도 전체의 평균은 뷰 전체에서 한 색이 됩니다. 꼬리는 대비를 유지합니다. 창보다 짧은 궤도는 영향을 받지 않습니다. --render에서는 --stripe-tail N으로도 쓸 수 있습니다.
+panel-orbit-shape = 모양
+panel-orbit-shape-hover = 각 궤도 모양의 무엇으로 바깥을 칠할지 정합니다. 스파이크: 얼마나 날카롭게 꺾이는지. 소용돌이: 어느 방향으로 얼마나 빨리 도는지. 면적: 0 둘레로 둘러싸는 면적이며, 방향에 따라 부호가 붙습니다. 쓸고 간 면적: 방향과 상관없이 0 둘레로 쓸고 가는 면적. 각각 같은 뷰에 서로 다른 질감을 주어 칠합니다. --render에서는 --orbit-shape KIND로도 쓸 수 있습니다.
+orbit-shape-spike = 스파이크
+orbit-shape-swirl = 소용돌이
+orbit-shape-area = 면적
+orbit-shape-swept = 쓸고 간 면적
+panel-shape-tail-hover = 궤도 전체가 아니라 각 궤도의 마지막 N회 반복(지수 창)에 대해 모양을 잽니다. 아주 깊은 곳에서는 모든 궤도가 마지막 반복을 제외하면 같은 경로를 따라가므로, 궤도 전체의 평균은 뷰 전체에서 거의 차이가 없습니다. 꼬리는 대비를 유지합니다. 창보다 짧은 궤도는 영향을 받지 않습니다. --render에서는 --shape-tail N으로도 쓸 수 있습니다.
+panel-shape-tail-length-hover = 반복 횟수로 나타낸 창 길이입니다. 짧은 창은 각 궤도의 마지막 몇 바퀴의 모양으로 칠하고, 긴 창은 궤도 전체의 모양 쪽으로 돌아갑니다.
 panel-tail-length = 꼬리 길이
 # The unit after the tail length's number: short for "iterations" (the slider reads "64 it").
 panel-tail-length-unit = 회
@@ -2783,6 +2982,16 @@ panel-tail-length-hover = 반복 횟수로 나타낸 창 길이입니다. 짧은
 panel-trap-tail = 꼬리만(딥 줌)
 panel-trap-tail-hover = 각 궤도가 트랩에 늦게 다가간 것을 이른 것보다 더 중요하게 셉니다. 궤도 끝보다 꼬리 길이만큼의 반복 이전에 있는 접근은 거리가 두 배로 계산됩니다. 극단적인 깊이에서는 모든 궤도가 마지막 반복을 제외하고 기준 궤도를 따라가며 그 공통 구간에서 트랩에 가장 가까워지므로, 궤도 전체의 최근접 거리로는 화면 전체가 한 가지 색이 됩니다. 꼬리를 쓰면 트랩이 다시 그려집니다. 짧은 궤도는 거의 바뀌지 않습니다. --render에서는 --trap-tail N.
 panel-trap-tail-length-hover = 접근 거리가 두 배가 되는 반복 수입니다. 꼬리가 짧을수록 각 궤도의 마지막 반복이 더 많이 드러나 더 세밀하고 복잡해지며, 길수록 궤도 전체의 최근접 거리로 돌아갑니다.
+panel-trap-fit = 뷰에 맞추기
+panel-trap-fit-hover = 이 뷰에서 트랩 자체의 모양이 가장 잘 보이는 설정을 찾습니다. Fractadyne은 뷰의 작은 그림에서 꼬리만을 끈 경우와 4부터 4,096까지 열 가지 길이를 시험한 뒤 가장 좋은 것을 남기므로, 꼬리만이 켜지거나 꺼질 수 있습니다. 어느 것도 트랩을 보여 주지 않으면 더 큰 그림에서 다시 시도합니다. 판단하는 것은 집합의 바깥뿐이며, 이중 뷰에서는 왼쪽뿐입니다.
+panel-trap-fit-trying = { $total }개 중 { $number }번째 시도 중…
+panel-trap-fit-larger = 더 자세히 보는 중: { $total }개 중 { $number }번째…
+panel-trap-fit-waiting = 뷰 계산을 기다리는 중…
+trap-fit-length = 뷰에 맞추기: 꼬리 { $length }회 반복
+trap-fit-off = 뷰에 맞추기: 여기서는 꼬리만을 끌 때 트랩이 가장 잘 보입니다
+trap-fit-none = 뷰에 맞추기: 여기서는 어떤 꼬리 길이로도 트랩이 보이지 않아 아무것도 바꾸지 않았습니다
+trap-fit-stopped = 뷰에 맞추기 중지됨: 뷰나 트랩이 바뀌었습니다
+trap-fit-failed = 뷰에 맞추기 실패: { $error }
 panel-band-texture = 띠 텍스처
 panel-band-texture-hover = 각 궤도의 통계값이 띠의 경계를 그 텍스처를 따라 옮깁니다. 띠의 색과 순서는 그대로이고, 모든 경계가 역선을 따라 풀어져 스트라이프 평균으로는 털이나 불꽃처럼, 삼각 부등식으로는 더 긴 가닥이 됩니다. 화면이 그 통계값도 계산하므로 깊은 곳에서는 느려집니다. --render에서는 --band-texture NAME.
 panel-band-texture-none = 없음
@@ -2821,6 +3030,13 @@ panel-binary-decomposition-hover = 어떤 방법에서든 궤도가 실수축 �
 panel-binary-decomposition-strength = 강도
 panel-binary-decomposition-strength-hover = 절반을 얼마나 어둡게 할지 정합니다. 0은 그대로, 1은 검은색까지입니다.
 panel-trap-shape = 트랩 모양
+panel-trap-center-x = 트랩 중심 x
+panel-trap-center-y = 트랩 중심 y
+panel-trap-center-hover = 트랩이 놓이는 곳으로, 그림의 한 점이 아니라 궤도가 지나는 점들 사이의 위치입니다. 옮기면 트랩에 가까이 오는 궤도가 바뀌어 띠와 고리가 다시 배열됩니다. 0, 0은 트랩이 원래 있던 곳입니다. --render에서는 --trap-center X,Y로도 쓸 수 있습니다.
+panel-trap-rotation = 트랩 회전
+panel-trap-rotation-hover = 모양을 시계 반대 방향으로 돌립니다(도 단위). --render에서는 --trap-rotation으로도 쓸 수 있습니다.
+panel-trap-size = 트랩 크기
+panel-trap-size-hover = 모양의 크기입니다: 원은 반지름, 다각형과 별은 중심에서 바깥쪽 꼭짓점까지의 거리이며, 1이 원래 크기입니다. --render에서는 --trap-size로도 쓸 수 있습니다.
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
 panel-trap-phase = 위상
@@ -2832,6 +3048,35 @@ panel-trap-harmonics = 고조파
 panel-trap-harmonics-hover = 사각파의 홀수 고조파를 몇 개 더할지 정합니다. 1은 사인파이며, 많을수록 모서리가 더 날카롭고 옆면이 더 가팔라집니다. 하나 늘 때마다 모든 궤도의 모든 단계에서 계산이 조금 늘어납니다. --render에서는 --trap-harmonics로도 쓸 수 있습니다.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = 사인파의 고조파를 몇 개 같은 높이로 겹쳐 그릴지 정합니다. 1은 파형만, 2는 두 배 주파수의 파형을 더하고, 3은 세 배 주파수의 파형을 더하는 식입니다. 하나 늘 때마다 모든 궤도의 모든 단계에서 계산이 조금 늘어납니다. --render에서는 --trap-sine-harmonics로도 쓸 수 있습니다.
+panel-inside-trap = 내부 트랩
+panel-inside-trap-same = 방식과 같음
+panel-inside-trap-hover = 집합 내부를 고유한 모양과 위치를 가진 자체 트랩으로 칠하고, 방식의 트랩은 바깥을 칠합니다. 방식과 같음: 트랩 하나가 둘 다 칠합니다.
+panel-trap-on-cycle = 주기 궤도에 놓기
+panel-trap-on-cycle-hover = 뷰 중심에서 집합 내부의 궤도가 정착하는 주기 궤도 위로 트랩을 옮겨, 집합 내부가 한 가지 색 대신 트랩의 구조를 보여 주게 합니다. 점이나 십자는 주기 궤도의 한 점에 중심을 두고, 원은 중심을 유지한 채 한 점을 지납니다. 다시 누르면 주기 궤도의 다음 점으로 갑니다.
+panel-trap-outline = 도면
+panel-trap-outline-load = SVG 불러오기…
+panel-trap-outline-load-hover = 도면의 윤곽선을 트랩으로 씁니다: SVG 파일의 경로와 도형을 트랩에 맞게 크기 조정합니다. 뷰는 윤곽선 자체를 저장하므로, 파일 없이도 똑같이 열립니다.
+trap-outline-filter = SVG 도면
+trap-outline-none = 불러온 것 없음
+trap-outline-loaded = { $name }의 윤곽선: 선 { $segments }개
+panel-trap-text = 텍스트…
+panel-trap-text-hover = 텍스트의 윤곽선을 트랩으로 씁니다: 단어나 기호를 입력하고 글꼴을 고르면, 나만의 글자 모양을 한 트랩이 됩니다. 뷰는 윤곽선 자체를 저장하므로, 글꼴 없이도 똑같이 열립니다.
+trap-text-title = 트랩 텍스트
+trap-text-intro = 글자의 윤곽선이 트랩이 됩니다: 그 근처를 지나는 궤도는 얼마나 가까운지에 따라 칠해집니다. 공백은 자리만 만듭니다. 글꼴의 기호도 글자처럼 쓸 수 있습니다.
+trap-text-text = 텍스트
+trap-text-font = 글꼴
+trap-text-font-file = 글꼴 파일…
+trap-text-font-file-hover = TrueType 또는 OpenType 글꼴 파일을 씁니다. 예를 들어 시스템 글꼴 중 하나입니다(기호 글꼴은 기호를 줍니다).
+trap-text-font-filter = 글꼴
+trap-text-lines = 선 { $segments }개
+trap-text-refused = 사용할 수 없음: { $reason }
+trap-text-use = 사용
+trap-text-use-hover = 이 윤곽선을 트랩의 도면으로 만듭니다.
+trap-outline-failed = { $name }은(는) 윤곽선으로 쓸 수 없습니다: { $reason }
+trap-on-cycle-done = 트랩이 주기 궤도 위에 있습니다: 주기 { $period }, { $period }개 점 중 { $point }번째.
+trap-on-cycle-outside = 트랩을 놓을 주기 궤도가 없습니다: 뷰 중심이 집합 바깥에 있거나, 집합의 그 부분의 맨 가장자리에 있습니다.
+trap-on-cycle-family = { $family }에는 여기서 트랩을 놓을 수 있는 주기 궤도가 없습니다. Mandelbrot과 Multibrot에는 있습니다.
+trap-on-cycle-not-ready = 뷰의 기준 궤도를 아직 계산하는 중입니다. 끝나면 다시 시도하십시오.
 panel-inside = 내부
 panel-inside-hover = 집합 내부를 무엇으로 칠할지.
 panel-inside-color-hover = 집합 내부의 색.
@@ -2840,6 +3085,16 @@ inside-solid = 단색
 inside-solid-desc = 집합 내부 전체를 한 가지 색으로 칠합니다.
 inside-trap = 궤도 트랩
 inside-trap-desc = 각 궤도가 궤도 트랩에 얼마나 가까이 왔는지를 내부 팔레트로 나타냅니다. 트랩 모양은 '트랩 모양' 설정을 따릅니다.
+inside-basin = 끌림 영역
+inside-basin-desc = 각 궤도가 끌어당기는 주기 궤도에 얼마나 빨리 정착하는지를 내부 팔레트의 부드러운 띠로 보여 줍니다: Julia 집합 안의 소용돌이치는 웅덩이, 그리고 Mandelbrot 집합의 각 벌브와 미니브로트 안에서 가장자리로 갈수록 촘촘해지는 고리입니다. Mandelbrot 집합에서는 궤도가 너무 느리게 정착해 반복 횟수 안에 되풀이되지 않는 곳, 벌브의 가장자리, 가장 깊은 뷰에서 내부가 한 가지 색으로 남습니다.
+inside-period = 주기
+inside-period-desc = 각 궤도가 정착하는 주기 궤도의 주기로, 주기마다 내부 팔레트의 한 색을 쓰므로 같은 주기의 벌브와 미니브로트는 같은 색이 됩니다. 궤도가 너무 느리게 정착해 반복 횟수 안에 되풀이되지 않는 곳, 벌브의 가장자리, 가장 깊은 뷰에서는 내부가 한 가지 색으로 남습니다.
+panel-inside-period-shade = 음영
+panel-inside-period-shade-hover = 주기의 색에 음영을 주는 것: 승수(각 벌브의 중심에서 밝고 가장자리로 갈수록 어두움), 또는 궤도 트랩(주기 궤도가 트랩에 가장 가까이 오는 곳에서 밝음, 모양은 트랩 모양 설정을 따름).
+panel-inside-period-shade-multiplier = 승수
+panel-inside-period-shade-trap = 궤도 트랩
+panel-inside-period-strength = 강도
+panel-inside-period-strength-hover = 음영이 주기의 색을 얼마나 어둡게 할지: 0이면 전혀 어둡게 하지 않아 각 주기가 평평한 한 가지 색이 되고, 1이면 완전히 어둡게 합니다.
 panel-inside-palette = 내부 팔레트
 panel-inside-palette-hover = 궤도 트랩이 내부를 칠하는 팔레트.
 panel-inside-palette-same = 바깥과 같음
@@ -2858,6 +3113,13 @@ panel-out-of-set = 집합 밖
 panel-shadow = 그림자
 panel-highlight = 하이라이트
 panel-cycle = 순환
+panel-iter-div = 반복 나누기
+panel-iter-div-hover = 색을 칠하기 전에 반복 횟수를 이 값으로 나누어, 순환만으로 만들 수 있는 것보다 이 배수만큼 더 느리게 팔레트가 반복되게 합니다. 팔레트를 한 바퀴 도는 데 약 { $count }회의 반복이 듭니다.
+
+    이웃한 픽셀 사이에서 탈출 횟수가 너무 빨리 올라가 팔레트가 모아레가 되는 뷰를 위한 것입니다. ‘깊은 색상 정규화’는 팔레트를 그 범위에 맞춰 이런 뷰를 바로잡고, 나누기는 고정된 팔레트를 유지한 채 느리게 하며, 뷰가 더 이상 앨리어싱되지 않으면 정규화는 그 뷰를 그대로 둡니다. 1 = 끔. Kalles Fraktaler에서는 이것을 ‘Divide iteration’이라고 부릅니다.
+panel-iter-div-normalized-note = 지금은 ‘깊은 색상 정규화’가 팔레트를 이 뷰의 범위에 맞추고 있어서 화면에는 그 결과가 보입니다. 더 나누어 뷰가 더 이상 노이즈가 되지 않으면 고정된 팔레트가 돌아옵니다.
+panel-iter-div-method-hover = 반복 횟수로 색을 칠하는 것은 부드러운 반복 방식뿐이므로, 지금 쓰는 방식에서는 이것이 아무것도 바꾸지 않습니다.
+panel-iter-div-fit-hover = ‘항상 범위에 맞춤’이 선택된 동안에는 아무것도 바뀌지 않습니다: 횟수를 어떻게 나누든 팔레트를 뷰의 탈출 범위에 맞추기 때문입니다.
 panel-offset = 오프셋
 panel-double-click-reset = 두 번 클릭하면 되돌립니다.
 panel-palette-brightness = 밝기
@@ -2869,6 +3131,7 @@ panel-palette-saturation-hover = 팔레트의 색을 진하게 또는 흐리게 
 panel-normalize-hover = 극한 깊이에서는 탈출 횟수가 수십만에 걸쳐 있어서, 고정된 순환은 이웃한 픽셀 사이에서 팔레트를 수천 번 감습니다 — 올바르고 조밀한 필드가 반점 노이즈처럼 보입니다. 이 옵션은 뷰가 실제로 앨리어싱될 때에만 팔레트를 뷰에서 측정한 탈출 범위에 다시 매핑합니다(그러면 순환은 그 범위에 팔레트가 몇 번 펼쳐질지를 정합니다) — 부드러운 뷰는 그대로 두는데, 다시 매핑하면 아무 이유 없이 그림이 바뀌기 때문입니다. 상관없이 다시 매핑하려면 아래의 ‘항상 범위에 맞춤’을 선택하십시오. 부드러운 반복 방식에만 해당하며, --normalize와 같습니다.
 panel-normalize-method-hover = 정규화는 팔레트를 탈출 횟수에 맞추며, 탈출 횟수로 색을 칠하는 것은 부드러운 반복뿐입니다.
 panel-fit-range-method-hover = 팔레트를 탈출 횟수나 궤도 트랩의 값에 맞추므로 부드러운 반복과 궤도 트랩에서 적용됩니다.
+panel-shape-fitted-hover = 궤도 모양은 항상 팔레트를 화면의 값에 맞추므로, 이것과 함께 쓰면 아무것도 바뀌지 않습니다.
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = 항상 범위에 맞춤
 panel-fit-range-hover =
@@ -3150,6 +3413,10 @@ diag-problems-note = 기준 GPU가 아닌 하드웨어에서는 어느 정도 �
 diag-open-results = 결과 열기
 diag-attach = 문제 보고에 첨부…
 diag-attach-hover = 이 결과를 포함해 보고 대화 상자를 열므로, 이슈에 설명만이 아니라 기계가 검증한 테스트가 담깁니다
+diag-bundle = 진단 번들 저장…
+diag-bundle-hover = 이 컴퓨터에 대한 보고에 필요한 모든 것을 담은 zip 하나: 컴퓨터 정보(OS, CPU, 그래픽 카드와 드라이버, 최근 드라이버 재설정), 마지막 자체 테스트와 GPU 산술 검사, 로그, 가장 최근의 충돌 보고서. 홈 폴더와 컴퓨터 이름은 빼냅니다. 가장 완전한 번들을 만들려면 먼저 자체 테스트를 실행하십시오.
+diag-bundle-saved = { $path } 저장됨({ $size })
+diag-bundle-failed = 번들을 저장할 수 없습니다: { $why }
 diag-console = 진단 정보를 콘솔에 출력
 diag-console-hover = 지금부터 [fd-…] 줄을 stderr에 표시합니다. Fractadyne을 인수 없이 실행하면 기본값은 꺼짐입니다. 기록되는 내용은 전혀 바뀌지 않으므로 — 로그 파일에는 항상 모든 줄이 기록됩니다 — 터미널을 지켜보는 경우가 아니면 꺼 두십시오. 이번 세션에만 유지됩니다. 시작 과정도 잡으려면 --console 플래그나 FRACTADYNE_CONSOLE=1을 사용하십시오.
 diag-close = 닫기
@@ -3570,6 +3837,18 @@ autopilot-on-misi =
 autopilot-misi-finding =
     자동 조종: 가장 가까운 Misiurewicz 점을 찾는 중…
     { $seconds } s · 아무 입력이나 하면 멈춤
+autopilot-misi-detecting = 자동 조종: 가장 가까운 Misiurewicz 점을 찾는 중… 궤도의 { $percent }%
+    { $seconds } s · 아무 입력이나 하면 멈춤
+autopilot-misi-solving = 자동 조종: Misiurewicz ({ $preperiod },{ $period })을(를) { $depth }까지 구하는 중
+    뉴턴 스텝 { $step }, { $percent }% · { $seconds } s · 아무 입력이나 하면 멈춤
+autopilot-misi-refining = 자동 조종: Misiurewicz ({ $preperiod },{ $period })(으)로 다이브 중, { $exact }까지 정확함
+    { $target }까지 정밀화 중: { $stages }단계 중 { $stage }단계, 스텝 { $step }, { $percent }% · 아무 입력이나 하면 멈춤
+autopilot-misi-waiting = 자동 조종: Misiurewicz ({ $preperiod },{ $period })을(를) 정밀화하는 동안 { $exact }에서 기다리는 중
+    { $stages }단계 중 { $stage }단계, 스텝 { $step }, { $percent }% · 아무 입력이나 하면 멈춤
+autopilot-misi-refine-failed = 자동 조종: Misiurewicz ({ $preperiod },{ $period })을(를) { $exact } 너머로 정밀화할 수 없었습니다
+    다이브가 여기서 멈춥니다
+autopilot-misi-limit-raised = 자동 조종: Misiurewicz ({ $preperiod },{ $period })은(는) 다이브 한도를 올리기 전에 { $exact }까지 구해졌습니다
+    다이브가 여기서 멈춥니다 · 더 깊이 가려면 다시 시작하십시오
 autopilot-misi-not-found =
     자동 조종: 이 뷰 근처에서 Misiurewicz 점을 찾지 못했습니다
     찾기 기능이 이 깊이에 닿지 못할 수 있습니다 — 디테일 목표를 시도하십시오
@@ -3683,6 +3962,9 @@ gpu2-state-pinned = { $state }(--worker-gpu로 설정됨)
 formula-depth-deep = 섭동에 의한 딥 줌, 내장 프랙털처럼 1e28x를 넘으면 확장 범위(모든 단계를 반복: 사용자 정의 수식에는 아직 급수 근사나 BLA가 없음).
 # $why: what the formula has that keeps it off the deep-zoom path (one of the formula-depth-why messages below).
 formula-depth-direct = 직접 렌더링({ $why }에는 아직 딥 줌 형태가 없음): c의 단정밀도 한 단계가 한 픽셀에 걸칠 때까지 선명합니다 — 약 1e4x에서 1e5x까지이며, 원점에서 멀어질수록 덜 깊습니다.
+formula-slice-unused = 슬라이스가 이 수식이 쓰지 않는 매개변수를 기울입니다.
+formula-slice-own-start = 슬라이스가 궤도의 시작점을 기울이지만, 이 수식에는 시작점을 스스로 정하는 초기화 섹션이 있습니다.
+formula-depth-why-tilted-start = 기울인 시작점
 formula-depth-why-init = 초기화 섹션
 formula-depth-why-bailout = 자체 탈출 조건
 formula-depth-why-variable = 단계에서 단계로 유지되는 변수
@@ -3731,6 +4013,7 @@ color-method-trap = 궤도 트랩
 color-method-distance = 거리 추정
 color-method-fringe = 프린지
 color-method-decomposition = 분해
+color-method-orbit-shape = 궤도 모양
 method-group-escape = 탈출 횟수
 method-group-distance = 거리
 method-group-statistics = 궤도 통계
@@ -3742,6 +4025,7 @@ method-desc-stripe = 궤도 위 점들의 평균 각도로 색을 칠합니다. 
 method-desc-triangle = 궤도의 각 단계가 가능한 최소 크기와 최대 크기 사이 어디에 있는지로 색을 칠합니다. 바깥 전체에 고운 질감이 생깁니다.
 method-desc-trap = 궤도가 도형(점, 십자, 원)에 얼마나 가까이 오는지로 색을 칠합니다. 집합의 안쪽과 바깥쪽을 모두 칠합니다.
 method-desc-decomposition = 각 궤도가 발산할 때의 각도로 색을 칠합니다. 각 탈출 띠가 셀로 나뉩니다.
+method-desc-orbit-shape = 각 궤도가 진행하며 그리는 모양으로 색을 칠합니다: 얼마나 날카롭게 꺾이는지, 어느 쪽으로 소용돌이치는지, 또는 얼마나 넓은 면적을 둘러싸거나 쓸고 가는지를 화면의 범위에 맞춰 나타냅니다.
 method-cost-recolors = 이 방법으로 바꾸면 화면을 바로 다시 칠합니다.
 method-cost-recalculates = 이 방법으로 바꾸면 화면을 다시 계산합니다.
 method-note-no-skip = 1e4×보다 깊으면 급수 근사나 BLA 없이 모든 반복을 계산합니다. 더 느립니다.
@@ -3765,6 +4049,15 @@ method-sheet-render-failed = 여기서는 계산할 수 없었습니다.
 trap-point = 점
 trap-cross = 십자
 trap-circle = 원
+trap-line = 직선
+trap-square = 정사각형
+trap-hexagon = 육각형
+trap-star = 별
+trap-sine = 사인파
+trap-s-curve = S 곡선
+trap-sinc = Sinc
+trap-square-wave = 사각파
+trap-outline = 윤곽선
 # Palette animation: none.
 palette-anim-off = 끄기
 palette-anim-forward = 정방향

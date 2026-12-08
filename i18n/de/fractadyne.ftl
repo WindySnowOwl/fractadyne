@@ -385,6 +385,8 @@ menu-tools-tour-from-view = Tour aus aktueller Ansicht…
 menu-tools-tour-from-view-hover = Eine Tour erstellen, die von der Gesamtansicht bis zur aktuellen Ansicht zoomt — eine Beschriftung hinzufügen und die Dauer des Tauchgangs festlegen. Gespeichert als Tour-Skript (.toml), das sich bearbeiten, abspielen oder rendern lässt.
 menu-tools-render-tour = Tour rendern…
 menu-tools-render-tour-hover = Die geladene Tour als PNG-Bildfolge (und wahlweise als mp4) in einem eigenen Prozess rendern.
+menu-tools-render-zoom-video = Zoomvideo rendern…
+menu-tools-render-zoom-video-hover = Einen geraden Tauchgang von der ganzen Menge bis in die aktuelle Ansicht als Video rendern. Der Tauchgang wird einmal berechnet und jedes Bild daraus aufgebaut, daher ist das meist um ein Mehrfaches schneller als „Tour rendern“, kann aber nur geradeaus hineinzoomen.
 menu-tools-close-player = Tour-Player schließen
 menu-tools-close-player-hover = Die Tour anhalten, ihren Player schließen und die eigenen Iterations- und Färbungseinstellungen wiederherstellen
 menu-tools-render-farm = Auf Farm rendern…
@@ -490,6 +492,48 @@ dlg-save-failed = Speichern fehlgeschlagen: { $error }
 dlg-gpu-not-available = GPU nicht verfügbar
 # The name of the plain-text file type in a save dialog (the extension .txt is added by the code).
 dlg-filter-text = Text
+crash-dialog-title = Fractadyne muss beendet werden
+crash-dialog-body = Fractadyne ist auf einen Fehler gestoßen, von dem es sich nicht erholen kann, und muss beendet werden.
+
+    { $what }
+    Der Fehler: { $reason }
+
+    Was sich prüfen oder versuchen lässt:
+    { $tips }
+
+    Ein Absturzbericht wurde gespeichert unter:
+    { $path }
+
+    Bitte den Bericht senden, damit das Problem behoben werden kann: an ein neues Issue unter { $url } anhängen oder per E-Mail an { $email } schicken. Sobald Fractadyne wieder startet, hängt Hilfe ▸ Problem melden ihn automatisch an.
+
+    Den Ordner mit dem Bericht öffnen?
+crash-what-driver-compiling = Der Grafiktreiber ({ $module }) ist beim Kompilieren der Shader von Fractadyne abgestürzt.
+crash-what-driver = Der Grafiktreiber ({ $module }) ist abgestürzt.
+crash-what-device-lost = Die Grafikkarte hat nicht mehr reagiert, und ihr Treiber hat sie zurückgesetzt.
+crash-what-module = Fractadyne ist in { $module } abgestürzt.
+crash-what-native = Fractadyne ist abgestürzt.
+crash-what-bug = Fractadyne wurde wegen eines Fehlers im eigenen Code angehalten.
+crash-what-window = Das Fenster konnte nicht geöffnet werden.
+crash-what-no-device = Es ließ sich kein Grafikgerät öffnen. Fractadyne braucht einen Grafiktreiber mit Vulkan oder mit OpenGL 4.3 oder neuer.
+crash-what-unsupported = Diesem Grafiktreiber fehlt eine Funktion, die Fractadyne braucht. Fractadyne läuft mit Vulkan oder mit OpenGL 4.3 und neuer.
+crash-detail-when = Wann: { $phase }
+crash-phase-window = beim Start, während das Fenster geöffnet wurde
+crash-phase-device = beim Start, während das Grafikgerät gestartet wurde
+crash-phase-shaders = beim Start, während die Grafik-Shader vorbereitet wurden
+crash-phase-running = während Fractadyne lief
+crash-detail-shader = Shader in Kompilierung: { $shader }
+crash-detail-activity = Tätigkeit: { $activity }
+crash-detail-graphics = Grafik: { $card } ({ $api }, Treiber { $driver })
+crash-detail-graphics-no-driver = Grafik: { $card } ({ $api })
+crash-tip-remote = Dies ist eine Remotedesktopsitzung, die oft keine Grafikbeschleunigung hat: Fractadyne direkt am Computer selbst starten.
+crash-tip-driver-vendor = Den neuesten Grafiktreiber für diese Karte von der Website von { $vendor } installieren. Verweigert das Installationsprogramm von { $vendor } die Installation, wie oft bei Laptops und Markencomputern (Lenovo, Dell, HP und anderen), deren Hersteller den Treiber anpassen, den Treiber stattdessen von der Support-Website des Computerherstellers holen. Der mitgelieferte Treiber eines Computers ist oft Jahre alt.
+crash-tip-driver = Den neuesten Grafiktreiber von der Website des Herstellers der Grafikkarte installieren, etwa Intel, NVIDIA oder AMD. Verweigert dessen Installationsprogramm die Installation, wie oft bei Laptops und Markencomputern (Lenovo, Dell, HP und anderen), deren Hersteller den Treiber anpassen, den Treiber stattdessen von der Support-Website des Computerherstellers holen. Der mitgelieferte Treiber eines Computers ist oft Jahre alt.
+crash-tip-other-card = Hat dieser Computer eine zweite Grafikkarte (viele Laptops haben eine), Fractadyne auf ihr starten: fractadyne --list-adapters listet die Karten auf, und fractadyne --adapter 2 startet auf der zweiten.
+crash-tip-again = Fractadyne erneut starten. Tritt der Fehler wieder auf, ist es der Absturzbericht, mit dem er sich beheben lässt.
+crash-tip-next-opengl = Fractadyne erneut starten: Es startet dann mit OpenGL statt Vulkan, was diesen Absturz umgehen kann, und verwendet auf diesem Computer weiterhin OpenGL.
+crash-tip-newer = Nach einer neueren Version von Fractadyne suchen (Hilfe ▸ Nach Updates suchen): Dort ist dies vielleicht schon behoben.
+gpu-unsupported-reason = Über { $api } bietet { $card } { $have } Storage-Buffer pro Shader, Fractadyne braucht aber { $need }.
+gpu-backend-failed-reason = das Fenster hat kein Grafikgerät (eframe hat ihm keinen wgpu-Render-Zustand gegeben).
 
 ## Asked after a session that did not shut down cleanly
 
@@ -1467,6 +1511,8 @@ help-key-mouse-wheel = Mausrad
 help-nav-wheel = Zum Mauszeiger hin hinein-/herauszoomen; schneller drehen zoomt pro Raste weiter. Ist „Zoom an Merkmalen einrasten“ an, zieht das Hineinzoomen nahe einem Minibrot den Zoom auf dieses.
 help-key-shift-drag = Shift+Ziehen
 help-nav-shift-drag = Rahmenzoom — ein Rechteck aufziehen, und es wird auf Ansichtsgröße gezoomt.
+help-key-ctrl-drag = Ctrl+Ziehen
+help-nav-ctrl-drag = Die Ansicht drehen: Das Bild dreht sich um seine Mitte und folgt dabei dem Zeiger. Navigation ▸ Drehung zeigt den Winkel; ein Doppelklick darauf richtet die Ansicht wieder gerade aus.
 # $icon: the click-to-zoom toolbar button's symbol.
 help-key-click-zoom = Klick-Zoom ({ $icon })
 help-nav-click-zoom = Die Zielscheiben-Schaltfläche in der Symbolleiste umschalten (Einzelansicht): Ein Linksklick taucht dann um einen eingestellten Faktor in den Punkt ein, ein Rechtsklick zoomt zurück. Ziehen verschiebt weiterhin; der Faktor (2–100×) wird unter „Navigation“ im rechten Bedienfeld gewählt. Backspace macht einen Klick rückgängig.
@@ -1500,6 +1546,7 @@ help-options-paste = „Einfügen…“ im Farbverlaufseditor importiert eine an
 help-options-import-map = „Importieren ▸ .map…“ daneben lädt eine .map-Palettendatei von Fractint oder Kalles Fraktaler. Das sind nach Iterationszahl indizierte Nachschlagetabellen ohne Überblendung zwischen den Einträgen, und die harten Farbstufen, die dabei entstehen, machen den klassischen Fractint-Look aus — so werden sie also importiert, mit einem Kästchen „Harte Bänder“, um dieselben Farben stattdessen zu einem glatten Farbverlauf zu überblenden. Fractints eigene Dateien speichern 6-Bit-Farbwerte mal vier, daher ist ihr Weiß 252 statt 255; Fractadyne weist beim Import darauf hin und belässt die Werte genau so, wie sie geschrieben sind, weil Fractints eigene gespeicherte Bilder dasselbe 252 tragen.
 help-options-duotone = Duoton bildet den Wert auf eine glatte Zweifarbrampe ab (Schatten → Lichter). Binär (Menge) ist eine flache Zweifarbansicht — eine Vollfarbe für Punkte in der Menge und eine andere für außerhalb, ohne Farbverlauf — die klarste Art, die Form der Menge zu sehen.
 help-options-cycle = Zyklus legt fest, wie oft sich der Farbverlauf über den Iterationsbereich wiederholt (engere oder weitere Bänder). Versatz dreht den ganzen Farbverlauf.
+help-options-iter-div = „Iterationen teilen“ teilt die Iterationszahl, bevor sie gefärbt wird, sodass sich der Farbverlauf um diesen Faktor langsamer wiederholt, als es Zyklus allein vermag. In einer Ansicht, deren Fluchtzahlen zwischen benachbarten Pixeln um Hunderte steigen, macht jede Einstellung von Zyklus den Farbverlauf zu Moiré; ein Teiler von etwa 8 bringt die Struktur hervor und behält dabei eine feste Palette. Der Tooltip des Reglers nennt, wie viele Iterationen ein Durchlauf durch den Farbverlauf dauert. Nur bei der Methode „Glatte Iteration“; unter „Bereich immer anpassen“ ändert es nichts, denn dies passt die Palette an die Ansicht an, wie auch immer die Zahl geteilt ist.
 help-options-normalize = „Tiefe Farben normalisieren“ passt die Palette an den Bereich der Fluchtwerte an, die in der Ansicht tatsächlich vorkommen. Tiefe Ansichten umfassen Hunderttausende von Iterationen, und ohne dies bricht ein fester Zyklus den Farbverlauf tausendfach zwischen benachbarten Pixeln um und macht korrekte Details zu Gesprenkel.
 help-options-log-scale = „Log. Farbskala“ verteilt die Palette nach dem Logarithmus des Fluchtwerts statt linear. Mit zunehmender Tiefe drängen sich die Fluchtzahlen am oberen Ende, sodass eine lineare Anpassung den Großteil des Farbverlaufs auf eine dünne Schale dicht am Rand verwendet und den Rest fast flach lässt; die logarithmische Skala öffnet das und hält die Farben in einem Zoomvideo stabiler, während der Bereich wächst.
 help-options-animate = Animieren lässt die Farben mit der Zeit wandern — Vorwärts, Rückwärts oder Ping-Pong verschieben den Versatz; Zufällige Farbverläufe erzeugt fortlaufend weich ineinander übergehende, harmonische Farbverläufe. Tempo steuert die Zyklen (oder Übergänge) pro Sekunde; „Farbverlauf mischen“ würfelt im Zufallsmodus einen neuen aus.
@@ -1552,6 +1599,8 @@ help-fractals-custom = Eigene Formeln
 help-fractals-custom-text = Fraktal ▸ Eigene Formel… nimmt den Schritt einer Formel in Ausdrücken im Fractint-Stil an: z = z^3 - p1*z + c oder mehrere Anweisungen (t = sqr(z), dann z = t*t + c). z ist der Iterationswert, c das Pixel (die Julia-Konstante im Julia-Modus), p1-p5 sind Parameter; |z| ist der quadrierte Betrag, wie in Fractint, und die üblichen Funktionen stehen bereit (sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx sowie floor, ceil, trunc und round, die jeden Teil runden). log ist der natürliche Logarithmus, wie in Fractint und in der Funktionentheorie: was viele Lehrbücher ln schreiben (einen Zehnerlogarithmus gibt es nicht). Eine mit ln, cot, coth, Re oder Im geschriebene Formel lässt sich nicht lesen; die Syntaxprüfung nennt die zu verwendende Funktion, eine Schaltfläche schreibt sie um, und die Eingabe von ln bietet log an. Jeder Schritt zoomt per Störungsrechnung tief, mit derselben Arithmetik mit erweitertem Wertebereich ab 1e28x wie die eingebauten Fraktale, außer bei einer Potenz, deren Exponent von z oder c abhängt (etwa z^c): Eine solche Formel wird auf dem direkten Pfad gerendert, scharf, bis ein einzelner Schritt von c in einfacher Genauigkeit ein Pixel überspannt, etwa 1e4x bis 1e5x, weit vom Ursprung entfernt weniger tief. Der Formeldialog sagt, was zutrifft. log, sqrt und nicht ganzzahlige Potenzen nehmen ihre Hauptwerte an, die über die negative reelle Achse springen. Die Störungsrechnung folgt dem Sprung exakt, aber ein Pixel, dessen Orbit den Schnitt dort kreuzt, wo der der Referenz es nicht tut, wird von da an nur noch mit etwa einfacher Genauigkeit weitergeführt, sodass tiefe Ansichten, deren Orbits einen Schnitt überspannen, dort Rauschen zeigen (gemessen: sauber bei 1e5x auf der reellen Achse für sqrt(z^4 + c), verrauscht für log-Formeln schon bei 1e4x). Jeder Schritt wird vollständig iteriert (keine Reihennäherung), daher rendert eine tiefe Ansicht mit hoher Iterationszahl langsamer als die eines eingebauten Fraktals. Nahe ihrem Rand verlaufen die Orbits einer Formel mit Funktionen chaotisch, und ein langer Orbit wird dort in einfacher Genauigkeit nur lose verfolgt: Bei 2.000 Iterationen weicht ein Drittel der Pixel von sin(z) + c vom exakten Orbit ab, bei 60 fast keines. Ansichten, Sitzungen und exportierte Bilder bewahren den Text der Formel.
 help-fractals-custom-sections = Die Abschnitte von Fractint funktionieren ebenfalls. Anweisungen vor einem ':' bilden den Init-Abschnitt, der einmal pro Pixel läuft; ein Vergleich als letzte Anweisung ist der eigene Abbruchtest der Formel, die iteriert, solange er gilt (|z| <= 100 && |z - 1| > 0.000001 stoppt einen Orbit, der entkommt oder sich auf 1 einpendelt); if (...), elseif (...), else und endif wählen Anweisungen aus; und eine Variable, die in einem Schritt gelesen wird, bevor sie gesetzt ist, hat ihren Wert aus dem vorigen Schritt (aus dem Init-Abschnitt oder 0). Vergleiche vergleichen Realteile und ergeben 1 oder 0, && und || verknüpfen sie, und eine Zuweisung ist ebenfalls ein Wert (a = b = pixel). pixel, p1-p5, pi und e dürfen zugewiesen werden und behalten ihren eigenen Wert, bis das geschieht; maxit ist die Iterationszahl und ismand ist 1 (die Mandelbrot-Form der Formel). Eine Formel mit einem dieser Elemente oder mit Rundung wird auf dem direkten Pfad gerendert, ohne Tiefenzoom. Formelbibliothek > Importieren liest auch .frm-Dateien von Fractint. Jeder lesbare Eintrag wird zu einer Formel, und seine Zeile sagt, was das Einlesen verändert hat: fn1-fn4 übernehmen Fractints Standardwerte (sin, sqr, sinh, cosh); Fractints Variable c wird in c_ umbenannt, da c hier das Pixel ist; ein Name, den nichts setzt, ist 0, wie in Fractint; Leerzeichen innerhalb eines Namens entfallen (end if ist endif), so wie Fractint sie entfernt. Die Meldung des Imports zählt die nicht lesbaren Einträge und nennt den häufigsten Grund: Die Bildschirm- und Ansichtsvariablen (whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr und Zufallszahlen werden nicht unterstützt. Die Fractint-Klassiker der Sammlung (Magnet, Nova, Spider, Manowar und andere) sind mit diesen Abschnitten geschrieben.
 help-fractals-custom-editor = Im Formelfeld erhalten Klammern eine Farbe pro Verschachtelungsebene; das Paar neben dem Cursor wird hervorgehoben, und eine Klammer ohne Partner erscheint rot (die eines Kommentars zählen nicht, da der Parser sie ignoriert). Namen werden beim Tippen ergänzt: Nach zwei Buchstaben bietet eine Liste die Funktionen, Namen und eigenen Variablen an, die so beginnen. Up und Down wählen, Tab oder Enter übernimmt (eine Funktion kommt mit ihrer öffnenden Klammer), Esc schließt die Liste, und Enter nach einem vollständig eingegebenen Namen beginnt weiterhin eine neue Zeile.
+help-fractals-custom-slice = Das Bild einer Formel lässt sich kippen. Es ist eine Ebene: Über sie hinweg ändert sich c, und die Parameter bleiben fest. Der Abschnitt Schnitt im Bedienfeld (solange eine eigene Formel angezeigt wird) kippt die Ebene in einen der Parameter, die die Formel verwendet, oder in den Startpunkt ihrer Orbits, sodass sich auch dieser über das Bild hinweg ändert. Unter Kippen auswählen, dann die Steigung ziehen (ihren Real- und Imaginärteil): wie stark er sich ändert, wenn sich c um 1 ändert. Das Bild kippt um den Punkt unter „Durch c =“, der die Mitte der Ansicht ist, wenn ausgewählt wird, was gekippt werden soll. „Mitte der Ansicht verwenden“ kippt es um eine neue, und „Durch zwei Punkte“ findet die Steigung, die die Ebene durch zwei Punkte legt. Ein gekippter Parameter zoomt so tief wie die Formel, außer er ist ein Exponent. Ein gekippter Exponent oder Startpunkt wird direkt gezeichnet, daher ist das Bild ab seiner Wahl bis etwa 1e4x bis 1e5x scharf, auch in einer Julia-Ansicht (die beim Pixel beginnt, sodass ein gekippter Startpunkt dort nicht gekippt ist). Gespeicherte Ansichten, Sitzungen, gespeicherte Formeln und Touren behalten den Schnitt.
+help-fractals-custom-sliders = Eine Formel kann Regler haben. „Regler hinzufügen“ unter den Parametern gibt einer Zahl eines Parameters (seinem Real- oder seinem Imaginärteil) einen Regler im Bedienfeld, mit Namen, Bereich und Standardwert, und er erscheint, wann immer diese Formel angezeigt wird, gleich woher sie geladen wurde; das Bedienfeld scrollt zu ihm. Das Ziehen eines Reglers ändert das Bild, während er sich bewegt. Ab etwa 1e4x berechnet eine Formel mit Tiefenzoom für jeden Wert einen neuen Referenzorbit, daher folgt eine tiefe Ansicht dem Regler langsamer. Ein neben einem Regler eingetippter Wert darf außerhalb seines Bereichs liegen, und ein Doppelklick kehrt zum Standardwert zurück. Jeder Regler ist eine Kommentarzeile im Text der Formel, „; @param p1 "Name" min max default“ (p1.im für den Imaginärteil), und geht daher überallhin mit, wohin der Text geht; ein Parameter ohne Wert beginnt beim Standardwert seines Reglers. Eine unlesbare Zeile hält die Formel nie auf: Der Dialog sagt, was daran falsch ist.
 help-fractals-custom-textbook = Lehrbuch (der Schalter über der Formel) zeigt sie so gesetzt, wie ein Lehrbuch sie setzt, und bearbeitet sie direkt dort. Eingabe wie im Text: / macht aus dem Term davor einen Bruch, ^ einen Exponenten (+, - oder = am Ende eines Exponenten getippt, verlässt ihn), ( Klammern oder, nach einem Funktionsnamen, einen Aufruf, | senkrechte Striche, und ein Komma innerhalb von Klammern eine komplexe Konstante. Die Pfeiltasten bewegen sich durch die Formel, Up und Down zwischen Zähler und Nenner, Tab zum nächsten leeren Feld; Backspace am Anfang eines Bruchs oder eines Klammerpaars wählt es aus, und ein zweiter Druck entfernt es und behält, was es enthielt. Kopieren, Einfügen und Rückgängig funktionieren wie in einem Textfeld, Namen werden wie dort ergänzt, und das Tastenfeld schreibt in die gesetzte Formel (□² quadriert, was vor der Einfügemarke steht, eine Funktionstaste umschließt die Auswahl). Jede Bearbeitung wird in den Text zurückgeschrieben, sodass beide Ansichten stets dieselbe Formel enthalten; eine nicht bearbeitete Zeile behält ihre Abstände und ihren Kommentar. Die Notation ändert nie, was berechnet wird: |z| ist der quadrierte Betrag und erscheint als |z|², cabs(z) erscheint als |z|, und exp(z) bleibt exp(z). Eine nicht lesbare Zeile erscheint rot; ein Klick darauf bearbeitet sie als Text. LaTeX kopiert die Formel als LaTeX-Quelltext, so wie sie gesetzt ist, und solange Lehrbuch an ist, zeigt auch die Formelbibliothek ihre Formeln gesetzt.
 help-fractals-custom-numbers = Zahlen in einer Formel (0.1, 1/3, pi, die Parameter) werden als Werte doppelter Genauigkeit gelesen, etwa 16 Stellen, und der tiefe Referenzorbit iteriert mit genau diesen Werten. Zwei auf dem Papier gleiche Formeln können sich daher in der Tiefe unterscheiden: 0.1*z multipliziert mit dem Double, das 0.1 am nächsten liegt, während z/10 durch eine exakte 10 teilt, und die beiden Bilder trennen sich ab etwa 1e15x (gemessen: 5 % der Pixel bei 1e15x, ein Drittel bei 1e17x, alle bei 1e20x). Jedes Bild ist für seine eigene Formel korrekt; die Formel schreiben, die man teilen möchte.
 help-fractals-custom-library = „In Bibliothek speichern“ im Dialog bewahrt eine Formel und ihre Parameter unter einem Namen auf (das Speichern unter einem Namen, den die Bibliothek schon hat, aktualisiert diesen Eintrag). Fraktal ▸ Formelbibliothek… listet sie zum Anwenden, Bearbeiten, Exportieren oder Löschen auf; Importieren fügt die Formeln einer Formeldatei hinzu, ohne eine zu ersetzen: Eine, die die Bibliothek schon hat, wird übersprungen, und eine neue, deren Name vergeben ist, wird zu „Name (2)“. Die Bibliothek ist die Datei formulas.toml in dem Ordner, der unter „Dateien & Daten“ (Über) genannt ist, und selbst eine Formeldatei. Ein Tour-Keyframe trägt eine Formel als formula = "..." mit formula_params = [[re, im], ...], und Extras > Tour aus aktueller Ansicht schreibt sie für eine Ansicht mit eigener Formel.
@@ -1589,6 +1638,8 @@ help-shortcuts-pan = Verschieben
 help-key-wheel = Mausrad
 help-shortcuts-wheel = Zoom am Mauszeiger
 help-shortcuts-box-zoom = Rahmenzoom (ein Rechteck aufziehen, um darauf zu zoomen)
+help-shortcuts-turn = Ansicht drehen
+help-shortcuts-turn-keys = Die Ansicht um 15° gegen den / im Uhrzeigersinn drehen (mit Shift 1°)
 # $icon: the click-to-zoom toolbar button's symbol. "tool on": while that button is on.
 help-key-click-tool = Klick ({ $icon } aktiv)
 help-shortcuts-click = In den Punkt eintauchen; Rechtsklick zoomt zurück
@@ -2196,6 +2247,7 @@ farm-client-detail-job-refused = Diesen Auftrag abgelehnt: { $why }
 farm-client-detail-job-over = Der Auftrag ist beendet
 # $first and $last: frame numbers.
 farm-client-detail-rendering = Rendert Bilder { $first }–{ $last }
+farm-client-detail-rendering-strips = Rendert Streifen { $first }–{ $last }
 # $time: how long nobody must use the machine ("90 s", "5 min").
 farm-client-detail-in-use = Wartet — jemand benutzt diesen Rechner; die Arbeit geht weiter, sobald ihn { $time } lang niemand benutzt hat
 farm-client-detail-paused = Pausiert — der Steuerrechner wurde benachrichtigt
@@ -2289,6 +2341,8 @@ farm-ctl-local = Auch auf diesem Rechner rendern
 farm-ctl-local-hover = Dieser Rechner zählt als ein Client.
 farm-ctl-sharing = Referenzen teilen
 farm-ctl-sharing-hover = Der Referenzorbit eines tiefen Bildes kann Minuten bis Stunden zum Aufbau brauchen. Geteilt wird er einmal berechnet und an die anderen Rechner weitergegeben. Eine geteilte Referenz ist eine andere, ebenso gültige: In extremer Tiefe kann sich eine Handvoll Pixel von einem Bild unterscheiden, das seine eigene berechnet hat.
+farm-ctl-deepest = Tiefste Bilder zuerst
+farm-ctl-deepest-hover = Die tiefsten Bilder zuerst verteilen: Die langsamsten gehen hinaus, solange jeder Rechner beschäftigt ist, die billigen flachen Bilder füllen das Ende, und die ersten eintreffenden Bilder zeigen den schwierigsten Teil der Tour. Jeder Rechner rendert seine Bilder weiterhin der Reihe nach.
 farm-ctl-key = Farmschlüssel
 # A checkbox beside the shortened farm key: show all of it.
 farm-ctl-show-key = Anzeigen
@@ -2327,6 +2381,7 @@ farm-ctl-phase-paused = Pausiert
 farm-ctl-phase-complete = Fertig
 farm-ctl-phase-stopped = Gestoppt
 farm-ctl-phase-ended = Beendet
+farm-ctl-phase-assembling = Video wird zusammengesetzt
 
 ## Render on farm: the words after the status heading
 
@@ -2336,6 +2391,9 @@ farm-ctl-detail-preparing = Die Normalisierungsanker werden auf diesem Rechner g
 farm-ctl-detail-no-space = Wartet auf Platz im Ausgabeordner
 farm-ctl-detail-paused = Pausiert: Es wird keine neue Arbeit verteilt
 farm-ctl-detail-not-rendered = Beendet, mit nicht gerenderten Bildern — erneut mit demselben Ordner ausführen, um fortzusetzen
+farm-ctl-detail-strips-not-rendered = Beendet, mit nicht gerenderten Streifen — erneut ausführen, um fortzusetzen
+farm-ctl-detail-assembling = Alle Streifen sind da: Das Video wird auf diesem Rechner zusammengesetzt
+farm-ctl-detail-not-assembled = Die Streifen sind fertig, aber das Video konnte nicht aus ihnen zusammengesetzt werden
 farm-ctl-detail-stopped = Gestoppt — erneut mit demselben Ordner ausführen, um fortzusetzen
 # $code: the controller process's exit code.
 farm-ctl-detail-ended = Beendet (Exit-Code { $code })
@@ -2351,6 +2409,12 @@ farm-ctl-progress =
     }
 # Added to the progress bar. $rate: frames per second, with decimals.
 farm-ctl-progress-rate = { $rate } Bilder/s
+farm-ctl-progress-strips =
+    { $total ->
+        [one] { $done } / { $total } Streifen
+       *[other] { $done } / { $total } Streifen
+    }
+farm-ctl-progress-strip-time = { $time } pro Streifen
 # Added to the progress bar. $time: the time still to go ("38m 10s").
 farm-ctl-progress-eta = noch etwa { $time }
 # Facts under the progress bar, joined with " · ". $received and $sent: kilobytes per second.
@@ -2369,6 +2433,8 @@ farm-ctl-storage-low = Der Ausgabeordner ist fast voll: Bis wieder Platz ist, wi
 farm-ctl-gpus-differ = Die GPUs in dieser Farm unterscheiden sich. Ihre Bilder weichen leicht voneinander ab, was in einer stehenden Einstellung sichtbar werden kann.
 # After a warning sign. $count: the GPU classes in the farm.
 farm-ctl-gpus-differ-classes = Die GPUs in dieser Farm unterscheiden sich ({ $count } GPU-Klassen: verschiedene GPUs, Treiber oder Proberenderings). Ihre Bilder weichen leicht voneinander ab, was in einer stehenden Einstellung sichtbar werden kann.
+farm-ctl-gpus-differ-strips = Die GPUs in dieser Farm unterscheiden sich. Ihre Streifen weichen in feinen Details leicht voneinander ab.
+farm-ctl-gpus-differ-classes-strips = Die GPUs in dieser Farm unterscheiden sich ({ $count } GPU-Klassen: verschiedene GPUs, Treiber oder Proberenderings). Ihre Streifen weichen in feinen Details leicht voneinander ab.
 # $gpu: this machine's GPU, API and driver.
 farm-ctl-this-gpu = Dieser Rechner: { $gpu }
 # A machine whose GPU differs. $name: the machine; $note: how its GPU differs (in English); $adapter: its GPU.
@@ -2384,6 +2450,8 @@ farm-ctl-col-state = Status
 farm-ctl-col-gpu = GPU
 farm-ctl-col-frames = Bilder
 farm-ctl-col-per-frame = Pro Bild
+farm-ctl-col-strips = Streifen
+farm-ctl-col-per-strip = Pro Streifen
 # How the machine delivers its frames (a speed, or "shared drive").
 farm-ctl-col-link = Verbindung
 # When the controller last heard from the machine.
@@ -2461,6 +2529,7 @@ farm-ctl-render-hover = Auf Clients lauschen und die Tour auf ihnen rendern
 ## The Render tour window (Tools ▸ Render tour…)
 
 tour-render-title = Tour rendern
+tour-render-vs-zoom-video = Rendert jedes Bild der Tour einzeln, daher kann eine Tour schwenken, Keyframes folgen und jedes Fraktal und jede Färbung verwenden. Für einen geraden Tauchgang in einen Punkt ist Extras ▸ Zoomvideo rendern… meist um ein Mehrfaches schneller.
 tour-render-out = Ausgabeordner
 tour-render-browse = Durchsuchen…
 tour-render-out-hover = Vollständiger Pfad, in den die Bilder geschrieben werden.
@@ -2491,6 +2560,8 @@ tour-render-sequential = Sequenziell
 tour-render-sequential-hover = Bild 0, 1, 2, … der Reihe nach (Standard).
 tour-render-progressive = Progressiv
 tour-render-progressive-hover = Zuerst die ganze Tour als Vorschau, dann bis zum vollen Detail verfeinern: Die Keyframes werden zuerst gerendert, dann werden die größten zeitlichen Lücken halbiert, bis jedes Bild existiert. Die Bilder landen so oder so an ihren richtigen Indizes, sodass „Fortsetzen“ und das mp4 unverändert funktionieren — man kann früh anhalten, das grobe Daumenkino begutachten und mit „Fortsetzen“ in beliebiger Reihenfolge neu starten.
+tour-render-deepest = Tiefste zuerst
+tour-render-deepest-hover = Die tiefsten Bilder zuerst rendern und sich nach oben vorarbeiten: Die langsamsten Bilder und die, bei denen am ehesten etwas schiefgeht, kommen zuerst, und jedes Bild verwendet den Referenzorbit eines bereits gerenderten tieferen Bildes weiter, sodass jeder Tauchgang der Tour eine einzige Referenz berechnet statt einer pro Bild. Die Bilder landen an ihren richtigen Indizes, sodass „Fortsetzen“ und das mp4 unverändert funktionieren. In dieser Reihenfolge wird eine Überblendung zu einem harten Schnitt.
 # The cost of the render. $count: frames; $seconds: the tour's length in seconds; $width × $height: the frame size in pixels; $ss: the supersampling factor.
 tour-render-summary =
     { $count ->
@@ -2530,6 +2601,84 @@ tour-render-failed-or-stopped = Rendern fehlgeschlagen oder gestoppt. { $last }
 tour-render-no-exe = Programmdatei nicht gefunden: { $why }
 # $why: the system's reason.
 tour-render-start-failed = Das Rendern konnte nicht gestartet werden: { $why }
+zoom-video-title = Zoomvideo rendern
+zoom-video-view = { $fractal } · in die aktuelle Ansicht bei { $magnification } ({ $octaves } Oktaven)
+zoom-video-intro = Ein gerader Tauchgang in die Mitte dieser Ansicht. Der Tauchgang wird einmal berechnet, als Ringe, und jedes Bild wird aus ihnen aufgebaut, daher ist das meist um ein Mehrfaches schneller als „Tour rendern“, kann aber nur geradeaus hineinzoomen.
+zoom-video-about = Wie es funktioniert und wann stattdessen „Tour rendern“ besser ist
+zoom-video-about-how = Funktionsweise: Der Tauchgang wird einmal als Stapel von Ringen („Streifen“) um die Mitte berechnet, einer für jede Verdopplung der Vergrößerung. Jedes Bild wird aus den Ringen geschnitten, die es zeigt, und dann gefärbt, daher sind Bilder billig: Eine höhere Bildrate oder ein langsamerer Zoom ergibt in etwa derselben Zeit ein längeres Video.
+zoom-video-about-can = Was es erzeugt: einen gleichmäßigen Zoom in die Mitte dieser Ansicht, auf Wunsch drehend, in die Mandelbrot-Menge oder Multibrot 3–8, mit Färbung nach glatter Iteration, Distanzschätzung, Relief oder Leuchten.
+zoom-video-about-limits = Grenzen: kein Schwenken, keine Keyframes, keine Julia-Mengen oder anderen Fraktale und keine Färbung mit Streifenmittel, Dreiecksungleichung, Orbitfalle oder Zerlegung. Die Grafikkarte hält alle Ringe, die ein Bild zeigt, gleichzeitig, daher braucht eine große Bildgröße oder Kantenglättung viel von ihrem Speicher (die Schätzung unten zeigt, ob diese Karte genug hat). Feine Details können sehr geringfügig von einem einzeln gerenderten Bild abweichen.
+zoom-video-about-tour = „Tour rendern“ (Extras ▸ Tour rendern…) rendert jedes Bild einer Tour einzeln: Es kann schwenken, Keyframes folgen, das Fraktal wechseln und jede Färbung verwenden, und es braucht nur den Speicher eines Bildes. Jedes Bild ist ein vollständiges Rendering, daher dauert ein langer, tiefer Tauchgang viel länger. Extras ▸ Tour aus aktueller Ansicht… erstellt einen Tauchgang in diese Ansicht als Tour.
+zoom-video-about-choose = Dieses Fenster für einen geraden Tauchgang in einen Punkt verwenden, „Tour rendern“ für alles andere.
+zoom-video-no-julia = Zoomvideos tauchen in die Mandelbrot-Menge und Multibrot 3–8, noch nicht in Julia-Mengen.
+zoom-video-no-fractal = Zoomvideos tauchen vorerst in die Mandelbrot-Menge und Multibrot 3–8, nicht in { $fractal }.
+zoom-video-no-method = Diese Färbung liest Statistiken, die die Streifen eines Zoomvideos nicht speichern (Streifenmittel, Dreiecksungleichung, Orbitfalle): glatte Iteration, Distanzschätzung, Zerlegung, Relief oder Leuchten wählen.
+zoom-video-no-stats = Zuerst { $options } ausschalten: Jede dieser Optionen liest eine Orbitstatistik (Streifenmittel, Dreiecksungleichung oder Orbitfalle), die die Streifen eines Zoomvideos nicht speichern.
+zoom-video-no-period = Ein nach der Periode gefärbtes Inneres liest den Zyklus jedes Orbits, den die Streifen eines Zoomvideos nicht speichern: zuerst eine andere Innenfärbung wählen.
+zoom-video-too-shallow = Zuerst hineinzoomen: Das Video taucht von seinem Anfang bis in die aktuelle Ansicht.
+zoom-video-out = Videodatei
+zoom-video-need-out = Zuerst die Videodatei benennen.
+zoom-video-browse = Durchsuchen…
+zoom-video-filter = Video
+zoom-video-size = Größe
+zoom-video-size-custom = Eigene…
+zoom-video-size-custom-value = Eigene — { $width }×{ $height }
+zoom-video-fps = Bilder / Sekunde
+zoom-video-speed = Oktaven / Sekunde
+zoom-video-speed-hover = Wie schnell das Video zoomt: Eine Oktave verdoppelt die Vergrößerung. Eine pro Sekunde ist ein gleichmäßiger Tauchgang; das Video dauert die Oktaven des Tauchgangs geteilt durch diesen Wert.
+zoom-video-start = Beginnt bei
+zoom-video-start-hover = Die Vergrößerung, bei der das Video beginnt (2^0 ist die ganze Menge). Es endet bei der aktuellen Ansicht.
+zoom-video-rotate = Umdrehungen / Oktave
+zoom-video-rotate-hover = Das Bild beim Tauchen drehen: Umdrehungen pro Verdopplung der Vergrößerung (0 für keine). Die Reliefbeleuchtung bleibt fest zum Bildschirm ausgerichtet.
+zoom-video-ss = Kantenglättung
+zoom-video-ss-hover = Abtastungen pro Pixel entlang jeder Seite. Die Streifen werden entsprechend feiner gerendert, daher dauert 2× etwa viermal so lange.
+zoom-video-bla = BLA-Beschleunigung
+zoom-video-bla-hover = In Streifen, die tiefer als 1e4× liegen, Iterationen per bilinearer Approximation (BLA) überspringen. Tiefe Streifen rendern damit meist schneller, aber das Bild ändert sich leicht: Nahe einem Minibrot können einige Punkte um mehrere Iterationen danebenliegen. Aus berechnet jede Iteration.
+zoom-video-normalize = Palette folgt der Tiefe (normalisieren)
+zoom-video-normalize-hover = Die Palette über den Fluchtbereich des jeweiligen Moments verteilen, wie „Tiefe Farben normalisieren“ es auf dem Bildschirm tut, mit fließendem Übergang durch den Tauchgang. Tiefe Tauchgänge brauchen das: Ab ~1e50× wird ein fester Palettenzyklus zu Konfetti.
+zoom-video-normalize-off = Dies passt die Palette an die Fluchtzahlen an, und nur die Methode „Glatte Iteration“ färbt nach ihnen.
+zoom-video-keep = Streifen behalten
+zoom-video-keep-hover = Die Streifen zusätzlich in diesen Ordner schreiben, damit das Video später ohne Rendern neu gefärbt werden kann (fractadyne --assemble ORDNER). Sie brauchen viel Platz.
+zoom-video-summary =
+    { $frames ->
+        [one] { $frames } Bild · { $seconds } s Video · { $strips } Streifen zu { $width }×{ $rows }
+       *[other] { $frames } Bilder · { $seconds } s Video · { $strips } Streifen zu { $width }×{ $rows }
+    }
+zoom-video-memory = ≈{ $size } GB Grafikspeicher (die sichtbaren Streifen und das Bild)
+zoom-video-memory-hover =
+    { $held ->
+        [count] Die Karte hält die { $layers } Streifen, die ein Bild gleichzeitig zeigt. Jeder speichert nur die Iterationszahl, die alles ist, was die glatte Färbung liest; Distanzschätzung oder Leuchten bräuchten doppelt so viel, Reliefbeleuchtung viermal so viel.
+        [distance] Die Karte hält die { $layers } Streifen, die ein Bild gleichzeitig zeigt. Jeder speichert die Iterationszahl und die Distanzschätzung, die diese Färbung liest: doppelt so viel, wie die glatte Färbung braucht.
+       *[all] Die Karte hält die { $layers } Streifen, die ein Bild gleichzeitig zeigt. Jeder speichert alles, was die Reliefbeleuchtung liest: viermal so viel, wie die glatte Färbung braucht.
+    }
+zoom-video-memory-angle = Jeder Streifen speichert außerdem den Fluchtwinkel jedes Orbits, den diese Färbung liest, und das Bild speichert ihn für jedes Sample.
+zoom-video-disk = ≈{ $size } GB an Streifen auf dem Datenträger
+zoom-video-grid-too-big = Die Samples der Bilder ({ $width }×{ $height }) sind mehr, als die Texturen dieser Grafikkarte mit { $limit } Texeln Kantenlänge fassen: Größe oder Kantenglättung verringern.
+zoom-video-too-much-memory =
+    { $held ->
+        [count] Das Video braucht ≈{ $need } GB Grafikspeicher, mehr als die { $have } GB dieser Karte hergeben: Größe oder Kantenglättung verringern.
+       *[other] Das Video braucht ≈{ $need } GB Grafikspeicher, mehr als die { $have } GB dieser Karte hergeben: Größe oder Kantenglättung verringern oder ohne Relief, Distanzschätzung oder Leuchten färben, was weniger braucht.
+    }
+zoom-video-memory-tight = Das ist der Großteil der { $have } GB dieser Karte, und das Bild hinter diesem Dialog belegt auch etwas davon: Reicht der Speicher beim Rendern nicht, hält es an und meldet das.
+zoom-video-separate = Rendert in einem eigenen Prozess, gefärbt wie die Ansicht jetzt (die Sitzung wird vorher gespeichert) — ein dort verlorenes GPU-Gerät kann diese Sitzung nicht mitreißen.
+zoom-video-progress = { $done } / { $total } Bilder
+zoom-video-starting = wird gestartet…
+zoom-video-live-paused = Live-Ansicht pausiert — das Video hat die GPU für sich allein.
+zoom-video-cancel = Abbrechen
+zoom-video-copy-command = Befehl kopieren
+zoom-video-copy-command-hover = Die entsprechende Befehlszeile in die Zwischenablage kopieren
+zoom-video-stop = Rendern stoppen
+zoom-video-render = Rendern
+zoom-video-render-hover = Die Streifen rendern und das Video zusammensetzen
+zoom-video-all-gpus = Alle Grafikkarten verwenden ({ $count })
+zoom-video-all-gpus-hover = Die Streifen auf allen Grafikkarten dieses Rechners zugleich rendern, über eine Renderfarm auf diesem Computer (--gpus all), und das Video dann hier zusammensetzen. Verschiedene Kartenmodelle zeichnen einige Punkte geringfügig anders.
+zoom-video-farm = Auf Farm rendern…
+zoom-video-farm-hover = Die Streifen auf mehreren Rechnern rendern: Öffnet Extras ▸ Auf Farm rendern… mit diesem Video als Auftrag. Die Rechner treten über Datei ▸ Render-Client… bei; dieser Rechner setzt das Video zusammen, sobald alle Streifen da sind.
+zoom-video-finished = Video fertig → { $file }
+zoom-video-failed = Rendern fehlgeschlagen: { $why }
+zoom-video-failed-or-stopped = Rendern fehlgeschlagen oder gestoppt. { $last }
+zoom-video-no-exe = Programmdatei nicht gefunden: { $why }
+zoom-video-start-failed = Das Rendern konnte nicht gestartet werden: { $why }
 
 ## The Custom formula dialog (Fractal ▸ Custom formula…)
 ## The formula language itself stays as it is in every language: function names (sin, cosh, conj…),
@@ -2571,6 +2720,21 @@ formula-param-not-numbers = { $name } ist kein Zahlenpaar
 # The Apply button (also in the Formula library window).
 formula-apply = Anwenden
 formula-dialog-apply-hover = Die Formel kompilieren und anzeigen
+formula-slider-add = Regler hinzufügen
+formula-slider-add-hover = Ein Regler im Bedienfeld für eine Zahl eines Parameters, wann immer diese Formel angezeigt wird. Er wird im Text der Formel aufbewahrt, als Zeile, die mit „; @param“ beginnt, und geht daher überallhin mit, wohin die Formel geht.
+formula-slider-defaults = Standardwerte verwenden
+formula-slider-defaults-hover = Den Standardwert jedes Reglers in die Felder oben eintragen. „Anwenden“ zeigt das Ergebnis.
+formula-slider-name = Name
+formula-slider-from = Von
+formula-slider-to = Bis
+formula-slider-default = Standard
+formula-slider-remove-hover = Diesen Regler entfernen. Der Parameter behält seinen Wert.
+formula-slider-part-re = { $name }, Realteil
+formula-slider-part-im = { $name }, Imaginärteil
+formula-slider-bad-parameter = Zeile { $line }: Ein Regler gilt für p1 bis p5 oder einen Teil davon, etwa p1.im
+formula-slider-bad-quote = Zeile { $line }: Dem Namen des Reglers fehlt das schließende Anführungszeichen
+formula-slider-bad-range = Zeile { $line }: Ein Regler braucht seinen kleinsten und seinen größten Wert, in dieser Reihenfolge, und kann danach einen Standardwert haben
+formula-slider-unread = { $name } hat einen Regler, aber die Formel verwendet { $param } nicht, daher wird er nicht angezeigt
 # Shown beside Apply while the formula is being compiled.
 formula-dialog-compiling = Die Formel wird für die GPU kompiliert…
 # The grayed hint in an empty name box (also in the Formula library window).
@@ -2824,6 +2988,34 @@ panel-title = Bedienfeld
 panel-hide-hover = Bedienfeld ausblenden
 # The button that brings the hidden panel back (top right of the view).
 panel-show-hover = Bedienfeld einblenden
+panel-section-formula = Formelregler
+panel-section-slice = Schnitt
+slice-tilt = Kippen
+slice-tilt-hover = Das Bild ist eine flache Ebene: Über sie hinweg ändert sich c und sonst nichts. Wird sie in einen der Parameter der Formel oder in den Startpunkt ihrer Orbits gekippt, ändert sich auch dieser mit c. Auf dem Bildschirm ändert sich nichts, bis sich die Steigung ändert.
+slice-nothing = Nichts
+slice-start = Orbitstart
+slice-slope-re = Steigung, Realteil
+slice-slope-im = Steigung, Imaginärteil
+slice-slope-hover = Wie stark sich { $name } ändert, wenn sich c um 1 ändert. Bei 0 ist die Ebene nicht gekippt.
+slice-start-re = Start, Realteil
+slice-start-im = Start, Imaginärteil
+slice-start-hover = Wo die Orbits in dem Punkt starten, durch den die Ebene geht. Ohne Schnitt ist das 0.
+slice-through = Durch c =
+slice-through-hover = Die Ebene geht durch dieses c, wo { $name } unabhängig von der Steigung seinen eigenen Wert hat.
+
+    { $re }
+    { $im }
+slice-use-center = Mitte der Ansicht verwenden
+slice-use-center-hover = Diese Ebene beibehalten und sie von nun an um die Mitte der Ansicht kippen. Ab etwa 1e13x kann eine gekippte Ebene zu einem anderen Bild springen: Der Wert dort wird auf etwa 16 Stellen genau gespeichert.
+slice-points = Durch zwei Punkte
+slice-first-c = Erstes c
+slice-first-value = Erster { $name }
+slice-second-c = Zweites c
+slice-second-value = Zweiter { $name }
+slice-points-apply = Diese Punkte verwenden
+slice-points-hover = Die Ebene so kippen, dass sie durch beide Punkte geht. Jeder ist ein c mit dem Wert, den { $name } dort hat. Ein leeres Feld ist 0.
+slice-points-bad = Jedes Feld braucht eine Zahl.
+slice-points-same = Die beiden Punkte brauchen verschiedene c, und nicht so nah beieinander, dass die Steigung zu steil wird.
 # Section headings.
 panel-section-navigate = Navigation
 panel-section-coloring = Färbung
@@ -2842,6 +3034,9 @@ panel-zoom-speed = Zoomtempo
 panel-zoom-speed-hover = Tempo des Dauerzooms bei gehaltener Space-Taste (1× ≈ 2× pro 1,5 s).
 panel-snap-zoom = Zoom an Merkmalen einrasten
 panel-snap-zoom-hover = Beim Hineinzoomen mit dem Mausrad oder Space den Zoom zu einem Minibrot (oder zur reellen Achse) nahe dem Mauszeiger ziehen, sodass es unter den Mauszeiger gleitet und der Zoom darauf landet. Je näher das Merkmal, desto stärker der Zug. Nur Mandelbrot, Einzelansicht.
+panel-view-rotation = Drehung
+panel-view-rotation-hover = Dreht die Ansicht: Das Bild dreht sich um so viele Grad gegen den Uhrzeigersinn um seine Mitte. Die Ansicht lässt sich auch mit Ctrl+Ziehen drehen oder mit [ und ] (15° pro Druck, mit Shift 1°). Gespeicherte Ansichten, Lesezeichen und Touren behalten die Drehung.
+panel-view-rotation-dial-hover = Die Nadel zeigt, wo oben im Bild ist. Auf das Zifferblatt klicken oder darauf ziehen, um die Ansicht zu drehen.
 panel-click-zoom = Klick-Zoom
 panel-click-zoom-hover = Wenn aktiv, taucht ein Linksklick in die Ansicht um den Faktor unten ein (Rechtsklick zoomt zurück), zentriert auf den angeklickten Punkt. Ziehen verschiebt weiterhin; Shift+Ziehen / Ziehen mit der rechten Taste zoomt weiterhin per Rahmen. Backspace macht einen Klick rückgängig. In der Doppelansicht funktioniert es in beiden Hälften, und das Festsetzen des Julia-c wechselt zu Ctrl+Klick, solange dies aktiv ist. Shift gedrückt halten, um unter dem Mauszeiger eine Lupe einzublenden, die die Ansicht zeigt, in der der Klick landen würde, und bei gehaltener Taste klicken, um diesen Punkt zu übernehmen; Shift+ZIEHEN zoomt weiterhin per Rahmen.
 # The click-to-zoom factor, followed by buttons 2×, 4×, 10×…
@@ -2854,9 +3049,21 @@ panel-click-zoom-snap-hover = Nach dem Sprung den nächsten Minibrot-Kern berech
 
 panel-method = Methode
 panel-method-hover = Wie die Fluchtdaten zu Farbe werden. Streifenmittel / Dreiecksungleichung / Orbitfalle / Zerlegung zeigen die Struktur des Orbits; Distanzschätzung schattiert nach Nähe zum Rand.
+coloring-needs-derivative = { $family } hat keine Distanzschätzung: Nur Mandelbrot, Multibrot 3–8 und Phoenix verfolgen die Ableitung, aus der sie stammt.
+panel-method-no-derivative = { $family } hat keine Distanzschätzung, daher färbt diese Methode die ganze Ansicht in einer Farbe. Eine andere Methode wählen.
+coloring-needs-statistics = { $family } zeichnet keine Orbitstatistiken auf: Die Pixel konvergieren gegen eine Nullstelle, statt zu entkommen, und diese Methode färbt nach Statistiken des Orbits.
+panel-method-no-statistics = { $family } zeichnet keine Orbitstatistiken auf, daher färbt diese Methode die ganze Ansicht in einer Farbe. Eine andere Methode wählen.
 panel-stripe-density = Streifendichte
 panel-stripe-tail = Nur Ende (Tiefenzoom)
 panel-stripe-tail-hover = Den Streifenterm über die letzten N Iterationen jedes Orbits mitteln (ein exponentielles Fenster) statt über den ganzen Orbit. In extremer Tiefe folgt jeder Orbit der Referenz bis auf seine letzten paar hundert Iterationen, sodass der Mittelwert über den ganzen Orbit eine einzige Farbe für die ganze Ansicht ist; das Ende bewahrt den Kontrast. Orbits, die kürzer als das Fenster sind, bleiben unberührt. Auch --stripe-tail N für --render.
+panel-orbit-shape = Form
+panel-orbit-shape-hover = Welches Merkmal der Form jedes Orbits das Äußere färbt. Spitzen: wie scharf er abbiegt. Wirbel: in welche Richtung und wie schnell er sich dreht. Fläche: die Fläche, die er um 0 einschließt, mit dem Vorzeichen seiner Richtung. Überstrichene Fläche: die Fläche, die er um 0 überstreicht, in beide Richtungen. Jede gibt derselben Ansicht eine andere Textur zum Färben. Auch --orbit-shape ART für --render.
+orbit-shape-spike = Spitzen
+orbit-shape-swirl = Wirbel
+orbit-shape-area = Fläche
+orbit-shape-swept = Überstrichene Fläche
+panel-shape-tail-hover = Die Form über die letzten N Iterationen jedes Orbits nehmen (ein exponentielles Fenster) statt über den ganzen Orbit. In großer Tiefe folgt jeder Orbit bis auf seine letzten Iterationen demselben Weg, daher unterscheiden sich die Mittelwerte der ganzen Orbits über die Ansicht hinweg kaum; das Ende erhält den Kontrast. Orbits, die kürzer als das Fenster sind, bleiben unberührt. Auch --shape-tail N für --render.
+panel-shape-tail-length-hover = Fensterlänge in Iterationen. Ein kurzes Fenster färbt nach der Form der letzten paar Windungen jedes Orbits; ein langes nähert sich wieder der des ganzen Orbits.
 panel-tail-length = Endlänge
 # The unit after the tail length's number: short for "iterations" (the slider reads "64 it").
 panel-tail-length-unit = it
@@ -2864,6 +3071,16 @@ panel-tail-length-hover = Fensterlänge in Iterationen. Kurze Fenster (8–32) e
 panel-trap-tail = Nur Ende (Tiefenzoom)
 panel-trap-tail-hover = Späte Annäherungen jedes Orbits an die Falle zählen mehr als frühe: Der Abstand eines Treffers zählt für jede Endlänge an Iterationen vor dem Ende des Orbits doppelt so weit. In extremer Tiefe folgt jeder Orbit bis auf seine letzten Iterationen der Referenz und kommt der Falle in diesem gemeinsamen Abschnitt am nächsten, sodass die nächste Annäherung des ganzen Orbits die ganze Ansicht in einer Farbe zeigt; das Ende zeichnet die Falle wieder. Kurze Orbits ändern sich kaum. Auch --trap-tail N für --render.
 panel-trap-tail-length-hover = Iterationen, über die sich der Abstand eines Treffers verdoppelt. Kürzere Enden zeigen mehr von den letzten Iterationen jedes Orbits, feiner und unruhiger; längere nähern sich wieder der nächsten Annäherung des ganzen Orbits.
+panel-trap-fit = An Ansicht anpassen
+panel-trap-fit-hover = Die Einstellung finden, die die eigene Form der Falle in dieser Ansicht am besten zeigt. Fractadyne probiert an einem kleinen Bild der Ansicht „Nur Ende“ ausgeschaltet sowie mit zehn Längen von 4 bis 4.096 aus und behält die beste, kann „Nur Ende“ also ein- oder ausschalten. Zeigt keine davon die Falle, versucht es das erneut an einem größeren Bild. Bewertet wird nur das Äußere der Menge, und in der Doppelansicht nur die linke Seite.
+panel-trap-fit-trying = Versuch { $number } von { $total }…
+panel-trap-fit-larger = Genauer hinsehen: { $number } von { $total }…
+panel-trap-fit-waiting = Warten auf die Ansicht…
+trap-fit-length = An Ansicht anpassen: eine Endlänge von { $length } Iterationen
+trap-fit-off = An Ansicht anpassen: Die Falle zeigt sich hier am besten mit ausgeschaltetem „Nur Ende“
+trap-fit-none = An Ansicht anpassen: Keine Endlänge zeigt hier die Falle, daher wurde nichts geändert
+trap-fit-stopped = „An Ansicht anpassen“ abgebrochen: Die Ansicht oder die Falle hat sich geändert
+trap-fit-failed = „An Ansicht anpassen“ fehlgeschlagen: { $error }
 panel-band-texture = Bandtextur
 panel-band-texture-hover = Eine Statistik jedes Orbits verschiebt die Bandkanten entlang ihrer Textur: Die Bänder behalten Farben und Reihenfolge, und jede Kante franst entlang der Feldlinien aus, mit dem Streifenmittel zu Fell oder Flammen, mit der Dreiecksungleichung zu längeren Strähnen. Die Ansicht berechnet die Statistik dann mit, in der Tiefe langsamer. Auch --band-texture NAME für --render.
 panel-band-texture-none = Keine
@@ -2902,6 +3119,13 @@ panel-binary-decomposition-hover = Verdunkelt die Hälfte jeder Zelle, deren Orb
 panel-binary-decomposition-strength = Stärke
 panel-binary-decomposition-strength-hover = Wie stark die Hälfte verdunkelt wird: 0 gar nicht, 1 bis zu Schwarz.
 panel-trap-shape = Fallenform
+panel-trap-center-x = Fallenzentrum x
+panel-trap-center-y = Fallenzentrum y
+panel-trap-center-hover = Wo die Falle unter den Punkten liegt, die die Orbits durchlaufen — kein Punkt des Bildes. Wird sie verschoben, ändert sich, welche Orbits ihr nahekommen, sodass sich ihre Bänder und Ringe neu anordnen. 0, 0 ist die Stelle, an der die Falle schon immer lag. Auch --trap-center X,Y für --render.
+panel-trap-rotation = Fallendrehung
+panel-trap-rotation-hover = Die Form gegen den Uhrzeigersinn drehen, in Grad. Auch --trap-rotation für --render.
+panel-trap-size = Fallengröße
+panel-trap-size-hover = Die Größe der Form: der Radius des Kreises, der Abstand der äußeren Ecken der Vielecke und des Sterns von der Mitte; 1 ist die Form in ihrer Grundgröße. Auch --trap-size für --render.
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
 panel-trap-phase = Phase
@@ -2913,6 +3137,35 @@ panel-trap-harmonics = Harmonische
 panel-trap-harmonics-hover = Wie viele der ungeraden Harmonischen der Rechteckwelle addiert werden: 1 ist eine Sinuswelle, mehr machen ihre Ecken schärfer und ihre Flanken steiler. Jede kostet in jedem Schritt jedes Orbits etwas mehr Rechenarbeit. Auch --trap-harmonics für --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Wie viele Harmonische der Sinuswelle über ihr gezeichnet werden, jede in ihrer Höhe: 1 ist die Welle allein, 2 fügt die Welle der doppelten Frequenz hinzu, 3 die der dreifachen und so weiter. Jede kostet in jedem Schritt jedes Orbits etwas mehr Rechenarbeit. Auch --trap-sine-harmonics für --render.
+panel-inside-trap = Innenfalle
+panel-inside-trap-same = Wie die Methode
+panel-inside-trap-hover = Das Innere der Menge mit einer eigenen Falle färben, mit eigener Form und Lage, während die Falle der Methode das Äußere färbt. „Wie die Methode“: Eine einzige Falle färbt beides.
+panel-trap-on-cycle = Auf den Zyklus setzen
+panel-trap-on-cycle-hover = Die Falle auf den Zyklus setzen, auf den sich die Orbits im Inneren der Menge in der Mitte der Ansicht einpendeln, sodass das Innere der Menge die Struktur der Falle zeigt statt einer einzigen Farbe. Ein Punkt oder ein Kreuz wird auf einen Punkt des Zyklus zentriert; ein Kreis behält seinen Mittelpunkt und verläuft durch einen. Erneut drücken für den nächsten Punkt des Zyklus.
+panel-trap-outline = Zeichnung
+panel-trap-outline-load = SVG laden…
+panel-trap-outline-load-hover = Den Umriss einer Zeichnung als Falle verwenden: die Pfade und Formen einer SVG-Datei, passend zur Falle skaliert. Die Ansicht speichert den Umriss selbst und öffnet sich daher auch ohne die Datei genauso.
+trap-outline-filter = SVG-Zeichnungen
+trap-outline-none = keine geladen
+trap-outline-loaded = Der Umriss von { $name }: { $segments } Linien
+panel-trap-text = Text…
+panel-trap-text-hover = Den Umriss eines Textes als Falle verwenden: ein Wort oder ein Symbol eingeben und eine Schriftart wählen, für eine Falle in Form eines eigenen Schriftzugs. Die Ansicht speichert den Umriss selbst und öffnet sich daher auch ohne die Schriftart genauso.
+trap-text-title = Fallentext
+trap-text-intro = Die Umrisse der Buchstaben werden zur Falle: Ein Orbit, der nahe an ihnen vorbeikommt, färbt danach, wie nah. Leerzeichen schaffen nur Abstand; die Symbole einer Schriftart funktionieren wie Buchstaben.
+trap-text-text = Text
+trap-text-font = Schriftart
+trap-text-font-file = Schriftdatei…
+trap-text-font-file-hover = Eine TrueType- oder OpenType-Schriftdatei verwenden, etwa eine der Schriftarten des Systems (eine Symbolschrift liefert Symbole).
+trap-text-font-filter = Schriftarten
+trap-text-lines = { $segments } Linien
+trap-text-refused = Nicht verwendbar: { $reason }
+trap-text-use = Verwenden
+trap-text-use-hover = Diesen Umriss zur Zeichnung der Falle machen.
+trap-outline-failed = { $name } kann nicht als Umriss verwendet werden: { $reason }
+trap-on-cycle-done = Die Falle liegt auf dem Zyklus: Periode { $period }, Punkt { $point } von { $period }.
+trap-on-cycle-outside = Kein Zyklus, auf den sich die Falle setzen lässt: Die Mitte der Ansicht liegt außerhalb der Menge oder ganz am Rand ihres Teils der Menge.
+trap-on-cycle-family = { $family } hat hier keinen Zyklus, auf den sich die Falle setzen lässt; Mandelbrot und Multibrot haben einen.
+trap-on-cycle-not-ready = Der Referenzorbit der Ansicht wird noch berechnet. Erneut versuchen, wenn er fertig ist.
 panel-inside = Innen
 panel-inside-hover = Was das Innere der Menge färbt.
 panel-inside-color-hover = Die Farbe des Inneren der Menge.
@@ -2921,6 +3174,16 @@ inside-solid = Einfarbig
 inside-solid-desc = Eine Farbe für das ganze Innere der Menge.
 inside-trap = Orbitfalle
 inside-trap-desc = Wie nah jeder Orbit der Orbitfalle kam, in der Innenpalette. Ihre Form ist die Einstellung Fallenform.
+inside-basin = Einzugsgebiete
+inside-basin-desc = Wie schnell sich jeder Orbit auf seinen anziehenden Zyklus einpendelt, als weiche Bänder in der Innenpalette: die wirbelnden Becken im Inneren einer Julia-Menge und Ringe in jeder Knospe und jedem Minibrot der Mandelbrot-Menge, die sich zu deren Rand hin drängen. In der Mandelbrot-Menge behält das Innere eine einzige Farbe, wo sich ein Orbit zu langsam einpendelt, um sich innerhalb der Iterationen zu wiederholen, am Rand einer Knospe und in den tiefsten Ansichten.
+inside-period = Periode
+inside-period-desc = Die Periode des Zyklus, auf den sich jeder Orbit einpendelt, mit einer Farbe der Innenpalette für jede Periode, sodass die Knospen und Minibrots jeder Periode eine Farbe teilen. Wo sich ein Orbit zu langsam einpendelt, um sich innerhalb der Iterationen zu wiederholen, am Rand einer Knospe und in den tiefsten Ansichten, behält das Innere eine einzige Farbe.
+panel-inside-period-shade = Schattierung
+panel-inside-period-shade-hover = Was die Farben der Perioden schattiert: der Multiplikator, hell in der Mitte jeder Knospe und zum Rand hin dunkler, oder die Orbitfalle, hell, wo der Zyklus der Falle am nächsten kommt (ihre Form ist die Einstellung Fallenform).
+panel-inside-period-shade-multiplier = Multiplikator
+panel-inside-period-shade-trap = Orbitfalle
+panel-inside-period-strength = Stärke
+panel-inside-period-strength-hover = Wie stark die Schattierung die Farben der Perioden abdunkelt: 0 gar nicht, sodass jede Periode eine flache Farbe ist, 1 voll.
 panel-inside-palette = Innenpalette
 panel-inside-palette-hover = Die Palette, mit der die Orbitfalle das Innere färbt.
 panel-inside-palette-same = Wie außen
@@ -2939,6 +3202,13 @@ panel-out-of-set = Außerhalb
 panel-shadow = Schatten
 panel-highlight = Lichter
 panel-cycle = Zyklus
+panel-iter-div = Iterationen teilen
+panel-iter-div-hover = Die Iterationszahl vor dem Färben durch diesen Wert teilen, sodass sich die Palette um diesen Faktor langsamer wiederholt, als es Zyklus allein vermag. Ein Durchlauf durch die Palette dauert etwa { $count } Iterationen.
+
+    Für eine Ansicht, deren Fluchtzahlen zwischen benachbarten Pixeln so schnell steigen, dass die Palette zu Moiré wird. „Tiefe Farben normalisieren“ behebt eine solche Ansicht, indem es die Palette an ihren Bereich anpasst; das Teilen behält die feste Palette und verlangsamt sie, und sobald die Ansicht kein Aliasing mehr zeigt, lässt die Normalisierung sie in Ruhe. 1 = aus. Kalles Fraktaler nennt dies „Divide iteration“.
+panel-iter-div-normalized-note = Gerade passt „Tiefe Farben normalisieren“ die Palette an den Bereich dieser Ansicht an, daher zeigt der Bildschirm stattdessen das. Weiter teilen, und sobald die Ansicht nicht mehr zu Rauschen wird, kehrt die feste Palette zurück.
+panel-iter-div-method-hover = Nur die Methode „Glatte Iteration“ färbt nach der Iterationszahl, daher ändert dies mit der aktuellen Methode nichts.
+panel-iter-div-fit-hover = Ändert nichts, solange „Bereich immer anpassen“ angekreuzt ist: Die Palette wird an den Fluchtbereich der Ansicht angepasst, wie auch immer die Zahl geteilt wird.
 panel-offset = Versatz
 panel-double-click-reset = Doppelklick setzt zurück.
 panel-palette-brightness = Helligkeit
@@ -2950,6 +3220,7 @@ panel-palette-saturation-hover = Die Farben der Palette kräftiger oder blasser,
 panel-normalize-hover = In extremer Tiefe umfassen die Fluchtzahlen Hunderttausende, und ein fester Zyklus bricht die Palette tausendfach zwischen benachbarten Pixeln um — ein korrektes dichtes Feld erscheint als Gesprenkel. Dies bildet die Palette auf den gemessenen Fluchtbereich der Ansicht ab (Zyklus legt dann fest, wie viele Palettendurchläufe ihn überspannen), WENN die Ansicht tatsächlich Aliasing zeigt — eine glatte Ansicht bleibt unverändert, denn eine Umrechnung würde das Bild umsonst verändern. „Bereich immer anpassen“ unten ankreuzen, um trotzdem umzurechnen. Nur bei der Methode „Glatte Iteration“; entspricht --normalize.
 panel-normalize-method-hover = Die Normalisierung passt die Palette an die Fluchtzahlen an, und nur Glatte Iteration färbt nach ihnen.
 panel-fit-range-method-hover = Dies passt die Palette an die Fluchtzahlen oder die Werte der Orbitfalle an und wirkt daher mit Glatte Iteration und Orbitfalle.
+panel-shape-fitted-hover = „Orbitform“ passt die Palette immer an ihre Werte auf dem Bildschirm an, daher ändert dies damit nichts.
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = Bereich immer anpassen
 panel-fit-range-hover =
@@ -3251,6 +3522,10 @@ diag-problems-note = Auf anderer Hardware als der Referenz-GPU sind einige Abwei
 diag-open-results = Ergebnisse öffnen
 diag-attach = An Fehlerbericht anhängen…
 diag-attach-hover = Öffnet den Berichtsdialog mit diesem Ergebnis, sodass das Issue einen maschinell geprüften Test enthält statt nur einer Beschreibung
+diag-bundle = Diagnosepaket speichern…
+diag-bundle-hover = Ein ZIP mit allem, was ein Bericht über diesen Rechner braucht: der Rechner (Betriebssystem, CPU, Grafikkarten und Treiber, kürzliche Treiber-Resets), der letzte Selbsttest und GPU-Test, die Protokolle und die neuesten Absturzberichte. Der Benutzerordner und der Computername werden daraus entfernt. Für das vollständigste Paket zuerst den Selbsttest ausführen.
+diag-bundle-saved = { $path } gespeichert ({ $size })
+diag-bundle-failed = Das Paket konnte nicht gespeichert werden: { $why }
 diag-console = Diagnose in der Konsole ausgeben
 diag-console-hover = Ab jetzt die [fd-…]-Zeilen auf stderr anzeigen. Standardmäßig aus, wenn Fractadyne ohne Argumente gestartet wird. Das ändert nichts daran, was AUFGEZEICHNET wird — die Protokolldatei erhält immer jede Zeile —, also ausgeschaltet lassen, außer man beobachtet ein Terminal. Gilt nur für diese Sitzung; mit der Option --console oder FRACTADYNE_CONSOLE=1 lässt sich auch der Start erfassen.
 diag-close = Schließen
@@ -3686,6 +3961,18 @@ autopilot-on-misi =
 autopilot-misi-finding =
     Autopilot: sucht den nächsten Misiurewicz-Punkt…
     { $seconds } s · jede Eingabe hält ihn an
+autopilot-misi-detecting = Autopilot: sucht den nächsten Misiurewicz-Punkt… { $percent } % des Orbits
+    { $seconds } s · jede Eingabe hält ihn an
+autopilot-misi-solving = Autopilot: berechnet Misiurewicz ({ $preperiod },{ $period }) bis { $depth }
+    Newton-Schritt { $step }, { $percent } % · { $seconds } s · jede Eingabe hält ihn an
+autopilot-misi-refining = Autopilot: taucht in Misiurewicz ({ $preperiod },{ $period }) ein, exakt bis { $exact }
+    Verfeinerung bis { $target }: Stufe { $stage } von { $stages }, Schritt { $step }, { $percent } % · jede Eingabe hält ihn an
+autopilot-misi-waiting = Autopilot: wartet bei { $exact }, während Misiurewicz ({ $preperiod },{ $period }) verfeinert wird
+    Stufe { $stage } von { $stages }, Schritt { $step }, { $percent } % · jede Eingabe hält ihn an
+autopilot-misi-refine-failed = Autopilot: Misiurewicz ({ $preperiod },{ $period }) ließ sich nicht über { $exact } hinaus verfeinern
+    Der Tauchgang endet hier
+autopilot-misi-limit-raised = Autopilot: Misiurewicz ({ $preperiod },{ $period }) wurde bis { $exact } berechnet, bevor die Tauchgrenze angehoben wurde
+    Der Tauchgang endet hier · erneut starten, um tiefer zu gehen
 autopilot-misi-not-found =
     Autopilot: kein Misiurewicz-Punkt nahe dieser Ansicht gefunden
     Die Suche reicht womöglich nicht bis in diese Tiefe — das Ziel „Detail“ versuchen
@@ -3802,6 +4089,9 @@ gpu2-state-pinned = { $state } (gesetzt durch --worker-gpu)
 formula-depth-deep = Tiefenzoom per Störungsrechnung, mit erweitertem Wertebereich ab 1e28x wie bei den eingebauten Fraktalen (jeder Schritt wird iteriert: für eigene Formeln noch keine Reihennäherung oder BLA).
 # $why: what the formula has that keeps it off the deep-zoom path (one of the formula-depth-why messages below).
 formula-depth-direct = Direktes Rendern ({ $why } hat noch keine Tiefenzoom-Form): scharf, bis ein einzelner Schritt von c in einfacher Genauigkeit ein Pixel überspannt — etwa 1e4x bis 1e5x, weit vom Ursprung entfernt weniger tief.
+formula-slice-unused = Der Schnitt kippt einen Parameter, den diese Formel nicht verwendet.
+formula-slice-own-start = Der Schnitt kippt den Startpunkt der Orbits, aber diese Formel hat einen Init-Abschnitt, der ihn selbst setzt.
+formula-depth-why-tilted-start = ein gekippter Startpunkt
 formula-depth-why-init = ein Init-Abschnitt
 formula-depth-why-bailout = ein eigener Abbruchtest
 formula-depth-why-variable = eine von Schritt zu Schritt behaltene Variable
@@ -3850,6 +4140,7 @@ color-method-trap = Orbitfalle
 color-method-distance = Distanzschätzung
 color-method-fringe = Saum
 color-method-decomposition = Zerlegung
+color-method-orbit-shape = Orbitform
 method-group-escape = Fluchtzahl
 method-group-distance = Abstand
 method-group-statistics = Orbitstatistik
@@ -3861,6 +4152,7 @@ method-desc-stripe = Färbt nach dem mittleren Winkel der Orbitpunkte: weiche St
 method-desc-triangle = Färbt danach, wo jeder Orbitschritt zwischen seiner kleinst- und größtmöglichen Größe liegt: eine feine Textur im ganzen Außenbereich.
 method-desc-trap = Färbt danach, wie nah der Orbit einer Form kommt (einem Punkt, einem Kreuz oder einem Kreis), innerhalb der Menge wie außerhalb.
 method-desc-decomposition = Färbt nach dem Winkel, unter dem jeder Orbit entkommt, was jedes Fluchtband in Zellen teilt.
+method-desc-orbit-shape = Färbt nach der Form, die jeder Orbit beim Durchlaufen zeichnet: wie scharf er abbiegt, in welche Richtung er wirbelt oder wie viel Fläche er einschließt oder überstreicht, angepasst an den Bereich auf dem Bildschirm.
 method-cost-recolors = Ein Wechsel dazu färbt die Ansicht sofort neu.
 method-cost-recalculates = Ein Wechsel dazu berechnet die Ansicht neu.
 method-note-no-skip = Ab 1e4× wird jeder Schritt berechnet, ohne Reihennäherung oder BLA: langsamer.
@@ -3884,6 +4176,15 @@ method-sheet-render-failed = Ließ sich hier nicht berechnen.
 trap-point = Punkt
 trap-cross = Kreuz
 trap-circle = Kreis
+trap-line = Linie
+trap-square = Quadrat
+trap-hexagon = Sechseck
+trap-star = Stern
+trap-sine = Sinuswelle
+trap-s-curve = S-Kurve
+trap-sinc = Sinc
+trap-square-wave = Rechteckwelle
+trap-outline = Umriss
 # Palette animation: none.
 palette-anim-off = Aus
 palette-anim-forward = Vorwärts

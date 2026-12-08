@@ -381,6 +381,8 @@ menu-tools-tour-from-view = 从当前视图创建漫游…
 menu-tools-tour-from-view-hover = 创建一个从完整视图缩放到当前视图的漫游——可添加字幕并设置深入时长。保存为漫游脚本（.toml），你可以编辑、播放或渲染它。
 menu-tools-render-tour = 渲染漫游…
 menu-tools-render-tour-hover = 在单独的进程中，将已加载的漫游渲染为 PNG 帧序列（并可选择生成 mp4）。
+menu-tools-render-zoom-video = 渲染缩放视频…
+menu-tools-render-zoom-video-hover = 将从整个集合直线深入到当前视图的过程渲染为视频。深入过程只计算一次，每一帧都由它构建，因此通常比“渲染漫游”快好几倍，但只能直线放大。
 menu-tools-close-player = 关闭漫游播放器
 menu-tools-close-player-hover = 停止漫游，关闭其播放器，并恢复你自己的迭代和着色设置
 menu-tools-render-farm = 在渲染农场上渲染…
@@ -486,6 +488,48 @@ dlg-save-failed = 保存失败：{ $error }
 dlg-gpu-not-available = GPU 不可用
 # The name of the plain-text file type in a save dialog (the extension .txt is added by the code).
 dlg-filter-text = 文本
+crash-dialog-title = Fractadyne 必须关闭
+crash-dialog-body = Fractadyne 遇到了无法恢复的错误，必须关闭。
+
+    { $what }
+    错误：{ $reason }
+
+    可以检查或尝试的事项：
+    { $tips }
+
+    崩溃报告已保存到：
+    { $path }
+
+    请把它发送出来，以便修复这个问题：在 { $url } 新建一个 issue 并附上它，或通过电子邮件发送到 { $email }。Fractadyne 再次启动后，“帮助 ▸ 报告问题”会自动为你附上它。
+
+    要打开存放该报告的文件夹吗？
+crash-what-driver-compiling = 显卡驱动程序（{ $module }）在编译 Fractadyne 的着色器时崩溃了。
+crash-what-driver = 显卡驱动程序（{ $module }）崩溃了。
+crash-what-device-lost = 显卡停止了响应，其驱动程序已将其重置。
+crash-what-module = Fractadyne 在 { $module } 中崩溃了。
+crash-what-native = Fractadyne 崩溃了。
+crash-what-bug = Fractadyne 因自身代码中的错误而停止。
+crash-what-window = 无法打开窗口。
+crash-what-no-device = 无法打开任何图形设备。Fractadyne 需要支持 Vulkan 或 OpenGL 4.3 及以上版本的显卡驱动程序。
+crash-what-unsupported = 此显卡驱动程序缺少 Fractadyne 所需的一项功能。Fractadyne 在 Vulkan 或 OpenGL 4.3 及以上版本上运行。
+crash-detail-when = 发生于：{ $phase }
+crash-phase-window = 启动阶段，打开窗口时
+crash-phase-device = 启动阶段，启动图形设备时
+crash-phase-shaders = 启动阶段，准备图形着色器时
+crash-phase-running = Fractadyne 运行期间
+crash-detail-shader = 正在编译的着色器：{ $shader }
+crash-detail-activity = 正在进行：{ $activity }
+crash-detail-graphics = 显卡：{ $card }（{ $api }，驱动程序 { $driver }）
+crash-detail-graphics-no-driver = 显卡：{ $card }（{ $api }）
+crash-tip-remote = 这是一个远程桌面会话，通常没有图形加速：请直接在这台计算机前启动 Fractadyne。
+crash-tip-driver-vendor = 从 { $vendor } 的网站为这块显卡安装最新的驱动程序。如果 { $vendor } 的安装程序拒绝安装——在笔记本电脑和品牌电脑（Lenovo、Dell、HP 等）上经常如此，因为这些厂商会定制驱动程序——请改从电脑厂商的支持网站获取。电脑出厂时附带的驱动程序往往已是好几年前的版本。
+crash-tip-driver = 从显卡制造商（例如 Intel、NVIDIA 或 AMD）的网站安装最新的显卡驱动程序。如果其安装程序拒绝安装——在笔记本电脑和品牌电脑（Lenovo、Dell、HP 等）上经常如此，因为这些厂商会定制驱动程序——请改从电脑厂商的支持网站获取。电脑出厂时附带的驱动程序往往已是好几年前的版本。
+crash-tip-other-card = 如果这台计算机有第二块显卡（许多笔记本电脑都有），请在那块显卡上启动 Fractadyne：fractadyne --list-adapters 会列出各块显卡，fractadyne --adapter 2 则在第二块显卡上启动。
+crash-tip-again = 再次启动 Fractadyne。如果错误再次出现，崩溃报告正是修复它的依据。
+crash-tip-next-opengl = 再次启动 Fractadyne：它将改用 OpenGL 而不是 Vulkan 启动，这可能会避开这次崩溃，并且之后在这台计算机上会继续使用 OpenGL。
+crash-tip-newer = 检查是否有更新版本的 Fractadyne（“帮助 ▸ 检查更新”）：这个问题可能已在新版本中修复。
+gpu-unsupported-reason = { $card } 通过 { $api } 为每个着色器提供 { $have } 个存储缓冲区，而 Fractadyne 需要 { $need } 个。
+gpu-backend-failed-reason = 窗口没有图形设备（eframe 没有为它提供 wgpu 渲染状态）。
 
 ## Asked after a session that did not shut down cleanly
 
@@ -1451,6 +1495,8 @@ help-key-mouse-wheel = 鼠标滚轮
 help-nav-wheel = 以光标为中心放大/缩小；滚轮转得越快，每一格缩放得越多。开启“缩放吸附到特征”时，在迷你 Mandelbrot 附近放大，缩放会被拉向它。
 help-key-shift-drag = Shift+拖动
 help-nav-shift-drag = 框选缩放——拖出一个矩形，它就会缩放到填满视图。
+help-key-ctrl-drag = Ctrl+拖动
+help-nav-ctrl-drag = 旋转视图：画面绕其中心转动，跟随光标。“导航 ▸ 旋转”显示角度；双击它可让视图恢复正向。
 # $icon: the click-to-zoom toolbar button's symbol.
 help-key-click-zoom = 单击缩放（{ $icon }）
 help-nav-click-zoom = 在工具栏中切换目标按钮（单视图）：之后左键单击会按设定的倍数深入该点，右键单击则后退。拖动仍为平移；在右侧面板的“导航”下选择倍数（2–100×）。Backspace 可撤销一次单击。
@@ -1484,6 +1530,7 @@ help-options-paste = 渐变编辑器中的“粘贴…”可导入你在别处�
 help-options-import-map = 旁边的“导入 ▸ .map…”用于加载 Fractint 或 Kalles Fraktaler 的 .map 调色板文件。这类文件是按迭代次数索引的查找表，条目之间没有混合，由此产生的生硬色阶正是经典 Fractint 风格的由来——因此它们就按这种方式导入，并提供一个“硬色带”复选框，可将同样的颜色混合成平滑的渐变。Fractint 自己的文件存储的是乘以四的 6 位颜色值，因此其白色是 252 而不是 255；Fractadyne 在导入这类文件时会提示这一点，并完全按原样保留这些值，因为 Fractint 自己保存的图像也带有同样的 252。
 help-options-duotone = “双色调”将数值映射到平滑的双色渐变（阴影 → 高光）。“二值（集合）”是平涂的双色视图——集合内的点用一种纯色，集合外用另一种，没有渐变——这是观察集合形状最清楚的方式。
 help-options-cycle = “循环”设置渐变在迭代范围内重复的次数（色带更密或更疏）。“偏移”旋转整个渐变。
+help-options-iter-div = “迭代除数”在着色前先将迭代次数相除，使渐变的重复速度放慢相应的倍数，慢于单靠“循环”所能达到的程度。在逃逸次数于相邻像素之间以数百递增的视图上，任何“循环”设置都会把渐变变成摩尔纹；除以 8 左右就能让结构显现出来，同时保持固定的调色板。它的提示会说明渐变循环一次需要多少次迭代。仅适用于“平滑迭代”方法；在“始终适配范围”下它不起作用，因为无论迭代次数如何相除，调色板都会适配视图。
 help-options-normalize = “归一化深层颜色”会使调色板适配视图中实际存在的逃逸值范围。深度视图跨越数十万次迭代，如果不这样做，固定的循环会在相邻像素之间让渐变回绕数千次，把正确的细节变成噪点。
 help-options-log-scale = “对数颜色刻度”按逃逸值的对数而非线性方式分布调色板。越深入，逃逸次数越向高端聚集，因此线性适配会把大部分渐变花在紧贴边界的一层薄壳上，其余部分几乎是平的；对数刻度会把它展开，并在缩放视频中随着范围增大，让颜色保持更稳定。
 help-options-animate = “动画”让颜色随时间循环——“正向”、“反向”或“往返”会移动偏移；“随机”会持续合成平滑变形、和谐的渐变。“速度”控制每秒的循环（或变形）次数；在“随机”模式下，“随机更换渐变”会生成一个新的渐变。
@@ -1536,6 +1583,8 @@ help-fractals-custom = 自定义公式
 help-fractals-custom-text = “分形 ▸ 自定义公式…”接受以 Fractint 风格表达式写成的公式迭代步：z = z^3 - p1*z + c，或多条语句（t = sqr(z)，然后 z = t*t + c）。z 是迭代值，c 是像素（Julia 模式下为 Julia 常数），p1-p5 是参数；|z| 是模的平方，与 Fractint 中一样，并提供常用函数（sqr、abs、conj、real、imag、cabs、flip、recip、ident、exp、log、sqrt、sin、cos、tan、cotan、sinh、cosh、tanh、cotanh、asin、acos、atan、asinh、acosh、atanh、cosxx，以及对每一部分分别取整的 floor、ceil、trunc 和 round）。log 是自然对数，与 Fractint 和复分析中一样：即许多教科书写作 ln 的函数（没有以 10 为底的对数）。用 ln、cot、coth、Re 或 Im 写成的公式无法读取；语法检查会指出应使用的函数，一个按钮可以改写它，输入 ln 时会建议 log。每一步都通过微扰进行深度缩放，在 1e28x 之后使用与内置分形相同的扩展范围算术，但含有指数随 z 或 c 变化的幂（例如 z^c）的公式除外：它在直接路径上渲染，直到 c 的一个单精度步长跨越一个像素之前都是清晰的，大约为 1e4x 到 1e5x，在远离原点处则更浅。公式对话框会说明适用哪种情况。log、sqrt 和非整数次幂取其主值，主值在负实轴两侧会发生跳变。微扰会精确地跟随这种跳变，但如果某个像素的轨道在参考轨道没有跨越的地方跨越了割线，那么从此以后它只能以大约单精度继续计算，因此轨道跨越割线的深度视图会在那里出现噪点（实测：sqrt(z^4 + c) 在实轴上 1e5x 时是干净的，log 公式即使在 1e4x 时也有噪点）。每一步都完整迭代（不使用级数近似），因此迭代次数很高的深度视图，渲染速度比内置分形慢。在边界附近，含有函数的公式的轨道是混沌的，而那里的长轨道在单精度下只能被粗略地跟随：在 2,000 次迭代时，sin(z) + c 有三分之一的像素与精确轨道不同，在 60 次时几乎没有。视图、会话和导出的图像都会保存公式的文本。
 help-fractals-custom-sections = Fractint 的分段也同样可用。“:”之前的语句是初始化段，每个像素运行一次；作为最后一条语句的比较是公式自己的逃逸测试，条件成立时继续迭代（|z| <= 100 && |z - 1| > 0.000001 会让逃逸或收敛到 1 的轨道停止）；if (...)、elseif (...)、else 和 endif 用于选择语句；在一步中先于赋值被读取的变量，其值来自上一步（来自初始化段，或为 0）。比较运算比较的是实部，结果为 1 或 0，&& 和 || 用于组合它们，赋值本身也是一个值（a = b = pixel）。pixel、p1-p5、pi 和 e 可以被赋值，在被赋值之前保持各自的值；maxit 是迭代次数，ismand 为 1（公式的 Mandelbrot 形式）。使用了以上任何一项或取整函数的公式，在直接路径上渲染，不支持深度缩放。“公式库 > 导入”也能读取 Fractint 的 .frm 文件。每个能读取的条目都会成为一个公式，其所在行会说明读取时做了哪些改动：fn1-fn4 取 Fractint 的默认值（sin、sqr、sinh、cosh）；Fractint 的变量 c 被重命名为 c_，因为这里 c 表示像素；没有被任何语句设置的名称为 0，与 Fractint 中一样；名称内部的空白会被去掉（end if 即 endif），与 Fractint 的做法一样。导入消息会统计无法读取的条目数，并给出最常见的原因：不支持屏幕和视图变量（whitesq、scrnpix、scrnmax、center、magxmag、rotskew）、lastsqr 和随机数。“合集”中的 Fractint 经典公式（Magnet、Nova、Spider、Manowar 等）就是用这些分段写成的。
 help-fractals-custom-editor = 在公式字段中，括号按嵌套层级显示不同的颜色；光标旁的那一对括号会高亮显示，没有配对的括号显示为红色（注释中的括号不计在内，因为解析器会忽略它们）。名称会在输入时自动补全：输入两个字母后，会出现一个列表，列出以这两个字母开头的函数、名称和你自己的变量。Up 和 Down 用于选择，Tab 或 Enter 选取其中一个（函数会连同它的左括号一起插入），Esc 关闭列表；在完整输入一个名称之后按 Enter，仍然会另起一行。
+help-fractals-custom-slice = 公式的画面可以倾斜。画面是一个平面：c 在其上变化，而参数保持不变。显示自定义公式时，控制面板中的“切片”可以把这个平面倾斜到公式所用的某个参数中，或倾斜到其轨道的起点中，使该量也在画面上随位置变化。在“倾斜”下选择要倾斜的对象，然后拖动斜率（其实部和虚部）：即 c 每变化 1 时该量变化多少。画面绕“经过 c”下的点转动；在你选择倾斜对象时，这个点就是视图的中心。“使用视图中心”会让它改绕新的中心转动，“经过两点”则会求出让平面经过两个点的斜率。倾斜的参数能与公式一样深地缩放，除非它是指数。倾斜的指数或起点会直接绘制，因此从选择它时起，画面只在约 1e4x 到 1e5x 以内清晰，在 Julia 视图中也是如此（Julia 视图从像素开始，因此倾斜的起点在那里并不倾斜）。保存的视图、会话、已保存的公式和漫游都会保留切片。
+help-fractals-custom-sliders = 公式可以带有滑块。参数下方的“添加滑块”会在控制面板中为参数的某一个数值（其实部或虚部）添加一个滑块，带有名称、范围和默认值；只要显示该公式，无论它是从哪里加载的，滑块都会出现，面板也会滚动到它。拖动滑块时，画面随之改变。超过约 1e4x 后，可深度缩放的公式会为每个值计算一条新的参考轨道，因此深层视图跟随滑块的速度会慢一些。在滑块旁输入的值可以超出其范围，双击则恢复默认值。每个滑块都是公式文本中的一行注释：; @param p1 "Name" min max default（虚部用 p1.im），因此文本到哪里，它就跟到哪里；没有给定值的参数从其滑块的默认值开始。无法读取的行永远不会让公式停止工作：对话框会说明它哪里有问题。
 help-fractals-custom-textbook = “教科书”（公式上方的开关）以教科书排版的方式显示公式，并可就地编辑。按书面写法输入即可：/ 把它前面的项变成分数，^ 变成指数（在指数末尾输入 +、- 或 = 会退出指数），( 输入括号，或者在函数名后输入则成为函数调用，| 输入竖线，括号内的逗号表示复数常数。方向键在公式中移动，Up 和 Down 在分子与分母之间移动，Tab 移到下一个空框；在分数或一对括号的开头按 Backspace 会选中它，再按一次则删除它并保留其中的内容。复制、粘贴和撤销的用法与文本字段中相同，名称补全的方式也与那里相同，键盘面板会输入到排版后的公式中（□² 对光标前的内容求平方，函数键会把选中的内容包起来）。每次编辑都会写回文本，因此两种视图始终保存同一个公式；你没有编辑过的行会保留其间距和注释。记法从不改变计算的内容：|z| 是模的平方，显示为 |z|²，cabs(z) 显示为 |z|，exp(z) 仍为 exp(z)。无法读取的行显示为红色；单击它即可作为文本编辑。“LaTeX”会按排版的样子把公式复制为 LaTeX 源码；开启“教科书”时，公式库也会以排版形式显示其中的公式。
 help-fractals-custom-numbers = 公式中的数字（0.1、1/3、pi、参数）按双精度值读取，大约 16 位有效数字，深层参考轨道正是用这些值进行迭代的。因此，两个在纸面上相等的公式，在深处可能会不同：0.1*z 乘以的是最接近 0.1 的双精度数，而 z/10 除以的是精确的 10，两幅图像在约 1e15x 之后就会分道扬镳（实测：1e15x 时 5% 的像素不同，1e17x 时三分之一，1e20x 时全部）。两幅图像对各自的公式而言都是正确的；请写出你想要分享的那一个。
 help-fractals-custom-library = 对话框中的“保存到库”会以一个名称保存公式及其参数（以库中已有的名称保存会更新该条目）。“分形 ▸ 公式库…”列出这些公式，可以应用、编辑、导出或删除；“导入”会添加公式文件中的公式而不替换任何已有公式：库中已有的公式会被跳过，名称已被占用的新公式会变成“名称 (2)”。库就是“文件与数据”（关于）下所列文件夹中的 formulas.toml，它本身就是一个公式文件。漫游关键帧以 formula = "..." 和 formula_params = [[re, im], ...] 的形式携带公式，“工具 > 从当前视图创建漫游”会为自定义视图写出它们。
@@ -1573,6 +1622,8 @@ help-shortcuts-pan = 平移
 help-key-wheel = 滚轮
 help-shortcuts-wheel = 以光标为中心缩放
 help-shortcuts-box-zoom = 框选缩放（拖出一个矩形即可缩放到该矩形）
+help-shortcuts-turn = 旋转视图
+help-shortcuts-turn-keys = 将视图逆时针 / 顺时针旋转 15°（按住 Shift 为 1°）
 # $icon: the click-to-zoom toolbar button's symbol. "tool on": while that button is on.
 help-key-click-tool = 单击（{ $icon } 工具开启时）
 help-shortcuts-click = 深入该点；右键单击后退
@@ -2180,6 +2231,7 @@ farm-client-detail-job-refused = 已拒绝此任务：{ $why }
 farm-client-detail-job-over = 任务已结束
 # $first and $last: frame numbers.
 farm-client-detail-rendering = 正在渲染第 { $first }–{ $last } 帧
+farm-client-detail-rendering-strips = 正在渲染第 { $first }–{ $last } 个条带
 # $time: how long nobody must use the machine ("90 s", "5 min").
 farm-client-detail-in-use = 等待中——有人正在使用本机；无人使用达到 { $time } 后恢复工作
 farm-client-detail-paused = 已暂停——已通知控制端
@@ -2261,6 +2313,8 @@ farm-ctl-local = 也在本机上渲染
 farm-ctl-local-hover = 本机算作一台客户端。
 farm-ctl-sharing = 共享参考轨道
 farm-ctl-sharing-hover = 一个深度帧的参考轨道可能需要几分钟到几小时才能构建完成。共享后，它只构建一次，然后传给其他机器。共享的参考轨道是另一个同样有效的参考轨道：在极深处，与自行构建参考轨道的帧相比，可能有少数像素不同。
+farm-ctl-deepest = 最深的帧优先
+farm-ctl-deepest-hover = 先分发最深的帧：最慢的帧在每台机器都忙碌时发出，开销低的浅层帧填补最后的空档，而最先返回的帧展示的是漫游中最难的部分。每台机器仍按顺序渲染自己的帧。
 farm-ctl-key = 农场密钥
 # A checkbox beside the shortened farm key: show all of it.
 farm-ctl-show-key = 显示
@@ -2295,6 +2349,7 @@ farm-ctl-phase-paused = 已暂停
 farm-ctl-phase-complete = 已完成
 farm-ctl-phase-stopped = 已停止
 farm-ctl-phase-ended = 已结束
+farm-ctl-phase-assembling = 正在合成视频
 
 ## Render on farm: the words after the status heading
 
@@ -2304,6 +2359,9 @@ farm-ctl-detail-preparing = 正在本机上测量归一化锚点，为所有客�
 farm-ctl-detail-no-space = 正在等待输出文件夹腾出空间
 farm-ctl-detail-paused = 已暂停：不再分发新的工作
 farm-ctl-detail-not-rendered = 已结束，但有未渲染的帧——在同一文件夹上再次运行即可继续
+farm-ctl-detail-strips-not-rendered = 已结束，但有未渲染的条带——再次运行即可继续
+farm-ctl-detail-assembling = 所有条带均已到齐：正在本机上合成视频
+farm-ctl-detail-not-assembled = 条带已全部完成，但无法用它们合成视频
 farm-ctl-detail-stopped = 已停止——在同一文件夹上再次运行即可继续
 # $code: the controller process's exit code.
 farm-ctl-detail-ended = 已结束（退出代码 { $code }）
@@ -2315,6 +2373,8 @@ farm-ctl-detail-finishing = 正在收尾
 farm-ctl-progress = { $done } / { $total } 帧
 # Added to the progress bar. $rate: frames per second, with decimals.
 farm-ctl-progress-rate = { $rate } 帧/秒
+farm-ctl-progress-strips = { $done } / { $total } 个条带
+farm-ctl-progress-strip-time = 每个条带 { $time }
 # Added to the progress bar. $time: the time still to go ("38m 10s").
 farm-ctl-progress-eta = 剩余约 { $time }
 # Facts under the progress bar, joined with " · ". $received and $sent: kilobytes per second.
@@ -2333,6 +2393,8 @@ farm-ctl-storage-low = 输出文件夹快满了：在腾出空间之前不会分
 farm-ctl-gpus-differ = 此农场中的 GPU 各不相同。它们渲染的帧会略有不同，在停留镜头中可能看得出来。
 # After a warning sign. $count: the GPU classes in the farm.
 farm-ctl-gpus-differ-classes = 此农场中的 GPU 各不相同（{ $count } 类 GPU：不同的 GPU、驱动程序或探测渲染结果）。它们渲染的帧会略有不同，在停留镜头中可能看得出来。
+farm-ctl-gpus-differ-strips = 此农场中的 GPU 各不相同。它们渲染的条带在细微之处会略有不同。
+farm-ctl-gpus-differ-classes-strips = 此农场中的 GPU 各不相同（{ $count } 类 GPU：不同的 GPU、驱动程序或探测渲染结果）。它们渲染的条带在细微之处会略有不同。
 # $gpu: this machine's GPU, API and driver.
 farm-ctl-this-gpu = 本机：{ $gpu }
 # A machine whose GPU differs. $name: the machine; $note: how its GPU differs (in English); $adapter: its GPU.
@@ -2348,6 +2410,8 @@ farm-ctl-col-state = 状态
 farm-ctl-col-gpu = GPU
 farm-ctl-col-frames = 帧
 farm-ctl-col-per-frame = 每帧
+farm-ctl-col-strips = 条带
+farm-ctl-col-per-strip = 每条带
 # How the machine delivers its frames (a speed, or "shared drive").
 farm-ctl-col-link = 链路
 # When the controller last heard from the machine.
@@ -2413,6 +2477,7 @@ farm-ctl-render-hover = 开始监听客户端，并在它们上面渲染漫游
 ## The Render tour window (Tools ▸ Render tour…)
 
 tour-render-title = 渲染漫游
+tour-render-vs-zoom-video = 单独渲染漫游的每一帧，因此漫游可以平移、跟随关键帧，并使用任何分形和着色。如果只是朝一个点直线深入，“工具 ▸ 渲染缩放视频…”通常要快好几倍。
 tour-render-out = 输出文件夹
 tour-render-browse = 浏览…
 tour-render-out-hover = 帧写入的完整路径。
@@ -2443,6 +2508,8 @@ tour-render-sequential = 顺序
 tour-render-sequential-hover = 按第 0、1、2 … 帧的顺序（默认）。
 tour-render-progressive = 渐进
 tour-render-progressive-hover = 先预览整个漫游，再细化到完整细节：先渲染关键帧，然后不断二分最大的时间间隔，直到每一帧都存在。无论哪种方式，帧都会落在正确的序号上，因此“继续中断的渲染”和 mp4 都照常工作——你可以提前停止，粗略看看这本粗糙的翻页书，然后用“继续中断的渲染”以任意一种顺序重新开始。
+tour-render-deepest = 最深优先
+tour-render-deepest-hover = 先渲染最深的帧，再逐步向上：最慢的帧以及最可能出问题的帧会最先渲染，而且每一帧都会复用已渲染的更深一帧的参考轨道，因此漫游中的每一段深入只构建一条参考轨道，而不是每帧一条。帧都会落在正确的序号上，因此“继续中断的渲染”和 mp4 都照常工作。按这种顺序，溶解过渡会变成直接切换。
 # The cost of the render. $count: frames; $seconds: the tour's length in seconds; $width × $height: the frame size in pixels; $ss: the supersampling factor.
 tour-render-summary = { $count } 帧 · 漫游时长 { $seconds }s · { $width }×{ $height } ss{ $ss }
 # The disk space the frames will take (an estimate). $size: a size ("5.3 GB").
@@ -2474,6 +2541,80 @@ tour-render-failed-or-stopped = 渲染失败或已被停止。{ $last }
 tour-render-no-exe = 找不到可执行文件：{ $why }
 # $why: the system's reason.
 tour-render-start-failed = 无法启动渲染：{ $why }
+zoom-video-title = 渲染缩放视频
+zoom-video-view = { $fractal } · 深入当前视图，放大倍数 { $magnification }（{ $octaves } 个倍频程）
+zoom-video-intro = 朝这个视图的中心直线深入。深入过程只计算一次，存为一组圆环，每一帧都由它们构建，因此通常比“渲染漫游”快好几倍，但只能直线放大。
+zoom-video-about = 工作原理，以及何时改用“渲染漫游”
+zoom-video-about-how = 工作原理：深入过程只计算一次，存为围绕中心的一叠圆环（“条带”），放大倍数每翻一倍就有一个。每一帧从它所显示的圆环中裁出，再进行着色，因此帧的开销很低：更高的帧率或更慢的缩放，会在差不多相同的时间内生成更长的视频。
+zoom-video-about-can = 能生成什么：朝这个视图的中心稳定缩放，可以同时旋转，深入 Mandelbrot 集或 Multibrot 3–8，使用平滑、距离估计、浮雕或辉光着色。
+zoom-video-about-limits = 限制：不能平移，没有关键帧，不支持 Julia 集或其他分形，也不支持条纹、三角不等式、轨道陷阱或分解着色。显卡要同时保存一帧所显示的全部圆环，因此大尺寸或抗锯齿需要大量显存（下方的估算会说明这块显卡是否足够）。细微的细节可能与单独渲染的帧有极轻微的差异。
+zoom-video-about-tour = “渲染漫游”（工具 ▸ 渲染漫游…）会单独渲染漫游的每一帧：它可以平移、跟随关键帧、更换分形并使用任何着色，所需内存只是一帧的量。每一帧都是一次完整渲染，因此漫长的深度深入要花的时间多得多。“工具 ▸ 从当前视图创建漫游…”可以把深入这个视图的过程做成一个漫游。
+zoom-video-about-choose = 朝一个点直线深入时用这个窗口，其他情况都用“渲染漫游”。
+zoom-video-no-julia = 缩放视频目前只能深入 Mandelbrot 集和 Multibrot 3–8，暂不支持 Julia 集。
+zoom-video-no-fractal = 缩放视频目前只能深入 Mandelbrot 集和 Multibrot 3–8，不支持 { $fractal }。
+zoom-video-no-method = 这种着色要读取缩放视频的条带不保存的统计量（条纹、三角不等式、轨道陷阱）：请选择平滑、距离估计、分解、浮雕或辉光。
+zoom-video-no-stats = 请先关闭 { $options }：它们都要读取缩放视频的条带不保存的轨道统计量（条纹、三角不等式或轨道陷阱）。
+zoom-video-no-period = 按周期着色的内部要读取每条轨道的周期，而缩放视频的条带不保存它：请先选择其他内部着色。
+zoom-video-too-shallow = 请先放大：视频会从起点一直深入到当前视图。
+zoom-video-out = 视频文件
+zoom-video-need-out = 请先为视频文件命名。
+zoom-video-browse = 浏览…
+zoom-video-filter = 视频
+zoom-video-size = 尺寸
+zoom-video-size-custom = 自定义…
+zoom-video-size-custom-value = 自定义——{ $width }×{ $height }
+zoom-video-fps = 帧/秒
+zoom-video-speed = 倍频程/秒
+zoom-video-speed-hover = 视频缩放的速度：一个倍频程使放大倍数翻倍。每秒 1 个是稳定的深入；视频时长等于深入的倍频程数除以此值。
+zoom-video-start = 起始于
+zoom-video-start-hover = 视频开始时的放大倍数（2^0 为整个集合）。视频结束于当前视图。
+zoom-video-rotate = 圈/倍频程
+zoom-video-rotate-hover = 深入时旋转画面：放大倍数每翻一倍转多少圈（0 为不旋转）。浮雕光照的方向相对屏幕保持不变。
+zoom-video-ss = 抗锯齿
+zoom-video-ss-hover = 每个像素每条边上的采样数。条带会以相应更细的精度渲染，因此 2× 大约要花四倍的时间。
+zoom-video-bla = BLA 加速
+zoom-video-bla-hover = 在深于 1e4× 的条带中，用双线性近似（BLA）跳过迭代。深层条带用它通常渲染得更快，但画面会略有变化：在迷你 Mandelbrot 附近，少数点的迭代次数可能偏差好几次。关闭则计算每一次迭代。
+zoom-video-normalize = 调色板随深度变化（归一化）
+zoom-video-normalize-hover = 把调色板铺展到每一时刻的逃逸范围上，就像屏幕上的“归一化深层颜色”那样，并在整个深入过程中平滑变化。深度深入需要它：超过 ~1e50× 后，固定的调色板循环会变成五彩碎屑。
+zoom-video-normalize-off = 这会让调色板适配逃逸次数，而只有“平滑迭代”方法按逃逸次数着色。
+zoom-video-keep = 保留条带
+zoom-video-keep-hover = 同时把条带写入这个文件夹，以便之后无需渲染就能重新为视频着色（fractadyne --assemble FOLDER）。它们会占用大量空间。
+zoom-video-summary = { $frames } 帧 · 视频时长 { $seconds }s · { $strips } 个条带，每个 { $width }×{ $rows }
+zoom-video-memory = ≈{ $size } GB 显存（视野中的条带和帧）
+zoom-video-memory-hover =
+    { $held ->
+        [count] 显卡要同时保存一帧所显示的 { $layers } 个条带。每个条带只保存迭代次数，这是平滑着色所读取的全部内容；距离估计或辉光需要两倍，浮雕光照需要四倍。
+        [distance] 显卡要同时保存一帧所显示的 { $layers } 个条带。每个条带保存迭代次数和距离估计，这正是这种着色要读取的：平滑着色所需的两倍。
+       *[all] 显卡要同时保存一帧所显示的 { $layers } 个条带。每个条带保存浮雕光照要读取的全部内容：平滑着色所需的四倍。
+    }
+zoom-video-memory-angle = 每个条带还会保存每条轨道的逃逸角度（这种着色要读取它），帧也会为每个样本保存它。
+zoom-video-disk = 条带占用磁盘 ≈{ $size } GB
+zoom-video-grid-too-big = 帧的样本（{ $width }×{ $height }）超出了这块显卡边长 { $limit } 纹素的纹理所能容纳的范围：请降低尺寸或抗锯齿。
+zoom-video-too-much-memory =
+    { $held ->
+        [count] 视频需要 ≈{ $need } GB 显存，超过了这块显卡 { $have } GB 中可腾出的部分：请降低尺寸或抗锯齿。
+       *[other] 视频需要 ≈{ $need } GB 显存，超过了这块显卡 { $have } GB 中可腾出的部分：请降低尺寸或抗锯齿，或改用不带浮雕、距离估计或辉光的着色，这样所需更少。
+    }
+zoom-video-memory-tight = 这已占这块显卡 { $have } GB 中的大部分，而且这个对话框后面的画面也占用了一些：如果渲染时显存不足，它会停止并给出提示。
+zoom-video-separate = 在单独的进程中渲染，按视图当前的着色（会先保存会话）——那里丢失 GPU 设备也不会连累本会话。
+zoom-video-progress = { $done } / { $total } 帧
+zoom-video-starting = 正在启动…
+zoom-video-live-paused = 实时视图已暂停——视频独占 GPU。
+zoom-video-cancel = 取消
+zoom-video-copy-command = 复制命令
+zoom-video-copy-command-hover = 将等效的命令行复制到剪贴板
+zoom-video-stop = 停止渲染
+zoom-video-render = 渲染
+zoom-video-render-hover = 渲染条带并合成视频
+zoom-video-all-gpus = 使用所有显卡（{ $count }）
+zoom-video-all-gpus-hover = 通过在这台计算机上运行的渲染农场（--gpus all），同时在本机的每一块显卡上渲染条带，然后在这里合成视频。不同型号的显卡会把少数点画得略有不同。
+zoom-video-farm = 在渲染农场上渲染…
+zoom-video-farm-hover = 在多台计算机上渲染条带：打开“工具 ▸ 在渲染农场上渲染…”，并以这个视频作为任务。其他计算机通过“文件 ▸ 渲染客户端…”加入；所有条带到齐后，由本机合成视频。
+zoom-video-finished = 视频完成 → { $file }
+zoom-video-failed = 渲染失败：{ $why }
+zoom-video-failed-or-stopped = 渲染失败或已被停止。{ $last }
+zoom-video-no-exe = 找不到可执行文件：{ $why }
+zoom-video-start-failed = 无法启动渲染：{ $why }
 
 ## The Custom formula dialog (Fractal ▸ Custom formula…)
 ## The formula language itself stays as it is in every language: function names (sin, cosh, conj…),
@@ -2515,6 +2656,21 @@ formula-param-not-numbers = { $name } 不是一对数字
 # The Apply button (also in the Formula library window).
 formula-apply = 应用
 formula-dialog-apply-hover = 编译公式并显示
+formula-slider-add = 添加滑块
+formula-slider-add-hover = 只要显示这个公式，就在控制面板中为参数的某一个数值提供一个滑块。它保存在公式的文本中，作为一行以“; @param”开头的内容，因此公式到哪里，它就跟到哪里。
+formula-slider-defaults = 使用默认值
+formula-slider-defaults-hover = 把每个滑块的默认值填入上方的字段。单击“应用”即可显示。
+formula-slider-name = 名称
+formula-slider-from = 最小值
+formula-slider-to = 最大值
+formula-slider-default = 默认值
+formula-slider-remove-hover = 移除这个滑块。参数保留其值。
+formula-slider-part-re = { $name }，实部
+formula-slider-part-im = { $name }，虚部
+formula-slider-bad-parameter = 第 { $line } 行：滑块只能用于 p1 到 p5，或其中一个的某一部分，例如 p1.im
+formula-slider-bad-quote = 第 { $line } 行：滑块的名称缺少右引号
+formula-slider-bad-range = 第 { $line } 行：滑块需要依次给出最小值和最大值，后面还可以跟一个默认值
+formula-slider-unread = { $name } 有滑块，但公式没有用到 { $param }，因此不显示
 # Shown beside Apply while the formula is being compiled.
 formula-dialog-compiling = 正在为 GPU 编译公式…
 # The grayed hint in an empty name box (also in the Formula library window).
@@ -2744,6 +2900,34 @@ panel-title = 控制面板
 panel-hide-hover = 隐藏控制面板
 # The button that brings the hidden panel back (top right of the view).
 panel-show-hover = 显示控制面板
+panel-section-formula = 公式滑块
+panel-section-slice = 切片
+slice-tilt = 倾斜
+slice-tilt-hover = 画面是一个平面：c 在其上变化，其他一切都不变。把它倾斜到公式的某个参数中，或倾斜到轨道的起点中，该量也会随 c 变化。在斜率改变之前，屏幕上什么都不会变。
+slice-nothing = 无
+slice-start = 轨道起点
+slice-slope-re = 斜率，实部
+slice-slope-im = 斜率，虚部
+slice-slope-hover = c 每变化 1 时，{ $name } 变化多少。为 0 时平面不倾斜。
+slice-start-re = 起点，实部
+slice-start-im = 起点，虚部
+slice-start-hover = 在平面经过的那个点上，轨道从哪里开始。没有切片时为 0。
+slice-through = 经过 c =
+slice-through-hover = 平面经过这个 c，无论斜率如何，{ $name } 在这里都取它自己的值。
+
+    { $re }
+    { $im }
+slice-use-center = 使用视图中心
+slice-use-center-hover = 保留这个平面，并从现在起改为绕视图中心转动它。超过约 1e13x 后，倾斜的平面可能会跳到另一幅画面：那里的值只保留约 16 位数字。
+slice-points = 经过两点
+slice-first-c = 第一个 c
+slice-first-value = 第一个 { $name }
+slice-second-c = 第二个 c
+slice-second-value = 第二个 { $name }
+slice-points-apply = 使用这两点
+slice-points-hover = 倾斜平面，使它经过这两个点。每个点是一个 c，以及 { $name } 在那里的值。空框为 0。
+slice-points-bad = 每个框都需要一个数字。
+slice-points-same = 两个点需要不同的 c，而且不能靠得太近，否则斜率会太陡。
 # Section headings.
 panel-section-navigate = 导航
 panel-section-coloring = 着色
@@ -2762,6 +2946,9 @@ panel-zoom-speed = 缩放速度
 panel-zoom-speed-hover = 按住 Space 连续缩放的速度（1× ≈ 每 1.5 秒 2×）。
 panel-snap-zoom = 缩放吸附到特征
 panel-snap-zoom-hover = 用鼠标滚轮或 Space 放大时，将缩放拉向光标附近的迷你 Mandelbrot（或实轴），使其滑到光标下方，缩放就会落在它上面。特征越近，拉力越强。仅限 Mandelbrot、单视图。
+panel-view-rotation = 旋转
+panel-view-rotation-hover = 旋转视图：画面绕其中心逆时针转动这么多度。你也可以按住 Ctrl 拖动视图，或按 [ 和 ]（每按一次 15°，按住 Shift 为 1°）。保存的视图、书签和漫游都会保留旋转角度。
+panel-view-rotation-dial-hover = 指针指向画面顶部所在的方向。在表盘上单击或拖动即可旋转视图。
 panel-click-zoom = 单击缩放
 panel-click-zoom-hover = 开启后，在视图中左键单击会按下方的倍数深入（右键单击后退），并以单击的点为新的中心。拖动仍为平移；Shift+拖动 / 右键拖动仍为框选缩放。Backspace 可撤销一次单击。在双视图中，它在两个面板上都可用，而此功能开启时，钉住 Julia c 改为 Ctrl+单击。按住 Shift 可在光标下方显示一个放大镜，展示单击后将到达的视图，按住时单击即可选取该点；Shift+拖动仍为框选缩放。
 # The click-to-zoom factor, followed by buttons 2×, 4×, 10×…
@@ -2774,9 +2961,21 @@ panel-click-zoom-snap-hover = 跳转后，求解最近的迷你 Mandelbrot 中�
 
 panel-method = 方法
 panel-method-hover = 逃逸数据如何映射为颜色。条纹 / 三角不等式 / 轨道陷阱 / 分解会显现轨道结构；距离按与边界的远近着色。
+coloring-needs-derivative = { $family } 没有距离估计：只有 Mandelbrot、Multibrot 3–8 和 Phoenix 会追踪距离估计所依赖的导数。
+panel-method-no-derivative = { $family } 没有距离估计，因此这种方法会把整个视图涂成一种颜色。请选择其他方法。
+coloring-needs-statistics = { $family } 不记录轨道统计量：它的像素会收敛到一个根，而不是逃逸，而这种方法按轨道的统计量着色。
+panel-method-no-statistics = { $family } 不记录轨道统计量，因此这种方法会把整个视图涂成一种颜色。请选择其他方法。
 panel-stripe-density = 条纹密度
 panel-stripe-tail = 仅尾部（深度缩放）
 panel-stripe-tail-hover = 对每条轨道最后 N 次迭代（一个指数窗口）的条纹项取平均，而不是对整条轨道取平均。在极深处，每条轨道除最后几百次迭代外都紧跟着参考轨道，因此整条轨道的平均值会让整个视图只有一种颜色；尾部平均则能保留对比度。短于窗口的轨道不受影响。对于 --render，也可以使用 --stripe-tail N。
+panel-orbit-shape = 形状
+panel-orbit-shape-hover = 用每条轨道形状的哪个方面为外部着色。尖刺：它转弯有多急。旋涡：它朝哪个方向转、转得多快。面积：它绕 0 围出的面积，按方向带正负号。扫掠面积：它绕 0 扫过的面积，不分方向。每一种都为同一个视图提供不同的纹理来着色。--render 也可使用 --orbit-shape KIND。
+orbit-shape-spike = 尖刺
+orbit-shape-swirl = 旋涡
+orbit-shape-area = 面积
+orbit-shape-swept = 扫掠面积
+panel-shape-tail-hover = 只取每条轨道最后 N 次迭代（一个指数窗口）的形状，而不是整条轨道。在很深处，每条轨道除最后几次迭代外都沿着同一条路径运行，因此整条轨道的平均值在整个视图中相差无几；尾部能保留对比度。短于窗口的轨道不受影响。--render 也可使用 --shape-tail N。
+panel-shape-tail-length-hover = 以迭代次数计的窗口长度。短窗口按每条轨道最后几圈的形状着色；长窗口则会趋近于整条轨道的形状。
 panel-tail-length = 尾部长度
 # The unit after the tail length's number: short for "iterations" (the slider reads "64 it").
 panel-tail-length-unit = 次
@@ -2784,6 +2983,16 @@ panel-tail-length-hover = 以迭代次数计的窗口长度。短窗口（8–32
 panel-trap-tail = 仅尾部（深度缩放）
 panel-trap-tail-hover = 每条轨道越晚接近陷阱，权重越大：在轨道结束前每隔一个尾部长度的迭代，接近的距离按两倍计算。在极深处，每条轨道除最后几次迭代外都沿着参考轨道运行，并在这段共同的部分最接近陷阱，因此整条轨道的最近距离会让整个视图只有一种颜色；使用尾部后陷阱会重新显现。短轨道几乎不变。--render 中为 --trap-tail N。
 panel-trap-tail-length-hover = 接近距离翻倍所需的迭代次数。尾部越短，越能显示每条轨道最后几次迭代，图案更细更繁杂；越长则越接近整条轨道的最近距离。
+panel-trap-fit = 适配视图
+panel-trap-fit-hover = 找出在这个视图中最能显示陷阱自身形状的设置。Fractadyne 会在视图的一幅小图上尝试关闭“仅尾部”，以及从 4 到 4,096 的十种长度，然后保留最好的一种，因此它可能会打开或关闭“仅尾部”。如果没有一种能显示出陷阱，它会在更大的图上再试一次。只评判集合的外部，在双视图中只评判左侧。
+panel-trap-fit-trying = 正在尝试第 { $number }/{ $total } 种…
+panel-trap-fit-larger = 在更大的图上重试：{ $number }/{ $total }…
+panel-trap-fit-waiting = 正在等待视图…
+trap-fit-length = 适配视图：尾部长度 { $length } 次迭代
+trap-fit-off = 适配视图：这里关闭“仅尾部”时陷阱显示得最好
+trap-fit-none = 适配视图：这里没有任何尾部长度能显示出陷阱，因此未做更改
+trap-fit-stopped = 适配视图已停止：视图或陷阱发生了变化
+trap-fit-failed = 适配视图失败：{ $error }
 panel-band-texture = 色带纹理
 panel-band-texture-hover = 用每条轨道的一个统计量沿其纹理移动色带的边缘：色带保持原有颜色和顺序，每条边缘沿力线散开，条纹平均下如毛发或火焰，三角不等式下成为更长的丝缕。此时视图也要计算该统计量，在深处会更慢。--render 中为 --band-texture NAME。
 panel-band-texture-none = 无
@@ -2822,6 +3031,13 @@ panel-binary-decomposition-hover = 无论使用哪种方法，都把轨道在实
 panel-binary-decomposition-strength = 强度
 panel-binary-decomposition-strength-hover = 这一半变暗的程度：0 为不变，1 为全黑。
 panel-trap-shape = 陷阱形状
+panel-trap-center-x = 陷阱中心 x
+panel-trap-center-y = 陷阱中心 y
+panel-trap-center-hover = 陷阱位于轨道所经过的点之间，而不是画面上的某个点。移动它会改变哪些轨道靠近它，因此它的色带和圆环会重新排列。0, 0 是陷阱一直以来所在的位置。--render 也可使用 --trap-center X,Y。
+panel-trap-rotation = 陷阱旋转
+panel-trap-rotation-hover = 将形状逆时针旋转，单位为度。--render 也可使用 --trap-rotation。
+panel-trap-size = 陷阱大小
+panel-trap-size-hover = 形状的大小：圆的半径，多边形和星形外角到中心的距离；1 为形状的原始大小。--render 也可使用 --trap-size。
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
 panel-trap-phase = 相位
@@ -2833,6 +3049,35 @@ panel-trap-harmonics = 谐波
 panel-trap-harmonics-hover = 方波叠加多少个奇次谐波：1 为正弦波，越多则拐角越锐利、侧边越陡。每多一个，每条轨道的每一步都要多算一点。对于 --render，也可以使用 --trap-harmonics。
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = 在正弦波上叠加绘制多少个谐波，每个都与它等高：1 为单独的波，2 加上两倍频率的波，3 再加上三倍频率的波，依此类推。每多一个，每条轨道的每一步都要多算一点。对于 --render，也可以使用 --trap-sine-harmonics。
+panel-inside-trap = 内部陷阱
+panel-inside-trap-same = 与方法相同
+panel-inside-trap-hover = 用一个有自己形状和位置的独立陷阱为集合内部着色，而方法的陷阱为外部着色。与方法相同：由同一个陷阱为两者着色。
+panel-trap-on-cycle = 放到周期轨道上
+panel-trap-on-cycle-hover = 把陷阱移到视图中心处、集合内部轨道最终落入的周期轨道上，使集合内部显示陷阱的结构，而不是一种颜色。点或十字以周期轨道上的一点为中心；圆保持中心不变，并经过其中一点。再按一次可移到周期轨道的下一点。
+panel-trap-outline = 图形
+panel-trap-outline-load = 加载 SVG…
+panel-trap-outline-load-hover = 用一幅图形的轮廓作为陷阱：SVG 文件中的路径和形状，缩放到适合陷阱的大小。视图会保存轮廓本身，因此没有该文件也能以相同的样子打开。
+trap-outline-filter = SVG 图形
+trap-outline-none = 未加载
+trap-outline-loaded = { $name } 的轮廓：{ $segments } 条线段
+panel-trap-text = 文字…
+panel-trap-text-hover = 用文字的轮廓作为陷阱：输入一个词或一个符号并选择字体，即可得到你自己字样形状的陷阱。视图会保存轮廓本身，因此没有该字体也能以相同的样子打开。
+trap-text-title = 陷阱文字
+trap-text-intro = 字符的轮廓会成为陷阱：从它们附近经过的轨道按距离远近着色。空格只用来留出间距；字体中的符号与字母的作用相同。
+trap-text-text = 文字
+trap-text-font = 字体
+trap-text-font-file = 字体文件…
+trap-text-font-file-hover = 使用 TrueType 或 OpenType 字体文件，例如系统字体之一（符号字体会给出符号）。
+trap-text-font-filter = 字体
+trap-text-lines = { $segments } 条线段
+trap-text-refused = 无法使用：{ $reason }
+trap-text-use = 使用
+trap-text-use-hover = 把这个轮廓作为陷阱的图形。
+trap-outline-failed = { $name } 无法用作轮廓：{ $reason }
+trap-on-cycle-done = 陷阱已在周期轨道上：周期 { $period }，第 { $point }/{ $period } 个点。
+trap-on-cycle-outside = 没有可放置陷阱的周期轨道：视图中心在集合之外，或正处于它所在那部分集合的最边缘。
+trap-on-cycle-family = { $family } 在这里没有可以放置陷阱的周期轨道；Mandelbrot 和 Multibrot 才有。
+trap-on-cycle-not-ready = 视图的参考轨道仍在计算中。完成后请再试一次。
 panel-inside = 内部
 panel-inside-hover = 集合内部的着色方式。
 panel-inside-color-hover = 集合内部的颜色。
@@ -2841,6 +3086,16 @@ inside-solid = 纯色
 inside-solid-desc = 整个集合内部使用同一种颜色。
 inside-trap = 轨道陷阱
 inside-trap-desc = 每条轨道离轨道陷阱有多近，用内部调色板表示。陷阱形状由“陷阱形状”设置决定。
+inside-basin = 吸引域
+inside-basin-desc = 每条轨道落入其吸引周期轨道的快慢，以内部调色板中的平滑色带表示：Julia 集内部旋绕的池状图案，以及 Mandelbrot 集每个芽苞和迷你 Mandelbrot 中向边缘聚集的圆环。在 Mandelbrot 集中，轨道收敛太慢、无法在迭代次数内重复的地方，在芽苞的边缘，以及在最深的视图中，内部保持一种颜色。
+inside-period = 周期
+inside-period-desc = 每条轨道最终落入的周期轨道的周期，每个周期对应内部调色板中的一种颜色，因此同一周期的芽苞和迷你 Mandelbrot 颜色相同。在轨道收敛太慢、无法在迭代次数内重复的地方，在芽苞的边缘，以及在最深的视图中，内部保持一种颜色。
+panel-inside-period-shade = 明暗
+panel-inside-period-shade-hover = 用什么为周期的颜色添加明暗：乘子——每个芽苞中心较亮、向边缘渐暗；或轨道陷阱——周期轨道最接近陷阱处较亮（其形状由“陷阱形状”设置决定）。
+panel-inside-period-shade-multiplier = 乘子
+panel-inside-period-shade-trap = 轨道陷阱
+panel-inside-period-strength = 强度
+panel-inside-period-strength-hover = 明暗使周期颜色变暗的程度：0 为完全不变暗，每个周期都是一种平涂的颜色；1 为完全变暗。
 panel-inside-palette = 内部调色板
 panel-inside-palette-hover = 轨道陷阱为内部着色所用的调色板。
 panel-inside-palette-same = 与外部相同
@@ -2859,6 +3114,13 @@ panel-out-of-set = 集合外
 panel-shadow = 阴影
 panel-highlight = 高光
 panel-cycle = 循环
+panel-iter-div = 迭代除数
+panel-iter-div-hover = 着色前先把迭代次数除以这个值，使调色板的重复速度放慢相应的倍数，慢于单靠“循环”所能达到的程度。调色板循环一次大约需要 { $count } 次迭代。
+
+    适用于逃逸次数在相邻像素之间攀升太快、使调色板变成摩尔纹的视图。“归一化深层颜色”通过让调色板适配视图的范围来修正这种视图；相除则保留固定的调色板，只是把它放慢，而且一旦视图不再混叠，归一化就不会再介入。1 = 关闭。Kalles Fraktaler 称之为“Divide iteration”。
+panel-iter-div-normalized-note = 当前“归一化深层颜色”正在让调色板适配这个视图的范围，因此屏幕上显示的是适配后的结果。继续增大除数，一旦视图不再变成噪点，固定的调色板就会回来。
+panel-iter-div-method-hover = 只有“平滑迭代”方法按迭代次数着色，因此在当前方法下这不起作用。
+panel-iter-div-fit-hover = 勾选“始终适配范围”时不起作用：无论迭代次数如何相除，调色板都会适配视图的逃逸范围。
 panel-offset = 偏移
 panel-double-click-reset = 双击可还原。
 panel-palette-brightness = 亮度
@@ -2870,6 +3132,7 @@ panel-palette-saturation-hover = 让调色板的颜色更浓或更淡，0 时为
 panel-normalize-hover = 在极深处，逃逸次数跨越数十万，固定的“循环”会在相邻像素之间让调色板回绕数千次——正确的密集区域看起来就像噪点。这会把调色板重新映射到视图实测的逃逸范围（之后由“循环”设置跨越该范围的调色板循环次数），但“仅当”视图确实出现混叠时才这样做——平滑的视图保持不变，因为重新映射它只会白白改变画面。勾选下方的“始终适配范围”可无条件重新映射。仅适用于“平滑迭代”方法；与 --normalize 一致。
 panel-normalize-method-hover = 归一化会让调色板适配逃逸次数，而只有平滑迭代按逃逸次数着色。
 panel-fit-range-method-hover = 这会让调色板适配逃逸次数或轨道陷阱的值，因此适用于平滑迭代和轨道陷阱。
+panel-shape-fitted-hover = “轨道形状”总是让调色板适配屏幕上的数值，因此这对它不起作用。
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = 始终适配范围
 panel-fit-range-hover =
@@ -3151,6 +3414,10 @@ diag-problems-note = 在参考 GPU 以外的硬件上，出现一些差异是预
 diag-open-results = 打开结果
 diag-attach = 附加到问题报告…
 diag-attach-hover = 打开报告对话框并附上此结果，使 issue 带有经机器验证的测试，而不只是一段描述
+diag-bundle = 保存诊断包…
+diag-bundle-hover = 一个 zip 文件，包含针对这台机器的报告所需的一切：机器信息（操作系统、CPU、显卡和驱动程序、最近的驱动程序重置）、上一次自检和 GPU 测试、日志以及最新的崩溃报告。其中会去除你的用户主文件夹和计算机名称。先运行自检，可以得到最完整的诊断包。
+diag-bundle-saved = 已保存 { $path }（{ $size }）
+diag-bundle-failed = 无法保存诊断包：{ $why }
 diag-console = 将诊断信息输出到控制台
 diag-console-hover = 从现在起在 stderr 上显示 [fd-…] 行。不带参数启动 Fractadyne 时默认关闭。这不会改变“记录”的任何内容——日志文件始终会获得每一行——因此除非你在看终端，否则请保持关闭。仅在本次会话中有效；使用 --console 参数或 FRACTADYNE_CONSOLE=1 也可以捕获启动过程。
 diag-close = 关闭
@@ -3571,6 +3838,18 @@ autopilot-on-misi =
 autopilot-misi-finding =
     自动巡航：正在查找最近的 Misiurewicz 点…
     { $seconds } s · 任何输入都会使其停止
+autopilot-misi-detecting = 自动巡航：正在查找最近的 Misiurewicz 点… 轨道已完成 { $percent }%
+    { $seconds } s · 任何输入都会使其停止
+autopilot-misi-solving = 自动巡航：正在将 Misiurewicz ({ $preperiod },{ $period }) 求解到 { $depth }
+    牛顿法第 { $step } 步，{ $percent }% · { $seconds } s · 任何输入都会使其停止
+autopilot-misi-refining = 自动巡航：正在深入 Misiurewicz ({ $preperiod },{ $period })，已精确到 { $exact }
+    正在精化到 { $target }：第 { $stage }/{ $stages } 阶段，第 { $step } 步，{ $percent }% · 任何输入都会使其停止
+autopilot-misi-waiting = 自动巡航：在 { $exact } 处等待 Misiurewicz ({ $preperiod },{ $period }) 精化
+    第 { $stage }/{ $stages } 阶段，第 { $step } 步，{ $percent }% · 任何输入都会使其停止
+autopilot-misi-refine-failed = 自动巡航：Misiurewicz ({ $preperiod },{ $period }) 无法精化到 { $exact } 以上
+    深入到此为止
+autopilot-misi-limit-raised = 自动巡航：Misiurewicz ({ $preperiod },{ $period }) 在深入上限提高之前已求解到 { $exact }
+    深入到此为止 · 重新开始即可深入更深
 autopilot-misi-not-found =
     自动巡航：在此视图附近未找到 Misiurewicz 点
     查找器可能无法到达这个深度——请尝试“细节”目标
@@ -3683,6 +3962,9 @@ gpu2-state-pinned = { $state }（由 --worker-gpu 设置）
 formula-depth-deep = 通过微扰进行深度缩放，在 1e28x 之后与内置分形一样使用扩展范围（每一步都完整迭代：自定义公式暂不支持级数近似或 BLA）。
 # $why: what the formula has that keeps it off the deep-zoom path (one of the formula-depth-why messages below).
 formula-depth-direct = 直接渲染（{ $why }：尚无深度缩放形式）：直到 c 的一个单精度步长跨越一个像素之前都是清晰的——大约为 1e4x 到 1e5x，在远离原点处则更浅。
+formula-slice-unused = 切片所倾斜的参数，这个公式并未使用。
+formula-slice-own-start = 切片倾斜的是轨道起点，但这个公式有初始化段，会自行设置起点。
+formula-depth-why-tilted-start = 倾斜的轨道起点
 formula-depth-why-init = 初始化段
 formula-depth-why-bailout = 自己的逃逸条件
 formula-depth-why-variable = 在步与步之间保留的变量
@@ -3731,6 +4013,7 @@ color-method-trap = 轨道陷阱
 color-method-distance = 距离估计
 color-method-fringe = 彩边
 color-method-decomposition = 分解
+color-method-orbit-shape = 轨道形状
 method-group-escape = 逃逸次数
 method-group-distance = 距离
 method-group-statistics = 轨道统计
@@ -3742,6 +4025,7 @@ method-desc-stripe = 按轨道上各点的平均角度着色：顺着集合形�
 method-desc-triangle = 按轨道每一步落在其可能的最小与最大大小之间的位置着色：整个外部呈现细腻的纹理。
 method-desc-trap = 按轨道离某个形状（点、十字或圆）有多近着色，集合内外都会着色。
 method-desc-decomposition = 按每条轨道逃逸时的角度着色，把每条逃逸带分成小格。
+method-desc-orbit-shape = 按每条轨道运行时画出的形状着色：它转弯有多急、朝哪个方向旋绕，或围出或扫过多少面积，并适配屏幕上的范围。
 method-cost-recolors = 切换到此方法会立即重新着色视图。
 method-cost-recalculates = 切换到此方法会重新计算视图。
 method-note-no-skip = 超过 1e4× 后会计算每一次迭代，不使用级数近似或 BLA：更慢。
@@ -3765,6 +4049,15 @@ method-sheet-render-failed = 无法在此计算。
 trap-point = 点
 trap-cross = 十字
 trap-circle = 圆
+trap-line = 直线
+trap-square = 正方形
+trap-hexagon = 六边形
+trap-star = 星形
+trap-sine = 正弦波
+trap-s-curve = S 形曲线
+trap-sinc = Sinc
+trap-square-wave = 方波
+trap-outline = 轮廓
 # Palette animation: none.
 palette-anim-off = 关闭
 palette-anim-forward = 正向

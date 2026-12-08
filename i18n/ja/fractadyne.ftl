@@ -381,6 +381,8 @@ menu-tools-tour-from-view = 現在のビューからツアーを作成…
 menu-tools-tour-from-view-hover = 全体表示から現在のビューまでズームするツアーを作成します。キャプションを付け、ダイブの長さを設定できます。編集、再生、レンダリングができるツアースクリプト（.toml）として保存されます。
 menu-tools-render-tour = ツアーをレンダリング…
 menu-tools-render-tour-hover = 読み込んだツアーを、別のプロセスでPNGの連番フレーム（必要ならmp4も）にレンダリングします。
+menu-tools-render-zoom-video = ズーム動画をレンダリング…
+menu-tools-render-zoom-video-hover = 集合全体から現在のビューまでのまっすぐなダイブを、動画としてレンダリングします。ダイブは一度だけ計算され、すべてのフレームはそこから作られるため、通常は「ツアーをレンダリング」の数倍速くなりますが、まっすぐズームインすることしかできません。
 menu-tools-close-player = ツアープレーヤーを閉じる
 menu-tools-close-player-hover = ツアーを停止してプレーヤーを閉じ、自分の反復と着色の設定に戻します
 menu-tools-render-farm = ファームでレンダリング…
@@ -486,6 +488,48 @@ dlg-save-failed = 保存できませんでした：{ $error }
 dlg-gpu-not-available = GPUを使用できません
 # The name of the plain-text file type in a save dialog (the extension .txt is added by the code).
 dlg-filter-text = テキスト
+crash-dialog-title = Fractadyneを終了する必要があります
+crash-dialog-body = Fractadyneで回復できないエラーが発生したため、終了する必要があります。
+
+    { $what }
+    エラー：{ $reason }
+
+    確認すること、試すこと：
+    { $tips }
+
+    クラッシュレポートの保存先：
+    { $path }
+
+    問題を修正できるよう、レポートを送ってください：{ $url }で新しいissueに添付するか、{ $email }宛てにメールで送ってください。Fractadyneを再び起動すると、ヘルプ ▸ 問題を報告でレポートが自動的に添付されます。
+
+    レポートのあるフォルダーを開きますか？
+crash-what-driver-compiling = Fractadyneのシェーダーをコンパイル中に、グラフィックスドライバー（{ $module }）がクラッシュしました。
+crash-what-driver = グラフィックスドライバー（{ $module }）がクラッシュしました。
+crash-what-device-lost = グラフィックスカードが応答しなくなり、ドライバーによってリセットされました。
+crash-what-module = Fractadyneが{ $module }の内部でクラッシュしました。
+crash-what-native = Fractadyneがクラッシュしました。
+crash-what-bug = Fractadyneは自身のコードのエラーで停止しました。
+crash-what-window = ウィンドウを開けませんでした。
+crash-what-no-device = グラフィックスデバイスを開けませんでした。FractadyneにはVulkan、またはOpenGL 4.3以降に対応したグラフィックスドライバーが必要です。
+crash-what-unsupported = このグラフィックスドライバーには、Fractadyneに必要な機能がありません。FractadyneはVulkan、またはOpenGL 4.3以降で動作します。
+crash-detail-when = 発生時：{ $phase }
+crash-phase-window = 起動時、ウィンドウを開いているとき
+crash-phase-device = 起動時、グラフィックスデバイスを開始しているとき
+crash-phase-shaders = 起動時、グラフィックスシェーダーを準備しているとき
+crash-phase-running = Fractadyneの実行中
+crash-detail-shader = コンパイル中のシェーダー：{ $shader }
+crash-detail-activity = 実行中の処理：{ $activity }
+crash-detail-graphics = グラフィックス：{ $card }（{ $api }、ドライバー{ $driver }）
+crash-detail-graphics-no-driver = グラフィックス：{ $card }（{ $api }）
+crash-tip-remote = これはリモートデスクトップのセッションで、多くの場合グラフィックスアクセラレーションがありません：そのコンピューターの前で直接Fractadyneを起動してください。
+crash-tip-driver-vendor = このカード用の最新のグラフィックスドライバーを、{ $vendor }のWebサイトからインストールしてください。ノートパソコンやメーカー製のコンピューター（Lenovo、Dell、HPなど）では、メーカーがドライバーをカスタマイズしているため、{ $vendor }のインストーラーが拒否することがよくあります。その場合は、コンピューターメーカーのサポートサイトから入手してください。コンピューターに付属していたドライバーは、何年も前のものであることがよくあります。
+crash-tip-driver = グラフィックスカードを製造した会社（Intel、NVIDIA、AMDなど）のWebサイトから、最新のグラフィックスドライバーをインストールしてください。ノートパソコンやメーカー製のコンピューター（Lenovo、Dell、HPなど）では、メーカーがドライバーをカスタマイズしているため、インストーラーが拒否することがよくあります。その場合は、コンピューターメーカーのサポートサイトから入手してください。コンピューターに付属していたドライバーは、何年も前のものであることがよくあります。
+crash-tip-other-card = このコンピューターに2つ目のグラフィックスカードがある場合（多くのノートパソコンにあります）、そちらでFractadyneを起動してください：fractadyne --list-adaptersでカードの一覧を表示し、fractadyne --adapter 2で2つ目のカードで起動します。
+crash-tip-again = Fractadyneをもう一度起動してください。エラーが再発する場合、修正の手がかりになるのはクラッシュレポートです。
+crash-tip-next-opengl = Fractadyneをもう一度起動してください：VulkanではなくOpenGLで起動するので、このクラッシュを回避できる可能性があります。このコンピューターでは今後もOpenGLを使います。
+crash-tip-newer = 新しいバージョンのFractadyneがないか確認してください（ヘルプ ▸ アップデートを確認）：この問題はすでに修正されているかもしれません。
+gpu-unsupported-reason = { $api }経由の{ $card }が提供するストレージバッファーはシェーダーあたり{ $have }個ですが、Fractadyneには{ $need }個必要です。
+gpu-backend-failed-reason = ウィンドウにグラフィックスデバイスがありません（eframeがwgpuのレンダー状態を渡しませんでした）。
 
 ## Asked after a session that did not shut down cleanly
 
@@ -1451,6 +1495,8 @@ help-key-mouse-wheel = マウスホイール
 help-nav-wheel = カーソルに向かってズームイン/アウトします。速く回すほど、1ノッチあたりのズーム量が大きくなります。「ズームを特徴点に吸着」がオンのときは、ミニブロットの近くでズームインすると、ズームがそこへ引き寄せられます。
 help-key-shift-drag = Shift+ドラッグ
 help-nav-shift-drag = ボックスズーム：長方形をドラッグすると、それがビューいっぱいになるようにズームします。
+help-key-ctrl-drag = Ctrl+ドラッグ
+help-nav-ctrl-drag = ビューを回転します：画像はポインターに合わせて、中心を軸に回転します。ナビゲート ▸ 回転に角度が表示され、そこをダブルクリックするとビューを正立に戻します。
 # $icon: the click-to-zoom toolbar button's symbol.
 help-key-click-zoom = クリックでズーム（{ $icon }）
 help-nav-click-zoom = ツールバーの照準ボタンをオンにします（単一ビュー）：左クリックでその点へ設定した倍率でダイブし、右クリックで戻ります。ドラッグは引き続きパンです。倍率（2～100×）は右側のパネルの「ナビゲート」で選びます。Backspaceでクリックを元に戻せます。
@@ -1484,6 +1530,7 @@ help-options-paste = グラデーションエディターの「貼り付け…�
 help-options-import-map = その隣の「インポート ▸ .map…」は、FractintまたはKalles Fraktalerの.mapパレットファイルを読み込みます。これらは反復回数で引く参照テーブルでエントリ間のブレンドがなく、それが生むくっきりした色の段差こそが古典的なFractintの見た目の正体です。そのためそのままの形でインポートされ、「ハードバンド」チェックボックスで、代わりに同じ色をなめらかなグラデーションにブレンドすることもできます。Fractint自身のファイルは6ビットの色の値を4倍して保存しているため、白は255ではなく252です。Fractadyneはそのようなファイルをインポートするときにその旨を表示し、値を書かれたとおりに残します。Fractint自身が保存した画像にも同じ252が使われているからです。
 help-options-duotone = 「デュオトーン」は値をなめらかな2色の階調（シャドウ → ハイライト）に割り当てます。「二値（集合）」は平坦な2色表示で、集合の内側の点に1色、外側にもう1色を使い、グラデーションはありません。集合の形を見るにはいちばんわかりやすい方法です。
 help-options-cycle = 「サイクル」は、反復の範囲でグラデーションを何回繰り返すかを設定します（帯が細かくなるか粗くなるか）。「オフセット」はグラデーション全体を回転させます。
+help-options-iter-div = 「反復の除数」は、色を付ける前に反復回数を割ります。これにより、グラデーションの繰り返しが、「サイクル」だけで可能な速さよりもその倍数だけゆっくりになります。隣り合うピクセルの間で脱出回数が数百ずつ増えるビューでは、「サイクル」をどう設定してもグラデーションがモアレになります。8程度で割ると、固定のパレットのまま構造が現れます。ツールチップには、グラデーションを1周するのに何回の反復が必要かが表示されます。「スムーズ反復」のみ。「常に範囲に合わせる」がオンのときは何も変わりません。回数をどう割っても、パレットがビューに合わせられるためです。
 help-options-normalize = 「深い色を正規化」は、ビューに実際に存在する脱出値の範囲にパレットを合わせます。深いビューは数十万回の反復にわたるため、これがないと固定のサイクルが隣り合うピクセルの間でグラデーションを何千回も折り返し、正しい細部が斑点に変わってしまいます。
 help-options-log-scale = 「対数カラースケール」は、パレットを脱出値に比例させず、その対数に従って広げます。深くなるほど脱出回数は大きい側に偏るため、線形に合わせると、グラデーションの大部分が境界に張り付いた薄い層に費やされ、残りはほぼ平坦になります。対数スケールはそれを広げ、範囲が広がっていくズーム動画でも色を安定させます。
 help-options-animate = 「アニメーション」は、時間とともに色を循環させます。「順方向」「逆方向」「往復」はオフセットをずらし、「ランダム」はなめらかに変化する調和の取れたグラデーションを次々と合成します。「速度」は1秒あたりのサイクル数（または変化の回数）を制御し、「グラデーションをシャッフル」はランダムモードで新しいグラデーションを作ります。
@@ -1536,6 +1583,8 @@ help-fractals-custom = カスタム数式
 help-fractals-custom-text = フラクタル ▸ カスタム数式…では、数式の1ステップをFractint形式の式で入力します：z = z^3 - p1*z + c、または複数の文（t = sqr(z)、続いてz = t*t + c）。zは反復値、cはピクセル（JuliaモードではJulia定数）、p1-p5はパラメーターです。|z|はFractintと同じく絶対値の2乗で、一般的な関数が使えます（sqr、abs、conj、real、imag、cabs、flip、recip、ident、exp、log、sqrt、sin、cos、tan、cotan、sinh、cosh、tanh、cotanh、asin、acos、atan、asinh、acosh、atanh、cosxx、そして各部分を丸めるfloor、ceil、trunc、round）。logはFractintや複素解析と同じく自然対数で、多くの教科書がlnと書くものです（常用対数はありません）。ln、cot、coth、Re、Imを使って書いた数式は読み込めません。構文チェックが使うべき関数を示し、ボタンで書き換えられます。lnと入力するとlogが候補に出ます。どのステップも、組み込みのフラクタルと同じく1e28x以降は拡張範囲の演算を使って、摂動でディープズームします。ただし、指数がzやcによって変わるべき（z^cなど）を含む数式は例外です：それはdirectの方式でレンダリングされ、cの単精度での1ステップが1ピクセルにまたがるまで、つまり約1e4xから1e5xまで鮮明です（原点から離れるほど浅くなります）。どちらが適用されるかは数式ダイアログに表示されます。log、sqrt、整数でないべきは主値を取り、負の実軸をまたぐと値が跳びます。摂動はこの跳びを正確に追いますが、参照軌道がまたがない場所で軌道がまたいだピクセルは、それ以降およそ単精度で計算が続けられます。そのため、軌道が分岐截線をまたぐ深いビューでは、そこにノイズが出ます（測定結果：sqrt(z^4 + c)では実軸上で1e5xでもきれい、logを含む数式では1e4xでもノイズあり）。どのステップも完全に反復されるため（級数近似なし）、反復回数の多い深いビューは、組み込みのフラクタルより遅くレンダリングされます。関数を含む数式は境界の近くでカオス的な軌道を描き、そこでの長い軌道は単精度では大まかにしか追えません：2,000回の反復では、sin(z) + cのピクセルの3分の1が正確な軌道と異なり、60回ではほぼ一致します。ビュー、セッション、エクスポートした画像には数式のテキストが保存されます。
 help-fractals-custom-sections = Fractintのセクションも使えます。':'より前の文は初期化セクションで、ピクセルごとに1回実行されます。最後の文が比較であれば、それが数式独自の脱出判定になり、成り立つ間は反復を続けます（|z| <= 100 && |z - 1| > 0.000001は、脱出するか1に落ち着く軌道を止めます）。if (...)、elseif (...)、else、endifで文を選びます。また、あるステップで代入される前に読まれた変数は、前のステップの値（初期化セクションの値、または0）を持ちます。比較は実部どうしを比べて1か0を返し、&&と||でそれらを組み合わせます。代入も値になります（a = b = pixel）。pixel、p1-p5、pi、eには代入でき、代入されるまでは本来の値を保ちます。maxitは反復回数で、ismandは1です（数式のMandelbrot形式）。これらのいずれか、または丸めを含む数式は、ディープズームなしのdirectの方式でレンダリングされます。数式ライブラリ > インポートは、Fractintの.frmファイルも読み込みます。読み込めた各エントリは数式になり、その行には読み込みで変更された点が示されます：fn1-fn4はFractintの既定値（sin、sqr、sinh、cosh）になります。ここではcがピクセルなので、Fractintの変数cはc_に名前が変わります。Fractintと同じく、何も代入されない名前は0です。Fractintと同じく、名前の中の空白は取り除かれます（end ifはendifになります）。インポートのメッセージは読み込めなかったエントリの数と、最も多い理由を示します：画面とビューの変数（whitesq、scrnpix、scrnmax、center、magxmag、rotskew）、lastsqr、乱数には対応していません。コレクションにあるFractintの古典（Magnet、Nova、Spider、Manowarなど）は、これらのセクションを使って書かれています。
 help-fractals-custom-editor = 数式の欄では、括弧は入れ子の深さごとに色分けされます。カーソルの隣の対は強調表示され、相手のない括弧は赤で表示されます（コメント内の括弧はパーサーが無視するので数えません）。名前は入力中に補完されます：2文字入力すると、その文字で始まる関数、名前、自分の変数がリストに表示されます。UpとDownで選び、TabまたはEnterで確定し（関数には開き括弧が付きます）、Escでリストを閉じます。名前を最後まで入力したあとのEnterは、これまでどおり改行になります。
+help-fractals-custom-slice = 数式の絵は傾けることができます。絵は平面で、その上ではcが変化し、パラメーターは変わりません。カスタム数式の表示中にコントロールパネルにある「スライス」は、この平面を数式が使うパラメーターの1つ、または軌道の開始点の方向へ傾け、それも絵の上で変化するようにします。「傾ける対象」で選び、傾き（実部と虚部）をドラッグします：cが1変化したときにそれがどれだけ変化するかです。絵は「通過するc」の下の点を軸に回転します。この点は、傾ける対象を選んだときのビューの中心です。「ビューの中心を使う」は新しい中心を軸にし、「2点を通す」は平面が2点を通る傾きを求めます。傾けたパラメーターは、指数でない限り、数式と同じ深さまでズームできます。傾けた指数や開始点は直接描画されるため、選んだ時点から絵が鮮明なのは約1e4xから1e5xまでです。Juliaビューでも同じです（Juliaビューはピクセルから開始するため、そこでは傾けた開始点は傾きません）。保存したビュー、セッション、保存した数式、ツアーはスライスを保持します。
+help-fractals-custom-sliders = 数式にはスライダーを付けられます。パラメーターの下にある「スライダーを追加」は、パラメーターの1つの数値（実部または虚部）に、名前、範囲、既定値を持つスライダーをコントロールパネルに作ります。スライダーは、その数式がどこから読み込まれたものでも、表示中は常に現れ、パネルはそこまでスクロールします。ドラッグすると、動かしている間に絵が変わります。約1e4xを超えると、ディープズームする数式は値ごとに新しい参照軌道を計算するため、深いビューではスライダーへの追従が遅くなります。スライダーの横に入力した値は範囲外でもかまいません。ダブルクリックすると既定値に戻ります。各スライダーは数式のテキスト内のコメント行 ; @param p1 "Name" min max default（虚部はp1.im）なので、テキストと一緒にどこへでも移動します。値が与えられていないパラメーターは、スライダーの既定値から始まります。読み込めない行があっても数式は止まりません：ダイアログがその行の問題点を示します。
 help-fractals-custom-textbook = 「教科書」（数式の上の切り替え）は、数式を教科書のように組版して表示し、その場で編集できるようにします。テキストと同じように入力します：/ は直前の項を分数にし、^ は指数にします（指数の末尾で+、-、=を入力すると指数から抜けます）。( は括弧、または関数名のあとなら関数呼び出しになり、| は縦棒、括弧内のカンマは複素数の定数になります。矢印キーで数式内を移動し、UpとDownで分子と分母の間を移動し、Tabで次の空欄へ移動します。分数や括弧の先頭でBackspaceを押すとそれが選択され、もう一度押すと中身を残してそれを取り除きます。コピー、貼り付け、元に戻すはテキスト欄と同じように動作し、名前もテキスト欄と同じように補完されます。キーパッドは組版された数式に入力します（□² はキャレットの前にあるものを2乗し、関数キーは選択範囲を囲みます）。すべての編集はテキストに書き戻されるので、2つの表示は常に同じ数式を保持します。編集していない行は、空白とコメントがそのまま残ります。表記によって計算内容が変わることはありません：|z| は絶対値の2乗で |z|² と表示され、cabs(z) は |z| と表示され、exp(z) は exp(z) のままです。読み込めない行は赤で表示されます。クリックするとテキストとして編集できます。「LaTeX」は数式を組版されたとおりにLaTeXのソースとしてコピーします。また「教科書」がオンの間は、数式ライブラリも数式を組版して表示します。
 help-fractals-custom-numbers = 数式中の数値（0.1、1/3、pi、パラメーター）は倍精度の値（約16桁）として読み取られ、深い参照軌道はまさにその値で反復されます。そのため、紙の上では等しい2つの数式が、深いところでは異なることがあります：0.1*zは0.1に最も近い倍精度の値を掛けますが、z/10は正確な10で割るため、2つの画像は約1e15xを超えると分かれていきます（測定結果：1e15xでピクセルの5%、1e17xで3分の1、1e20xではすべて）。どちらの画像も、それぞれの数式としては正しいものです。共有したいほうの数式を書いてください。
 help-fractals-custom-library = ダイアログの「ライブラリに保存」は、数式とそのパラメーターを名前を付けて保存します（ライブラリにある名前で保存すると、そのエントリが更新されます）。フラクタル ▸ 数式ライブラリ…ではそれらが一覧表示され、適用、編集、エクスポート、削除ができます。「インポート」は数式ファイル内の数式を、何も置き換えずに追加します：ライブラリにすでにあるものは飛ばされ、名前が使われている新しい数式は「名前 (2)」になります。ライブラリは「ファイルとデータ」（バージョン情報）に示されるフォルダー内のformulas.tomlで、それ自体が数式ファイルです。ツアーのキーフレームは数式をformula = "..."とformula_params = [[re, im], ...]として持ち、ツール > 現在のビューからツアーを作成は、カスタムのビューに対してこれらを書き出します。
@@ -1573,6 +1622,8 @@ help-shortcuts-pan = パン
 help-key-wheel = ホイール
 help-shortcuts-wheel = カーソル位置でズーム
 help-shortcuts-box-zoom = ボックスズーム（長方形をドラッグしてそこへズーム）
+help-shortcuts-turn = ビューを回転
+help-shortcuts-turn-keys = ビューを反時計回り / 時計回りに15°回転（Shiftを押すと1°）
 # $icon: the click-to-zoom toolbar button's symbol. "tool on": while that button is on.
 help-key-click-tool = クリック（{ $icon }ツールがオン）
 help-shortcuts-click = その点へダイブ。右クリックで戻る
@@ -2180,6 +2231,7 @@ farm-client-detail-job-refused = このジョブを拒否しました：{ $why }
 farm-client-detail-job-over = ジョブは終了しました
 # $first and $last: frame numbers.
 farm-client-detail-rendering = フレーム{ $first }～{ $last }をレンダリング中
+farm-client-detail-rendering-strips = ストリップ{ $first }～{ $last }をレンダリング中
 # $time: how long nobody must use the machine ("90 s", "5 min").
 farm-client-detail-in-use = 待機中：だれかがこのマシンを使用中です。{ $time }のあいだだれも使わなければ、処理を再開します
 farm-client-detail-paused = 一時停止中：コントローラーに通知済み
@@ -2261,6 +2313,8 @@ farm-ctl-local = このマシンでもレンダリング
 farm-ctl-local-hover = このマシンはクライアント1台として数えます。
 farm-ctl-sharing = 参照軌道を共有
 farm-ctl-sharing-hover = 深いフレームの参照軌道は、構築に数分から数時間かかることがあります。共有すると、1回だけ構築してほかのマシンに渡します。共有された参照軌道は別の、同じく有効な参照軌道です：超深度では、自分で参照軌道を構築したフレームとわずかな数のピクセルが異なることがあります。
+farm-ctl-deepest = 最も深いフレームから
+farm-ctl-deepest-hover = 最も深いフレームから先に割り当てます：最も遅いフレームはすべてのマシンが稼働している間に配られ、負荷の軽い浅いフレームが最後を埋め、最初に届くフレームはツアーで最も難しい部分を示します。各マシンは引き続き、自分のフレームを順番にレンダリングします。
 farm-ctl-key = ファームキー
 # A checkbox beside the shortened farm key: show all of it.
 farm-ctl-show-key = 表示
@@ -2295,6 +2349,7 @@ farm-ctl-phase-paused = 一時停止中
 farm-ctl-phase-complete = 完了
 farm-ctl-phase-stopped = 停止
 farm-ctl-phase-ended = 終了
+farm-ctl-phase-assembling = 動画を組み立て中
 
 ## Render on farm: the words after the status heading
 
@@ -2304,6 +2359,9 @@ farm-ctl-detail-preparing = 正規化の基準点を、すべてのクライア�
 farm-ctl-detail-no-space = 出力フォルダーの空き容量を待っています
 farm-ctl-detail-paused = 一時停止中：新しい処理は割り当てられません
 farm-ctl-detail-not-rendered = レンダリングされていないフレームを残して終了しました。同じフォルダーで再び実行すると再開します
+farm-ctl-detail-strips-not-rendered = レンダリングされていないストリップを残して終了しました。再び実行すると再開します
+farm-ctl-detail-assembling = すべてのストリップがそろいました：このマシンで動画を組み立てています
+farm-ctl-detail-not-assembled = ストリップは完了しましたが、それらから動画を組み立てられませんでした
 farm-ctl-detail-stopped = 停止しました。同じフォルダーで再び実行すると再開します
 # $code: the controller process's exit code.
 farm-ctl-detail-ended = 終了しました（終了コード { $code }）
@@ -2315,6 +2373,8 @@ farm-ctl-detail-finishing = 終了処理中
 farm-ctl-progress = { $done } / { $total }フレーム
 # Added to the progress bar. $rate: frames per second, with decimals.
 farm-ctl-progress-rate = { $rate }フレーム/秒
+farm-ctl-progress-strips = { $done } / { $total }ストリップ
+farm-ctl-progress-strip-time = 1ストリップあたり{ $time }
 # Added to the progress bar. $time: the time still to go ("38m 10s").
 farm-ctl-progress-eta = 残り約{ $time }
 # Facts under the progress bar, joined with " · ". $received and $sent: kilobytes per second.
@@ -2333,6 +2393,8 @@ farm-ctl-storage-low = 出力フォルダーがほぼいっぱいです：空き
 farm-ctl-gpus-differ = このファームのGPUは同一ではありません。それぞれのフレームはわずかに異なり、停留中のショットでその差が見えることがあります。
 # After a warning sign. $count: the GPU classes in the farm.
 farm-ctl-gpus-differ-classes = このファームのGPUは同一ではありません（GPUクラス{ $count }種：異なるGPU、ドライバー、またはプローブレンダリング）。それぞれのフレームはわずかに異なり、停留中のショットでその差が見えることがあります。
+farm-ctl-gpus-differ-strips = このファームのGPUは同一ではありません。それぞれのストリップは、細部がわずかに異なります。
+farm-ctl-gpus-differ-classes-strips = このファームのGPUは同一ではありません（GPUクラス{ $count }種：異なるGPU、ドライバー、またはプローブレンダリング）。それぞれのストリップは、細部がわずかに異なります。
 # $gpu: this machine's GPU, API and driver.
 farm-ctl-this-gpu = このマシン：{ $gpu }
 # A machine whose GPU differs. $name: the machine; $note: how its GPU differs (in English); $adapter: its GPU.
@@ -2348,6 +2410,8 @@ farm-ctl-col-state = 状態
 farm-ctl-col-gpu = GPU
 farm-ctl-col-frames = フレーム
 farm-ctl-col-per-frame = 1枚あたり
+farm-ctl-col-strips = ストリップ
+farm-ctl-col-per-strip = 1本あたり
 # How the machine delivers its frames (a speed, or "shared drive").
 farm-ctl-col-link = 転送
 # When the controller last heard from the machine.
@@ -2413,6 +2477,7 @@ farm-ctl-render-hover = クライアントの待ち受けを開始し、それ�
 ## The Render tour window (Tools ▸ Render tour…)
 
 tour-render-title = ツアーをレンダリング
+tour-render-vs-zoom-video = ツアーの各フレームを個別にレンダリングするので、ツアーはパンしたり、キーフレームに従ったり、任意のフラクタルと着色を使ったりできます。1点へのまっすぐなダイブなら、ツール ▸ ズーム動画をレンダリング…のほうが通常は数倍速くなります。
 tour-render-out = 出力フォルダー
 tour-render-browse = 参照…
 tour-render-out-hover = フレームを書き出すフォルダーのフルパスです。
@@ -2443,6 +2508,8 @@ tour-render-sequential = 順番どおり
 tour-render-sequential-hover = フレーム0、1、2…の順（既定）。
 tour-render-progressive = プログレッシブ
 tour-render-progressive-hover = まずツアー全体をプレビューし、それから完全な細部まで仕上げます：キーフレームを最初にレンダリングし、次に時間的に最も大きな隙間を二分していき、すべてのフレームがそろうまで続けます。どちらの順でもフレームは正しい番号の位置に置かれるので、再開とmp4はそのまま使えます。途中で止めて粗いパラパラ漫画を目で確かめ、どちらの順でも「再開」で再スタートできます。
+tour-render-deepest = 深い順
+tour-render-deepest-hover = 最も深いフレームを先にレンダリングし、浅い方へ戻っていきます：最も遅いフレームや、最も失敗しやすいフレームが先に来ます。また、各フレームはすでにレンダリングした、より深いフレームの参照軌道を再利用するため、ツアーの各ダイブで参照軌道の構築はフレームごとではなく1回で済みます。フレームは正しい番号の位置に置かれるので、再開とmp4はそのまま使えます。この順序では、ディゾルブはカットになります。
 # The cost of the render. $count: frames; $seconds: the tour's length in seconds; $width × $height: the frame size in pixels; $ss: the supersampling factor.
 tour-render-summary = { $count }フレーム · ツアー{ $seconds }秒 · { $width }×{ $height } ss{ $ss }
 # The disk space the frames will take (an estimate). $size: a size ("5.3 GB").
@@ -2474,6 +2541,80 @@ tour-render-failed-or-stopped = レンダリングが失敗したか、停止さ
 tour-render-no-exe = 実行ファイルが見つかりません：{ $why }
 # $why: the system's reason.
 tour-render-start-failed = レンダリングを開始できませんでした：{ $why }
+zoom-video-title = ズーム動画をレンダリング
+zoom-video-view = { $fractal } · 現在のビューへ、倍率{ $magnification }（{ $octaves }オクターブ）
+zoom-video-intro = このビューの中心へのまっすぐなダイブです。ダイブは輪の集まりとして一度だけ計算され、すべてのフレームはそこから作られるため、通常は「ツアーをレンダリング」の数倍速くなりますが、まっすぐズームインすることしかできません。
+zoom-video-about = しくみと、「ツアーをレンダリング」を使うべき場合
+zoom-video-about-how = しくみ：ダイブは、中心のまわりの輪（「ストリップ」）の積み重ねとして一度だけ計算されます。輪は倍率が2倍になるごとに1つです。各フレームは、そこに写る輪から切り出されてから着色されるので、フレームの負荷は小さくなります：フレームレートを上げたりズームを遅くしたりすると、ほぼ同じ時間でより長い動画になります。
+zoom-video-about-can = 作れるもの：このビューの中心への一定速度のズーム（必要なら回転も）。対象はMandelbrot集合またはMultibrot 3–8で、着色はスムーズ、距離推定、レリーフ、グローです。
+zoom-video-about-limits = 制限：パン、キーフレーム、Julia集合やほかのフラクタル、そしてストライプ、三角不等式、軌道トラップ、分解による着色は使えません。グラフィックスカードは1フレームに写るすべての輪を同時に保持するので、大きなサイズやアンチエイリアスには大量のグラフィックスメモリが必要です（このカードで足りるかどうかは下の見積もりでわかります）。細部は、個別にレンダリングしたフレームとごくわずかに異なることがあります。
+zoom-video-about-tour = 「ツアーをレンダリング」（ツール ▸ ツアーをレンダリング…）は、ツアーの各フレームを個別にレンダリングします：パン、キーフレームへの追従、フラクタルの変更ができ、どの着色も使え、必要なメモリは1フレーム分です。各フレームが完全なレンダリングなので、長く深いダイブにははるかに長い時間がかかります。ツール ▸ 現在のビューからツアーを作成…で、このビューへのダイブをツアーとして作れます。
+zoom-video-about-choose = 1点へのまっすぐなダイブにはこのウィンドウを、それ以外には「ツアーをレンダリング」を使ってください。
+zoom-video-no-julia = ズーム動画がダイブできるのはMandelbrot集合とMultibrot 3–8で、Julia集合にはまだ対応していません。
+zoom-video-no-fractal = ズーム動画が現在ダイブできるのはMandelbrot集合とMultibrot 3–8で、{ $fractal }には対応していません。
+zoom-video-no-method = この着色は、ズーム動画のストリップが保持しない統計量（ストライプ、三角不等式、軌道トラップ）を読み取ります：スムーズ、距離推定、分解、レリーフ、グローのいずれかを選んでください。
+zoom-video-no-stats = 先に{ $options }をオフにしてください：いずれも、ズーム動画のストリップが保持しない軌道の統計量（ストライプ、三角不等式、軌道トラップ）を読み取ります。
+zoom-video-no-period = 周期で着色する内部は各軌道の周期軌道を読み取りますが、ズーム動画のストリップはそれを保持しません：先に別の内部の着色を選んでください。
+zoom-video-too-shallow = 先にズームインしてください：動画は開始点から現在のビューへダイブします。
+zoom-video-out = 動画ファイル
+zoom-video-need-out = 先に動画ファイルの名前を指定してください。
+zoom-video-browse = 参照…
+zoom-video-filter = 動画
+zoom-video-size = サイズ
+zoom-video-size-custom = カスタム…
+zoom-video-size-custom-value = カスタム：{ $width }×{ $height }
+zoom-video-fps = フレーム/秒
+zoom-video-speed = オクターブ/秒
+zoom-video-speed-hover = 動画がズームする速さです：1オクターブで倍率が2倍になります。1秒に1オクターブで一定のダイブになります。動画の長さは、ダイブのオクターブ数をこの値で割ったものです。
+zoom-video-start = 開始倍率
+zoom-video-start-hover = 動画を開始する倍率です（2^0が集合全体）。動画は現在のビューで終わります。
+zoom-video-rotate = 回転/オクターブ
+zoom-video-rotate-hover = ダイブしながら画像を回転させます：倍率が2倍になるごとの回転数です（0で回転なし）。レリーフの照明は画面に対して固定されたままです。
+zoom-video-ss = アンチエイリアス
+zoom-video-ss-hover = 1ピクセルの各辺に沿ったサンプル数です。ストリップはそれだけ細かくレンダリングされるので、2×では約4倍の時間がかかります。
+zoom-video-bla = BLAによる高速化
+zoom-video-bla-hover = 1e4×より深いストリップで、双線形近似（BLA）を使って反復を飛ばします。深いストリップは通常これで速くレンダリングされますが、画像はわずかに変わります：ミニブロットの近くでは、いくつかの点が反復数回分ずれることがあります。オフにするとすべての反復を計算します。
+zoom-video-normalize = パレットを深度に追従（正規化）
+zoom-video-normalize-hover = 画面上の「深い色を正規化」と同じように、各時点の脱出値の範囲にパレットを広げ、ダイブを通してなめらかに変化させます。深いダイブには必須です：約1e50×を超えると、固定のパレットのサイクルは紙吹雪のようになります。
+zoom-video-normalize-off = これはパレットを脱出回数に合わせるもので、脱出回数で着色するのは「スムーズ反復」だけです。
+zoom-video-keep = ストリップを保存
+zoom-video-keep-hover = ストリップもこのフォルダーに書き出し、後でレンダリングし直さずに動画を着色し直せるようにします（fractadyne --assemble FOLDER）。大量の容量を使います。
+zoom-video-summary = { $frames }フレーム · 動画{ $seconds }秒 · { $width }×{ $rows }のストリップ{ $strips }本
+zoom-video-memory = ≈{ $size } GBのグラフィックスメモリ（表示中のストリップとフレーム）
+zoom-video-memory-hover =
+    { $held ->
+        [count] カードは、1フレームに写る{ $layers }本のストリップを同時に保持します。各ストリップは反復回数だけを保持し、スムーズ着色が読み取るのはそれだけです。距離推定やグローではその2倍、レリーフ照明では4倍が必要です。
+        [distance] カードは、1フレームに写る{ $layers }本のストリップを同時に保持します。各ストリップは、この着色が読み取る反復回数と距離推定を保持します：スムーズ着色に必要な量の2倍です。
+       *[all] カードは、1フレームに写る{ $layers }本のストリップを同時に保持します。各ストリップは、レリーフ照明が読み取るすべてを保持します：スムーズ着色に必要な量の4倍です。
+    }
+zoom-video-memory-angle = 各ストリップは、この着色が読み取る各軌道の脱出角も保持し、フレームはそれをサンプルごとに保持します。
+zoom-video-disk = ディスク上のストリップ ≈{ $size } GB
+zoom-video-grid-too-big = フレームのサンプル（{ $width }×{ $height }）が、このグラフィックスカードのテクスチャの上限（{ $limit }テクセル）を超えています：サイズかアンチエイリアスを下げてください。
+zoom-video-too-much-memory =
+    { $held ->
+        [count] 動画には≈{ $need } GBのグラフィックスメモリが必要で、このカードの{ $have } GBで確保できる量を超えています：サイズかアンチエイリアスを下げてください。
+       *[other] 動画には≈{ $need } GBのグラフィックスメモリが必要で、このカードの{ $have } GBで確保できる量を超えています：サイズかアンチエイリアスを下げるか、レリーフ、距離推定、グローを使わない着色にしてください。そのほうが必要なメモリが少なくなります。
+    }
+zoom-video-memory-tight = これはこのカードの{ $have } GBの大半で、このダイアログの後ろの画像も一部を使っています：レンダリング中に足りなくなると、停止してその旨を表示します。
+zoom-video-separate = 別のプロセスで、現在のビューの着色のままレンダリングします（先にセッションを保存します）。そこでGPUデバイスが失われても、このセッションが巻き込まれることはありません。
+zoom-video-progress = { $done } / { $total }フレーム
+zoom-video-starting = 開始中…
+zoom-video-live-paused = ライブビューは一時停止中です。動画がGPUを独占しています。
+zoom-video-cancel = キャンセル
+zoom-video-copy-command = コマンドをコピー
+zoom-video-copy-command-hover = 同等のコマンドラインをクリップボードにコピーします
+zoom-video-stop = レンダリングを停止
+zoom-video-render = レンダリング
+zoom-video-render-hover = ストリップをレンダリングし、動画を組み立てます
+zoom-video-all-gpus = すべてのグラフィックスカードを使用（{ $count }）
+zoom-video-all-gpus-hover = このコンピューター上のレンダーファームを通じて（--gpus all）、このマシンのすべてのグラフィックスカードで同時にストリップをレンダリングし、その後ここで動画を組み立てます。異なるモデルのカードでは、いくつかの点がわずかに異なって描かれます。
+zoom-video-farm = ファームでレンダリング…
+zoom-video-farm-hover = 複数のマシンでストリップをレンダリングします：この動画をジョブとして、ツール ▸ ファームでレンダリング…を開きます。ほかのマシンはファイル ▸ レンダークライアント…から参加し、すべてのストリップがそろうと、このマシンが動画を組み立てます。
+zoom-video-finished = 動画が完成しました → { $file }
+zoom-video-failed = レンダリングに失敗しました：{ $why }
+zoom-video-failed-or-stopped = レンダリングが失敗したか、停止されました。{ $last }
+zoom-video-no-exe = 実行ファイルが見つかりません：{ $why }
+zoom-video-start-failed = レンダリングを開始できませんでした：{ $why }
 
 ## The Custom formula dialog (Fractal ▸ Custom formula…)
 ## The formula language itself stays as it is in every language: function names (sin, cosh, conj…),
@@ -2515,6 +2656,21 @@ formula-param-not-numbers = { $name }が2つの数値の組になっていませ
 # The Apply button (also in the Formula library window).
 formula-apply = 適用
 formula-dialog-apply-hover = 数式をコンパイルして表示します
+formula-slider-add = スライダーを追加
+formula-slider-add-hover = この数式の表示中は常に、パラメーターの1つの数値を動かすスライダーをコントロールパネルに表示します。スライダーは「; @param」で始まる行として数式のテキストに保存されるので、数式と一緒にどこへでも移動します。
+formula-slider-defaults = 既定値を使う
+formula-slider-defaults-hover = 各スライダーの既定値を上の欄に入れます。「適用」で表示されます。
+formula-slider-name = 名前
+formula-slider-from = 最小
+formula-slider-to = 最大
+formula-slider-default = 既定値
+formula-slider-remove-hover = このスライダーを削除します。パラメーターの値はそのまま残ります。
+formula-slider-part-re = { $name }の実部
+formula-slider-part-im = { $name }の虚部
+formula-slider-bad-parameter = { $line }行目：スライダーを付けられるのはp1～p5、またはそのどれか1つの一部（p1.imなど）です
+formula-slider-bad-quote = { $line }行目：スライダーの名前に閉じる引用符が必要です
+formula-slider-bad-range = { $line }行目：スライダーには最小値と最大値がこの順で必要で、その後に既定値を続けられます
+formula-slider-unread = { $name }にはスライダーがありますが、数式が{ $param }を使っていないため表示されません
 # Shown beside Apply while the formula is being compiled.
 formula-dialog-compiling = GPU用に数式をコンパイル中…
 # The grayed hint in an empty name box (also in the Formula library window).
@@ -2744,6 +2900,34 @@ panel-title = コントロール
 panel-hide-hover = コントロールパネルを隠す
 # The button that brings the hidden panel back (top right of the view).
 panel-show-hover = コントロールパネルを表示
+panel-section-formula = 数式のスライダー
+panel-section-slice = スライス
+slice-tilt = 傾ける対象
+slice-tilt-hover = 絵は平らな平面です：その上ではcが変化し、ほかは何も変化しません。平面を数式のパラメーターの1つ、または軌道の開始点の方向へ傾けると、それもcとともに変化します。傾きを変えるまで、画面上は何も変わりません。
+slice-nothing = なし
+slice-start = 軌道の開始点
+slice-slope-re = 傾き（実部）
+slice-slope-im = 傾き（虚部）
+slice-slope-hover = cが1変化したときに{ $name }がどれだけ変化するか。0では平面は傾いていません。
+slice-start-re = 開始点（実部）
+slice-start-im = 開始点（虚部）
+slice-start-hover = 平面が通る点での、軌道の開始点です。スライスがなければ0です。
+slice-through = 通過するc =
+slice-through-hover = 平面はこのcを通ります。この点では、傾きに関係なく{ $name }は本来の値を持ちます。
+
+    { $re }
+    { $im }
+slice-use-center = ビューの中心を使う
+slice-use-center-hover = この平面を保ったまま、今後はビューの中心を軸に回転させます。約1e13xを超えると、傾いた平面は別の絵に飛ぶことがあります：その点の値は約16桁までしか保持されないためです。
+slice-points = 2点を通す
+slice-first-c = 1つ目のc
+slice-first-value = 1つ目の{ $name }
+slice-second-c = 2つ目のc
+slice-second-value = 2つ目の{ $name }
+slice-points-apply = これらの点を使う
+slice-points-hover = 平面が両方の点を通るように傾けます。各点は、cと、そこでの{ $name }の値です。空欄は0です。
+slice-points-bad = 各欄に数値が必要です。
+slice-points-same = 2つの点には異なるcが必要です。また、傾きが急になりすぎるほど近くてもいけません。
 # Section headings.
 panel-section-navigate = ナビゲート
 panel-section-coloring = 着色
@@ -2762,6 +2946,9 @@ panel-zoom-speed = ズーム速度
 panel-zoom-speed-hover = Spaceを長押ししたときの連続ズームの速さです（1× ≈ 1.5秒で2×）。
 panel-snap-zoom = ズームを特徴点に吸着
 panel-snap-zoom-hover = マウスホイールやSpaceでズームインしているとき、カーソルの近くにあるミニブロット（または実軸）へズームを引き寄せ、それがカーソルの下に滑り込んでズームがそこに着地するようにします。特徴点が近いほど、引き寄せる力は強くなります。Mandelbrotの単一ビューのみ。
+panel-view-rotation = 回転
+panel-view-rotation-hover = ビューを回転します：画像は中心を軸に、この角度だけ反時計回りに回転します。ビューをCtrl+ドラッグするか、[と]を押しても回転できます（1回15°、Shiftを押すと1°）。保存したビュー、ブックマーク、ツアーは回転を保持します。
+panel-view-rotation-dial-hover = 針は画像の上端がある方向を指します。ダイヤルをクリックまたはドラッグすると、ビューを回転できます。
 panel-click-zoom = クリックでズーム
 panel-click-zoom-hover = オンにすると、ビュー内で左クリックしたとき、クリックした点を中心に下の倍率でダイブします（右クリックで戻ります）。ドラッグは引き続きパンで、Shift+ドラッグ / 右ドラッグは引き続きボックスズームです。Backspaceでクリックを元に戻せます。デュアルビューではどちらのパネルでも機能し、これがオンの間はJulia cのピン留めがCtrl+クリックに移ります。Shiftを押したままにすると、クリックした場合に移動する先のビューを表示する拡大鏡がカーソルの下に現れ、押したままクリックするとその点に移動します。Shift+ドラッグは引き続きボックスズームです。
 # The click-to-zoom factor, followed by buttons 2×, 4×, 10×…
@@ -2774,9 +2961,21 @@ panel-click-zoom-snap-hover = ジャンプしたあと、最寄りのミニブ�
 
 panel-method = 着色方法
 panel-method-hover = 脱出データを色に割り当てる方法です。ストライプ / 三角不等式 / 軌道トラップ / 分解は軌道の構造を表し、距離推定は境界への近さで陰影を付けます。
+coloring-needs-derivative = { $family }には距離推定がありません：その元になる導関数を追跡するのは、Mandelbrot、Multibrot 3–8、Phoenixだけです。
+panel-method-no-derivative = { $family }には距離推定がないため、この着色方法ではビュー全体が1色になります。別の着色方法を選んでください。
+coloring-needs-statistics = { $family }は軌道の統計量を記録しません：そのピクセルは脱出せずに根へ収束しますが、この着色方法は軌道の統計量で色を付けます。
+panel-method-no-statistics = { $family }は軌道の統計量を記録しないため、この着色方法ではビュー全体が1色になります。別の着色方法を選んでください。
 panel-stripe-density = ストライプ密度
 panel-stripe-tail = 末尾のみ（ディープズーム）
 panel-stripe-tail-hover = ストライプ項を、軌道全体ではなく各軌道の最後のN回の反復（指数窓）で平均します。極端な深度では、どの軌道も最後の数百回以外は参照軌道に寄り添うため、軌道全体の平均はビュー全体で1色になってしまいます。末尾だけを使うとコントラストが保たれます。窓より短い軌道には影響しません。--renderでは--stripe-tail Nも使えます。
+panel-orbit-shape = 形状
+panel-orbit-shape-hover = 各軌道の形のうち、何で外側を着色するか。スパイク：どれだけ鋭く曲がるか。渦：どちら向きに、どれだけ速く回るか。面積：0のまわりに囲む面積（向きによって符号が付く）。掃過面積：向きに関係なく、0のまわりを掃く面積。それぞれ、同じビューに異なる質感を与えて着色します。--renderでは--orbit-shape KINDも使えます。
+orbit-shape-spike = スパイク
+orbit-shape-swirl = 渦
+orbit-shape-area = 面積
+orbit-shape-swept = 掃過面積
+panel-shape-tail-hover = 軌道全体ではなく、各軌道の最後のN回の反復（指数窓）で形を測ります。非常に深いところでは、どの軌道も最後の反復以外は同じ経路をたどるため、軌道全体の平均はビュー全体でほとんど差がありません。末尾を使うとコントラストが保たれます。窓より短い軌道には影響しません。--renderでは--shape-tail Nも使えます。
+panel-shape-tail-length-hover = 窓の長さ（反復回数）です。短い窓では各軌道の最後の数回の回転の形で着色し、長い窓では軌道全体の形に近づいていきます。
 panel-tail-length = 末尾の長さ
 # The unit after the tail length's number: short for "iterations" (the slider reads "64 it").
 panel-tail-length-unit = 回
@@ -2784,6 +2983,16 @@ panel-tail-length-hover = 窓の長さ（反復回数）です。短い窓（8�
 panel-trap-tail = 末尾のみ（ディープズーム）
 panel-trap-tail-hover = 各軌道がトラップに近づいたときの距離を、遅い接近ほど重く数えます。軌道の終わりより末尾の長さ分の反復だけ前にある接近は、距離が2倍として扱われます。極端な深さではどの軌道も最後の反復以外は参照軌道をたどり、その共通部分でトラップに最も近づくため、軌道全体の最接近では表示全体が1色になります。末尾を使うとトラップが再び描かれます。短い軌道はほとんど変わりません。--render では --trap-tail N。
 panel-trap-tail-length-hover = 接近の距離が2倍になる反復数。短い末尾では各軌道の最後の反復がより多く現れ、細かく込み入った模様になります。長い末尾では軌道全体の最接近に戻っていきます。
+panel-trap-fit = ビューに合わせる
+panel-trap-fit-hover = このビューでトラップ自体の形が最もよく見える設定を探します。Fractadyneはビューの小さな画像で、「末尾のみ」をオフにした場合と、4から4,096までの10通りの長さを試し、最もよいものを残します。そのため「末尾のみ」がオンにもオフにもなりえます。どれでもトラップが見えなければ、より大きな画像で再試行します。判定するのは集合の外側だけで、デュアルビューでは左側だけです。
+panel-trap-fit-trying = { $total }件中{ $number }件目を試行中…
+panel-trap-fit-larger = より詳しく確認中：{ $total }件中{ $number }件目…
+panel-trap-fit-waiting = ビューの計算を待っています…
+trap-fit-length = ビューに合わせる：末尾{ $length }回の反復
+trap-fit-off = ビューに合わせる：ここでは「末尾のみ」をオフにするとトラップが最もよく見えます
+trap-fit-none = ビューに合わせる：ここではどの末尾の長さでもトラップが見えないため、何も変更しませんでした
+trap-fit-stopped = 「ビューに合わせる」を中止しました：ビューまたはトラップが変更されました
+trap-fit-failed = 「ビューに合わせる」に失敗しました：{ $error }
 panel-band-texture = 帯のテクスチャ
 panel-band-texture-hover = 各軌道の統計量で帯の境界をそのテクスチャに沿ってずらします。帯の色と順序はそのままで、境界が力線に沿ってほぐれ、ストライプ平均では毛並みや炎のように、三角不等式では長い筋になります。表示はその統計量も計算するため、深い位置では遅くなります。--render では --band-texture NAME。
 panel-band-texture-none = なし
@@ -2822,6 +3031,13 @@ panel-binary-decomposition-hover = どの着色方法でも、軌道が実軸よ
 panel-binary-decomposition-strength = 強さ
 panel-binary-decomposition-strength-hover = 半分をどれだけ暗くするか。0 で変化なし、1 で黒になります。
 panel-trap-shape = トラップの形
+panel-trap-center-x = トラップの中心x
+panel-trap-center-y = トラップの中心y
+panel-trap-center-hover = トラップの位置です。絵の上の点ではなく、軌道が通る点の間での位置です。動かすと、トラップに近づく軌道が変わり、帯や輪の配置が変わります。0, 0は、これまでトラップがあった位置です。--renderでは--trap-center X,Yも使えます。
+panel-trap-rotation = トラップの回転
+panel-trap-rotation-hover = 形を反時計回りに回転します（度単位）。--renderでは--trap-rotationも使えます。
+panel-trap-size = トラップのサイズ
+panel-trap-size-hover = 形の大きさです：円では半径、多角形と星形では中心から外側の角までの距離で、1が本来の大きさです。--renderでは--trap-sizeも使えます。
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
 panel-trap-phase = 位相
@@ -2833,6 +3049,35 @@ panel-trap-harmonics = 高調波
 panel-trap-harmonics-hover = 矩形波の奇数次高調波をいくつ足し合わせるかです。1は正弦波で、増やすほど角が鋭く、辺が急になります。1つ増えるごとに、すべての軌道のすべてのステップで計算が少し増えます。--renderでは--trap-harmonicsも使えます。
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = 正弦波の高調波をいくつ同じ高さで重ねて描くかです。1は波だけ、2は2倍の周波数の波を加え、3は3倍の波を加え、以下同様です。1つ増えるごとに、すべての軌道のすべてのステップで計算が少し増えます。--renderでは--trap-sine-harmonicsも使えます。
+panel-inside-trap = 内部のトラップ
+panel-inside-trap-same = 着色方法と同じ
+panel-inside-trap-hover = 集合の内部を、独自の形と位置を持つ専用のトラップで着色し、外側は着色方法のトラップで着色します。「着色方法と同じ」：1つのトラップで両方を着色します。
+panel-trap-on-cycle = 周期軌道に配置
+panel-trap-on-cycle-hover = ビューの中心で、集合内部の軌道が落ち着く周期軌道の上にトラップを移動し、集合の内部が1色ではなくトラップの構造を示すようにします。点や十字は周期軌道の1点を中心にし、円は中心を保ったまま1点を通ります。もう一度押すと、周期軌道の次の点に移ります。
+panel-trap-outline = 図面
+panel-trap-outline-load = SVGを読み込む…
+panel-trap-outline-load-hover = 図面の輪郭をトラップとして使います：SVGファイルのパスと図形を、トラップに合わせて拡大縮小します。ビューは輪郭そのものを保存するので、ファイルがなくても同じように開けます。
+trap-outline-filter = SVG図面
+trap-outline-none = 未読み込み
+trap-outline-loaded = { $name }の輪郭：{ $segments }本の線
+panel-trap-text = テキスト…
+panel-trap-text-hover = テキストの輪郭をトラップとして使います：単語や記号を入力してフォントを選ぶと、自分の文字の形をしたトラップになります。ビューは輪郭そのものを保存するので、フォントがなくても同じように開けます。
+trap-text-title = トラップのテキスト
+trap-text-intro = 文字の輪郭がトラップになります：その近くを通る軌道は、どれだけ近づいたかで着色されます。スペースは間隔を空けるだけです。フォントの記号も文字と同じように使えます。
+trap-text-text = テキスト
+trap-text-font = フォント
+trap-text-font-file = フォントファイル…
+trap-text-font-file-hover = TrueTypeまたはOpenTypeのフォントファイルを使います。たとえばシステムのフォントの1つです（記号フォントでは記号になります）。
+trap-text-font-filter = フォント
+trap-text-lines = { $segments }本の線
+trap-text-refused = 使用できません：{ $reason }
+trap-text-use = 使用
+trap-text-use-hover = この輪郭をトラップの図面にします。
+trap-outline-failed = { $name }は輪郭として使用できません：{ $reason }
+trap-on-cycle-done = トラップは周期軌道上にあります：周期{ $period }、{ $period }点中{ $point }点目。
+trap-on-cycle-outside = トラップを置く周期軌道がありません：ビューの中心が集合の外側にあるか、集合のその部分のまさに縁にあります。
+trap-on-cycle-family = { $family }には、ここでトラップを置ける周期軌道がありません。MandelbrotとMultibrotにはあります。
+trap-on-cycle-not-ready = ビューの参照軌道をまだ計算中です。完了してからもう一度試してください。
 panel-inside = 内部
 panel-inside-hover = 集合の内部を何で着色するか。
 panel-inside-color-hover = 集合の内部の色。
@@ -2841,6 +3086,16 @@ inside-solid = 単色
 inside-solid-desc = 集合の内部全体を一色で塗ります。
 inside-trap = 軌道トラップ
 inside-trap-desc = 各軌道が軌道トラップにどれだけ近づいたかを、内部パレットで表します。トラップの形は「トラップの形」の設定です。
+inside-basin = 引き込み領域
+inside-basin-desc = 各軌道が吸引的な周期軌道にどれだけ速く落ち着くかを、内部パレットのなめらかな帯で表します：Julia集合の内部の渦巻く池や、Mandelbrot集合の各バルブとミニブロットの中の、縁に向かって密になる輪です。Mandelbrot集合では、軌道が落ち着くのが遅すぎて反復回数内で繰り返さない所、バルブの縁、最も深いビューでは、内部は1色のままです。
+inside-period = 周期
+inside-period-desc = 各軌道が落ち着く周期軌道の周期です。周期ごとに内部パレットの1色を使うので、同じ周期のバルブとミニブロットは同じ色になります。軌道が落ち着くのが遅すぎて反復回数内で繰り返さない所、バルブの縁、最も深いビューでは、内部は1色のままです。
+panel-inside-period-shade = 陰影
+panel-inside-period-shade-hover = 周期の色に陰影を付けるもの：乗数（各バルブの中心で明るく、縁に向かって暗くなる）、または軌道トラップ（周期軌道がトラップに最も近づく所で明るくなる。形は「トラップの形」の設定）。
+panel-inside-period-shade-multiplier = 乗数
+panel-inside-period-shade-trap = 軌道トラップ
+panel-inside-period-strength = 強さ
+panel-inside-period-strength-hover = 陰影が周期の色をどれだけ暗くするか：0では暗くせず、各周期が平坦な1色になります。1では完全に暗くします。
 panel-inside-palette = 内部パレット
 panel-inside-palette-hover = 軌道トラップが内部を着色するパレット。
 panel-inside-palette-same = 外側と同じ
@@ -2859,6 +3114,13 @@ panel-out-of-set = 集合外
 panel-shadow = シャドウ
 panel-highlight = ハイライト
 panel-cycle = サイクル
+panel-iter-div = 反復の除数
+panel-iter-div-hover = 着色の前に反復回数をこの値で割ります。これにより、パレットの繰り返しが「サイクル」だけで可能な速さよりも、この倍数だけゆっくりになります。パレットを1周するのに約{ $count }回の反復がかかります。
+
+    隣り合うピクセルの間で脱出回数が急に増えて、パレットがモアレになるビューのための設定です。「深い色を正規化」は、パレットをビューの範囲に合わせることでそのようなビューを修正します。割り算は固定のパレットを保ったまま繰り返しを遅くするもので、ビューのエイリアシングがなくなれば、正規化はそのビューに手を加えません。1 = オフ。Kalles Fraktalerではこれを「Divide iteration」と呼びます。
+panel-iter-div-normalized-note = 現在は「深い色を正規化」がこのビューの範囲にパレットを合わせているため、画面にはそちらが表示されています。さらに割って、ビューがノイズにならなくなれば、固定のパレットに戻ります。
+panel-iter-div-method-hover = 反復回数で着色するのは「スムーズ反復」だけなので、現在の着色方法ではこれは何も変えません。
+panel-iter-div-fit-hover = 「常に範囲に合わせる」がオンの間は何も変わりません：回数をどう割っても、パレットはビューの脱出値の範囲に合わせられます。
 panel-offset = オフセット
 panel-double-click-reset = ダブルクリックで元に戻します。
 panel-palette-brightness = 明るさ
@@ -2870,6 +3132,7 @@ panel-palette-saturation-hover = パレットの色を鮮やかに、または�
 panel-normalize-hover = 極端な深度では脱出回数が数十万にわたり、固定のサイクルでは隣り合うピクセルの間でパレットが何千回も折り返すため、正しい密な模様が斑点状のノイズに見えてしまいます。これは、ビューで実際にエイリアシングが起きているときに限り、パレットをビューで測定した脱出値の範囲に割り当て直します（そのとき「サイクル」は、その範囲にわたってパレットを何回繰り返すかを決めます）。なめらかなビューはそのままにします。割り当て直すと、意味もなく画像が変わってしまうからです。それでも割り当て直すには、下の「常に範囲に合わせる」をオンにします。着色方法が「スムーズ反復」のときのみ。--normalizeと同じです。
 panel-normalize-method-hover = 正規化はパレットを脱出回数に合わせます。脱出回数で色を付けるのはスムーズ反復だけです。
 panel-fit-range-method-hover = パレットを脱出回数または軌道トラップの値に合わせるため、スムーズ反復と軌道トラップで有効です。
+panel-shape-fitted-hover = 「軌道の形」は常にパレットを画面上の値に合わせるため、これと組み合わせても何も変わりません。
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = 常に範囲に合わせる
 panel-fit-range-hover =
@@ -3151,6 +3414,10 @@ diag-problems-note = 参照GPU以外のハードウェアでは、ある程度�
 diag-open-results = 結果を開く
 diag-attach = 問題の報告に添付…
 diag-attach-hover = この結果を含めた報告ダイアログを開きます。issueには説明だけでなく、機械的に検証されたテストが添付されます
+diag-bundle = 診断バンドルを保存…
+diag-bundle-hover = このマシンについての報告に必要なすべてを、1つのzipにまとめます：マシン（OS、CPU、グラフィックスカードとドライバー、最近のドライバーのリセット）、最後のセルフテストとGPU演算チェック、ログ、最新のクラッシュレポート。ホームフォルダーとコンピューター名は取り除かれます。最も完全なバンドルにするには、先にセルフテストを実行してください。
+diag-bundle-saved = { $path }を保存しました（{ $size }）
+diag-bundle-failed = バンドルを保存できませんでした：{ $why }
 diag-console = 診断情報をコンソールに出力
 diag-console-hover = 今後、[fd-…]の行をstderrに表示します。引数なしで起動した場合は既定でオフです。これによって「記録」される内容は何も変わりません（ログファイルには常にすべての行が書き込まれます）。ターミナルを見ているのでなければオフのままにしてください。このセッションの間だけ有効です。起動時の出力も捉えるには、--consoleフラグかFRACTADYNE_CONSOLE=1を使ってください。
 diag-close = 閉じる
@@ -3571,6 +3838,18 @@ autopilot-on-misi =
 autopilot-misi-finding =
     オートパイロット：最寄りのMisiurewicz点を探しています…
     { $seconds }秒 · 何か入力すると停止します
+autopilot-misi-detecting = オートパイロット：最寄りのMisiurewicz点を探しています… 軌道の{ $percent }%
+    { $seconds }秒 · 何か入力すると停止します
+autopilot-misi-solving = オートパイロット：Misiurewicz ({ $preperiod },{ $period })を{ $depth }まで計算中
+    ニュートンステップ{ $step }、{ $percent }% · { $seconds }秒 · 何か入力すると停止します
+autopilot-misi-refining = オートパイロット：Misiurewicz ({ $preperiod },{ $period })へダイブ中、{ $exact }まで正確
+    { $target }まで精密化中：{ $stages }段階中{ $stage }段階目、ステップ{ $step }、{ $percent }% · 何か入力すると停止します
+autopilot-misi-waiting = オートパイロット：Misiurewicz ({ $preperiod },{ $period })の精密化を{ $exact }で待機中
+    { $stages }段階中{ $stage }段階目、ステップ{ $step }、{ $percent }% · 何か入力すると停止します
+autopilot-misi-refine-failed = オートパイロット：Misiurewicz ({ $preperiod },{ $period })を{ $exact }より先まで精密化できませんでした
+    ダイブはここで停止します
+autopilot-misi-limit-raised = オートパイロット：Misiurewicz ({ $preperiod },{ $period })は、ダイブ上限が引き上げられる前に{ $exact }まで計算されていました
+    ダイブはここで停止します · さらに深く進むには、もう一度開始してください
 autopilot-misi-not-found =
     オートパイロット：このビューの近くにMisiurewicz点が見つかりません
     検出機能がこの深度まで届かない可能性があります。目標を「細部」にしてみてください
@@ -3690,6 +3969,9 @@ gpu2-state-pinned = { $state }（--worker-gpuで設定）
 formula-depth-deep = 摂動によるディープズームです。組み込みのフラクタルと同じく、1e28x以降は拡張範囲を使います（すべてのステップを反復：カスタム数式にはまだ級数近似もBLAもありません）。
 # $why: what the formula has that keeps it off the deep-zoom path (one of the formula-depth-why messages below).
 formula-depth-direct = directレンダリング（{ $why }にはまだディープズームの形式がありません）：cの単精度での1ステップが1ピクセルにまたがるまで鮮明です。約1e4xから1e5xまでで、原点から離れるほど浅くなります。
+formula-slice-unused = スライスは、この数式が使っていないパラメーターを傾けています。
+formula-slice-own-start = スライスは軌道の開始点を傾けていますが、この数式には開始点を自分で設定する初期化セクションがあります。
+formula-depth-why-tilted-start = 傾けた開始点
 formula-depth-why-init = 初期化セクション
 formula-depth-why-bailout = 独自の脱出判定
 formula-depth-why-variable = ステップ間で保持される変数
@@ -3738,6 +4020,7 @@ color-method-trap = 軌道トラップ
 color-method-distance = 距離推定
 color-method-fringe = フリンジ
 color-method-decomposition = 分解
+color-method-orbit-shape = 軌道の形
 method-group-escape = 脱出回数
 method-group-distance = 距離
 method-group-statistics = 軌道の統計
@@ -3749,6 +4032,7 @@ method-desc-stripe = 軌道上の点の平均角度で色を付けます。集�
 method-desc-triangle = 軌道の各ステップが取りうる最小と最大の大きさの間のどこにあるかで色を付けます。外側全体に細かな質感が出ます。
 method-desc-trap = 軌道が図形（点、十字、円）にどれだけ近づくかで色を付けます。集合の内側も外側も塗られます。
 method-desc-decomposition = 各軌道が発散するときの角度で色を付けます。各脱出帯がセルに分かれます。
+method-desc-orbit-shape = 各軌道が進むにつれて描く形で色を付けます：どれだけ鋭く曲がるか、どちら向きに渦を巻くか、どれだけの面積を囲むか掃くかを、画面上の範囲に合わせて表します。
 method-cost-recolors = この方法に切り替えると、ビューはすぐに塗り直されます。
 method-cost-recalculates = この方法に切り替えると、ビューを計算し直します。
 method-note-no-skip = 1e4× より深いと、級数近似も BLA も使わずにすべての反復を計算します。遅くなります。
@@ -3772,6 +4056,15 @@ method-sheet-render-failed = ここでは計算できませんでした。
 trap-point = 点
 trap-cross = 十字
 trap-circle = 円
+trap-line = 直線
+trap-square = 正方形
+trap-hexagon = 六角形
+trap-star = 星形
+trap-sine = 正弦波
+trap-s-curve = S字曲線
+trap-sinc = Sinc
+trap-square-wave = 矩形波
+trap-outline = 輪郭
 # Palette animation: none.
 palette-anim-off = オフ
 palette-anim-forward = 順方向
