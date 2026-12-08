@@ -265,7 +265,7 @@ menu-color-more = 循環、位移、動畫與效果：控制面板 ▸ 著色
 menu-color-browse = 瀏覽調色盤…
 menu-color-browse-hover = 在目前檢視上並排顯示所有調色盤：可依標籤篩選，並為自己的調色盤加上標籤。
 menu-color-reset-settings = 重設配色設定
-menu-color-reset-settings-hover = 將週期、迭代除數、偏移、亮度、對比、飽和度、在 OKLab 中混合、均衡、正規化開關、調色盤反鋸齒及其動畫恢復為預設值。方法、調色盤與內部保持不變。
+menu-color-reset-settings-hover = 將週期、疊代除數、偏移、亮度、對比、飽和度、在 OKLab 中混合、均衡、正規化開關、調色盤反鋸齒及其動畫恢復為預設值。方法、調色盤與內部保持不變。
 
 # The palette browser window.
 palette-browser-title = 調色盤
@@ -2546,7 +2546,7 @@ zoom-video-intro = 朝這個畫面的中心直線下潛。下潛過程只計算�
 zoom-video-about = 運作原理，以及何時改用「算繪導覽」
 zoom-video-about-how = 運作原理：下潛過程只計算一次，存成圍繞中心的一疊環（「條帶」），放大倍率每增加一倍就有一個。每個影格從它所顯示的環中裁切出來，再加以著色，因此影格的成本很低：較高的影格速率或較慢的縮放，會在差不多相同的時間內產生較長的影片。
 zoom-video-about-can = 能做出什麼：朝這個畫面的中心穩定縮放，也可以同時旋轉，下潛至 Mandelbrot 集合或 Multibrot 3–8，使用平滑、距離估計、浮雕或光暈著色。
-zoom-video-about-limits = 限制：不能平移、沒有關鍵影格、不支援 Julia 集合或其他碎形，也不支援條紋、三角不等式、軌道陷阱或分解著色。顯示卡要同時保存一個影格所顯示的所有環，因此大尺寸或反鋸齒需要大量的顯示卡記憶體（下方的估計會告訴你這張顯示卡是否足夠）。細微的細節可能與單獨算繪的影格有極輕微的差異。
+zoom-video-about-limits = 限制：不能平移、沒有關鍵影格、不支援 Julia 集合或其他碎形，也不支援條紋、三角不等式或軌道陷阱著色。顯示卡要同時保存一個影格所顯示的所有環，因此大尺寸或反鋸齒需要大量的顯示卡記憶體（下方的估計會告訴你這張顯示卡是否足夠）。細微的細節可能與單獨算繪的影格有極輕微的差異。
 zoom-video-about-tour = 「算繪導覽」（工具 ▸ 算繪導覽…）會逐一獨立算繪導覽的每個影格：它可以平移、跟隨關鍵影格、更換碎形並使用任何著色，所需記憶體也只是一個影格的量。每個影格都是一次完整的算繪，因此又長又深的下潛會花上多得多的時間。「工具 ▸ 從目前畫面建立導覽…」可以將下潛至這個畫面的過程做成導覽。
 zoom-video-about-choose = 朝一點直線下潛時請用這個視窗，其他情況都用「算繪導覽」。
 zoom-video-no-julia = 縮放影片目前只能下潛至 Mandelbrot 集合與 Multibrot 3–8，還不支援 Julia 集合。
@@ -3043,6 +3043,11 @@ panel-trap-phase = 相位
 panel-trap-phase-hover = 沿波形本身平移：每 360° 一個完整波長。每個相位繪出各自的條帶圖案。
 panel-trap-phase-animate = 動畫相位
 panel-trap-phase-animate-hover = 依速度滑桿的速率隨時間循環相位。每一幀都會重新計算視圖，因此深層視圖動畫較慢。
+panel-trap-phase-turn-hover = 在其旋轉的基礎上再轉動形狀：相位在 360° 內把形狀轉到下一個看起來相同的位置，星形為五分之一圈，正方形為四分之一圈。每個相位繪出各自的圖案。
+panel-trap-phase-pivot-hover = 在其旋轉的基礎上，繞旋轉中心轉動形狀：每 360° 轉一整圈。每個相位繪出各自的圖案。
+panel-trap-pivot-x = 旋轉中心 x
+panel-trap-pivot-y = 旋轉中心 y
+panel-trap-pivot-hover = 形狀繞其轉動的點，以相對於形狀中心的偏移表示：0, 0 表示繞自身中心轉動。旋轉中心偏離形狀中心時，旋轉與相位會讓形狀繞著這個點移動，點與圓也不例外。
 # The square wave trap's harmonics (user 2026-11-25): how many of its odd harmonics are summed, 1 to 32.
 panel-trap-harmonics = 諧波
 panel-trap-harmonics-hover = 方波疊加多少個奇次諧波：1 為正弦波，越多則轉角越銳利、側邊越陡。每多一個，每條軌道的每一步都要多算一點。搭配 --render 時也可以使用 --trap-harmonics。
