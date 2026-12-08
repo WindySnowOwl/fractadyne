@@ -385,6 +385,8 @@ menu-tools-tour-from-view = Tour a partir da vista atual…
 menu-tools-tour-from-view-hover = Criar um tour que dá zoom da vista completa até a vista atual — adicione uma legenda e defina a duração do mergulho. Salvo como um script de tour (.toml) que você pode editar, reproduzir ou renderizar.
 menu-tools-render-tour = Renderizar tour…
 menu-tools-render-tour-hover = Renderizar o tour carregado como uma sequência de quadros PNG (e, opcionalmente, um mp4) em um processo separado.
+menu-tools-render-zoom-video = Renderizar vídeo de zoom…
+menu-tools-render-zoom-video-hover = Renderizar como vídeo um mergulho direto do conjunto inteiro até a vista atual. O mergulho é calculado uma vez e todos os quadros são montados a partir dele, então costuma ser várias vezes mais rápido que Renderizar tour, mas só consegue dar zoom em linha reta.
 menu-tools-close-player = Fechar o reprodutor de tour
 menu-tools-close-player-hover = Parar o tour, fechar o reprodutor e restaurar as suas próprias configurações de iteração e coloração
 menu-tools-render-farm = Renderizar na fazenda…
@@ -489,6 +491,48 @@ dlg-save-failed = Falha ao salvar: { $error }
 dlg-gpu-not-available = GPU indisponível
 # The name of the plain-text file type in a save dialog (the extension .txt is added by the code).
 dlg-filter-text = Texto
+crash-dialog-title = O Fractadyne precisa ser fechado
+crash-dialog-body = O Fractadyne encontrou um erro do qual não conseguiu se recuperar e precisa ser fechado.
+
+    { $what }
+    O erro: { $reason }
+
+    O que verificar ou tentar:
+    { $tips }
+
+    Um relatório de falha foi salvo em:
+    { $path }
+
+    Envie-o para que o problema possa ser corrigido: anexe-o a uma nova issue em { $url } ou envie-o por e-mail para { $email }. Quando o Fractadyne for iniciado de novo, Ajuda ▸ Relatar um problema o anexa para você.
+
+    Abrir a pasta que contém o relatório?
+crash-what-driver-compiling = O driver gráfico ({ $module }) travou enquanto compilava os shaders do Fractadyne.
+crash-what-driver = O driver gráfico ({ $module }) travou.
+crash-what-device-lost = A placa de vídeo parou de responder, e o driver dela a reiniciou.
+crash-what-module = O Fractadyne travou dentro de { $module }.
+crash-what-native = O Fractadyne travou.
+crash-what-bug = O Fractadyne parou por causa de um erro no próprio código.
+crash-what-window = Não foi possível abrir a janela.
+crash-what-no-device = Não foi possível abrir nenhum dispositivo gráfico. O Fractadyne precisa de um driver gráfico com Vulkan, ou com OpenGL 4.3 ou posterior.
+crash-what-unsupported = Falta a este driver gráfico um recurso de que o Fractadyne precisa. O Fractadyne roda em Vulkan, ou em OpenGL 4.3 e posteriores.
+crash-detail-when = Quando: { $phase }
+crash-phase-window = na inicialização, ao abrir a janela
+crash-phase-device = na inicialização, ao iniciar o dispositivo gráfico
+crash-phase-shaders = na inicialização, ao preparar os shaders gráficos
+crash-phase-running = enquanto o Fractadyne estava em execução
+crash-detail-shader = Shader em compilação: { $shader }
+crash-detail-activity = Fazendo: { $activity }
+crash-detail-graphics = Gráficos: { $card } ({ $api }, driver { $driver })
+crash-detail-graphics-no-driver = Gráficos: { $card } ({ $api })
+crash-tip-remote = Esta é uma sessão de Área de Trabalho Remota, que muitas vezes não tem aceleração gráfica: inicie o Fractadyne no próprio computador.
+crash-tip-driver-vendor = Instale o driver gráfico mais recente para esta placa a partir do site da { $vendor }. Se o instalador da { $vendor } se recusar, como costuma acontecer em notebooks e computadores de marca (Lenovo, Dell, HP e outros) cujos fabricantes personalizam o driver, obtenha-o no site de suporte do fabricante do computador. O driver que vem com o computador muitas vezes tem anos.
+crash-tip-driver = Instale o driver gráfico mais recente a partir do site da empresa que fabricou a placa de vídeo, como Intel, NVIDIA ou AMD. Se o instalador dela se recusar, como costuma acontecer em notebooks e computadores de marca (Lenovo, Dell, HP e outros) cujos fabricantes personalizam o driver, obtenha-o no site de suporte do fabricante do computador. O driver que vem com o computador muitas vezes tem anos.
+crash-tip-other-card = Se este computador tiver uma segunda placa de vídeo (muitos notebooks têm), inicie o Fractadyne nela: fractadyne --list-adapters lista as placas, e fractadyne --adapter 2 inicia na segunda.
+crash-tip-again = Inicie o Fractadyne de novo. Se o erro voltar, é o relatório de falha que permite corrigi-lo.
+crash-tip-next-opengl = Inicie o Fractadyne de novo: ele vai iniciar com OpenGL em vez de Vulkan, o que pode contornar esta falha, e continuará usando OpenGL neste computador.
+crash-tip-newer = Verifique se há uma versão mais nova do Fractadyne (Ajuda ▸ Verificar atualizações): isto talvez já esteja corrigido nela.
+gpu-unsupported-reason = { $card } via { $api } oferece { $have } buffers de armazenamento por shader, e o Fractadyne precisa de { $need }.
+gpu-backend-failed-reason = a janela não tem dispositivo gráfico (o eframe não lhe deu um estado de renderização do wgpu).
 
 ## Asked after a session that did not shut down cleanly
 
@@ -1466,6 +1510,8 @@ help-key-mouse-wheel = Roda do mouse
 help-nav-wheel = Aproximar/afastar em direção ao cursor; gire mais rápido para avançar mais o zoom a cada clique da roda. Com “Atrair o zoom às estruturas” ligado, aproximar perto de um minibrot puxa o zoom para ele.
 help-key-shift-drag = Shift+arrastar
 help-nav-shift-drag = Zoom por retângulo — arraste um retângulo e o zoom faz com que ele preencha a vista.
+help-key-ctrl-drag = Ctrl+arrastar
+help-nav-ctrl-drag = Girar a vista: a imagem gira em torno do centro, seguindo o ponteiro. Navegar ▸ Rotação mostra o ângulo; clique duas vezes nele para endireitar a vista de novo.
 # $icon: the click-to-zoom toolbar button's symbol.
 help-key-click-zoom = Clicar para dar zoom ({ $icon })
 help-nav-click-zoom = Ative o botão de alvo na barra de ferramentas (vista única): um clique esquerdo então mergulha no ponto por um fator definido, e o clique direito recua. Arrastar ainda move a vista; escolha o fator (2–100×) em Navegar, no painel da direita. Backspace desfaz um clique.
@@ -1499,6 +1545,7 @@ help-options-paste = “Colar…” no editor de gradiente importa uma paleta qu
 help-options-import-map = “Importar ▸ .map…” ao lado carrega um arquivo de paleta .map do Fractint ou do Kalles Fraktaler. Esses arquivos são tabelas de consulta indexadas pela contagem de iterações, sem mistura entre as entradas, e os degraus de cor bruscos que isso produz são justamente o visual clássico do Fractint — então é assim que eles são importados, com uma caixa de seleção “Faixas rígidas” para misturar as mesmas cores num gradiente suave. Os próprios arquivos do Fractint guardam valores de cor de 6 bits multiplicados por quatro, então o branco deles é 252 em vez de 255; o Fractadyne avisa isso quando importa um e deixa os valores exatamente como estão escritos, porque as próprias imagens salvas do Fractint têm o mesmo 252.
 help-options-duotone = Duotom mapeia o valor numa rampa suave de duas cores (Sombra → Realce). Binária (conjunto) é uma vista chapada de duas cores — uma cor sólida para os pontos dentro do conjunto e outra para os de fora, sem gradiente — a maneira mais clara de ver a forma do conjunto.
 help-options-cycle = Ciclo define quantas vezes o gradiente se repete ao longo da faixa de iterações (faixas mais apertadas ou mais largas). Deslocamento gira o gradiente inteiro.
+help-options-iter-div = “Dividir iterações” divide a contagem de iterações antes de ela ser colorida, então o gradiente se repete esse número de vezes mais devagar do que o Ciclo sozinho consegue. Numa vista cujas contagens de escape sobem centenas de um pixel para o vizinho, qualquer ajuste do Ciclo transforma o gradiente em moiré; dividir por 8 ou algo assim revela a estrutura mantendo uma paleta fixa. A dica do controle diz quantas iterações leva uma volta pelo gradiente. Somente com o método Iteração suave; não muda nada com “Sempre ajustar a faixa”, que ajusta a paleta à vista seja qual for a divisão da contagem.
 help-options-normalize = “Normalizar cores profundas” ajusta a paleta à faixa de valores de escape realmente presentes na vista. Vistas profundas abrangem centenas de milhares de iterações, e sem isso um ciclo fixo dá a volta no gradiente milhares de vezes entre pixels vizinhos, transformando detalhes corretos em granulação.
 help-options-log-scale = “Escala de cor logarítmica” distribui a paleta pelo logaritmo do valor de escape em vez de linearmente. As contagens de escape se acumulam no extremo alto à medida que você se aprofunda, então um ajuste linear gasta a maior parte do gradiente numa casca fina colada à borda e deixa o resto quase chapado; a escala logarítmica abre isso e mantém as cores mais estáveis ao longo de um vídeo de zoom conforme a faixa cresce.
 help-options-animate = Animar faz as cores circularem com o tempo — Para frente, Inverso ou Pingue-pongue movem o deslocamento; Gradientes aleatórios sintetiza continuamente gradientes harmoniosos que se transformam suavemente. Velocidade controla os ciclos (ou transformações) por segundo; “Embaralhar gradiente” sorteia um novo no modo Gradientes aleatórios.
@@ -1551,6 +1598,8 @@ help-fractals-custom = Fórmulas personalizadas
 help-fractals-custom-text = Fractal ▸ Fórmula personalizada… recebe o passo de uma fórmula em expressões no estilo do Fractint: z = z^3 - p1*z + c, ou várias instruções (t = sqr(z), depois z = t*t + c). z é o iterado, c o pixel (a constante de Julia no modo Julia), p1-p5 os parâmetros; |z| é o módulo ao quadrado, como no Fractint, e as funções usuais estão disponíveis (sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx, e floor, ceil, trunc e round, que arredondam cada parte). log é o logaritmo natural, como no Fractint e na análise complexa: o que muitos livros escrevem ln (não há logaritmo de base 10). Uma fórmula escrita com ln, cot, coth, Re ou Im não é lida; a verificação de sintaxe nomeia a função a usar, um botão a reescreve, e digitar ln oferece log. Todo passo faz zoom profundo por perturbação, com a mesma aritmética de faixa estendida além de 1e28x que os fractais integrados, exceto um com uma potência cujo expoente varia com z ou c (como z^c): esse é renderizado pelo caminho direto, nítido até que um passo de precisão simples de c abranja um pixel, por volta de 1e4x a 1e5x, e menos fundo longe da origem. A janela da fórmula diz qual caso se aplica. log, sqrt e as potências não inteiras tomam seus valores principais, que saltam através do semieixo real negativo. A perturbação segue o salto exatamente, mas um pixel cuja órbita cruza onde a da referência não cruza passa a ser calculado com precisão aproximadamente simples daí em diante, então vistas profundas cujas órbitas atravessam um corte mostram ruído ali (medido: limpo em 1e5x no eixo real para sqrt(z^4 + c), ruidoso para fórmulas com log já em 1e4x). Cada passo é iterado por completo (sem aproximação por séries), então uma vista profunda com contagem de iterações alta é renderizada mais devagar que a de um fractal integrado. Perto da borda, uma fórmula com funções tem órbitas caóticas, e uma órbita longa ali só é seguida de forma aproximada em precisão simples: com 2.000 iterações, um terço dos pixels de sin(z) + c difere da órbita exata; com 60, quase nenhum. Vistas, sessões e imagens exportadas guardam o texto da fórmula.
 help-fractals-custom-sections = As seções do Fractint também funcionam. As instruções antes de um ':' são a seção de inicialização, executada uma vez por pixel; uma comparação como última instrução é o próprio teste de escape da fórmula, que itera enquanto ela vale (|z| <= 100 && |z - 1| > 0.000001 para uma órbita que escapa ou se estabiliza em 1); if (...), elseif (...), else e endif escolhem instruções; e uma variável lida antes de ser definida num passo tem o valor do passo anterior (da seção de inicialização, ou 0). As comparações comparam partes reais e dão 1 ou 0, && e || as combinam, e uma atribuição também é um valor (a = b = pixel). pixel, p1-p5, pi e e podem receber atribuições, mantendo o próprio valor até que isso aconteça; maxit é a contagem de iterações e ismand é 1 (a forma Mandelbrot da fórmula). Uma fórmula com qualquer um destes, ou com arredondamento, é renderizada pelo caminho direto, sem zoom profundo. Biblioteca de fórmulas > Importar… também lê arquivos .frm do Fractint. Cada entrada que é lida vira uma fórmula, e sua linha diz o que a leitura mudou: fn1-fn4 recebem os padrões do Fractint (sin, sqr, sinh, cosh); a variável c do Fractint é renomeada para c_, já que c aqui é o pixel; um nome que nada define vale 0, como no Fractint; os espaços dentro de um nome são descartados (end if vira endif), como o Fractint faz. A mensagem da importação conta as entradas que não são lidas e dá o motivo mais comum: as variáveis de tela e de vista (whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr e números aleatórios não são suportados. Os clássicos do Fractint da Coleção (Magnet, Nova, Spider, Manowar e outros) são escritos com essas seções.
 help-fractals-custom-editor = No campo da fórmula, os parênteses ganham uma cor por nível de aninhamento; o par junto ao cursor é destacado, e um sem parceiro aparece em vermelho (os de um comentário não contam, pois o analisador os ignora). Os nomes se completam enquanto você digita: depois de duas letras, uma lista oferece as funções, os nomes e as suas próprias variáveis que começam assim. As setas para cima e para baixo escolhem, Tab ou Enter aceita um (uma função vem com o parêntese de abertura), Esc fecha a lista, e Enter depois de um nome digitado por inteiro ainda inicia uma nova linha.
+help-fractals-custom-slice = A imagem de uma fórmula pode ser inclinada. Ela é um plano: c varia ao longo dele, e os parâmetros ficam fixos. Fatia, no painel Controles enquanto uma fórmula personalizada está sendo exibida, inclina o plano na direção de um dos parâmetros que a fórmula usa, ou de onde as órbitas dela começam, para que isso também varie ao longo da imagem. Escolha-o em Inclinar e depois arraste a inclinação (a parte real e a imaginária): quanto ele varia quando c varia 1. A imagem gira em torno do ponto indicado em Por c, que é o centro da vista no momento em que você escolhe o que inclinar. Usar o centro da vista a faz girar em torno de um novo centro, e Por dois pontos encontra a inclinação que faz o plano passar por dois pontos. Um parâmetro inclinado aceita zoom tão profundo quanto a própria fórmula, a menos que seja um expoente. Um expoente ou um início inclinado é desenhado diretamente, então, a partir do momento em que você o escolhe, a imagem fica nítida até cerca de 1e4x a 1e5x, numa vista Julia também (que começa no pixel, então ali um início inclinado não é inclinado). Vistas salvas, sessões, fórmulas salvas e tours mantêm a fatia.
+help-fractals-custom-sliders = Uma fórmula pode ter controles deslizantes. Adicionar controle deslizante, abaixo dos parâmetros, dá a um número de um parâmetro (a parte real ou a imaginária) um controle deslizante no painel Controles, com nome, intervalo e valor padrão, e ele aparece sempre que essa fórmula está sendo exibida, de onde quer que tenha sido carregada; o painel rola até ele. Arrastar um deles muda a imagem enquanto ele se move. Além de cerca de 1e4x, uma fórmula com zoom profundo calcula uma nova órbita de referência para cada valor, então uma vista profunda acompanha o controle mais devagar. Um valor digitado ao lado de um controle pode ficar fora do intervalo, e um clique duplo volta ao padrão. Cada controle deslizante é uma linha de comentário no texto da fórmula, ; @param p1 "Name" min max default (p1.im para a parte imaginária), então ele vai aonde o texto for, e um parâmetro sem valor começa no padrão do seu controle. Uma linha que não é lida nunca impede a fórmula: a janela diz o que há de errado com ela.
 help-fractals-custom-textbook = Livro-texto (a chave acima da fórmula) a mostra composta como um livro-texto a comporia, e a edita no próprio lugar. Digite como no texto: / transforma em fração o termo antes dela, ^ cria um expoente (+, - ou = digitados no fim de um expoente saem dele), ( abre parênteses, ou uma chamada depois do nome de uma função, | barras, e uma vírgula dentro de parênteses cria uma constante complexa. As setas percorrem a fórmula, as setas para cima e para baixo passam entre um numerador e seu denominador, Tab vai para a próxima caixa vazia; Backspace no início de uma fração ou de um par de parênteses a seleciona, e um segundo toque a remove, mantendo o que ela continha. Copiar, colar e desfazer funcionam como num campo de texto, os nomes se completam como lá, e o teclado de fórmulas digita na fórmula composta (□² eleva ao quadrado o que está antes do cursor, uma tecla de função envolve a seleção). Toda edição é gravada de volta no texto, então as duas vistas sempre contêm a mesma fórmula; uma linha que você não editou mantém o espaçamento e o comentário. A notação nunca muda o que é calculado: |z| é o módulo ao quadrado e aparece como |z|², cabs(z) aparece como |z|, e exp(z) continua exp(z). Uma linha que não é lida aparece em vermelho; clique nela para editá-la como texto. LaTeX copia a fórmula como código-fonte LaTeX, do jeito que está composta, e enquanto Livro-texto estiver ligado a biblioteca de fórmulas também mostra suas fórmulas compostas.
 help-fractals-custom-numbers = Os números numa fórmula (0.1, 1/3, pi, os parâmetros) são lidos como valores de precisão dupla, cerca de 16 dígitos, e a órbita de referência profunda itera exatamente com esses valores. Duas fórmulas iguais no papel podem, portanto, diferir lá no fundo: 0.1*z multiplica pelo double mais próximo de 0.1, enquanto z/10 divide por um 10 exato, e as duas imagens se separam além de cerca de 1e15x (medido: 5% dos pixels em 1e15x, um terço em 1e17x, todos em 1e20x). Cada imagem é correta para a sua própria fórmula; escreva a que você pretende compartilhar.
 help-fractals-custom-library = O botão Salvar na biblioteca da janela guarda uma fórmula e seus parâmetros sob um nome (salvar com um nome que a biblioteca já tem atualiza essa entrada). Fractal ▸ Biblioteca de fórmulas… as lista para aplicar, editar, exportar ou excluir; Importar… adiciona as fórmulas de um arquivo de fórmulas sem substituir nenhuma: uma que a biblioteca já tem é pulada, e uma nova cujo nome já está em uso vira “nome (2)”. A biblioteca é o formulas.toml na pasta indicada em Arquivos e dados (Sobre), ele mesmo um arquivo de fórmulas. Um quadro-chave de tour carrega uma fórmula como formula = "..." com formula_params = [[re, im], ...], e Ferramentas > Tour a partir da vista atual os grava para uma vista personalizada.
@@ -1588,6 +1637,8 @@ help-shortcuts-pan = Mover a vista
 help-key-wheel = Roda
 help-shortcuts-wheel = Zoom no cursor
 help-shortcuts-box-zoom = Zoom por retângulo (arraste um retângulo para dar zoom nele)
+help-shortcuts-turn = Girar a vista
+help-shortcuts-turn-keys = Girar a vista 15° no sentido anti-horário / horário (com Shift, 1°)
 # $icon: the click-to-zoom toolbar button's symbol. "tool on": while that button is on.
 help-key-click-tool = Clique (ferramenta { $icon } ligada)
 help-shortcuts-click = Mergulhar no ponto; o clique direito recua
@@ -2195,6 +2246,7 @@ farm-client-detail-job-refused = Este trabalho foi recusado: { $why }
 farm-client-detail-job-over = O trabalho terminou
 # $first and $last: frame numbers.
 farm-client-detail-rendering = Renderizando os quadros { $first }–{ $last }
+farm-client-detail-rendering-strips = Renderizando as tiras { $first }–{ $last }
 # $time: how long nobody must use the machine ("90 s", "5 min").
 farm-client-detail-in-use = Aguardando — alguém está usando esta máquina; o trabalho recomeça depois que ninguém a usar por { $time }
 farm-client-detail-paused = Pausado — o controlador foi avisado
@@ -2288,6 +2340,8 @@ farm-ctl-local = Renderizar também nesta máquina
 farm-ctl-local-hover = Esta máquina conta como um cliente.
 farm-ctl-sharing = Compartilhar referências
 farm-ctl-sharing-hover = A órbita de referência de um quadro profundo pode levar de minutos a horas para ser construída. Compartilhada, ela é construída uma vez e passada às outras máquinas. Uma referência compartilhada é uma referência diferente, igualmente válida: em profundidade extrema, alguns pixels podem diferir dos de um quadro que construiu a sua própria.
+farm-ctl-deepest = Quadros mais profundos primeiro
+farm-ctl-deepest-hover = Distribuir primeiro os quadros mais profundos: os mais lentos saem enquanto todas as máquinas estão ocupadas, os quadros rasos e baratos preenchem o final, e os primeiros quadros a chegar mostram a parte mais difícil do tour. Cada máquina ainda renderiza os seus quadros em ordem.
 farm-ctl-key = Chave da fazenda
 # A checkbox beside the shortened farm key: show all of it.
 farm-ctl-show-key = Mostrar
@@ -2326,6 +2380,7 @@ farm-ctl-phase-paused = Pausado
 farm-ctl-phase-complete = Concluído
 farm-ctl-phase-stopped = Parado
 farm-ctl-phase-ended = Encerrado
+farm-ctl-phase-assembling = Montando o vídeo
 
 ## Render on farm: the words after the status heading
 
@@ -2335,6 +2390,9 @@ farm-ctl-detail-preparing = Medindo as âncoras de normalização nesta máquina
 farm-ctl-detail-no-space = Aguardando espaço na pasta de saída
 farm-ctl-detail-paused = Pausado: nenhum trabalho novo é distribuído
 farm-ctl-detail-not-rendered = Terminado com quadros não renderizados — execute de novo na mesma pasta para retomar
+farm-ctl-detail-strips-not-rendered = Terminado com tiras não renderizadas — execute de novo para retomar
+farm-ctl-detail-assembling = Todas as tiras chegaram: montando o vídeo nesta máquina
+farm-ctl-detail-not-assembled = As tiras estão prontas, mas não foi possível montar o vídeo a partir delas
 farm-ctl-detail-stopped = Parado — execute de novo na mesma pasta para retomar
 # $code: the controller process's exit code.
 farm-ctl-detail-ended = Encerrado (código de saída { $code })
@@ -2350,6 +2408,12 @@ farm-ctl-progress =
     }
 # Added to the progress bar. $rate: frames per second, with decimals.
 farm-ctl-progress-rate = { $rate } quadros/s
+farm-ctl-progress-strips =
+    { $total ->
+        [one] { $done } / { $total } tira
+       *[other] { $done } / { $total } tiras
+    }
+farm-ctl-progress-strip-time = { $time } por tira
 # Added to the progress bar. $time: the time still to go ("38m 10s").
 farm-ctl-progress-eta = faltam cerca de { $time }
 # Facts under the progress bar, joined with " · ". $received and $sent: kilobytes per second.
@@ -2368,6 +2432,8 @@ farm-ctl-storage-low = A pasta de saída está quase cheia: nenhum trabalho novo
 farm-ctl-gpus-differ = As GPUs desta fazenda são diferentes. Os quadros delas diferem ligeiramente, o que pode aparecer numa cena parada.
 # After a warning sign. $count: the GPU classes in the farm.
 farm-ctl-gpus-differ-classes = As GPUs desta fazenda são diferentes ({ $count } classes de GPU: GPUs, drivers ou renderizações de sonda diferentes). Os quadros delas diferem ligeiramente, o que pode aparecer numa cena parada.
+farm-ctl-gpus-differ-strips = As GPUs desta fazenda são diferentes. As tiras delas diferem ligeiramente umas das outras nos detalhes finos.
+farm-ctl-gpus-differ-classes-strips = As GPUs desta fazenda são diferentes ({ $count } classes de GPU: GPUs, drivers ou renderizações de sonda diferentes). As tiras delas diferem ligeiramente umas das outras nos detalhes finos.
 # $gpu: this machine's GPU, API and driver.
 farm-ctl-this-gpu = Esta máquina: { $gpu }
 # A machine whose GPU differs. $name: the machine; $note: how its GPU differs (in English); $adapter: its GPU.
@@ -2383,6 +2449,8 @@ farm-ctl-col-state = Estado
 farm-ctl-col-gpu = GPU
 farm-ctl-col-frames = Quadros
 farm-ctl-col-per-frame = Por quadro
+farm-ctl-col-strips = Tiras
+farm-ctl-col-per-strip = Por tira
 # How the machine delivers its frames (a speed, or "shared drive").
 farm-ctl-col-link = Conexão
 # When the controller last heard from the machine.
@@ -2460,6 +2528,7 @@ farm-ctl-render-hover = Começar a escutar clientes e renderizar o tour neles
 ## The Render tour window (Tools ▸ Render tour…)
 
 tour-render-title = Renderizar tour
+tour-render-vs-zoom-video = Renderiza cada quadro do tour separadamente, então um tour pode mover a vista, seguir quadros-chave e usar qualquer fractal e coloração. Para um mergulho direto em um ponto, Ferramentas ▸ Renderizar vídeo de zoom… costuma ser várias vezes mais rápido.
 tour-render-out = Pasta de saída
 tour-render-browse = Procurar…
 tour-render-out-hover = Caminho completo em que os quadros são gravados.
@@ -2490,6 +2559,8 @@ tour-render-sequential = Sequencial
 tour-render-sequential-hover = Quadro 0, 1, 2, … em ordem (o padrão).
 tour-render-progressive = Progressiva
 tour-render-progressive-hover = Pré-visualizar o tour inteiro primeiro e refinar até o detalhe total: os quadros-chave são renderizados primeiro, depois os maiores intervalos temporais são divididos ao meio até que todos os quadros existam. Os quadros caem nos índices corretos de qualquer forma, então Retomar e o mp4 funcionam sem mudança — você pode parar cedo, dar uma olhada no flip-book grosseiro e recomeçar com Retomar em qualquer uma das ordens.
+tour-render-deepest = Mais profundos primeiro
+tour-render-deepest-hover = Renderizar primeiro os quadros mais profundos e ir subindo: os quadros mais lentos, e os mais propensos a dar errado, vêm primeiro, e cada quadro reaproveita a órbita de referência de um quadro mais profundo já renderizado, então cada mergulho do tour constrói uma referência em vez de uma por quadro. Os quadros caem nos índices corretos, então Retomar e o mp4 funcionam sem mudança. Nesta ordem, uma fusão vira um corte.
 # The cost of the render. $count: frames; $seconds: the tour's length in seconds; $width × $height: the frame size in pixels; $ss: the supersampling factor.
 tour-render-summary =
     { $count ->
@@ -2529,6 +2600,84 @@ tour-render-failed-or-stopped = A renderização falhou ou foi parada. { $last }
 tour-render-no-exe = Não foi possível encontrar o executável: { $why }
 # $why: the system's reason.
 tour-render-start-failed = Não foi possível iniciar a renderização: { $why }
+zoom-video-title = Renderizar vídeo de zoom
+zoom-video-view = { $fractal } · até a vista atual em { $magnification } ({ $octaves } oitavas)
+zoom-video-intro = Um mergulho direto no centro desta vista. O mergulho é calculado uma vez, como anéis, e todos os quadros são montados a partir deles, então costuma ser várias vezes mais rápido que Renderizar tour, mas só consegue dar zoom em linha reta.
+zoom-video-about = Como funciona, e quando usar Renderizar tour em vez disso
+zoom-video-about-how = Como funciona: o mergulho é calculado uma vez como uma pilha de anéis (“tiras”) em torno do centro, um para cada vez que a ampliação dobra. Cada quadro é recortado dos anéis que mostra e depois colorido, então os quadros são baratos: uma taxa de quadros maior ou um zoom mais lento produz um vídeo mais longo em mais ou menos o mesmo tempo.
+zoom-video-about-can = O que produz: um zoom constante no centro desta vista, girando se você quiser, no conjunto de Mandelbrot ou em Multibrot 3–8, com coloração suave, estimativa de distância, relevo ou brilho.
+zoom-video-about-limits = Limites: sem mover a vista, sem quadros-chave, sem conjuntos de Julia ou outros fractais, e sem coloração por listras, desigualdade triangular ou armadilha de órbita. A placa de vídeo guarda ao mesmo tempo todos os anéis que um quadro mostra, então um tamanho grande ou o anti-aliasing precisam de muita memória dela (a estimativa abaixo diz se esta placa tem o suficiente). Os detalhes finos podem diferir muito ligeiramente de um quadro renderizado separadamente.
+zoom-video-about-tour = Renderizar tour (Ferramentas ▸ Renderizar tour…) renderiza cada quadro de um tour separadamente: pode mover a vista, seguir quadros-chave, mudar o fractal e usar qualquer coloração, e precisa da memória de um só quadro. Cada quadro é uma renderização completa, então um mergulho longo e profundo leva muito mais tempo. Ferramentas ▸ Tour a partir da vista atual… cria como tour um mergulho nesta vista.
+zoom-video-about-choose = Use esta janela para um mergulho direto em um ponto, e Renderizar tour para todo o resto.
+zoom-video-no-julia = Vídeos de zoom mergulham no conjunto de Mandelbrot e em Multibrot 3–8, ainda não em conjuntos de Julia.
+zoom-video-no-fractal = Por enquanto, vídeos de zoom mergulham no conjunto de Mandelbrot e em Multibrot 3–8, não em { $fractal }.
+zoom-video-no-method = Esta coloração lê estatísticas que as tiras de um vídeo de zoom não guardam (listras, desigualdade triangular, armadilha de órbita): escolha suave, estimativa de distância, decomposição, relevo ou brilho.
+zoom-video-no-stats = Desligue { $options } primeiro: cada um lê uma estatística da órbita (listras, desigualdade triangular ou armadilha de órbita) que as tiras de um vídeo de zoom não guardam.
+zoom-video-no-period = Um interior colorido pelo período lê o ciclo de cada órbita, que as tiras de um vídeo de zoom não guardam: escolha outro interior primeiro.
+zoom-video-too-shallow = Dê zoom primeiro: o vídeo mergulha do seu início até a vista atual.
+zoom-video-out = Arquivo de vídeo
+zoom-video-need-out = Dê um nome ao arquivo de vídeo primeiro.
+zoom-video-browse = Procurar…
+zoom-video-filter = Vídeo
+zoom-video-size = Tamanho
+zoom-video-size-custom = Personalizado…
+zoom-video-size-custom-value = Personalizado — { $width }×{ $height }
+zoom-video-fps = Quadros / segundo
+zoom-video-speed = Oitavas / segundo
+zoom-video-speed-hover = A velocidade do zoom do vídeo: uma oitava dobra a ampliação. Uma por segundo é um mergulho constante; o vídeo dura as oitavas do mergulho divididas por este valor.
+zoom-video-start = Começa em
+zoom-video-start-hover = A ampliação de onde o vídeo começa (2^0 é o conjunto inteiro). Ele termina na vista atual.
+zoom-video-rotate = Voltas / oitava
+zoom-video-rotate-hover = Girar a imagem durante o mergulho: voltas a cada vez que a ampliação dobra (0 para nenhuma). A iluminação de relevo fica fixa em relação à tela.
+zoom-video-ss = Anti-aliasing
+zoom-video-ss-hover = Amostras por pixel em cada lado. As tiras são renderizadas com resolução proporcionalmente mais fina, então 2× leva cerca de quatro vezes mais tempo.
+zoom-video-bla = Aceleração BLA
+zoom-video-bla-hover = Pular iterações com a aproximação bilinear (BLA) nas tiras mais profundas que 1e4×. Com ela, as tiras profundas costumam renderizar mais rápido, mas a imagem muda ligeiramente: perto de um minibrot, alguns pontos podem sair com várias iterações de diferença. Desligado calcula todas as iterações.
+zoom-video-normalize = A paleta acompanha a profundidade (normalizar)
+zoom-video-normalize-hover = Espalhar a paleta pela faixa de escape de cada momento, como Normalizar cores profundas faz na tela, mudando suavemente ao longo do mergulho. Mergulhos profundos precisam disso: além de ~1e50×, um ciclo fixo da paleta vira confete.
+zoom-video-normalize-off = Isto ajusta a paleta às contagens de escape, e só o método Iteração suave colore por elas.
+zoom-video-keep = Manter as tiras
+zoom-video-keep-hover = Gravar também as tiras nesta pasta, para que o vídeo possa ser colorido de novo mais tarde sem renderizar (fractadyne --assemble FOLDER). Elas ocupam muito espaço.
+zoom-video-summary =
+    { $frames ->
+        [one] { $frames } quadro · { $seconds }s de vídeo · { $strips } tiras de { $width }×{ $rows }
+       *[other] { $frames } quadros · { $seconds }s de vídeo · { $strips } tiras de { $width }×{ $rows }
+    }
+zoom-video-memory = ≈{ $size } GB de memória de vídeo (as tiras visíveis e o quadro)
+zoom-video-memory-hover =
+    { $held ->
+        [count] A placa guarda as { $layers } tiras que um quadro mostra ao mesmo tempo. Cada uma guarda só a contagem de iterações, que é tudo o que a coloração suave lê; estimativa de distância ou brilho precisariam do dobro, e a iluminação de relevo, do quádruplo.
+        [distance] A placa guarda as { $layers } tiras que um quadro mostra ao mesmo tempo. Cada uma guarda a contagem de iterações e a estimativa de distância, que esta coloração lê: o dobro do que a coloração suave precisa.
+       *[all] A placa guarda as { $layers } tiras que um quadro mostra ao mesmo tempo. Cada uma guarda tudo o que a iluminação de relevo lê: o quádruplo do que a coloração suave precisa.
+    }
+zoom-video-memory-angle = Cada tira também guarda o ângulo de escape de cada órbita, que esta coloração lê, e o quadro o guarda para cada amostra.
+zoom-video-disk = ≈{ $size } GB de tiras em disco
+zoom-video-grid-too-big = As amostras dos quadros ({ $width }×{ $height }) são mais do que cabem nas texturas de { $limit } texels desta placa de vídeo: reduza o tamanho ou o anti-aliasing.
+zoom-video-too-much-memory =
+    { $held ->
+        [count] O vídeo precisa de ≈{ $need } GB de memória de vídeo, mais do que os { $have } GB desta placa podem ceder: reduza o tamanho ou o anti-aliasing.
+       *[other] O vídeo precisa de ≈{ $need } GB de memória de vídeo, mais do que os { $have } GB desta placa podem ceder: reduza o tamanho ou o anti-aliasing, ou use uma coloração sem relevo, estimativa de distância ou brilho, que precisa de menos.
+    }
+zoom-video-memory-tight = Isso é a maior parte dos { $have } GB desta placa, e a imagem atrás desta janela também ocupa um pouco: se a renderização ficar sem memória, ela para e avisa.
+zoom-video-separate = Renderiza num processo separado, com a coloração atual da vista (a sessão é salva antes) — uma perda do dispositivo de GPU lá não pode derrubar esta sessão junto.
+zoom-video-progress = { $done } / { $total } quadros
+zoom-video-starting = iniciando…
+zoom-video-live-paused = Vista ao vivo pausada — o vídeo tem a GPU só para si.
+zoom-video-cancel = Cancelar
+zoom-video-copy-command = Copiar comando
+zoom-video-copy-command-hover = Copiar a linha de comando equivalente para a área de transferência
+zoom-video-stop = Parar renderização
+zoom-video-render = Renderizar
+zoom-video-render-hover = Renderizar as tiras e montar o vídeo
+zoom-video-all-gpus = Usar todas as placas de vídeo ({ $count })
+zoom-video-all-gpus-hover = Renderizar as tiras em todas as placas de vídeo desta máquina ao mesmo tempo, por meio de uma fazenda de renderização neste computador (--gpus all), e depois montar o vídeo aqui. Modelos de placa diferentes desenham alguns pontos de forma ligeiramente diferente.
+zoom-video-farm = Renderizar na fazenda…
+zoom-video-farm-hover = Renderizar as tiras em várias máquinas: abre Ferramentas ▸ Renderizar na fazenda… com este vídeo como trabalho. As máquinas se juntam por Arquivo ▸ Cliente de renderização…; esta máquina monta o vídeo quando todas as tiras tiverem chegado.
+zoom-video-finished = Vídeo concluído → { $file }
+zoom-video-failed = Falha na renderização: { $why }
+zoom-video-failed-or-stopped = A renderização falhou ou foi parada. { $last }
+zoom-video-no-exe = Não foi possível encontrar o executável: { $why }
+zoom-video-start-failed = Não foi possível iniciar a renderização: { $why }
 
 ## The Custom formula dialog (Fractal ▸ Custom formula…)
 ## The formula language itself stays as it is in every language: function names (sin, cosh, conj…),
@@ -2570,6 +2719,21 @@ formula-param-not-numbers = { $name } não é um par de números
 # The Apply button (also in the Formula library window).
 formula-apply = Aplicar
 formula-dialog-apply-hover = Compilar a fórmula e mostrá-la
+formula-slider-add = Adicionar controle deslizante
+formula-slider-add-hover = Um controle deslizante no painel Controles para um número de um parâmetro, sempre que esta fórmula estiver sendo exibida. Ele fica guardado no texto da fórmula, como uma linha que começa com “; @param”, então vai aonde a fórmula for.
+formula-slider-defaults = Usar os padrões
+formula-slider-defaults-hover = Colocar o padrão de cada controle deslizante nos campos acima. Aplicar mostra o resultado.
+formula-slider-name = Nome
+formula-slider-from = De
+formula-slider-to = Até
+formula-slider-default = Padrão
+formula-slider-remove-hover = Remover este controle deslizante. O parâmetro mantém o valor.
+formula-slider-part-re = { $name }, parte real
+formula-slider-part-im = { $name }, parte imaginária
+formula-slider-bad-parameter = Linha { $line }: um controle deslizante é para p1 a p5, ou uma parte de um deles, como p1.im
+formula-slider-bad-quote = Linha { $line }: o nome do controle deslizante precisa de aspas de fechamento
+formula-slider-bad-range = Linha { $line }: um controle deslizante precisa do menor e do maior número, nessa ordem, e pode ter um padrão depois deles
+formula-slider-unread = { $name } tem um controle deslizante, mas a fórmula não usa { $param }, então ele não é mostrado
 # Shown beside Apply while the formula is being compiled.
 formula-dialog-compiling = Compilando a fórmula para a GPU…
 # The grayed hint in an empty name box (also in the Formula library window).
@@ -2823,6 +2987,34 @@ panel-title = Controles
 panel-hide-hover = Ocultar o painel de controles
 # The button that brings the hidden panel back (top right of the view).
 panel-show-hover = Mostrar o painel de controles
+panel-section-formula = Controles deslizantes da fórmula
+panel-section-slice = Fatia
+slice-tilt = Inclinar
+slice-tilt-hover = A imagem é um plano: c varia ao longo dele, e nada mais varia. Incline-o na direção de um dos parâmetros da fórmula, ou de onde as órbitas dela começam, e isso também passa a variar com c. Nada muda na tela até que a inclinação mude.
+slice-nothing = Nada
+slice-start = Início da órbita
+slice-slope-re = Inclinação, real
+slice-slope-im = Inclinação, imaginária
+slice-slope-hover = Quanto { $name } varia quando c varia 1. Em 0, o plano não está inclinado.
+slice-start-re = Início, real
+slice-start-im = Início, imaginário
+slice-start-hover = Onde as órbitas começam no ponto pelo qual o plano passa. Sem fatia, é 0.
+slice-through = Por c =
+slice-through-hover = O plano passa por este c, onde { $name } tem o próprio valor, seja qual for a inclinação.
+
+    { $re }
+    { $im }
+slice-use-center = Usar o centro da vista
+slice-use-center-hover = Manter este plano e, daqui em diante, girá-lo em torno do centro da vista. Além de cerca de 1e13x, um plano inclinado pode saltar para outra imagem: o valor ali é guardado com cerca de 16 dígitos.
+slice-points = Por dois pontos
+slice-first-c = Primeiro c
+slice-first-value = Primeiro valor de { $name }
+slice-second-c = Segundo c
+slice-second-value = Segundo valor de { $name }
+slice-points-apply = Usar estes pontos
+slice-points-hover = Inclinar o plano para que ele passe pelos dois pontos. Cada um é um c e o valor que { $name } tem ali. Uma caixa vazia vale 0.
+slice-points-bad = Cada caixa precisa de um número.
+slice-points-same = Os dois pontos precisam ter c diferentes, e não tão próximos que a inclinação fique íngreme demais.
 # Section headings.
 panel-section-navigate = Navegar
 panel-section-coloring = Coloração
@@ -2841,6 +3033,9 @@ panel-zoom-speed = Velocidade do zoom
 panel-zoom-speed-hover = Velocidade do zoom contínuo ao segurar Space (1× ≈ 2× a cada 1,5 s).
 panel-snap-zoom = Atrair o zoom às estruturas
 panel-snap-zoom-hover = Ao aproximar com a roda do mouse ou com Space, puxar o zoom em direção a um minibrot (ou ao eixo real) perto do cursor, para que ele deslize para baixo do cursor e o zoom pouse nele. Quanto mais perto a estrutura, mais forte a atração. Somente Mandelbrot, vista única.
+panel-view-rotation = Rotação
+panel-view-rotation-hover = Gira a vista: a imagem gira no sentido anti-horário em torno do centro por esse número de graus. Você também pode usar Ctrl+arrastar na vista, ou pressionar [ e ] (15° por toque, com Shift 1°). Vistas salvas, favoritos e tours mantêm a rotação.
+panel-view-rotation-dial-hover = O ponteiro aponta para onde está o topo da imagem. Clique ou arraste no mostrador para girar a vista.
 panel-click-zoom = Clicar para dar zoom
 panel-click-zoom-hover = Quando ligado, um clique esquerdo na vista mergulha pelo fator abaixo (o clique direito recua), recentralizando no ponto clicado. Arrastar ainda move a vista; Shift+arrastar / arrastar com o botão direito ainda dão zoom por retângulo. Backspace desfaz um clique. Na vista dupla, funciona em qualquer um dos painéis, e fixar o c da Julia passa para Ctrl+clique enquanto isto estiver ligado. Segure Shift para abrir uma lupa sob o cursor mostrando a vista à qual o clique levaria você, e clique enquanto o segura para ir a esse ponto; Shift+ARRASTAR ainda dá zoom por retângulo.
 # The click-to-zoom factor, followed by buttons 2×, 4×, 10×…
@@ -2853,9 +3048,21 @@ panel-click-zoom-snap-hover = Depois do salto, calcular o núcleo de minibrot ma
 
 panel-method = Método
 panel-method-hover = Como os dados de escape viram cor. Listras / desigualdade triangular / armadilha de órbita / decomposição revelam a estrutura da órbita; distância sombreia pela proximidade da borda.
+coloring-needs-derivative = { $family } não tem estimativa de distância: só Mandelbrot, Multibrot 3–8 e Phoenix acompanham a derivada de onde ela vem.
+panel-method-no-derivative = { $family } não tem estimativa de distância, então este método pinta a vista inteira de uma só cor. Escolha outro método.
+coloring-needs-statistics = { $family } não registra estatísticas de órbita: seus pixels convergem para uma raiz em vez de escapar, e este método colore por estatísticas da órbita.
+panel-method-no-statistics = { $family } não registra estatísticas de órbita, então este método pinta a vista inteira de uma só cor. Escolha outro método.
 panel-stripe-density = Densidade de listras
 panel-stripe-tail = Só a cauda (zoom profundo)
 panel-stripe-tail-hover = Fazer a média do termo de listras nas últimas N iterações de cada órbita (uma janela exponencial) em vez da órbita inteira. Em profundidade extrema, toda órbita acompanha a referência em todas as iterações exceto nas últimas centenas, então a média da órbita inteira dá uma só cor para a vista toda; a cauda mantém o contraste. Órbitas mais curtas que a janela não são afetadas. Também --stripe-tail N para --render.
+panel-orbit-shape = Forma
+panel-orbit-shape-hover = Qual aspecto da forma de cada órbita colore o exterior. Pontas: quão bruscamente ela vira. Redemoinho: para que lado e com que rapidez ela gira. Área: a área que ela envolve em torno de 0, com sinal conforme o sentido. Área varrida: a área que ela varre em torno de 0, em qualquer sentido. Cada um dá à mesma vista uma textura diferente para colorir. Também --orbit-shape KIND para --render.
+orbit-shape-spike = Pontas
+orbit-shape-swirl = Redemoinho
+orbit-shape-area = Área
+orbit-shape-swept = Área varrida
+panel-shape-tail-hover = Medir a forma nas últimas N iterações de cada órbita (uma janela exponencial) em vez da órbita inteira. Em grande profundidade, toda órbita segue o mesmo caminho, exceto nas últimas iterações, então as médias das órbitas inteiras pouco diferem ao longo da vista; a cauda mantém o contraste. Órbitas mais curtas que a janela não são afetadas. Também --shape-tail N para --render.
+panel-shape-tail-length-hover = Comprimento da janela em iterações. Uma janela curta colore pela forma das últimas voltas de cada órbita; uma longa volta à forma da órbita inteira.
 panel-tail-length = Compr. da cauda
 # The unit after the tail length's number: short for "iterations" (the slider reads "64 it").
 panel-tail-length-unit = it
@@ -2863,6 +3070,16 @@ panel-tail-length-hover = Comprimento da janela em iterações. Janelas curtas (
 panel-trap-tail = Só a cauda (zoom profundo)
 panel-trap-tail-hover = Conta mais as aproximações tardias de cada órbita à armadilha do que as iniciais: a distância de uma aproximação conta como o dobro a cada comprimento de cauda de iterações antes do fim da órbita. Em profundidade extrema, toda órbita segue a de referência, exceto nas últimas iterações, e chega mais perto da armadilha nesse trecho comum, então a aproximação máxima da órbita inteira é uma única cor na vista toda; a cauda volta a desenhar a armadilha. Órbitas curtas quase não mudam. Também --trap-tail N para --render.
 panel-trap-tail-length-hover = Iterações em que a distância de uma aproximação dobra. Caudas mais curtas mostram mais das últimas iterações de cada órbita, mais finas e carregadas; as mais longas voltam à aproximação máxima da órbita inteira.
+panel-trap-fit = Ajustar à vista
+panel-trap-fit-hover = Encontrar o ajuste que melhor mostra a forma da própria armadilha nesta vista. O Fractadyne testa Só a cauda desligado e com dez comprimentos de 4 a 4.096 numa imagem pequena da vista e fica com o melhor, então pode ligar ou desligar Só a cauda. Se nenhum mostrar a armadilha, ele tenta de novo numa imagem maior. Só o exterior do conjunto é avaliado, e na vista dupla só o lado esquerdo.
+panel-trap-fit-trying = Testando { $number } de { $total }…
+panel-trap-fit-larger = Olhando mais de perto: { $number } de { $total }…
+panel-trap-fit-waiting = Aguardando a vista…
+trap-fit-length = Ajustar à vista: uma cauda de { $length } iterações
+trap-fit-off = Ajustar à vista: aqui a armadilha aparece melhor com Só a cauda desligado
+trap-fit-none = Ajustar à vista: nenhum comprimento de cauda mostra a armadilha aqui, então nada foi alterado
+trap-fit-stopped = Ajustar à vista parou: a vista ou a armadilha mudou
+trap-fit-failed = Ajustar à vista falhou: { $error }
 panel-band-texture = Textura das faixas
 panel-band-texture-hover = Uma estatística de cada órbita desloca as bordas das faixas ao longo da sua textura: as faixas mantêm cores e ordem, e cada borda se desfia ao longo das linhas de campo, em pelagem ou chamas com a média de listras, em fios mais longos com a desigualdade triangular. A vista passa a calcular também a estatística, mais lenta em profundidade. Também --band-texture NOME para --render.
 panel-band-texture-none = Nenhuma
@@ -2901,17 +3118,58 @@ panel-binary-decomposition-hover = Escurece a metade de cada célula cuja órbit
 panel-binary-decomposition-strength = Intensidade
 panel-binary-decomposition-strength-hover = Quanto a metade é escurecida: 0 nada, 1 até o preto.
 panel-trap-shape = Forma da armadilha
+panel-trap-center-x = Centro da armadilha x
+panel-trap-center-y = Centro da armadilha y
+panel-trap-center-hover = Onde a armadilha fica entre os pontos por onde as órbitas passam, e não um ponto da imagem. Movê-la muda quais órbitas chegam perto dela, então suas faixas e anéis se reorganizam. 0, 0 é onde a armadilha sempre esteve. Também --trap-center X,Y para --render.
+panel-trap-rotation = Rotação da armadilha
+panel-trap-rotation-hover = Gira a forma no sentido anti-horário, em graus. Também --trap-rotation para --render.
+panel-trap-size = Tamanho da armadilha
+panel-trap-size-hover = O tamanho da forma: o raio do círculo, a distância dos cantos externos dos polígonos e da estrela até o centro; 1 é o tamanho original da forma. Também --trap-size para --render.
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
 panel-trap-phase = Fase
 panel-trap-phase-hover = Desloca a onda ao longo de si mesma: uma onda completa a cada 360°. Cada fase desenha seu próprio padrão de faixas.
 panel-trap-phase-animate = Animar a fase
 panel-trap-phase-animate-hover = Percorre a fase ao longo do tempo, no ritmo do controle Velocidade. Cada quadro recalcula a vista, então uma vista profunda anima devagar.
+panel-trap-phase-turn-hover = Gira a forma além da sua rotação: em 360°, a fase a leva à próxima posição em que ela parece igual, um quinto de volta para a estrela e um quarto de volta para o quadrado. Cada fase desenha seu próprio padrão.
+panel-trap-phase-pivot-hover = Gira a forma em torno do seu pivô, além da sua rotação: uma volta completa a cada 360°. Cada fase desenha seu próprio padrão.
+panel-trap-pivot-x = Pivô x
+panel-trap-pivot-y = Pivô y
+panel-trap-pivot-hover = O ponto em torno do qual a forma gira, como um deslocamento a partir do seu centro: com 0, 0, ela gira em torno do próprio centro. Com o pivô fora do centro, a rotação e a fase movem a forma em torno desse ponto, mesmo que ela seja um ponto ou um círculo.
 # The square wave trap's harmonics (user 2026-11-25): how many of its odd harmonics are summed, 1 to 32.
 panel-trap-harmonics = Harmônicos
 panel-trap-harmonics-hover = Quantos harmônicos ímpares da onda quadrada são somados: 1 é uma onda senoidal, e mais deixam seus cantos mais nítidos e seus lados mais íngremes. Cada um é um pouco mais de cálculo em cada passo de cada órbita. Também --trap-harmonics para --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Quantos harmônicos da onda senoidal são desenhados sobre ela, cada um na sua altura: 1 é a onda sozinha, 2 acrescenta a onda com o dobro da frequência, 3 a com o triplo, e assim por diante. Cada um é um pouco mais de cálculo em cada passo de cada órbita. Também --trap-sine-harmonics para --render.
+panel-inside-trap = Armadilha do interior
+panel-inside-trap-same = Igual à do método
+panel-inside-trap-hover = Colorir o interior do conjunto com uma armadilha própria, com forma e posição próprias, enquanto a armadilha do método colore o exterior. Igual à do método: uma só armadilha colore os dois.
+panel-trap-on-cycle = Colocar no ciclo
+panel-trap-on-cycle-hover = Mover a armadilha para o ciclo em que as órbitas dentro do conjunto se estabilizam, no centro da vista, para que o interior do conjunto mostre a estrutura da armadilha em vez de uma só cor. Um ponto ou uma cruz é centralizado num ponto do ciclo; um círculo mantém o centro e passa por um deles. Pressione de novo para ir ao próximo ponto do ciclo.
+panel-trap-outline = Desenho
+panel-trap-outline-load = Carregar SVG…
+panel-trap-outline-load-hover = Usar o contorno de um desenho como armadilha: os caminhos e formas de um arquivo SVG, redimensionados para caber na armadilha. A vista salva o próprio contorno, então ela abre igual sem o arquivo.
+trap-outline-filter = Desenhos SVG
+trap-outline-none = nenhum carregado
+trap-outline-loaded = O contorno de { $name }: { $segments } linhas
+panel-trap-text = Texto…
+panel-trap-text-hover = Usar o contorno de um texto como armadilha: digite uma palavra ou um símbolo e escolha uma fonte, para uma armadilha com o formato das suas próprias letras. A vista salva o próprio contorno, então ela abre igual sem a fonte.
+trap-text-title = Texto da armadilha
+trap-text-intro = Os contornos das letras viram a armadilha: uma órbita que passa perto deles colore conforme a proximidade. Espaços só abrem distância; os símbolos de uma fonte funcionam como as letras.
+trap-text-text = Texto
+trap-text-font = Fonte
+trap-text-font-file = Arquivo de fonte…
+trap-text-font-file-hover = Usar um arquivo de fonte TrueType ou OpenType, como uma das fontes do sistema (uma fonte de símbolos dá símbolos).
+trap-text-font-filter = Fontes
+trap-text-lines = { $segments } linhas
+trap-text-refused = Não pode ser usado: { $reason }
+trap-text-use = Usar
+trap-text-use-hover = Tornar este contorno o desenho da armadilha.
+trap-outline-failed = { $name } não pode ser usado como contorno: { $reason }
+trap-on-cycle-done = A armadilha está no ciclo: período { $period }, ponto { $point } de { $period }.
+trap-on-cycle-outside = Não há ciclo onde colocar a armadilha: o centro da vista está fora do conjunto, ou bem na borda da sua parte do conjunto.
+trap-on-cycle-family = { $family } não tem aqui um ciclo onde a armadilha possa ser colocada; Mandelbrot e Multibrot têm.
+trap-on-cycle-not-ready = A órbita de referência da vista ainda está sendo calculada. Tente de novo quando terminar.
 panel-inside = Interior
 panel-inside-hover = O que colore o interior do conjunto.
 panel-inside-color-hover = A cor do interior do conjunto.
@@ -2920,6 +3178,16 @@ inside-solid = Cor sólida
 inside-solid-desc = Uma só cor para todo o interior do conjunto.
 inside-trap = Armadilha de órbita
 inside-trap-desc = O quanto cada órbita se aproximou da armadilha de órbita, na paleta interna. A forma é o ajuste Forma da armadilha.
+inside-basin = Bacias
+inside-basin-desc = Com que rapidez cada órbita se estabiliza no seu ciclo atrator, como faixas suaves na paleta interna: os redemoinhos dentro de um conjunto de Julia e os anéis em cada bulbo e minibrot do conjunto de Mandelbrot, que se adensam em direção à borda. No conjunto de Mandelbrot, onde uma órbita se estabiliza devagar demais para se repetir dentro das iterações, na borda de um bulbo e nas vistas mais profundas, o interior fica de uma só cor.
+inside-period = Período
+inside-period-desc = O período do ciclo em que cada órbita se estabiliza, com uma cor da paleta interna para cada período, então os bulbos e minibrots de cada período compartilham uma cor. Onde uma órbita se estabiliza devagar demais para se repetir dentro das iterações, na borda de um bulbo e nas vistas mais profundas, o interior fica de uma só cor.
+panel-inside-period-shade = Sombreamento
+panel-inside-period-shade-hover = O que sombreia as cores do período: o multiplicador, claro no centro de cada bulbo e mais escuro em direção à borda, ou a armadilha de órbita, clara onde o ciclo chega mais perto da armadilha (a forma é o ajuste Forma da armadilha).
+panel-inside-period-shade-multiplier = Multiplicador
+panel-inside-period-shade-trap = Armadilha de órbita
+panel-inside-period-strength = Intensidade
+panel-inside-period-strength-hover = Quanto o sombreamento escurece as cores do período: 0 nada, então cada período é uma cor chapada, 1 totalmente.
 panel-inside-palette = Paleta interna
 panel-inside-palette-hover = A paleta com que a armadilha de órbita colore o interior.
 panel-inside-palette-same = Igual à de fora
@@ -2938,6 +3206,13 @@ panel-out-of-set = Fora
 panel-shadow = Sombra
 panel-highlight = Realce
 panel-cycle = Ciclo
+panel-iter-div = Dividir iterações
+panel-iter-div-hover = Dividir a contagem de iterações por este valor antes de colorir, para que a paleta se repita esse número de vezes mais devagar do que o Ciclo sozinho consegue. Uma volta pela paleta leva cerca de { $count } iterações.
+
+    Para uma vista cujas contagens de escape sobem tão rápido entre pixels vizinhos que a paleta vira moiré. “Normalizar cores profundas” corrige uma vista assim ajustando a paleta à faixa dela; dividir mantém a paleta fixa e a torna mais lenta, e quando a vista deixa de ter aliasing, a normalização a deixa como está. 1 = desligado. O Kalles Fraktaler chama isso de “Divide iteration”.
+panel-iter-div-normalized-note = Neste momento, “Normalizar cores profundas” está ajustando a paleta à faixa desta vista, então é isso que a tela mostra. Divida mais e, quando a vista deixar de virar ruído, a paleta fixa volta.
+panel-iter-div-method-hover = Só o método Iteração suave colore pela contagem de iterações, então isto não muda nada com o método em uso.
+panel-iter-div-fit-hover = Não muda nada enquanto “Sempre ajustar a faixa” estiver marcado: a paleta é ajustada à faixa de escape da vista seja qual for a divisão da contagem.
 panel-offset = Deslocamento
 panel-double-click-reset = Clique duas vezes para restaurar.
 panel-palette-brightness = Brilho
@@ -2949,6 +3224,7 @@ panel-palette-saturation-hover = As cores da paleta mais fortes ou mais apagadas
 panel-normalize-hover = Em profundidade extrema, as contagens de escape abrangem centenas de milhares e um Ciclo fixo dá a volta na paleta milhares de vezes entre pixels vizinhos — um campo denso correto parece ruído granulado. Isto remapeia a paleta para a faixa de escape medida na vista (o Ciclo então define quantas varreduras da paleta a abrangem) QUANDO a vista realmente tem aliasing — uma vista suave fica como está, porque remapeá-la mudaria a imagem à toa. Marque “Sempre ajustar a faixa” abaixo para remapear mesmo assim. Somente com o método Iteração suave; corresponde a --normalize.
 panel-normalize-method-hover = A normalização ajusta a paleta às contagens de escape, e só a Iteração suave colore por elas.
 panel-fit-range-method-hover = Isto ajusta a paleta às contagens de escape ou aos valores da armadilha de órbita, então vale com Iteração suave e Armadilha de órbita.
+panel-shape-fitted-hover = Forma da órbita sempre ajusta a paleta aos seus valores na tela, então isto não muda nada com ela.
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = Sempre ajustar a faixa
 panel-fit-range-hover =
@@ -3250,6 +3526,10 @@ diag-problems-note = Algumas diferenças são esperadas em hardware diferente da
 diag-open-results = Abrir resultados
 diag-attach = Anexar a um relato de problema…
 diag-attach-hover = Abre a janela de relato com este resultado incluído, para que a issue leve um teste validado pela máquina em vez de apenas uma descrição
+diag-bundle = Salvar pacote de diagnóstico…
+diag-bundle-hover = Um único zip com tudo o que um relato sobre esta máquina precisa: a máquina (sistema operacional, CPU, placas de vídeo e drivers, reinicializações recentes do driver), o último autoteste e o último teste de GPU, os logs e os relatórios de falha mais recentes. A sua pasta pessoal e o nome do computador são removidos dele. Execute o autoteste antes para ter o pacote mais completo.
+diag-bundle-saved = Salvo: { $path } ({ $size })
+diag-bundle-failed = Não foi possível salvar o pacote: { $why }
 diag-console = Imprimir diagnósticos no console
 diag-console-hover = Mostrar as linhas [fd-…] no stderr a partir de agora. Desligado por padrão quando o Fractadyne é iniciado sem argumentos. Isto não muda nada no que é GRAVADO — o arquivo de log sempre recebe todas as linhas —, então deixe desligado a menos que você esteja olhando um terminal. Vale só para esta sessão; use a opção --console ou FRACTADYNE_CONSOLE=1 para capturar também a inicialização.
 diag-close = Fechar
@@ -3685,6 +3965,18 @@ autopilot-on-misi =
 autopilot-misi-finding =
     Piloto automático: procurando o ponto de Misiurewicz mais próximo…
     { $seconds } s · qualquer comando o interrompe
+autopilot-misi-detecting = Piloto automático: procurando o ponto de Misiurewicz mais próximo… { $percent }% da órbita
+    { $seconds } s · qualquer comando o interrompe
+autopilot-misi-solving = Piloto automático: resolvendo Misiurewicz ({ $preperiod },{ $period }) até { $depth }
+    Passo de Newton { $step }, { $percent }% · { $seconds } s · qualquer comando o interrompe
+autopilot-misi-refining = Piloto automático: mergulhando em Misiurewicz ({ $preperiod },{ $period }), exato até { $exact }
+    Refinando até { $target }: etapa { $stage } de { $stages }, passo { $step }, { $percent }% · qualquer comando o interrompe
+autopilot-misi-waiting = Piloto automático: aguardando em { $exact } enquanto Misiurewicz ({ $preperiod },{ $period }) é refinado
+    Etapa { $stage } de { $stages }, passo { $step }, { $percent }% · qualquer comando o interrompe
+autopilot-misi-refine-failed = Piloto automático: não foi possível refinar Misiurewicz ({ $preperiod },{ $period }) além de { $exact }
+    O mergulho para aqui
+autopilot-misi-limit-raised = Piloto automático: Misiurewicz ({ $preperiod },{ $period }) foi resolvido até { $exact }, antes de o limite de mergulho ser aumentado
+    O mergulho para aqui · inicie-o de novo para ir mais fundo
 autopilot-misi-not-found =
     Piloto automático: nenhum ponto de Misiurewicz encontrado perto desta vista
     O localizador pode não alcançar esta profundidade — tente o alvo Detalhe
@@ -3804,6 +4096,9 @@ gpu2-state-pinned = { $state } (definido por --worker-gpu)
 formula-depth-deep = Zoom profundo por perturbação, com faixa estendida além de 1e28x como nos fractais integrados (todo passo é iterado: ainda sem aproximação por séries nem BLA para fórmulas personalizadas).
 # $why: what the formula has that keeps it off the deep-zoom path (one of the formula-depth-why messages below).
 formula-depth-direct = Renderização direta ({ $why } ainda não tem forma de zoom profundo): nítida até que um passo de precisão simples de c abranja um pixel — por volta de 1e4x a 1e5x, e menos fundo longe da origem.
+formula-slice-unused = A fatia inclina um parâmetro que esta fórmula não usa.
+formula-slice-own-start = A fatia inclina o início das órbitas, mas esta fórmula tem uma seção de inicialização, que define isso por conta própria.
+formula-depth-why-tilted-start = um início inclinado
 formula-depth-why-init = uma seção de inicialização
 formula-depth-why-bailout = um teste de escape próprio
 formula-depth-why-variable = uma variável mantida de um passo para o outro
@@ -3852,6 +4147,7 @@ color-method-trap = Armadilha de órbita
 color-method-distance = Estimativa de distância
 color-method-fringe = Franja
 color-method-decomposition = Decomposição
+color-method-orbit-shape = Forma da órbita
 method-group-escape = Contagem de escape
 method-group-distance = Distância
 method-group-statistics = Estatísticas da órbita
@@ -3863,6 +4159,7 @@ method-desc-stripe = Colore pelo ângulo médio dos pontos da órbita: listras s
 method-desc-triangle = Colore por onde cada passo da órbita cai entre o menor e o maior tamanho possíveis: uma textura fina em todo o exterior.
 method-desc-trap = Colore pelo quanto a órbita se aproxima de uma forma (um ponto, uma cruz ou um círculo), dentro do conjunto e também fora.
 method-desc-decomposition = Colore pelo ângulo com que cada órbita escapa, o que divide cada faixa de escape em células.
+method-desc-orbit-shape = Colore pela forma que cada órbita desenha ao percorrer seu caminho: quão bruscamente ela vira, para que lado gira, ou quanta área ela envolve ou varre, ajustado à faixa na tela.
 method-cost-recolors = Mudar para este método recolore a vista na hora.
 method-cost-recalculates = Mudar para este método calcula a vista de novo.
 method-note-no-skip = Acima de 1e4×, cada passo é calculado, sem aproximação por séries nem BLA: mais lento.
@@ -3886,6 +4183,15 @@ method-sheet-render-failed = Não foi possível calcular aqui.
 trap-point = Ponto
 trap-cross = Cruz
 trap-circle = Círculo
+trap-line = Linha
+trap-square = Quadrado
+trap-hexagon = Hexágono
+trap-star = Estrela
+trap-sine = Onda senoidal
+trap-s-curve = Curva em S
+trap-sinc = Sinc
+trap-square-wave = Onda quadrada
+trap-outline = Contorno
 # Palette animation: none.
 palette-anim-off = Desligado
 palette-anim-forward = Para frente

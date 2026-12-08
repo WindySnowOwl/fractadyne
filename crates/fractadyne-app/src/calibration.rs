@@ -86,6 +86,34 @@ static ACTIVE: OnceLock<Active> = OnceLock::new();
 static LATER_DIRECT: AtomicU64 = AtomicU64::new(0);
 static LATER_DF32: AtomicU64 = AtomicU64::new(0);
 
+/// A calibration a self-test pins on its own thread while it plans frames for a made-up GPU
+/// ([`pin`]): what those frames are sized by in place of the card's (the ceiling, the opening, the
+/// knee, the fixed pass cost and a custom formula's cost factor), so a case runs the same logic on
+/// every card. Never what the card is recorded as: [`costs_in_force`] stays the card's, for
+/// [`lower_to`] and the export.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Pinned {
+    pub(crate) costs: Costs,
+    pub(crate) knee_px: u64,
+    pub(crate) pass_fixed_ms: f64,
+    pub(crate) own_entry: bool,
+    pub(crate) custom_factor: f64,
+}
+
+thread_local! {
+    static PINNED: std::cell::Cell<Option<Pinned>> = const { std::cell::Cell::new(None) };
+}
+
+/// Pin `p` on this thread (`None` unpins), and return what was pinned before, to put back. Per
+/// thread, so nothing running elsewhere is sized by it.
+pub(crate) fn pin(p: Option<Pinned>) -> Option<Pinned> {
+    PINNED.with(|c| c.replace(p))
+}
+
+fn pinned() -> Option<Pinned> {
+    PINNED.with(std::cell::Cell::get)
+}
+
 #[derive(serde::Deserialize)]
 pub(crate) struct Table {
     default: Card,
@@ -188,9 +216,11 @@ pub(crate) fn set_custom_factor(v: f64) {
     CUSTOM_FACTOR.store(v.to_bits(), std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Before any custom formula is applied, 3× Mandelbrot — above every built-in's measured factor.
+/// Before any custom formula is applied, 3× Mandelbrot — above every built-in's measured factor. A
+/// pinned calibration's ([`pin`]) in its place.
 fn custom_factor() -> f64 {
-    let v = f64::from_bits(CUSTOM_FACTOR.load(std::sync::atomic::Ordering::Relaxed));
+    let set = || f64::from_bits(CUSTOM_FACTOR.load(std::sync::atomic::Ordering::Relaxed));
+    let v = pinned().map_or_else(set, |p| p.custom_factor);
     if v.is_finite() && v >= 1.0 { v } else { 3.0 }
 }
 
@@ -301,7 +331,10 @@ pub(crate) fn ceiling_for(mode: RenderMode, formula: FractalKind, px: u64) -> Op
         return None;
     }
     let a = ACTIVE.get()?;
-    let costs = costs_in_force()?;
+    let costs = match pinned() {
+        Some(p) => p.costs,
+        None => costs_in_force()?,
+    };
     let cost = if mode.is_direct() {
         costs.direct
     } else if mode == RenderMode::Df32Pert {
@@ -309,7 +342,7 @@ pub(crate) fn ceiling_for(mode: RenderMode, formula: FractalKind, px: u64) -> Op
     } else {
         return None;
     };
-    ceiling(cost, factor_of(&a.factors, formula, mode), a.cal.knee_px, px)
+    ceiling(cost, factor_of(&a.factors, formula, mode), knee_px(), px)
 }
 
 /// ⭐THE CALIBRATED OPENING (2026-11-18): the most an UNPRICED dispatch may carry so that it costs
@@ -385,8 +418,9 @@ pub(crate) fn cross_opening_for(
 
 /// The per-pass fixed GPU cost the pacing subtracts from a pass's time, ms (design §5.2;
 /// `render::variable_pass_ms`, `render::motion_pass_steps`): `--set PASS_FIXED_MS` when given (the
-/// A/B arm, and the way to try a value), else this adapter's calibrated `pass_fixed_ms`, else the
-/// table default's, else `PASS_FIXED_MS_DEFAULT` (before the adapter is known).
+/// A/B arm, and the way to try a value), else a pinned calibration's ([`pin`]), else this adapter's
+/// calibrated `pass_fixed_ms`, else the table default's, else `PASS_FIXED_MS_DEFAULT` (before the
+/// adapter is known).
 ///
 /// A CALIBRATION, not a tunable (§5.2): a per-card value delivered as `--set` would make every gate
 /// on that card non-stock. It does not depend on content (it is the cost of clearing and storing
@@ -395,6 +429,9 @@ pub(crate) fn cross_opening_for(
 pub(crate) fn pass_fixed_ms() -> f64 {
     if crate::tunables::overridden("PASS_FIXED_MS") {
         return crate::tunables::cost().pass_fixed_ms;
+    }
+    if let Some(p) = pinned() {
+        return p.pass_fixed_ms;
     }
     ACTIVE
         .get()
@@ -409,9 +446,13 @@ pub(crate) fn calibrated_pass_fixed_ms() -> Option<f64> {
 }
 
 /// Whether the running adapter has its own entry in the table: a card that was measured, which is
-/// what the release gates run on (`false` before `init`).
+/// what the release gates run on (`false` before `init`). A pinned calibration's ([`pin`]) in its
+/// place.
 pub(crate) fn own_entry() -> bool {
-    ACTIVE.get().is_some_and(|a| a.cal.own_entry)
+    pinned().map_or_else(
+        || ACTIVE.get().is_some_and(|a| a.cal.own_entry),
+        |p| p.own_entry,
+    )
 }
 
 /// The cost factor of the formula with GPU id `formula` in `mode` (see [`factor_of`]): an id no
@@ -426,9 +467,10 @@ pub(crate) fn factor_for_id(formula: u32, mode: RenderMode) -> f64 {
     }
 }
 
-/// The running adapter's occupancy knee, px (0 = unknown, or no knee term).
+/// The running adapter's occupancy knee, px (0 = unknown, or no knee term); a pinned calibration's
+/// ([`pin`]) in its place.
 pub(crate) fn knee_px() -> u64 {
-    ACTIVE.get().map_or(0, |a| a.cal.knee_px)
+    pinned().map_or_else(|| ACTIVE.get().map_or(0, |a| a.cal.knee_px), |p| p.knee_px)
 }
 
 /// Apply the ceiling to a dispatch budget. Never raises it.

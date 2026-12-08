@@ -231,3 +231,135 @@ fn the_shaders_early_stopping_scan_gives_the_full_scans_distance() {
     // Both ways of stopping were exercised.
     assert!(stopped > 1000 && proven > 1000, "stopped {stopped}, proven {proven}");
 }
+
+/// `scan_len` reads what the shader's scan reads, stopped only by its own bound, wherever a point is
+/// (the shader's twin above, counting its reads), and never more than the cell's list.
+#[test]
+fn the_scan_length_is_the_shaders() {
+    let ring: Vec<[f64; 2]> = (0..=600)
+        .map(|k| (std::f64::consts::TAU * f64::from(k % 600) / 600.0).sin_cos())
+        .map(|(s, c)| [c, s])
+        .collect();
+    for paths in [vec![heart()], vec![ring]] {
+        let o = Outline::from_paths(&paths).unwrap();
+        for p in probes() {
+            let read = o.scan_len(p[0], p[1]);
+            assert!(read >= 1 && read <= o.longest_cell(), "at {p:?}: {read}");
+            // The f64 scan reads past the f32 one by at most the entries the two round to one side of the stop.
+            let (v, l) = o.gpu_data();
+            let mut count = 0;
+            let _ = shader_scan_counting(&v, l, [p[0] as f32, p[1] as f32], &mut count);
+            assert!(
+                read.abs_diff(count) <= 2,
+                "at {p:?}: {read} against the shader's {count}"
+            );
+        }
+    }
+}
+
+/// The shader's scan with its own stop only, counting the entries it reads.
+fn shader_scan_counting(v: &[[f32; 4]], l: GpuLayout, w: [f32; 2], count: &mut usize) -> f32 {
+    let dom = DOMAIN as f32;
+    let q = [w[0].clamp(-dom, dom), w[1].clamp(-dom, dom)];
+    let cell_w = 2.0 * dom / GRID as f32;
+    let c = |x: f32| (((x + dom) / cell_w).floor().max(0.0) as usize).min(GRID - 1);
+    let (cx, cy) = (c(q[0]), c(q[1]));
+    let ci = cy * GRID + cx;
+    let cv = v[l.cells as usize + ci / 2];
+    let (start, n) = if ci % 2 == 0 {
+        (cv[0], cv[1])
+    } else {
+        (cv[2], cv[3])
+    };
+    let center = [
+        (cx as f32 + 0.5) * cell_w - dom,
+        (cy as f32 + 0.5) * cell_w - dom,
+    ];
+    let rq = (q[0] - center[0]).hypot(q[1] - center[1]) + SKIP_MARGIN as f32;
+    let mut d = 3.0e38f32;
+    for k in 0..n as usize {
+        let j = start as usize + k;
+        let e = v[l.idx as usize + j / 2];
+        let (si, near) = if j % 2 == 0 {
+            (e[0], e[1])
+        } else {
+            (e[2], e[3])
+        };
+        if near - rq >= d {
+            break;
+        }
+        *count += 1;
+        let s = v[l.segs as usize + si as usize];
+        let (abx, aby) = (s[2] - s[0], s[3] - s[1]);
+        let (apx, apy) = (q[0] - s[0], q[1] - s[1]);
+        let t = ((apx * abx + apy * aby) / (abx * abx + aby * aby)).clamp(0.0, 1.0);
+        d = d.min((apx - abx * t).hypot(apy - aby * t));
+    }
+    d
+}
+
+/// Along orbits, the running minimum stops most scans: an orbit that comes near the outline reads far
+/// less than its cells' lists afterwards, and its average is under `mean_scan`'s; an orbit that stays at
+/// a ring's center under a large trap never comes near and reads every list whole.
+#[test]
+fn the_orbit_scan_stops_on_the_running_minimum() {
+    let ring: Vec<[f64; 2]> = (0..=1000)
+        .map(|k| (std::f64::consts::TAU * f64::from(k % 1000) / 1000.0).sin_cos())
+        .map(|(s, c)| [c, s])
+        .collect();
+    let o = Outline::from_paths(&[ring]).unwrap();
+    let longest = o.longest_cell() as f64;
+    // An orbit circling at half the ring's radius, with and without a first step on the ring: once it has
+    // touched the ring, no later step can come nearer, and each stops before it reads an entry.
+    let circling: Vec<[f64; 2]> = (0..500)
+        .map(|k| (f64::from(k) * 0.37).sin_cos())
+        .map(|(s, c)| [0.5 * c, 0.5 * s])
+        .collect();
+    let touching: Vec<[f64; 2]> = std::iter::once([1.0, 0.0])
+        .chain(circling.iter().copied())
+        .collect();
+    let apart = o.orbit_scan([0.0, 0.0], 0.0, 1.0, std::slice::from_ref(&circling));
+    let after = o.orbit_scan([0.0, 0.0], 0.0, 1.0, std::slice::from_ref(&touching));
+    assert!(
+        after < 1.0 && after * 5.0 < apart,
+        "{after} after touching, {apart} apart"
+    );
+    // An orbit that stays at the center never comes near and reads every list whole.
+    let still: Vec<[f64; 2]> = (0..500)
+        .map(|k| {
+            [
+                1e-3 * (f64::from(k) * 0.1).cos(),
+                1e-3 * (f64::from(k) * 0.1).sin(),
+            ]
+        })
+        .collect();
+    let centered = o.orbit_scan([0.0, 0.0], 0.0, 1.0, std::slice::from_ref(&still));
+    assert!(centered >= 0.9 * longest, "{centered} of {longest}");
+    assert_eq!(
+        o.orbit_scan([0.0, 0.0], 0.0, 0.0, std::slice::from_ref(&circling)),
+        longest
+    );
+    assert_eq!(o.orbit_scan([0.0, 0.0], 0.0, 1.0, &[]), 0.0);
+}
+
+/// The average scan where orbits can be: at a ring's center under a trap a hundred times its size
+/// every point reads its whole list, and the average is the longest list; under the unit trap the
+/// scan stops early almost everywhere, and the average is far under it. An unusable size prices the
+/// longest list.
+#[test]
+fn the_mean_scan_follows_where_orbits_are() {
+    let ring: Vec<[f64; 2]> = (0..=1000)
+        .map(|k| (std::f64::consts::TAU * f64::from(k % 1000) / 1000.0).sin_cos())
+        .map(|(s, c)| [c, s])
+        .collect();
+    let o = Outline::from_paths(&[ring]).unwrap();
+    let longest = o.longest_cell() as f64;
+    let centered = o.mean_scan([0.0, 0.0], 0.0, 100.0);
+    assert!(centered >= 0.9 * longest, "{centered} of {longest}");
+    let unit = o.mean_scan([0.0, 0.0], 0.0, 1.0);
+    assert!(unit < 0.5 * longest && unit >= 1.0, "{unit} of {longest}");
+    // Turned about its own center, a ring reads the same.
+    assert!((o.mean_scan([0.0, 0.0], 37.0, 1.0) - unit).abs() < 0.05 * unit);
+    assert_eq!(o.mean_scan([0.0, 0.0], 0.0, 0.0), longest);
+    assert_eq!(o.mean_scan([0.0, 0.0], 0.0, f64::NAN), longest);
+}

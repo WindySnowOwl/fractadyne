@@ -192,6 +192,17 @@ pub(crate) fn outline_in_view(s: &ColoringSpec) -> bool {
 }
 
 /// The trap method's inside has a trap of its own (`interior_trap`).
+/// The trap turns around a point off its center (`trap_pivot_x`, `trap_pivot_y`): every shape then
+/// takes a rotation and a phase.
+fn trap_pivoted(s: &ColoringSpec) -> bool {
+    s.trap_pivot_x != 0.0 || s.trap_pivot_y != 0.0
+}
+
+/// The inside's own trap's, as [`trap_pivoted`].
+fn interior_trap_pivoted(s: &ColoringSpec) -> bool {
+    s.interior_trap_pivot_x != 0.0 || s.interior_trap_pivot_y != 0.0
+}
+
 fn inside_own_trap(s: &ColoringSpec) -> bool {
     method(s) == ColorMethod::OrbitTrap && interior_trap(s) && TrapType::parse_key(&s.interior_trap).is_some()
 }
@@ -211,7 +222,7 @@ pub(crate) fn inside_color_used(s: &ColoringSpec) -> bool {
 }
 
 /// The table, in the order a view writes its keys. A row's parents come before it.
-pub(crate) const FIELDS: [Field; 84] = [
+pub(crate) const FIELDS: [Field; 88] = [
     Field {
         key: "method",
         name: "coloring method",
@@ -537,7 +548,23 @@ pub(crate) const FIELDS: [Field; 84] = [
             *slider_range::TRAP_ROTATION.end(),
         ),
         parents: &["method", "interior", "trap"],
-        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type).spec().turns,
+        shows: |s| trap_drawn(s) && (TrapType::from_key(&s.trap_type).spec().turns || trap_pivoted(s)),
+    },
+    Field {
+        key: "trap_pivot_x",
+        name: "trap pivot",
+        doc: "The point the trap turns around, as an offset from its center in the orbit's plane, its real part: 0, 0 is its own center; off it, the rotation and the phase move the shape around it (every shape, the point and the circle too).",
+        access: Access::Real(|s| s.trap_pivot_x, |s, v| s.trap_pivot_x = v, *slider_range::TRAP_PIVOT.start(), *slider_range::TRAP_PIVOT.end()),
+        parents: &["method", "interior"],
+        shows: trap_drawn,
+    },
+    Field {
+        key: "trap_pivot_y",
+        name: "trap pivot",
+        doc: "The trap's pivot offset, its imaginary part, as `trap_pivot_x`.",
+        access: Access::Real(|s| s.trap_pivot_y, |s, v| s.trap_pivot_y = v, *slider_range::TRAP_PIVOT.start(), *slider_range::TRAP_PIVOT.end()),
+        parents: &["method", "interior"],
+        shows: trap_drawn,
     },
     Field {
         key: "trap_size",
@@ -555,10 +582,10 @@ pub(crate) const FIELDS: [Field; 84] = [
     Field {
         key: "trap_phase",
         name: "trap phase",
-        doc: "A wave trap's phase, in degrees: the wave shifted along itself, a full wave every 360 (the shapes with a phase: the sine wave and the square wave).",
+        doc: "The trap's phase, in degrees: the sine wave and the square wave shifted along themselves, a full wave every 360; every other shape that turns turned on top of its rotation, to the next position where it looks the same every 360 (72 degrees for the star, 90 for the square and the cross); about a pivot, every shape a whole turn every 360.",
         access: Access::Real(|s| s.trap_phase, |s, v| s.trap_phase = v, *slider_range::TRAP_PHASE.start(), *slider_range::TRAP_PHASE.end()),
         parents: &["method", "interior", "trap"],
-        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type).spec().phased,
+        shows: |s| trap_drawn(s) && (TrapType::from_key(&s.trap_type).takes_phase() || trap_pivoted(s)),
     },
     Field {
         key: "trap_harmonics",
@@ -639,7 +666,23 @@ pub(crate) const FIELDS: [Field; 84] = [
         doc: "The inside's own trap's turn, as `trap_rotation`.",
         access: Access::Real(|s| s.interior_trap_rotation, |s, v| s.interior_trap_rotation = v, *slider_range::TRAP_ROTATION.start(), *slider_range::TRAP_ROTATION.end()),
         parents: &["method", "interior", "interior_trap"],
-        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap).spec().turns,
+        shows: |s| inside_own_trap(s) && (TrapType::from_key(&s.interior_trap).spec().turns || interior_trap_pivoted(s)),
+    },
+    Field {
+        key: "interior_trap_pivot_x",
+        name: "inside trap pivot",
+        doc: "The inside's own trap's pivot offset, its real part, as `trap_pivot_x`.",
+        access: Access::Real(|s| s.interior_trap_pivot_x, |s, v| s.interior_trap_pivot_x = v, *slider_range::TRAP_PIVOT.start(), *slider_range::TRAP_PIVOT.end()),
+        parents: &["method", "interior", "interior_trap"],
+        shows: inside_own_trap,
+    },
+    Field {
+        key: "interior_trap_pivot_y",
+        name: "inside trap pivot",
+        doc: "The inside's own trap's pivot offset, its imaginary part, as `trap_pivot_x`.",
+        access: Access::Real(|s| s.interior_trap_pivot_y, |s, v| s.interior_trap_pivot_y = v, *slider_range::TRAP_PIVOT.start(), *slider_range::TRAP_PIVOT.end()),
+        parents: &["method", "interior", "interior_trap"],
+        shows: inside_own_trap,
     },
     Field {
         key: "interior_trap_size",
@@ -655,7 +698,7 @@ pub(crate) const FIELDS: [Field; 84] = [
         doc: "The inside's own trap's phase, as `trap_phase`.",
         access: Access::Real(|s| s.interior_trap_phase, |s, v| s.interior_trap_phase = v, *slider_range::TRAP_PHASE.start(), *slider_range::TRAP_PHASE.end()),
         parents: &["method", "interior", "interior_trap"],
-        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap).spec().phased,
+        shows: |s| inside_own_trap(s) && (TrapType::from_key(&s.interior_trap).takes_phase() || interior_trap_pivoted(s)),
     },
     Field {
         key: "interior_trap_harmonics",

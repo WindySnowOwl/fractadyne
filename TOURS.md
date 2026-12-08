@@ -85,8 +85,10 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `trap_x` | float, -4 to 4 | 0 | Where the orbit trap sits in the orbit's plane, its real coordinate (with the trap). |
 | `trap_y` | float, -4 to 4 | 0 | Where the orbit trap sits in the orbit's plane, its imaginary coordinate (with the trap). |
 | `trap_rotation` | float, -180 to 180 | 0 | The trap's turn, in degrees counterclockwise (the shapes that turn: not the point or the circle). |
+| `trap_pivot_x` | float, -4 to 4 | 0 | The point the trap turns around, as an offset from its center in the orbit's plane, its real part: 0, 0 is its own center; off it, the rotation and the phase move the shape around it (every shape, the point and the circle too). |
+| `trap_pivot_y` | float, -4 to 4 | 0 | The trap's pivot offset, its imaginary part, as `trap_pivot_x`. |
 | `trap_size` | float, 0.01 to 10 | 1 | The trap's size: the circle's radius, the polygons' and the star's outer corners' distance from its center, the waves' and the S curve's scale (the shapes with a size: not the point, the cross or the line). |
-| `trap_phase` | float, -180 to 180 | 0 | A wave trap's phase, in degrees: the wave shifted along itself, a full wave every 360 (the shapes with a phase: the sine wave and the square wave). |
+| `trap_phase` | float, -180 to 180 | 0 | The trap's phase, in degrees: the sine wave and the square wave shifted along themselves, a full wave every 360; every other shape that turns turned on top of its rotation, to the next position where it looks the same every 360 (72 degrees for the star, 90 for the square and the cross); about a pivot, every shape a whole turn every 360. |
 | `trap_harmonics` | int, 1 to 32 | 5 | How many odd harmonics the square wave trap sums, 1 (a sine wave) to 32: more make its corners sharper and its sides steeper (the shapes with harmonics: the square wave). |
 | `trap_sine_harmonics` | int, 1 to 32 | 1 | How many of the sine wave trap's harmonics are drawn over it at its height, 1 (the wave alone) to 32: the waves of two, three, ... times its frequency (the shapes with overlaid harmonics: the sine wave). |
 | `trap_tail` | bool | false | The trap's hits aged by their distance from the orbit's end, each counting as twice as far for every `trap_tail_len` iterations before it, the trap's and the inside's own: draws the trap again at depth, where every orbit comes nearest it in the stretch all of them share (method "trap", or an inside colored by the trap). |
@@ -95,6 +97,8 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `interior_trap_x` | float, -4 to 4 | 0 | The inside's own trap's center, its real coordinate (with `interior_trap`). |
 | `interior_trap_y` | float, -4 to 4 | 0 | The inside's own trap's center, its imaginary coordinate (with `interior_trap`). |
 | `interior_trap_rotation` | float, -180 to 180 | 0 | The inside's own trap's turn, as `trap_rotation`. |
+| `interior_trap_pivot_x` | float, -4 to 4 | 0 | The inside's own trap's pivot offset, its real part, as `trap_pivot_x`. |
+| `interior_trap_pivot_y` | float, -4 to 4 | 0 | The inside's own trap's pivot offset, its imaginary part, as `trap_pivot_x`. |
 | `interior_trap_size` | float, 0.01 to 10 | 1 | The inside's own trap's size, as `trap_size`. |
 | `interior_trap_phase` | float, -180 to 180 | 0 | The inside's own trap's phase, as `trap_phase`. |
 | `interior_trap_harmonics` | int, 1 to 32 | 5 | The inside's own trap's harmonics, as `trap_harmonics`. |

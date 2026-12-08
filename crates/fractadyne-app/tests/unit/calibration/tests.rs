@@ -200,6 +200,49 @@ fn a_measurement_only_ever_lowers_a_ceiling() {
     assert_eq!(c.df32_pert, 1e-6);
 }
 
+/// A pinned calibration ([`pin`]) is what this thread's frames are sized by, and nothing else's:
+/// another thread, and the card's costs in force (what `lower_to` and the export read), keep the
+/// card's, and unpinning puts the card's back.
+#[test]
+fn a_pinned_calibration_is_this_threads_alone_and_comes_off() {
+    init("NVIDIA GeForce RTX 3080");
+    let card = || {
+        (
+            knee_px(),
+            own_entry(),
+            pass_fixed_ms(),
+            ceiling_for(RenderMode::Df32Pert, FractalKind::Mandelbrot, 1_000),
+        )
+    };
+    let (was, costs) = (card(), costs_in_force());
+    // 2^-20 ms a step: 400 ms is 400 * 2^20 steps exactly, with no knee to scale it.
+    let p = Pinned {
+        costs: Costs {
+            df32_pert: 1.0 / 1_048_576.0,
+            direct: 1.0 / 1_048_576.0,
+        },
+        knee_px: 0,
+        pass_fixed_ms: 0.5,
+        own_entry: false,
+        custom_factor: 2.5,
+    };
+    assert_eq!(pin(Some(p)), None);
+    assert_eq!(card(), (0, false, 0.5, Some(419_430_400)));
+    assert_eq!(custom_factor(), 2.5);
+    assert_eq!(
+        costs_in_force(),
+        costs,
+        "the card's costs in force are never the pin's"
+    );
+    assert_eq!(
+        std::thread::spawn(card).join().unwrap(),
+        was,
+        "another thread keeps the card's"
+    );
+    assert_eq!(pin(None), Some(p));
+    assert_eq!(card(), was);
+}
+
 /// An adapter the table does not list reads as the default and not its own entry; a listed one as
 /// its own. The probe gates on this before anything is resolved.
 #[test]

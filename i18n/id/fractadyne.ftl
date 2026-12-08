@@ -381,6 +381,8 @@ menu-tools-tour-from-view = Tur dari tampilan saat ini…
 menu-tools-tour-from-view-hover = Buat tur yang melakukan zoom dari tampilan penuh hingga tampilan saat ini — tambahkan keterangan dan atur durasi penyelaman. Disimpan sebagai skrip tur (.toml) yang dapat Anda sunting, putar, atau render.
 menu-tools-render-tour = Render tur…
 menu-tools-render-tour-hover = Render tur yang dimuat menjadi urutan bingkai PNG (dan, jika mau, mp4) dalam proses terpisah.
+menu-tools-render-zoom-video = Render video zoom…
+menu-tools-render-zoom-video-hover = Render penyelaman lurus dari seluruh himpunan ke tampilan saat ini sebagai video. Penyelaman dihitung sekali dan setiap bingkai dibangun darinya, sehingga biasanya beberapa kali lebih cepat daripada Render tur, tetapi hanya dapat melakukan zoom lurus ke dalam.
 menu-tools-close-player = Tutup pemutar tur
 menu-tools-close-player-hover = Hentikan tur, tutup pemutarnya, dan pulihkan pengaturan iterasi dan pewarnaan Anda sendiri
 menu-tools-render-farm = Render di farm…
@@ -485,6 +487,48 @@ dlg-save-failed = Gagal menyimpan: { $error }
 dlg-gpu-not-available = GPU tidak tersedia
 # The name of the plain-text file type in a save dialog (the extension .txt is added by the code).
 dlg-filter-text = Teks
+crash-dialog-title = Fractadyne harus ditutup
+crash-dialog-body = Fractadyne mengalami kesalahan yang tidak dapat dipulihkannya dan harus ditutup.
+
+    { $what }
+    Kesalahannya: { $reason }
+
+    Hal yang dapat diperiksa atau dicoba:
+    { $tips }
+
+    Laporan crash disimpan di:
+    { $path }
+
+    Mohon kirimkan laporan itu agar masalahnya dapat diperbaiki: lampirkan ke issue baru di { $url }, atau kirimkan lewat email ke { $email }. Setelah Fractadyne dijalankan lagi, Bantuan ▸ Laporkan masalah akan melampirkannya untuk Anda.
+
+    Buka folder yang berisi laporan itu?
+crash-what-driver-compiling = Driver grafis ({ $module }) mengalami crash saat mengompilasi shader Fractadyne.
+crash-what-driver = Driver grafis ({ $module }) mengalami crash.
+crash-what-device-lost = Kartu grafis berhenti merespons, lalu driver-nya mereset kartu itu.
+crash-what-module = Fractadyne mengalami crash di dalam { $module }.
+crash-what-native = Fractadyne mengalami crash.
+crash-what-bug = Fractadyne berhenti karena kesalahan dalam kodenya sendiri.
+crash-what-window = Jendela tidak dapat dibuka.
+crash-what-no-device = Tidak ada perangkat grafis yang dapat dibuka. Fractadyne memerlukan driver grafis dengan Vulkan, atau dengan OpenGL 4.3 atau yang lebih baru.
+crash-what-unsupported = Driver grafis ini tidak memiliki fitur yang diperlukan Fractadyne. Fractadyne berjalan di Vulkan, atau di OpenGL 4.3 dan yang lebih baru.
+crash-detail-when = Kapan: { $phase }
+crash-phase-window = saat program dimulai, ketika membuka jendela
+crash-phase-device = saat program dimulai, ketika memulai perangkat grafis
+crash-phase-shaders = saat program dimulai, ketika menyiapkan shader grafis
+crash-phase-running = saat Fractadyne sedang berjalan
+crash-detail-shader = Shader yang sedang dikompilasi: { $shader }
+crash-detail-activity = Sedang mengerjakan: { $activity }
+crash-detail-graphics = Grafis: { $card } ({ $api }, driver { $driver })
+crash-detail-graphics-no-driver = Grafis: { $card } ({ $api })
+crash-tip-remote = Ini adalah sesi Desktop Jarak Jauh, yang sering kali tidak memiliki akselerasi grafis: jalankan Fractadyne langsung di komputer itu sendiri.
+crash-tip-driver-vendor = Pasang driver grafis terbaru untuk kartu ini dari situs web { $vendor }. Jika penginstal { $vendor } menolak, seperti yang sering terjadi pada laptop dan komputer bermerek (Lenovo, Dell, HP, dan lainnya) yang pembuatnya menyesuaikan driver-nya, unduh driver dari situs dukungan pembuat komputer itu. Driver bawaan sebuah komputer sering kali sudah berumur bertahun-tahun.
+crash-tip-driver = Pasang driver grafis terbaru dari situs web perusahaan pembuat kartu grafisnya, seperti Intel, NVIDIA, atau AMD. Jika penginstalnya menolak, seperti yang sering terjadi pada laptop dan komputer bermerek (Lenovo, Dell, HP, dan lainnya) yang pembuatnya menyesuaikan driver-nya, unduh driver dari situs dukungan pembuat komputer itu. Driver bawaan sebuah komputer sering kali sudah berumur bertahun-tahun.
+crash-tip-other-card = Jika komputer ini memiliki kartu grafis kedua (banyak laptop memilikinya), jalankan Fractadyne di kartu itu: fractadyne --list-adapters menampilkan daftar kartu, dan fractadyne --adapter 2 memulai di kartu kedua.
+crash-tip-again = Jalankan Fractadyne lagi. Jika kesalahan itu muncul kembali, laporan crash itulah yang memungkinkan masalahnya diperbaiki.
+crash-tip-next-opengl = Jalankan Fractadyne lagi: program akan dimulai dengan OpenGL alih-alih Vulkan, yang mungkin dapat melewati crash ini, dan akan tetap memakai OpenGL di komputer ini.
+crash-tip-newer = Periksa apakah ada Fractadyne yang lebih baru (Bantuan ▸ Periksa pembaruan): masalah ini mungkin sudah diperbaiki di sana.
+gpu-unsupported-reason = { $card } melalui { $api } menyediakan { $have } storage buffer per shader, sedangkan Fractadyne memerlukan { $need }.
+gpu-backend-failed-reason = jendela tidak memiliki perangkat grafis (eframe tidak memberinya wgpu render state).
 
 ## Asked after a session that did not shut down cleanly
 
@@ -1450,6 +1494,8 @@ help-key-mouse-wheel = Roda mouse
 help-nav-wheel = Perbesar/perkecil ke arah kursor; putar lebih cepat untuk zoom lebih jauh per takik. Dengan “Tepatkan zoom ke fitur” aktif, memperbesar di dekat minibrot akan menarik zoom ke minibrot itu.
 help-key-shift-drag = Shift+seret
 help-nav-shift-drag = Zoom kotak — seret sebuah persegi panjang, dan zoom akan membuatnya memenuhi tampilan.
+help-key-ctrl-drag = Ctrl+seret
+help-nav-ctrl-drag = Putar tampilan: gambar berputar pada pusatnya, mengikuti penunjuk. Navigasi ▸ Rotasi menampilkan sudutnya; klik dua kali pada nilai itu untuk mengembalikan tampilan ke posisi tegak.
 # $icon: the click-to-zoom toolbar button's symbol.
 help-key-click-zoom = Klik untuk zoom ({ $icon })
 help-nav-click-zoom = Aktifkan tombol target di bilah alat (tampilan tunggal): klik kiri kemudian menyelam ke titik itu dengan faktor yang diatur, klik kanan mundur. Seret tetap menggeser; pilih faktornya (2–100×) di bawah Navigasi pada panel kanan. Backspace mengurungkan satu klik.
@@ -1483,6 +1529,7 @@ help-options-paste = “Tempel…” di penyunting gradien mengimpor palet yang 
 help-options-import-map = “Impor ▸ .map…” di sebelahnya memuat berkas palet .map Fractint atau Kalles Fraktaler. Berkas semacam itu adalah tabel pencarian yang diindeks berdasarkan jumlah iterasi tanpa pembauran antarentri, dan undakan warna tegas yang dihasilkannya itulah yang membentuk tampilan klasik Fractint — maka begitulah berkas itu diimpor, dengan kotak centang “Pita tegas” untuk membaurkan warna-warna yang sama menjadi gradien yang halus. Berkas Fractint sendiri menyimpan nilai warna 6-bit yang dikalikan empat, sehingga putihnya bernilai 252, bukan 255; Fractadyne memberitahukan hal itu saat mengimpornya dan membiarkan nilainya persis seperti yang tertulis, karena gambar yang disimpan Fractint sendiri juga membawa nilai 252 yang sama.
 help-options-duotone = Dua nada memetakan nilai ke gradasi dua warna yang halus (Bayangan → Sorotan). Biner (himpunan) adalah tampilan dua warna datar — satu warna padat untuk titik di dalam himpunan dan warna lain untuk di luarnya, tanpa gradien — cara paling jelas untuk melihat bentuk himpunan.
 help-options-cycle = Siklus mengatur berapa kali gradien berulang di sepanjang rentang iterasi (pita lebih rapat atau lebih renggang). Pergeseran memutar seluruh gradien.
+help-options-iter-div = “Bagi iterasi” membagi jumlah iterasi sebelum diwarnai, sehingga gradien berulang sekian kali lebih lambat daripada yang dapat dicapai Siklus saja. Pada tampilan yang jumlah iterasi lolosnya naik ratusan di antara piksel yang bersebelahan, setiap pengaturan Siklus mengubah gradien menjadi moiré; membagi dengan sekitar 8 memunculkan strukturnya sambil mempertahankan palet yang tetap. Tooltip-nya menyebutkan berapa iterasi yang dibutuhkan untuk satu putaran melalui gradien. Hanya untuk metode Iterasi halus; tidak mengubah apa pun selama “Selalu sesuaikan rentang” aktif, karena opsi itu menyesuaikan palet dengan tampilan berapa pun pembaginya.
 help-options-normalize = “Normalkan warna dalam” menyesuaikan palet dengan rentang nilai lolos yang benar-benar ada di tampilan. Tampilan dalam mencakup ratusan ribu iterasi, dan tanpa ini siklus yang tetap akan membungkus gradien ribuan kali di antara piksel yang bersebelahan, mengubah detail yang benar menjadi bintik-bintik.
 help-options-log-scale = “Skala warna log” menyebarkan palet berdasarkan logaritma nilai lolos, bukan secara linear. Jumlah iterasi lolos menumpuk ke arah ujung atas makin dalam Anda pergi, sehingga penyesuaian linear menghabiskan sebagian besar gradien pada lapisan tipis yang menempel di batas dan membiarkan sisanya hampir datar; skala log membukanya, dan menjaga warna lebih stabil sepanjang video zoom seiring rentangnya bertambah.
 help-options-animate = Animasi memutar warna seiring waktu — Maju, Mundur, atau Bolak-balik menggeser offset; Acak terus-menerus menyintesis gradien harmonis yang berubah bentuk dengan halus. Kecepatan mengatur jumlah siklus (atau perubahan bentuk) per detik; “Acak gradien” menghasilkan gradien baru dalam mode Acak.
@@ -1535,6 +1582,8 @@ help-fractals-custom = Rumus kustom
 help-fractals-custom-text = Fraktal ▸ Rumus kustom… menerima langkah sebuah rumus dalam ekspresi gaya Fractint: z = z^3 - p1*z + c, atau beberapa pernyataan (t = sqr(z), lalu z = t*t + c). z adalah iterasi, c adalah piksel (konstanta Julia dalam mode Julia), p1-p5 adalah parameter; |z| adalah modulus kuadrat, seperti di Fractint, dan fungsi-fungsi yang biasa tersedia (sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx, serta floor, ceil, trunc, dan round, yang membulatkan setiap bagian). log adalah logaritma natural, seperti di Fractint dan dalam analisis kompleks: yang oleh banyak buku teks ditulis ln (tidak ada logaritma basis 10). Rumus yang ditulis dengan ln, cot, coth, Re, atau Im tidak dapat dibaca; pemeriksaan sintaksis menyebutkan fungsi yang harus digunakan, sebuah tombol menulis ulang rumusnya, dan mengetik ln akan menawarkan log. Setiap langkah mendukung zoom dalam dengan perturbasi, dengan aritmetika rentang diperluas yang sama setelah 1e28x seperti fraktal bawaan, kecuali langkah yang memiliki pangkat dengan eksponen yang bervariasi terhadap z atau c (seperti z^c): langkah itu dirender pada jalur langsung, tajam hingga satu langkah presisi tunggal dari c mencakup satu piksel, sekitar 1e4x hingga 1e5x, dan lebih dangkal jika jauh dari titik asal. Dialog rumus menyebutkan mana yang berlaku. log, sqrt, dan pangkat bukan bilangan bulat mengambil nilai utamanya, yang melompat melintasi sumbu real negatif. Perturbasi mengikuti lompatan itu dengan tepat, tetapi piksel yang orbitnya menyeberang di tempat orbit referensi tidak menyeberang akan dilanjutkan dengan presisi kira-kira tunggal sejak saat itu, sehingga tampilan dalam yang orbitnya mengangkangi potongan akan menunjukkan derau di sana (terukur: bersih pada 1e5x di sumbu real untuk sqrt(z^4 + c), berderau untuk rumus log bahkan pada 1e4x). Setiap langkah diiterasi penuh (tanpa aproksimasi deret), sehingga tampilan dalam dengan jumlah iterasi tinggi dirender lebih lambat daripada fraktal bawaan. Di dekat batasnya, rumus yang memuat fungsi mengorbit secara kacau, dan orbit panjang di sana hanya diikuti secara longgar dalam presisi tunggal: pada 2.000 iterasi, sepertiga piksel sin(z) + c berbeda dari orbit eksaknya, pada 60 hampir tidak ada. Tampilan, sesi, dan gambar yang diekspor menyimpan teks rumusnya.
 help-fractals-custom-sections = Bagian-bagian Fractint juga berfungsi. Pernyataan sebelum ':' adalah bagian init, dijalankan sekali per piksel; perbandingan sebagai pernyataan terakhir adalah uji bailout rumus itu sendiri, yang terus mengiterasi selama perbandingan itu berlaku (|z| <= 100 && |z - 1| > 0.000001 menghentikan orbit yang lolos atau menetap di 1); if (...), elseif (...), else, dan endif memilih pernyataan; dan variabel yang dibaca sebelum ditetapkan dalam suatu langkah memperoleh nilainya dari langkah sebelumnya (dari bagian init, atau 0). Perbandingan membandingkan bagian real dan menghasilkan 1 atau 0, && dan || menggabungkannya, dan penugasan juga merupakan nilai (a = b = pixel). pixel, p1-p5, pi, dan e boleh ditugasi nilai, dan mempertahankan nilainya sendiri sampai ditugasi; maxit adalah jumlah iterasi dan ismand bernilai 1 (bentuk Mandelbrot dari rumus itu). Rumus yang memuat salah satu dari ini, atau memuat pembulatan, dirender pada jalur langsung, tanpa zoom dalam. Pustaka rumus > Impor juga membaca berkas .frm Fractint. Setiap entri yang dapat dibaca menjadi sebuah rumus, dan barisnya menyebutkan apa yang diubah oleh pembacaan itu: fn1-fn4 mengambil nilai bawaan Fractint (sin, sqr, sinh, cosh); variabel c milik Fractint diganti namanya menjadi c_, karena di sini c adalah piksel; nama yang tidak ditetapkan oleh apa pun bernilai 0, seperti di Fractint; spasi di dalam nama dibuang (end if menjadi endif), seperti yang dilakukan Fractint. Pesan impor menghitung entri yang tidak dapat dibaca dan memberikan alasan yang paling umum: variabel layar dan tampilan (whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr, dan bilangan acak tidak didukung. Rumus-rumus klasik Fractint dalam Koleksi (Magnet, Nova, Spider, Manowar, dan lainnya) ditulis dengan bagian-bagian ini.
 help-fractals-custom-editor = Di kolom rumus, tanda kurung diberi warna per tingkat sarang; pasangan di sebelah kursor disorot, dan tanda kurung tanpa pasangan ditampilkan merah (tanda kurung di dalam komentar tidak dihitung, karena pengurai mengabaikannya). Nama dilengkapi saat Anda mengetik: setelah dua huruf, sebuah daftar menawarkan fungsi, nama, dan variabel Anda sendiri yang diawali huruf-huruf itu. Atas dan Bawah memilih, Tab atau Enter mengambil satu (fungsi disertai tanda kurung bukanya), Esc menutup daftar, dan Enter setelah nama yang diketik lengkap tetap memulai baris baru.
+help-fractals-custom-slice = Gambar sebuah rumus dapat dimiringkan. Gambar itu adalah sebuah bidang: c berubah di sepanjang bidang, sedangkan parameternya tetap. Irisan, di panel Kontrol saat rumus kustom sedang ditampilkan, memiringkan bidang ke arah salah satu parameter yang dipakai rumus, atau ke arah titik awal orbitnya, sehingga nilai itu juga berubah di sepanjang gambar. Pilih yang dimiringkan di Miringkan, lalu seret kemiringannya (bagian real dan imajinernya): seberapa besar nilai itu berubah saat c berubah sebesar 1. Gambar berporos pada titik di bawah Melalui c, yaitu pusat tampilan saat Anda memilih apa yang dimiringkan. Gunakan pusat tampilan memindahkan porosnya ke pusat yang baru, dan Melalui dua titik mencari kemiringan yang membawa bidang melalui dua titik. Parameter yang dimiringkan dapat di-zoom sedalam rumusnya, kecuali jika parameter itu eksponen. Eksponen atau titik awal yang dimiringkan digambar secara langsung, sehingga sejak Anda memilihnya, gambar tetap tajam hingga sekitar 1e4x sampai 1e5x, juga dalam tampilan Julia (yang dimulai dari piksel, sehingga titik awal yang dimiringkan tidak miring di sana). Tampilan tersimpan, sesi, rumus tersimpan, dan tur menyimpan irisannya.
+help-fractals-custom-sliders = Rumus dapat memiliki penggeser. Tambah penggeser, di bawah parameter, memberi satu bilangan dari sebuah parameter (bagian real atau imajinernya) sebuah penggeser di panel Kontrol, dengan nama, rentang, dan nilai bawaan, dan penggeser itu muncul setiap kali rumus itu ditampilkan, dari mana pun rumus itu dimuat; panel bergulir ke penggeser itu. Menyeret penggeser mengubah gambar selagi penggeser bergerak. Setelah sekitar 1e4x, rumus yang mendukung zoom dalam menghitung orbit referensi baru untuk setiap nilai, sehingga tampilan dalam mengikuti penggeser lebih lambat. Nilai yang diketik di samping penggeser boleh berada di luar rentangnya, dan klik dua kali mengembalikannya ke nilai bawaan. Setiap penggeser adalah baris komentar dalam teks rumus, ; @param p1 "Nama" min max default (p1.im untuk bagian imajiner), sehingga penggeser ikut ke mana pun teksnya pergi, dan parameter yang tidak diberi nilai dimulai dari nilai bawaan penggesernya. Baris yang tidak dapat dibaca tidak pernah menghentikan rumus: dialog menyebutkan apa yang salah pada baris itu.
 help-fractals-custom-textbook = Buku teks (sakelar di atas rumus) menampilkan rumus dengan tata letak seperti di buku teks, dan menyuntingnya langsung di tempat. Ketik seperti pada teks: / membuat pecahan dari suku sebelumnya, ^ membuat eksponen (+, -, atau = yang diketik di akhir eksponen akan keluar darinya), ( membuat tanda kurung, atau pemanggilan setelah nama fungsi, | membuat garis tegak, dan koma di dalam tanda kurung membuat konstanta kompleks. Tombol panah bergerak di sepanjang rumus, Atas dan Bawah berpindah antara pembilang dan penyebutnya, Tab menuju kotak kosong berikutnya; Backspace di awal pecahan atau sepasang tanda kurung memilihnya, dan tekanan kedua menghapusnya sambil mempertahankan isinya. Salin, tempel, dan urungkan berfungsi seperti di kolom teks, nama dilengkapi seperti di sana, dan papan tombol mengetik ke dalam rumus yang tertata (□² mengkuadratkan apa yang ada sebelum tanda sisip, tombol fungsi membungkus pilihan). Setiap suntingan ditulis kembali ke teks, sehingga kedua tampilan selalu memuat rumus yang sama; baris yang belum Anda sunting mempertahankan spasi dan komentarnya. Notasi tidak pernah mengubah apa yang dihitung: |z| adalah modulus kuadrat dan ditampilkan sebagai |z|², cabs(z) ditampilkan sebagai |z|, dan exp(z) tetap exp(z). Baris yang tidak dapat dibaca ditampilkan merah; klik untuk menyuntingnya sebagai teks. LaTeX menyalin rumus sebagai sumber LaTeX, sesuai tata letaknya, dan selama Buku teks aktif, pustaka rumus juga menampilkan rumus-rumusnya dalam bentuk tertata.
 help-fractals-custom-numbers = Bilangan dalam rumus (0.1, 1/3, pi, parameter) dibaca sebagai nilai presisi ganda, sekitar 16 digit, dan orbit referensi dalam beriterasi dengan nilai-nilai persis itu. Karena itu, dua rumus yang sama di atas kertas dapat berbeda jauh di dalam: 0.1*z mengalikan dengan nilai double yang terdekat dengan 0.1, sedangkan z/10 membagi dengan 10 yang eksak, dan kedua gambar itu berpisah setelah sekitar 1e15x (terukur: 5% piksel pada 1e15x, sepertiga pada 1e17x, semuanya pada 1e20x). Masing-masing gambar benar untuk rumusnya sendiri; tuliskan rumus yang memang ingin Anda bagikan.
 help-fractals-custom-library = Simpan ke pustaka di dialog menyimpan rumus beserta parameternya dengan sebuah nama (menyimpan dengan nama yang sudah ada di pustaka akan memperbarui entri itu). Fraktal ▸ Pustaka rumus… mencantumkannya untuk diterapkan, disunting, diekspor, atau dihapus; Impor menambahkan rumus-rumus dalam berkas rumus tanpa mengganti satu pun: rumus yang sudah ada di pustaka dilewati, dan rumus baru yang namanya sudah terpakai menjadi “nama (2)”. Pustaka itu adalah formulas.toml di folder yang disebutkan di bawah Berkas & data (Tentang), dan berkas itu sendiri adalah berkas rumus. Bingkai kunci tur membawa rumus sebagai formula = "..." dengan formula_params = [[re, im], ...], dan Alat > Tur dari tampilan saat ini menuliskannya untuk tampilan kustom.
@@ -1572,6 +1621,8 @@ help-shortcuts-pan = Geser
 help-key-wheel = Roda
 help-shortcuts-wheel = Zoom di posisi kursor
 help-shortcuts-box-zoom = Zoom kotak (seret persegi panjang untuk zoom ke sana)
+help-shortcuts-turn = Putar tampilan
+help-shortcuts-turn-keys = Putar tampilan 15° berlawanan arah jarum jam / searah jarum jam (dengan Shift, 1°)
 # $icon: the click-to-zoom toolbar button's symbol. "tool on": while that button is on.
 help-key-click-tool = Klik (alat { $icon } aktif)
 help-shortcuts-click = Menyelam ke titik itu; klik kanan untuk mundur
@@ -2179,6 +2230,7 @@ farm-client-detail-job-refused = Pekerjaan ini ditolak: { $why }
 farm-client-detail-job-over = Pekerjaan sudah selesai
 # $first and $last: frame numbers.
 farm-client-detail-rendering = Merender bingkai { $first }–{ $last }
+farm-client-detail-rendering-strips = Merender lajur { $first }–{ $last }
 # $time: how long nobody must use the machine ("90 s", "5 min").
 farm-client-detail-in-use = Menunggu — seseorang sedang menggunakan mesin ini; pekerjaan berlanjut setelah tidak ada yang menggunakannya selama { $time }
 farm-client-detail-paused = Dijeda — pengendali sudah diberi tahu
@@ -2260,6 +2312,8 @@ farm-ctl-local = Render juga di mesin ini
 farm-ctl-local-hover = Mesin ini dihitung sebagai satu klien.
 farm-ctl-sharing = Bagikan referensi
 farm-ctl-sharing-hover = Orbit referensi bingkai dalam dapat memakan waktu beberapa menit hingga berjam-jam untuk dibangun. Jika dibagikan, orbit itu dibangun sekali lalu diteruskan ke mesin lain. Referensi yang dibagikan adalah referensi yang berbeda tetapi sama sahnya: pada kedalaman ekstrem, segelintir piksel dapat berbeda dari bingkai yang membangun referensinya sendiri.
+farm-ctl-deepest = Bingkai terdalam lebih dulu
+farm-ctl-deepest-hover = Bagikan bingkai terdalam lebih dulu: bingkai paling lambat dibagikan selagi semua mesin sibuk, bingkai dangkal yang ringan mengisi bagian akhir, dan bingkai pertama yang tiba menunjukkan bagian tur yang paling sulit. Setiap mesin tetap merender bingkainya secara berurutan.
 farm-ctl-key = Kunci farm
 # A checkbox beside the shortened farm key: show all of it.
 farm-ctl-show-key = Tampilkan
@@ -2294,6 +2348,7 @@ farm-ctl-phase-paused = Dijeda
 farm-ctl-phase-complete = Selesai
 farm-ctl-phase-stopped = Dihentikan
 farm-ctl-phase-ended = Berakhir
+farm-ctl-phase-assembling = Merakit video
 
 ## Render on farm: the words after the status heading
 
@@ -2303,6 +2358,9 @@ farm-ctl-detail-preparing = Mengukur jangkar normalisasi di mesin ini, sekali un
 farm-ctl-detail-no-space = Menunggu ruang kosong di folder keluaran
 farm-ctl-detail-paused = Dijeda: tidak ada pekerjaan baru yang dibagikan
 farm-ctl-detail-not-rendered = Selesai dengan sejumlah bingkai tidak dirender — jalankan lagi pada folder yang sama untuk melanjutkan
+farm-ctl-detail-strips-not-rendered = Selesai dengan sejumlah lajur tidak dirender — jalankan lagi untuk melanjutkan
+farm-ctl-detail-assembling = Semua lajur sudah masuk: merakit video di mesin ini
+farm-ctl-detail-not-assembled = Lajur sudah selesai, tetapi video tidak dapat dirakit darinya
 farm-ctl-detail-stopped = Dihentikan — jalankan lagi pada folder yang sama untuk melanjutkan
 # $code: the controller process's exit code.
 farm-ctl-detail-ended = Berakhir (kode keluar { $code })
@@ -2314,6 +2372,8 @@ farm-ctl-detail-finishing = Menyelesaikan
 farm-ctl-progress = { $done } / { $total } bingkai
 # Added to the progress bar. $rate: frames per second, with decimals.
 farm-ctl-progress-rate = { $rate } bingkai/s
+farm-ctl-progress-strips = { $done } / { $total } lajur
+farm-ctl-progress-strip-time = { $time } per lajur
 # Added to the progress bar. $time: the time still to go ("38m 10s").
 farm-ctl-progress-eta = sekitar { $time } lagi
 # Facts under the progress bar, joined with " · ". $received and $sent: kilobytes per second.
@@ -2332,6 +2392,8 @@ farm-ctl-storage-low = Folder keluaran hampir penuh: tidak ada pekerjaan baru ya
 farm-ctl-gpus-differ = GPU di farm ini berbeda-beda. Bingkainya sedikit berbeda, dan hal itu dapat terlihat pada adegan yang ditahan.
 # After a warning sign. $count: the GPU classes in the farm.
 farm-ctl-gpus-differ-classes = GPU di farm ini berbeda-beda ({ $count } kelas GPU: GPU, driver, atau render uji yang berbeda). Bingkainya sedikit berbeda, dan hal itu dapat terlihat pada adegan yang ditahan.
+farm-ctl-gpus-differ-strips = GPU di farm ini berbeda-beda. Lajur-lajurnya sedikit berbeda satu sama lain dalam detail halus.
+farm-ctl-gpus-differ-classes-strips = GPU di farm ini berbeda-beda ({ $count } kelas GPU: GPU, driver, atau render uji yang berbeda). Lajur-lajurnya sedikit berbeda satu sama lain dalam detail halus.
 # $gpu: this machine's GPU, API and driver.
 farm-ctl-this-gpu = Mesin ini: { $gpu }
 # A machine whose GPU differs. $name: the machine; $note: how its GPU differs (in English); $adapter: its GPU.
@@ -2347,6 +2409,8 @@ farm-ctl-col-state = Status
 farm-ctl-col-gpu = GPU
 farm-ctl-col-frames = Bingkai
 farm-ctl-col-per-frame = Per bingkai
+farm-ctl-col-strips = Lajur
+farm-ctl-col-per-strip = Per lajur
 # How the machine delivers its frames (a speed, or "shared drive").
 farm-ctl-col-link = Koneksi
 # When the controller last heard from the machine.
@@ -2412,6 +2476,7 @@ farm-ctl-render-hover = Mulai mendengarkan klien dan render tur di klien-klien i
 ## The Render tour window (Tools ▸ Render tour…)
 
 tour-render-title = Render tur
+tour-render-vs-zoom-video = Merender setiap bingkai tur secara terpisah, sehingga tur dapat menggeser, mengikuti bingkai kunci, dan memakai fraktal serta pewarnaan apa pun. Untuk penyelaman lurus ke satu titik, Alat ▸ Render video zoom… biasanya beberapa kali lebih cepat.
 tour-render-out = Folder keluaran
 tour-render-browse = Telusuri…
 tour-render-out-hover = Jalur lengkap tempat bingkai ditulis.
@@ -2442,6 +2507,8 @@ tour-render-sequential = Berurutan
 tour-render-sequential-hover = Bingkai 0, 1, 2, … secara berurutan (bawaan).
 tour-render-progressive = Progresif
 tour-render-progressive-hover = Pratinjau seluruh tur terlebih dahulu, lalu sempurnakan hingga detail penuh: bingkai kunci dirender lebih dulu, lalu celah waktu terbesar dibelah dua sampai setiap bingkai ada. Bingkai tetap mendarat pada indeks yang benar dengan cara mana pun, sehingga Lanjutkan dan mp4 bekerja tanpa perubahan — Anda dapat berhenti lebih awal, melihat sekilas flip-book kasarnya, lalu memulai lagi dengan Lanjutkan dalam urutan mana pun.
+tour-render-deepest = Terdalam lebih dulu
+tour-render-deepest-hover = Render bingkai terdalam lebih dulu lalu naik kembali: bingkai paling lambat, dan yang paling mungkin bermasalah, datang lebih dulu, dan setiap bingkai memakai ulang orbit referensi dari bingkai lebih dalam yang sudah dirender, sehingga setiap penyelaman dalam tur membangun satu referensi, bukan satu per bingkai. Bingkai mendarat pada indeks yang benar, sehingga Lanjutkan dan mp4 bekerja tanpa perubahan. Dalam urutan ini, transisi larut menjadi potongan langsung.
 # The cost of the render. $count: frames; $seconds: the tour's length in seconds; $width × $height: the frame size in pixels; $ss: the supersampling factor.
 tour-render-summary = { $count } bingkai · tur { $seconds }s · { $width }×{ $height } ss{ $ss }
 # The disk space the frames will take (an estimate). $size: a size ("5.3 GB").
@@ -2473,6 +2540,80 @@ tour-render-failed-or-stopped = Render gagal atau dihentikan. { $last }
 tour-render-no-exe = Tidak dapat menemukan berkas program: { $why }
 # $why: the system's reason.
 tour-render-start-failed = Tidak dapat memulai render: { $why }
+zoom-video-title = Render video zoom
+zoom-video-view = { $fractal } · ke tampilan saat ini pada { $magnification } ({ $octaves } oktaf)
+zoom-video-intro = Penyelaman lurus ke pusat tampilan ini. Penyelaman dihitung sekali, sebagai cincin-cincin, dan setiap bingkai dibangun darinya, sehingga biasanya beberapa kali lebih cepat daripada Render tur, tetapi hanya dapat melakukan zoom lurus ke dalam.
+zoom-video-about = Cara kerjanya, dan kapan sebaiknya memakai Render tur
+zoom-video-about-how = Cara kerjanya: penyelaman dihitung sekali sebagai tumpukan cincin (“lajur”) di sekeliling pusat, satu untuk setiap penggandaan perbesaran. Setiap bingkai dipotong dari cincin-cincin yang ditampilkannya, lalu diwarnai, sehingga bingkai murah: laju bingkai yang lebih tinggi atau zoom yang lebih lambat menghasilkan video yang lebih panjang dalam waktu yang kurang lebih sama.
+zoom-video-about-can = Apa yang dihasilkannya: zoom yang stabil ke pusat tampilan ini, berputar jika Anda mau, ke dalam himpunan Mandelbrot atau Multibrot 3–8, dengan pewarnaan iterasi halus, estimasi jarak, relief, atau pendaran.
+zoom-video-about-limits = Batasan: tanpa penggeseran, tanpa bingkai kunci, tanpa himpunan Julia atau fraktal lain, dan tanpa pewarnaan rata-rata garis, ketaksamaan segitiga, atau perangkap orbit. Kartu grafis menyimpan sekaligus setiap cincin yang ditampilkan sebuah bingkai, sehingga ukuran besar atau anti-aliasing memerlukan banyak memorinya (perkiraan di bawah menunjukkan apakah memori kartu ini cukup). Detail halus dapat sedikit sekali berbeda dari bingkai yang dirender secara terpisah.
+zoom-video-about-tour = Render tur (Alat ▸ Render tur…) merender setiap bingkai tur secara terpisah: alat itu dapat menggeser, mengikuti bingkai kunci, mengganti fraktal, dan memakai pewarnaan apa pun, dan kebutuhan memorinya hanya sebesar satu bingkai. Setiap bingkai adalah render penuh, sehingga penyelaman yang panjang dan dalam memakan waktu jauh lebih lama. Alat ▸ Tur dari tampilan saat ini… membuat penyelaman ke tampilan ini sebagai tur.
+zoom-video-about-choose = Gunakan jendela ini untuk penyelaman lurus ke satu titik, dan Render tur untuk hal lainnya.
+zoom-video-no-julia = Video zoom menyelam ke himpunan Mandelbrot dan Multibrot 3–8, belum ke himpunan Julia.
+zoom-video-no-fractal = Untuk saat ini, video zoom menyelam ke himpunan Mandelbrot dan Multibrot 3–8, bukan ke { $fractal }.
+zoom-video-no-method = Pewarnaan ini membaca statistik yang tidak disimpan oleh lajur video zoom (rata-rata garis, ketaksamaan segitiga, perangkap orbit): pilih iterasi halus, estimasi jarak, dekomposisi, relief, atau pendaran.
+zoom-video-no-stats = Matikan { $options } terlebih dahulu: masing-masing membaca statistik orbit (rata-rata garis, ketaksamaan segitiga, atau perangkap orbit) yang tidak disimpan oleh lajur video zoom.
+zoom-video-no-period = Bagian dalam yang diwarnai menurut periode membaca siklus setiap orbit, yang tidak disimpan oleh lajur video zoom: pilih pewarnaan bagian dalam yang lain terlebih dahulu.
+zoom-video-too-shallow = Lakukan zoom ke dalam terlebih dahulu: video menyelam dari awalnya ke tampilan saat ini.
+zoom-video-out = Berkas video
+zoom-video-need-out = Beri nama berkas video terlebih dahulu.
+zoom-video-browse = Telusuri…
+zoom-video-filter = Video
+zoom-video-size = Ukuran
+zoom-video-size-custom = Kustom…
+zoom-video-size-custom-value = Kustom — { $width }×{ $height }
+zoom-video-fps = Bingkai / detik
+zoom-video-speed = Oktaf / detik
+zoom-video-speed-hover = Seberapa cepat video melakukan zoom: satu oktaf menggandakan perbesaran. Satu per detik adalah penyelaman yang stabil; durasi video adalah jumlah oktaf penyelaman dibagi nilai ini.
+zoom-video-start = Mulai dari
+zoom-video-start-hover = Perbesaran awal video (2^0 adalah seluruh himpunan). Video berakhir di tampilan saat ini.
+zoom-video-rotate = Putaran / oktaf
+zoom-video-rotate-hover = Putar gambar selagi menyelam: jumlah putaran untuk setiap penggandaan perbesaran (0 berarti tanpa putaran). Pencahayaan relief tetap terpaku pada layar.
+zoom-video-ss = Anti-aliasing
+zoom-video-ss-hover = Jumlah sampel per piksel di setiap sisi. Lajur dirender sekian kali lebih halus, sehingga 2× memakan waktu sekitar empat kali lebih lama.
+zoom-video-bla = Akselerasi BLA
+zoom-video-bla-hover = Lewati iterasi dengan aproksimasi bilinear (BLA) pada lajur yang lebih dalam dari 1e4×. Lajur dalam biasanya dirender lebih cepat dengannya, tetapi gambarnya sedikit berubah: di dekat minibrot, beberapa titik dapat meleset beberapa iterasi. Jika nonaktif, setiap iterasi dihitung.
+zoom-video-normalize = Palet mengikuti kedalaman (normalkan)
+zoom-video-normalize-hover = Sebarkan palet ke rentang lolos pada setiap saat, seperti yang dilakukan Normalkan warna dalam di layar, dan ubah dengan halus sepanjang penyelaman. Penyelaman dalam memerlukannya: setelah ~1e50×, siklus palet yang tetap berubah menjadi serpihan konfeti.
+zoom-video-normalize-off = Ini menyesuaikan palet dengan hitungan lolos, dan hanya metode Iterasi halus yang mewarnai menurut hitungan itu.
+zoom-video-keep = Simpan lajur
+zoom-video-keep-hover = Tulis juga lajur ke folder ini, sehingga video dapat diwarnai ulang nanti tanpa merender (fractadyne --assemble FOLDER). Lajur memakan banyak ruang.
+zoom-video-summary = { $frames } bingkai · video { $seconds }s · { $strips } lajur { $width }×{ $rows }
+zoom-video-memory = ≈{ $size } GB memori grafis (lajur yang terlihat dan bingkainya)
+zoom-video-memory-hover =
+    { $held ->
+        [count] Kartu grafis menyimpan sekaligus { $layers } lajur yang ditampilkan sebuah bingkai. Masing-masing hanya menyimpan jumlah iterasi, satu-satunya yang dibaca pewarnaan iterasi halus; estimasi jarak atau pendaran akan memerlukan dua kali lipatnya, pencahayaan relief empat kali lipat.
+        [distance] Kartu grafis menyimpan sekaligus { $layers } lajur yang ditampilkan sebuah bingkai. Masing-masing menyimpan jumlah iterasi dan estimasi jarak, yang dibaca pewarnaan ini: dua kali lipat kebutuhan pewarnaan iterasi halus.
+       *[all] Kartu grafis menyimpan sekaligus { $layers } lajur yang ditampilkan sebuah bingkai. Masing-masing menyimpan semua yang dibaca pencahayaan relief: empat kali lipat kebutuhan pewarnaan iterasi halus.
+    }
+zoom-video-memory-angle = Setiap lajur juga menyimpan sudut lolos setiap orbit, yang dibaca pewarnaan ini, dan bingkai menyimpannya untuk setiap sampel.
+zoom-video-disk = ≈{ $size } GB lajur di disk
+zoom-video-grid-too-big = Sampel bingkai ({ $width }×{ $height }) melebihi kapasitas tekstur { $limit } texel milik kartu grafis ini: turunkan ukuran atau anti-aliasing.
+zoom-video-too-much-memory =
+    { $held ->
+        [count] Video memerlukan ≈{ $need } GB memori grafis, lebih dari yang dapat disisihkan kartu ini dari { $have } GB miliknya: turunkan ukuran atau anti-aliasing.
+       *[other] Video memerlukan ≈{ $need } GB memori grafis, lebih dari yang dapat disisihkan kartu ini dari { $have } GB miliknya: turunkan ukuran atau anti-aliasing, atau warnai tanpa relief, estimasi jarak, atau pendaran, yang memerlukan lebih sedikit memori.
+    }
+zoom-video-memory-tight = Itu sebagian besar dari { $have } GB milik kartu ini, dan gambar di belakang dialog ini juga memakai sebagian: jika memori habis saat render, render berhenti dan memberi tahu.
+zoom-video-separate = Merender dalam proses terpisah, diwarnai seperti tampilan saat ini (sesi disimpan terlebih dahulu) — perangkat GPU yang hilang di sana tidak dapat ikut menjatuhkan sesi ini.
+zoom-video-progress = { $done } / { $total } bingkai
+zoom-video-starting = memulai…
+zoom-video-live-paused = Tampilan langsung dijeda — video memakai GPU sendirian.
+zoom-video-cancel = Batal
+zoom-video-copy-command = Salin perintah
+zoom-video-copy-command-hover = Salin baris perintah yang setara ke papan klip
+zoom-video-stop = Hentikan render
+zoom-video-render = Render
+zoom-video-render-hover = Render lajur dan rakit videonya
+zoom-video-all-gpus = Gunakan semua kartu grafis ({ $count })
+zoom-video-all-gpus-hover = Render lajur di semua kartu grafis mesin ini sekaligus, melalui render farm di komputer ini (--gpus all), lalu rakit videonya di sini. Model kartu yang berbeda menggambar beberapa titik sedikit berbeda.
+zoom-video-farm = Render di farm…
+zoom-video-farm-hover = Render lajur di beberapa mesin: membuka Alat ▸ Render di farm… dengan video ini sebagai pekerjaannya. Mesin-mesin bergabung melalui Berkas ▸ Klien render…; mesin ini merakit video setelah semua lajur masuk.
+zoom-video-finished = Video selesai → { $file }
+zoom-video-failed = Render gagal: { $why }
+zoom-video-failed-or-stopped = Render gagal atau dihentikan. { $last }
+zoom-video-no-exe = Tidak dapat menemukan berkas program: { $why }
+zoom-video-start-failed = Tidak dapat memulai render: { $why }
 
 ## The Custom formula dialog (Fractal ▸ Custom formula…)
 ## The formula language itself stays as it is in every language: function names (sin, cosh, conj…),
@@ -2514,6 +2655,21 @@ formula-param-not-numbers = { $name } bukan pasangan bilangan
 # The Apply button (also in the Formula library window).
 formula-apply = Terapkan
 formula-dialog-apply-hover = Kompilasi rumus dan tampilkan
+formula-slider-add = Tambah penggeser
+formula-slider-add-hover = Penggeser di panel Kontrol untuk satu bilangan dari sebuah parameter, setiap kali rumus ini ditampilkan. Penggeser disimpan dalam teks rumus, sebagai baris yang diawali “; @param”, sehingga ikut ke mana pun rumusnya pergi.
+formula-slider-defaults = Gunakan nilai bawaan
+formula-slider-defaults-hover = Masukkan nilai bawaan setiap penggeser ke kolom di atas. Terapkan menampilkannya.
+formula-slider-name = Nama
+formula-slider-from = Dari
+formula-slider-to = Sampai
+formula-slider-default = Bawaan
+formula-slider-remove-hover = Hapus penggeser ini. Parameternya tetap mempertahankan nilainya.
+formula-slider-part-re = { $name }, bagian real
+formula-slider-part-im = { $name }, bagian imajiner
+formula-slider-bad-parameter = Baris { $line }: penggeser hanya untuk p1 sampai p5, atau salah satu bagiannya, seperti p1.im
+formula-slider-bad-quote = Baris { $line }: nama penggeser memerlukan tanda kutip penutup
+formula-slider-bad-range = Baris { $line }: penggeser memerlukan bilangan terendah dan tertingginya, dengan urutan itu, dan dapat memiliki nilai bawaan sesudahnya
+formula-slider-unread = { $name } memiliki penggeser, tetapi rumus tidak memakai { $param }, sehingga penggeser itu tidak ditampilkan
 # Shown beside Apply while the formula is being compiled.
 formula-dialog-compiling = Mengompilasi rumus untuk GPU…
 # The grayed hint in an empty name box (also in the Formula library window).
@@ -2743,6 +2899,34 @@ panel-title = Kontrol
 panel-hide-hover = Sembunyikan panel kontrol
 # The button that brings the hidden panel back (top right of the view).
 panel-show-hover = Tampilkan panel kontrol
+panel-section-formula = Penggeser rumus
+panel-section-slice = Irisan
+slice-tilt = Miringkan
+slice-tilt-hover = Gambar adalah bidang datar: c berubah di sepanjang bidang itu, dan tidak ada yang lain yang berubah. Miringkan bidang ke arah salah satu parameter rumus, atau ke arah titik awal orbitnya, maka nilai itu juga berubah bersama c. Tidak ada yang berubah di layar sampai kemiringannya berubah.
+slice-nothing = Tidak ada
+slice-start = Awal orbit
+slice-slope-re = Kemiringan, real
+slice-slope-im = Kemiringan, imajiner
+slice-slope-hover = Seberapa besar { $name } berubah saat c berubah sebesar 1. Pada 0, bidang tidak miring.
+slice-start-re = Awal, real
+slice-start-im = Awal, imajiner
+slice-start-hover = Titik awal orbit pada titik yang dilalui bidang. Tanpa irisan, nilainya 0.
+slice-through = Melalui c =
+slice-through-hover = Bidang melalui c ini, tempat { $name } memiliki nilainya sendiri berapa pun kemiringannya.
+
+    { $re }
+    { $im }
+slice-use-center = Gunakan pusat tampilan
+slice-use-center-hover = Pertahankan bidang ini, dan mulai sekarang jadikan pusat tampilan sebagai porosnya. Setelah sekitar 1e13x, bidang yang miring dapat melompat ke gambar lain: nilai di sana hanya disimpan hingga sekitar 16 digit.
+slice-points = Melalui dua titik
+slice-first-c = c pertama
+slice-first-value = { $name } pertama
+slice-second-c = c kedua
+slice-second-value = { $name } kedua
+slice-points-apply = Gunakan titik-titik ini
+slice-points-hover = Miringkan bidang sehingga melalui kedua titik. Masing-masing adalah sebuah c, dan nilai { $name } di sana. Kotak kosong bernilai 0.
+slice-points-bad = Setiap kotak memerlukan bilangan.
+slice-points-same = Kedua titik memerlukan c yang berbeda, dan tidak boleh terlalu berdekatan sehingga kemiringannya terlalu curam.
 # Section headings.
 panel-section-navigate = Navigasi
 panel-section-coloring = Pewarnaan
@@ -2761,6 +2945,9 @@ panel-zoom-speed = Kecepatan zoom
 panel-zoom-speed-hover = Kecepatan zoom berkelanjutan dengan menahan Space (1× ≈ 2× per 1,5 s).
 panel-snap-zoom = Tepatkan zoom ke fitur
 panel-snap-zoom-hover = Saat memperbesar dengan roda mouse atau Space, tarik zoom ke arah minibrot (atau sumbu real) di dekat kursor, sehingga fitur itu bergeser ke bawah kursor dan zoom mendarat di atasnya. Makin dekat fiturnya, makin kuat tarikannya. Hanya Mandelbrot, tampilan tunggal.
+panel-view-rotation = Rotasi
+panel-view-rotation-hover = Memutar tampilan: gambar berputar berlawanan arah jarum jam pada pusatnya sebanyak derajat ini. Anda juga dapat melakukan Ctrl+seret pada tampilan, atau menekan [ dan ] (15° per tekanan, dengan Shift 1°). Tampilan tersimpan, markah, dan tur menyimpan rotasinya.
+panel-view-rotation-dial-hover = Jarum menunjuk ke arah bagian atas gambar. Klik atau seret pada dial untuk memutar tampilan.
 panel-click-zoom = Klik untuk zoom
 panel-click-zoom-hover = Jika aktif, klik kiri di tampilan akan menyelam ke dalam dengan faktor di bawah (klik kanan mundur), berpusat ulang pada titik yang diklik. Seret tetap menggeser; Shift+seret / seret kanan tetap melakukan zoom kotak. Backspace mengurungkan satu klik. Dalam tampilan ganda, fitur ini bekerja di kedua panel, dan penguncian Julia c berpindah ke Ctrl+klik selama fitur ini aktif. Tahan Shift untuk memunculkan kaca pembesar di bawah kursor yang menunjukkan tampilan yang akan Anda capai dengan klik itu, dan klik sambil menahannya untuk mengambil titik itu; Shift+SERET tetap melakukan zoom kotak.
 # The click-to-zoom factor, followed by buttons 2×, 4×, 10×…
@@ -2773,9 +2960,21 @@ panel-click-zoom-snap-hover = Setelah lompatan, hitung nukleus minibrot terdekat
 
 panel-method = Metode
 panel-method-hover = Cara data lolos dipetakan ke warna. Rata-rata garis / ketaksamaan segitiga / perangkap orbit / dekomposisi memperlihatkan struktur orbit; estimasi jarak memberi bayangan berdasarkan kedekatan dengan batas.
+coloring-needs-derivative = { $family } tidak punya estimasi jarak: hanya Mandelbrot, Multibrot 3–8, dan Phoenix yang melacak turunan yang menjadi sumbernya.
+panel-method-no-derivative = { $family } tidak punya estimasi jarak, jadi metode ini mewarnai seluruh tampilan dengan satu warna. Pilih metode lain.
+coloring-needs-statistics = { $family } tidak mencatat statistik orbit: pikselnya konvergen ke sebuah akar alih-alih lolos, sedangkan metode ini mewarnai menurut statistik orbit.
+panel-method-no-statistics = { $family } tidak mencatat statistik orbit, jadi metode ini mewarnai seluruh tampilan dengan satu warna. Pilih metode lain.
 panel-stripe-density = Kepadatan garis
 panel-stripe-tail = Hanya ekor (zoom dalam)
 panel-stripe-tail-hover = Rata-ratakan suku garis selama N iterasi terakhir setiap orbit (jendela eksponensial), bukan seluruh orbit. Pada kedalaman ekstrem, setiap orbit membayangi referensi untuk semua kecuali beberapa ratus iterasi terakhirnya, sehingga rata-rata seluruh orbit menghasilkan satu warna untuk seluruh tampilan; ekor mempertahankan kontrasnya. Orbit yang lebih pendek dari jendela tidak terpengaruh. Juga --stripe-tail N untuk --render.
+panel-orbit-shape = Bentuk
+panel-orbit-shape-hover = Aspek bentuk setiap orbit yang mewarnai bagian luar. Duri: seberapa tajam orbit berbelok. Pusaran: ke arah mana dan seberapa cepat orbit berputar. Luas: luas yang dilingkupinya di sekitar 0, bertanda sesuai arahnya. Luas sapuan: luas yang disapunya di sekitar 0, ke arah mana pun. Masing-masing memberi tampilan yang sama tekstur berbeda untuk diwarnai. Juga --orbit-shape JENIS untuk --render.
+orbit-shape-spike = Duri
+orbit-shape-swirl = Pusaran
+orbit-shape-area = Luas
+orbit-shape-swept = Luas sapuan
+panel-shape-tail-hover = Ambil bentuk dari N iterasi terakhir setiap orbit (jendela eksponensial) alih-alih seluruh orbit. Pada kedalaman besar setiap orbit mengikuti jalur yang sama kecuali pada iterasi terakhirnya, sehingga rata-rata seluruh orbit hanya sedikit berbeda di seluruh tampilan; ekor mempertahankan kontrasnya. Orbit yang lebih pendek dari jendela tidak terpengaruh. Juga --shape-tail N untuk --render.
+panel-shape-tail-length-hover = Panjang jendela dalam iterasi. Jendela pendek mewarnai menurut bentuk beberapa belokan terakhir setiap orbit; jendela panjang kembali mendekati bentuk seluruh orbit.
 panel-tail-length = Panjang ekor
 # The unit after the tail length's number: short for "iterations" (the slider reads "64 it").
 panel-tail-length-unit = it
@@ -2783,6 +2982,16 @@ panel-tail-length-hover = Panjang jendela dalam iterasi. Jendela pendek (8–32)
 panel-trap-tail = Hanya ekor (zoom dalam)
 panel-trap-tail-hover = Pendekatan akhir setiap orbit ke perangkap dihitung lebih berat daripada yang awal: jarak suatu pendekatan dihitung dua kali lebih jauh untuk setiap panjang ekor iterasi sebelum akhir orbit. Pada kedalaman ekstrem setiap orbit mengikuti referensi kecuali pada iterasi terakhirnya dan paling dekat ke perangkap di bagian bersama itu, sehingga pendekatan terdekat seluruh orbit menjadi satu warna untuk seluruh tampilan; ekor menggambar perangkap lagi. Orbit pendek hampir tidak berubah. Juga --trap-tail N untuk --render.
 panel-trap-tail-length-hover = Jumlah iterasi tempat jarak suatu pendekatan menjadi dua kali lipat. Ekor yang lebih pendek menampilkan lebih banyak iterasi terakhir setiap orbit, lebih halus dan lebih ramai; yang lebih panjang kembali mendekati pendekatan terdekat seluruh orbit.
+panel-trap-fit = Sesuaikan dengan tampilan
+panel-trap-fit-hover = Cari pengaturan yang paling baik menampilkan bentuk perangkap itu sendiri dalam tampilan ini. Fractadyne mencoba Hanya ekor dalam keadaan nonaktif dan pada sepuluh panjang dari 4 hingga 4.096 pada gambar kecil tampilan ini, lalu mempertahankan yang terbaik, sehingga dapat menyalakan atau mematikan Hanya ekor. Jika tidak ada yang menampilkan perangkap, Fractadyne mencoba lagi pada gambar yang lebih besar. Hanya bagian luar himpunan yang dinilai, dan dalam tampilan ganda hanya sisi kiri.
+panel-trap-fit-trying = Mencoba { $number } dari { $total }…
+panel-trap-fit-larger = Melihat lebih dekat: { $number } dari { $total }…
+panel-trap-fit-waiting = Menunggu tampilan…
+trap-fit-length = Sesuaikan dengan tampilan: ekor { $length } iterasi
+trap-fit-off = Sesuaikan dengan tampilan: perangkap paling jelas di sini jika Hanya ekor nonaktif
+trap-fit-none = Sesuaikan dengan tampilan: tidak ada panjang ekor yang menampilkan perangkap di sini, jadi tidak ada yang diubah
+trap-fit-stopped = Sesuaikan dengan tampilan dihentikan: tampilan atau perangkap berubah
+trap-fit-failed = Sesuaikan dengan tampilan gagal: { $error }
 panel-band-texture = Tekstur pita
 panel-band-texture-hover = Statistik setiap orbit menggeser tepi pita mengikuti teksturnya: pita tetap mempertahankan warna dan urutannya, dan setiap tepi berjumbai sepanjang garis medan, menjadi bulu atau api dengan rata-rata garis, menjadi untaian lebih panjang dengan ketaksamaan segitiga. Tampilan lalu ikut menghitung statistiknya, lebih lambat di kedalaman. Juga --band-texture NAMA untuk --render.
 panel-band-texture-none = Tidak ada
@@ -2821,17 +3030,58 @@ panel-binary-decomposition-hover = Menggelapkan separuh setiap sel yang orbitnya
 panel-binary-decomposition-strength = Kekuatan
 panel-binary-decomposition-strength-hover = Seberapa gelap separuh itu: 0 tidak sama sekali, 1 sampai hitam.
 panel-trap-shape = Bentuk perangkap
+panel-trap-center-x = Pusat perangkap x
+panel-trap-center-y = Pusat perangkap y
+panel-trap-center-hover = Letak perangkap di antara titik-titik yang dilalui orbit, bukan sebuah titik pada gambar. Memindahkannya mengubah orbit mana yang mendekatinya, sehingga pita dan cincinnya tersusun ulang. 0, 0 adalah tempat perangkap selama ini berada. Juga --trap-center X,Y untuk --render.
+panel-trap-rotation = Rotasi perangkap
+panel-trap-rotation-hover = Putar bentuk berlawanan arah jarum jam, dalam derajat. Juga --trap-rotation untuk --render.
+panel-trap-size = Ukuran perangkap
+panel-trap-size-hover = Ukuran bentuk: jari-jari lingkaran, jarak sudut terluar poligon dan bintang dari pusat; 1 adalah ukuran asli bentuk itu. Juga --trap-size untuk --render.
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
 panel-trap-phase = Fase
 panel-trap-phase-hover = Menggeser gelombang di sepanjang dirinya: satu gelombang penuh setiap 360°. Setiap fase menggambar pola pitanya sendiri.
 panel-trap-phase-animate = Animasikan fase
 panel-trap-phase-animate-hover = Memutar fase seiring waktu, dengan laju penggeser Kecepatan. Setiap bingkai menghitung ulang tampilan, jadi tampilan yang dalam beranimasi lambat.
+panel-trap-phase-turn-hover = Memutar bentuk sebagai tambahan pada rotasinya: dalam 360°, fase memutarnya ke posisi berikutnya yang tampak sama, seperlima putaran untuk bintang dan seperempat putaran untuk persegi. Setiap fase menggambar polanya sendiri.
+panel-trap-phase-pivot-hover = Memutar bentuk terhadap titik putarnya, sebagai tambahan pada rotasinya: satu putaran penuh setiap 360°. Setiap fase menggambar polanya sendiri.
+panel-trap-pivot-x = Titik putar x
+panel-trap-pivot-y = Titik putar y
+panel-trap-pivot-hover = Titik poros putaran bentuk, dinyatakan sebagai pergeseran dari pusatnya: 0, 0 memutar bentuk terhadap pusatnya sendiri. Bila titik ini tidak di pusat, rotasi dan fase menggerakkan bentuk mengitari titik ini, bahkan bila bentuknya titik atau lingkaran.
 # The square wave trap's harmonics (user 2026-11-25): how many of its odd harmonics are summed, 1 to 32.
 panel-trap-harmonics = Harmonik
 panel-trap-harmonics-hover = Berapa banyak harmonik ganjil gelombang persegi yang dijumlahkan: 1 adalah gelombang sinus, dan lebih banyak membuat sudutnya lebih tajam dan sisinya lebih curam. Masing-masing menambah sedikit perhitungan di setiap langkah setiap orbit. Juga --trap-harmonics untuk --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Berapa banyak harmonik gelombang sinus yang digambar di atasnya, masing-masing setinggi gelombang itu: 1 adalah gelombang itu saja, 2 menambahkan gelombang dengan frekuensi dua kali lipat, 3 tiga kali lipat, dan seterusnya. Masing-masing menambah sedikit perhitungan di setiap langkah setiap orbit. Juga --trap-sine-harmonics untuk --render.
+panel-inside-trap = Perangkap dalam
+panel-inside-trap-same = Sama dengan metode
+panel-inside-trap-hover = Warnai bagian dalam himpunan dengan perangkapnya sendiri, dengan bentuk dan letaknya sendiri, sementara perangkap metode mewarnai bagian luar. Sama dengan metode: satu perangkap mewarnai keduanya.
+panel-trap-on-cycle = Letakkan pada siklus
+panel-trap-on-cycle-hover = Pindahkan perangkap ke siklus tempat orbit di dalam himpunan menetap, di pusat tampilan, sehingga bagian dalam himpunan menampilkan struktur perangkap alih-alih satu warna. Titik atau silang dipusatkan pada sebuah titik siklus; lingkaran mempertahankan pusatnya dan melewati salah satu titiknya. Tekan lagi untuk titik siklus berikutnya.
+panel-trap-outline = Gambar
+panel-trap-outline-load = Muat SVG…
+panel-trap-outline-load-hover = Gunakan garis luar sebuah gambar sebagai perangkap: jalur dan bentuk dari berkas SVG, diskalakan agar pas dengan perangkap. Tampilan menyimpan garis luar itu sendiri, sehingga tetap terbuka sama tanpa berkasnya.
+trap-outline-filter = Gambar SVG
+trap-outline-none = belum ada yang dimuat
+trap-outline-loaded = Garis luar { $name }: { $segments } garis
+panel-trap-text = Teks…
+panel-trap-text-hover = Gunakan garis luar teks sebagai perangkap: ketik sebuah kata atau simbol dan pilih fon, untuk perangkap berbentuk huruf buatan Anda sendiri. Tampilan menyimpan garis luar itu sendiri, sehingga tetap terbuka sama tanpa fonnya.
+trap-text-title = Teks perangkap
+trap-text-intro = Garis luar huruf-huruf menjadi perangkap: orbit yang lewat di dekatnya diwarnai menurut seberapa dekat. Spasi hanya memberi ruang; simbol sebuah fon berfungsi seperti huruf.
+trap-text-text = Teks
+trap-text-font = Fon
+trap-text-font-file = Berkas fon…
+trap-text-font-file-hover = Gunakan berkas fon TrueType atau OpenType, misalnya salah satu fon sistem (fon simbol menghasilkan simbol).
+trap-text-font-filter = Fon
+trap-text-lines = { $segments } garis
+trap-text-refused = Tidak dapat digunakan: { $reason }
+trap-text-use = Gunakan
+trap-text-use-hover = Jadikan garis luar ini gambar perangkap.
+trap-outline-failed = { $name } tidak dapat digunakan sebagai garis luar: { $reason }
+trap-on-cycle-done = Perangkap berada pada siklus: periode { $period }, titik { $point } dari { $period }.
+trap-on-cycle-outside = Tidak ada siklus untuk meletakkan perangkap: pusat tampilan berada di luar himpunan, atau tepat di tepi bagian himpunannya.
+trap-on-cycle-family = { $family } tidak memiliki siklus tempat perangkap dapat diletakkan di sini; Mandelbrot dan Multibrot memilikinya.
+trap-on-cycle-not-ready = Orbit referensi tampilan masih dihitung. Coba lagi setelah selesai.
 panel-inside = Bagian dalam
 panel-inside-hover = Apa yang mewarnai bagian dalam himpunan.
 panel-inside-color-hover = Warna bagian dalam himpunan.
@@ -2840,6 +3090,16 @@ inside-solid = Warna polos
 inside-solid-desc = Satu warna untuk seluruh bagian dalam himpunan.
 inside-trap = Perangkap orbit
 inside-trap-desc = Seberapa dekat setiap orbit ke perangkap orbit, dalam palet dalam. Bentuknya diatur oleh Bentuk perangkap.
+inside-basin = Cekungan
+inside-basin-desc = Seberapa cepat setiap orbit menetap ke siklus penariknya, sebagai pita halus dalam palet dalam: kolam berpusar di dalam himpunan Julia, dan cincin di setiap bulatan dan minibrot himpunan Mandelbrot, yang makin rapat ke arah tepinya. Dalam himpunan Mandelbrot, di tempat orbit menetap terlalu lambat untuk berulang dalam batas iterasi, di tepi bulatan, dan pada tampilan terdalam, bagian dalam tetap satu warna.
+inside-period = Periode
+inside-period-desc = Periode siklus tempat setiap orbit menetap, satu warna dari palet dalam untuk setiap periode, sehingga bulatan dan minibrot dengan periode yang sama berbagi satu warna. Di tempat orbit menetap terlalu lambat untuk berulang dalam batas iterasi, di tepi bulatan, dan pada tampilan terdalam, bagian dalam tetap satu warna.
+panel-inside-period-shade = Bayangan
+panel-inside-period-shade-hover = Apa yang memberi bayangan pada warna periode: pengali, terang di pusat setiap bulatan dan makin gelap ke arah tepinya, atau perangkap orbit, terang di tempat siklus paling dekat dengan perangkap (bentuknya diatur oleh Bentuk perangkap).
+panel-inside-period-shade-multiplier = Pengali
+panel-inside-period-shade-trap = Perangkap orbit
+panel-inside-period-strength = Kekuatan
+panel-inside-period-strength-hover = Seberapa besar bayangan menggelapkan warna periode: 0 sama sekali tidak, sehingga setiap periode satu warna datar, 1 sepenuhnya.
 panel-inside-palette = Palet dalam
 panel-inside-palette-hover = Palet yang dipakai perangkap orbit untuk mewarnai bagian dalam.
 panel-inside-palette-same = Sama dengan luar
@@ -2858,6 +3118,13 @@ panel-out-of-set = Di luar
 panel-shadow = Bayangan
 panel-highlight = Sorotan
 panel-cycle = Siklus
+panel-iter-div = Bagi iterasi
+panel-iter-div-hover = Bagi jumlah iterasi dengan nilai ini sebelum pewarnaan, sehingga palet berulang sekian kali lebih lambat daripada yang dapat dicapai Siklus saja. Satu putaran melalui palet memerlukan sekitar { $count } iterasi.
+
+    Untuk tampilan yang jumlah iterasi lolosnya naik begitu cepat di antara piksel yang bersebelahan sehingga palet berubah menjadi moiré. “Normalkan warna dalam” memperbaiki tampilan seperti itu dengan menyesuaikan palet dengan rentangnya; membagi mempertahankan palet yang tetap dan memperlambatnya, dan begitu tampilan tidak lagi mengalami aliasing, normalisasi membiarkannya. 1 = nonaktif. Kalles Fraktaler menyebut ini “Divide iteration”.
+panel-iter-div-normalized-note = Saat ini “Normalkan warna dalam” sedang menyesuaikan palet dengan rentang tampilan ini, sehingga layar menampilkan hasil itu. Bagi lebih jauh, dan begitu tampilan tidak lagi berubah menjadi derau, palet yang tetap akan kembali.
+panel-iter-div-method-hover = Hanya metode Iterasi halus yang mewarnai jumlah iterasi, jadi ini tidak mengubah apa pun dengan metode yang sedang dipakai.
+panel-iter-div-fit-hover = Tidak mengubah apa pun selama “Selalu sesuaikan rentang” dicentang: palet disesuaikan dengan rentang lolos tampilan berapa pun pembaginya.
 panel-offset = Pergeseran
 panel-double-click-reset = Klik ganda untuk mengatur ulang.
 panel-palette-brightness = Kecerahan
@@ -2869,6 +3136,7 @@ panel-palette-saturation-hover = Warna palet lebih kuat atau lebih pudar, abu-ab
 panel-normalize-hover = Pada kedalaman ekstrem, jumlah iterasi lolos mencakup ratusan ribu, dan Siklus yang tetap membungkus palet ribuan kali di antara piksel yang bersebelahan — medan padat yang benar tampak seperti derau bintik-bintik. Ini memetakan ulang palet ke rentang lolos terukur dari tampilan (Siklus kemudian mengatur berapa sapuan palet yang mencakupnya) KETIKA tampilan benar-benar mengalami aliasing — tampilan yang halus dibiarkan, karena memetakannya ulang akan mengubah gambar tanpa alasan. Centang “Selalu sesuaikan rentang” di bawah untuk memetakan ulang dalam keadaan apa pun. Hanya metode Iterasi halus; sama dengan --normalize.
 panel-normalize-method-hover = Normalisasi menyesuaikan palet dengan hitungan lolos, dan hanya Iterasi halus yang mewarnai menurut hitungan itu.
 panel-fit-range-method-hover = Ini menyesuaikan palet dengan hitungan lolos atau nilai perangkap orbit, jadi berlaku dengan Iterasi halus dan Perangkap orbit.
+panel-shape-fitted-hover = Bentuk orbit selalu menyesuaikan palet dengan nilainya di layar, jadi ini tidak mengubah apa pun dengannya.
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = Selalu sesuaikan rentang
 panel-fit-range-hover =
@@ -3150,6 +3418,10 @@ diag-problems-note = Sejumlah perbedaan memang wajar pada perangkat keras selain
 diag-open-results = Buka hasil
 diag-attach = Lampirkan ke laporan masalah…
 diag-attach-hover = Membuka dialog laporan dengan hasil ini disertakan, sehingga issue membawa uji yang divalidasi mesin, bukan sekadar deskripsi
+diag-bundle = Simpan paket diagnostik…
+diag-bundle-hover = Satu zip berisi semua yang dibutuhkan laporan tentang mesin ini: mesinnya (OS, CPU, kartu grafis dan driver, reset driver terakhir), uji mandiri dan uji GPU terakhir, log, dan laporan crash terbaru. Folder home dan nama komputer Anda dihapus dari isinya. Jalankan uji mandiri terlebih dahulu agar paketnya paling lengkap.
+diag-bundle-saved = Tersimpan: { $path } ({ $size })
+diag-bundle-failed = Tidak dapat menyimpan paket: { $why }
 diag-console = Cetak diagnostik ke konsol
 diag-console-hover = Tampilkan baris [fd-…] di stderr mulai sekarang. Nonaktif secara bawaan saat Fractadyne diluncurkan tanpa argumen. Ini tidak mengubah apa pun tentang apa yang DIREKAM — berkas log selalu mendapatkan setiap baris — jadi biarkan nonaktif kecuali Anda sedang mengamati terminal. Hanya berlaku untuk sesi ini; gunakan flag --console atau FRACTADYNE_CONSOLE=1 untuk juga menangkap proses awal.
 diag-close = Tutup
@@ -3570,6 +3842,18 @@ autopilot-on-misi =
 autopilot-misi-finding =
     Autopilot: mencari titik Misiurewicz terdekat…
     { $seconds } s · masukan apa pun menghentikannya
+autopilot-misi-detecting = Autopilot: mencari titik Misiurewicz terdekat… { $percent }% dari orbit
+    { $seconds } s · masukan apa pun menghentikannya
+autopilot-misi-solving = Autopilot: menghitung Misiurewicz ({ $preperiod },{ $period }) hingga { $depth }
+    Langkah Newton { $step }, { $percent }% · { $seconds } s · masukan apa pun menghentikannya
+autopilot-misi-refining = Autopilot: menyelam ke Misiurewicz ({ $preperiod },{ $period }), persis hingga { $exact }
+    Memperhalus hingga { $target }: tahap { $stage } dari { $stages }, langkah { $step }, { $percent }% · masukan apa pun menghentikannya
+autopilot-misi-waiting = Autopilot: menunggu di { $exact } selagi Misiurewicz ({ $preperiod },{ $period }) diperhalus
+    Tahap { $stage } dari { $stages }, langkah { $step }, { $percent }% · masukan apa pun menghentikannya
+autopilot-misi-refine-failed = Autopilot: Misiurewicz ({ $preperiod },{ $period }) tidak dapat diperhalus melewati { $exact }
+    Penyelaman berhenti di sini
+autopilot-misi-limit-raised = Autopilot: Misiurewicz ({ $preperiod },{ $period }) telah dihitung hingga { $exact }, sebelum batas penyelaman dinaikkan
+    Penyelaman berhenti di sini · mulai lagi untuk masuk lebih dalam
 autopilot-misi-not-found =
     Autopilot: tidak ditemukan titik Misiurewicz di dekat tampilan ini
     Pencari mungkin tidak menjangkau kedalaman ini — coba target Detail
@@ -3684,6 +3968,9 @@ gpu2-state-pinned = { $state } (diatur oleh --worker-gpu)
 formula-depth-deep = Zoom dalam dengan perturbasi, rentang diperluas setelah 1e28x seperti pada fraktal bawaan (setiap langkah diiterasi: belum ada aproksimasi deret atau BLA untuk rumus kustom).
 # $why: what the formula has that keeps it off the deep-zoom path (one of the formula-depth-why messages below).
 formula-depth-direct = Render langsung ({ $why } belum memiliki bentuk zoom dalam): tajam hingga satu langkah presisi tunggal dari c mencakup satu piksel — sekitar 1e4x hingga 1e5x, dan lebih dangkal jika jauh dari titik asal.
+formula-slice-unused = Irisan memiringkan parameter yang tidak dipakai rumus ini.
+formula-slice-own-start = Irisan memiringkan titik awal orbit, tetapi rumus ini memiliki bagian init, yang menetapkan titik awal itu sendiri.
+formula-depth-why-tilted-start = titik awal yang dimiringkan
 formula-depth-why-init = bagian init
 formula-depth-why-bailout = bailout tersendiri
 formula-depth-why-variable = variabel yang dipertahankan dari langkah ke langkah
@@ -3732,6 +4019,7 @@ color-method-trap = Perangkap orbit
 color-method-distance = Estimasi jarak
 color-method-fringe = Pinggiran
 color-method-decomposition = Dekomposisi
+color-method-orbit-shape = Bentuk orbit
 method-group-escape = Hitungan lolos
 method-group-distance = Jarak
 method-group-statistics = Statistik orbit
@@ -3743,6 +4031,7 @@ method-desc-stripe = Mewarnai menurut sudut rata-rata titik-titik orbit: garis-g
 method-desc-triangle = Mewarnai menurut letak setiap langkah orbit di antara ukuran terkecil dan terbesar yang mungkin: tekstur halus di seluruh bagian luar.
 method-desc-trap = Mewarnai menurut seberapa dekat orbit ke sebuah bentuk (titik, silang, atau lingkaran), di dalam himpunan maupun di luar.
 method-desc-decomposition = Mewarnai menurut sudut saat setiap orbit lolos, yang membagi setiap pita lolos menjadi sel-sel.
+method-desc-orbit-shape = Mewarnai menurut bentuk yang digambar setiap orbit selama berjalan: seberapa tajam orbit berbelok, ke arah mana orbit berpusar, atau berapa luas yang dilingkupi atau disapunya, disesuaikan dengan rentang di layar.
 method-cost-recolors = Beralih ke metode ini langsung mewarnai ulang tampilan.
 method-cost-recalculates = Beralih ke metode ini menghitung ulang tampilan.
 method-note-no-skip = Di atas 1e4×, setiap langkah dihitung, tanpa aproksimasi deret atau BLA: lebih lambat.
@@ -3766,6 +4055,15 @@ method-sheet-render-failed = Tidak dapat dihitung di sini.
 trap-point = Titik
 trap-cross = Silang
 trap-circle = Lingkaran
+trap-line = Garis
+trap-square = Persegi
+trap-hexagon = Segi enam
+trap-star = Bintang
+trap-sine = Gelombang sinus
+trap-s-curve = Kurva S
+trap-sinc = Sinc
+trap-square-wave = Gelombang persegi
+trap-outline = Garis luar
 # Palette animation: none.
 palette-anim-off = Mati
 palette-anim-forward = Maju

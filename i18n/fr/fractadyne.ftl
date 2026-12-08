@@ -385,6 +385,8 @@ menu-tools-tour-from-view = Parcours depuis la vue actuelle…
 menu-tools-tour-from-view-hover = Créer un parcours qui zoome de la vue complète jusqu’à la vue actuelle — ajoutez une légende et réglez la durée de la plongée. Enregistré comme script de parcours (.toml) que vous pouvez modifier, lire ou rendre.
 menu-tools-render-tour = Rendre un parcours…
 menu-tools-render-tour-hover = Rendre le parcours chargé en une séquence d’images PNG (et, en option, une vidéo mp4) dans un processus séparé.
+menu-tools-render-zoom-video = Rendre une vidéo de zoom…
+menu-tools-render-zoom-video-hover = Rendre en vidéo une plongée droite depuis l’ensemble entier jusqu’à la vue actuelle. La plongée est calculée une seule fois et chaque image est construite à partir d’elle : c’est donc généralement plusieurs fois plus rapide que « Rendre un parcours », mais le zoom ne peut aller que tout droit.
 menu-tools-close-player = Fermer le lecteur de parcours
 menu-tools-close-player-hover = Arrêter le parcours, fermer son lecteur et rétablir vos propres réglages d’itérations et de coloration
 menu-tools-render-farm = Rendre sur la ferme…
@@ -490,6 +492,48 @@ dlg-save-failed = Échec de l’enregistrement : { $error }
 dlg-gpu-not-available = GPU non disponible
 # The name of the plain-text file type in a save dialog (the extension .txt is added by the code).
 dlg-filter-text = Texte
+crash-dialog-title = Fractadyne doit se fermer
+crash-dialog-body = Fractadyne a rencontré une erreur dont il ne peut pas se remettre et doit se fermer.
+
+    { $what }
+    L’erreur : { $reason }
+
+    À vérifier ou à essayer :
+    { $tips }
+
+    Un rapport de plantage a été enregistré à l’emplacement suivant :
+    { $path }
+
+    Merci de l’envoyer pour que le problème puisse être corrigé : joignez-le à un nouveau ticket sur { $url }, ou envoyez-le par e-mail à { $email }. Au prochain démarrage de Fractadyne, Aide ▸ Signaler un problème le joint pour vous.
+
+    Ouvrir le dossier qui contient le rapport ?
+crash-what-driver-compiling = Le pilote graphique ({ $module }) a planté pendant la compilation des shaders de Fractadyne.
+crash-what-driver = Le pilote graphique ({ $module }) a planté.
+crash-what-device-lost = La carte graphique a cessé de répondre, et son pilote l’a réinitialisée.
+crash-what-module = Fractadyne a planté dans { $module }.
+crash-what-native = Fractadyne a planté.
+crash-what-bug = Fractadyne s’est arrêté sur une erreur de son propre code.
+crash-what-window = La fenêtre n’a pas pu s’ouvrir.
+crash-what-no-device = Aucun périphérique graphique n’a pu être ouvert. Fractadyne a besoin d’un pilote graphique avec Vulkan, ou avec OpenGL 4.3 ou plus récent.
+crash-what-unsupported = Il manque à ce pilote graphique une fonction dont Fractadyne a besoin. Fractadyne fonctionne avec Vulkan, ou avec OpenGL 4.3 et versions ultérieures.
+crash-detail-when = Quand : { $phase }
+crash-phase-window = au démarrage, pendant l’ouverture de la fenêtre
+crash-phase-device = au démarrage, pendant l’initialisation du périphérique graphique
+crash-phase-shaders = au démarrage, pendant la préparation des shaders graphiques
+crash-phase-running = pendant l’exécution de Fractadyne
+crash-detail-shader = Shader en cours de compilation : { $shader }
+crash-detail-activity = Activité : { $activity }
+crash-detail-graphics = Carte graphique : { $card } ({ $api }, pilote { $driver })
+crash-detail-graphics-no-driver = Carte graphique : { $card } ({ $api })
+crash-tip-remote = Ceci est une session Bureau à distance, qui n’a souvent pas d’accélération graphique : lancez Fractadyne directement sur l’ordinateur lui-même.
+crash-tip-driver-vendor = Installez le pilote graphique le plus récent pour cette carte depuis le site web de { $vendor }. Si l’installateur de { $vendor } refuse, comme souvent sur les ordinateurs portables et les ordinateurs de marque (Lenovo, Dell, HP et d’autres) dont les fabricants personnalisent le pilote, prenez-le plutôt sur le site d’assistance du fabricant de l’ordinateur. Le pilote livré avec un ordinateur a souvent plusieurs années.
+crash-tip-driver = Installez le pilote graphique le plus récent depuis le site web du fabricant de la carte graphique, comme Intel, NVIDIA ou AMD. Si son installateur refuse, comme souvent sur les ordinateurs portables et les ordinateurs de marque (Lenovo, Dell, HP et d’autres) dont les fabricants personnalisent le pilote, prenez-le plutôt sur le site d’assistance du fabricant de l’ordinateur. Le pilote livré avec un ordinateur a souvent plusieurs années.
+crash-tip-other-card = Si cet ordinateur a une deuxième carte graphique (c’est le cas de nombreux portables), lancez Fractadyne sur celle-ci : fractadyne --list-adapters liste les cartes, et fractadyne --adapter 2 démarre sur la deuxième.
+crash-tip-again = Relancez Fractadyne. Si l’erreur revient, c’est le rapport de plantage qui permettra de la corriger.
+crash-tip-next-opengl = Relancez Fractadyne : il démarrera avec OpenGL au lieu de Vulkan, ce qui peut éviter ce plantage, et continuera d’utiliser OpenGL sur cet ordinateur.
+crash-tip-newer = Cherchez une version plus récente de Fractadyne (Aide ▸ Rechercher des mises à jour) : le problème y est peut-être déjà corrigé.
+gpu-unsupported-reason = { $card } via { $api } offre { $have } tampons de stockage par shader, alors que Fractadyne en demande { $need }.
+gpu-backend-failed-reason = la fenêtre n’a pas de périphérique graphique (eframe ne lui a fourni aucun état de rendu wgpu).
 
 ## Asked after a session that did not shut down cleanly
 
@@ -1467,6 +1511,8 @@ help-key-mouse-wheel = Molette de la souris
 help-nav-wheel = Zoom avant/arrière vers le curseur ; tournez-la plus vite pour zoomer davantage par cran. Avec « Zoom aimanté aux structures » activé, zoomer près d’un minibrot attire le zoom sur celui-ci.
 help-key-shift-drag = Shift+glisser
 help-nav-shift-drag = Zoom sur un cadre — tracez un rectangle et la vue zoome pour qu’il la remplisse.
+help-key-ctrl-drag = Ctrl+glisser
+help-nav-ctrl-drag = Faire tourner la vue : l’image tourne autour de son centre en suivant le pointeur. Navigation ▸ Rotation affiche l’angle ; double-cliquez dessus pour redresser la vue.
 # $icon: the click-to-zoom toolbar button's symbol.
 help-key-click-zoom = Cliquer pour zoomer ({ $icon })
 help-nav-click-zoom = Activez le bouton cible de la barre d’outils (vue simple) : un clic gauche plonge alors vers le point d’un facteur donné, un clic droit recule. Glisser déplace toujours la vue ; choisissez le facteur (2–100×) sous Navigation dans le panneau de droite. Backspace annule un clic.
@@ -1500,6 +1546,7 @@ help-options-paste = « Coller… » dans l’éditeur de dégradé importe un
 help-options-import-map = « Importer ▸ .map… », juste à côté, charge un fichier de palette .map de Fractint ou de Kalles Fraktaler. Ce sont des tables de correspondance indexées par le nombre d’itérations, sans fondu entre les entrées, et les marches de couleur franches qui en résultent font tout le style Fractint classique — c’est donc ainsi qu’elles sont importées, avec une case « Bandes franches » qui permet de fondre plutôt ces mêmes couleurs en un dégradé lisse. Les fichiers de Fractint lui-même stockent des valeurs de couleur sur 6 bits multipliées par quatre : leur blanc vaut donc 252 et non 255 ; Fractadyne le signale quand il en importe un et laisse les valeurs exactement telles qu’elles sont écrites, car les images enregistrées par Fractint lui-même portent le même 252.
 help-options-duotone = Bichromie projette la valeur sur une rampe lisse à deux couleurs (Ombre → Lumière). Binaire (ensemble) est une vue unie à deux couleurs — une couleur pleine pour les points dans l’ensemble et une autre pour l’extérieur, sans dégradé — le moyen le plus clair de voir la forme de l’ensemble.
 help-options-cycle = Cycle règle combien de fois le dégradé se répète sur la plage d’itérations (bandes plus serrées ou plus larges). Décalage fait tourner tout le dégradé.
+help-options-iter-div = « Diviser les itérations » divise le nombre d’itérations avant sa coloration, si bien que le dégradé se répète ce nombre de fois plus lentement que ne le permet Cycle seul. Sur une vue dont les nombres d’échappement grimpent de plusieurs centaines entre pixels voisins, tout réglage de Cycle transforme le dégradé en moiré ; diviser par 8 environ fait ressortir la structure tout en gardant une palette fixe. Son infobulle indique combien d’itérations prend un parcours complet du dégradé. Méthode « Itération lissée » uniquement ; sans effet avec « Toujours ajuster la plage », qui ajuste la palette à la vue quelle que soit la division du nombre.
 help-options-normalize = « Normaliser les couleurs profondes » ajuste la palette à la plage des valeurs d’échappement réellement présentes dans la vue. Les vues profondes couvrent des centaines de milliers d’itérations et, sans cela, un cycle fixe fait boucler le dégradé des milliers de fois entre pixels voisins, transformant un détail correct en mouchetures.
 help-options-log-scale = « Échelle de couleur logarithmique » répartit la palette selon le logarithme de la valeur d’échappement plutôt que linéairement. Les nombres d’échappement se concentrent vers le haut à mesure que vous descendez : un ajustement linéaire consacre alors l’essentiel du dégradé à une mince couche collée à la frontière et laisse le reste presque uni ; l’échelle logarithmique l’étale, et garde des couleurs plus stables au fil d’une vidéo de zoom quand la plage s’élargit.
 help-options-animate = Animer fait défiler les couleurs dans le temps — Avant, Arrière ou Aller-retour déplacent le décalage ; Aléatoire synthétise en continu des dégradés harmonieux qui se transforment en douceur. Vitesse règle les cycles (ou transformations) par seconde ; « Mélanger le dégradé » en tire un nouveau en mode Aléatoire.
@@ -1552,6 +1599,8 @@ help-fractals-custom = Formules personnalisées
 help-fractals-custom-text = Fractale ▸ Formule personnalisée… prend le pas d’une formule sous forme d’expressions de style Fractint : z = z^3 - p1*z + c, ou plusieurs instructions (t = sqr(z), puis z = t*t + c). z est l’itéré, c le pixel (la constante de Julia en mode Julia), p1-p5 des paramètres ; |z| est le module au carré, comme dans Fractint, et les fonctions usuelles sont disponibles (sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx, ainsi que floor, ceil, trunc et round, qui arrondissent chaque partie). log est le logarithme naturel, comme dans Fractint et en analyse complexe : ce que beaucoup de manuels notent ln (il n’y a pas de logarithme en base 10). Une formule écrite avec ln, cot, coth, Re ou Im n’est pas lue ; la vérification de syntaxe nomme la fonction à utiliser, un bouton la réécrit, et taper ln propose log. Chaque pas zoome en profondeur par perturbation, avec la même arithmétique à plage étendue au-delà de 1e28x que les fractales intégrées, sauf une formule avec une puissance dont l’exposant varie avec z ou c (comme z^c) : elle est rendue sur le chemin direct, nette jusqu’à ce qu’un pas de c en simple précision couvre un pixel, soit environ 1e4x à 1e5x, et moins profond loin de l’origine. La fenêtre de formule indique ce qui s’applique. log, sqrt et les puissances non entières prennent leurs valeurs principales, qui sautent de part et d’autre de l’axe réel négatif. La perturbation suit exactement ce saut, mais un pixel dont l’orbite franchit la coupure là où celle de la référence ne la franchit pas est ensuite poursuivi à peu près en simple précision, si bien que les vues profondes dont les orbites chevauchent une coupure y montrent du bruit (mesuré : net à 1e5x sur l’axe réel pour sqrt(z^4 + c), bruité pour les formules en log même à 1e4x). Chaque pas est itéré en entier (sans approximation par séries) : une vue profonde avec un nombre d’itérations élevé se rend donc plus lentement que celle d’une fractale intégrée. Près de sa frontière, une formule avec des fonctions a des orbites chaotiques, et une longue orbite y est suivie seulement approximativement en simple précision : à 2 000 itérations, un tiers des pixels de sin(z) + c diffèrent de ceux de l’orbite exacte, à 60 presque aucun. Les vues, les sessions et les images exportées conservent le texte de la formule.
 help-fractals-custom-sections = Les sections de Fractint fonctionnent aussi. Les instructions avant un « : » forment la section d’initialisation, exécutée une fois par pixel ; une comparaison en dernière instruction est le propre test d’échappement de la formule, l’itération continuant tant qu’elle est vraie (|z| <= 100 && |z - 1| > 0.000001 arrête une orbite qui s’échappe ou se stabilise sur 1) ; if (...), elseif (...), else et endif choisissent des instructions ; et une variable lue avant d’être affectée dans un pas a sa valeur du pas précédent (celle de la section d’initialisation, ou 0). Les comparaisons comparent les parties réelles et donnent 1 ou 0, && et || les combinent, et une affectation est aussi une valeur (a = b = pixel). pixel, p1-p5, pi et e peuvent être affectés, et gardent leur propre valeur jusqu’à ce qu’ils le soient ; maxit est le nombre d’itérations et ismand vaut 1 (la forme Mandelbrot de la formule). Une formule qui utilise l’un de ces éléments, ou un arrondi, est rendue sur le chemin direct, sans zoom profond. Bibliothèque de formules > Importer lit aussi les fichiers .frm de Fractint. Chaque entrée lisible devient une formule, et sa ligne indique ce que la lecture a changé : fn1-fn4 prennent les valeurs par défaut de Fractint (sin, sqr, sinh, cosh) ; la variable c de Fractint est renommée c_, car c est ici le pixel ; un nom que rien n’affecte vaut 0, comme dans Fractint ; les blancs dans un nom sont supprimés (end if devient endif), comme Fractint les supprime. Le message de l’importation compte les entrées illisibles et donne la raison la plus fréquente : les variables d’écran et de vue (whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr et les nombres aléatoires ne sont pas pris en charge. Les classiques Fractint de la Collection (Magnet, Nova, Spider, Manowar et d’autres) sont écrits avec ces sections.
 help-fractals-custom-editor = Dans le champ de formule, les parenthèses prennent une couleur par niveau d’imbrication ; la paire voisine du curseur est mise en évidence, et une parenthèse sans partenaire est affichée en rouge (celles d’un commentaire ne comptent pas, car l’analyseur les ignore). Les noms se complètent pendant la saisie : après deux lettres, une liste propose les fonctions, les noms et vos propres variables qui commencent ainsi. Haut et Bas choisissent, Tab ou Enter en prend un (une fonction arrive avec sa parenthèse ouvrante), Esc ferme la liste, et Enter après un nom saisi en entier commence toujours une nouvelle ligne.
+help-fractals-custom-slice = L’image d’une formule peut être inclinée. C’est un plan : c y varie, et les paramètres restent fixes. La section Coupe du panneau de contrôle, quand une formule personnalisée est affichée, incline le plan vers l’un des paramètres qu’utilise la formule, ou vers le point de départ de ses orbites, pour que celui-ci varie lui aussi à travers l’image. Choisissez-le sous Incliner, puis faites glisser la pente (ses parties réelle et imaginaire) : de combien il varie quand c varie de 1. L’image pivote autour du point indiqué sous « Passe par c = », qui est le centre de la vue au moment où vous choisissez ce qu’il faut incliner. « Utiliser le centre de la vue » la fait pivoter autour d’un nouveau centre, et « Par deux points » trouve la pente qui fait passer le plan par deux points. Un paramètre incliné zoome aussi profond que la formule, sauf s’il s’agit d’un exposant. Un exposant ou un départ incliné est dessiné directement : dès que vous le choisissez, l’image est nette jusqu’à environ 1e4x à 1e5x, y compris dans une vue de Julia (qui part du pixel, si bien qu’un départ incliné n’y est pas incliné). Les vues enregistrées, les sessions, les formules enregistrées et les parcours conservent la coupe.
+help-fractals-custom-sliders = Une formule peut avoir des curseurs. « Ajouter un curseur », sous les paramètres, donne à un nombre d’un paramètre (sa partie réelle ou sa partie imaginaire) un curseur dans le panneau de contrôle, avec un nom, une plage et une valeur par défaut ; il apparaît chaque fois que cette formule est affichée, d’où qu’elle ait été chargée, et le panneau défile jusqu’à lui. Faire glisser un curseur change l’image au fur et à mesure. Au-delà d’environ 1e4x, une formule à zoom profond calcule une nouvelle orbite de référence pour chaque valeur : une vue profonde suit donc le curseur plus lentement. Une valeur saisie à côté d’un curseur peut sortir de sa plage, et un double-clic revient à la valeur par défaut. Chaque curseur est une ligne de commentaire dans le texte de la formule, « ; @param p1 "Name" min max default » (p1.im pour la partie imaginaire) : il suit donc le texte partout, et un paramètre sans valeur part de la valeur par défaut de son curseur. Une ligne illisible n’empêche jamais la formule de fonctionner : la fenêtre indique ce qui ne va pas.
 help-fractals-custom-textbook = « Mise en forme » (l’interrupteur au-dessus de la formule) l’affiche composée comme dans un manuel, et permet de la modifier sur place. Tapez comme dans le texte : / fait une fraction du terme qui le précède, ^ un exposant (+, - ou = tapé à la fin d’un exposant en fait sortir), ( des parenthèses, ou un appel après le nom d’une fonction, | des barres, et une virgule entre parenthèses une constante complexe. Les flèches parcourent la formule, Haut et Bas passent d’un numérateur à son dénominateur, Tab va à la case vide suivante ; Backspace au début d’une fraction ou d’une paire de parenthèses la sélectionne, et un second appui la supprime en gardant ce qu’elle contenait. Copier, coller et annuler fonctionnent comme dans un champ de texte, les noms s’y complètent de la même façon, et le pavé tape dans la formule composée (□² élève au carré ce qui précède le curseur, une touche de fonction enveloppe la sélection). Chaque modification est réécrite dans le texte, si bien que les deux vues contiennent toujours la même formule ; une ligne que vous n’avez pas modifiée garde son espacement et son commentaire. La notation ne change jamais ce qui est calculé : |z| est le module au carré et s’affiche |z|², cabs(z) s’affiche |z|, et exp(z) reste exp(z). Une ligne illisible s’affiche en rouge ; cliquez dessus pour la modifier comme texte. LaTeX copie la formule sous forme de source LaTeX, telle qu’elle est composée, et tant que « Mise en forme » est activé, la bibliothèque de formules affiche aussi ses formules composées.
 help-fractals-custom-numbers = Les nombres d’une formule (0.1, 1/3, pi, les paramètres) sont lus comme des valeurs en double précision, environ 16 chiffres, et l’orbite de référence profonde itère avec exactement ces valeurs. Deux formules égales sur le papier peuvent donc différer en profondeur : 0.1*z multiplie par le double le plus proche de 0.1, tandis que z/10 divise par un 10 exact, et les deux images divergent au-delà d’environ 1e15x (mesuré : 5 % des pixels à 1e15x, un tiers à 1e17x, tous à 1e20x). Chaque image est correcte pour sa propre formule ; écrivez celle que vous voulez partager.
 help-fractals-custom-library = Le bouton « Enregistrer dans la bibliothèque » de la fenêtre conserve une formule et ses paramètres sous un nom (enregistrer sous un nom que la bibliothèque contient déjà met à jour cette entrée). Fractale ▸ Bibliothèque de formules… les liste pour les appliquer, les modifier, les exporter ou les supprimer ; Importer ajoute les formules d’un fichier de formules sans en remplacer aucune : une formule que la bibliothèque a déjà est ignorée, et une nouvelle dont le nom est pris devient « nom (2) ». La bibliothèque est formulas.toml dans le dossier indiqué sous Fichiers et données (À propos), lui-même un fichier de formules. Une image clé de parcours porte une formule sous la forme formula = "..." avec formula_params = [[re, im], ...], et Outils > Parcours depuis la vue actuelle les écrit pour une vue personnalisée.
@@ -1589,6 +1638,8 @@ help-shortcuts-pan = Déplacer la vue
 help-key-wheel = Molette
 help-shortcuts-wheel = Zoom au curseur
 help-shortcuts-box-zoom = Zoom sur un cadre (tracer un rectangle pour zoomer dessus)
+help-shortcuts-turn = Faire tourner la vue
+help-shortcuts-turn-keys = Faire tourner la vue de 15° dans le sens antihoraire / horaire (avec Shift, 1°)
 # $icon: the click-to-zoom toolbar button's symbol. "tool on": while that button is on.
 help-key-click-tool = Clic (outil { $icon } actif)
 help-shortcuts-click = Plonger vers le point ; le clic droit recule
@@ -2196,6 +2247,7 @@ farm-client-detail-job-refused = Tâche refusée : { $why }
 farm-client-detail-job-over = La tâche est terminée
 # $first and $last: frame numbers.
 farm-client-detail-rendering = Rendu des images { $first }–{ $last }
+farm-client-detail-rendering-strips = Rendu des bandes { $first }–{ $last }
 # $time: how long nobody must use the machine ("90 s", "5 min").
 farm-client-detail-in-use = En attente — quelqu’un utilise cette machine ; le travail reprendra quand personne ne l’aura utilisée depuis { $time }
 farm-client-detail-paused = En pause — le contrôleur a été prévenu
@@ -2289,6 +2341,8 @@ farm-ctl-local = Calculer aussi sur cette machine
 farm-ctl-local-hover = Cette machine compte comme un client.
 farm-ctl-sharing = Partager les références
 farm-ctl-sharing-hover = L’orbite de référence d’une image profonde peut prendre de quelques minutes à plusieurs heures à construire. Partagée, elle est construite une seule fois et transmise aux autres machines. Une référence partagée est une référence différente, tout aussi valable : à profondeur extrême, une poignée de pixels peuvent différer d’une image qui a construit la sienne.
+farm-ctl-deepest = Images les plus profondes d’abord
+farm-ctl-deepest-hover = Distribuer d’abord les images les plus profondes : les plus lentes partent pendant que toutes les machines sont occupées, les images peu profondes et bon marché remplissent la fin, et les premières images arrivées montrent la partie la plus difficile du parcours. Chaque machine calcule toujours ses images dans l’ordre.
 farm-ctl-key = Clé de ferme
 # A checkbox beside the shortened farm key: show all of it.
 farm-ctl-show-key = Afficher
@@ -2327,6 +2381,7 @@ farm-ctl-phase-paused = En pause
 farm-ctl-phase-complete = Achevé
 farm-ctl-phase-stopped = Arrêté
 farm-ctl-phase-ended = Terminé
+farm-ctl-phase-assembling = Assemblage de la vidéo
 
 ## Render on farm: the words after the status heading
 
@@ -2336,6 +2391,9 @@ farm-ctl-detail-preparing = Mesure des ancres de normalisation sur cette machine
 farm-ctl-detail-no-space = En attente d’espace dans le dossier de sortie
 farm-ctl-detail-paused = En pause : aucun nouveau travail n’est distribué
 farm-ctl-detail-not-rendered = Terminé avec des images non rendues — relancez sur le même dossier pour reprendre
+farm-ctl-detail-strips-not-rendered = Terminé avec des bandes non rendues — relancez pour reprendre
+farm-ctl-detail-assembling = Toutes les bandes sont arrivées : assemblage de la vidéo sur cette machine
+farm-ctl-detail-not-assembled = Les bandes sont terminées, mais la vidéo n’a pas pu être assemblée à partir d’elles
 farm-ctl-detail-stopped = Arrêté — relancez sur le même dossier pour reprendre
 # $code: the controller process's exit code.
 farm-ctl-detail-ended = Terminé (code de sortie { $code })
@@ -2351,6 +2409,12 @@ farm-ctl-progress =
     }
 # Added to the progress bar. $rate: frames per second, with decimals.
 farm-ctl-progress-rate = { $rate } images/s
+farm-ctl-progress-strips =
+    { $total ->
+        [one] { $done } / { $total } bande
+       *[other] { $done } / { $total } bandes
+    }
+farm-ctl-progress-strip-time = { $time } par bande
 # Added to the progress bar. $time: the time still to go ("38m 10s").
 farm-ctl-progress-eta = encore environ { $time }
 # Facts under the progress bar, joined with " · ". $received and $sent: kilobytes per second.
@@ -2369,6 +2433,8 @@ farm-ctl-storage-low = Le dossier de sortie est presque plein : aucun nouveau t
 farm-ctl-gpus-differ = Les GPU diffèrent dans cette ferme. Leurs images diffèrent légèrement, ce qui peut se voir dans un plan fixe.
 # After a warning sign. $count: the GPU classes in the farm.
 farm-ctl-gpus-differ-classes = Les GPU diffèrent dans cette ferme ({ $count } classes de GPU : GPU, pilotes ou rendus de sondage différents). Leurs images diffèrent légèrement, ce qui peut se voir dans un plan fixe.
+farm-ctl-gpus-differ-strips = Les GPU diffèrent dans cette ferme. Leurs bandes diffèrent légèrement les unes des autres dans les détails fins.
+farm-ctl-gpus-differ-classes-strips = Les GPU diffèrent dans cette ferme ({ $count } classes de GPU : GPU, pilotes ou rendus de sondage différents). Leurs bandes diffèrent légèrement les unes des autres dans les détails fins.
 # $gpu: this machine's GPU, API and driver.
 farm-ctl-this-gpu = Cette machine : { $gpu }
 # A machine whose GPU differs. $name: the machine; $note: how its GPU differs (in English); $adapter: its GPU.
@@ -2384,6 +2450,8 @@ farm-ctl-col-state = État
 farm-ctl-col-gpu = GPU
 farm-ctl-col-frames = Images
 farm-ctl-col-per-frame = Par image
+farm-ctl-col-strips = Bandes
+farm-ctl-col-per-strip = Par bande
 # How the machine delivers its frames (a speed, or "shared drive").
 farm-ctl-col-link = Liaison
 # When the controller last heard from the machine.
@@ -2461,6 +2529,7 @@ farm-ctl-render-hover = Commencer à écouter les clients et rendre le parcours 
 ## The Render tour window (Tools ▸ Render tour…)
 
 tour-render-title = Rendu d’un parcours
+tour-render-vs-zoom-video = Rend chaque image du parcours séparément : un parcours peut donc faire des panoramiques, suivre des images clés et utiliser n’importe quelle fractale et coloration. Pour une plongée droite vers un point, Outils ▸ Rendre une vidéo de zoom… est généralement plusieurs fois plus rapide.
 tour-render-out = Dossier de sortie
 tour-render-browse = Parcourir…
 tour-render-out-hover = Chemin complet où les images sont écrites.
@@ -2491,6 +2560,8 @@ tour-render-sequential = Séquentiel
 tour-render-sequential-hover = Image 0, 1, 2, … dans l’ordre (par défaut).
 tour-render-progressive = Progressif
 tour-render-progressive-hover = Prévisualiser d’abord tout le parcours, puis affiner jusqu’au plein détail : les images clés sont rendues en premier, puis les plus grands écarts temporels sont coupés en deux jusqu’à ce que chaque image existe. Les images arrivent à leurs bons indices dans les deux cas : la reprise et le mp4 fonctionnent donc sans changement — vous pouvez vous arrêter tôt, jeter un œil au folioscope grossier, puis relancer avec la reprise, dans l’un ou l’autre ordre.
+tour-render-deepest = Plus profondes d’abord
+tour-render-deepest-hover = Rendre d’abord les images les plus profondes, puis remonter : les images les plus lentes, et celles qui risquent le plus de mal tourner, passent en premier, et chaque image réutilise l’orbite de référence d’une image plus profonde déjà rendue, si bien que chaque plongée du parcours construit une seule référence au lieu d’une par image. Les images arrivent à leurs bons indices : la reprise et le mp4 fonctionnent donc sans changement. Dans cet ordre, un fondu enchaîné devient une coupe franche.
 # The cost of the render. $count: frames; $seconds: the tour's length in seconds; $width × $height: the frame size in pixels; $ss: the supersampling factor.
 tour-render-summary =
     { $count ->
@@ -2530,6 +2601,84 @@ tour-render-failed-or-stopped = Le rendu a échoué ou a été arrêté. { $last
 tour-render-no-exe = Impossible de trouver l’exécutable : { $why }
 # $why: the system's reason.
 tour-render-start-failed = Impossible de démarrer le rendu : { $why }
+zoom-video-title = Rendu d’une vidéo de zoom
+zoom-video-view = { $fractal } · vers la vue actuelle à { $magnification } ({ $octaves } octaves)
+zoom-video-intro = Une plongée droite vers le centre de cette vue. La plongée est calculée une seule fois, sous forme d’anneaux, et chaque image est construite à partir d’eux : c’est donc généralement plusieurs fois plus rapide que « Rendre un parcours », mais le zoom ne peut aller que tout droit.
+zoom-video-about = Fonctionnement, et quand utiliser plutôt « Rendre un parcours »
+zoom-video-about-how = Fonctionnement : la plongée est calculée une seule fois sous la forme d’une pile d’anneaux (« bandes ») autour du centre, un par doublement du grossissement. Chaque image est découpée dans les anneaux qu’elle montre, puis colorée : les images coûtent donc peu, et une cadence plus élevée ou un zoom plus lent donne une vidéo plus longue en à peu près le même temps.
+zoom-video-about-can = Ce qu’elle produit : un zoom régulier vers le centre de cette vue, en tournant si vous le souhaitez, dans l’ensemble de Mandelbrot ou Multibrot 3–8, avec une coloration lissée, par estimation de distance, en relief ou en lueur.
+zoom-video-about-limits = Limites : pas de panoramique, pas d’images clés, ni ensembles de Julia ni autres fractales, et pas de coloration par rayures, inégalité triangulaire ou piège orbital. La carte graphique garde en mémoire à la fois tous les anneaux qu’une image montre : une grande taille ou l’anticrénelage demandent donc beaucoup de sa mémoire (l’estimation ci-dessous indique si cette carte en a assez). Les détails fins peuvent différer très légèrement d’une image rendue séparément.
+zoom-video-about-tour = « Rendre un parcours » (Outils ▸ Rendre un parcours…) rend chaque image d’un parcours séparément : il peut faire des panoramiques, suivre des images clés, changer de fractale et utiliser n’importe quelle coloration, et il ne lui faut que la mémoire d’une image. Chaque image est un rendu complet : une plongée longue et profonde prend donc beaucoup plus de temps. Outils ▸ Parcours depuis la vue actuelle… crée une plongée vers cette vue sous forme de parcours.
+zoom-video-about-choose = Utilisez cette fenêtre pour une plongée droite vers un point, et « Rendre un parcours » pour tout le reste.
+zoom-video-no-julia = Les vidéos de zoom plongent dans l’ensemble de Mandelbrot et Multibrot 3–8, pas encore dans les ensembles de Julia.
+zoom-video-no-fractal = Pour l’instant, les vidéos de zoom plongent dans l’ensemble de Mandelbrot et Multibrot 3–8, pas dans { $fractal }.
+zoom-video-no-method = Cette coloration lit des statistiques que les bandes d’une vidéo de zoom ne conservent pas (rayures, inégalité triangulaire, piège orbital) : choisissez itération lissée, estimation de distance, décomposition, relief ou lueur.
+zoom-video-no-stats = Désactivez d’abord { $options } : chacune de ces options lit une statistique d’orbite (rayures, inégalité triangulaire ou piège orbital) que les bandes d’une vidéo de zoom ne conservent pas.
+zoom-video-no-period = Un intérieur coloré selon la période lit le cycle de chaque orbite, que les bandes d’une vidéo de zoom ne conservent pas : choisissez d’abord un autre intérieur.
+zoom-video-too-shallow = Zoomez d’abord : la vidéo plonge depuis son début jusqu’à la vue actuelle.
+zoom-video-out = Fichier vidéo
+zoom-video-need-out = Nommez d’abord le fichier vidéo.
+zoom-video-browse = Parcourir…
+zoom-video-filter = Vidéo
+zoom-video-size = Taille
+zoom-video-size-custom = Personnalisée…
+zoom-video-size-custom-value = Personnalisée — { $width }×{ $height }
+zoom-video-fps = Images / seconde
+zoom-video-speed = Octaves / seconde
+zoom-video-speed-hover = La vitesse de zoom de la vidéo : une octave double le grossissement. Une par seconde donne une plongée régulière ; la vidéo dure le nombre d’octaves de la plongée divisé par cette valeur.
+zoom-video-start = Commence à
+zoom-video-start-hover = Le grossissement de départ de la vidéo (2^0 correspond à l’ensemble entier). Elle se termine sur la vue actuelle.
+zoom-video-rotate = Tours / octave
+zoom-video-rotate-hover = Faire tourner l’image pendant la plongée : nombre de tours par doublement du grossissement (0 pour aucun). L’éclairage en relief reste fixe par rapport à l’écran.
+zoom-video-ss = Anticrénelage
+zoom-video-ss-hover = Échantillons par pixel le long de chaque côté. Les bandes sont rendues d’autant plus finement : 2× prend donc environ quatre fois plus de temps.
+zoom-video-bla = Accélération BLA
+zoom-video-bla-hover = Sauter des itérations par approximation bilinéaire (BLA) dans les bandes plus profondes que 1e4×. Les bandes profondes se rendent généralement plus vite ainsi, mais l’image change légèrement : près d’un minibrot, quelques points peuvent être décalés de plusieurs itérations. Désactivé, chaque itération est calculée.
+zoom-video-normalize = La palette suit la profondeur (normaliser)
+zoom-video-normalize-hover = Étaler la palette sur la plage d’échappement de chaque instant, comme le fait « Normaliser les couleurs profondes » à l’écran, en évoluant en douceur au fil de la plongée. Les plongées profondes en ont besoin : au-delà de ~1e50×, un cycle de palette fixe se transforme en confettis.
+zoom-video-normalize-off = Cette option ajuste la palette aux nombres d’échappement, et seule la méthode « Itération lissée » colore selon eux.
+zoom-video-keep = Conserver les bandes
+zoom-video-keep-hover = Écrire aussi les bandes dans ce dossier, pour pouvoir recolorer la vidéo plus tard sans nouveau rendu (fractadyne --assemble DOSSIER). Elles prennent beaucoup de place.
+zoom-video-summary =
+    { $frames ->
+        [one] { $frames } image · { $seconds } s de vidéo · { $strips } bandes de { $width }×{ $rows }
+       *[other] { $frames } images · { $seconds } s de vidéo · { $strips } bandes de { $width }×{ $rows }
+    }
+zoom-video-memory = ≈{ $size } GB de mémoire graphique (les bandes visibles et l’image)
+zoom-video-memory-hover =
+    { $held ->
+        [count] La carte garde en mémoire les { $layers } bandes qu’une image montre à la fois. Chacune ne conserve que le nombre d’itérations, qui est tout ce que lit la coloration lissée ; l’estimation de distance ou la lueur demanderaient deux fois plus, l’éclairage en relief quatre fois plus.
+        [distance] La carte garde en mémoire les { $layers } bandes qu’une image montre à la fois. Chacune conserve le nombre d’itérations et l’estimation de distance, que lit cette coloration : deux fois ce dont a besoin la coloration lissée.
+       *[all] La carte garde en mémoire les { $layers } bandes qu’une image montre à la fois. Chacune conserve tout ce que lit l’éclairage en relief : quatre fois ce dont a besoin la coloration lissée.
+    }
+zoom-video-memory-angle = Chaque bande conserve aussi l’angle d’échappement de chaque orbite, que lit cette coloration, et l’image le conserve pour chaque échantillon.
+zoom-video-disk = ≈{ $size } GB de bandes sur le disque
+zoom-video-grid-too-big = Les échantillons des images ({ $width }×{ $height }) dépassent ce que peuvent contenir les textures de cette carte graphique, limitées à { $limit } texels de côté : réduisez la taille ou l’anticrénelage.
+zoom-video-too-much-memory =
+    { $held ->
+        [count] La vidéo demande ≈{ $need } GB de mémoire graphique, plus que les { $have } GB de cette carte ne peuvent en fournir : réduisez la taille ou l’anticrénelage.
+       *[other] La vidéo demande ≈{ $need } GB de mémoire graphique, plus que les { $have } GB de cette carte ne peuvent en fournir : réduisez la taille ou l’anticrénelage, ou colorez sans relief, estimation de distance ni lueur, ce qui demande moins.
+    }
+zoom-video-memory-tight = C’est l’essentiel des { $have } GB de cette carte, et l’image derrière cette fenêtre en occupe aussi : si le rendu manque de mémoire, il s’arrête et le signale.
+zoom-video-separate = Le rendu se fait dans un processus séparé, avec la coloration actuelle de la vue (la session est d’abord enregistrée) — une perte du périphérique GPU là-bas ne peut pas emporter cette session avec elle.
+zoom-video-progress = { $done } / { $total } images
+zoom-video-starting = démarrage…
+zoom-video-live-paused = Vue en direct en pause — la vidéo a le GPU pour elle seule.
+zoom-video-cancel = Annuler
+zoom-video-copy-command = Copier la commande
+zoom-video-copy-command-hover = Copier la ligne de commande équivalente dans le presse-papiers
+zoom-video-stop = Arrêter le rendu
+zoom-video-render = Lancer le rendu
+zoom-video-render-hover = Rendre les bandes et assembler la vidéo
+zoom-video-all-gpus = Utiliser toutes les cartes graphiques ({ $count })
+zoom-video-all-gpus-hover = Rendre les bandes sur toutes les cartes graphiques de cette machine à la fois, via une ferme de rendu sur cet ordinateur (--gpus all), puis assembler la vidéo ici. Des modèles de cartes différents dessinent quelques points légèrement différemment.
+zoom-video-farm = Rendre sur la ferme…
+zoom-video-farm-hover = Rendre les bandes sur plusieurs machines : ouvre Outils ▸ Rendre sur la ferme… avec cette vidéo comme tâche. Les machines la rejoignent depuis Fichier ▸ Client de rendu… ; cette machine assemble la vidéo une fois toutes les bandes arrivées.
+zoom-video-finished = Vidéo terminée → { $file }
+zoom-video-failed = Échec du rendu : { $why }
+zoom-video-failed-or-stopped = Le rendu a échoué ou a été arrêté. { $last }
+zoom-video-no-exe = Impossible de trouver l’exécutable : { $why }
+zoom-video-start-failed = Impossible de démarrer le rendu : { $why }
 
 ## The Custom formula dialog (Fractal ▸ Custom formula…)
 ## The formula language itself stays as it is in every language: function names (sin, cosh, conj…),
@@ -2571,6 +2720,21 @@ formula-param-not-numbers = { $name } n’est pas une paire de nombres
 # The Apply button (also in the Formula library window).
 formula-apply = Appliquer
 formula-dialog-apply-hover = Compiler la formule et l’afficher
+formula-slider-add = Ajouter un curseur
+formula-slider-add-hover = Un curseur dans le panneau de contrôle pour un nombre d’un paramètre, chaque fois que cette formule est affichée. Il est conservé dans le texte de la formule, sous forme d’une ligne qui commence par « ; @param », et suit donc la formule partout.
+formula-slider-defaults = Utiliser les valeurs par défaut
+formula-slider-defaults-hover = Placer la valeur par défaut de chaque curseur dans les champs ci-dessus. « Appliquer » l’affiche.
+formula-slider-name = Nom
+formula-slider-from = De
+formula-slider-to = À
+formula-slider-default = Par défaut
+formula-slider-remove-hover = Supprimer ce curseur. Le paramètre garde sa valeur.
+formula-slider-part-re = { $name }, partie réelle
+formula-slider-part-im = { $name }, partie imaginaire
+formula-slider-bad-parameter = Ligne { $line } : un curseur porte sur un paramètre de p1 à p5, ou sur l’une de ses parties, comme p1.im
+formula-slider-bad-quote = Ligne { $line } : il manque le guillemet fermant du nom du curseur
+formula-slider-bad-range = Ligne { $line } : un curseur a besoin de sa plus petite et de sa plus grande valeur, dans cet ordre, et peut avoir une valeur par défaut après elles
+formula-slider-unread = { $name } a un curseur, mais la formule n’utilise pas { $param } : il n’est donc pas affiché
 # Shown beside Apply while the formula is being compiled.
 formula-dialog-compiling = Compilation de la formule pour le GPU…
 # The grayed hint in an empty name box (also in the Formula library window).
@@ -2824,6 +2988,34 @@ panel-title = Contrôles
 panel-hide-hover = Masquer le panneau de contrôle
 # The button that brings the hidden panel back (top right of the view).
 panel-show-hover = Afficher le panneau de contrôle
+panel-section-formula = Curseurs de la formule
+panel-section-slice = Coupe
+slice-tilt = Incliner
+slice-tilt-hover = L’image est un plan : c y varie, et rien d’autre. Inclinez-le vers l’un des paramètres de la formule, ou vers le point de départ de ses orbites, et celui-ci varie aussi avec c. Rien ne change à l’écran tant que la pente ne change pas.
+slice-nothing = Rien
+slice-start = Départ de l’orbite
+slice-slope-re = Pente, partie réelle
+slice-slope-im = Pente, partie imaginaire
+slice-slope-hover = De combien { $name } varie quand c varie de 1. À 0, le plan n’est pas incliné.
+slice-start-re = Départ, partie réelle
+slice-start-im = Départ, partie imaginaire
+slice-start-hover = Le point de départ des orbites au point par lequel passe le plan. Sans coupe, il vaut 0.
+slice-through = Passe par c =
+slice-through-hover = Le plan passe par ce c, où { $name } garde sa propre valeur quelle que soit la pente.
+
+    { $re }
+    { $im }
+slice-use-center = Utiliser le centre de la vue
+slice-use-center-hover = Conserver ce plan, et le faire pivoter désormais autour du centre de la vue. Au-delà d’environ 1e13x, un plan incliné peut sauter vers une autre image : la valeur en ce point n’est conservée qu’à environ 16 chiffres.
+slice-points = Par deux points
+slice-first-c = Premier c
+slice-first-value = Premier { $name }
+slice-second-c = Deuxième c
+slice-second-value = Deuxième { $name }
+slice-points-apply = Utiliser ces points
+slice-points-hover = Incliner le plan pour qu’il passe par les deux points. Chacun est un c, avec la valeur qu’y prend { $name }. Une case vide vaut 0.
+slice-points-bad = Chaque case doit contenir un nombre.
+slice-points-same = Les deux points doivent avoir des c différents, et pas si proches que la pente devienne trop raide.
 # Section headings.
 panel-section-navigate = Navigation
 panel-section-coloring = Coloration
@@ -2842,6 +3034,9 @@ panel-zoom-speed = Vitesse de zoom
 panel-zoom-speed-hover = Vitesse du zoom continu avec Space maintenu (1× ≈ 2× par 1,5 s).
 panel-snap-zoom = Zoom aimanté aux structures
 panel-snap-zoom-hover = Pendant un zoom avant à la molette ou avec Space, attirer le zoom vers un minibrot (ou l’axe réel) proche du curseur, pour qu’il glisse sous le curseur et que le zoom aboutisse dessus. Plus la structure est proche, plus l’attraction est forte. Mandelbrot uniquement, vue simple.
+panel-view-rotation = Rotation
+panel-view-rotation-hover = Fait tourner la vue : l’image tourne de ce nombre de degrés dans le sens antihoraire autour de son centre. Vous pouvez aussi faire Ctrl+glisser sur la vue, ou appuyer sur [ et ] (15° par appui, 1° avec Shift). Les vues enregistrées, les signets et les parcours conservent la rotation.
+panel-view-rotation-dial-hover = L’aiguille indique où se trouve le haut de l’image. Cliquez ou faites glisser sur le cadran pour faire tourner la vue.
 panel-click-zoom = Cliquer pour zoomer
 panel-click-zoom-hover = Activé, un clic gauche dans la vue plonge du facteur ci-dessous (le clic droit recule), en recentrant sur le point cliqué. Glisser déplace toujours la vue ; Shift+glisser / glisser avec le bouton droit font toujours un zoom sur cadre. Backspace annule un clic. En vue double, cela fonctionne sur l’un ou l’autre volet, et l’épinglage du Julia c passe à Ctrl+clic tant que cette option est active. Maintenez Shift pour faire apparaître sous le curseur une loupe montrant la vue où le clic vous mènerait, et cliquez en la maintenant pour prendre ce point ; Shift+GLISSER fait toujours un zoom sur cadre.
 # The click-to-zoom factor, followed by buttons 2×, 4×, 10×…
@@ -2854,9 +3049,21 @@ panel-click-zoom-snap-hover = Après le saut, calculer le noyau de minibrot le p
 
 panel-method = Méthode
 panel-method-hover = La façon dont les données d’échappement deviennent des couleurs. Rayures / inégalité triangulaire / piège orbital / décomposition révèlent la structure des orbites ; distance ombre selon la proximité de la frontière.
+coloring-needs-derivative = { $family } n’a pas d’estimation de distance : seuls Mandelbrot, Multibrot 3–8 et Phoenix suivent la dérivée dont elle provient.
+panel-method-no-derivative = { $family } n’a pas d’estimation de distance : cette méthode colore donc toute la vue d’une seule couleur. Choisissez une autre méthode.
+coloring-needs-statistics = { $family } n’enregistre aucune statistique d’orbite : ses pixels convergent vers une racine au lieu de s’échapper, et cette méthode colore selon des statistiques de l’orbite.
+panel-method-no-statistics = { $family } n’enregistre aucune statistique d’orbite : cette méthode colore donc toute la vue d’une seule couleur. Choisissez une autre méthode.
 panel-stripe-density = Densité des rayures
 panel-stripe-tail = Queue seule (zoom profond)
 panel-stripe-tail-hover = Faire la moyenne du terme de rayures sur les N dernières itérations de chaque orbite (une fenêtre exponentielle) au lieu de l’orbite entière. À profondeur extrême, chaque orbite suit la référence de près sauf pendant ses quelques centaines de dernières itérations : la moyenne sur l’orbite entière donne donc une seule couleur pour toute la vue ; la queue conserve le contraste. Les orbites plus courtes que la fenêtre ne sont pas affectées. Aussi --stripe-tail N pour --render.
+panel-orbit-shape = Forme
+panel-orbit-shape-hover = Ce qui, dans la forme de chaque orbite, colore l’extérieur. Pointes : à quel point elle tourne brusquement. Tourbillon : dans quel sens et à quelle vitesse elle tourne. Aire : l’aire qu’elle entoure autour de 0, signée selon son sens. Aire balayée : l’aire qu’elle balaie autour de 0, dans un sens comme dans l’autre. Chacune donne à la même vue une texture différente pour la coloration. Aussi --orbit-shape TYPE pour --render.
+orbit-shape-spike = Pointes
+orbit-shape-swirl = Tourbillon
+orbit-shape-area = Aire
+orbit-shape-swept = Aire balayée
+panel-shape-tail-hover = Prendre la forme sur les N dernières itérations de chaque orbite (une fenêtre exponentielle) au lieu de l’orbite entière. À grande profondeur, chaque orbite suit le même chemin sauf pendant ses dernières itérations : les moyennes sur les orbites entières diffèrent donc peu d’un point à l’autre de la vue ; la queue préserve le contraste. Les orbites plus courtes que la fenêtre ne sont pas affectées. Aussi --shape-tail N pour --render.
+panel-shape-tail-length-hover = Longueur de la fenêtre en itérations. Une fenêtre courte colore selon la forme des derniers tours de chaque orbite ; une longue revient vers celle de l’orbite entière.
 panel-tail-length = Longueur de queue
 # The unit after the tail length's number: short for "iterations" (the slider reads "64 it").
 panel-tail-length-unit = it
@@ -2864,6 +3071,16 @@ panel-tail-length-hover = Longueur de la fenêtre en itérations. Les fenêtres 
 panel-trap-tail = Queue seule (zoom profond)
 panel-trap-tail-hover = Compte davantage les approches tardives de chaque orbite vers le piège que les précoces : la distance d’une approche compte double pour chaque longueur de queue d’itérations avant la fin de l’orbite. À très grande profondeur, chaque orbite suit l’orbite de référence sauf pendant ses dernières itérations et s’approche le plus du piège dans ce tronçon commun ; l’approche la plus proche de toute l’orbite donne alors une seule couleur à toute la vue, et la queue redessine le piège. Les orbites courtes changent à peine. Aussi --trap-tail N pour --render.
 panel-trap-tail-length-hover = Nombre d’itérations sur lequel la distance d’une approche double. Une queue plus courte montre davantage les dernières itérations de chaque orbite, plus fines et plus chargées ; une plus longue revient vers l’approche la plus proche de toute l’orbite.
+panel-trap-fit = Ajuster à la vue
+panel-trap-fit-hover = Trouver le réglage qui montre le mieux la forme propre du piège dans cette vue. Fractadyne essaie, sur une petite image de la vue, « Queue seule » désactivée puis dix longueurs de 4 à 4 096, et garde la meilleure : il peut donc activer ou désactiver « Queue seule ». Si aucune ne montre le piège, il réessaie sur une image plus grande. Seul l’extérieur de l’ensemble est évalué, et en vue double, seul le côté gauche.
+panel-trap-fit-trying = Essai { $number } sur { $total }…
+panel-trap-fit-larger = Examen plus précis : { $number } sur { $total }…
+panel-trap-fit-waiting = En attente de la vue…
+trap-fit-length = Ajuster à la vue : une queue de { $length } itérations
+trap-fit-off = Ajuster à la vue : le piège apparaît le mieux ici avec « Queue seule » désactivée
+trap-fit-none = Ajuster à la vue : aucune longueur de queue ne montre le piège ici, rien n’a donc été changé
+trap-fit-stopped = « Ajuster à la vue » interrompu : la vue ou le piège a changé
+trap-fit-failed = « Ajuster à la vue » a échoué : { $error }
 panel-band-texture = Texture des bandes
 panel-band-texture-hover = Une statistique de chaque orbite déplace les bords des bandes selon sa texture : les bandes gardent leurs couleurs et leur ordre, et chaque bord s’effiloche le long des lignes de champ, en fourrure ou en flammes avec la moyenne de rayures, en mèches plus longues avec l’inégalité triangulaire. La vue calcule alors aussi la statistique, plus lente en profondeur. Aussi --band-texture NOM pour --render.
 panel-band-texture-none = Aucune
@@ -2902,17 +3119,58 @@ panel-binary-decomposition-hover = Assombrit la moitié de chaque cellule dont l
 panel-binary-decomposition-strength = Intensité
 panel-binary-decomposition-strength-hover = De combien la moitié est assombrie : 0 pas du tout, 1 jusqu’au noir.
 panel-trap-shape = Forme du piège
+panel-trap-center-x = Centre du piège x
+panel-trap-center-y = Centre du piège y
+panel-trap-center-hover = L’emplacement du piège parmi les points que parcourent les orbites, et non un point de l’image. Le déplacer change les orbites qui s’en approchent : ses bandes et ses anneaux se réarrangent. 0, 0 est l’endroit où le piège a toujours été. Aussi --trap-center X,Y pour --render.
+panel-trap-rotation = Rotation du piège
+panel-trap-rotation-hover = Faire tourner la forme dans le sens antihoraire, en degrés. Aussi --trap-rotation pour --render.
+panel-trap-size = Taille du piège
+panel-trap-size-hover = La taille de la forme : le rayon du cercle, la distance au centre des sommets extérieurs des polygones et de l’étoile ; 1 correspond à la forme telle quelle. Aussi --trap-size pour --render.
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
 panel-trap-phase = Phase
 panel-trap-phase-hover = Décale l’onde le long d’elle-même : une onde complète tous les 360°. Chaque phase dessine son propre motif de bandes.
 panel-trap-phase-animate = Animer la phase
 panel-trap-phase-animate-hover = Fait défiler la phase au fil du temps, au rythme du curseur Vitesse. Chaque image recalcule la vue : une vue profonde s’anime lentement.
+panel-trap-phase-turn-hover = Fait tourner la forme en plus de sa rotation : sur 360°, la phase l’amène à la position suivante où elle a le même aspect, soit un cinquième de tour pour l’étoile et un quart de tour pour le carré. Chaque phase dessine son propre motif.
+panel-trap-phase-pivot-hover = Fait tourner la forme autour de son pivot, en plus de sa rotation : un tour complet tous les 360°. Chaque phase dessine son propre motif.
+panel-trap-pivot-x = Pivot x
+panel-trap-pivot-y = Pivot y
+panel-trap-pivot-hover = Le point autour duquel tourne la forme, exprimé comme un décalage par rapport à son centre : avec 0, 0, elle tourne autour de son propre centre. Lorsque le pivot est hors du centre, la rotation et la phase déplacent la forme autour de ce point, même si c’est un point ou un cercle.
 # The square wave trap's harmonics (user 2026-11-25): how many of its odd harmonics are summed, 1 to 32.
 panel-trap-harmonics = Harmoniques
 panel-trap-harmonics-hover = Combien d’harmoniques impaires de l’onde carrée sont additionnées : 1 donne une onde sinusoïdale, davantage rendent ses coins plus nets et ses flancs plus raides. Chacune ajoute un peu de calcul à chaque pas de chaque orbite. Aussi --trap-harmonics pour --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Combien d’harmoniques de l’onde sinusoïdale sont dessinées par-dessus, chacune à sa hauteur : 1 donne l’onde seule, 2 ajoute l’onde de fréquence double, 3 celle de fréquence triple, et ainsi de suite. Chacune ajoute un peu de calcul à chaque pas de chaque orbite. Aussi --trap-sine-harmonics pour --render.
+panel-inside-trap = Piège intérieur
+panel-inside-trap-same = Comme la méthode
+panel-inside-trap-hover = Colorer l’intérieur de l’ensemble avec un piège à lui, de forme et de position propres, tandis que le piège de la méthode colore l’extérieur. « Comme la méthode » : un seul piège colore les deux.
+panel-trap-on-cycle = Placer sur le cycle
+panel-trap-on-cycle-hover = Placer le piège sur le cycle sur lequel se stabilisent les orbites intérieures à l’ensemble, au centre de la vue, pour que l’intérieur de l’ensemble montre la structure du piège au lieu d’une seule couleur. Un point ou une croix est centré sur un point du cycle ; un cercle garde son centre et passe par l’un d’eux. Appuyez de nouveau pour le point suivant du cycle.
+panel-trap-outline = Dessin
+panel-trap-outline-load = Charger un SVG…
+panel-trap-outline-load-hover = Utiliser le contour d’un dessin comme piège : les tracés et les formes d’un fichier SVG, mis à l’échelle du piège. La vue enregistre le contour lui-même : elle s’ouvre donc à l’identique sans le fichier.
+trap-outline-filter = Dessins SVG
+trap-outline-none = aucun chargé
+trap-outline-loaded = Le contour de { $name } : { $segments } lignes
+panel-trap-text = Texte…
+panel-trap-text-hover = Utiliser le contour d’un texte comme piège : tapez un mot ou un symbole et choisissez une police, pour un piège à la forme de votre propre lettrage. La vue enregistre le contour lui-même : elle s’ouvre donc à l’identique sans la police.
+trap-text-title = Texte du piège
+trap-text-intro = Les contours des lettres deviennent le piège : une orbite qui passe près d’eux colore selon sa proximité. Les espaces ne font que laisser de la place ; les symboles d’une police fonctionnent comme des lettres.
+trap-text-text = Texte
+trap-text-font = Police
+trap-text-font-file = Fichier de police…
+trap-text-font-file-hover = Utiliser un fichier de police TrueType ou OpenType, comme l’une des polices du système (une police de symboles donne des symboles).
+trap-text-font-filter = Polices
+trap-text-lines = { $segments } lignes
+trap-text-refused = Inutilisable : { $reason }
+trap-text-use = Utiliser
+trap-text-use-hover = Faire de ce contour le dessin du piège.
+trap-outline-failed = { $name } ne peut pas servir de contour : { $reason }
+trap-on-cycle-done = Le piège est sur le cycle : période { $period }, point { $point } sur { $period }.
+trap-on-cycle-outside = Aucun cycle sur lequel placer le piège : le centre de la vue est hors de l’ensemble, ou tout au bord de sa partie de l’ensemble.
+trap-on-cycle-family = { $family } n’a ici aucun cycle sur lequel placer le piège ; Mandelbrot et Multibrot en ont un.
+trap-on-cycle-not-ready = L’orbite de référence de la vue est encore en cours de calcul. Réessayez quand elle sera terminée.
 panel-inside = Intérieur
 panel-inside-hover = Ce qui colore l’intérieur de l’ensemble.
 panel-inside-color-hover = La couleur de l’intérieur de l’ensemble.
@@ -2921,6 +3179,16 @@ inside-solid = Couleur unie
 inside-solid-desc = Une seule couleur pour tout l’intérieur de l’ensemble.
 inside-trap = Piège orbital
 inside-trap-desc = À quel point chaque orbite s’est approchée du piège orbital, dans la palette intérieure. Sa forme est le réglage Forme du piège.
+inside-basin = Bassins
+inside-basin-desc = La vitesse à laquelle chaque orbite se stabilise sur son cycle attractif, en bandes lisses dans la palette intérieure : les bassins tourbillonnants à l’intérieur d’un ensemble de Julia, et des anneaux dans chaque bulbe et chaque minibrot de l’ensemble de Mandelbrot, qui se resserrent vers leur bord. Dans l’ensemble de Mandelbrot, là où une orbite se stabilise trop lentement pour se répéter dans les limites des itérations, au bord d’un bulbe, et dans les vues les plus profondes, l’intérieur garde une seule couleur.
+inside-period = Période
+inside-period-desc = La période du cycle sur lequel se stabilise chaque orbite, avec une couleur de la palette intérieure par période : les bulbes et les minibrots d’une même période partagent ainsi une couleur. Là où une orbite se stabilise trop lentement pour se répéter dans les limites des itérations, au bord d’un bulbe, et dans les vues les plus profondes, l’intérieur garde une seule couleur.
+panel-inside-period-shade = Ombrage
+panel-inside-period-shade-hover = Ce qui ombre les couleurs des périodes : le multiplicateur, clair au centre de chaque bulbe et plus sombre vers son bord, ou le piège orbital, clair là où le cycle s’approche le plus du piège (sa forme est le réglage Forme du piège).
+panel-inside-period-shade-multiplier = Multiplicateur
+panel-inside-period-shade-trap = Piège orbital
+panel-inside-period-strength = Intensité
+panel-inside-period-strength-hover = À quel point l’ombrage assombrit les couleurs des périodes : 0 pas du tout, chaque période étant alors une couleur unie, 1 entièrement.
 panel-inside-palette = Palette intérieure
 panel-inside-palette-hover = La palette avec laquelle le piège orbital colore l’intérieur.
 panel-inside-palette-same = Comme à l’extérieur
@@ -2939,6 +3207,13 @@ panel-out-of-set = Hors ensemble
 panel-shadow = Ombre
 panel-highlight = Lumière
 panel-cycle = Cycle
+panel-iter-div = Diviser les itérations
+panel-iter-div-hover = Diviser le nombre d’itérations par cette valeur avant la coloration, pour que la palette se répète ce nombre de fois plus lentement que ne le permet Cycle seul. Un parcours complet de la palette prend environ { $count } itérations.
+
+    Pour une vue dont les nombres d’échappement grimpent si vite entre pixels voisins que la palette tourne au moiré. « Normaliser les couleurs profondes » corrige une telle vue en ajustant la palette à sa plage ; diviser garde la palette fixe et la ralentit, et dès que la vue ne présente plus de crénelage, la normalisation la laisse telle quelle. 1 = désactivé. Kalles Fraktaler appelle cela « Divide iteration ».
+panel-iter-div-normalized-note = En ce moment, « Normaliser les couleurs profondes » ajuste la palette à la plage de cette vue : c’est donc ce que montre l’écran. Divisez davantage et, dès que la vue ne tourne plus au bruit, la palette fixe revient.
+panel-iter-div-method-hover = Seule la méthode « Itération lissée » colore selon le nombre d’itérations : ce réglage ne change donc rien avec la méthode utilisée.
+panel-iter-div-fit-hover = Sans effet tant que la case « Toujours ajuster la plage » est cochée : la palette est ajustée à la plage d’échappement de la vue quelle que soit la division du nombre.
 panel-offset = Décalage
 panel-double-click-reset = Double-clic pour réinitialiser.
 panel-palette-brightness = Luminosité
@@ -2950,6 +3225,7 @@ panel-palette-saturation-hover = Les couleurs de la palette plus vives ou plus t
 panel-normalize-hover = À profondeur extrême, les nombres d’échappement couvrent des centaines de milliers d’itérations et un Cycle fixe fait boucler la palette des milliers de fois entre pixels voisins — un champ dense correct apparaît comme un bruit moucheté. Ceci recale la palette sur la plage d’échappement mesurée de la vue (Cycle règle alors combien de balayages de la palette la couvrent) LORSQUE la vue présente réellement du crénelage — une vue lisse est laissée telle quelle, car la recaler changerait l’image pour rien. Cochez « Toujours ajuster la plage » ci-dessous pour recaler dans tous les cas. Méthode « Itération lissée » uniquement ; correspond à --normalize.
 panel-normalize-method-hover = La normalisation ajuste la palette aux comptes d’échappement, et seule Itération lissée colore selon eux.
 panel-fit-range-method-hover = Cette option ajuste la palette aux comptes d’échappement ou aux valeurs du piège orbital : elle s’applique avec Itération lissée et Piège orbital.
+panel-shape-fitted-hover = « Forme de l’orbite » ajuste toujours la palette à ses valeurs à l’écran : ce réglage ne change donc rien avec elle.
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = Toujours ajuster la plage
 panel-fit-range-hover =
@@ -3251,6 +3527,10 @@ diag-problems-note = Certaines différences sont attendues sur un matériel autr
 diag-open-results = Ouvrir les résultats
 diag-attach = Joindre à un signalement de problème…
 diag-attach-hover = Ouvre la fenêtre de signalement avec ce résultat inclus : le ticket contient ainsi un test validé automatiquement plutôt qu’une simple description
+diag-bundle = Enregistrer le paquet de diagnostic…
+diag-bundle-hover = Un zip contenant tout ce dont a besoin un signalement concernant cette machine : la machine (système d’exploitation, CPU, cartes graphiques et pilotes, réinitialisations récentes du pilote), le dernier autotest et le dernier test GPU, les journaux et les rapports de plantage les plus récents. Votre dossier personnel et le nom de votre ordinateur en sont retirés. Lancez d’abord l’autotest pour obtenir le paquet le plus complet.
+diag-bundle-saved = { $path } enregistré ({ $size })
+diag-bundle-failed = Impossible d’enregistrer le paquet : { $why }
 diag-console = Afficher les diagnostics dans la console
 diag-console-hover = Afficher désormais les lignes [fd-…] sur stderr. Désactivé par défaut quand Fractadyne est lancé sans arguments. Cela ne change rien à ce qui est ENREGISTRÉ — le fichier journal reçoit toujours chaque ligne — alors laissez cette option désactivée, sauf si vous surveillez un terminal. Vaut pour cette session seulement ; utilisez l’option --console ou FRACTADYNE_CONSOLE=1 pour capter aussi le démarrage.
 diag-close = Fermer
@@ -3686,6 +3966,18 @@ autopilot-on-misi =
 autopilot-misi-finding =
     Pilote automatique : recherche du point de Misiurewicz le plus proche…
     { $seconds } s · toute action l’arrête
+autopilot-misi-detecting = Pilote automatique : recherche du point de Misiurewicz le plus proche… { $percent } % de l’orbite
+    { $seconds } s · toute action l’arrête
+autopilot-misi-solving = Pilote automatique : calcul de Misiurewicz ({ $preperiod },{ $period }) jusqu’à { $depth }
+    Pas de Newton { $step }, { $percent } % · { $seconds } s · toute action l’arrête
+autopilot-misi-refining = Pilote automatique : plongée vers Misiurewicz ({ $preperiod },{ $period }), exact jusqu’à { $exact }
+    Affinage jusqu’à { $target } : étape { $stage } sur { $stages }, pas { $step }, { $percent } % · toute action l’arrête
+autopilot-misi-waiting = Pilote automatique : attente à { $exact } pendant l’affinage de Misiurewicz ({ $preperiod },{ $period })
+    Étape { $stage } sur { $stages }, pas { $step }, { $percent } % · toute action l’arrête
+autopilot-misi-refine-failed = Pilote automatique : Misiurewicz ({ $preperiod },{ $period }) n’a pas pu être affiné au-delà de { $exact }
+    La plongée s’arrête ici
+autopilot-misi-limit-raised = Pilote automatique : Misiurewicz ({ $preperiod },{ $period }) a été calculé jusqu’à { $exact }, avant que la limite de plongée soit relevée
+    La plongée s’arrête ici · relancez-la pour aller plus profond
 autopilot-misi-not-found =
     Pilote automatique : aucun point de Misiurewicz trouvé près de cette vue
     La recherche n’atteint peut-être pas cette profondeur — essayez la cible Détail
@@ -3802,6 +4094,9 @@ gpu2-state-pinned = { $state } (défini par --worker-gpu)
 formula-depth-deep = Zoom profond par perturbation, plage étendue au-delà de 1e28x comme pour les fractales intégrées (chaque pas est itéré : pas encore d’approximation par séries ni de BLA pour les formules personnalisées).
 # $why: what the formula has that keeps it off the deep-zoom path (one of the formula-depth-why messages below).
 formula-depth-direct = Rendu direct ({ $why } n’a pas encore de forme pour le zoom profond) : net jusqu’à ce qu’un pas de c en simple précision couvre un pixel — environ 1e4x à 1e5x, et moins profond loin de l’origine.
+formula-slice-unused = La coupe incline un paramètre que cette formule n’utilise pas.
+formula-slice-own-start = La coupe incline le point de départ des orbites, mais cette formule a une section d’initialisation, qui le fixe elle-même.
+formula-depth-why-tilted-start = un départ incliné
 formula-depth-why-init = une section d’initialisation
 formula-depth-why-bailout = un test d’échappement propre
 formula-depth-why-variable = une variable conservée d’un pas à l’autre
@@ -3850,6 +4145,7 @@ color-method-trap = Piège orbital
 color-method-distance = Estimation de distance
 color-method-fringe = Frange
 color-method-decomposition = Décomposition
+color-method-orbit-shape = Forme de l’orbite
 method-group-escape = Nombre d’itérations
 method-group-distance = Distance
 method-group-statistics = Statistiques de l’orbite
@@ -3861,6 +4157,7 @@ method-desc-stripe = Colore selon l’angle moyen des points de l’orbite : de
 method-desc-triangle = Colore selon la place de chaque pas de l’orbite entre sa plus petite et sa plus grande taille possibles : une texture fine sur tout l’extérieur.
 method-desc-trap = Colore selon la distance minimale entre l’orbite et une forme (un point, une croix ou un cercle), à l’intérieur de l’ensemble comme à l’extérieur.
 method-desc-decomposition = Colore selon l’angle sous lequel chaque orbite s’échappe, ce qui découpe chaque bande d’échappement en cellules.
+method-desc-orbit-shape = Colore selon la forme que dessine chaque orbite au fil de son parcours : à quel point elle tourne brusquement, dans quel sens elle tourbillonne, ou quelle aire elle entoure ou balaie, ajusté à la plage visible à l’écran.
 method-cost-recolors = Passer à cette méthode recolore la vue immédiatement.
 method-cost-recalculates = Passer à cette méthode recalcule la vue.
 method-note-no-skip = Au-delà de 1e4×, chaque pas est calculé, sans approximation par séries ni BLA : plus lent.
@@ -3884,6 +4181,15 @@ method-sheet-render-failed = Le calcul n’a pas pu se faire ici.
 trap-point = Point
 trap-cross = Croix
 trap-circle = Cercle
+trap-line = Ligne
+trap-square = Carré
+trap-hexagon = Hexagone
+trap-star = Étoile
+trap-sine = Onde sinusoïdale
+trap-s-curve = Courbe en S
+trap-sinc = Sinc
+trap-square-wave = Onde carrée
+trap-outline = Contour
 # Palette animation: none.
 palette-anim-off = Désactivée
 palette-anim-forward = Avant

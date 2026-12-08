@@ -805,6 +805,13 @@ pub struct TrapSpec {
     /// A phase shifts it along itself ([`TrapPlace::phase`]): the sine wave and the square wave, a full
     /// wave every 360°.
     pub phased: bool,
+    /// ⭐Its turn repeats every `period` degrees, and a phase turns it (user 2026-12-08: "phase
+    /// rotation like sin"): by phase × period / 360 on top of its rotation, so 360° of phase reaches the
+    /// next position that looks the same, as 360° of a wave's phase reaches its next wave, and the
+    /// phase's animation spins it. 0 where a phase does nothing (the point, the circle) or slides the
+    /// shape instead (`phased`). [`TrapPlace::for_shape`] folds the turn into the rotation, so the
+    /// shader, the keys and the BLA aggregates see one turn.
+    pub period: f32,
     /// It is summed from a number of harmonics ([`TrapPlace::harmonics`]): the square wave.
     pub harmonic: bool,
     /// Its first harmonics can be drawn over it ([`TrapPlace::sine_harmonics`]): the sine wave.
@@ -955,18 +962,18 @@ pub enum TrapType {
 }
 
 const TRAPS: [TrapSpec; 12] = [
-    TrapSpec { key: "point", wgsl: "TRAP_POINT", turns: false, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false },
-    TrapSpec { key: "cross", wgsl: "TRAP_CROSS", turns: true, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false },
-    TrapSpec { key: "circle", wgsl: "TRAP_CIRCLE", turns: false, sized: true, closed: true, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false },
-    TrapSpec { key: "line", wgsl: "TRAP_LINE", turns: true, sized: false, closed: false, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false },
-    TrapSpec { key: "square", wgsl: "TRAP_SQUARE", turns: true, sized: true, closed: true, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false },
-    TrapSpec { key: "hexagon", wgsl: "TRAP_HEXAGON", turns: true, sized: true, closed: true, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false },
-    TrapSpec { key: "star", wgsl: "TRAP_STAR", turns: true, sized: true, closed: true, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false },
-    TrapSpec { key: "sine", wgsl: "TRAP_SINE", turns: true, sized: true, closed: false, tier: TrapTier::Extra, phased: true, harmonic: false, overlaid: true },
-    TrapSpec { key: "s-curve", wgsl: "TRAP_S_CURVE", turns: true, sized: true, closed: false, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false },
-    TrapSpec { key: "sinc", wgsl: "TRAP_SINC", turns: true, sized: true, closed: false, tier: TrapTier::Waves, phased: false, harmonic: false, overlaid: false },
-    TrapSpec { key: "square-wave", wgsl: "TRAP_SQUARE_WAVE", turns: true, sized: true, closed: false, tier: TrapTier::Waves, phased: true, harmonic: true, overlaid: false },
-    TrapSpec { key: "outline", wgsl: "TRAP_OUTLINE", turns: true, sized: true, closed: false, tier: TrapTier::Outline, phased: false, harmonic: false, overlaid: false },
+    TrapSpec { key: "point", wgsl: "TRAP_POINT", turns: false, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
+    TrapSpec { key: "cross", wgsl: "TRAP_CROSS", turns: true, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 90.0 },
+    TrapSpec { key: "circle", wgsl: "TRAP_CIRCLE", turns: false, sized: true, closed: true, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
+    TrapSpec { key: "line", wgsl: "TRAP_LINE", turns: true, sized: false, closed: false, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false, period: 180.0 },
+    TrapSpec { key: "square", wgsl: "TRAP_SQUARE", turns: true, sized: true, closed: true, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false, period: 90.0 },
+    TrapSpec { key: "hexagon", wgsl: "TRAP_HEXAGON", turns: true, sized: true, closed: true, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false, period: 60.0 },
+    TrapSpec { key: "star", wgsl: "TRAP_STAR", turns: true, sized: true, closed: true, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false, period: 72.0 },
+    TrapSpec { key: "sine", wgsl: "TRAP_SINE", turns: true, sized: true, closed: false, tier: TrapTier::Extra, phased: true, harmonic: false, overlaid: true, period: 0.0 },
+    TrapSpec { key: "s-curve", wgsl: "TRAP_S_CURVE", turns: true, sized: true, closed: false, tier: TrapTier::Extra, phased: false, harmonic: false, overlaid: false, period: 180.0 },
+    TrapSpec { key: "sinc", wgsl: "TRAP_SINC", turns: true, sized: true, closed: false, tier: TrapTier::Waves, phased: false, harmonic: false, overlaid: false, period: 360.0 },
+    TrapSpec { key: "square-wave", wgsl: "TRAP_SQUARE_WAVE", turns: true, sized: true, closed: false, tier: TrapTier::Waves, phased: true, harmonic: true, overlaid: false, period: 0.0 },
+    TrapSpec { key: "outline", wgsl: "TRAP_OUTLINE", turns: true, sized: true, closed: false, tier: TrapTier::Outline, phased: false, harmonic: false, overlaid: false, period: 360.0 },
 ];
 
 /// The polygon and star shapes in their own frame: `(n, outer radius, inner radius, the first outer
@@ -1050,6 +1057,13 @@ fn curve_dist(y: f64, (f, df): (f64, f64)) -> f64 {
 }
 
 impl TrapType {
+    /// Whether a phase changes it: it slides the waves along themselves (`TrapSpec::phased`) and
+    /// turns every other shape that turns (`TrapSpec::period`). The panel offers the Phase slider and
+    /// its animation exactly where this holds.
+    pub fn takes_phase(self) -> bool {
+        let s = self.spec();
+        s.phased || s.period > 0.0
+    }
     /// Every shape, in the table's order.
     pub const ALL: [TrapType; 12] = [
         TrapType::Point,
@@ -1230,6 +1244,13 @@ pub struct TrapPlace {
     /// user 2026-11-25): 1, the wave alone, to [`HARMONICS_MAX`]. Its own count, not the square
     /// wave's, whose default of 5 would otherwise draw a sine wave picked after it five times over.
     pub sine_harmonics: u32,
+    /// ⭐The point the shape turns around, as an offset from its center in the orbit's plane (user
+    /// 2026-12-08: "allow rotation around a point offset from the shape center"); `[0, 0]`, its own
+    /// center. Off its center, the rotation and the phase move the shape around it, every shape (the
+    /// point and the circle too, which look the same turned in place), and the phase turns it a whole
+    /// turn every 360°, so its animation goes round the pivot and loops with no jump.
+    /// [`Self::for_shape`] folds it into the center and the turn.
+    pub pivot: [f32; 2],
 }
 
 impl Default for TrapPlace {
@@ -1241,7 +1262,7 @@ impl Default for TrapPlace {
 impl TrapPlace {
     /// Each shape as it always was: at the origin, unturned, of size 1.
     pub const DEFAULT: TrapPlace =
-        TrapPlace { center: [0.0, 0.0], rotation: 0.0, size: 1.0, phase: 0.0, harmonics: HARMONICS_DEFAULT, sine_harmonics: 1 };
+        TrapPlace { center: [0.0, 0.0], rotation: 0.0, size: 1.0, phase: 0.0, harmonics: HARMONICS_DEFAULT, sine_harmonics: 1, pivot: [0.0, 0.0] };
     /// The sizes a placement computes with; [`for_shape`](Self::for_shape) clamps into them.
     pub const SIZE_MIN: f32 = 1.0e-4;
     pub const SIZE_MAX: f32 = 1.0e4;
@@ -1254,14 +1275,58 @@ impl TrapPlace {
         let spec = shape.spec();
         // `+ 0.0` turns −0.0 into 0.0, so a key from the bits sees one zero.
         let fin = |v: f32, d: f32| if v.is_finite() { v + 0.0 } else { d };
+        // A pivot off the shape's center (`pivot`): the rotation and the phase turn every shape around it.
+        let pivot = [fin(self.pivot[0], 0.0), fin(self.pivot[1], 0.0)];
+        let pivoted = self.has_pivot();
+        // A shape a phase turns (`TrapSpec::period`; about a pivot every shape but the waves, a whole
+        // turn every 360°): its turn folded into the rotation, the phase then 0, so the shader, the keys
+        // and the BLA aggregates see one turn, as from the Rotation slider. A phase of 0 leaves the
+        // rotation exactly as it was.
+        let period = if spec.phased {
+            0.0
+        } else if pivoted {
+            360.0
+        } else {
+            spec.period
+        };
+        let turn = if period > 0.0 { wrap_degrees(fin(self.phase, 0.0)) * period / 360.0 } else { 0.0 };
+        let base = if spec.turns || pivoted { fin(self.rotation, 0.0) } else { 0.0 };
+        let theta = if turn == 0.0 { base } else { wrap_degrees(base + turn) + 0.0 };
+        // ...and about the pivot the center goes round it by that turn: p + R(theta)(c - p), c - p
+        // being minus the offset, the same counterclockwise turn the shader gives the shape.
+        let mut center = [fin(self.center[0], 0.0), fin(self.center[1], 0.0)];
+        if pivoted && theta != 0.0 {
+            let (s, c) = f64::from(theta).to_radians().sin_cos();
+            let (ox, oy) = (f64::from(pivot[0]), f64::from(pivot[1]));
+            center = [
+                (f64::from(center[0]) + ox - (c * ox - s * oy)) as f32 + 0.0,
+                (f64::from(center[1]) + oy - (s * ox + c * oy)) as f32 + 0.0,
+            ];
+        }
         TrapPlace {
-            center: [fin(self.center[0], 0.0), fin(self.center[1], 0.0)],
-            rotation: if spec.turns { fin(self.rotation, 0.0) } else { 0.0 },
+            center,
+            rotation: if spec.turns { theta } else { 0.0 },
             size: if spec.sized { fin(self.size, 1.0).clamp(Self::SIZE_MIN, Self::SIZE_MAX) } else { 1.0 },
             phase: if spec.phased { wrap_degrees(fin(self.phase, 0.0)) + 0.0 } else { 0.0 },
             harmonics: if spec.harmonic { self.harmonics.clamp(HARMONICS_MIN, HARMONICS_MAX) } else { HARMONICS_DEFAULT },
             sine_harmonics: if spec.overlaid { self.sine_harmonics.clamp(HARMONICS_MIN, HARMONICS_MAX) } else { 1 },
+            pivot: [0.0, 0.0],
         }
+    }
+    /// Whether the shape turns around a point off its center ([`Self::pivot`]).
+    pub fn has_pivot(self) -> bool {
+        let p = |v: f32| v.is_finite() && v != 0.0;
+        p(self.pivot[0]) || p(self.pivot[1])
+    }
+    /// Whether a turn changes `shape` placed here: the shapes that turn ([`TrapSpec::turns`]), and about
+    /// a pivot every shape. The panel offers the Rotation slider exactly where this holds.
+    pub fn turns(self, shape: TrapType) -> bool {
+        shape.spec().turns || self.has_pivot()
+    }
+    /// Whether a phase changes `shape` placed here ([`TrapType::takes_phase`], and about a pivot every
+    /// shape). The panel offers the Phase slider and its animation exactly where this holds.
+    pub fn takes_phase(self, shape: TrapType) -> bool {
+        shape.takes_phase() || self.has_pivot()
     }
     /// The count `shape` draws with: the sine wave's overlaid harmonics, else the square wave's
     /// (what the shader's `trap_harm` words carry).
@@ -2492,3 +2557,6 @@ mod layer_tests;
 #[cfg(test)]
 #[path = "../tests/unit/coloring/shape_tests.rs"]
 mod shape_tests;
+#[cfg(test)]
+#[path = "../tests/unit/coloring/trap_phase_tests.rs"]
+mod trap_phase_tests;

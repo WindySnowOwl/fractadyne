@@ -385,6 +385,8 @@ menu-tools-tour-from-view = Geçerli görünümden tur…
 menu-tools-tour-from-view-hover = Tam görünümden geçerli görünüme kadar yakınlaştıran bir tur oluşturun — bir altyazı ekleyin ve dalış süresini ayarlayın. Düzenleyebileceğiniz, oynatabileceğiniz ya da işleyebileceğiniz bir tur betiği (.toml) olarak kaydedilir.
 menu-tools-render-tour = Tur işle…
 menu-tools-render-tour-hover = Yüklü turu ayrı bir süreçte bir PNG kare dizisine (ve isteğe bağlı olarak bir mp4 dosyasına) işler.
+menu-tools-render-zoom-video = Yakınlaştırma videosu işle…
+menu-tools-render-zoom-video-hover = Tüm kümeden geçerli görünüme düz bir dalışı video olarak işler. Dalış bir kez hesaplanır ve her kare ondan oluşturulur; bu yüzden genellikle Tur işle aracından birkaç kat daha hızlıdır, ama yalnızca düz içeri yakınlaştırabilir.
 menu-tools-close-player = Tur oynatıcısını kapat
 menu-tools-close-player-hover = Turu durdurur, oynatıcısını kapatır ve kendi yineleme ve renklendirme ayarlarınızı geri yükler
 menu-tools-render-farm = Çiftlikte işle…
@@ -489,6 +491,48 @@ dlg-save-failed = Kaydedilemedi: { $error }
 dlg-gpu-not-available = GPU kullanılamıyor
 # The name of the plain-text file type in a save dialog (the extension .txt is added by the code).
 dlg-filter-text = Metin
+crash-dialog-title = Fractadyne kapanmak zorunda
+crash-dialog-body = Fractadyne içinden çıkamadığı bir hatayla karşılaştı ve kapanmak zorunda.
+
+    { $what }
+    Hata: { $reason }
+
+    Denetlenecek ya da denenecek şeyler:
+    { $tips }
+
+    Bir kilitlenme raporu şuraya kaydedildi:
+    { $path }
+
+    Sorunun giderilebilmesi için lütfen raporu gönderin: { $url } adresinde açacağınız yeni bir sorun kaydına ekleyin ya da { $email } adresine e-postayla gönderin. Fractadyne yeniden başladığında Yardım ▸ Sorun bildir onu sizin için ekler.
+
+    Raporu içeren klasör açılsın mı?
+crash-what-driver-compiling = Grafik sürücüsü ({ $module }), Fractadyne’ın gölgelendiricilerini derlerken çöktü.
+crash-what-driver = Grafik sürücüsü ({ $module }) çöktü.
+crash-what-device-lost = Ekran kartı yanıt vermeyi bıraktı ve sürücüsü onu sıfırladı.
+crash-what-module = Fractadyne, { $module } içinde çöktü.
+crash-what-native = Fractadyne çöktü.
+crash-what-bug = Fractadyne kendi kodundaki bir hata yüzünden durdu.
+crash-what-window = Pencere açılamadı.
+crash-what-no-device = Hiçbir grafik aygıtı açılamadı. Fractadyne, Vulkan’ı ya da OpenGL 4.3 veya sonrasını destekleyen bir grafik sürücüsüne ihtiyaç duyar.
+crash-what-unsupported = Bu grafik sürücüsünde Fractadyne’ın ihtiyaç duyduğu bir özellik yok. Fractadyne, Vulkan ya da OpenGL 4.3 ve sonrası üzerinde çalışır.
+crash-detail-when = Ne zaman: { $phase }
+crash-phase-window = başlangıçta, pencere açılırken
+crash-phase-device = başlangıçta, grafik aygıtı başlatılırken
+crash-phase-shaders = başlangıçta, grafik gölgelendiricileri hazırlanırken
+crash-phase-running = Fractadyne çalışırken
+crash-detail-shader = Derlenen gölgelendirici: { $shader }
+crash-detail-activity = Yapılan iş: { $activity }
+crash-detail-graphics = Grafik: { $card } ({ $api }, sürücü { $driver })
+crash-detail-graphics-no-driver = Grafik: { $card } ({ $api })
+crash-tip-remote = Bu bir Uzak Masaüstü oturumu ve bu tür oturumlarda çoğu zaman grafik hızlandırması yoktur: Fractadyne’ı doğrudan bilgisayarın başında başlatın.
+crash-tip-driver-vendor = Bu kart için en yeni grafik sürücüsünü { $vendor } web sitesinden yükleyin. { $vendor } yükleyicisi kurulumu reddederse — sürücüyü üreticilerinin özelleştirdiği dizüstü ve marka bilgisayarlarda (Lenovo, Dell, HP ve diğerleri) sık olduğu gibi — sürücüyü bunun yerine bilgisayar üreticisinin destek sitesinden edinin. Bilgisayarla birlikte gelen sürücü çoğu zaman yıllar öncesine aittir.
+crash-tip-driver = En yeni grafik sürücüsünü, ekran kartını üreten firmanın (Intel, NVIDIA ya da AMD gibi) web sitesinden yükleyin. Firmanın yükleyicisi kurulumu reddederse — sürücüyü üreticilerinin özelleştirdiği dizüstü ve marka bilgisayarlarda (Lenovo, Dell, HP ve diğerleri) sık olduğu gibi — sürücüyü bunun yerine bilgisayar üreticisinin destek sitesinden edinin. Bilgisayarla birlikte gelen sürücü çoğu zaman yıllar öncesine aittir.
+crash-tip-other-card = Bu bilgisayarda ikinci bir ekran kartı varsa (birçok dizüstü bilgisayarda vardır), Fractadyne’ı onunla başlatın: fractadyne --list-adapters kartları listeler, fractadyne --adapter 2 ise ikinci kartla başlatır.
+crash-tip-again = Fractadyne’ı yeniden başlatın. Hata yeniden ortaya çıkarsa, düzeltilmesini sağlayacak olan kilitlenme raporudur.
+crash-tip-next-opengl = Fractadyne’ı yeniden başlatın: Vulkan yerine OpenGL ile başlar (bu, bu çökmeyi aşmayı sağlayabilir) ve bu bilgisayarda OpenGL kullanmaya devam eder.
+crash-tip-newer = Daha yeni bir Fractadyne sürümü olup olmadığını denetleyin (Yardım ▸ Güncellemeleri denetle): bu sorun orada zaten düzeltilmiş olabilir.
+gpu-unsupported-reason = { $card }, { $api } üzerinden gölgelendirici başına { $have } depolama arabelleği sunuyor; Fractadyne ise { $need } tane gerektiriyor.
+gpu-backend-failed-reason = pencerenin grafik aygıtı yok (eframe ona bir wgpu render state vermedi).
 
 ## Asked after a session that did not shut down cleanly
 
@@ -1458,6 +1502,8 @@ help-key-mouse-wheel = Fare tekerleği
 help-nav-wheel = İmlece doğru yakınlaştırır/uzaklaştırır; çentik başına daha fazla yakınlaştırmak için daha hızlı çevirin. “Yakınlaştırmayı özelliklere çek” açıkken bir minibrotun yakınında yakınlaştırmak, yakınlaştırmayı onun üzerine çeker.
 help-key-shift-drag = Shift+sürükleme
 help-nav-shift-drag = Kutuyla yakınlaştırma — bir dikdörtgen çizin, görünümü dolduracak şekilde yakınlaştırır.
+help-key-ctrl-drag = Ctrl+sürükleme
+help-nav-ctrl-drag = Görünümü döndürür: resim, işaretçiyi izleyerek merkezi etrafında döner. Gezinme ▸ Dönüş açıyı gösterir; görünümü yeniden dik konuma getirmek için oraya çift tıklayın.
 # $icon: the click-to-zoom toolbar button's symbol.
 help-key-click-zoom = Tıklayarak yakınlaştırma ({ $icon })
 help-nav-click-zoom = Araç çubuğundaki hedef düğmesini açın (tek görünüm): bundan sonra sol tık noktaya belirlenen çarpanla dalar, sağ tık geri çıkar. Sürükleme yine kaydırır; çarpanı (2–100×) sağ paneldeki Gezinme bölümünden seçin. Backspace bir tıklamayı geri alır.
@@ -1491,6 +1537,7 @@ help-options-paste = Gradyan düzenleyicideki “Yapıştır…”, başka bir y
 help-options-import-map = Yanındaki “İçe aktar ▸ .map…” bir Fractint ya da Kalles Fraktaler .map palet dosyası yükler. Bunlar, girdiler arasında karışım olmadan yineleme sayısıyla dizinlenen arama tablolarıdır ve bunun ürettiği sert renk basamakları klasik Fractint görünümünün ta kendisidir — bu yüzden öyle içe aktarılırlar; aynı renkleri bunun yerine yumuşak bir gradyana harmanlamak için bir “Keskin bantlar” onay kutusu vardır. Fractint’in kendi dosyaları dörtle çarpılmış 6 bitlik renk değerleri saklar, bu yüzden beyazları 255 değil 252’dir; Fractadyne böyle bir dosyayı içe aktarırken bunu belirtir ve değerleri tam olarak yazıldığı gibi bırakır, çünkü Fractint’in kendi kaydettiği görüntüler de aynı 252 değerini taşır.
 help-options-duotone = İki ton, değeri yumuşak, iki renkli bir geçişe eşler (Gölge → Vurgu). İkili (küme) düz, iki renkli bir görünümdür — kümenin içindeki noktalar için tek bir düz renk, dışındakiler için başka bir renk, gradyan yok — kümenin şeklini görmenin en net yolu.
 help-options-cycle = Döngü, gradyanın yineleme aralığı boyunca kaç kez tekrarlanacağını ayarlar (daha sık ya da daha seyrek bantlar). Kaydırma tüm gradyanı döndürür.
+help-options-iter-div = “Yinelemeleri böl”, yineleme sayısını renklendirilmeden önce böler; böylece gradyan, Döngü’nün tek başına yapabileceğinden o kadar kat daha yavaş tekrarlanır. Kaçış sayıları komşu pikseller arasında yüzlerce artan bir görünümde her Döngü ayarı gradyanı moareye çevirir; 8 civarında bir sayıya bölmek, sabit bir paleti korurken yapıyı ortaya çıkarır. Araç ipucu, gradyandan bir kez geçmenin kaç yineleme sürdüğünü söyler. Yalnızca yumuşak yineleme yönteminde; paleti sayı nasıl bölünürse bölünsün görünüme sığdıran “Her zaman aralığa sığdır” açıkken hiçbir şeyi değiştirmez.
 help-options-normalize = “Derin renkleri normalleştir” paleti görünümde gerçekten bulunan kaçış değerleri aralığına sığdırır. Derin görünümler yüz binlerce yinelemeye yayılır; bu olmadan sabit bir döngü gradyanı komşu pikseller arasında binlerce kez başa sarar ve doğru ayrıntıyı beneklere dönüştürür.
 help-options-log-scale = “Logaritmik renk ölçeği” paleti doğrusal yerine kaçış değerinin logaritmasına göre yayar. Derine indikçe kaçış sayıları üst uçta yığılır, bu yüzden doğrusal bir sığdırma gradyanın çoğunu sınıra sarılan ince bir kabuğa harcar ve geri kalanı neredeyse düz bırakır; logaritmik ölçek bunu açar ve aralık büyüdükçe bir yakınlaştırma videosu boyunca renkleri daha kararlı tutar.
 help-options-animate = Animasyon renkleri zaman içinde döndürür — İleri, Geri ya da Git-gel kaydırmayı değiştirir; Rastgele sürekli olarak yumuşakça biçim değiştiren, uyumlu gradyanlar üretir. Hız saniyedeki döngüleri (ya da dönüşümleri) denetler; “Gradyanı karıştır” Rastgele modda yeni bir gradyan çeker.
@@ -1543,6 +1590,8 @@ help-fractals-custom = Özel formüller
 help-fractals-custom-text = Fraktal ▸ Özel formül…, bir formülün adımını Fractint tarzı ifadelerle alır: z = z^3 - p1*z + c ya da birkaç deyim (t = sqr(z), ardından z = t*t + c). z yineleme değeri, c piksel (Julia modunda Julia sabiti), p1-p5 ise parametrelerdir; |z|, Fractint’teki gibi modülün karesidir ve alışılmış fonksiyonlar kullanılabilir (sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx ile her kısmı ayrı ayrı yuvarlayan floor, ceil, trunc ve round). log, Fractint’te ve karmaşık analizde olduğu gibi doğal logaritmadır: birçok ders kitabının ln diye yazdığı şey (10 tabanlı logaritma yoktur). ln, cot, coth, Re ya da Im ile yazılmış bir formül okunmaz; sözdizimi denetimi kullanılacak fonksiyonu söyler, bir düğme formülü yeniden yazar ve ln yazınca log önerilir. Her adım, yerleşik fraktallarla aynı şekilde 1e28x ötesinde genişletilmiş aralıklı aritmetikle pertürbasyon yoluyla derin yakınlaştırılır; tek istisna, üssü z ya da c ile değişen bir kuvvet içeren formüldür (z^c gibi): o, doğrudan yolda işlenir ve c’nin tek hassasiyetli bir adımı bir pikseli kaplayana kadar, yani yaklaşık 1e4x ile 1e5x arasına kadar keskindir; orijinden uzakta daha az derindir. Formül penceresi hangisinin geçerli olduğunu söyler. log, sqrt ve tam sayı olmayan kuvvetler esas değerlerini alır; bu değerler negatif gerçel eksen boyunca sıçrar. Pertürbasyon sıçramayı tam olarak izler, ancak yörüngesi referansınkinin geçmediği bir yerden geçen bir piksel o andan itibaren yaklaşık tek hassasiyetle sürdürülür; bu yüzden yörüngeleri bir kesiğin iki yanına düşen derin görünümler orada gürültü gösterir (ölçüldü: sqrt(z^4 + c) için gerçel eksende 1e5x düzeyinde temiz, log formüllerinde 1e4x düzeyinde bile gürültülü). Her adım tam olarak yinelenir (seri yaklaşımı yok), bu yüzden yüksek yineleme sayılı derin bir görünüm, yerleşik bir fraktalınkinden daha yavaş işlenir. Fonksiyon içeren bir formül sınırının yakınında kaotik yörüngeler izler ve oradaki uzun bir yörünge tek hassasiyette ancak gevşek biçimde takip edilebilir: 2.000 yinelemede sin(z) + c formülünün piksellerinin üçte biri kesin yörüngeninkinden farklıdır, 60 yinelemede neredeyse hiçbiri. Görünümler, oturumlar ve dışa aktarılan görüntüler formülün metnini korur.
 help-fractals-custom-sections = Fractint’in bölümleri de çalışır. Bir “:” işaretinden önceki deyimler, piksel başına bir kez çalışan başlangıç bölümüdür; son deyim olarak bir karşılaştırma, formülün kendi kaçış testidir ve doğru olduğu sürece yineleme sürer (|z| <= 100 && |z - 1| > 0.000001, kaçan ya da 1’e yerleşen bir yörüngeyi durdurur); if (...), elseif (...), else ve endif deyimleri seçer; bir adımda atanmadan önce okunan bir değişken değerini bir önceki adımdan alır (başlangıç bölümünden ya da 0). Karşılaştırmalar gerçel kısımları karşılaştırır ve 1 ya da 0 verir, && ve || bunları birleştirir; bir atama da bir değerdir (a = b = pixel). pixel, p1-p5, pi ve e atanabilir ve atanana kadar kendi değerlerini korur; maxit yineleme sayısıdır, ismand ise 1’dir (formülün Mandelbrot biçimi). Bunlardan herhangi birini ya da yuvarlamayı içeren bir formül, derin yakınlaştırma olmadan doğrudan yolda işlenir. Formül kitaplığı > İçe aktar, Fractint .frm dosyalarını da okur. Okunabilen her girdi bir formül olur ve satırı okumanın neyi değiştirdiğini söyler: fn1-fn4 Fractint’in varsayılanlarını alır (sin, sqr, sinh, cosh); burada c piksel olduğundan Fractint’in c değişkeninin adı c_ olarak değiştirilir; hiçbir şeyin atamadığı bir ad, Fractint’te olduğu gibi 0’dır; bir adın içindeki boşluklar, Fractint’in yaptığı gibi atılır (end if, endif olur). İçe aktarma iletisi okunamayan girdileri sayar ve en yaygın nedeni verir: ekran ve görünüm değişkenleri (whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr ve rastgele sayılar desteklenmez. Koleksiyon’daki Fractint klasikleri (Magnet, Nova, Spider, Manowar ve diğerleri) bu bölümlerle yazılmıştır.
 help-fractals-custom-editor = Formül alanında parantezler iç içe geçme düzeyine göre renk alır; imlecin yanındaki çift vurgulanır, eşi olmayan bir parantez kırmızı gösterilir (ayrıştırıcı yorumları yok saydığından bir yorumdakiler sayılmaz). Adlar siz yazarken tamamlanır: iki harften sonra bir liste, öyle başlayan fonksiyonları, adları ve kendi değişkenlerinizi önerir. Yukarı ve Aşağı seçer, Tab ya da Enter birini alır (bir fonksiyon açılış paranteziyle gelir), Esc listeyi kapatır ve tam olarak yazılmış bir addan sonra Enter yine yeni bir satır başlatır.
+help-fractals-custom-slice = Bir formülün resmi eğilebilir. Resim bir düzlemdir: c onun boyunca değişir, parametreler ise sabit kalır. Özel bir formül gösterilirken Denetimler panelindeki Kesit, düzlemi formülün kullandığı parametrelerden birine ya da yörüngelerinin başladığı noktaya doğru eğer; böylece o da resim boyunca değişir. Bunu Eğilecek kutusunda seçin, ardından eğimi (gerçel ve sanal kısmını) sürükleyin: c 1 değiştiğinde onun ne kadar değiştiği. Resim, Geçtiği c altındaki noktanın etrafında döner; bu nokta, neyin eğileceğini seçtiğiniz andaki görünüm merkezidir. Görünüm merkezini kullan onu yeni bir merkez etrafında döndürür, İki noktadan geçir ise düzlemi iki noktadan geçiren eğimi bulur. Eğilmiş bir parametre, üs olmadığı sürece formülün kendisi kadar derine yakınlaştırılabilir. Eğilmiş bir üs ya da başlangıç doğrudan çizilir; bu yüzden onu seçtiğiniz andan itibaren resim yaklaşık 1e4x ile 1e5x arasına kadar keskindir, Julia görünümünde de (bu görünüm pikselden başlar, bu yüzden orada eğilmiş başlangıç eğik değildir). Kaydedilmiş görünümler, oturumlar, kaydedilmiş formüller ve turlar kesiti korur.
+help-fractals-custom-sliders = Bir formülün kaydırıcıları olabilir. Parametrelerin altındaki Kaydırıcı ekle, bir parametrenin bir sayısına (gerçel ya da sanal kısmına) Denetimler panelinde adı, aralığı ve varsayılanı olan bir kaydırıcı verir; bu kaydırıcı, formül nereden yüklenmiş olursa olsun, o formül her gösterildiğinde görünür ve panel ona kayar. Bir kaydırıcıyı sürüklemek, o hareket ettikçe resmi değiştirir. Yaklaşık 1e4x ötesinde derin yakınlaştırma yapan bir formül her değer için yeni bir referans yörüngesi hesaplar; bu yüzden derin bir görünüm kaydırıcıyı daha yavaş izler. Bir kaydırıcının yanına yazılan değer aralığın dışında olabilir; çift tıklama varsayılana geri döndürür. Her kaydırıcı, formülün metninde bir yorum satırıdır: ; @param p1 "Ad" min max default (sanal kısım için p1.im); bu yüzden metin nereye giderse o da gider ve değer verilmemiş bir parametre kaydırıcısının varsayılanından başlar. Okunamayan bir satır formülü asla durdurmaz: pencere onda neyin yanlış olduğunu söyler.
 help-fractals-custom-textbook = Ders kitabı (formülün üstündeki anahtar) formülü bir ders kitabının dizdiği gibi dizilmiş olarak gösterir ve yerinde düzenler. Metindeki gibi yazın: / önündeki terimden bir kesir, ^ bir üs (bir üssün sonunda yazılan +, - ya da = üsten çıkar), ( parantez ya da bir fonksiyon adından sonra bir çağrı, | dikey çizgiler, parantez içindeki bir virgül ise karmaşık bir sabit oluşturur. Oklar formül içinde dolaşır, Yukarı ve Aşağı bir pay ile paydası arasında, Tab bir sonraki boş kutuya gider; bir kesrin ya da bir parantez çiftinin başında Backspace onu seçer, ikinci basış onu kaldırır ve içindekini korur. Kopyalama, yapıştırma ve geri alma bir metin alanındaki gibi çalışır, adlar orada olduğu gibi tamamlanır ve tuş takımı dizilmiş formüle yazar (□² imlecin önündekinin karesini alır, bir fonksiyon tuşu seçimi sarar). Her düzenleme metne geri yazılır, böylece iki görünüm her zaman aynı formülü tutar; düzenlemediğiniz bir satır boşluklarını ve yorumunu korur. Gösterim, hesaplanan şeyi asla değiştirmez: |z| modülün karesidir ve |z|² olarak görünür, cabs(z) |z| olarak görünür, exp(z) ise exp(z) olarak kalır. Okunamayan bir satır kırmızı görünür; metin olarak düzenlemek için üzerine tıklayın. LaTeX düğmesi formülü dizildiği hâliyle LaTeX kaynağı olarak kopyalar; Ders kitabı açıkken formül kitaplığı da formüllerini dizilmiş olarak gösterir.
 help-fractals-custom-numbers = Bir formüldeki sayılar (0.1, 1/3, pi, parametreler) yaklaşık 16 basamaklı çift hassasiyetli değerler olarak okunur ve derin referans yörünge tam olarak bu değerlerle yinelenir. Bu yüzden kâğıt üzerinde eşit olan iki formül derinlerde farklılaşabilir: 0.1*z, 0.1’e en yakın double değeriyle çarpar, z/10 ise tam 10’a böler ve iki resim yaklaşık 1e15x ötesinde ayrışır (ölçüldü: 1e15x düzeyinde piksellerin %5’i, 1e17x düzeyinde üçte biri, 1e20x düzeyinde tamamı). Her iki resim de kendi formülü için doğrudur; paylaşmak istediğiniz formülü yazın.
 help-fractals-custom-library = Penceredeki Kitaplığa kaydet, bir formülü ve parametrelerini bir ad altında saklar (kitaplıkta bulunan bir adla kaydetmek o girdiyi günceller). Fraktal ▸ Formül kitaplığı… bunları uygulamak, düzenlemek, dışa aktarmak ya da silmek için listeler; İçe aktar, bir formül dosyasındaki formülleri hiçbirinin yerine geçmeden ekler: kitaplıkta zaten bulunan atlanır, adı alınmış yeni bir formül ise “ad (2)” olur. Kitaplık, Dosyalar ve veriler (Hakkında) altında adı verilen klasördeki formulas.toml dosyasıdır ve kendisi de bir formül dosyasıdır. Bir tur anahtar karesi bir formülü formula_params = [[re, im], ...] ile birlikte formula = "..." olarak taşır ve Araçlar > Geçerli görünümden tur, özel bir görünüm için bunları yazar.
@@ -1580,6 +1629,8 @@ help-shortcuts-pan = Kaydır
 help-key-wheel = Tekerlek
 help-shortcuts-wheel = İmleçte yakınlaştır
 help-shortcuts-box-zoom = Kutuyla yakınlaştırma (yakınlaştırmak için bir dikdörtgen çizin)
+help-shortcuts-turn = Görünümü döndür
+help-shortcuts-turn-keys = Görünümü 15° saat yönünün tersine / saat yönünde döndür (Shift ile 1°)
 # $icon: the click-to-zoom toolbar button's symbol. "tool on": while that button is on.
 help-key-click-tool = Tıklama ({ $icon } aracı açık)
 help-shortcuts-click = Noktaya dal; sağ tık geri çıkar
@@ -2187,6 +2238,7 @@ farm-client-detail-job-refused = Bu iş reddedildi: { $why }
 farm-client-detail-job-over = İş bitti
 # $first and $last: frame numbers.
 farm-client-detail-rendering = Kareler işleniyor: { $first }–{ $last }
+farm-client-detail-rendering-strips = Şeritler işleniyor: { $first }–{ $last }
 # $time: how long nobody must use the machine ("90 s", "5 min").
 farm-client-detail-in-use = Bekliyor — bu makineyi biri kullanıyor; kimse { $time } boyunca kullanmadığında iş yeniden başlar
 farm-client-detail-paused = Duraklatıldı — denetleyiciye bildirildi
@@ -2280,6 +2332,8 @@ farm-ctl-local = Bu makinede de işle
 farm-ctl-local-hover = Bu makine bir istemci sayılır.
 farm-ctl-sharing = Referansları paylaş
 farm-ctl-sharing-hover = Derin bir karenin referans yörüngesinin oluşturulması dakikalar ile saatler arasında sürebilir. Paylaşıldığında bir kez oluşturulur ve diğer makinelere aktarılır. Paylaşılan referans farklı ama eşit derecede geçerli bir referanstır: aşırı derinlikte birkaç piksel, kendi referansını oluşturan bir kareden farklı olabilir.
+farm-ctl-deepest = Önce en derin kareler
+farm-ctl-deepest-hover = En derin kareleri önce dağıtır: en yavaşlar her makine meşgulken gönderilir, ucuz sığ kareler sonu doldurur ve ilk gelen kareler turun en zor kısmını gösterir. Her makine yine de karelerini sırayla işler.
 farm-ctl-key = Çiftlik anahtarı
 # A checkbox beside the shortened farm key: show all of it.
 farm-ctl-show-key = Göster
@@ -2318,6 +2372,7 @@ farm-ctl-phase-paused = Duraklatıldı
 farm-ctl-phase-complete = Tamamlandı
 farm-ctl-phase-stopped = Durduruldu
 farm-ctl-phase-ended = Sona erdi
+farm-ctl-phase-assembling = Video birleştiriliyor
 
 ## Render on farm: the words after the status heading
 
@@ -2327,6 +2382,9 @@ farm-ctl-detail-preparing = Normalleştirme çapaları bu makinede, tüm istemci
 farm-ctl-detail-no-space = Çıktı klasöründe yer açılması bekleniyor
 farm-ctl-detail-paused = Duraklatıldı: yeni iş dağıtılmıyor
 farm-ctl-detail-not-rendered = İşlenmemiş karelerle bitti — sürdürmek için aynı klasörde yeniden çalıştırın
+farm-ctl-detail-strips-not-rendered = İşlenmemiş şeritlerle bitti — sürdürmek için yeniden çalıştırın
+farm-ctl-detail-assembling = Tüm şeritler geldi: video bu makinede birleştiriliyor
+farm-ctl-detail-not-assembled = Şeritler bitti, ama onlardan video birleştirilemedi
 farm-ctl-detail-stopped = Durduruldu — sürdürmek için aynı klasörde yeniden çalıştırın
 # $code: the controller process's exit code.
 farm-ctl-detail-ended = Sona erdi (çıkış { $code })
@@ -2342,6 +2400,12 @@ farm-ctl-progress =
     }
 # Added to the progress bar. $rate: frames per second, with decimals.
 farm-ctl-progress-rate = { $rate } kare/s
+farm-ctl-progress-strips =
+    { $total ->
+        [one] { $done } / { $total } şerit
+       *[other] { $done } / { $total } şerit
+    }
+farm-ctl-progress-strip-time = şerit başına { $time }
 # Added to the progress bar. $time: the time still to go ("38m 10s").
 farm-ctl-progress-eta = yaklaşık { $time } kaldı
 # Facts under the progress bar, joined with " · ". $received and $sent: kilobytes per second.
@@ -2360,6 +2424,8 @@ farm-ctl-storage-low = Çıktı klasörü neredeyse dolu: yer açılana kadar ye
 farm-ctl-gpus-differ = Bu çiftlikteki GPU’lar farklı. Kareleri biraz farklıdır; bu, durağan bir çekimde görülebilir.
 # After a warning sign. $count: the GPU classes in the farm.
 farm-ctl-gpus-differ-classes = Bu çiftlikteki GPU’lar farklı ({ $count } GPU sınıfı: farklı GPU’lar, sürücüler ya da sonda işlemeleri). Kareleri biraz farklıdır; bu, durağan bir çekimde görülebilir.
+farm-ctl-gpus-differ-strips = Bu çiftlikteki GPU’lar farklı. Şeritleri ince ayrıntılarda birbirinden biraz farklıdır.
+farm-ctl-gpus-differ-classes-strips = Bu çiftlikteki GPU’lar farklı ({ $count } GPU sınıfı: farklı GPU’lar, sürücüler ya da sonda işlemeleri). Şeritleri ince ayrıntılarda birbirinden biraz farklıdır.
 # $gpu: this machine's GPU, API and driver.
 farm-ctl-this-gpu = Bu makine: { $gpu }
 # A machine whose GPU differs. $name: the machine; $note: how its GPU differs (in English); $adapter: its GPU.
@@ -2375,6 +2441,8 @@ farm-ctl-col-state = Durum
 farm-ctl-col-gpu = GPU
 farm-ctl-col-frames = Kare
 farm-ctl-col-per-frame = Kare başına
+farm-ctl-col-strips = Şerit
+farm-ctl-col-per-strip = Şerit başına
 # How the machine delivers its frames (a speed, or "shared drive").
 farm-ctl-col-link = Bağlantı
 # When the controller last heard from the machine.
@@ -2452,6 +2520,7 @@ farm-ctl-render-hover = İstemcileri dinlemeye başla ve turu onlarda işle
 ## The Render tour window (Tools ▸ Render tour…)
 
 tour-render-title = Tur işle
+tour-render-vs-zoom-video = Turun her karesini ayrı ayrı işler; böylece bir tur kaydırabilir, anahtar kareleri izleyebilir ve her fraktalı ve renklendirmeyi kullanabilir. Tek bir noktaya düz bir dalış için Araçlar ▸ Yakınlaştırma videosu işle… genellikle birkaç kat daha hızlıdır.
 tour-render-out = Çıktı klasörü
 tour-render-browse = Gözat…
 tour-render-out-hover = Karelerin yazılacağı tam yol.
@@ -2482,6 +2551,8 @@ tour-render-sequential = Sıralı
 tour-render-sequential-hover = Kare 0, 1, 2, … sırayla (varsayılan).
 tour-render-progressive = Aşamalı
 tour-render-progressive-hover = Önce tüm turu önizle, ardından tam ayrıntıya iyileştir: önce anahtar kareler işlenir, ardından her kare var olana kadar en büyük zaman boşlukları ikiye bölünür. Kareler her iki durumda da doğru dizinlerine yerleşir, bu yüzden Sürdürme ve mp4 değişmeden çalışır — erken durdurabilir, kaba çevirmeli kitaba göz gezdirebilir ve her iki sırada da Sürdürme ile yeniden başlatabilirsiniz.
+tour-render-deepest = Önce en derin
+tour-render-deepest-hover = En derin kareleri önce işler ve yukarı doğru geri gelir: en yavaş kareler ve sorun çıkarma olasılığı en yüksek olanlar önce gelir; her kare, zaten işlenmiş daha derin bir karenin referans yörüngesini yeniden kullanır, böylece turdaki her dalış kare başına bir referans yerine tek bir referans oluşturur. Kareler doğru dizinlerine yerleşir, bu yüzden Sürdürme ve mp4 değişmeden çalışır. Bu sırada bir çapraz geçiş düz kesmeye dönüşür.
 # The cost of the render. $count: frames; $seconds: the tour's length in seconds; $width × $height: the frame size in pixels; $ss: the supersampling factor.
 tour-render-summary =
     { $count ->
@@ -2521,6 +2592,84 @@ tour-render-failed-or-stopped = İşleme başarısız oldu ya da durduruldu. { $
 tour-render-no-exe = Çalıştırılabilir dosya bulunamıyor: { $why }
 # $why: the system's reason.
 tour-render-start-failed = İşleme başlatılamadı: { $why }
+zoom-video-title = Yakınlaştırma videosu işle
+zoom-video-view = { $fractal } · { $magnification } büyütmedeki geçerli görünüme ({ $octaves } oktav)
+zoom-video-intro = Bu görünümün merkezine düz bir dalış. Dalış halkalar hâlinde bir kez hesaplanır ve her kare onlardan oluşturulur; bu yüzden genellikle Tur işle aracından birkaç kat daha hızlıdır, ama yalnızca düz içeri yakınlaştırabilir.
+zoom-video-about = Nasıl çalışır ve ne zaman bunun yerine Tur işle kullanılmalı
+zoom-video-about-how = Nasıl çalışır: dalış, merkezin çevresinde, büyütmenin her iki katına çıkışı için bir tane olmak üzere bir halka yığını (“şeritler”) olarak bir kez hesaplanır. Her kare gösterdiği halkalardan kesilir, ardından renklendirilir; bu yüzden kareler ucuzdur: daha yüksek bir kare hızı ya da daha yavaş bir yakınlaştırma, aşağı yukarı aynı sürede daha uzun bir video üretir.
+zoom-video-about-can = Ne üretir: bu görünümün merkezine doğru, isterseniz dönerek, Mandelbrot kümesinin ya da Multibrot 3–8 kümelerinin içine sabit bir yakınlaştırma; yumuşak yineleme, uzaklık tahmini, kabartma ya da parıltı renklendirmesiyle.
+zoom-video-about-limits = Sınırlar: kaydırma yok, anahtar kare yok, Julia kümeleri ya da başka fraktallar yok; şerit ortalaması, üçgen eşitsizliği ya da yörünge tuzağı renklendirmesi de yok. Ekran kartı bir karenin gösterdiği tüm halkaları aynı anda tutar; bu yüzden büyük bir boyut ya da kenar yumuşatma kartın belleğinden çok yer ister (aşağıdaki tahmin bu kartta yeterince bellek olup olmadığını söyler). İnce ayrıntılar, tek başına işlenmiş bir kareden çok az farklı olabilir.
+zoom-video-about-tour = Tur işle (Araçlar ▸ Tur işle…) bir turun her karesini ayrı ayrı işler: kaydırabilir, anahtar kareleri izleyebilir, fraktalı değiştirebilir ve her renklendirmeyi kullanabilir; bellek ihtiyacı tek bir karenin ihtiyacı kadardır. Her kare tam bir işlemedir, bu yüzden uzun ve derin bir dalış çok daha uzun sürer. Araçlar ▸ Geçerli görünümden tur… bu görünüme bir dalışı tur olarak oluşturur.
+zoom-video-about-choose = Tek bir noktaya düz bir dalış için bu pencereyi, geri kalan her şey için ise Tur işle aracını kullanın.
+zoom-video-no-julia = Yakınlaştırma videoları Mandelbrot kümesine ve Multibrot 3–8 kümelerine dalar; Julia kümelerine henüz dalmaz.
+zoom-video-no-fractal = Yakınlaştırma videoları şimdilik yalnızca Mandelbrot kümesine ve Multibrot 3–8 kümelerine dalar; { $fractal } için kullanılamaz.
+zoom-video-no-method = Bu renklendirme, yakınlaştırma videosu şeritlerinin tutmadığı istatistikleri okur (şerit ortalaması, üçgen eşitsizliği, yörünge tuzağı): yumuşak yineleme, uzaklık tahmini, ayrışım, kabartma ya da parıltı seçin.
+zoom-video-no-stats = Önce şunları kapatın: { $options }. Her biri, yakınlaştırma videosu şeritlerinin tutmadığı bir yörünge istatistiğini (şerit ortalaması, üçgen eşitsizliği ya da yörünge tuzağı) okur.
+zoom-video-no-period = Periyoda göre renklendirilen bir iç kısım her yörüngenin çevrimini okur ve yakınlaştırma videosunun şeritleri bunu tutmaz: önce başka bir iç kısım renklendirmesi seçin.
+zoom-video-too-shallow = Önce yakınlaştırın: video, başlangıcından geçerli görünüme dalar.
+zoom-video-out = Video dosyası
+zoom-video-need-out = Önce video dosyasına bir ad verin.
+zoom-video-browse = Gözat…
+zoom-video-filter = Video
+zoom-video-size = Boyut
+zoom-video-size-custom = Özel…
+zoom-video-size-custom-value = Özel — { $width }×{ $height }
+zoom-video-fps = Kare / saniye
+zoom-video-speed = Oktav / saniye
+zoom-video-speed-hover = Videonun ne kadar hızlı yakınlaştırdığı: bir oktav büyütmeyi iki katına çıkarır. Saniyede bir oktav düzenli bir dalıştır; video, dalışın oktav sayısının bu değere bölümü kadar sürer.
+zoom-video-start = Başlangıç
+zoom-video-start-hover = Videonun başladığı büyütme (2^0 tüm kümedir). Video geçerli görünümde biter.
+zoom-video-rotate = Dönüş / oktav
+zoom-video-rotate-hover = Resmi dalarken döndürür: büyütmenin her iki katına çıkışında yapılan tam dönüş sayısı (0: hiç). Kabartma aydınlatması ekrana sabit kalır.
+zoom-video-ss = Kenar yumuşatma
+zoom-video-ss-hover = Bir pikselin her kenarı boyunca alınan örnek sayısı. Şeritler o kadar daha ince işlenir; bu yüzden 2× yaklaşık dört kat uzun sürer.
+zoom-video-bla = BLA hızlandırması
+zoom-video-bla-hover = 1e4× derinliğinin ötesindeki şeritlerde yinelemeleri çift doğrusal yaklaşımla (BLA) atlar. Derin şeritler bununla genellikle daha hızlı işlenir, ama resim biraz değişir: bir minibrotun yakınında birkaç nokta birkaç yineleme sapmış çıkabilir. Kapalıyken her yineleme hesaplanır.
+zoom-video-normalize = Palet derinliği izler (normalleştir)
+zoom-video-normalize-hover = Paleti, ekranda Derin renkleri normalleştir seçeneğinin yaptığı gibi her anın kaçış aralığına yayar ve dalış boyunca yumuşakça değiştirir. Derin dalışlar buna ihtiyaç duyar: ~1e50× ötesinde sabit bir palet döngüsü konfetiye döner.
+zoom-video-normalize-off = Bu, paleti kaçış sayılarına uydurur; bunlara göre yalnızca Yumuşak yineleme yöntemi renklendirir.
+zoom-video-keep = Şeritleri sakla
+zoom-video-keep-hover = Şeritleri de bu klasöre yazar; böylece video daha sonra işleme yapmadan yeniden renklendirilebilir (fractadyne --assemble KLASÖR). Çok yer kaplarlar.
+zoom-video-summary =
+    { $frames ->
+        [one] { $frames } kare · { $seconds } s’lik video · { $width }×{ $rows } boyutunda { $strips } şerit
+       *[other] { $frames } kare · { $seconds } s’lik video · { $width }×{ $rows } boyutunda { $strips } şerit
+    }
+zoom-video-memory = ≈{ $size } GB grafik belleği (görünümdeki şeritler ve kare)
+zoom-video-memory-hover =
+    { $held ->
+        [count] Kart, bir karenin aynı anda gösterdiği { $layers } şeridi tutar. Her biri yalnızca yineleme sayısını tutar; yumuşak yineleme renklendirmesinin okuduğu tek şey budur. Uzaklık tahmini ya da parıltı bunun iki katını, kabartma aydınlatması dört katını gerektirirdi.
+        [distance] Kart, bir karenin aynı anda gösterdiği { $layers } şeridi tutar. Her biri yineleme sayısını ve bu renklendirmenin okuduğu uzaklık tahminini tutar: yumuşak yineleme renklendirmesinin ihtiyacının iki katı.
+       *[all] Kart, bir karenin aynı anda gösterdiği { $layers } şeridi tutar. Her biri kabartma aydınlatmasının okuduğu her şeyi tutar: yumuşak yineleme renklendirmesinin ihtiyacının dört katı.
+    }
+zoom-video-memory-angle = Her şerit ayrıca bu renklendirmenin okuduğu, her yörüngenin kaçış açısını da tutar; kare de bunu her örnek için tutar.
+zoom-video-disk = Diskte ≈{ $size } GB şerit
+zoom-video-grid-too-big = Karelerin örnekleri ({ $width }×{ $height }), bu ekran kartının { $limit } teksellik dokularına sığmıyor: boyutu ya da kenar yumuşatmayı düşürün.
+zoom-video-too-much-memory =
+    { $held ->
+        [count] Video ≈{ $need } GB grafik belleği gerektiriyor; bu, bu kartın { $have } GB belleğinden ayırabileceğinden fazla: boyutu ya da kenar yumuşatmayı düşürün.
+       *[other] Video ≈{ $need } GB grafik belleği gerektiriyor; bu, bu kartın { $have } GB belleğinden ayırabileceğinden fazla: boyutu ya da kenar yumuşatmayı düşürün ya da daha az bellek isteyen, kabartma, uzaklık tahmini ve parıltı içermeyen bir renklendirme seçin.
+    }
+zoom-video-memory-tight = Bu, bu kartın { $have } GB belleğinin çoğu demek ve bu pencerenin arkasındaki resim de bir kısmını tutuyor: işleme sırasında bellek biterse işleme durur ve bunu bildirir.
+zoom-video-separate = Ayrı bir süreçte, görünümün şu anki renklendirmesiyle işler (oturum önce kaydedilir) — orada kaybedilen bir GPU aygıtı bu oturumu da beraberinde götüremez.
+zoom-video-progress = { $done } / { $total } kare
+zoom-video-starting = başlıyor…
+zoom-video-live-paused = Canlı görünüm duraklatıldı — video GPU’yu tek başına kullanıyor.
+zoom-video-cancel = İptal
+zoom-video-copy-command = Komutu kopyala
+zoom-video-copy-command-hover = Eşdeğer komut satırını panoya kopyala
+zoom-video-stop = İşlemeyi durdur
+zoom-video-render = İşle
+zoom-video-render-hover = Şeritleri işle ve videoyu birleştir
+zoom-video-all-gpus = Tüm grafik kartlarını kullan ({ $count })
+zoom-video-all-gpus-hover = Şeritleri bu bilgisayardaki bir işleme çiftliği aracılığıyla (--gpus all) bu makinenin tüm grafik kartlarında aynı anda işler, ardından videoyu burada birleştirir. Farklı kart modelleri birkaç noktayı biraz farklı çizer.
+zoom-video-farm = Çiftlikte işle…
+zoom-video-farm-hover = Şeritleri birkaç makinede işler: Araçlar ▸ Çiftlikte işle… penceresini iş olarak bu videoyla açar. Makineler Dosya ▸ İşleme istemcisi… ile katılır; tüm şeritler geldiğinde videoyu bu makine birleştirir.
+zoom-video-finished = Video bitti → { $file }
+zoom-video-failed = İşleme başarısız: { $why }
+zoom-video-failed-or-stopped = İşleme başarısız oldu ya da durduruldu. { $last }
+zoom-video-no-exe = Çalıştırılabilir dosya bulunamıyor: { $why }
+zoom-video-start-failed = İşleme başlatılamadı: { $why }
 
 ## The Custom formula dialog (Fractal ▸ Custom formula…)
 ## The formula language itself stays as it is in every language: function names (sin, cosh, conj…),
@@ -2562,6 +2711,21 @@ formula-param-not-numbers = { $name } bir sayı çifti değil
 # The Apply button (also in the Formula library window).
 formula-apply = Uygula
 formula-dialog-apply-hover = Formülü derle ve göster
+formula-slider-add = Kaydırıcı ekle
+formula-slider-add-hover = Bu formül her gösterildiğinde, Denetimler panelinde bir parametrenin bir sayısı için bir kaydırıcı. Formülün metninde “; @param” ile başlayan bir satır olarak tutulur; bu yüzden formül nereye giderse o da gider.
+formula-slider-defaults = Varsayılanları kullan
+formula-slider-defaults-hover = Her kaydırıcının varsayılanını yukarıdaki alanlara koyar. Uygula bunu gösterir.
+formula-slider-name = Ad
+formula-slider-from = Alt sınır
+formula-slider-to = Üst sınır
+formula-slider-default = Varsayılan
+formula-slider-remove-hover = Bu kaydırıcıyı kaldırır. Parametre değerini korur.
+formula-slider-part-re = { $name }, gerçel kısım
+formula-slider-part-im = { $name }, sanal kısım
+formula-slider-bad-parameter = Satır { $line }: kaydırıcı yalnızca p1–p5 ya da bunlardan birinin bir kısmı (örneğin p1.im) için olabilir
+formula-slider-bad-quote = Satır { $line }: kaydırıcının adında kapanış tırnağı eksik
+formula-slider-bad-range = Satır { $line }: kaydırıcı, bu sırayla en düşük ve en yüksek sayısını gerektirir; ardından bir varsayılan gelebilir
+formula-slider-unread = { $name } için bir kaydırıcı var, ama formül { $param } parametresini kullanmıyor, bu yüzden gösterilmiyor
 # Shown beside Apply while the formula is being compiled.
 formula-dialog-compiling = Formül GPU için derleniyor…
 # The grayed hint in an empty name box (also in the Formula library window).
@@ -2815,6 +2979,34 @@ panel-title = Denetimler
 panel-hide-hover = Denetim panelini gizle
 # The button that brings the hidden panel back (top right of the view).
 panel-show-hover = Denetim panelini göster
+panel-section-formula = Formül kaydırıcıları
+panel-section-slice = Kesit
+slice-tilt = Eğilecek
+slice-tilt-hover = Resim düz bir düzlemdir: onun boyunca c değişir, başka hiçbir şey değişmez. Düzlemi formülün parametrelerinden birine ya da yörüngelerinin başladığı noktaya doğru eğin; o da c ile birlikte değişir. Eğim değişene kadar ekranda hiçbir şey değişmez.
+slice-nothing = Hiçbiri
+slice-start = Yörünge başlangıcı
+slice-slope-re = Eğim, gerçel
+slice-slope-im = Eğim, sanal
+slice-slope-hover = c 1 değiştiğinde { $name } değerinin ne kadar değiştiği. 0’da düzlem eğik değildir.
+slice-start-re = Başlangıç, gerçel
+slice-start-im = Başlangıç, sanal
+slice-start-hover = Düzlemin geçtiği noktada yörüngelerin başladığı yer. Kesit yoksa 0’dır.
+slice-through = Geçtiği c =
+slice-through-hover = Düzlem bu c’den geçer; burada { $name }, eğim ne olursa olsun kendi değerini alır.
+
+    { $re }
+    { $im }
+slice-use-center = Görünüm merkezini kullan
+slice-use-center-hover = Bu düzlemi korur ve bundan sonra görünümün merkezi etrafında döndürür. Yaklaşık 1e13x ötesinde eğik bir düzlem başka bir resme atlayabilir: oradaki değer yaklaşık 16 basamağa kadar tutulur.
+slice-points = İki noktadan geçir
+slice-first-c = Birinci c
+slice-first-value = Birinci { $name }
+slice-second-c = İkinci c
+slice-second-value = İkinci { $name }
+slice-points-apply = Bu noktaları kullan
+slice-points-hover = Düzlemi iki noktadan da geçecek şekilde eğer. Her biri bir c ve orada { $name } için verilen değerdir. Boş bir kutu 0’dır.
+slice-points-bad = Her kutuya bir sayı gerekir.
+slice-points-same = İki noktanın c değerleri farklı olmalı ve eğim fazla dikleşecek kadar birbirine yakın olmamalı.
 # Section headings.
 panel-section-navigate = Gezinme
 panel-section-coloring = Renklendirme
@@ -2833,6 +3025,9 @@ panel-zoom-speed = Yakınlaştırma hızı
 panel-zoom-speed-hover = Space basılı tutularak yapılan sürekli yakınlaştırmanın hızı (1× ≈ her 1,5 s’de 2×).
 panel-snap-zoom = Yakınlaştırmayı özelliklere çek
 panel-snap-zoom-hover = Fare tekerleği ya da Space ile yakınlaştırırken yakınlaştırmayı imlecin yakınındaki bir minibrota (ya da gerçel eksene) doğru çeker; böylece özellik imlecin altına kayar ve yakınlaştırma onun üzerine iner. Özellik ne kadar yakınsa çekim o kadar güçlüdür. Yalnızca Mandelbrot, tek görünüm.
+panel-view-rotation = Dönüş
+panel-view-rotation-hover = Görünümü döndürür: resim merkezi etrafında saat yönünün tersine bu kadar derece döner. Görünümü Ctrl+sürükleme ile de döndürebilir ya da [ ve ] tuşlarına basabilirsiniz (basış başına 15°, Shift ile 1°). Kaydedilmiş görünümler, yer imleri ve turlar dönüşü korur.
+panel-view-rotation-dial-hover = İbre resmin üst kenarının nerede olduğunu gösterir. Görünümü döndürmek için kadrana tıklayın ya da kadranın üzerinde sürükleyin.
 panel-click-zoom = Tıklayarak yakınlaştır
 panel-click-zoom-hover = Açıkken görünümdeki bir sol tık, tıklanan noktayı merkeze alarak aşağıdaki çarpanla içeri dalar (sağ tık geri çıkar). Sürükleme yine kaydırır; Shift+sürükleme / sağ sürükleme yine kutuyla yakınlaştırır. Backspace bir tıklamayı geri alır. İkili görünümde her iki panelde de çalışır ve bu açıkken Julia c’yi sabitleme Ctrl+tık’a geçer. Tıklamanın sizi götüreceği görünümü gösteren bir büyüteci imlecin altında açmak için Shift’i basılı tutun; o noktayı almak için Shift basılıyken tıklayın; Shift+SÜRÜKLEME yine kutuyla yakınlaştırır.
 # The click-to-zoom factor, followed by buttons 2×, 4×, 10×…
@@ -2845,9 +3040,21 @@ panel-click-zoom-snap-hover = Atlamadan sonra en yakın minibrot çekirdeğini �
 
 panel-method = Yöntem
 panel-method-hover = Kaçış verisinin renge nasıl eşlendiği. Şerit / üçgen eşitsizliği / yörünge tuzağı / ayrışım yörünge yapısını ortaya çıkarır; uzaklık, sınıra yakınlığa göre gölgelendirir.
+coloring-needs-derivative = { $family } için uzaklık tahmini yok: onun dayandığı türevi yalnızca Mandelbrot, Multibrot 3–8 ve Phoenix izler.
+panel-method-no-derivative = { $family } için uzaklık tahmini yok, bu yüzden bu yöntem tüm görünümü tek renge boyar. Başka bir yöntem seçin.
+coloring-needs-statistics = { $family } yörünge istatistiği kaydetmez: pikselleri kaçmak yerine bir köke yakınsar, bu yöntem ise yörüngenin istatistiklerine göre renklendirir.
+panel-method-no-statistics = { $family } yörünge istatistiği kaydetmez, bu yüzden bu yöntem tüm görünümü tek renge boyar. Başka bir yöntem seçin.
 panel-stripe-density = Şerit yoğunluğu
 panel-stripe-tail = Yalnızca kuyruk (derin yakınlaştırma)
 panel-stripe-tail-hover = Şerit terimini tüm yörünge yerine her yörüngenin son N yinelemesi üzerinden (üstel bir pencereyle) ortalar. Aşırı derinlikte her yörünge, son birkaç yüz yinelemesi dışında referansı izler; bu yüzden tüm yörüngenin ortalaması bütün görünüm için tek bir renk olur; kuyruk ise kontrastı korur. Pencereden kısa yörüngeler etkilenmez. --render için --stripe-tail N de vardır.
+panel-orbit-shape = Şekil
+panel-orbit-shape-hover = Her yörüngenin şeklinin hangi özelliğinin dış bölgeyi renklendirdiği. Sivrilikler: ne kadar keskin döndüğü. Girdap: hangi yöne ve ne kadar hızlı döndüğü. Alan: 0 çevresinde çevrelediği alan, yönüne göre işaretli. Taranan alan: 0 çevresinde taradığı alan, yönden bağımsız. Her biri aynı görünüme renklendirilecek farklı bir doku verir. --render için --orbit-shape TÜR de vardır.
+orbit-shape-spike = Sivrilikler
+orbit-shape-swirl = Girdap
+orbit-shape-area = Alan
+orbit-shape-swept = Taranan alan
+panel-shape-tail-hover = Şekli tüm yörünge yerine her yörüngenin son N yinelemesi (üstel bir pencere) üzerinden alır. Büyük derinlikte her yörünge son yinelemeleri dışında aynı yolu izler, bu yüzden tüm yörüngelerin ortalamaları görünüm boyunca pek farklılaşmaz; kuyruk kontrastı korur. Pencereden kısa yörüngeler etkilenmez. --render için --shape-tail N de vardır.
+panel-shape-tail-length-hover = Yineleme cinsinden pencere uzunluğu. Kısa bir pencere her yörüngenin son birkaç dönüşünün şekline göre renklendirir; uzun bir pencere tüm yörüngenin şekline geri döner.
 panel-tail-length = Kuyruk uzunluğu
 # The unit after the tail length's number: short for "iterations" (the slider reads "64 it").
 panel-tail-length-unit = yin.
@@ -2855,6 +3062,16 @@ panel-tail-length-hover = Yineleme cinsinden pencere uzunluğu. Kısa pencereler
 panel-trap-tail = Yalnızca kuyruk (derin yakınlaştırma)
 panel-trap-tail-hover = Her yörüngenin tuzağa geç yaklaşmaları erken olanlardan daha çok sayılır: bir yaklaşmanın uzaklığı, yörüngenin sonundan önceki her kuyruk uzunluğu kadar yineleme için iki kat sayılır. Aşırı derinlikte her yörünge son yinelemeleri dışında referans yörüngeyi izler ve tuzağa en çok bu ortak kesimde yaklaşır; bu yüzden tüm yörüngenin en yakın yaklaşması tüm görünümü tek renk yapar, kuyruk tuzağı yeniden çizer. Kısa yörüngeler pek değişmez. --render için de --trap-tail N.
 panel-trap-tail-length-hover = Bir yaklaşmanın uzaklığının iki katına çıktığı yineleme sayısı. Daha kısa kuyruk her yörüngenin son yinelemelerini daha çok gösterir, daha ince ve daha kalabalık; daha uzunu tüm yörüngenin en yakın yaklaşmasına geri döner.
+panel-trap-fit = Görünüme sığdır
+panel-trap-fit-hover = Tuzağın kendi şeklini bu görünümde en iyi gösteren ayarı bulur. Fractadyne, görünümün küçük bir resmi üzerinde Yalnızca kuyruk kapalıyken ve 4 ile 4.096 arasında on uzunlukta dener, sonra en iyisini korur; bu yüzden Yalnızca kuyruk seçeneğini açabilir ya da kapatabilir. Hiçbiri tuzağı göstermezse daha büyük bir resim üzerinde yeniden dener. Yalnızca kümenin dış bölgesi değerlendirilir, ikili görünümde ise yalnızca sol taraf.
+panel-trap-fit-trying = Deneniyor: { $number } / { $total }…
+panel-trap-fit-larger = Daha yakından bakılıyor: { $number } / { $total }…
+panel-trap-fit-waiting = Görünüm bekleniyor…
+trap-fit-length = Görünüme sığdır: { $length } yinelemelik kuyruk
+trap-fit-off = Görünüme sığdır: tuzak burada en iyi Yalnızca kuyruk kapalıyken görünüyor
+trap-fit-none = Görünüme sığdır: burada hiçbir kuyruk uzunluğu tuzağı göstermiyor, bu yüzden hiçbir şey değiştirilmedi
+trap-fit-stopped = Görünüme sığdır durduruldu: görünüm ya da tuzak değişti
+trap-fit-failed = Görünüme sığdır başarısız oldu: { $error }
 panel-band-texture = Bant dokusu
 panel-band-texture-hover = Her yörüngenin bir istatistiği bant kenarlarını kendi dokusu boyunca kaydırır: bantlar renklerini ve sıralarını korur, her kenar alan çizgileri boyunca saçaklanır; şerit ortalamasıyla kürk ya da alev, üçgen eşitsizliğiyle daha uzun lifler olur. Görünüm o zaman istatistiği de hesaplar, derinde daha yavaştır. --render için de --band-texture AD.
 panel-band-texture-none = Yok
@@ -2893,17 +3110,58 @@ panel-binary-decomposition-hover = Hangi yöntem seçili olursa olsun, yörünge
 panel-binary-decomposition-strength = Güç
 panel-binary-decomposition-strength-hover = Yarının ne kadar karartılacağı: 0 hiç, 1 siyaha kadar.
 panel-trap-shape = Tuzak şekli
+panel-trap-center-x = Tuzak merkezi x
+panel-trap-center-y = Tuzak merkezi y
+panel-trap-center-hover = Tuzağın, yörüngelerin geçtiği noktalar arasında nerede durduğu; resmin bir noktası değil. Onu taşımak hangi yörüngelerin ona yaklaştığını değiştirir, bu yüzden bantları ve halkaları yeniden düzenlenir. 0, 0 tuzağın her zaman bulunduğu yerdir. --render için --trap-center X,Y de vardır.
+panel-trap-rotation = Tuzak dönüşü
+panel-trap-rotation-hover = Şekli derece cinsinden saat yönünün tersine döndürür. --render için --trap-rotation da vardır.
+panel-trap-size = Tuzak boyutu
+panel-trap-size-hover = Şeklin boyutu: çemberin yarıçapı, çokgenlerin ve yıldızın dış köşelerinin merkeze uzaklığı; 1 şeklin özgün boyutudur. --render için --trap-size da vardır.
 # A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
 # the Speed slider.
 panel-trap-phase = Faz
 panel-trap-phase-hover = Dalgayı kendi boyunca kaydırır: her 360°'de bir tam dalga. Her faz kendi bant desenini çizer.
 panel-trap-phase-animate = Fazı canlandır
 panel-trap-phase-animate-hover = Fazı zaman içinde Hız kaydırıcısının hızında döndürür. Her kare görünümü yeniden hesaplar, bu yüzden derin bir görünüm yavaş canlanır.
+panel-trap-phase-turn-hover = Şekli dönüşüne ek olarak döndürür: faz, 360° boyunca şekli aynı göründüğü bir sonraki konuma getirir; bu, yıldız için beşte bir tur, kare için çeyrek turdur. Her faz kendi desenini çizer.
+panel-trap-phase-pivot-hover = Şekli, dönüşüne ek olarak, dönüş merkezinin etrafında döndürür: her 360°’de bir tam tur. Her faz kendi desenini çizer.
+panel-trap-pivot-x = Dönüş merkezi x
+panel-trap-pivot-y = Dönüş merkezi y
+panel-trap-pivot-hover = Şeklin etrafında döndüğü nokta, merkezine göre bir kaydırma olarak: 0, 0 şekli kendi merkezi etrafında döndürür. Bu nokta merkezin dışındaysa dönüş ve faz şekli bu noktanın etrafında hareket ettirir, şekil nokta ya da çember olsa bile.
 # The square wave trap's harmonics (user 2026-11-25): how many of its odd harmonics are summed, 1 to 32.
 panel-trap-harmonics = Harmonikler
 panel-trap-harmonics-hover = Kare dalganın kaç tek harmoniğinin toplanacağı: 1 bir sinüs dalgasıdır, daha fazlası köşelerini keskinleştirir ve kenarlarını dikleştirir. Her biri, her yörüngenin her adımında biraz daha hesap demektir. --render için --trap-harmonics de vardır.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Sinüs dalgasının kaç harmoniğinin, her biri onun yüksekliğinde, üzerine çizileceği: 1 yalnızca dalgadır, 2 iki katı frekanslı dalgayı ekler, 3 üç katını ve böyle devam eder. Her biri, her yörüngenin her adımında biraz daha hesap demektir. --render için --trap-sine-harmonics de vardır.
+panel-inside-trap = İç tuzak
+panel-inside-trap-same = Yöntemle aynı
+panel-inside-trap-hover = Yöntemin tuzağı dış bölgeyi renklendirirken kümenin içini, kendi şekli ve yeri olan ayrı bir tuzakla renklendirir. Yöntemle aynı: tek bir tuzak ikisini de renklendirir.
+panel-trap-on-cycle = Çevrime yerleştir
+panel-trap-on-cycle-hover = Tuzağı, görünümün merkezinde kümenin içindeki yörüngelerin yerleştiği çevrimin üzerine taşır; böylece kümenin içi tek bir renk yerine tuzağın yapısını gösterir. Nokta ya da çarpı, çevrimin bir noktasına ortalanır; çember merkezini korur ve bu noktalardan birinden geçer. Çevrimin sonraki noktası için yeniden basın.
+panel-trap-outline = Çizim
+panel-trap-outline-load = SVG yükle…
+panel-trap-outline-load-hover = Bir çizimin dış hattını tuzak olarak kullanır: bir SVG dosyasının yolları ve şekilleri, tuzağa sığacak şekilde ölçeklenir. Görünüm dış hattın kendisini kaydeder, bu yüzden dosya olmadan da aynı açılır.
+trap-outline-filter = SVG çizimleri
+trap-outline-none = yüklü değil
+trap-outline-loaded = { $name } dosyasının dış hattı: { $segments } çizgi
+panel-trap-text = Metin…
+panel-trap-text-hover = Metnin dış hattını tuzak olarak kullanır: kendi yazınız biçiminde bir tuzak için bir sözcük ya da simge yazın ve bir yazı tipi seçin. Görünüm dış hattın kendisini kaydeder, bu yüzden yazı tipi olmadan da aynı açılır.
+trap-text-title = Tuzak metni
+trap-text-intro = Harflerin dış hatları tuzak olur: yakınlarından geçen bir yörünge ne kadar yaklaştığına göre renk alır. Boşluklar yalnızca yer açar; bir yazı tipinin simgeleri harfler gibi çalışır.
+trap-text-text = Metin
+trap-text-font = Yazı tipi
+trap-text-font-file = Yazı tipi dosyası…
+trap-text-font-file-hover = Bir TrueType ya da OpenType yazı tipi dosyası kullanır, örneğin sistemin yazı tiplerinden biri (bir simge yazı tipi simgeler verir).
+trap-text-font-filter = Yazı tipleri
+trap-text-lines = { $segments } çizgi
+trap-text-refused = Kullanılamaz: { $reason }
+trap-text-use = Kullan
+trap-text-use-hover = Bu dış hattı tuzağın çizimi yapar.
+trap-outline-failed = { $name } dış hat olarak kullanılamaz: { $reason }
+trap-on-cycle-done = Tuzak çevrimin üzerinde: periyot { $period }, nokta { $point } / { $period }.
+trap-on-cycle-outside = Tuzağın yerleştirileceği bir çevrim yok: görünümün merkezi kümenin dışında ya da kümenin bulunduğu parçasının tam kenarında.
+trap-on-cycle-family = { $family } için burada tuzağın yerleştirilebileceği bir çevrim yok; Mandelbrot ve Multibrot için var.
+trap-on-cycle-not-ready = Görünümün referans yörüngesi hâlâ hesaplanıyor. Bittiğinde yeniden deneyin.
 panel-inside = İç kısım
 panel-inside-hover = Kümenin içini neyin renklendirdiği.
 panel-inside-color-hover = Kümenin içinin rengi.
@@ -2912,6 +3170,16 @@ inside-solid = Düz renk
 inside-solid-desc = Kümenin tüm içi için tek bir renk.
 inside-trap = Yörünge tuzağı
 inside-trap-desc = Her yörüngenin yörünge tuzağına ne kadar yaklaştığı, iç paletle. Şekli Tuzak şekli ayarıdır.
+inside-basin = Havzalar
+inside-basin-desc = Her yörüngenin çekici çevrimine ne kadar çabuk yerleştiği, iç paletteki yumuşak bantlar olarak: bir Julia kümesinin içindeki girdaplı havuzlar ve Mandelbrot kümesinin her tomurcuğunda ve minibrotunda kenarına doğru sıklaşan halkalar. Mandelbrot kümesinde, bir yörüngenin yinelemeler içinde tekrarlanamayacak kadar yavaş yerleştiği yerlerde, bir tomurcuğun kenarında ve en derin görünümlerde iç kısım tek renk kalır.
+inside-period = Periyot
+inside-period-desc = Her yörüngenin yerleştiği çevrimin periyodu; her periyot için iç paletin bir rengi, böylece aynı periyottaki tomurcuklar ve minibrotlar aynı rengi paylaşır. Bir yörüngenin yinelemeler içinde tekrarlanamayacak kadar yavaş yerleştiği yerlerde, bir tomurcuğun kenarında ve en derin görünümlerde iç kısım tek renk kalır.
+panel-inside-period-shade = Gölgeleme
+panel-inside-period-shade-hover = Periyodun renklerini neyin gölgelediği: çarpan, her tomurcuğun merkezinde açık, kenarına doğru daha koyu; ya da yörünge tuzağı, çevrimin tuzağa en çok yaklaştığı yerde açık (şekli Tuzak şekli ayarıdır).
+panel-inside-period-shade-multiplier = Çarpan
+panel-inside-period-shade-trap = Yörünge tuzağı
+panel-inside-period-strength = Güç
+panel-inside-period-strength-hover = Gölgelemenin periyodun renklerini ne kadar koyulaştırdığı: 0 hiç (her periyot tek düz renk olur), 1 tamamen.
 panel-inside-palette = İç palet
 panel-inside-palette-hover = Yörünge tuzağının içi renklendirdiği palet.
 panel-inside-palette-same = Dışla aynı
@@ -2930,6 +3198,13 @@ panel-out-of-set = Küme dışı
 panel-shadow = Gölge
 panel-highlight = Vurgu
 panel-cycle = Döngü
+panel-iter-div = Yinelemeleri böl
+panel-iter-div-hover = Renklendirmeden önce yineleme sayısını bu değere böler; böylece palet, Döngü’nün tek başına yapabileceğinden bu kadar kat daha yavaş tekrarlanır. Paletten bir kez geçmek yaklaşık { $count } yineleme sürer.
+
+    Kaçış sayıları komşu pikseller arasında paleti moareye çevirecek kadar hızlı artan bir görünüm içindir. “Derin renkleri normalleştir” böyle bir görünümü paleti aralığına sığdırarak düzeltir; bölmek ise sabit paleti korur ve yavaşlatır, görünüm artık örtüşme göstermediğinde de normalleştirme ona dokunmaz. 1 = kapalı. Kalles Fraktaler buna “Divide iteration” der.
+panel-iter-div-normalized-note = Şu anda “Derin renkleri normalleştir” paleti bu görünümün aralığına sığdırıyor, bu yüzden ekran onun yerine bunu gösteriyor. Daha fazla bölün; görünüm artık gürültüye dönmediğinde sabit palet geri gelir.
+panel-iter-div-method-hover = Yineleme sayısını yalnızca yumuşak yineleme yöntemi renklendirir, bu yüzden kullanılan yöntemle bu ayar hiçbir şeyi değiştirmez.
+panel-iter-div-fit-hover = “Her zaman aralığa sığdır” işaretliyken hiçbir şeyi değiştirmez: sayı nasıl bölünürse bölünsün palet görünümün kaçış aralığına sığdırılır.
 panel-offset = Kaydırma
 panel-double-click-reset = Sıfırlamak için çift tıklayın.
 panel-palette-brightness = Parlaklık
@@ -2941,6 +3216,7 @@ panel-palette-saturation-hover = Paletin renkleri daha canlı ya da daha soluk, 
 panel-normalize-hover = Aşırı derinlikte kaçış sayıları yüz binlerce değere yayılır ve sabit bir Döngü paleti komşu pikseller arasında binlerce kez başa sarar — doğru, yoğun bir alan benekli gürültü gibi görünür. Bu seçenek, görünüm gerçekten örtüştüğü (aliasing) ZAMAN paleti görünümün ölçülen kaçış aralığına yeniden eşler (Döngü bu durumda aralığı kaç palet geçişinin kaplayacağını belirler) — yumuşak bir görünüme dokunulmaz, çünkü onu yeniden eşlemek resmi boş yere değiştirirdi. Her durumda yeniden eşlemek için aşağıdaki “Her zaman aralığa sığdır” kutusunu işaretleyin. Yalnızca yumuşak yineleme yöntemi; --normalize ile aynıdır.
 panel-normalize-method-hover = Normalleştirme paleti kaçış sayılarına uydurur; bunlara göre yalnızca Yumuşak yineleme renklendirir.
 panel-fit-range-method-hover = Paleti kaçış sayılarına ya da yörünge tuzağının değerlerine uydurur, bu yüzden Yumuşak yineleme ve Yörünge tuzağı ile geçerlidir.
+panel-shape-fitted-hover = Yörünge şekli paleti her zaman ekrandaki değerlerine sığdırır, bu yüzden onunla bu ayar hiçbir şeyi değiştirmez.
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = Her zaman aralığa sığdır
 panel-fit-range-hover =
@@ -3242,6 +3518,10 @@ diag-problems-note = Referans GPU dışındaki donanımlarda bazı farklar bekle
 diag-open-results = Sonuçları aç
 diag-attach = Sorun raporuna ekle…
 diag-attach-hover = Rapor penceresini bu sonuç eklenmiş olarak açar; böylece sorun kaydı yalnızca bir açıklama değil, makine tarafından doğrulanmış bir test taşır
+diag-bundle = Tanılama paketini kaydet…
+diag-bundle-hover = Bu makineyle ilgili bir raporun ihtiyaç duyduğu her şeyi içeren tek bir zip: makine (işletim sistemi, CPU, grafik kartları ve sürücüleri, son sürücü sıfırlamaları), son öz sınama ve GPU testi, günlükler ve en yeni kilitlenme raporları. Ev klasörünüz ve bilgisayar adınız içinden çıkarılır. En eksiksiz paket için önce öz sınamayı çalıştırın.
+diag-bundle-saved = Kaydedildi: { $path } ({ $size })
+diag-bundle-failed = Paket kaydedilemedi: { $why }
 diag-console = Tanılamayı konsola yazdır
 diag-console-hover = Bundan sonra [fd-…] satırlarını stderr’de gösterir. Fractadyne bağımsız değişken olmadan başlatıldığında varsayılan olarak kapalıdır. Bu, KAYDEDİLENLERDE hiçbir şeyi değiştirmez — günlük dosyası her zaman her satırı alır — bu yüzden bir terminali izlemiyorsanız kapalı bırakın. Yalnızca bu oturum için geçerlidir; başlangıcı da yakalamak için --console seçeneğini ya da FRACTADYNE_CONSOLE=1 kullanın.
 diag-close = Kapat
@@ -3677,6 +3957,18 @@ autopilot-on-misi =
 autopilot-misi-finding =
     Otopilot: en yakın Misiurewicz noktası aranıyor…
     { $seconds } s · herhangi bir girdi durdurur
+autopilot-misi-detecting = Otopilot: en yakın Misiurewicz noktası aranıyor… yörüngenin %{ $percent } kadarı
+    { $seconds } s · herhangi bir girdi durdurur
+autopilot-misi-solving = Otopilot: Misiurewicz ({ $preperiod },{ $period }) noktası { $depth } derinliğine kadar çözülüyor
+    Newton adımı { $step }, %{ $percent } · { $seconds } s · herhangi bir girdi durdurur
+autopilot-misi-refining = Otopilot: Misiurewicz ({ $preperiod },{ $period }) noktasına dalıyor, { $exact } derinliğine kadar kesin
+    { $target } derinliğine iyileştiriliyor: aşama { $stage } / { $stages }, adım { $step }, %{ $percent } · herhangi bir girdi durdurur
+autopilot-misi-waiting = Otopilot: Misiurewicz ({ $preperiod },{ $period }) iyileştirilirken { $exact } derinliğinde bekliyor
+    Aşama { $stage } / { $stages }, adım { $step }, %{ $percent } · herhangi bir girdi durdurur
+autopilot-misi-refine-failed = Otopilot: Misiurewicz ({ $preperiod },{ $period }) { $exact } ötesine iyileştirilemedi
+    Dalış burada duruyor
+autopilot-misi-limit-raised = Otopilot: Misiurewicz ({ $preperiod },{ $period }), dalış sınırı yükseltilmeden önce { $exact } derinliğine kadar çözülmüştü
+    Dalış burada duruyor · daha derine inmek için yeniden başlatın
 autopilot-misi-not-found =
     Otopilot: bu görünümün yakınında Misiurewicz noktası bulunamadı
     Bulucu bu derinliğe ulaşamıyor olabilir — Ayrıntı hedefini deneyin
@@ -3796,6 +4088,9 @@ gpu2-state-pinned = { $state } (--worker-gpu ile ayarlandı)
 formula-depth-deep = Pertürbasyonla derin yakınlaştırma; yerleşik fraktallarda olduğu gibi 1e28x ötesinde genişletilmiş aralık (her adım yinelenir: özel formüller için henüz seri yaklaşımı ya da BLA yok).
 # $why: what the formula has that keeps it off the deep-zoom path (one of the formula-depth-why messages below).
 formula-depth-direct = Doğrudan işleme ({ $why } için henüz derin yakınlaştırma biçimi yok): c’nin tek hassasiyetli bir adımı bir pikseli kaplayana kadar keskin — yaklaşık 1e4x ile 1e5x arası, orijinden uzakta daha az derin.
+formula-slice-unused = Kesit, bu formülün kullanmadığı bir parametreyi eğiyor.
+formula-slice-own-start = Kesit yörüngelerin başladığı noktayı eğiyor, ama bu formülün bir başlangıç bölümü var ve bu bölüm o noktayı kendisi belirliyor.
+formula-depth-why-tilted-start = eğilmiş bir başlangıç
 formula-depth-why-init = bir başlangıç bölümü
 formula-depth-why-bailout = kendine ait bir kaçış testi
 formula-depth-why-variable = adımdan adıma korunan bir değişken
@@ -3844,6 +4139,7 @@ color-method-trap = Yörünge tuzağı
 color-method-distance = Uzaklık tahmini
 color-method-fringe = Saçak
 color-method-decomposition = Ayrışım
+color-method-orbit-shape = Yörünge şekli
 method-group-escape = Kaçış sayısı
 method-group-distance = Uzaklık
 method-group-statistics = Yörünge istatistikleri
@@ -3855,6 +4151,7 @@ method-desc-stripe = Yörünge noktalarının ortalama açısına göre renklend
 method-desc-triangle = Yörüngenin her adımının mümkün olan en küçük ve en büyük boyutu arasında nereye düştüğüne göre renklendirir: tüm dış bölgede ince bir doku.
 method-desc-trap = Yörüngenin bir şekle (nokta, haç ya da çember) ne kadar yaklaştığına göre renklendirir; kümenin hem içini hem dışını.
 method-desc-decomposition = Her yörüngenin kaçtığı açıya göre renklendirir; bu, her kaçış bandını hücrelere böler.
+method-desc-orbit-shape = Her yörüngenin ilerlerken çizdiği şekle göre renklendirir: ne kadar keskin döndüğü, hangi yöne kıvrıldığı ya da ne kadar alan çevrelediği veya taradığı; ekrandaki aralığa sığdırılır.
 method-cost-recolors = Bu yönteme geçmek görünümü hemen yeniden renklendirir.
 method-cost-recalculates = Bu yönteme geçmek görünümü yeniden hesaplar.
 method-note-no-skip = 1e4× ötesinde her adım hesaplanır, seri yaklaşımı ya da BLA olmadan: daha yavaş.
@@ -3878,6 +4175,15 @@ method-sheet-render-failed = Burada hesaplanamadı.
 trap-point = Nokta
 trap-cross = Çarpı
 trap-circle = Çember
+trap-line = Çizgi
+trap-square = Kare
+trap-hexagon = Altıgen
+trap-star = Yıldız
+trap-sine = Sinüs dalgası
+trap-s-curve = S eğrisi
+trap-sinc = Sinc
+trap-square-wave = Kare dalga
+trap-outline = Dış hat
 # Palette animation: none.
 palette-anim-off = Kapalı
 palette-anim-forward = İleri

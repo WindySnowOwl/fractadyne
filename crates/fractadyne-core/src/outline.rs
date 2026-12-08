@@ -204,6 +204,135 @@ impl Outline {
         self.cells.iter().map(|c| c.1 as usize).max().unwrap_or(0)
     }
 
+    /// ⭐The segments one step's distance reads on average where an orbit can be (the live view's price
+    /// of the trap, 2026-12-08): over a grid of points of |z| <= 2, seen through the trap's placement
+    /// (`center`; `rotation`, degrees counterclockwise; `size`, as `TrapPlace::dist_with` places it),
+    /// each read as the shader reads it ([`Self::scan_len`]). The longest list is the most one step can
+    /// read and prices an export's first window; the scan stops long before it almost everywhere, so a
+    /// live view priced by it ran its passes tens of times shorter than they cost and lost its
+    /// supersampling. Where every orbit sits where the lists are full (a ring's center under a large
+    /// trap), the average is the full list too. Orbits gather where the set is, not evenly over the
+    /// disk, so this is an estimate: the live budget learns the rest from its passes' times.
+    pub fn mean_scan(&self, center: [f64; 2], rotation: f64, size: f64) -> f64 {
+        const N: usize = 48;
+        const R: f64 = 2.0;
+        if !(size > 0.0 && size.is_finite()) {
+            return self.longest_cell() as f64;
+        }
+        let (s, c) = rotation.to_radians().sin_cos();
+        let (mut sum, mut n) = (0usize, 0usize);
+        for i in 0..N {
+            for j in 0..N {
+                let zx = -R + (i as f64 + 0.5) * 2.0 * R / N as f64;
+                let zy = -R + (j as f64 + 0.5) * 2.0 * R / N as f64;
+                if zx * zx + zy * zy > R * R {
+                    continue;
+                }
+                let (dx, dy) = (zx - center[0], zy - center[1]);
+                sum += self.scan_len((c * dx + s * dy) / size, (c * dy - s * dx) / size);
+                n += 1;
+            }
+        }
+        if n == 0 {
+            0.0
+        } else {
+            sum as f64 / n as f64
+        }
+    }
+
+    /// ⭐What one step of the trap reads of its lists on average along `orbits` (the live view's price
+    /// of the trap, 2026-12-08): each orbit's points through the trap's placement (`center`; `rotation`,
+    /// degrees counterclockwise; `size`), each read as the shader reads it with both its stops: the bound
+    /// that cannot beat the nearest found, and the minimum the orbit has already found
+    /// (`trap_outline_dist`'s `limit`). That second stop is most of the saving: once an orbit has come
+    /// near the outline, its later steps read an entry or none. Measured at the user's 12-03 view
+    /// (trefoil, outside and inside, 942x735, 12,894 iterations, RTX 3080): the trap frame's iterate
+    /// 139 ms against 17 ms plain, where [`Self::mean_scan`], with the first stop alone, priced it as
+    /// 158 plain steps. Where no orbit comes near (a ring's center under a large trap) every step reads
+    /// its whole list, and so does this.
+    pub fn orbit_scan(
+        &self,
+        center: [f64; 2],
+        rotation: f64,
+        size: f64,
+        orbits: &[Vec<[f64; 2]>],
+    ) -> f64 {
+        if !(size > 0.0 && size.is_finite()) {
+            return self.longest_cell() as f64;
+        }
+        let (s, c) = rotation.to_radians().sin_cos();
+        let (mut sum, mut n) = (0usize, 0usize);
+        for orbit in orbits {
+            let mut m = f64::MAX;
+            for z in orbit {
+                let (dx, dy) = (z[0] - center[0], z[1] - center[1]);
+                let (read, d) =
+                    self.scan_limited((c * dx + s * dy) / size, (c * dy - s * dx) / size, m);
+                m = m.min(d);
+                sum += read;
+                n += 1;
+            }
+        }
+        if n == 0 {
+            0.0
+        } else {
+            sum as f64 / n as f64
+        }
+    }
+
+    /// The shader's scan at the point (x, y) of the trap's frame with a running minimum `limit` (the unit
+    /// frame's): the entries it reads, and the distance it finds (`limit` where it stops on it).
+    fn scan_limited(&self, x: f64, y: f64, limit: f64) -> (usize, f64) {
+        let (qx, qy) = (x.clamp(-DOMAIN, DOMAIN), y.clamp(-DOMAIN, DOMAIN));
+        let ws = (x - qx).hypot(y - qy);
+        let (col, row) = cell_of(qx, qy);
+        let (start, count) = self.cells[row * GRID + col];
+        let (cx, cy) = (
+            -DOMAIN + (col as f64 + 0.5) * CELL,
+            -DOMAIN + (row as f64 + 0.5) * CELL,
+        );
+        let rq = (qx - cx).hypot(qy - cy) + SKIP_MARGIN;
+        let mut d = f64::MAX;
+        let mut read = 0;
+        for e in start as usize..(start + count) as usize {
+            let lo = self.near[e] - rq;
+            if lo >= d {
+                break;
+            }
+            if ws + lo >= limit {
+                return (read, limit);
+            }
+            read += 1;
+            d = d.min(seg_dist(qx, qy, &self.segs[self.idx[e] as usize]));
+        }
+        (read, ws + d)
+    }
+
+    /// How many of its cell's list the shader's scan (`trap_outline_dist`) reads for the point (x, y) of
+    /// the trap's frame: nearest first, stopping at the first entry whose bound cannot beat the nearest
+    /// found. Without the shader's other stop, against the minimum the orbit has already found, which
+    /// only ever reads fewer.
+    pub fn scan_len(&self, x: f64, y: f64) -> usize {
+        let (qx, qy) = (x.clamp(-DOMAIN, DOMAIN), y.clamp(-DOMAIN, DOMAIN));
+        let (col, row) = cell_of(qx, qy);
+        let (start, count) = self.cells[row * GRID + col];
+        let (cx, cy) = (
+            -DOMAIN + (col as f64 + 0.5) * CELL,
+            -DOMAIN + (row as f64 + 0.5) * CELL,
+        );
+        let rq = (qx - cx).hypot(qy - cy) + SKIP_MARGIN;
+        let mut d = f64::MAX;
+        let mut read = 0;
+        for e in start as usize..(start + count) as usize {
+            if self.near[e] - rq >= d {
+                break;
+            }
+            read += 1;
+            d = d.min(seg_dist(qx, qy, &self.segs[self.idx[e] as usize]));
+        }
+        read
+    }
+
     /// A key for the outline: equal outlines, equal keys (FNV-1a over the text).
     pub fn key(&self) -> u64 {
         self.text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3))

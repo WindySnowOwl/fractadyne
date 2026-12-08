@@ -86,7 +86,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
     "trap-tail-repeat", "formula-params", "tour-formula-values", "formula-slice", "value-stop", "value-drawn",
-    "value-false-stop", "value-motion", "trap-windows",
+    "value-false-stop", "value-motion", "trap-windows", "trap-walk",
     "period-inside", "orbit-shape",
 ];
 
@@ -8765,6 +8765,13 @@ impl FractadyneApp {
             }
         }
 
+        // ---- a live trap frame's walk in passes, and its price: `trap_walk` ----
+        if want("trap-walk") {
+            for c in self.trap_walk_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
         // ---- a custom formula's parameters, read from the uniform: `formula_params` ----
         if want("formula-params") {
             for c in self.formula_params_checks(device, queue) {
@@ -12858,6 +12865,10 @@ zoom = \"1e94\"
                 // other placements.
                 trap_phase: 30.0,
                 interior_trap_phase: -45.0,
+                trap_pivot_x: 0.25,
+                trap_pivot_y: -0.5,
+                interior_trap_pivot_x: -1.0,
+                interior_trap_pivot_y: 0.5,
                 trap_harmonics: 9,
                 interior_trap_harmonics: 3,
                 trap_sine_harmonics: 4,
@@ -17527,6 +17538,7 @@ mod tour_trap_fit;
 mod trap_fit_view;
 mod trap_tail_repeat;
 mod trap_tail_zero;
+mod trap_walk;
 mod trap_windows;
 mod value_drawn;
 mod value_false_stop;

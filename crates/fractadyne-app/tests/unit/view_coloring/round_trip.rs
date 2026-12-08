@@ -35,9 +35,25 @@ fn scrambled() -> ViewColoring {
         shape_tail: true,
         shape_tail_len: 900,
         trap: TrapType::Circle,
-        trap_place: crate::TrapPlace { center: [0.3, -0.45], rotation: 25.0, size: 0.6, phase: 0.0, harmonics: 20, sine_harmonics: 9 },
+        trap_place: crate::TrapPlace {
+            center: [0.3, -0.45],
+            rotation: 25.0,
+            size: 0.6,
+            phase: 0.0,
+            harmonics: 20,
+            sine_harmonics: 9,
+            pivot: [0.0, 0.0],
+        },
         interior_trap: Some(TrapType::Cross),
-        interior_trap_place: crate::TrapPlace { center: [-0.15, 0.35], rotation: -20.0, size: 1.5, phase: 0.0, harmonics: 7, sine_harmonics: 11 },
+        interior_trap_place: crate::TrapPlace {
+            center: [-0.15, 0.35],
+            rotation: -20.0,
+            size: 1.5,
+            phase: 0.0,
+            harmonics: 7,
+            sine_harmonics: 11,
+            pivot: [-1.0, 0.75],
+        },
         trap_tail: true,
         trap_tail_len: 900,
         band_texture: fractadyne_core::coloring::BandTexture::Triangle,
@@ -132,7 +148,7 @@ fn variants() -> Vec<ViewColoring> {
         v.push(ViewColoring { method: ColorMethod::OrbitTrap, trap: t, ..d.clone() });
         // Placed (F4): moved, turned and sized, each shape writing what it uses (a wave its phase, the
         // square wave its harmonics).
-        let place = crate::TrapPlace { center: [-0.75, 1.5], rotation: -40.0, size: 2.5, phase: 60.0, harmonics: 12, sine_harmonics: 5 }.for_shape(t);
+        let place = crate::TrapPlace { center: [-0.75, 1.5], rotation: -40.0, size: 2.5, phase: 60.0, harmonics: 12, sine_harmonics: 5, pivot: [0.0, 0.0] }.for_shape(t);
         v.push(ViewColoring { method: ColorMethod::OrbitTrap, trap: t, trap_place: place, ..d.clone() });
     }
     // The trap method's inside with a trap of its own: a cross moved and turned, a circle sized.
@@ -140,6 +156,27 @@ fn variants() -> Vec<ViewColoring> {
     let sized = crate::TrapPlace { center: [0.0, 0.125], rotation: 0.0, size: 0.5, phase: 0.0, ..crate::TrapPlace::DEFAULT };
     v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_trap: Some(TrapType::Cross), interior_trap_place: turned, ..d.clone() });
     v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_trap: Some(TrapType::Circle), interior_trap_place: sized, ..d.clone() });
+    // About a pivot (user 2026-12-08): the point, and the inside's own cross, turned around a point off
+    // their centers (the pivot keys; the point's rotation and phase too, which a pivot gives it).
+    let pivoted = crate::TrapPlace {
+        center: [0.5, 0.0],
+        rotation: 40.0,
+        phase: 30.0,
+        pivot: [0.25, -0.5],
+        ..crate::TrapPlace::DEFAULT
+    };
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        trap: TrapType::Point,
+        trap_place: pivoted,
+        ..d.clone()
+    });
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        interior_trap: Some(TrapType::Cross),
+        interior_trap_place: pivoted,
+        ..d.clone()
+    });
     // The inside's own sine wave, shifted (its phase key).
     let phased = crate::TrapPlace { phase: -45.0, ..crate::TrapPlace::DEFAULT };
     v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_trap: Some(TrapType::Sine), interior_trap_place: phased, ..d.clone() });

@@ -122,6 +122,21 @@ detail is in the git history.
   when only the light's rotation, the glow's bands or the trap's phase are animating. A view file
   keeps the phase (`trap_phase`, and `interior_trap_phase` for the inside's own trap), and on the
   command line it is `--trap-phase DEG`.
+- **A phase for every trap shape that turns.** The cross, the line, the square, the hexagon, the
+  star, the S curve, the sinc and a drawn outline now have the Phase slider too. It turns the shape
+  on top of its rotation, and over 360° it turns it to the next position where it looks the same: a
+  fifth of a turn for the star, a quarter for the square and the cross, a sixth for the hexagon, half
+  a turn for the line and the S curve, a whole turn for the sinc and a drawing. Animate the phase
+  spins the shape at the Speed slider's rate, looping with no jump, as it slides the waves. A phase
+  of 0 leaves every view as it was, and a view file keeps it as `trap_phase` and
+  `interior_trap_phase`.
+- **Turn a trap around a point of your choosing.** Pivot x and Pivot y set the point the trap turns
+  around, as an offset from its center: 0, 0 is its own center, as before. Off its center, the
+  rotation and the phase swing the shape around the pivot, every shape including the point and the
+  circle, and the phase then makes a whole turn every 360°, so Animate the phase sends the trap
+  round and round the pivot. A view file keeps it (`trap_pivot_x`, `trap_pivot_y`, and the same for
+  the inside's own trap), a tour's coloring can change it, and on the command line it is
+  `--trap-pivot X,Y` and `--interior-trap-pivot X,Y`.
 - **Two more orbit trap shapes: the sinc and the square wave.** The sinc, sin(πx)/(πx), is one
   peak whose ripples fade along the real axis. The square wave is added up from its odd harmonics,
   and Harmonics, a new row under its shape, sets how many: 1 is a sine wave, and more make its
@@ -334,8 +349,20 @@ detail is in the git history.
   a graphics card, and the driver reset the card. Such exports now calculate in short runs of
   iterations, as the other colorings already did: the picture is the same, every pass stays short,
   and a large export can be much faster (a 640x400 export of a deep trap view took 0.23 s on an RTX
-  3080 instead of 1.4 s). The live view, the trap's tail, custom formulas and the stripe and triangle
-  colorings still calculate as before.
+  3080 instead of 1.4 s). The trap's tail, custom formulas and the stripe and triangle colorings
+  still calculate as before.
+- **The live view's Outline trap works in short passes too.** In the window, a view colored by the
+  Outline trap calculated each part of the picture in one go, and with a detailed drawing at a few
+  thousand iterations or more each pass grew long: up to two seconds on an RTX 3080, a stuttering
+  window, and the risk of a driver reset. Such views now calculate in short runs of iterations as the
+  other colorings do, and each pass is sized for what the trap really costs, an outline's estimated
+  from where the view's orbits go. The other trap shapes cost far less and keep drawing as before,
+  each part showing as it finishes, their passes sized for what each shape costs (measured on an RTX
+  3080). At the view where an export once reset the card, 100,000
+  iterations with a detailed drawing on both traps, the longest pass is now under a tenth of a
+  second on an RTX 3080. A detailed outline at many iterations supersamples less than before, as any
+  view that costs as much does. In a deep view an outline trap is no longer calculated alongside the
+  stripe and triangle colorings, so switching between them and the trap calculates the view again.
 - **Move, turn and size the orbit trap.** Under Trap shape the panel now has the trap's center, x
   and y, and a rotation for the cross and a size, its radius, for the circle. Where the trap sits
   decides which orbits come near it, so moving it rearranges the bands and rings it draws, inside the

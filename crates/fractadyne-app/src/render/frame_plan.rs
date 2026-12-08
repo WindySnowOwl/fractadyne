@@ -482,6 +482,8 @@ impl crate::FractadyneApp {
         magnification: f64,
         is_pert: bool,
         resolution: Resolution,
+        // What one of the frame's steps costs in plain steps (`priced_px`): `px` is priced already.
+        pw: f64,
     ) -> MovingScale {
         let vb = (view_id as usize).min(1);
         // Only a frame the chunk path can serve is spread over passes (the pin); a coloring that
@@ -491,7 +493,7 @@ impl crate::FractadyneApp {
         let chunk_mode = self.live_render_mode(fractal, julia, magnification);
         let can_chunk = super::actuators::can_chunk(self.perf.actuators.as_ref(), chunk_mode)
             && self.resumable(fractal)
-            && !self.coloring.accumulates_as_it_runs()
+            && self.walk_carries_stats(fractal, julia, chunk_mode)
             && !self.coloring.period_iterates_whole(chunk_mode);
         let c = crate::tunables::cost();
         // W5: every value the decision reads, gathered — the decision itself is the pure
@@ -504,7 +506,7 @@ impl crate::FractadyneApp {
             pin_frame,
             view: vb as u8,
             is_pert,
-            panel_px: resolution.px(),
+            panel_px: super::priced_px(resolution.px(), pw),
             prefer_detail: self.prefer_detail_effective(),
             tour_playing: self.tour_playing(),
             can_chunk,

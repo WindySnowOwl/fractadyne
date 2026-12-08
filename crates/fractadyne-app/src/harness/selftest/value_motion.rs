@@ -95,6 +95,26 @@ struct Case {
 /// The worst rate, steps per ms, of a card with `Case::low_rate`.
 const LOW_RATE: f64 = 1.0e4;
 
+/// What the made-up GPU is calibrated as on every card (`calibration::pin`): the RTX 3080's table
+/// entry, and the 3x a custom formula is priced at before one is applied (`in_planned_value_view`
+/// applies none), which the cases were written with. The calibration sizes the passes planned here
+/// (the dispatch ceiling, the opening, the knee, the fixed pass cost), so on another card a case ran
+/// other logic. On this PC's RTX 3070, on the table's default (9.9e-8 ms a df32 step, knee 524,288
+/// px), the ceiling at the moving frames' 16x16 was 657,617 steps and held every value refresh's
+/// first pass to 2,568 iterations, under the start-up budget of 4e6 the low-rate case is there to see
+/// bind: 0 of 17 first passes bound, where the RTX 3080's ceiling there (4,717,693) let its third
+/// refresh open at 4e6 exactly (2026-12-08). The RX 6800 XT's own entry puts it at 1.3e6.
+const CALIBRATION: crate::calibration::Pinned = crate::calibration::Pinned {
+    costs: crate::calibration::Costs {
+        df32_pert: 2.76e-8,
+        direct: 5.35e-9,
+    },
+    knee_px: 262_144,
+    pass_fixed_ms: 0.21,
+    own_entry: true,
+    custom_factor: 3.0,
+};
+
 /// A pass the made-up GPU runs.
 #[derive(Clone, Copy, Debug)]
 struct Pass {
@@ -535,7 +555,10 @@ impl crate::FractadyneApp {
             (self.perf.last_dt_ms, self.perf.frame_period_ms),
             (self.perf.full_inflight, self.perf.full_reg_pending),
         );
+        // Planned on the made-up GPU's calibration, whatever the card's.
+        let card = crate::calibration::pin(Some(CALIBRATION));
         let out = self.in_planned_value_view(&f[0], |app| app.value_motion_drag(c, f)).flatten();
+        crate::calibration::pin(card);
         let (motion, limits, meter, step_last, work_last, late, readings, pin_pass, (escapes, reg, done), pass_dt, dt, full) = saved;
         (self.perf.last_dt_ms, self.perf.frame_period_ms) = dt;
         (self.perf.full_inflight, self.perf.full_reg_pending) = full;
@@ -601,8 +624,9 @@ impl crate::FractadyneApp {
                 want: Want { multi: true, passes: 8, ..Want::default() },
                 ..base
             },
-            // The start-up budget is then the floor of the opening guess (4e6 steps), or on a card with a
-            // calibration its opening at 32x24, about as small: under the 8e6 the passes grow to.
+            // The start-up budget is then the floor of the opening guess (4e6 steps), above the calibrated
+            // opening (12,899 steps): under the 8e6 the passes grow to, and under the dispatch ceiling at
+            // the moving frames' 16x16 (4,717,693 on `CALIBRATION`), so it is what binds.
             Case {
                 name: "a card whose worst rate is low, where the start-up budget binds",
                 low_rate: true,

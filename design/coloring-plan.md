@@ -2348,3 +2348,122 @@ and order (2026-12-03, "yes").
 
 Proposed for after 0.4.0-beta.1: F1 (exponential smoothing for Newton), F5 (atom domains), F6
 (pixel-width traps), G1 to G7 (research; each starts with a prototype; G8 shipped as B10).
+
+Added to 0.4.0-beta.1 at the user's word (2026-12-08), beside the live trap walk: a phase for every
+trap shape that turns (one step of the shape's symmetry every 360°, `TrapSpec::period`) and a pivot
+to turn a trap around (`TrapPlace::pivot`), both folded into the trap's placement by
+`TrapPlace::for_shape`, so no shader changed.
+
+## 12. Release target: 0.4.0-beta.2: standing waves as trap shapes, round and polygonal (2026-12-08)
+
+The user (2026-12-08): "Consider what would be interesting to add for circular standing waves as a
+trap shape"; after a CPU prototype (`local/research_notes/Fractal coloring methods/prototype/circular-waves/`,
+`proto.py`, `sheet1.png`): "Plan all of these for beta 2". The user's answers to the plan's three
+questions (2026-12-08): the ring also runs ("y"), the ripples fill the view, and the drum's second mode
+is any (m, n), with a curated list of suggestions. Then: "Also consider standing waves on the edges of
+polygons - how might that look and be handled": a fourth shape, the vibrating polygon (`poly.py`,
+`sheet2.png`, `anim2.gif`), and the square plate's Chladni figure as the drum's second shape. Both
+confirmed by the user the same day ("Yes to all"). Each shape is placed, sized, turned, pivoted and
+phased as every other (§11's additions). The same release carries the masses, points that pull, push or
+swirl the orbits themselves (the user, 2026-12-08: "Plan masses for beta 2"): `design/masses.md`.
+
+| Shape                              | What it is, in the trap's unit frame                                                                                                                                                                                                                                                                       | Its phase                                                                                                                                                                                                                                                                                                                                                                                                      | Its settings                                                                                                                                                                                 |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vibrating ring (`ring-wave`)       | r(θ) = 1 + a cos(nθ) cos φ standing, 1 + a cos(nθ − φ) running: a ring in its n-th mode of vibration                                                                                                                                                                                                       | standing: alternate lobes swell and shrink in place, the plain circle at 90°, one full swing every 360°; running (the user, 2026-12-08): the lobes run round, one lobe every 360° (a wave running round a ring is the ring turned: §11's turn with a period of 360°/n, no new shader code)                                                                                                                     | Wave (standing or running), Lobes n (2 to 24, default 6), Amplitude a (0 to 0.9, default 0.3)                                                                                                |
+| Ripples (`ripples`)                | circles every 1/N from the center out to the escape circle (the user: fill the view), r_k = (k + φ/360°) / N for k = 0, 1, …; past the last one inside the escape circle, that one                                                                                                                         | outward, one spacing every 360°: a ring grows from the center as the others move out, so the animation never jumps                                                                                                                                                                                                                                                                                             | Rings N within the trap's size (1 to 32, default 4)                                                                                                                                          |
+| Drum (`drum`), round               | the still lines of a round drum's (m, n) mode, J_m(j_mn r) cos(mθ) = 0: m diameters, the circles at J_m's zeros inside the rim, and the rim; beyond the rim, the rim                                                                                                                                       | one mode: turns it, 180°/m every 360° (its symmetry; m = 0, a phase does nothing); two modes: blends them, cos φ · mode 1 + sin φ · mode 2, a Chladni figure changing between two resonances                                                                                                                                                                                                                   | Shape (round or square), Mode (m 0 to 8, n 1 to 4, default (3, 2)); Second mode (off, or any m, n); a list of suggested pairs beside it (the user: curated), chosen in step 1                |
+| Drum (`drum`), square              | the square plate's Chladni figure (the user, 2026-12-08, "Yes to all"): with A = cos(nπX) cos(mπY), B = cos(mπX) cos(nπY), X and Y across the square from 0 to 1 (the square trap's square, inscribed in the unit circle), the still lines of A − B = 0 inside it, and its outline; beyond it, the outline | one mode: mixes the pair, f = cos φ (A − B) + sin φ (A + B) ((n, m) and (m, n) ring at the same pitch, so every mix is a mode, as cos mθ and sin mθ are for the round drum, whose mix is its turn): the classic figure at 0°, the straight grid of A at 45°, the other figure (A + B) at 90°, B's grid at 135°, the same lines again from 180°; two modes: blends their classic figures as the round drum does | Mode (n, m, 0 to 8 each, n ≠ m); Second mode (off, or any n ≠ m); suggested pairs, as the round drum's                                                                                       |
+| Vibrating polygon (`polygon-wave`) | a regular polygon, corners on the unit circle, whose edges are strings pinned at the corners, each in its k-th mode: an edge's points move out along its normal by a L sin(kπt) (t from one corner to the next, L the edge's length)                                                                       | a standing wave, each edge's swing cos φ, the edges together (the polygon breathes: k = 1, a rounded polygon, then a curved star), alternately (even sides only: half bow out as half bow in), or in turn (edge j's swing cos(φ − 360°·j/n): the swell walks round the frame, one edge every 360°/n)                                                                                                           | Sides n (3 to 12), Mode k (1 to 8), Amplitude a (a part of the edge, below where bowed-in edges meet at the center: 1/(2 tan(180°/n)) less a margin), Edges (together, alternately, in turn) |
+
+How each is measured (first order where the curve is not lines and circles, as the sine wave is):
+
+1. The ring: |ρ − r(θ)| / √(1 + (r′(θ)/ρ)²).
+2. The ripples: exactly, the distance to the nearest circle r_k (inside the innermost, to it; past the
+   last circle inside the escape circle, to that one). ⛔NOT UNBOUNDED: the trap measures every z the
+   orbit visits below the bailout (|z| up to 256, `bail2_of`; `aux_step` before the escape test), and
+   rings without end put every such point within half a spacing of a ring, so the outside turns to
+   noise, with the escaping point measured or not (`ripples_fill.py`, `ripples_fill.png`, 2026-12-08).
+   Rings out to the escape circle fill the view and stay clean. In the trap's frame the last ring is
+   the last inside (2 + |center|) / size, so the rings cover the escape disk wherever the trap sits;
+   for a formula with another escape radius, its own (step 1 checks Multibrot and Julia).
+3. The drum with one mode: EXACTLY, and with no Bessel function: the nearest of its m lines through the
+   center (the zeros of cos mθ) and its circles at radii j_mk / j_mn, k ≤ n (a table of J_m's zeros
+   in the code). With two modes the still lines curve: |f| / |∇f|, f from a table of J_m over the
+   radius uploaded with the reference buffer after the outline (the outline's base row is the
+   pattern), and the rim's distance beyond the rim. Any (m, n) for the second mode: the table covers
+   m 0 to 8 out to j_8,4.
+   The square plate: |f| / |∇f| with the gradient in closed form (cosines and sines only, no table),
+   the nearer of that and the square's outline inside the square, the outline outside it. With n = m,
+   A − B is zero everywhere: the mode row refuses it (n ≠ m).
+4. The polygon: w's edge j from its angle (one atan2, the sector), then in that edge's frame (u along
+   it, v out from it) |v − y(u)| / √(1 + y′(u)²), y = a L sin(kπu/L), for edge j and its nearer
+   neighbor, the nearer of the two: an edge leaves its corner at atan(akπ) to the straight edge and
+   crosses the corner's ray from the center once akπ > cot(180°/n) (a triangle's at ak > 0.18, a
+   square's at 0.32). Past a corner along the edge, the corner's distance. The corners are pinned, so
+   the outline is closed at every phase and the corners are its still points; with k odd an edge is
+   mirror-symmetric, with k even an S (a square's S edges make a pinwheel whose sense flips every half
+   swing), so one rotate-into-the-sector form serves every k rather than the hexagon's reflections.
+   ⛔NOT A WAVE RUN ROUND THE PERIMETER: each edge moved along its own normal, the corners part, gaps
+   where the outline bows out and crossings where it bows in, which the distance would need joins
+   for (`sheet2.png`, eighth panel).
+
+What the work changes (the rules §11's trap work left, kept):
+
+1. **Placement.** `TrapPlace` gains `wave` (standing or running), `lobes`, `amplitude`, `rings`,
+   `drum_shape` (round or square), `mode` and `mode2`, and for the polygon `sides`, `edge_mode` and
+   `edges` (together, alternately, in turn), each with a default of its own (as the sine wave's
+   overlaid count has: a value carried from another shape must not change a picture). The polygon
+   shares the ring's `amplitude`, clamped to its own bound; the square drum reads `mode` as (n, m),
+   a pair carried from the round drum clamped into its range and kept apart (n ≠ m). `for_shape`
+   resets what a shape ignores, and keys hash the rest.
+2. **The GPU uniform.** A trap's row (`TrapU`) is full, eight words, and its count word carries one
+   integer; the new shapes need a float and more integers. One more vec4 a trap in the iterate
+   uniform (amplitude, the packed counts: lobes or rings or sides with the edge mode and the edges'
+   motion, the second mode), in every pipeline's layout: a uniform change, so every pipeline compiles
+   anew once; measure the cold start and every frame's speed.
+3. **Tiers.** The ring, the ripples and the polygon in `Waves` if their code there costs the sinc and
+   square wave frames under 2% (measured), else a tier of their own; the drum, round and square, in
+   a new `Drum` tier (its table reads and gradients), compiled only into frames that draw it.
+4. **The CPU twin** (`TrapType::unit_dist_at`) for each: the BLA aggregates and the self-test's judge
+   read it.
+5. **The phase.** The standing ring, the ripples and the polygon are `phased` (their phase is their
+   wave's, not a turn). The running ring turns, 360°/n every 360°, and the drum with one mode turns
+   by its symmetry, 180°/m: both depend on the placement, not the shape's row (`TrapSpec::period` is
+   per shape today: a period read from the placement). The square drum and either drum with two
+   modes are `phased`. The pivot works as for every shape.
+6. **Pricing** (the live trap walk, `trap_price_weight`): the ring, the ripples and the polygon at the
+   shapes' price if their measured steps allow it (the polygon's atan2 and two sines); the square
+   drum's step and the round drum's two-mode step measured and priced on their own.
+7. **Place on the cycle:** each is closed (the ring, the ripples' size, the round drum's rim, the
+   square drum's outline, the polygon's corners) and is scaled through the cycle point.
+8. **Plumbing,** as the pivot's: the session (the trap's and the inside's own), view-file keys, tour
+   fields and TOURS.md, the command line (`--trap ring-wave|ripples|drum|polygon-wave`,
+   `--trap-wave standing|running`, `--trap-lobes N`, `--trap-amplitude A`, `--trap-rings N`,
+   `--trap-drum round|square`, `--trap-mode M,N`, `--trap-mode2 M,N`, `--trap-sides N`,
+   `--trap-edge-mode K`, `--trap-edges together|alternate|turn`, and the inside's), the panel's rows
+   shown per shape (the drum's suggested pairs as a menu beside its modes; alternately offered only
+   with even sides, and n = m refused on the square drum: ⛔egui shows no hover text on a disabled
+   widget, so say why beside it), the shapes' names; the new messages in all 14 languages.
+9. **Tests:** unit (each CPU distance against a brute-force distance to the sampled curve; each
+   shape's symmetry and phase loop; the running ring at φ + 360°/n is the ring turned one lobe; the
+   ripples' rings stop at the escape circle; the drum's lines and circles at J_m's zeros; two modes'
+   still set where f = 0; the square drum's classic figure through the diagonal X = Y, where A = B,
+   its figure the same again 180° on, and its distance on the outline 0; the polygon's corners on its outline at every phase, together's n-fold
+   symmetry and alternately's n/2-fold, in turn at φ + 360°/n the shape turned one edge), the
+   self-test's `trap-place` rows per shape (the GPU against the CPU twin, as F4 part 3's), the
+   coloring matrix's trap cells, UI walk steps for the new rows (in English, en-XA and a long
+   language), and the trap matrix's speed on the RTX 3080, RTX 3070 and RX 6800 XT.
+
+| Order | Step                                                                                                                                                                                                                                                                                                                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1     | The defaults, in the NumPy prototype: lobes and amplitude, the ripples' count and their reach for Multibrot and Julia sets, both drums' modes and suggested pairs (and the square's phase cycle, looked at moving), the polygon's sides, mode and amplitude, at the overview, the seahorse, a deep minibrot and a Julia set, looked at 1:1 |
+| 2     | The placement fields and the uniform row, with no new shape: every picture bit for bit as before (the gate)                                                                                                                                                                                                                                |
+| 3     | The vibrating ring, standing and running                                                                                                                                                                                                                                                                                                   |
+| 4     | The ripples                                                                                                                                                                                                                                                                                                                                |
+| 5     | The vibrating polygon                                                                                                                                                                                                                                                                                                                      |
+| 6     | The round drum with one mode (exact)                                                                                                                                                                                                                                                                                                       |
+| 7     | The square drum (no table), one mode and two                                                                                                                                                                                                                                                                                               |
+| 8     | The round drum with two modes (the J_m table), and both drums' suggested pairs                                                                                                                                                                                                                                                             |
+| 9     | The translations, CHANGELOG, Help, the gate (self-test, both cards' walks, PLUTO)                                                                                                                                                                                                                                                          |
+
+Nothing is left to ask before the work starts: the user answered every question on 2026-12-08.
