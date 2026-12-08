@@ -929,6 +929,8 @@ fn a_session_written_before_the_coloring_spec_reads_and_writes_the_same_keys() {
         "angle_phase", "binary_decomposition", "binary_decomposition_strength", "equipotential_rays",
         // The inside by its period (D3).
         "interior_period_shade", "interior_period_strength",
+        // The orbit's shape (F3).
+        "orbit_shape", "shape_tail", "shape_tail_len",
     ];
     assert_eq!(keys.len(), 27 + SINCE.len(), "a coloring field was added: list it in SINCE");
     for k in keys.keys() {
