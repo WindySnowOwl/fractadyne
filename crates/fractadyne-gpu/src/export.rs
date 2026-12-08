@@ -800,7 +800,9 @@ const TRAP_SHAPE_SERIAL_MS: f64 = 2.0e-3;
 /// steps: measured ~0.53 there (a full 192-entry scan 5.5e-7 ms a step at 512x512, the calibrated
 /// direct step 5.35e-9).
 const TRAP_SEG_STEPS: f64 = 1.0;
-/// The same for any other trap shape (two circles measured ~2.4 direct steps with the step itself).
+/// The same for any other trap shape, in an export's chunk pass (`card_step_ms_priced`): a guard on a
+/// pass's length, not an estimate (two circles measured ~2.4 direct steps with the step itself). The
+/// live view prices each shape at its measured cost instead ([`trap_shape_steps`]).
 const TRAP_SHAPE_STEPS: f64 = 8.0;
 /// Window floor in the NORMAL cost regime: keeps the pass count bounded (a 4M ask is at most
 /// ~244 passes) — per-pass fixed overhead is ~1 ms, so the floor bounds chunking overhead well
@@ -901,26 +903,27 @@ pub fn card_step_ms(mode: u32) -> Option<f64> {
 }
 
 /// ⭐What one step of a frame that measures traps costs, in steps of the same frame without them, on
-/// this card in `mode` (the live half of the trap windows, 2026-12-08): 1, plus each trap's
-/// [`TRAP_SEG_STEPS`] of the card's direct steps a segment of an outline's longest cell list
-/// (`scans`: each trap's count, 0 for any other shape, which costs [`TRAP_SHAPE_STEPS`]), over the
-/// card's step in `mode`. A trap's scan is the same f32 arithmetic in every mode, so a deep frame's
-/// dearer step makes the trap a smaller share of it. The live view prices each of a trap frame's
-/// pixels as this many and the twin prices its walks the same, so a pass is sized for the trap's
-/// cost and its readings stay in plain steps. Before the card is measured a direct or df32 step
-/// counts as one direct step, the dearest guess, and a floatexp step as [`TRAP_FE_DIRECT_STEPS`].
-pub fn trap_step_weight(mode: u32, scans: impl IntoIterator<Item = u32>) -> f64 {
-    let extra: f64 = scans
-        .into_iter()
-        .map(|n| {
-            if n > 0 {
-                f64::from(n) * TRAP_SEG_STEPS
-            } else {
-                TRAP_SHAPE_STEPS
-            }
-        })
-        .sum();
-    trap_step_weight_of(mode, extra)
+/// this card in `mode` (the live half of the trap windows, 2026-12-08): 1, plus what each trap adds
+/// in the card's direct steps (`steps`: each trap's [`trap_steps`]), over the card's step in `mode`.
+/// A trap's distance is the same f32 arithmetic in every mode, so a deep frame's dearer step makes the
+/// trap a smaller share of it. The live view prices each of a trap frame's pixels as this many and the
+/// twin prices its walks the same, so a pass is sized for the trap's cost and its readings stay in
+/// plain steps. Before the card is measured a direct or df32 step counts as one direct step, the
+/// dearest guess, and a floatexp step as [`TRAP_FE_DIRECT_STEPS`].
+pub fn trap_step_weight(mode: u32, steps: impl IntoIterator<Item = f64>) -> f64 {
+    trap_step_weight_of(mode, steps.into_iter().sum())
+}
+
+/// What one trap adds to a step, in the card's direct steps, for [`trap_step_weight`]: an outline whose
+/// step reads up to `scan` segments (its longest cell list, the most a step reads) at
+/// [`TRAP_SEG_STEPS`] each; any other shape, and an outline with no drawing (which measures as the
+/// point), its measured cost drawn with `count` ([`trap_shape_steps`]).
+pub fn trap_steps(shape: fractadyne_core::coloring::TrapType, count: u32, scan: u32) -> f64 {
+    if shape == fractadyne_core::coloring::TrapType::Outline && scan > 0 {
+        f64::from(scan) * TRAP_SEG_STEPS
+    } else {
+        trap_shape_steps(shape, count)
+    }
 }
 
 /// What an outline trap whose step reads `segments` of its lists on average adds to a step, in the
@@ -938,9 +941,30 @@ pub fn trap_outline_steps(segments: f64) -> f64 {
 /// where it prices 7.9. Within a third either way; the live budget learns the rest.
 const TRAP_OUTLINE_CALL_STEPS: f64 = 2.0;
 
-/// What any other trap shape adds to a step, in the card's direct steps.
-pub fn trap_shape_steps() -> f64 {
-    TRAP_SHAPE_STEPS
+/// ⭐What a trap shape other than the outline adds to a step, in the card's direct steps, drawn with
+/// `count` (`TrapPlace::count`: the square wave's harmonics, the sine wave's overlaid ones). Measured
+/// on the RTX 3080 (2026-12-08: direct exports of the neck between the cardioid and the period-2 bulb
+/// at 1e3x, 800x500, 50,000 iterations, nearly every pixel a whole orbit, each shape's iterate time
+/// against Smooth's, three times interleaved): 0.37 to 0.43 the point, circle, cross, line and sine;
+/// 0.47 to 0.52 the square, hexagon and star; 0.61 the S curve; 0.76 the sinc; the square wave 0.9 +
+/// 0.096 a harmonic (1.38 at 5, 3.96 at 32); the sine with harmonics overlaid 0.72 + 0.117 a harmonic
+/// (0.95 at 2, 4.4 at 32). A point trap with the inside's own beside it measured 0.53 for the two.
+/// Each price is a fifth or so above its measurement. ⛔Not the export guard's 8 a trap
+/// ([`TRAP_SHAPE_STEPS`]): priced at that, a point trap with the inside's own was 17 steps a step
+/// before the card's calibration where it costs 1.5, and dev.65 cut such frames into many small
+/// passes (PLUTO's RTX 3070 had not drawn the walk's method-cost-df32-trap step by its 3 s cap,
+/// 2026-12-08).
+pub fn trap_shape_steps(shape: fractadyne_core::coloring::TrapType, count: u32) -> f64 {
+    use fractadyne_core::coloring::TrapType;
+    let n = f64::from(count.max(1));
+    match shape {
+        TrapType::SquareWave => 1.0 + 0.12 * n,
+        TrapType::Sine if count > 1 => 0.9 + 0.14 * n,
+        TrapType::Sinc => 0.9,
+        TrapType::SCurve => 0.75,
+        TrapType::Square | TrapType::Hexagon | TrapType::Star => 0.6,
+        _ => 0.5,
+    }
 }
 
 /// [`trap_step_weight`] for traps that add `extra` of the card's direct steps to a step between them
@@ -1240,6 +1264,10 @@ mod chunk_pricer;
 #[cfg(test)]
 #[path = "../tests/unit/export/step_pricer.rs"]
 mod step_pricer;
+
+#[cfg(test)]
+#[path = "../tests/unit/export/trap_price.rs"]
+mod trap_price;
 
 #[cfg(test)]
 #[path = "../tests/unit/export/readback.rs"]

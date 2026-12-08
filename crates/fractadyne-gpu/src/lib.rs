@@ -5683,18 +5683,16 @@ impl MandelbrotParams {
     pub fn trap_step_weight(&self) -> f64 {
         use fractadyne_core::coloring::TrapType;
         let longest = self.outline.as_deref().map_or(0, |o| o.longest);
-        let scan = move |gpu_id: u32| {
-            if gpu_id == TrapType::Outline.gpu_id() {
-                longest
-            } else {
-                0
-            }
-        };
         let outside = self
             .iter_stats()
             .has(fractadyne_core::coloring::Stat::Trap)
-            .then(|| scan(self.trap_type));
-        let inside = self.trap_in.map(|(t, _)| scan(t.gpu_id()));
+            .then(|| {
+                let shape = TrapType::from_gpu_id(self.trap_type).unwrap_or_default();
+                trap_steps(shape, self.trap_place.count(shape), longest)
+            });
+        let inside = self
+            .trap_in
+            .map(|(shape, place)| trap_steps(shape, place.count(shape), longest));
         trap_step_weight(self.mode, outside.into_iter().chain(inside))
     }
     /// Whether an interior pixel's period is found (the walk after its repeat, the aux lanes it

@@ -7420,12 +7420,12 @@ impl ColoringConfig {
         let trap = self.trap();
         let outline = self.outline_for(trap);
         // An outline's step at what it reads on average along the view's sample orbits, under its own
-        // placement (`Outline::orbit_scan`); any other shape's at its fixed price.
+        // placement (`Outline::orbit_scan`); any other shape's at its measured price with its count.
         let steps = |shape: TrapType, place: TrapPlace| match (shape, outline.as_deref()) {
             (TrapType::Outline, Some(o)) => {
                 fractadyne_gpu::trap_outline_steps(render::outline_orbit_scan(o, place, orbits))
             }
-            _ => fractadyne_gpu::trap_shape_steps(),
+            _ => fractadyne_gpu::trap_shape_steps(shape, place.count(shape)),
         };
         let outside = if self.orbit_stats(mode).has(Stat::Trap) { steps(trap.shape, trap.place) } else { 0.0 };
         let inside = trap
