@@ -437,10 +437,18 @@ impl crate::FractadyneApp {
                         .map(|r| r.fe_budget)
                         .min()
                         .unwrap_or(u64::MAX);
+                    // ⛔A record holds the latch as its frame ENDED. A reading the frame applied before
+                    // the latch set was not refused, since nothing was latched yet: the 13 s wedge's
+                    // frame took its one reading first (the budget 1.93e9 -> 2.89e9), and the latch then
+                    // cut it to 1.73e8 (PLUTO's RTX 3070, 1 run of 2 on main and on the stack alike,
+                    // 2026-12-08). Only a frame that STARTED latched, its record's predecessor latched
+                    // too, is one whose readings the latch governs.
                     let grew = v0
-                        .iter()
-                        .filter(|r| r.frame > w.frame && r.blind_warned && r.read_n > 0)
-                        .filter(|r| r.read_budget_after > r.read_budget_before)
+                        .windows(2)
+                        .filter(|p| p[1].frame > w.frame && p[0].blind_warned && p[1].blind_warned)
+                        .filter(|p| {
+                            p[1].read_n > 0 && p[1].read_budget_after > p[1].read_budget_before
+                        })
                         .count();
                     let released = v0.iter().any(|r| r.frame > w.frame && !r.blind_warned);
                     let engaged = log.contains("DEAD-MAN: view=0");
