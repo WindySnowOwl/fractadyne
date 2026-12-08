@@ -62,6 +62,19 @@ const JUMP_TO: f64 = 13.5;
 /// (which checks every 2 s and warns past 10 s) to write its STALL row. The heartbeat is the one
 /// writer that is not the UI thread, and it is gated here by making the UI thread actually stop.
 const WEDGE: Duration = Duration::from_secs(13);
+/// ⛔THE TEST STARTS ONCE THE START-UP'S PIPELINE COMPILES ARE DONE: none in flight for
+/// [`COMPILE_QUIET`], waiting [`COMPILE_WAIT`] at most. The watchdog stands down while a compile runs
+/// (`diag`'s COMPILE_GRACE_S: a frame may be waiting on it), so a wedge during one is reported by
+/// nobody. A short run after ANY change to the shader's text met the start-up's cold compiles every
+/// time (the trap waves' 38-43 s on an RTX 3070, the outline's about as long), since a compile the
+/// run's end cuts off never reaches the driver's cache: no stall row on PLUTO's RTX 3070 in 3 runs of 3
+/// of dev.70 and here in 2 of 2, where the same build passed once its compiles were cached
+/// (2026-12-08; very likely the open "--recordtest watchdog fails" of 2026-11-29 too). The wait comes
+/// before the first counted frame, so the frames it runs are not the test's and the record's ring
+/// keeps every frame the test judges. The compiles run one after another, so a moment without one is
+/// not the end of them: hence the quiet spell.
+const COMPILE_WAIT: Duration = Duration::from_secs(180);
+const COMPILE_QUIET: Duration = Duration::from_secs(3);
 /// The budget-blind shape in miniature, a quarter of the way through: this many consecutive frames
 /// made slow on the WALL (a sleep past the 400 ms target, with a repaint asked for) while the GPU
 /// work itself stays short, so no reading the controller judges slow can arrive. The tripwire must
@@ -84,6 +97,10 @@ pub(crate) struct RecordTest {
     seen: u64,
     jumped_at: Option<u64>,
     wedged_at: Option<u64>,
+    /// When the test began waiting for the start-up's compiles, and since when none has run (see
+    /// [`COMPILE_WAIT`]).
+    compile_wait_since: Option<Instant>,
+    compile_quiet_since: Option<Instant>,
     blind_from: Option<u64>,
     child: Option<(Child, PathBuf)>,
     crashes_at_start: Vec<String>,
@@ -136,6 +153,8 @@ impl RecordTest {
             seen: 0,
             jumped_at: None,
             wedged_at: None,
+            compile_wait_since: None,
+            compile_quiet_since: None,
             blind_from: None,
             child: None,
             crashes_at_start: crate::diag::crash_report_names(),
@@ -177,6 +196,31 @@ impl crate::FractadyneApp {
         // THIS update will emit is `frame_idx + 1`. (Found by this harness's own first run: it
         // reported one frame missing, and the record, decoded, was complete from 1 to 239.)
         let this_frame = self.perf.frame_idx + 1;
+        // The start-up's pipeline compiles first (see `COMPILE_WAIT`). Not in the abort child, whose
+        // frames are counted from its first.
+        if t.start_frame.is_none() && t.abort_after.is_none() {
+            let now = Instant::now();
+            let since = *t.compile_wait_since.get_or_insert(now);
+            let quiet = if fractadyne_gpu::pipeline_compile::compile_in_flight_ms().is_some() {
+                t.compile_quiet_since = None;
+                false
+            } else {
+                now.duration_since(*t.compile_quiet_since.get_or_insert(now)) >= COMPILE_QUIET
+            };
+            if !quiet && since.elapsed() < COMPILE_WAIT {
+                self.harness.recordtest = Some(t);
+                return;
+            }
+            eprintln!(
+                "[recordtest] {:.1} s waiting for the start-up's pipeline compiles{}",
+                since.elapsed().as_secs_f64(),
+                if quiet {
+                    ""
+                } else {
+                    " (gave up: one still runs)"
+                }
+            );
+        }
         if t.start_frame.is_none() {
             self.uitest_set_live(ctx, DEPTH);
             t.start_frame = Some(this_frame);
