@@ -272,7 +272,18 @@ fn analyze(label: &str, cx_str: &str, cy_str: &str, octaves: u64, dc_ext: f64) -
     let cmag = mag(to_f64(&cx), to_f64(&cy));
     let bailout2 = 1.0e10f64;
     let dc_max = FloatExp::from_f64(dc_ext * 1.5);
-    let aux_p = AuxAggParams { trap_type: crate::coloring::TrapType::Point, trap_place: crate::coloring::TrapPlace::DEFAULT, trap_in: None, outline: None, stripe_freq: FREQ, cmag, power: POWER, stripe_tail_alpha: 0.0, trap_tail: 0 };
+    let aux_p = AuxAggParams {
+        trap_type: crate::coloring::TrapType::Point,
+        trap_place: crate::coloring::TrapPlace::DEFAULT,
+        trap_in: None,
+        outline: None,
+        stripe_freq: FREQ,
+        cmag,
+        power: POWER,
+        stripe_tail_alpha: 0.0,
+        trap_tail: 0,
+        shape: None,
+    };
     let levels = build_bla_mandel(&orbit, dc_max, 1.0e-6, aux_p);
 
     // Phase-1 precompute check: every node's seeded+merged aggregate must equal a brute-force
@@ -380,6 +391,7 @@ fn build_bla_parallel_matches_serial() {
         power: POWER,
         stripe_tail_alpha: 0.0,
         trap_tail: 0,
+        shape: None,
     };
     let serial = build_bla_mandel_impl(&orbit, dc_max, 1.0e-6, &aux_p, usize::MAX, 2);
     let parallel = build_bla_mandel_impl(&orbit, dc_max, 1.0e-6, &aux_p, 0, 2);
@@ -414,11 +426,33 @@ fn apply_bla_aux_matches_full_rebuild() {
     let dc_max = FloatExp::from_f64(1.0e-6);
     let cmag = mag(to_f64(&cx), to_f64(&cy));
     // Coloring A: trap type 0 (|Z|), one stripe frequency.
-    let aux_a = AuxAggParams { trap_type: crate::coloring::TrapType::Point, trap_place: crate::coloring::TrapPlace::DEFAULT, trap_in: None, outline: None, stripe_freq: 5.0, cmag, power: POWER, stripe_tail_alpha: 0.0, trap_tail: 0 };
+    let aux_a = AuxAggParams {
+        trap_type: crate::coloring::TrapType::Point,
+        trap_place: crate::coloring::TrapPlace::DEFAULT,
+        trap_in: None,
+        outline: None,
+        stripe_freq: 5.0,
+        cmag,
+        power: POWER,
+        stripe_tail_alpha: 0.0,
+        trap_tail: 0,
+        shape: None,
+    };
     let mut buf = bla_to_gpu(&build_bla_mandel(&orbit, dc_max, 1.0e-6, aux_a.clone()));
     // Change to coloring B (trap type 2 + a different frequency, the trap's tail on: the aged lanes)
     // via the fast path.
-    let aux_b = AuxAggParams { trap_type: crate::coloring::TrapType::Circle, trap_place: crate::coloring::TrapPlace::DEFAULT, trap_in: None, outline: None, stripe_freq: 12.5, cmag, power: POWER, stripe_tail_alpha: 0.0, trap_tail: 64 };
+    let aux_b = AuxAggParams {
+        trap_type: crate::coloring::TrapType::Circle,
+        trap_place: crate::coloring::TrapPlace::DEFAULT,
+        trap_in: None,
+        outline: None,
+        stripe_freq: 12.5,
+        cmag,
+        power: POWER,
+        stripe_tail_alpha: 0.0,
+        trap_tail: 64,
+        shape: None,
+    };
     apply_bla_aux(&mut buf, &orbit, aux_b.clone());
     // Ground truth: a full rebuild with B.
     let full_b = bla_to_gpu(&build_bla_mandel(&orbit, dc_max, 1.0e-6, aux_b.clone()));
@@ -450,8 +484,30 @@ fn aux_regen_speedup() {
     let nstep = orbit.len().saturating_sub(1);
     let dc_max = FloatExp::from_f64(1.0e-6);
     let cmag = mag(to_f64(&cx), to_f64(&cy));
-    let aux_a = AuxAggParams { trap_type: crate::coloring::TrapType::Point, trap_place: crate::coloring::TrapPlace::DEFAULT, trap_in: None, outline: None, stripe_freq: 5.0, cmag, power: POWER, stripe_tail_alpha: 0.0, trap_tail: 0 };
-    let aux_b = AuxAggParams { trap_type: crate::coloring::TrapType::Circle, trap_place: crate::coloring::TrapPlace::DEFAULT, trap_in: None, outline: None, stripe_freq: 12.5, cmag, power: POWER, stripe_tail_alpha: 0.0, trap_tail: 0 };
+    let aux_a = AuxAggParams {
+        trap_type: crate::coloring::TrapType::Point,
+        trap_place: crate::coloring::TrapPlace::DEFAULT,
+        trap_in: None,
+        outline: None,
+        stripe_freq: 5.0,
+        cmag,
+        power: POWER,
+        stripe_tail_alpha: 0.0,
+        trap_tail: 0,
+        shape: None,
+    };
+    let aux_b = AuxAggParams {
+        trap_type: crate::coloring::TrapType::Circle,
+        trap_place: crate::coloring::TrapPlace::DEFAULT,
+        trap_in: None,
+        outline: None,
+        stripe_freq: 12.5,
+        cmag,
+        power: POWER,
+        stripe_tail_alpha: 0.0,
+        trap_tail: 0,
+        shape: None,
+    };
     let mut base = bla_to_gpu(&build_bla_mandel(&orbit, dc_max, 1.0e-6, aux_a.clone()));
     let median = |mut v: Vec<f64>| {
         v.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -520,7 +576,7 @@ fn a_node_landing_on_an_extended_dip_keeps_its_trap_distance() {
     let cross = dip.0.abs().min(dip.1.abs()); // 3e-60
     for (trap, expect) in [(crate::coloring::TrapType::Point, want), (crate::coloring::TrapType::Cross, cross)] {
         let aux = AuxAggParams { trap_type: trap, ..AuxAggParams::default() };
-        let [t, _, _, _] = bla_level0_aux(0, &orbit, &aux);
+        let [t, _, _, _, _] = bla_level0_aux(0, &orbit, &aux);
         assert!((t / expect - 1.0).abs() < 1e-6, "{trap:?}: aux lane {t:e}, the dip is {expect:e}");
         let one = CFloatExp { re: FloatExp::from_f64(1.0), im: FloatExp::ZERO };
         let node = bla_level0_node(0, &orbit, 1e-6, &aux, one, 2);
@@ -554,7 +610,7 @@ fn a_placed_traps_aggregates_measure_from_the_placed_trap() {
         }).collect();
         assert!(want.iter().zip(&unplaced).any(|(a, b)| (a - b).abs() > 1e-3), "{shape:?}: the placement must matter here");
         for n in 0..orbit.len() - 1 {
-            let [t, _, _, _] = bla_level0_aux(n, &orbit, &aux);
+            let [t, _, _, _, _] = bla_level0_aux(n, &orbit, &aux);
             assert_eq!(t, want[n], "{shape:?}: node {n}");
         }
         let lanes = bla_aux_lanes(&orbit, aux.clone());
@@ -585,8 +641,8 @@ fn the_inside_trap_has_its_own_aggregate_lane() {
         inside.1.dist(inside.0, x, y)
     }).collect();
     for n in 0..orbit.len() - 1 {
-        let [t, _, _, tin] = bla_level0_aux(n, &orbit, &with_in);
-        let [t0, _, _, tin0] = bla_level0_aux(n, &orbit, &plain);
+        let [t, _, _, _, tin] = bla_level0_aux(n, &orbit, &with_in);
+        let [t0, _, _, _, tin0] = bla_level0_aux(n, &orbit, &plain);
         assert_eq!(tin, want[n], "node {n}: the inside's own distance");
         assert_eq!(t, t0, "node {n}: the trap's lane is the trap's, inside trap or not");
         assert_eq!(tin0, t0, "node {n}: with no inside trap the lane repeats the trap's");
@@ -729,7 +785,11 @@ fn the_tail_lane_is_the_window_weighted_sum_and_folds_exactly() {
     let alpha = stripe_tail_alpha(true, 16);
     assert_eq!(alpha, 1.0 / 16.0);
     assert_eq!(stripe_tail_alpha(false, 16), 0.0);
-    let aux_p = AuxAggParams { stripe_freq: FREQ, stripe_tail_alpha: alpha, ..AuxAggParams::default() };
+    let aux_p = AuxAggParams {
+        stripe_freq: FREQ,
+        stripe_tail_alpha: alpha,
+        ..AuxAggParams::default()
+    };
     let levels = build_bla_mandel(&orbit, FloatExp::from_f64(1e-12), 1.0e-6, aux_p.clone());
     let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(1.0) + 1e-12;
     for (l, level) in levels.iter().enumerate() {
@@ -743,28 +803,192 @@ fn the_tail_lane_is_the_window_weighted_sum_and_folds_exactly() {
                 plain += t;
                 s = (1.0 - alpha) * s + alpha * t;
             }
-            assert!(close(w, node.agg_window), "l{l} j{j}: window lane {} vs window sum {w}", node.agg_window);
-            assert!(close(plain, node.agg_stripe), "l{l} j{j}: stripe lane {} vs the plain sum {plain}", node.agg_stripe);
+            assert!(
+                close(w, node.agg_window),
+                "l{l} j{j}: window lane {} vs window sum {w}",
+                node.agg_window
+            );
+            assert!(
+                close(plain, node.agg_stripe),
+                "l{l} j{j}: stripe lane {} vs the plain sum {plain}",
+                node.agg_stripe
+            );
             // The fold from s = 0.3 against the recurrence run term by term from 0.3.
             let s0 = s;
             let folded = 0.3 * (1.0 - alpha).powi(node.span as i32) + alpha * node.agg_window;
-            assert!(close(folded, s0), "l{l} j{j}: folded {folded} vs term by term {s0}");
+            assert!(
+                close(folded, s0),
+                "l{l} j{j}: folded {folded} vs term by term {s0}"
+            );
         }
     }
     // The live patch's lanes are the full build's.
     let lanes = bla_aux_lanes(&orbit, aux_p.clone());
-    let flat: Vec<(f32, f32)> = levels.iter().flat_map(|lv| lv.iter().map(|n| (n.agg_stripe as f32, n.agg_window as f32))).collect();
+    let flat: Vec<(f32, f32)> = levels
+        .iter()
+        .flat_map(|lv| {
+            lv.iter()
+                .map(|n| (n.agg_stripe as f32, n.agg_window as f32))
+        })
+        .collect();
     assert_eq!(lanes.len(), flat.len());
     for (i, (a, b)) in lanes.iter().zip(&flat).enumerate() {
-        assert_eq!((a[2], a[3]), *b, "node {i}: patched stripe/window lanes differ from the build");
+        assert_eq!(
+            (a[2], a[3]),
+            *b,
+            "node {i}: patched stripe/window lanes differ from the build"
+        );
     }
     // And the GPU packing: five vec4s a node, the window in the fifth.
     let gpu = bla_to_gpu(&levels);
     assert_eq!(gpu.len(), flat.len() * BLA_NODE_VEC4S);
     assert_eq!(gpu[BLA_NODE_VEC4S + 4][0], flat[1].1);
     // Tail off: the plain sum, as before.
-    let plain = build_bla_mandel(&orbit, FloatExp::from_f64(1e-12), 1.0e-6, AuxAggParams { stripe_freq: FREQ, ..AuxAggParams::default() });
+    let plain = build_bla_mandel(
+        &orbit,
+        FloatExp::from_f64(1e-12),
+        1.0e-6,
+        AuxAggParams {
+            stripe_freq: FREQ,
+            ..AuxAggParams::default()
+        },
+    );
     let top = plain.last().unwrap()[0];
-    let sum: f64 = (1..=top.span).map(|k| { let (x, y) = zval(&orbit, k); stripe_term(x, y) }).sum();
-    assert!(close(sum, top.agg_stripe), "tail off: {} vs the plain sum {sum}", top.agg_stripe);
+    let sum: f64 = (1..=top.span)
+        .map(|k| {
+            let (x, y) = zval(&orbit, k);
+            stripe_term(x, y)
+        })
+        .sum();
+    assert!(
+        close(sum, top.agg_stripe),
+        "tail off: {} vs the plain sum {sum}",
+        top.agg_stripe
+    );
+}
+
+/// The orbit's shape in the stripe's two lanes (coloring plan F3): over a node's run they are the
+/// reference's own shape sums, `Σ w·term` and `Σ w`, as `ShapeSum` takes them along the same
+/// points, for every kind; and the lane-only patch from the stripe's lanes makes the very buffer a
+/// build with the shape does.
+#[test]
+fn the_shape_lanes_are_the_reference_orbits_own_sums() {
+    use crate::coloring::{ShapeKind, ShapeSum};
+    let p = crate::precision_for_octaves(4);
+    // Inside the period-2 bulb: the orbit hops around its cycle, so its steps never shrink and every
+    // kind goes on counting to the end.
+    let cx = crate::parse_bf("-1.0").unwrap();
+    let cy = crate::parse_bf("0.05").unwrap();
+    let z0 = BigFloat::from_f64(0.0, p);
+    let (orbit, _len) = reference_orbit(&z0, &z0, &cx, &cy, formula::MANDELBROT, 5_000, p);
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1e-12);
+    // Each kind over the whole orbit and over a tail of 64 (both lanes window-weighted alike).
+    for (kind, tail) in ShapeKind::ALL
+        .into_iter()
+        .flat_map(|k| [(k, 0u32), (k, 64)])
+    {
+        let aux = AuxAggParams {
+            shape: Some(kind),
+            stripe_tail_alpha: stripe_tail_alpha(tail > 0, tail),
+            ..AuxAggParams::default()
+        };
+        let levels = build_bla_mandel(&orbit, FloatExp::from_f64(1e-12), 1.0e-6, aux.clone());
+        let top = levels.last().unwrap()[0];
+        let (x0, y0) = zval(&orbit, 0);
+        let mut s = ShapeSum::new(kind, [x0, y0]).with_tail(tail);
+        for k in 1..=top.span {
+            let (x, y) = zval(&orbit, k);
+            s.step([x, y]);
+        }
+        assert!(s.weight > 10.0, "{kind:?} tail {tail}: weight {}", s.weight);
+        assert!(
+            near(s.sum, top.agg_stripe) && near(s.weight, top.agg_window),
+            "{kind:?} tail {tail}: lanes {} {} against the orbit's sums {} {}",
+            top.agg_stripe,
+            top.agg_window,
+            s.sum,
+            s.weight
+        );
+        let bits = |g: &[[f32; 4]]| g.iter().map(|v| v.map(f32::to_bits)).collect::<Vec<_>>();
+        let mut gpu = bla_to_gpu(&build_bla_mandel(
+            &orbit,
+            FloatExp::from_f64(1e-12),
+            1.0e-6,
+            AuxAggParams::default(),
+        ));
+        apply_bla_aux(&mut gpu, &orbit, aux);
+        assert!(
+            bits(&gpu) == bits(&bla_to_gpu(&levels)),
+            "{kind:?} tail {tail}: the patched lanes are not the build's"
+        );
+    }
+}
+
+/// How far a series may skip for the orbit's shape (coloring plan F3, `shape_series_cap`): to the
+/// last point every pixel 2^`log2_dc` from the reference stays within the level-0 BLA radius of it,
+/// 2·eps·|Z|. Pixels in eight directions at that distance, iterated by perturbation in f64, keep to
+/// the radius through the cap and reach it one step past; a wider view caps no later, no view asks
+/// nothing, and `shape_series_holds` is `skip <= cap`.
+#[test]
+fn the_shape_series_cap_is_where_pixels_leave_the_bla_radius() {
+    let p = crate::precision_for_octaves(4);
+    let cx = crate::parse_bf("-0.7435").unwrap();
+    let cy = crate::parse_bf("0.1315").unwrap();
+    let z0 = BigFloat::from_f64(0.0, p);
+    let (orbit, len) = reference_orbit(&z0, &z0, &cx, &cy, formula::MANDELBROT, 5_000, p);
+    let orbit = &orbit[..len as usize];
+    let eps = 1.0e-6;
+    // The narrowest view whose cap falls inside the orbit (it escapes at 67).
+    let inside = |l: f64| {
+        let c = shape_series_cap(orbit, l, eps, 2);
+        c > 10 && (c as usize) + 2 < orbit.len()
+    };
+    let log2_dc = (-60..=-10)
+        .map(f64::from)
+        .find(|&l| inside(l))
+        .expect("a view whose cap falls inside the orbit");
+    let cap = shape_series_cap(orbit, log2_dc, eps, 2);
+    let dc = f64::exp2(log2_dc);
+    let mut past = 0.0f64;
+    for k in 0..8 {
+        let a = std::f64::consts::FRAC_PI_4 * f64::from(k);
+        let (cr, ci) = (dc * a.cos(), dc * a.sin());
+        let (mut dr, mut di) = (0.0f64, 0.0f64);
+        for n in 0..=cap as usize + 1 {
+            let (zr, zi) = zval(orbit, n as u32);
+            let ratio = dr.hypot(di) / (2.0 * eps * zr.hypot(zi));
+            if n >= 1 && n <= cap as usize {
+                assert!(
+                    ratio <= 1.0,
+                    "direction {k}: point {n} (cap {cap}) is {ratio} of the radius away"
+                );
+            }
+            if n == cap as usize + 1 {
+                past = past.max(ratio);
+            }
+            // δ_{n+1} = 2·Z·δ + δ² + δc
+            let (nr, ni) = (
+                2.0 * (zr * dr - zi * di) + dr * dr - di * di + cr,
+                2.0 * (zr * di + zi * dr) + 2.0 * dr * di + ci,
+            );
+            (dr, di) = (nr, ni);
+        }
+    }
+    assert!(past > 0.9, "one point past the cap {cap} the pixels are only {past} of the radius away: the cap is loose");
+    assert!(
+        shape_series_cap(orbit, log2_dc + 8.0, eps, 2) <= cap,
+        "a wider view caps later"
+    );
+    assert_eq!(
+        shape_series_cap(orbit, f64::NEG_INFINITY, eps, 2),
+        orbit.len() as u32,
+        "no view, no cap"
+    );
+    for skip in [0, 1, cap / 2, cap - 1, cap, cap + 1, cap + 50] {
+        assert_eq!(
+            shape_series_holds(orbit, skip, log2_dc, eps, 2),
+            skip <= cap,
+            "skip {skip} against the cap {cap}"
+        );
+    }
 }

@@ -192,6 +192,31 @@ struct InFlight {
 struct Job {
     req: Box<fractadyne_gpu::ExportRequest>,
     cancel: Arc<AtomicBool>,
+    /// A cell colored by the orbit's shape (F3), which is always fitted: its palette spread over its
+    /// own values (`fit_cell`), `req.cycle` holding the sweeps.
+    fit: bool,
+}
+
+/// Fit a cell's palette to its own values, linearly, as the live view's fit spreads its own (coloring
+/// plan F3: the orbit's shape is always fitted, and at a fixed rate its narrow range drew a cell of
+/// nearly one color): the window `trap_window` reads from the frame drawn once without
+/// supersampling (`trap_histograms`, the offline fit's pre-pass), and `req.cycle` sweeps over it. Left
+/// as it was when the pre-pass is canceled or measures nothing.
+fn fit_cell(
+    device: &eframe::wgpu::Device,
+    queue: &eframe::wgpu::Queue,
+    req: &mut fractadyne_gpu::ExportRequest,
+    cancel: &AtomicBool,
+) {
+    let Some((all, _)) = crate::render::trap_histograms(device, queue, req, cancel) else {
+        return;
+    };
+    let Some((mn, mx)) = fractadyne_gpu::trap_window(&all, fractadyne_gpu::TRAP_WINDOW_QUANTILES)
+    else {
+        return;
+    };
+    let c = req.cycle / (mx - mn).max(1.0e-6);
+    (req.cycle, req.offset, req.norm_mode, req.norm_lo) = (c, req.offset - mn * c, 0, 0.0);
 }
 
 enum JobError {
@@ -445,7 +470,17 @@ impl SheetRender {
 
     fn send(&mut self, card: &eframe::wgpu::AdapterInfo, ctx: &egui::Context, job: InFlight, req: fractadyne_gpu::ExportRequest) {
         let worker = self.worker.get_or_insert_with(|| spawn_worker(card.clone(), ctx.clone()));
-        if worker.tx.send(Job { req: Box::new(req), cancel: job.cancel.clone() }).is_err() {
+        // A probe measures the time, which the fit's pre-pass would only add to.
+        let fit = job.kind == JobKind::Full && job.cell.method == crate::ColorMethod::OrbitShape;
+        if worker
+            .tx
+            .send(Job {
+                req: Box::new(req),
+                cancel: job.cancel.clone(),
+                fit,
+            })
+            .is_err()
+        {
             self.broken = Some("the sheet's thread did not start".into());
             return;
         }
@@ -455,9 +490,10 @@ impl SheetRender {
 
 /// A cell, as the log names it.
 fn cell_label(c: SheetCell) -> String {
-    match (c.trap, c.stripe_freq) {
-        (Some(t), _) => format!("{:?}/{:?}", c.method, t),
-        (_, Some(f)) => format!("{:?}/{f}", c.method),
+    match (c.trap, c.stripe_freq, c.shape) {
+        (Some(t), _, _) => format!("{:?}/{:?}", c.method, t),
+        (_, Some(f), _) => format!("{:?}/{f}", c.method),
+        (_, _, Some(k)) => format!("{:?}/{:?}", c.method, k),
         _ => format!("{:?}", c.method),
     }
 }
@@ -483,7 +519,11 @@ fn spawn_worker(card: eframe::wgpu::AdapterInfo, ctx: egui::Context) -> Worker {
                 Ok(_) if job.cancel.load(Relaxed) => Err(JobError::Canceled),
                 Ok((h, cache)) => {
                     let progress = AtomicU32::new(0);
-                    match fractadyne_gpu::render_export_cached(&h.device, &h.queue, &job.req, &progress, &job.cancel, cache) {
+                    let mut req = job.req;
+                    if job.fit {
+                        fit_cell(&h.device, &h.queue, &mut req, &job.cancel);
+                    }
+                    match fractadyne_gpu::render_export_cached(&h.device, &h.queue, &req, &progress, &job.cancel, cache) {
                         Ok(r) => Ok(Rendered {
                             size: [r.width, r.height],
                             rgba: fractadyne_export::to_srgb8(&r.pixels),
@@ -526,6 +566,7 @@ impl crate::FractadyneApp {
         spec.color_method.clear();
         spec.trap_type.clear();
         spec.stripe_freq = 0.0;
+        spec.orbit_shape.clear();
         format!("{spec:?}").hash(&mut h);
         self.coloring.palette_rev.hash(&mut h);
         self.effects.de_phase.to_bits().hash(&mut h);
@@ -580,7 +621,12 @@ impl crate::FractadyneApp {
     fn sheet_cell_request(&mut self, c: SheetCell, size: [u32; 2]) -> fractadyne_gpu::ExportRequest {
         let julia = self.julia_mode && !self.dual;
         let vp = self.sheet_cell_viewport(size);
-        let saved = (self.coloring.color_method, self.coloring.trap_type, self.coloring.stripe_freq);
+        let saved = (
+            self.coloring.color_method,
+            self.coloring.trap_type,
+            self.coloring.stripe_freq,
+            self.coloring.orbit_shape,
+        );
         self.coloring.color_method = c.method;
         if let Some(t) = c.trap {
             self.coloring.trap_type = t;
@@ -588,12 +634,26 @@ impl crate::FractadyneApp {
         if let Some(f) = c.stripe_freq {
             self.coloring.stripe_freq = f;
         }
+        if let Some(k) = c.shape {
+            self.coloring.orbit_shape = k;
+        }
         let mut req = self.autopilot_probe_request(&vp, julia);
-        (self.coloring.color_method, self.coloring.trap_type, self.coloring.stripe_freq) = saved;
+        (
+            self.coloring.color_method,
+            self.coloring.trap_type,
+            self.coloring.stripe_freq,
+            self.coloring.orbit_shape,
+        ) = saved;
         req.width = size[0];
         req.height = size[1];
         req.ss = 1;
-        req.cycle = self.color_cycle_for(c.method);
+        // The orbit's shape is fitted on the sheet's thread (`fit_cell`), over the sweeps its fit
+        // spreads (`norm_map_linear`).
+        req.cycle = if c.method == crate::ColorMethod::OrbitShape {
+            0.5 + self.coloring.cycle * 6.0
+        } else {
+            self.color_cycle_for(c.method)
+        };
         req.offset = self.coloring.offset;
         req.norm_mode = 0;
         req.norm_lo = 0.0;

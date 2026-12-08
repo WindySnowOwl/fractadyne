@@ -175,6 +175,8 @@ pub(crate) struct RecomputeResult {
     /// The worst-case log₂ |δc| `sa` was validated for (`NEG_INFINITY` without one): see
     /// `RefCache::sa_log2_dc`.
     sa_log2_dc: f64,
+    /// Whether `sa` keeps to the orbit's shape's cap at `sa_log2_dc` (`RefCache::sa_shape_ok`).
+    sa_shape_ok: bool,
     /// THE RENORMALIZED STEP for this reference (`fractadyne_core::RenormStep`); `None` unless the
     /// orbit is periodic, Mandelbrot, not Julia, and a step holds near it.
     rn: Option<fractadyne_core::RenormStep>,
@@ -529,9 +531,34 @@ impl RecomputeResult {
 
 impl FractadyneApp {
     /// The stripe tail's α the BLA tree's stripe lane is built with (`fc::stripe_tail_alpha`): the
-    /// live setting, 0 with the tail off.
+    /// live setting, 0 with the tail off. The orbit's shape's under its method (it takes the lane:
+    /// [`crate::ColoringConfig::lane_tail`]).
     pub(crate) fn bla_tail_alpha(&self) -> f64 {
-        fractadyne_core::stripe_tail_alpha(self.coloring.stripe_tail, self.coloring.stripe_tail_len)
+        let (on, len) = self.coloring.lane_tail(self.coloring.color_method);
+        fractadyne_core::stripe_tail_alpha(on, len)
+    }
+
+    /// The stripe lane's parameter as BLA trees, their caches and the iteration's hash know it: the
+    /// stripe density, or under the orbit-shape method, whose sums take the lane (coloring plan
+    /// F3), −1 − its kind's number, which no density is ([`shape_of_lane_freq`] reads it back). So
+    /// every comparison that rebuilds or patches the lanes for a new density does so for a new kind.
+    pub(crate) fn bla_lane_freq(&self) -> f64 {
+        if self.coloring.color_method == crate::ColorMethod::OrbitShape {
+            -1.0 - f64::from(self.coloring.orbit_shape.gpu_id())
+        } else {
+            f64::from(self.coloring.stripe_freq)
+        }
+    }
+}
+
+/// The orbit's shape a stripe lane parameter names ([`FractadyneApp::bla_lane_freq`]), if any.
+pub(crate) fn shape_of_lane_freq(freq: f64) -> Option<fractadyne_core::coloring::ShapeKind> {
+    if freq < 0.0 {
+        fractadyne_core::coloring::ShapeKind::ALL
+            .get((-1.0 - freq).round() as usize)
+            .copied()
+    } else {
+        None
     }
 }
 
@@ -571,6 +598,8 @@ pub(crate) fn aux_agg_from_orbit(
         power: f64::from(power),
         stripe_tail_alpha,
         trap_tail: trap.tail,
+        // The orbit's shape takes the stripe's lanes, named by the lane parameter (F3).
+        shape: shape_of_lane_freq(stripe_freq),
     }
 }
 
@@ -1769,6 +1798,20 @@ fn finish_reference(
     // before its first step. Without it a nucleus view's skip came out one short (997 for period
     // 998) and every pixel past it differed from the full-length render.
     let sa_len = if period.is_some() { len + 1 } else { len };
+    // The orbit's shape folds the series' prefix from the reference, which holds only while every
+    // pixel stays within a BLA step's radius of it (coloring plan F3, `shape_series_cap`): its
+    // series stops there.
+    let (eps, power) = (
+        crate::tunables::cost().bla_eps,
+        fc::formula::power(inp.formula),
+    );
+    let sa_len = if (do_sa || short_escaper) && shape_of_lane_freq(inp.stripe_freq).is_some() {
+        sa_len.min(
+            fc::shape_series_cap(&orbit, sa_log2_max_dc(inp, &rp), eps, power).saturating_add(2),
+        )
+    } else {
+        sa_len
+    };
     // The radius the series is validated for travels with it (`RefCache::sa_log2_dc`).
     let (sa, sa_log2_dc) = if do_sa || short_escaper {
         match sa_pre.filter(|pre| pre.max_iter == orbit_iter && fc::series_skip_holds_for(&pre.skip, sa_len)) {
@@ -1780,13 +1823,22 @@ fn finish_reference(
             None => {
                 sa_from = "walk";
                 let log2_max_dc = sa_log2_max_dc(inp, &rp);
-                let skip = fc::series_skip(&rp[0], &rp[1], log2_max_dc, orbit_iter, sa_len, inp.formula, inp.precision);
+                let skip = fc::series_skip(
+                    &rp[0],
+                    &rp[1],
+                    log2_max_dc,
+                    orbit_iter,
+                    sa_len,
+                    inp.formula,
+                    inp.precision,
+                );
                 (skip, log2_max_dc)
             }
         }
     } else {
         (fc::SeriesSkip::NONE, f64::NEG_INFINITY)
     };
+    let sa_shape_ok = fc::shape_series_holds(&orbit, sa.skip, sa_log2_dc, eps, power);
     let series_ms = pre_ms.unwrap_or_else(|| t_sa.elapsed().as_secs_f64() * 1000.0);
     if shows && (do_sa || short_escaper) {
         bl::emit(inp.julia as usize, bl::Kind::Series, inp.blinken.0, inp.blinken.1, series_ms.max(0.001) as f32);
@@ -1881,6 +1933,7 @@ fn finish_reference(
         rp,
         sa,
         sa_log2_dc,
+        sa_shape_ok,
         rn,
         rn_bla,
         bla,
@@ -2334,7 +2387,7 @@ impl FractadyneApp {
 /// stack for the whole frame (a self-test that rendered a tour inside the self-test's own deep
 /// stack overflowed the main thread's, 2026-11-26).
 #[inline(never)]
-fn trap_histograms(
+pub(crate) fn trap_histograms(
     device: &eframe::wgpu::Device,
     queue: &eframe::wgpu::Queue,
     req: &fractadyne_gpu::ExportRequest,
@@ -2492,12 +2545,20 @@ impl FractadyneApp {
         }
     }
 
+    /// Whether method `m` colors by the frame's own values through its own fit: the orbit's shape
+    /// always (coloring plan F3), the orbit trap with "Always fit range" ([`fits_own_values`]).
+    pub(crate) fn own_fit_on(&self, m: crate::ColorMethod) -> bool {
+        m == crate::ColorMethod::OrbitShape
+            || (m == crate::ColorMethod::OrbitTrap && self.coloring.normalize_fit)
+    }
+
     /// Whether an offline frame fits the orbit trap's palettes to its own values, as the live view
     /// fits them to the screen's ([`Self::fit_trap_to_frame`]): the trap method with "Always fit
-    /// range", or the inside colored by the trap with its fit (C4).
+    /// range", the orbit's shape (always fitted, F3), or the inside colored by the trap with its fit
+    /// (C4).
     pub(crate) fn trap_fit_wanted(&self) -> bool {
         let method = self.coloring.color_method;
-        (method == crate::ColorMethod::OrbitTrap && self.coloring.normalize_fit)
+        self.own_fit_on(method)
             || (self.coloring.interior_fit
                 && self.interior_shading_for(method) == fractadyne_core::coloring::InteriorShading::Trap)
     }
@@ -2562,9 +2623,10 @@ impl FractadyneApp {
     pub(crate) fn live_norm_window(&self, vi: usize) -> Option<(f32, f32)> {
         // ⭐THE ORBIT TRAP fits its OWN values: "Always fit range" spreads the palette over the trap
         // values on screen (`trap_window_drain`); the aliasing guard below is Smooth's and stays
-        // out of it. Off, the trap keeps its fixed scaling.
-        if self.shown_method() == crate::ColorMethod::OrbitTrap {
-            return if self.coloring.normalize_fit {
+        // out of it. Off, the trap keeps its fixed scaling. The orbit's shape shares the histogram
+        // and is always fitted (F3).
+        if fits_own_values(self.shown_method()) {
+            return if self.own_fit_on(self.shown_method()) {
                 self.perf.trap_shown[vi.min(1)].or(self.perf.trap_pal[vi.min(1)])
             } else {
                 None
@@ -2639,7 +2701,7 @@ impl FractadyneApp {
     pub(crate) fn trap_window_drain(&mut self, vb: usize, at_rest: bool) {
         use std::sync::atomic::Ordering::SeqCst;
         let r = self.perf.trap_sink[vb].swap(u64::MAX, SeqCst);
-        if self.shown_method() != crate::ColorMethod::OrbitTrap {
+        if !fits_own_values(self.shown_method()) {
             self.perf.trap_pal[vb] = None;
             self.perf.trap_shown[vb] = None;
             self.perf.trap_sig[vb] = 0;
@@ -2785,7 +2847,11 @@ impl FractadyneApp {
     /// distribution remapped over the window, when one is held: the escape count's
     /// (`Perf::eq_shown`), or under the orbit trap its values' (`Perf::trap_eq_shown`, C6c).
     pub(crate) fn norm_map_view(&self, vi: usize, mn: f32, mx: f32) -> NormMap {
-        let q = if self.shown_method() == crate::ColorMethod::OrbitTrap { &self.perf.trap_eq_shown } else { &self.perf.eq_shown };
+        let q = if fits_own_values(self.shown_method()) {
+            &self.perf.trap_eq_shown
+        } else {
+            &self.perf.eq_shown
+        };
         self.equalized_map(self.norm_map_for(mn, mx), mn, mx, q[vi.min(1)].as_deref())
     }
 
@@ -2797,7 +2863,12 @@ impl FractadyneApp {
     /// colors), which an equalized map needs.
     pub(crate) fn equalized_map(&self, m: NormMap, mn: f32, mx: f32, q: Option<&fractadyne_core::coloring::Quantiles>) -> NormMap {
         let share = self.coloring.equalize;
-        let equalizes = matches!(self.shown_method(), crate::ColorMethod::Smooth | crate::ColorMethod::OrbitTrap);
+        let equalizes = matches!(
+            self.shown_method(),
+            crate::ColorMethod::Smooth
+                | crate::ColorMethod::OrbitTrap
+                | crate::ColorMethod::OrbitShape
+        );
         let Some(q) = q.filter(|_| share > 0.0 && mx > mn && equalizes) else {
             return m;
         };
@@ -3047,6 +3118,7 @@ impl FractadyneApp {
                 let vc = &mut self.ref_cache[vi];
                 vc.sa = res.sa;
                 vc.sa_log2_dc = res.sa_log2_dc;
+                vc.sa_shape_ok = res.sa_shape_ok;
             }
             if crate::diag::trace_on("ref") {
                 crate::diag::trace(
@@ -3230,6 +3302,7 @@ impl FractadyneApp {
         vc.last_recompute = Some(Instant::now());
         vc.sa = res.sa;
         vc.sa_log2_dc = res.sa_log2_dc;
+        vc.sa_shape_ok = res.sa_shape_ok;
         vc.sa_key = (vc.orbit_id, res.iter);
         vc.rn = res.rn;
         vc.bla = res.bla;
@@ -3732,7 +3805,7 @@ impl FractadyneApp {
                 do_sa,
                 bla_dc_max: bla_will_build
                     .then(|| Self::bla_dc_max(span_mantissa, delta_exp).mul_pow2(1.0)),
-                stripe_freq: self.coloring.stripe_freq as f64,
+                stripe_freq: self.bla_lane_freq(),
                 stripe_tail_alpha: self.bla_tail_alpha(),
                 trap: self.coloring.trap(),
                 outline: self.coloring.outline_for(self.coloring.trap()),
@@ -4020,7 +4093,7 @@ impl FractadyneApp {
             do_sa,
             bla_dc_max: bla_will_build
                 .then(|| Self::bla_dc_max(span_mantissa, delta_exp).mul_pow2(1.0)),
-            stripe_freq: self.coloring.stripe_freq as f64,
+            stripe_freq: self.bla_lane_freq(),
             stripe_tail_alpha: self.bla_tail_alpha(),
             trap: self.coloring.trap(),
                 outline: self.coloring.outline_for(self.coloring.trap()),
@@ -4167,7 +4240,7 @@ impl FractadyneApp {
         // The tree's lanes, which only floatexp builds: floatexp's statistics (B3).
         let aux_stale = aux_lanes_stale(
             self.coloring.orbit_stats(RenderMode::Floatexp),
-            self.coloring.stripe_freq,
+            self.bla_lane_freq() as f32,
             self.bla_tail_alpha(),
             self.coloring.trap(),
             vc,
@@ -4192,7 +4265,11 @@ impl FractadyneApp {
                 orbit: vc.orbit.clone(),
                 orbit_len: vc.orbit_len,
                 crit: vc.crit.clone(),
-                sa: if sa_fits { vc.sa } else { fractadyne_core::SeriesSkip::NONE },
+                sa: if sa_fits && self.shape_series_ok(vc.sa.skip, vc.sa_shape_ok) {
+                    vc.sa
+                } else {
+                    fractadyne_core::SeriesSkip::NONE
+                },
                 rn: vc.rn,
                 rn_bla: std::sync::Arc::new(Vec::new()),
                 bla,
@@ -4249,7 +4326,20 @@ impl FractadyneApp {
             && self.fractal.caps().series_approximation
             && !rc.partial
             && short_escaper_ask(rc.orbit_len, rc.orbit_iter);
-        if do_sa || short_escaper { rc.sa } else { fractadyne_core::SeriesSkip::NONE }
+        if (do_sa || short_escaper) && self.shape_series_ok(rc.sa.skip, rc.sa_shape_ok) {
+            rc.sa
+        } else {
+            fractadyne_core::SeriesSkip::NONE
+        }
+    }
+
+    /// Whether a series of `skip` may seed this frame: any, unless the frame accumulates the orbit's
+    /// shape, whose prefix fold holds only while every pixel stays within a BLA step's radius of the
+    /// reference (`fractadyne_core::shape_series_cap`; `shape_ok`, `RefCache::sa_shape_ok`): a
+    /// reference built for another method can carry a longer one, which the frame then goes without
+    /// (BLA alone) until the next build.
+    pub(crate) fn shape_series_ok(&self, skip: u32, shape_ok: bool) -> bool {
+        skip == 0 || self.coloring.color_method != crate::ColorMethod::OrbitShape || shape_ok
     }
 
     /// ⭐THE SERIES RADIUS. Drops view `vi`'s series when this view (`centre`, `span_mantissa` ×
@@ -4355,7 +4445,14 @@ impl FractadyneApp {
             orbit,
             dc_max,
             crate::tunables::cost().bla_eps,
-            aux_agg_from_orbit(orbit, self.coloring.stripe_freq as f64, self.bla_tail_alpha(), self.coloring.trap(), self.coloring.outline_for(self.coloring.trap()), power),
+            aux_agg_from_orbit(
+                orbit,
+                self.bla_lane_freq(),
+                self.bla_tail_alpha(),
+                self.coloring.trap(),
+                self.coloring.outline_for(self.coloring.trap()),
+                power,
+            ),
             formula,
         );
         if tree.is_empty() {
@@ -4380,7 +4477,11 @@ impl FractadyneApp {
     #[allow(clippy::too_many_arguments)] // REFACTOR-PLAN Phase 2/4: fold into a reference-inputs struct
     /// What an export reference's BLA tree folds into its aggregate lanes now ([`BlaAux`]).
     pub(crate) fn bla_aux(&self) -> BlaAux {
-        BlaAux { stripe_freq: self.coloring.stripe_freq as f64, stripe_tail_alpha: self.bla_tail_alpha(), trap: self.coloring.trap() }
+        BlaAux {
+            stripe_freq: self.bla_lane_freq(),
+            stripe_tail_alpha: self.bla_tail_alpha(),
+            trap: self.coloring.trap(),
+        }
     }
 
     fn export_reference_inputs(
@@ -5050,8 +5151,10 @@ impl FractadyneApp {
             // What the picture reads, without the deep G-buffer bundle (`export_orbit_stats`).
             orbit_stats: self.coloring.export_orbit_stats(mode),
             stripe_freq: self.coloring.stripe_freq,
-            stripe_tail: self.coloring.stripe_tail,
-            stripe_tail_len: self.coloring.stripe_tail_len,
+            // The lane statistic's tail: the stripe's, or the orbit's shape's (F3).
+            stripe_tail: self.coloring.lane_tail(self.coloring.color_method).0,
+            stripe_tail_len: self.coloring.lane_tail(self.coloring.color_method).1,
+            shape_kind: self.coloring.orbit_shape,
             trap_type: self.coloring.trap_type.gpu_id(),
             trap_place: self.coloring.trap().place,
             trap_in: self.coloring.trap().inside,
@@ -5147,6 +5250,7 @@ pub(crate) fn params_to_request(p: &fractadyne_gpu::MandelbrotParams) -> fractad
         stripe_freq: p.stripe_freq,
         stripe_tail: p.stripe_tail,
         stripe_tail_len: p.stripe_tail_len,
+        shape_kind: p.shape_kind,
         trap_type: p.trap_type,
         trap_place: p.trap_place,
         trap_in: p.trap_in,
@@ -5387,7 +5491,7 @@ impl FractadyneApp {
                         crate::tunables::cost().bla_eps,
                         aux_agg_from_orbit(
                             &orbit,
-                            self.coloring.stripe_freq as f64,
+                            self.bla_lane_freq(),
                             self.bla_tail_alpha(),
                             self.coloring.trap(),
                             self.coloring.outline_for(self.coloring.trap()),
@@ -8184,8 +8288,10 @@ impl FractadyneApp {
             color_method: self.shown_method().gpu_id(),
             orbit_stats: self.coloring.orbit_stats(mode),
             stripe_freq: self.coloring.stripe_freq,
-            stripe_tail: self.coloring.stripe_tail,
-            stripe_tail_len: self.coloring.stripe_tail_len,
+            // The lane statistic's tail: the stripe's, or the orbit's shape's (F3).
+            stripe_tail: self.coloring.lane_tail(self.shown_method()).0,
+            stripe_tail_len: self.coloring.lane_tail(self.shown_method()).1,
+            shape_kind: self.coloring.orbit_shape,
             trap_type: self.coloring.trap_type.gpu_id(),
             trap_place: self.coloring.trap().place,
             trap_in: self.coloring.trap().inside,
@@ -9878,7 +9984,14 @@ impl FractadyneApp {
             // What the iteration accumulates, and only the parameters of what it accumulates: the
             // GPU `IterKey`'s rule (B2), so Smooth to Distance keeps a completed grid as it keeps
             // the GPU's texture.
-            iter_coloring_hash(self.coloring.orbit_stats(band), self.coloring.stripe_freq, self.coloring.stripe_tail, self.coloring.stripe_tail_len, self.coloring.trap(), &mut h);
+            iter_coloring_hash(
+                self.coloring.orbit_stats(band),
+                self.bla_lane_freq() as f32,
+                self.coloring.lane_tail(self.coloring.color_method).0,
+                self.coloring.lane_tail(self.coloring.color_method).1,
+                self.coloring.trap(),
+                &mut h,
+            );
             self.render_cfg.series_approx.hash(&mut h);
             self.render_cfg.use_bla.hash(&mut h);
             eff_iter.hash(&mut h);
@@ -10695,7 +10808,7 @@ impl FractadyneApp {
                     do_sa,
                     bla_dc_max: bla_will_build
                         .then(|| Self::bla_dc_max(span_mantissa, delta_exp).mul_pow2(1.0)),
-                    stripe_freq: self.coloring.stripe_freq as f64,
+                    stripe_freq: self.bla_lane_freq(),
                     stripe_tail_alpha: self.bla_tail_alpha(),
                     trap: self.coloring.trap(),
                 outline: self.coloring.outline_for(self.coloring.trap()),
@@ -11349,7 +11462,7 @@ impl FractadyneApp {
                 // path).
                 let aux_stale = aux_lanes_stale(
                     self.coloring.orbit_stats(mode),
-                    self.coloring.stripe_freq,
+                    self.bla_lane_freq() as f32,
                     self.bla_tail_alpha(),
                     self.coloring.trap(),
                     &self.ref_cache[vi],
@@ -11365,12 +11478,12 @@ impl FractadyneApp {
                     // rebuild every frame; still valid (a larger dc_max only shrinks skip radii).
                     let build_dc = dc_max.mul_pow2(1.0);
                     let built = self.build_bla(&orbit, build_dc);
-                    let tail = self.bla_tail_alpha();
+                    let (tail, lane) = (self.bla_tail_alpha(), self.bla_lane_freq());
                     let vc = &mut self.ref_cache[vi];
                     vc.bla = built.unwrap_or_else(|| std::sync::Arc::new(Vec::new()));
                     vc.bla_id = oid;
                     vc.bla_dc_max_log2 = build_dc.log2();
-                    vc.bla_stripe_freq = self.coloring.stripe_freq as f64;
+                    vc.bla_stripe_freq = lane;
                     vc.bla_stripe_tail = tail;
                     vc.bla_trap = Some(self.coloring.trap());
                 } else if aux_stale && !self.ref_cache[vi].bla.is_empty() {
@@ -11383,7 +11496,7 @@ impl FractadyneApp {
                     let orbit = self.ref_cache[vi].orbit.clone();
                     let aux = aux_agg_from_orbit(
                         &orbit,
-                        self.coloring.stripe_freq as f64,
+                        self.bla_lane_freq(),
                         self.bla_tail_alpha(),
                         self.coloring.trap(),
                         self.coloring.outline_for(self.coloring.trap()),
@@ -11393,7 +11506,7 @@ impl FractadyneApp {
                     let mut buf = (*vc.bla).clone();
                     fractadyne_core::apply_bla_aux(&mut buf, &orbit, aux.clone());
                     vc.bla = std::sync::Arc::new(buf);
-                    vc.bla_stripe_freq = self.coloring.stripe_freq as f64;
+                    vc.bla_stripe_freq = aux.stripe_freq;
                     vc.bla_stripe_tail = aux.stripe_tail_alpha;
                     vc.bla_trap = Some(self.coloring.trap());
                 }
@@ -11586,11 +11699,15 @@ impl FractadyneApp {
             }
         }
         // ...and so does one whose inside is colored by the period, those with its walk (D3).
+        // ...and so does one colored by the orbit's shape, those with it (F3).
         let walk = params.period_walk();
-        if (tier != fractadyne_gpu::TrapTier::Base || walk) && fractal != FractalKind::Custom {
+        let shape = params.shape_pipelines();
+        if (tier != fractadyne_gpu::TrapTier::Base || walk || shape)
+            && fractal != FractalKind::Custom
+        {
             if let Some(rs) = self.render_state.as_ref() {
                 let t = std::time::Instant::now();
-                if fractadyne_gpu::prepare_trap_shapes_now(rs, tier, walk) {
+                if fractadyne_gpu::prepare_trap_shapes_now(rs, tier, walk, shape) {
                     let ms = t.elapsed().as_secs_f64() * 1000.0;
                     self.perf.ui_compile_ms += ms;
                     crate::diag::log_line(
@@ -11805,7 +11922,10 @@ pub(crate) fn same_aux_lanes(
     b_stripe: (f64, f64),
     b_trap: crate::Trap,
 ) -> bool {
-    (!orbit_stats.has(crate::Stat::Stripe) || a_stripe == b_stripe) && (!orbit_stats.has(crate::Stat::Trap) || a_trap == Some(b_trap))
+    // The stripe's lanes carry the orbit's shape's sums when it is accumulated (F3).
+    let lane = orbit_stats.has(crate::Stat::Stripe) || orbit_stats.has(crate::Stat::Shape);
+    (!lane || a_stripe == b_stripe)
+        && (!orbit_stats.has(crate::Stat::Trap) || a_trap == Some(b_trap))
 }
 
 /// The coloring's part of what an iteration's output depends on (`settings_hash`): the set it
@@ -11821,7 +11941,9 @@ pub(crate) fn iter_coloring_hash(
 ) {
     use std::hash::Hash;
     orbit_stats.hash(h);
-    if orbit_stats.has(crate::Stat::Stripe) {
+    // The stripe's parameters, or the orbit's shape's on the same lane (F3: its kind as the lane
+    // parameter, `bla_lane_freq`, and its tail).
+    if orbit_stats.has(crate::Stat::Stripe) || orbit_stats.has(crate::Stat::Shape) {
         stripe_freq.to_bits().hash(h);
         stripe_tail.hash(h);
         stripe_tail_len.hash(h);
@@ -11841,7 +11963,7 @@ pub(crate) fn aux_lanes_stale(
     trap: crate::Trap,
     vc: &crate::RefCache,
 ) -> bool {
-    (orbit_stats.has(crate::Stat::Stripe)
+    ((orbit_stats.has(crate::Stat::Stripe) || orbit_stats.has(crate::Stat::Shape))
         && ((stripe_freq as f64 - vc.bla_stripe_freq).abs() > 1.0e-9 || stripe_tail_alpha != vc.bla_stripe_tail))
         || (orbit_stats.has(crate::Stat::Trap) && Some(trap) != vc.bla_trap)
 }
@@ -14015,6 +14137,16 @@ pub(crate) const TRAP_WINDOW_BREAK: f32 = 0.25;
 #[cfg(test)]
 #[path = "../tests/unit/render/trap_window_feed_tests.rs"]
 mod trap_window_feed_tests;
+
+/// Whether method `m` colors by values its frame's own histogram fits (`CTR_TRAP_HIST`, read in
+/// `trap_window_drain`): the orbit trap's distances, and the orbit's shape, which shares the
+/// histogram (coloring plan F3). The fit is on for it when [`FractadyneApp::own_fit_on`].
+pub(crate) fn fits_own_values(m: crate::ColorMethod) -> bool {
+    matches!(
+        m,
+        crate::ColorMethod::OrbitTrap | crate::ColorMethod::OrbitShape
+    )
+}
 
 /// The palette windows, fed and shown, that COLOR a frame, and so the ones its supersampled average
 /// restarts for (`FractadyneApp::accum_windows`): the escape windows, except under the orbit trap,

@@ -1720,6 +1720,94 @@ pub fn series_skip_holds_for(s: &SeriesSkip, len: u32) -> bool {
     s.skip <= len.saturating_sub(2)
 }
 
+/// How far a series may skip for a frame that accumulates the orbit's shape (coloring plan F3), for
+/// pixels up to 2^`log2_max_dc` from the reference of `z^d + c`: the shader folds the skipped
+/// prefix's shape terms from the reference's own points (z ≈ Z, as a BLA skip folds), which holds
+/// while every pixel stays as close to the reference as a BLA step asks of it — its level-0 radius,
+/// |δz| ≤ eps·2|Z|/(d−1) (`bla_level0_node`), with |δz_n| ≤ |A_n|·|δc| for A_n = ∂z_n/∂c
+/// (A_{n+1} = d·Z_n^(d−1)·A_n + 1). The largest skip whose folded points z_1..z_skip all hold, or the
+/// whole orbit.
+///
+/// The series' own validity is another matter: it bounds the truncation of δz's polynomial in δc,
+/// and holds far past where δz stops being small against Z. At the star e98 target at 1e40x a
+/// short-escaping reference's series of 642 had pixels 3.2e-3 of |Z| from it in the prefix (the
+/// radius: 2e-6), and put spike 4% and area 18% of the frame's spread off at the median against each
+/// pixel's own orbit; BLA alone, which keeps to the radius step by step, 0.00%.
+pub fn shape_series_cap(orbit: &[[f32; 4]], log2_max_dc: f64, eps: f64, d: u32) -> u32 {
+    match shape_fold_first_miss(orbit, log2_max_dc, eps, d, orbit.len()) {
+        Some(n) => (n - 1) as u32,
+        None => orbit.len() as u32,
+    }
+}
+
+/// Whether a series skipping `skip` iterations keeps to [`shape_series_cap`], reading no further
+/// into the orbit than it must.
+pub fn shape_series_holds(
+    orbit: &[[f32; 4]],
+    skip: u32,
+    log2_max_dc: f64,
+    eps: f64,
+    d: u32,
+) -> bool {
+    skip == 0 || shape_fold_first_miss(orbit, log2_max_dc, eps, d, skip as usize + 1).is_none()
+}
+
+/// The first of `orbit`'s first `upto` points (past z_0) a pixel 2^`log2_max_dc` away may stray past
+/// the level-0 radius at ([`shape_series_cap`]). A_n is carried whole, `m·2^e` with |m| in [1, 2)
+/// (|A_n| passes f64 past ~1e300x, and d·Z^(d−1) a deep dip's): its magnitude alone, bounding each
+/// step by d·|Z|^(d−1)·|A| + 1, missed the early steps' cancellation and capped 4x short.
+fn shape_fold_first_miss(
+    orbit: &[[f32; 4]],
+    log2_max_dc: f64,
+    eps: f64,
+    d: u32,
+    upto: usize,
+) -> Option<usize> {
+    let d = d.max(2);
+    let log2_radius = (2.0 * eps / f64::from(d - 1)).log2();
+    let (log2_d, power) = (f64::from(d).log2(), f64::from(d - 1));
+    // A_0 = 0.
+    let (mut ar, mut ai, mut ae) = (0.0f64, 0.0f64, 0i64);
+    for (n, s) in orbit.iter().enumerate().take(upto) {
+        let (x, y) = sample_xy(s);
+        let lz = x.hypot(y).log2();
+        let la = ar.hypot(ai).log2() + ae as f64;
+        // A NaN (a point the f64 sample cannot hold) holds nothing: a miss.
+        let inside = la + log2_max_dc <= log2_radius + lz;
+        if n > 0 && !inside {
+            return Some(n);
+        }
+        // A_{n+1} = d·Z_n^(d−1)·A_n + 1, the product in polar form (|d·Z^(d−1)| = 2^lw).
+        let lw = log2_d + power * lz;
+        if !lw.is_finite() || ar == 0.0 && ai == 0.0 {
+            (ar, ai, ae) = (1.0, 0.0, 0);
+            continue;
+        }
+        let turn = power * y.atan2(x);
+        let whole = lw.floor();
+        let f = (lw - whole).exp2();
+        let (c, s) = (f * turn.cos(), f * turn.sin());
+        let (mut nr, ni) = (c * ar - s * ai, c * ai + s * ar);
+        let ne = ae + whole as i64;
+        // The 1, at A's scale: nothing past 2^1074, and A itself nothing against it below 2^-1000.
+        if ne < -1000 {
+            (ar, ai, ae) = (1.0, 0.0, 0);
+            continue;
+        }
+        if ne < 1100 {
+            nr += (-(ne as f64)).exp2();
+        }
+        let k = nr.hypot(ni).log2().floor();
+        if k.is_finite() {
+            let to = (-k).exp2();
+            (ar, ai, ae) = (nr * to, ni * to, ne + k as i64);
+        } else {
+            (ar, ai, ae) = (1.0, 0.0, 0);
+        }
+    }
+    None
+}
+
 /// The walk's `best` → the emitted [`SeriesSkip`]. One conversion path for both backends:
 /// the MPFR twin carries its final coefficients back exactly (`to_carrier`), so `coeff_to_fe`
 /// is the only place a coefficient becomes a GPU value.
@@ -2008,6 +2096,10 @@ pub struct AuxAggParams {
     /// The trap's tail in iterations (`Trap::tail`, F4 part 5), or 0 with it off: the aged lanes
     /// (`agg_trap_aged`) then repeat the plain minimum.
     pub trap_tail: u32,
+    /// The orbit's shape, when the frame accumulates it (coloring plan F3): the stripe's two lanes
+    /// then carry its sums instead, the stripe sum lane `Σ w·term` and the window lane `Σ w`
+    /// ([`shape_lanes`]). A frame never holds both (`StatSet::lanes_resolved`).
+    pub shape: Option<crate::coloring::ShapeKind>,
 }
 impl Default for AuxAggParams {
     fn default() -> Self {
@@ -2021,6 +2113,7 @@ impl Default for AuxAggParams {
             power: 2.0,
             stripe_tail_alpha: 0.0,
             trap_tail: 0,
+            shape: None,
         }
     }
 }
@@ -2040,6 +2133,19 @@ pub fn stripe_tail_alpha(on: bool, len: u32) -> f64 {
     if on { 1.0 / f64::from(len.clamp(1, 1 << 20)) } else { 0.0 }
 }
 
+/// The stripe SUM lane of node `x` then node `y`: the plain sum for the stripe (its series prefix
+/// takes the run's plain mean from it), or with the orbit's shape in the lane (`shape`, coloring plan
+/// F3) its `Σ w·term`, window-weighted as its `Σ w` in the window lane is: the shader decays both
+/// sums alike, so with a tail on a merged node's must be windowed alike or every fold over it
+/// weighed the run's terms against the wrong total (62% of a 1e40x view's spread off, 2026-12-07).
+pub(crate) fn merge_stripe_sum(x: f64, y: f64, y_span: u32, alpha: f64, shape: bool) -> f64 {
+    if shape {
+        merge_stripe(x, y, y_span, alpha)
+    } else {
+        x + y
+    }
+}
+
 pub fn merge_stripe(x: f64, y: f64, y_span: u32, alpha: f64) -> f64 {
     if alpha > 0.0 {
         (1.0 - alpha).powi(y_span.min(i32::MAX as u32) as i32) * x + y
@@ -2051,15 +2157,52 @@ pub fn merge_stripe(x: f64, y: f64, y_span: u32, alpha: f64) -> f64 {
 // Per-iterate aux stat contributions, mirroring the GPU `aux_step` (used to seed the BLA
 // aggregates; the shader folds the same quantities on a skip).
 pub(crate) fn aux_trap_dist(zx: f64, zy: f64, aux: &AuxAggParams) -> f64 {
-    aux.trap_place.dist_with(aux.trap_type, aux.outline.as_deref(), zx, zy)
+    aux.trap_place
+        .dist_with(aux.trap_type, aux.outline.as_deref(), zx, zy)
 }
 
 /// The inside's own trap's distance (`AuxAggParams::trap_in`), or `trap` when it has none.
 pub(crate) fn aux_trap_in_dist(zx: f64, zy: f64, aux: &AuxAggParams, trap: f64) -> f64 {
-    aux.trap_in.map_or(trap, |(s, p)| p.dist_with(s, aux.outline.as_deref(), zx, zy))
+    aux.trap_in.map_or(trap, |(s, p)| {
+        p.dist_with(s, aux.outline.as_deref(), zx, zy)
+    })
 }
 pub(crate) fn aux_stripe_term(zx: f64, zy: f64, freq: f64) -> f64 {
     0.5 + 0.5 * (freq * zy.atan2(zx)).sin()
+}
+
+/// The stripe's two lanes for the level-0 node `n`, which lands on `Z_{n+1}`: the stripe term in
+/// both (its sum, and its tail's window before any merge), or, with the orbit's shape accumulated
+/// (coloring plan F3), the shape's weighted term and its weight there, from `Z_{n−1}`, `Z_n` and
+/// `Z_{n+1}` as the shader's `shape_step` takes them from the pixel's own points (inside a skip
+/// the pixel's orbit follows the reference). Node 0 lands on the orbit's first point, where the
+/// pixel has no step before (its turning term weighs 0).
+pub(crate) fn shape_lanes(n: usize, orbit: &[[f32; 4]], aux: &AuxAggParams) -> (f64, f64) {
+    let (z1r, z1i) = sample_xy(&orbit[n + 1]);
+    let Some(kind) = aux.shape else {
+        let s = aux_stripe_term(z1r, z1i, aux.stripe_freq);
+        return (s, s);
+    };
+    use crate::coloring::{shape_rel2, shape_term, shape_window};
+    let (zr, zi) = sample_xy(&orbit[n]);
+    let (p, z) = ([zr, zi], [z1r, z1i]);
+    let (pd, pd_rel2, w_pp) = if n == 0 {
+        ([0.0, 0.0], -1.0, 1.0)
+    } else {
+        let (qr, qi) = sample_xy(&orbit[n - 1]);
+        let pd = [zr - qr, zi - qi];
+        (pd, shape_rel2(pd, p), shape_window(qr * qr + qi * qi))
+    };
+    let (term, w) = shape_term(
+        kind,
+        p,
+        z,
+        pd,
+        pd_rel2,
+        shape_window(zr * zr + zi * zi),
+        w_pp,
+    );
+    (w * term, w)
 }
 pub(crate) fn aux_tia_term(prev_abs: f64, cur_abs: f64, cmag: f64, power: f64) -> f64 {
     let m = prev_abs.max(1e-12).powf(power);
@@ -2070,7 +2213,14 @@ pub(crate) fn aux_tia_term(prev_abs: f64, cur_abs: f64, cmag: f64, power: f64) -
 
 /// Merge two consecutive BLA nodes (`x` then `y`). Composition `A=A_y·A_x`, `B=A_y·B_x+B_y`;
 /// validity `|δz|≤r_x` **and** `|A_x δz + B_x δc|≤r_y` ⇒ `r = min(r_x, (r_y − |B_x|·δc_max)/|A_x|)`.
-fn bla_merge(x: BlaNode, y: BlaNode, dc_max: FloatExp, tail_alpha: f64, trap_tail: u32) -> BlaNode {
+fn bla_merge(
+    x: BlaNode,
+    y: BlaNode,
+    dc_max: FloatExp,
+    tail_alpha: f64,
+    trap_tail: u32,
+    shape: bool,
+) -> BlaNode {
     let a = y.a * x.a;
     let b = y.a * x.b + y.b;
     let a1 = x.a.abs();
@@ -2089,7 +2239,7 @@ fn bla_merge(x: BlaNode, y: BlaNode, dc_max: FloatExp, tail_alpha: f64, trap_tai
         // merged node's start); simple addition preserves the whole chain across the join.
         agg_trap: x.agg_trap.min(y.agg_trap),
         agg_tia: x.agg_tia + y.agg_tia,
-        agg_stripe: x.agg_stripe + y.agg_stripe,
+        agg_stripe: merge_stripe_sum(x.agg_stripe, y.agg_stripe, y.span, tail_alpha, shape),
         agg_window: merge_stripe(x.agg_window, y.agg_window, y.span, tail_alpha),
         agg_trap_in: x.agg_trap_in.min(y.agg_trap_in),
         agg_trap_aged: crate::coloring::merge_trap_aged(x.agg_trap_aged, y.agg_trap_aged, y.span, trap_tail),
@@ -2179,7 +2329,8 @@ fn bla_level0_node(
     // ⛔`sample_xy`, never the lane sums: a dip is stored in extended range (see `bla_level0_aux`).
     let (z1r, z1i) = sample_xy(&orbit[n + 1]);
     let agg_trap = aux_trap_dist(z1r, z1i, aux);
-    let agg_stripe = aux_stripe_term(z1r, z1i, aux.stripe_freq);
+    // The stripe's two lanes, or the orbit's shape's (F3).
+    let (agg_stripe, agg_window) = shape_lanes(n, orbit, aux);
     let agg_tia = if n == 0 {
         0.0
     } else {
@@ -2199,7 +2350,7 @@ fn bla_level0_node(
         agg_trap,
         agg_tia,
         agg_stripe,
-        agg_window: agg_stripe,
+        agg_window,
         agg_trap_in,
         // One iterate, at the node's end: not aged.
         agg_trap_aged: agg_trap,
@@ -2266,7 +2417,14 @@ fn build_bla_mandel_impl(
         par_fill(&mut next, par_threshold, |k| {
             let j = 2 * k;
             if j + 1 < prev.len() {
-                bla_merge(prev[j], prev[j + 1], dc_max, aux.stripe_tail_alpha, aux.trap_tail)
+                bla_merge(
+                    prev[j],
+                    prev[j + 1],
+                    dc_max,
+                    aux.stripe_tail_alpha,
+                    aux.trap_tail,
+                    aux.shape.is_some(),
+                )
             } else {
                 prev[j] // odd tail carries up (smaller span, still aligned)
             }
@@ -2305,17 +2463,22 @@ pub fn bla_to_gpu(levels: &[Vec<BlaNode>]) -> Vec<[f32; 4]> {
             ]);
             // 5th vec4: the stripe tail's window-weighted sum (`agg_window`) and the inside's own
             // trap (`agg_trap_in`); two lanes spare.
-            out.push([node.agg_window as f32, node.agg_trap_in as f32, node.agg_trap_aged as f32, node.agg_trap_in_aged as f32]);
+            out.push([
+                node.agg_window as f32,
+                node.agg_trap_in as f32,
+                node.agg_trap_aged as f32,
+                node.agg_trap_in_aged as f32,
+            ]);
         }
     }
     out
 }
 
-/// The three aux aggregates `[trap, tia, stripe]` for one level-0 node — the coloring half of
-/// [`bla_level0_node`], with no geometry. Kept in lockstep with it so the two produce identical
-/// `agg_*`.
+/// The aux aggregates `[trap, tia, stripe, window, trap_in]` for one level-0 node — the coloring
+/// half of [`bla_level0_node`], with no geometry. Kept in lockstep with it so the two produce
+/// identical `agg_*`.
 #[inline]
-fn bla_level0_aux(n: usize, orbit: &[[f32; 4]], aux: &AuxAggParams) -> [f64; 4] {
+fn bla_level0_aux(n: usize, orbit: &[[f32; 4]], aux: &AuxAggParams) -> [f64; 5] {
     let (zr, zi) = sample_xy(&orbit[n]);
     // ⛔`sample_xy`, never the lane sums `z[0] + z[2]`: where the orbit dips under f32's range the
     // sample is stored extended ([0, k, m_re + 4, m_im], `pack_sample`), and its lane sums read as
@@ -2324,7 +2487,7 @@ fn bla_level0_aux(n: usize, orbit: &[[f32; 4]], aux: &AuxAggParams) -> [f64; 4] 
     // the point and cross traps read ~1e-10 where the orbit comes within ~1e-40 (2026-11-15).
     let (z1r, z1i) = sample_xy(&orbit[n + 1]);
     let agg_trap = aux_trap_dist(z1r, z1i, aux);
-    let agg_stripe = aux_stripe_term(z1r, z1i, aux.stripe_freq);
+    let (agg_stripe, agg_window) = shape_lanes(n, orbit, aux);
     let agg_tia = if n == 0 {
         0.0
     } else {
@@ -2335,7 +2498,13 @@ fn bla_level0_aux(n: usize, orbit: &[[f32; 4]], aux: &AuxAggParams) -> [f64; 4] 
             aux.power,
         )
     };
-    [agg_trap, agg_tia, agg_stripe, aux_trap_in_dist(z1r, z1i, aux, agg_trap)]
+    [
+        agg_trap,
+        agg_tia,
+        agg_stripe,
+        agg_window,
+        aux_trap_in_dist(z1r, z1i, aux, agg_trap),
+    ]
 }
 
 /// The aux-only counterpart of [`bla_merge`]: trap is a running min, TIA a running sum, stripe
@@ -2343,12 +2512,19 @@ fn bla_level0_aux(n: usize, orbit: &[[f32; 4]], aux: &AuxAggParams) -> [f64; 4] 
 /// does to `agg_*`, and (unlike the geometry) independent of `dc_max`. `y_span` is the steps `y`
 /// covers.
 #[inline]
-fn merge_aux(x: [f64; 7], y: [f64; 7], y_span: u32, tail_alpha: f64, trap_tail: u32) -> [f64; 7] {
+fn merge_aux(
+    x: [f64; 7],
+    y: [f64; 7],
+    y_span: u32,
+    tail_alpha: f64,
+    trap_tail: u32,
+    shape: bool,
+) -> [f64; 7] {
     use crate::coloring::merge_trap_aged as aged;
     [
         x[0].min(y[0]),
         x[1] + y[1],
-        x[2] + y[2],
+        merge_stripe_sum(x[2], y[2], y_span, tail_alpha, shape),
         merge_stripe(x[3], y[3], y_span, tail_alpha),
         x[4].min(y[4]),
         aged(x[5], y[5], y_span, trap_tail),
@@ -2373,8 +2549,8 @@ pub fn bla_aux_lanes(orbit: &[[f32; 4]], aux: AuxAggParams) -> Vec<[f32; 7]> {
     // Each entry carries its span: the stripe lane's window merge needs the later run's length.
     let mut lvl0 = vec![([0.0f64; 7], 1u32); nstep];
     par_fill(&mut lvl0, BLA_PAR_THRESHOLD, |n| {
-        let [t, x, s, tin] = bla_level0_aux(n, orbit, &aux);
-        ([t, x, s, s, tin, t, tin], 1)
+        let [t, x, s, w, tin] = bla_level0_aux(n, orbit, &aux);
+        ([t, x, s, w, tin, t, tin], 1)
     });
     let mut levels = vec![lvl0];
     while levels.last().unwrap().len() > 1 {
@@ -2385,7 +2561,17 @@ pub fn bla_aux_lanes(orbit: &[[f32; 4]], aux: AuxAggParams) -> Vec<[f32; 7]> {
             let j = 2 * k;
             if j + 1 < prev.len() {
                 let ((x, xs), (y, ys)) = (prev[j], prev[j + 1]);
-                (merge_aux(x, y, ys, aux.stripe_tail_alpha, aux.trap_tail), xs + ys)
+                (
+                    merge_aux(
+                        x,
+                        y,
+                        ys,
+                        aux.stripe_tail_alpha,
+                        aux.trap_tail,
+                        aux.shape.is_some(),
+                    ),
+                    xs + ys,
+                )
             } else {
                 prev[j]
             }

@@ -386,6 +386,10 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     // the live normalization. Each written only when the picture depends on it and it is not the
     // default, so an ordinary view is byte-identical to one written before the keys existed.
     "method", "stripe_freq", "stripe_tail", "stripe_tail_len", "interior", "interior_palette", "interior_fit", "trap",
+    // The orbit's shape (coloring plan F3).
+    "orbit_shape",
+    "shape_tail",
+    "shape_tail_len",
     // The inside by its period (coloring plan D3).
     "interior_period_shade",
     "interior_period_strength",
@@ -495,6 +499,9 @@ const TYPED_VIEW_KEYS: &[(&str, ValueKind)] = &[
     ("stripe_freq", ValueKind::Float),
     ("stripe_tail", ValueKind::Flag),
     ("stripe_tail_len", ValueKind::Uint),
+    ("orbit_shape", ValueKind::OrbitShape),
+    ("shape_tail", ValueKind::Flag),
+    ("shape_tail_len", ValueKind::Uint),
     ("interior", ValueKind::Interior),
     ("interior_palette", ValueKind::Id),
     ("interior_fit", ValueKind::Flag),
@@ -601,6 +608,8 @@ enum ValueKind {
     Interior,
     /// What shades the period's colors inside (`PeriodShade::key`, coloring plan D3).
     PeriodShade,
+    /// What the orbit's shape colors by (`ShapeKind::key`, coloring plan F3).
+    OrbitShape,
     /// `duotone` or `binary` (`view_coloring::TwoColor`).
     PaletteMode,
     /// A color: three numbers separated by commas.
@@ -634,6 +643,7 @@ impl ValueKind {
             ValueKind::Trap => crate::TrapType::ALL.iter().any(|t| t.key() == v),
             ValueKind::Interior => crate::InteriorMode::parse_key(v).is_some(),
             ValueKind::PeriodShade => crate::PeriodShade::parse_key(v).is_some(),
+            ValueKind::OrbitShape => fractadyne_core::coloring::ShapeKind::parse_key(v).is_some(),
             ValueKind::PaletteMode => crate::view_coloring::TwoColor::from_key(v).is_some(),
             ValueKind::Transfer => fractadyne_core::coloring::Transfer::parse_key(v).is_some(),
             ValueKind::Wrap => fractadyne_core::coloring::Wrap::parse_key(v).is_some(),
@@ -669,9 +679,18 @@ impl ValueKind {
             ValueKind::PeriodShade => {
                 one_of(crate::PeriodShade::ALL.iter().map(|m| m.key()).collect())
             }
-            ValueKind::PaletteMode => {
-                one_of(crate::view_coloring::TwoColor::ON.iter().filter_map(|m| m.key()).collect())
-            }
+            ValueKind::OrbitShape => one_of(
+                fractadyne_core::coloring::ShapeKind::ALL
+                    .iter()
+                    .map(|k| k.key())
+                    .collect(),
+            ),
+            ValueKind::PaletteMode => one_of(
+                crate::view_coloring::TwoColor::ON
+                    .iter()
+                    .filter_map(|m| m.key())
+                    .collect(),
+            ),
             ValueKind::Rgb => "three numbers separated by commas, such as 0.04,0.05,0.12".into(),
         }
     }
@@ -2364,7 +2383,7 @@ impl FractadyneApp {
     /// Synchronously render the current view and write it to `path` (used by the
     /// headless `--render` CLI mode). Blocks until done; returns a status message.
     pub(crate) fn render_to_file(
-        &self,
+        &mut self,
         ctx: &egui::Context,
         device: &eframe::wgpu::Device,
         queue: &eframe::wgpu::Queue,
@@ -2392,6 +2411,19 @@ impl FractadyneApp {
             self.export_height(),
             path.display()
         ));
+        // A palette fitted to the picture's own values (the orbit trap with "Always fit range", the
+        // orbit's shape always: coloring plan F3) is fitted to this frame, as a tour's frame is: a
+        // headless run has no live window to take it from, and the fixed rate it fell back to drew
+        // the orbit's shape nearly one color.
+        let job = match self.build_export_job() {
+            ExportJob::Single(mut req)
+                if self.fractal != FractalKind::LSystem && self.trap_fit_wanted() =>
+            {
+                self.fit_trap_to_frame(device, queue, &mut req, &AtomicBool::new(false));
+                ExportJob::Single(req)
+            }
+            j => j,
+        };
         let progress = std::sync::Arc::new(AtomicU32::new(0));
         // Progress to stderr every ~2 s (D1.5): distinguishes "slow" from "hung" without
         // killing the process, and stamps the watchdog while tiles are moving.
@@ -2432,7 +2464,7 @@ impl FractadyneApp {
         let view = |vp: &fractadyne_core::Viewport, julia: bool, req: &fractadyne_gpu::ExportRequest| {
             self.render_export_view(device, queue, vp, julia, req, &progress, &cancel)
         };
-        match self.build_export_job() {
+        match job {
             ExportJob::Single(req) => {
                 let mut r = view(&self.viewport, self.julia_mode, &req)?;
                 Self::log_export_perf("cli-render", &req, &r);
@@ -2573,7 +2605,8 @@ impl FractadyneApp {
         let stats = req.iter_stats();
         for s in stats.iter() {
             let ch = match s {
-                Stat::Stripe => 0,
+                // The orbit's shape takes the stripe's lane (F3), its mean mapped (`shape_value`).
+                Stat::Stripe | Stat::Shape => 0,
                 Stat::Triangle => 1,
                 Stat::Trap => 2,
                 Stat::Angle => 3,
@@ -2621,6 +2654,7 @@ impl FractadyneApp {
                 "triangle": "triangle-inequality average, 0..1, blended as stripe",
                 "trap": "the orbit's nearest approach to the trap shape, placed at coloring.trap_center, turned and sized (1e30 if never)",
                 "angle": "the final z's angle, 0..1 (atan2/2pi + 0.5)",
+                "shape": "the orbit's shape (coloring.orbit_shape), its window-weighted mean over the orbit (or the tail, coloring.stripe_tail_len while coloring.stripe_tail) mapped as the palette fit takes it: spike -8 + 76m, swirl 30 + 38m, area 30 + 9.2 asinh(30m), swept -8 + 18.4 asinh(30m)",
             },
             "coloring": {
                 "method": method.key(),
@@ -2635,6 +2669,7 @@ impl FractadyneApp {
                 "stripe_freq": req.stripe_freq,
                 "stripe_tail": req.stripe_tail,
                 "stripe_tail_len": req.stripe_tail_len,
+                "orbit_shape": req.shape_kind.key(),
                 "trap": trap.key(),
                 // Where it sits, as the shape uses it (F4): a point has no turn or size.
                 "trap_center": req.trap_place.center,

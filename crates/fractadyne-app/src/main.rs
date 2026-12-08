@@ -3445,6 +3445,7 @@ impl ColoringLabel for ColorMethod {
             ColorMethod::Distance => tr!(color_method_distance),
             ColorMethod::Fringe => tr!(color_method_fringe),
             ColorMethod::Decomposition => tr!(color_method_decomposition),
+            ColorMethod::OrbitShape => tr!(color_method_orbit_shape),
         }
     }
 }
@@ -3464,6 +3465,18 @@ impl ColoringLabel for TrapType {
             TrapType::Sinc => tr!(trap_sinc),
             TrapType::SquareWave => tr!(trap_square_wave),
             TrapType::Outline => tr!(trap_outline),
+        }
+    }
+}
+
+impl ColoringLabel for fractadyne_core::coloring::ShapeKind {
+    fn label(self) -> String {
+        use fractadyne_core::coloring::ShapeKind;
+        match self {
+            ShapeKind::Spike => tr!(orbit_shape_spike),
+            ShapeKind::Swirl => tr!(orbit_shape_swirl),
+            ShapeKind::Area => tr!(orbit_shape_area),
+            ShapeKind::Swept => tr!(orbit_shape_swept),
         }
     }
 }
@@ -6320,6 +6333,9 @@ struct RefCache {
     /// the reference's offset from the build view's center plus its half-diagonal); `NEG_INFINITY`
     /// without a series. A view that asks more of it is refused it (`render::series_fits`).
     sa_log2_dc: f64,
+    /// Whether `sa` keeps to the orbit's shape's cap at `sa_log2_dc` (`fractadyne_core::shape_series_holds`,
+    /// coloring plan F3): a frame that accumulates the shape takes the series only then.
+    sa_shape_ok: bool,
     sa_key: (u64, u32),
     /// THE RENORMALIZED STEP for this orbit (set with it at install; `None` = off).
     rn: Option<fractadyne_core::RenormStep>,
@@ -6434,6 +6450,7 @@ impl Default for RefCache {
             last_recompute: None,
             sa: fractadyne_core::SeriesSkip::NONE,
             sa_log2_dc: f64::NEG_INFINITY,
+            sa_shape_ok: true,
             rn: None,
             sa_key: (u64::MAX, u32::MAX),
             bla: std::sync::Arc::new(Vec::new()),
@@ -7166,6 +7183,12 @@ struct ColoringConfig {
     /// iterations instead of the whole orbit; restores stripe contrast at extreme depth. Persisted.
     stripe_tail: bool,
     stripe_tail_len: u32,
+    /// The orbit-shape method's kind (coloring plan F3). Persisted.
+    orbit_shape: fractadyne_core::coloring::ShapeKind,
+    /// Its tail window, as the stripe's ([`Self::lane_tail`]): the last `shape_tail_len`
+    /// iterations weigh most. Off by default. Persisted.
+    shape_tail: bool,
+    shape_tail_len: u32,
     trap_type: TrapType,
     /// Where the trap sits, turned and sized (coloring plan F4), as set: the panel's rows edit it.
     /// What the iteration measures is [`ColoringConfig::trap`], which drops what the shape ignores.
@@ -7435,13 +7458,25 @@ impl ColoringConfig {
             None => set,
         };
         // ...and the period's shading by the trap (D3), which measures with the trap.
-        match self
+        let set = match self
             .period_shade
             .reads()
             .filter(|_| inside == InteriorMode::Period)
         {
             Some(st) => set.with(st),
             None => set,
+        };
+        // ...and the orbit's shape takes the stripe's lane (F3): a hook's stripe then reads it.
+        set.lanes_resolved()
+    }
+    /// The tail window of the lane statistic a frame colored with `method` holds, as the GPU's
+    /// `stripe_tail` fields carry it: the orbit's shape's under its method (it takes the stripe's
+    /// lane, coloring plan F3), else the stripe's.
+    pub(crate) fn lane_tail(&self, method: ColorMethod) -> (bool, u32) {
+        if method == ColorMethod::OrbitShape {
+            (self.shape_tail, self.shape_tail_len)
+        } else {
+            (self.stripe_tail, self.stripe_tail_len)
         }
     }
     /// What beside `method` reads a statistic of each orbit as it runs: the Smooth method's band
@@ -7811,6 +7846,10 @@ fn coloring_from_session(s: &fractadyne_state::SessionState, args: &[String]) ->
         stripe_freq: c.stripe_freq,
         stripe_tail: c.stripe_tail,
         stripe_tail_len: c.stripe_tail_len.clamp(4, 1 << 20),
+        orbit_shape: fractadyne_core::coloring::ShapeKind::parse_key(&c.orbit_shape)
+            .unwrap_or_default(),
+        shape_tail: c.shape_tail,
+        shape_tail_len: c.shape_tail_len.clamp(4, 1 << 20),
         trap_type: TrapType::from_key(&c.trap_type),
         trap_place: trap_place_of(c),
         interior_trap: TrapType::parse_key(&c.interior_trap),
@@ -10247,6 +10286,25 @@ impl FractadyneApp {
             self.coloring.stripe_tail = true;
             self.coloring.stripe_tail_len = n.clamp(*slider_range::STRIPE_TAIL_LEN.start(), *slider_range::STRIPE_TAIL_LEN.end());
         }
+        // The orbit-shape method's kind and its tail (coloring plan F3): 0 for the whole orbit.
+        if let Some(k) = val("--orbit-shape") {
+            let Some(kind) = fractadyne_core::coloring::ShapeKind::parse_key(k) else {
+                eprintln!("fractadyne: --orbit-shape: unknown shape \"{k}\"; use spike, swirl, area or swept.");
+                crate::exit(2)
+            };
+            self.coloring.orbit_shape = kind;
+        }
+        if let Some(n) = val("--shape-tail")
+            .map(|s| arg_parse::<u32>("--shape-tail", s, "a number of iterations"))
+        {
+            self.coloring.shape_tail = n > 0;
+            if n > 0 {
+                self.coloring.shape_tail_len = n.clamp(
+                    *slider_range::STRIPE_TAIL_LEN.start(),
+                    *slider_range::STRIPE_TAIL_LEN.end(),
+                );
+            }
+        }
         // The trap's tail (F4 part 5): on, at this length.
         if let Some(n) = val("--trap-tail").map(|s| arg_parse::<u32>("--trap-tail", s, "a number of iterations")) {
             self.coloring.trap_tail = true;
@@ -10862,6 +10920,9 @@ impl FractadyneApp {
             stripe_freq: self.coloring.stripe_freq,
             stripe_tail: self.coloring.stripe_tail,
             stripe_tail_len: self.coloring.stripe_tail_len,
+            orbit_shape: self.coloring.orbit_shape.key().to_string(),
+            shape_tail: self.coloring.shape_tail,
+            shape_tail_len: self.coloring.shape_tail_len,
             trap_type: self.coloring.trap_type.key().to_string(),
             trap_x: self.coloring.trap_place.center[0],
             trap_y: self.coloring.trap_place.center[1],
@@ -10957,6 +11018,10 @@ impl FractadyneApp {
         c.stripe_freq = s.stripe_freq;
         c.stripe_tail = s.stripe_tail;
         c.stripe_tail_len = s.stripe_tail_len.clamp(4, 1 << 20);
+        c.orbit_shape =
+            fractadyne_core::coloring::ShapeKind::parse_key(&s.orbit_shape).unwrap_or_default();
+        c.shape_tail = s.shape_tail;
+        c.shape_tail_len = s.shape_tail_len.clamp(4, 1 << 20);
         c.trap_type = TrapType::from_key(&s.trap_type);
         c.trap_place = trap_place_of(s);
         c.interior_trap = TrapType::parse_key(&s.interior_trap);
@@ -18357,7 +18422,7 @@ impl FractadyneApp {
                 self.perf.accum_end_why[view] = Some(if stale {
                     if self.accum_norm_sig(view) != self.perf.accum_norm_sig[view] {
                         // The window that colors this frame: the trap's own under the orbit trap.
-                        let win = if self.shown_method() == ColorMethod::OrbitTrap {
+                        let win = if render::fits_own_values(self.shown_method()) {
                             self.perf.trap_shown[view].or(self.perf.trap_pal[view])
                         } else {
                             self.perf.norm_shown[view].or(self.perf.norm_pal[view])
@@ -19173,6 +19238,8 @@ impl FractadyneApp {
         c.stripe_freq.to_bits().hash(&mut h);
         c.stripe_tail.hash(&mut h);
         c.stripe_tail_len.hash(&mut h);
+        // The orbit's shape on the stripe's lane (F3): its kind and tail.
+        (c.orbit_shape, c.shape_tail, c.shape_tail_len).hash(&mut h);
         c.trap().key_bits().hash(&mut h);
         c.normalize_live.hash(&mut h);
         c.normalize_fit.hash(&mut h); // or ticking the box would change no pixel until something else did
@@ -19254,8 +19321,8 @@ impl FractadyneApp {
         if !(self.coloring.equalize > 0.0) {
             return [None, None];
         }
-        if self.shown_method() == ColorMethod::OrbitTrap {
-            if !self.coloring.normalize_fit {
+        if render::fits_own_values(self.shown_method()) {
+            if !self.own_fit_on(self.shown_method()) {
                 return [None, None];
             }
             return [p.trap_eq_fed[view].as_deref(), p.trap_eq_shown[view].as_deref()];
@@ -19266,8 +19333,8 @@ impl FractadyneApp {
     fn accum_windows(&self, view: usize) -> [Option<(f32, f32)>; 2] {
         let p = &self.perf;
         render::coloring_windows(
-            self.shown_method() == ColorMethod::OrbitTrap,
-            self.coloring.normalize_fit,
+            render::fits_own_values(self.shown_method()),
+            self.own_fit_on(self.shown_method()),
             [p.norm_pal[view], p.norm_shown[view]],
             [p.trap_pal[view], p.trap_shown[view]],
         )

@@ -1,0 +1,174 @@
+//! The orbit-shape statistics (coloring plan F3) on point sequences whose answers are known, the
+//! Mandelbrot set's mirror symmetry, and the three orbits the prototype measured
+//! (`local/research_notes/Fractal coloring methods/prototype/orbitshape/check.py`, all of it).
+
+use super::*;
+use std::f64::consts::{PI, TAU};
+
+/// Each kind's mean over the points `zs` (the first is `z0`).
+fn means(zs: &[[f64; 2]]) -> [f64; 4] {
+    ShapeKind::ALL.map(|k| {
+        let mut s = ShapeSum::new(k, zs[0]);
+        for z in &zs[1..] {
+            s.step(*z);
+        }
+        s.mean()
+    })
+}
+
+fn polar(r: f64, t: f64) -> [f64; 2] {
+    [r * t.cos(), r * t.sin()]
+}
+
+#[test]
+fn a_regular_polygon_turns_by_its_angle_either_way() {
+    for m in [3.0, 4.0, 8.0] {
+        let ccw: Vec<[f64; 2]> = (0..4000).map(|k| polar(0.9, TAU * k as f64 / m)).collect();
+        let [spike, swirl, area, swept] = means(&ccw);
+        assert!((spike - 2.0 / m).abs() < 1e-9, "{m}-gon spike {spike}");
+        assert!(
+            (swirl - (TAU / m).sin()).abs() < 1e-9,
+            "{m}-gon swirl {swirl}"
+        );
+        let a = 0.81 * (TAU / m).sin() / 2.0;
+        assert!((area - a).abs() < 1e-9, "{m}-gon area {area}");
+        assert!((swept - a).abs() < 1e-9, "{m}-gon swept {swept}");
+        // Clockwise: the turn's size alike, its sign and the area's flipped.
+        let cw: Vec<[f64; 2]> = ccw.iter().map(|z| [z[0], -z[1]]).collect();
+        let [spike2, swirl2, area2, swept2] = means(&cw);
+        assert!((spike2 - spike).abs() < 1e-9 && (swept2 - swept).abs() < 1e-9);
+        assert!((swirl2 + swirl).abs() < 1e-9 && (area2 + area).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn back_and_forth_on_a_line_is_all_spike_and_no_swirl_or_area() {
+    let zs: Vec<[f64; 2]> = (0..1000)
+        .map(|k| [if k % 2 == 0 { 0.5 } else { -0.5 }, 0.0])
+        .collect();
+    let [spike, swirl, area, _] = means(&zs);
+    assert!((spike - 1.0).abs() < 1e-9, "{spike}");
+    assert!(swirl.abs() < 1e-9 && area.abs() < 1e-12, "{swirl} {area}");
+}
+
+#[test]
+fn a_spiral_turns_by_its_multipliers_argument_every_step() {
+    // z_k = λ^k, λ = 0.9 e^(iπ/4).
+    let zs: Vec<[f64; 2]> = (1..3000)
+        .map(|k| polar(0.9f64.powi(k), PI / 4.0 * k as f64))
+        .collect();
+    let [spike, swirl, _, _] = means(&zs);
+    assert!((spike - 0.25).abs() < 1e-9, "{spike}");
+    assert!((swirl - (PI / 4.0).sin()).abs() < 1e-9, "{swirl}");
+}
+
+#[test]
+fn points_past_four_add_nothing() {
+    let mut zs: Vec<[f64; 2]> = (0..400).map(|k| polar(0.9, TAU * k as f64 / 4.0)).collect();
+    zs.extend((0..50).map(|k| polar(10.0, k as f64)));
+    assert!((means(&zs)[0] - 0.5).abs() < 1e-9);
+    assert_eq!((shape_window(16.0), shape_window(4.0)), (0.0, 1.0));
+}
+
+/// A Mandelbrot orbit's sums from `c`, `max_iter` points at most or until `|z| > 1e10`.
+fn orbit(kind: ShapeKind, c: [f64; 2], max_iter: u32) -> ShapeSum {
+    let mut s = ShapeSum::new(kind, [0.0, 0.0]);
+    let mut z = c;
+    for _ in 0..max_iter {
+        s.step(z);
+        if z[0] * z[0] + z[1] * z[1] > 1e20 {
+            break;
+        }
+        z = [z[0] * z[0] - z[1] * z[1] + c[0], 2.0 * z[0] * z[1] + c[1]];
+    }
+    s
+}
+
+#[test]
+fn the_mirror_image_keeps_the_unsigned_kinds_and_negates_the_signed() {
+    let mut worst: f64 = 0.0;
+    for i in 0..40 {
+        for j in 0..25 {
+            let c = [
+                -0.5 + 3.2 * (i as f64 + 0.5 - 20.0) / 40.0,
+                2.0 * (j as f64 + 0.5 - 12.5) / 25.0,
+            ];
+            for k in ShapeKind::ALL {
+                let a = orbit(k, c, 1000).mean();
+                let b = orbit(k, [c[0], -c[1]], 1000).mean();
+                let b = if k.signed() { -b } else { b };
+                worst = worst.max((a - b).abs());
+            }
+        }
+    }
+    assert!(worst < 1e-6, "{worst}");
+}
+
+/// The turns of the prototype's three orbits (`check.py`, to its printed digits; within 0.006: the
+/// prototype counted a converging spiral's turns down to a step of 1e-10, here they stop at 1e-5 of
+/// `|z|`, so the third reads 0.2545 for 0.256 and 0.714 for 0.719, its limit being 0.258 and 0.7245). Their areas are not compared: the prototype counted
+/// every step down to 1e-13, each at weight 1, so an inside orbit's areas hung on where it stopped;
+/// here a settled orbit stops counting ([`shape_step_ramp`]), the next test's property.
+#[test]
+fn the_prototypes_three_orbits_turn_as_it_measured() {
+    for (c, want) in [
+        ([-0.542966188390211, -0.025723685504813], [0.988, -0.037]),
+        ([0.370288277417832, 0.269740994609553], [0.366, 0.897]),
+        ([0.325520765023739, 0.122008654552370], [0.256, 0.719]),
+    ] {
+        for (k, w) in [ShapeKind::Spike, ShapeKind::Swirl].into_iter().zip(want) {
+            let got = orbit(k, c, 2000).mean();
+            assert!((got - w).abs() <= 0.006, "{c:?} {k:?}: {got} for {w}");
+        }
+    }
+}
+
+/// An orbit that settles on a fixed point (in the main cardioid) reads the same at any iteration
+/// limit once settled: every kind at 2,000 and at 20,000 iterations, at two of the prototype's
+/// orbits. In a bulb the orbit hops around its cycle and its steps never shrink, so the mean keeps
+/// closing on the cycle's own as the first steps' share falls: within 0.001 there (the period-2 bulb
+/// 0.9999918 against 0.9999992 for spike).
+#[test]
+fn a_settled_orbit_reads_the_same_at_any_iteration_limit() {
+    for c in [
+        [-0.542966188390211, -0.025723685504813],
+        [0.325520765023739, 0.122008654552370],
+    ] {
+        for k in ShapeKind::ALL {
+            let (a, b) = (orbit(k, c, 2000).mean(), orbit(k, c, 20000).mean());
+            assert!(
+                (a - b).abs() <= 1e-9 * a.abs().max(1e-6),
+                "{c:?} {k:?}: {a} at 2,000, {b} at 20,000"
+            );
+        }
+    }
+    for c in [[-1.0, 0.05], [-0.12, 0.75]] {
+        for k in ShapeKind::ALL {
+            let (a, b) = (orbit(k, c, 2000).mean(), orbit(k, c, 20000).mean());
+            assert!(
+                (a - b).abs() <= 1e-3,
+                "{c:?} {k:?}: {a} at 2,000, {b} at 20,000"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_kinds_keys_round_trip_and_the_shape_shares_the_stripes_lane() {
+    for k in ShapeKind::ALL {
+        assert_eq!(ShapeKind::parse_key(k.key()), Some(k));
+    }
+    assert_eq!(ShapeKind::parse_key("curvature"), None);
+    let both = StatSet::of(Stat::Shape).with(Stat::Stripe).with(Stat::Trap);
+    assert_eq!(
+        both.lanes_resolved(),
+        StatSet::of(Stat::Shape).with(Stat::Trap)
+    );
+    assert_eq!(
+        StatSet::of(Stat::Stripe).lanes_resolved(),
+        StatSet::of(Stat::Stripe)
+    );
+    // The deep G-buffer bundle, which holds the stripe, leaves the shape out.
+    assert!(!StatSet::GBUFFER.has(Stat::Shape) && StatSet::GBUFFER.has(Stat::Stripe));
+    assert_eq!(ColorMethod::OrbitShape.reads(), Some(Stat::Shape));
+}

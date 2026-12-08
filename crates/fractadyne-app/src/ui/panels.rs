@@ -42,6 +42,46 @@ impl crate::FractadyneApp {
         self.trap_tail_rows(ui);
     }
 
+    /// The orbit-shape method's rows (coloring plan F3): what of each orbit's shape colors the
+    /// outside, and the tail-only mean with its length, as the stripe's.
+    fn orbit_shape_rows(&mut self, ui: &mut egui::Ui) {
+        use crate::ColoringLabel;
+        use fractadyne_core::coloring::ShapeKind;
+        labelled(ui, &tr!(panel_orbit_shape), |ui| {
+            egui::ComboBox::from_id_salt("panel_orbit_shape")
+                .selected_text(self.coloring.orbit_shape.label())
+                .show_ui(ui, |ui| {
+                    for k in ShapeKind::ALL {
+                        ui.selectable_value(&mut self.coloring.orbit_shape, k, k.label());
+                    }
+                })
+                .response
+                .on_hover_text(tr!(panel_orbit_shape_hover));
+        });
+        ui.checkbox(&mut self.coloring.shape_tail, tr!(panel_stripe_tail))
+            .on_hover_text(tr!(panel_shape_tail_hover));
+        if self.coloring.shape_tail {
+            let r = labelled(ui, &tr!(panel_tail_length), |ui| {
+                ui.add(
+                    egui::Slider::new(&mut self.coloring.shape_tail_len, 4..=1024)
+                        .logarithmic(true)
+                        .suffix(format!(" {}", tr!(panel_tail_length_unit)))
+                        .custom_formatter(|n, _| crate::grouped_count(n))
+                        .custom_parser(crate::parse_grouped_number),
+                )
+            });
+            if slider_double_clicked(&r) {
+                self.coloring.shape_tail_len =
+                    fractadyne_state::ColoringSpec::default().shape_tail_len;
+            }
+            r.on_hover_text(format!(
+                "{}\n\n{}",
+                tr!(panel_shape_tail_length_hover),
+                tr!(panel_double_click_reset)
+            ));
+        }
+    }
+
     /// The Smooth method's band texture (coloring plan E1): which statistic moves the band edges,
     /// and by how much while one does.
     fn band_texture_rows(&mut self, ui: &mut egui::Ui) {
@@ -589,11 +629,13 @@ mod slider_reset_tests;
 
 /// Whether the live view fits the palette to the picture's own values under `method`
 /// (`live_norm_window`), given "Normalize deep colors" (or `--normalize`) and "Always fit range":
-/// Smooth under either, the orbit trap under the second alone, no other method.
+/// Smooth under either, the orbit trap under the second alone, the orbit's shape always (coloring
+/// plan F3), no other method.
 fn palette_fitted(method: ColorMethod, normalize: bool, fit_range: bool) -> bool {
     match method {
         ColorMethod::Smooth => normalize || fit_range,
         ColorMethod::OrbitTrap => fit_range,
+        ColorMethod::OrbitShape => true,
         ColorMethod::Stripe | ColorMethod::TriangleIneq | ColorMethod::Distance | ColorMethod::Fringe | ColorMethod::Decomposition => false,
     }
 }
@@ -650,12 +692,16 @@ impl FractadyneApp {
     /// the orbit trap's own values (`live_norm_window`). The setting is kept.
     pub(crate) fn fit_range_checkbox(&mut self, ui: &mut egui::Ui) -> egui::Response {
         let method = self.coloring.color_method;
-        let fits = method.can(crate::Capability::NormalizedExport) || method == ColorMethod::OrbitTrap;
+        let fits =
+            method.can(crate::Capability::NormalizedExport) || method == ColorMethod::OrbitTrap;
         ui.horizontal(|ui| {
             ui.add_space(ui.spacing().indent * 0.5);
-            ui.add_enabled(fits, egui::Checkbox::new(&mut self.coloring.normalize_fit, tr!(panel_fit_range)))
-                .on_hover_text(tr!(panel_fit_range_hover))
-                .on_disabled_hover_text(tr!(panel_fit_range_method_hover))
+            ui.add_enabled(
+                fits,
+                egui::Checkbox::new(&mut self.coloring.normalize_fit, tr!(panel_fit_range)),
+            )
+            .on_hover_text(tr!(panel_fit_range_hover))
+            .on_disabled_hover_text(self.fit_off_reason(tr!(panel_fit_range_method_hover)))
         })
         .inner
     }
@@ -664,11 +710,31 @@ impl FractadyneApp {
     /// `hover`. Grayed, with the reason, for a method it cannot change (user, 2026-11-29): it fits
     /// the escape count, which only Smooth colors by (`live_norm_window`, and exports and zoom videos
     /// the same). The setting is kept.
-    pub(crate) fn normalize_checkbox(&mut self, ui: &mut egui::Ui, hover: String) -> egui::Response {
-        let fits = self.coloring.color_method.can(crate::Capability::NormalizedExport);
-        ui.add_enabled(fits, egui::Checkbox::new(&mut self.coloring.normalize_live, tr!(menu_color_normalize)))
-            .on_hover_text(hover)
-            .on_disabled_hover_text(tr!(panel_normalize_method_hover))
+    pub(crate) fn normalize_checkbox(
+        &mut self,
+        ui: &mut egui::Ui,
+        hover: String,
+    ) -> egui::Response {
+        let fits = self
+            .coloring
+            .color_method
+            .can(crate::Capability::NormalizedExport);
+        ui.add_enabled(
+            fits,
+            egui::Checkbox::new(&mut self.coloring.normalize_live, tr!(menu_color_normalize)),
+        )
+        .on_hover_text(hover)
+        .on_disabled_hover_text(self.fit_off_reason(tr!(panel_normalize_method_hover)))
+    }
+
+    /// Why a fit control is grayed: the orbit's shape is fitted whatever it says (F3), else
+    /// `otherwise`.
+    fn fit_off_reason(&self, otherwise: String) -> String {
+        if self.coloring.color_method == ColorMethod::OrbitShape {
+            tr!(panel_shape_fitted_hover)
+        } else {
+            otherwise
+        }
     }
 
     /// Whether the palette is fitted under the chosen method ([`palette_fitted`]), so that the
@@ -1036,6 +1102,10 @@ impl FractadyneApp {
                         }
                         r.on_hover_text(format!("{}\n\n{}", tr!(panel_tail_length_hover), tr!(panel_double_click_reset)));
                     }
+                }
+                // What of the orbit's shape colors the outside, and its tail (F3).
+                if self.coloring.color_method == ColorMethod::OrbitShape {
+                    self.orbit_shape_rows(ui);
                 }
                 // The trap's shape beside the method that uses it. When only the inside uses the
                 // trap, it is with the inside's rows at the end of the section.

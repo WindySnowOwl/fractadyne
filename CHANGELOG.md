@@ -12,6 +12,17 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A new coloring method: Orbit shape.** It colors each point outside the set by the shape its
+  orbit draws as it runs, with four choices under Shape: Spikes (how sharply the orbit turns), Swirl
+  (which way and how fast it turns), Area (the area it encloses around 0) and Swept area (the area it
+  sweeps around 0). Each gives the same view a different texture to color by, smooth where the
+  escape count makes bands. The palette is always fitted to the values on screen, and Scale and
+  Equalize apply to it. At great depth every orbit follows the same path for most of its length, so
+  the whole orbits' means differ little across a view; Tail only takes the shape over each orbit's
+  last iterations instead. It works at every depth and in exports, tours, the Preview methods window
+  (a picture for each choice) and custom formulas; zoom videos cannot draw it. On the command line:
+  `--method orbit-shape`, `--orbit-shape KIND` and `--shape-tail N`. The other methods run as fast as
+  before: the shape's code is compiled only into the frames colored by it.
 - **Zoom videos draw Angle phase, Binary decomposition, Rays and Decomposition.** A zoom video is
   built from strips, and the Render zoom video window and `--assemble` refused these colorings,
   since they read the angle at which each orbit escapes. The strips kept that angle all along: now a

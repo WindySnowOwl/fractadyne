@@ -513,6 +513,7 @@ fn plan_request(plan: Plan) -> (fractadyne_gpu::ExportRequest, u32) {
         stripe_freq: 0.0,
         stripe_tail: false,
         stripe_tail_len: 0,
+        shape_kind: Default::default(),
         trap_type: crate::TrapType::Point.gpu_id(),
         trap_place: crate::TrapPlace::DEFAULT,
         trap_in: None,

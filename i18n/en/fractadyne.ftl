@@ -3123,6 +3123,14 @@ panel-effects-no-de = { $family } has no distance estimate, so relief lighting, 
 panel-stripe-density = Stripe density
 panel-stripe-tail = Tail only (deep zoom)
 panel-stripe-tail-hover = Average the stripe term over the last N iterations of each orbit (an exponential window) instead of the whole orbit. At extreme depth every orbit shadows the reference for all but its last few hundred iterations, so the full-orbit average is one color for the whole view; the tail keeps the contrast. Orbits shorter than the window are unaffected. Also --stripe-tail N for --render.
+panel-orbit-shape = Shape
+panel-orbit-shape-hover = What of each orbit's shape colors the outside. Spikes: how sharply it turns. Swirl: which way and how fast it turns. Area: the area it encloses about 0, signed by its direction. Swept area: the area it sweeps about 0, either way. Each gives the same view a different texture to color by. Also --orbit-shape KIND for --render.
+orbit-shape-spike = Spikes
+orbit-shape-swirl = Swirl
+orbit-shape-area = Area
+orbit-shape-swept = Swept area
+panel-shape-tail-hover = Take the shape over the last N iterations of each orbit (an exponential window) instead of the whole orbit. At great depth every orbit follows the same path for all but its last iterations, so the whole orbits' means differ little across the view; the tail keeps the contrast. Orbits shorter than the window are unaffected. Also --shape-tail N for --render.
+panel-shape-tail-length-hover = Window length in iterations. A short window colors by the shape of each orbit's last few turns; a long one comes back toward the whole orbit's.
 panel-tail-length = Tail length
 # The unit after the tail length's number: short for "iterations" (the slider reads "64 it").
 panel-tail-length-unit = it
@@ -3296,6 +3304,7 @@ panel-normalize-hover = At extreme depth, escape counts span hundreds of thousan
 # rests on the grayed box.
 panel-normalize-method-hover = Normalizing fits the palette to the escape counts, and only Smooth iteration colors by them.
 panel-fit-range-method-hover = This fits the palette to the escape counts or the orbit trap's values, so it applies with Smooth iteration and Orbit trap.
+panel-shape-fitted-hover = Orbit shape always fits the palette to its values on screen, so this changes nothing with it.
 # A checkbox indented under "Normalize deep colors" (also in the Color menu).
 panel-fit-range = Always fit range
 panel-fit-range-hover =
@@ -3311,7 +3320,7 @@ panel-scale-hover =
 
     A heavily skewed range takes Log even under Linear.
 panel-scale-off-hover = Applies once the palette is fitted to the view's range: turn on 'Normalize deep colors' or 'Always fit range'.
-panel-scale-method-hover = Scale shapes how the palette fits the escape count or the orbit trap's values, so it applies with Smooth iteration and Orbit trap.
+panel-scale-method-hover = Scale shapes how the palette fits the escape count, the orbit trap's values or the orbit's shape, so it applies with Smooth iteration, Orbit trap and Orbit shape.
 panel-scale-trap-off-hover = With Orbit trap, Scale applies once 'Always fit range' fits the palette to the trap's values.
 # Equalize (coloring plan C6): a slider indented under Scale (also in the Color menu), from 0% to 100%: how much histogram coloring is mixed into the fitted palette. Its tooltip, its tooltip while grayed because the method is neither Smooth nor Orbit trap, and (coloring plan C6c) while grayed under Orbit trap because 'Always fit range' is off (grayed for no normalization under Smooth, it shows panel-scale-off-hover).
 panel-equalize = Equalize
@@ -3319,7 +3328,7 @@ panel-equalize-hover =
     Spread the palette so each color covers about the same share of the picture, by how much of the picture each range of escape counts fills (histogram coloring). Use it when one color floods the view and the detail is squeezed into a thin band of the others.
 
     At 0% the Scale's curve places the colors alone. At 100% the fine filaments next to the set, which few pixels cover, can turn to one color; somewhat less keeps them.
-panel-equalize-method-hover = Equalize spreads the escape count or the orbit trap's values, so it applies with Smooth iteration and Orbit trap.
+panel-equalize-method-hover = Equalize spreads the escape count, the orbit trap's values or the orbit's shape, so it applies with Smooth iteration, Orbit trap and Orbit shape.
 panel-equalize-trap-off-hover = With Orbit trap, Equalize applies once 'Always fit range' fits the palette to the trap's values.
 # The curves the Scale list offers.
 transfer-linear = Linear
@@ -4236,6 +4245,7 @@ color-method-trap = Orbit trap
 color-method-distance = Distance estimate
 color-method-fringe = Fringe
 color-method-decomposition = Decomposition
+color-method-orbit-shape = Orbit shape
 method-group-escape = Escape count
 method-group-distance = Distance
 method-group-statistics = Orbit statistics
@@ -4247,6 +4257,7 @@ method-desc-stripe = Colors by the average angle of the orbit's points: soft str
 method-desc-triangle = Colors by where each step of the orbit falls between its smallest and largest possible size: a fine texture across the outside.
 method-desc-trap = Colors by how close the orbit comes to a shape (a point, a cross or a circle), inside the set as well as outside.
 method-desc-decomposition = Colors by the angle at which each orbit escapes, which splits every escape band into cells.
+method-desc-orbit-shape = Colors by the shape each orbit draws as it runs: how sharply it turns, which way it swirls, or how much area it encloses or sweeps, fitted to the range on screen.
 method-cost-recolors = Switching to it recolors the view at once.
 method-cost-recalculates = Switching to it calculates the view again.
 method-note-no-skip = Past 1e4×, every step is calculated, with no series approximation or BLA: slower.

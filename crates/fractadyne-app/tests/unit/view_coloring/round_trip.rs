@@ -31,6 +31,9 @@ fn scrambled() -> ViewColoring {
         stripe_freq: 17.0,
         stripe_tail: true,
         stripe_tail_len: 900,
+        orbit_shape: fractadyne_core::coloring::ShapeKind::Area,
+        shape_tail: true,
+        shape_tail_len: 900,
         trap: TrapType::Circle,
         trap_place: crate::TrapPlace { center: [0.3, -0.45], rotation: 25.0, size: 0.6, phase: 0.0, harmonics: 20, sine_harmonics: 9 },
         interior_trap: Some(TrapType::Cross),
@@ -111,6 +114,20 @@ fn variants() -> Vec<ViewColoring> {
     v.push(ViewColoring { stripe_freq: 9.5, ..stripe.clone() });
     v.push(ViewColoring { stripe_tail: true, ..stripe.clone() });
     v.push(ViewColoring { stripe_freq: 1.0, stripe_tail: true, stripe_tail_len: 4096, ..stripe.clone() });
+    // The orbit's shape (F3): each kind, and the tail.
+    for k in fractadyne_core::coloring::ShapeKind::ALL {
+        v.push(ViewColoring {
+            method: ColorMethod::OrbitShape,
+            orbit_shape: k,
+            ..d.clone()
+        });
+    }
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitShape,
+        shape_tail: true,
+        shape_tail_len: 64,
+        ..d.clone()
+    });
     for t in TrapType::ALL {
         v.push(ViewColoring { method: ColorMethod::OrbitTrap, trap: t, ..d.clone() });
         // Placed (F4): moved, turned and sized, each shape writing what it uses (a wave its phase, the
@@ -347,7 +364,14 @@ fn what_the_picture_does_not_depend_on_is_left_alone() {
     assert!(got.palette_aa, "a view that leaves the palette's anti-aliasing out has it on, the default");
     assert!(!got.julia_linked, "a Smooth view that leaves the Julia link out has it off, the default");
     // What it does not depend on keeps this session's values.
-    assert_eq!((got.stripe_freq, got.stripe_tail, got.stripe_tail_len), (17.0, true, 900));
+    assert_eq!(
+        (got.stripe_freq, got.stripe_tail, got.stripe_tail_len),
+        (17.0, true, 900)
+    );
+    assert_eq!(
+        (got.orbit_shape, got.shape_tail, got.shape_tail_len),
+        (fractadyne_core::coloring::ShapeKind::Area, true, 900)
+    );
     assert_eq!(got.trap, TrapType::Circle);
     assert_eq!(got.trap_place, s.trap_place, "the trap's placement is the trap's");
     assert_eq!((got.light_angle, got.light_height), (-1.25, 3.5));
