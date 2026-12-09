@@ -12,6 +12,10 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The help says what `--interior-fit` does in a `--render`.** It said a `--render` keeps the
+  inside's palette at the fixed rate, as it once did. Since 0.4.0-beta.1 a `--render` fits it to the
+  trap values of its own picture, measured with one more pass, as a rendered tour's frames are; the
+  help and TOURS.md now say so.
 - **A render from the command line starts sooner.** `--render`, and the other modes that render
   once and exit (`--render-lanes`, `--render-iter`, `--render-zoom-video`, `--assemble`), no longer
   build the window's renderer, which only the live view uses: they have always built pipelines of
