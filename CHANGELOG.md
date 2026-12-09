@@ -18,11 +18,14 @@ detail is in the git history.
   the camera arrives, and `transition = "dissolve"` crossfades it. Tours can also cycle the colors:
   a keyframe's `palette_offset` (palette cycles, format 6) runs along the glide to the next, so 0
   and then 2 runs the palette twice through its bands. `tours/coloring-showcase.toml` uses both:
-  nearly four minutes through every coloring method and the main options over them (the traps, the
-  escape angle and its lines, the orbit's shape, relief and bump, the inside by period and by
-  basins), then the Burning Ship, the Tricorn, Multibrot 3 and Newton's method, color cycling, and
-  a dive to 1e30x, the view turning as it zooms, each caption up long enough to read. An older
-  build warns before it plays a format 6 tour, which it would play in one coloring.
+  about five minutes through every coloring method and the options over them (the palette's wrap,
+  steps, equalize, scale, contrast, saturation and OKLab blending; the traps, among them the wave
+  with its harmonics, the square wave and a star turning about a pivot; the escape angle, angle
+  phase and its lines; edge shading; the orbit's shape; relief with its highlight, band texture,
+  bump, gloss and layer; the inside by period and by basins), then the Burning Ship, the Tricorn,
+  Multibrot 3 and Newton's method, color cycling, and a dive to 1e30x that ends on the trap's
+  tail, the view turning as it zooms, each caption up long enough to read. An older build warns
+  before it plays a format 6 tour, which it would play in one coloring.
 - **An orbit trap in the shape of your own text.** The Outline trap's Drawing row has Text… beside
   Load SVG…: type a word or a symbol and pick a font, and the letters' outlines become the trap, so
   orbits that pass near them color the view in the shape of your lettering. The window previews the

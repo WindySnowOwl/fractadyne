@@ -1,7 +1,10 @@
 # Fractadyne COLORING SHOWCASE: every coloring method and the main options over them, with zooms
 # between the chapters (user, 2026-12-07: "a demo tour that walks through each of the coloring modes
 # with interesting examples and zooms"), then the same colorings on other fractals, color cycling,
-# and a dive (user, 2026-12-08: slower captions, rotation, other fractals and color cycling).
+# and a dive (user, 2026-12-08: slower captions, rotation, other fractals and color cycling). Then
+# the rest of 0.4.0's coloring options (user, 2026-12-08: the palette's wrap, steps, equalize, scale,
+# contrast, saturation and OKLab; the wave with its harmonics, the square wave and the pivot; angle
+# phase; edge shading; the highlight, gloss and layer; the trap's tail at depth).
 #
 #   Play in-app:  Tools -> Play script...
 #   Render movie: fractadyne --render-tour tours/coloring-showcase.toml --out frames --mp4
@@ -15,7 +18,7 @@
 # Each caption stays up for its reading time at 12 characters a second plus its fade-in, at least
 # 3 s, and the camera holds until it has gone: the holds come from the captions' lengths.
 #
-# Timeline is 233.9 s; every `t` is absolute seconds from the start.
+# Timeline is 311.4 s; every `t` is absolute seconds from the start.
 format_version = 6
 name = "Coloring showcase"
 
@@ -69,43 +72,48 @@ title = "1. The escape count and the orbit's averages"
 t = 0
 
 [[segment]]
-id = "traps"
-title = "2. Orbit traps"
+id = "palette"
+title = "2. Shaping the palette"
 t = 43.4
 
 [[segment]]
+id = "traps"
+title = "3. Orbit traps"
+t = 56.4
+
+[[segment]]
 id = "angles"
-title = "3. The escape angle"
-t = 62.9
+title = "4. The escape angle"
+t = 103.4
 
 [[segment]]
 id = "orbit-shape"
-title = "4. The orbit's shape"
-t = 93.4
+title = "5. The orbit's shape"
+t = 146.9
 
 [[segment]]
 id = "light"
-title = "5. Light, texture and relief"
-t = 123.9
+title = "6. Light, texture and relief"
+t = 177.4
 
 [[segment]]
 id = "inside"
-title = "6. The inside of the set"
-t = 151.9
+title = "7. The inside of the set"
+t = 217.4
 
 [[segment]]
 id = "fractals"
-title = "7. Other fractals, and color cycling"
-t = 178.7
+title = "8. Other fractals, and color cycling"
+t = 244.2
 
 [[segment]]
 id = "deep"
-title = "8. At depth"
-t = 210.4
+title = "9. At depth"
+t = 275.9
 
 # ============================================================ 1. The escape count and the orbit's averages
 # The palette's offset is stated from the start (the app's default, 0.1), so the tour looks the same
-# whatever the viewer's own offset is, and the color cycling in chapter 7 runs from it and back to it.
+# whatever the viewer's own offset is, and the color cycling in chapter 8 runs from it and back to it.
 [[keyframe]]
 id = "open"
 t = 0
@@ -167,10 +175,32 @@ transition_secs = 1.0
 hold = 5
 coloring = { method = "fringe" }
 
-# ============================================================ 2. Orbit traps
+# ============================================================ 2. Shaping the palette
+# On Smooth at the same view: the palette run back and forth in flat bands, then its own look.
+# (Equalize and the scale curve work on a fitted map, which an offline Smooth frame has only with
+# the tour-wide `[render] normalize`: they are shown on the trap below, fitted frame by frame.) The
+# traps' chapter turns these back off.
+[[keyframe]]
+id = "palette-steps"
+t = 43.4
+palette = "ember"
+transition = "dissolve"
+transition_secs = 1.0
+hold = 6.5
+coloring = { method = "smooth", wrap = "mirror", steps = 8 }
+
+[[keyframe]]
+id = "palette-look"
+t = 49.9
+transition = "dissolve"
+transition_secs = 1.0
+hold = 6.5
+coloring = { wrap = "repeat", steps = 0, palette_oklab = true, palette_contrast = 0.4, palette_saturation = 1.4 }
+
+# ============================================================ 3. Orbit traps
 [[keyframe]]
 id = "trap-cross"
-t = 46.9
+t = 59.9
 zoom = 3000
 max_iter = 6000
 palette = "coral-reef"
@@ -178,19 +208,37 @@ rotate = 60
 transition = "dissolve"
 transition_secs = 1.0
 hold = 5.5
-coloring = { method = "trap", trap = "cross" }
+coloring = { method = "trap", trap = "cross", palette_oklab = false, palette_contrast = 0, palette_saturation = 1 }
+
+# The cross with its palette fitted to the frame's trap values (Always fit range, each frame its own
+# in a render): equalized, then spread along a square-root curve.
+[[keyframe]]
+id = "trap-equalize"
+t = 65.4
+transition = "dissolve"
+transition_secs = 1.0
+hold = 5.5
+coloring = { normalize_fit = true, equalize = 1 }
+
+[[keyframe]]
+id = "trap-scale"
+t = 70.9
+transition = "dissolve"
+transition_secs = 1.0
+hold = 5.5
+coloring = { equalize = 0, transfer = "sqrt" }
 
 [[keyframe]]
 id = "trap-star"
-t = 52.4
+t = 76.4
 transition = "dissolve"
 transition_secs = 1.0
 hold = 4
-coloring = { trap = "star" }
+coloring = { trap = "star", transfer = "linear", normalize_fit = false }
 
 [[keyframe]]
 id = "trap-sine"
-t = 56.4
+t = 80.4
 trap_phase = 0
 transition = "dissolve"
 transition_secs = 1.0
@@ -199,80 +247,133 @@ coloring = { trap = "sine" }
 
 [[keyframe]]
 id = "trap-sine-turned"
-t = 62.4
+t = 86.4
 trap_phase = 360
 ease = "linear"
 hold = 0.5
 
-# ============================================================ 3. The escape angle
+# The wave with its harmonics overlaid, the square wave (at phase 90: at 0 it crosses the origin
+# nearly upright and the picture is flat), then the star turning about a point off its center, a
+# whole turn as the phase runs to 360.
+[[keyframe]]
+id = "trap-sine-harmonics"
+t = 86.9
+transition = "dissolve"
+transition_secs = 1.0
+hold = 5
+coloring = { trap_sine_harmonics = 4 }
+
+[[keyframe]]
+id = "trap-square-wave"
+t = 91.9
+trap_phase = 90
+transition = "dissolve"
+transition_secs = 1.0
+hold = 5
+coloring = { trap = "square-wave", trap_harmonics = 12, trap_sine_harmonics = 1 }
+
+[[keyframe]]
+id = "trap-pivot"
+t = 96.9
+trap_phase = 0
+transition = "dissolve"
+transition_secs = 1.0
+hold = 1
+coloring = { trap = "star", trap_pivot_x = 0.3, trap_pivot_y = 0.1 }
+
+[[keyframe]]
+id = "trap-pivot-turned"
+t = 102.9
+trap_phase = 360
+ease = "linear"
+hold = 0.5
+
+# ============================================================ 4. The escape angle
 # Between chapters the camera zooms out, pans at low zoom, and stops while the next chapter's
 # coloring crossfades in, then zooms in: a glide between two deep places straight across the set
 # passes through its black inside, and a pan at depth whips the picture past.
 [[keyframe]]
 id = "out-of-seahorse"
-t = 67.4
+t = 107.9
 zoom = 1.3
 max_iter = 2000
 rotate = 0
 
 [[keyframe]]
 id = "to-elephant"
-t = 70.4
+t = 110.9
 location = "elephant"
 zoom = 1.3
 palette = "blueprint"
 transition = "dissolve"
 transition_secs = 1.0
 hold = 1.2
-coloring = { method = "decomposition" }
+coloring = { method = "decomposition", trap_pivot_x = 0, trap_pivot_y = 0 }
 
 [[keyframe]]
 id = "decomposition"
-t = 77.1
+t = 117.6
 zoom = 400
 max_iter = 4000
 rotate = -45
 hold = 5.8
 
 [[keyframe]]
+id = "angle-phase"
+t = 123.4
+palette = "ember"
+transition = "dissolve"
+transition_secs = 1.0
+hold = 7
+coloring = { method = "smooth", angle_phase = 1 }
+
+[[keyframe]]
 id = "binary"
-t = 82.9
+t = 130.4
 palette = "ember"
 transition = "dissolve"
 transition_secs = 1.0
 hold = 5
-coloring = { method = "smooth", binary_decomposition = true, binary_decomposition_strength = 0.7, equipotential_rays = true }
+coloring = { angle_phase = 0, binary_decomposition = true, binary_decomposition_strength = 0.7, equipotential_rays = true }
 
 [[keyframe]]
 id = "equipotentials"
-t = 87.9
+t = 135.4
 transition = "dissolve"
 transition_secs = 1.0
 hold = 5.5
 coloring = { binary_decomposition = false, equipotential_rays = false, equipotentials = true }
 
-# ============================================================ 4. The orbit's shape
+[[keyframe]]
+id = "edge"
+t = 140.9
+transition = "dissolve"
+transition_secs = 1.0
+hold = 6
+coloring = { equipotentials = false, edge = true, edge_width = 3 }
+
+# ============================================================ 5. The orbit's shape
 [[keyframe]]
 id = "out-of-elephant"
-t = 97.4
+t = 150.9
 zoom = 1.3
 max_iter = 2000
 rotate = 0
 
 [[keyframe]]
 id = "back-to-seahorse"
-t = 100.4
+t = 153.9
 location = "seahorse"
 zoom = 1.3
 palette = "aurora"
 transition = "dissolve"
 transition_secs = 1.0
 hold = 1.2
-coloring = { equipotentials = false, method = "orbit-shape", orbit_shape = "spike" }
+coloring = { edge = false, method = "orbit-shape", orbit_shape = "spike" }
 
 [[keyframe]]
 id = "shape-spike"
-t = 107.1
+t = 160.6
 zoom = 800
 max_iter = 6000
 rotate = 50
@@ -280,7 +381,7 @@ hold = 4.8
 
 [[keyframe]]
 id = "shape-swirl"
-t = 111.9
+t = 165.4
 transition = "dissolve"
 transition_secs = 1.0
 hold = 4
@@ -288,7 +389,7 @@ coloring = { orbit_shape = "swirl" }
 
 [[keyframe]]
 id = "shape-area"
-t = 115.9
+t = 169.4
 transition = "dissolve"
 transition_secs = 1.0
 hold = 4
@@ -296,19 +397,19 @@ coloring = { orbit_shape = "area" }
 
 [[keyframe]]
 id = "shape-swept"
-t = 119.9
+t = 173.4
 transition = "dissolve"
 transition_secs = 1.0
 hold = 4
 coloring = { orbit_shape = "swept" }
 
-# ============================================================ 5. Light, texture and relief
+# ============================================================ 6. Light, texture and relief
 # The spiral is at the top left edge of the seahorse view at 800x: zoom out to 400x while panning
 # onto it (user 2026-12-08: the pan here was abrupt when it ran during the dive to 300,000x), then
 # dive straight in.
 [[keyframe]]
 id = "to-spiral"
-t = 126.9
+t = 180.4
 location = "spiral"
 zoom = 400
 palette = "ember"
@@ -316,11 +417,11 @@ rotate = 20
 transition = "dissolve"
 transition_secs = 1.0
 hold = 1.2
-coloring = { method = "smooth", light = true, light_steep = true }
+coloring = { method = "smooth", light = true, light_steep = true, light_highlight = 0.8 }
 
 [[keyframe]]
 id = "relief"
-t = 135.1
+t = 188.6
 zoom = "3e5"
 max_iter = 20000
 rotate = 90
@@ -328,7 +429,7 @@ hold = 5.8
 
 [[keyframe]]
 id = "band-texture"
-t = 140.9
+t = 194.4
 transition = "dissolve"
 transition_secs = 1.0
 hold = 6
@@ -336,34 +437,52 @@ coloring = { light = false, light_steep = false, band_texture = "stripe", band_t
 
 [[keyframe]]
 id = "bump"
-t = 146.9
+t = 200.4
 transition = "dissolve"
 transition_secs = 1.0
 hold = 5
 coloring = { band_texture = "none", stat_bump = "stripe", light = true }
 
-# ============================================================ 6. The inside of the set
+# The gloss needs the highlight (the relief's steep slope); the layer is a gray from the stripe
+# average merged over Smooth's colors, with no light.
+[[keyframe]]
+id = "gloss"
+t = 205.4
+transition = "dissolve"
+transition_secs = 1.0
+hold = 5.5
+coloring = { stat_bump = "none", light_steep = true, light_highlight = 1, light_shininess = 12, stat_gloss = "stripe" }
+
+[[keyframe]]
+id = "layer"
+t = 210.9
+transition = "dissolve"
+transition_secs = 1.0
+hold = 6.5
+coloring = { stat_gloss = "none", light = false, light_steep = false, stat_layer = "stripe" }
+
+# ============================================================ 7. The inside of the set
 [[keyframe]]
 id = "out-of-spiral"
-t = 158.4
+t = 223.9
 zoom = 1.3
 max_iter = 2000
 rotate = 0
 
 [[keyframe]]
 id = "period"
-t = 160.9
+t = 226.4
 location = "home"
 zoom = 1.3
 palette = "four-seasons"
 transition = "dissolve"
 transition_secs = 1.0
 hold = 6
-coloring = { stat_bump = "none", light = false, interior = "period" }
+coloring = { stat_layer = "none", interior = "period" }
 
 [[keyframe]]
 id = "basins"
-t = 166.9
+t = 232.4
 transition = "dissolve"
 transition_secs = 1.0
 hold = 5.5
@@ -371,7 +490,7 @@ coloring = { interior = "basin", interior_palette = "ice" }
 
 [[keyframe]]
 id = "julia"
-t = 172.4
+t = 237.9
 re = "0"
 im = "0"
 zoom = 1.1
@@ -384,18 +503,18 @@ hold = 1.5
 
 [[keyframe]]
 id = "julia-turn"
-t = 178.4
+t = 243.9
 zoom = 1.5
 rotate = 60
 ease = "linear"
 hold = 0.3
 
-# ============================================================ 7. Other fractals, and color cycling
+# ============================================================ 8. Other fractals, and color cycling
 # The same colorings on other families. The Burning Ship's masts hang down in the plane as drawn:
 # turned half around, it sails upright.
 [[keyframe]]
 id = "ship"
-t = 178.7
+t = 244.2
 fractal = "Burning Ship"
 re = "-1.762"
 im = "-0.028"
@@ -411,7 +530,7 @@ coloring = { interior = "solid", method = "triangle" }
 
 [[keyframe]]
 id = "ship-closer"
-t = 184.7
+t = 250.2
 zoom = 45
 rotate = 190
 ease = "out"
@@ -419,7 +538,7 @@ hold = 0.3
 
 [[keyframe]]
 id = "tricorn"
-t = 185
+t = 250.5
 fractal = "Tricorn"
 re = "-1.2"
 im = "0.2"
@@ -434,7 +553,7 @@ coloring = { method = "stripe", stripe_freq = 6 }
 
 [[keyframe]]
 id = "tricorn-closer"
-t = 190
+t = 255.5
 zoom = 9
 rotate = -25
 ease = "out"
@@ -445,14 +564,14 @@ hold = 0.5
 # are broad, it read as the whole picture pulsing rather than bands flowing.)
 [[keyframe]]
 id = "tricorn-cycle"
-t = 198.5
+t = 264
 palette_offset = 1.1
 ease = "linear"
 hold = 0.3
 
 [[keyframe]]
 id = "multibrot3"
-t = 198.8
+t = 264.3
 fractal = "Multibrot 3"
 re = "-0.62"
 im = "0.62"
@@ -466,7 +585,7 @@ coloring = { method = "smooth", interior = "period", interior_palette = "four-se
 
 [[keyframe]]
 id = "multibrot3-closer"
-t = 203.8
+t = 269.3
 zoom = 18
 rotate = 30
 ease = "out"
@@ -474,7 +593,7 @@ hold = 0.3
 
 [[keyframe]]
 id = "newton"
-t = 204.1
+t = 269.6
 fractal = "Newton"
 re = "0"
 im = "0"
@@ -488,16 +607,16 @@ coloring = { interior = "solid" }
 
 [[keyframe]]
 id = "newton-turn"
-t = 210.1
+t = 275.6
 zoom = 1.4
 rotate = 40
 ease = "out"
 hold = 0.3
 
-# ============================================================ 8. At depth
+# ============================================================ 9. At depth
 [[keyframe]]
 id = "dive-start"
-t = 210.4
+t = 275.9
 location = "star"
 fractal = "Mandelbrot"
 zoom = 2
@@ -511,13 +630,32 @@ coloring = { interior = "solid", method = "orbit-shape", orbit_shape = "swirl" }
 
 [[keyframe]]
 id = "deep"
-t = 227.9
+t = 293.4
 zoom = "1e30"
 max_iter = 20000
 rotate = 180
 ease = "smoother"
+hold = 5.5
+
+# At 1e30x every orbit follows the reference for nearly all of its length, and an orbit trap draws
+# a flat picture; the trap's tail counts each hit by how near the orbit's end it falls. Then back to
+# the swirl for the closing still (the trap's lines are plainer than the swirl to end on).
+[[keyframe]]
+id = "trap-tail"
+t = 298.9
+transition = "dissolve"
+transition_secs = 1.0
+hold = 6.5
+coloring = { method = "trap", trap = "star", trap_tail = true }
+
+[[keyframe]]
+id = "closing"
+t = 305.4
+transition = "dissolve"
+transition_secs = 1.0
 fade_out_secs = 2.0
 hold = 6
+coloring = { method = "orbit-shape" }
 
 # ============================================================ narration
 [[annotation]]
@@ -560,140 +698,212 @@ secs = 4
 
 [[annotation]]
 kind = "caption"
-text = "Orbit trap: how near each orbit comes to a cross"
-t = 47.4
+text = "Wrap and steps: the palette run back and forth, in flat bands"
+t = 43.9
+secs = 5.5
+
+[[annotation]]
+kind = "caption"
+text = "Contrast and saturation raised, blended in OKLab"
+t = 50.4
 secs = 4.5
 
 [[annotation]]
 kind = "caption"
+text = "Orbit trap: how near each orbit comes to a cross"
+t = 60.4
+secs = 4.5
+
+[[annotation]]
+kind = "caption"
+text = "Equalize: each color its share of the picture"
+t = 65.9
+secs = 4.5
+
+[[annotation]]
+kind = "caption"
+text = "Scale: where along the trap's values the colors fall"
+t = 71.4
+secs = 5
+
+[[annotation]]
+kind = "caption"
 text = "...to a star"
-t = 52.9
+t = 76.9
 secs = 3
 
 [[annotation]]
 kind = "caption"
 text = "...to a wave, its phase turning"
-t = 56.9
+t = 80.9
 secs = 5.5
 
 [[annotation]]
 kind = "caption"
-text = "Decomposition: the angle at which each orbit escapes"
-t = 77.4
+text = "...to a wave with its harmonics overlaid"
+t = 87.4
+secs = 4
+
+[[annotation]]
+kind = "caption"
+text = "...to a square wave of twelve harmonics"
+t = 92.4
+secs = 4
+
+[[annotation]]
+kind = "caption"
+text = "...to a star turning about a point off its center"
+t = 97.4
 secs = 5
 
 [[annotation]]
 kind = "caption"
+text = "Decomposition: the angle at which each orbit escapes"
+t = 117.9
+secs = 5
+
+[[annotation]]
+kind = "caption"
+text = "Angle phase: the escape angle turning the colors along each band"
+t = 123.9
+secs = 6
+
+[[annotation]]
+kind = "caption"
 text = "Binary decomposition and external rays"
-t = 83.4
+t = 130.9
 secs = 4
 
 [[annotation]]
 kind = "caption"
 text = "Equipotential lines, evenly spaced at every depth"
-t = 88.4
+t = 135.9
 secs = 4.5
 
 [[annotation]]
 kind = "caption"
-text = "Orbit shape: how sharply each orbit turns"
-t = 107.4
-secs = 4
-
-[[annotation]]
-kind = "caption"
-text = "...which way it turns"
-t = 112.4
-secs = 3
-
-[[annotation]]
-kind = "caption"
-text = "...the area it encloses"
-t = 116.4
-secs = 3
-
-[[annotation]]
-kind = "caption"
-text = "...the area it sweeps"
-t = 120.4
-secs = 3
-
-[[annotation]]
-kind = "caption"
-text = "Relief: light from the distance estimate, 300,000x down"
-t = 135.4
-secs = 5
-
-[[annotation]]
-kind = "caption"
-text = "Band texture: the stripe average moving the band edges"
+text = "Edge shading: the colors shaded toward the set's edge"
 t = 141.4
 secs = 5
 
 [[annotation]]
 kind = "caption"
-text = "Bump: the stripe average as a height, lit"
-t = 147.4
+text = "Orbit shape: how sharply each orbit turns"
+t = 160.9
 secs = 4
 
 [[annotation]]
 kind = "caption"
+text = "...which way it turns"
+t = 165.9
+secs = 3
+
+[[annotation]]
+kind = "caption"
+text = "...the area it encloses"
+t = 169.9
+secs = 3
+
+[[annotation]]
+kind = "caption"
+text = "...the area it sweeps"
+t = 173.9
+secs = 3
+
+[[annotation]]
+kind = "caption"
+text = "Relief: light from the distance estimate, with a highlight"
+t = 188.9
+secs = 5.5
+
+[[annotation]]
+kind = "caption"
+text = "Band texture: the stripe average moving the band edges"
+t = 194.9
+secs = 5
+
+[[annotation]]
+kind = "caption"
+text = "Bump: the stripe average as a height, lit"
+t = 200.9
+secs = 4
+
+[[annotation]]
+kind = "caption"
+text = "Gloss: the stripe average shaping the highlight"
+t = 205.9
+secs = 4.5
+
+[[annotation]]
+kind = "caption"
+text = "Layer: the stripe average as light and shade over the colors"
+t = 211.4
+secs = 5.5
+
+[[annotation]]
+kind = "caption"
 text = "Inside, by period: each bulb's cycle its own color"
-t = 161.4
+t = 226.9
 secs = 5
 
 [[annotation]]
 kind = "caption"
 text = "Basins: rings by how quickly each orbit settles"
-t = 167.4
+t = 232.9
 secs = 4.5
 
 [[annotation]]
 kind = "caption"
 text = "A Julia set's inside, by its basins"
-t = 172.9
+t = 238.4
 secs = 3.5
 
 [[annotation]]
 kind = "caption"
 text = "The Burning Ship, by the triangle inequality"
-t = 179.2
+t = 244.7
 secs = 4.5
 
 [[annotation]]
 kind = "caption"
 text = "The Tricorn, by the stripe average"
-t = 185.5
+t = 251
 secs = 3.5
 
 [[annotation]]
 kind = "caption"
 text = "Color cycling: the palette running through the bands"
-t = 191
+t = 256.5
 secs = 5
 
 [[annotation]]
 kind = "caption"
 text = "Multibrot 3, its bulbs by period"
-t = 199.3
+t = 264.8
 secs = 3.5
 
 [[annotation]]
 kind = "caption"
 text = "Newton's method: how quickly each point finds a root"
-t = 204.6
+t = 270.1
 secs = 5
 
 [[annotation]]
 kind = "caption"
 text = "Down to 1e30x, colored by how each orbit swirls"
-t = 210.9
+t = 276.4
 secs = 4.5
 
 [[annotation]]
 kind = "caption"
+text = "The trap's tail: an orbit trap that still draws at 1e30x"
+t = 299.4
+secs = 5.5
+
+[[annotation]]
+kind = "caption"
 text = "Fractadyne"
-t = 228.9
+t = 306.4
 secs = 4
 pos = "center"
 size = 40
