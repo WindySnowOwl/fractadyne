@@ -12,6 +12,13 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A render from the command line starts sooner.** `--render`, and the other modes that render
+  once and exit (`--render-lanes`, `--render-iter`, `--render-zoom-video`, `--assemble`), no longer
+  build the window's renderer, which only the live view uses: they have always built pipelines of
+  their own. In 0.4.0-beta.1 that build had grown with the new colorings, and the workers it starts
+  built more pipelines while the render ran, so a 4K `--render` took 0.1 to 0.2 s longer than in
+  0.3.0 on an RTX 3080. It now takes 0.2 to 0.3 s less than in beta.1, about 0.1 s less than in
+  0.3.0, and the pictures are the same, pixel for pixel.
 - **A drag of Angle phase off 0 no longer stops.** In 0.4.0-beta.1 the line that says Angle phase
   is on was under Method, above the slider: it appeared as a drag left 0, moved the slider down a
   row, and the drag stopped there, just past 0. The line is under the slider now, so it moves only

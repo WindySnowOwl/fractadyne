@@ -134,6 +134,18 @@ token = "DEVICE LOST"
 max = 0
 why = "the GPU device was lost"
 
+[[rule]]
+name = "window-renderer-built"
+token = "the renderer's pipelines were ready"
+max = 1
+why = "start-up builds the window's renderer once a session"
+mode.render = { max = 0, why = "a one-shot render builds no window renderer: only the live view draws with it, and building it (with the workers it starts) cost a 4K --render 0.2-0.3 s in 0.4.0-beta.1 (2026-12-09)" }
+mode.render-iter = { max = 0, why = "a one-shot render (see mode.render)" }
+mode.render-lanes = { max = 0, why = "a one-shot render (see mode.render)" }
+mode.render-expmap = { max = 0, why = "a one-shot render (see mode.render)" }
+mode.assemble = { max = 0, why = "a one-shot render (see mode.render)" }
+mode.render-zoom-video = { max = 0, why = "a one-shot render (see mode.render)" }
+
 # Harnesses whose verdict reaches the LOG, so a run that stopped before its verdict is told apart
 # from one that passed. Every other harness is judged on its `[fd-exit]` line alone, until its
 # verdict is logged too.

@@ -9,6 +9,14 @@
 //! is happening. On OpenGL, whose context a worker cannot hold that long (the thread waiting for it
 //! panics: `fractadyne_gpu::compile_custom_async`), the screen is shown first and the window's
 //! thread builds them after it.
+//!
+//! ⭐**A one-shot `--render` builds no renderer** (2026-12-09): the window's renderer is for the
+//! live view, which a `--render` (and the other modes of its flag: lanes, zoom videos, assembly,
+//! the iteration EXR, the audits) never draws; it renders through the export's own pipelines and
+//! exits. Building it was most of what start-up compiles (warm, 150-170 ms on an RTX 3080 in
+//! 0.4.0-beta.1, against 100 ms in 0.3.0, as the shader grew from 261 to 374 KB), and the workers
+//! it then starts built 13 more pipeline groups beside the render (18-50 ms each). The probe still
+//! runs: its verdict decides the product barrier in the export's pipelines too.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -30,38 +38,65 @@ const FIRST_WAIT: Duration = Duration::from_millis(400);
 const GL_FRAMES: u32 = 8;
 const GL_SETTLE: Duration = Duration::from_millis(800);
 
-/// What the build hands back: the product-fusion probe's verdict and the renderer.
-type Built = (Result<FusionVerdict, GpuError>, PreparedRenderer);
+/// What the build hands back: the product-fusion probe's verdict and the renderer (`None` for a
+/// one-shot render, which builds none).
+type Built = (Result<FusionVerdict, GpuError>, Option<PreparedRenderer>);
 
 /// Where start-up's renderer is.
 pub(crate) enum StartupGpu {
-    /// Installed (also the state before `attach_gpu`, when there is no window yet).
+    /// Installed, or not built for a one-shot render (also the state before `attach_gpu`, when
+    /// there is no window yet).
     Ready,
     /// A worker builds it; `waited` once the first frame has waited [`FIRST_WAIT`] for it.
     Building { rx: Receiver<Built>, since: Instant, waited: bool },
     /// OpenGL (or no worker thread): the window's thread builds it once the screen has been drawn
-    /// [`GL_FRAMES`] times over [`GL_SETTLE`] (`frames` so far).
-    OnThisThread { since: Instant, frames: u32 },
+    /// [`GL_FRAMES`] times over [`GL_SETTLE`] (`frames` so far); `renderer` false, the probe alone.
+    /// (A one-shot render waits for the screen's frames too, as before: on OpenGL the change was
+    /// not run, so only what it builds changed, not when.)
+    OnThisThread {
+        since: Instant,
+        frames: u32,
+        renderer: bool,
+    },
 }
 
 impl StartupGpu {
     /// Start building the renderer for `rs`'s device: on a worker, or (OpenGL) on the window's
-    /// thread after the screen is up.
-    pub(crate) fn start(rs: &RenderState) -> Self {
+    /// thread after the screen is up. `renderer` false (a one-shot render): the probe alone.
+    pub(crate) fn start(rs: &RenderState, renderer: bool) -> Self {
         let since = Instant::now();
         if rs.adapter.get_info().backend == eframe::wgpu::Backend::Gl {
-            return Self::OnThisThread { since, frames: 0 };
+            return Self::OnThisThread {
+                since,
+                frames: 0,
+                renderer,
+            };
         }
         let (device, queue, format) = (rs.device.clone(), rs.queue.clone(), rs.target_format);
         let (tx, rx) = std::sync::mpsc::channel();
-        let spawned = std::thread::Builder::new().name("fd-startup-shaders".into()).spawn(move || {
-            let _ = tx.send(build(&device, &queue, format));
-        });
+        let spawned = std::thread::Builder::new()
+            .name("fd-startup-shaders".into())
+            .spawn(move || {
+                let _ = tx.send(build(&device, &queue, format, renderer));
+            });
         match spawned {
-            Ok(_) => Self::Building { rx, since, waited: false },
+            Ok(_) => Self::Building {
+                rx,
+                since,
+                waited: false,
+            },
             Err(e) => {
-                diag::log_line("start", &format!("no thread for the shader compile ({e}): the window's thread builds it"));
-                Self::OnThisThread { since, frames: 0 }
+                diag::log_line(
+                    "start",
+                    &format!(
+                        "no thread for the shader compile ({e}): the window's thread builds it"
+                    ),
+                );
+                Self::OnThisThread {
+                    since,
+                    frames: 0,
+                    renderer,
+                }
             }
         }
     }
@@ -78,11 +113,22 @@ impl StartupGpu {
 /// pipelines get the WGSL product barrier, so it runs first. ⭐Start-up's phases as breadcrumbs: a
 /// driver that dies compiling a shader leaves a crash report whose `activity` says which (Eris,
 /// 2026-11-09, died 7 s into an OpenGL start-up).
-fn build(device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, format: eframe::wgpu::TextureFormat) -> Built {
+fn build(
+    device: &eframe::wgpu::Device,
+    queue: &eframe::wgpu::Queue,
+    format: eframe::wgpu::TextureFormat,
+    renderer: bool,
+) -> Built {
     diag::breadcrumb("start-up: the product-fusion probe (one pipeline)".into());
     let fusion = fractadyne_gpu::detect_product_fusion(device, queue);
+    if !renderer {
+        return (fusion, None);
+    }
     diag::breadcrumb("start-up: building the renderer's pipelines".into());
-    (fusion, fractadyne_gpu::prepare_renderer(device, queue, format))
+    (
+        fusion,
+        Some(fractadyne_gpu::prepare_renderer(device, queue, format)),
+    )
 }
 
 impl crate::FractadyneApp {
@@ -112,9 +158,11 @@ impl crate::FractadyneApp {
                     }
                 }
             }
-            StartupGpu::OnThisThread { frames, .. } => {
+            StartupGpu::OnThisThread {
+                frames, renderer, ..
+            } => {
                 if *frames >= GL_FRAMES && since.elapsed() >= GL_SETTLE {
-                    Some(build(&rs.device, &rs.queue, rs.target_format))
+                    Some(build(&rs.device, &rs.queue, rs.target_format, *renderer))
                 } else {
                     *frames += 1;
                     None
@@ -142,24 +190,47 @@ impl crate::FractadyneApp {
     }
 
     /// Start-up's last steps, which need the renderer: install it, start the trap shapes' own
-    /// pipelines, and mark start-up done.
+    /// pipelines, and mark start-up done. A one-shot render (no renderer built) only logs the probe
+    /// and moves on.
     fn finish_startup_gpu(&mut self, rs: &RenderState, (fusion, prepared): Built, since: Instant) {
-        fractadyne_gpu::install_prepared_renderer(rs, prepared);
+        let built = prepared.is_some();
+        if let Some(prepared) = prepared {
+            fractadyne_gpu::install_prepared_renderer(rs, prepared);
+        }
         self.startup_gpu = StartupGpu::Ready;
-        // The trap shapes' own pipelines, compiled on a worker while the window starts (seconds cold).
-        fractadyne_gpu::warm_trap_shapes(rs);
-        // And the color pass with Binary decomposition and the rays, which frames without them leave out.
-        fractadyne_gpu::warm_color_lines(rs);
+        // The workers build the live renderer's own pipelines (and warm the driver's cache for a GUI
+        // session's later exports): nothing a one-shot render reads, and they ran beside it.
+        if built {
+            // The trap shapes' own pipelines, compiled on a worker while the window starts (seconds cold).
+            fractadyne_gpu::warm_trap_shapes(rs);
+            // And the color pass with Binary decomposition and the rays, which frames without them leave out.
+            fractadyne_gpu::warm_color_lines(rs);
+        }
         crate::log_product_fusion("main", &fusion);
         // A driver may have put its own crash handler in place of ours as it loaded.
         diag::native_crash::reinstall("the graphics driver's start-up");
-        diag::log_line(
-            "start",
-            &format!("the renderer's pipelines were ready {} ms after the window opened", since.elapsed().as_millis()),
-        );
-        diag::breadcrumb("start-up: the renderer is ready".into());
+        let ms = since.elapsed().as_millis();
+        if built {
+            diag::log_line(
+                "start",
+                &format!("the renderer's pipelines were ready {ms} ms after the window opened"),
+            );
+            diag::breadcrumb("start-up: the renderer is ready".into());
+        } else {
+            diag::log_line(
+                "start",
+                &format!("a one-shot render: the window's renderer is not built (the render builds its own pipelines); the probe took {ms} ms"),
+            );
+            diag::breadcrumb("start-up: done (a one-shot render builds no window renderer)".into());
+        }
         diag::set_phase(diag::advice::Phase::Running);
-        crate::gpu_choice::fallback::start_up_done(diag::advice::api_name(rs.adapter.get_info().backend));
+        // Only a start-up that built the renderer, the step an earlier start-up with no crash
+        // report may have died in, says start-up gets through here.
+        if built {
+            crate::gpu_choice::fallback::start_up_done(diag::advice::api_name(
+                rs.adapter.get_info().backend,
+            ));
+        }
     }
 
     /// What the window shows while start-up compiles the shaders.
