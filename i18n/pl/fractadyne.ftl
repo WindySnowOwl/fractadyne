@@ -3089,11 +3089,11 @@ slice-tilt = Nachyl
 slice-tilt-hover = Obraz to płaska płaszczyzna: zmienia się na niej c i nic poza nim. Nachyl ją w kierunku jednego z parametrów wzoru albo punktu startowego jego orbit, a ta wartość też będzie zmieniać się razem z c. Na ekranie nic się nie zmieni, dopóki nie zmieni się nachylenie.
 slice-nothing = Nic
 slice-start = Start orbity
-slice-slope-re = Nachylenie (rzeczywiste)
-slice-slope-im = Nachylenie (urojone)
+slice-slope-re = Nachylenie, Re
+slice-slope-im = Nachylenie, Im
 slice-slope-hover = O ile zmienia się { $name }, gdy c zmienia się o 1. Przy 0 płaszczyzna nie jest nachylona.
-slice-start-re = Start (rzeczywisty)
-slice-start-im = Start (urojony)
+slice-start-re = Start, Re
+slice-start-im = Start, Im
 slice-start-hover = Punkt startowy orbit w punkcie, przez który przechodzi płaszczyzna. Bez przekroju wynosi 0.
 slice-through = Przez c =
 slice-through-hover = Płaszczyzna przechodzi przez to c, w którym { $name } ma własną wartość bez względu na nachylenie.
