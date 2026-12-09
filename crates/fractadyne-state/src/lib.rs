@@ -395,8 +395,8 @@ pub struct ColoringSpec {
     #[serde(default = "default_interior_color")]
     pub interior_color: [f32; 3],
     /// Fit the inside's palette to the trap values measured inside the set on screen (C4): 1.5
-    /// sweeps over their 1st to 99th percentiles. Live views and exports of them; an offline render
-    /// has nothing measured and keeps the fixed rate.
+    /// sweeps over their 1st to 99th percentiles. Live views and exports of them measure the screen;
+    /// a `--render` and a rendered tour's frames measure their own picture (`fit_trap_to_frame`).
     #[serde(default)]
     pub interior_fit: bool,
     /// What shades the period's colors when the period colors the inside (coloring plan D3): a
