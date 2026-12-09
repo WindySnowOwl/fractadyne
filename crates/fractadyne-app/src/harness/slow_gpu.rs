@@ -356,32 +356,55 @@ impl FractadyneApp {
             return Err(format!("the {name} measuring view's reference has {} samples", req.orbit_len));
         }
         let px = MEASURE_W as u64 * MEASURE_H as u64;
-        let mut last: Option<Measured> = None;
-        let mut fixed_ms = f64::NAN;
-        for iters in MEASURE_ITERS {
-            req.max_iter = iters;
-            let (r, timed) = fractadyne_gpu::render_iter_timed(device, queue, &req, 2)
-                .map_err(|e| format!("the {name} measuring pass failed: {e}"))?;
-            let escaped = r.pixels.iter().step_by(4).filter(|v| **v >= 0.0).count();
-            if escaped > 0 {
-                return Err(format!("{escaped} pixels of the {name} measuring view escaped; it must be all interior"));
+        // ⛔⭐The exact-repeat check OFF for these passes, as the start-up probe runs them (31d0bec9),
+        // then back as the tunable has it. With it on, every pixel of this all-interior view stops
+        // once its orbit repeats bit for bit (~24 steps), and a pass times a fraction of the steps it
+        // is priced at: from beta.27, when the check came to the direct and df32 loops, until
+        // 2026-12-08 this read the RTX 3080 at 6.4e-11 ms a step (0.4 ms for 8192 iterations; 30 ms
+        // in beta.26, 59 ms with the check off now), 75-150x fast, so the slow-GPU guard priced
+        // every pass that much too cheap and the report's calibration entry was as far off. Found in
+        // a user's RTX 5080 diagnostics bundle;
+        // `the speed probe reads this card's calibration entry` holds it now.
+        fractadyne_gpu::set_cycle_check(false);
+        let mut run = || -> Result<Option<Measured>, String> {
+            let mut last: Option<Measured> = None;
+            let mut fixed_ms = f64::NAN;
+            for iters in MEASURE_ITERS {
+                req.max_iter = iters;
+                let (r, timed) = fractadyne_gpu::render_iter_timed(device, queue, &req, 2)
+                    .map_err(|e| format!("the {name} measuring pass failed: {e}"))?;
+                let escaped = r.pixels.iter().step_by(4).filter(|v| **v >= 0.0).count();
+                if escaped > 0 {
+                    return Err(format!("{escaped} pixels of the {name} measuring view escaped; it must be all interior"));
+                }
+                let walls: Vec<f64> = timed.iter().map(|t| t[1]).collect();
+                let Some((ms_per_step, pass_ms)) = step_cost(&walls, px, iters) else {
+                    return Err(format!("the {name} measuring pass reported no time"));
+                };
+                if fixed_ms.is_nan() {
+                    fixed_ms = pass_ms;
+                }
+                let gpu_ms = timed
+                    .iter()
+                    .map(|t| t[0])
+                    .filter(|g| g.is_finite() && *g > 0.0)
+                    .fold(None, |a: Option<f64>, g| Some(a.map_or(g, |a| a.max(g))));
+                last = Some(Measured {
+                    ms_per_step,
+                    iters,
+                    pass_ms,
+                    gpu_ms,
+                    fixed_ms,
+                });
+                if pass_ms >= MEASURE_ENOUGH_MS {
+                    break;
+                }
             }
-            let walls: Vec<f64> = timed.iter().map(|t| t[1]).collect();
-            let Some((ms_per_step, pass_ms)) = step_cost(&walls, px, iters) else {
-                return Err(format!("the {name} measuring pass reported no time"));
-            };
-            if fixed_ms.is_nan() {
-                fixed_ms = pass_ms;
-            }
-            let gpu_ms = timed.iter().map(|t| t[0]).filter(|g| g.is_finite() && *g > 0.0).fold(None, |a: Option<f64>, g| {
-                Some(a.map_or(g, |a| a.max(g)))
-            });
-            last = Some(Measured { ms_per_step, iters, pass_ms, gpu_ms, fixed_ms });
-            if pass_ms >= MEASURE_ENOUGH_MS {
-                break;
-            }
-        }
-        last.ok_or_else(|| format!("no {name} measuring pass ran"))
+            Ok(last)
+        };
+        let measured = run();
+        fractadyne_gpu::set_cycle_check(crate::tunables::cost().cycle_check == 1);
+        measured?.ok_or_else(|| format!("no {name} measuring pass ran"))
     }
 }
 

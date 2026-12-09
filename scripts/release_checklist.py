@@ -647,6 +647,107 @@ STEPS = [
      "It asks first (Cancel first, the red Delete second). After Delete the usage reads 0 orbits, "
      "the folder is empty, and the next visit to the deep location rebuilds its reference (slow "
      "again) - clearing cost time, not data."),
+    # ------------------------------------------------------ coloring & view features (0.4.0)
+    # The 0.4.0 coloring and view features, one row each (2026-12-08, before 0.4.0-beta.1: the
+    # checklist had no row for them, while the self-test and the UI walk already checked most).
+    ("Coloring & view features",
+     "Coloring > Method: Orbit shape. Try each Shape: Spikes, Swirl, Area, Swept area.",
+     "Each shape gives the view its own coherent texture, and the palette is fitted to the values "
+     "on screen."),
+    ("Coloring & view features",
+     "Coloring: raise Angle phase; then turn on Binary decomposition; then the rays.",
+     "Angle phase shifts the colors around each band, Binary decomposition splits the bands into "
+     "two tones, and the rays run straight out from the set. Each picture is coherent."),
+    ("Coloring & view features",
+     "Effects > Equipotential lines on; change Spacing and Width, then zoom deeper.",
+     "Contour lines follow the set's level curves, evenly spaced, and keep their spacing at every "
+     "depth."),
+    ("Coloring & view features",
+     "Effects > Edge shading on; then toward the inside's color.",
+     "A shaded line runs along the set's edge, as wide in screen pixels at any export size."),
+    ("Coloring & view features",
+     "Effects > Relief lighting: turn on the steeper slope near the set and the highlight; drag "
+     "the light's dial.",
+     "The relief steepens toward the set with a highlight, and the dial turns the light (in "
+     "degrees)."),
+    ("Coloring & view features",
+     "Coloring > Scale: try each curve.",
+     "Each curve moves where the palette's colors fall; the picture stays coherent."),
+    ("Coloring & view features",
+     "Coloring > Wrap: repeat, mirror and clamp; then Steps.",
+     "Mirror runs the palette back and forth, clamp holds its ends, and steps band it."),
+    ("Coloring & view features",
+     "Coloring > Equalize colors on, with its share at 1.",
+     "Each color of the palette covers about the same share of the picture."),
+    ("Coloring & view features",
+     "Coloring > Blend in OKLab on, then off.",
+     "Blends between the palette's colors look cleaner in OKLab; off gives the picture as before."),
+    ("Coloring & view features",
+     "Palette: move Brightness, Contrast and Saturation; then reset them.",
+     "The palette lightens, gains contrast, and loses or gains color without a recalculation; the "
+     "reset restores it."),
+    ("Coloring & view features",
+     "Coloring: turn on Gloss, Bump, Layer and Band texture over Smooth, one at a time.",
+     "Each shapes the picture by its statistic; at zero strength it is plain Smooth."),
+    ("Coloring & view features",
+     "Coloring > Inside: Period. Look at the bulbs, then a minibrot.",
+     "Each bulb's inside takes its period's color, and a minibrot's copies of the bulbs repeat "
+     "them."),
+    ("Coloring & view features",
+     "A Julia view with an attracting cycle (c = -0.123 + 0.745i): Inside: Basins. Then the "
+     "Mandelbrot set with Basins.",
+     "The inside shows smooth bands around the cycle's points; the Mandelbrot set's inside is "
+     "banded by each point's own cycle."),
+    ("Coloring & view features",
+     "Coloring > Method: Orbit trap. Try each Shape; then move, turn and size the trap.",
+     "Each of the twelve shapes colors the view in its own pattern, and moving, turning and "
+     "sizing the trap changes it."),
+    ("Coloring & view features",
+     "Orbit trap > Shape: Outline. Load SVG..., then Text...: type a word and pick a font.",
+     "The drawing's or the letters' outline colors the view in their shape; the Text window "
+     "previews the outline as you type."),
+    ("Coloring & view features",
+     "Orbit trap: a wave shape; move Phase and animate it. Then set a pivot off the shape's "
+     "center and turn the trap.",
+     "The wave slides along itself and loops with no jump; with a pivot the shape turns around "
+     "that point."),
+    ("Coloring & view features",
+     "Orbit trap at 1e20x: turn on Tail, then Fit to view.",
+     "The trap draws at depth instead of a flat picture, and Fit to view picks the tail."),
+    ("Coloring & view features",
+     "Turn the view with its dial, Ctrl+drag and the keys; then reset the turn.",
+     "The picture turns about the center and keeps rendering; the overview map and clicks follow "
+     "the turn; the reset returns it upright."),
+    ("Coloring & view features",
+     "A custom formula with a parameter: Slice, tilt the parameter into the picture.",
+     "The picture changes to the slice; flat returns the plain formula."),
+    ("Coloring & view features",
+     "A custom formula with parameters: drag a slider, on a shallow and on a deep view.",
+     "The picture redraws as you drag, at depth too, and settles on the value."),
+    ("Coloring & view features",
+     "Formula > Collection > Quaternions: open each.",
+     "Each shows its picture at its starting view."),
+    ("Coloring & view features",
+     "Export the view as JPG, AVIF and GIF.",
+     "Each file opens and shows the picture, and the view reopens from it."),
+    ("Coloring & view features",
+     "Zoom video with Angle phase, Binary decomposition or the rays on.",
+     "The video draws them; the options it cannot draw are named before it starts."),
+    ("Coloring & view features",
+     "Play tours/coloring-showcase.toml, then render its first seconds.",
+     "The coloring changes at its keyframes (crossfading where asked) and the colors cycle; the "
+     "rendered frames show the same."),
+    ("Coloring & view features",
+     "Coloring > Custom coloring: write a short program; then one with an error.",
+     "The view takes the program's colors; an error is named where it is and the view keeps its "
+     "picture."),
+    ("Coloring & view features",
+     "Dual view: Linked Julia colors on.",
+     "The Julia pane colors each z as the set colors the same c."),
+    ("Coloring & view features",
+     "Help > Language: switch to each language and open the panels and windows.",
+     "Every label fits: nothing cut off, off screen or overlapping; a draft language says it is "
+     "one."),
     ("Screen",
      "Run the SCREEN gate on this machine AND on the RX 6800 XT: scripts\\gpu-validate.ps1 (its "
      "step 08 captures three autopilot dives at 2^800 into screen\\run1-3), then "
@@ -883,6 +984,35 @@ ENFORCERS = [
     ("Reference cache", "uitest:reference-cache"),
     ("Reference cache", "partial:test:eviction_drops_the_cheapest_orbit_not_the_oldest"),
     ("Reference cache", "partial:test:clear_removes_every_entry_and_stray_temp_files"),
+    # Coloring & view features (0.4.0). The checks named are each feature's own; where the walk
+    # alone sees it, the gesture and the judgment stay human (partial).
+    ("Coloring & view features", "selftest:the orbit's shape is its definition along each orbit"),
+    ("Coloring & view features", "selftest:Angle phase is anti-aliased by its own footprint"),
+    ("Coloring & view features", "selftest:equipotential lines keep their spacing at every depth"),
+    ("Coloring & view features", "selftest:edge shading is its definition"),
+    ("Coloring & view features", "selftest:relief lighting is its definition"),
+    ("Coloring & view features", "selftest:every palette map curve is its definition"),
+    ("Coloring & view features", "selftest:the palette's wraps and steps are their definitions"),
+    ("Coloring & view features", "selftest:Equalize colors gives each color about the same area"),
+    ("Coloring & view features", "selftest:Blend in OKLab colors every pixel from the OKLab table"),
+    ("Coloring & view features", "selftest:brightness, contrast and saturation are each color put through the adjustment"),
+    ("Coloring & view features", "selftest:the stripe gloss at amount 0, or on no highlight, is the frame without it to the bit"),
+    ("Coloring & view features", "selftest:the inside's period and multiplier are the CPU's"),
+    ("Coloring & view features", "selftest:a Julia set's basins count as the CPU's"),
+    ("Coloring & view features", "selftest:{label} at 1e30x: BLA moves no more pixels than a nudge"),
+    ("Coloring & view features", "selftest:outline from the text"),
+    ("Coloring & view features", "selftest:a trap turned about a pivot is the shape turned in place"),
+    ("Coloring & view features", "selftest:the trap's tail draws the"),
+    ("Coloring & view features", "selftest:a view turned by quarter turns is the unturned view's lanes turned"),
+    ("Coloring & view features", "selftest:a slice draws its formula worked out by hand"),
+    ("Coloring & view features", "selftest:a formula's parameters are the values it is given"),
+    ("Coloring & view features", "selftest:Quaternion Julia set, lobed cut"),
+    ("Coloring & view features", "selftest:JPG, AVIF and GIF exports are the picture within what their settings keep"),
+    ("Coloring & view features", "partial:uitest:zoom-video-angle"),
+    ("Coloring & view features", "selftest:a rendered tour's frame is drawn in the coloring its keyframes name"),
+    ("Coloring & view features", "selftest:a Smooth hook is the Smooth method"),
+    ("Coloring & view features", "selftest:a linked Julia pane colors z = c as the set colors c"),
+    ("Coloring & view features", "partial:uitest:languages"),
     ("Screen", "run:scripts/dive-capture/screengate.py"),
     ("Release gates", "run:--livetest tours/grand-tour.toml"),
     ("Release gates", "run:--selftest --selftest-filter deep-location"),

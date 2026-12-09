@@ -1325,6 +1325,17 @@ impl FractadyneApp {
                 // transport's cycle button) so the whole set is one click away. The transport's
                 // own `1×` button still exists and stays in sync (both read/write `pb.speed`).
                 if let Some(pb) = self.playback.as_mut() {
+                    // A combo box is a nested `Ui` the wrapping row cannot move to the next line, so
+                    // where it no longer fits the row is ended by hand, as for the fractal's (above).
+                    // Without it the French, Spanish and Ukrainian bars put the picker past the
+                    // window's right edge while a tour played at 1280 px (the 0.4.0-beta.1 walks).
+                    let speed_w = 52.0
+                        + ui.spacing().icon_width
+                        + 3.0 * ui.spacing().button_padding.x
+                        + ui.spacing().item_spacing.x;
+                    if ui.available_size_before_wrap().x < speed_w {
+                        ui.end_row();
+                    }
                     egui::ComboBox::from_id_salt("toolbar_tour_speed")
                         .selected_text(format!("{}×", crate::fmt_speed(pb.speed)))
                         .width(52.0)

@@ -87,7 +87,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
     "trap-tail-repeat", "formula-params", "tour-formula-values", "formula-slice", "value-stop", "value-drawn",
     "value-false-stop", "value-motion", "trap-windows", "trap-walk",
-    "period-inside", "orbit-shape",
+    "period-inside", "orbit-shape", "speed-probe", "palette-adjust", "tour-coloring",
 ];
 
 /// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
@@ -1069,6 +1069,47 @@ impl FractadyneApp {
 
         let mut checks: Vec<Ran> = Vec::new();
         let mut last_check_t = std::time::Instant::now();
+
+        // ---- the speed probe reads this card's calibration entry (2026-12-08) ----
+        // The probe above prices every pass the slow-GPU guard admits, and the report offers its
+        // numbers as a calibration entry. From beta.27 to 2026-12-08 it timed passes whose pixels the
+        // exact-repeat check stopped after ~24 steps, and read every card 75-150x fast with nothing
+        // failing. On a card with its own calibration entry (measured on the live path) the probe's
+        // direct and df32 readings are held to it: within 5x for direct (the RX 6800 XT's export path
+        // reads 3.75x its derived entry) and 3x for df32 (1.66x there, 1.1x on the RTX 3080).
+        if want("speed-probe") {
+            let c = crate::calibration::init(&self.gpu_name);
+            let mut lines = Vec::new();
+            let mut pass = true;
+            for (mode, name, entry, within) in [
+                (1u32, "direct", c.costs.direct, 5.0),
+                (0u32, "df32", c.costs.df32_pert, 3.0),
+            ] {
+                match profile.cost(mode) {
+                    Some(read) if entry > 0.0 && read > 0.0 => {
+                        let ratio = read / entry;
+                        pass &= ratio <= within && ratio >= 1.0 / within;
+                        lines.push(format!("{name} {read:.3e} against the entry's {entry:.3e} ms a step ({ratio:.2}x)"));
+                    }
+                    _ => {
+                        pass = false;
+                        lines.push(format!("{name}: no reading or no entry"));
+                    }
+                }
+            }
+            if c.own_entry {
+                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    category: "Live budget",
+                    name: "the speed probe reads this card's calibration entry".into(),
+                    params: format!("{}: all-interior 1024x768, BLA and series off, the exact-repeat check off", self.gpu_name),
+                    result: lines.join("; "),
+                    threshold: "direct within 5x, df32 within 3x, of the card's own entry",
+                    pass,
+                });
+            } else {
+                eprintln!("[selftest] speed probe not judged: {} has no calibration entry of its own ({})", self.gpu_name, lines.join("; "));
+            }
+        }
 
         // ---- iteration-range tiling: the chunked resumable path must be BIT-IDENTICAL to the
         // single-pass fs_iterate for direct mode (it replicates the arithmetic and order exactly,
@@ -5495,6 +5536,70 @@ impl FractadyneApp {
                     }),
                 }
             }
+            // The collection's quaternion formulas (0.4.0), read from the collection the Formula
+            // window offers, at their own starting views: a second complex variable kept from step to
+            // step, `|w|`, `real`, `imag`, `flip` and `conj`, two parameters, and their own test.
+            for name in [
+                "Quaternion Julia set, lobed cut",
+                "Quaternion Mandelbrot with a j term",
+                "Quaternion Mandelbrot, off the plane",
+            ] {
+                let num = |s: &str| s.trim().parse::<f64>().map_err(|e| format!("{s:?}: {e}"));
+                let read = crate::formula_library::collection()
+                    .iter()
+                    .find(|f| f.name == name)
+                    .ok_or_else(|| "not in the collection".to_string())
+                    .and_then(|f| {
+                        let formula = ir::parse::parse(&f.source).map_err(|e| e.to_string())?;
+                        let params = f
+                            .params
+                            .iter()
+                            .map(|[re, im]| Ok((num(re)?, num(im)?)))
+                            .collect::<Result<Vec<_>, String>>()?;
+                        let view = f.view.as_ref().ok_or("no starting view")?;
+                        Ok((
+                            formula,
+                            params,
+                            (
+                                num(&view.center[0])?,
+                                num(&view.center[1])?,
+                                3.0 / num(&view.zoom)?,
+                            ),
+                        ))
+                    });
+                match read {
+                    Ok((formula, params, view_at)) => {
+                        // A Julia set's boundary is chaos to f32 as Barnsley's is: the lobed cut's GPU
+                        // and CPU agreed on every pixel's escape but parted on 1.17% of them in the
+                        // step or the value (RTX 3080, 2026-12-08), so it is judged on the pixels
+                        // stable under c ± PROBE. The Mandelbrot sets hold the 1% bound.
+                        let kind = if name.contains("Julia") {
+                            Kind::Chaotic
+                        } else {
+                            Kind::Iterated
+                        };
+                        cpu_cases.push((
+                            format!("{name} (the collection's)"),
+                            formula,
+                            params,
+                            view_at,
+                            kind,
+                        ));
+                    }
+                    Err(e) => push_check(
+                        &mut checks,
+                        &mut last_check_t,
+                        SelfCheck {
+                            category: "Custom formula (GPU)",
+                            name: format!("{name} (the collection's): GPU = CPU interpreter"),
+                            params: String::new(),
+                            result: format!("does not read: {e}"),
+                            threshold: "reads",
+                            pass: false,
+                        },
+                    ),
+                }
+            }
             // The functions-once cases report as ONE check (their total, and the worst function).
             let (mut once_n, mut once_bad, mut once_escaped, mut once_worst) = (0u64, 0u64, 0u64, (0u64, String::new()));
             for (label, formula, params, (cx, cy, span), kind) in cpu_cases {
@@ -8965,7 +9070,46 @@ impl FractadyneApp {
                 // uniform, the waves' pipelines and the aggregates.
                 (T::Sine, P { sine_harmonics: 4, phase: 30.0, ..d }, "sine wave with 4 harmonics overlaid at phase 30"),
                 (T::Outline, d, "outline (a triangle and a zigzag)"),
+                // The Outline trap from text (0.4.0): "Fd" in the first font the app carries, the
+                // outline the Text… window and `--trap-text` make, through the outline's pipelines.
+                (T::Outline, d, "outline from the text \"Fd\""),
+                // A pivot off the shape's center (user 2026-12-08), through BLA; the check after this
+                // list holds the picture to the pivot's definition, bit for bit.
+                (
+                    T::Star,
+                    P {
+                        rotation: 40.0,
+                        pivot: [0.3, 0.1],
+                        ..d
+                    },
+                    "star turned 40 about a pivot 0.3,0.1 from its center",
+                ),
             ] {
+                if label.starts_with("outline from the text") {
+                    match crate::trap_text::text_outline_in(
+                        "Fd",
+                        &crate::trap_text::FontChoice::Builtin(0),
+                    ) {
+                        Ok((o, n)) => self.coloring.set_outline(Some(o), n),
+                        Err(e) => {
+                            push_check(
+                                &mut checks,
+                                &mut last_check_t,
+                                SelfCheck {
+                                    category: "Trap",
+                                    name: format!(
+                                        "{label} at 1e30x: BLA moves no more pixels than a nudge"
+                                    ),
+                                    params: "the first font the app carries".into(),
+                                    result: format!("no outline: {e}"),
+                                    threshold: "an outline",
+                                    pass: false,
+                                },
+                            );
+                            continue;
+                        }
+                    }
+                }
                 self.coloring.trap_type = shape;
                 self.coloring.trap_place = place;
                 let mut req = self.current_export_request_for(&vp, false);
@@ -9031,6 +9175,78 @@ impl FractadyneApp {
                         pass: false,
                     }),
                 }
+            }
+            // ---- the pivot is the turn about it (user 2026-12-08) ----
+            // A shape turned about a pivot off its center is, by the pivot's definition, the shape
+            // turned as much in place with its center carried round the pivot: c + o − R(θ)·o, the
+            // pivot being c + o. The export of the star placed with a pivot is held to the export of
+            // that placement stated without one, bit for bit, at 1e30x through BLA; the CONTROL, the
+            // same turn about the star's own center, must be another picture.
+            {
+                let (theta, offset, center) = (40.0f32, [0.3f32, 0.1f32], [0.05f32, -0.02f32]);
+                let (s, c) = f64::from(theta).to_radians().sin_cos();
+                let (ox, oy) = (f64::from(offset[0]), f64::from(offset[1]));
+                let carried = [
+                    (f64::from(center[0]) + ox - (c * ox - s * oy)) as f32,
+                    (f64::from(center[1]) + oy - (s * ox + c * oy)) as f32,
+                ];
+                self.coloring.trap_type = T::Star;
+                let mut shots = Vec::new();
+                for place in [
+                    P {
+                        center,
+                        rotation: theta,
+                        pivot: offset,
+                        ..d
+                    },
+                    P {
+                        center: carried,
+                        rotation: theta,
+                        ..d
+                    },
+                    P {
+                        center,
+                        rotation: theta,
+                        ..d
+                    },
+                ] {
+                    self.coloring.trap_place = place;
+                    let mut req = self.current_export_request_for(&vp, false);
+                    (req.width, req.height, req.ss) = (w, h, 1);
+                    req.aa_palette = fractadyne_gpu::PaletteAa::Off;
+                    shots.push(px(&req));
+                }
+                let params = format!(
+                    "corpus07 at 1e30x, {w}x{h}, 25000 iter, BLA on; the star at {center:?} turned {theta} about the point {offset:?} from its center"
+                );
+                let (pass, result) = match (&shots[0], &shots[1], &shots[2]) {
+                    (Some(a), Some(b), Some(k))
+                        if a.len() == b.len() && a.len() == k.len() && !a.is_empty() =>
+                    {
+                        let differ = a
+                            .chunks_exact(4)
+                            .zip(b.chunks_exact(4))
+                            .filter(|(x, y)| x != y)
+                            .count();
+                        let control = changed(k, a);
+                        (
+                            differ == 0 && control >= 0.05,
+                            format!(
+                                "{differ} pixels differ from the placement stated without the pivot; the turn in place changes {:.1}%",
+                                control * 100.0
+                            ),
+                        )
+                    }
+                    _ => (false, "render failed".into()),
+                };
+                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    category: "Trap",
+                    name: "a trap turned about a pivot is the shape turned in place, its center carried round the pivot".into(),
+                    params,
+                    result,
+                    threshold: "0 pixels differ (bit for bit); the control 5% or more",
+                    pass,
+                });
             }
             // ---- the trap placed on the cycle (coloring plan F4, part 2) ----
             // At the trap-shape study's view U, the edge of the period-2 bulb (multiplier 0.976): the
@@ -14251,6 +14467,137 @@ zoom = \"1e94\"
             });
         }
 
+        // ---- Brightness, contrast and saturation (user 2026-11-15) ----
+        // They rewrite the baked palette table (`PaletteAdjust::apply`), so an export with them is,
+        // pixel for pixel, the export without them with each escaped pixel's color put through the
+        // adjustment (`PaletteAdjust::color`, whose OKLab math the color crate's unit tests hold to
+        // its definition). This holds the app's export to that: point sampled, the palette's
+        // anti-aliasing off, at the palette map check's view, the escaped pixels by the count lane.
+        // The only difference allowed is the table's interpolation taken before the adjustment
+        // rather than after. The CONTROL: the unadjusted export must be plainly another picture.
+        if want("palette-adjust") {
+            use fractadyne_color::adjust::PaletteAdjust;
+            let saved_spec = self.coloring_spec();
+            let saved = (
+                self.fractal,
+                self.julia_mode,
+                self.dual,
+                self.render_cfg.max_iter,
+                self.render_cfg.auto_iter,
+                self.effects.light,
+                self.effects.de,
+            );
+            self.fractal = FractalKind::Mandelbrot;
+            self.julia_mode = false;
+            self.dual = false;
+            self.render_cfg.auto_iter = false;
+            self.render_cfg.max_iter = 8_000;
+            self.effects.light = false;
+            self.effects.de = false;
+            self.coloring.hook.turn_off();
+            self.coloring.color_method = crate::ColorMethod::Smooth;
+            self.coloring.use_custom_palette = false;
+            self.coloring.use_duotone = false;
+            self.coloring.use_binary = false;
+            self.coloring.palette_idx = fractadyne_color::preset_by_id("unity").unwrap_or(0);
+            self.coloring.normalize_live = false;
+            self.coloring.normalize_fit = false;
+            let (w, h) = (160u32, 90u32);
+            let at = |s: &str| {
+                fractadyne_core::parse_bf_prec(s, 256).expect("the tour point's coordinate")
+            };
+            let mut vp = Viewport::new(w as f64, h as f64);
+            vp.set_center_mag(
+                at("-1.178853950372678747911373866849720956148855"),
+                at("0.1853420232408490265512092752061929308714979"),
+                1e10,
+            );
+            let adjust = PaletteAdjust {
+                brightness: 0.35,
+                contrast: 0.4,
+                saturation: 0.6,
+            };
+            let mut lanes = self.lanes_request_for(&vp, false, None);
+            (lanes.width, lanes.height) = (w, h);
+            let mut shots = Vec::new();
+            for a in [PaletteAdjust::NEUTRAL, adjust] {
+                self.coloring.palette_adjust = a;
+                let mut req = self.current_export_request_for(&vp, false);
+                (req.width, req.height, req.ss) = (w, h, 1);
+                req.aa_palette = fractadyne_gpu::PaletteAa::Off;
+                let (progress, cancel) = (
+                    std::sync::atomic::AtomicU32::new(0),
+                    std::sync::atomic::AtomicBool::new(false),
+                );
+                shots.push(
+                    fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel)
+                        .ok()
+                        .map(|x| x.pixels),
+                );
+            }
+            (
+                self.fractal,
+                self.julia_mode,
+                self.dual,
+                self.render_cfg.max_iter,
+                self.render_cfg.auto_iter,
+                self.effects.light,
+                self.effects.de,
+            ) = saved;
+            self.apply_coloring_spec(&saved_spec);
+            let counts: Option<Vec<f32>> = fractadyne_gpu::render_lanes(
+                device,
+                queue,
+                &lanes,
+                crate::tunables::CORRECT_WORK_BUDGET,
+            )
+            .ok()
+            .map(|r| r.pixels.chunks_exact(4).map(|t| t[0]).collect());
+            let (pass, result) = match (&shots[0], &shots[1], &counts) {
+                (Some(n), Some(a), Some(counts))
+                    if n.len() == a.len() && n.len() == counts.len() * 4 && !n.is_empty() =>
+                {
+                    let level = |x: &[f32], y: [f32; 3]| {
+                        (0..3)
+                            .map(|k| (x[k] - y[k]).abs() * 255.0)
+                            .fold(0.0f32, f32::max)
+                    };
+                    let (mut escaped, mut bad, mut worst, mut control) =
+                        (0usize, 0usize, 0.0f32, 0usize);
+                    for ((u, v), &count) in n.chunks_exact(4).zip(a.chunks_exact(4)).zip(counts) {
+                        if count < 0.0 {
+                            continue;
+                        }
+                        escaped += 1;
+                        let d = level(v, adjust.color([u[0], u[1], u[2]]));
+                        worst = worst.max(d);
+                        bad += (d > 1.0) as usize;
+                        control += (level(v, [u[0], u[1], u[2]]) > 1.0) as usize;
+                    }
+                    let share = |k: usize| k as f64 / escaped.max(1) as f64;
+                    (
+                        escaped > 1000 && share(bad) <= 0.005 && share(control) >= 0.25,
+                        format!(
+                            "{:.2}% of {escaped} escaped pixels more than 1 level from the adjusted color (max {worst:.2} levels); the unadjusted export {:.0}% apart",
+                            share(bad) * 100.0,
+                            share(control) * 100.0
+                        ),
+                    )
+                }
+                _ => (false, "no render, or no count lane".into()),
+            };
+            push_check(&mut checks, &mut last_check_t, SelfCheck {
+                category: "export",
+                name: "brightness, contrast and saturation are each color put through the adjustment".into(),
+                params: format!(
+                    "the coloring-method tour's point at 1e10x, {w}x{h}, ss 1, point sampled, unity; brightness 0.35, contrast 0.4, saturation 0.6"
+                ),
+                result,
+                threshold: "over 1000 escaped pixels; at most 0.5% more than 1 level apart; the control 25% or more",
+                pass,
+            });
+        }
+
         // ---- Equalize colors (coloring plan C6) ----
         // The GPU's equalized map against its CPU definition (`fractadyne_core::coloring::equalized`
         // over the count lane), at the transfer check's point: linear, square root and log windows,
@@ -14572,6 +14919,14 @@ zoom = \"1e94\"
         // Not the frame before's, whose reference the frame after it was given: `tour_formula_values`.
         if want("tour-formula-values") {
             for c in self.tour_formula_values_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
+        // ---- A rendered tour's frames are drawn in their keyframes' coloring (format 6, 0.4.0) ----
+        // Smooth, the stripe average, the trap's star, then the palette half a cycle on: `tour_coloring`.
+        if want("tour-coloring") {
+            for c in self.tour_coloring_checks(device, queue) {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
@@ -17006,13 +17361,162 @@ zoom = \"1e94\"
             ("custom-zpc-1e40", "z = z^2 + p1*z + c", &[(0.25, -0.1)], "2.5825378554724790808958856226538137436477114325577125141614518618614686040981e-1", "2.00864055425637292686986232460580778294541444653850380864716747871520178888717e-1", 1.0e40, 2000, 2),
             ("custom-zsq-spiral-1e100", "z = z^2 + c", &[], "-2.8041054305504546698407770028983979273643258419006230007410381499044388400475119315630293940283589087269554184451138185325406436e-2", "6.94892753899652385892994339498967288039114990163797857613653087250435024223067409755982283759024506296110477464801459921366328420e-1", 1.0e100, 60000, 0),
         ];
-        let all_specs: Vec<(GoldenSpec, Option<(&'static str, &'static [(f64, f64)])>)> = specs
-            .iter()
-            .map(|s| (*s, None))
-            .chain(custom_specs.iter().map(|&(name, src, params, cx, cy, zoom, iter, palette)| {
-                ((name, FractalKind::Custom, cx, cy, zoom, iter, crate::ColorMethod::Smooth, palette, false), Some((src, params)))
-            }))
-            .collect();
+        // ⭐THE 0.4.0 COLORINGS (user 2026-12-08: golden images for the new colorings before
+        // 0.4.0-beta.1). Each one's math is held to its definition by its own group; a golden is what
+        // catches the picture changing between builds with every check still passing, as relief once
+        // did. Each is set on top of the pins below by its setup and taken off after it (the settings
+        // as they were before it, and the Julia view's), so the goldens above render as they always
+        // have. The flags are the CLI's for the same picture, for the line that reproduces it.
+        // (name, fractal, cx, cy, zoom, iter, method, palette, the CLI flags, the setup)
+        type ColoringGoldenSpec = (
+            &'static str,
+            FractalKind,
+            &'static str,
+            &'static str,
+            f64,
+            u32,
+            crate::ColorMethod,
+            usize,
+            &'static str,
+            fn(&mut crate::FractadyneApp),
+        );
+        let coloring_specs: &[ColoringGoldenSpec] = &[
+            (
+                "seahorse-angle-rays-1e6",
+                FractalKind::Mandelbrot,
+                SX,
+                SY,
+                1.0e6,
+                4000,
+                crate::ColorMethod::Smooth,
+                1,
+                "--angle-phase 0.75 --equipotential-rays",
+                |a| {
+                    a.coloring.angle_phase = 0.75;
+                    a.coloring.rays = true;
+                },
+            ),
+            (
+                "seahorse-equipotentials-edge-1e6",
+                FractalKind::Mandelbrot,
+                SX,
+                SY,
+                1.0e6,
+                4000,
+                crate::ColorMethod::Smooth,
+                1,
+                "--equipotentials --edge",
+                |a| {
+                    a.effects.grid = true;
+                    a.effects.edge = true;
+                },
+            ),
+            (
+                "seahorse-orbit-shape",
+                FractalKind::Mandelbrot,
+                SX,
+                SY,
+                2.0e3,
+                1500,
+                crate::ColorMethod::OrbitShape,
+                1,
+                "--orbit-shape spike",
+                |a| {
+                    a.coloring.orbit_shape = fractadyne_core::coloring::ShapeKind::Spike;
+                },
+            ),
+            (
+                "seahorse-trap-text",
+                FractalKind::Mandelbrot,
+                SX,
+                SY,
+                2.0e3,
+                1500,
+                crate::ColorMethod::OrbitTrap,
+                1,
+                "--trap outline --trap-text Fd",
+                |a| {
+                    a.coloring.trap_type = crate::TrapType::Outline;
+                    if let Ok((o, n)) = crate::trap_text::text_outline_in(
+                        "Fd",
+                        &crate::trap_text::FontChoice::Builtin(0),
+                    ) {
+                        a.coloring.set_outline(Some(o), n);
+                    }
+                },
+            ),
+            (
+                "julia-rabbit-basins",
+                FractalKind::Mandelbrot,
+                "0.0",
+                "0.0",
+                0.8,
+                2000,
+                crate::ColorMethod::Smooth,
+                0,
+                "--julia --julia-c -0.123 0.745 --interior basin",
+                |a| {
+                    a.julia_mode = true;
+                    a.julia_c = (-0.123, 0.745);
+                    a.coloring.interior = Some(crate::InteriorMode::Basin);
+                },
+            ),
+            (
+                "period-inside",
+                FractalKind::Mandelbrot,
+                "-0.5",
+                "0.0",
+                1.0,
+                2000,
+                crate::ColorMethod::Smooth,
+                0,
+                "--interior period",
+                |a| {
+                    a.coloring.interior = Some(crate::InteriorMode::Period);
+                },
+            ),
+        ];
+        type GoldenExtra = Option<(&'static str, fn(&mut crate::FractadyneApp))>;
+        type GoldenRow = (
+            GoldenSpec,
+            Option<(&'static str, &'static [(f64, f64)])>,
+            GoldenExtra,
+        );
+        let all_specs: Vec<GoldenRow> =
+            specs
+                .iter()
+                .map(|s| (*s, None, None))
+                .chain(custom_specs.iter().map(
+                    |&(name, src, params, cx, cy, zoom, iter, palette)| {
+                        (
+                            (
+                                name,
+                                FractalKind::Custom,
+                                cx,
+                                cy,
+                                zoom,
+                                iter,
+                                crate::ColorMethod::Smooth,
+                                palette,
+                                false,
+                            ),
+                            Some((src, params)),
+                            None,
+                        )
+                    },
+                ))
+                .chain(coloring_specs.iter().map(
+                    |&(name, fractal, cx, cy, zoom, iter, method, palette, flags, setup)| {
+                        (
+                            (name, fractal, cx, cy, zoom, iter, method, palette, false),
+                            None,
+                            Some((flags, setup)),
+                        )
+                    },
+                ))
+                .collect();
+        // A coloring golden's settings to put back before the next golden (and after the last).
+        let mut undo: Option<(fractadyne_state::ColoringSpec, bool, (f64, f64))> = None;
         // 1920x1080, raised from 320x240 (2026-08-22). 27x the pixels: a rendering
         // regression that survives 2M pixels is not one worth calling a golden, and the
         // old 76,800-pixel frames were coarse enough that fine filament structure fell
@@ -17065,7 +17569,13 @@ zoom = \"1e94\"
                 }
             }
         }
-        for &((name, fractal, cx, cy, zoom, iter, method, palette, relief), custom) in &all_specs {
+        for &((name, fractal, cx, cy, zoom, iter, method, palette, relief), custom, extra) in
+            &all_specs
+        {
+            if let Some((spec, julia, c)) = undo.take() {
+                self.apply_coloring_spec(&spec);
+                (self.julia_mode, self.julia_c) = (julia, c);
+            }
             // A filter matches goldens by group tag or by individual spec name
             // (`--selftest-filter multibrot3-1e6` re-renders one golden in seconds).
             if !(want("goldens") || filter.as_ref().is_some_and(|f| name.contains(f.as_str()))) {
@@ -17107,15 +17617,32 @@ zoom = \"1e94\"
             self.effects.de = false;
             self.render_cfg.auto_iter = false;
             self.render_cfg.max_iter = iter;
+            if let Some((_, setup)) = extra {
+                undo = Some((self.coloring_spec(), self.julia_mode, self.julia_c));
+                setup(self);
+            }
             let mut vp = Viewport::new(gw as f64, gh as f64);
             vp.center_x = fractadyne_core::parse_bf(cx).unwrap();
             vp.center_y = fractadyne_core::parse_bf(cy).unwrap();
             vp.units_per_pixel = fractadyne_core::FloatExp::from_f64(3.0 / (gh as f64 * zoom));
             vp.precision = fractadyne_core::precision_for_magnification(zoom);
-            let mut req = self.current_export_request_for(&vp, false);
+            // The view's own Julia setting (pinned off above; `julia-rabbit-basins` turns it on).
+            let mut req = self.current_export_request_for(&vp, self.julia_mode);
             req.width = gw;
             req.height = gh;
             req.ss = 1;
+            // The palette fitted to the frame where an export fits it (the orbit's shape always, the
+            // trap with "Always fit range"), as `--render` does: without it the orbit-shape golden was
+            // drawn at the trap's fixed rate, nearly one color, and not the picture its line makes.
+            // No golden before the 0.4.0 colorings fits (none is a trap or the orbit's shape).
+            if self.trap_fit_wanted() {
+                let _ = self.fit_trap_to_frame(
+                    device,
+                    queue,
+                    &mut req,
+                    &std::sync::atomic::AtomicBool::new(false),
+                );
+            }
             let family = match custom {
                 Some((src, params)) if params.is_empty() => format!("--formula \"{src}\""),
                 Some((src, params)) => format!(
@@ -17127,8 +17654,9 @@ zoom = \"1e94\"
             let reproduce = format!(
                 "fractadyne --render --out {name}.png {family} --center {cx} {cy} \
                  --zoom {zoom} --size {gw} --iter {iter} --ss 1 --method {} --palette {palette} \
-                 --no-watermark",
-                method.key()
+                 --no-watermark{}",
+                method.key(),
+                extra.map_or(String::new(), |(flags, _)| format!(" {flags}"))
             );
             let progress = std::sync::atomic::AtomicU32::new(0);
             let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -17202,6 +17730,11 @@ zoom = \"1e94\"
         }
         // Their refusals are counted there, not against the next check pushed.
         guard_sync();
+        // The last coloring golden's settings off again.
+        if let Some((spec, julia, c)) = undo.take() {
+            self.apply_coloring_spec(&spec);
+            (self.julia_mode, self.julia_c) = (julia, c);
+        }
         // The custom goldens leave a custom formula selected; nothing after them should inherit it.
         self.custom = None;
         self.fractal = FractalKind::Mandelbrot;
@@ -17533,6 +18066,7 @@ mod formula_slice;
 mod hold_view;
 mod round_trip;
 mod speed_rounds;
+mod tour_coloring;
 mod tour_formula_values;
 mod tour_trap_fit;
 mod trap_fit_view;
