@@ -132,6 +132,22 @@ pub(crate) fn hold_unreferenced(
     will_reproject && frozen_budget != 0 && is_pert && !had_ref && has_ref_now
 }
 
+/// ⭐Whether a frame [`will_reproject`] planned must HOLD because another reference installed in the
+/// same frame while its walk resumes (2026-12-09). Planned as a reprojection, the frame kept its walk
+/// where it was, at a finished walk's end its empty tail; the install let it dispatch that resume,
+/// against an orbit the walk was not computed for. At 2.37e4000x in a `--shot`
+/// (`validation/e4000-misiurewicz.fdn`) the GPU no longer held the walk's state either: `⚠WALK STATE
+/// GONE` 25-30 ms after each run's first full-length reference, and that frame drew the blank state.
+/// Held, the next frame plans its walk for the new reference. A walk that starts at 0 resumes nothing.
+pub(crate) fn hold_stale_walk(
+    will_reproject: bool,
+    chunk_range: Option<[u32; 2]>,
+    planned_orbit: u64,
+    orbit_now: u64,
+) -> bool {
+    will_reproject && planned_orbit != orbit_now && chunk_range.is_some_and(|[start, _]| start > 0)
+}
+
 /// The iteration texture a live frame renders at.
 ///
 /// ⭐Constructed in ONE place — [`Resolution::panel`], at the top of `build_params`, from the panel

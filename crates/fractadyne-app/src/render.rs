@@ -9891,6 +9891,8 @@ impl FractadyneApp {
         // can install later in this same frame (the off-thread build lands at the install below).
         let (planned_frozen, planned_had_ref) =
             (self.perf.frozen_budget[vidx], self.ref_cache[vidx].ref_pt.is_some());
+        // …and the reference the walk is planned against (`frame_plan::hold_stale_walk`).
+        let planned_orbit = self.ref_cache[vidx].orbit_id;
         // A reproject frame re-samples the frozen texture, so it must land on the SAME resolution as
         // the frame that produced it; recomputing from a moving budget would drift `fit` off 1.
         let tdr_steps = if offscreen {
@@ -11098,6 +11100,19 @@ impl FractadyneApp {
                     is_pert,
                     planned_had_ref,
                     self.ref_cache[vi].ref_pt.is_some(),
+                )
+            {
+                too_stale = true;
+            }
+            // ⭐…and so does one whose walk RESUMES against a reference that installed after it was
+            // planned (2026-12-09; `frame_plan::hold_stale_walk`): the 2.37e4000x `--shot`'s
+            // `⚠WALK STATE GONE` and its black frame. The next frame plans a walk for this reference.
+            if !offscreen
+                && crate::render::frame_plan::hold_stale_walk(
+                    will_reproject,
+                    chunk_range,
+                    planned_orbit,
+                    self.ref_cache[vi].orbit_id,
                 )
             {
                 too_stale = true;

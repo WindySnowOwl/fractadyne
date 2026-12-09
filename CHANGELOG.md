@@ -12,6 +12,13 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A deep view that holds its picture no longer resumes an old calculation when a new reference
+  arrives.** At extreme depth the view holds its last picture while a reference orbit builds. When
+  the reference arrived, that frame could still run the step it had planned for the old one: it
+  resumed the finished calculation from per-pixel state the graphics card no longer held, drew from
+  a blank state, and the log said `⚠WALK STATE GONE`. It happened every time at the
+  `validation/e4000-misiurewicz.fdn` view (2.37e4000×), 35 to 55 s in. That frame now keeps holding
+  the picture, and the next one starts calculating with the new reference.
 - **The help says what `--interior-fit` does in a `--render`.** It said a `--render` keeps the
   inside's palette at the fixed rate, as it once did. Since 0.4.0-beta.1 a `--render` fits it to the
   trap values of its own picture, measured with one more pass, as a rendered tour's frames are; the
