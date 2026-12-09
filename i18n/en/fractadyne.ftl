@@ -3189,7 +3189,7 @@ panel-stat-gloss-off = Gloss shapes the relief light's highlight: in Effects, tu
 # decomposition switch with a Strength slider. "Angle" is the angle of the orbit's last point, seen from 0.
 panel-angle-phase = Angle phase
 panel-angle-phase-hover = Turn the palette along each band of the escape count by the angle at which each orbit escapes, over any method: the colors fan out along the field lines and start over at each band. The number is how many palette cycles one full turn of the angle takes, negative the other way round; a whole number leaves no seam, and 0 is off. Moving it off 0 calculates the view again once; after that it only recolors. Also --angle-phase X for --render.
-# A line under Method while Angle phase is not 0; a click on it sets it back to 0.
+# A line under the Angle phase slider while it is not 0; a click on it sets it back to 0.
 panel-method-angle-phase = Angle phase is added to this method
 panel-method-angle-phase-hover = Angle phase turns the palette along each band on top of the method, so different methods can look alike. Click to set it back to 0.
 panel-binary-decomposition = Binary decomposition

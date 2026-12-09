@@ -263,10 +263,42 @@ impl crate::FractadyneApp {
         let r = labelled(ui, &tr!(panel_angle_phase), |ui| {
             ui.add(egui::Slider::new(&mut self.coloring.angle_phase, crate::slider_range::ANGLE_PHASE))
         });
+        if self.dialogs.uitest_angle_scroll {
+            r.scroll_to_me(Some(egui::Align::Center));
+        }
+        if ui.clip_rect().contains_rect(r.rect) {
+            let track = egui::vec2(ui.spacing().slider_width, r.rect.height());
+            self.perf.layout.angle_track = Some(egui::Rect::from_min_size(r.rect.min, track));
+        }
         if slider_double_clicked(&r) {
             self.coloring.angle_phase = 0.0;
         }
         r.on_hover_text(format!("{}\n\n{}", tr!(panel_angle_phase_hover), tr!(panel_double_click_reset)));
+        // ⭐Angle phase is added to whichever method is chosen, and its cells can swamp it: at -1.5
+        // most methods look alike, and a switch looked as if it left Decomposition's picture behind
+        // (user, 2026-11-29). Said here while it is on; a click sets it to 0.
+        // ⛔**UNDER the slider, never above it** (user, 2026-12-09). Under Method, the line appeared
+        // as a drag of the slider left 0, moved the slider down a row mid-drag, and the drag stopped
+        // there: `--uitest`'s `angle-phase-drag` step ended at 0.1, not 2.8, and passes with the line
+        // here, where it moves only the rows below the slider. (Why the drag let go was not looked
+        // into.)
+        if self.coloring.angle_phase != 0.0 {
+            let accent = ui.visuals().selection.stroke.color;
+            let line = egui::Label::new(
+                egui::RichText::new(tr!(panel_method_angle_phase))
+                    .small()
+                    .color(accent),
+            )
+            .truncate()
+            .sense(egui::Sense::click());
+            let r = ui.add(line);
+            self.perf.layout.phase_note = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
+            if r.on_hover_text(tr!(panel_method_angle_phase_hover))
+                .clicked()
+            {
+                self.coloring.angle_phase = 0.0;
+            }
+        }
         ui.checkbox(&mut self.coloring.binary_decomposition, tr!(panel_binary_decomposition))
             .on_hover_text(tr!(panel_binary_decomposition_hover));
         if self.coloring.binary_decomposition {
@@ -872,7 +904,7 @@ impl FractadyneApp {
         self.perf.layout.formula_track = None;
         self.perf.layout.light_dial = None;
         self.perf.layout.phase_note = None;
-        self.perf.layout.method_box = None;
+        self.perf.layout.angle_track = None;
         self.perf.layout.normalize_box = None;
         self.perf.layout.fit_range_box = None;
         self.perf.layout.scale_box = None;
@@ -1017,11 +1049,6 @@ impl FractadyneApp {
                         // The list is closed: a forced tooltip ends with it.
                         self.dialogs.uitest_method_tooltip = None;
                     }
-                    if self.dialogs.uitest_method_scroll {
-                        combo.response.scroll_to_me(Some(egui::Align::Center));
-                    }
-                    let seen = ui.clip_rect().contains_rect(combo.response.rect);
-                    self.perf.layout.method_box = seen.then_some(combo.response.rect);
                     combo.response.on_hover_text(tr!(panel_method_hover));
                     // The method sheet: this view in every method, side by side (B7).
                     if ui.small_button(crate::icons::GALLERY).on_hover_text(tr!(method_sheet_open_hover)).clicked() {
@@ -1064,20 +1091,6 @@ impl FractadyneApp {
                         if ui.add(egui::Label::new(warn).truncate().sense(egui::Sense::click())).on_hover_text(hover).clicked() {
                             self.color_hook_dialog.open = true;
                         }
-                    }
-                }
-                // ⭐Angle phase is added to whichever method is chosen, and its cells can swamp it: at
-                // -1.5 most methods look alike, and a switch looked as if it left Decomposition's
-                // picture behind (user, 2026-11-29). Said here, under the method; a click sets it to 0.
-                if self.coloring.angle_phase != 0.0 && ColorMethod::Decomposition.lacks(caps).is_none() {
-                    let accent = ui.visuals().selection.stroke.color;
-                    let line = egui::Label::new(egui::RichText::new(tr!(panel_method_angle_phase)).small().color(accent))
-                        .truncate()
-                        .sense(egui::Sense::click());
-                    let r = ui.add(line);
-                    self.perf.layout.phase_note = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
-                    if r.on_hover_text(tr!(panel_method_angle_phase_hover)).clicked() {
-                        self.coloring.angle_phase = 0.0;
                     }
                 }
                 // The Smooth method's band texture (E1): a statistic moves the band edges along its

@@ -657,9 +657,13 @@ enum Screen {
     AngleBinary,
     /// ...neither but the rays alone: another picture, no pass...
     AngleRays,
-    /// ...then Angle phase at 1 alone, and a click on the line under Method that says it is on: the
-    /// phase at 0, and the line gone...
+    /// ...then Angle phase at 1 alone, and a click on the line under its slider that says it is on:
+    /// the phase at 0, and the line gone...
     AngleNoteClick,
+    /// ...then the slider dragged from 0 in Triangle inequality, whose rows have Angle phase right
+    /// under Method (user, 2026-12-09: the line, then above the slider, appeared as the drag left 0
+    /// and the drag stopped): the phase where the drag ended, and the line under the slider...
+    AnglePhaseDrag,
     /// "Normalize deep colors" on and "Always fit range" off, and a click on each in the panel (user,
     /// 2026-11-29): in Distance both are grayed out and nothing changes...
     NormalizeBoxesDistance,
@@ -1131,6 +1135,12 @@ const UITEST_SLIDER_INSIDE: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" 0 0.
 const UITEST_SLIDER_FE: &str = "z = z^2 + c + p1\n; @param p1 \"Shift\" -2e-44 2e-44 4e-45";
 /// How far along the slider's track they press (about where both defaults are) and let go.
 const UITEST_SLIDER_DRAG: (f32, f32) = (0.6, 0.1);
+/// The `angle-phase-drag` step's, on Angle phase's track (-4 to 4): pressed in the middle, at 0, and
+/// let go at 0.8 of it, about 2.4 to 2.9 by where egui insets the handle's ends. Where the phase may
+/// end: the first of the 15 moves, 0.02 along, takes it to about 0.2, so a drag that stops there
+/// is far outside.
+const UITEST_ANGLE_DRAG: (f32, f32) = (0.5, 0.8);
+const UITEST_ANGLE_DRAG_ENDS: (f32, f32) = (2.2, 3.2);
 /// The `formula-slider-*long` steps' drag: how many moves, one a frame (2.7 s of them at 18 ms a
 /// frame), how far along the track it turns back, and where it is let go. ⚠Both are clear of the
 /// track's ends by more than the handle's radius, 9% of an 80-point track (a fresh panel's): at 0.1
@@ -2234,6 +2244,7 @@ fn build_steps() -> Vec<Step> {
         screen("angle-binary", Screen::AngleBinary),
         screen("angle-rays", Screen::AngleRays),
         screen("angle-note-click", Screen::AngleNoteClick),
+        screen("angle-phase-drag", Screen::AnglePhaseDrag),
         screen("normalize-boxes-distance", Screen::NormalizeBoxesDistance),
         screen("normalize-boxes-trap", Screen::NormalizeBoxesTrap),
         screen("normalize-boxes-smooth", Screen::NormalizeBoxesSmooth),
@@ -5412,7 +5423,7 @@ impl FractadyneApp {
         self.dialogs.uitest_effects_scroll = false;
         self.dialogs.uitest_inside_trap_scroll = false;
         self.dialogs.uitest_navigate_scroll = false;
-        self.dialogs.uitest_method_scroll = false;
+        self.dialogs.uitest_angle_scroll = false;
         self.dialogs.uitest_normalize_scroll = false;
         if self.dialogs.uitest_effects_open == Some(true) {
             self.dialogs.uitest_effects_open = Some(false);
@@ -6793,7 +6804,7 @@ impl FractadyneApp {
                     use crate::UiPointer::{SpotMove, SpotPress, SpotRelease};
                     let (m, p, r) = (SpotMove(PhaseNote), SpotPress(PhaseNote), SpotRelease(PhaseNote));
                     // The steps before can leave the panel scrolled past the line.
-                    self.dialogs.uitest_method_scroll = true;
+                    self.dialogs.uitest_angle_scroll = true;
                     self.harness.uitest_pointer = [m, m, m, m, m, m, p, r].into_iter().collect();
                     self.harness.uitest_dial_seen = None;
                     self.harness.uitest_dial_waits = 0;
@@ -6802,6 +6813,26 @@ impl FractadyneApp {
                     self.dialogs.uitest_effects_open = Some(true);
                     self.dialogs.uitest_effects_scroll = true;
                 }
+            }
+            // Down on the track's middle, where the phase is 0, then small moves to where it is let go.
+            Screen::AnglePhaseDrag => {
+                use crate::UiPointer::{AngleTrackMove, AngleTrackPress, AngleTrackRelease};
+                self.coloring.color_method = crate::ColorMethod::TriangleIneq;
+                self.coloring.angle_phase = 0.0;
+                self.coloring.binary_decomposition = false;
+                self.coloring.rays = false;
+                self.dialogs.right_panel_open = true;
+                self.dialogs.uitest_angle_scroll = true;
+                let (from, to) = UITEST_ANGLE_DRAG;
+                let mut q: std::collections::VecDeque<_> =
+                    [AngleTrackMove(from), AngleTrackPress(from)]
+                        .into_iter()
+                        .collect();
+                q.extend((1..=15).map(|k| AngleTrackMove(from + (to - from) * k as f32 / 15.0)));
+                q.push_back(AngleTrackRelease(to));
+                self.harness.uitest_dial_seen = None;
+                self.harness.uitest_dial_waits = 0;
+                self.harness.uitest_pointer = q;
             }
             // The angle steps' view, in each method; both boxes as a new session has them.
             Screen::NormalizeBoxesDistance | Screen::NormalizeBoxesTrap | Screen::NormalizeBoxesSmooth => {
@@ -8844,19 +8875,45 @@ impl FractadyneApp {
             });
         }
 
-        // ---- the line under Method while Angle phase is on (user, 2026-11-29) ----
+        // ---- the line under Angle phase while it is on (user, 2026-11-29) ----
         // The events are placed by where the line was drawn, so without it nothing is clicked and the
-        // phase stays at 1. Gone afterwards counts only with the Method box above it on screen: with
-        // the panel scrolled past both (the first walk, 2026-11-29) a line still drawn would pass too.
+        // phase stays at 1. Gone afterwards counts only with the slider above it on screen: with the
+        // panel scrolled past both (the first walk, 2026-11-29) a line still drawn would pass too.
         if let StepKind::Screen(Screen::AngleNoteClick) = step.kind {
-            let (note, method) = (self.perf.layout.phase_note, self.perf.layout.method_box);
+            let (note, track) = (self.perf.layout.phase_note, self.perf.layout.angle_track);
             let phase = self.coloring.angle_phase;
-            let ok = phase == 0.0 && note.is_none() && method.is_some() && self.harness.uitest_pointer.is_empty();
+            let ok = phase == 0.0
+                && note.is_none()
+                && track.is_some()
+                && self.harness.uitest_pointer.is_empty();
             checks.push(Check {
                 name: "angle-note-click-sets-the-phase-to-0".into(),
                 verdict: if ok { Verdict::Pass } else { Verdict::Fail },
                 detail: format!(
-                    "Angle phase {phase} (it was 1); the line at {note:?}, the Method box at {method:?}; {} pointer events left; {} frames waited for the line to stay put",
+                    "Angle phase {phase} (it was 1); the line at {note:?}, the Angle phase slider at {track:?}; {} pointer events left; {} frames waited for the line to stay put",
+                    self.harness.uitest_pointer.len(),
+                    self.harness.uitest_dial_waits
+                ),
+            });
+        }
+
+        // ---- a drag of Angle phase from 0 goes on to where it is let go (user, 2026-12-09) ----
+        // The line that says the phase is on appears as the drag leaves 0. Above the slider, it moved
+        // the slider down a row and the drag stopped there, a little past 0; under it, the drag ends
+        // where it was let go.
+        if let StepKind::Screen(Screen::AnglePhaseDrag) = step.kind {
+            let (note, track) = (self.perf.layout.phase_note, self.perf.layout.angle_track);
+            let phase = self.coloring.angle_phase;
+            let (lo, hi) = UITEST_ANGLE_DRAG_ENDS;
+            let reached = (lo..=hi).contains(&phase);
+            let under = matches!((track, note), (Some(t), Some(n)) if n.top() >= t.bottom());
+            let ok = reached && under && self.harness.uitest_pointer.is_empty();
+            checks.push(Check {
+                name: "angle-phase-drag-from-0-goes-on".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "Angle phase {phase} after a drag in Triangle inequality from the middle of its track (0) to {} of it, want {lo} to {hi}; the slider's track at {track:?}, the line that says it is on at {note:?}, want it under the track; {} pointer events left; {} frames waited for the slider to stay put",
+                    UITEST_ANGLE_DRAG.1,
                     self.harness.uitest_pointer.len(),
                     self.harness.uitest_dial_waits
                 ),
