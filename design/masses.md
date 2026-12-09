@@ -6,7 +6,8 @@ like gravity. How might that work and look?"; after a CPU prototype
 `circling.gif`): "Plan masses for beta 2". The release target beside the standing-wave traps
 (`design/coloring-plan.md` §12). The user's answers to §8 (2026-12-08): Burning Ship included, momentum in
 beta.2, up to four masses for now. Then: "Could we add orbital simulations for the masses?": §9, the masses
-moving in each other's fields (`orbits.py`, `orbits.gif`), PROPOSED, not yet confirmed.
+moving in each other's fields (`orbits.py`, `orbits.gif`), CONFIRMED for beta.2 (the user, 2026-12-08: "yes,
+beta 2"; pushes and swirls move as pulls do; masses that meet pass through each other).
 
 ## 1. What it is
 
@@ -111,7 +112,7 @@ follows from that.
 | 6    | App plumbing: session, view keys, tour fields and keyframes, the command line, caches' keys, the derivative's tools off with their reasons                                                       |
 | 7    | The interface: the panel section, the markers and their drag                                                                                                                                     |
 | 8    | Momentum                                                                                                                                                                                         |
-| 9    | Orbital motion (§9), if confirmed                                                                                                                                                                |
+| 9    | Orbital motion (§9), confirmed 2026-12-08                                                                                                                                                        |
 | 10   | A showcase tour (masses in orbit round the set); translations, CHANGELOG, Help; the gate (self-test, both cards' walks, PLUTO)                                                                   |
 
 ## 6. Tests
@@ -142,7 +143,7 @@ follows from that.
 | Momentum in beta.2 (its frames in tiles only, rule 3.5), or later?                                     | beta.2                              |
 | Up to four masses, or another number?                                                                  | four, "for now"                     |
 
-## 9. Orbital motion for the masses (PROPOSED 2026-12-08, not yet confirmed)
+## 9. Orbital motion for the masses (CONFIRMED for 0.4.0-beta.2, the user 2026-12-08)
 
 The user: "Could we add orbital simulations for the masses?" Prototype: `orbits.py`, `orbits.gif` (a binary
 pair, the figure-eight, a planet round a fixed sun; each frame the set re-rendered with the masses where
@@ -182,5 +183,6 @@ they are, and their trails).
    under 1/r²; the same t giving the same bytes in two runs and in a farm client; each looping preset
    closing within its tolerance; the GPU's frame at t against the CPU twin; a UI walk step that plays,
    pauses and scrubs.
-10. **To ask:** whether pushes and swirls move like the pulls (proposed), or only pulls move; whether
-    masses that meet pass through each other (the softening; proposed) or merge.
+10. **Answered (the user, 2026-12-08):** in beta.2 ("yes, beta 2"); pushes and swirls move as the pulls do
+    ("all 3"); masses that meet pass through each other, the softening keeping a close pass finite ("pass
+    through"), never merge.
