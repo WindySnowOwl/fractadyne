@@ -8674,8 +8674,10 @@ impl FractadyneApp {
             )));
         }
         apply_theme(&cc.egui_ctx, self.theme);
-        // Last, with the device's error and loss handlers in place: the shaders, off this thread.
-        self.startup_gpu = startup_shaders::StartupGpu::start(render_state);
+        // Last, with the device's error and loss handlers in place: the shaders, off this thread. A
+        // one-shot render (`--render` and the modes of its flag) draws no live view, so it gets the
+        // product-fusion probe alone, not the window's renderer (`startup_shaders`).
+        self.startup_gpu = startup_shaders::StartupGpu::start(render_state, !self.render_cli.run);
     }
 
     /// The app's STATE: everything except what needs the window's GPU and egui context, which
