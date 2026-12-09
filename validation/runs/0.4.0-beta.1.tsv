@@ -1,0 +1,8 @@
+utc	version	identity	exit	verdict	config	command
+2026-12-09 04:38:17	0.4.0-beta.1	build 8424, gc7245cc	0	selftest exit 0; logcheck PASS	fresh; window on DISPLAY1 at 100%	fractadyne --selftest
+2026-12-09 04:38:22	0.4.0-beta.1	build 8424, gc7245cc	0	selftest exit 0; logcheck PASS	fresh; window on DISPLAY1 at 100%	fractadyne --selftest --selftest-filter fe-df32-probe --out logs/optin/report.md
+2026-12-09 04:38:45	0.4.0-beta.1	build 8424, gc7245cc	0	motiontest exit 0; logcheck PASS	fresh; window on DISPLAY1 at 100%	fractadyne --motiontest --worker-gpu same
+2026-12-09 04:47:15	0.4.0-beta.1	build 8424, gc7245cc	1	autodive exit 0; logcheck FAIL	fresh; window on DISPLAY1 at 100%	fractadyne --autodive 32 --autodive-timeout 900 --autodive-home 3
+2026-12-09 04:53:39	0.4.0-beta.1	build 8424, gc7245cc	0	livetest exit 0; logcheck PASS	fresh; window on DISPLAY1 at 100%	fractadyne --livetest tours/grand-tour.toml --size 480x270
+2026-12-09 06:27:57	0.4.0-beta.1	build 8424, gc7245cc	0	selftest exit 0; logcheck PASS	fresh; window on DISPLAY1 at 100%	fractadyne --selftest --selftest-filter deep-location --out logs/optin/report.md
+2026-12-09 07:11:22	0.4.0-beta.1	build 8424, gc7245cc	3	autodive exit 3; logcheck PASS	fresh; window on DISPLAY1 at 100%	fractadyne --autodive 32 --autodive-timeout 900 --autodive-home 3
