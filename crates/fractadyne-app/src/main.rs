@@ -5533,11 +5533,11 @@ pub(crate) struct LayoutRects {
     /// The Navigate section's rotation dial (design/view-rotation.md R4), likewise: `--uitest`'s
     /// `turned-dial*` steps press and double-click on it.
     pub(crate) view_dial: Option<egui::Rect>,
-    /// The line under Method that says Angle phase is on (coloring plan D1), likewise, and the Method
-    /// box above it: `--uitest`'s `angle-note-click` step clicks the line, then expects it gone with
-    /// the box still on screen.
+    /// The line under the Angle phase slider that says it is on (coloring plan D1), likewise, and the
+    /// slider's track above it: `--uitest`'s `angle-note-click` step clicks the line, then expects it
+    /// gone with the slider still on screen, and its `angle-phase-drag` step drags the track.
     pub(crate) phase_note: Option<egui::Rect>,
-    pub(crate) method_box: Option<egui::Rect>,
+    pub(crate) angle_track: Option<egui::Rect>,
     /// The panel's "Normalize deep colors" and "Always fit range", likewise (the `normalize-boxes-*`
     /// steps click both).
     pub(crate) normalize_box: Option<egui::Rect>,
@@ -7775,8 +7775,9 @@ struct DialogState {
     /// `--uitest` only: scroll the panel to the rotation dial in Navigate (the `turned-dial*`
     /// screens: earlier steps leave the panel scrolled down past it).
     uitest_navigate_scroll: bool,
-    /// The same for the Coloring section's Method row (the `angle-note-click` step).
-    uitest_method_scroll: bool,
+    /// The same for the Coloring section's Angle phase row (the `angle-note-click` and
+    /// `angle-phase-drag` steps).
+    uitest_angle_scroll: bool,
     /// The same for "Normalize deep colors" (the `normalize-boxes-*`, `tip-*` and `scale-click-*`
     /// steps).
     uitest_normalize_scroll: bool,
@@ -9431,7 +9432,7 @@ impl FractadyneApp {
                 uitest_effects_scroll: false,
                 uitest_inside_trap_scroll: false,
                 uitest_navigate_scroll: false,
-                uitest_method_scroll: false,
+                uitest_angle_scroll: false,
                 uitest_normalize_scroll: false,
                 minimap: s.minimap,
                 script_export_open: false,
@@ -20140,12 +20141,16 @@ impl eframe::App for FractadyneApp {
         // by the last frame's rect landed where the dial had been (the full walk, 2026-11-22: a
         // drag to the dial's top came out below its middle, 3pi/2). At most 120 frames a step:
         // a dial that never draws still lets the step end, and its check says where it was.
-        use crate::UiPointer::{FormulaTrackMove, LightDialMove, LightDialPress, LightDialRelease, SpotMove, SpotPress, SpotRelease, ViewDialMove, ViewDialPress, ViewDialRelease};
+        use crate::UiPointer::{
+            AngleTrackMove, FormulaTrackMove, LightDialMove, LightDialPress, LightDialRelease,
+            SpotMove, SpotPress, SpotRelease, ViewDialMove, ViewDialPress, ViewDialRelease,
+        };
         let dial = match self.harness.uitest_pointer.front() {
             Some(LightDialMove(..) | LightDialPress(..) | LightDialRelease(..)) => Some(self.perf.layout.light_dial),
             // Only the first: the slider's section opens as the step begins, and a drag's own events
             // follow one another at once.
             Some(FormulaTrackMove(_)) if !ctx.input(|i| i.pointer.any_down()) => Some(self.perf.layout.formula_track),
+            Some(AngleTrackMove(_)) if !ctx.input(|i| i.pointer.any_down()) => Some(self.perf.layout.angle_track),
             Some(ViewDialMove(..) | ViewDialPress(..) | ViewDialRelease(..)) => Some(self.perf.layout.view_dial),
             Some(SpotMove(s) | SpotPress(s)) => Some(self.perf.layout.spot(*s)),
             // The release follows its press at once.

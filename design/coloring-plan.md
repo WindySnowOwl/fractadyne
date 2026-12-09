@@ -1873,8 +1873,10 @@ with Edge shading (C3) and Steps (C2).
   Decomposition look alike, so a method switch can look as if it did nothing (the user,
   2026-11-29). The switch itself is right: live, with the palette fitting off, Decomposition to
   Smooth is 0.00 levels from Smooth opened directly, at 0 and at -1.5 (the shots repeat exactly;
-  the two methods are 22.1 and 13.9 apart). A line under Method says Angle phase is on while it
-  is, and a click sets it to 0 (the user's choice; the walk's `angle-note-click` clicks it).
+  the two methods are 22.1 and 13.9 apart). A line under the Angle phase slider says it is on
+  while it is, and a click sets it to 0 (the user's choice; the walk's `angle-note-click` clicks
+  it). It was under Method until 2026-12-09, above the slider, where it appeared mid-drag, moved
+  the slider down and stopped the drag (the user; the walk's `angle-phase-drag`).
 - Normalized exports, tours and zoom videos fit only Smooth (the user's choice, 2026-11-29),
   as the live view does: Distance and Fringe lost their colors too, which predates D1 by the
   code.

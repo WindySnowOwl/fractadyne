@@ -12,6 +12,10 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A drag of Angle phase off 0 no longer stops.** In 0.4.0-beta.1 the line that says Angle phase
+  is on was under Method, above the slider: it appeared as a drag left 0, moved the slider down a
+  row, and the drag stopped there, just past 0. The line is under the slider now, so it moves only
+  the rows below it.
 - **Tours can change the coloring, and a new tour shows every coloring method.** A keyframe can
   carry a `coloring` table with any of `[render.coloring]`'s keys (tour format 6), so one tour can
   move from Smooth iteration to the stripe average to an orbit trap and on: a change takes effect as
@@ -210,7 +214,7 @@ detail is in the git history.
   over at each band. Its number is how many palette cycles a full turn of the angle takes, the
   other way round below 0; a whole number leaves no seam. Where the cells are finer than a pixel,
   the colors blend into the palette's average. It can swamp the method under it, so while it is
-  not 0 a line under the method says so, and a click on that line sets it back to 0. Binary
+  not 0 a line under its slider says so, and a click on that line sets it back to 0. Binary
   decomposition, a checkbox with a Strength,
   darkens the half of each cell whose orbit escaped below the real axis, so light and dark cells
   alternate around the set; with Edge shading, and Steps for flat bands, it gives the classic

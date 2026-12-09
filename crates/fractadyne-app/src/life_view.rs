@@ -24,7 +24,7 @@ pub(crate) enum LifeTool {
 /// A control of the right-hand panel that a scripted pointer aims at ([`UiPointer::SpotMove`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PanelSpot {
-    /// The line under Method that says Angle phase is on.
+    /// The line under the Angle phase slider that says it is on.
     PhaseNote,
     /// The panel's "Normalize deep colors".
     Normalize,
@@ -70,6 +70,10 @@ pub(crate) enum UiPointer {
     FormulaTrackMove(f32),
     FormulaTrackPress(f32),
     FormulaTrackRelease(f32),
+    /// The same on the track of the Coloring section's Angle phase slider (`LayoutRects::angle_track`).
+    AngleTrackMove(f32),
+    AngleTrackPress(f32),
+    AngleTrackRelease(f32),
     /// The pointer on the Effects section's light dial, at a point given as fractions of the rect
     /// the last frame drew it in (`LayoutRects::light_dial`): moved there, the primary button
     /// pressed there, released there. Nothing when it did not draw on screen.
@@ -530,6 +534,21 @@ impl FractadyneApp {
                     },
                 });
             }
+            UiPointer::AngleTrackMove(f)
+            | UiPointer::AngleTrackPress(f)
+            | UiPointer::AngleTrackRelease(f) => {
+                let r = self.perf.layout.angle_track?;
+                let pos = egui::pos2(r.left() + r.width() * f, r.center().y);
+                return Some(match p {
+                    UiPointer::AngleTrackMove(_) => egui::Event::PointerMoved(pos),
+                    _ => egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: matches!(p, UiPointer::AngleTrackPress(_)),
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                });
+            }
             UiPointer::LightDialMove(fx, fy) | UiPointer::LightDialPress(fx, fy) | UiPointer::LightDialRelease(fx, fy) => {
                 let r = self.perf.layout.light_dial?;
                 let pos = r.min + egui::vec2(r.width() * fx, r.height() * fy);
@@ -618,6 +637,9 @@ impl FractadyneApp {
             | UiPointer::FormulaTrackMove(_)
             | UiPointer::FormulaTrackPress(_)
             | UiPointer::FormulaTrackRelease(_)
+            | UiPointer::AngleTrackMove(_)
+            | UiPointer::AngleTrackPress(_)
+            | UiPointer::AngleTrackRelease(_)
             | UiPointer::LightDialMove(..)
             | UiPointer::LightDialPress(..)
             | UiPointer::LightDialRelease(..)
