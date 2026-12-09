@@ -744,8 +744,25 @@ pub(crate) fn holding_for_reference(view: usize, autopilot_active: bool, ref_wai
 /// ⭐So are a custom formula and its values (`custom`, [`FractadyneApp::custom_reference_key`]). Until
 /// 2026-11-30 they were not compared, and a tour whose values changed from frame to frame drew each
 /// deep frame about the reference of the values before it (the self-test `tour-formula-values`).
-fn precomputed_matches(r: &RecomputeResult, eff_iter: u32, precision: usize, aux: BlaAux, custom: u64) -> bool {
-    r.iter == eff_iter && r.req_prec == precision && BlaAux::of(r) == aux && r.custom == custom
+///
+/// ⭐And a series skip only where this frame allows one (`skip_ok`: its own build's `do_sa`). A
+/// coloring that reads the whole orbit (the stripe average, the trap, the orbit's shape) blocks the
+/// skip, and an export takes the reference's skip as it is: until 2026-12-08 a tour whose keyframe
+/// switched Smooth to the stripe average drew that frame about the reference built for Smooth, its
+/// skipped iterations missing from every pixel's average (the self-test `tour-coloring`).
+fn precomputed_matches(
+    r: &RecomputeResult,
+    eff_iter: u32,
+    precision: usize,
+    aux: BlaAux,
+    custom: u64,
+    skip_ok: bool,
+) -> bool {
+    r.iter == eff_iter
+        && r.req_prec == precision
+        && BlaAux::of(r) == aux
+        && r.custom == custom
+        && (skip_ok || r.sa.skip == 0)
 }
 
 /// What a reference's BLA tree folds into its aggregate lanes, as the app's coloring sets it: the
@@ -5000,7 +5017,15 @@ impl FractadyneApp {
                     // Fallback is always safe.
                     let res = match src {
                         RefSource::Precomputed(r)
-                            if precomputed_matches(&r, eff_iter, precision, self.bla_aux(), self.custom_reference_key()) =>
+                            if precomputed_matches(
+                                &r,
+                                eff_iter,
+                                precision,
+                                self.bla_aux(),
+                                self.custom_reference_key(),
+                                self.export_fresh_reference_inputs(vp, julia)
+                                    .is_none_or(|i| i.do_sa),
+                            ) =>
                         {
                             *r
                         }

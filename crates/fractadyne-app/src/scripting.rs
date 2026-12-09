@@ -3622,6 +3622,22 @@ impl FractadyneApp {
         frame_budget
     }
 
+    /// The coloring a sampled frame's keyframes name (format 6), as [`Self::apply_sampled_settings`]
+    /// puts it on: the table's settings as the tour started (`apply_tour_coloring`), with the keys the
+    /// keyframes have named up to this frame on them. `None` when none has, or it is the coloring now.
+    fn sampled_coloring_spec(&self, s: &Sampled) -> Option<fractadyne_state::ColoringSpec> {
+        let list = s.coloring.as_ref()?;
+        let now = self.coloring_spec();
+        let mut spec = now.clone();
+        if let Some(base) = &self.tour_coloring_base {
+            crate::coloring_fields::copy_table_fields(base, &mut spec);
+        }
+        for (k, v) in list.iter() {
+            crate::coloring_fields::read_key(&mut spec, k, v, &mut Vec::new());
+        }
+        (spec != now).then_some(spec)
+    }
+
     pub(crate) fn apply_sampled_settings(&mut self, s: &Sampled) {
         if let Some(m) = s.max_iter {
             self.render_cfg.max_iter = m;
@@ -3630,18 +3646,8 @@ impl FractadyneApp {
         // The keyframes' coloring (format 6): the table's settings as the tour started
         // (`apply_tour_coloring`), with the keys the keyframes have named up to this one on them, put
         // on only when that changes something. Not the palette, which `palette` sets below.
-        if let Some(list) = &s.coloring {
-            let now = self.coloring_spec();
-            let mut spec = now.clone();
-            if let Some(base) = &self.tour_coloring_base {
-                crate::coloring_fields::copy_table_fields(base, &mut spec);
-            }
-            for (k, v) in list.iter() {
-                crate::coloring_fields::read_key(&mut spec, k, v, &mut Vec::new());
-            }
-            if spec != now {
-                self.apply_coloring_spec(&spec);
-            }
+        if let Some(spec) = self.sampled_coloring_spec(s) {
+            self.apply_coloring_spec(&spec);
         }
         if let Some(p) = &s.palette {
             self.apply_script_palette(p);
@@ -4551,6 +4557,8 @@ impl FractadyneApp {
                     // consumer reject the prefetch and rebuild it synchronously instead.
                     // (Taken before `s2`'s bignum center is moved into the viewport below.)
                     let budget2 = Self::sampled_iter_budget(&s2, base_iter, base_auto);
+                    // Its coloring too, for the reference below (taken here for the same reason).
+                    let next_coloring = self.sampled_coloring_spec(&s2);
                     // The references the successor may take: deeper frames' (deepest first) and the
                     // deepest frame's, where they serve it.
                     let mut cands2 = chain.candidates(&s2);
@@ -4574,7 +4582,18 @@ impl FractadyneApp {
                         // ⭐And with its custom formula and values: a reference is their orbit. Built
                         // with this frame's, it drew the successor with them (2026-11-30).
                         let held_custom = s2.custom.clone().map(|c| self.custom.replace(c));
+                        // ⭐And with its coloring (format 6): whether the reference may skip iterations
+                        // is the coloring's to say, and built for this frame's Smooth it skipped
+                        // iterations the successor's stripe average needed (2026-12-08, the self-test
+                        // `tour-coloring`; `precomputed_matches` now refuses such a reference).
+                        let held_coloring = next_coloring.as_ref().map(|_| self.coloring_spec());
+                        if let Some(spec) = &next_coloring {
+                            self.apply_coloring_spec(spec);
+                        }
                         let spawned = self.spawn_export_reference_reusing(&vp2, self.julia_mode, budget2, &cands2);
+                        if let Some(spec) = &held_coloring {
+                            self.apply_coloring_spec(spec);
+                        }
                         if let Some(c) = held_custom {
                             self.custom = c;
                         }
