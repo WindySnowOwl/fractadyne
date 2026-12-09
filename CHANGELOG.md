@@ -247,6 +247,18 @@ detail is in the git history.
   stays one color, as do the other families' and a Julia set whose constant has no attracting
   cycle. Switching to or from Basins calculates the view again. On the command line it is
   `--interior basin`; in a view file, `interior=basin`.
+- **The self-test times the graphics card correctly again.** Before it starts, the self-test
+  measures how fast the card is, so that on a slow card it can skip a check rather than run a pass
+  long enough to reset the graphics driver. Since 0.3.0-beta.27 that measurement timed pixels that
+  stopped early, inside the set where their orbits repeat, and read every card 75 to 150 times
+  faster than it is: on a card slower than the self-test is sized for, such as a GeForce GT 710,
+  it would let those long passes run. Help ▸ Diagnostics' "GPU speed by mode" showed the same
+  wrong numbers. The measurement now runs every step, and a new check holds it to the card's own
+  speed entry where the card has one. Found in a diagnostics package a user sent.
+- **The tour speed picker stays inside the window.** While a tour plays, the top bar shows a speed
+  picker. In French, Spanish and Ukrainian, in a window 1280 pixels wide, it landed past the
+  window's right edge and was cut off; it now moves to the bar's second line when it does not fit,
+  as the fractal picker does.
 - **The self-test runs to the end on Radeon cards.** On an RX 6800 XT, `--selftest` closed
   partway through with a crash inside the graphics driver, which ran out of stack while compiling
   one of Fractadyne's shaders. Fractadyne now reserves 16 MB of stack for its main thread instead

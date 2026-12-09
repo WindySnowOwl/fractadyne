@@ -54,22 +54,53 @@ fn precomputed_matches_a_fresh_build() {
     let aux = BlaAux { stripe_freq: inp.stripe_freq, stripe_tail_alpha: inp.stripe_tail_alpha, trap: inp.trap };
     let r = recompute_worker(inp);
     assert!(
-        precomputed_matches(&r, want_iter, want_prec, aux, 0),
+        precomputed_matches(&r, want_iter, want_prec, aux, 0, true),
         "a reference built for (iter={want_iter}, prec={want_prec}) must be accepted for that \
          same frame — got iter={} req_prec={} (built at prec={})",
         r.iter, r.req_prec, r.prec,
     );
     // And it must still REJECT a frame it was not built for, or the gate is a rubber stamp.
-    assert!(!precomputed_matches(&r, want_iter + 1, want_prec, aux, 0), "a different iter must reject");
-    assert!(!precomputed_matches(&r, want_iter, want_prec + 1, aux, 0), "a different prec must reject");
+    assert!(
+        !precomputed_matches(&r, want_iter + 1, want_prec, aux, 0, true),
+        "a different iter must reject"
+    );
+    assert!(
+        !precomputed_matches(&r, want_iter, want_prec + 1, aux, 0, true),
+        "a different prec must reject"
+    );
     // ...nor a frame whose BLA tree would fold another trap: a tour whose keyframes turn the wave's
     // phase builds the next frame's reference while this one renders.
     let phased = crate::Trap::new(crate::TrapType::Sine, crate::TrapPlace { phase: 30.0, ..crate::TrapPlace::DEFAULT });
-    assert!(!precomputed_matches(&r, want_iter, want_prec, BlaAux { trap: phased, ..aux }, 0), "another trap must reject");
-    assert!(!precomputed_matches(&r, want_iter, want_prec, BlaAux { stripe_freq: 2.0, ..aux }, 0), "another stripe must reject");
+    assert!(!precomputed_matches(&r, want_iter, want_prec, BlaAux { trap: phased, ..aux }, 0, true), "another trap must reject");
+    assert!(!precomputed_matches(&r, want_iter, want_prec, BlaAux { stripe_freq: 2.0, ..aux }, 0, true), "another stripe must reject");
     // ...nor a custom formula's, or other values of one: a tour's change from frame to frame.
     assert_eq!(r.custom, 0, "a built-in family's reference has no formula");
-    assert!(!precomputed_matches(&r, want_iter, want_prec, aux, 7), "a custom formula must reject");
+    assert!(
+        !precomputed_matches(&r, want_iter, want_prec, aux, 7, true),
+        "a custom formula must reject"
+    );
+    // ...nor a frame that may not skip with a reference that skips: a tour's keyframe that switches
+    // Smooth to the stripe average (2026-12-08). Built without the series, the skip is 0 and any
+    // frame takes it; built with it, only a frame that allows the skip.
+    assert!(
+        precomputed_matches(&r, want_iter, want_prec, aux, 0, false),
+        "no skip serves a frame that blocks one"
+    );
+    let mut with_sa = inputs_for(SX, SY, L2, 3000, None);
+    with_sa.do_sa = true;
+    let s = recompute_worker(with_sa);
+    assert!(
+        s.sa.skip > 0,
+        "the series skips nothing at ~1e8x: the case below would prove nothing"
+    );
+    assert!(
+        precomputed_matches(&s, want_iter, want_prec, aux, 0, true),
+        "a skip serves a frame that allows one"
+    );
+    assert!(
+        !precomputed_matches(&s, want_iter, want_prec, aux, 0, false),
+        "a skip must not serve a frame that blocks one"
+    );
     // The headroom is what made the old test unsatisfiable; pin the relationship it broke on.
     assert_eq!(r.prec, r.req_prec + REF_PREC_HEADROOM, "fresh build carries the headroom");
 }

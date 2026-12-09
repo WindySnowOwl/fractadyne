@@ -2993,11 +2993,11 @@ slice-tilt = Inclina
 slice-tilt-hover = L’immagine è un piano: c varia lungo di esso, e nient’altro varia. Inclinalo verso uno dei parametri della formula, o verso il punto da cui partono le sue orbite, e anche quello varierà con c. Sullo schermo non cambia nulla finché non cambia la pendenza.
 slice-nothing = Niente
 slice-start = Inizio dell’orbita
-slice-slope-re = Pendenza, reale
-slice-slope-im = Pendenza, immaginaria
+slice-slope-re = Pendenza, Re
+slice-slope-im = Pendenza, Im
 slice-slope-hover = Quanto cambia { $name } quando c cambia di 1. A 0 il piano non è inclinato.
-slice-start-re = Inizio, reale
-slice-start-im = Inizio, immaginario
+slice-start-re = Inizio, Re
+slice-start-im = Inizio, Im
 slice-start-hover = Dove partono le orbite nel punto per cui passa il piano. Senza sezione è 0.
 slice-through = Passa per c =
 slice-through-hover = Il piano passa per questo c, dove { $name } ha il proprio valore qualunque sia la pendenza.

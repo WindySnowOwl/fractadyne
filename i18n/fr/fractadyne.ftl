@@ -2994,11 +2994,11 @@ slice-tilt = Incliner
 slice-tilt-hover = L’image est un plan : c y varie, et rien d’autre. Inclinez-le vers l’un des paramètres de la formule, ou vers le point de départ de ses orbites, et celui-ci varie aussi avec c. Rien ne change à l’écran tant que la pente ne change pas.
 slice-nothing = Rien
 slice-start = Départ de l’orbite
-slice-slope-re = Pente, partie réelle
-slice-slope-im = Pente, partie imaginaire
+slice-slope-re = Pente, Re
+slice-slope-im = Pente, Im
 slice-slope-hover = De combien { $name } varie quand c varie de 1. À 0, le plan n’est pas incliné.
-slice-start-re = Départ, partie réelle
-slice-start-im = Départ, partie imaginaire
+slice-start-re = Départ, Re
+slice-start-im = Départ, Im
 slice-start-hover = Le point de départ des orbites au point par lequel passe le plan. Sans coupe, il vaut 0.
 slice-through = Passe par c =
 slice-through-hover = Le plan passe par ce c, où { $name } garde sa propre valeur quelle que soit la pente.

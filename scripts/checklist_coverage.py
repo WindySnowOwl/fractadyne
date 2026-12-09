@@ -187,7 +187,15 @@ def main():
             sys.exit(f"checklist_coverage: {rel} is missing - a moved source file must be followed here")
         return text
 
-    selftest = source("crates/fractadyne-app/src/harness/selftest.rs")
+    # The self-test's checks live in selftest.rs and, since the 0.4.0 work, in its own modules
+    # (harness/selftest/*.rs: the orbit shape, the basins, the turned view...): a name in one of those
+    # read as a broken claim while the check ran in every full self-test.
+    selftest_dir = os.path.join(ROOT, "crates", "fractadyne-app", "src", "harness", "selftest")
+    selftest = source("crates/fractadyne-app/src/harness/selftest.rs") + "".join(
+        source(os.path.relpath(os.path.join(selftest_dir, fn), ROOT).replace(os.sep, "/"))
+        for fn in sorted(os.listdir(selftest_dir))
+        if fn.endswith(".rs")
+    )
     uitest = source("crates/fractadyne-app/src/harness/uitest.rs")
     # Flags are parsed in main.rs (windowed modes), cli.rs (headless), harness.rs and, since the
     # test-code separation (main 510c3796), the harness modes under src/harness/ (harness/modes.rs
