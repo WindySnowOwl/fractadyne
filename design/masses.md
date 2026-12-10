@@ -67,9 +67,10 @@ follows from that.
 ## 3. What else it touches (rules)
 
 1. **The derivative.** Every coloring and tool that reads the complex derivative (the distance estimate,
-   lighting, the minibrot and Misiurewicz solvers, anything else found in step 2) is unavailable with masses,
-   as with a fold family, and the panel says why (⛔egui shows no hover text on a disabled widget: the reason
-   beside it). Orbit statistics (traps, stripes, orbit shape) read the moved orbit and work unchanged.
+   lighting, the minibrot and Misiurewicz solvers, and the rest found in step 2: §11) is unavailable with
+   masses, as with a fold family, and the panel says why (egui drops `on_hover_text` on a disabled widget:
+   the reason goes in `on_disabled_hover_text`, as since c6df9b4c, or beside the control). Orbit statistics
+   (traps, stripes, orbit shape) read the moved orbit and work unchanged.
 2. **The repeat check** (a cycle found when z repeats bit for bit) stays valid: the step is still a fixed
    map of z. With momentum the state is (z, v): both must repeat.
 3. **Keys and caches.** The masses are part of the formula: the iteration key, the reference's, the export
@@ -240,3 +241,52 @@ pictures: the prototype's `gravity/step1/` (`masses_deep.py`, `precision_check.p
    ⚠The floor is checked in float64 only. Under 1/r² at softness 0.01 the step's slope near the mass
    reaches about g/s³ (2e5 at a pull of 0.2): step 3 compares the GPU's f32 with the CPU twin there,
    and raises the floor under 1/r² if f32 shows noise near the mass.
+
+## 11. What reads the derivative, or assumes the plain step (step 2, 2026-12-10)
+
+A sweep of the three crates and the shader (spot-checked: the caps, the shader's derivative condition, the
+period walk's gate, the hard-coded Mandelbrot tests in the reference). ⛔**Every gate today is keyed on the
+formula id**, so Mandelbrot, a Multibrot or Burning Ship with masses passes all of them as it is. Two
+inputs are needed: the core's `formula::caps` taken for (formula, masses active), so the app's gates follow
+as they do for a fold family; and the shader's `MASSES` constant added to every condition below that
+tests `iu.formula`.
+
+**Off through the caps once they take the masses** (each already off, with its reason, for the folds):
+
+- The Distance and Fringe methods (`Lacks::DistanceEstimate`), relief lighting and gloss, distance glow,
+  edge shading, equipotential lines and rays (`caps.distance_estimate`; the shader writes no derivative
+  unless `iu.formula <= 3u || iu.formula == 8u || fam_holo(...)`, wgsl ~2816, 3347, 3617, which
+  `de_gate_tests.rs` pins to the caps).
+- The minibrot finder (`nucleus_finder`), the feature go-to, the Misiurewicz explorer and the
+  autopilot's Misiurewicz target, snap to nearest center (`feature_solvers`).
+- The series approximation (`series_approximation`), which also stands for "z^d + c" in `basin_for` and
+  `cycle_stop_for` (`render.rs`, Julia basins and the early stop, `cycle.rs`'s complex Newton and the
+  Schwarz lemma's stop radius) and in placing the trap on the cycle (`trap_cycle.rs`).
+- Resumable chunk passes (`resumable_passes`): their resolve computes the derivative unconditionally.
+- The zoom video and its strips (`zoom_video_family`, a list): `kf_count` steps back by the plain step.
+
+**Gates that test the id directly, each needing the masses too:**
+
+- The periodic reference (`reference.rs` 1217, 2931, 4016: `formula != MANDELBROT`), which feeds the
+  shader's fold wrap, the reference pick's nucleus hint, `cycle_of_reference` and the renormalized step
+  (`render.rs` ~1897, shader `rn_on`). With masses on Mandelbrot it would run.
+- Snap zoom to features (`zoom_snap.rs` 98, `== Mandelbrot`; its real-axis snap also assumes the mirror
+  symmetry an off-axis mass breaks).
+- The reference's precision schedule (`reference.rs` ~546-800): complex dZ/dc, or the folds' 2×2
+  Jacobian without the masses' term. Extend it with the term's Jacobian or switch it off with masses.
+- The shader's other id tests: `period_holo` (the inside by its period, D3, and the parameter plane's
+  basins: their walk re-steps without the masses), `bla_formula`/`bla_fold` (a complex BLA applied to
+  Mandelbrot with masses would be wrong: none, or the 2×2 tree with the masses' Jacobian, step 5),
+  `rn_on`, `tail_df32_ok` (the df32 tail phase hard-codes 2Zδz + δz² + δc), `honest_power` (Multibrot
+  Julia views replace the whole step).
+- The reference pick's perturbation scoring (`perturb_scoring_supported`, the z^d + c δ-step).
+
+**Not grayed today for the folds either** (they fall back without a word; with masses the same): palette
+anti-aliasing's distance footprint, the band texture's "only near the set", coloring hooks (they get the
+no-distance sentinel), the angle colorings' distance-filtered edges, the Inside-by-period choice, the
+trap's Place on the cycle button (a toast only), snap zoom's checkbox. The autopilot's Detail target falls
+back to escape counts only if the shader writes the sentinel, not a wrong distance. TODO.md lists 45
+disabled controls with no reason yet; the masses' new gates give theirs.
+
+**Unaffected:** the exact-repeat cycle check (§3 rule 2), Pauldelbrot glitch detection (a precision
+test), auto-iteration, orbit statistics, traps, the orbit overlay.
