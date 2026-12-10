@@ -43,6 +43,7 @@ fn scrambled() -> ViewColoring {
             harmonics: 20,
             sine_harmonics: 9,
             pivot: [0.0, 0.0],
+            waves: fractadyne_core::coloring::TrapWaves::DEFAULT,
         },
         interior_trap: Some(TrapType::Cross),
         interior_trap_place: crate::TrapPlace {
@@ -53,6 +54,7 @@ fn scrambled() -> ViewColoring {
             harmonics: 7,
             sine_harmonics: 11,
             pivot: [-1.0, 0.75],
+            waves: fractadyne_core::coloring::TrapWaves::DEFAULT,
         },
         trap_tail: true,
         trap_tail_len: 900,
@@ -148,7 +150,7 @@ fn variants() -> Vec<ViewColoring> {
         v.push(ViewColoring { method: ColorMethod::OrbitTrap, trap: t, ..d.clone() });
         // Placed (F4): moved, turned and sized, each shape writing what it uses (a wave its phase, the
         // square wave its harmonics).
-        let place = crate::TrapPlace { center: [-0.75, 1.5], rotation: -40.0, size: 2.5, phase: 60.0, harmonics: 12, sine_harmonics: 5, pivot: [0.0, 0.0] }.for_shape(t);
+        let place = crate::TrapPlace { center: [-0.75, 1.5], rotation: -40.0, size: 2.5, phase: 60.0, harmonics: 12, sine_harmonics: 5, pivot: [0.0, 0.0], ..crate::TrapPlace::DEFAULT }.for_shape(t);
         v.push(ViewColoring { method: ColorMethod::OrbitTrap, trap: t, trap_place: place, ..d.clone() });
     }
     // The trap method's inside with a trap of its own: a cross moved and turned, a circle sized.

@@ -2953,6 +2953,20 @@ impl<'a> TileRenderer<'a> {
             cparam: crate::custom::uniform_params(req.custom.as_deref()),
             cycle_stop: crate::cycle_stop_row(req.cycle_stop),
             stat_hist: req.stat_hist.row(),
+            trap_wave: crate::trap_wave_rows(
+                req.trap_type,
+                req.trap_place,
+                req.trap_in,
+                req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+            )
+            .0,
+            trap_in_wave: crate::trap_wave_rows(
+                req.trap_type,
+                req.trap_place,
+                req.trap_in,
+                req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+            )
+            .1,
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4353,6 +4367,20 @@ fn render_iter_tiled_impl(
                 cparam: crate::custom::uniform_params(req.custom.as_deref()),
                 cycle_stop: crate::cycle_stop_row(req.cycle_stop),
                 stat_hist: req.stat_hist.row(),
+                trap_wave: crate::trap_wave_rows(
+                    req.trap_type,
+                    req.trap_place,
+                    req.trap_in,
+                    accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                )
+                .0,
+                trap_in_wave: crate::trap_wave_rows(
+                    req.trap_type,
+                    req.trap_place,
+                    req.trap_in,
+                    accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                )
+                .1,
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4932,6 +4960,9 @@ impl GatherPass {
                 cparam: crate::custom::uniform_params(req.custom.as_deref()),
                 cycle_stop: crate::cycle_stop_row(req.cycle_stop),
                 stat_hist: req.stat_hist.row(),
+                // No trap in this pass (its trap rows are the defaults above).
+                trap_wave: [0; 4],
+                trap_in_wave: [0; 4],
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5358,6 +5389,9 @@ fn render_iter_passes(
         cparam: crate::custom::uniform_params(req.custom.as_deref()),
         cycle_stop: crate::cycle_stop_row(req.cycle_stop),
         stat_hist: req.stat_hist.row(),
+        // No trap in this pass (its trap rows are the defaults above).
+        trap_wave: [0; 4],
+        trap_in_wave: [0; 4],
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {

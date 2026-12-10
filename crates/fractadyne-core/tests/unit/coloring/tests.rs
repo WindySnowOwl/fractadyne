@@ -625,7 +625,7 @@ fn the_sine_wave_overlays_its_harmonics() {
         assert_eq!(TrapPlace { sine_harmonics: 6, ..TrapPlace::DEFAULT }.for_shape(t).sine_harmonics, 1, "{t:?}");
         assert_eq!(t.tier_for(TrapPlace { sine_harmonics: 6, ..TrapPlace::DEFAULT }.for_shape(t)), t.spec().tier);
     }
-    assert_ne!(sine(2).bits(), sine(3).bits());
+    assert_ne!(sine(2).bits(TrapType::Sine), sine(3).bits(TrapType::Sine));
     assert_eq!((TrapType::Sine.tier_for(sine(1)), TrapType::Sine.tier_for(sine(2))), (TrapTier::Extra, TrapTier::Waves));
     // The count each shape draws with.
     let both = TrapPlace { harmonics: 7, sine_harmonics: 3, ..TrapPlace::DEFAULT };
@@ -661,7 +661,10 @@ fn the_square_wave_is_summed_from_its_harmonics() {
         assert_eq!(TrapPlace { harmonics: 9, ..TrapPlace::DEFAULT }.for_shape(t).harmonics, HARMONICS_DEFAULT, "{t:?}");
     }
     assert!(wave(HARMONICS_DEFAULT).is_default() && !wave(9).is_default());
-    assert_ne!(wave(9).bits(), wave(10).bits());
+    assert_ne!(
+        wave(9).bits(TrapType::SquareWave),
+        wave(10).bits(TrapType::SquareWave)
+    );
     // The default count measures exactly as the unit shape.
     assert_eq!(wave(HARMONICS_DEFAULT).dist(TrapType::SquareWave, 0.3, 0.1).to_bits(), TrapType::SquareWave.unit_dist(0.3, 0.1).to_bits());
 }
@@ -726,7 +729,7 @@ fn the_sine_wave_s_phase_shifts_it_along_itself() {
     assert_eq!(phased(190.0).phase, -170.0);
     assert_eq!(phased(-180.0).phase, -180.0);
     assert!(phased(0.0).is_default() && !phased(10.0).is_default());
-    assert_ne!(phased(10.0).bits(), phased(20.0).bits());
+    assert_ne!(phased(10.0).bits(TrapType::Sine), phased(20.0).bits(TrapType::Sine));
     for t in TrapType::ALL.into_iter().filter(|&t| t != TrapType::Sine && t != TrapType::SquareWave) {
         assert!(!t.spec().phased, "{t:?}");
         assert_eq!(TrapPlace { phase: 40.0, ..TrapPlace::DEFAULT }.for_shape(t).phase, 0.0, "{t:?} keeps no phase");

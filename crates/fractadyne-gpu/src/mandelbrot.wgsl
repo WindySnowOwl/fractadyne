@@ -1141,6 +1141,11 @@ struct IterU {
     // triangle inequality's start and how many buckets a unit of each is, (stripe lo, stripe per,
     // triangle lo, triangle per); a lane with per 0 is not counted (`stat_hist_commit`).
     stat_hist: vec4<f32>,
+    // THE STANDING-WAVE SHAPES' SETTINGS (coloring plan §12; lib.rs `trap_wave_rows`, core
+    // `TrapWaves::words`): the trap's, then the inside's own trap's, each (the amplitude's f32 bits,
+    // the counts, the mode, the second mode); zeros for every shape that reads none.
+    trap_wave: vec4<u32>,
+    trap_in_wave: vec4<u32>,
 };
 @group(0) @binding(0) var<uniform> iu: IterU;
 // Reference orbit as double-single: each Z_n = (re.hi, im.hi, re.lo, im.lo). When BLA is on,

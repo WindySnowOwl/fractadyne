@@ -159,6 +159,34 @@ pub(crate) struct IterUniforms {
     /// histogram ([`CTR_STAT_HIST`]) starts and its buckets a unit; zeros, none counted. A row of its
     /// own after the early stop's, so no field moved.
     pub(crate) stat_hist: [f32; 4],
+    /// THE STANDING-WAVE SHAPES' SETTINGS (the shader's `trap_wave`, coloring plan §12): the trap's
+    /// four words ([`fractadyne_core::coloring::TrapWaves::words`]), then the inside's own trap's
+    /// ([`trap_wave_rows`]); zeros for every shape that reads none. Two rows of their own after the
+    /// layer's fit, so no field moved.
+    pub(crate) trap_wave: [u32; 4],
+    pub(crate) trap_in_wave: [u32; 4],
+}
+
+/// The standing-wave settings' rows for the shader (`trap_wave`, `trap_in_wave`): the trap's words as
+/// its shape (`trap_type`, a GPU number) reads them, and the inside's own trap's while it has one;
+/// zeros while the frame does not accumulate the trap, and for every shape that reads none.
+pub(crate) fn trap_wave_rows(
+    trap_type: u32,
+    trap: fractadyne_core::coloring::TrapPlace,
+    inside: Option<(
+        fractadyne_core::coloring::TrapType,
+        fractadyne_core::coloring::TrapPlace,
+    )>,
+    accumulated: bool,
+) -> ([u32; 4], [u32; 4]) {
+    if !accumulated {
+        return ([0; 4], [0; 4]);
+    }
+    let shape = fractadyne_core::coloring::TrapType::from_gpu_id(trap_type).unwrap_or_default();
+    (
+        trap.waves.words(shape),
+        inside.map_or([0; 4], |(s, p)| p.waves.words(s)),
+    )
 }
 
 /// The trap's tail for the shader (`trap_tail_g`, `trap_tail_inv`, `trap_tail_b`,
@@ -1444,10 +1472,10 @@ struct IterKey {
     shape_kind: u32,
     trap_type: u32,
     /// The trap's placement (F4, `TrapPlace::bits`): moving the trap re-iterates, while the trap
-    /// is accumulated (zeros otherwise).
-    trap_place: [u32; 7],
+    /// is accumulated (zeros otherwise), its standing-wave settings as its shape reads them.
+    trap_place: [u32; 11],
     /// The inside's own trap, while the trap is accumulated.
-    trap_in: Option<(u32, [u32; 7])>,
+    trap_in: Option<(u32, [u32; 11])>,
     /// The trap outline's key (F4 part 4), while the trap is accumulated: a new drawing re-iterates.
     outline: u64,
     /// The trap's tail (F4 part 5), while the trap is accumulated.
@@ -5637,8 +5665,15 @@ impl MandelbrotParams {
             },
             shape_kind: if shape { self.shape_kind.gpu_id() } else { 0 },
             trap_type: if orbit_stats.has(Stat::Trap) { self.trap_type } else { 0 },
-            trap_place: if orbit_stats.has(Stat::Trap) { self.trap_place.bits() } else { [0; 7] },
-            trap_in: self.trap_in.filter(|_| orbit_stats.has(Stat::Trap)).map(|(s, p)| (s.gpu_id(), p.bits())),
+            trap_place: if orbit_stats.has(Stat::Trap) {
+                self.trap_place.bits(
+                    fractadyne_core::coloring::TrapType::from_gpu_id(self.trap_type)
+                        .unwrap_or_default(),
+                )
+            } else {
+                [0; 11]
+            },
+            trap_in: self.trap_in.filter(|_| orbit_stats.has(Stat::Trap)).map(|(s, p)| (s.gpu_id(), p.bits(s))),
             outline: self.outline.as_ref().filter(|_| orbit_stats.has(Stat::Trap)).map_or(0, |o| o.key),
             trap_tail: if orbit_stats.has(Stat::Trap) { self.trap_tail } else { 0 },
             sa_skip: self.sa_skip,
@@ -6684,6 +6719,20 @@ impl CallbackTrait for MandelbrotParams {
                 cparam: custom::uniform_params(self.custom.as_deref()),
                 cycle_stop: cycle_stop_row(self.cycle_stop),
                 stat_hist: self.stat_hist.row(),
+                trap_wave: trap_wave_rows(
+                    self.trap_type,
+                    self.trap_place,
+                    self.trap_in,
+                    self.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                )
+                .0,
+                trap_in_wave: trap_wave_rows(
+                    self.trap_type,
+                    self.trap_place,
+                    self.trap_in,
+                    self.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                )
+                .1,
             };
             // A split pass is a single full-frame pass by definition (`MandelbrotParams::split`).
             let split_on = self.split[0] > 1 && self.chunk_range.is_none() && self.tile.is_none();

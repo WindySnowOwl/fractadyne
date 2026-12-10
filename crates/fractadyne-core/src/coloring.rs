@@ -1057,6 +1057,11 @@ fn curve_dist(y: f64, (f, df): (f64, f64)) -> f64 {
 }
 
 impl TrapType {
+    /// Whether it reads the standing-wave settings ([`TrapPlace::waves`], coloring plan §12): none
+    /// does until the plan's step 3.
+    pub fn reads_waves(self) -> bool {
+        false
+    }
     /// Whether a phase changes it: it slides the waves along themselves (`TrapSpec::phased`) and
     /// turns every other shape that turns (`TrapSpec::period`). The panel offers the Phase slider and
     /// its animation exactly where this holds.
@@ -1251,6 +1256,142 @@ pub struct TrapPlace {
     /// turn every 360°, so its animation goes round the pivot and loops with no jump.
     /// [`Self::for_shape`] folds it into the center and the turn.
     pub pivot: [f32; 2],
+    /// The standing-wave shapes' settings (coloring plan §12): the vibrating ring's, the ripples',
+    /// the drums' and the vibrating polygon's. Each at its own default where a shape ignores it
+    /// ([`TrapWaves::for_shape`]).
+    pub waves: TrapWaves,
+}
+
+/// The vibrating ring's wave (coloring plan §12): its lobes swelling and shrinking in place, or
+/// running round it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub enum RingWave {
+    #[default]
+    Standing,
+    Running,
+}
+
+/// The drum's outline (coloring plan §12): a round drum's still lines, or a square plate's Chladni
+/// figure.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub enum DrumShape {
+    #[default]
+    Round,
+    Square,
+}
+
+/// How the vibrating polygon's edges swing (coloring plan §12): all together, every other one the
+/// other way (even sides only), or in turn round the polygon.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub enum EdgeMotion {
+    #[default]
+    Together,
+    Alternate,
+    InTurn,
+}
+
+/// The vibrating ring's lobes ([`TrapWaves::lobes`]).
+pub const RING_LOBES_MIN: u32 = 2;
+pub const RING_LOBES_MAX: u32 = 24;
+/// The ring's (and the polygon's) amplitude ([`TrapWaves::amplitude`]).
+pub const WAVE_AMPLITUDE_MAX: f32 = 0.9;
+/// The ripples' rings within the trap's size ([`TrapWaves::rings`]).
+pub const RIPPLE_RINGS_MIN: u32 = 1;
+pub const RIPPLE_RINGS_MAX: u32 = 32;
+
+/// The standing-wave shapes' settings (coloring plan §12), defaults from the NumPy prototype
+/// (`circular-waves/defaults_ring.py`, looked at the overview, the seahorse valley, a minibrot and a
+/// Julia set, 2026-12-10: six lobes and 0.3 read clearly everywhere, 0.15 is faint and 0.5 crowds;
+/// four rings stay clean where eight and sixteen turn busy).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrapWaves {
+    /// The ring's wave: standing or running.
+    pub wave: RingWave,
+    /// The ring's lobes, its mode n ([`RING_LOBES_MIN`] to [`RING_LOBES_MAX`]).
+    pub lobes: u32,
+    /// The ring's amplitude, a part of its radius (0 to [`WAVE_AMPLITUDE_MAX`]); the polygon's, a part
+    /// of an edge, clamped to its own bound.
+    pub amplitude: f32,
+    /// The ripples' rings within the trap's size ([`RIPPLE_RINGS_MIN`] to [`RIPPLE_RINGS_MAX`]).
+    pub rings: u32,
+    /// The drum's outline.
+    pub drum: DrumShape,
+    /// The drum's mode: (m, n) for the round drum, (n, m) for the square plate.
+    pub mode: [u32; 2],
+    /// A second mode, which the phase blends with the first; `None`, off.
+    pub mode2: Option<[u32; 2]>,
+    /// The vibrating polygon's sides.
+    pub sides: u32,
+    /// Each of its edges' mode k: the half waves along it.
+    pub edge_mode: u32,
+    /// How its edges swing.
+    pub edges: EdgeMotion,
+}
+
+impl TrapWaves {
+    /// Each setting at its default. The polygon's and the drums' are provisional until their steps of
+    /// the plan look at them.
+    pub const DEFAULT: TrapWaves = TrapWaves {
+        wave: RingWave::Standing,
+        lobes: 6,
+        amplitude: 0.3,
+        rings: 4,
+        drum: DrumShape::Round,
+        mode: [3, 2],
+        mode2: None,
+        sides: 6,
+        edge_mode: 1,
+        edges: EdgeMotion::Together,
+    };
+
+    /// These settings as `shape` uses them: every one it ignores at its default, so a value carried
+    /// from another shape never changes a picture or a key, and every one it reads in its range. No
+    /// shape reads them yet: every shape gets the defaults.
+    pub fn for_shape(self, _shape: TrapType) -> TrapWaves {
+        TrapWaves::DEFAULT
+    }
+
+    /// The count `shape` reads: the ring's lobes, the ripples' rings, the polygon's sides; 0 for a
+    /// shape that reads none (every shape, until the plan's step 3).
+    pub fn count_for(self, _shape: TrapType) -> u32 {
+        0
+    }
+
+    /// The shader's words for these settings as `shape` reads them (`trap_wave` in mandelbrot.wgsl):
+    /// `[amplitude's f32 bits, the counts, the mode, the second mode]`, the counts packed as the
+    /// shape's count ([`Self::count_for`], bits 0 to 7), the edge mode (8 to 11), the edges' motion
+    /// (12 and 13), a running wave (14) and a square drum (15); a mode as m (bits 0 to 7) and n (8 to
+    /// 15), and the second with bit 16 set when on. All zeros for a shape that reads none
+    /// ([`TrapType::reads_waves`]), the words every frame had before.
+    pub fn words(self, shape: TrapType) -> [u32; 4] {
+        if !shape.reads_waves() {
+            return [0; 4];
+        }
+        let edges = match self.edges {
+            EdgeMotion::Together => 0,
+            EdgeMotion::Alternate => 1,
+            EdgeMotion::InTurn => 2,
+        };
+        let count = self.count_for(shape) & 0xff;
+        let counts = count
+            | (self.edge_mode & 0xf) << 8
+            | edges << 12
+            | u32::from(self.wave == RingWave::Running) << 14
+            | u32::from(self.drum == DrumShape::Square) << 15;
+        let mode = |m: [u32; 2]| (m[0] & 0xff) | (m[1] & 0xff) << 8;
+        [
+            self.amplitude.to_bits(),
+            counts,
+            mode(self.mode),
+            self.mode2.map_or(0, |m| mode(m) | 1 << 16),
+        ]
+    }
+}
+
+impl Default for TrapWaves {
+    fn default() -> Self {
+        TrapWaves::DEFAULT
+    }
 }
 
 impl Default for TrapPlace {
@@ -1261,8 +1402,16 @@ impl Default for TrapPlace {
 
 impl TrapPlace {
     /// Each shape as it always was: at the origin, unturned, of size 1.
-    pub const DEFAULT: TrapPlace =
-        TrapPlace { center: [0.0, 0.0], rotation: 0.0, size: 1.0, phase: 0.0, harmonics: HARMONICS_DEFAULT, sine_harmonics: 1, pivot: [0.0, 0.0] };
+    pub const DEFAULT: TrapPlace = TrapPlace {
+        center: [0.0, 0.0],
+        rotation: 0.0,
+        size: 1.0,
+        phase: 0.0,
+        harmonics: HARMONICS_DEFAULT,
+        sine_harmonics: 1,
+        pivot: [0.0, 0.0],
+        waves: TrapWaves::DEFAULT,
+    };
     /// The sizes a placement computes with; [`for_shape`](Self::for_shape) clamps into them.
     pub const SIZE_MIN: f32 = 1.0e-4;
     pub const SIZE_MAX: f32 = 1.0e4;
@@ -1311,6 +1460,7 @@ impl TrapPlace {
             harmonics: if spec.harmonic { self.harmonics.clamp(HARMONICS_MIN, HARMONICS_MAX) } else { HARMONICS_DEFAULT },
             sine_harmonics: if spec.overlaid { self.sine_harmonics.clamp(HARMONICS_MIN, HARMONICS_MAX) } else { 1 },
             pivot: [0.0, 0.0],
+            waves: self.waves.for_shape(shape),
         }
     }
     /// Whether the shape turns around a point off its center ([`Self::pivot`]).
@@ -1341,9 +1491,12 @@ impl TrapPlace {
     pub fn is_default(self) -> bool {
         self == Self::DEFAULT
     }
-    /// The seven numbers' bits, for keys: `[center re, center im, rotation, size, phase, harmonics,
-    /// sine harmonics]`.
-    pub fn bits(self) -> [u32; 7] {
+    /// The numbers' bits, for keys: `[center re, center im, rotation, size, phase, harmonics, sine
+    /// harmonics]`, then the standing-wave settings' four words as `shape` reads them
+    /// ([`TrapWaves::words`]: zeros for a shape that reads none). The keys are the app's own, held in
+    /// memory only, so widening them changes no saved file.
+    pub fn bits(self, shape: TrapType) -> [u32; 11] {
+        let w = self.waves.words(shape);
         [
             self.center[0].to_bits(),
             self.center[1].to_bits(),
@@ -1352,6 +1505,10 @@ impl TrapPlace {
             self.phase.to_bits(),
             self.harmonics,
             self.sine_harmonics,
+            w[0],
+            w[1],
+            w[2],
+            w[3],
         ]
     }
     /// The phase in radians.
@@ -1425,6 +1582,10 @@ impl TrapPlace {
     }
 }
 
+/// What keys hash of a trap ([`Trap::key_bits`]): the shape's GPU number, the placement's bits
+/// ([`TrapPlace::bits`]), the inside's own trap the same way, the outline's key and the tail.
+pub type TrapKeyBits = (u32, [u32; 11], Option<(u32, [u32; 11])>, u64, u32);
+
 /// The orbit trap as the iteration measures it: its shape and its placement as the shape uses it
 /// ([`TrapPlace::for_shape`], applied by [`Trap::new`]). What the iteration's keys, the BLA
 /// aggregates and their staleness checks compare, so two settings that measure alike are one trap.
@@ -1478,8 +1639,14 @@ impl Trap {
     }
     /// What keys hash: the shape's GPU number for this build and the placement's bits, the inside's
     /// own the same way, the outline's key and the tail.
-    pub fn key_bits(self) -> (u32, [u32; 7], Option<(u32, [u32; 7])>, u64, u32) {
-        (self.shape.gpu_id(), self.place.bits(), self.inside.map(|(s, p)| (s.gpu_id(), p.bits())), self.outline, self.tail)
+    pub fn key_bits(self) -> TrapKeyBits {
+        (
+            self.shape.gpu_id(),
+            self.place.bits(self.shape),
+            self.inside.map(|(s, p)| (s.gpu_id(), p.bits(s))),
+            self.outline,
+            self.tail,
+        )
     }
 }
 
@@ -2599,3 +2766,6 @@ mod shape_tests;
 #[cfg(test)]
 #[path = "../tests/unit/coloring/trap_phase_tests.rs"]
 mod trap_phase_tests;
+#[cfg(test)]
+#[path = "../tests/unit/coloring/trap_wave_tests.rs"]
+mod trap_wave_tests;

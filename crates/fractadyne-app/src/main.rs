@@ -3738,6 +3738,8 @@ fn trap_place_from(x: f32, y: f32, rotation: f32, size: f32, phase: f32, counts:
         harmonics: counts[0].clamp(*slider_range::TRAP_HARMONICS.start(), *slider_range::TRAP_HARMONICS.end()),
         sine_harmonics: counts[1].clamp(*slider_range::TRAP_HARMONICS.start(), *slider_range::TRAP_HARMONICS.end()),
         pivot: [0.0, 0.0],
+        // The standing-wave shapes' settings (coloring plan §12): no spec carries them yet.
+        waves: fractadyne_core::coloring::TrapWaves::DEFAULT,
     }
 }
 

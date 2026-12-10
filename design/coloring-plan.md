@@ -2469,3 +2469,21 @@ What the work changes (the rules §11's trap work left, kept):
 | 9     | The translations, CHANGELOG, Help, the gate (self-test, both cards' walks, PLUTO)                                                                                                                                                                                                                                                          |
 
 Nothing is left to ask before the work starts: the user answered every question on 2026-12-08.
+
+### §12 as built (`feat/standing-waves`, from 2026-12-10)
+
+1. **Step 1, the ring and the ripples** (2026-12-10): `circular-waves/defaults_ring.py` drew the ring
+   (standing at 0° and 60°, running at 30°; lobes 3, 6 and 12; amplitude 0.15, 0.3 and 0.5) and the
+   ripples (2, 4, 8 and 16 rings; phase 0° and 180°) at the overview, the seahorse valley, the
+   period-3 minibrot whole and a Julia set (c = -0.8 + 0.156i), looked at 1:1. The plan's defaults
+   hold: six lobes and 0.3 read clearly at every view, 0.15 is faint and 0.5 crowds the set; four
+   rings stay clean where eight and sixteen turn busy. ⛔A frame INSIDE a minibrot shows nothing of a
+   trap but rays from its center: frame a minibrot whole. The drums' and the polygon's defaults are
+   still to look at (their steps).
+2. **Step 2** (2026-12-10): `TrapWaves` (core) on `TrapPlace::waves`, reset to its defaults by
+   `for_shape` for every shape that reads none (`TrapType::reads_waves`, none yet); `TrapWaves::words`,
+   the shader's four words a trap (`trap_wave`, `trap_in_wave`: two rows at the end of the iterate
+   uniform, so no field moved), zeros for such a shape; the placement's key bits 7 words to 11 (the
+   keys live in memory only). Gate: 21 `--render`s (every shape, a moved, a phased, a pivoted trap, the
+   tail, the inside's own trap, a Julia set, 1e12x, two non-trap methods) bit for bit the old build's,
+   RTX 3080.
