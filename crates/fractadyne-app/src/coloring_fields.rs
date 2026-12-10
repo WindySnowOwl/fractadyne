@@ -473,7 +473,7 @@ pub(crate) const FIELDS: [Field; 88] = [
     Field {
         key: "interior_fit",
         name: "inside fit",
-        doc: "Fit the inside's palette to the trap values measured inside the set (when the inside is colored by the trap): on screen for the live view and its exports, each frame's own for a tour render. Other offline renders keep the fixed rate.",
+        doc: "Fit the inside's palette to the trap values measured inside the set (when the inside is colored by the trap): on screen for the live view and its exports, each picture's own for a tour render and a `--render`.",
         access: Access::Flag(|s| s.interior_fit, |s, v| s.interior_fit = v),
         parents: &["method", "interior"],
         shows: interior_trap,
