@@ -3250,6 +3250,11 @@ panel-trap-edges-alternate = Alternately
 panel-trap-edges-in-turn = In turn
 panel-trap-edges-alternate-odd = alternately needs an even number of sides
 panel-trap-amplitude-polygon-hover = How far the edges swing, as a part of an edge: 0 is the plain polygon. Held under where bowed-in edges would meet at the center. Also --trap-amplitude for --render.
+# The round drum trap's rows (coloring plan §12): its mode (m, n).
+panel-trap-drum-m = Diameters
+panel-trap-drum-m-hover = The drum's still diameters, 0 to 8: m of its mode (m, n). With them the phase turns the drum, 180°/m every 360°. Also --trap-mode M,N for --render.
+panel-trap-drum-n = Circles
+panel-trap-drum-n-hover = The drum's still circles, its rim among them, 1 to 4: n of its mode (m, n). They sit at the zeros of the Bessel function J_m. Also --trap-mode M,N for --render.
 # With the Orbit trap method and the inside colored by the trap: the inside's own trap, or the method's.
 panel-inside-trap = Inside trap
 panel-inside-trap-same = Same as the method
@@ -4343,6 +4348,7 @@ trap-outline = Outline
 trap-ring-wave = Vibrating ring
 trap-ripples = Ripples
 trap-polygon-wave = Vibrating polygon
+trap-drum = Drum
 # Palette animation: none.
 palette-anim-off = Off
 palette-anim-forward = Forward

@@ -979,6 +979,9 @@ pub fn trap_shape_steps(shape: fractadyne_core::coloring::TrapType, count: u32) 
         // The vibrating polygon: an atan2 and two edges' sines and cosines, measured 2.65 the same way
         // (224 ms against Smooth's 61, six rounds).
         TrapType::PolygonWave => 3.0,
+        // The round drum in one mode: an atan2 and a sine, measured 1.38 the same way (149.9 ms against
+        // Smooth's 63, six rounds, 2026-12-10), whatever its mode.
+        TrapType::Drum => 1.5,
         TrapType::SCurve => 0.75,
         TrapType::Square | TrapType::Hexagon | TrapType::Star => 0.6,
         _ => 0.5,
@@ -1936,6 +1939,7 @@ pub fn warm_trap_chunks(device: &wgpu::Device) {
         (TrapTier::Base, false),
         (TrapTier::Extra, false),
         (TrapTier::Waves, false),
+        (TrapTier::Drum, false),
         (TrapTier::Polygon, false),
         (TrapTier::Outline, false),
         (TrapTier::Base, true),

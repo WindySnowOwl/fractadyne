@@ -313,6 +313,10 @@ impl ViewColoring {
             interior_trap_edge_mode: self.interior_trap_place.waves.edge_mode,
             trap_edges: self.trap_place.waves.edges.key().to_string(),
             interior_trap_edges: self.interior_trap_place.waves.edges.key().to_string(),
+            trap_mode_m: self.trap_place.waves.mode[0],
+            trap_mode_n: self.trap_place.waves.mode[1],
+            interior_trap_mode_m: self.interior_trap_place.waves.mode[0],
+            interior_trap_mode_n: self.interior_trap_place.waves.mode[1],
             trap_tail: self.trap_tail,
             trap_tail_len: self.trap_tail_len,
             band_texture: match self.band_texture {

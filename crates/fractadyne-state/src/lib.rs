@@ -372,6 +372,17 @@ pub struct ColoringSpec {
     pub trap_edges: String,
     #[serde(default = "default_trap_edges")]
     pub interior_trap_edges: String,
+    /// The round drum trap's mode (m, n): its still diameters (0 to 8; 3) and its still circles with
+    /// the rim (1 to 4; 2), the method's and the inside's own (coloring plan §12); absent from every
+    /// session from before it.
+    #[serde(default = "default_trap_mode_m")]
+    pub trap_mode_m: u32,
+    #[serde(default = "default_trap_mode_n")]
+    pub trap_mode_n: u32,
+    #[serde(default = "default_trap_mode_m")]
+    pub interior_trap_mode_m: u32,
+    #[serde(default = "default_trap_mode_n")]
+    pub interior_trap_mode_n: u32,
     /// The view's trap outline (coloring plan F4, part 4), which an Outline trap measures from: its
     /// text (`fractadyne_core::outline::Outline::text`), empty for none, and what it was loaded from.
     #[serde(default)]
@@ -1114,6 +1125,17 @@ fn default_trap_edges() -> String {
     "together".to_string()
 }
 
+/// ...and its round drum's mode (m, n).
+pub const DEFAULT_TRAP_MODE: [u32; 2] = [3, 2];
+
+fn default_trap_mode_m() -> u32 {
+    DEFAULT_TRAP_MODE[0]
+}
+
+fn default_trap_mode_n() -> u32 {
+    DEFAULT_TRAP_MODE[1]
+}
+
 fn default_trap_lobes() -> u32 {
     DEFAULT_TRAP_LOBES
 }
@@ -1265,6 +1287,10 @@ impl Default for ColoringSpec {
             interior_trap_edge_mode: DEFAULT_TRAP_EDGE_MODE,
             trap_edges: default_trap_edges(),
             interior_trap_edges: default_trap_edges(),
+            trap_mode_m: DEFAULT_TRAP_MODE[0],
+            trap_mode_n: DEFAULT_TRAP_MODE[1],
+            interior_trap_mode_m: DEFAULT_TRAP_MODE[0],
+            interior_trap_mode_n: DEFAULT_TRAP_MODE[1],
             trap_outline: String::new(),
             trap_outline_name: String::new(),
             trap_tail: false,

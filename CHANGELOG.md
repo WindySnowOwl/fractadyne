@@ -28,6 +28,11 @@ detail is in the git history.
   sides), or in turn, which sends the swing round the polygon as the phase runs. Also
   `--trap polygon-wave` with `--trap-sides`, `--trap-edge-mode`, `--trap-edges` (together,
   alternate, in-turn) and `--trap-amplitude`.
+- **A fourth new orbit trap shape: the drum.** The still lines of a round drum ringing in one of its
+  modes: up to 8 diameters and up to 4 circles, the rim among them (Diameters, Circles), where a
+  drumhead dusted with sand would gather it. The circles sit at the zeros of the Bessel functions,
+  computed once, so the trap costs about as much as the vibrating ring. The phase turns the drum
+  through its symmetry. Also `--trap drum` with `--trap-mode M,N`.
 - **The statistics layer, bump and gloss are fitted to each picture.** Their gray had a fixed
   middle and stretch, measured in the seahorse valley. Deep, an orbit's whole-orbit average settles
   at a level the place sets, so the layer clamped every pixel to black (the spiral in

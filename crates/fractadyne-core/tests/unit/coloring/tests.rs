@@ -35,7 +35,8 @@ fn the_keys_are_the_persisted_ones() {
             "outline",
             "ring-wave",
             "ripples",
-            "polygon-wave"
+            "polygon-wave",
+            "drum"
         ]
     );
 }
@@ -331,7 +332,9 @@ fn the_shader_constants_are_the_table() {
     assert_eq!(ids.matches(&format!("const OUTLINE_GRID: u32 = {}u;", crate::outline::GRID)).count(), 1);
     assert_eq!(ids.matches(&format!("const OUTLINE_DOMAIN: f32 = {:?};", crate::outline::DOMAIN as f32)).count(), 1);
     assert_eq!(ids.matches(&format!("const OUTLINE_SKIP_MARGIN: f32 = {:?};", crate::outline::SKIP_MARGIN as f32)).count(), 1);
-    assert_eq!(consts, ColorMethod::ALL.len() + TrapType::ALL.len() + Stat::ALL.len() + InteriorShading::ALL.len() + dims.len() + 1 + 3);
+    // ...and the round drum's most diameters (coloring plan §12).
+    assert_eq!(ids.matches(&format!("const TRAP_DRUM_M_MAX: u32 = {DRUM_M_MAX}u;")).count(), 1);
+    assert_eq!(consts, ColorMethod::ALL.len() + TrapType::ALL.len() + Stat::ALL.len() + InteriorShading::ALL.len() + dims.len() + 1 + 3 + 1);
     // Every other line is a comment or blank, so the block can go anywhere at module scope.
     for l in ids.lines().filter(|l| !l.starts_with("const ")) {
         assert!(l.is_empty() || l.starts_with("//"), "{l:?}");
@@ -419,23 +422,24 @@ fn each_trap_shape_says_what_it_uses() {
             ("ring-wave", true, true, true),
             ("ripples", false, true, true),
             ("polygon-wave", true, true, true),
+            ("drum", true, true, true),
         ]
     );
     // Which pipelines carry each shape's code: the six of F4 part 3 in the Extra ones, the two waves
     // in their own and the outline (F4 part 4) in its own, so adding each left the pipelines below
     // it as they were.
     let tiers: Vec<_> = TrapType::ALL.iter().map(|t| t.spec().tier).collect();
-    use TrapTier::{Base, Extra, Outline, Polygon, Waves};
-    // The vibrating ring and the ripples (coloring plan §12) in the waves' pipelines, the vibrating
-    // polygon in its own, below the outline's.
+    use TrapTier::{Base, Drum, Extra, Outline, Polygon, Waves};
+    // The vibrating ring and the ripples (coloring plan §12) in the waves' pipelines, the drum and the
+    // vibrating polygon each in its own, below the outline's.
     assert_eq!(
         tiers,
         [
             Base, Base, Base, Extra, Extra, Extra, Extra, Extra, Extra, Waves, Waves, Outline,
-            Waves, Waves, Polygon
+            Waves, Waves, Polygon, Drum
         ]
     );
-    assert!(Waves < Polygon && Polygon < Outline);
+    assert!(Waves < Drum && Drum < Polygon && Polygon < Outline);
 }
 
 /// At the default placement every shape measures exactly as it always did, bit for bit: the
@@ -761,10 +765,11 @@ fn the_sine_wave_s_phase_shifts_it_along_itself() {
     assert_eq!(phased(-180.0).phase, -180.0);
     assert!(phased(0.0).is_default() && !phased(10.0).is_default());
     assert_ne!(phased(10.0).bits(TrapType::Sine), phased(20.0).bits(TrapType::Sine));
-    // The standing ring keeps its phase too, for its wave (coloring plan §12; its own tests).
+    // The standing ring keeps its phase too, for its wave (coloring plan §12; its own tests), and the
+    // drum's row is phased for its later forms (one round mode's phase is a turn: its own tests).
     for t in TrapType::ALL
         .into_iter()
-        .filter(|&t| !matches!(t, TrapType::Sine | TrapType::SquareWave | TrapType::RingWave | TrapType::Ripples | TrapType::PolygonWave))
+        .filter(|&t| !matches!(t, TrapType::Sine | TrapType::SquareWave | TrapType::RingWave | TrapType::Ripples | TrapType::PolygonWave | TrapType::Drum))
     {
         assert!(!t.spec().phased, "{t:?}");
         assert_eq!(TrapPlace { phase: 40.0, ..TrapPlace::DEFAULT }.for_shape(t).phase, 0.0, "{t:?} keeps no phase");

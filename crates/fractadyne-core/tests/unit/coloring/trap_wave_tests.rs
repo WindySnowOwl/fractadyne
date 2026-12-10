@@ -599,3 +599,260 @@ fn the_vibrating_polygons_settings_are_kept_in_their_ranges() {
         placed.dist(TrapType::PolygonWave, 0.2, 0.35)
     );
 }
+
+fn drum(m: u32, n: u32, phase: f32) -> TrapPlace {
+    TrapPlace {
+        phase,
+        waves: TrapWaves {
+            mode: [m, n],
+            ..TrapWaves::DEFAULT
+        },
+        ..TrapPlace::DEFAULT
+    }
+    .for_shape(TrapType::Drum)
+}
+
+/// J_m(x) by its power series (good to ~1e-7 absolute for x under 25 in f64: its largest terms are
+/// ~1e9 there).
+fn bessel_j(m: u32, x: f64) -> f64 {
+    let mut term = (0.5 * x).powi(m as i32) / (1..=m).map(f64::from).product::<f64>();
+    let mut sum = term;
+    for k in 1..80 {
+        term *= -(0.25 * x * x) / (f64::from(k) * f64::from(k + m));
+        sum += term;
+    }
+    sum
+}
+
+/// The table's zeros are J_m's, in order: J_m changes sign across each one, and the k-th is the k-th
+/// sign change from 0.
+#[test]
+fn the_bessel_zeros_table_is_j_ms_first_four_zeros() {
+    for (m, row) in BESSEL_ZEROS.iter().enumerate() {
+        let m = m as u32;
+        let mut changes = 0;
+        let mut last = bessel_j(m, 1e-3);
+        let mut x = 1e-3;
+        for (k, &z) in row.iter().enumerate() {
+            assert!(
+                bessel_j(m, z).abs() < 1e-6,
+                "J_{m}({z}) = {}",
+                bessel_j(m, z)
+            );
+            assert!(
+                bessel_j(m, z - 1e-4) * bessel_j(m, z + 1e-4) < 0.0,
+                "J_{m} keeps its sign across {z}"
+            );
+            // Count the sign changes up to just past it.
+            while x < z + 1e-4 {
+                x += 1e-3;
+                let v = bessel_j(m, x);
+                if v * last < 0.0 {
+                    changes += 1;
+                }
+                last = v;
+            }
+            assert_eq!(changes, k + 1, "J_{m}'s zero {z} is not its {}th", k + 1);
+        }
+    }
+}
+
+/// Every still point of the mode sampled finely: its m diameters, its circles and its rim.
+fn drum_brute(x: f64, y: f64, m: u32, n: u32) -> f64 {
+    use std::f64::consts::PI;
+    let row = BESSEL_ZEROS[m as usize];
+    let mut best = f64::INFINITY;
+    let rho = x.hypot(y);
+    for k in 0..n as usize {
+        best = best.min((rho - row[k] / row[n as usize - 1]).abs());
+    }
+    for j in 0..m {
+        let th = PI / (2.0 * f64::from(m)) + f64::from(j) * PI / f64::from(m);
+        for s in -4000..=4000 {
+            let t = f64::from(s) / 4000.0;
+            best = best.min((x - t * th.cos()).hypot(y - t * th.sin()));
+        }
+    }
+    best
+}
+
+#[test]
+fn the_round_drums_distance_is_exact() {
+    let mut s = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for (m, n) in [
+        (3, 2),
+        (0, 1),
+        (0, 4),
+        (1, 2),
+        (2, 3),
+        (5, 4),
+        (8, 1),
+        (8, 4),
+    ] {
+        let p = drum(m, n, 0.0);
+        for _ in 0..150 {
+            let (x, y) = ((2.0 * next() - 1.0) * 1.6, (2.0 * next() - 1.0) * 1.6);
+            let (got, truth) = (p.dist(TrapType::Drum, x, y), drum_brute(x, y, m, n));
+            // Exact: the brute force's sampling (1/4000 along a diameter) is the only difference.
+            assert!(
+                (got - truth).abs() < 3e-4,
+                "({m}, {n}) at ({x}, {y}): {got} vs {truth}"
+            );
+        }
+        // On its still set it is 0: the rim, each circle, each diameter.
+        let zeros = &BESSEL_ZEROS[m as usize][..n as usize];
+        let jmn = zeros[n as usize - 1];
+        for (k, &z) in zeros.iter().enumerate() {
+            let r = z / jmn;
+            for a in [0.1f64, 1.3, 2.9, -2.2] {
+                assert!(
+                    p.dist(TrapType::Drum, r * a.cos(), r * a.sin()) < 1e-12,
+                    "({m}, {n}) circle {k}"
+                );
+            }
+        }
+        for j in 0..m {
+            let th = std::f64::consts::PI * (0.5 + f64::from(j)) / f64::from(m);
+            for t in [-0.9, -0.3, 0.2, 0.7] {
+                assert!(
+                    p.dist(TrapType::Drum, t * th.cos(), t * th.sin()) < 1e-12,
+                    "({m}, {n}) diameter {j}"
+                );
+            }
+        }
+        // There the mode itself is still: J_m(j_mn ρ) cos mθ is 0 on each circle and diameter.
+        for (k, &z) in zeros.iter().enumerate() {
+            let r = z / jmn;
+            assert!(
+                bessel_j(m, jmn * r).abs() < 1e-6,
+                "({m}, {n}) circle {k} is a node"
+            );
+        }
+    }
+    // The center: on the diameters when there are any, else the nearest circle's radius away.
+    assert_eq!(drum(3, 2, 0.0).dist(TrapType::Drum, 0.0, 0.0), 0.0);
+    let r0 = BESSEL_ZEROS[0][0] / BESSEL_ZEROS[0][1];
+    assert!((drum(0, 2, 0.0).dist(TrapType::Drum, 0.0, 0.0) - r0).abs() < 1e-12);
+}
+
+#[test]
+fn a_phase_turns_the_round_drum_by_its_symmetry() {
+    let pts = [(0.3, 0.2), (-0.5, 0.41), (0.05, -0.77), (0.6, -0.1)];
+    for m in 1..=8 {
+        let p0 = drum(m, 2, 0.0);
+        // A phase is a turn: folded into the rotation, the phase then 0.
+        let quarter = drum(m, 2, 90.0);
+        assert_eq!(quarter.phase, 0.0);
+        assert!(
+            (quarter.rotation - 45.0 / m as f32).abs() < 1e-4,
+            "m {m}: {}",
+            quarter.rotation
+        );
+        // Just short of +180° and at −180° (the same phase, wrapped) it is the mode turned +90°/m and
+        // −90°/m, 180°/m apart, its symmetry: the same picture, so the animation loops with no jump.
+        let (before, after) = (drum(m, 2, 179.999), drum(m, 2, -180.0));
+        for (x, y) in pts {
+            // The quarter turn's picture is the mode turned 45°/m.
+            let a = -(45.0 / f64::from(m)).to_radians();
+            let (xr, yr) = (x * a.cos() - y * a.sin(), x * a.sin() + y * a.cos());
+            let want = p0.dist(TrapType::Drum, xr, yr);
+            assert!(
+                (quarter.dist(TrapType::Drum, x, y) - want).abs() < 1e-6,
+                "m {m} at ({x}, {y})"
+            );
+            let (b, a) = (
+                before.dist(TrapType::Drum, x, y),
+                after.dist(TrapType::Drum, x, y),
+            );
+            assert!(
+                (b - a).abs() < 1e-4,
+                "m {m} at ({x}, {y}): {b} at +180, {a} at -180"
+            );
+        }
+        assert!(p0.takes_phase(TrapType::Drum));
+    }
+    // All circles: a phase does nothing, and the panel offers none.
+    let circles = drum(0, 3, 120.0);
+    assert_eq!((circles.phase, circles.rotation), (0.0, 0.0));
+    assert!(!drum(0, 3, 0.0).takes_phase(TrapType::Drum));
+    // About a pivot every shape takes one.
+    assert!(TrapPlace {
+        pivot: [0.2, 0.0],
+        ..drum(0, 3, 0.0)
+    }
+    .takes_phase(TrapType::Drum));
+}
+
+#[test]
+fn the_round_drums_settings_are_kept_in_their_ranges_and_packed_for_the_shader() {
+    let w = TrapWaves {
+        mode: [11, 0],
+        ..odd_waves()
+    }
+    .for_shape(TrapType::Drum);
+    assert_eq!(w.mode, [DRUM_M_MAX, DRUM_N_MIN]);
+    // What it ignores, at the defaults (the square plate and a second mode are later steps).
+    let d = TrapWaves::DEFAULT;
+    assert_eq!(
+        (
+            w.wave,
+            w.lobes,
+            w.amplitude,
+            w.rings,
+            w.drum,
+            w.mode2,
+            w.sides,
+            w.edge_mode,
+            w.edges
+        ),
+        (
+            d.wave,
+            d.lobes,
+            d.amplitude,
+            d.rings,
+            DrumShape::Round,
+            None,
+            d.sides,
+            d.edge_mode,
+            d.edges
+        )
+    );
+    // Its words: the circles' radii as f32 bits round m | n << 8.
+    let p = drum(4, 3, 0.0);
+    let r = drum_radii(4, 3);
+    assert_eq!(
+        p.wave_words(TrapType::Drum),
+        [
+            (r[0] as f32).to_bits(),
+            4 | 3 << 8,
+            (r[1] as f32).to_bits(),
+            1.0f32.to_bits()
+        ]
+    );
+    assert_eq!(p.count(TrapType::Drum), 4);
+    assert_eq!(r[2], 1.0, "past the last circle inside the rim, the rim");
+    assert_ne!(
+        drum(4, 3, 0.0).bits(TrapType::Drum),
+        drum(4, 2, 0.0).bits(TrapType::Drum)
+    );
+    assert_ne!(
+        drum(4, 3, 0.0).bits(TrapType::Drum),
+        drum(3, 3, 0.0).bits(TrapType::Drum)
+    );
+    // Its default measures exactly as the unit shape.
+    let at = TrapPlace::DEFAULT.for_shape(TrapType::Drum);
+    assert_eq!(
+        at.dist(TrapType::Drum, 0.31, -0.2).to_bits(),
+        TrapType::Drum.unit_dist(0.31, -0.2).to_bits()
+    );
+    // Closed: its rim, which Place on the cycle scales through a point.
+    assert_eq!(TrapType::Drum.unit_radius(0.7), Some(1.0));
+    let (placed, _) = drum(3, 2, 0.0).on_cycle(TrapType::Drum, &[[0.2, 0.35]]);
+    assert!(placed.dist(TrapType::Drum, 0.2, 0.35) < 1e-6);
+}

@@ -348,7 +348,7 @@ fn the_renderer_module_survives_its_pipeline_constants() {
             .validate(&module)
             .unwrap_or_else(|e| panic!("{e:?}"));
         for on in [0.0, 1.0] {
-            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "TRAP_EDGE_WAVES", "TRAP_DRAWING", "PERIOD_WALK"]
+            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "TRAP_NODAL", "TRAP_EDGE_WAVES", "TRAP_DRAWING", "PERIOD_WALK"]
                 .iter()
                 .map(|k| (k.to_string(), on))
                 .collect();
@@ -361,11 +361,11 @@ fn the_renderer_module_survives_its_pipeline_constants() {
 
 /// A frame needs a tier's trap shapes compiled in exactly when it accumulates the trap and its trap
 /// or the inside's own is of that tier, the higher of the two; the constants then carry
-/// `TRAP_EXTRA`, for the waves `TRAP_WAVES` with it, for the vibrating polygon `TRAP_EDGE_WAVES` with
-/// both, and for the outline `TRAP_DRAWING` with all three.
+/// `TRAP_EXTRA`, for the waves `TRAP_WAVES` with it, for the drum `TRAP_NODAL` with both, for the
+/// vibrating polygon `TRAP_EDGE_WAVES` with those, and for the outline `TRAP_DRAWING` with all four.
 #[test]
 fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
-    use super::TrapTier::{Base, Extra, Outline, Polygon, Waves};
+    use super::TrapTier::{Base, Drum, Extra, Outline, Polygon, Waves};
     use fractadyne_core::coloring::{Stat, StatSet, TrapPlace, TrapType};
     let trap = StatSet::of(Stat::Trap);
     for t in TrapType::ALL {
@@ -393,8 +393,10 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
     let of = |tier| TrapType::ALL.iter().filter(|t| t.spec().tier == tier).map(|t| t.key()).collect::<Vec<_>>();
     assert_eq!(of(Extra), ["line", "square", "hexagon", "star", "sine", "s-curve"]);
     // The vibrating ring (coloring plan §12) with them: its code there cost the square wave's frames
-    // +0.7% (eight alternated rounds, 2026-12-10).
+    // +0.7% (eight alternated rounds, 2026-12-10); the ripples too.
     assert_eq!(of(Waves), ["sinc", "square-wave", "ring-wave", "ripples"]);
+    // The drum in its own: in the waves' it cost the ripples' frames 4.4% (2026-12-10).
+    assert_eq!(of(Drum), ["drum"]);
     // The vibrating polygon in its own: in the waves' it cost their frames 9-10%, in the outline's the
     // outline's code cost its frames 80% (2026-12-10).
     assert_eq!(of(Polygon), ["polygon-wave"]);
@@ -419,6 +421,25 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
             Some((TrapType::PolygonWave, d))
         ),
         Polygon
+    );
+    // The drum with the polygon inside takes the polygon's pipelines, which carry it.
+    assert_eq!(
+        super::trap_tier(
+            trap,
+            TrapType::Drum.gpu_id(),
+            d,
+            Some((TrapType::PolygonWave, d))
+        ),
+        Polygon
+    );
+    assert_eq!(
+        super::trap_tier(
+            trap,
+            TrapType::Drum.gpu_id(),
+            d,
+            Some((TrapType::Ripples, d))
+        ),
+        Drum
     );
     assert!(
         super::iter_constants(false, Base, false, false).is_empty(),
@@ -450,11 +471,19 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         (
             outline.get("TRAP_EXTRA"),
             outline.get("TRAP_WAVES"),
+            outline.get("TRAP_NODAL"),
             outline.get("TRAP_EDGE_WAVES"),
             outline.get("TRAP_DRAWING"),
             outline.len()
         ),
-        (Some(&1.0), Some(&1.0), Some(&1.0), Some(&1.0), 4)
+        (
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            5
+        )
     );
     assert_eq!(
         super::iter_constants(false, Waves, false, false).get("TRAP_DRAWING"),
@@ -466,19 +495,35 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         None,
         "the waves' pipelines as before"
     );
-    // The polygon's carry the waves' and its own, never the outline's.
+    // The polygon's carry the waves', the drum's and its own, never the outline's.
     let polygon = super::iter_constants(false, Polygon, false, false);
     assert_eq!(
         (
             polygon.get("TRAP_EXTRA"),
             polygon.get("TRAP_WAVES"),
+            polygon.get("TRAP_NODAL"),
             polygon.get("TRAP_EDGE_WAVES"),
             polygon.get("TRAP_DRAWING"),
             polygon.len()
         ),
-        (Some(&1.0), Some(&1.0), Some(&1.0), None, 3)
+        (Some(&1.0), Some(&1.0), Some(&1.0), Some(&1.0), None, 4)
     );
-    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 5);
+    // The drum's carry the waves' and its own, never the polygon's or the outline's.
+    let drum = super::iter_constants(false, Drum, false, false);
+    assert_eq!(
+        (
+            drum.get("TRAP_NODAL"),
+            drum.get("TRAP_EDGE_WAVES"),
+            drum.get("TRAP_DRAWING"),
+            drum.len()
+        ),
+        (Some(&1.0), None, None, 3)
+    );
+    assert_eq!(
+        super::iter_constants(false, Waves, false, false).get("TRAP_NODAL"),
+        None
+    );
+    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 6);
     assert_eq!(
         super::iter_constants(true, Base, false, false).get("RN_BLA"),
         Some(&1.0)
@@ -556,6 +601,7 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
                         (shape, "SHAPE"),
                         (tier >= TrapTier::Extra, "TRAP_EXTRA"),
                         (tier >= TrapTier::Waves, "TRAP_WAVES"),
+                        (tier >= TrapTier::Drum, "TRAP_NODAL"),
                         (tier >= TrapTier::Polygon, "TRAP_EDGE_WAVES"),
                         (tier >= TrapTier::Outline, "TRAP_DRAWING"),
                     ] {

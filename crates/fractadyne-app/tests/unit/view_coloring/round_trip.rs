@@ -238,6 +238,22 @@ fn variants() -> Vec<ViewColoring> {
         interior_trap_place: polygonal,
         ..d.clone()
     });
+    // The round drum: the method's in mode (6, 3), the inside's own all circles, (0, 4).
+    let drum = |m: u32, n: u32| crate::TrapPlace {
+        waves: fractadyne_core::coloring::TrapWaves {
+            mode: [m, n],
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..crate::TrapPlace::DEFAULT
+    };
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        trap: TrapType::Drum,
+        trap_place: drum(6, 3),
+        interior_trap: Some(TrapType::Drum),
+        interior_trap_place: drum(0, 4),
+        ..d.clone()
+    });
     // The inside's own square wave, of three harmonics (its harmonics key).
     let three = crate::TrapPlace { harmonics: 3, ..crate::TrapPlace::DEFAULT };
     v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_trap: Some(TrapType::SquareWave), interior_trap_place: three, ..d.clone() });

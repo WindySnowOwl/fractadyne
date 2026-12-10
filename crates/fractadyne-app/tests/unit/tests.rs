@@ -392,6 +392,11 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "interior_trap_sides",
     "interior_trap_edge_mode",
     "interior_trap_edges",
+    // ...or the round drum.
+    "trap_mode_m",
+    "trap_mode_n",
+    "interior_trap_mode_m",
+    "interior_trap_mode_n",
     // Written only when a trap the picture uses is the outline (F4, part 4).
     "trap_outline", "trap_outline_name",
     // Written only with the trap's tail on (F4, part 5).

@@ -166,6 +166,11 @@ fn kitchen_sink() -> fractadyne_state::ColoringSpec {
         interior_trap_edge_mode: 2,
         trap_edges: "alternate".into(),
         interior_trap_edges: "in-turn".into(),
+        // ...and by the round drum.
+        trap_mode_m: 5,
+        trap_mode_n: 3,
+        interior_trap_mode_m: 0,
+        interior_trap_mode_n: 4,
         // Shown only by an outline trap (`drawings`' last): a triangle and a chevron (F4 part 4).
         trap_outline: "M -1 0 L 1 0 L 0 1 L -1 0 M -0.5 -0.8 L 0 -0.4 L 0.5 -0.8".into(),
         trap_outline_name: "triangle.svg".into(),
@@ -290,7 +295,8 @@ fn scrambled_for(d: &fractadyne_state::ColoringSpec) -> fractadyne_state::Colori
         trap_sine_harmonics: 2,
         interior_trap_sine_harmonics: 6,
         trap_wave: "standing".into(),
-        interior_trap_wave: "running".into(),
+        // The drawing's is running: this one differs (the check fails a field the two share).
+        interior_trap_wave: "standing".into(),
         trap_lobes: 12,
         interior_trap_lobes: 2,
         trap_amplitude: 0.7,
@@ -303,6 +309,10 @@ fn scrambled_for(d: &fractadyne_state::ColoringSpec) -> fractadyne_state::Colori
         interior_trap_edge_mode: 1,
         trap_edges: "in-turn".into(),
         interior_trap_edges: "together".into(),
+        trap_mode_m: 8,
+        trap_mode_n: 1,
+        interior_trap_mode_m: 2,
+        interior_trap_mode_n: 2,
         trap_outline: "M -0.7 -0.7 L 0.7 -0.7 L 0.7 0.7 L -0.7 0.7 L -0.7 -0.7".into(),
         trap_outline_name: "square.svg".into(),
         trap_tail: false,

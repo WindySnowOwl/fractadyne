@@ -399,6 +399,10 @@ fn every_session_field_survives_save_and_reload() {
         interior_trap_edge_mode: 2,
         trap_edges: "in-turn".into(),
         interior_trap_edges: "alternate".into(),
+        trap_mode_m: 7,
+        trap_mode_n: 4,
+        interior_trap_mode_m: 0,
+        interior_trap_mode_n: 1,
         trap_outline: "M -1 0 L 1 0 L 0 1".into(),
         trap_outline_name: "tri.svg".into(),
         trap_tail: true,
@@ -936,6 +940,8 @@ fn a_session_written_before_the_coloring_spec_reads_and_writes_the_same_keys() {
         "trap_rings", "interior_trap_rings",
         // The vibrating polygon trap's sides, edge mode and edges (coloring plan §12).
         "trap_sides", "interior_trap_sides", "trap_edge_mode", "interior_trap_edge_mode", "trap_edges", "interior_trap_edges",
+        // The round drum trap's mode (coloring plan §12).
+        "trap_mode_m", "trap_mode_n", "interior_trap_mode_m", "interior_trap_mode_n",
         "trap_outline", "trap_outline_name",
         // The trap's tail (F4 part 5).
         "trap_tail", "trap_tail_len",

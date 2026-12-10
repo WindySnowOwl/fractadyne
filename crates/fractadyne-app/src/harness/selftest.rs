@@ -7809,6 +7809,25 @@ impl FractadyneApp {
                     },
                     "orbit-trap-polygon-wave-6-in-turn",
                 ),
+                // The round drum (coloring plan §12): `trap_drum` against core's `drum_round`, its
+                // diameters through the count and its circles through the words; turned by a phase.
+                (M::OrbitTrap, T::Drum, 1.0, at, "orbit-trap-drum"),
+                (
+                    M::OrbitTrap,
+                    T::Drum,
+                    1.0,
+                    P {
+                        phase: 100.0,
+                        center: [-0.3, 0.1],
+                        size: 0.8,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            mode: [5, 4],
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-drum-5-4-turned",
+                ),
                 // F4 part 4: the outline's grid on the GPU against core's, which the aggregates fold.
                 (M::OrbitTrap, T::Outline, 1.0, at, "orbit-trap-outline"),
                 (M::TriangleIneq, T::Point, 1.0, at, "triangle-ineq"),
@@ -9210,6 +9229,21 @@ impl FractadyneApp {
                         ..d
                     },
                     "hexagon alternately in mode 3, turned 15, phase 200",
+                ),
+                // The round drum (coloring plan §12): its default mode, and mode (2, 3) turned by a
+                // phase.
+                (T::Drum, d, "round drum"),
+                (
+                    T::Drum,
+                    P {
+                        phase: 70.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            mode: [2, 3],
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "round drum in mode (2, 3), phase 70",
                 ),
                 (T::Outline, d, "outline (a triangle and a zigzag)"),
                 // The Outline trap from text (0.4.0): "Fd" in the first font the app carries, the
@@ -13231,9 +13265,10 @@ zoom = \"1e94\"
                 interior_trap_harmonics: 3,
                 trap_sine_harmonics: 4,
                 interior_trap_sine_harmonics: 2,
-                // The vibrating ring's settings (coloring plan §12).
+                // The vibrating ring's settings (coloring plan §12), every one off its default (the
+                // check fails a field the test leaves at it: the inside's wave was, 2026-12-10).
                 trap_wave: "running".into(),
-                interior_trap_wave: "standing".into(),
+                interior_trap_wave: "running".into(),
                 trap_lobes: 5,
                 interior_trap_lobes: 8,
                 trap_amplitude: 0.6,
@@ -13246,6 +13281,10 @@ zoom = \"1e94\"
                 interior_trap_edge_mode: 3,
                 trap_edges: "in-turn".into(),
                 interior_trap_edges: "alternate".into(),
+                trap_mode_m: 4,
+                trap_mode_n: 3,
+                interior_trap_mode_m: 1,
+                interior_trap_mode_n: 2,
                 // A drawing's outline (F4 part 4), its canonical text, and the file it came from.
                 trap_outline: "M -1 0 L 1 0 L 0 1 L -1 0".into(),
                 trap_outline_name: "triangle.svg".into(),

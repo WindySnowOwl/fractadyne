@@ -2551,3 +2551,24 @@ Nothing is left to ask before the work starts: the user answered every question 
    ⛔Five tiers need a third bit for the tier in the constants maps' index, where the period walk's bit
    was: the maps, the pipeline slots and the custom formula's pairs are now strided by `TIERS`, and a
    unit test checks every combination of switches whole (`every_switch_combination_has_its_own_...`).
+6. **Step 6, the round drum with one mode** (2026-12-10). Step 1 for it first
+   (`circular-waves/defaults_drum.py`, the four views): (3, 2) as planned, three diameters and one
+   circle inside the rim, clear at all four; (2, n) plainer, (6, 3) on crowded. `TrapType::Drum`
+   (`drum`, GPU id 15): exactly, the nearest of its m diameters (ρ·|sin| of the angle from the nearest
+   one), its circles and its rim, beyond the rim the rim. ⭐No table in the shader: J_m's zeros are
+   core's (`BESSEL_ZEROS`, mpmath, checked against scipy and by a unit test against J_m's series), and
+   the CPU sends the mode's circles inside the rim, at most three, as f32 in the shape's words
+   (`drum_radii`; m in the count). A phase turns it by its symmetry, 180°/m every 360°
+   (`phase_rule`); with m = 0 a phase does nothing and the panel offers none (`TrapPlace::takes_phase`
+   now asks `phase_rule`). Closed: its rim. Its own tier, `TrapTier::Drum` (`TRAP_NODAL`, not
+   `TRAP_DRUM`, the shape's id), between the waves' and the polygon's: in the waves' its code slowed
+   the ripples' frames 4.4% (108.3 to 113.1 ms, six rounds); in its own, the ripples −1.7%, the
+   square wave +0.3%, the polygon +1.5% (its pipelines carry the drum's now), the outline −0.1%. Its
+   step 1.38 direct steps (146.5 ms in its own tier, against Smooth's 63), priced 1.5, as the ring.
+   RTX 3080, headless: the trap lane against a float64 twin at five modes and phases (m = 0 and 8
+   among them), absolute median 6e-8 (99% 1e-6; ~0.3% over 1e-5, the circle's boundary-orbit tail);
+   the gate's 21 renders, a polygon and an outline render bit for bit. Rows: Diameters and Circles
+   (`--trap-mode M,N`, keys `trap_mode_m`/`_n`). The square plate and a second mode (steps 7 and 8)
+   are reset by `for_shape` until then. ⛔The first full beta.2 self-test (on step 5: 863/865, goldens
+   37/37) failed two literals from step 3 that left the inside's wave at its default or equal in both
+   halves of a round trip: fixed here.

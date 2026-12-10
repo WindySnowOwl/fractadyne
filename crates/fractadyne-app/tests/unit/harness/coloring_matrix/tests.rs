@@ -35,6 +35,7 @@ fn the_variants_walk_the_tables() {
             "trap-ring-wave",
             "trap-ripples",
             "trap-polygon-wave",
+            "trap-drum",
             "distance",
             "fringe",
             "decomposition",

@@ -1819,8 +1819,12 @@ override TRAP_EXTRA: bool = false;
 // that draws one (core `TrapTier::Waves`): kept out of the TRAP_EXTRA pipelines so the six shapes there
 // keep their speed (code added there for the F4.4 outline cost them 7-10% on the RX 6800 XT).
 override TRAP_WAVES: bool = false;
-// The vibrating polygon (coloring plan §12), compiled in only with the two switches above and only for
-// a frame that draws one (core `TrapTier::Polygon`): its code in the TRAP_WAVES pipelines slowed the
+// The drum (coloring plan §12), compiled in only with the two switches above and only for a frame that
+// draws one (core `TrapTier::Drum`): its code in the TRAP_WAVES pipelines slowed the ripples' frames
+// 4.4% (RTX 3080, 2026-12-10). (Not TRAP_DRUM: that is the drum shape's id, generated from core.)
+override TRAP_NODAL: bool = false;
+// The vibrating polygon (coloring plan §12), compiled in only with the switches above and only for a
+// frame that draws one (core `TrapTier::Polygon`): its code in the TRAP_WAVES pipelines slowed the
 // ring's and the square wave's frames 9-10%, and in the TRAP_DRAWING ones the outline's code made its
 // own frames 80% slower (RTX 3080, 2026-12-10). The TRAP_DRAWING pipelines carry it too (+0.3% there).
 override TRAP_EDGE_WAVES: bool = false;
@@ -1918,6 +1922,9 @@ fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32, wv: vec4<u32>) 
         // The ripples (coloring plan §12): `harm` their rings, `wv.z` the last one's index.
         if (ty == TRAP_RIPPLES) { return trap_ripples(w, harm, phase, wv.z); }
     }
+    // The round drum in one mode (coloring plan §12): `harm` its diameters m, its still circles inside
+    // the rim the words x, z and w (core `drum_radii`), so the shader needs no table.
+    if (TRAP_NODAL && ty == TRAP_DRUM) { return trap_drum(w, harm, bitcast<vec4<f32>>(wv)); }
     // The vibrating polygon (coloring plan §12): `harm` its sides, `wv.y` its edge mode (bits 8 to 11)
     // and motion (12 and 13), `wv.x` its amplitude.
     if (TRAP_EDGE_WAVES && ty == TRAP_POLYGON_WAVE) {
@@ -1971,6 +1978,23 @@ fn trap_polygon_wave(w: vec2<f32>, n: u32, k: u32, motion: u32, a: f32, phase: f
     jn = jn - nf * floor(jn / nf);
     return min(trap_polygon_edge(w, j, nf, first, half, apothem, k, motion, a, phase),
                trap_polygon_edge(w, jn, nf, first, half, apothem, k, motion, a, phase));
+}
+// The round drum at size 1 in one mode (core `drum_round`, the same steps): the nearest of its m
+// diameters, its circles r.x, r.z, r.w and its rim; beyond the rim, the rim. At the very center the
+// diameters pass through it (and atan2(0, 0) is the implementation's): 0 there.
+fn trap_drum(w: vec2<f32>, m: u32, r: vec4<f32>) -> f32 {
+    let rho = length(w);
+    if (rho >= 1.0) { return rho - 1.0; }
+    var d = min(1.0 - rho, min(abs(rho - r.x), min(abs(rho - r.z), abs(rho - r.w))));
+    let mm = min(m, TRAP_DRUM_M_MAX);
+    if (mm > 0u) {
+        if (rho == 0.0) { return 0.0; }
+        let sector = 3.14159265 / f32(mm);
+        var a = atan2(w.y, w.x) - 0.5 * sector;
+        a = a - sector * floor(a / sector + 0.5);
+        d = min(d, rho * abs(sin(a)));
+    }
+    return d;
 }
 // The ripples at size 1 (core `ripples`, the same forms): the nearest of the circles (k + off) / n,
 // k from 0 to `last` (out to the escape circle, core `ripples_last`), off the phase's part of a

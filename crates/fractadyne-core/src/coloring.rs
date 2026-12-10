@@ -819,7 +819,7 @@ pub struct TrapSpec {
 }
 
 /// Which of the shader's trap-shape switches compiles a shape's code in (`TRAP_EXTRA`, `TRAP_WAVES`,
-/// `TRAP_EDGE_WAVES`, `TRAP_DRAWING` in mandelbrot.wgsl). A frame's iterate pipeline is the one for the highest tier among its traps, and
+/// `TRAP_NODAL`, `TRAP_EDGE_WAVES`, `TRAP_DRAWING` in mandelbrot.wgsl). A frame's iterate pipeline is the one for the highest tier among its traps, and
 /// each tier's pipelines carry the lower tiers' shapes too, so one pipeline draws any pair. A frame
 /// whose traps need no more than `Base` runs the code it ran before either switch existed.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Hash)]
@@ -834,6 +834,10 @@ pub enum TrapTier {
     /// the Extra pipelines so the six shapes there keep their speed (code added there for the F4.4
     /// outline cost them 7-10% on the RX 6800 XT, 2026-11-25).
     Waves,
+    /// `TRAP_NODAL`, with the tiers below: the drum (coloring plan §12), whose code in the waves'
+    /// pipelines slowed the ripples' frames 4.4% (108.3 to 113.1 ms, six alternated rounds on the RTX
+    /// 3080, 2026-12-10). Below the polygon's, so its own pipelines never carry the polygon's.
+    Drum,
     /// `TRAP_EDGE_WAVES`, with the tiers below: the vibrating polygon (coloring plan §12), whose code in
     /// the waves' pipelines slowed the ring's and the square wave's frames 9-10%, and which in the
     /// outline's ran 80% slower than in its own (RTX 3080, 2026-12-10). Below the outline, so the
@@ -847,10 +851,11 @@ pub enum TrapTier {
 
 impl TrapTier {
     /// Every tier, lowest first.
-    pub const ALL: [TrapTier; 5] = [
+    pub const ALL: [TrapTier; 6] = [
         TrapTier::Base,
         TrapTier::Extra,
         TrapTier::Waves,
+        TrapTier::Drum,
         TrapTier::Polygon,
         TrapTier::Outline,
     ];
@@ -985,9 +990,14 @@ pub enum TrapType {
     /// ([`TrapWaves::sides`], [`TrapWaves::edge_mode`], [`TrapWaves::edges`]); the phase swings them
     /// ([`polygon_wave`]).
     PolygonWave,
+    /// The round drum (coloring plan §12): the still lines of a drum's (m, n) mode,
+    /// J_m(j_mn r) cos(mθ) = 0, its m diameters and its circles at j_mk / j_mn, k ≤ n, the n-th the
+    /// rim ([`TrapWaves::mode`]); beyond the rim, the rim. Exact, with no Bessel function: its zeros
+    /// are a table ([`BESSEL_ZEROS`], [`drum_round`]). The phase turns it, 180°/m every 360°.
+    Drum,
 }
 
-const TRAPS: [TrapSpec; 15] = [
+const TRAPS: [TrapSpec; 16] = [
     TrapSpec { key: "point", wgsl: "TRAP_POINT", turns: false, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
     TrapSpec { key: "cross", wgsl: "TRAP_CROSS", turns: true, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 90.0 },
     TrapSpec { key: "circle", wgsl: "TRAP_CIRCLE", turns: false, sized: true, closed: true, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
@@ -1039,7 +1049,121 @@ const TRAPS: [TrapSpec; 15] = [
         overlaid: false,
         period: 0.0,
     },
+    // Phased for the square plate and two modes (the plan's later steps); one round mode's phase is a
+    // turn by its symmetry (`TrapType::phase_rule`). Closed: its rim, scaled through the cycle point.
+    TrapSpec {
+        key: "drum",
+        wgsl: "TRAP_DRUM",
+        turns: true,
+        sized: true,
+        closed: true,
+        tier: TrapTier::Drum,
+        phased: true,
+        harmonic: false,
+        overlaid: false,
+        period: 0.0,
+    },
 ];
+
+/// J_m's first four positive zeros j_mk, m 0 to 8 (mpmath at 30 digits, checked against scipy,
+/// 2026-12-10): a round drum's (m, n) mode is still on the circles r = j_mk / j_mn, k ≤ n.
+pub const BESSEL_ZEROS: [[f64; 4]; 9] = [
+    [
+        2.404825557695773,
+        5.520078110286311,
+        8.653727912911013,
+        11.791534439014281,
+    ],
+    [
+        3.8317059702075125,
+        7.015586669815619,
+        10.173468135062722,
+        13.323691936314223,
+    ],
+    [
+        5.135622301840683,
+        8.417244140399864,
+        11.619841172149059,
+        14.795951782351262,
+    ],
+    [
+        6.380161895923983,
+        9.76102312998167,
+        13.015200721698434,
+        16.223466160318768,
+    ],
+    [
+        7.588342434503804,
+        11.064709488501185,
+        14.37253667161759,
+        17.615966049804832,
+    ],
+    [
+        8.771483815959954,
+        12.338604197466944,
+        15.70017407971167,
+        18.98013387517992,
+    ],
+    [
+        9.936109524217684,
+        13.589290170541217,
+        17.003819667816014,
+        20.320789213566506,
+    ],
+    [
+        11.086370019245084,
+        14.821268727013171,
+        18.287582832481725,
+        21.6415410198484,
+    ],
+    [
+        12.225092264004655,
+        16.03777419088771,
+        19.554536430997054,
+        22.945173131874622,
+    ],
+];
+
+/// The round drum's mode ([`TrapWaves::mode`]): m diameters, 0 to 8, and n circles with the rim, 1 to 4.
+pub const DRUM_M_MIN: u32 = 0;
+pub const DRUM_M_MAX: u32 = 8;
+pub const DRUM_N_MIN: u32 = 1;
+pub const DRUM_N_MAX: u32 = 4;
+
+/// The round drum's still circles inside its rim for mode (m, n): j_mk / j_mn for k = 1 to n − 1,
+/// the slots past them the rim's 1 (which the rim's own distance covers, so they add nothing). The
+/// shader reads them from the drum's words ([`TrapWaves::words`]).
+pub fn drum_radii(m: u32, n: u32) -> [f64; 3] {
+    let row = BESSEL_ZEROS[m.clamp(DRUM_M_MIN, DRUM_M_MAX) as usize];
+    let n = n.clamp(DRUM_N_MIN, DRUM_N_MAX) as usize;
+    std::array::from_fn(|k| if k + 1 < n { row[k] / row[n - 1] } else { 1.0 })
+}
+
+/// The round drum's distance at size 1 ([`TrapType::Drum`]), mode (m, n) with the still circles
+/// `radii` inside the rim ([`drum_radii`]): exactly, the nearest of its m diameters (cos mθ = 0, the
+/// lines at θ = 90°/m + k·180°/m through the center, none for m = 0), its circles and its rim; beyond
+/// the rim, the rim (the diameters end on it). The shader's `trap_drum` takes the same steps.
+pub fn drum_round(x: f64, y: f64, m: u32, radii: [f64; 3]) -> f64 {
+    let rho = x.hypot(y);
+    if rho >= 1.0 {
+        return rho - 1.0;
+    }
+    let mut d = 1.0 - rho;
+    for r in radii {
+        d = d.min((rho - r).abs());
+    }
+    let m = m.min(DRUM_M_MAX);
+    if m > 0 {
+        // The angle from the nearest line, within half a sector of 180°/m; its sine times ρ is the
+        // distance to that diameter (its foot inside the rim, |foot| ≤ ρ). Rounded as +0.5 and
+        // floor, as the shader does. At the center ρ is 0 whatever the angle.
+        let sector = std::f64::consts::PI / f64::from(m);
+        let a = y.atan2(x) - 0.5 * sector;
+        let a = a - sector * (a / sector + 0.5).floor();
+        d = d.min(rho * a.sin().abs());
+    }
+    d
+}
 
 /// The vibrating polygon's distance at size 1 ([`TrapType::PolygonWave`]): `n` sides, corners on the
 /// unit circle and edge 0 flat at the bottom; edge j, from corner j to corner j + 1 counterclockwise,
@@ -1240,17 +1364,19 @@ fn curve_dist(y: f64, (f, df): (f64, f64)) -> f64 {
 
 impl TrapType {
     /// Whether it reads the standing-wave settings ([`TrapPlace::waves`], coloring plan §12): the
-    /// vibrating ring, the ripples and the vibrating polygon.
+    /// vibrating ring, the ripples, the vibrating polygon and the drum.
     pub fn reads_waves(self) -> bool {
         matches!(
             self,
-            TrapType::RingWave | TrapType::Ripples | TrapType::PolygonWave
+            TrapType::RingWave | TrapType::Ripples | TrapType::PolygonWave | TrapType::Drum
         )
     }
     /// How a phase moves it placed with `waves` (coloring plan §12): `(phased, period)` as
     /// [`TrapSpec::phased`] and [`TrapSpec::period`] say, but a running ring turns, 360°/n every 360°
     /// of phase (a wave running round a ring is the ring turned, one lobe each full wave), where a
-    /// standing one keeps its phase for its wave.
+    /// standing one keeps its phase for its wave; and the round drum in one mode turns by its
+    /// symmetry, 180°/m every 360° (cos mθ and sin mθ ring at one pitch, so every mix of the two is the
+    /// mode turned), and with m = 0, all circles, a phase does nothing.
     pub fn phase_rule(self, waves: TrapWaves) -> (bool, f32) {
         let s = self.spec();
         if self == TrapType::RingWave && waves.wave == RingWave::Running {
@@ -1258,6 +1384,10 @@ impl TrapType {
                 false,
                 360.0 / waves.lobes.clamp(RING_LOBES_MIN, RING_LOBES_MAX) as f32,
             );
+        }
+        if self == TrapType::Drum {
+            let m = waves.mode[0].clamp(DRUM_M_MIN, DRUM_M_MAX);
+            return (false, if m == 0 { 0.0 } else { 180.0 / m as f32 });
         }
         (s.phased, s.period)
     }
@@ -1269,7 +1399,7 @@ impl TrapType {
         s.phased || s.period > 0.0
     }
     /// Every shape, in the table's order.
-    pub const ALL: [TrapType; 15] = [
+    pub const ALL: [TrapType; 16] = [
         TrapType::Point,
         TrapType::Cross,
         TrapType::Circle,
@@ -1285,6 +1415,7 @@ impl TrapType {
         TrapType::RingWave,
         TrapType::Ripples,
         TrapType::PolygonWave,
+        TrapType::Drum,
     ];
     /// This shape's row of the table.
     pub const fn spec(self) -> &'static TrapSpec {
@@ -1356,6 +1487,13 @@ impl TrapType {
                 waves.edges_bits(),
                 f64::from(waves.amplitude),
                 phase,
+            ),
+            // One round mode: its phase is already its turn.
+            TrapType::Drum => drum_round(
+                zx,
+                zy,
+                waves.mode[0],
+                drum_radii(waves.mode[0], waves.mode[1]),
             ),
             _ => self.unit_dist_at(zx, zy, phase, count),
         }
@@ -1434,6 +1572,11 @@ impl TrapType {
                     f64::from(w.amplitude),
                     0.0,
                 )
+            }
+            // Its default mode, unturned.
+            TrapType::Drum => {
+                let [m, n] = TrapWaves::DEFAULT.mode;
+                drum_round(zx, zy, m, drum_radii(m, n))
             }
         }
     }
@@ -1529,8 +1672,8 @@ impl TrapType {
     /// A closed shape's outline radius in direction `angle` at size 1 ([`TrapSpec::closed`]): how
     /// far from its center the ray at that angle meets it. `None` for an open shape.
     pub fn unit_radius(self, angle: f64) -> Option<f64> {
-        // The ripples' size is the circle their rings are counted in.
-        if matches!(self, TrapType::Circle | TrapType::Ripples) {
+        // The ripples' size is the circle their rings are counted in; the drum's, its rim.
+        if matches!(self, TrapType::Circle | TrapType::Ripples | TrapType::Drum) {
             return Some(1.0);
         }
         if matches!(self, TrapType::RingWave | TrapType::PolygonWave) {
@@ -1722,8 +1865,9 @@ pub struct TrapWaves {
 }
 
 impl TrapWaves {
-    /// Each setting at its default. The drums' are provisional until their steps of the plan look at
-    /// them. The polygon's from `circular-waves/defaults_poly.py` (2026-12-10): five sides, each edge in
+    /// Each setting at its default. The round drum's (3, 2) from `circular-waves/defaults_drum.py`
+    /// (2026-12-10): three diameters and one circle inside the rim read clearly at all four views, (2, n)
+    /// is plainer and (6, 3) on crowds; the square plate's is provisional until its step. The polygon's from `circular-waves/defaults_poly.py` (2026-12-10): five sides, each edge in
     /// its first mode, all together, read clearly as a rounded pentagon at phase 0 and a curved star at
     /// 180 at all four views, as the hexagon does; the triangle and the square are stronger.
     pub const DEFAULT: TrapWaves = TrapWaves {
@@ -1779,17 +1923,27 @@ impl TrapWaves {
                     ..d
                 }
             }
+            // The round drum in one mode (the square plate and a second mode are the plan's later
+            // steps: until then a drum is round, with one mode).
+            TrapType::Drum => TrapWaves {
+                mode: [
+                    self.mode[0].clamp(DRUM_M_MIN, DRUM_M_MAX),
+                    self.mode[1].clamp(DRUM_N_MIN, DRUM_N_MAX),
+                ],
+                ..d
+            },
             _ => d,
         }
     }
 
-    /// The count `shape` reads: the ring's lobes, the ripples' rings, the polygon's sides; 0 for a
-    /// shape that reads none.
+    /// The count `shape` reads: the ring's lobes, the ripples' rings, the polygon's sides, the drum's
+    /// diameters (its m); 0 for a shape that reads none.
     pub fn count_for(self, shape: TrapType) -> u32 {
         match shape {
             TrapType::RingWave => self.lobes,
             TrapType::Ripples => self.rings,
             TrapType::PolygonWave => self.sides,
+            TrapType::Drum => self.mode[0],
             _ => 0,
         }
     }
@@ -1804,13 +1958,14 @@ impl TrapWaves {
     }
 
     /// The shader's words for these settings as `shape` reads them (`trap_wave` in mandelbrot.wgsl):
-    /// `[amplitude's f32 bits, the counts, the mode, the second mode]`, the counts packed as the
-    /// shape's count ([`Self::count_for`], bits 0 to 7), the edge mode (8 to 11), the edges' motion
-    /// (12 and 13), a running wave (14) and a square drum (15); a mode as m (bits 0 to 7) and n (8 to
-    /// 15), and the second with bit 16 set when on. Each shape packs only what it reads, the rest 0:
-    /// the ring its amplitude, its lobes and whether it runs; the ripples their rings (their last
-    /// ring's index, the third word, is the placement's: [`TrapPlace::wave_words`]). All zeros for a
-    /// shape that reads none ([`TrapType::reads_waves`]), the words every frame had before.
+    /// `[amplitude's f32 bits, the counts, 0, 0]`, the counts packed as the shape's count
+    /// ([`Self::count_for`], bits 0 to 7), the edge mode (8 to 11), the edges' motion (12 and 13) and a
+    /// running wave (14). Each shape packs only what it reads, the rest 0: the ring its amplitude, its
+    /// lobes and whether it runs; the ripples their rings (their last ring's index, the third word, is
+    /// the placement's: [`TrapPlace::wave_words`]); the polygon its amplitude, sides, edge mode and
+    /// motion; the round drum in one mode `[its first circle's radius, m | n << 8, its second's, its
+    /// third's]` (f32 bits, [`drum_radii`]: the shader reads its circles and needs no table). All zeros
+    /// for a shape that reads none ([`TrapType::reads_waves`]), the words every frame had before.
     pub fn words(self, shape: TrapType) -> [u32; 4] {
         match shape {
             TrapType::RingWave => [
@@ -1828,6 +1983,15 @@ impl TrapWaves {
                 0,
                 0,
             ],
+            TrapType::Drum => {
+                let r = drum_radii(self.mode[0], self.mode[1]).map(|r| (r as f32).to_bits());
+                [
+                    r[0],
+                    (self.count_for(shape) & 0xff) | (self.mode[1] & 0xf) << 8,
+                    r[1],
+                    r[2],
+                ]
+            }
             _ => [0; 4],
         }
     }
@@ -1919,10 +2083,12 @@ impl TrapPlace {
     pub fn turns(self, shape: TrapType) -> bool {
         shape.spec().turns || self.has_pivot()
     }
-    /// Whether a phase changes `shape` placed here ([`TrapType::takes_phase`], and about a pivot every
-    /// shape). The panel offers the Phase slider and its animation exactly where this holds.
+    /// Whether a phase changes `shape` placed here (as its waves have it, [`TrapType::phase_rule`]: a
+    /// round drum with no diameters, all circles, takes none; and about a pivot every shape). The
+    /// panel offers the Phase slider and its animation exactly where this holds.
     pub fn takes_phase(self, shape: TrapType) -> bool {
-        shape.takes_phase() || self.has_pivot()
+        let (phased, period) = shape.phase_rule(self.waves);
+        phased || period > 0.0 || self.has_pivot()
     }
     /// The count `shape` draws with: the sine wave's overlaid harmonics, the vibrating ring's lobes,
     /// else the square wave's harmonics (what the shader's `trap_harm` words carry).
@@ -2298,6 +2464,8 @@ pub fn wgsl_ids() -> String {
     let _ = writeln!(s, "const TRAP_SINC_FREQ: f32 = {:?};", SINC_FREQ as f32);
     // The square wave sums at most this many harmonics, whatever reaches the shader.
     let _ = writeln!(s, "const TRAP_HARMONICS_MAX: u32 = {HARMONICS_MAX}u;");
+    // The round drum draws at most this many diameters.
+    let _ = writeln!(s, "const TRAP_DRUM_M_MAX: u32 = {DRUM_M_MAX}u;");
     // The outline's grid (`crate::outline`): cells per side and the half-width of the square it covers.
     let _ = writeln!(s, "const OUTLINE_GRID: u32 = {}u;", crate::outline::GRID);
     let _ = writeln!(s, "const OUTLINE_DOMAIN: f32 = {:?};", crate::outline::DOMAIN as f32);

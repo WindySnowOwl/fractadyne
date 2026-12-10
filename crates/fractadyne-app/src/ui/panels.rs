@@ -646,6 +646,38 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
             tr!(panel_double_click_reset)
         ));
     }
+    // The round drum's mode (m, n): its diameters and its circles (coloring plan §12).
+    if shape == fractadyne_core::coloring::TrapType::Drum {
+        let w = &mut place.waves;
+        let r = labelled(ui, &tr!(panel_trap_drum_m), |ui| {
+            ui.add(egui::Slider::new(
+                &mut w.mode[0],
+                crate::slider_range::TRAP_DRUM_M,
+            ))
+        });
+        if slider_double_clicked(&r) {
+            w.mode[0] = reset.waves.mode[0];
+        }
+        r.on_hover_text(format!(
+            "{}\n\n{}",
+            tr!(panel_trap_drum_m_hover),
+            tr!(panel_double_click_reset)
+        ));
+        let r = labelled(ui, &tr!(panel_trap_drum_n), |ui| {
+            ui.add(egui::Slider::new(
+                &mut w.mode[1],
+                crate::slider_range::TRAP_DRUM_N,
+            ))
+        });
+        if slider_double_clicked(&r) {
+            w.mode[1] = reset.waves.mode[1];
+        }
+        r.on_hover_text(format!(
+            "{}\n\n{}",
+            tr!(panel_trap_drum_n_hover),
+            tr!(panel_double_click_reset)
+        ));
+    }
     // A wave's phase, and its animation at the palette's Speed (user 2026-11-25); every other shape that
     // turns takes one too, which turns it (user 2026-12-08; `TrapSpec::period`).
     if place.takes_phase(shape) {

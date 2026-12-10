@@ -222,7 +222,7 @@ pub(crate) fn inside_color_used(s: &ColoringSpec) -> bool {
 }
 
 /// The table, in the order a view writes its keys. A row's parents come before it.
-pub(crate) const FIELDS: [Field; 102] = [
+pub(crate) const FIELDS: [Field; 106] = [
     Field {
         key: "method",
         name: "coloring method",
@@ -684,6 +684,22 @@ pub(crate) const FIELDS: [Field; 102] = [
         shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::PolygonWave,
     },
     Field {
+        key: "trap_mode_m",
+        name: "trap drum diameters",
+        doc: "The drum trap's still diameters, 0 to 8: m of its mode (m, n); the phase turns the drum 180/m degrees every 360 (drum).",
+        access: Access::Count(|s| s.trap_mode_m, |s, v| s.trap_mode_m = v, *slider_range::TRAP_DRUM_M.start(), *slider_range::TRAP_DRUM_M.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum,
+    },
+    Field {
+        key: "trap_mode_n",
+        name: "trap drum circles",
+        doc: "The drum trap's still circles with its rim, 1 to 4: n of its mode (m, n), at the zeros of the Bessel function J_m (drum).",
+        access: Access::Count(|s| s.trap_mode_n, |s, v| s.trap_mode_n = v, *slider_range::TRAP_DRUM_N.start(), *slider_range::TRAP_DRUM_N.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum,
+    },
+    Field {
         key: "trap_tail",
         name: "trap tail",
         doc: "The trap's hits aged by their distance from the orbit's end, each counting as twice as far for every `trap_tail_len` iterations before it, the trap's and the inside's own: draws the trap again at depth, where every orbit comes nearest it in the stretch all of them share (method \"trap\", or an inside colored by the trap).",
@@ -880,6 +896,32 @@ pub(crate) const FIELDS: [Field; 102] = [
         }),
         parents: &["method", "interior", "interior_trap"],
         shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::PolygonWave,
+    },
+    Field {
+        key: "interior_trap_mode_m",
+        name: "inside trap drum diameters",
+        doc: "The inside's own drum's still diameters, as `trap_mode_m`.",
+        access: Access::Count(
+            |s| s.interior_trap_mode_m,
+            |s, v| s.interior_trap_mode_m = v,
+            *slider_range::TRAP_DRUM_M.start(),
+            *slider_range::TRAP_DRUM_M.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum,
+    },
+    Field {
+        key: "interior_trap_mode_n",
+        name: "inside trap drum circles",
+        doc: "The inside's own drum's still circles, as `trap_mode_n`.",
+        access: Access::Count(
+            |s| s.interior_trap_mode_n,
+            |s, v| s.interior_trap_mode_n = v,
+            *slider_range::TRAP_DRUM_N.start(),
+            *slider_range::TRAP_DRUM_N.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum,
     },
     Field {
         key: "light",

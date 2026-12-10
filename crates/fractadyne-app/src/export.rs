@@ -413,6 +413,11 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     "interior_trap_sides",
     "interior_trap_edge_mode",
     "interior_trap_edges",
+    // The round drum's mode (m, n) (coloring plan §12).
+    "trap_mode_m",
+    "trap_mode_n",
+    "interior_trap_mode_m",
+    "interior_trap_mode_n",
     // The trap's tail (coloring plan F4, part 5), the method's trap and the inside's.
     "trap_tail", "trap_tail_len",
     // The inside's own trap (the trap method's inside colored by a trap of its own).
@@ -551,6 +556,10 @@ const TYPED_VIEW_KEYS: &[(&str, ValueKind)] = &[
     ("interior_trap_sides", ValueKind::Uint),
     ("interior_trap_edge_mode", ValueKind::Uint),
     ("interior_trap_edges", ValueKind::EdgeMotion),
+    ("trap_mode_m", ValueKind::Uint),
+    ("trap_mode_n", ValueKind::Uint),
+    ("interior_trap_mode_m", ValueKind::Uint),
+    ("interior_trap_mode_n", ValueKind::Uint),
     ("trap_tail", ValueKind::Flag),
     ("trap_tail_len", ValueKind::Uint),
     ("interior_trap", ValueKind::Trap),
