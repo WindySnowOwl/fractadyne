@@ -1823,6 +1823,10 @@ override TRAP_WAVES: bool = false;
 // draws one (core `TrapTier::Drum`): its code in the TRAP_WAVES pipelines slowed the ripples' frames
 // 4.4% (RTX 3080, 2026-12-10). (Not TRAP_DRUM: that is the drum shape's id, generated from core.)
 override TRAP_NODAL: bool = false;
+// The drum as a square plate (its Chladni figure, coloring plan §12 step 7), compiled in only with the
+// switches above and only for a frame that draws one (core `TrapTier::Plate`): its code in the
+// TRAP_NODAL pipelines slowed the round drum's frames 4.3% (RTX 3080, 2026-12-10).
+override TRAP_CHLADNI: bool = false;
 // The vibrating polygon (coloring plan §12), compiled in only with the switches above and only for a
 // frame that draws one (core `TrapTier::Polygon`): its code in the TRAP_WAVES pipelines slowed the
 // ring's and the square wave's frames 9-10%, and in the TRAP_DRAWING ones the outline's code made its
@@ -1922,9 +1926,13 @@ fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32, wv: vec4<u32>) 
         // The ripples (coloring plan §12): `harm` their rings, `wv.z` the last one's index.
         if (ty == TRAP_RIPPLES) { return trap_ripples(w, harm, phase, wv.z); }
     }
-    // The round drum in one mode (coloring plan §12): `harm` its diameters m, its still circles inside
-    // the rim the words x, z and w (core `drum_radii`), so the shader needs no table.
-    if (TRAP_NODAL && ty == TRAP_DRUM) { return trap_drum(w, harm, bitcast<vec4<f32>>(wv)); }
+    // The drum (coloring plan §12). The square plate (bit 15 of the second word): its mode there, its
+    // second mode in the third. The round drum in one mode: `harm` its diameters m, its still circles
+    // inside the rim the words x, z and w (core `drum_radii`), so the shader needs no table.
+    if (TRAP_NODAL && ty == TRAP_DRUM) {
+        if (TRAP_CHLADNI && (wv.y & 0x8000u) != 0u) { return trap_drum_square(w, wv.y, wv.z, phase); }
+        return trap_drum(w, harm, bitcast<vec4<f32>>(wv));
+    }
     // The vibrating polygon (coloring plan §12): `harm` its sides, `wv.y` its edge mode (bits 8 to 11)
     // and motion (12 and 13), `wv.x` its amplitude.
     if (TRAP_EDGE_WAVES && ty == TRAP_POLYGON_WAVE) {
@@ -1995,6 +2003,39 @@ fn trap_drum(w: vec2<f32>, m: u32, r: vec4<f32>) -> f32 {
         d = min(d, rho * abs(sin(a)));
     }
     return d;
+}
+// One plate mode's figures at (X, Y) across the plate (core `plate_fields`): F = A − B and G = A + B
+// with their derivatives in X and Y, A = cos(nπX) cos(mπY), B = cos(mπX) cos(nπY); `mode` m in bits 0
+// to 7, n in 8 to 11. Returned as (F, Fx, Fy) and (G, Gx, Gy).
+fn trap_plate_fields(p: vec2<f32>, mode: u32) -> array<vec3<f32>, 2> {
+    let mp = f32(mode & 0xffu) * 3.14159265;
+    let np = f32((mode >> 8u) & 0xfu) * 3.14159265;
+    let cnx = cos(np * p.x);
+    let snx = sin(np * p.x);
+    let cmy = cos(mp * p.y);
+    let smy = sin(mp * p.y);
+    let cmx = cos(mp * p.x);
+    let smx = sin(mp * p.x);
+    let cny = cos(np * p.y);
+    let sny = sin(np * p.y);
+    let a = vec3<f32>(cnx * cmy, -np * snx * cmy, -mp * cnx * smy);
+    let b = vec3<f32>(cmx * cny, -mp * smx * cny, -np * cmx * sny);
+    return array<vec3<f32>, 2>(a - b, a + b);
+}
+// The square plate at size 1 (core `drum_square`, the same steps): its Chladni figure's still lines to
+// first order |f| / |∇f|, the nearer of that and its outline inside; outside, the outline. One mode:
+// f = cos φ (A − B) + sin φ (A + B); a second (`second`, bit 16 on): cos φ F₁ + sin φ F₂.
+fn trap_drum_square(w: vec2<f32>, mode: u32, second: u32, phase: f32) -> f32 {
+    let s = 0.70710678;
+    let q = abs(w) - vec2<f32>(s, s);
+    if (max(q.x, q.y) > 0.0) { return length(max(q, vec2<f32>(0.0, 0.0))); }
+    let p = (w / s + vec2<f32>(1.0, 1.0)) * 0.5;
+    let one = trap_plate_fields(p, mode);
+    var other = one[1];
+    if ((second & 0x10000u) != 0u) { other = trap_plate_fields(p, second)[0]; }
+    let f = cos(phase) * one[0] + sin(phase) * other;
+    let grad = length(f.yz) / (2.0 * s);
+    return min(abs(f.x) / max(grad, 1.0e-30), -max(q.x, q.y));
 }
 // The ripples at size 1 (core `ripples`, the same forms): the nearest of the circles (k + off) / n,
 // k from 0 to `last` (out to the escape circle, core `ripples_last`), off the phase's part of a

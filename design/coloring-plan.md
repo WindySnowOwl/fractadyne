@@ -2572,3 +2572,25 @@ Nothing is left to ask before the work starts: the user answered every question 
    are reset by `for_shape` until then. ⛔The first full beta.2 self-test (on step 5: 863/865, goldens
    37/37) failed two literals from step 3 that left the inside's wave at its default or equal in both
    halves of a round trip: fixed here.
+7. **Step 7, the square plate, one mode and two** (2026-12-10). Step 1 for it first
+   (`circular-waves/defaults_square.py`: the plates alone, then the four views): the classic figures
+   read as Chladni's, the phase cycle runs classic, A's grid, the other figure, B's grid as planned,
+   and the shared default (3, 2) reads clearly (the same lines as (2, 3)), so the plate keeps it. ⭐The
+   mode is `[m, n]` for both drums, the plate's A = cos(nπX) cos(mπY) (the plan wrote it (n, m)), so
+   `--trap-mode M,N` and the keys mean the same letters on both. `DrumShape` keys `round`/`square`;
+   `plate_mode` keeps m and n apart (equal: n up one, down one from 8); the panel refuses an equal pair
+   and says why beside it for two seconds. The second mode is `mode2`, (2, 5) when first turned on, its
+   numbers not kept while off. Its phase is its own (`phase_rule`: phased). Exact outside (the square's
+   outline); inside |f| / |∇f| with the gradient in closed form, the nearer of that and the outline.
+   ⭐First order is close by its lines and long far from them: within 0.03 of a line the median error
+   is under 2% (90% under 9%), by an antinode, where the gradient vanishes, it reads half as far again
+   (`plate_err.py`); a floor on the gradient (`plate_floor.py`, κ 0.2 to 0.5 of its largest) cut that
+   only by losing the near lines' accuracy, so none. Its own tier, `TrapTier::Plate` (`TRAP_CHLADNI`),
+   chosen by the placement (`tier_for`), between the drum's and the polygon's: in the drum's its code
+   slowed the round drum's frames 4.3% (144.5 to 150.7 ms); in its own, the round drum +0.1%, the
+   polygon −1.1%. Its step 1.41 direct steps with one mode (147.5 ms), 1.63 with two (161.0), priced
+   1.5 and 1.8 by the placement (`trap_place_steps`; `trap_steps` takes the placement now, not the
+   count). RTX 3080, headless: against a float64 twin at six modes and phases, two blends among them,
+   absolute median 5e-8 (99% 1.2e-6); the gate's 21, a round drum and a polygon render bit for bit.
+   Looked at the overview with one mode and two, and the antenna's minibrot ((1, 3) has a line along
+   y = 0 at every phase: the real axis's orbits draw a bright streak, as the cross does).

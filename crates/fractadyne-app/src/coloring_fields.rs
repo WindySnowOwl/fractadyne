@@ -18,7 +18,7 @@
 
 use crate::{slider_range, ColorMethod, InteriorMode, TrapType};
 use fractadyne_core::coloring::{PeriodShade, ShapeKind};
-use fractadyne_core::coloring::{BandTexture, BlendMode};
+use fractadyne_core::coloring::{BandTexture, BlendMode, DrumShape};
 use fractadyne_state::ColoringSpec;
 
 /// How a row reads and writes its setting on a [`ColoringSpec`], by kind.
@@ -222,7 +222,7 @@ pub(crate) fn inside_color_used(s: &ColoringSpec) -> bool {
 }
 
 /// The table, in the order a view writes its keys. A row's parents come before it.
-pub(crate) const FIELDS: [Field; 106] = [
+pub(crate) const FIELDS: [Field; 114] = [
     Field {
         key: "method",
         name: "coloring method",
@@ -684,20 +684,54 @@ pub(crate) const FIELDS: [Field; 106] = [
         shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::PolygonWave,
     },
     Field {
+        key: "trap_drum",
+        name: "trap drum shape",
+        doc: "The drum trap's outline: round (a drumhead's still diameters and circles) or square (a plate's Chladni figure) (drum).",
+        access: Access::Choice(|s| &s.trap_drum, |s, v| s.trap_drum = v.to_string(), || {
+            fractadyne_core::coloring::DrumShape::ALL.iter().map(|d| d.key()).collect()
+        }),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum,
+    },
+    Field {
         key: "trap_mode_m",
-        name: "trap drum diameters",
-        doc: "The drum trap's still diameters, 0 to 8: m of its mode (m, n); the phase turns the drum 180/m degrees every 360 (drum).",
-        access: Access::Count(|s| s.trap_mode_m, |s, v| s.trap_mode_m = v, *slider_range::TRAP_DRUM_M.start(), *slider_range::TRAP_DRUM_M.end()),
+        name: "trap drum mode m",
+        doc: "The drum trap's mode, its m: a round drum's still diameters, 0 to 8 (the phase turns it 180/m degrees every 360); a square plate's m, 0 to 8, never equal to n, in A = cos(n pi X) cos(m pi Y) and B = cos(m pi X) cos(n pi Y) (drum).",
+        access: Access::Count(|s| s.trap_mode_m, |s, v| s.trap_mode_m = v, *slider_range::TRAP_PLATE_MODE.start(), *slider_range::TRAP_PLATE_MODE.end()),
         parents: &["method", "interior", "trap"],
         shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum,
     },
     Field {
         key: "trap_mode_n",
-        name: "trap drum circles",
-        doc: "The drum trap's still circles with its rim, 1 to 4: n of its mode (m, n), at the zeros of the Bessel function J_m (drum).",
-        access: Access::Count(|s| s.trap_mode_n, |s, v| s.trap_mode_n = v, *slider_range::TRAP_DRUM_N.start(), *slider_range::TRAP_DRUM_N.end()),
+        name: "trap drum mode n",
+        doc: "The drum trap's mode, its n: a round drum's still circles with its rim, 1 to 4, at the zeros of the Bessel function J_m; a square plate's n, 0 to 8, never equal to m (drum).",
+        access: Access::Count(|s| s.trap_mode_n, |s, v| s.trap_mode_n = v, *slider_range::TRAP_PLATE_MODE.start(), *slider_range::TRAP_PLATE_MODE.end()),
         parents: &["method", "interior", "trap"],
         shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum,
+    },
+    Field {
+        key: "trap_mode2",
+        name: "trap plate second mode",
+        doc: "A second mode on the square plate, which the phase blends with the first: cos(phase) times the first's figure plus sin(phase) times the second's (drum, square).",
+        access: Access::Flag(|s| s.trap_mode2, |s, v| s.trap_mode2 = v),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum && DrumShape::from_key(&s.trap_drum) == DrumShape::Square,
+    },
+    Field {
+        key: "trap_mode2_m",
+        name: "trap plate second mode m",
+        doc: "The square plate's second mode's m, 0 to 8, never equal to its n (with `trap_mode2`).",
+        access: Access::Count(|s| s.trap_mode2_m, |s, v| s.trap_mode2_m = v, *slider_range::TRAP_PLATE_MODE.start(), *slider_range::TRAP_PLATE_MODE.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum && DrumShape::from_key(&s.trap_drum) == DrumShape::Square && s.trap_mode2,
+    },
+    Field {
+        key: "trap_mode2_n",
+        name: "trap plate second mode n",
+        doc: "The square plate's second mode's n, 0 to 8, never equal to its m (with `trap_mode2`).",
+        access: Access::Count(|s| s.trap_mode2_n, |s, v| s.trap_mode2_n = v, *slider_range::TRAP_PLATE_MODE.start(), *slider_range::TRAP_PLATE_MODE.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum && DrumShape::from_key(&s.trap_drum) == DrumShape::Square && s.trap_mode2,
     },
     Field {
         key: "trap_tail",
@@ -898,30 +932,74 @@ pub(crate) const FIELDS: [Field; 106] = [
         shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::PolygonWave,
     },
     Field {
+        key: "interior_trap_drum",
+        name: "inside trap drum shape",
+        doc: "The inside's own drum's outline, as `trap_drum`.",
+        access: Access::Choice(|s| &s.interior_trap_drum, |s, v| s.interior_trap_drum = v.to_string(), || {
+            fractadyne_core::coloring::DrumShape::ALL.iter().map(|d| d.key()).collect()
+        }),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum,
+    },
+    Field {
         key: "interior_trap_mode_m",
-        name: "inside trap drum diameters",
-        doc: "The inside's own drum's still diameters, as `trap_mode_m`.",
+        name: "inside trap drum mode m",
+        doc: "The inside's own drum's mode m, as `trap_mode_m`.",
         access: Access::Count(
             |s| s.interior_trap_mode_m,
             |s, v| s.interior_trap_mode_m = v,
-            *slider_range::TRAP_DRUM_M.start(),
-            *slider_range::TRAP_DRUM_M.end(),
+            *slider_range::TRAP_PLATE_MODE.start(),
+            *slider_range::TRAP_PLATE_MODE.end(),
         ),
         parents: &["method", "interior", "interior_trap"],
         shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum,
     },
     Field {
         key: "interior_trap_mode_n",
-        name: "inside trap drum circles",
-        doc: "The inside's own drum's still circles, as `trap_mode_n`.",
+        name: "inside trap drum mode n",
+        doc: "The inside's own drum's mode n, as `trap_mode_n`.",
         access: Access::Count(
             |s| s.interior_trap_mode_n,
             |s, v| s.interior_trap_mode_n = v,
-            *slider_range::TRAP_DRUM_N.start(),
-            *slider_range::TRAP_DRUM_N.end(),
+            *slider_range::TRAP_PLATE_MODE.start(),
+            *slider_range::TRAP_PLATE_MODE.end(),
         ),
         parents: &["method", "interior", "interior_trap"],
         shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum,
+    },
+    Field {
+        key: "interior_trap_mode2",
+        name: "inside trap plate second mode",
+        doc: "A second mode on the inside's own square plate, as `trap_mode2`.",
+        access: Access::Flag(|s| s.interior_trap_mode2, |s, v| s.interior_trap_mode2 = v),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum && DrumShape::from_key(&s.interior_trap_drum) == DrumShape::Square,
+    },
+    Field {
+        key: "interior_trap_mode2_m",
+        name: "inside trap plate second mode m",
+        doc: "The inside's own square plate's second mode's m, as `trap_mode2_m`.",
+        access: Access::Count(
+            |s| s.interior_trap_mode2_m,
+            |s, v| s.interior_trap_mode2_m = v,
+            *slider_range::TRAP_PLATE_MODE.start(),
+            *slider_range::TRAP_PLATE_MODE.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum && DrumShape::from_key(&s.interior_trap_drum) == DrumShape::Square && s.interior_trap_mode2,
+    },
+    Field {
+        key: "interior_trap_mode2_n",
+        name: "inside trap plate second mode n",
+        doc: "The inside's own square plate's second mode's n, as `trap_mode2_n`.",
+        access: Access::Count(
+            |s| s.interior_trap_mode2_n,
+            |s, v| s.interior_trap_mode2_n = v,
+            *slider_range::TRAP_PLATE_MODE.start(),
+            *slider_range::TRAP_PLATE_MODE.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum && DrumShape::from_key(&s.interior_trap_drum) == DrumShape::Square && s.interior_trap_mode2,
     },
     Field {
         key: "light",

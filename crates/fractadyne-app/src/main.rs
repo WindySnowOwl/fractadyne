@@ -3640,6 +3640,9 @@ pub(crate) mod slider_range {
         fractadyne_core::coloring::DRUM_M_MIN..=fractadyne_core::coloring::DRUM_M_MAX;
     pub(crate) const TRAP_DRUM_N: RangeInclusive<u32> =
         fractadyne_core::coloring::DRUM_N_MIN..=fractadyne_core::coloring::DRUM_N_MAX;
+    /// The square plate's m and n, its first mode's and its second's.
+    pub(crate) const TRAP_PLATE_MODE: RangeInclusive<u32> =
+        0..=fractadyne_core::coloring::PLATE_MODE_MAX;
     pub(crate) const TRAP_SIZE: RangeInclusive<f32> = 0.01..=10.0;
     /// The palette's brightness, contrast and saturation (`--palette-brightness`, ...;
     /// `fractadyne_color::adjust`).
@@ -3718,6 +3721,8 @@ pub(crate) fn trap_place_of(s: &fractadyne_state::ColoringSpec) -> TrapPlace {
             edge_mode: s.trap_edge_mode,
             edges: &s.trap_edges,
             mode: [s.trap_mode_m, s.trap_mode_n],
+            drum: &s.trap_drum,
+            mode2: s.trap_mode2.then_some([s.trap_mode2_m, s.trap_mode2_n]),
         }),
         ..trap_place_from(
             s.trap_x,
@@ -3757,6 +3762,10 @@ pub(crate) fn interior_trap_place_of(s: &fractadyne_state::ColoringSpec) -> Trap
             edge_mode: s.interior_trap_edge_mode,
             edges: &s.interior_trap_edges,
             mode: [s.interior_trap_mode_m, s.interior_trap_mode_n],
+            drum: &s.interior_trap_drum,
+            mode2: s
+                .interior_trap_mode2
+                .then_some([s.interior_trap_mode2_m, s.interior_trap_mode2_n]),
         }),
         ..trap_place_from(
             s.interior_trap_x,
@@ -3848,24 +3857,41 @@ fn cli_trap_waves<'a>(
             crate::exit(2)
         });
     }
-    // The round drum's mode (coloring plan §12): M,N, its diameters and its circles.
-    if let Some(v) = val(&flag("mode")) {
+    // The drum (coloring plan §12): its outline, its mode M,N and the square plate's second mode. The
+    // numbers are held to 0 to 8 here; the placement clamps them into the drum's own range
+    // (`TrapWaves::for_shape`), whichever flag comes first.
+    if let Some(v) = val(&flag("drum")) {
+        w.drum = c::DrumShape::parse_key(v).unwrap_or_else(|| {
+            eprintln!(
+                "fractadyne: {}: cannot read \"{v}\" as round or square.",
+                flag("drum")
+            );
+            crate::exit(2)
+        });
+    }
+    let pair = |name: &str, v: &str| -> [u32; 2] {
         let parts: Vec<&str> = v.split(',').map(str::trim).collect();
-        let pair = match parts.as_slice() {
+        let read = match parts.as_slice() {
             [m, n] => m.parse::<u32>().ok().zip(n.parse::<u32>().ok()),
             _ => None,
         };
-        let Some((m, n)) = pair else {
+        let Some((m, n)) = read else {
             eprintln!(
-                "fractadyne: {}: cannot read \"{v}\" as M,N (diameters 0 to 8, circles 1 to 4).",
-                flag("mode")
+                "fractadyne: {name}: cannot read \"{v}\" as M,N (the round drum's diameters 0 to 8 and circles 1 to 4; the square plate's m and n 0 to 8, apart)."
             );
             crate::exit(2)
         };
-        w.mode = [
-            m.clamp(c::DRUM_M_MIN, c::DRUM_M_MAX),
-            n.clamp(c::DRUM_N_MIN, c::DRUM_N_MAX),
-        ];
+        [m.min(c::PLATE_MODE_MAX), n.min(c::PLATE_MODE_MAX)]
+    };
+    if let Some(v) = val(&flag("mode")) {
+        w.mode = pair(&flag("mode"), v);
+    }
+    if let Some(v) = val(&flag("mode2")) {
+        w.mode2 = if v.trim() == "off" {
+            None
+        } else {
+            Some(pair(&flag("mode2"), v))
+        };
     }
     w
 }
@@ -3880,14 +3906,18 @@ struct WaveSpec<'a> {
     sides: u32,
     edge_mode: u32,
     edges: &'a str,
-    /// The round drum's mode (m, n).
+    /// The drum's mode (m, n).
     mode: [u32; 2],
+    /// The drum's outline's key, and the square plate's second mode, if on.
+    drum: &'a str,
+    mode2: Option<[u32; 2]>,
 }
 
 /// The standing-wave shapes' settings a spec carries (coloring plan §12): the vibrating ring's wave,
 /// lobes and amplitude, the ripples' rings, the polygon's sides, edge mode and edges' motion, the
-/// round drum's mode, clamped into their ranges; an unreadable amplitude takes its default. The
-/// square plate and a second mode at their defaults until their steps.
+/// drum's outline, its mode and the square plate's second mode, clamped into their ranges (a round
+/// drum's into its own, a square plate's into the plate's with m and n kept apart); an unreadable
+/// amplitude takes its default.
 fn trap_waves_from(s: WaveSpec<'_>) -> fractadyne_core::coloring::TrapWaves {
     use fractadyne_core::coloring as c;
     let d = c::TrapWaves::DEFAULT;
@@ -3903,10 +3933,15 @@ fn trap_waves_from(s: WaveSpec<'_>) -> fractadyne_core::coloring::TrapWaves {
         sides: s.sides.clamp(c::POLYGON_SIDES_MIN, c::POLYGON_SIDES_MAX),
         edge_mode: s.edge_mode.clamp(c::EDGE_MODE_MIN, c::EDGE_MODE_MAX),
         edges: c::EdgeMotion::from_key(s.edges),
-        mode: [
-            s.mode[0].clamp(c::DRUM_M_MIN, c::DRUM_M_MAX),
-            s.mode[1].clamp(c::DRUM_N_MIN, c::DRUM_N_MAX),
-        ],
+        drum: c::DrumShape::from_key(s.drum),
+        mode: match c::DrumShape::from_key(s.drum) {
+            c::DrumShape::Round => [
+                s.mode[0].clamp(c::DRUM_M_MIN, c::DRUM_M_MAX),
+                s.mode[1].clamp(c::DRUM_N_MIN, c::DRUM_N_MAX),
+            ],
+            c::DrumShape::Square => c::plate_mode(s.mode),
+        },
+        mode2: s.mode2.map(c::plate_mode),
         ..d
     }
 }
@@ -7678,12 +7713,13 @@ impl ColoringConfig {
         let trap = self.trap();
         let outline = self.outline_for(trap);
         // An outline's step at what it reads on average along the view's sample orbits, under its own
-        // placement (`Outline::orbit_scan`); any other shape's at its measured price with its count.
+        // placement (`Outline::orbit_scan`); any other shape's at its measured price as placed (its
+        // count, the square plate's modes).
         let steps = |shape: TrapType, place: TrapPlace| match (shape, outline.as_deref()) {
             (TrapType::Outline, Some(o)) => {
                 fractadyne_gpu::trap_outline_steps(render::outline_orbit_scan(o, place, orbits))
             }
-            _ => fractadyne_gpu::trap_shape_steps(shape, place.count(shape)),
+            _ => fractadyne_gpu::trap_place_steps(shape, place),
         };
         let outside = if self.orbit_stats(mode).has(Stat::Trap) { steps(trap.shape, trap.place) } else { 0.0 };
         let inside = trap
@@ -11230,6 +11266,16 @@ impl FractadyneApp {
     /// one place the app's live settings (`ColoringConfig`, `EffectsConfig`) become it. The session
     /// saves it, and a farm job carries it.
     pub(crate) fn coloring_spec(&self) -> fractadyne_state::ColoringSpec {
+        // The square plate's second modes, their numbers (2, 5) while off (they are not kept then).
+        let second = |p: TrapPlace| {
+            p.waves
+                .mode2
+                .unwrap_or(fractadyne_core::coloring::PLATE_MODE2_DEFAULT)
+        };
+        let (mode2, inside_mode2) = (
+            second(self.coloring.trap_place),
+            second(self.coloring.interior_trap_place),
+        );
         fractadyne_state::ColoringSpec {
             palette_idx: fractadyne_color::legacy_number_of(self.coloring.palette_idx)
                 .unwrap_or(self.coloring.palette_idx),
@@ -11326,6 +11372,10 @@ impl FractadyneApp {
             trap_edges: self.coloring.trap_place.waves.edges.key().to_string(),
             trap_mode_m: self.coloring.trap_place.waves.mode[0],
             trap_mode_n: self.coloring.trap_place.waves.mode[1],
+            trap_drum: self.coloring.trap_place.waves.drum.key().to_string(),
+            trap_mode2: self.coloring.trap_place.waves.mode2.is_some(),
+            trap_mode2_m: mode2[0],
+            trap_mode2_n: mode2[1],
             interior_trap: self.coloring.interior_trap.map_or(String::new(), |t| t.key().to_string()),
             interior_trap_x: self.coloring.interior_trap_place.center[0],
             interior_trap_y: self.coloring.interior_trap_place.center[1],
@@ -11351,6 +11401,16 @@ impl FractadyneApp {
             interior_trap_edges: self.coloring.interior_trap_place.waves.edges.key().to_string(),
             interior_trap_mode_m: self.coloring.interior_trap_place.waves.mode[0],
             interior_trap_mode_n: self.coloring.interior_trap_place.waves.mode[1],
+            interior_trap_drum: self
+                .coloring
+                .interior_trap_place
+                .waves
+                .drum
+                .key()
+                .to_string(),
+            interior_trap_mode2: self.coloring.interior_trap_place.waves.mode2.is_some(),
+            interior_trap_mode2_m: inside_mode2[0],
+            interior_trap_mode2_n: inside_mode2[1],
             trap_outline: self.coloring.trap_outline.as_ref().map_or_else(String::new, |o| o.text().to_string()),
             trap_outline_name: self.coloring.trap_outline_name.clone(),
             trap_tail: self.coloring.trap_tail,

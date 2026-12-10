@@ -348,7 +348,7 @@ fn the_renderer_module_survives_its_pipeline_constants() {
             .validate(&module)
             .unwrap_or_else(|e| panic!("{e:?}"));
         for on in [0.0, 1.0] {
-            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "TRAP_NODAL", "TRAP_EDGE_WAVES", "TRAP_DRAWING", "PERIOD_WALK"]
+            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "TRAP_NODAL", "TRAP_CHLADNI", "TRAP_EDGE_WAVES", "TRAP_DRAWING", "PERIOD_WALK"]
                 .iter()
                 .map(|k| (k.to_string(), on))
                 .collect();
@@ -362,10 +362,11 @@ fn the_renderer_module_survives_its_pipeline_constants() {
 /// A frame needs a tier's trap shapes compiled in exactly when it accumulates the trap and its trap
 /// or the inside's own is of that tier, the higher of the two; the constants then carry
 /// `TRAP_EXTRA`, for the waves `TRAP_WAVES` with it, for the drum `TRAP_NODAL` with both, for the
-/// vibrating polygon `TRAP_EDGE_WAVES` with those, and for the outline `TRAP_DRAWING` with all four.
+/// square plate `TRAP_CHLADNI` with those, for the vibrating polygon `TRAP_EDGE_WAVES` with those, and
+/// for the outline `TRAP_DRAWING` with all five.
 #[test]
 fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
-    use super::TrapTier::{Base, Drum, Extra, Outline, Polygon, Waves};
+    use super::TrapTier::{Base, Drum, Extra, Outline, Plate, Polygon, Waves};
     use fractadyne_core::coloring::{Stat, StatSet, TrapPlace, TrapType};
     let trap = StatSet::of(Stat::Trap);
     for t in TrapType::ALL {
@@ -441,6 +442,35 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         ),
         Drum
     );
+    // The drum as a square plate takes the plate's (its placement says so: `TrapType::tier_for`), the
+    // trap's or the inside's; with the polygon inside, the polygon's, which carry it.
+    let square = TrapPlace {
+        waves: fractadyne_core::coloring::TrapWaves {
+            drum: fractadyne_core::coloring::DrumShape::Square,
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..d
+    };
+    let drum_id = TrapType::Drum.gpu_id();
+    assert_eq!(super::trap_tier(trap, drum_id, square, None), Plate);
+    assert_eq!(
+        super::trap_tier(
+            trap,
+            TrapType::Point.gpu_id(),
+            d,
+            Some((TrapType::Drum, square))
+        ),
+        Plate
+    );
+    assert_eq!(
+        super::trap_tier(trap, drum_id, d, Some((TrapType::Drum, square))),
+        Plate
+    );
+    assert_eq!(
+        super::trap_tier(trap, drum_id, square, Some((TrapType::PolygonWave, d))),
+        Polygon
+    );
+    assert!(Drum < Plate && Plate < Polygon);
     assert!(
         super::iter_constants(false, Base, false, false).is_empty(),
         "every other pipeline as before"
@@ -472,6 +502,7 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
             outline.get("TRAP_EXTRA"),
             outline.get("TRAP_WAVES"),
             outline.get("TRAP_NODAL"),
+            outline.get("TRAP_CHLADNI"),
             outline.get("TRAP_EDGE_WAVES"),
             outline.get("TRAP_DRAWING"),
             outline.len()
@@ -482,7 +513,8 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
             Some(&1.0),
             Some(&1.0),
             Some(&1.0),
-            5
+            Some(&1.0),
+            6
         )
     );
     assert_eq!(
@@ -495,35 +527,56 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         None,
         "the waves' pipelines as before"
     );
-    // The polygon's carry the waves', the drum's and its own, never the outline's.
+    // The polygon's carry the waves', the drum's, the plate's and its own, never the outline's.
     let polygon = super::iter_constants(false, Polygon, false, false);
     assert_eq!(
         (
             polygon.get("TRAP_EXTRA"),
             polygon.get("TRAP_WAVES"),
             polygon.get("TRAP_NODAL"),
+            polygon.get("TRAP_CHLADNI"),
             polygon.get("TRAP_EDGE_WAVES"),
             polygon.get("TRAP_DRAWING"),
             polygon.len()
         ),
-        (Some(&1.0), Some(&1.0), Some(&1.0), Some(&1.0), None, 4)
+        (
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            None,
+            5
+        )
     );
-    // The drum's carry the waves' and its own, never the polygon's or the outline's.
+    // The drum's carry the waves' and its own, never the plate's, the polygon's or the outline's; the
+    // plate's the drum's too.
     let drum = super::iter_constants(false, Drum, false, false);
     assert_eq!(
         (
             drum.get("TRAP_NODAL"),
+            drum.get("TRAP_CHLADNI"),
             drum.get("TRAP_EDGE_WAVES"),
             drum.get("TRAP_DRAWING"),
             drum.len()
         ),
-        (Some(&1.0), None, None, 3)
+        (Some(&1.0), None, None, None, 3)
+    );
+    let plate = super::iter_constants(false, Plate, false, false);
+    assert_eq!(
+        (
+            plate.get("TRAP_NODAL"),
+            plate.get("TRAP_CHLADNI"),
+            plate.get("TRAP_EDGE_WAVES"),
+            plate.len()
+        ),
+        (Some(&1.0), Some(&1.0), None, 4)
     );
     assert_eq!(
         super::iter_constants(false, Waves, false, false).get("TRAP_NODAL"),
         None
     );
-    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 6);
+    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 7);
     assert_eq!(
         super::iter_constants(true, Base, false, false).get("RN_BLA"),
         Some(&1.0)
@@ -602,6 +655,7 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
                         (tier >= TrapTier::Extra, "TRAP_EXTRA"),
                         (tier >= TrapTier::Waves, "TRAP_WAVES"),
                         (tier >= TrapTier::Drum, "TRAP_NODAL"),
+                        (tier >= TrapTier::Plate, "TRAP_CHLADNI"),
                         (tier >= TrapTier::Polygon, "TRAP_EDGE_WAVES"),
                         (tier >= TrapTier::Outline, "TRAP_DRAWING"),
                     ] {

@@ -54,6 +54,7 @@ fn other_value(f: &Field) -> &'static str {
             "orbit_shape" => "area",
             "trap_wave" | "interior_trap_wave" => "running",
             "trap_edges" | "interior_trap_edges" => "in-turn",
+            "trap_drum" | "interior_trap_drum" => "square",
             k => panic!("no other value for the choice {k}"),
         },
         Access::Rgb(..) => "0.25,0.5,0.75",

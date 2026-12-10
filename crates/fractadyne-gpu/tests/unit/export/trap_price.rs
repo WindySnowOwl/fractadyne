@@ -31,15 +31,44 @@ fn each_shape_is_priced_at_its_measured_cost_with_a_little_over() {
     }
 }
 
+/// The square plate is priced on its own, one mode and two (coloring plan §12): its settings are the
+/// placement's, which the count does not carry.
+#[test]
+fn the_square_plate_is_priced_apart_from_the_round_drum() {
+    use fractadyne_core::coloring::{DrumShape, TrapPlace, TrapWaves};
+    let place = |drum, mode2| TrapPlace {
+        waves: TrapWaves {
+            drum,
+            mode2,
+            ..TrapWaves::DEFAULT
+        },
+        ..TrapPlace::DEFAULT
+    };
+    let round = trap_place_steps(TrapType::Drum, place(DrumShape::Round, None));
+    let one = trap_place_steps(TrapType::Drum, place(DrumShape::Square, None));
+    let two = trap_place_steps(TrapType::Drum, place(DrumShape::Square, Some([2, 5])));
+    assert_eq!(round, trap_shape_steps(TrapType::Drum, 3));
+    // Measured on the RTX 3080 (2026-12-10): the round drum 1.38, the plate 1.41 with one mode and 1.63
+    // with two; each priced at its measured cost with a little over.
+    for (price, measured) in [(round, 1.38), (one, 1.41), (two, 1.63)] {
+        assert!(
+            price >= measured && price <= 1.5 * measured,
+            "{price} for {measured}"
+        );
+    }
+    assert!(one < two);
+}
+
 #[test]
 fn a_point_trap_with_the_inside_own_is_not_priced_far_above_its_cost() {
     // ⛔dev.65 priced every such shape at the export guard's 8 steps: 17 a step for these two, where the
     // pair measured 1.53 (direct, where a direct step is one direct step whatever the calibration).
+    let d = fractadyne_core::coloring::TrapPlace::DEFAULT;
     let w = trap_step_weight(
         1,
         [
-            trap_steps(TrapType::Point, 1, 0),
-            trap_steps(TrapType::Point, 1, 0),
+            trap_steps(TrapType::Point, d, 0),
+            trap_steps(TrapType::Point, d, 0),
         ],
     );
     assert!((1.53..=1.53 * 1.5).contains(&w), "{w}");
@@ -47,12 +76,13 @@ fn a_point_trap_with_the_inside_own_is_not_priced_far_above_its_cost() {
 
 #[test]
 fn an_outline_is_priced_by_its_scan_and_without_a_drawing_as_the_point() {
+    let d = fractadyne_core::coloring::TrapPlace::DEFAULT;
     assert_eq!(
-        trap_steps(TrapType::Outline, 1, 0),
+        trap_steps(TrapType::Outline, d, 0),
         trap_shape_steps(TrapType::Point, 1)
     );
     assert_eq!(
-        trap_steps(TrapType::Outline, 1, 100),
+        trap_steps(TrapType::Outline, d, 100),
         100.0 * TRAP_SEG_STEPS
     );
     assert_eq!(

@@ -33,6 +33,11 @@ detail is in the git history.
   drumhead dusted with sand would gather it. The circles sit at the zeros of the Bessel functions,
   computed once, so the trap costs about as much as the vibrating ring. The phase turns the drum
   through its symmetry. Also `--trap drum` with `--trap-mode M,N`.
+- **The drum can be a square plate too.** Its Chladni figure, the lines where sand gathers on a
+  vibrating metal plate, for any two different mode numbers up to 8 (Drum: Square, Mode m,
+  Mode n). The phase moves it through its family: the classic figure, a straight grid at 45°, the
+  other figure at 90°, the other grid at 135°. Turn on a second mode and the phase blends the two
+  figures instead. Also `--trap-drum square` and `--trap-mode2 M,N`.
 - **The statistics layer, bump and gloss are fitted to each picture.** Their gray had a fixed
   middle and stretch, measured in the seahorse valley. Deep, an orbit's whole-orbit average settles
   at a level the place sets, so the layer clamped every pixel to black (the spiral in

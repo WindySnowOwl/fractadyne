@@ -3255,6 +3255,20 @@ panel-trap-drum-m = Diameters
 panel-trap-drum-m-hover = The drum's still diameters, 0 to 8: m of its mode (m, n). With them the phase turns the drum, 180°/m every 360°. Also --trap-mode M,N for --render.
 panel-trap-drum-n = Circles
 panel-trap-drum-n-hover = The drum's still circles, its rim among them, 1 to 4: n of its mode (m, n). They sit at the zeros of the Bessel function J_m. Also --trap-mode M,N for --render.
+# The drum's outline, and the square plate's rows (coloring plan §12): its mode and a second.
+panel-trap-drum-shape = Drum
+panel-trap-drum-shape-hover = Round: a drumhead's still diameters and circles. Square: a plate's Chladni figure, the lines where sand gathers on a vibrating plate. Also --trap-drum for --render.
+panel-trap-drum-round = Round
+panel-trap-drum-square = Square
+panel-trap-plate-m = Mode m
+panel-trap-plate-m-hover = The plate's m, 0 to 8: its figure is A − B, A = cos(nπX) cos(mπY) and B = cos(mπX) cos(nπY) across the plate. The phase mixes in A + B: A's straight grid at 45°, the other figure at 90°. Also --trap-mode M,N for --render.
+panel-trap-plate-n = Mode n
+panel-trap-plate-n-hover = The plate's n, 0 to 8, never equal to m. Also --trap-mode M,N for --render.
+panel-trap-plate-same = m and n must differ: with them equal the plate is still everywhere
+panel-trap-mode2 = Second mode
+panel-trap-mode2-hover = A second mode, which the phase blends with the first: cos(phase) times the first's figure plus sin(phase) times the second's. Also --trap-mode2 M,N for --render.
+panel-trap-mode2-m = Second m
+panel-trap-mode2-n = Second n
 # With the Orbit trap method and the inside colored by the trap: the inside's own trap, or the method's.
 panel-inside-trap = Inside trap
 panel-inside-trap-same = Same as the method

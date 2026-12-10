@@ -791,8 +791,10 @@ fn a_phase_turns_the_round_drum_by_its_symmetry() {
 
 #[test]
 fn the_round_drums_settings_are_kept_in_their_ranges_and_packed_for_the_shader() {
+    // (The odd settings' drum is the square plate: the round one here.)
     let w = TrapWaves {
         mode: [11, 0],
+        drum: DrumShape::Round,
         ..odd_waves()
     }
     .for_shape(TrapType::Drum);
@@ -854,5 +856,203 @@ fn the_round_drums_settings_are_kept_in_their_ranges_and_packed_for_the_shader()
     // Closed: its rim, which Place on the cycle scales through a point.
     assert_eq!(TrapType::Drum.unit_radius(0.7), Some(1.0));
     let (placed, _) = drum(3, 2, 0.0).on_cycle(TrapType::Drum, &[[0.2, 0.35]]);
+    assert!(placed.dist(TrapType::Drum, 0.2, 0.35) < 1e-6);
+}
+
+fn plate(m: u32, n: u32, phase: f32, second: Option<[u32; 2]>) -> TrapPlace {
+    TrapPlace {
+        phase,
+        waves: TrapWaves {
+            drum: DrumShape::Square,
+            mode: [m, n],
+            mode2: second,
+            ..TrapWaves::DEFAULT
+        },
+        ..TrapPlace::DEFAULT
+    }
+    .for_shape(TrapType::Drum)
+}
+
+/// The plate's field f at (x, y) as the shader forms it, for the brute force: its sign changes are its
+/// still lines.
+fn plate_f(x: f64, y: f64, p: TrapPlace) -> f64 {
+    use std::f64::consts::PI;
+    let s = PLATE_HALF;
+    let (px, py) = ((x / s + 1.0) * 0.5, (y / s + 1.0) * 0.5);
+    let fields = |[m, n]: [u32; 2]| {
+        let (m, n) = (f64::from(m) * PI, f64::from(n) * PI);
+        let (a, b) = (
+            (n * px).cos() * (m * py).cos(),
+            (m * px).cos() * (n * py).cos(),
+        );
+        (a - b, a + b)
+    };
+    let (f1, g1) = fields(p.waves.mode);
+    let ph = p.phase_radians();
+    match p.waves.mode2 {
+        None => ph.cos() * f1 + ph.sin() * g1,
+        Some(m2) => ph.cos() * f1 + ph.sin() * fields(m2).0,
+    }
+}
+
+/// The plate's still lines and its outline sampled finely: the true distance.
+fn plate_points(p: TrapPlace) -> Vec<(f64, f64)> {
+    let s = PLATE_HALF;
+    let k = 700;
+    let at = |i: i32| -s + 2.0 * s * f64::from(i) / f64::from(k);
+    let mut pts = Vec::new();
+    for i in 0..=k {
+        for j in 0..=k {
+            let (x, y) = (at(i), at(j));
+            let f = plate_f(x, y, p);
+            // A sign change to the next sample along either axis: the line between them.
+            for (x2, y2) in [(at(i + 1), y), (x, at(j + 1))] {
+                if x2 <= s && y2 <= s {
+                    let f2 = plate_f(x2, y2, p);
+                    if f * f2 <= 0.0 && (f != 0.0 || f2 != 0.0) {
+                        let t = f / (f - f2);
+                        pts.push((x + t * (x2 - x), y + t * (y2 - y)));
+                    }
+                }
+            }
+        }
+        // The outline.
+        let a = at(i);
+        pts.extend([(a, -s), (a, s), (-s, a), (s, a)]);
+    }
+    pts
+}
+
+#[test]
+fn the_square_plates_distance_follows_its_still_lines() {
+    let mut s = 0x6a09_e667_f3bc_c908u64;
+    let mut next = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for p in [
+        plate(3, 2, 0.0, None),
+        plate(2, 5, 30.0, None),
+        plate(1, 4, 120.0, None),
+        plate(0, 2, 0.0, None),
+        plate(1, 2, 45.0, Some([2, 5])),
+    ] {
+        let pts = plate_points(p);
+        let (mut rel, mut near) = (Vec::new(), Vec::new());
+        for _ in 0..150 {
+            let (x, y) = ((2.0 * next() - 1.0) * 1.0, (2.0 * next() - 1.0) * 1.0);
+            let truth = pts
+                .iter()
+                .map(|&(a, b)| (x - a).hypot(y - b))
+                .fold(f64::INFINITY, f64::min);
+            let err = (p.dist(TrapType::Drum, x, y) - truth).abs();
+            rel.push(err / truth.max(1e-3));
+            if truth < 0.03 {
+                near.push(err);
+            }
+        }
+        rel.sort_by(f64::total_cmp);
+        near.sort_by(f64::total_cmp);
+        // First order: close to its lines, where a trap's picture is sharpest, within a tenth of that
+        // band (absolute: the brute force's grid, 0.002 apart, is the rest); far from them, by an
+        // antinode where the gradient vanishes, it reads farther than it is (half as far again at 0.1
+        // and beyond: `scratchpad b2/plate_err.py`, 2026-12-10; a floor on the gradient cut that only by
+        // losing the near lines' accuracy, `plate_floor.py`).
+        let (median, near90) = (rel[rel.len() / 2], near[near.len() * 9 / 10]);
+        assert!(
+            median < 0.1 && near90 < 0.003,
+            "{:?}: median {median}, near the lines 90% {near90}",
+            p.waves
+        );
+    }
+}
+
+#[test]
+fn the_square_plates_figures_have_their_lines_and_cycle() {
+    let s = PLATE_HALF;
+    // The classic figure, A − B, through the diagonal X = Y, where A = B.
+    for t in [-0.6, -0.2, 0.1, 0.5] {
+        assert!(
+            plate(3, 2, 0.0, None).dist(TrapType::Drum, t, t) < 1e-12,
+            "on the diagonal at {t}"
+        );
+    }
+    // Half a turn on, −f: the same lines exactly.
+    for (x, y) in [(0.3, -0.1), (-0.52, 0.4), (0.05, 0.66), (1.2, 0.3)] {
+        let (a, b) = (plate(2, 5, 30.0, None), plate(2, 5, -150.0, None));
+        assert!(
+            (a.dist(TrapType::Drum, x, y) - b.dist(TrapType::Drum, x, y)).abs() < 1e-9,
+            "({x}, {y})"
+        );
+    }
+    // At 45° A's straight grid: A = cos(nπX) cos(mπY) is 0 on X = 1/(2n).
+    let grid = plate(3, 2, 45.0, None);
+    let x = (2.0 * (1.0 / 4.0) - 1.0) * s; // n = 2: X = 1/4
+    for y in [-0.6, -0.1, 0.3, 0.65] {
+        assert!(grid.dist(TrapType::Drum, x, y) < 1e-9, "A's line at y {y}");
+    }
+    // On the outline 0; outside, the outline.
+    assert!(plate(3, 2, 0.0, None).dist(TrapType::Drum, s, 0.2) < 1e-12);
+    assert!((plate(3, 2, 0.0, None).dist(TrapType::Drum, s + 0.3, 0.0) - 0.3).abs() < 1e-12);
+    // Two modes: at phase 0 the first's figure exactly, the second ignored.
+    for (x, y) in [(0.3, -0.1), (-0.52, 0.4), (0.05, 0.66)] {
+        assert_eq!(
+            plate(1, 2, 0.0, Some([2, 5]))
+                .dist(TrapType::Drum, x, y)
+                .to_bits(),
+            plate(1, 2, 0.0, None).dist(TrapType::Drum, x, y).to_bits()
+        );
+    }
+}
+
+#[test]
+fn the_square_plates_settings_are_kept_apart_and_packed_for_the_shader() {
+    // m = n is the still plate: n moves up one, or down one from the top; the second mode too.
+    assert_eq!(plate(3, 3, 0.0, None).waves.mode, [3, 4]);
+    assert_eq!(plate(8, 8, 0.0, None).waves.mode, [8, 7]);
+    assert_eq!(
+        plate(11, 2, 0.0, Some([5, 5])).waves,
+        TrapWaves {
+            drum: DrumShape::Square,
+            mode: [8, 2],
+            mode2: Some([5, 6]),
+            ..TrapWaves::DEFAULT
+        }
+    );
+    // A round drum has no second mode yet (the plan's step 8).
+    let round = TrapWaves {
+        mode2: Some([2, 5]),
+        ..TrapWaves::DEFAULT
+    }
+    .for_shape(TrapType::Drum);
+    assert_eq!((round.drum, round.mode2), (DrumShape::Round, None));
+    // Its phase is its own, not a turn.
+    let p = plate(2, 5, 70.0, None);
+    assert_eq!((p.phase, p.rotation), (70.0, 0.0));
+    assert_eq!(TrapType::Drum.phase_rule(p.waves), (true, 0.0));
+    assert!(p.takes_phase(TrapType::Drum));
+    // Its words: the mode with bit 15, the second mode with bit 16.
+    assert_eq!(
+        p.wave_words(TrapType::Drum),
+        [0, 2 | 5 << 8 | 1 << 15, 0, 0]
+    );
+    assert_eq!(
+        plate(1, 2, 0.0, Some([3, 7])).wave_words(TrapType::Drum),
+        [0, 1 | 2 << 8 | 1 << 15, 3 | 7 << 8 | 1 << 16, 0]
+    );
+    assert_ne!(
+        plate(1, 2, 0.0, None).bits(TrapType::Drum),
+        plate(2, 1, 0.0, None).bits(TrapType::Drum)
+    );
+    // Closed: its outline is the square trap's square, which Place on the cycle scales through a point.
+    for a in [0.1f64, 0.9, 2.2, -1.3] {
+        assert_eq!(
+            TrapType::Drum.unit_radius_waves(a, 0.0, p.waves),
+            TrapType::Square.unit_radius(a)
+        );
+    }
+    let (placed, _) = p.on_cycle(TrapType::Drum, &[[0.2, 0.35]]);
     assert!(placed.dist(TrapType::Drum, 0.2, 0.35) < 1e-6);
 }

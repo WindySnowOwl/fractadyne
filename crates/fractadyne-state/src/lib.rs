@@ -383,6 +383,25 @@ pub struct ColoringSpec {
     pub interior_trap_mode_m: u32,
     #[serde(default = "default_trap_mode_n")]
     pub interior_trap_mode_n: u32,
+    /// The drum's outline (`round` or `square`), and the square plate's second mode (off, or m and
+    /// n each 0 to 8; (2, 5) when first turned on), the method's and the inside's own (coloring plan
+    /// §12); absent from every session from before them.
+    #[serde(default = "default_trap_drum")]
+    pub trap_drum: String,
+    #[serde(default = "default_trap_drum")]
+    pub interior_trap_drum: String,
+    #[serde(default)]
+    pub trap_mode2: bool,
+    #[serde(default)]
+    pub interior_trap_mode2: bool,
+    #[serde(default = "default_trap_mode2_m")]
+    pub trap_mode2_m: u32,
+    #[serde(default = "default_trap_mode2_n")]
+    pub trap_mode2_n: u32,
+    #[serde(default = "default_trap_mode2_m")]
+    pub interior_trap_mode2_m: u32,
+    #[serde(default = "default_trap_mode2_n")]
+    pub interior_trap_mode2_n: u32,
     /// The view's trap outline (coloring plan F4, part 4), which an Outline trap measures from: its
     /// text (`fractadyne_core::outline::Outline::text`), empty for none, and what it was loaded from.
     #[serde(default)]
@@ -1136,6 +1155,22 @@ fn default_trap_mode_n() -> u32 {
     DEFAULT_TRAP_MODE[1]
 }
 
+/// ...its drum's outline (`DrumShape::Round`'s key) and the square plate's second mode
+/// (`PLATE_MODE2_DEFAULT`).
+fn default_trap_drum() -> String {
+    "round".to_string()
+}
+
+pub const DEFAULT_TRAP_MODE2: [u32; 2] = [2, 5];
+
+fn default_trap_mode2_m() -> u32 {
+    DEFAULT_TRAP_MODE2[0]
+}
+
+fn default_trap_mode2_n() -> u32 {
+    DEFAULT_TRAP_MODE2[1]
+}
+
 fn default_trap_lobes() -> u32 {
     DEFAULT_TRAP_LOBES
 }
@@ -1291,6 +1326,14 @@ impl Default for ColoringSpec {
             trap_mode_n: DEFAULT_TRAP_MODE[1],
             interior_trap_mode_m: DEFAULT_TRAP_MODE[0],
             interior_trap_mode_n: DEFAULT_TRAP_MODE[1],
+            trap_drum: default_trap_drum(),
+            interior_trap_drum: default_trap_drum(),
+            trap_mode2: false,
+            interior_trap_mode2: false,
+            trap_mode2_m: DEFAULT_TRAP_MODE2[0],
+            trap_mode2_n: DEFAULT_TRAP_MODE2[1],
+            interior_trap_mode2_m: DEFAULT_TRAP_MODE2[0],
+            interior_trap_mode2_n: DEFAULT_TRAP_MODE2[1],
             trap_outline: String::new(),
             trap_outline_name: String::new(),
             trap_tail: false,

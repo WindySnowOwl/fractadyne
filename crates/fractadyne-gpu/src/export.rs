@@ -925,12 +925,37 @@ pub fn trap_step_weight(mode: u32, steps: impl IntoIterator<Item = f64>) -> f64 
 /// What one trap adds to a step, in the card's direct steps, for [`trap_step_weight`]: an outline whose
 /// step reads up to `scan` segments (its longest cell list, the most a step reads) at
 /// [`TRAP_SEG_STEPS`] each; any other shape, and an outline with no drawing (which measures as the
-/// point), its measured cost drawn with `count` ([`trap_shape_steps`]).
-pub fn trap_steps(shape: fractadyne_core::coloring::TrapType, count: u32, scan: u32) -> f64 {
+/// point), its measured cost placed at `place` ([`trap_place_steps`]).
+pub fn trap_steps(
+    shape: fractadyne_core::coloring::TrapType,
+    place: fractadyne_core::coloring::TrapPlace,
+    scan: u32,
+) -> f64 {
     if shape == fractadyne_core::coloring::TrapType::Outline && scan > 0 {
         f64::from(scan) * TRAP_SEG_STEPS
     } else {
-        trap_shape_steps(shape, count)
+        trap_place_steps(shape, place)
+    }
+}
+
+/// What `shape` placed at `place` adds to a step, in the card's direct steps: its measured cost with
+/// its count ([`trap_shape_steps`]), and the square plate's own, one mode or two (its settings are the
+/// placement's, not the count's).
+pub fn trap_place_steps(
+    shape: fractadyne_core::coloring::TrapType,
+    place: fractadyne_core::coloring::TrapPlace,
+) -> f64 {
+    use fractadyne_core::coloring::{DrumShape, TrapType};
+    if shape == TrapType::Drum && place.waves.drum == DrumShape::Square {
+        // Eight sines and cosines a mode, measured as the others in its own tier (2026-12-10, six rounds
+        // against Smooth's 61): one mode 1.41 (147.5 ms), two 1.63 (161.0).
+        if place.waves.mode2.is_some() {
+            1.8
+        } else {
+            1.5
+        }
+    } else {
+        trap_shape_steps(shape, place.count(shape))
     }
 }
 
@@ -1940,6 +1965,7 @@ pub fn warm_trap_chunks(device: &wgpu::Device) {
         (TrapTier::Extra, false),
         (TrapTier::Waves, false),
         (TrapTier::Drum, false),
+        (TrapTier::Plate, false),
         (TrapTier::Polygon, false),
         (TrapTier::Outline, false),
         (TrapTier::Base, true),

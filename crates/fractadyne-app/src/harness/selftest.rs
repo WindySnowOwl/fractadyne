@@ -7828,6 +7828,40 @@ impl FractadyneApp {
                     },
                     "orbit-trap-drum-5-4-turned",
                 ),
+                // The square plate (step 7): `trap_drum_square` against core's `drum_square`, one mode
+                // mixed by its phase, then two blended.
+                (
+                    M::OrbitTrap,
+                    T::Drum,
+                    1.0,
+                    P {
+                        phase: 60.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            drum: fractadyne_core::coloring::DrumShape::Square,
+                            mode: [2, 5],
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-plate-2-5",
+                ),
+                (
+                    M::OrbitTrap,
+                    T::Drum,
+                    1.0,
+                    P {
+                        phase: -40.0,
+                        rotation: 20.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            drum: fractadyne_core::coloring::DrumShape::Square,
+                            mode: [1, 2],
+                            mode2: Some([3, 7]),
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-plate-two-modes",
+                ),
                 // F4 part 4: the outline's grid on the GPU against core's, which the aggregates fold.
                 (M::OrbitTrap, T::Outline, 1.0, at, "orbit-trap-outline"),
                 (M::TriangleIneq, T::Point, 1.0, at, "triangle-ineq"),
@@ -9244,6 +9278,21 @@ impl FractadyneApp {
                         ..d
                     },
                     "round drum in mode (2, 3), phase 70",
+                ),
+                // The square plate (step 7), with a second mode.
+                (
+                    T::Drum,
+                    P {
+                        phase: 30.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            drum: fractadyne_core::coloring::DrumShape::Square,
+                            mode: [3, 1],
+                            mode2: Some([0, 4]),
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "square plate (3, 1) with (0, 4), phase 30",
                 ),
                 (T::Outline, d, "outline (a triangle and a zigzag)"),
                 // The Outline trap from text (0.4.0): "Fd" in the first font the app carries, the
@@ -13285,6 +13334,14 @@ zoom = \"1e94\"
                 trap_mode_n: 3,
                 interior_trap_mode_m: 1,
                 interior_trap_mode_n: 2,
+                trap_drum: "square".into(),
+                interior_trap_drum: "square".into(),
+                trap_mode2: true,
+                interior_trap_mode2: true,
+                trap_mode2_m: 1,
+                trap_mode2_n: 4,
+                interior_trap_mode2_m: 3,
+                interior_trap_mode2_n: 6,
                 // A drawing's outline (F4 part 4), its canonical text, and the file it came from.
                 trap_outline: "M -1 0 L 1 0 L 0 1 L -1 0".into(),
                 trap_outline_name: "triangle.svg".into(),
