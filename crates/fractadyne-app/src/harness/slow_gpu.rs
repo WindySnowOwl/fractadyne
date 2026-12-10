@@ -28,6 +28,7 @@
 //! `…=<ms>,gate` judges the run as this card's instead, which is how the release-card rule is seen
 //! to go red.
 
+use crate::render::speed_probe::{CONFIRM_FASTER, CONFIRM_ROUNDS};
 use crate::FractadyneApp;
 
 /// The most one pass may be priced at, ms: a quarter of Windows' default 2-second GPU timeout
@@ -74,6 +75,9 @@ pub(crate) struct Measured {
     pub(crate) gpu_ms: Option<f64>,
     /// The first pass's wall time (2 iterations): about the fixed cost of one pass.
     pub(crate) fixed_ms: f64,
+    /// How many times the second lap measured the mode again from the start ([`second_lap`]): 0
+    /// where the first measurement stood.
+    pub(crate) again: u32,
 }
 
 /// The modes the speed profile times: render mode (`RenderMode::to_u32`), name, and the depth
@@ -112,9 +116,13 @@ impl SpeedProfile {
                         Some(d) if *mode != 1 && d > 0.0 => format!(", {:.2}x direct", m.ms_per_step / d),
                         _ => String::new(),
                     };
+                    let again = match m.again {
+                        0 => String::new(),
+                        n => format!("; measured again from the start {n}x (the first read a clock still coming up)"),
+                    };
                     let _ = writeln!(
                         s,
-                        "  {name}: {:.3e} ms per step by the wall ({} iterations, {:.1} ms){gpu}{ratio}; a 2-iteration pass {:.2} ms",
+                        "  {name}: {:.3e} ms per step by the wall ({} iterations, {:.1} ms){gpu}{ratio}; a 2-iteration pass {:.2} ms{again}",
                         m.ms_per_step, m.iters, m.pass_ms, m.fixed_ms
                     );
                 }
@@ -290,30 +298,94 @@ pub(crate) fn step_cost(walls: &[f64], px: u64, iters: u32) -> Option<(f64, f64)
     Some((worst / (px as f64 * iters.max(1) as f64), worst))
 }
 
+/// The second lap's verdict on a mode's measurement `first`, given its re-measure at the same
+/// iterations (`fresh`): `None`, measure the mode again from the start (the re-measure read more
+/// than [`CONFIRM_FASTER`] faster, so `first` was timed on a clock still coming up); else the
+/// slower of the two stands, as the slowest of a pass's timed repeats does (with `first`'s
+/// 2-iteration pass: a re-measure has none). A re-measure that is not a number leaves `first`.
+pub(crate) fn second_lap(first: &Measured, fresh: Measured) -> Option<Measured> {
+    if fresh.ms_per_step * CONFIRM_FASTER < first.ms_per_step {
+        return None;
+    }
+    if fresh.ms_per_step > first.ms_per_step {
+        Some(Measured { fixed_ms: first.fixed_ms, again: first.again, ..fresh })
+    } else {
+        Some(first.clone())
+    }
+}
+
+/// The second lap for one mode's measurement `found` ([`FractadyneApp::measure_speed_profile`]):
+/// `time(Some(iters))` times one pass at a measurement's iterations, `time(None)` ramps the mode
+/// from the start. A re-measure or a ramp that fails leaves the measurement before it, the slower.
+pub(crate) fn confirm_mode(
+    name: &str,
+    mut found: Result<Measured, String>,
+    mut time: impl FnMut(Option<u32>) -> Result<Measured, String>,
+) -> Result<Measured, String> {
+    for _ in 0..CONFIRM_ROUNDS {
+        let Ok(first) = found.as_ref() else { break };
+        let Ok(fresh) = time(Some(first.iters)) else { break };
+        let fresh_ms = fresh.ms_per_step;
+        if let Some(stands) = second_lap(first, fresh) {
+            return Ok(stands);
+        }
+        eprintln!(
+            "[selftest] speed {name}: {:.3e} ms a step at {} iterations, then {fresh_ms:.3e} at the same: the clock was still coming up; measuring it again",
+            first.ms_per_step, first.iters
+        );
+        let again = first.again + 1;
+        match time(None) {
+            Ok(m) => found = Ok(Measured { again, ..m }),
+            Err(_) => break,
+        }
+    }
+    found
+}
+
 impl FractadyneApp {
     /// Time the card in each arithmetic mode ([`PROFILE_MODES`], [`Self::measure_mode_step`]): the
     /// guard's prices and the self-test report's GPU speed profile. Runs before the guard is
     /// installed, so its own passes are never refused; each mode starts at 2 iterations, so they
     /// are cheap on any card.
+    ///
+    /// ⛔**Confirmed by a second lap** (2026-12-10), as the start-up probe is (`speed_probe`'s
+    /// header, 2026-11-27). A self-test from a cold start runs after ~12 s of pipeline compiles with
+    /// the GPU idle, and the ramp stops at the first pass of [`MEASURE_ENOUGH_MS`]: on a clock not
+    /// yet up, the RTX 3080's direct mode took that at 1,024 iterations and read 3.2e-8 ms a step,
+    /// 5.9x its calibration entry, where warm it ramps to 8,192 and reads 9e-9 (1.7x). `the speed
+    /// probe reads this card's calibration entry` failed on 1 of 3 cold starts of main's build 8453,
+    /// and read 2.3-2.5x on the other two. So the first lap through the modes is also the
+    /// warm-up; then each mode is timed again at its iterations, and one that reads more than
+    /// [`CONFIRM_FASTER`] faster is measured again from the start ([`confirm_mode`], [`second_lap`];
+    /// at most [`CONFIRM_ROUNDS`] times). A warm card pays one timed pass set a mode.
     pub(crate) fn measure_speed_profile(
         &mut self,
         device: &eframe::wgpu::Device,
         queue: &eframe::wgpu::Queue,
     ) -> SpeedProfile {
-        SpeedProfile {
-            modes: PROFILE_MODES.iter().map(|&(mode, name, _)| (mode, name, self.measure_mode_step(device, queue, mode))).collect(),
+        let lap1: Vec<(u32, &'static str, Result<Measured, String>)> = PROFILE_MODES
+            .iter()
+            .map(|&(mode, name, _)| (mode, name, self.measure_mode_step(device, queue, mode, None)))
+            .collect();
+        let mut modes = Vec::with_capacity(lap1.len());
+        for (mode, name, found) in lap1 {
+            let found = confirm_mode(name, found, |at| self.measure_mode_step(device, queue, mode, at));
+            modes.push((mode, name, found));
         }
+        SpeedProfile { modes }
     }
 
     /// Time one nominal step in render `mode` at an all-interior view deep enough for it (inside
     /// the main cardioid, where no pixel escapes): every pixel walks every step, with the series
     /// skip, the BLA and the renormalized step switched off, so the cost per nominal step is the
     /// card's worst in that mode. A deep mode builds an 8,192-iteration reference first (a few ms).
+    /// `at`: one pass at these iterations (the second lap's re-measure) instead of the ramp.
     pub(crate) fn measure_mode_step(
         &mut self,
         device: &eframe::wgpu::Device,
         queue: &eframe::wgpu::Queue,
         mode: u32,
+        at: Option<u32>,
     ) -> Result<Measured, String> {
         let Some(&(_, name, log2mag)) = PROFILE_MODES.iter().find(|m| m.0 == mode) else {
             return Err(format!("mode {mode} is not one the profile times"));
@@ -366,10 +438,14 @@ impl FractadyneApp {
         // a user's RTX 5080 diagnostics bundle;
         // `the speed probe reads this card's calibration entry` holds it now.
         fractadyne_gpu::set_cycle_check(false);
+        let ladder: &[u32] = match &at {
+            Some(i) => std::slice::from_ref(i),
+            None => &MEASURE_ITERS,
+        };
         let mut run = || -> Result<Option<Measured>, String> {
             let mut last: Option<Measured> = None;
             let mut fixed_ms = f64::NAN;
-            for iters in MEASURE_ITERS {
+            for &iters in ladder {
                 req.max_iter = iters;
                 let (r, timed) = fractadyne_gpu::render_iter_timed(device, queue, &req, 2)
                     .map_err(|e| format!("the {name} measuring pass failed: {e}"))?;
@@ -395,6 +471,7 @@ impl FractadyneApp {
                     pass_ms,
                     gpu_ms,
                     fixed_ms,
+                    again: 0,
                 });
                 if pass_ms >= MEASURE_ENOUGH_MS {
                     break;

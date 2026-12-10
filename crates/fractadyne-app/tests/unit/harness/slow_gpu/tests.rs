@@ -88,7 +88,87 @@ fn a_step_cost_is_read_from_the_slowest_wall() {
 }
 
 fn measured(ms_per_step: f64) -> Measured {
-    Measured { ms_per_step, iters: 8192, pass_ms: ms_per_step * 1024.0 * 768.0 * 8192.0, gpu_ms: None, fixed_ms: 0.3 }
+    Measured { ms_per_step, iters: 8192, pass_ms: ms_per_step * 1024.0 * 768.0 * 8192.0, gpu_ms: None, fixed_ms: 0.3, again: 0 }
+}
+
+fn measured_at(ms_per_step: f64, iters: u32) -> Measured {
+    Measured { iters, ..measured(ms_per_step) }
+}
+
+#[test]
+fn the_second_lap_keeps_the_slower_reading_unless_the_clock_came_up() {
+    let first = Measured { fixed_ms: 8.45, ..measured_at(3.16e-8, 1024) };
+    // Read far faster at the same iterations: the first was a clock still coming up.
+    assert_eq!(second_lap(&first, measured_at(5.6e-9, 1024)), None);
+    assert_eq!(second_lap(&first, measured_at(3.16e-8 / 1.2, 1024)), None);
+    // Within the jitter it stands; a slower re-measure stands in its place, with the first's
+    // 2-iteration pass (a re-measure has none).
+    assert_eq!(second_lap(&first, measured_at(3.0e-8, 1024)), Some(first.clone()));
+    let slower = second_lap(&first, Measured { fixed_ms: 40.0, ..measured_at(3.3e-8, 1024) }).unwrap();
+    assert_eq!((slower.ms_per_step, slower.fixed_ms, slower.again), (3.3e-8, 8.45, 0));
+    // A re-measure that is not a number leaves the first.
+    assert_eq!(second_lap(&first, measured_at(f64::NAN, 1024)), Some(first.clone()));
+}
+
+/// The RTX 3080 from a cold start (2026-12-10): direct read 3.16e-8 ms a step at 1,024 iterations
+/// on a clock not yet up; warm it ramps to 8,192 and reads about 9e-9.
+#[test]
+fn a_mode_timed_on_a_clock_still_coming_up_is_measured_again() {
+    let mut calls = Vec::new();
+    let found = confirm_mode("direct", Ok(measured_at(3.16e-8, 1024)), |at| {
+        calls.push(at);
+        Ok(match at {
+            Some(1024) => measured_at(5.6e-9, 1024),
+            None => measured_at(9.0e-9, 8192),
+            Some(_) => measured_at(9.1e-9, 8192),
+        })
+    })
+    .unwrap();
+    assert_eq!(calls, [Some(1024), None, Some(8192)]);
+    assert_eq!((found.iters, found.ms_per_step, found.again), (8192, 9.1e-9, 1));
+}
+
+#[test]
+fn a_warm_mode_pays_one_pass_and_a_failed_re_measure_leaves_the_first() {
+    let mut calls = 0;
+    let first = measured_at(9.0e-9, 8192);
+    let found = confirm_mode("direct", Ok(first.clone()), |_| {
+        calls += 1;
+        Ok(measured_at(8.8e-9, 8192))
+    });
+    assert_eq!((found, calls), (Ok(first.clone()), 1));
+    let found = confirm_mode("direct", Ok(first.clone()), |_| Err("lost".into()));
+    assert_eq!(found, Ok(first.clone()));
+    // A ramp that fails after a fast re-measure leaves the first too, the slower.
+    let found = confirm_mode("direct", Ok(first.clone()), |at| match at {
+        Some(_) => Ok(measured_at(1.0e-9, 8192)),
+        None => Err("lost".into()),
+    });
+    assert_eq!(found, Ok(first.clone()));
+    // A mode that was not measured stays so, and nothing is timed.
+    let mut timed = false;
+    let found = confirm_mode("floatexp", Err("no".into()), |_| {
+        timed = true;
+        Ok(first.clone())
+    });
+    assert_eq!((found, timed), (Err("no".into()), false));
+}
+
+#[test]
+fn a_clock_that_keeps_coming_up_is_measured_again_at_most_three_times() {
+    let mut calls = 0;
+    let mut ms = 1.0e-7;
+    let found = confirm_mode("df32", Ok(measured_at(ms, 1024)), |at| {
+        calls += 1;
+        // Every re-measure reads 2x faster than the last reading, every ramp as fast again.
+        if at.is_some() {
+            ms /= 2.0;
+        }
+        Ok(measured_at(ms, 1024))
+    })
+    .unwrap();
+    assert_eq!(calls, 2 * CONFIRM_ROUNDS as usize);
+    assert_eq!(found.again, CONFIRM_ROUNDS);
 }
 
 #[test]

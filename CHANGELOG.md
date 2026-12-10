@@ -12,6 +12,13 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The self-test no longer reads the graphics card as slow right after a cold start.** It times
+  the card before its checks, and from a fresh install or update it does so straight after about
+  12 seconds of shader compiling with the card idle. The card's clock had sometimes not come up
+  yet, so the RTX 3080 read about 3.5 times slower than it does warm, and the check that holds
+  the reading to the card's calibration failed (1 start in 3 here). The timing now runs twice, as the start-up
+  speed check does: the first round brings the clock up, and a mode that reads much faster the
+  second time is measured again.
 - **A click on a slider soon after a double-click elsewhere no longer resets it.** A double-click
   on a slider puts it back to its default. The clicks were counted by time alone, wherever they
   landed, so one click on a slider within about half a second of a double-click on another slider
