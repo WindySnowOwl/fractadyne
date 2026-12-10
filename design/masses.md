@@ -83,7 +83,10 @@ follows from that.
    tiles only, priced to stay short, unless a fifth target is added (its cost measured first); the
    perturbation step carries v's own δ beside δz, and the reference v beside Z.
 6. **Precision of a position.** p is f64. Past about 1e13x a drag cannot move a mass by a pixel; there the
-   markers hide and positions are typed.
+   markers hide and positions are typed. ⛔And past about 1e16x the picture depends on every bit of every
+   mass's position, pull, swirl and softness (step 1, §10): view files, tours and the session keep them
+   exactly (a float64 written so it reads back to the same bits), and a test's truth iterates with the
+   float64 values, never the decimals they were typed as.
 7. **Julia sets** take the masses too (the same step, c fixed); the dual view shows both.
 8. **Determinism.** The pull divides: GPUs and the CPU twin round differently, so the self-test compares
    with tolerances (as the custom formulas' gates), and the cross-GPU goldens get a masses view.
@@ -102,18 +105,18 @@ follows from that.
 
 ## 5. The order
 
-| Step | What                                                                                                                                                                                             |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | Evidence first: the custom formula above, run in the app at the overview, 1e10x and 1e30x (does its deep path take the term, and at what speed); the defaults and slider ranges in the prototype |
-| 2    | Core: `Masses` (up to four), the f64 CPU twin, the bignum reference step, ΔF in its safe form; the list of what reads the derivative                                                             |
-| 3    | GPU direct and df32 under `MASSES`; every frame without masses bit for bit (the gate); each mass's cost measured and priced                                                                      |
-| 4    | Deep: the perturbation step in df32 and floatexp, no SA, no BLA; its deep speed measured                                                                                                         |
-| 5    | The 2×2 BLA, if step 4 asks for it                                                                                                                                                               |
-| 6    | App plumbing: session, view keys, tour fields and keyframes, the command line, caches' keys, the derivative's tools off with their reasons                                                       |
-| 7    | The interface: the panel section, the markers and their drag                                                                                                                                     |
-| 8    | Momentum                                                                                                                                                                                         |
-| 9    | Orbital motion (§9), confirmed 2026-12-08                                                                                                                                                        |
-| 10   | A showcase tour (masses in orbit round the set); translations, CHANGELOG, Help; the gate (self-test, both cards' walks, PLUTO)                                                                   |
+| Step | What                                                                                                                                                                                                                   |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Evidence first: the custom formula above, run in the app at the overview, 1e10x and 1e30x (does its deep path take the term, and at what speed; done 2026-12-10, §10); the defaults and slider ranges in the prototype |
+| 2    | Core: `Masses` (up to four), the f64 CPU twin, the bignum reference step, ΔF in its safe form; the list of what reads the derivative                                                                                   |
+| 3    | GPU direct and df32 under `MASSES`; every frame without masses bit for bit (the gate); each mass's cost measured and priced                                                                                            |
+| 4    | Deep: the perturbation step in df32 and floatexp, no SA, no BLA; its deep speed measured                                                                                                                               |
+| 5    | The 2×2 BLA, if step 4 asks for it                                                                                                                                                                                     |
+| 6    | App plumbing: session, view keys, tour fields and keyframes, the command line, caches' keys, the derivative's tools off with their reasons                                                                             |
+| 7    | The interface: the panel section, the markers and their drag                                                                                                                                                           |
+| 8    | Momentum                                                                                                                                                                                                               |
+| 9    | Orbital motion (§9), confirmed 2026-12-08                                                                                                                                                                              |
+| 10   | A showcase tour (masses in orbit round the set); translations, CHANGELOG, Help; the gate (self-test, both cards' walks, PLUTO)                                                                                         |
 
 ## 6. Tests
 
@@ -186,3 +189,43 @@ they are, and their trails).
 10. **Answered (the user, 2026-12-08):** in beta.2 ("yes, beta 2"); pushes and swirls move as the pulls do
     ("all 3"); masses that meet pass through each other, the softening keeping a close pass finite ("pass
     through"), never merge.
+
+## 10. Step 1 as found (2026-12-10)
+
+The custom formula of §2 point 5, `z = z^2 + c + p2*(p1 - z)/((p1 - z)*conj(p1 - z) + 0.0025)`, one pull
+of 0.05 at 0.35 (p1 = 0.35, p2 = 0.05), run headless by main's build 8453 on the RTX 3080 (`--render`,
+`--render-iter`), against escape counts at radius 256 in 50 digits (stable at 100 and 200). Scripts and
+pictures: the prototype's `gravity/step1/` (`masses_deep.py`, `precision_check.py`, `pixel_grid.py`,
+`rate.py`).
+
+1. **The overview** (direct arithmetic) draws what the prototype did: the cusp becomes a crescent facing
+   the mass, the period-2 bulb thins to a spindle, the boundary roughens. With p2 = 0 the formula draws
+   the plain Mandelbrot set.
+2. **The deep path takes the term.** At a boundary point found by bisection, 25 pixels a view against the
+   truth: 1e10x (df32) 25 of 25, one of them a pixel whose half-pixel neighborhood is 8 of 49 inside,
+   where the app read inside; 1e20x (df32) 25 of 25; 1e30x (floatexp) 25 of 25. The app's smooth count
+   runs 2 to 3 below this escape count, as it does for the plain set (the controls: `z = z^2 + c`, and the
+   formula with p2 = 0, the same counts as each other).
+3. ⛔**The truth must use the float64 constants.** A formula's numbers are doubles, and the deep
+   reference iterates with exactly those: 0.0025, 0.35 and 0.05 are each a few parts in 1e17 off. With
+   decimal constants the truth found a boundary point 3e-14 away from the app's, and at 1e30x it scored
+   a correct render 0 of 25 (the app's flat picture there, every pixel escaping at step 180, is the
+   float64 formula's). Hence §3 rule 6's second half.
+4. **Speed.** 400x300, 6,000 iterations, two runs each, in billions of steps a second:
+
+   | Depth | `z^2 + c` | the term, p2 = 0 | a pull of 0.05 |
+   | ----- | --------- | ---------------- | -------------- |
+   | 1e10x | 41        | 19               | 15             |
+   | 1e20x | 52-57     | 24-25            | 12             |
+   | 1e30x | 18-19     | 10.3             | 8.5            |
+
+   The term's arithmetic alone halves the custom formula's step rate. With a pull, the pixels rebase
+   onto the reference's start about once every 3 steps (the plain set: almost never): where orbits pass
+   near the mass they leave the reference at once, and the reference stops helping (§7 risk 1). The
+   built-in step (§2) has to do better than this: its cost is measured in step 3 against these numbers.
+5. **Deep pictures are streaks.** The pull is not complex-analytic, so the step stretches one direction
+   far more than the other, and at 1e10x to 1e30x a boundary point shows diagonal stripes with bands of
+   speckle between them (structure finer than a pixel), not minibrots. Deep zooms with masses will look
+   like this; the showcase (step 10) belongs at shallow depth and in motion.
+6. Still to do in step 1: the defaults and the slider ranges, in the prototype (pull, swirl, softness and
+   its floor, 1/r against 1/r²).
