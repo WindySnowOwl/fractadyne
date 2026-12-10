@@ -566,9 +566,74 @@ pub(crate) fn edge_curve_label(c: fractadyne_core::coloring::EdgeCurve) -> Strin
 /// after a click on the slider (setting it, then resetting it) is a triple to egui, and was missed
 /// (the uitest's `slider-double-click-reset`, 0.58 s after its control's click). A triple-click
 /// means nothing else on a slider.
+/// ⚠And egui counts clicks by time alone, WHEREVER they land: one click on a slider within 0.6 s of
+/// a double-click on another (or on the light dial) was a triple, and reset it (2026-11-22). So both
+/// of the last two clicks must have landed on this slider ([`note_clicks`]).
 pub(crate) fn slider_double_clicked(r: &egui::Response) -> bool {
+    // Every pass, whatever this one holds: the click before a double-click is noted in its own.
+    note_clicks(&r.ctx);
     let b = egui::PointerButton::Primary;
-    r.double_clicked() || (r.hovered() && r.ctx.input(|i| i.pointer.button_double_clicked(b) || i.pointer.button_triple_clicked(b)))
+    let multi = r.double_clicked()
+        || (r.hovered()
+            && r.ctx.input(|i| {
+                i.pointer.button_double_clicked(b) || i.pointer.button_triple_clicked(b)
+            }));
+    multi && last_two_clicks_in(&r.ctx, r.interact_rect)
+}
+
+/// Where the primary button's last two clicks landed, newest first, and the pass they were last
+/// brought up to date in ([`note_clicks`]).
+#[derive(Clone, Copy, Default)]
+struct RecentClicks {
+    pass: Option<u64>,
+    at: [Option<egui::Pos2>; 2],
+}
+
+fn recent_clicks_id() -> egui::Id {
+    egui::Id::new("fd-recent-clicks")
+}
+
+/// Records where this pass's clicks of the primary button landed, once a pass, whoever asks first.
+/// The app asks at the start of every frame (`update`), so a click on any widget counts as the one
+/// before, and [`slider_double_clicked`] asks again for a context the app does not drive (tests).
+/// A release is a click when egui says this pass had one; a drag's release is not.
+pub(crate) fn note_clicks(ctx: &egui::Context) {
+    let pass = ctx.cumulative_pass_nr();
+    let mut rc: RecentClicks = ctx
+        .data(|d| d.get_temp(recent_clicks_id()))
+        .unwrap_or_default();
+    if rc.pass == Some(pass) {
+        return;
+    }
+    rc.pass = Some(pass);
+    let b = egui::PointerButton::Primary;
+    ctx.input(|i| {
+        if !i.pointer.button_clicked(b) {
+            return;
+        }
+        for e in &i.events {
+            if let egui::Event::PointerButton {
+                pos,
+                button,
+                pressed: false,
+                ..
+            } = e
+            {
+                if *button == b {
+                    rc.at = [Some(*pos), rc.at[0]];
+                }
+            }
+        }
+    });
+    ctx.data_mut(|d| d.insert_temp(recent_clicks_id(), rc));
+}
+
+/// Did the primary button's last two clicks both land in `rect`?
+fn last_two_clicks_in(ctx: &egui::Context, rect: egui::Rect) -> bool {
+    let rc: RecentClicks = ctx
+        .data(|d| d.get_temp(recent_clicks_id()))
+        .unwrap_or_default();
+    rc.at.iter().all(|p| p.is_some_and(|p| rect.contains(p)))
 }
 
 /// The light's direction as a picture (user, 2026-11-22: "2.2 rad is hard for most people to

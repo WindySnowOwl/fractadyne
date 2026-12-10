@@ -12,6 +12,11 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A click on a slider soon after a double-click elsewhere no longer resets it.** A double-click
+  on a slider puts it back to its default. The clicks were counted by time alone, wherever they
+  landed, so one click on a slider within about half a second of a double-click on another slider
+  or on the light's dial counted as a double-click there too, and reset it. Now both clicks must
+  land on the same slider.
 - **The statistics layer, bump and gloss are fitted to each picture.** Their gray had a fixed
   middle and stretch, measured in the seahorse valley. Deep, an orbit's whole-orbit average settles
   at a level the place sets, so the layer clamped every pixel to black (the spiral in
