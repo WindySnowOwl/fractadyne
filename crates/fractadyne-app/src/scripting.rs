@@ -4349,6 +4349,9 @@ impl FractadyneApp {
         let mut norm_oversize_warned = false;
         // The trap fit is said once, with the first frame's windows (`fit_trap_to_frame`).
         let mut trap_fit_told = false;
+        // The exports' fixed shader and pipelines, kept on this device for the whole tour
+        // (`fractadyne_gpu::ExportCache`): every frame built them again, tens of ms each.
+        let export_cache = fractadyne_gpu::ExportCache::new(device);
         let want_normalize = pb.render.normalize;
         // (`TOUR_WORK_BUDGET`, the per-tile dispatch cap, is defined above the anchor handling.)
         // The reference lookahead is skipped when the next one would eat into the headroom
@@ -4624,7 +4627,7 @@ impl FractadyneApp {
                 req.max_iter = req.max_iter.max(200);
                 req.vignette = vg;
                 req.work_budget = Some(TOUR_WORK_BUDGET); // bound each tile's dispatch (TDR-safe)
-                fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel)
+                fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &export_cache)
                     .map_err(|e| format!("frame {fi}: {e}"))
             };
             let (mut px, rw, rh) = if s.fractal == FractalKind::LSystem {
@@ -4724,7 +4727,7 @@ impl FractadyneApp {
                                 crate::diag::trace("accum", format!("tour frame {fi}: trap fit {fit:?}"));
                             }
                         }
-                        let r = fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel)
+                        let r = fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &export_cache)
                             .map_err(|e| format!("frame {fi}: {e}"))?;
                         (r.pixels, r.width, r.height)
                     }
@@ -4860,6 +4863,8 @@ impl FractadyneApp {
             fmt_hms(render_secs),
             out_dir.display()
         ));
+        let (built, found) = export_cache.pipeline_counts();
+        crate::diag::log_line("render", &format!("tour exports: {built} pipeline(s) built, {found} found kept"));
         if deep_state.as_ref().is_some_and(|d| d.is_some()) {
             say(&format!(
                 "references: {refs_reused} frame(s) reused {}; {refs_own} took one of their own",

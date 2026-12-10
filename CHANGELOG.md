@@ -12,6 +12,10 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Rendering a tour is faster, most of all at small sizes.** Every frame of a tour built the
+  renderer's shader and pipelines again. A tour now builds them once and keeps them: a 61-frame
+  480x270 tour took 0.5 s instead of 4.4 s, a 21-frame deep dive 0.7 s instead of 2.4 s (RTX
+  3080), with every frame the same as before.
 - **A deep view that holds its picture no longer resumes an old calculation when a new reference
   arrives.** At extreme depth the view holds its last picture while a reference orbit builds. When
   the reference arrived, that frame could still run the step it had planned for the old one: it
