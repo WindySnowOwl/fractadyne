@@ -2615,3 +2615,15 @@ Nothing is left to ask before the work starts: the user answered every question 
    2.5. RTX 3080: against a float64 twin at five pairs and phases, absolute median 6e-8 (99% 1e-6);
    the gate's 21, a round drum, the plate's two and a polygon render bit for bit; the live window
    (`--shot` of a two-mode view) draws it as the export does.
+9. **Step 9, the gate** (from 2026-12-10). ⛔The full self-test's coloring matrix found the round
+   drum's BLA render 92% apart from its plain one at `burning-ship-deep-2e28` (every other trap there
+   within a few percent). The cause, in f32: the distance to a diameter was ρ·|sin(a − θ)|, and near
+   90° atan2's angle moves in steps of about 1e-7, so a point 3.4e-9 off the vertical diameter read 0
+   there; the CPU's f64 trap minimum, which BLA folds over the spans it skips, read 3.4e-9. Now the
+   point's projection on the diameter's normal, |cos θ·y − sin θ·x|, with |x| exactly for the vertical
+   diameter (`drum_diameter_dist`; the shader's `trap_drum_diameter`). ⛔WGSL: the first version's
+   sector index, a signed `%` of a negative k, behaved as unsigned on the RTX 3080 and picked the
+   wrong line (errors up to 0.26 against the twin); now `u32(k + 2m) % m`. After: old and new builds
+   agree to 5e-7 away from that case; the twin's check as before ((3,2) 196 samples over 1e-5, (5,4)
+   186, (8,1) 187, (1,2) 217); BLA against plain at the deep Burning Ship 1,588
+   px of 64,000 (the circle's 2,867, the ring's 4,310, the polygon's 2,970).

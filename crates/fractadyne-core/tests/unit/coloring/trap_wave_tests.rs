@@ -739,6 +739,14 @@ fn the_round_drums_distance_is_exact() {
     assert_eq!(drum(3, 2, 0.0).dist(TrapType::Drum, 0.0, 0.0), 0.0);
     let r0 = BESSEL_ZEROS[0][0] / BESSEL_ZEROS[0][1];
     assert!((drum(0, 2, 0.0).dist(TrapType::Drum, 0.0, 0.0) - r0).abs() < 1e-12);
+    // ⛔Very near a diameter, its distance and not 0: an orbit point 3.4e-9 off the vertical one (the
+    // deep Burning Ship's, 2026-12-10), the vertical exactly |x|, and near a slanted one its projection.
+    let p = drum(3, 2, 0.0);
+    assert_eq!(p.dist(TrapType::Drum, 3.4e-9, 0.5), 3.4e-9);
+    assert_eq!(p.dist(TrapType::Drum, -3.4e-9, -0.42), 3.4e-9);
+    let th = std::f64::consts::PI / 6.0;
+    let (x, y) = (0.6 * th.cos() - 2e-9 * th.sin(), 0.6 * th.sin() + 2e-9 * th.cos());
+    assert!((p.dist(TrapType::Drum, x, y) - 2e-9).abs() < 1e-15, "{}", p.dist(TrapType::Drum, x, y));
 }
 
 #[test]

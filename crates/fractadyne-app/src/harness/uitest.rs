@@ -604,6 +604,14 @@ enum Screen {
     /// The sine wave with four of its harmonics overlaid (user 2026-11-25): another picture than the
     /// wave alone (`trap-sine-phase-0`), drawn live through the waves' pipelines.
     TrapSineHarmonics,
+    /// The point trap at the standing-wave shapes' view (coloring plan §12), which each of them is
+    /// told apart from...
+    TrapWavePoint,
+    /// ...the vibrating ring, the ripples and the vibrating polygon at their defaults, the round drum,
+    /// the square plate and the round drum with two modes (step 8: its radial table in the reference
+    /// buffer), each with its panel rows: another picture than the point (each tier's pipelines, which
+    /// without them would measure it as the point), drawn live.
+    TrapWaveShape(crate::TrapType, WaveShapeKind),
     /// The sine wave with Animate the phase on (user 2026-11-25, "it seems to be blocky"): the phase
     /// turns, and every frame of it is drawn at the panel's resolution, none shrunk.
     TrapPhaseAnimating,
@@ -706,6 +714,15 @@ enum Screen {
     ColorHookError,
     /// ...and Turn off: the base picture again.
     ColorHookTurnedOff,
+}
+
+/// Which form a standing-wave walk step draws its shape in (`Screen::TrapWaveShape`): its defaults, or
+/// the drum as a square plate, or with a second mode.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum WaveShapeKind {
+    Plain,
+    Square,
+    TwoModes,
 }
 
 /// The method sheet cell the `method-sheet-deep-asked` steps ask for: Decomposition, which no
@@ -2224,6 +2241,14 @@ fn build_steps() -> Vec<Step> {
         screen("trap-square-wave-1", Screen::TrapSquareWave1),
         screen("trap-square-wave", Screen::TrapSquareWave),
         screen("trap-sine-harmonics", Screen::TrapSineHarmonics),
+        // The standing-wave shapes (coloring plan §12), each against the point at their view.
+        screen("trap-wave-point", Screen::TrapWavePoint),
+        screen("trap-ring-wave", Screen::TrapWaveShape(crate::TrapType::RingWave, WaveShapeKind::Plain)),
+        screen("trap-ripples", Screen::TrapWaveShape(crate::TrapType::Ripples, WaveShapeKind::Plain)),
+        screen("trap-polygon-wave", Screen::TrapWaveShape(crate::TrapType::PolygonWave, WaveShapeKind::Plain)),
+        screen("trap-drum", Screen::TrapWaveShape(crate::TrapType::Drum, WaveShapeKind::Plain)),
+        screen("trap-drum-square", Screen::TrapWaveShape(crate::TrapType::Drum, WaveShapeKind::Square)),
+        screen("trap-drum-two-modes", Screen::TrapWaveShape(crate::TrapType::Drum, WaveShapeKind::TwoModes)),
         screen("trap-phase-animating", Screen::TrapPhaseAnimating),
         screen("band-texture-off", Screen::BandTextureOff),
         screen("band-texture", Screen::BandTexture),
@@ -3951,6 +3976,38 @@ impl FractadyneApp {
             name: "trap-shape-star-drawn-live".into(),
             verdict: if d.is_some_and(|d| d >= 3.0) { Verdict::Pass } else { Verdict::Fail },
             detail: format!("against {before}, the mean difference in levels: {d:?}"),
+        });
+    }
+
+    /// A standing-wave shape (coloring plan §12) draws another picture live than the point at its view
+    /// (`trap-wave-point`; a mean difference of 3 levels or more): without its tier's pipelines it
+    /// would measure as the point. And the trap carries the shape and its form.
+    fn uitest_trap_wave_shape_checks(
+        &self,
+        shape: crate::TrapType,
+        kind: WaveShapeKind,
+        ut: &UiTest,
+        view: Option<&(Vec<u8>, [u32; 2])>,
+        checks: &mut Vec<Check>,
+    ) {
+        use fractadyne_core::coloring::DrumShape;
+        let before = "trap-wave-point";
+        let b = ut.results.iter().rev().find(|r| r.name == before);
+        let d = view.zip(b).and_then(|((px, _), b)| {
+            let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
+            let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
+            Some(s / (3 * (px.len() / 4)).max(1) as f64)
+        });
+        let t = self.coloring.trap();
+        let form = match kind {
+            WaveShapeKind::Plain => true,
+            WaveShapeKind::Square => t.place.waves.drum == DrumShape::Square,
+            WaveShapeKind::TwoModes => t.place.waves.mode2.is_some(),
+        };
+        checks.push(Check {
+            name: "trap-wave-shape-drawn-live".into(),
+            verdict: if d.is_some_and(|d| d >= 3.0) && t.shape == shape && form { Verdict::Pass } else { Verdict::Fail },
+            detail: format!("{shape:?} {kind:?} against {before}, the mean difference in levels: {d:?}; the trap {:?}, its form held: {form}", t.shape),
         });
     }
 
@@ -6569,6 +6626,28 @@ impl FractadyneApp {
                 self.coloring.trap_phase_anim = false;
                 self.dialogs.right_panel_open = true;
             }
+            // The standing-wave shapes' view (coloring plan §12): the point, then each shape at its
+            // defaults, the drum also as a square plate and with a second mode at an even blend (45°).
+            Screen::TrapWavePoint | Screen::TrapWaveShape(..) => {
+                use fractadyne_core::coloring::{DrumShape, TrapWaves, DRUM_MODE2_DEFAULT};
+                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
+                self.coloring.interior = None;
+                self.coloring.interior_trap = None;
+                let (shape, waves, phase) = match s {
+                    Screen::TrapWaveShape(t, WaveShapeKind::Square) => {
+                        (t, TrapWaves { drum: DrumShape::Square, ..TrapWaves::DEFAULT }, 0.0)
+                    }
+                    Screen::TrapWaveShape(t, WaveShapeKind::TwoModes) => {
+                        (t, TrapWaves { mode2: Some(DRUM_MODE2_DEFAULT), ..TrapWaves::DEFAULT }, 45.0)
+                    }
+                    Screen::TrapWaveShape(t, WaveShapeKind::Plain) => (t, TrapWaves::DEFAULT, 0.0),
+                    _ => (crate::TrapType::Point, TrapWaves::DEFAULT, 0.0),
+                };
+                self.coloring.trap_type = shape;
+                self.coloring.trap_place = crate::TrapPlace { phase, waves, ..crate::TrapPlace::DEFAULT };
+                self.coloring.trap_phase_anim = false;
+                self.dialogs.right_panel_open = true;
+            }
             // The same view under the square wave, of one harmonic and then of twelve; the phase's
             // animation off (a clock).
             Screen::TrapSquareWave1 | Screen::TrapSquareWave => {
@@ -7640,6 +7719,8 @@ impl FractadyneApp {
                     | Screen::TrapSquareWave1
                     | Screen::TrapSquareWave
                     | Screen::TrapSineHarmonics
+                    | Screen::TrapWavePoint
+                    | Screen::TrapWaveShape(..)
                     | Screen::TrapPhaseAnimating
                     | Screen::TrapShapeOutline
                     | Screen::TrapShapeText
@@ -8721,6 +8802,9 @@ impl FractadyneApp {
         }
         if let StepKind::Screen(Screen::TrapSineHarmonics) = step.kind {
             self.uitest_trap_sine_harmonics_checks(ut, inside_view.as_ref(), &mut checks);
+        }
+        if let StepKind::Screen(Screen::TrapWaveShape(shape, kind)) = step.kind {
+            self.uitest_trap_wave_shape_checks(shape, kind, ut, inside_view.as_ref(), &mut checks);
         }
         if let StepKind::Screen(Screen::TrapPhaseAnimating) = step.kind {
             self.uitest_trap_phase_animating_checks(ut, &mut checks);

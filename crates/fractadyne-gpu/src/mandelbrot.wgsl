@@ -2000,12 +2000,25 @@ fn trap_drum(w: vec2<f32>, m: u32, r: vec4<f32>) -> f32 {
     let mm = min(m, TRAP_DRUM_M_MAX);
     if (mm > 0u) {
         if (rho == 0.0) { return 0.0; }
-        let sector = 3.14159265 / f32(mm);
-        var a = atan2(w.y, w.x) - 0.5 * sector;
-        a = a - sector * floor(a / sector + 0.5);
-        d = min(d, rho * abs(sin(a)));
+        d = min(d, trap_drum_diameter(w, mm));
     }
     return d;
+}
+// The distance to the nearest of the round drum's m diameters (core `drum_diameter_dist`, the same
+// steps): the line picked by the angle, then the projection on its normal, and on the vertical
+// diameter (odd m) |x| exactly. ⛔Not ρ·|sin| of the angle from the line: near 90° the f32 angle
+// steps by ~1e-7, and a point 3e-9 off the vertical diameter read 0 (a deep Burning Ship, 2026-12-10).
+fn trap_drum_diameter(w: vec2<f32>, m: u32) -> f32 {
+    let sector = 3.14159265 / f32(m);
+    let a = atan2(w.y, w.x) - 0.5 * sector;
+    let k = floor(a / sector + 0.5);
+    // The line's index 0 to m − 1, from k (−m to m) moved up by 2m first. ⛔Not a signed `%` of a
+    // negative k: on the RTX 3080 here it came out as an unsigned one (−3 % 3 read 1), took the
+    // 30° line for the vertical one and drew |x| (2026-12-10).
+    let idx = u32(k + f32(2u * m)) % m;
+    if ((m & 1u) == 1u && 2u * idx + 1u == m) { return abs(w.x); }
+    let th = 0.5 * sector + k * sector;
+    return abs(cos(th) * w.y - sin(th) * w.x);
 }
 // The round drum's two modes' radial table at radius r (core `drum_table_at`, the same steps): R₁ and
 // R₂ by cubic Hermite from the samples and their slopes, R₁′ and R₂′ linearly; `base` its first vec4.

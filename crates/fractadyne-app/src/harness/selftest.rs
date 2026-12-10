@@ -13366,7 +13366,8 @@ zoom = \"1e94\"
                 trap_mode_m: 4,
                 trap_mode_n: 3,
                 interior_trap_mode_m: 1,
-                interior_trap_mode_n: 2,
+                // Off its default, 2, as every field here must be.
+                interior_trap_mode_n: 3,
                 trap_drum: "square".into(),
                 interior_trap_drum: "square".into(),
                 trap_mode2: true,

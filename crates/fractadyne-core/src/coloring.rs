@@ -1161,15 +1161,29 @@ pub fn drum_round(x: f64, y: f64, m: u32, radii: [f64; 3]) -> f64 {
     }
     let m = m.min(DRUM_M_MAX);
     if m > 0 {
-        // The angle from the nearest line, within half a sector of 180°/m; its sine times ρ is the
-        // distance to that diameter (its foot inside the rim, |foot| ≤ ρ). Rounded as +0.5 and
-        // floor, as the shader does. At the center ρ is 0 whatever the angle.
-        let sector = std::f64::consts::PI / f64::from(m);
-        let a = y.atan2(x) - 0.5 * sector;
-        let a = a - sector * (a / sector + 0.5).floor();
-        d = d.min(rho * a.sin().abs());
+        d = d.min(drum_diameter_dist(x, y, m));
     }
     d
+}
+
+/// The distance from (x, y) to the nearest of the round drum's m diameters (the lines at
+/// θ = 90°/m + k·180°/m through the center; its foot inside the rim when (x, y) is): the line picked by
+/// the angle, rounded as +0.5 and floor as the shader does, then the distance as the projection on its
+/// normal, and on the vertical diameter (odd m) |x| exactly. ⛔Not ρ·|sin| of the angle from the line:
+/// in the shader's f32 the angle near 90° steps by ~1e-7, so a point 3e-9 off the vertical diameter
+/// read 0, and at a deep Burning Ship every pixel's nearest approach was 0 where the BLA's folded
+/// reference minimum (this f64) read 3.4e-9: 92% of the pixels apart (the coloring matrix,
+/// 2026-12-10). At the center, 0.
+pub fn drum_diameter_dist(x: f64, y: f64, m: u32) -> f64 {
+    let sector = std::f64::consts::PI / f64::from(m);
+    let a = y.atan2(x) - 0.5 * sector;
+    let k = (a / sector + 0.5).floor();
+    let idx = (k as i64).rem_euclid(i64::from(m)) as u32;
+    if !m.is_multiple_of(2) && 2 * idx + 1 == m {
+        return x.abs();
+    }
+    let (s, c) = (0.5 * sector + k * sector).sin_cos();
+    (c * y - s * x).abs()
 }
 
 /// J_m(x), the Bessel function of the first kind, by its power series: good to ~1e-9 for x up to the
