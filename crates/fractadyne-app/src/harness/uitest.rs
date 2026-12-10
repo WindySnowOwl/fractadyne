@@ -2261,13 +2261,15 @@ fn build_steps() -> Vec<Step> {
         screen("relief-classic", Screen::ReliefClassic),
         screen("relief-steep", Screen::ReliefSteep),
         screen("relief-panel", Screen::ReliefPanel),
-        screen("slider-click", Screen::SliderClick),
-        screen("slider-double-click-reset", Screen::SliderDoubleClick),
-        // ⚠After the slider steps, not before: egui counts a click within 0.6 s of the click before
-        // last as a triple, which resets a slider, so slider-click's one click half a second after
-        // the dial's double-click reset Cycle (the full walk, 2026-11-22). The dial's drag is no click.
+        // ⭐The dial's steps BEFORE the slider's, on purpose: egui counts a click within 0.6 s of the
+        // click before last as a triple wherever it lands, so slider-click's one click half a second
+        // after the dial's double-click reset Cycle (the full walk, 2026-11-22). A double-click now
+        // counts on a slider only if both clicks landed on it (`panels::slider_double_clicked`), and
+        // this order keeps slider-click asking that. The dial's drag is no click.
         screen("light-dial-drag", Screen::LightDialDrag),
         screen("light-dial-double-click", Screen::LightDialDoubleClick),
+        screen("slider-click", Screen::SliderClick),
+        screen("slider-double-click-reset", Screen::SliderDoubleClick),
         screen("julia-linked-off", Screen::JuliaLinkedOff),
         screen("julia-linked", Screen::JuliaLinked),
         screen("julia-linked-fit", Screen::JuliaLinkedFit),

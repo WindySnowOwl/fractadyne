@@ -20306,6 +20306,9 @@ impl eframe::App for FractadyneApp {
         // Heartbeat: a frame loop that stops arriving here is a hang (D1.4), unless the last frame
         // asked for none (`diag::Frame`: the app was waiting for input). Ends with `update`.
         let _frame = diag::frame_begin(ctx);
+        // Where this frame's clicks landed, before any widget asks: a slider's double-click counts
+        // only if both clicks were on it (`slider_double_clicked`).
+        crate::ui::note_clicks(ctx);
         // Until start-up's shaders are built (`startup_shaders`), the window shows a screen saying
         // so and nothing else runs: everything below may need the renderer. The fonts first, so the
         // screen reads in Japanese and Chinese too.
