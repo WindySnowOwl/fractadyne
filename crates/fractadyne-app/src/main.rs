@@ -12943,6 +12943,20 @@ impl FractadyneApp {
         let view = is_julia as usize;
         if active {
             self.pointer.settle_t[view] = now;
+            // Diagnostic (tile trace): WHICH term claims activity in a dual-view pane, as the single
+            // view's says (`nav_and_draw`): a phantom one keeps the pane "interacting" for good.
+            if crate::diag::trace_on("tile") {
+                crate::diag::trace(
+                    "tile",
+                    format!(
+                        "dual active v={view}: resized={resized} ({nw:.2}x{nh:.2}) dragged={} apply_zoom={} \
+                         scroll={scroll} hovering={hovering} zoom_vel={:.3e}",
+                        resp.dragged() && !zoom_boxing,
+                        apply_zoom.is_some(),
+                        self.pointer.zoom_vel,
+                    ),
+                );
+            }
         }
         let interacting = now - self.pointer.settle_t[view] < SETTLE_DELAY;
         self.view_guard(ctx, "navigation (wheel, Space glide, drag, click or box zoom)", false);

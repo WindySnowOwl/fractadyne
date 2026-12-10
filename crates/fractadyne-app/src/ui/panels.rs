@@ -437,7 +437,9 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
         (tr!(panel_trap_center_x), cx, reset.center[0]),
         (tr!(panel_trap_center_y), cy, reset.center[1]),
     ] {
-        let r = labelled(ui, &label, |ui| ui.add(egui::Slider::new(value, crate::slider_range::TRAP_CENTER).fixed_decimals(3)));
+        let r = labelled(ui, &label, |ui| {
+            ui.add(kept_slider(value, crate::slider_range::TRAP_CENTER, 3))
+        });
         if slider_double_clicked(&r) {
             *value = d;
         }
@@ -452,7 +454,7 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
     let [px, py] = &mut place.pivot;
     for (label, value) in [(tr!(panel_trap_pivot_x), px), (tr!(panel_trap_pivot_y), py)] {
         let r = labelled(ui, &label, |ui| {
-            ui.add(egui::Slider::new(value, crate::slider_range::TRAP_PIVOT).fixed_decimals(3))
+            ui.add(kept_slider(value, crate::slider_range::TRAP_PIVOT, 3))
         });
         if slider_double_clicked(&r) {
             *value = 0.0;
@@ -461,7 +463,9 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
     }
     if place.turns(shape) {
         let r = labelled(ui, &tr!(panel_trap_rotation), |ui| {
-            ui.add(egui::Slider::new(&mut place.rotation, crate::slider_range::TRAP_ROTATION).suffix("°").fixed_decimals(1))
+            ui.add(
+                kept_slider(&mut place.rotation, crate::slider_range::TRAP_ROTATION, 1).suffix("°"),
+            )
         });
         if slider_double_clicked(&r) {
             place.rotation = reset.rotation;
@@ -501,7 +505,7 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
     // turns takes one too, which turns it (user 2026-12-08; `TrapSpec::period`).
     if place.takes_phase(shape) {
         let r = labelled(ui, &tr!(panel_trap_phase), |ui| {
-            ui.add(egui::Slider::new(&mut place.phase, crate::slider_range::TRAP_PHASE).suffix("°").fixed_decimals(1))
+            ui.add(kept_slider(&mut place.phase, crate::slider_range::TRAP_PHASE, 1).suffix("°"))
         });
         if slider_double_clicked(&r) {
             place.phase = reset.phase;
@@ -682,6 +686,28 @@ mod view_turn_dial_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/panels/slider_reset_tests.rs"]
 mod slider_reset_tests;
+
+/// A slider showing `decimals` places for a value the app also sets itself, finer than that: the
+/// view's turn, the trap's center, pivot, turn and phase, the light's angle (a view file's, "Place on
+/// the cycle"'s, an animation's or a tour's). ⛔Never egui's default clamping (`Always`): it writes
+/// the value back EVERY FRAME, rounded to the decimals shown, whether or not anyone touched the
+/// slider (egui 0.31 `Slider::add_contents` → `set_value` → `round_to_decimals`). A view turned
+/// -126.7° then "turned" every frame (`wrap_rotation` gives -126.69999999999999 back), stayed
+/// interacting and held a black frame (2026-12-09); a trap center lost its digits past the third.
+/// `Edits` clamps and rounds only what the user enters.
+pub(crate) fn kept_slider<'a, N: egui::emath::Numeric>(
+    value: &'a mut N,
+    range: std::ops::RangeInclusive<N>,
+    decimals: usize,
+) -> egui::Slider<'a> {
+    egui::Slider::new(value, range)
+        .fixed_decimals(decimals)
+        .clamping(egui::SliderClamping::Edits)
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/panels/kept_slider_tests.rs"]
+mod kept_slider_tests;
 
 /// Whether the live view fits the palette to the picture's own values under `method`
 /// (`live_norm_window`), given "Normalize deep colors" (or `--normalize`) and "Always fit range":
@@ -960,7 +986,11 @@ impl FractadyneApp {
                         let dial = view_turn_dial(ui, &mut self.viewport.rotation);
                         let spacing = ui.spacing_mut();
                         spacing.slider_width = (spacing.slider_width - dial.rect.width() - spacing.item_spacing.x).max(40.0);
-                        let r = ui.add(egui::Slider::new(&mut self.viewport.rotation, -180.0..=180.0).suffix("°").fixed_decimals(1));
+                        // ⛔`kept_slider`: egui's default slider wrote -126.7 back every frame, which
+                        // `wrap_rotation` takes to -126.69999999999999, so a view turned that way
+                        // "turned" every frame, stayed interacting and held a black or coarse frame
+                        // (the gallery's period-159 minibrot, 2026-12-09).
+                        let r = ui.add(kept_slider(&mut self.viewport.rotation, -180.0..=180.0, 1).suffix("°"));
                         (dial, r)
                     });
                     if self.dialogs.uitest_navigate_scroll {
@@ -974,7 +1004,11 @@ impl FractadyneApp {
                     r.on_hover_text(format!("{}\n\n{}", tr!(panel_view_rotation_hover), tr!(panel_double_click_reset)));
                     if self.viewport.rotation != before {
                         self.viewport.rotation = fractadyne_core::wrap_rotation(self.viewport.rotation);
-                        self.view_turned(ui.ctx());
+                        // A turn only if the angle it wraps to is another: a value written back that
+                        // wraps to the one before is no motion.
+                        if self.viewport.rotation != before {
+                            self.view_turned(ui.ctx());
+                        }
                     }
                 }
 
@@ -1538,11 +1572,7 @@ impl FractadyneApp {
                         let dial = light_dial(ui, &mut self.effects.light_angle, d.light_angle);
                         let spacing = ui.spacing_mut();
                         spacing.slider_width = (spacing.slider_width - dial.rect.width() - spacing.item_spacing.x).max(40.0);
-                        let r = ui.add(
-                            egui::Slider::new(&mut self.effects.light_angle, crate::slider_range::LIGHT_ANGLE)
-                                .suffix("°")
-                                .fixed_decimals(1),
-                        );
+                        let r = ui.add(kept_slider(&mut self.effects.light_angle, crate::slider_range::LIGHT_ANGLE, 1).suffix("°"));
                         (dial, r)
                     });
                     self.perf.layout.light_dial = ui.clip_rect().contains_rect(dial.rect).then_some(dial.rect);

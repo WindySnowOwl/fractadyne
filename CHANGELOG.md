@@ -19,6 +19,14 @@ detail is in the git history.
   a blank state, and the log said `⚠WALK STATE GONE`. It happened every time at the
   `validation/e4000-misiurewicz.fdn` view (2.37e4000×), 35 to 55 s in. That frame now keeps holding
   the picture, and the next one starts calculating with the new reference.
+- **A turned view no longer holds a black frame, and the panel no longer rounds what it shows.** The
+  sliders for the view's rotation, the orbit trap's center, pivot, rotation and phase, and the light
+  angle wrote the value back rounded to the decimals they show, every frame, whether or not they were
+  touched. A view turned -126.7° then counted as turning on every frame and never drew its picture:
+  in the dual view the Mandelbrot pane stayed black (seen at a minibrot turned to line up with the
+  screen). And a value set more finely than its slider shows, such as a trap that Place on the cycle
+  put on a cycle point or a view file's rotation, was rounded while the panel was open. The sliders
+  now leave a value as it is until you move them.
 - **The help says what `--interior-fit` does in a `--render`.** It said a `--render` keeps the
   inside's palette at the fixed rate, as it once did. Since 0.4.0-beta.1 a `--render` fits it to the
   trap values of its own picture, measured with one more pass, as a rendered tour's frames are; the
