@@ -465,3 +465,34 @@ fn a_frame_sized_for_want_of_a_reference_holds_when_the_reference_lands() {
         }
     }
 }
+
+/// ⭐A frame planned as a reprojection HOLDS when another reference installs in it while its walk
+/// resumes (2026-12-09: the 2.37e4000x `--shot`'s `⚠WALK STATE GONE`, a finished walk's empty tail
+/// dispatched against the next reference) — and nothing else does: the same reference, a walk that
+/// starts at 0, no walk, or a frame that was never planned as a reprojection.
+#[test]
+fn a_walk_planned_against_another_reference_holds() {
+    const END: u32 = 2_008_192;
+    // (will_reproject, chunk_range, planned_orbit, orbit_now)
+    assert!(
+        hold_stale_walk(true, Some([END, END]), 7, 8),
+        "the finished walk's empty tail: holds"
+    );
+    assert!(
+        hold_stale_walk(true, Some([1136, 2272]), 7, 8),
+        "a walk part way: holds"
+    );
+    assert!(
+        !hold_stale_walk(true, Some([END, END]), 8, 8),
+        "the same reference: as planned"
+    );
+    assert!(
+        !hold_stale_walk(true, Some([0, 1136]), 7, 8),
+        "a walk that starts at 0 resumes nothing"
+    );
+    assert!(!hold_stale_walk(true, None, 7, 8), "no walk");
+    assert!(
+        !hold_stale_walk(false, Some([END, END]), 7, 8),
+        "never planned as a reprojection"
+    );
+}
