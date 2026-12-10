@@ -1,6 +1,7 @@
 //! The main thread's stack reserve as the self-test reads it from an exe's header.
 
-use super::stack_reserve;
+use super::{exe_param, stack_reserve};
+use std::path::Path;
 
 /// A PE32+ header with `reserve` as its stack reserve, the PE header at 0x80.
 fn header(reserve: u64) -> Vec<u8> {
@@ -29,4 +30,30 @@ fn the_reserve_reads_back_from_a_header() {
     assert_eq!(stack_reserve(&pe32), None);
     assert_eq!(stack_reserve(&header(16 << 20)[..0x80 + 24 + 40]), None);
     assert_eq!(stack_reserve(&[]), None);
+}
+
+/// The row names no home folder (the report is committed): the home becomes `~`, and with no home
+/// known only the file name is shown, never the path as it is.
+#[test]
+fn the_row_names_no_home_folder() {
+    // Forward slashes, which every platform's `Path` splits (the check itself runs on Windows only).
+    let exe = Path::new("C:/Users/someone/Documents/Fd/target/release/fractadyne.exe");
+    let row = exe_param(Some(exe), Some("C:/Users/someone"));
+    assert_eq!(
+        row,
+        "this exe's header (~/Documents/Fd/target/release/fractadyne.exe)"
+    );
+    assert!(!row.contains("someone"), "{row}");
+    // The home given as Windows writes it still matches the path's other separator.
+    assert!(!exe_param(Some(exe), Some(r"C:\Users\someone")).contains("someone"));
+    // Another account's home is not this path's: the path stays (it names no home of this machine).
+    assert!(exe_param(Some(exe), Some("C:/Users/other")).contains("/someone/"));
+    assert_eq!(
+        exe_param(Some(exe), None),
+        "this exe's header (fractadyne.exe)"
+    );
+    assert_eq!(
+        exe_param(None, Some("C:/Users/someone")),
+        "this exe's header (its path unknown)"
+    );
 }
