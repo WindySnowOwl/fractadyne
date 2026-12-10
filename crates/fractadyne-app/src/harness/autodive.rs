@@ -90,7 +90,24 @@ pub(crate) struct AutoDive {
     /// W8: the frame record, read over the WHOLE run (`frame_record::since`), and what it says.
     rec_next: u64,
     tally: DiveTally,
+    /// The live reference (`orbit_id`) last written to the log with the view's center
+    /// ([`autodive_ref_line`]), 0 before the first.
+    ///
+    /// ⭐**The path, so a run can be followed again.** A blind 1.7 s pass in the 0.4.0-beta.1
+    /// release row (2026-12-09) could not be replayed: neither the log nor the frame record held
+    /// where the dive was, and a dive does not repeat (five runs that night never reached that
+    /// regime again).
+    last_ref: u64,
+    /// When the last of those lines was written, seconds into the run: at most one a second
+    /// ([`REF_LINE_EVERY_S`]).
+    last_ref_t: f64,
 }
+
+/// The least time between two of the dive's reference lines. Diving, the live reference changes
+/// several times a second: a 150 s dive to 1e20 wrote 922 lines (2026-12-10), which a 900 s release
+/// row would have made megabytes of log. A path read once a second is still the path, and a
+/// blind frame writes its own view (`save_blind_view`).
+const REF_LINE_EVERY_S: f64 = 1.0;
 
 /// What the frame record says about a whole `--autodive` run (W8, design §7.8): the verdict reads
 /// THIS — readings in the lethal band, the retreats they caused and what those reached, and the
@@ -185,6 +202,34 @@ pub(crate) fn autodive_verdict(t: &DiveTally) -> (i32, String) {
 #[path = "../../tests/unit/harness/autodive/dive_verdict_tests.rs"]
 mod dive_verdict_tests;
 
+/// The log line for the live reference a dive is on (`AutoDive::last_ref`): the frame and seconds
+/// into the run, the view's center to the precision the view keeps (enough to open it again: a
+/// `.fdn`'s `center_re`/`center_im`) and its zoom as log2, then the reference's own point and orbit
+/// length. Pure, so its form is tested.
+pub(crate) fn autodive_ref_line(
+    frame: u64,
+    t: f64,
+    vp: &fractadyne_core::Viewport,
+    ref_pt: Option<&[fractadyne_core::BigFloat; 2]>,
+    len: u32,
+) -> String {
+    let dec = fractadyne_core::to_decimal_string;
+    let reference = match ref_pt {
+        Some([x, y]) => format!("{}, {}", dec(x), dec(y)),
+        None => "(none recorded)".to_string(),
+    };
+    format!(
+        "reference at frame {frame} ({t:.1} s): view center_re={} center_im={} zoom_log2={:.4}; reference len={len} at {reference}",
+        dec(&vp.center_x),
+        dec(&vp.center_y),
+        vp.log2_magnification(),
+    )
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/autodive/ref_line_tests.rs"]
+mod ref_line_tests;
+
 /// Depth at which `--autodive` switches from auto-iter to its explicit iteration count.
 ///
 /// ⚠It CANNOT be applied from frame one, and finding that out cost a run. The autopilot picks its
@@ -271,6 +316,8 @@ impl AutoDive {
             current_log10: 0.0,
             rec_next: 0,
             tally: DiveTally::default(),
+            last_ref: 0,
+            last_ref_t: f64::NEG_INFINITY,
         }
     }
 }
@@ -316,6 +363,22 @@ impl crate::FractadyneApp {
             if depth > d.deepest_log10 {
                 d.deepest_log10 = depth;
             }
+        }
+        // Where the dive is when the live reference changes, at most once a second: its path, for
+        // a replay.
+        let r = &self.ref_cache[0];
+        let now = d.t0.elapsed().as_secs_f64();
+        if r.orbit_id != d.last_ref && r.orbit_len > 0 && now - d.last_ref_t >= REF_LINE_EVERY_S {
+            d.last_ref = r.orbit_id;
+            d.last_ref_t = now;
+            let line = autodive_ref_line(
+                self.perf.frame_idx,
+                now,
+                &self.viewport,
+                r.ref_pt.as_ref(),
+                r.orbit_len,
+            );
+            crate::diag::log_line("autodive", &line);
         }
 
         if !d.armed {
