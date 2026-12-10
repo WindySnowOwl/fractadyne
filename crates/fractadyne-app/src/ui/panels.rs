@@ -599,7 +599,7 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
             tr!(panel_trap_edge_mode_hover),
             tr!(panel_double_click_reset)
         ));
-        // Alternately needs even sides; with odd ones it is grayed out, and its reason is said beside it
+        // Alternately needs even sides; with odd ones it is grayed out, and its reason is said under it
         // (⛔egui shows no hover text on a disabled widget).
         let even = w.sides.is_multiple_of(2);
         let r = labelled(ui, &tr!(panel_trap_edges), |ui| {
@@ -625,14 +625,14 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
                     EdgeMotion::InTurn,
                     tr!(panel_trap_edges_in_turn),
                 );
-                if !even {
-                    ui.weak(tr!(panel_trap_edges_alternate_odd));
-                }
                 r
             })
             .inner
         });
         r.on_hover_text(tr!(panel_trap_edges_hover));
+        if !even {
+            value_note(ui, tr!(panel_trap_edges_alternate_odd));
+        }
         let top = fractadyne_core::coloring::polygon_amplitude_max(w.sides);
         let r = labelled(ui, &tr!(panel_trap_amplitude), |ui| {
             ui.add(kept_slider(&mut w.amplitude, 0.0..=top, 2))
@@ -674,6 +674,13 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
             ui.checkbox(phase_anim, tr!(panel_trap_phase_animate)).on_hover_text(tr!(panel_trap_phase_animate_hover))
         });
     }
+}
+
+/// A note in the value column, wrapped to it as a block (⛔a plain label in [`labelled`]'s row does not
+/// wrap, so a long one widens the whole panel; in a wrapped row its second line runs back under the
+/// widgets before it, which the UI walk's text check reads as drawn over them).
+fn value_note(ui: &mut egui::Ui, text: String) {
+    labelled(ui, "", |ui| ui.add(egui::Label::new(egui::RichText::new(text).weak()).wrap()));
 }
 
 /// A drum mode's two rows, its m and its n in `ranges`, each put back to `reset`'s by a double-click
@@ -770,8 +777,10 @@ fn drum_rows(
     let mut on = w.mode2.is_some();
     let pairs = if square { PLATE_PAIRS } else { DRUM_PAIRS };
     let mut picked = None;
+    // Wrapped: where the checkbox and the menu do not fit side by side the menu goes under it (⛔in one
+    // row they widened the whole panel, 304 to 325 px in English).
     let r = labelled(ui, "", |ui| {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let r = ui.checkbox(&mut on, tr!(panel_trap_mode2));
             // The suggested pairs: each sets both modes and turns the second on.
             ui.menu_button(tr!(panel_trap_drum_suggest), |ui| {
@@ -837,7 +846,7 @@ fn drum_rows(
     // The reason stays two seconds after a refusal.
     let last: Option<(f64, String)> = ui.ctx().data(|d| d.get_temp(refused_id));
     if let Some((t, why)) = last.filter(|(t, _)| now - t < 2.0) {
-        labelled(ui, "", |ui| ui.weak(why));
+        value_note(ui, why);
         crate::diag::repaint_after(
             ui.ctx(),
             std::time::Duration::from_secs_f64((2.0 - (now - t)).max(0.05)),
