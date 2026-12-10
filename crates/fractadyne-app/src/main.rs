@@ -1022,6 +1022,77 @@ pub(crate) fn crash_view_fdn() -> Option<String> {
     ))
 }
 
+/// The most views a session writes for blind frames ([`save_blind_view`]).
+const BLIND_VIEWS_MAX: u32 = 3;
+static BLIND_VIEWS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The `notes=` line of a blind frame's view file: the frame, and the live reference's length and
+/// point (`ref_pt`, to its own precision). Pure, so its form is tested.
+pub(crate) fn blind_view_notes(
+    frame: u64,
+    ref_len: u32,
+    ref_pt: Option<&[fractadyne_core::BigFloat; 2]>,
+) -> String {
+    let at = match ref_pt {
+        Some([x, y]) => format!(
+            "{}, {}",
+            fractadyne_core::to_decimal_string(x),
+            fractadyne_core::to_decimal_string(y)
+        ),
+        None => "(none recorded)".to_string(),
+    };
+    format!("notes=frame budget blind at frame {frame}; live reference len {ref_len} at {at}\n")
+}
+
+/// When the frame budget goes blind on the main view (`⚠FRAME BUDGET IS BLIND`): write that view,
+/// as the crash report's `.fdn` has it ([`crash_view_fdn`]), beside the log as
+/// `blind-view-<pid>-f<frame>.fdn`, with [`blind_view_notes`], and say where in the log. At most
+/// [`BLIND_VIEWS_MAX`] a session. `None` when nothing was written (no view stashed yet, no log
+/// folder, the session's quota spent, or the write failed).
+///
+/// ⭐**So a blind frame can be opened again.** One in the 0.4.0-beta.1 release row (2026-12-09, a
+/// 1.7 s pass at 1e32x) could not be: neither the log nor the frame record held where the view
+/// was, and the dive did not repeat.
+pub(crate) fn save_blind_view(
+    frame: u64,
+    ref_len: u32,
+    ref_pt: Option<&[fractadyne_core::BigFloat; 2]>,
+) -> Option<std::path::PathBuf> {
+    use std::sync::atomic::Ordering::Relaxed;
+    let fdn = crash_view_fdn()?;
+    let dir = diag::logs_dir()?;
+    if BLIND_VIEWS.fetch_add(1, Relaxed) >= BLIND_VIEWS_MAX {
+        return None;
+    }
+    let path = dir.join(format!("blind-view-{}-f{frame}.fdn", std::process::id()));
+    match std::fs::write(
+        &path,
+        format!("{fdn}{}", blind_view_notes(frame, ref_len, ref_pt)),
+    ) {
+        Ok(()) => {
+            diag::log_line(
+                "render",
+                &format!("the blind frame's view is written to {}", path.display()),
+            );
+            Some(path)
+        }
+        Err(e) => {
+            diag::log_line(
+                "render",
+                &format!(
+                    "the blind frame's view could not be written to {}: {e}",
+                    path.display()
+                ),
+            );
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/blind_view_tests.rs"]
+mod blind_view_tests;
+
 /// Whether a lost device may relaunch, and as which generation. `None` means stop.
 ///
 /// Split out as a pure function so the policy is testable: it decides whether the user sees a
@@ -21606,6 +21677,12 @@ impl eframe::App for FractadyneApp {
                     if self.perf.rec[v].plan_calls > 0 { self.perf.rec[v].mode.to_string() } else { "?".into() },
                 );
                 diag::log_line("render", &msg);
+                // The main view as a file beside the log, to open it again (`save_blind_view`); the
+                // crash view it writes is the main view's, so a Julia pane's blind frame has none.
+                if v == 0 {
+                    let r = &self.ref_cache[0];
+                    save_blind_view(self.perf.frame_idx, r.orbit_len, r.ref_pt.as_ref());
+                }
                 diag::budget_note(format!(
                     "BLIND v{v}: {} wall-slow frames, 0 slow readings",
                     self.perf.blind_slow_frames[v]
