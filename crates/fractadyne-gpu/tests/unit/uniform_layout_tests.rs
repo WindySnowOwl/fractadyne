@@ -366,7 +366,7 @@ fn the_renderer_module_survives_its_pipeline_constants() {
 /// for the outline `TRAP_DRAWING` with all five.
 #[test]
 fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
-    use super::TrapTier::{Base, Drum, Extra, Outline, Plate, Polygon, Waves};
+    use super::TrapTier::{Base, Chladni, Drum, Extra, Outline, Polygon, Waves};
     use fractadyne_core::coloring::{Stat, StatSet, TrapPlace, TrapType};
     let trap = StatSet::of(Stat::Trap);
     for t in TrapType::ALL {
@@ -452,7 +452,7 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         ..d
     };
     let drum_id = TrapType::Drum.gpu_id();
-    assert_eq!(super::trap_tier(trap, drum_id, square, None), Plate);
+    assert_eq!(super::trap_tier(trap, drum_id, square, None), Chladni);
     assert_eq!(
         super::trap_tier(
             trap,
@@ -460,17 +460,17 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
             d,
             Some((TrapType::Drum, square))
         ),
-        Plate
+        Chladni
     );
     assert_eq!(
         super::trap_tier(trap, drum_id, d, Some((TrapType::Drum, square))),
-        Plate
+        Chladni
     );
     assert_eq!(
         super::trap_tier(trap, drum_id, square, Some((TrapType::PolygonWave, d))),
         Polygon
     );
-    assert!(Drum < Plate && Plate < Polygon);
+    assert!(Drum < Chladni && Chladni < Polygon);
     assert!(
         super::iter_constants(false, Base, false, false).is_empty(),
         "every other pipeline as before"
@@ -562,7 +562,7 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         ),
         (Some(&1.0), None, None, None, 3)
     );
-    let plate = super::iter_constants(false, Plate, false, false);
+    let plate = super::iter_constants(false, Chladni, false, false);
     assert_eq!(
         (
             plate.get("TRAP_NODAL"),
@@ -655,7 +655,7 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
                         (tier >= TrapTier::Extra, "TRAP_EXTRA"),
                         (tier >= TrapTier::Waves, "TRAP_WAVES"),
                         (tier >= TrapTier::Drum, "TRAP_NODAL"),
-                        (tier >= TrapTier::Plate, "TRAP_CHLADNI"),
+                        (tier >= TrapTier::Chladni, "TRAP_CHLADNI"),
                         (tier >= TrapTier::Polygon, "TRAP_EDGE_WAVES"),
                         (tier >= TrapTier::Outline, "TRAP_DRAWING"),
                     ] {
@@ -818,4 +818,80 @@ fn the_outline_row_points_at_its_parts_from_its_base() {
     assert_eq!(super::outline_row(1000, Some(&o), false), [0; 4]);
     assert_eq!(super::outline_row(1000, None, true), [0; 4]);
     assert_eq!(l.len as usize, o.data.len());
+}
+
+/// A round drum with two modes reads its radial table where the frame put it (coloring plan §12, step
+/// 8): the tables after the outline, the trap's first, then the inside's own; its third word says where.
+#[test]
+fn a_two_mode_drum_reads_its_table_where_the_frame_put_it() {
+    use fractadyne_core::coloring::{Stat, StatSet, TrapPlace, TrapType, TrapWaves, DRUM_TABLE_N};
+    let two = |m2| {
+        TrapPlace {
+            waves: TrapWaves {
+                mode2: Some(m2),
+                ..TrapWaves::DEFAULT
+            },
+            ..TrapPlace::DEFAULT
+        }
+        .for_shape(TrapType::Drum)
+    };
+    let drum = TrapType::Drum.gpu_id();
+    let n = DRUM_TABLE_N as u32;
+    let (t, i) = super::trap_wave_rows(
+        drum,
+        two([1, 3]),
+        Some((TrapType::Drum, two([0, 2]))),
+        true,
+        1000,
+    );
+    assert_eq!((t[2], i[2]), (1000, 1000 + n));
+    assert_eq!([t[0], t[1], t[3]], [1 | 3 << 8, 3 | 2 << 8 | 1 << 17, 0]);
+    // The inside's alone: first.
+    let (t, i) = super::trap_wave_rows(
+        TrapType::Circle.gpu_id(),
+        TrapPlace::DEFAULT,
+        Some((TrapType::Drum, two([0, 2]))),
+        true,
+        1000,
+    );
+    assert_eq!((t[2], i[2]), (0, 1000));
+    // Not accumulated: no words, no tables.
+    assert_eq!(
+        super::trap_wave_rows(drum, two([1, 3]), None, false, 1000),
+        ([0; 4], [0; 4])
+    );
+    assert_eq!(
+        super::drum_table_modes(drum, two([1, 3]), None, false),
+        [None, None]
+    );
+    let modes =
+        super::drum_table_modes(drum, two([1, 3]), Some((TrapType::Drum, two([0, 2]))), true);
+    assert_eq!(modes, [Some(([3, 2], [1, 3])), Some(([3, 2], [0, 2]))]);
+    assert_eq!(super::drum_tables_len(modes), 2 * DRUM_TABLE_N);
+    let data = super::drum_tables(modes);
+    assert_eq!(data.len(), 2 * DRUM_TABLE_N);
+    assert_eq!(
+        data[..DRUM_TABLE_N],
+        fractadyne_core::coloring::drum_table([3, 2], [1, 3])[..]
+    );
+    assert_ne!(
+        super::drum_tables_key(modes),
+        super::drum_tables_key([modes[0], None])
+    );
+    assert_ne!(
+        super::drum_tables_key(modes),
+        super::drum_tables_key([modes[1], modes[0]])
+    );
+    // A one-mode drum reads none, and its words stay its own.
+    let one = TrapPlace::DEFAULT.for_shape(TrapType::Drum);
+    assert_eq!(super::drum_table_modes(drum, one, None, true), [None, None]);
+    assert_eq!(
+        super::trap_wave_rows(drum, one, None, true, 1000).0,
+        one.wave_words(TrapType::Drum)
+    );
+    // Its tier: the Chladni figures'.
+    assert_eq!(
+        super::trap_tier(StatSet::of(Stat::Trap), drum, two([1, 3]), None),
+        super::TrapTier::Chladni
+    );
 }

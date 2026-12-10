@@ -647,112 +647,10 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
         ));
     }
     // The drum (coloring plan §12): round or square; the round drum's mode (m, n), its diameters and its
-    // circles; the square plate's m and n, kept apart, and its second mode.
+    // circles, or the square plate's m and n, kept apart; then either's second mode, kept apart from the
+    // first.
     if shape == fractadyne_core::coloring::TrapType::Drum {
-        use fractadyne_core::coloring::{plate_mode, DrumShape, PLATE_MODE2_DEFAULT};
-        let w = &mut place.waves;
-        let was = w.drum;
-        let r = labelled(ui, &tr!(panel_trap_drum_shape), |ui| {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut w.drum, DrumShape::Round, tr!(panel_trap_drum_round))
-                    | ui.selectable_value(
-                        &mut w.drum,
-                        DrumShape::Square,
-                        tr!(panel_trap_drum_square),
-                    )
-            })
-            .inner
-        });
-        r.on_hover_text(tr!(panel_trap_drum_shape_hover));
-        // A mode carried across is held to the new outline's range (the plate's numbers kept apart);
-        // the other shapes' settings beside it stay as they are.
-        if w.drum != was {
-            w.mode = w.for_shape(shape).mode;
-            w.mode2 = w.mode2.map(plate_mode);
-        }
-        if w.drum == DrumShape::Square {
-            // m and n, then the second mode's; a pair made equal is refused (the plate would be still
-            // everywhere), and the reason is said beside it (⛔egui shows no hover text on a disabled
-            // widget, and a refused value has nothing to hover).
-            let refused_id = ui.id().with("plate-mode-refused");
-            let now = ui.input(|i| i.time);
-            let mut refused = false;
-            let before = w.mode;
-            plate_pair(
-                ui,
-                &mut w.mode,
-                reset.waves.mode,
-                [tr!(panel_trap_plate_m), tr!(panel_trap_plate_n)],
-                [tr!(panel_trap_plate_m_hover), tr!(panel_trap_plate_n_hover)],
-            );
-            if w.mode[0] == w.mode[1] {
-                w.mode = before;
-                refused = true;
-            }
-            let mut on = w.mode2.is_some();
-            let r = labelled(ui, "", |ui| ui.checkbox(&mut on, tr!(panel_trap_mode2)));
-            r.on_hover_text(tr!(panel_trap_mode2_hover));
-            if on != w.mode2.is_some() {
-                w.mode2 = on.then_some(plate_mode(PLATE_MODE2_DEFAULT));
-            }
-            if let Some(mut second) = w.mode2 {
-                let before = second;
-                let hover = tr!(panel_trap_mode2_hover);
-                plate_pair(
-                    ui,
-                    &mut second,
-                    PLATE_MODE2_DEFAULT,
-                    [tr!(panel_trap_mode2_m), tr!(panel_trap_mode2_n)],
-                    [hover.clone(), hover],
-                );
-                if second[0] == second[1] {
-                    second = before;
-                    refused = true;
-                }
-                w.mode2 = Some(second);
-            }
-            if refused {
-                ui.ctx().data_mut(|d| d.insert_temp(refused_id, now));
-            }
-            // The reason stays two seconds after a refusal.
-            let last: Option<f64> = ui.ctx().data(|d| d.get_temp(refused_id));
-            if let Some(t) = last.filter(|t| now - t < 2.0) {
-                labelled(ui, "", |ui| ui.weak(tr!(panel_trap_plate_same)));
-                crate::diag::repaint_after(
-                    ui.ctx(),
-                    std::time::Duration::from_secs_f64((2.0 - (now - t)).max(0.05)),
-                );
-            }
-        } else {
-            let r = labelled(ui, &tr!(panel_trap_drum_m), |ui| {
-                ui.add(egui::Slider::new(
-                    &mut w.mode[0],
-                    crate::slider_range::TRAP_DRUM_M,
-                ))
-            });
-            if slider_double_clicked(&r) {
-                w.mode[0] = reset.waves.mode[0];
-            }
-            r.on_hover_text(format!(
-                "{}\n\n{}",
-                tr!(panel_trap_drum_m_hover),
-                tr!(panel_double_click_reset)
-            ));
-            let r = labelled(ui, &tr!(panel_trap_drum_n), |ui| {
-                ui.add(egui::Slider::new(
-                    &mut w.mode[1],
-                    crate::slider_range::TRAP_DRUM_N,
-                ))
-            });
-            if slider_double_clicked(&r) {
-                w.mode[1] = reset.waves.mode[1];
-            }
-            r.on_hover_text(format!(
-                "{}\n\n{}",
-                tr!(panel_trap_drum_n_hover),
-                tr!(panel_double_click_reset)
-            ));
-        }
+        drum_rows(ui, &mut place.waves, reset.waves.mode, shape);
     }
     // A wave's phase, and its animation at the palette's Speed (user 2026-11-25); every other shape that
     // turns takes one too, which turns it (user 2026-12-08; `TrapSpec::period`).
@@ -778,26 +676,172 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
     }
 }
 
-/// A square plate mode's two rows, its m and its n (0 to 8 each), each put back to `reset`'s by a
-/// double-click (coloring plan §12).
-fn plate_pair(
+/// A drum mode's two rows, its m and its n in `ranges`, each put back to `reset`'s by a double-click
+/// (coloring plan §12).
+fn mode_pair(
     ui: &mut egui::Ui,
     mode: &mut [u32; 2],
     reset: [u32; 2],
     labels: [String; 2],
     hovers: [String; 2],
+    ranges: [std::ops::RangeInclusive<u32>; 2],
 ) {
-    for (k, (label, hover)) in labels.into_iter().zip(hovers).enumerate() {
+    for (k, ((label, hover), range)) in labels.into_iter().zip(hovers).zip(ranges).enumerate() {
         let r = labelled(ui, &label, |ui| {
-            ui.add(egui::Slider::new(
-                &mut mode[k],
-                crate::slider_range::TRAP_PLATE_MODE,
-            ))
+            ui.add(egui::Slider::new(&mut mode[k], range))
         });
         if slider_double_clicked(&r) {
             mode[k] = reset[k];
         }
         r.on_hover_text(format!("{}\n\n{}", hover, tr!(panel_double_click_reset)));
+    }
+}
+
+/// The drum's rows (coloring plan §12): Round or Square; the round drum's diameters and circles, or
+/// the square plate's m and n; then a second mode, either drum's. A pair the drum cannot draw is
+/// refused (the plate's m = n is still everywhere; a second mode equal to the first, or on the plate
+/// its swap, goes still at one phase of the blend), and the reason said beside it for two seconds
+/// (⛔egui shows no hover text on a disabled widget, and a refused value has nothing to hover).
+fn drum_rows(
+    ui: &mut egui::Ui,
+    w: &mut fractadyne_core::coloring::TrapWaves,
+    reset: [u32; 2],
+    shape: fractadyne_core::coloring::TrapType,
+) {
+    use crate::slider_range::{TRAP_DRUM_M, TRAP_DRUM_N, TRAP_PLATE_MODE};
+    use fractadyne_core::coloring::{
+        second_mode, DrumShape, DRUM_MODE2_DEFAULT, DRUM_PAIRS, PLATE_MODE2_DEFAULT, PLATE_PAIRS,
+    };
+    let was = w.drum;
+    let r = labelled(ui, &tr!(panel_trap_drum_shape), |ui| {
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut w.drum, DrumShape::Round, tr!(panel_trap_drum_round))
+                | ui.selectable_value(&mut w.drum, DrumShape::Square, tr!(panel_trap_drum_square))
+        })
+        .inner
+    });
+    r.on_hover_text(tr!(panel_trap_drum_shape_hover));
+    // The modes carried across are held to the new outline's ranges and kept apart; the other shapes'
+    // settings beside them stay as they are.
+    if w.drum != was {
+        let c = w.for_shape(shape);
+        w.mode = c.mode;
+        w.mode2 = c.mode2;
+    }
+    let square = w.drum == DrumShape::Square;
+    let clash = |first: [u32; 2], second: [u32; 2]| {
+        second == first || (square && second == [first[1], first[0]])
+    };
+    let refused_id = ui.id().with("drum-mode-refused");
+    let now = ui.input(|i| i.time);
+    let mut refused: Option<String> = None;
+    let before = w.mode;
+    if square {
+        let labels = [tr!(panel_trap_plate_m), tr!(panel_trap_plate_n)];
+        let hovers = [tr!(panel_trap_plate_m_hover), tr!(panel_trap_plate_n_hover)];
+        mode_pair(
+            ui,
+            &mut w.mode,
+            reset,
+            labels,
+            hovers,
+            [TRAP_PLATE_MODE, TRAP_PLATE_MODE],
+        );
+        if w.mode[0] == w.mode[1] {
+            w.mode = before;
+            refused = Some(tr!(panel_trap_plate_same));
+        }
+    } else {
+        let labels = [tr!(panel_trap_drum_m), tr!(panel_trap_drum_n)];
+        let hovers = [tr!(panel_trap_drum_m_hover), tr!(panel_trap_drum_n_hover)];
+        mode_pair(
+            ui,
+            &mut w.mode,
+            reset,
+            labels,
+            hovers,
+            [TRAP_DRUM_M, TRAP_DRUM_N],
+        );
+    }
+    if w.mode2.is_some_and(|m2| clash(w.mode, m2)) {
+        w.mode = before;
+        refused = Some(tr!(panel_trap_mode2_same));
+    }
+    let mut on = w.mode2.is_some();
+    let pairs = if square { PLATE_PAIRS } else { DRUM_PAIRS };
+    let mut picked = None;
+    let r = labelled(ui, "", |ui| {
+        ui.horizontal(|ui| {
+            let r = ui.checkbox(&mut on, tr!(panel_trap_mode2));
+            // The suggested pairs: each sets both modes and turns the second on.
+            ui.menu_button(tr!(panel_trap_drum_suggest), |ui| {
+                for (a, b) in pairs {
+                    if ui
+                        .button(format!("({}, {}) + ({}, {})", a[0], a[1], b[0], b[1]))
+                        .clicked()
+                    {
+                        picked = Some((a, b));
+                        ui.close_menu();
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tr!(panel_trap_drum_suggest_hover));
+            r
+        })
+        .inner
+    });
+    r.on_hover_text(tr!(panel_trap_mode2_hover));
+    if let Some((a, b)) = picked {
+        w.mode = a;
+        w.mode2 = Some(b);
+        on = true;
+    }
+    let default2 = if square {
+        PLATE_MODE2_DEFAULT
+    } else {
+        DRUM_MODE2_DEFAULT
+    };
+    if on != w.mode2.is_some() {
+        w.mode2 = on.then(|| second_mode(w.drum, w.mode, default2));
+    }
+    if let Some(mut second) = w.mode2 {
+        let before = second;
+        let hover = tr!(panel_trap_mode2_hover);
+        let labels = [tr!(panel_trap_mode2_m), tr!(panel_trap_mode2_n)];
+        let ranges = if square {
+            [TRAP_PLATE_MODE, TRAP_PLATE_MODE]
+        } else {
+            [TRAP_DRUM_M, TRAP_DRUM_N]
+        };
+        mode_pair(
+            ui,
+            &mut second,
+            default2,
+            labels,
+            [hover.clone(), hover],
+            ranges,
+        );
+        if square && second[0] == second[1] {
+            second = before;
+            refused = Some(tr!(panel_trap_plate_same));
+        } else if clash(w.mode, second) {
+            second = before;
+            refused = Some(tr!(panel_trap_mode2_same));
+        }
+        w.mode2 = Some(second);
+    }
+    if let Some(why) = refused {
+        ui.ctx().data_mut(|d| d.insert_temp(refused_id, (now, why)));
+    }
+    // The reason stays two seconds after a refusal.
+    let last: Option<(f64, String)> = ui.ctx().data(|d| d.get_temp(refused_id));
+    if let Some((t, why)) = last.filter(|(t, _)| now - t < 2.0) {
+        labelled(ui, "", |ui| ui.weak(why));
+        crate::diag::repaint_after(
+            ui.ctx(),
+            std::time::Duration::from_secs_f64((2.0 - (now - t)).max(0.05)),
+        );
     }
 }
 

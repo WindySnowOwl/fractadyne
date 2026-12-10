@@ -2594,3 +2594,24 @@ Nothing is left to ask before the work starts: the user answered every question 
    absolute median 5e-8 (99% 1.2e-6); the gate's 21, a round drum and a polygon render bit for bit.
    Looked at the overview with one mode and two, and the antenna's minibrot ((1, 3) has a line along
    y = 0 at every phase: the real axis's orbits draw a bright streak, as the cross does).
+8. **Step 8, the round drum's second mode and both drums' suggested pairs** (2026-12-10). Step 1
+   (`circular-waves/defaults_drum2.py`, an even blend, 45°, at the overview; the minibrot's sheets
+   were stopped, scipy's Bessel per orbit point being too slow there): the default second mode (1, 3),
+   and six pairs a drum, each unlike the others (`DRUM_PAIRS`, `PLATE_PAIRS`), in a Suggestions menu
+   beside Second mode. ⭐The table as planned, smaller: not J_m for every m but the frame's two modes'
+   radial profiles, R(r) = J_m(j_mn r) and R′, 512 samples over the radius (`drum_table`, core's own
+   J_m by its series, checked against the series in the tests and scipy in the prototype), appended to
+   the reference buffer after the outline, the trap's then the inside's (`drum_table_modes`), live (a
+   key, `last_drum_tables`) and in exports; the drum's third word says where (`trap_wave_rows` fills
+   it in; core leaves 0, so no key moves with the buffer). R by cubic Hermite, R′ linearly
+   (`drum_table_at`; the shader's `trap_drum_table` the same): R within 2e-6, R′ within a part in a
+   thousand of its largest. The CPU twin reads the same table (`with_drum_table`, cached a thread), so
+   GPU and CPU agree to f32's reach. ⛔Found here, a step-7 bug: a second mode equal to the first (on
+   the plate, also its swap, whose figure is the first's negated) blends to nothing at one phase and
+   leaves the whole drum still; `second_mode` keeps them apart and the panel refuses such a pair,
+   saying why. In the Chladni tier (renamed from Plate: the square plate and the two-mode drum), its
+   code cost the plate's frames +1.7% (one mode and two), the round drum −0.5%, the polygon +0.45%
+   over twelve rounds (+2.1% in a first six, noise). Its step 2.11 direct steps (192.3 ms), priced
+   2.5. RTX 3080: against a float64 twin at five pairs and phases, absolute median 6e-8 (99% 1e-6);
+   the gate's 21, a round drum, the plate's two and a polygon render bit for bit; the live window
+   (`--shot` of a two-mode view) draws it as the export does.

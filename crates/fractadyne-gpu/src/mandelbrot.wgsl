@@ -1931,6 +1931,9 @@ fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32, wv: vec4<u32>) 
     // inside the rim the words x, z and w (core `drum_radii`), so the shader needs no table.
     if (TRAP_NODAL && ty == TRAP_DRUM) {
         if (TRAP_CHLADNI && (wv.y & 0x8000u) != 0u) { return trap_drum_square(w, wv.y, wv.z, phase); }
+        // The round drum with two modes (bit 17): its first mode in the second word, its second in the
+        // first, its radial table's place in the reference buffer in the third (step 8).
+        if (TRAP_CHLADNI && (wv.y & 0x20000u) != 0u) { return trap_drum_two(w, wv.y & 0xffu, wv.x & 0xffu, wv.z, phase); }
         return trap_drum(w, harm, bitcast<vec4<f32>>(wv));
     }
     // The vibrating polygon (coloring plan §12): `harm` its sides, `wv.y` its edge mode (bits 8 to 11)
@@ -2003,6 +2006,49 @@ fn trap_drum(w: vec2<f32>, m: u32, r: vec4<f32>) -> f32 {
         d = min(d, rho * abs(sin(a)));
     }
     return d;
+}
+// The round drum's two modes' radial table at radius r (core `drum_table_at`, the same steps): R₁ and
+// R₂ by cubic Hermite from the samples and their slopes, R₁′ and R₂′ linearly; `base` its first vec4.
+fn trap_drum_table(base: u32, r: f32) -> vec4<f32> {
+    let last = TRAP_DRUM_TABLE_N - 1u;
+    let t = clamp(r, 0.0, 1.0) * f32(last);
+    let k = min(u32(floor(t)), last - 1u);
+    let u = t - f32(k);
+    let h = 1.0 / f32(last);
+    let a = reference[base + k];
+    let b = reference[base + k + 1u];
+    let h00 = (1.0 + 2.0 * u) * (1.0 - u) * (1.0 - u);
+    let h10 = u * (1.0 - u) * (1.0 - u);
+    let h01 = u * u * (3.0 - 2.0 * u);
+    let h11 = u * u * (u - 1.0);
+    return vec4<f32>(
+        h00 * a.x + h10 * h * a.y + h01 * b.x + h11 * h * b.y,
+        mix(a.y, b.y, u),
+        h00 * a.z + h10 * h * a.w + h01 * b.z + h11 * h * b.w,
+        mix(a.w, b.w, u),
+    );
+}
+// The round drum with two modes at size 1 (core `drum_round_two`, the same steps): the still set of
+// f = cos φ R₁ cos(m₁θ) + sin φ R₂ cos(m₂θ) to first order, the nearer of that and the rim; beyond the
+// rim, the rim. At the very center the angle is 0 (atan2(0, 0) is the implementation's).
+fn trap_drum_two(w: vec2<f32>, m1: u32, m2: u32, base: u32, phase: f32) -> f32 {
+    let rho = length(w);
+    if (rho >= 1.0) { return rho - 1.0; }
+    var th = 0.0;
+    if (rho > 0.0) { th = atan2(w.y, w.x); }
+    let t = trap_drum_table(base, rho);
+    let a = f32(min(m1, TRAP_DRUM_M_MAX));
+    let b = f32(min(m2, TRAP_DRUM_M_MAX));
+    let cp = cos(phase);
+    let sp = sin(phase);
+    let c1 = cos(a * th);
+    let s1 = sin(a * th);
+    let c2 = cos(b * th);
+    let s2 = sin(b * th);
+    let f = cp * t.x * c1 + sp * t.z * c2;
+    let fr = cp * t.y * c1 + sp * t.w * c2;
+    let ft = -(cp * a * t.x * s1 + sp * b * t.z * s2) / max(rho, 1.0e-6);
+    return min(abs(f) / max(length(vec2<f32>(fr, ft)), 1.0e-30), 1.0 - rho);
 }
 // One plate mode's figures at (X, Y) across the plate (core `plate_fields`): F = A − B and G = A + B
 // with their derivatives in X and Y, A = cos(nπX) cos(mπY), B = cos(mπX) cos(nπY); `mode` m in bits 0

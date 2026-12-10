@@ -3265,6 +3265,9 @@ panel-trap-plate-m-hover = The plate's m, 0 to 8: its figure is A − B, A = cos
 panel-trap-plate-n = Mode n
 panel-trap-plate-n-hover = The plate's n, 0 to 8, never equal to m. Also --trap-mode M,N for --render.
 panel-trap-plate-same = m and n must differ: with them equal the plate is still everywhere
+panel-trap-mode2-same = The second mode must differ from the first: the same mode (on the square plate, either way round) goes still at one phase
+panel-trap-drum-suggest = Suggestions
+panel-trap-drum-suggest-hover = Pairs of modes that blend well: one sets both modes and turns the second on.
 panel-trap-mode2 = Second mode
 panel-trap-mode2-hover = A second mode, which the phase blends with the first: cos(phase) times the first's figure plus sin(phase) times the second's. Also --trap-mode2 M,N for --render.
 panel-trap-mode2-m = Second m

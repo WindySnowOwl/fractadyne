@@ -3087,6 +3087,9 @@ panel-trap-plate-m-hover = m pelat, 0 sampai 8: polanya A − B, A = cos(nπX) c
 panel-trap-plate-n = Mode n
 panel-trap-plate-n-hover = n pelat, 0 sampai 8, tidak pernah sama dengan m. Juga --trap-mode M,N untuk --render.
 panel-trap-plate-same = m dan n harus berbeda: jika sama, pelat diam di mana-mana
+panel-trap-mode2-same = Mode kedua harus berbeda dari yang pertama: mode yang sama (pada pelat, dalam urutan mana pun) diam pada satu fase
+panel-trap-drum-suggest = Saran
+panel-trap-drum-suggest-hover = Pasangan mode yang berpadu baik: satu pilihan mengatur kedua mode dan menyalakan yang kedua.
 panel-trap-mode2 = Mode kedua
 panel-trap-mode2-hover = Mode kedua yang dicampur fase dengan yang pertama: cos(fase) kali pola pertama ditambah sin(fase) kali pola kedua. Juga --trap-mode2 M,N untuk --render.
 panel-trap-mode2-m = m kedua

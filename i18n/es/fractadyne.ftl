@@ -3176,6 +3176,9 @@ panel-trap-plate-m-hover = La m de la placa, de 0 a 8: su figura es A − B, A =
 panel-trap-plate-n = Modo n
 panel-trap-plate-n-hover = La n de la placa, de 0 a 8, nunca igual a m. También --trap-mode M,N para --render.
 panel-trap-plate-same = m y n deben ser distintos: si son iguales la placa queda quieta en todas partes
+panel-trap-mode2-same = El segundo modo debe ser distinto del primero: el mismo modo (en la placa, en cualquier orden) queda quieto en una fase
+panel-trap-drum-suggest = Sugerencias
+panel-trap-drum-suggest-hover = Pares de modos que se mezclan bien: uno fija los dos modos y activa el segundo.
 panel-trap-mode2 = Segundo modo
 panel-trap-mode2-hover = Un segundo modo que la fase mezcla con el primero: cos(fase) por la figura del primero más sen(fase) por la del segundo. También --trap-mode2 M,N para --render.
 panel-trap-mode2-m = Segunda m

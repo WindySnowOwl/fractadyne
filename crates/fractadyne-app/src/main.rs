@@ -3908,7 +3908,7 @@ struct WaveSpec<'a> {
     edges: &'a str,
     /// The drum's mode (m, n).
     mode: [u32; 2],
-    /// The drum's outline's key, and the square plate's second mode, if on.
+    /// The drum's outline's key, and its second mode, if on.
     drum: &'a str,
     mode2: Option<[u32; 2]>,
 }
@@ -3921,6 +3921,14 @@ struct WaveSpec<'a> {
 fn trap_waves_from(s: WaveSpec<'_>) -> fractadyne_core::coloring::TrapWaves {
     use fractadyne_core::coloring as c;
     let d = c::TrapWaves::DEFAULT;
+    // The drum's modes held to its outline's ranges, the second kept apart from the first.
+    let drum = c::TrapWaves {
+        drum: c::DrumShape::from_key(s.drum),
+        mode: s.mode,
+        mode2: s.mode2,
+        ..d
+    }
+    .for_shape(c::TrapType::Drum);
     c::TrapWaves {
         wave: c::RingWave::from_key(s.wave),
         lobes: s.lobes.clamp(c::RING_LOBES_MIN, c::RING_LOBES_MAX),
@@ -3933,15 +3941,9 @@ fn trap_waves_from(s: WaveSpec<'_>) -> fractadyne_core::coloring::TrapWaves {
         sides: s.sides.clamp(c::POLYGON_SIDES_MIN, c::POLYGON_SIDES_MAX),
         edge_mode: s.edge_mode.clamp(c::EDGE_MODE_MIN, c::EDGE_MODE_MAX),
         edges: c::EdgeMotion::from_key(s.edges),
-        drum: c::DrumShape::from_key(s.drum),
-        mode: match c::DrumShape::from_key(s.drum) {
-            c::DrumShape::Round => [
-                s.mode[0].clamp(c::DRUM_M_MIN, c::DRUM_M_MAX),
-                s.mode[1].clamp(c::DRUM_N_MIN, c::DRUM_N_MAX),
-            ],
-            c::DrumShape::Square => c::plate_mode(s.mode),
-        },
-        mode2: s.mode2.map(c::plate_mode),
+        drum: drum.drum,
+        mode: drum.mode,
+        mode2: drum.mode2,
         ..d
     }
 }

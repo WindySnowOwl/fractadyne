@@ -7862,6 +7862,25 @@ impl FractadyneApp {
                     },
                     "orbit-trap-plate-two-modes",
                 ),
+                // The round drum with two modes (step 8): `trap_drum_two` reading its radial table from
+                // the reference buffer against core's `drum_round_two` over the same table.
+                (
+                    M::OrbitTrap,
+                    T::Drum,
+                    1.0,
+                    P {
+                        phase: 50.0,
+                        center: [0.15, -0.1],
+                        size: 0.9,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            mode: [3, 2],
+                            mode2: Some([1, 3]),
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-drum-two-modes",
+                ),
                 // F4 part 4: the outline's grid on the GPU against core's, which the aggregates fold.
                 (M::OrbitTrap, T::Outline, 1.0, at, "orbit-trap-outline"),
                 (M::TriangleIneq, T::Point, 1.0, at, "triangle-ineq"),
@@ -9293,6 +9312,20 @@ impl FractadyneApp {
                         ..d
                     },
                     "square plate (3, 1) with (0, 4), phase 30",
+                ),
+                // The round drum with two modes (step 8).
+                (
+                    T::Drum,
+                    P {
+                        phase: 135.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            mode: [2, 1],
+                            mode2: Some([4, 2]),
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "round drum (2, 1) with (4, 2), phase 135",
                 ),
                 (T::Outline, d, "outline (a triangle and a zigzag)"),
                 // The Outline trap from text (0.4.0): "Fd" in the first font the app carries, the

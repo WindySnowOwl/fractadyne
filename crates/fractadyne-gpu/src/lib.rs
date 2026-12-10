@@ -169,7 +169,9 @@ pub(crate) struct IterUniforms {
 
 /// The standing-wave settings' rows for the shader (`trap_wave`, `trap_in_wave`): the trap's words as
 /// its shape (`trap_type`, a GPU number) reads them, and the inside's own trap's while it has one;
-/// zeros while the frame does not accumulate the trap, and for every shape that reads none.
+/// zeros while the frame does not accumulate the trap, and for every shape that reads none. A round
+/// drum with two modes gets its radial table's place in its third word: the tables start at `tables`
+/// in the reference buffer, the trap's first ([`drum_table_modes`]).
 pub(crate) fn trap_wave_rows(
     trap_type: u32,
     trap: fractadyne_core::coloring::TrapPlace,
@@ -178,15 +180,77 @@ pub(crate) fn trap_wave_rows(
         fractadyne_core::coloring::TrapPlace,
     )>,
     accumulated: bool,
+    tables: usize,
 ) -> ([u32; 4], [u32; 4]) {
     if !accumulated {
         return ([0; 4], [0; 4]);
     }
     let shape = fractadyne_core::coloring::TrapType::from_gpu_id(trap_type).unwrap_or_default();
-    (
+    let modes = drum_table_modes(trap_type, trap, inside, accumulated);
+    let (mut t, mut i) = (
         trap.wave_words(shape),
         inside.map_or([0; 4], |(s, p)| p.wave_words(s)),
-    )
+    );
+    let mut at = tables as u32;
+    if modes[0].is_some() {
+        t[2] = at;
+        at += fractadyne_core::coloring::DRUM_TABLE_N as u32;
+    }
+    if modes[1].is_some() {
+        i[2] = at;
+    }
+    (t, i)
+}
+
+/// The modes of the round drums with two modes a frame's traps draw (coloring plan §12, step 8): the
+/// trap's, then the inside's own, each `(mode, second mode)`, none for any other trap or while the frame
+/// does not accumulate the trap. Each reads a radial table ([`drum_tables`]).
+pub(crate) fn drum_table_modes(
+    trap_type: u32,
+    trap: fractadyne_core::coloring::TrapPlace,
+    inside: Option<(
+        fractadyne_core::coloring::TrapType,
+        fractadyne_core::coloring::TrapPlace,
+    )>,
+    accumulated: bool,
+) -> [Option<([u32; 2], [u32; 2])>; 2] {
+    use fractadyne_core::coloring::{DrumShape, TrapType};
+    let reads = |shape: TrapType, p: fractadyne_core::coloring::TrapPlace| {
+        (accumulated && shape == TrapType::Drum && p.waves.drum == DrumShape::Round)
+            .then_some(())
+            .and(p.waves.mode2)
+            .map(|m2| (p.waves.mode, m2))
+    };
+    let shape = TrapType::from_gpu_id(trap_type).unwrap_or_default();
+    [reads(shape, trap), inside.and_then(|(s, p)| reads(s, p))]
+}
+
+/// The radial tables of `modes` ([`drum_table_modes`]) as the reference buffer holds them, one after the
+/// other.
+pub(crate) fn drum_tables(modes: [Option<([u32; 2], [u32; 2])>; 2]) -> Vec<[f32; 4]> {
+    modes
+        .iter()
+        .flatten()
+        .flat_map(|&(a, b)| fractadyne_core::coloring::drum_table(a, b))
+        .collect()
+}
+
+/// A key that changes with [`drum_tables`]' content, without building it.
+pub(crate) fn drum_tables_key(modes: [Option<([u32; 2], [u32; 2])>; 2]) -> u64 {
+    let mut key = 0xcbf2_9ce4_8422_2325u64;
+    for (k, m) in modes.iter().enumerate() {
+        if let Some((a, b)) = *m {
+            for v in [k as u32, a[0], a[1], b[0], b[1]] {
+                key = (key ^ u64::from(v)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    }
+    key
+}
+
+/// How many vec4s [`drum_tables`] takes for `modes`.
+pub(crate) fn drum_tables_len(modes: [Option<([u32; 2], [u32; 2])>; 2]) -> usize {
+    modes.iter().flatten().count() * fractadyne_core::coloring::DRUM_TABLE_N
 }
 
 /// The trap's tail for the shader (`trap_tail_g`, `trap_tail_inv`, `trap_tail_b`,
@@ -2305,6 +2369,8 @@ struct ViewResources {
     last_crit_ptr: usize,
     /// The outline last written, by key, and where (0: none).
     last_outline: (u64, usize),
+    /// The two-mode round drums' radial tables last written, by key, and where (`drum_tables_key`).
+    last_drum_tables: (u64, usize),
     last_iter_key: Option<IterKey>,
     /// Iteration-range tiling: ping-pong per-pixel state (z / dz / info ×2) + bind groups, created
     /// lazily on the first chunked frame and dropped when a normal frame renders (they are ~96
@@ -2701,7 +2767,7 @@ fn tier_tag(tier: TrapTier) -> &'static str {
         TrapTier::Extra => ".traps",
         TrapTier::Waves => ".waves",
         TrapTier::Drum => ".drum",
-        TrapTier::Plate => ".plate",
+        TrapTier::Chladni => ".plate",
         TrapTier::Polygon => ".polygon",
         TrapTier::Outline => ".outline",
     }
@@ -2826,7 +2892,7 @@ fn build_trap_shapes(
         TrapTier::Base => "the base",
         TrapTier::Waves => "the trap waves'",
         TrapTier::Drum => "the drum's",
-        TrapTier::Plate => "the square plate's",
+        TrapTier::Chladni => "the square plate's",
         TrapTier::Polygon => "the vibrating polygon's",
         TrapTier::Outline => "the trap outline's",
         TrapTier::Extra => "the trap shapes'",
@@ -2862,7 +2928,7 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
             tier(TrapTier::Extra, false, false),
             tier(TrapTier::Waves, false, false),
             tier(TrapTier::Drum, false, false),
-            tier(TrapTier::Plate, false, false),
+            tier(TrapTier::Chladni, false, false),
             tier(TrapTier::Polygon, false, false),
             tier(TrapTier::Outline, false, false),
             tier(TrapTier::Base, true, false),
@@ -2894,7 +2960,7 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
                 build_trap_shapes(&device, &src, "a worker", TrapTier::Drum, false, false)
             });
             plate.get_or_init(|| {
-                build_trap_shapes(&device, &src, "a worker", TrapTier::Plate, false, false)
+                build_trap_shapes(&device, &src, "a worker", TrapTier::Chladni, false, false)
             });
             polygon.get_or_init(|| {
                 build_trap_shapes(&device, &src, "a worker", TrapTier::Polygon, false, false)
@@ -3993,7 +4059,7 @@ pub(crate) fn iter_constants(
             if tier >= TrapTier::Drum {
                 m.insert("TRAP_NODAL".to_string(), 1.0);
             }
-            if tier >= TrapTier::Plate {
+            if tier >= TrapTier::Chladni {
                 m.insert("TRAP_CHLADNI".to_string(), 1.0);
             }
             if tier >= TrapTier::Polygon {
@@ -4819,6 +4885,7 @@ impl ViewResources {
             last_bla_ptr: 0,
             last_crit_ptr: 0,
             last_outline: (0, 0),
+            last_drum_tables: (0, 0),
             last_iter_key: None,
             chunk_state: None,
             last_chunk: None,
@@ -5743,6 +5810,21 @@ impl MandelbrotParams {
         self.orbit.len() + self.bla.len() + rn_bla + self.crit_span(limit_slots)[1] as usize
     }
 
+    /// The modes of this frame's round drums with two modes ([`drum_table_modes`]).
+    fn drum_table_modes(&self) -> [Option<([u32; 2], [u32; 2])>; 2] {
+        drum_table_modes(
+            self.trap_type,
+            self.trap_place,
+            self.trap_in,
+            self.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+        )
+    }
+
+    /// Where their radial tables start in the reference buffer: after the outline, last.
+    fn drum_tables_base(&self) -> usize {
+        self.outline_base() + self.outline.as_deref().map_or(0, |o| o.data.len())
+    }
+
     fn crit_span(&self, limit_slots: u64) -> [u32; 2] {
         let rn_bla = if self.rn_bla_k() > 0 { self.rn_bla.len() } else { 0 };
         crit_span(self.julia, self.orbit.len(), self.bla.len() + rn_bla, self.crit.len(), limit_slots)
@@ -6595,9 +6677,18 @@ impl CallbackTrait for MandelbrotParams {
         let outline_base = self.outline_base();
         let outline = self.outline.as_deref();
         let new_outline = outline.map_or((0, 0), |o| (o.key, outline_base)) != view.last_outline;
-        if (new_orbit || new_tree || new_crit || new_outline) && (!self.orbit.is_empty() || outline.is_some()) {
+        // ...and after it the two-mode round drums' radial tables (coloring plan §12, step 8), built
+        // when their modes or their place change.
+        let table_modes = self.drum_table_modes();
+        let tables_base = self.drum_tables_base();
+        let tables_len = drum_tables_len(table_modes);
+        let tables_key = (drum_tables_key(table_modes), tables_base);
+        let new_tables = tables_len > 0 && tables_key != view.last_drum_tables;
+        if (new_orbit || new_tree || new_crit || new_outline || new_tables)
+            && (!self.orbit.is_empty() || outline.is_some() || tables_len > 0)
+        {
             let rn_bla: &[[f32; 4]] = if self.rn_bla_k() > 0 { self.rn_bla.as_slice() } else { &[] };
-            let total = outline_base + outline.map_or(0, |o| o.data.len());
+            let total = tables_base + tables_len;
             // A grown buffer is a new, empty one: the orbit goes in again too.
             let grows = total as u32 > view.orbit_cap;
             view.ensure_orbit_capacity(device, iter_bgl, total as u32);
@@ -6619,6 +6710,15 @@ impl CallbackTrait for MandelbrotParams {
             if let Some(o) = outline {
                 queue.write_buffer(&view.orbit_buf, outline_base as u64 * 16, bytemuck::cast_slice(o.data.as_slice()));
             }
+            if tables_len > 0 {
+                let data = drum_tables(table_modes);
+                queue.write_buffer(
+                    &view.orbit_buf,
+                    tables_base as u64 * 16,
+                    bytemuck::cast_slice(data.as_slice()),
+                );
+            }
+            view.last_drum_tables = tables_key;
             view.last_orbit_id = self.orbit_id;
             view.last_bla_ptr = bla_ptr;
             view.last_crit_ptr = crit_ptr;
@@ -6762,6 +6862,7 @@ impl CallbackTrait for MandelbrotParams {
                     self.trap_place,
                     self.trap_in,
                     self.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                    self.drum_tables_base(),
                 )
                 .0,
                 trap_in_wave: trap_wave_rows(
@@ -6769,6 +6870,7 @@ impl CallbackTrait for MandelbrotParams {
                     self.trap_place,
                     self.trap_in,
                     self.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                    self.drum_tables_base(),
                 )
                 .1,
             };

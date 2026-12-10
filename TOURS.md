@@ -101,9 +101,9 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `trap_drum` | string: round \| square | "round" | The drum trap's outline: round (a drumhead's still diameters and circles) or square (a plate's Chladni figure) (drum). |
 | `trap_mode_m` | int, 0 to 8 | 3 | The drum trap's mode, its m: a round drum's still diameters, 0 to 8 (the phase turns it 180/m degrees every 360); a square plate's m, 0 to 8, never equal to n, in A = cos(n pi X) cos(m pi Y) and B = cos(m pi X) cos(n pi Y) (drum). |
 | `trap_mode_n` | int, 0 to 8 | 2 | The drum trap's mode, its n: a round drum's still circles with its rim, 1 to 4, at the zeros of the Bessel function J_m; a square plate's n, 0 to 8, never equal to m (drum). |
-| `trap_mode2` | bool | false | A second mode on the square plate, which the phase blends with the first: cos(phase) times the first's figure plus sin(phase) times the second's (drum, square). |
-| `trap_mode2_m` | int, 0 to 8 | 2 | The square plate's second mode's m, 0 to 8, never equal to its n (with `trap_mode2`). |
-| `trap_mode2_n` | int, 0 to 8 | 5 | The square plate's second mode's n, 0 to 8, never equal to its m (with `trap_mode2`). |
+| `trap_mode2` | bool | false | A second mode on the drum, which the phase blends with the first: cos(phase) times the first's figure plus sin(phase) times the second's; never the first again (nor, on the square plate, the first with m and n swapped) (drum). |
+| `trap_mode2_m` | int, 0 to 8 | 2 | The drum's second mode's m, 0 to 8 (with `trap_mode2`): a round drum's diameters, a square plate's m, never equal to its n. |
+| `trap_mode2_n` | int, 0 to 8 | 5 | The drum's second mode's n (with `trap_mode2`): a round drum's circles, 1 to 4, a square plate's n, 0 to 8, never equal to its m. |
 | `trap_tail` | bool | false | The trap's hits aged by their distance from the orbit's end, each counting as twice as far for every `trap_tail_len` iterations before it, the trap's and the inside's own: draws the trap again at depth, where every orbit comes nearest it in the stretch all of them share (method "trap", or an inside colored by the trap). |
 | `trap_tail_len` | int, 4 to 1048576 | 256 | The trap tail's length in iterations (with `trap_tail`): over how many a hit's distance doubles. |
 | `interior_trap` | string: point \| cross \| circle \| line \| square \| hexagon \| star \| sine \| s-curve \| sinc \| square-wave \| outline \| ring-wave \| ripples \| polygon-wave \| drum | (left out) | The inside's own trap shape, point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline, ring-wave, ripples or polygon-wave, when the trap method colors the inside by a trap (the inside's own placement in the keys after). Left out: the method's trap. |
@@ -126,9 +126,9 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `interior_trap_drum` | string: round \| square | "round" | The inside's own drum's outline, as `trap_drum`. |
 | `interior_trap_mode_m` | int, 0 to 8 | 3 | The inside's own drum's mode m, as `trap_mode_m`. |
 | `interior_trap_mode_n` | int, 0 to 8 | 2 | The inside's own drum's mode n, as `trap_mode_n`. |
-| `interior_trap_mode2` | bool | false | A second mode on the inside's own square plate, as `trap_mode2`. |
-| `interior_trap_mode2_m` | int, 0 to 8 | 2 | The inside's own square plate's second mode's m, as `trap_mode2_m`. |
-| `interior_trap_mode2_n` | int, 0 to 8 | 5 | The inside's own square plate's second mode's n, as `trap_mode2_n`. |
+| `interior_trap_mode2` | bool | false | A second mode on the inside's own drum, as `trap_mode2`. |
+| `interior_trap_mode2_m` | int, 0 to 8 | 2 | The inside's own drum's second mode's m, as `trap_mode2_m`. |
+| `interior_trap_mode2_n` | int, 0 to 8 | 5 | The inside's own drum's second mode's n, as `trap_mode2_n`. |
 | `light` | bool | false | Relief lighting from the distance estimate. |
 | `light_angle` | float | 126 | Where the light comes from, in degrees counterclockwise from the right (with `light`). Radians in a view file before format 6 and a tour before format 3, read as such. |
 | `light_height` | float, 0.2 to 4 | 1.2 | Relief strength: smaller is sharper (with `light`). |

@@ -38,6 +38,12 @@ detail is in the git history.
   Mode n). The phase moves it through its family: the classic figure, a straight grid at 45°, the
   other figure at 90°, the other grid at 135°. Turn on a second mode and the phase blends the two
   figures instead. Also `--trap-drum square` and `--trap-mode2 M,N`.
+- **Either drum can blend two modes.** Turn on Second mode and the phase moves the drum's still
+  lines from one mode's figure to the other's and back, as a drumhead does between two resonances:
+  the round drum's diameters and circles bend into curves on the way. A Suggestions menu beside it
+  offers pairs that blend well, six for each drum. A second mode is never the first again (on the
+  square plate, nor the first with its numbers swapped), since that figure would vanish at one
+  phase and leave the drum still.
 - **The statistics layer, bump and gloss are fitted to each picture.** Their gray had a fixed
   middle and stretch, measured in the seahorse valley. Deep, an orbit's whole-orbit average settles
   at a level the place sets, so the layer clamped every pixel to black (the spiral in

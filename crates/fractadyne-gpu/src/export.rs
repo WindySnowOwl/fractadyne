@@ -539,6 +539,21 @@ impl ExportRequest {
         crate::outline_row(self.outline_base(), self.outline.as_deref(), true)
     }
 
+    /// The modes of this request's round drums with two modes ([`crate::drum_table_modes`]).
+    fn drum_table_modes(&self) -> [Option<([u32; 2], [u32; 2])>; 2] {
+        crate::drum_table_modes(
+            self.trap_type,
+            self.trap_place,
+            self.trap_in,
+            self.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+        )
+    }
+
+    /// Where their radial tables start in the reference buffer: after the outline, last.
+    fn drum_tables_base(&self) -> usize {
+        self.outline_base() + self.outline.as_deref().map_or(0, |o| o.data.len())
+    }
+
     /// The reference storage buffer: the orbit, its BLA tree from index `orbit.len()`, then the
     /// u-space tree ([`Self::rn_uniform`] points the shader at it), then a Julia view's critical
     /// orbit ([`Self::crit_span`]; neither tree exists for one).
@@ -546,7 +561,9 @@ impl ExportRequest {
         let rn_bla: &[[f32; 4]] = if self.rn_bla_k() > 0 { self.rn_bla.as_slice() } else { &[] };
         let crit = self.crit_span();
         let outline = self.outline.as_deref().map_or(&[][..], |o| o.data.as_slice());
-        let tail = self.bla.len() + rn_bla.len() + crit[1] as usize + outline.len();
+        // The two-mode round drums' radial tables after the outline (coloring plan §12, step 8).
+        let tables = crate::drum_tables(self.drum_table_modes());
+        let tail = self.bla.len() + rn_bla.len() + crit[1] as usize + outline.len() + tables.len();
         check_orbit_binding(device, self.orbit.len(), tail)?;
         let orbit_buf = make_orbit_buffer(device, (self.orbit.len() + tail).max(1) as u32);
         if !self.orbit.is_empty() {
@@ -566,6 +583,13 @@ impl ExportRequest {
         }
         if !outline.is_empty() {
             queue.write_buffer(&orbit_buf, self.outline_base() as u64 * 16, bytemuck::cast_slice(outline));
+        }
+        if !tables.is_empty() {
+            queue.write_buffer(
+                &orbit_buf,
+                self.drum_tables_base() as u64 * 16,
+                bytemuck::cast_slice(tables.as_slice()),
+            );
         }
         Ok(orbit_buf)
     }
@@ -954,6 +978,10 @@ pub fn trap_place_steps(
         } else {
             1.5
         }
+    } else if shape == TrapType::Drum && place.waves.mode2.is_some() {
+        // The round drum with two modes: two table reads, an atan2 and four sines and cosines, measured
+        // 2.11 the same way (192.3 ms against Smooth's 62, six rounds, 2026-12-10).
+        2.5
     } else {
         trap_shape_steps(shape, place.count(shape))
     }
@@ -1965,7 +1993,7 @@ pub fn warm_trap_chunks(device: &wgpu::Device) {
         (TrapTier::Extra, false),
         (TrapTier::Waves, false),
         (TrapTier::Drum, false),
-        (TrapTier::Plate, false),
+        (TrapTier::Chladni, false),
         (TrapTier::Polygon, false),
         (TrapTier::Outline, false),
         (TrapTier::Base, true),
@@ -2999,6 +3027,7 @@ impl<'a> TileRenderer<'a> {
                 req.trap_place,
                 req.trap_in,
                 req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                req.drum_tables_base(),
             )
             .0,
             trap_in_wave: crate::trap_wave_rows(
@@ -3006,6 +3035,7 @@ impl<'a> TileRenderer<'a> {
                 req.trap_place,
                 req.trap_in,
                 req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                req.drum_tables_base(),
             )
             .1,
         };
@@ -4413,6 +4443,7 @@ fn render_iter_tiled_impl(
                     req.trap_place,
                     req.trap_in,
                     accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                    req.drum_tables_base(),
                 )
                 .0,
                 trap_in_wave: crate::trap_wave_rows(
@@ -4420,6 +4451,7 @@ fn render_iter_tiled_impl(
                     req.trap_place,
                     req.trap_in,
                     accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                    req.drum_tables_base(),
                 )
                 .1,
             };

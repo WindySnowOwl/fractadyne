@@ -3271,6 +3271,9 @@ panel-trap-plate-m-hover = m płytki, od 0 do 8: jej figura to A − B, A = cos(
 panel-trap-plate-n = Mod n
 panel-trap-plate-n-hover = n płytki, od 0 do 8, nigdy równe m. Także --trap-mode M,N dla --render.
 panel-trap-plate-same = m i n muszą się różnić: gdy są równe, płytka jest wszędzie nieruchoma
+panel-trap-mode2-same = Drugi mod musi różnić się od pierwszego: ten sam mod (na płytce w dowolnej kolejności) przy jednej fazie zamiera
+panel-trap-drum-suggest = Propozycje
+panel-trap-drum-suggest-hover = Pary modów, które dobrze się mieszają: wybór ustawia oba mody i włącza drugi.
 panel-trap-mode2 = Drugi mod
 panel-trap-mode2-hover = Drugi mod, który faza miesza z pierwszym: cos(faza) razy figura pierwszego plus sin(faza) razy figura drugiego. Także --trap-mode2 M,N dla --render.
 panel-trap-mode2-m = Drugie m

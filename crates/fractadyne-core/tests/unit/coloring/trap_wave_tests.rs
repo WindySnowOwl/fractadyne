@@ -799,7 +799,7 @@ fn the_round_drums_settings_are_kept_in_their_ranges_and_packed_for_the_shader()
     }
     .for_shape(TrapType::Drum);
     assert_eq!(w.mode, [DRUM_M_MAX, DRUM_N_MIN]);
-    // What it ignores, at the defaults (the square plate and a second mode are later steps).
+    // What it ignores, at the defaults; the odd settings' second mode, (2, 3), it keeps (step 8).
     let d = TrapWaves::DEFAULT;
     assert_eq!(
         (
@@ -819,7 +819,7 @@ fn the_round_drums_settings_are_kept_in_their_ranges_and_packed_for_the_shader()
             d.amplitude,
             d.rings,
             DrumShape::Round,
-            None,
+            Some([2, 3]),
             d.sides,
             d.edge_mode,
             d.edges
@@ -1021,13 +1021,13 @@ fn the_square_plates_settings_are_kept_apart_and_packed_for_the_shader() {
             ..TrapWaves::DEFAULT
         }
     );
-    // A round drum has no second mode yet (the plan's step 8).
+    // A round drum keeps a second mode too (step 8), held to its own range.
     let round = TrapWaves {
         mode2: Some([2, 5]),
         ..TrapWaves::DEFAULT
     }
     .for_shape(TrapType::Drum);
-    assert_eq!((round.drum, round.mode2), (DrumShape::Round, None));
+    assert_eq!((round.drum, round.mode2), (DrumShape::Round, Some([2, 4])));
     // Its phase is its own, not a turn.
     let p = plate(2, 5, 70.0, None);
     assert_eq!((p.phase, p.rotation), (70.0, 0.0));
@@ -1055,4 +1055,216 @@ fn the_square_plates_settings_are_kept_apart_and_packed_for_the_shader() {
     }
     let (placed, _) = p.on_cycle(TrapType::Drum, &[[0.2, 0.35]]);
     assert!(placed.dist(TrapType::Drum, 0.2, 0.35) < 1e-6);
+}
+
+fn drum2(mode: [u32; 2], mode2: [u32; 2], phase: f32) -> TrapPlace {
+    TrapPlace {
+        phase,
+        waves: TrapWaves {
+            mode,
+            mode2: Some(mode2),
+            ..TrapWaves::DEFAULT
+        },
+        ..TrapPlace::DEFAULT
+    }
+    .for_shape(TrapType::Drum)
+}
+
+/// The radial table holds the modes' Bessel profiles: R by its Hermite interpolation to f32's reach, R′
+/// linearly to a part in a thousand of its largest.
+#[test]
+fn the_round_drums_radial_table_follows_its_bessel_functions() {
+    for (a, b) in [([3, 2], [1, 3]), ([0, 4], [8, 4]), ([8, 1], [2, 2])] {
+        let table = drum_table(a, b);
+        assert_eq!(table.len(), DRUM_TABLE_N);
+        let exact = |[m, n]: [u32; 2], r: f64| {
+            let j = BESSEL_ZEROS[m as usize][n as usize - 1];
+            let m = m as i32;
+            // Core's J_m (this file's own `bessel_j` takes no negative order).
+            (
+                super::bessel_j(m, j * r),
+                j * 0.5 * (super::bessel_j(m - 1, j * r) - super::bessel_j(m + 1, j * r)),
+            )
+        };
+        let slope_top = (0..=200)
+            .map(|k| {
+                exact(a, f64::from(k) / 200.0)
+                    .1
+                    .abs()
+                    .max(exact(b, f64::from(k) / 200.0).1.abs())
+            })
+            .fold(0.0, f64::max);
+        for k in 0..=997 {
+            let r = f64::from(k) / 997.0;
+            let [r1, d1, r2, d2] = drum_table_at(&table, r);
+            let ((e1, f1), (e2, f2)) = (exact(a, r), exact(b, r));
+            assert!(
+                (r1 - e1).abs() < 2e-6 && (r2 - e2).abs() < 2e-6,
+                "{a:?} {b:?} at {r}: R {r1} vs {e1}, {r2} vs {e2}"
+            );
+            assert!(
+                (d1 - f1).abs() < 1e-3 * slope_top && (d2 - f2).abs() < 1e-3 * slope_top,
+                "{a:?} {b:?} at {r}: R' {d1} vs {f1}, {d2} vs {f2}"
+            );
+        }
+        // Both still on the rim.
+        let [r1, _, r2, _] = drum_table_at(&table, 1.0);
+        assert!(r1.abs() < 1e-6 && r2.abs() < 1e-6);
+    }
+}
+
+#[test]
+fn the_round_drums_two_modes_blend_and_their_distance_follows_the_still_set() {
+    use std::f64::consts::PI;
+    // At phase 0 the first mode alone: still on its diameters and circles.
+    let p = drum2([3, 2], [1, 3], 0.0);
+    let r1 = BESSEL_ZEROS[3][0] / BESSEL_ZEROS[3][1];
+    for a in [0.2f64, 1.4, -2.0] {
+        assert!(
+            p.dist(TrapType::Drum, r1 * a.cos(), r1 * a.sin()) < 1e-5,
+            "its circle at {a}"
+        );
+    }
+    let th = PI / 6.0;
+    for t in [0.3, 0.75] {
+        assert!(
+            p.dist(TrapType::Drum, t * th.cos(), t * th.sin()) < 1e-6,
+            "its diameter at {t}"
+        );
+    }
+    // At 90° the second alone: (1, 3)'s vertical diameter.
+    let q = drum2([3, 2], [1, 3], 90.0);
+    for t in [-0.8, -0.35, 0.45] {
+        assert!(
+            q.dist(TrapType::Drum, 1e-9, t) < 1e-5,
+            "the second's diameter at {t}"
+        );
+    }
+    // Beyond the rim, the rim; the rim itself is still.
+    let b = drum2([2, 1], [4, 2], 45.0);
+    assert!((b.dist(TrapType::Drum, 1.3, 0.0) - 0.3).abs() < 1e-12);
+    assert!(b.dist(TrapType::Drum, 0.6, 0.8) < 1e-6);
+    // First order against the still set found by brute force (sign changes on a polar grid).
+    let mut s = 0x1f83_d9ab_fb41_bd6bu64;
+    let mut next = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for p in [
+        drum2([3, 2], [1, 3], 45.0),
+        drum2([2, 1], [4, 2], 30.0),
+        drum2([6, 1], [2, 2], 120.0),
+    ] {
+        let f = |x: f64, y: f64| {
+            let (rho, th) = (x.hypot(y), y.atan2(x));
+            let ph = p.phase_radians();
+            let prof = |[m, n]: [u32; 2]| {
+                super::bessel_j(m as i32, BESSEL_ZEROS[m as usize][n as usize - 1] * rho)
+                    * (f64::from(m) * th).cos()
+            };
+            ph.cos() * prof(p.waves.mode) + ph.sin() * prof(p.waves.mode2.unwrap())
+        };
+        let k = 600;
+        let at = |i: i32| -1.0 + 2.0 * f64::from(i) / f64::from(k);
+        let mut pts = Vec::new();
+        for i in 0..k {
+            for j in 0..k {
+                let (x, y) = (at(i), at(j));
+                if x.hypot(y) > 1.0 {
+                    continue;
+                }
+                let v = f(x, y);
+                for (x2, y2) in [(at(i + 1), y), (x, at(j + 1))] {
+                    if x2.hypot(y2) <= 1.0 {
+                        let v2 = f(x2, y2);
+                        if v * v2 <= 0.0 && (v != 0.0 || v2 != 0.0) {
+                            let t = v / (v - v2);
+                            pts.push((x + t * (x2 - x), y + t * (y2 - y)));
+                        }
+                    }
+                }
+            }
+        }
+        for k in 0..2000 {
+            let a = f64::from(k) * std::f64::consts::TAU / 2000.0;
+            pts.push((a.cos(), a.sin()));
+        }
+        let (mut rel, mut near) = (Vec::new(), Vec::new());
+        for _ in 0..150 {
+            let (x, y) = ((2.0 * next() - 1.0) * 1.1, (2.0 * next() - 1.0) * 1.1);
+            let truth = pts
+                .iter()
+                .map(|&(a, b)| (x - a).hypot(y - b))
+                .fold(f64::INFINITY, f64::min);
+            let err = (p.dist(TrapType::Drum, x, y) - truth).abs();
+            rel.push(err / truth.max(1e-3));
+            if truth < 0.03 {
+                near.push(err);
+            }
+        }
+        rel.sort_by(f64::total_cmp);
+        near.sort_by(f64::total_cmp);
+        // First order, as the plate's: close by the lines within a tenth of that band (the grid, 0.0033
+        // apart, is the rest), farther than it is by an antinode.
+        let (median, near90) = (rel[rel.len() / 2], near[near.len() * 9 / 10]);
+        assert!(
+            median < 0.1 && near90 < 0.003,
+            "{:?}: median {median}, near the lines 90% {near90}",
+            p.waves
+        );
+    }
+}
+
+#[test]
+fn a_second_mode_is_kept_apart_from_the_first() {
+    // The round drum: the same mode moves its n by one.
+    assert_eq!(second_mode(DrumShape::Round, [3, 2], [3, 2]), [3, 3]);
+    assert_eq!(second_mode(DrumShape::Round, [3, 4], [3, 4]), [3, 3]);
+    assert_eq!(second_mode(DrumShape::Round, [3, 2], [11, 0]), [8, 1]);
+    // The square plate: neither the first nor the first swapped ((n, m)'s figure is (m, n)'s, negated).
+    assert_eq!(second_mode(DrumShape::Square, [3, 2], [3, 2]), [3, 4]);
+    assert_eq!(second_mode(DrumShape::Square, [3, 2], [2, 3]), [2, 4]);
+    assert_eq!(second_mode(DrumShape::Square, [1, 2], [5, 5]), [5, 6]);
+    for (drum, pairs) in [
+        (DrumShape::Round, DRUM_PAIRS),
+        (DrumShape::Square, PLATE_PAIRS),
+    ] {
+        for (a, b) in pairs {
+            assert_eq!(
+                second_mode(drum, a, b),
+                b,
+                "the suggested {a:?} + {b:?} is drawn as it is"
+            );
+            let w = TrapWaves {
+                drum,
+                mode: a,
+                mode2: Some(b),
+                ..TrapWaves::DEFAULT
+            }
+            .for_shape(TrapType::Drum);
+            assert_eq!((w.mode, w.mode2), (a, Some(b)), "{drum:?} {a:?} + {b:?}");
+        }
+    }
+    // Its words: the second mode first, the first with bit 17; its table's place is the frame's.
+    let p = drum2([3, 2], [1, 3], 30.0);
+    assert_eq!(
+        p.wave_words(TrapType::Drum),
+        [1 | 3 << 8, 3 | 2 << 8 | 1 << 17, 0, 0]
+    );
+    assert_eq!(
+        (p.phase, p.rotation),
+        (30.0, 0.0),
+        "its phase blends, it does not turn"
+    );
+    assert_eq!(TrapType::Drum.tier_for(p), TrapTier::Chladni);
+    assert_eq!(TrapType::Drum.tier_for(drum(3, 2, 0.0)), TrapTier::Drum);
+    assert!(
+        p.takes_phase(TrapType::Drum) && drum2([0, 2], [0, 3], 0.0).takes_phase(TrapType::Drum)
+    );
+    assert_ne!(
+        drum2([3, 2], [1, 3], 0.0).bits(TrapType::Drum),
+        drum2([3, 2], [1, 2], 0.0).bits(TrapType::Drum)
+    );
 }

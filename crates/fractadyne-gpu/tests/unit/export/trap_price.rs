@@ -48,9 +48,10 @@ fn the_square_plate_is_priced_apart_from_the_round_drum() {
     let one = trap_place_steps(TrapType::Drum, place(DrumShape::Square, None));
     let two = trap_place_steps(TrapType::Drum, place(DrumShape::Square, Some([2, 5])));
     assert_eq!(round, trap_shape_steps(TrapType::Drum, 3));
-    // Measured on the RTX 3080 (2026-12-10): the round drum 1.38, the plate 1.41 with one mode and 1.63
-    // with two; each priced at its measured cost with a little over.
-    for (price, measured) in [(round, 1.38), (one, 1.41), (two, 1.63)] {
+    // Measured on the RTX 3080 (2026-12-10): the round drum 1.38 (2.11 with two modes), the plate 1.41
+    // with one mode and 1.63 with two; each priced at its measured cost with a little over.
+    let round2 = trap_place_steps(TrapType::Drum, place(DrumShape::Round, Some([1, 3])));
+    for (price, measured) in [(round, 1.38), (round2, 2.11), (one, 1.41), (two, 1.63)] {
         assert!(
             price >= measured && price <= 1.5 * measured,
             "{price} for {measured}"

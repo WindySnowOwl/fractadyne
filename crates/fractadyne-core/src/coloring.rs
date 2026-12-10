@@ -838,11 +838,12 @@ pub enum TrapTier {
     /// pipelines slowed the ripples' frames 4.4% (108.3 to 113.1 ms, six alternated rounds on the RTX
     /// 3080, 2026-12-10). Below the polygon's, so its own pipelines never carry the polygon's.
     Drum,
-    /// `TRAP_CHLADNI`, with the tiers below: the drum as a square plate (its Chladni figure, coloring
-    /// plan §12, step 7; [`TrapType::tier_for`] reads the placement), whose code in the drum's pipelines
-    /// slowed the round drum's frames 4.3% (144.5 to 150.7 ms, six alternated rounds, RTX 3080,
-    /// 2026-12-10); the polygon's frames, whose pipelines carry it, ran as before.
-    Plate,
+    /// `TRAP_CHLADNI`, with the tiers below: the drum's Chladni figures, the square plate (coloring plan
+    /// §12, step 7) and the round drum with a second mode (step 8; [`TrapType::tier_for`] reads the
+    /// placement). The plate's code in the drum's pipelines slowed the round drum's frames 4.3% (144.5
+    /// to 150.7 ms, six alternated rounds, RTX 3080, 2026-12-10); the polygon's frames, whose pipelines
+    /// carry it, ran as before.
+    Chladni,
     /// `TRAP_EDGE_WAVES`, with the tiers below: the vibrating polygon (coloring plan §12), whose code in
     /// the waves' pipelines slowed the ring's and the square wave's frames 9-10%, and which in the
     /// outline's ran 80% slower than in its own (RTX 3080, 2026-12-10). Below the outline, so the
@@ -861,7 +862,7 @@ impl TrapTier {
         TrapTier::Extra,
         TrapTier::Waves,
         TrapTier::Drum,
-        TrapTier::Plate,
+        TrapTier::Chladni,
         TrapTier::Polygon,
         TrapTier::Outline,
     ];
@@ -1171,6 +1172,118 @@ pub fn drum_round(x: f64, y: f64, m: u32, radii: [f64; 3]) -> f64 {
     d
 }
 
+/// J_m(x), the Bessel function of the first kind, by its power series: good to ~1e-9 for x up to the
+/// drums' 23 in f64 (its largest terms are ~1e7 there). J_−1 = −J_1.
+pub fn bessel_j(m: i32, x: f64) -> f64 {
+    if m < 0 {
+        return if m % 2 == 0 { 1.0 } else { -1.0 } * bessel_j(-m, x);
+    }
+    let m = m as u32;
+    let mut term = (0.5 * x).powi(m as i32) / (1..=m).map(f64::from).product::<f64>();
+    let mut sum = term;
+    // Every term to 90: past x/2 they fall fast, and by 90 they are far under f64's reach at x = 23.
+    for k in 1..90u32 {
+        term *= -(0.25 * x * x) / (f64::from(k) * f64::from(k + m));
+        sum += term;
+    }
+    sum
+}
+
+/// Samples in a round drum's radial table ([`drum_table`]), from the center to the rim.
+pub const DRUM_TABLE_N: usize = 512;
+
+/// A round drum mode's radial profile R(r) = J_m(j_mn r) and its slope R′(r) = j_mn J′_m(j_mn r)
+/// (J′_m = (J_{m−1} − J_{m+1}) / 2), r from 0 at the center to 1 at the rim, where R is 0.
+fn drum_profile([m, n]: [u32; 2], r: f64) -> (f64, f64) {
+    let m = m.min(DRUM_M_MAX);
+    let j = BESSEL_ZEROS[m as usize][n.clamp(DRUM_N_MIN, DRUM_N_MAX) as usize - 1];
+    let x = j * r;
+    let m = m as i32;
+    (
+        bessel_j(m, x),
+        j * 0.5 * (bessel_j(m - 1, x) - bessel_j(m + 1, x)),
+    )
+}
+
+/// The round drum's two modes' radial table, as the shader reads it from the reference buffer (coloring
+/// plan §12, step 8): [`DRUM_TABLE_N`] samples r_k = k / (N − 1), each `[R₁, R₁′, R₂, R₂′]` in f32.
+/// The shader and [`drum_round_two`] interpolate it the same way ([`drum_table_at`]).
+pub fn drum_table(mode: [u32; 2], mode2: [u32; 2]) -> Vec<[f32; 4]> {
+    (0..DRUM_TABLE_N)
+        .map(|k| {
+            let r = k as f64 / (DRUM_TABLE_N - 1) as f64;
+            let ((a, da), (b, db)) = (drum_profile(mode, r), drum_profile(mode2, r));
+            [a as f32, da as f32, b as f32, db as f32]
+        })
+        .collect()
+}
+
+/// The table at radius `r` (0 to 1): R₁ and R₂ by cubic Hermite from the samples and their slopes,
+/// R₁′ and R₂′ linearly between them. The shader's `trap_drum_table` takes the same steps in f32.
+pub fn drum_table_at(table: &[[f32; 4]], r: f64) -> [f64; 4] {
+    let last = table.len() - 1;
+    let t = r.clamp(0.0, 1.0) * last as f64;
+    let k = (t.floor() as usize).min(last - 1);
+    let u = t - k as f64;
+    let h = 1.0 / last as f64;
+    let (a, b) = (table[k].map(f64::from), table[k + 1].map(f64::from));
+    let (h00, h10) = (
+        (1.0 + 2.0 * u) * (1.0 - u) * (1.0 - u),
+        u * (1.0 - u) * (1.0 - u),
+    );
+    let (h01, h11) = (u * u * (3.0 - 2.0 * u), u * u * (u - 1.0));
+    [
+        h00 * a[0] + h10 * h * a[1] + h01 * b[0] + h11 * h * b[1],
+        a[1] + (b[1] - a[1]) * u,
+        h00 * a[2] + h10 * h * a[3] + h01 * b[2] + h11 * h * b[3],
+        a[3] + (b[3] - a[3]) * u,
+    ]
+}
+
+/// `f` with the radial table of `mode` and `mode2` ([`drum_table`]), built once a thread for the last
+/// few pairs asked for: a distance asked at every point of every orbit must not build it each time.
+pub fn with_drum_table<R>(mode: [u32; 2], mode2: [u32; 2], f: impl FnOnce(&[[f32; 4]]) -> R) -> R {
+    type Tables = Vec<(([u32; 2], [u32; 2]), std::rc::Rc<Vec<[f32; 4]>>)>;
+    thread_local! {
+        static TABLES: std::cell::RefCell<Tables> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let table = TABLES.with(|t| {
+        let mut t = t.borrow_mut();
+        if let Some((_, table)) = t.iter().find(|(k, _)| *k == (mode, mode2)) {
+            return table.clone();
+        }
+        let table = std::rc::Rc::new(drum_table(mode, mode2));
+        if t.len() >= 4 {
+            t.remove(0);
+        }
+        t.push(((mode, mode2), table.clone()));
+        table
+    });
+    f(&table)
+}
+
+/// The round drum with two modes at size 1 ([`TrapType::Drum`], [`TrapWaves::mode2`]): the still set of
+/// f = cos φ R₁(r) cos(m₁θ) + sin φ R₂(r) cos(m₂θ), the phase blending one mode's figure into the
+/// other's, to first order |f| / |∇f| (the gradient in polar form from the table's slopes), the nearer
+/// of that and the rim; beyond the rim, the rim (both modes are still on it). `table` from
+/// [`drum_table`] for the two modes; `phase` in radians. The shader's `trap_drum_two` takes the same
+/// steps.
+pub fn drum_round_two(x: f64, y: f64, table: &[[f32; 4]], [m1, m2]: [u32; 2], phase: f64) -> f64 {
+    let rho = x.hypot(y);
+    if rho >= 1.0 {
+        return rho - 1.0;
+    }
+    let th = if rho == 0.0 { 0.0 } else { y.atan2(x) };
+    let [r1, d1, r2, d2] = drum_table_at(table, rho);
+    let (sp, cp) = phase.sin_cos();
+    let (m1, m2) = (f64::from(m1.min(DRUM_M_MAX)), f64::from(m2.min(DRUM_M_MAX)));
+    let ((s1, c1), (s2, c2)) = ((m1 * th).sin_cos(), (m2 * th).sin_cos());
+    let f = cp * r1 * c1 + sp * r2 * c2;
+    let fr = cp * d1 * c1 + sp * d2 * c2;
+    let ft = -(cp * m1 * r1 * s1 + sp * m2 * r2 * s2) / rho.max(1.0e-6);
+    (f.abs() / fr.hypot(ft).max(1.0e-30)).min(1.0 - rho)
+}
+
 /// The vibrating polygon's distance at size 1 ([`TrapType::PolygonWave`]): `n` sides, corners on the
 /// unit circle and edge 0 flat at the bottom; edge j, from corner j to corner j + 1 counterclockwise,
 /// a string of length L = 2 sin(π/n) pinned at both, its points moved out along its normal by
@@ -1391,8 +1504,9 @@ impl TrapType {
                 360.0 / waves.lobes.clamp(RING_LOBES_MIN, RING_LOBES_MAX) as f32,
             );
         }
-        // The square plate's phase is its own (it mixes the plate's pair of figures, or two modes).
-        if self == TrapType::Drum && waves.drum == DrumShape::Round {
+        // The square plate's phase is its own (it mixes the plate's pair of figures, or two modes), and
+        // so is a round drum's with two modes (it blends them).
+        if self == TrapType::Drum && waves.drum == DrumShape::Round && waves.mode2.is_none() {
             let m = waves.mode[0].clamp(DRUM_M_MIN, DRUM_M_MAX);
             return (false, if m == 0 { 0.0 } else { 180.0 / m as f32 });
         }
@@ -1499,6 +1613,13 @@ impl TrapType {
             TrapType::Drum if waves.drum == DrumShape::Square => {
                 drum_square(zx, zy, waves.mode, phase, waves.mode2)
             }
+            // The round drum with two modes: its phase blends them, through their radial table.
+            TrapType::Drum if waves.mode2.is_some() => {
+                let m2 = waves.mode2.unwrap_or_default();
+                with_drum_table(waves.mode, m2, |t| {
+                    drum_round_two(zx, zy, t, [waves.mode[0], m2[0]], phase)
+                })
+            }
             // One round mode: its phase is already its turn.
             TrapType::Drum => drum_round(
                 zx,
@@ -1594,12 +1715,15 @@ impl TrapType {
 
     /// Which pipelines must carry this shape placed at `place` ([`TrapTier`]): its row's tier, but the
     /// sine wave with harmonics overlaid is the waves' (its loop kept out of the Extra pipelines, as
-    /// the square wave's is), and the drum as a square plate is the plate's.
+    /// the square wave's is), and the drum as a square plate or with a second mode is the Chladni
+    /// figures'.
     pub fn tier_for(self, place: TrapPlace) -> TrapTier {
         if self == TrapType::Sine && place.sine_harmonics > 1 {
             TrapTier::Waves
-        } else if self == TrapType::Drum && place.waves.drum == DrumShape::Square {
-            TrapTier::Plate
+        } else if self == TrapType::Drum
+            && (place.waves.drum == DrumShape::Square || place.waves.mode2.is_some())
+        {
+            TrapTier::Chladni
         } else {
             self.spec().tier
         }
@@ -1818,6 +1942,30 @@ pub const PLATE_MODE_MAX: u32 = 8;
 /// The second mode a square plate takes when it is first turned on: (2, 5), whose rings and diagonal
 /// blend well with the first's default in the prototype (`circular-waves/defaults_square.py`).
 pub const PLATE_MODE2_DEFAULT: [u32; 2] = [2, 5];
+/// The second mode a round drum takes when it is first turned on: (1, 3), whose blend with the first's
+/// default (3, 2) runs from three diameters through curves to one diameter and its circles
+/// (`circular-waves/defaults_drum2.py`, 2026-12-10).
+pub const DRUM_MODE2_DEFAULT: [u32; 2] = [1, 3];
+
+/// Pairs of modes that blend well, the drum's panel offers them (the user: "a list of suggested pairs,
+/// curated"; chosen at the prototype's four views at an even blend, 45°, each unlike the others,
+/// `circular-waves/defaults_drum2.py`, 2026-12-10): the round drum's, then the square plate's.
+pub const DRUM_PAIRS: [([u32; 2], [u32; 2]); 6] = [
+    ([3, 2], [1, 3]),
+    ([2, 1], [4, 2]),
+    ([4, 2], [2, 3]),
+    ([6, 1], [2, 2]),
+    ([3, 1], [3, 3]),
+    ([8, 1], [4, 3]),
+];
+pub const PLATE_PAIRS: [([u32; 2], [u32; 2]); 6] = [
+    ([3, 2], [2, 5]),
+    ([1, 2], [2, 5]),
+    ([1, 3], [2, 4]),
+    ([0, 2], [1, 4]),
+    ([1, 4], [3, 5]),
+    ([2, 4], [1, 7]),
+];
 
 /// A plate mode `[m, n]` in its range, its two numbers kept apart: with them equal, n moves up one (down
 /// one from the top).
@@ -1830,6 +1978,38 @@ pub fn plate_mode(mode: [u32; 2]) -> [u32; 2] {
         [m, n + 1]
     } else {
         [m, n - 1]
+    }
+}
+
+/// A drum's second mode in its range and kept apart from the first `mode`: a round drum's not equal to
+/// it, a square plate's not equal to it either way round ((n, m)'s figure is (m, n)'s, negated). Either
+/// would vanish at one phase of the blend and leave the whole drum still. Moved n by one until apart.
+pub fn second_mode(drum: DrumShape, mode: [u32; 2], mode2: [u32; 2]) -> [u32; 2] {
+    match drum {
+        DrumShape::Round => {
+            let mut m2 = [
+                mode2[0].min(DRUM_M_MAX),
+                mode2[1].clamp(DRUM_N_MIN, DRUM_N_MAX),
+            ];
+            if m2 == mode {
+                m2[1] = if m2[1] < DRUM_N_MAX {
+                    m2[1] + 1
+                } else {
+                    m2[1] - 1
+                };
+            }
+            m2
+        }
+        DrumShape::Square => {
+            let mut m2 = plate_mode(mode2);
+            for _ in 0..4 {
+                if m2 != mode && m2 != [mode[1], mode[0]] {
+                    break;
+                }
+                m2 = plate_mode([m2[0], (m2[1] + 1) % (PLATE_MODE_MAX + 1)]);
+            }
+            m2
+        }
     }
 }
 
@@ -2036,23 +2216,23 @@ impl TrapWaves {
                     ..d
                 }
             }
-            // The round drum in one mode (its second mode is the plan's step 8: until then a round
-            // drum has one); the square plate's modes in its range, m and n kept apart.
-            TrapType::Drum => match self.drum {
-                DrumShape::Round => TrapWaves {
-                    mode: [
+            // The round drum's modes in its range, the square plate's in the plate's (m and n kept
+            // apart); a second mode kept apart from the first ([`second_mode`]).
+            TrapType::Drum => {
+                let mode = match self.drum {
+                    DrumShape::Round => [
                         self.mode[0].clamp(DRUM_M_MIN, DRUM_M_MAX),
                         self.mode[1].clamp(DRUM_N_MIN, DRUM_N_MAX),
                     ],
+                    DrumShape::Square => plate_mode(self.mode),
+                };
+                TrapWaves {
+                    drum: self.drum,
+                    mode,
+                    mode2: self.mode2.map(|m2| second_mode(self.drum, mode, m2)),
                     ..d
-                },
-                DrumShape::Square => TrapWaves {
-                    drum: DrumShape::Square,
-                    mode: plate_mode(self.mode),
-                    mode2: self.mode2.map(plate_mode),
-                    ..d
-                },
-            },
+                }
+            }
             _ => d,
         }
     }
@@ -2112,6 +2292,19 @@ impl TrapWaves {
                     .map_or(0, |[m, n]| (m & 0xff) | (n & 0xf) << 8 | 1 << 16),
                 0,
             ],
+            // The round drum with two modes: its second mode in the first word, bit 17 on, and the
+            // third word its radial table's place in the reference buffer, which the frame fills in
+            // (`fractadyne_gpu::trap_wave_rows`; 0 here, so a key does not change with the buffer's
+            // layout).
+            TrapType::Drum if self.mode2.is_some() => {
+                let [m2, n2] = self.mode2.unwrap_or_default();
+                [
+                    (m2 & 0xff) | (n2 & 0xf) << 8,
+                    (self.mode[0] & 0xff) | (self.mode[1] & 0xf) << 8 | 1 << 17,
+                    0,
+                    0,
+                ]
+            }
             TrapType::Drum => {
                 let r = drum_radii(self.mode[0], self.mode[1]).map(|r| (r as f32).to_bits());
                 [
@@ -2593,8 +2786,10 @@ pub fn wgsl_ids() -> String {
     let _ = writeln!(s, "const TRAP_SINC_FREQ: f32 = {:?};", SINC_FREQ as f32);
     // The square wave sums at most this many harmonics, whatever reaches the shader.
     let _ = writeln!(s, "const TRAP_HARMONICS_MAX: u32 = {HARMONICS_MAX}u;");
-    // The round drum draws at most this many diameters.
+    // The round drum draws at most this many diameters, and a two-mode drum's radial table has this many
+    // samples.
     let _ = writeln!(s, "const TRAP_DRUM_M_MAX: u32 = {DRUM_M_MAX}u;");
+    let _ = writeln!(s, "const TRAP_DRUM_TABLE_N: u32 = {DRUM_TABLE_N}u;");
     // The outline's grid (`crate::outline`): cells per side and the half-width of the square it covers.
     let _ = writeln!(s, "const OUTLINE_GRID: u32 = {}u;", crate::outline::GRID);
     let _ = writeln!(s, "const OUTLINE_DOMAIN: f32 = {:?};", crate::outline::DOMAIN as f32);
