@@ -227,5 +227,16 @@ pictures: the prototype's `gravity/step1/` (`masses_deep.py`, `precision_check.p
    far more than the other, and at 1e10x to 1e30x a boundary point shows diagonal stripes with bands of
    speckle between them (structure finer than a pixel), not minibrots. Deep zooms with masses will look
    like this; the showcase (step 10) belongs at shallow depth and in motion.
-6. Still to do in step 1: the defaults and the slider ranges, in the prototype (pull, swirl, softness and
-   its floor, 1/r against 1/r²).
+6. **The ranges and defaults** (the prototype, `step1/ranges.py`: `sheet-pull.png`, one mass at 0.8i,
+   pulls and pushes against softness; `sheet-swirl.png`, swirls under each falloff). Looked at:
+
+   | Setting  | Slider      | A new mass | Why                                                                                                                                                                                                           |
+   | -------- | ----------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Pull     | −0.2 to 0.2 | 0.05       | 0.01-0.02 barely shows (a notch by the mass); 0.05 a clear hook; 0.1 the top curls and the set shifts; 0.2 a plume curls toward the mass and the whole set warps. Pushes: −0.05 a dent, −0.1 the top flattens |
+   | Swirl    | −0.2 to 0.2 | 0          | under 1/r, 0.05-0.1 twists the whole set gently; under 1/r² the same swirl draws a whirlpool of rings at the mass and an echo of it where the orbits it turned land (lower left)                              |
+   | Softness | 0.01 to 0.2 | 0.05       | 0.01 to 0.05 look alike at the overview (a small eye at the mass); 0.2 softens the curl. The floor 0.01 draws cleanly in float64                                                                              |
+   | Falloff  | 1/r or 1/r² | 1/r        | 1/r² is far stronger close in (its peak pull about 0.4 g/s², 1/r's g/2s) and far weaker away: tight whirls                                                                                                    |
+
+   ⚠The floor is checked in float64 only. Under 1/r² at softness 0.01 the step's slope near the mass
+   reaches about g/s³ (2e5 at a pull of 0.2): step 3 compares the GPU's f32 with the CPU twin there,
+   and raises the floor under 1/r² if f32 shows noise near the mass.
