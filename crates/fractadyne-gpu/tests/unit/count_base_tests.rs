@@ -130,11 +130,16 @@ fn the_escape_range_is_of_the_counts_themselves() {
     assert_eq!(escape_range_of(&slots, 5_111_808).0, u32::MAX, "no escape stays no escape");
 }
 
-/// The slot is the last, after the inside's trap histogram, and the shader's constant says so.
+/// The slot follows the inside's trap histogram, the statistics' histograms follow it
+/// (`stat_hist_tests`), and the shader's constant says so.
 #[test]
 fn the_below_base_slot_is_the_last_and_the_shader_agrees() {
     assert_eq!(CTR_BELOW_BASE, CTR_TRAP_HIST_IN + TRAP_HIST_BUCKETS);
-    assert_eq!(COUNTER_SLOTS, CTR_BELOW_BASE + 1);
+    assert_eq!(crate::CTR_STAT_HIST, CTR_BELOW_BASE + 1);
+    assert_eq!(
+        COUNTER_SLOTS,
+        crate::CTR_STAT_HIST + 2 * crate::STAT_HIST_BUCKETS
+    );
     let wgsl = include_str!("../../src/mandelbrot.wgsl");
     assert!(wgsl.contains(&format!("const CTR_BELOW_BASE: u32 = {CTR_BELOW_BASE}u;")));
     // Every built-in escape stores its count through the base, and nothing else writes one.

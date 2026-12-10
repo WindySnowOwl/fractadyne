@@ -485,6 +485,8 @@ fn plan_request(plan: Plan) -> (fractadyne_gpu::ExportRequest, u32) {
         stat_layer: Default::default(),
         stat_bump: Default::default(),
         stat_gloss: Default::default(),
+        stat_fit: Default::default(),
+        stat_hist: Default::default(),
         angle: Default::default(),
         steps: 0.0,
         edge: fractadyne_gpu::EdgeShade::default(),

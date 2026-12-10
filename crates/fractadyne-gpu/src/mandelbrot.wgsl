@@ -1137,6 +1137,10 @@ struct IterU {
     // THE EARLY STOP (coloring plan D4 point 3; lib.rs `cycle_stop_row`): a Julia view's cycle point
     // and the radius within which an orbit is settled, (re, im, radius², on); zeros, off.
     cycle_stop: vec4<f32>,
+    // THE LAYER'S FIT (lib.rs `StatHistRange`): where the histograms of the stripe average and the
+    // triangle inequality's start and how many buckets a unit of each is, (stripe lo, stripe per,
+    // triangle lo, triangle per); a lane with per 0 is not counted (`stat_hist_commit`).
+    stat_hist: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> iu: IterU;
 // Reference orbit as double-single: each Z_n = (re.hi, im.hi, re.lo, im.lo). When BLA is on,
@@ -1213,6 +1217,28 @@ const TRAP_HIST_BUCKETS: u32 = 1216u;
 const CTR_TRAP_HIST_IN: u32 = 1689u;
 // Pixels that escaped below the frame's count base (lib.rs `CTR_BELOW_BASE`, `smooth_count`).
 const CTR_BELOW_BASE: u32 = 2905u;
+// ⭐THE LAYER'S FIT (keep in sync with lib.rs `CTR_STAT_HIST` / `STAT_HIST_BUCKETS`): histograms of
+// the statistics the layer, the bump and the gloss draw, the stripe average's (`aux.r`) and then
+// the triangle inequality's (`aux.g`), as the escaped pixels end with them, on the 4x4 grid. The
+// app takes each lane's median and 1st and 99th percentiles, and bins the next frames over the
+// range the last reading found (`iu.stat_hist`): deep, a whole orbit's average varies by a few
+// thousandths across the view, at a level the place sets, which buckets over 0..1 could not place.
+const CTR_STAT_HIST: u32 = 2906u;
+const STAT_HIST_BUCKETS: u32 = 512u;
+fn stat_bucket(v: f32, lo: f32, per: f32) -> u32 {
+    return u32(clamp(floor((v - lo) * per), 0.0, f32(STAT_HIST_BUCKETS - 1u)));
+}
+// `a`: the escaped pixel's aux as written (`aux_escape`).
+fn stat_hist_commit(a: vec4<f32>, gx: f32, gy: f32) {
+    if ((iu.aux_on & 1u) == 1u && (i32(gx) & 3) == 0 && (i32(gy) & 3) == 0) {
+        if (iu.stat_hist.y > 0.0 && (iu.orbit_stats & STAT_STRIPE) != 0u && a.r == a.r) {
+            atomicAdd(&counters[CTR_STAT_HIST + stat_bucket(a.r, iu.stat_hist.x, iu.stat_hist.y)], 1u);
+        }
+        if (iu.stat_hist.w > 0.0 && (iu.orbit_stats & STAT_TRIANGLE) != 0u && a.g == a.g) {
+            atomicAdd(&counters[CTR_STAT_HIST + STAT_HIST_BUCKETS + stat_bucket(a.g, iu.stat_hist.z, iu.stat_hist.w)], 1u);
+        }
+    }
+}
 fn hist_bucket(pv: f32) -> u32 {
     return u32(clamp((pv - TRAP_HIST_LO) * TRAP_HIST_PER_UNIT, 0.0, f32(TRAP_HIST_BUCKETS - 1u)));
 }
@@ -2793,6 +2819,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         }
         trap_hist_commit(aux, gx, gy, false);
         let aux_out = aux_escape(aux, band_pos(mag2, power_f, bail2_of(iu.formula)), zf);
+        stat_hist_commit(aux_out, gx, gy);
         esc_range_commit(smit);
         esc_count_commit(vec2<i32>(i32(gx), i32(gy)));
         norm_hist_commit(smit, vec2<i32>(i32(gx), i32(gy)));
@@ -3323,6 +3350,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         }
         trap_hist_commit(aux, gx, gy, false);
         let aux_out = aux_escape(aux, band_pos(mag2, power_f, bail2_of(iu.formula)), zf);
+        stat_hist_commit(aux_out, gx, gy);
         esc_range_commit(smit);
         esc_count_commit(vec2<i32>(i32(gx), i32(gy)));
         norm_hist_commit(smit, vec2<i32>(i32(gx), i32(gy)));
@@ -3592,6 +3620,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         }
         trap_hist_commit(aux, gx, gy, false);
         let aux_out = aux_escape(aux, band_pos(mag2, power_f, bail2_of(iu.formula)), zf);
+        stat_hist_commit(aux_out, gx, gy);
         esc_range_commit(smit);
         esc_count_commit(vec2<i32>(i32(gx), i32(gy)));
         norm_hist_commit(smit, vec2<i32>(i32(gx), i32(gy)));
@@ -4952,6 +4981,7 @@ fn fs_resolve_aux(in: VsOut) -> FragOut {
     else if (fam_holo(iu.formula)) { power_f = f32(fam_power(iu.formula)); }
     trap_hist_commit(a, gx, gy, false);
     o.aux = aux_escape(a, band_pos(dot(zf, zf), power_f, bail2_of(iu.formula)), zf);
+    stat_hist_commit(o.aux, gx, gy);
     return o;
 }
 // The body of both resolves.
@@ -5242,11 +5272,13 @@ struct ColorU {
     ray_base: f32,
     // The period's shading by the trap (coloring plan D3): its lightness rises from 0 at
     // `period_trap_lo` (v = −log2 of the trap's distance) by `period_trap_k` a unit of v, to 1.
-    // Mirrors `ColorUniforms.period_trap_lo` .. `_pad_pt`.
+    // Mirrors `ColorUniforms.period_trap_lo` .. `gloss_contrast`.
     period_trap_lo: f32,
     period_trap_k: f32,
-    _pad_pt0: f32,
-    _pad_pt1: f32,
+    // The gray's contrast for the bump and the gloss (`stat_mean`): the default's 4, or their
+    // statistic's fit to the picture. Mirrors `ColorUniforms.bump_contrast`, `.gloss_contrast`.
+    bump_contrast: f32,
+    gloss_contrast: f32,
 };
 @group(0) @binding(0) var<uniform> cu: ColorU;
 @group(0) @binding(1) var iter_tex: texture_2d<f32>;
@@ -5803,16 +5835,17 @@ fn layered(c: vec3<f32>, a: vec4<f32>) -> vec3<f32> {
 }
 
 // ---- The statistic bump (coloring plan E4) ----
-// The statistic's gray (the layer's, at the default contrast 4) read as a height, `bump_height`
-// output pixels per unit: its slope from the next pixels' means, added to the relief light's
-// surface (or lit alone with the relief off). Each neighbor's MEAN over its samples: from one
-// sample a neighbor the shade was half noise (the study, 2026-11-26: 0.56 of its structure held
-// against a render shifted a third of a pixel, 0.89 from the means).
+// The statistic's gray (the layer's, at the default contrast, about the statistic's fit to the
+// picture when it has one) read as a height, `bump_height` output pixels per unit: its slope from
+// the next pixels' means, added to the relief light's surface (or lit alone with the relief off).
+// Each neighbor's MEAN over its samples: from one sample a neighbor the shade was half noise (the
+// study, 2026-11-26: 0.56 of its structure held against a render shifted a third of a pixel, 0.89
+// from the means).
 
 // The mean gray of the statistic in `lane` (1 the stripe average `aux.r`, 2 the triangle
-// inequality's `aux.g`) about its `center`, over the escaped texels of the texture's pixel `p`
-// (clamped to the texture), and how many there were. The bump's (E4) and the gloss's (E5).
-fn stat_mean(p: vec2<i32>, ss: u32, maxc: vec2<i32>, lane: u32, center: f32) -> vec2<f32> {
+// inequality's `aux.g`) about its `center` at `contrast`, over the escaped texels of the texture's
+// pixel `p` (clamped to the texture), and how many there were. The bump's (E4) and the gloss's (E5).
+fn stat_mean(p: vec2<i32>, ss: u32, maxc: vec2<i32>, lane: u32, center: f32, contrast: f32) -> vec2<f32> {
     var acc = 0.0;
     var n = 0.0;
     let q0 = clamp(p, vec2<i32>(0, 0), maxc / i32(ss)) * i32(ss);
@@ -5822,7 +5855,7 @@ fn stat_mean(p: vec2<i32>, ss: u32, maxc: vec2<i32>, lane: u32, center: f32) -> 
             if (textureLoad(iter_tex, q, 0).r >= 0.0) {
                 let a = textureLoad(aux_tex, q, 0);
                 let s = select(a.r, a.g, lane == 2u);
-                acc = acc + clamp(0.5 + 4.0 * (s - center), 0.0, 1.0);
+                acc = acc + clamp(0.5 + contrast * (s - center), 0.0, 1.0);
                 n = n + 1.0;
             }
         }
@@ -5836,12 +5869,13 @@ fn stat_mean(p: vec2<i32>, ss: u32, maxc: vec2<i32>, lane: u32, center: f32) -> 
 fn bump_term(pix: vec2<i32>, ss: u32, maxc: vec2<i32>) -> vec2<f32> {
     let lane = cu.bump_stat;
     let ctr = cu.bump_center;
-    let c = stat_mean(pix, ss, maxc, lane, ctr);
+    let k = cu.bump_contrast;
+    let c = stat_mean(pix, ss, maxc, lane, ctr, k);
     if (c.y == 0.0) { return vec2<f32>(0.0); }
-    let l = stat_mean(pix - vec2<i32>(1, 0), ss, maxc, lane, ctr);
-    let r = stat_mean(pix + vec2<i32>(1, 0), ss, maxc, lane, ctr);
-    let u = stat_mean(pix - vec2<i32>(0, 1), ss, maxc, lane, ctr);
-    let d = stat_mean(pix + vec2<i32>(0, 1), ss, maxc, lane, ctr);
+    let l = stat_mean(pix - vec2<i32>(1, 0), ss, maxc, lane, ctr, k);
+    let r = stat_mean(pix + vec2<i32>(1, 0), ss, maxc, lane, ctr, k);
+    let u = stat_mean(pix - vec2<i32>(0, 1), ss, maxc, lane, ctr, k);
+    let d = stat_mean(pix + vec2<i32>(0, 1), ss, maxc, lane, ctr, k);
     let gx = (select(c.x, r.x, r.y > 0.0) - select(c.x, l.x, l.y > 0.0)) * 0.5;
     let gy_down = (select(c.x, d.x, d.y > 0.0) - select(c.x, u.x, u.y > 0.0)) * 0.5;
     return -cu.bump_height * vec2<f32>(gx, -gy_down);
@@ -6415,7 +6449,7 @@ fn fs_color(in: VsOut) -> @location(0) vec4<f32> {
                 // `1 − amount + amount · gray` (`fractadyne_core::coloring::gloss_weight`). Off (lane
                 // 0), the highlight as it was, to the bit.
                 if (cu.gloss_stat != 0u && cu.color_method == METHOD_SMOOTH) {
-                    let gm = stat_mean(pix, ss, maxc, cu.gloss_stat, cu.gloss_center);
+                    let gm = stat_mean(pix, ss, maxc, cu.gloss_stat, cu.gloss_center, cu.gloss_contrast);
                     if (gm.y > 0.0) {
                         hl = hl * (1.0 - cu.gloss_amount + cu.gloss_amount * gm.x);
                     }

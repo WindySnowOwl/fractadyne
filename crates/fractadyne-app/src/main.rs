@@ -98,6 +98,7 @@ mod update;
 mod video_pipe;
 mod coloring_fields;
 mod coloring_hook;
+mod layer_fit;
 mod startup_shaders;
 mod trap_cycle;
 mod trap_fit;
@@ -2301,6 +2302,16 @@ struct Perf {
     inside_pal: [Option<(f32, f32)>; 2],
     inside_shown: [Option<(f32, f32)>; 2],
     inside_sig: [u64; 2],
+    /// The layer's fit per view (`layer_fit`): its sink (`fractadyne_gpu::CTR_STAT_HIST`), the
+    /// range the next frames bin each statistic over, and per statistic (`[stripe, triangle]`) the
+    /// window fed and the one shown, the view it was taken at, and whether it came from a resolved
+    /// reading.
+    stat_sink: [fractadyne_gpu::StatFitSink; 2],
+    stat_range: [fractadyne_gpu::StatHistRange; 2],
+    stat_fed: [[Option<(f32, f32)>; 2]; 2],
+    stat_shown: [[Option<(f32, f32)>; 2]; 2],
+    stat_sig: [[u64; 2]; 2],
+    stat_resolved: [[bool; 2]; 2],
     /// Live sink for the escape field's LOCAL GRADIENT — `(Σ|Δ|×16) << 32 | (samples + 1)`. The
     /// auto-normalization predicate keys on this rather than on the escape RANGE: aliasing is a
     /// local property (how far the palette moves between neighboring pixels), not a global one.
@@ -3095,6 +3106,12 @@ impl Default for Perf {
             inside_pal: [None, None],
             inside_shown: [None, None],
             inside_sig: [0, 0],
+            stat_sink: [Default::default(), Default::default()],
+            stat_range: [Default::default(), Default::default()],
+            stat_fed: [[None; 2]; 2],
+            stat_shown: [[None; 2]; 2],
+            stat_sig: [[0; 2]; 2],
+            stat_resolved: [[false; 2]; 2],
             grad_sink: [
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -18027,6 +18044,8 @@ impl FractadyneApp {
             || (p.norm_shown[v].is_some() && p.norm_shown[v] != p.norm_pal[v])
             // Equalize colors' distribution gliding to the fed one (C6; the trap's own, C6c).
             || { let [fed, shown] = self.eq_dists(v); fed != shown }
+            // The statistics' fit gliding to the fed one (`layer_fit`).
+            || { let [f0, s0, f1, s1] = self.stat_windows(v); f0 != s0 || f1 != s1 }
             // A linked Julia pane moves with the set's map (C11).
             || (v == 1 && self.julia_linked() && self.palette_moving(0))
     }
@@ -19437,6 +19456,11 @@ impl FractadyneApp {
         for r in self.inside_windows(view) {
             r.map(|(lo, hi)| (lo.to_bits(), hi.to_bits())).hash(&mut h);
         }
+        // ...and the statistics' fit, while the layer, the bump or the gloss draws one
+        // (`layer_fit`): it is held at rest and its glide lands, so this settles too.
+        for r in self.stat_windows(view) {
+            r.map(|(lo, hi)| (lo.to_bits(), hi.to_bits())).hash(&mut h);
+        }
         // …and the window DRAWN, which glides to the shown one after a change of picture
         // (`render::drawn_norm_step`), and a dissolve from another kind of map still under way
         // (`render::palette_fade_step`): both land exactly, so this settles too.
@@ -19516,6 +19540,10 @@ impl FractadyneApp {
         let [fed, shown] = self.accum_windows(view);
         let [in_fed, in_shown] = self.inside_windows(view);
         for r in [fed, shown, self.perf.norm_drawn[view].map(|d| d.win), in_fed, in_shown] {
+            r.map(|(lo, hi)| (lo.to_bits(), hi.to_bits())).hash(&mut h);
+        }
+        // The statistics' fit (`layer_fit`), as the inside's windows.
+        for r in self.stat_windows(view) {
             r.map(|(lo, hi)| (lo.to_bits(), hi.to_bits())).hash(&mut h);
         }
         // Equalize colors (C6, C6c): the distribution the remap is built from, fed and shown.

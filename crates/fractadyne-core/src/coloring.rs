@@ -2123,12 +2123,51 @@ impl BlendMode {
 }
 
 /// The statistic layer's contrast: its gray is `0.5 + contrast · (statistic − center)`, clamped,
-/// the statistic's center ([`BandTexture::center`]) the gray's middle. 4 maps the stripe's 1st to
-/// 99th percentile at the seahorse valley (0.37 to 0.62) about onto 0 to 1, where the hard light
-/// looked as the prototype's stretch to those percentiles did (2026-11-26); the GPU has no
-/// histogram of the statistic, so the stretch is fixed.
+/// the statistic's center the gray's middle. 4 maps the stripe's 1st to 99th percentile at the
+/// seahorse valley (0.37 to 0.62) about onto 0 to 1, where the hard light looked as the prototype's
+/// stretch to those percentiles did (2026-11-26). With a [`StatFit`] of the picture the contrast is
+/// relative to it: 4 is the fit's own stretch ([`StatFit::contrast`]).
 pub const LAYER_CONTRAST_DEFAULT: f32 = 4.0;
 pub const LAYER_CONTRAST_MAX: f32 = 16.0;
+
+/// The narrowest spread a [`StatFit`] is taken at: an even picture is not stretched past this.
+pub const STAT_FIT_MIN_WIDTH: f32 = 1.0e-5;
+
+/// A statistic fitted to the picture it colors (the layer, the bump and the gloss; TODO of
+/// 2026-12-09): the gray's middle at the picture's median, and the width of its 1st to 99th
+/// percentiles over the escaped pixels, which the default contrast maps onto 0 to 1.
+///
+/// ⭐**Why the picture's own.** The fixed center and stretch were measured at the seahorse valley.
+/// Deep, a whole orbit's average settles at a level the PLACE sets, its spread narrowing with depth,
+/// and the gray clamped whole: at the e4000 spiral (a Misiurewicz point) the stripe's median was
+/// 0.074 at 2^40 and 0.024 at 2^1661 (its 1st to 99th percentiles 0.0236 to 0.0261), every pixel
+/// black; at a star-shaped target 0.75 to 0.78, every pixel white. Fitted, both show their structure
+/// (the prototype, 2026-12-09), and the seahorse valley reads 0.51 and a stretch of 4.2, as before.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StatFit {
+    pub center: f32,
+    pub width: f32,
+}
+
+impl StatFit {
+    /// The fit of a window `(lo, hi)` centered on the median, as the app keeps and glides it.
+    pub fn of_window((lo, hi): (f32, f32)) -> StatFit {
+        StatFit {
+            center: 0.5 * (lo + hi),
+            width: hi - lo,
+        }
+    }
+    /// The contrast the gray takes for a `contrast` relative to the fit ([`LAYER_CONTRAST_DEFAULT`]
+    /// the fit's own stretch, the 1st to 99th percentiles onto 0 to 1).
+    pub fn contrast(self, contrast: f32) -> f32 {
+        let width = if self.width.is_finite() {
+            self.width.max(STAT_FIT_MIN_WIDTH)
+        } else {
+            1.0 / LAYER_CONTRAST_DEFAULT
+        };
+        contrast / (LAYER_CONTRAST_DEFAULT * width)
+    }
+}
 
 /// The statistic bump's height (coloring plan E4): output pixels of height per unit of the layer's
 /// gray ([`layer_gray`] at the default contrast), the study's 6 (2026-11-26: at the seahorse valley
