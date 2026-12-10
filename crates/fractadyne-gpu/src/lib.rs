@@ -155,6 +155,10 @@ pub(crate) struct IterUniforms {
     /// the radius within which an orbit is settled, `(re, im, radius², on)`; zeros, off. After the
     /// custom parameters, so no field moved.
     pub(crate) cycle_stop: [f32; 4],
+    /// THE LAYER'S FIT (the shader's `stat_hist`, [`StatHistRange::row`]): where each statistic's
+    /// histogram ([`CTR_STAT_HIST`]) starts and its buckets a unit; zeros, none counted. A row of its
+    /// own after the early stop's, so no field moved.
+    pub(crate) stat_hist: [f32; 4],
 }
 
 /// The trap's tail for the shader (`trap_tail_g`, `trap_tail_inv`, `trap_tail_b`,
@@ -239,16 +243,49 @@ pub struct StatLayering {
     pub opacity: f32,
 }
 
+/// Each statistic's fit to the picture (`fractadyne_core::coloring::StatFit`), the stripe average's
+/// and the triangle inequality's (`BandTexture::gpu_id` − 1): the layer, the bump and the gloss draw
+/// a statistic about its fit; `None`, about its fixed center at the fixed stretch.
+pub type StatFits = [Option<fractadyne_core::coloring::StatFit>; 2];
+
+/// The center and the gray's contrast of statistic `t` for a layer `contrast`: its fit's from
+/// `fits` ([`fractadyne_core::coloring::StatFit::contrast`]), else its fixed center and `contrast`.
+pub(crate) fn stat_center_contrast(
+    t: fractadyne_core::coloring::BandTexture,
+    contrast: f32,
+    fits: &StatFits,
+) -> (f32, f32) {
+    match (t.gpu_id() as usize)
+        .checked_sub(1)
+        .and_then(|i| fits.get(i).copied().flatten())
+    {
+        Some(fit) => (fit.center, fit.contrast(contrast)),
+        None => (t.center(), contrast),
+    }
+}
+
 /// The color uniform's statistic layer words (coloring plan E3): `(lane, blend, contrast,
 /// opacity, center)`, the lane 0 (none) but for the Smooth method with a layer at an opacity above
-/// 0, whose statistic the frame then accumulates. Off, the color pass is plain Smooth's.
-pub(crate) fn stat_layer_words(method: u32, l: StatLayering) -> (u32, u32, f32, f32, f32) {
+/// 0, whose statistic the frame then accumulates. Off, the color pass is plain Smooth's. The center
+/// and the contrast are the statistic's fit's when `fits` has one ([`stat_center_contrast`]).
+pub(crate) fn stat_layer_words(
+    method: u32,
+    l: StatLayering,
+    fits: &StatFits,
+) -> (u32, u32, f32, f32, f32) {
     let StatLayering { statistic: t, blend, contrast, opacity } = l;
     if method != fractadyne_core::coloring::ColorMethod::Smooth.gpu_id() || t == fractadyne_core::coloring::BandTexture::None || !(opacity > 0.0) {
         return (0, 0, 0.0, 0.0, 0.0);
     }
     let contrast = if contrast.is_finite() { contrast.max(0.0) } else { fractadyne_core::coloring::LAYER_CONTRAST_DEFAULT };
-    (t.gpu_id(), blend.gpu_id(), contrast, opacity.min(1.0), t.center())
+    let (center, contrast) = stat_center_contrast(t, contrast, fits);
+    (
+        t.gpu_id(),
+        blend.gpu_id(),
+        contrast,
+        opacity.min(1.0),
+        center,
+    )
 }
 
 /// The Smooth method's statistic bump as a frame draws it (coloring plan E4): the statistic's gray
@@ -261,15 +298,23 @@ pub struct StatBump {
     pub height: f32,
 }
 
-/// The color uniform's statistic bump words (coloring plan E4): `(lane, height, center)`, the lane
-/// 0 (none) but for the Smooth method with a bump of a height above 0, whose statistic the frame
-/// then accumulates. Off, the relief is as before to the bit.
-pub(crate) fn stat_bump_words(method: u32, b: StatBump) -> (u32, f32, f32) {
+/// The color uniform's statistic bump words (coloring plan E4): `(lane, height, center, contrast)`,
+/// the lane 0 (none) but for the Smooth method with a bump of a height above 0, whose statistic the
+/// frame then accumulates. Off, the relief is as before to the bit. The gray is the layer's at the
+/// default contrast, about the statistic's fit when `fits` has one ([`stat_center_contrast`]).
+pub(crate) fn stat_bump_words(method: u32, b: StatBump, fits: &StatFits) -> (u32, f32, f32, f32) {
     let StatBump { statistic: t, height } = b;
     if method != fractadyne_core::coloring::ColorMethod::Smooth.gpu_id() || t == fractadyne_core::coloring::BandTexture::None || !(height > 0.0) {
-        return (0, 0.0, 0.0);
+        return (0, 0.0, 0.0, 0.0);
     }
-    (t.gpu_id(), height.min(fractadyne_core::coloring::BUMP_HEIGHT_MAX), t.center())
+    let (center, contrast) =
+        stat_center_contrast(t, fractadyne_core::coloring::LAYER_CONTRAST_DEFAULT, fits);
+    (
+        t.gpu_id(),
+        height.min(fractadyne_core::coloring::BUMP_HEIGHT_MAX),
+        center,
+        contrast,
+    )
 }
 
 /// The Smooth method's gloss as a frame draws it (coloring plan E5): the relief light's highlight
@@ -282,15 +327,38 @@ pub struct StatGloss {
     pub amount: f32,
 }
 
-/// The color uniform's gloss words (coloring plan E5): `(lane, amount, center)`, the lane 0 (none)
-/// but for the Smooth method with a gloss of an amount above 0, whose statistic the frame then
-/// accumulates. Off, the highlight is as before to the bit.
-pub(crate) fn stat_gloss_words(method: u32, g: StatGloss) -> (u32, f32, f32) {
+/// The color uniform's gloss words (coloring plan E5): `(lane, amount, center, contrast)`, the lane
+/// 0 (none) but for the Smooth method with a gloss of an amount above 0, whose statistic the frame
+/// then accumulates. Off, the highlight is as before to the bit. The gray is the layer's at the
+/// default contrast, about the statistic's fit when `fits` has one ([`stat_center_contrast`]).
+pub(crate) fn stat_gloss_words(method: u32, g: StatGloss, fits: &StatFits) -> (u32, f32, f32, f32) {
     let StatGloss { statistic: t, amount } = g;
     if method != fractadyne_core::coloring::ColorMethod::Smooth.gpu_id() || t == fractadyne_core::coloring::BandTexture::None || !(amount > 0.0) {
-        return (0, 0.0, 0.0);
+        return (0, 0.0, 0.0, 0.0);
     }
-    (t.gpu_id(), amount.min(1.0), t.center())
+    let (center, contrast) =
+        stat_center_contrast(t, fractadyne_core::coloring::LAYER_CONTRAST_DEFAULT, fits);
+    (t.gpu_id(), amount.min(1.0), center, contrast)
+}
+
+/// Which statistics a frame's layer, bump and gloss draw, `[stripe, triangle]`: the ones whose
+/// histograms ([`CTR_STAT_HIST`]) a fit needs counted.
+pub fn stat_fit_lanes(method: u32, l: StatLayering, b: StatBump, g: StatGloss) -> [bool; 2] {
+    let none = StatFits::default();
+    let mut lanes = [false; 2];
+    for lane in [
+        stat_layer_words(method, l, &none).0,
+        stat_bump_words(method, b, &none).0,
+        stat_gloss_words(method, g, &none).0,
+    ] {
+        if let Some(on) = (lane as usize)
+            .checked_sub(1)
+            .and_then(|i| lanes.get_mut(i))
+        {
+            *on = true;
+        }
+    }
+    lanes
 }
 
 /// The colorings by the angle of the escaping orbit's final z as a frame draws them (coloring plan
@@ -1064,7 +1132,11 @@ pub(crate) struct ColorUniforms {
     /// ([`InteriorShade::period_trap`]). A new 16-byte row; `ColorU` mirrors it.
     pub(crate) period_trap_lo: f32,
     pub(crate) period_trap_k: f32,
-    pub(crate) _pad_pt: [f32; 2],
+    /// The gray's contrast for the bump and the gloss ([`stat_bump_words`], [`stat_gloss_words`]):
+    /// the default's, or their statistic's fit's. In what were this row's pad words; `ColorU`
+    /// mirrors them.
+    pub(crate) bump_contrast: f32,
+    pub(crate) gloss_contrast: f32,
 }
 
 /// [`ColorUniforms::tap_stride`] for a palette-browser thumbnail colored from a texture built at
@@ -1888,6 +1960,9 @@ struct CounterRead {
     /// The submitting frame's `MandelbrotParams::norm_base`, recorded with `norm_sig`: what its
     /// fine escape histogram's buckets were measured from.
     norm_base: f32,
+    /// The submitting frame's `MandelbrotParams::stat_hist`: what its statistics histograms were
+    /// binned over.
+    stat_hist: StatHistRange,
     /// The count base its pass stored at (coloring plan D2), recorded with `norm_sig`: the escape
     /// range is handed on as the counts themselves.
     count_base: u32,
@@ -1918,6 +1993,7 @@ impl CounterRead {
             norm_sig: 0,
             norm_complete: true,
             norm_base: 0.0,
+            stat_hist: StatHistRange::default(),
             count_base: 0,
             content_tag: 0,
             content_cursor: 0,
@@ -1948,6 +2024,7 @@ impl CounterRead {
         trap_out: Option<&Arc<std::sync::atomic::AtomicU64>>,
         trap_dist_out: Option<&TrapDistSink>,
         inside_out: Option<&Arc<std::sync::atomic::AtomicU64>>,
+        stat_out: Option<&StatFitSink>,
     ) {
         use std::sync::atomic::Ordering::SeqCst;
         match self.state {
@@ -2014,6 +2091,17 @@ impl CounterRead {
                         }) {
                             if let Some(o) = inside_out {
                                 o.store(((lo.to_bits() as u64) << 32) | hi.to_bits() as u64, SeqCst);
+                            }
+                        }
+                        // ...and the layer's fit: the statistics' histograms, with the range each
+                        // was binned over (a frame that counted none publishes nothing).
+                        let lanes = [0, 1].map(|i| {
+                            let start = CTR_STAT_HIST + i * STAT_HIST_BUCKETS;
+                            self.stat_hist.lanes[i].and_then(|r| stat_reading(&slots[start..start + STAT_HIST_BUCKETS], r))
+                        });
+                        if let Some(o) = stat_out.filter(|_| lanes.iter().any(Option::is_some)) {
+                            if let Ok(mut g) = o.lock() {
+                                *g = Some(StatReadings { lanes, range: self.stat_hist });
                             }
                         }
                         // The frame's content, tagged with the render that produced it (the
@@ -3065,7 +3153,7 @@ pub(crate) fn make_iter_bg(
 /// atomics per pixel — negligible next to the iteration loop. This is the "did the code
 /// path actually execute?" detector (the F4 dead-NaN-marker lesson): a render that claims
 /// to exercise rebasing/extended samples/BLA must show nonzero counts.
-pub const COUNTER_SLOTS: usize = CTR_BELOW_BASE + 1;
+pub const COUNTER_SLOTS: usize = CTR_STAT_HIST + 2 * STAT_HIST_BUCKETS;
 /// Slot indices (keep in sync with mandelbrot.wgsl's `CTR_*` constants).
 pub const CTR_REBASE: usize = 0; // Zhuoran rebases taken (mode 2)
 pub const CTR_EXT_SAMPLE: usize = 1; // extended-range orbit samples decoded (mode 2)
@@ -3296,6 +3384,142 @@ pub fn shape_value(kind: fractadyne_core::coloring::ShapeKind, mean: f64) -> f64
 /// a base set too high. Every pixel, not a grid: one is enough to make the frame wrong.
 pub const CTR_BELOW_BASE: usize = CTR_TRAP_HIST_IN + TRAP_HIST_BUCKETS;
 
+/// First of two histograms of [`STAT_HIST_BUCKETS`] slots, of the statistics the layer, the bump
+/// and the gloss draw over the escaped pixels (the shader's `stat_hist_commit`, on the 4x4 grid):
+/// the stripe average's, then the triangle inequality's. Each is binned over the range the frame
+/// was given ([`StatHistRange`]), and read by [`stat_reading`].
+pub const CTR_STAT_HIST: usize = CTR_BELOW_BASE + 1;
+/// Buckets in each of [`CTR_STAT_HIST`]'s histograms.
+pub const STAT_HIST_BUCKETS: usize = 512;
+/// The range both statistics fall in, a little wider: the stripe average is a mean of
+/// `0.5 + 0.5 sin`, the triangle inequality's of a ratio in 0 to 1.
+pub const STAT_FULL_RANGE: (f32, f32) = (-0.01, 1.01);
+
+/// Where a frame bins each statistic the layer's fit reads ([`CTR_STAT_HIST`]): per lane (the
+/// stripe average, the triangle inequality's) the value at the bottom of the first bucket and the
+/// buckets a unit; a lane at `None` is not counted.
+///
+/// ⭐**A range the app moves, not a fixed one.** Deep, a whole orbit's average varies by a few
+/// thousandths across the view (0.0236 to 0.0261 at the e4000 spiral, 2^1661), which buckets over
+/// 0 to 1 hold in one or two. The first frame bins over [`STAT_FULL_RANGE`]; each reading then sets
+/// the next frames' range about what it found ([`next_stat_range`]), so the next reading resolves
+/// the spread in a hundred buckets or more.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StatHistRange {
+    pub lanes: [Option<(f32, f32)>; 2],
+}
+
+impl StatHistRange {
+    /// A lane over the whole of [`STAT_FULL_RANGE`].
+    pub fn full() -> (f32, f32) {
+        let (lo, hi) = STAT_FULL_RANGE;
+        (lo, STAT_HIST_BUCKETS as f32 / (hi - lo))
+    }
+    /// The shader's `stat_hist` row: `(lo, per)` a lane, `per` 0 for a lane not counted.
+    pub(crate) fn row(&self) -> [f32; 4] {
+        let [a, b] = self.lanes.map(|l| l.unwrap_or((0.0, 0.0)));
+        [a.0, a.1, b.0, b.1]
+    }
+}
+
+/// One statistic's distribution over a frame's escaped pixels ([`stat_reading`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StatReading {
+    pub median: f32,
+    pub p1: f32,
+    pub p99: f32,
+    /// How many pixels it counted (the 4x4 grid's).
+    pub samples: u64,
+    /// Whether it ran off the range it was binned over: 1% of its samples or more in an end bucket,
+    /// which holds everything past the range.
+    pub ran_off: bool,
+    /// Whether that range resolved it: it did not run off, and its 1st to 99th percentiles span at
+    /// least [`STAT_RESOLVED_BUCKETS`] buckets.
+    pub resolved: bool,
+}
+
+impl StatReading {
+    /// Its fit as a window centered on its median, its 1st to 99th percentiles wide: what the app
+    /// holds and glides (`fractadyne_core::coloring::StatFit::of_window`).
+    pub fn window(&self) -> (f32, f32) {
+        let half = 0.5 * (self.p99 - self.p1);
+        (self.median - half, self.median + half)
+    }
+}
+
+/// The buckets a statistic's 1st to 99th percentiles must span for its reading to be resolved.
+pub const STAT_RESOLVED_BUCKETS: f32 = 32.0;
+
+/// What a frame's statistics histograms read, each with the range it was binned over: published by
+/// the frame that counted them (`MandelbrotParams::stat_fit_out`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StatReadings {
+    pub lanes: [Option<StatReading>; 2],
+    pub range: StatHistRange,
+}
+
+pub type StatFitSink = Arc<std::sync::Mutex<Option<StatReadings>>>;
+
+/// The distribution in one of [`CTR_STAT_HIST`]'s histograms, binned over `(lo, per)`: its median
+/// and 1st and 99th percentiles, each interpolated inside the bucket it falls in. `None` for fewer
+/// than 64 samples (no frame that counts it, or too few escaped pixels to say).
+pub fn stat_reading(hist: &[u32], (lo, per): (f32, f32)) -> Option<StatReading> {
+    let total: u64 = hist.iter().map(|&n| u64::from(n)).sum();
+    if total < 64 || per.is_nan() || per <= 0.0 || hist.is_empty() {
+        return None;
+    }
+    let (lo, per) = (f64::from(lo), f64::from(per));
+    let at = |frac: f64| -> f64 {
+        let want = frac * total as f64;
+        let mut cum = 0.0;
+        for (k, &n) in hist.iter().enumerate() {
+            let next = cum + f64::from(n);
+            if n > 0 && next >= want {
+                let inside = ((want - cum) / f64::from(n)).clamp(0.0, 1.0);
+                return lo + (k as f64 + inside) / per;
+            }
+            cum = next;
+        }
+        lo + hist.len() as f64 / per
+    };
+    let (median, p1, p99) = (at(0.5), at(0.01), at(0.99));
+    let ends = u64::from(hist[0]).max(u64::from(hist[hist.len() - 1]));
+    let ran_off = ends as f64 >= 0.01 * total as f64;
+    let resolved = !ran_off && (p99 - p1) * per >= f64::from(STAT_RESOLVED_BUCKETS);
+    Some(StatReading {
+        median: median as f32,
+        p1: p1 as f32,
+        p99: p99 as f32,
+        samples: total,
+        ran_off,
+        resolved,
+    })
+}
+
+/// The range the next frames bin a statistic over after a reading `r` binned over `cur`: the
+/// reading's 1st to 99th percentiles and as much again each side, at least 8 of `cur`'s buckets
+/// across (so a reading one or two buckets held is widened enough to hold it again), within
+/// [`STAT_FULL_RANGE`]. The whole range again when there was no reading, or when it ran off the end
+/// of `cur`.
+pub fn next_stat_range(r: Option<&StatReading>, cur: (f32, f32)) -> (f32, f32) {
+    let full = StatHistRange::full();
+    let Some(r) = r else { return full };
+    if r.ran_off || cur.1.is_nan() || cur.1 <= 0.0 || !r.p1.is_finite() || !r.p99.is_finite() {
+        return full;
+    }
+    let spread = r.p99 - r.p1;
+    let width = spread
+        .max(8.0 / cur.1)
+        .max(fractadyne_core::coloring::STAT_FIT_MIN_WIDTH);
+    let (flo, fhi) = STAT_FULL_RANGE;
+    let lo = (r.p1 - width).max(flo);
+    let hi = (r.p99 + width).min(fhi);
+    if hi.is_nan() || lo.is_nan() || hi <= lo {
+        return full;
+    }
+    (lo, STAT_HIST_BUCKETS as f32 / (hi - lo))
+}
+
 /// The palette window `(lo, hi)` of a [`CTR_TRAP_HIST`] histogram: the values at quantiles `q.0`
 /// and `q.1` of its samples, interpolated inside the bucket each falls in. `None` for fewer than 16
 /// samples (no orbit-trap frame, or one too small to say) or a window narrower than one bucket.
@@ -3364,6 +3588,10 @@ pub type TrapDistSink = Arc<std::sync::Mutex<Option<fractadyne_core::coloring::Q
 #[cfg(test)]
 #[path = "../tests/unit/trap_hist_tests.rs"]
 mod trap_hist_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/stat_hist_tests.rs"]
+mod stat_hist_tests;
 
 /// Where a frame's [`StepStats`] are published for the app (`MandelbrotParams::step_out`).
 pub type StepSink = Arc<std::sync::Mutex<Option<StepStats>>>;
@@ -5032,6 +5260,15 @@ pub struct MandelbrotParams {
     /// [`INSIDE_WINDOW_QUANTILES`], C4), packed and drained as `trap_window_out`; published only by a
     /// frame that counted inside values. `None` disables it.
     pub inside_window_out: Option<Arc<std::sync::atomic::AtomicU64>>,
+    /// Where this frame's iterate bins the statistics the layer's fit reads ([`CTR_STAT_HIST`]);
+    /// lanes at `None` are not counted. Not in the iteration key: it changes no picture.
+    pub stat_hist: StatHistRange,
+    /// Sink for what those histograms read ([`StatReadings`]), with the range they were binned over;
+    /// published by a frame that counted any. `None` disables it.
+    pub stat_fit_out: Option<StatFitSink>,
+    /// The fit the layer, the bump and the gloss draw their statistic about ([`StatFits`]); `None`
+    /// lanes keep the fixed center and stretch.
+    pub stat_fit: StatFits,
     /// Opaque identity of the RENDER this frame's pixels belong to (a pinned refresh's passes all
     /// carry the pin's tag; any other frame its own). Handed back with the frame's
     /// [`ContentReading`] so the app can tell which render a reading describes, the way
@@ -5502,6 +5739,9 @@ impl Default for MandelbrotParams {
             trap_window_out: None,
             trap_dist_out: None,
             inside_window_out: None,
+            stat_hist: StatHistRange::default(),
+            stat_fit_out: None,
+            stat_fit: StatFits::default(),
             content_tag: 0,
             content_out: None,
             view_stamp: 0,
@@ -5946,6 +6186,7 @@ impl CallbackTrait for MandelbrotParams {
             self.trap_window_out.as_ref(),
             self.trap_dist_out.as_ref(),
             self.inside_window_out.as_ref(),
+            self.stat_fit_out.as_ref(),
         );
 
         // The offscreen iteration texture is (resolution × ss). It must not exceed
@@ -6230,19 +6471,19 @@ impl CallbackTrait for MandelbrotParams {
             eq_knots: eqw.knots,
             fade_eq_knots: eqw.fade_knots,
             band_tex_near: band_texture_words(self.color_method, self.band_texture).3,
-            layer_stat: stat_layer_words(self.color_method, self.stat_layer).0,
-            layer_blend: stat_layer_words(self.color_method, self.stat_layer).1,
-            layer_contrast: stat_layer_words(self.color_method, self.stat_layer).2,
-            layer_opacity: stat_layer_words(self.color_method, self.stat_layer).3,
-            layer_center: stat_layer_words(self.color_method, self.stat_layer).4,
+            layer_stat: stat_layer_words(self.color_method, self.stat_layer, &self.stat_fit).0,
+            layer_blend: stat_layer_words(self.color_method, self.stat_layer, &self.stat_fit).1,
+            layer_contrast: stat_layer_words(self.color_method, self.stat_layer, &self.stat_fit).2,
+            layer_opacity: stat_layer_words(self.color_method, self.stat_layer, &self.stat_fit).3,
+            layer_center: stat_layer_words(self.color_method, self.stat_layer, &self.stat_fit).4,
             uv_turn: self.uv_turn,
-            bump_stat: stat_bump_words(self.color_method, self.stat_bump).0,
-            bump_height: stat_bump_words(self.color_method, self.stat_bump).1,
-            bump_center: stat_bump_words(self.color_method, self.stat_bump).2,
+            bump_stat: stat_bump_words(self.color_method, self.stat_bump, &self.stat_fit).0,
+            bump_height: stat_bump_words(self.color_method, self.stat_bump, &self.stat_fit).1,
+            bump_center: stat_bump_words(self.color_method, self.stat_bump, &self.stat_fit).2,
             period_strength: iw.period_strength,
-            gloss_stat: stat_gloss_words(self.color_method, self.stat_gloss).0,
-            gloss_amount: stat_gloss_words(self.color_method, self.stat_gloss).1,
-            gloss_center: stat_gloss_words(self.color_method, self.stat_gloss).2,
+            gloss_stat: stat_gloss_words(self.color_method, self.stat_gloss, &self.stat_fit).0,
+            gloss_amount: stat_gloss_words(self.color_method, self.stat_gloss, &self.stat_fit).1,
+            gloss_center: stat_gloss_words(self.color_method, self.stat_gloss, &self.stat_fit).2,
             count_base: color_base as f32,
             angle_phase: self.angle.gpu_phase(),
             binary_strength: self.angle.gpu_binary(),
@@ -6250,7 +6491,8 @@ impl CallbackTrait for MandelbrotParams {
             ray_base: angle_form_words(self.formula).1,
             period_trap_lo: iw.period_trap[0],
             period_trap_k: iw.period_trap[1],
-            _pad_pt: [0.0; 2],
+            bump_contrast: stat_bump_words(self.color_method, self.stat_bump, &self.stat_fit).3,
+            gloss_contrast: stat_gloss_words(self.color_method, self.stat_gloss, &self.stat_fit).3,
         };
         queue.write_buffer(&view.color_uniform, 0, bytemuck::bytes_of(&cu));
         view.last_cu = Some(cu);
@@ -6441,6 +6683,7 @@ impl CallbackTrait for MandelbrotParams {
                 basin_k: basin_rows(self.basin.as_ref()).1,
                 cparam: custom::uniform_params(self.custom.as_deref()),
                 cycle_stop: cycle_stop_row(self.cycle_stop),
+                stat_hist: self.stat_hist.row(),
             };
             // A split pass is a single full-frame pass by definition (`MandelbrotParams::split`).
             let split_on = self.split[0] > 1 && self.chunk_range.is_none() && self.tile.is_none();
@@ -6844,6 +7087,7 @@ impl CallbackTrait for MandelbrotParams {
                 view.counter_read.norm_sig = self.norm_sig;
                 view.counter_read.norm_complete = self.norm_complete;
                 view.counter_read.norm_base = self.norm_base;
+                view.counter_read.stat_hist = self.stat_hist;
                 view.counter_read.count_base = base;
                 view.counter_read.content_tag = self.content_tag;
                 view.counter_read.content_cursor =

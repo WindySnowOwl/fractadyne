@@ -286,7 +286,7 @@ pub(crate) const FIELDS: [Field; 88] = [
     Field {
         key: "stat_layer_contrast",
         name: "statistic layer contrast",
-        doc: "The statistic layer's contrast: its gray is 0.5 + contrast × (statistic − its center), 0 to 16 (4 when left out; with `stat_layer`).",
+        doc: "The statistic layer's contrast, relative to the picture: its gray's middle is the picture's median value of the statistic, and 4 spreads its 1st to 99th percentiles from black to white, 0 to 16 (4 when left out; with `stat_layer`).",
         access: Access::Real(
             |s| s.stat_layer_contrast,
             |s, v| s.stat_layer_contrast = v,

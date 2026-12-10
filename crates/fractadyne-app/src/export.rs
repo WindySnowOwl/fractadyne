@@ -2419,12 +2419,14 @@ impl FractadyneApp {
         // A palette fitted to the picture's own values (the orbit trap with "Always fit range", the
         // orbit's shape always: coloring plan F3) is fitted to this frame, as a tour's frame is: a
         // headless run has no live window to take it from, and the fixed rate it fell back to drew
-        // the orbit's shape nearly one color.
+        // the orbit's shape nearly one color. The statistics the layer, the bump and the gloss draw
+        // are fitted to it likewise (`layer_fit`).
         let job = match self.build_export_job() {
-            ExportJob::Single(mut req)
-                if self.fractal != FractalKind::LSystem && self.trap_fit_wanted() =>
-            {
-                self.fit_trap_to_frame(device, queue, &mut req, &AtomicBool::new(false));
+            ExportJob::Single(mut req) if self.fractal != FractalKind::LSystem => {
+                if self.trap_fit_wanted() {
+                    self.fit_trap_to_frame(device, queue, &mut req, &AtomicBool::new(false));
+                }
+                self.fit_layer_to_frame(device, queue, &mut req);
                 ExportJob::Single(req)
             }
             j => j,

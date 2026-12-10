@@ -12,6 +12,16 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The statistics layer, bump and gloss are fitted to each picture.** Their gray had a fixed
+  middle and stretch, measured in the seahorse valley. Deep, an orbit's whole-orbit average settles
+  at a level the place sets, so the layer clamped every pixel to black (the spiral in
+  `validation/e4000-misiurewicz.fdn`, from about 2^40) or to white (a star-shaped target at
+  2^40), and the bump and gloss went flat there. The gray's middle is now the picture's median
+  value of the statistic, and the default contrast of 4 spreads its 1st to 99th percentiles from
+  black to white: those views show their structure, and the seahorse valley looks as before. The
+  live view measures the screen (a histogram on the graphics card that narrows to wherever the
+  values are), and a `--render` or a rendered tour measures its own picture first. The Contrast
+  slider is relative to the picture now.
 - **A deep view that holds its picture no longer resumes an old calculation when a new reference
   arrives.** At extreme depth the view holds its last picture while a reference orbit builds. When
   the reference arrived, that frame could still run the step it had planned for the old one: it

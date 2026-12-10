@@ -5146,6 +5146,10 @@ impl FractadyneApp {
             stat_layer: self.coloring.stat_layering(),
             stat_bump: self.coloring.stat_bumping(),
             stat_gloss: self.coloring.stat_glossing(),
+            // The screen's fit, as the trap's palettes take the screen's window; an offline render
+            // measures its own (`fit_layer_to_frame`).
+            stat_fit: self.stat_fits_shown((self.dual && julia) as usize),
+            stat_hist: Default::default(),
             steps: self.coloring.steps as f32,
             edge: self.effects.edge_shade(),
             grid: self.effects.grid_lines(self.coloring.rays),
@@ -5253,6 +5257,9 @@ pub(crate) fn params_to_request(p: &fractadyne_gpu::MandelbrotParams) -> fractad
         stat_layer: p.stat_layer,
         stat_bump: p.stat_bump,
         stat_gloss: p.stat_gloss,
+        stat_fit: p.stat_fit,
+        // A worker's passes count nothing for the window (`twin::headless` drops the sink too).
+        stat_hist: Default::default(),
         steps: p.steps,
         edge: p.edge,
         grid: p.grid,
@@ -6581,6 +6588,9 @@ impl FractadyneApp {
                 self.perf.norm_sink[vb].store(u64::MAX, SeqCst);
                 self.perf.trap_sink[vb].store(u64::MAX, SeqCst);
                 self.perf.inside_sink[vb].store(u64::MAX, SeqCst);
+                if let Ok(mut h) = self.perf.stat_sink[vb].lock() {
+                    *h = None;
+                }
                 if let Ok(mut h) = self.perf.hist_sink[vb].lock() {
                     *h = None; // same reading, same verdict: it was measured somewhere else
                 }
@@ -6908,6 +6918,8 @@ impl FractadyneApp {
             self.trap_window_drain(vb, !interacting);
             // ...and the inside's (C4).
             self.inside_window_drain(vb, !interacting);
+            // ...and the statistics' fit for the layer, the bump and the gloss (`layer_fit`).
+            self.stat_fit_drain(vb, !interacting);
         }
         for e in climb.events.iter().filter(|e| !e.before_drains()) {
             e.trace();
@@ -8346,6 +8358,11 @@ impl FractadyneApp {
             stat_layer: self.coloring.stat_layering(),
             stat_bump: self.coloring.stat_bumping(),
             stat_gloss: self.coloring.stat_glossing(),
+            // The statistics' fit (`layer_fit`): the range this frame bins them over, where it
+            // publishes what they read, and the fit it colors by.
+            stat_hist: self.stat_hist_for(vs.min(1)),
+            stat_fit_out: Some(self.perf.stat_sink[vs.min(1)].clone()),
+            stat_fit: self.stat_fits_shown(vs.min(1)),
             steps: self.coloring.steps as f32,
             edge: self.effects.edge_shade(),
             grid: self.effects.grid_lines(self.coloring.rays),

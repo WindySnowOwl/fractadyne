@@ -4347,8 +4347,10 @@ impl FractadyneApp {
         // rather than per-frame.
         let mut norm_range: Option<crate::render::NormReading> = None;
         let mut norm_oversize_warned = false;
-        // The trap fit is said once, with the first frame's windows (`fit_trap_to_frame`).
+        // The trap fit is said once, with the first frame's windows (`fit_trap_to_frame`), and the
+        // layer's likewise (`fit_layer_to_frame`).
         let mut trap_fit_told = false;
+        let mut layer_fit_told = false;
         let want_normalize = pb.render.normalize;
         // (`TOUR_WORK_BUDGET`, the per-tile dispatch cap, is defined above the anchor handling.)
         // The reference lookahead is skipped when the next one would eat into the headroom
@@ -4723,6 +4725,12 @@ impl FractadyneApp {
                             if crate::diag::trace_on("accum") {
                                 crate::diag::trace("accum", format!("tour frame {fi}: trap fit {fit:?}"));
                             }
+                        }
+                        // ...and the statistics the layer, the bump and the gloss draw (`layer_fit`).
+                        let layer_fit = self.fit_layer_to_frame(device, queue, &mut req);
+                        if layer_fit.is_some() && !layer_fit_told {
+                            say(&format!("the statistics layer is fitted to each frame's own values (first frame: {layer_fit:?})"));
+                            layer_fit_told = true;
                         }
                         let r = fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel)
                             .map_err(|e| format!("frame {fi}: {e}"))?;

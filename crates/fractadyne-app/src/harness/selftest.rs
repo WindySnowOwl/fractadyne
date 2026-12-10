@@ -83,7 +83,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "width-independence", "coloring-matrix-quick", "color-sig", "coloring-reset", "julia-link", "fringe", "round-trip",
     "lanes", "hook", "transfer", "edges", "equipotentials", "relief", "equalize", "palette-oklab",
     "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
-    "stat-layer", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
+    "stat-layer", "stat-layer-fit", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
     "trap-tail-repeat", "formula-params", "tour-formula-values", "formula-slice", "value-stop", "value-drawn",
     "value-false-stop", "value-motion", "trap-windows", "trap-walk",
@@ -8501,6 +8501,14 @@ impl FractadyneApp {
                 (self.coloring.band_texture, self.coloring.stripe_freq, self.coloring.use_custom_palette),
                 (self.render_cfg.max_iter, self.render_cfg.auto_iter, self.render_cfg.series_approx, self.render_cfg.use_bla),
             ) = saved;
+        }
+
+        // ---- The statistics layer fitted to each picture (2026-12-09) ----
+        // A star-shaped target the fixed layer drew white: `stat_layer_fit`.
+        if want("stat-layer-fit") {
+            for c in self.stat_layer_fit_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
         }
 
         // ---- the Smooth method's statistic bump (coloring plan E4) ----
@@ -18066,6 +18074,7 @@ mod formula_slice;
 mod hold_view;
 mod round_trip;
 mod speed_rounds;
+mod stat_layer_fit;
 mod tour_coloring;
 mod tour_formula_values;
 mod tour_trap_fit;

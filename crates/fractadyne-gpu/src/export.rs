@@ -275,6 +275,14 @@ pub struct ExportRequest {
     pub stat_bump: crate::StatBump,
     /// The gloss — see `MandelbrotParams::stat_gloss`.
     pub stat_gloss: crate::StatGloss,
+    /// The statistics' fit to the picture — see `MandelbrotParams::stat_fit`. A frame from the live
+    /// view takes the screen's fit; an offline render measures its own picture first (the app's
+    /// `fit_layer_to_frame`).
+    pub stat_fit: crate::StatFits,
+    /// Where the export's iterate bins the statistics' histograms ([`crate::CTR_STAT_HIST`], in
+    /// `ExportResult::counters`); none by default. For a check of the live view's readings
+    /// against a frame's own values (the self-test's `stat-layer-fit`).
+    pub stat_hist: crate::StatHistRange,
     /// The angle colorings — see `MandelbrotParams::angle`.
     pub angle: crate::AngleColoring,
     /// Edge shading (coloring plan C3).
@@ -2356,7 +2364,13 @@ fn plan_tile_samples(plan: &ExportPlan) -> u64 {
 /// The plan of a request's tiles; a lit export's tiles take an apron (`ExportPlan::apron`).
 fn export_plan(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: bool) -> ExportPlan {
     // A statistic bump (E4) reads the next pixels' statistic as the relief reads their normals.
-    export_plan_with(limits, req, allow_chunking, req.light == 1 || crate::stat_bump_words(req.color_method, req.stat_bump).0 != 0)
+    export_plan_with(
+        limits,
+        req,
+        allow_chunking,
+        req.light == 1
+            || crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).0 != 0,
+    )
 }
 
 /// The tile, the occupancy grid and the chunk state's size with an apron of `apron` output pixels
@@ -2788,19 +2802,28 @@ impl<'a> TileRenderer<'a> {
             eq_knots: eqw.knots,
             fade_eq_knots: eqw.fade_knots,
             band_tex_near: crate::band_texture_words(req.color_method, req.band_texture).3,
-            layer_stat: crate::stat_layer_words(req.color_method, req.stat_layer).0,
-            layer_blend: crate::stat_layer_words(req.color_method, req.stat_layer).1,
-            layer_contrast: crate::stat_layer_words(req.color_method, req.stat_layer).2,
-            layer_opacity: crate::stat_layer_words(req.color_method, req.stat_layer).3,
-            layer_center: crate::stat_layer_words(req.color_method, req.stat_layer).4,
+            layer_stat: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).0,
+            layer_blend: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).1,
+            layer_contrast: crate::stat_layer_words(
+                req.color_method,
+                req.stat_layer,
+                &req.stat_fit,
+            )
+            .2,
+            layer_opacity: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit)
+                .3,
+            layer_center: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit)
+                .4,
             uv_turn: [0.0; 2],
-            bump_stat: crate::stat_bump_words(req.color_method, req.stat_bump).0,
-            bump_height: crate::stat_bump_words(req.color_method, req.stat_bump).1,
-            bump_center: crate::stat_bump_words(req.color_method, req.stat_bump).2,
+            bump_stat: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).0,
+            bump_height: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).1,
+            bump_center: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).2,
             period_strength: iw.period_strength,
-            gloss_stat: crate::stat_gloss_words(req.color_method, req.stat_gloss).0,
-            gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss).1,
-            gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss).2,
+            gloss_stat: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).0,
+            gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit)
+                .1,
+            gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit)
+                .2,
             count_base: req.count_base_fixed() as f32,
             angle_phase: req.angle.gpu_phase(),
             binary_strength: req.angle.gpu_binary(),
@@ -2808,7 +2831,13 @@ impl<'a> TileRenderer<'a> {
             ray_base: crate::angle_form_words(req.formula).1,
             period_trap_lo: iw.period_trap[0],
             period_trap_k: iw.period_trap[1],
-            _pad_pt: [0.0; 2],
+            bump_contrast: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).3,
+            gloss_contrast: crate::stat_gloss_words(
+                req.color_method,
+                req.stat_gloss,
+                &req.stat_fit,
+            )
+            .3,
         };
         queue.write_buffer(&color_uniform, 0, bytemuck::bytes_of(&cu));
         let split = |v: f64| -> (f32, f32) {
@@ -2923,6 +2952,7 @@ impl<'a> TileRenderer<'a> {
             basin_k: crate::basin_rows(req.basin.as_ref()).1,
             cparam: crate::custom::uniform_params(req.custom.as_deref()),
             cycle_stop: crate::cycle_stop_row(req.cycle_stop),
+            stat_hist: req.stat_hist.row(),
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4322,6 +4352,7 @@ fn render_iter_tiled_impl(
                 basin_k: crate::basin_rows(req.basin.as_ref()).1,
                 cparam: crate::custom::uniform_params(req.custom.as_deref()),
                 cycle_stop: crate::cycle_stop_row(req.cycle_stop),
+                stat_hist: req.stat_hist.row(),
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4900,6 +4931,7 @@ impl GatherPass {
                 basin_k: crate::basin_rows(req.basin.as_ref()).1,
                 cparam: crate::custom::uniform_params(req.custom.as_deref()),
                 cycle_stop: crate::cycle_stop_row(req.cycle_stop),
+                stat_hist: req.stat_hist.row(),
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5325,6 +5357,7 @@ fn render_iter_passes(
         basin_k: crate::basin_rows(req.basin.as_ref()).1,
         cparam: crate::custom::uniform_params(req.custom.as_deref()),
         cycle_stop: crate::cycle_stop_row(req.cycle_stop),
+        stat_hist: req.stat_hist.row(),
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {
@@ -5683,19 +5716,19 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         eq_knots: eqw.knots,
         fade_eq_knots: eqw.fade_knots,
         band_tex_near: crate::band_texture_words(req.color_method, req.band_texture).3,
-        layer_stat: crate::stat_layer_words(req.color_method, req.stat_layer).0,
-        layer_blend: crate::stat_layer_words(req.color_method, req.stat_layer).1,
-        layer_contrast: crate::stat_layer_words(req.color_method, req.stat_layer).2,
-        layer_opacity: crate::stat_layer_words(req.color_method, req.stat_layer).3,
-        layer_center: crate::stat_layer_words(req.color_method, req.stat_layer).4,
+        layer_stat: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).0,
+        layer_blend: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).1,
+        layer_contrast: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).2,
+        layer_opacity: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).3,
+        layer_center: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).4,
         uv_turn: [0.0; 2],
-        bump_stat: crate::stat_bump_words(req.color_method, req.stat_bump).0,
-        bump_height: crate::stat_bump_words(req.color_method, req.stat_bump).1,
-        bump_center: crate::stat_bump_words(req.color_method, req.stat_bump).2,
+        bump_stat: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).0,
+        bump_height: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).1,
+        bump_center: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).2,
         period_strength: iw.period_strength,
-        gloss_stat: crate::stat_gloss_words(req.color_method, req.stat_gloss).0,
-        gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss).1,
-        gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss).2,
+        gloss_stat: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).0,
+        gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).1,
+        gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).2,
         count_base: req.count_base_fixed() as f32,
         angle_phase: req.angle.gpu_phase(),
         binary_strength: req.angle.gpu_binary(),
@@ -5703,7 +5736,8 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         ray_base: crate::angle_form_words(req.formula).1,
         period_trap_lo: iw.period_trap[0],
         period_trap_k: iw.period_trap[1],
-        _pad_pt: [0.0; 2],
+        bump_contrast: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).3,
+        gloss_contrast: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).3,
     }
 }
 

@@ -790,6 +790,8 @@ impl MandelbrotParams {
         p.trap_window_out = None;
         p.trap_dist_out = None;
         p.inside_window_out = None;
+        // ...and the layer's fit: a twin's statistics are its own frame's.
+        p.stat_fit_out = None;
         p.content_out = None;
         p.content_stamp_out = None;
         p.pixels_stamp_out = None;
