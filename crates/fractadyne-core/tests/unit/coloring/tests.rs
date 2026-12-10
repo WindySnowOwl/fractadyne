@@ -34,7 +34,8 @@ fn the_keys_are_the_persisted_ones() {
             "square-wave",
             "outline",
             "ring-wave",
-            "ripples"
+            "ripples",
+            "polygon-wave"
         ]
     );
 }
@@ -417,21 +418,24 @@ fn each_trap_shape_says_what_it_uses() {
             ("outline", true, true, false),
             ("ring-wave", true, true, true),
             ("ripples", false, true, true),
+            ("polygon-wave", true, true, true),
         ]
     );
     // Which pipelines carry each shape's code: the six of F4 part 3 in the Extra ones, the two waves
     // in their own and the outline (F4 part 4) in its own, so adding each left the pipelines below
     // it as they were.
     let tiers: Vec<_> = TrapType::ALL.iter().map(|t| t.spec().tier).collect();
-    use TrapTier::{Base, Extra, Outline, Waves};
-    // The vibrating ring (coloring plan §12) in the waves' pipelines.
+    use TrapTier::{Base, Extra, Outline, Polygon, Waves};
+    // The vibrating ring and the ripples (coloring plan §12) in the waves' pipelines, the vibrating
+    // polygon in its own, below the outline's.
     assert_eq!(
         tiers,
         [
             Base, Base, Base, Extra, Extra, Extra, Extra, Extra, Extra, Waves, Waves, Outline,
-            Waves, Waves
+            Waves, Waves, Polygon
         ]
     );
+    assert!(Waves < Polygon && Polygon < Outline);
 }
 
 /// At the default placement every shape measures exactly as it always did, bit for bit: the
@@ -760,7 +764,7 @@ fn the_sine_wave_s_phase_shifts_it_along_itself() {
     // The standing ring keeps its phase too, for its wave (coloring plan §12; its own tests).
     for t in TrapType::ALL
         .into_iter()
-        .filter(|&t| !matches!(t, TrapType::Sine | TrapType::SquareWave | TrapType::RingWave | TrapType::Ripples))
+        .filter(|&t| !matches!(t, TrapType::Sine | TrapType::SquareWave | TrapType::RingWave | TrapType::Ripples | TrapType::PolygonWave))
     {
         assert!(!t.spec().phased, "{t:?}");
         assert_eq!(TrapPlace { phase: 40.0, ..TrapPlace::DEFAULT }.for_shape(t).phase, 0.0, "{t:?} keeps no phase");

@@ -406,6 +406,13 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     // The ripples' rings (coloring plan §12).
     "trap_rings",
     "interior_trap_rings",
+    // The vibrating polygon's sides, edge mode and edges' motion (coloring plan §12).
+    "trap_sides",
+    "trap_edge_mode",
+    "trap_edges",
+    "interior_trap_sides",
+    "interior_trap_edge_mode",
+    "interior_trap_edges",
     // The trap's tail (coloring plan F4, part 5), the method's trap and the inside's.
     "trap_tail", "trap_tail_len",
     // The inside's own trap (the trap method's inside colored by a trap of its own).
@@ -538,6 +545,12 @@ const TYPED_VIEW_KEYS: &[(&str, ValueKind)] = &[
     ("interior_trap_amplitude", ValueKind::Float),
     ("trap_rings", ValueKind::Uint),
     ("interior_trap_rings", ValueKind::Uint),
+    ("trap_sides", ValueKind::Uint),
+    ("trap_edge_mode", ValueKind::Uint),
+    ("trap_edges", ValueKind::EdgeMotion),
+    ("interior_trap_sides", ValueKind::Uint),
+    ("interior_trap_edge_mode", ValueKind::Uint),
+    ("interior_trap_edges", ValueKind::EdgeMotion),
     ("trap_tail", ValueKind::Flag),
     ("trap_tail_len", ValueKind::Uint),
     ("interior_trap", ValueKind::Trap),
@@ -650,6 +663,8 @@ enum ValueKind {
     EdgeCurve,
     /// The vibrating ring's wave (`RingWave::key`, coloring plan §12).
     RingWave,
+    /// How the vibrating polygon's edges swing (`EdgeMotion::key`, coloring plan §12).
+    EdgeMotion,
 }
 
 impl ValueKind {
@@ -676,6 +691,7 @@ impl ValueKind {
             ValueKind::BlendMode => fractadyne_core::coloring::BlendMode::parse_key(v).is_some(),
             ValueKind::EdgeCurve => fractadyne_core::coloring::EdgeCurve::parse_key(v).is_some(),
             ValueKind::RingWave => fractadyne_core::coloring::RingWave::parse_key(v).is_some(),
+            ValueKind::EdgeMotion => fractadyne_core::coloring::EdgeMotion::parse_key(v).is_some(),
             ValueKind::Rgb => {
                 let parts: Vec<&str> = v.split(',').collect();
                 parts.len() == 3 && parts.iter().all(|p| p.trim().parse::<f32>().is_ok())
@@ -702,6 +718,7 @@ impl ValueKind {
             ValueKind::BlendMode => one_of(fractadyne_core::coloring::BlendMode::ALL.iter().map(|b| b.key()).collect()),
             ValueKind::EdgeCurve => one_of(fractadyne_core::coloring::EdgeCurve::ALL.iter().map(|c| c.key()).collect()),
             ValueKind::RingWave => one_of(fractadyne_core::coloring::RingWave::ALL.iter().map(|w| w.key()).collect()),
+            ValueKind::EdgeMotion => one_of(fractadyne_core::coloring::EdgeMotion::ALL.iter().map(|m| m.key()).collect()),
             ValueKind::Interior => one_of(crate::InteriorMode::ALL.iter().map(|m| m.key()).collect()),
             ValueKind::PeriodShade => {
                 one_of(crate::PeriodShade::ALL.iter().map(|m| m.key()).collect())

@@ -22,6 +22,12 @@ detail is in the git history.
   as many as you like within its size (Rings), going on out to the escape circle and stopping there,
   so the outside stays smooth. The phase moves them outward, one spacing every 360°, with a new ring
   growing from the center, so the animation never jumps. Also `--trap ripples` with `--trap-rings`.
+- **A third new orbit trap shape: the vibrating polygon.** A regular polygon of 3 to 12 sides whose
+  edges vibrate like plucked strings between corners that stay put, in their first to eighth mode
+  (Sides, Edge mode, Amplitude). The edges swing together, alternately (with an even number of
+  sides), or in turn, which sends the swing round the polygon as the phase runs. Also
+  `--trap polygon-wave` with `--trap-sides`, `--trap-edge-mode`, `--trap-edges` (together,
+  alternate, in-turn) and `--trap-amplitude`.
 - **The statistics layer, bump and gloss are fitted to each picture.** Their gray had a fixed
   middle and stretch, measured in the seahorse valley. Deep, an orbit's whole-orbit average settles
   at a level the place sets, so the layer clamped every pixel to black (the spiral in

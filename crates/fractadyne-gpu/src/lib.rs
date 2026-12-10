@@ -2465,13 +2465,14 @@ struct Renderer {
     /// What the iterate pipelines are built from, kept for [`Self::iter_extra`].
     iter_src: std::sync::Arc<IterSrc>,
     /// The pair below with the trap shapes above the base compiled in, one for each tier
-    /// ([`TrapTier`]; `TRAP_EXTRA`, then `TRAP_WAVES`, then `TRAP_DRAWING` too), for a frame that
-    /// draws one ([`MandelbrotParams::trap_tier`]): all three built by a worker after start-up
-    /// ([`warm_trap_shapes`]), the Outline pair sooner by one of its own when a view has an outline
-    /// first ([`warm_trap_outline`]); any built when the app first needs it ([`prepare_trap_shapes_now`]).
-    /// Then the four with the period's walk compiled in (`PERIOD_WALK`, [`MandelbrotParams::period_walk`]),
-    /// the base's built by that worker too ([`iter_slot`]).
-    iter_tiers: [std::sync::Arc<TrapShapePipelines>; 15],
+    /// ([`TrapTier`]; `TRAP_EXTRA`, then `TRAP_WAVES`, `TRAP_EDGE_WAVES` and `TRAP_DRAWING` too), for a
+    /// frame that draws one ([`MandelbrotParams::trap_tier`]): all four built by a worker after
+    /// start-up ([`warm_trap_shapes`]), the Outline pair sooner by one of its own when a view has an
+    /// outline first ([`warm_trap_outline`]); any built when the app first needs it
+    /// ([`prepare_trap_shapes_now`]). Then every tier with the period's walk compiled in
+    /// (`PERIOD_WALK`, [`MandelbrotParams::period_walk`]), the base's built by that worker too, then
+    /// with the orbit's shape, then with both ([`iter_slot`]).
+    iter_tiers: [std::sync::Arc<TrapShapePipelines>; 4 * TIERS - 1],
     /// [`warm_trap_outline`] has started its worker: it starts one once.
     outline_warming: std::sync::atomic::AtomicBool,
     /// `fs_iterate`, whole or split by precision mode ([`iter_split`]).
@@ -2517,7 +2518,7 @@ struct Renderer {
     /// tier in df32 and direct, then a pair a tier in floatexp ([`trap_walk_slot`]): built by the
     /// start-up's worker ([`warm_trap_shapes`]), or the outline's sooner ([`warm_trap_outline`]), or
     /// when the app first needs one ([`prepare_trap_walk_now`]).
-    trap_walk: [std::sync::Arc<TrapWalkPipelines>; 8],
+    trap_walk: [std::sync::Arc<TrapWalkPipelines>; 2 * TIERS],
     /// 4-byte u32::MAX source for seeding the escape-range MIN counter slot per frame.
     esc_min_seed: wgpu::Buffer,
     /// Progressive on-settle supersampling: the fold pass (`fs_accum` → `ITER_FORMAT` average) and
@@ -2629,8 +2630,9 @@ struct CustomPipelines {
     /// ([`TrapTier`]), built when a frame first draws one of its shapes.
     module: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
-    /// The pairs above the base: the three tiers, then all four with the orbit's shape ([`Self::iter_pair`]).
-    extra: [std::sync::OnceLock<(wgpu::RenderPipeline, wgpu::RenderPipeline)>; 7],
+    /// The pairs above the base: the tiers above it, then every tier with the orbit's shape
+    /// ([`Self::iter_pair`]).
+    extra: [std::sync::OnceLock<(wgpu::RenderPipeline, wgpu::RenderPipeline)>; 2 * TIERS - 1],
     chunk: Option<(wgpu::RenderPipeline, wgpu::RenderPipeline)>,
     chunk_fe: Option<(wgpu::RenderPipeline, wgpu::RenderPipeline)>,
 }
@@ -2697,16 +2699,20 @@ fn tier_tag(tier: TrapTier) -> &'static str {
         TrapTier::Base => "",
         TrapTier::Extra => ".traps",
         TrapTier::Waves => ".waves",
+        TrapTier::Polygon => ".polygon",
         TrapTier::Outline => ".outline",
     }
 }
 
+/// How many trap tiers there are ([`TrapTier::ALL`]), the stride of the slots below.
+const TIERS: usize = TrapTier::ALL.len();
+
 /// Where the live renderer keeps the pair of a tier, the period's walk and the orbit's shape in
-/// `iter_tiers`: the three tiers above the base without either first, lowest first (the Extra pair
-/// at 0), then all four with the walk, then all four with the shape, then with both. Never the base
+/// `iter_tiers`: the tiers above the base without either first, lowest first (the Extra pair at 0),
+/// then every tier with the walk, then every tier with the shape, then with both. Never the base
 /// without them, which is the renderer's own pair.
 fn iter_slot(tier: TrapTier, walk: bool, shape: bool) -> usize {
-    tier as usize + 4 * usize::from(walk) + 8 * usize::from(shape) - 1
+    tier as usize + TIERS * usize::from(walk) + 2 * TIERS * usize::from(shape) - 1
 }
 
 /// A live trap walk's chunk pipeline and its resolve, once built.
@@ -2717,7 +2723,7 @@ static WALK_REFUSED_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 
 /// Where the live renderer keeps a trap walk's pair in `trap_walk`: by tier, floatexp's after the rest.
 fn trap_walk_slot(tier: TrapTier, fe: bool) -> usize {
-    tier as usize + 4 * usize::from(fe)
+    tier as usize + TIERS * usize::from(fe)
 }
 
 /// Build a live trap walk's pair: an export's trap windows' entry points and constants
@@ -2816,6 +2822,7 @@ fn build_trap_shapes(
     let what = match tier {
         TrapTier::Base => "the base",
         TrapTier::Waves => "the trap waves'",
+        TrapTier::Polygon => "the vibrating polygon's",
         TrapTier::Outline => "the trap outline's",
         TrapTier::Extra => "the trap shapes'",
     };
@@ -2841,7 +2848,7 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
     if render_state.adapter.get_info().backend == wgpu::Backend::Gl {
         return;
     }
-    let (src, extra, waves, outline, period, shape, walks) = {
+    let (src, extra, waves, polygon, outline, period, shape, walks) = {
         let guard = render_state.renderer.read();
         let Some(r) = guard.callback_resources.get::<Renderer>() else { return };
         let tier = |t, w, s| r.iter_tiers[iter_slot(t, w, s)].clone();
@@ -2849,6 +2856,7 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
             r.iter_src.clone(),
             tier(TrapTier::Extra, false, false),
             tier(TrapTier::Waves, false, false),
+            tier(TrapTier::Polygon, false, false),
             tier(TrapTier::Outline, false, false),
             tier(TrapTier::Base, true, false),
             tier(TrapTier::Base, false, true),
@@ -2872,6 +2880,10 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
             });
             waves.get_or_init(|| {
                 build_trap_shapes(&device, &src, "a worker", TrapTier::Waves, false, false)
+            });
+            // The vibrating polygon's (coloring plan §12), which the method sheet's cell draws.
+            polygon.get_or_init(|| {
+                build_trap_shapes(&device, &src, "a worker", TrapTier::Polygon, false, false)
             });
             outline.get_or_init(|| {
                 build_trap_shapes(&device, &src, "a worker", TrapTier::Outline, false, false)
@@ -2982,7 +2994,7 @@ pub fn warm_trap_outline(render_state: &egui_wgpu::RenderState) {
 /// Have the live renderer's pipelines for the trap shapes of `tier`, the period's walk with `walk`
 /// ([`MandelbrotParams::period_walk`]) and the orbit's shape with `shape`
 /// ([`MandelbrotParams::shape_pipelines`]), ready before a frame that draws one reaches the paint
-/// callback: waiting for [`warm_trap_shapes`]'s worker (its three tiers, the base's walk and the
+/// callback: waiting for [`warm_trap_shapes`]'s worker (its four tiers, the base's walk and the
 /// base's shape), or building them here (OpenGL, the first time a frame draws one).
 /// `true` when they were not ready and the caller's thread waited, so the app can leave the time out
 /// of the frame's price, as for a custom formula ([`prepare_custom_now`]). The base tier without the
@@ -3031,7 +3043,7 @@ impl CustomPipelines {
             return (&self.iter, &self.iter_split);
         }
         // A custom formula has no period (`period_holo`): never the walk.
-        let x = self.extra[tier as usize + 4 * usize::from(shape) - 1].get_or_init(|| {
+        let x = self.extra[tier as usize + TIERS * usize::from(shape) - 1].get_or_init(|| {
             let c = iter_constants(false, tier, false, shape);
             let tag = format!("{}{}", tier_tag(tier), if shape { ".shape" } else { "" });
             (
@@ -3925,8 +3937,9 @@ pub(crate) fn fullscreen_pipeline_c(
 /// BLA in (only for a render whose request carries a tree). Off is the shader's default, so the
 /// empty map — the pipelines every other render builds — is unchanged.
 /// `tier` compiles in the trap shapes above the base up to it ([`TrapTier`]: `TRAP_EXTRA` for the
-/// shapes of F4 part 3, `TRAP_WAVES` with it for the sinc and the square wave, and `TRAP_DRAWING` with
-/// both for a drawing's outline; [`trap_tier`]) for a frame that draws one; the base, the empty map
+/// shapes of F4 part 3, `TRAP_WAVES` with it for the sinc, the square wave and two of coloring plan
+/// §12's, `TRAP_EDGE_WAVES` with both for the vibrating polygon, and `TRAP_DRAWING` with all three for
+/// a drawing's outline; [`trap_tier`]) for a frame that draws one; the base, the empty map
 /// again. `walk` compiles in the period's walk (`PERIOD_WALK`, coloring plan D3) for a frame whose
 /// inside is colored by the period ([`MandelbrotParams::period_walk`]). `shape` compiles in the
 /// orbit's shape (`SHAPE`, coloring plan F3) for a frame that accumulates it
@@ -3939,11 +3952,12 @@ pub(crate) fn iter_constants(
 ) -> &'static std::collections::HashMap<String, f64> {
     use std::collections::HashMap;
     type Map = std::sync::OnceLock<HashMap<String, f64>>;
-    static MAPS: [Map; 32] = [const { Map::new() }; 32];
+    // The tier in bits 1 to 3 (five tiers).
+    static MAPS: [Map; 64] = [const { Map::new() }; 64];
     MAPS[usize::from(rn_bla)
         | (tier as usize) << 1
-        | usize::from(walk) << 3
-        | usize::from(shape) << 4]
+        | usize::from(walk) << 4
+        | usize::from(shape) << 5]
         .get_or_init(|| {
             let mut m = HashMap::new();
             if rn_bla {
@@ -3961,6 +3975,9 @@ pub(crate) fn iter_constants(
             if tier >= TrapTier::Waves {
                 m.insert("TRAP_WAVES".to_string(), 1.0);
             }
+            if tier >= TrapTier::Polygon {
+                m.insert("TRAP_EDGE_WAVES".to_string(), 1.0);
+            }
             if tier >= TrapTier::Outline {
                 m.insert("TRAP_DRAWING".to_string(), 1.0);
             }
@@ -3974,12 +3991,12 @@ pub(crate) fn iter_constants(
 pub(crate) fn chunk_constants(rn_bla: bool, tier: TrapTier, aux: bool, walk: bool) -> &'static std::collections::HashMap<String, f64> {
     use std::collections::HashMap;
     type Map = std::sync::OnceLock<HashMap<String, f64>>;
-    static MAPS: [Map; 16] = [const { Map::new() }; 16];
+    static MAPS: [Map; 32] = [const { Map::new() }; 32];
     // Never the orbit's shape: a frame with it runs its tiles in one pass (`aux_chunks`).
     if !aux {
         return iter_constants(rn_bla, tier, walk, false);
     }
-    MAPS[usize::from(rn_bla) | (tier as usize) << 1 | usize::from(walk) << 3].get_or_init(|| {
+    MAPS[usize::from(rn_bla) | (tier as usize) << 1 | usize::from(walk) << 4].get_or_init(|| {
         let mut m = iter_constants(rn_bla, tier, walk, false).clone();
         m.insert("CHUNK_AUX".to_string(), 1.0);
         m

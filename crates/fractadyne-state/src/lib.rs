@@ -357,6 +357,21 @@ pub struct ColoringSpec {
     pub trap_rings: u32,
     #[serde(default = "default_trap_rings")]
     pub interior_trap_rings: u32,
+    /// The vibrating polygon trap's sides (3 to 12; 5), its edges' mode (1 to 8; 1) and how they swing
+    /// (`together`, `alternate` or `in-turn`), the method's and the inside's own (coloring plan §12);
+    /// absent from every session from before it.
+    #[serde(default = "default_trap_sides")]
+    pub trap_sides: u32,
+    #[serde(default = "default_trap_sides")]
+    pub interior_trap_sides: u32,
+    #[serde(default = "default_trap_edge_mode")]
+    pub trap_edge_mode: u32,
+    #[serde(default = "default_trap_edge_mode")]
+    pub interior_trap_edge_mode: u32,
+    #[serde(default = "default_trap_edges")]
+    pub trap_edges: String,
+    #[serde(default = "default_trap_edges")]
+    pub interior_trap_edges: String,
     /// The view's trap outline (coloring plan F4, part 4), which an Outline trap measures from: its
     /// text (`fractadyne_core::outline::Outline::text`), empty for none, and what it was loaded from.
     #[serde(default)]
@@ -1082,6 +1097,23 @@ fn default_trap_rings() -> u32 {
     DEFAULT_TRAP_RINGS
 }
 
+/// ...and its polygon's sides and edge mode.
+pub const DEFAULT_TRAP_SIDES: u32 = 5;
+pub const DEFAULT_TRAP_EDGE_MODE: u32 = 1;
+
+fn default_trap_sides() -> u32 {
+    DEFAULT_TRAP_SIDES
+}
+
+fn default_trap_edge_mode() -> u32 {
+    DEFAULT_TRAP_EDGE_MODE
+}
+
+/// `fractadyne_core::coloring::EdgeMotion::Together`'s key.
+fn default_trap_edges() -> String {
+    "together".to_string()
+}
+
 fn default_trap_lobes() -> u32 {
     DEFAULT_TRAP_LOBES
 }
@@ -1227,6 +1259,12 @@ impl Default for ColoringSpec {
             interior_trap_amplitude: DEFAULT_TRAP_AMPLITUDE,
             trap_rings: DEFAULT_TRAP_RINGS,
             interior_trap_rings: DEFAULT_TRAP_RINGS,
+            trap_sides: DEFAULT_TRAP_SIDES,
+            interior_trap_sides: DEFAULT_TRAP_SIDES,
+            trap_edge_mode: DEFAULT_TRAP_EDGE_MODE,
+            interior_trap_edge_mode: DEFAULT_TRAP_EDGE_MODE,
+            trap_edges: default_trap_edges(),
+            interior_trap_edges: default_trap_edges(),
             trap_outline: String::new(),
             trap_outline_name: String::new(),
             trap_tail: false,

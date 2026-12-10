@@ -976,6 +976,9 @@ pub fn trap_shape_steps(shape: fractadyne_core::coloring::TrapType, count: u32) 
         // The ripples: measured 0.80 the same way (112 ms against Smooth's 62, six rounds), whatever
         // their rings; with their code in the tier the square wave's frames +0.1%, the ring's +1.3%.
         TrapType::Ripples => 0.9,
+        // The vibrating polygon: an atan2 and two edges' sines and cosines, measured 2.65 the same way
+        // (224 ms against Smooth's 61, six rounds).
+        TrapType::PolygonWave => 3.0,
         TrapType::SCurve => 0.75,
         TrapType::Square | TrapType::Hexagon | TrapType::Star => 0.6,
         _ => 0.5,
@@ -1933,6 +1936,7 @@ pub fn warm_trap_chunks(device: &wgpu::Device) {
         (TrapTier::Base, false),
         (TrapTier::Extra, false),
         (TrapTier::Waves, false),
+        (TrapTier::Polygon, false),
         (TrapTier::Outline, false),
         (TrapTier::Base, true),
     ];

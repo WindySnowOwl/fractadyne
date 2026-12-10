@@ -390,3 +390,212 @@ fn the_ripples_last_ring_follows_where_the_trap_sits_and_its_size() {
     );
     assert!(placed.dist(TrapType::Ripples, 0.3, 0.4) < 1e-6, "{k}");
 }
+
+/// The vibrating polygon placed with these settings at `phase` (degrees).
+fn polygon(n: u32, k: u32, a: f32, edges: EdgeMotion, phase: f32) -> TrapPlace {
+    TrapPlace {
+        phase,
+        waves: TrapWaves {
+            sides: n,
+            edge_mode: k,
+            amplitude: a,
+            edges,
+            ..TrapWaves::DEFAULT
+        },
+        ..TrapPlace::DEFAULT
+    }
+    .for_shape(TrapType::PolygonWave)
+}
+
+/// Every edge of the polygon sampled finely: the nearest point of its outline, the true distance.
+fn polygon_brute(x: f64, y: f64, p: TrapPlace) -> f64 {
+    use std::f64::consts::{PI, TAU};
+    let w = p.waves;
+    let n = f64::from(w.sides);
+    let first = -0.5 * PI - PI / n;
+    let len = 2.0 * (PI / n).sin();
+    let mut best = f64::INFINITY;
+    for j in 0..w.sides {
+        let jf = f64::from(j);
+        let (p0, p1) = (
+            (first + jf * TAU / n).sin_cos(),
+            (first + (jf + 1.0) * TAU / n).sin_cos(),
+        );
+        let (p0, p1) = ((p0.1, p0.0), (p1.1, p1.0));
+        let e = ((p1.0 - p0.0) / len, (p1.1 - p0.1) / len);
+        let nrm = (e.1, -e.0);
+        let phase = p.phase_radians();
+        let swing = match w.edges {
+            EdgeMotion::Together => phase.cos(),
+            EdgeMotion::Alternate => phase.cos() * if j % 2 == 0 { 1.0 } else { -1.0 },
+            EdgeMotion::InTurn => (phase - TAU * jf / n).cos(),
+        };
+        let amp = f64::from(w.amplitude) * len * swing;
+        for s in 0..=4000 {
+            let t = f64::from(s) / 4000.0;
+            let off = amp * (f64::from(w.edge_mode) * PI * t).sin();
+            let (cx, cy) = (
+                p0.0 + e.0 * len * t + nrm.0 * off,
+                p0.1 + e.1 * len * t + nrm.1 * off,
+            );
+            best = best.min((x - cx).hypot(y - cy));
+        }
+    }
+    best
+}
+
+#[test]
+fn the_vibrating_polygons_distance_follows_its_edges() {
+    let mut s = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for p in [
+        polygon(5, 1, 0.3, EdgeMotion::Together, 0.0),
+        polygon(5, 1, 0.3, EdgeMotion::Together, 180.0),
+        polygon(3, 1, 0.3, EdgeMotion::Together, 0.0),
+        polygon(4, 2, 0.15, EdgeMotion::Together, 30.0),
+        polygon(6, 3, 0.12, EdgeMotion::Together, 0.0),
+        polygon(6, 1, 0.25, EdgeMotion::Alternate, 0.0),
+        polygon(4, 1, 0.22, EdgeMotion::InTurn, 45.0),
+    ] {
+        let mut rel = Vec::new();
+        for _ in 0..200 {
+            let (x, y) = ((2.0 * next() - 1.0) * 1.8, (2.0 * next() - 1.0) * 1.8);
+            let truth = polygon_brute(x, y, p);
+            rel.push((p.dist(TrapType::PolygonWave, x, y) - truth).abs() / truth.max(1e-3));
+        }
+        rel.sort_by(f64::total_cmp);
+        // First order, as the ring's (its test allows 0.1 too): a bowed edge's curvature.
+        let (median, p90) = (rel[rel.len() / 2], rel[rel.len() * 9 / 10]);
+        assert!(
+            median < 0.1 && p90 < 0.4,
+            "{:?}: median {median}, 90% {p90}",
+            p.waves
+        );
+    }
+}
+
+#[test]
+fn the_vibrating_polygons_corners_stay_put_and_its_motions_have_their_symmetry() {
+    use std::f64::consts::{PI, TAU};
+    // The corners are pinned: on the outline at every phase and every motion.
+    for edges in [
+        EdgeMotion::Together,
+        EdgeMotion::Alternate,
+        EdgeMotion::InTurn,
+    ] {
+        for phase in [0.0, 70.0, 180.0, -120.0] {
+            let p = polygon(6, 2, 0.3, edges, phase);
+            for j in 0..6 {
+                let (sn, cs) = (-0.5 * PI - PI / 6.0 + TAU * f64::from(j) / 6.0).sin_cos();
+                assert!(
+                    p.dist(TrapType::PolygonWave, cs, sn) < 1e-9,
+                    "{edges:?} at {phase}: corner {j}"
+                );
+            }
+        }
+    }
+    let turn = |x: f64, y: f64, deg: f64| {
+        let (s, c) = deg.to_radians().sin_cos();
+        (c * x - s * y, s * x + c * y)
+    };
+    let pts = [(0.5, 0.3), (-0.8, 0.4), (0.2, -0.9), (1.1, 0.1)];
+    // Together: n-fold. Alternately: n/2-fold (a turn of two edges), and one edge's turn flips it.
+    let together = polygon(5, 1, 0.3, EdgeMotion::Together, 40.0);
+    let alternate = polygon(6, 1, 0.3, EdgeMotion::Alternate, 40.0);
+    for (x, y) in pts {
+        let (tx, ty) = turn(x, y, 72.0);
+        assert!(
+            (together.dist(TrapType::PolygonWave, tx, ty)
+                - together.dist(TrapType::PolygonWave, x, y))
+            .abs()
+                < 1e-9
+        );
+        let (ax, ay) = turn(x, y, 120.0);
+        let (u, v) = (
+            alternate.dist(TrapType::PolygonWave, ax, ay),
+            alternate.dist(TrapType::PolygonWave, x, y),
+        );
+        assert!(
+            (u - v).abs() < 1e-9,
+            "alternately, two edges' turn at ({x}, {y}): {u} against {v}"
+        );
+        let (bx, by) = turn(x, y, 60.0);
+        let flipped = polygon(6, 1, 0.3, EdgeMotion::Alternate, 220.0);
+        assert!(
+            (alternate.dist(TrapType::PolygonWave, bx, by)
+                - flipped.dist(TrapType::PolygonWave, x, y))
+            .abs()
+                < 1e-9
+        );
+    }
+    // In turn: 360°/n further on, the shape turned one edge.
+    let at = |phase: f32| polygon(4, 1, 0.25, EdgeMotion::InTurn, phase);
+    for (x, y) in pts {
+        let (tx, ty) = turn(x, y, 90.0);
+        assert!(
+            (at(100.0).dist(TrapType::PolygonWave, tx, ty)
+                - at(10.0).dist(TrapType::PolygonWave, x, y))
+            .abs()
+                < 1e-9
+        );
+    }
+}
+
+#[test]
+fn the_vibrating_polygons_settings_are_kept_in_their_ranges() {
+    // Alternately needs even sides: five sides swing together.
+    assert_eq!(
+        polygon(5, 1, 0.3, EdgeMotion::Alternate, 0.0).waves.edges,
+        EdgeMotion::Together
+    );
+    assert_eq!(
+        polygon(6, 1, 0.3, EdgeMotion::Alternate, 0.0).waves.edges,
+        EdgeMotion::Alternate
+    );
+    // The amplitude under the polygon's own bound: three quarters of where bowed-in edges meet.
+    let tri = polygon(3, 1, 0.9, EdgeMotion::Together, 0.0);
+    assert!(
+        (f64::from(tri.waves.amplitude) - 0.75 / (2.0 * (std::f64::consts::PI / 3.0).tan())).abs()
+            < 1e-6
+    );
+    assert_eq!(
+        polygon(5, 1, 0.3, EdgeMotion::Together, 0.0)
+            .waves
+            .amplitude,
+        0.3
+    );
+    // Sides and mode clamped; the sides are the shader's count; the words carry mode and motion.
+    let p = polygon(40, 0, 0.3, EdgeMotion::InTurn, 0.0);
+    assert_eq!(
+        (p.waves.sides, p.waves.edge_mode),
+        (POLYGON_SIDES_MAX, EDGE_MODE_MIN)
+    );
+    assert_eq!(p.count(TrapType::PolygonWave), POLYGON_SIDES_MAX);
+    assert_eq!(
+        p.wave_words(TrapType::PolygonWave),
+        [0.3f32.to_bits(), 12 | 1 << 8 | 2 << 12, 0, 0]
+    );
+    // Closed: its outline radius is on it, and Place on the cycle scales it through a point.
+    let q = polygon(5, 1, 0.3, EdgeMotion::Together, 180.0);
+    for k in 0..10 {
+        let angle = 0.3 + std::f64::consts::TAU * f64::from(k) / 10.0;
+        let r = TrapType::PolygonWave
+            .unit_radius_waves(angle, q.phase_radians(), q.waves)
+            .unwrap();
+        assert!(
+            q.dist(TrapType::PolygonWave, r * angle.cos(), r * angle.sin()) < 1e-6,
+            "angle {angle}: radius {r}"
+        );
+    }
+    let (placed, k) = q.on_cycle(TrapType::PolygonWave, &[[0.2, 0.35]]);
+    assert!(
+        placed.dist(TrapType::PolygonWave, 0.2, 0.35) < 1e-5,
+        "{k}: {}",
+        placed.dist(TrapType::PolygonWave, 0.2, 0.35)
+    );
+}

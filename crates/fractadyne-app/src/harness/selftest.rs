@@ -7790,6 +7790,25 @@ impl FractadyneApp {
                     },
                     "orbit-trap-ripples-9-placed",
                 ),
+                // The vibrating polygon (coloring plan §12): `trap_polygon_wave` against core's
+                // `polygon_wave`, its sides, edge mode, motion and amplitude through the uniform.
+                (M::OrbitTrap, T::PolygonWave, 1.0, at, "orbit-trap-polygon-wave"),
+                (
+                    M::OrbitTrap,
+                    T::PolygonWave,
+                    1.0,
+                    P {
+                        phase: 130.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            sides: 6,
+                            edge_mode: 2,
+                            edges: fractadyne_core::coloring::EdgeMotion::InTurn,
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-polygon-wave-6-in-turn",
+                ),
                 // F4 part 4: the outline's grid on the GPU against core's, which the aggregates fold.
                 (M::OrbitTrap, T::Outline, 1.0, at, "orbit-trap-outline"),
                 (M::TriangleIneq, T::Point, 1.0, at, "triangle-ineq"),
@@ -9172,6 +9191,25 @@ impl FractadyneApp {
                         ..d
                     },
                     "ripples of 7 rings at size 0.6, phase 120",
+                ),
+                // The vibrating polygon (coloring plan §12): together at its defaults, and a hexagon
+                // alternately in its third mode, turned.
+                (T::PolygonWave, d, "vibrating polygon"),
+                (
+                    T::PolygonWave,
+                    P {
+                        phase: 200.0,
+                        rotation: 15.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            sides: 6,
+                            edge_mode: 3,
+                            edges: fractadyne_core::coloring::EdgeMotion::Alternate,
+                            amplitude: 0.15,
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "hexagon alternately in mode 3, turned 15, phase 200",
                 ),
                 (T::Outline, d, "outline (a triangle and a zigzag)"),
                 // The Outline trap from text (0.4.0): "Fd" in the first font the app carries, the
@@ -13202,6 +13240,12 @@ zoom = \"1e94\"
                 interior_trap_amplitude: 0.25,
                 trap_rings: 6,
                 interior_trap_rings: 3,
+                trap_sides: 7,
+                interior_trap_sides: 4,
+                trap_edge_mode: 2,
+                interior_trap_edge_mode: 3,
+                trap_edges: "in-turn".into(),
+                interior_trap_edges: "alternate".into(),
                 // A drawing's outline (F4 part 4), its canonical text, and the file it came from.
                 trap_outline: "M -1 0 L 1 0 L 0 1 L -1 0".into(),
                 trap_outline_name: "triangle.svg".into(),

@@ -1819,6 +1819,11 @@ override TRAP_EXTRA: bool = false;
 // that draws one (core `TrapTier::Waves`): kept out of the TRAP_EXTRA pipelines so the six shapes there
 // keep their speed (code added there for the F4.4 outline cost them 7-10% on the RX 6800 XT).
 override TRAP_WAVES: bool = false;
+// The vibrating polygon (coloring plan §12), compiled in only with the two switches above and only for
+// a frame that draws one (core `TrapTier::Polygon`): its code in the TRAP_WAVES pipelines slowed the
+// ring's and the square wave's frames 9-10%, and in the TRAP_DRAWING ones the outline's code made its
+// own frames 80% slower (RTX 3080, 2026-12-10). The TRAP_DRAWING pipelines carry it too (+0.3% there).
+override TRAP_EDGE_WAVES: bool = false;
 // A drawing's outline (coloring plan F4, part 4), compiled in only with the switches above and only
 // for a frame that draws one (core `TrapTier::Outline`): its cell lookup and segment loop, present in
 // the TRAP_EXTRA pipelines, slowed the six shapes there 7-10% on the RX 6800 XT and timed out the
@@ -1913,7 +1918,59 @@ fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32, wv: vec4<u32>) 
         // The ripples (coloring plan §12): `harm` their rings, `wv.z` the last one's index.
         if (ty == TRAP_RIPPLES) { return trap_ripples(w, harm, phase, wv.z); }
     }
+    // The vibrating polygon (coloring plan §12): `harm` its sides, `wv.y` its edge mode (bits 8 to 11)
+    // and motion (12 and 13), `wv.x` its amplitude.
+    if (TRAP_EDGE_WAVES && ty == TRAP_POLYGON_WAVE) {
+        return trap_polygon_wave(w, harm, (wv.y >> 8u) & 15u, (wv.y >> 12u) & 3u, bitcast<f32>(wv.x), phase);
+    }
     return length(w);
+}
+// One edge of the vibrating polygon (core `polygon_wave`, the same steps): edge `j` of `n`, `first`
+// corner 0's angle, `half` half an edge, `apothem` the edge's distance from the center; mode `k`,
+// motion 0 together, 1 alternately, 2 in turn; amplitude `a` a part of the edge, phase `phase`.
+fn trap_polygon_edge(w: vec2<f32>, j: f32, nf: f32, first: f32, half: f32, apothem: f32, k: u32, motion: u32, a: f32, phase: f32) -> f32 {
+    let th = first + (j + 0.5) * (6.2831855 / nf);
+    let cs = cos(th);
+    let sn = sin(th);
+    let px = cs * w.x + sn * w.y;
+    let py = cs * w.y - sn * w.x;
+    var swing = cos(phase);
+    if (motion == 1u) {
+        if (j - 2.0 * floor(j * 0.5) != 0.0) { swing = -swing; }
+    } else if (motion == 2u) {
+        swing = cos(phase - 6.2831855 * j / nf);
+    }
+    let amp = a * 2.0 * half * swing;
+    let u = py + half;
+    let v = px - apothem;
+    let kl = f32(k) * 3.14159265 / (2.0 * half);
+    // Past a corner across the curve's normal there, the corner's distance (continuous there).
+    let slope0 = amp * kl;
+    var slope1 = -slope0;
+    if ((k & 1u) == 0u) { slope1 = slope0; }
+    if (u + v * slope0 < 0.0) { return length(vec2<f32>(v, u)); }
+    if ((u - 2.0 * half) + v * slope1 > 0.0) { return length(vec2<f32>(v, u - 2.0 * half)); }
+    let dy = amp * kl * cos(kl * u);
+    return max(abs(v - amp * sin(kl * u)) / sqrt(1.0 + dy * dy), abs(v) - abs(amp));
+}
+// The vibrating polygon at size 1 (core `polygon_wave`): the edge whose sector the angle is in and
+// its nearer neighbor. At the very center (atan2(0, 0) the implementation's) the angle 0, as core's.
+fn trap_polygon_wave(w: vec2<f32>, n: u32, k: u32, motion: u32, a: f32, phase: f32) -> f32 {
+    let nf = f32(max(n, 3u));
+    let sector = 6.2831855 / nf;
+    let first = -1.5707964 - 3.14159265 / nf;
+    let half = sin(3.14159265 / nf);
+    let apothem = cos(3.14159265 / nf);
+    var ang = 0.0;
+    if (w.x != 0.0 || w.y != 0.0) { ang = atan2(w.y, w.x); }
+    let s = (ang - first) / sector;
+    let fl = floor(s);
+    let j = fl - nf * floor(fl / nf);
+    var jn = j + 1.0;
+    if (s - fl < 0.5) { jn = j - 1.0; }
+    jn = jn - nf * floor(jn / nf);
+    return min(trap_polygon_edge(w, j, nf, first, half, apothem, k, motion, a, phase),
+               trap_polygon_edge(w, jn, nf, first, half, apothem, k, motion, a, phase));
 }
 // The ripples at size 1 (core `ripples`, the same forms): the nearest of the circles (k + off) / n,
 // k from 0 to `last` (out to the escape circle, core `ripples_last`), off the phase's part of a

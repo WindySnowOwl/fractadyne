@@ -567,6 +567,85 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
             tr!(panel_double_click_reset)
         ));
     }
+    // The vibrating polygon's sides, edge mode, edges' motion and amplitude (coloring plan §12).
+    if shape == fractadyne_core::coloring::TrapType::PolygonWave {
+        use fractadyne_core::coloring::EdgeMotion;
+        let w = &mut place.waves;
+        let r = labelled(ui, &tr!(panel_trap_sides), |ui| {
+            ui.add(egui::Slider::new(
+                &mut w.sides,
+                crate::slider_range::TRAP_SIDES,
+            ))
+        });
+        if slider_double_clicked(&r) {
+            w.sides = reset.waves.sides;
+        }
+        r.on_hover_text(format!(
+            "{}\n\n{}",
+            tr!(panel_trap_sides_hover),
+            tr!(panel_double_click_reset)
+        ));
+        let r = labelled(ui, &tr!(panel_trap_edge_mode), |ui| {
+            ui.add(egui::Slider::new(
+                &mut w.edge_mode,
+                crate::slider_range::TRAP_EDGE_MODE,
+            ))
+        });
+        if slider_double_clicked(&r) {
+            w.edge_mode = reset.waves.edge_mode;
+        }
+        r.on_hover_text(format!(
+            "{}\n\n{}",
+            tr!(panel_trap_edge_mode_hover),
+            tr!(panel_double_click_reset)
+        ));
+        // Alternately needs even sides; with odd ones it is grayed out, and its reason is said beside it
+        // (⛔egui shows no hover text on a disabled widget).
+        let even = w.sides.is_multiple_of(2);
+        let r = labelled(ui, &tr!(panel_trap_edges), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let mut r = ui.selectable_value(
+                    &mut w.edges,
+                    EdgeMotion::Together,
+                    tr!(panel_trap_edges_together),
+                );
+                let alt = ui.add_enabled(
+                    even,
+                    egui::SelectableLabel::new(
+                        w.edges == EdgeMotion::Alternate,
+                        tr!(panel_trap_edges_alternate),
+                    ),
+                );
+                if alt.clicked() {
+                    w.edges = EdgeMotion::Alternate;
+                }
+                r |= alt;
+                r |= ui.selectable_value(
+                    &mut w.edges,
+                    EdgeMotion::InTurn,
+                    tr!(panel_trap_edges_in_turn),
+                );
+                if !even {
+                    ui.weak(tr!(panel_trap_edges_alternate_odd));
+                }
+                r
+            })
+            .inner
+        });
+        r.on_hover_text(tr!(panel_trap_edges_hover));
+        let top = fractadyne_core::coloring::polygon_amplitude_max(w.sides);
+        let r = labelled(ui, &tr!(panel_trap_amplitude), |ui| {
+            ui.add(kept_slider(&mut w.amplitude, 0.0..=top, 2))
+        });
+        if slider_double_clicked(&r) {
+            w.amplitude = reset.waves.amplitude.min(top);
+        }
+        r.on_hover_text(format!(
+            "{}\n\n{}",
+            tr!(panel_trap_amplitude_polygon_hover),
+            tr!(panel_double_click_reset)
+        ));
+    }
     // A wave's phase, and its animation at the palette's Speed (user 2026-11-25); every other shape that
     // turns takes one too, which turns it (user 2026-12-08; `TrapSpec::period`).
     if place.takes_phase(shape) {

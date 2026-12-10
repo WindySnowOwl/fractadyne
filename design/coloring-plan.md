@@ -2526,3 +2526,28 @@ Nothing is left to ask before the work starts: the user answered every question 
    messages in 15 languages); unit tests (the nearest ring, the phase, the last ring from the center
    and size, clamps, closed) and self-test cases. ⛔Not run yet, as the ring's: the self-test, a UI
    walk, PLUTO.
+5. **Step 5, the vibrating polygon** (2026-12-10). Step 1 for it first
+   (`circular-waves/defaults_poly.py`, the four views): five sides, mode 1, together, at the shared
+   amplitude; ⭐the amplitude held under 0.75 of where bowed-in edges meet at the center
+   (`polygon_amplitude_max`), not the prototype's 0.9: at 0.9 the triangle's star collapsed onto its
+   center and broke a minibrot up. `TrapType::PolygonWave` (`polygon-wave`, GPU id 14): the sector's
+   edge and its nearer neighbor, first order in each edge's frame. ⭐Two fixes to the planned form,
+   both found by the unit tests: past a corner the corner's distance, but "past" across the CURVE's
+   normal there, not the straight edge's (across the straight edge's normal the field jumped by
+   √(1 + y′²), 27% at amplitude 0.3: the prototype's faint straight lines from the corners); and each
+   edge's first-order distance held to its band |v| ≥ |amp| (a hexagon in mode 3 had a median error of
+   16% against brute force without it). Alternately is together for odd sides (`for_shape`); the panel
+   grays it out and says why beside it. Place on the cycle: the outline's radius along the ray by
+   halving. RTX 3080: the trap lane against a float64 twin, absolute median 1e-7 (99% 2e-6; ~0.5% over
+   1e-5, as the circle's diverging orbits); its step measured 2.65 direct steps (224 ms against Smooth's
+   61), priced 3.0. ⛔IN THE WAVES TIER IT SLOWED THE OTHER WAVES' FRAMES 9-10% (the ring 142 to 155 ms,
+   the square wave 145 to 160, six alternated rounds): over the plan's 2%. ⛔Nor in the outline's: there
+   the outline's code made the polygon's own frames 80% slower (218-229 ms to 404-409, four rounds),
+   though the polygon's code cost the outline's only 0.3%. ⭐So a tier of its own, `TrapTier::Polygon`
+   (`TRAP_EDGE_WAVES`), BETWEEN the waves' and the outline's: its pipelines carry the waves' code and
+   not the outline's, and the outline's carry it. Measured again, four alternated rounds: the polygon
+   220.6 ms against 221.7 in the waves' tier, the outline +0.7%, the square wave 0, the ring −0.3%.
+   The start-up worker builds its pair after the waves', and the trap windows' chunk pipelines for it.
+   ⛔Five tiers need a third bit for the tier in the constants maps' index, where the period walk's bit
+   was: the maps, the pipeline slots and the custom formula's pairs are now strided by `TIERS`, and a
+   unit test checks every combination of switches whole (`every_switch_combination_has_its_own_...`).

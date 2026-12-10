@@ -3238,6 +3238,18 @@ panel-trap-amplitude-hover = How far the lobes swing, as a part of the ring's ra
 # The ripples trap's row (coloring plan §12): its rings within the trap's size.
 panel-trap-rings = Rings
 panel-trap-rings-hover = How many rings fit within the trap's size, 1 to 32. They go on at that spacing out to the escape circle, and the phase moves them outward, one spacing every 360°. Also --trap-rings for --render.
+# The vibrating polygon trap's rows (coloring plan §12): its sides, its edges' mode and motion, its amplitude.
+panel-trap-sides = Sides
+panel-trap-sides-hover = The polygon's sides, 3 to 12. Also --trap-sides for --render.
+panel-trap-edge-mode = Edge mode
+panel-trap-edge-mode-hover = How many half waves each edge swings in, pinned at its corners, 1 to 8. Also --trap-edge-mode for --render.
+panel-trap-edges = Edges
+panel-trap-edges-hover = Together: every edge swings the same way, and the polygon breathes. Alternately: every other edge the other way (even sides only). In turn: the swell walks round the polygon, one edge every 360°/n of phase. Also --trap-edges for --render.
+panel-trap-edges-together = Together
+panel-trap-edges-alternate = Alternately
+panel-trap-edges-in-turn = In turn
+panel-trap-edges-alternate-odd = alternately needs an even number of sides
+panel-trap-amplitude-polygon-hover = How far the edges swing, as a part of an edge: 0 is the plain polygon. Held under where bowed-in edges would meet at the center. Also --trap-amplitude for --render.
 # With the Orbit trap method and the inside colored by the trap: the inside's own trap, or the method's.
 panel-inside-trap = Inside trap
 panel-inside-trap-same = Same as the method
@@ -4330,6 +4342,7 @@ trap-square-wave = Square wave
 trap-outline = Outline
 trap-ring-wave = Vibrating ring
 trap-ripples = Ripples
+trap-polygon-wave = Vibrating polygon
 # Palette animation: none.
 palette-anim-off = Off
 palette-anim-forward = Forward

@@ -819,7 +819,7 @@ pub struct TrapSpec {
 }
 
 /// Which of the shader's trap-shape switches compiles a shape's code in (`TRAP_EXTRA`, `TRAP_WAVES`,
-/// `TRAP_DRAWING` in mandelbrot.wgsl). A frame's iterate pipeline is the one for the highest tier among its traps, and
+/// `TRAP_EDGE_WAVES`, `TRAP_DRAWING` in mandelbrot.wgsl). A frame's iterate pipeline is the one for the highest tier among its traps, and
 /// each tier's pipelines carry the lower tiers' shapes too, so one pipeline draws any pair. A frame
 /// whose traps need no more than `Base` runs the code it ran before either switch existed.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Hash)]
@@ -834,6 +834,11 @@ pub enum TrapTier {
     /// the Extra pipelines so the six shapes there keep their speed (code added there for the F4.4
     /// outline cost them 7-10% on the RX 6800 XT, 2026-11-25).
     Waves,
+    /// `TRAP_EDGE_WAVES`, with the tiers below: the vibrating polygon (coloring plan §12), whose code in
+    /// the waves' pipelines slowed the ring's and the square wave's frames 9-10%, and which in the
+    /// outline's ran 80% slower than in its own (RTX 3080, 2026-12-10). Below the outline, so the
+    /// outline's pipelines carry it (+0.3% to the outline's frames) and its own never carry the outline.
+    Polygon,
     /// `TRAP_DRAWING`, with the tiers below: a drawing's outline (coloring plan F4, part 4), whose
     /// cell lookup and segment loop live only in its own pipelines (in the Extra ones they slowed the
     /// six shapes there 7-10% on the RX 6800 XT, and the RTX 3070's trap matrix timed out).
@@ -842,7 +847,13 @@ pub enum TrapTier {
 
 impl TrapTier {
     /// Every tier, lowest first.
-    pub const ALL: [TrapTier; 4] = [TrapTier::Base, TrapTier::Extra, TrapTier::Waves, TrapTier::Outline];
+    pub const ALL: [TrapTier; 5] = [
+        TrapTier::Base,
+        TrapTier::Extra,
+        TrapTier::Waves,
+        TrapTier::Polygon,
+        TrapTier::Outline,
+    ];
 }
 
 /// The radius of the polygon and star shapes' outer corners at size 1, and the star's inner ones
@@ -969,9 +980,14 @@ pub enum TrapType {
     /// the escape circle ([`TrapWaves::rings`] within the size), r_k = (k + φ/360°)/N; the phase moves
     /// them outward, one spacing every 360°, a new one growing from the center ([`ripples`]).
     Ripples,
+    /// The vibrating polygon (coloring plan §12): a regular polygon, corners on the unit circle and an
+    /// edge flat at the bottom, whose edges are strings pinned at the corners, each in its k-th mode
+    /// ([`TrapWaves::sides`], [`TrapWaves::edge_mode`], [`TrapWaves::edges`]); the phase swings them
+    /// ([`polygon_wave`]).
+    PolygonWave,
 }
 
-const TRAPS: [TrapSpec; 14] = [
+const TRAPS: [TrapSpec; 15] = [
     TrapSpec { key: "point", wgsl: "TRAP_POINT", turns: false, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
     TrapSpec { key: "cross", wgsl: "TRAP_CROSS", turns: true, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 90.0 },
     TrapSpec { key: "circle", wgsl: "TRAP_CIRCLE", turns: false, sized: true, closed: true, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
@@ -1010,7 +1026,83 @@ const TRAPS: [TrapSpec; 14] = [
         overlaid: false,
         period: 0.0,
     },
+    // Phased: the phase swings its edges. Closed: Place on the cycle scales it through the point.
+    TrapSpec {
+        key: "polygon-wave",
+        wgsl: "TRAP_POLYGON_WAVE",
+        turns: true,
+        sized: true,
+        closed: true,
+        tier: TrapTier::Polygon,
+        phased: true,
+        harmonic: false,
+        overlaid: false,
+        period: 0.0,
+    },
 ];
+
+/// The vibrating polygon's distance at size 1 ([`TrapType::PolygonWave`]): `n` sides, corners on the
+/// unit circle and edge 0 flat at the bottom; edge j, from corner j to corner j + 1 counterclockwise,
+/// a string of length L = 2 sin(π/n) pinned at both, its points moved out along its normal by
+/// y(u) = A sin(kπu/L), A = a·L·s_j: s_j = cos φ together, cos φ·(−1)^j alternately, cos(φ − 2πj/n)
+/// in turn. To first order |v − y| / √(1 + y′²) in the edge's frame (u along it, v out), and past a
+/// corner (across the curve's normal there) the corner's distance; the edge whose sector the point's
+/// angle is in and its nearer neighbor, the nearer of the two (the shader's `trap_polygon_wave`, the
+/// same steps).
+/// `motion`: 0 together, 1 alternately, 2 in turn.
+pub fn polygon_wave(x: f64, y: f64, n: u32, k: u32, motion: u32, a: f64, phase: f64) -> f64 {
+    use std::f64::consts::{PI, TAU};
+    let nf = f64::from(n.max(3));
+    let sector = TAU / nf;
+    let first = -0.5 * PI - PI / nf;
+    let half = (PI / nf).sin();
+    let apothem = (PI / nf).cos();
+    // At the very center the angle is undefined (WGSL leaves atan2(0, 0) to the implementation): 0.
+    let ang = if x == 0.0 && y == 0.0 {
+        0.0
+    } else {
+        y.atan2(x)
+    };
+    let s = (ang - first) / sector;
+    let j = s.floor().rem_euclid(nf);
+    let jn = if s - s.floor() < 0.5 {
+        (j - 1.0).rem_euclid(nf)
+    } else {
+        (j + 1.0).rem_euclid(nf)
+    };
+    let edge = |j: f64| -> f64 {
+        let (sn, cs) = (first + (j + 0.5) * sector).sin_cos();
+        // The edge's frame: its middle's direction along +x, so the edge is x = apothem, y from −L/2.
+        let (px, py) = (cs * x + sn * y, cs * y - sn * x);
+        let swing = match motion {
+            1 => phase.cos() * if j.rem_euclid(2.0) == 0.0 { 1.0 } else { -1.0 },
+            2 => (phase - TAU * j / nf).cos(),
+            _ => phase.cos(),
+        };
+        let amp = a * 2.0 * half * swing;
+        let (u, v) = (py + half, px - apothem);
+        let kl = f64::from(k) * PI / (2.0 * half);
+        // ⭐Past a corner, the corner's distance; "past" across the CURVE's normal there, not the
+        // straight edge's: across that line the first-order distance equals the corner's, so the
+        // field is continuous. Across the straight edge's normal it jumped by the factor
+        // √(1 + y′²), 27% at amplitude 0.3 (seen as straight lines from the corners in the prototype,
+        // found 2026-12-10 by the symmetry test). y′ at the ends: amp·kπ/L and amp·kπ/L·cos kπ.
+        let slope0 = amp * kl;
+        let slope1 = if k.is_multiple_of(2) { slope0 } else { -slope0 };
+        if u + v * slope0 < 0.0 {
+            return v.hypot(u);
+        }
+        if (u - 2.0 * half) + v * slope1 > 0.0 {
+            return v.hypot(u - 2.0 * half);
+        }
+        let (sw, cw) = (kl * u).sin_cos();
+        let dy = amp * kl * cw;
+        // Held to the band the edge's curve lies in, |v| ≤ |amp|, as the ring's: far from a wavy edge
+        // the first-order form divides by the slope at the point's own u and falls short.
+        ((v - amp * sw).abs() / (1.0 + dy * dy).sqrt()).max(v.abs() - amp.abs())
+    };
+    edge(j).min(edge(jn))
+}
 
 /// How far from the origin the escape circle reaches that the ripples fill: 2, the Mandelbrot and
 /// Julia sets' escape radius (`ripples_fill.png`; a Multibrot's is smaller, and its few rings beyond
@@ -1148,9 +1240,12 @@ fn curve_dist(y: f64, (f, df): (f64, f64)) -> f64 {
 
 impl TrapType {
     /// Whether it reads the standing-wave settings ([`TrapPlace::waves`], coloring plan §12): the
-    /// vibrating ring and the ripples.
+    /// vibrating ring, the ripples and the vibrating polygon.
     pub fn reads_waves(self) -> bool {
-        matches!(self, TrapType::RingWave | TrapType::Ripples)
+        matches!(
+            self,
+            TrapType::RingWave | TrapType::Ripples | TrapType::PolygonWave
+        )
     }
     /// How a phase moves it placed with `waves` (coloring plan §12): `(phased, period)` as
     /// [`TrapSpec::phased`] and [`TrapSpec::period`] say, but a running ring turns, 360°/n every 360°
@@ -1174,7 +1269,7 @@ impl TrapType {
         s.phased || s.period > 0.0
     }
     /// Every shape, in the table's order.
-    pub const ALL: [TrapType; 14] = [
+    pub const ALL: [TrapType; 15] = [
         TrapType::Point,
         TrapType::Cross,
         TrapType::Circle,
@@ -1189,6 +1284,7 @@ impl TrapType {
         TrapType::Outline,
         TrapType::RingWave,
         TrapType::Ripples,
+        TrapType::PolygonWave,
     ];
     /// This shape's row of the table.
     pub const fn spec(self) -> &'static TrapSpec {
@@ -1252,6 +1348,15 @@ impl TrapType {
                 f64::from(waves.amplitude) * phase.cos(),
             ),
             TrapType::Ripples => ripples(zx, zy, waves.rings, phase, last),
+            TrapType::PolygonWave => polygon_wave(
+                zx,
+                zy,
+                waves.sides,
+                waves.edge_mode,
+                waves.edges_bits(),
+                f64::from(waves.amplitude),
+                phase,
+            ),
             _ => self.unit_dist_at(zx, zy, phase, count),
         }
     }
@@ -1317,6 +1422,19 @@ impl TrapType {
                 let n = TrapWaves::DEFAULT.rings;
                 ripples(zx, zy, n, 0.0, ripples_last(n, 0.0, ESCAPE_REACH))
             }
+            // Its default sides, mode and amplitude, together, at phase 0.
+            TrapType::PolygonWave => {
+                let w = TrapWaves::DEFAULT.for_shape(TrapType::PolygonWave);
+                polygon_wave(
+                    zx,
+                    zy,
+                    w.sides,
+                    w.edge_mode,
+                    w.edges_bits(),
+                    f64::from(w.amplitude),
+                    0.0,
+                )
+            }
         }
     }
 
@@ -1343,7 +1461,8 @@ impl TrapType {
 
     /// [`unit_radius`](Self::unit_radius) for the shape placed with `phase` (radians) and `waves`: the
     /// vibrating ring's own radius there, 1 + a cos(φ) cos(n·angle) (a running ring's turn is in the
-    /// angle already, measured from its rotation).
+    /// angle already, measured from its rotation); the vibrating polygon's, where the ray first leaves
+    /// it, found by halving along the ray (Place on the cycle asks once a press).
     pub fn unit_radius_waves(self, angle: f64, phase: f64, waves: TrapWaves) -> Option<f64> {
         match self {
             TrapType::RingWave => Some(
@@ -1351,6 +1470,59 @@ impl TrapType {
                     * phase.cos()
                     * (f64::from(waves.lobes) * angle).cos(),
             ),
+            TrapType::PolygonWave => {
+                // Inside, the signed distance along the ray is negative toward the outline: from the
+                // center (inside, the bound keeps the bowed-in edges off it) out past the corners'
+                // circle and the bowed-out edges (outside), the first crossing by bisection.
+                let w = waves.for_shape(TrapType::PolygonWave);
+                let d = |r: f64| {
+                    polygon_wave(
+                        r * angle.cos(),
+                        r * angle.sin(),
+                        w.sides,
+                        w.edge_mode,
+                        w.edges_bits(),
+                        f64::from(w.amplitude),
+                        phase,
+                    )
+                };
+                let outside = |r: f64, h: f64| {
+                    // Outside the outline when the straight edge's side plus its bow is passed: the
+                    // first-order distance has no sign, so step out from the center and take the
+                    // first radius where the distance stops falling and starts rising past 0. A
+                    // radius within h/2 short of the outline reads as outside too (the distance h
+                    // further on is past it and larger), so the halving below takes h = 1e-12: the
+                    // scan's 1e-6 left the radius 5e-7 short (the unit test, 2026-12-10). ⛔Not a
+                    // step that shrinks with the bracket: early on, wide, it takes a radius well short
+                    // of the outline for the bracket's top, which no later halving tests again.
+                    d(r) < 1e-12 || d(r + h) > d(r)
+                };
+                let (mut lo, mut hi) = (0.0, 0.0);
+                let mut r = 0.0;
+                while r < 3.0 {
+                    if outside(r, 1e-6) {
+                        hi = r;
+                        break;
+                    }
+                    lo = r;
+                    r += 0.01;
+                }
+                if hi == 0.0 {
+                    return Some(1.0);
+                }
+                // The scan's radius reads outside with its step and may be up to half of it short;
+                // one step further it is past the outline whatever the halving's step.
+                hi += 1e-6;
+                for _ in 0..60 {
+                    let mid = 0.5 * (lo + hi);
+                    if outside(mid, 1e-12) {
+                        hi = mid;
+                    } else {
+                        lo = mid;
+                    }
+                }
+                Some(hi)
+            }
             _ => self.unit_radius(angle),
         }
     }
@@ -1361,7 +1533,7 @@ impl TrapType {
         if matches!(self, TrapType::Circle | TrapType::Ripples) {
             return Some(1.0);
         }
-        if self == TrapType::RingWave {
+        if matches!(self, TrapType::RingWave | TrapType::PolygonWave) {
             return self.unit_radius_waves(angle, 0.0, TrapWaves::DEFAULT);
         }
         let (n, ro, ri, a0) = star_params(self)?;
@@ -1470,6 +1642,31 @@ pub enum EdgeMotion {
     InTurn,
 }
 
+impl EdgeMotion {
+    /// The three motions.
+    pub const ALL: [EdgeMotion; 3] = [
+        EdgeMotion::Together,
+        EdgeMotion::Alternate,
+        EdgeMotion::InTurn,
+    ];
+    /// The persisted key.
+    pub const fn key(self) -> &'static str {
+        match self {
+            EdgeMotion::Together => "together",
+            EdgeMotion::Alternate => "alternate",
+            EdgeMotion::InTurn => "in-turn",
+        }
+    }
+    /// The motion a key names, if any.
+    pub fn parse_key(s: &str) -> Option<EdgeMotion> {
+        EdgeMotion::ALL.into_iter().find(|m| m.key() == s.trim())
+    }
+    /// The motion a key names: together for an empty or unknown key.
+    pub fn from_key(s: &str) -> EdgeMotion {
+        EdgeMotion::parse_key(s).unwrap_or_default()
+    }
+}
+
 /// The vibrating ring's lobes ([`TrapWaves::lobes`]).
 pub const RING_LOBES_MIN: u32 = 2;
 pub const RING_LOBES_MAX: u32 = 24;
@@ -1478,6 +1675,22 @@ pub const WAVE_AMPLITUDE_MAX: f32 = 0.9;
 /// The ripples' rings within the trap's size ([`TrapWaves::rings`]).
 pub const RIPPLE_RINGS_MIN: u32 = 1;
 pub const RIPPLE_RINGS_MAX: u32 = 32;
+/// The vibrating polygon's sides and its edges' mode ([`TrapWaves::sides`], [`TrapWaves::edge_mode`]).
+pub const POLYGON_SIDES_MIN: u32 = 3;
+pub const POLYGON_SIDES_MAX: u32 = 12;
+pub const EDGE_MODE_MIN: u32 = 1;
+pub const EDGE_MODE_MAX: u32 = 8;
+
+/// The vibrating polygon's largest amplitude with `sides` sides, a part of an edge: three quarters of
+/// where its edges, bowed in at their middles, would meet at the center, 1 / (2 tan(180°/n)) (and
+/// never past [`WAVE_AMPLITUDE_MAX`]). ⭐Three quarters, not the prototype's 0.9: at 0.9 the triangle's
+/// star at phase 180 collapsed onto its center and broke a minibrot's picture up
+/// (`circular-waves/defaults_poly.py`, 2026-12-10); three quarters leaves it at 0.22, the prototype's
+/// own choice for it (0.2), and every polygon from the square up at the shared default, 0.3.
+pub fn polygon_amplitude_max(sides: u32) -> f32 {
+    let n = f64::from(sides.clamp(POLYGON_SIDES_MIN, POLYGON_SIDES_MAX));
+    ((0.75 / (2.0 * (std::f64::consts::PI / n).tan())) as f32).min(WAVE_AMPLITUDE_MAX)
+}
 
 /// The standing-wave shapes' settings (coloring plan §12), defaults from the NumPy prototype
 /// (`circular-waves/defaults_ring.py`, looked at the overview, the seahorse valley, a minibrot and a
@@ -1509,8 +1722,10 @@ pub struct TrapWaves {
 }
 
 impl TrapWaves {
-    /// Each setting at its default. The polygon's and the drums' are provisional until their steps of
-    /// the plan look at them.
+    /// Each setting at its default. The drums' are provisional until their steps of the plan look at
+    /// them. The polygon's from `circular-waves/defaults_poly.py` (2026-12-10): five sides, each edge in
+    /// its first mode, all together, read clearly as a rounded pentagon at phase 0 and a curved star at
+    /// 180 at all four views, as the hexagon does; the triangle and the square are stronger.
     pub const DEFAULT: TrapWaves = TrapWaves {
         wave: RingWave::Standing,
         lobes: 6,
@@ -1519,7 +1734,7 @@ impl TrapWaves {
         drum: DrumShape::Round,
         mode: [3, 2],
         mode2: None,
-        sides: 6,
+        sides: 5,
         edge_mode: 1,
         edges: EdgeMotion::Together,
     };
@@ -1544,16 +1759,47 @@ impl TrapWaves {
                 rings: self.rings.clamp(RIPPLE_RINGS_MIN, RIPPLE_RINGS_MAX),
                 ..d
             },
+            // Its amplitude the ring's, held under its own bound; alternately only with even sides
+            // (half the edges out as half go in), together otherwise.
+            TrapType::PolygonWave => {
+                let sides = self.sides.clamp(POLYGON_SIDES_MIN, POLYGON_SIDES_MAX);
+                TrapWaves {
+                    amplitude: if self.amplitude.is_finite() {
+                        self.amplitude.clamp(0.0, polygon_amplitude_max(sides)) + 0.0
+                    } else {
+                        d.amplitude.min(polygon_amplitude_max(sides))
+                    },
+                    sides,
+                    edge_mode: self.edge_mode.clamp(EDGE_MODE_MIN, EDGE_MODE_MAX),
+                    edges: if self.edges == EdgeMotion::Alternate && sides % 2 == 1 {
+                        EdgeMotion::Together
+                    } else {
+                        self.edges
+                    },
+                    ..d
+                }
+            }
             _ => d,
         }
     }
 
-    /// The count `shape` reads: the ring's lobes, the ripples' rings; 0 for a shape that reads none.
+    /// The count `shape` reads: the ring's lobes, the ripples' rings, the polygon's sides; 0 for a
+    /// shape that reads none.
     pub fn count_for(self, shape: TrapType) -> u32 {
         match shape {
             TrapType::RingWave => self.lobes,
             TrapType::Ripples => self.rings,
+            TrapType::PolygonWave => self.sides,
             _ => 0,
+        }
+    }
+
+    /// The edges' motion as the shader's two bits: together 0, alternately 1, in turn 2.
+    fn edges_bits(self) -> u32 {
+        match self.edges {
+            EdgeMotion::Together => 0,
+            EdgeMotion::Alternate => 1,
+            EdgeMotion::InTurn => 2,
         }
     }
 
@@ -1574,6 +1820,14 @@ impl TrapWaves {
                 0,
             ],
             TrapType::Ripples => [0, self.count_for(shape) & 0xff, 0, 0],
+            TrapType::PolygonWave => [
+                self.amplitude.to_bits(),
+                (self.count_for(shape) & 0xff)
+                    | (self.edge_mode & 0xf) << 8
+                    | self.edges_bits() << 12,
+                0,
+                0,
+            ],
             _ => [0; 4],
         }
     }

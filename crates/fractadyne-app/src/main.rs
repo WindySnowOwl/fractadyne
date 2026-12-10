@@ -3561,6 +3561,7 @@ impl ColoringLabel for TrapType {
             TrapType::Outline => tr!(trap_outline),
             TrapType::RingWave => tr!(trap_ring_wave),
             TrapType::Ripples => tr!(trap_ripples),
+            TrapType::PolygonWave => tr!(trap_polygon_wave),
         }
     }
 }
@@ -3628,6 +3629,11 @@ pub(crate) mod slider_range {
     /// The ripples' rings within the trap's size (`--trap-rings`).
     pub(crate) const TRAP_RINGS: RangeInclusive<u32> =
         fractadyne_core::coloring::RIPPLE_RINGS_MIN..=fractadyne_core::coloring::RIPPLE_RINGS_MAX;
+    /// The vibrating polygon's sides and edge mode (`--trap-sides`, `--trap-edge-mode`).
+    pub(crate) const TRAP_SIDES: RangeInclusive<u32> =
+        fractadyne_core::coloring::POLYGON_SIDES_MIN..=fractadyne_core::coloring::POLYGON_SIDES_MAX;
+    pub(crate) const TRAP_EDGE_MODE: RangeInclusive<u32> =
+        fractadyne_core::coloring::EDGE_MODE_MIN..=fractadyne_core::coloring::EDGE_MODE_MAX;
     pub(crate) const TRAP_SIZE: RangeInclusive<f32> = 0.01..=10.0;
     /// The palette's brightness, contrast and saturation (`--palette-brightness`, ...;
     /// `fractadyne_color::adjust`).
@@ -3697,7 +3703,15 @@ pub(crate) fn equalize_of(v: f32) -> f32 {
 pub(crate) fn trap_place_of(s: &fractadyne_state::ColoringSpec) -> TrapPlace {
     TrapPlace {
         pivot: trap_pivot_from(s.trap_pivot_x, s.trap_pivot_y),
-        waves: trap_waves_from(&s.trap_wave, s.trap_lobes, s.trap_amplitude, s.trap_rings),
+        waves: trap_waves_from(WaveSpec {
+            wave: &s.trap_wave,
+            lobes: s.trap_lobes,
+            amplitude: s.trap_amplitude,
+            rings: s.trap_rings,
+            sides: s.trap_sides,
+            edge_mode: s.trap_edge_mode,
+            edges: &s.trap_edges,
+        }),
         ..trap_place_from(
             s.trap_x,
             s.trap_y,
@@ -3727,12 +3741,15 @@ fn trap_pivot_from(x: f32, y: f32) -> [f32; 2] {
 pub(crate) fn interior_trap_place_of(s: &fractadyne_state::ColoringSpec) -> TrapPlace {
     TrapPlace {
         pivot: trap_pivot_from(s.interior_trap_pivot_x, s.interior_trap_pivot_y),
-        waves: trap_waves_from(
-            &s.interior_trap_wave,
-            s.interior_trap_lobes,
-            s.interior_trap_amplitude,
-            s.interior_trap_rings,
-        ),
+        waves: trap_waves_from(WaveSpec {
+            wave: &s.interior_trap_wave,
+            lobes: s.interior_trap_lobes,
+            amplitude: s.interior_trap_amplitude,
+            rings: s.interior_trap_rings,
+            sides: s.interior_trap_sides,
+            edge_mode: s.interior_trap_edge_mode,
+            edges: &s.interior_trap_edges,
+        }),
         ..trap_place_from(
             s.interior_trap_x,
             s.interior_trap_y,
@@ -3803,29 +3820,60 @@ fn cli_trap_waves<'a>(
     {
         w.rings = n.clamp(c::RIPPLE_RINGS_MIN, c::RIPPLE_RINGS_MAX);
     }
+    // The vibrating polygon's sides, edge mode and edges' motion (coloring plan §12).
+    if let Some(n) =
+        val(&flag("sides")).map(|s| arg_parse::<u32>(&flag("sides"), s, "a whole number, 3 to 12"))
+    {
+        w.sides = n.clamp(c::POLYGON_SIDES_MIN, c::POLYGON_SIDES_MAX);
+    }
+    if let Some(n) = val(&flag("edge-mode"))
+        .map(|s| arg_parse::<u32>(&flag("edge-mode"), s, "a whole number, 1 to 8"))
+    {
+        w.edge_mode = n.clamp(c::EDGE_MODE_MIN, c::EDGE_MODE_MAX);
+    }
+    if let Some(v) = val(&flag("edges")) {
+        w.edges = c::EdgeMotion::parse_key(v).unwrap_or_else(|| {
+            eprintln!(
+                "fractadyne: {}: cannot read \"{v}\" as together, alternate or in-turn.",
+                flag("edges")
+            );
+            crate::exit(2)
+        });
+    }
     w
 }
 
-/// The standing-wave shapes' settings a spec carries (coloring plan §12): the vibrating ring's wave,
-/// lobes and amplitude, and the ripples' rings, clamped into their ranges; an unreadable amplitude
-/// takes its default. The other settings at their defaults until their shapes come.
-fn trap_waves_from(
-    wave: &str,
+/// The standing-wave shapes' settings a spec's fields carry (coloring plan §12), the trap's or the
+/// inside's own ([`trap_waves_from`]).
+struct WaveSpec<'a> {
+    wave: &'a str,
     lobes: u32,
     amplitude: f32,
     rings: u32,
-) -> fractadyne_core::coloring::TrapWaves {
+    sides: u32,
+    edge_mode: u32,
+    edges: &'a str,
+}
+
+/// The standing-wave shapes' settings a spec carries (coloring plan §12): the vibrating ring's wave,
+/// lobes and amplitude, the ripples' rings, the polygon's sides, edge mode and edges' motion, clamped
+/// into their ranges; an unreadable amplitude takes its default. The drums' at their defaults until
+/// their shapes come.
+fn trap_waves_from(s: WaveSpec<'_>) -> fractadyne_core::coloring::TrapWaves {
     use fractadyne_core::coloring as c;
     let d = c::TrapWaves::DEFAULT;
     c::TrapWaves {
-        wave: c::RingWave::from_key(wave),
-        lobes: lobes.clamp(c::RING_LOBES_MIN, c::RING_LOBES_MAX),
-        amplitude: if amplitude.is_finite() {
-            amplitude.clamp(0.0, c::WAVE_AMPLITUDE_MAX)
+        wave: c::RingWave::from_key(s.wave),
+        lobes: s.lobes.clamp(c::RING_LOBES_MIN, c::RING_LOBES_MAX),
+        amplitude: if s.amplitude.is_finite() {
+            s.amplitude.clamp(0.0, c::WAVE_AMPLITUDE_MAX)
         } else {
             d.amplitude
         },
-        rings: rings.clamp(c::RIPPLE_RINGS_MIN, c::RIPPLE_RINGS_MAX),
+        rings: s.rings.clamp(c::RIPPLE_RINGS_MIN, c::RIPPLE_RINGS_MAX),
+        sides: s.sides.clamp(c::POLYGON_SIDES_MIN, c::POLYGON_SIDES_MAX),
+        edge_mode: s.edge_mode.clamp(c::EDGE_MODE_MIN, c::EDGE_MODE_MAX),
+        edges: c::EdgeMotion::from_key(s.edges),
         ..d
     }
 }
@@ -11240,6 +11288,9 @@ impl FractadyneApp {
             trap_lobes: self.coloring.trap_place.waves.lobes,
             trap_amplitude: self.coloring.trap_place.waves.amplitude,
             trap_rings: self.coloring.trap_place.waves.rings,
+            trap_sides: self.coloring.trap_place.waves.sides,
+            trap_edge_mode: self.coloring.trap_place.waves.edge_mode,
+            trap_edges: self.coloring.trap_place.waves.edges.key().to_string(),
             interior_trap: self.coloring.interior_trap.map_or(String::new(), |t| t.key().to_string()),
             interior_trap_x: self.coloring.interior_trap_place.center[0],
             interior_trap_y: self.coloring.interior_trap_place.center[1],
@@ -11260,6 +11311,9 @@ impl FractadyneApp {
             interior_trap_lobes: self.coloring.interior_trap_place.waves.lobes,
             interior_trap_amplitude: self.coloring.interior_trap_place.waves.amplitude,
             interior_trap_rings: self.coloring.interior_trap_place.waves.rings,
+            interior_trap_sides: self.coloring.interior_trap_place.waves.sides,
+            interior_trap_edge_mode: self.coloring.interior_trap_place.waves.edge_mode,
+            interior_trap_edges: self.coloring.interior_trap_place.waves.edges.key().to_string(),
             trap_outline: self.coloring.trap_outline.as_ref().map_or_else(String::new, |o| o.text().to_string()),
             trap_outline_name: self.coloring.trap_outline_name.clone(),
             trap_tail: self.coloring.trap_tail,

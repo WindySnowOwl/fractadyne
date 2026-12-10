@@ -348,7 +348,7 @@ fn the_renderer_module_survives_its_pipeline_constants() {
             .validate(&module)
             .unwrap_or_else(|e| panic!("{e:?}"));
         for on in [0.0, 1.0] {
-            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "PERIOD_WALK"]
+            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "TRAP_EDGE_WAVES", "TRAP_DRAWING", "PERIOD_WALK"]
                 .iter()
                 .map(|k| (k.to_string(), on))
                 .collect();
@@ -361,10 +361,11 @@ fn the_renderer_module_survives_its_pipeline_constants() {
 
 /// A frame needs a tier's trap shapes compiled in exactly when it accumulates the trap and its trap
 /// or the inside's own is of that tier, the higher of the two; the constants then carry
-/// `TRAP_EXTRA`, for the waves `TRAP_WAVES` with it, and for the outline `TRAP_DRAWING` with both.
+/// `TRAP_EXTRA`, for the waves `TRAP_WAVES` with it, for the vibrating polygon `TRAP_EDGE_WAVES` with
+/// both, and for the outline `TRAP_DRAWING` with all three.
 #[test]
 fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
-    use super::TrapTier::{Base, Extra, Outline, Waves};
+    use super::TrapTier::{Base, Extra, Outline, Polygon, Waves};
     use fractadyne_core::coloring::{Stat, StatSet, TrapPlace, TrapType};
     let trap = StatSet::of(Stat::Trap);
     for t in TrapType::ALL {
@@ -394,7 +395,31 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
     // The vibrating ring (coloring plan §12) with them: its code there cost the square wave's frames
     // +0.7% (eight alternated rounds, 2026-12-10).
     assert_eq!(of(Waves), ["sinc", "square-wave", "ring-wave", "ripples"]);
+    // The vibrating polygon in its own: in the waves' it cost their frames 9-10%, in the outline's the
+    // outline's code cost its frames 80% (2026-12-10).
+    assert_eq!(of(Polygon), ["polygon-wave"]);
     assert_eq!(of(Outline), ["outline"]);
+    // The polygon with an outline inside takes the outline's pipelines, which carry it; with a wave,
+    // its own, which carry the waves.
+    let d = TrapPlace::DEFAULT;
+    let poly = TrapType::PolygonWave.gpu_id();
+    assert_eq!(
+        super::trap_tier(trap, poly, d, Some((TrapType::Outline, d))),
+        Outline
+    );
+    assert_eq!(
+        super::trap_tier(trap, poly, d, Some((TrapType::RingWave, d))),
+        Polygon
+    );
+    assert_eq!(
+        super::trap_tier(
+            trap,
+            TrapType::Sinc.gpu_id(),
+            d,
+            Some((TrapType::PolygonWave, d))
+        ),
+        Polygon
+    );
     assert!(
         super::iter_constants(false, Base, false, false).is_empty(),
         "every other pipeline as before"
@@ -422,15 +447,38 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
     // The outline's (F4 part 4) carry every switch; the waves' and the six shapes' none of it.
     let outline = super::iter_constants(false, Outline, false, false);
     assert_eq!(
-        (outline.get("TRAP_EXTRA"), outline.get("TRAP_WAVES"), outline.get("TRAP_DRAWING"), outline.len()),
-        (Some(&1.0), Some(&1.0), Some(&1.0), 3)
+        (
+            outline.get("TRAP_EXTRA"),
+            outline.get("TRAP_WAVES"),
+            outline.get("TRAP_EDGE_WAVES"),
+            outline.get("TRAP_DRAWING"),
+            outline.len()
+        ),
+        (Some(&1.0), Some(&1.0), Some(&1.0), Some(&1.0), 4)
     );
     assert_eq!(
         super::iter_constants(false, Waves, false, false).get("TRAP_DRAWING"),
         None,
         "the waves' pipelines as before"
     );
-    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 4);
+    assert_eq!(
+        super::iter_constants(false, Waves, false, false).get("TRAP_EDGE_WAVES"),
+        None,
+        "the waves' pipelines as before"
+    );
+    // The polygon's carry the waves' and its own, never the outline's.
+    let polygon = super::iter_constants(false, Polygon, false, false);
+    assert_eq!(
+        (
+            polygon.get("TRAP_EXTRA"),
+            polygon.get("TRAP_WAVES"),
+            polygon.get("TRAP_EDGE_WAVES"),
+            polygon.get("TRAP_DRAWING"),
+            polygon.len()
+        ),
+        (Some(&1.0), Some(&1.0), Some(&1.0), None, 3)
+    );
+    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 5);
     assert_eq!(
         super::iter_constants(true, Base, false, false).get("RN_BLA"),
         Some(&1.0)
@@ -472,6 +520,86 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
             None
         );
     }
+}
+
+/// ⛔Every combination of switches has its own constants and its own pipeline slot. The maps and the
+/// slots are packed by the tier's number, so a tier added moves every bit above it (the vibrating
+/// polygon's, 2026-12-10, made five tiers, which need the third bit the walk's had): each combination
+/// is checked whole, not one switch at a time.
+#[test]
+fn every_switch_combination_has_its_own_constants_and_slot() {
+    use super::TrapTier;
+    let mut iter_slots = std::collections::HashSet::new();
+    let mut walk_slots = std::collections::HashSet::new();
+    for tier in TrapTier::ALL {
+        for fe in [false, true] {
+            let s = super::trap_walk_slot(tier, fe);
+            assert!(
+                s < 2 * super::TIERS && walk_slots.insert(s),
+                "trap walk {tier:?} {fe}: slot {s}"
+            );
+        }
+        for walk in [false, true] {
+            for shape in [false, true] {
+                if tier != TrapTier::Base || walk || shape {
+                    let s = super::iter_slot(tier, walk, shape);
+                    assert!(
+                        s < 4 * super::TIERS - 1 && iter_slots.insert(s),
+                        "{tier:?} {walk} {shape}: slot {s}"
+                    );
+                }
+                for rn_bla in [false, true] {
+                    let mut want: Vec<&str> = Vec::new();
+                    for (on, k) in [
+                        (rn_bla, "RN_BLA"),
+                        (walk, "PERIOD_WALK"),
+                        (shape, "SHAPE"),
+                        (tier >= TrapTier::Extra, "TRAP_EXTRA"),
+                        (tier >= TrapTier::Waves, "TRAP_WAVES"),
+                        (tier >= TrapTier::Polygon, "TRAP_EDGE_WAVES"),
+                        (tier >= TrapTier::Outline, "TRAP_DRAWING"),
+                    ] {
+                        if on {
+                            want.push(k);
+                        }
+                    }
+                    let keys = |m: &std::collections::HashMap<String, f64>| {
+                        let mut k: Vec<String> = m.keys().cloned().collect();
+                        k.sort();
+                        k
+                    };
+                    let mut sorted: Vec<String> = want.iter().map(|k| k.to_string()).collect();
+                    sorted.sort();
+                    let what = format!("{tier:?} rn_bla {rn_bla} walk {walk} shape {shape}");
+                    assert_eq!(
+                        keys(super::iter_constants(rn_bla, tier, walk, shape)),
+                        sorted,
+                        "{what}"
+                    );
+                    if !shape {
+                        // A chunk pass: CHUNK_AUX on top with `aux`, the iterate's own without.
+                        let mut aux = sorted.clone();
+                        aux.push("CHUNK_AUX".to_string());
+                        aux.sort();
+                        assert_eq!(
+                            keys(super::chunk_constants(rn_bla, tier, true, walk)),
+                            aux,
+                            "{what} aux"
+                        );
+                        assert_eq!(
+                            keys(super::chunk_constants(rn_bla, tier, false, walk)),
+                            sorted,
+                            "{what} plain"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(
+        (iter_slots.len(), walk_slots.len()),
+        (4 * super::TIERS - 1, 2 * super::TIERS)
+    );
 }
 
 /// The inside's own trap reaches the shader only while the trap is accumulated, with its shape; the

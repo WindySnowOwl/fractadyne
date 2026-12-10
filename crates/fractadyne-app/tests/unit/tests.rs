@@ -385,6 +385,13 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     // ...or the ripples.
     "trap_rings",
     "interior_trap_rings",
+    // ...or the vibrating polygon.
+    "trap_sides",
+    "trap_edge_mode",
+    "trap_edges",
+    "interior_trap_sides",
+    "interior_trap_edge_mode",
+    "interior_trap_edges",
     // Written only when a trap the picture uses is the outline (F4, part 4).
     "trap_outline", "trap_outline_name",
     // Written only with the trap's tail on (F4, part 5).
