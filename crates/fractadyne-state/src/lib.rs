@@ -336,6 +336,21 @@ pub struct ColoringSpec {
     pub trap_sine_harmonics: u32,
     #[serde(default = "default_sine_harmonics")]
     pub interior_trap_sine_harmonics: u32,
+    /// The vibrating ring trap's settings (coloring plan §12), the method's and the inside's own:
+    /// its wave (`standing` or `running`), its lobes (2 to 24; 6) and its amplitude (0 to 0.9; 0.3);
+    /// absent from every session from before it, so at their defaults.
+    #[serde(default = "default_trap_wave")]
+    pub trap_wave: String,
+    #[serde(default = "default_trap_wave")]
+    pub interior_trap_wave: String,
+    #[serde(default = "default_trap_lobes")]
+    pub trap_lobes: u32,
+    #[serde(default = "default_trap_lobes")]
+    pub interior_trap_lobes: u32,
+    #[serde(default = "default_trap_amplitude")]
+    pub trap_amplitude: f32,
+    #[serde(default = "default_trap_amplitude")]
+    pub interior_trap_amplitude: f32,
     /// The view's trap outline (coloring plan F4, part 4), which an Outline trap measures from: its
     /// text (`fractadyne_core::outline::Outline::text`), empty for none, and what it was loaded from.
     #[serde(default)]
@@ -1050,6 +1065,24 @@ fn default_sine_harmonics() -> u32 {
     1
 }
 
+/// `fractadyne_core::coloring::TrapWaves::DEFAULT`'s lobes and amplitude (this crate does not depend
+/// on core; the app's tests hold them equal).
+pub const DEFAULT_TRAP_LOBES: u32 = 6;
+pub const DEFAULT_TRAP_AMPLITUDE: f32 = 0.3;
+
+fn default_trap_lobes() -> u32 {
+    DEFAULT_TRAP_LOBES
+}
+
+/// `fractadyne_core::coloring::RingWave::Standing`'s key.
+fn default_trap_wave() -> String {
+    "standing".to_string()
+}
+
+fn default_trap_amplitude() -> f32 {
+    DEFAULT_TRAP_AMPLITUDE
+}
+
 /// `fractadyne_core::coloring::BAND_TEXTURE_AMOUNT_DEFAULT` (the app's tests hold the two equal).
 pub const DEFAULT_BAND_TEXTURE_AMOUNT: f32 = 2.0;
 
@@ -1174,6 +1207,12 @@ impl Default for ColoringSpec {
             interior_trap_harmonics: DEFAULT_TRAP_HARMONICS,
             trap_sine_harmonics: 1,
             interior_trap_sine_harmonics: 1,
+            trap_wave: default_trap_wave(),
+            interior_trap_wave: default_trap_wave(),
+            trap_lobes: DEFAULT_TRAP_LOBES,
+            interior_trap_lobes: DEFAULT_TRAP_LOBES,
+            trap_amplitude: DEFAULT_TRAP_AMPLITUDE,
+            interior_trap_amplitude: DEFAULT_TRAP_AMPLITUDE,
             trap_outline: String::new(),
             trap_outline_name: String::new(),
             trap_tail: false,

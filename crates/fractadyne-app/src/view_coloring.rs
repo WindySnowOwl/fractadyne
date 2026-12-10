@@ -299,6 +299,12 @@ impl ViewColoring {
             interior_trap_pivot_y: self.interior_trap_place.pivot[1],
             interior_trap_harmonics: self.interior_trap_place.harmonics,
             interior_trap_sine_harmonics: self.interior_trap_place.sine_harmonics,
+            trap_wave: self.trap_place.waves.wave.key().to_string(),
+            trap_lobes: self.trap_place.waves.lobes,
+            trap_amplitude: self.trap_place.waves.amplitude,
+            interior_trap_wave: self.interior_trap_place.waves.wave.key().to_string(),
+            interior_trap_lobes: self.interior_trap_place.waves.lobes,
+            interior_trap_amplitude: self.interior_trap_place.waves.amplitude,
             trap_tail: self.trap_tail,
             trap_tail_len: self.trap_tail_len,
             band_texture: match self.band_texture {

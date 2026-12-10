@@ -81,7 +81,7 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `interior_fit` | bool | false | Fit the inside's palette to the trap values measured inside the set (when the inside is colored by the trap): on screen for the live view and its exports, each picture's own for a tour render and a `--render`. |
 | `interior_period_shade` | string: multiplier \| trap | "multiplier" | What shades the period's colors when the period colors the inside: "multiplier" (each cycle's multiplier: light at a component's center, darker toward its edge) or "trap" (the orbit trap's value, as the trap inside measures it: light where the cycle comes nearest the trap). |
 | `interior_period_strength` | float, 0 to 1 | 1 | How much that shading darkens the period's colors, 0 (flat) to 1 (when the period colors the inside). |
-| `trap` | string: point \| cross \| circle \| line \| square \| hexagon \| star \| sine \| s-curve \| sinc \| square-wave \| outline | "point" | The orbit trap's shape: point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave or outline (a drawing's, which the view carries as `trap_outline`; method "trap", or an inside colored by the trap). |
+| `trap` | string: point \| cross \| circle \| line \| square \| hexagon \| star \| sine \| s-curve \| sinc \| square-wave \| outline \| ring-wave | "point" | The orbit trap's shape: point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline (a drawing's, which the view carries as `trap_outline`) or ring-wave (a ring vibrating in its lobes) (method "trap", or an inside colored by the trap). |
 | `trap_x` | float, -4 to 4 | 0 | Where the orbit trap sits in the orbit's plane, its real coordinate (with the trap). |
 | `trap_y` | float, -4 to 4 | 0 | Where the orbit trap sits in the orbit's plane, its imaginary coordinate (with the trap). |
 | `trap_rotation` | float, -180 to 180 | 0 | The trap's turn, in degrees counterclockwise (the shapes that turn: not the point or the circle). |
@@ -91,9 +91,12 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `trap_phase` | float, -180 to 180 | 0 | The trap's phase, in degrees: the sine wave and the square wave shifted along themselves, a full wave every 360; every other shape that turns turned on top of its rotation, to the next position where it looks the same every 360 (72 degrees for the star, 90 for the square and the cross); about a pivot, every shape a whole turn every 360. |
 | `trap_harmonics` | int, 1 to 32 | 5 | How many odd harmonics the square wave trap sums, 1 (a sine wave) to 32: more make its corners sharper and its sides steeper (the shapes with harmonics: the square wave). |
 | `trap_sine_harmonics` | int, 1 to 32 | 1 | How many of the sine wave trap's harmonics are drawn over it at its height, 1 (the wave alone) to 32: the waves of two, three, ... times its frequency (the shapes with overlaid harmonics: the sine wave). |
+| `trap_wave` | string: standing \| running | "standing" | The vibrating ring trap's wave: standing, whose phase swells and shrinks alternate lobes in place (the plain circle at 90 degrees), or running, whose phase runs the lobes round the ring, one lobe every 360 (the shapes with a wave: ring-wave). |
+| `trap_lobes` | int, 2 to 24 | 6 | The vibrating ring trap's lobes, 2 to 24 (ring-wave). |
+| `trap_amplitude` | float, 0 to 0.9 | 0.3 | How far the vibrating ring trap's lobes swing, as a part of its radius, 0 (a circle) to 0.9 (ring-wave). |
 | `trap_tail` | bool | false | The trap's hits aged by their distance from the orbit's end, each counting as twice as far for every `trap_tail_len` iterations before it, the trap's and the inside's own: draws the trap again at depth, where every orbit comes nearest it in the stretch all of them share (method "trap", or an inside colored by the trap). |
 | `trap_tail_len` | int, 4 to 1048576 | 256 | The trap tail's length in iterations (with `trap_tail`): over how many a hit's distance doubles. |
-| `interior_trap` | string: point \| cross \| circle \| line \| square \| hexagon \| star \| sine \| s-curve \| sinc \| square-wave \| outline | (left out) | The inside's own trap shape, point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave or outline, when the trap method colors the inside by a trap (the inside's own placement in the keys after). Left out: the method's trap. |
+| `interior_trap` | string: point \| cross \| circle \| line \| square \| hexagon \| star \| sine \| s-curve \| sinc \| square-wave \| outline \| ring-wave | (left out) | The inside's own trap shape, point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline or ring-wave, when the trap method colors the inside by a trap (the inside's own placement in the keys after). Left out: the method's trap. |
 | `interior_trap_x` | float, -4 to 4 | 0 | The inside's own trap's center, its real coordinate (with `interior_trap`). |
 | `interior_trap_y` | float, -4 to 4 | 0 | The inside's own trap's center, its imaginary coordinate (with `interior_trap`). |
 | `interior_trap_rotation` | float, -180 to 180 | 0 | The inside's own trap's turn, as `trap_rotation`. |
@@ -103,6 +106,9 @@ The tour's coloring, by the keys a saved view (`.fdn`) carries. Each key it name
 | `interior_trap_phase` | float, -180 to 180 | 0 | The inside's own trap's phase, as `trap_phase`. |
 | `interior_trap_harmonics` | int, 1 to 32 | 5 | The inside's own trap's harmonics, as `trap_harmonics`. |
 | `interior_trap_sine_harmonics` | int, 1 to 32 | 1 | The inside's own sine wave's overlaid harmonics, as `trap_sine_harmonics`. |
+| `interior_trap_wave` | string: standing \| running | "standing" | The inside's own vibrating ring's wave, as `trap_wave`. |
+| `interior_trap_lobes` | int, 2 to 24 | 6 | The inside's own vibrating ring's lobes, as `trap_lobes`. |
+| `interior_trap_amplitude` | float, 0 to 0.9 | 0.3 | The inside's own vibrating ring's amplitude, as `trap_amplitude`. |
 | `light` | bool | false | Relief lighting from the distance estimate. |
 | `light_angle` | float | 126 | Where the light comes from, in degrees counterclockwise from the right (with `light`). Radians in a view file before format 6 and a tour before format 3, read as such. |
 | `light_height` | float, 0.2 to 4 | 1.2 | Relief strength: smaller is sharper (with `light`). |

@@ -3054,6 +3054,14 @@ panel-trap-harmonics = 高調波
 panel-trap-harmonics-hover = 矩形波の奇数次高調波をいくつ足し合わせるかです。1は正弦波で、増やすほど角が鋭く、辺が急になります。1つ増えるごとに、すべての軌道のすべてのステップで計算が少し増えます。--renderでは--trap-harmonicsも使えます。
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = 正弦波の高調波をいくつ同じ高さで重ねて描くかです。1は波だけ、2は2倍の周波数の波を加え、3は3倍の波を加え、以下同様です。1つ増えるごとに、すべての軌道のすべてのステップで計算が少し増えます。--renderでは--trap-sine-harmonicsも使えます。
+panel-trap-wave = 波
+panel-trap-wave-standing = 定在波
+panel-trap-wave-running = 進行波
+panel-trap-wave-hover = 定在波：位相によって一つおきの膨らみがその場で大きくなったり小さくなったりし、90° で普通の円になります。進行波：位相によって膨らみがリングを回り、360° ごとに一つ分進みます。--render では --trap-wave も使えます。
+panel-trap-lobes = 膨らみの数
+panel-trap-lobes-hover = リングが振動する膨らみの数で、2〜24 です。--render では --trap-lobes も使えます。
+panel-trap-amplitude = 振幅
+panel-trap-amplitude-hover = 膨らみがどれだけ揺れるかを、リングの半径に対する割合で表します。0 は普通の円です。--render では --trap-amplitude も使えます。
 panel-inside-trap = 内部のトラップ
 panel-inside-trap-same = 着色方法と同じ
 panel-inside-trap-hover = 集合の内部を、独自の形と位置を持つ専用のトラップで着色し、外側は着色方法のトラップで着色します。「着色方法と同じ」：1つのトラップで両方を着色します。
@@ -4070,6 +4078,7 @@ trap-s-curve = S字曲線
 trap-sinc = Sinc
 trap-square-wave = 矩形波
 trap-outline = 輪郭
+trap-ring-wave = 振動するリング
 # Palette animation: none.
 palette-anim-off = オフ
 palette-anim-forward = 順方向

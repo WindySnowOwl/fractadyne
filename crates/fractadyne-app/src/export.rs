@@ -396,6 +396,13 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     // The trap's placement (coloring plan F4).
     "trap_x", "trap_y", "trap_rotation", "trap_size", "trap_phase", "trap_harmonics", "trap_sine_harmonics",
     "trap_pivot_x", "trap_pivot_y", "interior_trap_pivot_x", "interior_trap_pivot_y",
+    // The vibrating ring's wave, lobes and amplitude (coloring plan §12), the method's trap and the inside's.
+    "trap_wave",
+    "trap_lobes",
+    "trap_amplitude",
+    "interior_trap_wave",
+    "interior_trap_lobes",
+    "interior_trap_amplitude",
     // The trap's tail (coloring plan F4, part 5), the method's trap and the inside's.
     "trap_tail", "trap_tail_len",
     // The inside's own trap (the trap method's inside colored by a trap of its own).
@@ -520,6 +527,12 @@ const TYPED_VIEW_KEYS: &[(&str, ValueKind)] = &[
     ("trap_pivot_y", ValueKind::Float),
     ("interior_trap_pivot_x", ValueKind::Float),
     ("interior_trap_pivot_y", ValueKind::Float),
+    ("trap_wave", ValueKind::RingWave),
+    ("trap_lobes", ValueKind::Uint),
+    ("trap_amplitude", ValueKind::Float),
+    ("interior_trap_wave", ValueKind::RingWave),
+    ("interior_trap_lobes", ValueKind::Uint),
+    ("interior_trap_amplitude", ValueKind::Float),
     ("trap_tail", ValueKind::Flag),
     ("trap_tail_len", ValueKind::Uint),
     ("interior_trap", ValueKind::Trap),
@@ -630,6 +643,8 @@ enum ValueKind {
     BlendMode,
     /// An edge shading curve's key (`EdgeCurve::key`, C3).
     EdgeCurve,
+    /// The vibrating ring's wave (`RingWave::key`, coloring plan §12).
+    RingWave,
 }
 
 impl ValueKind {
@@ -655,6 +670,7 @@ impl ValueKind {
             ValueKind::BandTexture => fractadyne_core::coloring::BandTexture::parse_key(v).is_some(),
             ValueKind::BlendMode => fractadyne_core::coloring::BlendMode::parse_key(v).is_some(),
             ValueKind::EdgeCurve => fractadyne_core::coloring::EdgeCurve::parse_key(v).is_some(),
+            ValueKind::RingWave => fractadyne_core::coloring::RingWave::parse_key(v).is_some(),
             ValueKind::Rgb => {
                 let parts: Vec<&str> = v.split(',').collect();
                 parts.len() == 3 && parts.iter().all(|p| p.trim().parse::<f32>().is_ok())
@@ -680,6 +696,7 @@ impl ValueKind {
             ValueKind::BandTexture => one_of(fractadyne_core::coloring::BandTexture::ALL.iter().map(|b| b.key()).collect()),
             ValueKind::BlendMode => one_of(fractadyne_core::coloring::BlendMode::ALL.iter().map(|b| b.key()).collect()),
             ValueKind::EdgeCurve => one_of(fractadyne_core::coloring::EdgeCurve::ALL.iter().map(|c| c.key()).collect()),
+            ValueKind::RingWave => one_of(fractadyne_core::coloring::RingWave::ALL.iter().map(|w| w.key()).collect()),
             ValueKind::Interior => one_of(crate::InteriorMode::ALL.iter().map(|m| m.key()).collect()),
             ValueKind::PeriodShade => {
                 one_of(crate::PeriodShade::ALL.iter().map(|m| m.key()).collect())

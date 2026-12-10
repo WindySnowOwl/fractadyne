@@ -3053,6 +3053,14 @@ panel-trap-harmonics = Harmonik
 panel-trap-harmonics-hover = Berapa banyak harmonik ganjil gelombang persegi yang dijumlahkan: 1 adalah gelombang sinus, dan lebih banyak membuat sudutnya lebih tajam dan sisinya lebih curam. Masing-masing menambah sedikit perhitungan di setiap langkah setiap orbit. Juga --trap-harmonics untuk --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Berapa banyak harmonik gelombang sinus yang digambar di atasnya, masing-masing setinggi gelombang itu: 1 adalah gelombang itu saja, 2 menambahkan gelombang dengan frekuensi dua kali lipat, 3 tiga kali lipat, dan seterusnya. Masing-masing menambah sedikit perhitungan di setiap langkah setiap orbit. Juga --trap-sine-harmonics untuk --render.
+panel-trap-wave = Gelombang
+panel-trap-wave-standing = Berdiri
+panel-trap-wave-running = Berjalan
+panel-trap-wave-hover = Berdiri: fase menggembungkan dan mengempiskan lobus berselang-seling di tempat, lingkaran biasa pada 90°. Berjalan: fase memutar lobus mengelilingi cincin, satu lobus setiap 360°. Juga --trap-wave untuk --render.
+panel-trap-lobes = Lobus
+panel-trap-lobes-hover = Berapa banyak lobus getaran cincin, 2 sampai 24. Juga --trap-lobes untuk --render.
+panel-trap-amplitude = Amplitudo
+panel-trap-amplitude-hover = Seberapa jauh lobus berayun, sebagai bagian dari jari-jari cincin: 0 adalah lingkaran biasa. Juga --trap-amplitude untuk --render.
 panel-inside-trap = Perangkap dalam
 panel-inside-trap-same = Sama dengan metode
 panel-inside-trap-hover = Warnai bagian dalam himpunan dengan perangkapnya sendiri, dengan bentuk dan letaknya sendiri, sementara perangkap metode mewarnai bagian luar. Sama dengan metode: satu perangkap mewarnai keduanya.
@@ -4064,6 +4072,7 @@ trap-s-curve = Kurva S
 trap-sinc = Sinc
 trap-square-wave = Gelombang persegi
 trap-outline = Garis luar
+trap-ring-wave = Cincin bergetar
 # Palette animation: none.
 palette-anim-off = Mati
 palette-anim-forward = Maju

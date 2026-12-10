@@ -3142,6 +3142,14 @@ panel-trap-harmonics = Harmonische
 panel-trap-harmonics-hover = Wie viele der ungeraden Harmonischen der Rechteckwelle addiert werden: 1 ist eine Sinuswelle, mehr machen ihre Ecken schärfer und ihre Flanken steiler. Jede kostet in jedem Schritt jedes Orbits etwas mehr Rechenarbeit. Auch --trap-harmonics für --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Wie viele Harmonische der Sinuswelle über ihr gezeichnet werden, jede in ihrer Höhe: 1 ist die Welle allein, 2 fügt die Welle der doppelten Frequenz hinzu, 3 die der dreifachen und so weiter. Jede kostet in jedem Schritt jedes Orbits etwas mehr Rechenarbeit. Auch --trap-sine-harmonics für --render.
+panel-trap-wave = Welle
+panel-trap-wave-standing = Stehend
+panel-trap-wave-running = Laufend
+panel-trap-wave-hover = Stehend: Die Phase lässt abwechselnde Ausbuchtungen an Ort und Stelle anschwellen und schrumpfen, bei 90° ist es ein einfacher Kreis. Laufend: Die Phase lässt die Ausbuchtungen um den Ring laufen, eine Ausbuchtung alle 360°. Auch --trap-wave für --render.
+panel-trap-lobes = Ausbuchtungen
+panel-trap-lobes-hover = In wie vielen Ausbuchtungen der Ring schwingt, 2 bis 24. Auch --trap-lobes für --render.
+panel-trap-amplitude = Amplitude
+panel-trap-amplitude-hover = Wie weit die Ausbuchtungen ausschwingen, als Teil des Ringradius: 0 ist ein einfacher Kreis. Auch --trap-amplitude für --render.
 panel-inside-trap = Innenfalle
 panel-inside-trap-same = Wie die Methode
 panel-inside-trap-hover = Das Innere der Menge mit einer eigenen Falle färben, mit eigener Form und Lage, während die Falle der Methode das Äußere färbt. „Wie die Methode“: Eine einzige Falle färbt beides.
@@ -4190,6 +4198,7 @@ trap-s-curve = S-Kurve
 trap-sinc = Sinc
 trap-square-wave = Rechteckwelle
 trap-outline = Umriss
+trap-ring-wave = Schwingender Ring
 # Palette animation: none.
 palette-anim-off = Aus
 palette-anim-forward = Vorwärts

@@ -3306,6 +3306,14 @@ panel-trap-harmonics = Гармоніки
 panel-trap-harmonics-hover = Скільки непарних гармонік прямокутної хвилі додається: 1 дає синусоїду, а що їх більше, то гостріші кути й крутіші схили. Кожна додає трохи обчислень на кожному кроці кожної орбіти. Також --trap-harmonics для --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Скільки гармонік синусоїди малюється поверх неї, кожна на її висоті: 1 дає саму хвилю, 2 додає хвилю подвійної частоти, 3 потрійної і так далі. Кожна додає трохи обчислень на кожному кроці кожної орбіти. Також --trap-sine-harmonics для --render.
+panel-trap-wave = Хвиля
+panel-trap-wave-standing = Стояча
+panel-trap-wave-running = Біжуча
+panel-trap-wave-hover = Стояча: фаза роздуває і стискає почергові пелюстки на місці, при 90° це просте коло. Біжуча: фаза веде пелюстки навколо кільця, одна пелюстка кожні 360°. Також --trap-wave для --render.
+panel-trap-lobes = Пелюстки
+panel-trap-lobes-hover = Скільки пелюсток у коливного кільця, від 2 до 24. Також --trap-lobes для --render.
+panel-trap-amplitude = Амплітуда
+panel-trap-amplitude-hover = Наскільки відхиляються пелюстки, у частках радіуса кільця: 0 дає просте коло. Також --trap-amplitude для --render.
 panel-inside-trap = Пастка всередині
 panel-inside-trap-same = Як у методу
 panel-inside-trap-hover = Фарбувати внутрішність множини власною пасткою, з власною формою й розташуванням, тоді як пастка методу фарбує зовнішню область. «Як у методу»: одна пастка фарбує обидві.
@@ -4404,6 +4412,7 @@ trap-s-curve = S-крива
 trap-sinc = Sinc
 trap-square-wave = Прямокутна хвиля
 trap-outline = Контур
+trap-ring-wave = Коливне кільце
 # Palette animation: none.
 palette-anim-off = Вимкнено
 palette-anim-forward = Уперед

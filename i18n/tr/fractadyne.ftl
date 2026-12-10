@@ -3133,6 +3133,14 @@ panel-trap-harmonics = Harmonikler
 panel-trap-harmonics-hover = Kare dalganın kaç tek harmoniğinin toplanacağı: 1 bir sinüs dalgasıdır, daha fazlası köşelerini keskinleştirir ve kenarlarını dikleştirir. Her biri, her yörüngenin her adımında biraz daha hesap demektir. --render için --trap-harmonics de vardır.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Sinüs dalgasının kaç harmoniğinin, her biri onun yüksekliğinde, üzerine çizileceği: 1 yalnızca dalgadır, 2 iki katı frekanslı dalgayı ekler, 3 üç katını ve böyle devam eder. Her biri, her yörüngenin her adımında biraz daha hesap demektir. --render için --trap-sine-harmonics de vardır.
+panel-trap-wave = Dalga
+panel-trap-wave-standing = Duran
+panel-trap-wave-running = İlerleyen
+panel-trap-wave-hover = Duran: faz, dönüşümlü lobları yerinde şişirip küçültür; 90°'de düz bir çemberdir. İlerleyen: faz, lobları halkanın çevresinde döndürür, her 360°'de bir lob. --render için --trap-wave de vardır.
+panel-trap-lobes = Loblar
+panel-trap-lobes-hover = Halkanın kaç lobla titreştiği, 2 ile 24 arası. --render için --trap-lobes de vardır.
+panel-trap-amplitude = Genlik
+panel-trap-amplitude-hover = Lobların ne kadar salındığı, halkanın yarıçapının bir parçası olarak: 0 düz bir çemberdir. --render için --trap-amplitude de vardır.
 panel-inside-trap = İç tuzak
 panel-inside-trap-same = Yöntemle aynı
 panel-inside-trap-hover = Yöntemin tuzağı dış bölgeyi renklendirirken kümenin içini, kendi şekli ve yeri olan ayrı bir tuzakla renklendirir. Yöntemle aynı: tek bir tuzak ikisini de renklendirir.
@@ -4184,6 +4192,7 @@ trap-s-curve = S eğrisi
 trap-sinc = Sinc
 trap-square-wave = Kare dalga
 trap-outline = Dış hat
+trap-ring-wave = Titreşen halka
 # Palette animation: none.
 palette-anim-off = Kapalı
 palette-anim-forward = İleri

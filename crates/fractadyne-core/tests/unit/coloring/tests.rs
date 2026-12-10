@@ -18,7 +18,24 @@ fn the_keys_are_the_persisted_ones() {
         ]
     );
     let traps: Vec<_> = TrapType::ALL.iter().map(|t| t.key()).collect();
-    assert_eq!(traps, ["point", "cross", "circle", "line", "square", "hexagon", "star", "sine", "s-curve", "sinc", "square-wave", "outline"]);
+    assert_eq!(
+        traps,
+        [
+            "point",
+            "cross",
+            "circle",
+            "line",
+            "square",
+            "hexagon",
+            "star",
+            "sine",
+            "s-curve",
+            "sinc",
+            "square-wave",
+            "outline",
+            "ring-wave"
+        ]
+    );
 }
 
 /// Each variant's row is its own, and the GPU number is the row's position.
@@ -397,6 +414,7 @@ fn each_trap_shape_says_what_it_uses() {
             ("sinc", true, true, false),
             ("square-wave", true, true, false),
             ("outline", true, true, false),
+            ("ring-wave", true, true, true),
         ]
     );
     // Which pipelines carry each shape's code: the six of F4 part 3 in the Extra ones, the two waves
@@ -404,7 +422,14 @@ fn each_trap_shape_says_what_it_uses() {
     // it as they were.
     let tiers: Vec<_> = TrapType::ALL.iter().map(|t| t.spec().tier).collect();
     use TrapTier::{Base, Extra, Outline, Waves};
-    assert_eq!(tiers, [Base, Base, Base, Extra, Extra, Extra, Extra, Extra, Extra, Waves, Waves, Outline]);
+    // The vibrating ring (coloring plan §12) in the waves' pipelines.
+    assert_eq!(
+        tiers,
+        [
+            Base, Base, Base, Extra, Extra, Extra, Extra, Extra, Extra, Waves, Waves, Outline,
+            Waves
+        ]
+    );
 }
 
 /// At the default placement every shape measures exactly as it always did, bit for bit: the
@@ -730,7 +755,11 @@ fn the_sine_wave_s_phase_shifts_it_along_itself() {
     assert_eq!(phased(-180.0).phase, -180.0);
     assert!(phased(0.0).is_default() && !phased(10.0).is_default());
     assert_ne!(phased(10.0).bits(TrapType::Sine), phased(20.0).bits(TrapType::Sine));
-    for t in TrapType::ALL.into_iter().filter(|&t| t != TrapType::Sine && t != TrapType::SquareWave) {
+    // The standing ring keeps its phase too, for its wave (coloring plan §12; its own tests).
+    for t in TrapType::ALL
+        .into_iter()
+        .filter(|&t| t != TrapType::Sine && t != TrapType::SquareWave && t != TrapType::RingWave)
+    {
         assert!(!t.spec().phased, "{t:?}");
         assert_eq!(TrapPlace { phase: 40.0, ..TrapPlace::DEFAULT }.for_shape(t).phase, 0.0, "{t:?} keeps no phase");
     }

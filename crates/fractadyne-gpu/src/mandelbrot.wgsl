@@ -1840,7 +1840,8 @@ override CHUNK_AUX: bool = false;
 override SHAPE: bool = false;
 // `limit`: the value the caller takes the minimum against. Only the outline uses it, to stop its scan;
 // what it returns then is `limit` itself, so the minimum is the one a full scan gives.
-fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, size: f32, inv: f32, phase: f32, harm: u32, limit: f32) -> f32 {
+// `wv`: the standing-wave shapes' words (`trap_wave`, coloring plan §12), read by those shapes alone.
+fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, size: f32, inv: f32, phase: f32, harm: u32, wv: vec4<u32>, limit: f32) -> f32 {
     var w = zf;
     if (on != 0u) {
         let d = zf - c;
@@ -1853,7 +1854,7 @@ fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, siz
         s = trap_outline_dist(w, limit, on, size);
         if (s < 0.0) { return limit; }
     }
-    else if (TRAP_EXTRA) { s = trap_extra_dist(w, ty, phase, harm); }
+    else if (TRAP_EXTRA) { s = trap_extra_dist(w, ty, phase, harm, wv); }
     else { s = length(w); }
     if (on != 0u) { s = s * size; }
     return s;
@@ -1864,7 +1865,7 @@ fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, siz
 // generated (`TRAP_STAR_INNER`, `TRAP_SINE_*`, `TRAP_S_RADIUS`). Exact distances with no angle taken
 // (reflections and dot products), so a frame that draws one carries few extra registers: the
 // angle-based forms cost 3% (measured 2026-11-24). Core's `TrapType::unit_dist` has the same forms.
-fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32) -> f32 {
+fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32, wv: vec4<u32>) -> f32 {
     if (ty == TRAP_LINE) { return abs(w.y); }
     if (ty == TRAP_SQUARE) {
         // Inscribed in the unit circle, sides along the axes: half-side 1/sqrt 2.
@@ -1907,8 +1908,27 @@ fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32) -> f32 {
     if (TRAP_WAVES) {
         if (ty == TRAP_SINC) { return trap_sinc(w); }
         if (ty == TRAP_SQUARE_WAVE) { return trap_square_wave(w, phase, harm); }
+        // The vibrating ring (coloring plan §12): `harm` its lobes, `wv.x` its amplitude.
+        if (ty == TRAP_RING_WAVE) { return trap_ring_wave(w, harm, bitcast<f32>(wv.x) * cos(phase)); }
     }
     return length(w);
+}
+// The vibrating ring at size 1 (core `ring_wave`, the same forms): r(t) = 1 + amp cos(n t), amp the
+// amplitude its phase leaves; the first-order distance |rho - r| / sqrt(1 + (r'/rho)^2), held to the
+// band 1 +- |amp| the ring lies in (near its center r'/rho overflows f32 and the first form is 0; the
+// band's bound is the distance there).
+fn trap_ring_wave(w: vec2<f32>, n: u32, amp: f32) -> f32 {
+    let rho = length(w);
+    // At the very center (an orbit through 0) the angle is undefined (WGSL leaves atan2(0, 0) to the
+    // implementation): the ring's nearest point is 1 - |amp| away.
+    if (rho == 0.0) { return 1.0 - abs(amp); }
+    let k = f32(n) * atan2(w.y, w.x);
+    let r = 1.0 + amp * cos(k);
+    let dr = -amp * f32(n) * sin(k);
+    let q = dr / max(rho, 1.0e-30);
+    let first = abs(rho - r) / sqrt(1.0 + q * q);
+    let a = abs(amp);
+    return max(first, max((1.0 - a) - rho, rho - (1.0 + a)));
 }
 // How far w is from the curve whose height and slope at w.x are f and df, to first order (core
 // `curve_dist`).
@@ -2045,11 +2065,11 @@ fn trap_s_bowl(w: vec2<f32>) -> f32 {
     return abs(length(p) - r);
 }
 fn trap_dist(zf: vec2<f32>, limit: f32) -> f32 {
-    return trap_dist_of(zf, iu.trap_type, iu.trap_on, iu.trap_c, iu.trap_turn, iu.trap_size, iu.trap_inv, iu.trap_phase, iu.trap_harm, limit);
+    return trap_dist_of(zf, iu.trap_type, iu.trap_on, iu.trap_c, iu.trap_turn, iu.trap_size, iu.trap_inv, iu.trap_phase, iu.trap_harm, iu.trap_wave, limit);
 }
 // The inside's own trap's distance (`trap_in_*`), measured as `trap_dist` measures the trap's.
 fn trap_in_dist(zf: vec2<f32>, limit: f32) -> f32 {
-    return trap_dist_of(zf, iu.trap_in_type, iu.trap_in_on, iu.trap_in_c, iu.trap_in_turn, iu.trap_in_size, iu.trap_in_inv, iu.trap_in_phase, iu.trap_in_harm, limit);
+    return trap_dist_of(zf, iu.trap_in_type, iu.trap_in_on, iu.trap_in_c, iu.trap_in_turn, iu.trap_in_size, iu.trap_in_inv, iu.trap_in_phase, iu.trap_in_harm, iu.trap_in_wave, limit);
 }
 fn aux_step(a: ptr<function, Aux>, zf: vec2<f32>, cmag: f32, power_f: f32) {
     let st = iu.orbit_stats;

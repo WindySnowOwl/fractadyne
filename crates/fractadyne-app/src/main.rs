@@ -3559,6 +3559,7 @@ impl ColoringLabel for TrapType {
             TrapType::Sinc => tr!(trap_sinc),
             TrapType::SquareWave => tr!(trap_square_wave),
             TrapType::Outline => tr!(trap_outline),
+            TrapType::RingWave => tr!(trap_ring_wave),
         }
     }
 }
@@ -3618,6 +3619,11 @@ pub(crate) mod slider_range {
     pub(crate) const TRAP_PHASE: RangeInclusive<f32> = -180.0..=180.0;
     /// The square wave's harmonics (`--trap-harmonics`).
     pub(crate) const TRAP_HARMONICS: RangeInclusive<u32> = fractadyne_core::coloring::HARMONICS_MIN..=fractadyne_core::coloring::HARMONICS_MAX;
+    /// The vibrating ring's lobes and amplitude (`--trap-lobes`, `--trap-amplitude`; coloring plan §12).
+    pub(crate) const TRAP_LOBES: RangeInclusive<u32> =
+        fractadyne_core::coloring::RING_LOBES_MIN..=fractadyne_core::coloring::RING_LOBES_MAX;
+    pub(crate) const TRAP_AMPLITUDE: RangeInclusive<f32> =
+        0.0..=fractadyne_core::coloring::WAVE_AMPLITUDE_MAX;
     pub(crate) const TRAP_SIZE: RangeInclusive<f32> = 0.01..=10.0;
     /// The palette's brightness, contrast and saturation (`--palette-brightness`, ...;
     /// `fractadyne_color::adjust`).
@@ -3687,6 +3693,7 @@ pub(crate) fn equalize_of(v: f32) -> f32 {
 pub(crate) fn trap_place_of(s: &fractadyne_state::ColoringSpec) -> TrapPlace {
     TrapPlace {
         pivot: trap_pivot_from(s.trap_pivot_x, s.trap_pivot_y),
+        waves: trap_waves_from(&s.trap_wave, s.trap_lobes, s.trap_amplitude),
         ..trap_place_from(
             s.trap_x,
             s.trap_y,
@@ -3716,6 +3723,11 @@ fn trap_pivot_from(x: f32, y: f32) -> [f32; 2] {
 pub(crate) fn interior_trap_place_of(s: &fractadyne_state::ColoringSpec) -> TrapPlace {
     TrapPlace {
         pivot: trap_pivot_from(s.interior_trap_pivot_x, s.interior_trap_pivot_y),
+        waves: trap_waves_from(
+            &s.interior_trap_wave,
+            s.interior_trap_lobes,
+            s.interior_trap_amplitude,
+        ),
         ..trap_place_from(
             s.interior_trap_x,
             s.interior_trap_y,
@@ -3738,8 +3750,66 @@ fn trap_place_from(x: f32, y: f32, rotation: f32, size: f32, phase: f32, counts:
         harmonics: counts[0].clamp(*slider_range::TRAP_HARMONICS.start(), *slider_range::TRAP_HARMONICS.end()),
         sine_harmonics: counts[1].clamp(*slider_range::TRAP_HARMONICS.start(), *slider_range::TRAP_HARMONICS.end()),
         pivot: [0.0, 0.0],
-        // The standing-wave shapes' settings (coloring plan §12): no spec carries them yet.
         waves: fractadyne_core::coloring::TrapWaves::DEFAULT,
+    }
+}
+
+/// `waves` with the vibrating ring's options given after `prefix` (`--trap` or `--interior-trap`):
+/// `-wave standing|running`, `-lobes N` (2 to 24) and `-amplitude A` (0 to 0.9), each clamped into its
+/// range; an unreadable value is fatal, as every option's is (`arg_parse`).
+fn cli_trap_waves<'a>(
+    val: &impl Fn(&str) -> Option<&'a String>,
+    prefix: &str,
+    waves: fractadyne_core::coloring::TrapWaves,
+) -> fractadyne_core::coloring::TrapWaves {
+    use fractadyne_core::coloring as c;
+    let mut w = waves;
+    let flag = |s: &str| format!("{prefix}-{s}");
+    if let Some(v) = val(&flag("wave")) {
+        w.wave = match v.trim() {
+            "standing" => c::RingWave::Standing,
+            "running" => c::RingWave::Running,
+            _ => {
+                eprintln!(
+                    "fractadyne: {}: cannot read \"{v}\" as standing or running.",
+                    flag("wave")
+                );
+                crate::exit(2)
+            }
+        };
+    }
+    if let Some(n) =
+        val(&flag("lobes")).map(|s| arg_parse::<u32>(&flag("lobes"), s, "a whole number, 2 to 24"))
+    {
+        w.lobes = n.clamp(c::RING_LOBES_MIN, c::RING_LOBES_MAX);
+    }
+    if let Some(a) = val(&flag("amplitude"))
+        .map(|s| arg_parse::<f32>(&flag("amplitude"), s, "a number, 0 to 0.9"))
+    {
+        w.amplitude = if a.is_finite() {
+            a.clamp(0.0, c::WAVE_AMPLITUDE_MAX)
+        } else {
+            c::TrapWaves::DEFAULT.amplitude
+        };
+    }
+    w
+}
+
+/// The standing-wave shapes' settings a spec carries (coloring plan §12): the vibrating ring's wave,
+/// lobes and amplitude, clamped into their ranges; an unreadable amplitude takes its default. The
+/// other settings at their defaults until their shapes come.
+fn trap_waves_from(wave: &str, lobes: u32, amplitude: f32) -> fractadyne_core::coloring::TrapWaves {
+    use fractadyne_core::coloring as c;
+    let d = c::TrapWaves::DEFAULT;
+    c::TrapWaves {
+        wave: c::RingWave::from_key(wave),
+        lobes: lobes.clamp(c::RING_LOBES_MIN, c::RING_LOBES_MAX),
+        amplitude: if amplitude.is_finite() {
+            amplitude.clamp(0.0, c::WAVE_AMPLITUDE_MAX)
+        } else {
+            d.amplitude
+        },
+        ..d
     }
 }
 
@@ -10518,6 +10588,9 @@ impl FractadyneApp {
             let r = slider_range::TRAP_HARMONICS;
             self.coloring.trap_place.sine_harmonics = n.clamp(*r.start(), *r.end());
         }
+        // The vibrating ring's settings (coloring plan §12).
+        self.coloring.trap_place.waves =
+            cli_trap_waves(&val, "--trap", self.coloring.trap_place.waves);
         // The outline trap's drawing (coloring plan F4, part 4), as Load SVG... reads it.
         if let Some(path) = val("--trap-outline") {
             match crate::trap_outline::read_svg_outline(std::path::Path::new(path)) {
@@ -10616,6 +10689,11 @@ impl FractadyneApp {
             let r = slider_range::TRAP_HARMONICS;
             self.coloring.interior_trap_place.sine_harmonics = n.clamp(*r.start(), *r.end());
         }
+        self.coloring.interior_trap_place.waves = cli_trap_waves(
+            &val,
+            "--interior-trap",
+            self.coloring.interior_trap_place.waves,
+        );
         // An outline trap needs a drawing: from --trap-outline, or the session's.
         let wants_outline = self.coloring.trap_type == TrapType::Outline || self.coloring.interior_trap == Some(TrapType::Outline);
         if wants_outline && self.coloring.trap_outline.is_none() && (val("--trap").is_some() || val("--interior-trap").is_some()) {
@@ -11141,6 +11219,9 @@ impl FractadyneApp {
             trap_pivot_y: self.coloring.trap_place.pivot[1],
             trap_harmonics: self.coloring.trap_place.harmonics,
             trap_sine_harmonics: self.coloring.trap_place.sine_harmonics,
+            trap_wave: self.coloring.trap_place.waves.wave.key().to_string(),
+            trap_lobes: self.coloring.trap_place.waves.lobes,
+            trap_amplitude: self.coloring.trap_place.waves.amplitude,
             interior_trap: self.coloring.interior_trap.map_or(String::new(), |t| t.key().to_string()),
             interior_trap_x: self.coloring.interior_trap_place.center[0],
             interior_trap_y: self.coloring.interior_trap_place.center[1],
@@ -11151,6 +11232,15 @@ impl FractadyneApp {
             interior_trap_pivot_y: self.coloring.interior_trap_place.pivot[1],
             interior_trap_harmonics: self.coloring.interior_trap_place.harmonics,
             interior_trap_sine_harmonics: self.coloring.interior_trap_place.sine_harmonics,
+            interior_trap_wave: self
+                .coloring
+                .interior_trap_place
+                .waves
+                .wave
+                .key()
+                .to_string(),
+            interior_trap_lobes: self.coloring.interior_trap_place.waves.lobes,
+            interior_trap_amplitude: self.coloring.interior_trap_place.waves.amplitude,
             trap_outline: self.coloring.trap_outline.as_ref().map_or_else(String::new, |o| o.text().to_string()),
             trap_outline_name: self.coloring.trap_outline_name.clone(),
             trap_tail: self.coloring.trap_tail,

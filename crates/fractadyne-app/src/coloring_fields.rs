@@ -222,7 +222,7 @@ pub(crate) fn inside_color_used(s: &ColoringSpec) -> bool {
 }
 
 /// The table, in the order a view writes its keys. A row's parents come before it.
-pub(crate) const FIELDS: [Field; 88] = [
+pub(crate) const FIELDS: [Field; 94] = [
     Field {
         key: "method",
         name: "coloring method",
@@ -504,7 +504,7 @@ pub(crate) const FIELDS: [Field; 88] = [
     Field {
         key: "trap",
         name: "orbit trap",
-        doc: "The orbit trap's shape: point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave or outline (a drawing's, which the view carries as `trap_outline`; method \"trap\", or an inside colored by the trap).",
+        doc: "The orbit trap's shape: point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline (a drawing's, which the view carries as `trap_outline`) or ring-wave (a ring vibrating in its lobes) (method \"trap\", or an inside colored by the trap).",
         access: Access::Choice(|s| &s.trap_type, |s, v| s.trap_type = v.to_string(), || {
             TrapType::ALL.iter().map(|t| t.key()).collect()
         }),
@@ -614,6 +614,37 @@ pub(crate) const FIELDS: [Field; 88] = [
         shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type).spec().overlaid,
     },
     Field {
+        key: "trap_wave",
+        name: "trap wave",
+        doc: "The vibrating ring trap's wave: standing, whose phase swells and shrinks alternate lobes in place (the plain circle at 90 degrees), or running, whose phase runs the lobes round the ring, one lobe every 360 (the shapes with a wave: ring-wave).",
+        access: Access::Choice(|s| &s.trap_wave, |s, v| s.trap_wave = v.to_string(), || {
+            fractadyne_core::coloring::RingWave::ALL.iter().map(|w| w.key()).collect()
+        }),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::RingWave,
+    },
+    Field {
+        key: "trap_lobes",
+        name: "trap lobes",
+        doc: "The vibrating ring trap's lobes, 2 to 24 (ring-wave).",
+        access: Access::Count(|s| s.trap_lobes, |s, v| s.trap_lobes = v, *slider_range::TRAP_LOBES.start(), *slider_range::TRAP_LOBES.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::RingWave,
+    },
+    Field {
+        key: "trap_amplitude",
+        name: "trap amplitude",
+        doc: "How far the vibrating ring trap's lobes swing, as a part of its radius, 0 (a circle) to 0.9 (ring-wave).",
+        access: Access::Real(
+            |s| s.trap_amplitude,
+            |s, v| s.trap_amplitude = v,
+            *slider_range::TRAP_AMPLITUDE.start(),
+            *slider_range::TRAP_AMPLITUDE.end(),
+        ),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::RingWave,
+    },
+    Field {
         key: "trap_tail",
         name: "trap tail",
         doc: "The trap's hits aged by their distance from the orbit's end, each counting as twice as far for every `trap_tail_len` iterations before it, the trap's and the inside's own: draws the trap again at depth, where every orbit comes nearest it in the stretch all of them share (method \"trap\", or an inside colored by the trap).",
@@ -637,7 +668,7 @@ pub(crate) const FIELDS: [Field; 88] = [
     Field {
         key: "interior_trap",
         name: "inside trap",
-        doc: "The inside's own trap shape, point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave or outline, when the trap method colors the inside by a trap (the inside's own placement in the keys after). Left out: the method's trap.",
+        doc: "The inside's own trap shape, point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline or ring-wave, when the trap method colors the inside by a trap (the inside's own placement in the keys after). Left out: the method's trap.",
         access: Access::Choice(|s| &s.interior_trap, |s, v| s.interior_trap = v.to_string(), || {
             TrapType::ALL.iter().map(|t| t.key()).collect()
         }),
@@ -725,6 +756,42 @@ pub(crate) const FIELDS: [Field; 88] = [
         ),
         parents: &["method", "interior", "interior_trap"],
         shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap).spec().overlaid,
+    },
+    Field {
+        key: "interior_trap_wave",
+        name: "inside trap wave",
+        doc: "The inside's own vibrating ring's wave, as `trap_wave`.",
+        access: Access::Choice(|s| &s.interior_trap_wave, |s, v| s.interior_trap_wave = v.to_string(), || {
+            fractadyne_core::coloring::RingWave::ALL.iter().map(|w| w.key()).collect()
+        }),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::RingWave,
+    },
+    Field {
+        key: "interior_trap_lobes",
+        name: "inside trap lobes",
+        doc: "The inside's own vibrating ring's lobes, as `trap_lobes`.",
+        access: Access::Count(
+            |s| s.interior_trap_lobes,
+            |s, v| s.interior_trap_lobes = v,
+            *slider_range::TRAP_LOBES.start(),
+            *slider_range::TRAP_LOBES.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::RingWave,
+    },
+    Field {
+        key: "interior_trap_amplitude",
+        name: "inside trap amplitude",
+        doc: "The inside's own vibrating ring's amplitude, as `trap_amplitude`.",
+        access: Access::Real(
+            |s| s.interior_trap_amplitude,
+            |s, v| s.interior_trap_amplitude = v,
+            *slider_range::TRAP_AMPLITUDE.start(),
+            *slider_range::TRAP_AMPLITUDE.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::RingWave,
     },
     Field {
         key: "light",

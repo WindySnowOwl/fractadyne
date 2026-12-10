@@ -3053,6 +3053,14 @@ panel-trap-harmonics = 고조파
 panel-trap-harmonics-hover = 사각파의 홀수 고조파를 몇 개 더할지 정합니다. 1은 사인파이며, 많을수록 모서리가 더 날카롭고 옆면이 더 가팔라집니다. 하나 늘 때마다 모든 궤도의 모든 단계에서 계산이 조금 늘어납니다. --render에서는 --trap-harmonics로도 쓸 수 있습니다.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = 사인파의 고조파를 몇 개 같은 높이로 겹쳐 그릴지 정합니다. 1은 파형만, 2는 두 배 주파수의 파형을 더하고, 3은 세 배 주파수의 파형을 더하는 식입니다. 하나 늘 때마다 모든 궤도의 모든 단계에서 계산이 조금 늘어납니다. --render에서는 --trap-sine-harmonics로도 쓸 수 있습니다.
+panel-trap-wave = 파동
+panel-trap-wave-standing = 정상파
+panel-trap-wave-running = 진행파
+panel-trap-wave-hover = 정상파: 위상에 따라 번갈아 놓인 꽃잎이 제자리에서 부풀었다 줄어들며, 90°에서는 평범한 원이 됩니다. 진행파: 위상에 따라 꽃잎이 고리를 따라 돌며, 360°마다 꽃잎 하나만큼 나아갑니다. --render에서는 --trap-wave로도 쓸 수 있습니다.
+panel-trap-lobes = 꽃잎 수
+panel-trap-lobes-hover = 고리가 진동하는 꽃잎의 수로, 2~24입니다. --render에서는 --trap-lobes로도 쓸 수 있습니다.
+panel-trap-amplitude = 진폭
+panel-trap-amplitude-hover = 꽃잎이 흔들리는 정도를 고리 반지름에 대한 비율로 나타냅니다. 0은 평범한 원입니다. --render에서는 --trap-amplitude로도 쓸 수 있습니다.
 panel-inside-trap = 내부 트랩
 panel-inside-trap-same = 방식과 같음
 panel-inside-trap-hover = 집합 내부를 고유한 모양과 위치를 가진 자체 트랩으로 칠하고, 방식의 트랩은 바깥을 칠합니다. 방식과 같음: 트랩 하나가 둘 다 칠합니다.
@@ -4063,6 +4071,7 @@ trap-s-curve = S 곡선
 trap-sinc = Sinc
 trap-square-wave = 사각파
 trap-outline = 윤곽선
+trap-ring-wave = 진동하는 고리
 # Palette animation: none.
 palette-anim-off = 끄기
 palette-anim-forward = 정방향

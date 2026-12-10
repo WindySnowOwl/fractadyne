@@ -969,6 +969,10 @@ pub fn trap_shape_steps(shape: fractadyne_core::coloring::TrapType, count: u32) 
         TrapType::SquareWave => 1.0 + 0.12 * n,
         TrapType::Sine if count > 1 => 0.9 + 0.14 * n,
         TrapType::Sinc => 0.9,
+        // The vibrating ring (coloring plan §12): its atan2, sine and cosine measured 1.34 the same way
+        // (2026-12-10: 146 ms against Smooth's 62.5, three rounds interleaved; the circle 0.37 in the
+        // same runs, as above), whatever its lobes.
+        TrapType::RingWave => 1.5,
         TrapType::SCurve => 0.75,
         TrapType::Square | TrapType::Hexagon | TrapType::Star => 0.6,
         _ => 0.5,

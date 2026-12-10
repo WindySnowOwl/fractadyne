@@ -3209,6 +3209,14 @@ panel-trap-harmonics = Гармоники
 panel-trap-harmonics-hover = Сколько нечётных гармоник прямоугольной волны складывается: 1 даёт синусоиду, а чем их больше, тем острее углы и круче склоны. Каждая добавляет немного вычислений на каждом шаге каждой орбиты. Также --trap-harmonics для --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Сколько гармоник синусоиды рисуется поверх неё, каждая на её высоте: 1 даёт одну волну, 2 добавляет волну удвоенной частоты, 3 утроенной и так далее. Каждая добавляет немного вычислений на каждом шаге каждой орбиты. Также --trap-sine-harmonics для --render.
+panel-trap-wave = Волна
+panel-trap-wave-standing = Стоячая
+panel-trap-wave-running = Бегущая
+panel-trap-wave-hover = Стоячая: фаза раздувает и сжимает чередующиеся лепестки на месте, при 90° это простая окружность. Бегущая: фаза ведёт лепестки вокруг кольца, один лепесток каждые 360°. Также --trap-wave для --render.
+panel-trap-lobes = Лепестки
+panel-trap-lobes-hover = Сколько лепестков у колеблющегося кольца, от 2 до 24. Также --trap-lobes для --render.
+panel-trap-amplitude = Амплитуда
+panel-trap-amplitude-hover = Насколько отклоняются лепестки, в долях радиуса кольца: 0 даёт простую окружность. Также --trap-amplitude для --render.
 panel-inside-trap = Ловушка внутри
 panel-inside-trap-same = Как у метода
 panel-inside-trap-hover = Окрашивать внутренность множества собственной ловушкой, со своей формой и положением, а ловушка метода окрашивает внешнюю область. «Как у метода»: одна ловушка окрашивает обе.
@@ -4290,6 +4298,7 @@ trap-s-curve = S-кривая
 trap-sinc = Sinc
 trap-square-wave = Прямоугольная волна
 trap-outline = Контур
+trap-ring-wave = Колеблющееся кольцо
 # Palette animation: none.
 palette-anim-off = Выкл.
 palette-anim-forward = Вперёд

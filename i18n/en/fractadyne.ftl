@@ -3226,6 +3226,15 @@ panel-trap-harmonics = Harmonics
 panel-trap-harmonics-hover = How many of the square wave's odd harmonics are added up: 1 is a sine wave, and more make its corners sharper and its sides steeper. Each one is a little more calculation in every step of every orbit. Also --trap-harmonics for --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = How many of the sine wave's harmonics are drawn over it, each at its height: 1 is the wave alone, 2 adds the wave of twice its frequency, 3 the wave of three times, and so on. Each one is a little more calculation in every step of every orbit. Also --trap-sine-harmonics for --render.
+# The vibrating ring trap's rows (coloring plan §12): its wave, standing or running, its lobes and their swing.
+panel-trap-wave = Wave
+panel-trap-wave-standing = Standing
+panel-trap-wave-running = Running
+panel-trap-wave-hover = Standing: the phase swells and shrinks alternate lobes in place, the plain circle at 90°. Running: the phase runs the lobes round the ring, one lobe every 360°. Also --trap-wave for --render.
+panel-trap-lobes = Lobes
+panel-trap-lobes-hover = How many lobes the ring vibrates in, 2 to 24. Also --trap-lobes for --render.
+panel-trap-amplitude = Amplitude
+panel-trap-amplitude-hover = How far the lobes swing, as a part of the ring's radius: 0 is a plain circle. Also --trap-amplitude for --render.
 # With the Orbit trap method and the inside colored by the trap: the inside's own trap, or the method's.
 panel-inside-trap = Inside trap
 panel-inside-trap-same = Same as the method
@@ -4316,6 +4325,7 @@ trap-s-curve = S curve
 trap-sinc = Sinc
 trap-square-wave = Square wave
 trap-outline = Outline
+trap-ring-wave = Vibrating ring
 # Palette animation: none.
 palette-anim-off = Off
 palette-anim-forward = Forward

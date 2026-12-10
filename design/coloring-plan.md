@@ -2487,3 +2487,24 @@ Nothing is left to ask before the work starts: the user answered every question 
    keys live in memory only). Gate: 21 `--render`s (every shape, a moved, a phased, a pivoted trap, the
    tail, the inside's own trap, a Julia set, 1e12x, two non-trap methods) bit for bit the old build's,
    RTX 3080.
+3. **Step 3, the vibrating ring** (2026-12-10): `TrapType::RingWave` (`ring-wave`, GPU id 12), in the
+   Waves tier. Its distance (`ring_wave`, the shader's `trap_ring_wave`): the planned first-order form,
+   ⭐held to the band 1 ± |a| the ring lies in, so a point nearer the center than 1 − |a| is at least that
+   far. Without it the first-order form falls to 0 at the center (r′/ρ grows without end; in f32 it
+   overflows), and every orbit passing near 0 drew as on the ring; against a brute-force distance to the
+   sampled curve (`circular-waves/ring_dist_check.py`) twelve lobes' median error went from 0.29 to
+   0.04. At ρ = 0 exactly, 1 − |a| (WGSL leaves atan2(0, 0) to the implementation). Standing: phased,
+   the swing a·cos φ in the shader. Running: `TrapType::phase_rule` folds the phase into the turn,
+   360°/n a full wave, as the plan said; no shader code of its own. The lobes ride `trap_harm` (the
+   count, `TrapPlace::count`), the amplitude `trap_wave`; each shape packs only what it reads
+   (`TrapWaves::words`). Closed (`unit_radius_waves` for Place on the cycle). Measured on the RTX 3080:
+   the GPU's trap lane against a float64 twin at the overview, median relative error 2e-7 (the circle
+   trap's tail of diverging boundary orbits, 186 pixels over 1e-3, the same for the ring at amplitude 0,
+   and the ring's own close to it); its step costs 1.34 direct steps (the neck at 1e3x, 800x500, 50,000
+   iterations, 146 ms against Smooth's 62.5; the circle 0.37 in the same runs), priced 1.5; the square
+   wave's frames with its code in the tier, +0.7% over eight alternated rounds (+2.0% over the first
+   three), the sinc's −0.5%: in Waves. The gate's 21 renders still bit for bit. Plumbing: the session
+   (`trap_wave`, `trap_lobes`, `trap_amplitude` and the inside's), view keys, tour fields and TOURS.md,
+   `--trap-wave|lobes|amplitude` and `--interior-trap-…`, the panel's Wave, Lobes and Amplitude rows,
+   nine messages in all 15 languages (drafts). Self-test cases in `trap-place` and the BLA fold group.
+   ⛔Not run yet: the self-test, a UI walk with the new rows, PLUTO (the session was locked).

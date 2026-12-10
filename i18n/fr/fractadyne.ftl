@@ -3142,6 +3142,14 @@ panel-trap-harmonics = Harmoniques
 panel-trap-harmonics-hover = Combien d’harmoniques impaires de l’onde carrée sont additionnées : 1 donne une onde sinusoïdale, davantage rendent ses coins plus nets et ses flancs plus raides. Chacune ajoute un peu de calcul à chaque pas de chaque orbite. Aussi --trap-harmonics pour --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Combien d’harmoniques de l’onde sinusoïdale sont dessinées par-dessus, chacune à sa hauteur : 1 donne l’onde seule, 2 ajoute l’onde de fréquence double, 3 celle de fréquence triple, et ainsi de suite. Chacune ajoute un peu de calcul à chaque pas de chaque orbite. Aussi --trap-sine-harmonics pour --render.
+panel-trap-wave = Onde
+panel-trap-wave-standing = Stationnaire
+panel-trap-wave-running = Progressive
+panel-trap-wave-hover = Stationnaire : la phase gonfle et rétrécit des lobes alternés sur place, le simple cercle à 90°. Progressive : la phase fait tourner les lobes autour de l'anneau, un lobe tous les 360°. Aussi --trap-wave pour --render.
+panel-trap-lobes = Lobes
+panel-trap-lobes-hover = Le nombre de lobes dans lesquels l'anneau vibre, de 2 à 24. Aussi --trap-lobes pour --render.
+panel-trap-amplitude = Amplitude
+panel-trap-amplitude-hover = L'ampleur du mouvement des lobes, en fraction du rayon de l'anneau : 0 donne un simple cercle. Aussi --trap-amplitude pour --render.
 panel-inside-trap = Piège intérieur
 panel-inside-trap-same = Comme la méthode
 panel-inside-trap-hover = Colorer l’intérieur de l’ensemble avec un piège à lui, de forme et de position propres, tandis que le piège de la méthode colore l’extérieur. « Comme la méthode » : un seul piège colore les deux.
@@ -4190,6 +4198,7 @@ trap-s-curve = Courbe en S
 trap-sinc = Sinc
 trap-square-wave = Onde carrée
 trap-outline = Contour
+trap-ring-wave = Anneau vibrant
 # Palette animation: none.
 palette-anim-off = Désactivée
 palette-anim-forward = Avant

@@ -3237,6 +3237,14 @@ panel-trap-harmonics = Harmoniczne
 panel-trap-harmonics-hover = Ile nieparzystych harmonicznych fali prostokątnej jest sumowanych: 1 to fala sinusoidalna, więcej daje ostrzejsze narożniki i bardziej strome zbocza. Każda to trochę więcej obliczeń w każdym kroku każdej orbity. Także --trap-harmonics dla --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Ile harmonicznych fali sinusoidalnej rysuje się na niej, każdą na jej wysokości: 1 to sama fala, 2 dodaje falę o podwójnej częstotliwości, 3 o potrójnej i tak dalej. Każda to trochę więcej obliczeń w każdym kroku każdej orbity. Także --trap-sine-harmonics dla --render.
+panel-trap-wave = Fala
+panel-trap-wave-standing = Stojąca
+panel-trap-wave-running = Biegnąca
+panel-trap-wave-hover = Stojąca: faza nadyma i kurczy na przemian płaty w miejscu, przy 90° to zwykły okrąg. Biegnąca: faza prowadzi płaty wokół pierścienia, jeden płat co 360°. Także --trap-wave dla --render.
+panel-trap-lobes = Płaty
+panel-trap-lobes-hover = W ilu płatach drga pierścień, od 2 do 24. Także --trap-lobes dla --render.
+panel-trap-amplitude = Amplituda
+panel-trap-amplitude-hover = Jak daleko wychylają się płaty, jako część promienia pierścienia: 0 to zwykły okrąg. Także --trap-amplitude dla --render.
 panel-inside-trap = Pułapka wnętrza
 panel-inside-trap-same = Jak w metodzie
 panel-inside-trap-hover = Koloruje wnętrze zbioru własną pułapką, z własnym kształtem i położeniem, podczas gdy pułapka metody koloruje obszar zewnętrzny. Jak w metodzie: jedna pułapka koloruje oba.
@@ -4320,6 +4328,7 @@ trap-s-curve = Krzywa S
 trap-sinc = Sinc
 trap-square-wave = Fala prostokątna
 trap-outline = Obrys
+trap-ring-wave = Drgający pierścień
 # Palette animation: none.
 palette-anim-off = Wył.
 palette-anim-forward = Do przodu

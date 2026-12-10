@@ -12,6 +12,12 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A new orbit trap shape: the vibrating ring.** A ring in one of its modes of vibration, with 2
+  to 24 lobes swinging in and out (Lobes, Amplitude). As a standing wave, the phase swells and
+  shrinks alternate lobes in place, passing through a plain circle at 90°. As a running wave, the
+  lobes travel round the ring, one lobe every 360°. Animate the phase to watch either move. Also
+  `--trap ring-wave` with `--trap-wave`, `--trap-lobes` and `--trap-amplitude`, and the same keys in
+  view files and tours. The first of the standing-wave shapes planned for 0.4.0-beta.2.
 - **The statistics layer, bump and gloss are fitted to each picture.** Their gray had a fixed
   middle and stretch, measured in the seahorse valley. Deep, an orbit's whole-orbit average settles
   at a level the place sets, so the layer clamped every pixel to black (the spiral in

@@ -3141,6 +3141,14 @@ panel-trap-harmonics = Armoniche
 panel-trap-harmonics-hover = Quante armoniche dispari dell'onda quadra vengono sommate: 1 è un'onda sinusoidale, di più rendono gli angoli più netti e i fianchi più ripidi. Ognuna aggiunge un po' di calcolo a ogni passo di ogni orbita. Anche --trap-harmonics per --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Quante armoniche dell'onda sinusoidale vengono disegnate sopra di essa, ognuna alla sua altezza: 1 è l'onda da sola, 2 aggiunge l'onda di frequenza doppia, 3 quella tripla, e così via. Ognuna aggiunge un po' di calcolo a ogni passo di ogni orbita. Anche --trap-sine-harmonics per --render.
+panel-trap-wave = Onda
+panel-trap-wave-standing = Stazionaria
+panel-trap-wave-running = Progressiva
+panel-trap-wave-hover = Stazionaria: la fase gonfia e restringe lobi alterni sul posto, il cerchio semplice a 90°. Progressiva: la fase fa girare i lobi intorno all'anello, un lobo ogni 360°. Anche --trap-wave per --render.
+panel-trap-lobes = Lobi
+panel-trap-lobes-hover = In quanti lobi vibra l'anello, da 2 a 24. Anche --trap-lobes per --render.
+panel-trap-amplitude = Ampiezza
+panel-trap-amplitude-hover = Quanto oscillano i lobi, come frazione del raggio dell'anello: 0 è un cerchio semplice. Anche --trap-amplitude per --render.
 panel-inside-trap = Trappola interna
 panel-inside-trap-same = Come il metodo
 panel-inside-trap-hover = Colorare l’interno dell’insieme con una trappola propria, con forma e posizione proprie, mentre la trappola del metodo colora l’esterno. Come il metodo: una sola trappola colora entrambi.
@@ -4189,6 +4197,7 @@ trap-s-curve = Curva a S
 trap-sinc = Sinc
 trap-square-wave = Onda quadra
 trap-outline = Contorno
+trap-ring-wave = Anello vibrante
 # Palette animation: none.
 palette-anim-off = No
 palette-anim-forward = Avanti

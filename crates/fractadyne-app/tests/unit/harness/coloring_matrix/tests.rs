@@ -32,6 +32,7 @@ fn the_variants_walk_the_tables() {
             "trap-s-curve",
             "trap-sinc",
             "trap-square-wave",
+            "trap-ring-wave",
             "distance",
             "fringe",
             "decomposition",

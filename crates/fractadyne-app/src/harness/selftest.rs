@@ -7738,6 +7738,39 @@ impl FractadyneApp {
                 (M::OrbitTrap, T::SquareWave, 1.0, P { harmonics: 12, phase: 40.0, ..at }, "orbit-trap-square-wave-12-phased"),
                 // The sine wave with four harmonics overlaid (the waves' pipelines), shifted.
                 (M::OrbitTrap, T::Sine, 1.0, P { sine_harmonics: 4, phase: 30.0, ..at }, "orbit-trap-sine-4-overlaid"),
+                // The vibrating ring (coloring plan §12): the shader's `trap_ring_wave` against core's
+                // `ring_wave`, its lobes and amplitude through the uniform (`trap_wave`), the standing
+                // wave's phase, and a running one's phase folded into its turn.
+                (M::OrbitTrap, T::RingWave, 1.0, at, "orbit-trap-ring-wave"),
+                (
+                    M::OrbitTrap,
+                    T::RingWave,
+                    1.0,
+                    P {
+                        phase: 60.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            lobes: 9,
+                            amplitude: 0.5,
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-ring-wave-9-phased",
+                ),
+                (
+                    M::OrbitTrap,
+                    T::RingWave,
+                    1.0,
+                    P {
+                        phase: 45.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            wave: fractadyne_core::coloring::RingWave::Running,
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-ring-wave-running",
+                ),
                 // F4 part 4: the outline's grid on the GPU against core's, which the aggregates fold.
                 (M::OrbitTrap, T::Outline, 1.0, at, "orbit-trap-outline"),
                 (M::TriangleIneq, T::Point, 1.0, at, "triangle-ineq"),
@@ -9077,6 +9110,34 @@ impl FractadyneApp {
                 // The sine wave with its harmonics overlaid (user 2026-11-25): the count through the
                 // uniform, the waves' pipelines and the aggregates.
                 (T::Sine, P { sine_harmonics: 4, phase: 30.0, ..d }, "sine wave with 4 harmonics overlaid at phase 30"),
+                // The vibrating ring (coloring plan §12): its lobes and amplitude through the uniform and
+                // the aggregates, standing at a phase, and running (its phase a turn).
+                (T::RingWave, d, "vibrating ring"),
+                (
+                    T::RingWave,
+                    P {
+                        phase: 60.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            lobes: 9,
+                            amplitude: 0.5,
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "vibrating ring of 9 lobes at amplitude 0.5, phase 60",
+                ),
+                (
+                    T::RingWave,
+                    P {
+                        phase: 45.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            wave: fractadyne_core::coloring::RingWave::Running,
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "running ring at phase 45",
+                ),
                 (T::Outline, d, "outline (a triangle and a zigzag)"),
                 // The Outline trap from text (0.4.0): "Fd" in the first font the app carries, the
                 // outline the Text… window and `--trap-text` make, through the outline's pipelines.
@@ -13097,6 +13158,13 @@ zoom = \"1e94\"
                 interior_trap_harmonics: 3,
                 trap_sine_harmonics: 4,
                 interior_trap_sine_harmonics: 2,
+                // The vibrating ring's settings (coloring plan §12).
+                trap_wave: "running".into(),
+                interior_trap_wave: "standing".into(),
+                trap_lobes: 5,
+                interior_trap_lobes: 8,
+                trap_amplitude: 0.6,
+                interior_trap_amplitude: 0.25,
                 // A drawing's outline (F4 part 4), its canonical text, and the file it came from.
                 trap_outline: "M -1 0 L 1 0 L 0 1 L -1 0".into(),
                 trap_outline_name: "triangle.svg".into(),

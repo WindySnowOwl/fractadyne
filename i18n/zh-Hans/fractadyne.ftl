@@ -3054,6 +3054,14 @@ panel-trap-harmonics = 谐波
 panel-trap-harmonics-hover = 方波叠加多少个奇次谐波：1 为正弦波，越多则拐角越锐利、侧边越陡。每多一个，每条轨道的每一步都要多算一点。对于 --render，也可以使用 --trap-harmonics。
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = 在正弦波上叠加绘制多少个谐波，每个都与它等高：1 为单独的波，2 加上两倍频率的波，3 再加上三倍频率的波，依此类推。每多一个，每条轨道的每一步都要多算一点。对于 --render，也可以使用 --trap-sine-harmonics。
+panel-trap-wave = 波
+panel-trap-wave-standing = 驻波
+panel-trap-wave-running = 行波
+panel-trap-wave-hover = 驻波：相位让相间的瓣在原地胀缩，90° 时为普通的圆。行波：相位让瓣绕环行进，每 360° 前进一瓣。--render 也可用 --trap-wave。
+panel-trap-lobes = 瓣数
+panel-trap-lobes-hover = 圆环振动的瓣数，2 到 24。--render 也可用 --trap-lobes。
+panel-trap-amplitude = 振幅
+panel-trap-amplitude-hover = 各瓣摆动的幅度，以环半径的比例计：0 为普通的圆。--render 也可用 --trap-amplitude。
 panel-inside-trap = 内部陷阱
 panel-inside-trap-same = 与方法相同
 panel-inside-trap-hover = 用一个有自己形状和位置的独立陷阱为集合内部着色，而方法的陷阱为外部着色。与方法相同：由同一个陷阱为两者着色。
@@ -4063,6 +4071,7 @@ trap-s-curve = S 形曲线
 trap-sinc = Sinc
 trap-square-wave = 方波
 trap-outline = 轮廓
+trap-ring-wave = 振动圆环
 # Palette animation: none.
 palette-anim-off = 关闭
 palette-anim-forward = 正向

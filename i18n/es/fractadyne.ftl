@@ -3142,6 +3142,14 @@ panel-trap-harmonics = Armónicos
 panel-trap-harmonics-hover = Cuántos armónicos impares de la onda cuadrada se suman: 1 es una onda sinusoidal, y más hacen sus esquinas más nítidas y sus flancos más empinados. Cada uno es un poco más de cálculo en cada paso de cada órbita. También --trap-harmonics para --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Cuántos armónicos de la onda sinusoidal se dibujan sobre ella, cada uno a su altura: 1 es la onda sola, 2 añade la onda del doble de su frecuencia, 3 la del triple, y así sucesivamente. Cada uno es un poco más de cálculo en cada paso de cada órbita. También --trap-sine-harmonics para --render.
+panel-trap-wave = Onda
+panel-trap-wave-standing = Estacionaria
+panel-trap-wave-running = Viajera
+panel-trap-wave-hover = Estacionaria: la fase hincha y encoge lóbulos alternos en su sitio, el círculo simple a 90°. Viajera: la fase hace girar los lóbulos alrededor del anillo, un lóbulo cada 360°. También --trap-wave para --render.
+panel-trap-lobes = Lóbulos
+panel-trap-lobes-hover = En cuántos lóbulos vibra el anillo, de 2 a 24. También --trap-lobes para --render.
+panel-trap-amplitude = Amplitud
+panel-trap-amplitude-hover = Cuánto oscilan los lóbulos, como fracción del radio del anillo: 0 es un círculo simple. También --trap-amplitude para --render.
 panel-inside-trap = Trampa interior
 panel-inside-trap-same = Igual que el método
 panel-inside-trap-hover = Colorear el interior del conjunto con una trampa propia, con su propia forma y posición, mientras la trampa del método colorea el exterior. Igual que el método: una sola trampa colorea ambos.
@@ -4190,6 +4198,7 @@ trap-s-curve = Curva en S
 trap-sinc = Sinc
 trap-square-wave = Onda cuadrada
 trap-outline = Contorno
+trap-ring-wave = Anillo vibrante
 # Palette animation: none.
 palette-anim-off = Desactivada
 palette-anim-forward = Adelante

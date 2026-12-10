@@ -501,6 +501,55 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
         }
         r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_sine_harmonics_hover), tr!(panel_double_click_reset)));
     }
+    // The vibrating ring's wave, lobes and amplitude (coloring plan §12).
+    if shape.reads_waves() {
+        use fractadyne_core::coloring::RingWave;
+        let w = &mut place.waves;
+        let r = labelled(ui, &tr!(panel_trap_wave), |ui| {
+            ui.horizontal(|ui| {
+                ui.selectable_value(
+                    &mut w.wave,
+                    RingWave::Standing,
+                    tr!(panel_trap_wave_standing),
+                ) | ui.selectable_value(
+                    &mut w.wave,
+                    RingWave::Running,
+                    tr!(panel_trap_wave_running),
+                )
+            })
+            .inner
+        });
+        r.on_hover_text(tr!(panel_trap_wave_hover));
+        let r = labelled(ui, &tr!(panel_trap_lobes), |ui| {
+            ui.add(egui::Slider::new(
+                &mut w.lobes,
+                crate::slider_range::TRAP_LOBES,
+            ))
+        });
+        if slider_double_clicked(&r) {
+            w.lobes = reset.waves.lobes;
+        }
+        r.on_hover_text(format!(
+            "{}\n\n{}",
+            tr!(panel_trap_lobes_hover),
+            tr!(panel_double_click_reset)
+        ));
+        let r = labelled(ui, &tr!(panel_trap_amplitude), |ui| {
+            ui.add(kept_slider(
+                &mut w.amplitude,
+                crate::slider_range::TRAP_AMPLITUDE,
+                2,
+            ))
+        });
+        if slider_double_clicked(&r) {
+            w.amplitude = reset.waves.amplitude;
+        }
+        r.on_hover_text(format!(
+            "{}\n\n{}",
+            tr!(panel_trap_amplitude_hover),
+            tr!(panel_double_click_reset)
+        ));
+    }
     // A wave's phase, and its animation at the palette's Speed (user 2026-11-25); every other shape that
     // turns takes one too, which turns it (user 2026-12-08; `TrapSpec::period`).
     if place.takes_phase(shape) {
@@ -510,7 +559,8 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
         if slider_double_clicked(&r) {
             place.phase = reset.phase;
         }
-        let what = if spec.phased {
+        // A running ring's phase turns it, as a shape's that turns does (`TrapType::phase_rule`).
+        let what = if shape.phase_rule(place.waves).0 {
             tr!(panel_trap_phase_hover)
         } else if place.has_pivot() {
             tr!(panel_trap_phase_pivot_hover)

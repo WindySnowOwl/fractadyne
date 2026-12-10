@@ -385,6 +385,12 @@ fn every_session_field_survives_save_and_reload() {
         interior_trap_harmonics: 3,
         trap_sine_harmonics: 4,
         interior_trap_sine_harmonics: 6,
+        trap_wave: "running".into(),
+        interior_trap_wave: "running".into(),
+        trap_lobes: 9,
+        interior_trap_lobes: 3,
+        trap_amplitude: 0.55,
+        interior_trap_amplitude: 0.1,
         trap_outline: "M -1 0 L 1 0 L 0 1".into(),
         trap_outline_name: "tri.svg".into(),
         trap_tail: true,
@@ -916,6 +922,8 @@ fn a_session_written_before_the_coloring_spec_reads_and_writes_the_same_keys() {
         "trap_harmonics", "interior_trap_harmonics",
         // The sine wave trap's overlaid harmonics (user 2026-11-25).
         "trap_sine_harmonics", "interior_trap_sine_harmonics",
+        // The vibrating ring trap's wave, lobes and amplitude (coloring plan §12).
+        "trap_wave", "interior_trap_wave", "trap_lobes", "interior_trap_lobes", "trap_amplitude", "interior_trap_amplitude",
         "trap_outline", "trap_outline_name",
         // The trap's tail (F4 part 5).
         "trap_tail", "trap_tail_len",

@@ -3141,6 +3141,14 @@ panel-trap-harmonics = Harmônicos
 panel-trap-harmonics-hover = Quantos harmônicos ímpares da onda quadrada são somados: 1 é uma onda senoidal, e mais deixam seus cantos mais nítidos e seus lados mais íngremes. Cada um é um pouco mais de cálculo em cada passo de cada órbita. Também --trap-harmonics para --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = Quantos harmônicos da onda senoidal são desenhados sobre ela, cada um na sua altura: 1 é a onda sozinha, 2 acrescenta a onda com o dobro da frequência, 3 a com o triplo, e assim por diante. Cada um é um pouco mais de cálculo em cada passo de cada órbita. Também --trap-sine-harmonics para --render.
+panel-trap-wave = Onda
+panel-trap-wave-standing = Estacionária
+panel-trap-wave-running = Progressiva
+panel-trap-wave-hover = Estacionária: a fase incha e encolhe lóbulos alternados no lugar, o círculo simples a 90°. Progressiva: a fase faz os lóbulos girarem ao redor do anel, um lóbulo a cada 360°. Também --trap-wave para --render.
+panel-trap-lobes = Lóbulos
+panel-trap-lobes-hover = Em quantos lóbulos o anel vibra, de 2 a 24. Também --trap-lobes para --render.
+panel-trap-amplitude = Amplitude
+panel-trap-amplitude-hover = Quanto os lóbulos oscilam, como fração do raio do anel: 0 é um círculo simples. Também --trap-amplitude para --render.
 panel-inside-trap = Armadilha do interior
 panel-inside-trap-same = Igual à do método
 panel-inside-trap-hover = Colorir o interior do conjunto com uma armadilha própria, com forma e posição próprias, enquanto a armadilha do método colore o exterior. Igual à do método: uma só armadilha colore os dois.
@@ -4192,6 +4200,7 @@ trap-s-curve = Curva em S
 trap-sinc = Sinc
 trap-square-wave = Onda quadrada
 trap-outline = Contorno
+trap-ring-wave = Anel vibrante
 # Palette animation: none.
 palette-anim-off = Desligado
 palette-anim-forward = Para frente
