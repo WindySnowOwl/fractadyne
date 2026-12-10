@@ -60,6 +60,9 @@ pub mod coloring;
 /// The attracting cycle an orbit trap can be placed on (coloring plan F4, part 2).
 pub mod cycle;
 
+/// Masses that pull, push or swirl the orbits like gravity (design/masses.md, 0.4.0-beta.2).
+pub mod masses;
+
 /// A custom orbit-trap outline and its exact distance (coloring plan F4, part 4).
 pub mod outline;
 
