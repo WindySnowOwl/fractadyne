@@ -33,7 +33,8 @@ fn the_keys_are_the_persisted_ones() {
             "sinc",
             "square-wave",
             "outline",
-            "ring-wave"
+            "ring-wave",
+            "ripples"
         ]
     );
 }
@@ -415,6 +416,7 @@ fn each_trap_shape_says_what_it_uses() {
             ("square-wave", true, true, false),
             ("outline", true, true, false),
             ("ring-wave", true, true, true),
+            ("ripples", false, true, true),
         ]
     );
     // Which pipelines carry each shape's code: the six of F4 part 3 in the Extra ones, the two waves
@@ -427,7 +429,7 @@ fn each_trap_shape_says_what_it_uses() {
         tiers,
         [
             Base, Base, Base, Extra, Extra, Extra, Extra, Extra, Extra, Waves, Waves, Outline,
-            Waves
+            Waves, Waves
         ]
     );
 }
@@ -758,7 +760,7 @@ fn the_sine_wave_s_phase_shifts_it_along_itself() {
     // The standing ring keeps its phase too, for its wave (coloring plan §12; its own tests).
     for t in TrapType::ALL
         .into_iter()
-        .filter(|&t| t != TrapType::Sine && t != TrapType::SquareWave && t != TrapType::RingWave)
+        .filter(|&t| !matches!(t, TrapType::Sine | TrapType::SquareWave | TrapType::RingWave | TrapType::Ripples))
     {
         assert!(!t.spec().phased, "{t:?}");
         assert_eq!(TrapPlace { phase: 40.0, ..TrapPlace::DEFAULT }.for_shape(t).phase, 0.0, "{t:?} keeps no phase");

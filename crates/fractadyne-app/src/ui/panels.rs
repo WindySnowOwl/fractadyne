@@ -501,8 +501,25 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
         }
         r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_sine_harmonics_hover), tr!(panel_double_click_reset)));
     }
+    // The ripples' rings (coloring plan §12).
+    if shape == fractadyne_core::coloring::TrapType::Ripples {
+        let r = labelled(ui, &tr!(panel_trap_rings), |ui| {
+            ui.add(egui::Slider::new(
+                &mut place.waves.rings,
+                crate::slider_range::TRAP_RINGS,
+            ))
+        });
+        if slider_double_clicked(&r) {
+            place.waves.rings = reset.waves.rings;
+        }
+        r.on_hover_text(format!(
+            "{}\n\n{}",
+            tr!(panel_trap_rings_hover),
+            tr!(panel_double_click_reset)
+        ));
+    }
     // The vibrating ring's wave, lobes and amplitude (coloring plan §12).
-    if shape.reads_waves() {
+    if shape == fractadyne_core::coloring::TrapType::RingWave {
         use fractadyne_core::coloring::RingWave;
         let w = &mut place.waves;
         let r = labelled(ui, &tr!(panel_trap_wave), |ui| {

@@ -351,6 +351,12 @@ pub struct ColoringSpec {
     pub trap_amplitude: f32,
     #[serde(default = "default_trap_amplitude")]
     pub interior_trap_amplitude: f32,
+    /// The ripples trap's rings within its size (coloring plan §12, 1 to 32; 4), the method's and the
+    /// inside's own; absent from every session from before it.
+    #[serde(default = "default_trap_rings")]
+    pub trap_rings: u32,
+    #[serde(default = "default_trap_rings")]
+    pub interior_trap_rings: u32,
     /// The view's trap outline (coloring plan F4, part 4), which an Outline trap measures from: its
     /// text (`fractadyne_core::outline::Outline::text`), empty for none, and what it was loaded from.
     #[serde(default)]
@@ -1069,6 +1075,12 @@ fn default_sine_harmonics() -> u32 {
 /// on core; the app's tests hold them equal).
 pub const DEFAULT_TRAP_LOBES: u32 = 6;
 pub const DEFAULT_TRAP_AMPLITUDE: f32 = 0.3;
+/// ...and its ripples' rings.
+pub const DEFAULT_TRAP_RINGS: u32 = 4;
+
+fn default_trap_rings() -> u32 {
+    DEFAULT_TRAP_RINGS
+}
 
 fn default_trap_lobes() -> u32 {
     DEFAULT_TRAP_LOBES
@@ -1213,6 +1225,8 @@ impl Default for ColoringSpec {
             interior_trap_lobes: DEFAULT_TRAP_LOBES,
             trap_amplitude: DEFAULT_TRAP_AMPLITUDE,
             interior_trap_amplitude: DEFAULT_TRAP_AMPLITUDE,
+            trap_rings: DEFAULT_TRAP_RINGS,
+            interior_trap_rings: DEFAULT_TRAP_RINGS,
             trap_outline: String::new(),
             trap_outline_name: String::new(),
             trap_tail: false,

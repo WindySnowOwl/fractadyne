@@ -222,7 +222,7 @@ pub(crate) fn inside_color_used(s: &ColoringSpec) -> bool {
 }
 
 /// The table, in the order a view writes its keys. A row's parents come before it.
-pub(crate) const FIELDS: [Field; 94] = [
+pub(crate) const FIELDS: [Field; 96] = [
     Field {
         key: "method",
         name: "coloring method",
@@ -504,7 +504,7 @@ pub(crate) const FIELDS: [Field; 94] = [
     Field {
         key: "trap",
         name: "orbit trap",
-        doc: "The orbit trap's shape: point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline (a drawing's, which the view carries as `trap_outline`) or ring-wave (a ring vibrating in its lobes) (method \"trap\", or an inside colored by the trap).",
+        doc: "The orbit trap's shape: point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline (a drawing's, which the view carries as `trap_outline`), ring-wave (a ring vibrating in its lobes) or ripples (rings moving outward) (method \"trap\", or an inside colored by the trap).",
         access: Access::Choice(|s| &s.trap_type, |s, v| s.trap_type = v.to_string(), || {
             TrapType::ALL.iter().map(|t| t.key()).collect()
         }),
@@ -645,6 +645,14 @@ pub(crate) const FIELDS: [Field; 94] = [
         shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::RingWave,
     },
     Field {
+        key: "trap_rings",
+        name: "trap rings",
+        doc: "How many of the ripples trap's rings fit within its size, 1 to 32; they go on at that spacing out to the escape circle (ripples).",
+        access: Access::Count(|s| s.trap_rings, |s, v| s.trap_rings = v, *slider_range::TRAP_RINGS.start(), *slider_range::TRAP_RINGS.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Ripples,
+    },
+    Field {
         key: "trap_tail",
         name: "trap tail",
         doc: "The trap's hits aged by their distance from the orbit's end, each counting as twice as far for every `trap_tail_len` iterations before it, the trap's and the inside's own: draws the trap again at depth, where every orbit comes nearest it in the stretch all of them share (method \"trap\", or an inside colored by the trap).",
@@ -668,7 +676,7 @@ pub(crate) const FIELDS: [Field; 94] = [
     Field {
         key: "interior_trap",
         name: "inside trap",
-        doc: "The inside's own trap shape, point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline or ring-wave, when the trap method colors the inside by a trap (the inside's own placement in the keys after). Left out: the method's trap.",
+        doc: "The inside's own trap shape, point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline, ring-wave or ripples, when the trap method colors the inside by a trap (the inside's own placement in the keys after). Left out: the method's trap.",
         access: Access::Choice(|s| &s.interior_trap, |s, v| s.interior_trap = v.to_string(), || {
             TrapType::ALL.iter().map(|t| t.key()).collect()
         }),
@@ -792,6 +800,19 @@ pub(crate) const FIELDS: [Field; 94] = [
         ),
         parents: &["method", "interior", "interior_trap"],
         shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::RingWave,
+    },
+    Field {
+        key: "interior_trap_rings",
+        name: "inside trap rings",
+        doc: "The inside's own ripples' rings, as `trap_rings`.",
+        access: Access::Count(
+            |s| s.interior_trap_rings,
+            |s, v| s.interior_trap_rings = v,
+            *slider_range::TRAP_RINGS.start(),
+            *slider_range::TRAP_RINGS.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Ripples,
     },
     Field {
         key: "light",

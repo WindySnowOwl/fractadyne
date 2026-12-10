@@ -973,6 +973,9 @@ pub fn trap_shape_steps(shape: fractadyne_core::coloring::TrapType, count: u32) 
         // (2026-12-10: 146 ms against Smooth's 62.5, three rounds interleaved; the circle 0.37 in the
         // same runs, as above), whatever its lobes.
         TrapType::RingWave => 1.5,
+        // The ripples: measured 0.80 the same way (112 ms against Smooth's 62, six rounds), whatever
+        // their rings; with their code in the tier the square wave's frames +0.1%, the ring's +1.3%.
+        TrapType::Ripples => 0.9,
         TrapType::SCurve => 0.75,
         TrapType::Square | TrapType::Hexagon | TrapType::Star => 0.6,
         _ => 0.5,

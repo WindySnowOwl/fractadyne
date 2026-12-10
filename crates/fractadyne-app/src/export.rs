@@ -403,6 +403,9 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     "interior_trap_wave",
     "interior_trap_lobes",
     "interior_trap_amplitude",
+    // The ripples' rings (coloring plan §12).
+    "trap_rings",
+    "interior_trap_rings",
     // The trap's tail (coloring plan F4, part 5), the method's trap and the inside's.
     "trap_tail", "trap_tail_len",
     // The inside's own trap (the trap method's inside colored by a trap of its own).
@@ -533,6 +536,8 @@ const TYPED_VIEW_KEYS: &[(&str, ValueKind)] = &[
     ("interior_trap_wave", ValueKind::RingWave),
     ("interior_trap_lobes", ValueKind::Uint),
     ("interior_trap_amplitude", ValueKind::Float),
+    ("trap_rings", ValueKind::Uint),
+    ("interior_trap_rings", ValueKind::Uint),
     ("trap_tail", ValueKind::Flag),
     ("trap_tail_len", ValueKind::Uint),
     ("interior_trap", ValueKind::Trap),

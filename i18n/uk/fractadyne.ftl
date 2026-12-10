@@ -3314,6 +3314,8 @@ panel-trap-lobes = Пелюстки
 panel-trap-lobes-hover = Скільки пелюсток у коливного кільця, від 2 до 24. Також --trap-lobes для --render.
 panel-trap-amplitude = Амплітуда
 panel-trap-amplitude-hover = Наскільки відхиляються пелюстки, у частках радіуса кільця: 0 дає просте коло. Також --trap-amplitude для --render.
+panel-trap-rings = Кільця
+panel-trap-rings-hover = Скільки кілець вміщується в розмір пастки, від 1 до 32. Кільця тривають із тим самим кроком до кола втечі, а фаза рухає їх назовні, на один крок кожні 360°. Також --trap-rings для --render.
 panel-inside-trap = Пастка всередині
 panel-inside-trap-same = Як у методу
 panel-inside-trap-hover = Фарбувати внутрішність множини власною пасткою, з власною формою й розташуванням, тоді як пастка методу фарбує зовнішню область. «Як у методу»: одна пастка фарбує обидві.
@@ -4413,6 +4415,7 @@ trap-sinc = Sinc
 trap-square-wave = Прямокутна хвиля
 trap-outline = Контур
 trap-ring-wave = Коливне кільце
+trap-ripples = Брижі
 # Palette animation: none.
 palette-anim-off = Вимкнено
 palette-anim-forward = Уперед

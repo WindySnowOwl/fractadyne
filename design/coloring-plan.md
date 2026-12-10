@@ -2508,3 +2508,21 @@ Nothing is left to ask before the work starts: the user answered every question 
    `--trap-wave|lobes|amplitude` and `--interior-trap-…`, the panel's Wave, Lobes and Amplitude rows,
    nine messages in all 15 languages (drafts). Self-test cases in `trap-place` and the BLA fold group.
    ⛔Not run yet: the self-test, a UI walk with the new rows, PLUTO (the session was locked).
+4. **Step 4, the ripples** (2026-12-10): `TrapType::Ripples` (`ripples`, GPU id 13), in the Waves tier,
+   phased, not turned (round), closed (its size is its outline: Place on the cycle scales it). Exact
+   distance (`ripples`, the shader's `trap_ripples`): the nearest of r_k = (k + off)/N, rounded as +0.5
+   and floor in both (WGSL's `round` breaks ties to even), held to ring 0 and the last. The last ring is
+   the placement's (`TrapPlace::wave_words`, `ripples_last`): the last inside the escape circle, radius
+   2 about the origin (`ESCAPE_REACH`), which reaches (2 + |center|)/size of the trap's units from its
+   center, clamped to 4095 rings; it rides `trap_wave`'s third word, the rings `trap_harm`. ⛔`words`
+   moved from the settings alone to the placement for this. RTX 3080: the trap lane against a float64
+   twin, absolute error median 6e-8, 99th percentile 1.4e-6 (relative errors run larger, as every
+   ripple distance is small; the 0.4% of pixels over 1e-5 are mostly late or never escaping orbits,
+   where the f32 and f64 orbits part); the step measured 0.80 direct steps (112 ms against Smooth's 62,
+   six rounds), priced 0.9; with its code in the tier the square wave's frames +0.1%, the ring's +1.3%
+   (six alternated rounds each): in Waves. The gate's 21 renders and two ring renders bit for bit the
+   step before's. Looked at: the overview and a Julia set, rings out to the escape circle and a smooth
+   outside beyond it. Plumbing as the ring's (`trap_rings`, `--trap-rings`, the Rings row, three
+   messages in 15 languages); unit tests (the nearest ring, the phase, the last ring from the center
+   and size, clamps, closed) and self-test cases. ⛔Not run yet, as the ring's: the self-test, a UI
+   walk, PLUTO.

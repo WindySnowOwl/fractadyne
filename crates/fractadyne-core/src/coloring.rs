@@ -965,9 +965,13 @@ pub enum TrapType {
     /// round it, which is the ring turned ([`TrapPlace::for_shape`]). Its first-order distance, held
     /// to the band 1 ± a the ring lies in ([`ring_wave`]).
     RingWave,
+    /// The ripples (coloring plan §12): circles every 1/N of the trap's size from its center out to
+    /// the escape circle ([`TrapWaves::rings`] within the size), r_k = (k + φ/360°)/N; the phase moves
+    /// them outward, one spacing every 360°, a new one growing from the center ([`ripples`]).
+    Ripples,
 }
 
-const TRAPS: [TrapSpec; 13] = [
+const TRAPS: [TrapSpec; 14] = [
     TrapSpec { key: "point", wgsl: "TRAP_POINT", turns: false, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
     TrapSpec { key: "cross", wgsl: "TRAP_CROSS", turns: true, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 90.0 },
     TrapSpec { key: "circle", wgsl: "TRAP_CIRCLE", turns: false, sized: true, closed: true, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
@@ -993,7 +997,51 @@ const TRAPS: [TrapSpec; 13] = [
         overlaid: false,
         period: 0.0,
     },
+    // Round: no turn. Closed: Place on the cycle scales the size, the circle the rings are counted in.
+    TrapSpec {
+        key: "ripples",
+        wgsl: "TRAP_RIPPLES",
+        turns: false,
+        sized: true,
+        closed: true,
+        tier: TrapTier::Waves,
+        phased: true,
+        harmonic: false,
+        overlaid: false,
+        period: 0.0,
+    },
 ];
+
+/// How far from the origin the escape circle reaches that the ripples fill: 2, the Mandelbrot and
+/// Julia sets' escape radius (`ripples_fill.png`; a Multibrot's is smaller, and its few rings beyond
+/// it are crossed once on the way out).
+pub const ESCAPE_REACH: f64 = 2.0;
+
+/// The ripples' last ring ([`TrapType::Ripples`]): the last of r_k = (k + off)/`rings`, off the
+/// phase (radians) as a part of a spacing, inside `reach`, the escape circle's farthest point from
+/// the trap's center in the trap's own units ([`TrapPlace::ripples_reach`]). ⛔Never unbounded: the
+/// trap measures every point an orbit visits below the bailout (|z| up to 256), and rings without end
+/// put each such point within half a spacing of one, so the outside turns to noise
+/// (`ripples_fill.png`, 2026-12-08).
+pub fn ripples_last(rings: u32, phase: f64, reach: f64) -> u32 {
+    // (Clamped to 4095 rings: 32 of them within a size of 1e-4, out to 2, would be 640,000.)
+    let off = (phase / std::f64::consts::TAU).rem_euclid(1.0);
+    (reach * f64::from(rings.max(1)) - off)
+        .floor()
+        .clamp(0.0, 4095.0) as u32
+}
+
+/// The ripples' distance at size 1 ([`TrapType::Ripples`]): to the nearest of the circles
+/// r_k = (k + off)/`rings`, k from 0 to `last` ([`ripples_last`]), off the phase (radians) as a part
+/// of a spacing. Exact: the nearest circle by rounding, held to the first and the last. The shader's
+/// `trap_ripples` rounds the same way (+0.5 and floor, not round's ties).
+pub fn ripples(x: f64, y: f64, rings: u32, phase: f64, last: u32) -> f64 {
+    let n = f64::from(rings.max(1));
+    let off = (phase / std::f64::consts::TAU).rem_euclid(1.0);
+    let rho = x.hypot(y);
+    let k = (rho * n - off + 0.5).floor().clamp(0.0, f64::from(last));
+    (rho - (k + off) / n).abs()
+}
 
 /// The vibrating ring's distance at size 1 ([`TrapType::RingWave`]): r(θ) = 1 + `amp`·cos(nθ),
 /// `amp` the amplitude its phase leaves (a cos φ standing), to first order |ρ − r| / √(1 + (r′/ρ)²),
@@ -1100,9 +1148,9 @@ fn curve_dist(y: f64, (f, df): (f64, f64)) -> f64 {
 
 impl TrapType {
     /// Whether it reads the standing-wave settings ([`TrapPlace::waves`], coloring plan §12): the
-    /// vibrating ring.
+    /// vibrating ring and the ripples.
     pub fn reads_waves(self) -> bool {
-        self == TrapType::RingWave
+        matches!(self, TrapType::RingWave | TrapType::Ripples)
     }
     /// How a phase moves it placed with `waves` (coloring plan §12): `(phased, period)` as
     /// [`TrapSpec::phased`] and [`TrapSpec::period`] say, but a running ring turns, 360°/n every 360°
@@ -1126,7 +1174,7 @@ impl TrapType {
         s.phased || s.period > 0.0
     }
     /// Every shape, in the table's order.
-    pub const ALL: [TrapType; 13] = [
+    pub const ALL: [TrapType; 14] = [
         TrapType::Point,
         TrapType::Cross,
         TrapType::Circle,
@@ -1140,6 +1188,7 @@ impl TrapType {
         TrapType::SquareWave,
         TrapType::Outline,
         TrapType::RingWave,
+        TrapType::Ripples,
     ];
     /// This shape's row of the table.
     pub const fn spec(self) -> &'static TrapSpec {
@@ -1183,7 +1232,9 @@ impl TrapType {
     }
     /// [`unit_dist_at`](Self::unit_dist_at) for a shape that reads the standing-wave settings
     /// `waves` too ([`Self::reads_waves`]): the vibrating ring with its lobes and its amplitude, a
-    /// standing wave's swing a cos(`phase`) (a running ring's phase is already its turn, 0 here).
+    /// standing wave's swing a cos(`phase`) (a running ring's phase is already its turn, 0 here); the
+    /// ripples with their rings, moved out by the phase, `last` the last one ([`ripples_last`], which
+    /// the placement gives: [`TrapPlace::wave_words`]).
     pub fn unit_dist_waves(
         self,
         zx: f64,
@@ -1191,6 +1242,7 @@ impl TrapType {
         phase: f64,
         count: u32,
         waves: TrapWaves,
+        last: u32,
     ) -> f64 {
         match self {
             TrapType::RingWave => ring_wave(
@@ -1199,6 +1251,7 @@ impl TrapType {
                 waves.lobes,
                 f64::from(waves.amplitude) * phase.cos(),
             ),
+            TrapType::Ripples => ripples(zx, zy, waves.rings, phase, last),
             _ => self.unit_dist_at(zx, zy, phase, count),
         }
     }
@@ -1259,6 +1312,11 @@ impl TrapType {
                 TrapWaves::DEFAULT.lobes,
                 f64::from(TrapWaves::DEFAULT.amplitude),
             ),
+            // Its default rings at phase 0, out to the escape circle from the origin, 2.
+            TrapType::Ripples => {
+                let n = TrapWaves::DEFAULT.rings;
+                ripples(zx, zy, n, 0.0, ripples_last(n, 0.0, ESCAPE_REACH))
+            }
         }
     }
 
@@ -1299,7 +1357,8 @@ impl TrapType {
     /// A closed shape's outline radius in direction `angle` at size 1 ([`TrapSpec::closed`]): how
     /// far from its center the ray at that angle meets it. `None` for an open shape.
     pub fn unit_radius(self, angle: f64) -> Option<f64> {
-        if self == TrapType::Circle {
+        // The ripples' size is the circle their rings are counted in.
+        if matches!(self, TrapType::Circle | TrapType::Ripples) {
             return Some(1.0);
         }
         if self == TrapType::RingWave {
@@ -1481,14 +1540,19 @@ impl TrapWaves {
                 },
                 ..d
             },
+            TrapType::Ripples => TrapWaves {
+                rings: self.rings.clamp(RIPPLE_RINGS_MIN, RIPPLE_RINGS_MAX),
+                ..d
+            },
             _ => d,
         }
     }
 
-    /// The count `shape` reads: the ring's lobes; 0 for a shape that reads none.
+    /// The count `shape` reads: the ring's lobes, the ripples' rings; 0 for a shape that reads none.
     pub fn count_for(self, shape: TrapType) -> u32 {
         match shape {
             TrapType::RingWave => self.lobes,
+            TrapType::Ripples => self.rings,
             _ => 0,
         }
     }
@@ -1498,8 +1562,9 @@ impl TrapWaves {
     /// shape's count ([`Self::count_for`], bits 0 to 7), the edge mode (8 to 11), the edges' motion
     /// (12 and 13), a running wave (14) and a square drum (15); a mode as m (bits 0 to 7) and n (8 to
     /// 15), and the second with bit 16 set when on. Each shape packs only what it reads, the rest 0:
-    /// the ring its amplitude, its lobes and whether it runs. All zeros for a shape that reads none
-    /// ([`TrapType::reads_waves`]), the words every frame had before.
+    /// the ring its amplitude, its lobes and whether it runs; the ripples their rings (their last
+    /// ring's index, the third word, is the placement's: [`TrapPlace::wave_words`]). All zeros for a
+    /// shape that reads none ([`TrapType::reads_waves`]), the words every frame had before.
     pub fn words(self, shape: TrapType) -> [u32; 4] {
         match shape {
             TrapType::RingWave => [
@@ -1508,6 +1573,7 @@ impl TrapWaves {
                 0,
                 0,
             ],
+            TrapType::Ripples => [0, self.count_for(shape) & 0xff, 0, 0],
             _ => [0; 4],
         }
     }
@@ -1621,10 +1687,10 @@ impl TrapPlace {
     }
     /// The numbers' bits, for keys: `[center re, center im, rotation, size, phase, harmonics, sine
     /// harmonics]`, then the standing-wave settings' four words as `shape` reads them
-    /// ([`TrapWaves::words`]: zeros for a shape that reads none). The keys are the app's own, held in
+    /// ([`Self::wave_words`]: zeros for a shape that reads none). The keys are the app's own, held in
     /// memory only, so widening them changes no saved file.
     pub fn bits(self, shape: TrapType) -> [u32; 11] {
-        let w = self.waves.words(shape);
+        let w = self.wave_words(shape);
         [
             self.center[0].to_bits(),
             self.center[1].to_bits(),
@@ -1638,6 +1704,22 @@ impl TrapPlace {
             w[2],
             w[3],
         ]
+    }
+    /// The shader's standing-wave words for `shape` placed here ([`TrapWaves::words`]), with what
+    /// the placement decides: the ripples' last ring ([`ripples_last`], the third word), out to the
+    /// escape circle from where the trap sits.
+    pub fn wave_words(self, shape: TrapType) -> [u32; 4] {
+        let mut w = self.waves.words(shape);
+        if shape == TrapType::Ripples {
+            w[2] = ripples_last(self.waves.rings, self.phase_radians(), self.ripples_reach());
+        }
+        w
+    }
+    /// How far the escape circle ([`ESCAPE_REACH`] about the origin) reaches from the trap's center,
+    /// in the trap's own units: (2 + |center|) / size.
+    pub fn ripples_reach(self) -> f64 {
+        (ESCAPE_REACH + f64::from(self.center[0]).hypot(f64::from(self.center[1])))
+            / f64::from(self.size)
     }
     /// The phase in radians.
     pub fn phase_radians(self) -> f64 {
@@ -1664,7 +1746,14 @@ impl TrapPlace {
         let (ux, uy) = ((c * dx + s * dy) / k, (c * dy - s * dx) / k);
         k * match (shape, outline) {
             (TrapType::Outline, Some(o)) => o.dist(ux, uy),
-            _ => shape.unit_dist_waves(ux, uy, self.phase_radians(), self.count(shape), self.waves),
+            _ => shape.unit_dist_waves(
+                ux,
+                uy,
+                self.phase_radians(),
+                self.count(shape),
+                self.waves,
+                self.wave_words(shape)[2],
+            ),
         }
     }
 

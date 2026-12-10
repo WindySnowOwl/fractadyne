@@ -3061,6 +3061,8 @@ panel-trap-lobes = Lobus
 panel-trap-lobes-hover = Berapa banyak lobus getaran cincin, 2 sampai 24. Juga --trap-lobes untuk --render.
 panel-trap-amplitude = Amplitudo
 panel-trap-amplitude-hover = Seberapa jauh lobus berayun, sebagai bagian dari jari-jari cincin: 0 adalah lingkaran biasa. Juga --trap-amplitude untuk --render.
+panel-trap-rings = Cincin
+panel-trap-rings-hover = Berapa banyak cincin dalam ukuran perangkap, 1 sampai 32. Cincin berlanjut dengan jarak itu sampai lingkaran lolos, dan fase menggerakkannya ke luar, satu jarak setiap 360°. Juga --trap-rings untuk --render.
 panel-inside-trap = Perangkap dalam
 panel-inside-trap-same = Sama dengan metode
 panel-inside-trap-hover = Warnai bagian dalam himpunan dengan perangkapnya sendiri, dengan bentuk dan letaknya sendiri, sementara perangkap metode mewarnai bagian luar. Sama dengan metode: satu perangkap mewarnai keduanya.
@@ -4073,6 +4075,7 @@ trap-sinc = Sinc
 trap-square-wave = Gelombang persegi
 trap-outline = Garis luar
 trap-ring-wave = Cincin bergetar
+trap-ripples = Riak
 # Palette animation: none.
 palette-anim-off = Mati
 palette-anim-forward = Maju

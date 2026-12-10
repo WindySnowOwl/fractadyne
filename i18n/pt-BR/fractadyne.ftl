@@ -3149,6 +3149,8 @@ panel-trap-lobes = Lóbulos
 panel-trap-lobes-hover = Em quantos lóbulos o anel vibra, de 2 a 24. Também --trap-lobes para --render.
 panel-trap-amplitude = Amplitude
 panel-trap-amplitude-hover = Quanto os lóbulos oscilam, como fração do raio do anel: 0 é um círculo simples. Também --trap-amplitude para --render.
+panel-trap-rings = Anéis
+panel-trap-rings-hover = Quantos anéis cabem no tamanho da armadilha, de 1 a 32. Eles continuam nesse espaçamento até o círculo de escape, e a fase os move para fora, um espaçamento a cada 360°. Também --trap-rings para --render.
 panel-inside-trap = Armadilha do interior
 panel-inside-trap-same = Igual à do método
 panel-inside-trap-hover = Colorir o interior do conjunto com uma armadilha própria, com forma e posição próprias, enquanto a armadilha do método colore o exterior. Igual à do método: uma só armadilha colore os dois.
@@ -4201,6 +4203,7 @@ trap-sinc = Sinc
 trap-square-wave = Onda quadrada
 trap-outline = Contorno
 trap-ring-wave = Anel vibrante
+trap-ripples = Ondulações
 # Palette animation: none.
 palette-anim-off = Desligado
 palette-anim-forward = Para frente

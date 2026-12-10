@@ -3150,6 +3150,8 @@ panel-trap-lobes = Lobes
 panel-trap-lobes-hover = Le nombre de lobes dans lesquels l'anneau vibre, de 2 à 24. Aussi --trap-lobes pour --render.
 panel-trap-amplitude = Amplitude
 panel-trap-amplitude-hover = L'ampleur du mouvement des lobes, en fraction du rayon de l'anneau : 0 donne un simple cercle. Aussi --trap-amplitude pour --render.
+panel-trap-rings = Anneaux
+panel-trap-rings-hover = Le nombre d'anneaux dans la taille du piège, de 1 à 32. Ils se poursuivent à cet espacement jusqu'au cercle d'échappement, et la phase les déplace vers l'extérieur, d'un espacement tous les 360°. Aussi --trap-rings pour --render.
 panel-inside-trap = Piège intérieur
 panel-inside-trap-same = Comme la méthode
 panel-inside-trap-hover = Colorer l’intérieur de l’ensemble avec un piège à lui, de forme et de position propres, tandis que le piège de la méthode colore l’extérieur. « Comme la méthode » : un seul piège colore les deux.
@@ -4199,6 +4201,7 @@ trap-sinc = Sinc
 trap-square-wave = Onde carrée
 trap-outline = Contour
 trap-ring-wave = Anneau vibrant
+trap-ripples = Ondulations
 # Palette animation: none.
 palette-anim-off = Désactivée
 palette-anim-forward = Avant

@@ -280,3 +280,113 @@ fn the_rings_outline_radius_is_on_the_ring_and_place_on_the_cycle_reaches_a_poin
         placed.dist(TrapType::RingWave, cycle[k][0], cycle[k][1])
     );
 }
+
+/// The ripples `n` at `phase` (degrees), sized and centered, as a placement.
+fn rippled(n: u32, phase: f32, center: [f32; 2], size: f32) -> TrapPlace {
+    TrapPlace {
+        phase,
+        center,
+        size,
+        waves: TrapWaves {
+            rings: n,
+            ..TrapWaves::DEFAULT
+        },
+        ..TrapPlace::DEFAULT
+    }
+    .for_shape(TrapType::Ripples)
+}
+
+#[test]
+fn the_ripples_distance_is_the_nearest_ring_out_to_the_escape_circle() {
+    // Four rings within the size, at phase 0: radii 0, 0.25, ..., 2 (the escape circle), nine of them.
+    let p = rippled(4, 0.0, [0.0, 0.0], 1.0);
+    assert_eq!(
+        p.wave_words(TrapType::Ripples),
+        [0, 4, 8, 0],
+        "the last ring is the ninth, radius 2"
+    );
+    let radii: Vec<f64> = (0..=8).map(|k| f64::from(k) / 4.0).collect();
+    for k in 0..400 {
+        let rho = 3.0 * f64::from(k) / 400.0;
+        let t = 0.7 + f64::from(k);
+        let (x, y) = (rho * t.cos(), rho * t.sin());
+        let truth = radii
+            .iter()
+            .map(|r| (rho - r).abs())
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            (p.dist(TrapType::Ripples, x, y) - truth).abs() < 1e-12,
+            "at radius {rho}"
+        );
+    }
+    // Past the escape circle no more rings: the last one's distance grows.
+    assert!((p.dist(TrapType::Ripples, 2.9, 0.0) - 0.9).abs() < 1e-12);
+    // The default placement measures as the unit shape, and as this placement does.
+    assert_eq!(
+        TrapPlace::DEFAULT
+            .dist(TrapType::Ripples, 0.6, 0.3)
+            .to_bits(),
+        TrapType::Ripples.unit_dist(0.6, 0.3).to_bits()
+    );
+    assert!(
+        (p.dist(TrapType::Ripples, 0.6, 0.3) - TrapType::Ripples.unit_dist(0.6, 0.3)).abs() < 1e-15
+    );
+}
+
+#[test]
+fn the_ripples_phase_moves_them_out_a_spacing_every_full_wave() {
+    // At 90°, a quarter of a spacing out: rings at 1/16, 5/16, ... (four within the size).
+    let q = rippled(4, 90.0, [0.0, 0.0], 1.0);
+    for k in 0..8 {
+        let r = (f64::from(k) + 0.25) / 4.0;
+        assert!(q.dist(TrapType::Ripples, r, 0.0) < 1e-12, "ring {k} at {r}");
+    }
+    // A full wave: the rings where they started (the phase wraps), and the picture the same.
+    let (a, b) = (
+        rippled(4, 179.0, [0.0, 0.0], 1.0),
+        rippled(4, -181.0, [0.0, 0.0], 1.0),
+    );
+    assert!(
+        (a.dist(TrapType::Ripples, 0.7, 0.2) - b.dist(TrapType::Ripples, 0.7, 0.2)).abs() < 1e-9
+    );
+    // The phase is the trap's (the ripples are phased), never a turn; they do not turn.
+    assert_eq!((q.phase, q.rotation), (90.0, 0.0));
+    assert!(TrapType::Ripples.takes_phase() && !TrapType::Ripples.spec().turns);
+}
+
+#[test]
+fn the_ripples_last_ring_follows_where_the_trap_sits_and_its_size() {
+    // Moved to (0.6, 0.8) (|c| = 1) at size 0.5, four rings within it: the escape circle reaches
+    // (2 + 1) / 0.5 = 6 of its own units from there, 24 spacings.
+    let p = rippled(4, 0.0, [0.6, 0.8], 0.5);
+    assert!((p.ripples_reach() - 6.0).abs() < 1e-6);
+    assert_eq!(p.wave_words(TrapType::Ripples)[2], 24);
+    // A phase moves the last ring in under the reach: at 180° the rings are at (k + 0.5) / 4.
+    assert_eq!(
+        rippled(4, 180.0, [0.6, 0.8], 0.5).wave_words(TrapType::Ripples)[2],
+        23
+    );
+    // Rings and their count clamped; the count is the shader's `trap_harm`.
+    assert_eq!(
+        rippled(0, 0.0, [0.0, 0.0], 1.0).waves.rings,
+        RIPPLE_RINGS_MIN
+    );
+    assert_eq!(
+        rippled(99, 0.0, [0.0, 0.0], 1.0).waves.rings,
+        RIPPLE_RINGS_MAX
+    );
+    assert_eq!(rippled(9, 0.0, [0.0, 0.0], 1.0).count(TrapType::Ripples), 9);
+    // A tiny size cannot ask for rings without end.
+    assert!(
+        rippled(32, 0.0, [0.0, 0.0], TrapPlace::SIZE_MIN).wave_words(TrapType::Ripples)[2] <= 4095
+    );
+    // Closed: its size is its outline, so Place on the cycle scales through the point.
+    assert_eq!(TrapType::Ripples.unit_radius(1.3), Some(1.0));
+    let (placed, k) = rippled(4, 0.0, [0.0, 0.0], 1.0).on_cycle(TrapType::Ripples, &[[0.3, 0.4]]);
+    assert!(
+        (f64::from(placed.size) - 0.5).abs() < 1e-6,
+        "scaled to |z| = 0.5: {}",
+        placed.size
+    );
+    assert!(placed.dist(TrapType::Ripples, 0.3, 0.4) < 1e-6, "{k}");
+}

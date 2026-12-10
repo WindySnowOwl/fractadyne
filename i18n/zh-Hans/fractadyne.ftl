@@ -3062,6 +3062,8 @@ panel-trap-lobes = 瓣数
 panel-trap-lobes-hover = 圆环振动的瓣数，2 到 24。--render 也可用 --trap-lobes。
 panel-trap-amplitude = 振幅
 panel-trap-amplitude-hover = 各瓣摆动的幅度，以环半径的比例计：0 为普通的圆。--render 也可用 --trap-amplitude。
+panel-trap-rings = 环数
+panel-trap-rings-hover = 陷阱大小内容纳的环数，1 到 32。环以同样的间距一直延伸到逃逸圆，相位让它们向外移动，每 360° 移动一个间距。--render 也可用 --trap-rings。
 panel-inside-trap = 内部陷阱
 panel-inside-trap-same = 与方法相同
 panel-inside-trap-hover = 用一个有自己形状和位置的独立陷阱为集合内部着色，而方法的陷阱为外部着色。与方法相同：由同一个陷阱为两者着色。
@@ -4072,6 +4074,7 @@ trap-sinc = Sinc
 trap-square-wave = 方波
 trap-outline = 轮廓
 trap-ring-wave = 振动圆环
+trap-ripples = 涟漪
 # Palette animation: none.
 palette-anim-off = 关闭
 palette-anim-forward = 正向

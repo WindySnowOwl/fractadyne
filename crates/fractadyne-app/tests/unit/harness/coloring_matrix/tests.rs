@@ -33,6 +33,7 @@ fn the_variants_walk_the_tables() {
             "trap-sinc",
             "trap-square-wave",
             "trap-ring-wave",
+            "trap-ripples",
             "distance",
             "fringe",
             "decomposition",

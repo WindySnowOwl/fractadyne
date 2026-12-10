@@ -56,6 +56,7 @@ fn a_frame_without_statistics_recolors_only_the_main_lane() {
             row("trap", "sinc", Render),
             row("trap", "square-wave", Render),
             row("trap", "ring-wave", Render),
+            row("trap", "ripples", Render),
             row("orbit-shape", "spike", Render),
             row("orbit-shape", "swirl", Render),
             row("orbit-shape", "area", Render),
@@ -126,6 +127,7 @@ fn a_gbuffer_frame_recolors_what_it_holds_with_its_own_parameters() {
             row("trap", "sinc", Render),
             row("trap", "square-wave", Render),
             row("trap", "ring-wave", Render),
+            row("trap", "ripples", Render),
             row("orbit-shape", "spike", Render),
             row("orbit-shape", "swirl", Render),
             row("orbit-shape", "area", Render),
@@ -205,13 +207,13 @@ fn short_groups_share_a_row_and_long_ones_wrap() {
             vec![(OrbitStatistics, false, 4)],
             vec![(OrbitStatistics, false, 4)],
             vec![(OrbitStatistics, false, 4)],
-            // The vibrating ring (coloring plan §12) fills the orbit statistics' last row: the angle
-            // starts its own.
+            // The vibrating ring and the ripples (coloring plan §12): the orbit statistics' sixth row
+            // holds one cell, and the angle joins it.
             vec![(OrbitStatistics, false, 4)],
-            vec![(Angle, true, 1)],
+            vec![(OrbitStatistics, false, 1), (Angle, true, 1)],
         ]
     );
-    assert_eq!(shape(1).len(), 24, "one cell a row");
+    assert_eq!(shape(1).len(), 25, "one cell a row");
     let all: usize = sheet_rows(&plan, 3).iter().flatten().map(|s| s.cells.len()).sum();
-    assert_eq!(all, 24, "every cell placed once");
+    assert_eq!(all, 25, "every cell placed once");
 }

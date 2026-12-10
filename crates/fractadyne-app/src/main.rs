@@ -3560,6 +3560,7 @@ impl ColoringLabel for TrapType {
             TrapType::SquareWave => tr!(trap_square_wave),
             TrapType::Outline => tr!(trap_outline),
             TrapType::RingWave => tr!(trap_ring_wave),
+            TrapType::Ripples => tr!(trap_ripples),
         }
     }
 }
@@ -3624,6 +3625,9 @@ pub(crate) mod slider_range {
         fractadyne_core::coloring::RING_LOBES_MIN..=fractadyne_core::coloring::RING_LOBES_MAX;
     pub(crate) const TRAP_AMPLITUDE: RangeInclusive<f32> =
         0.0..=fractadyne_core::coloring::WAVE_AMPLITUDE_MAX;
+    /// The ripples' rings within the trap's size (`--trap-rings`).
+    pub(crate) const TRAP_RINGS: RangeInclusive<u32> =
+        fractadyne_core::coloring::RIPPLE_RINGS_MIN..=fractadyne_core::coloring::RIPPLE_RINGS_MAX;
     pub(crate) const TRAP_SIZE: RangeInclusive<f32> = 0.01..=10.0;
     /// The palette's brightness, contrast and saturation (`--palette-brightness`, ...;
     /// `fractadyne_color::adjust`).
@@ -3693,7 +3697,7 @@ pub(crate) fn equalize_of(v: f32) -> f32 {
 pub(crate) fn trap_place_of(s: &fractadyne_state::ColoringSpec) -> TrapPlace {
     TrapPlace {
         pivot: trap_pivot_from(s.trap_pivot_x, s.trap_pivot_y),
-        waves: trap_waves_from(&s.trap_wave, s.trap_lobes, s.trap_amplitude),
+        waves: trap_waves_from(&s.trap_wave, s.trap_lobes, s.trap_amplitude, s.trap_rings),
         ..trap_place_from(
             s.trap_x,
             s.trap_y,
@@ -3727,6 +3731,7 @@ pub(crate) fn interior_trap_place_of(s: &fractadyne_state::ColoringSpec) -> Trap
             &s.interior_trap_wave,
             s.interior_trap_lobes,
             s.interior_trap_amplitude,
+            s.interior_trap_rings,
         ),
         ..trap_place_from(
             s.interior_trap_x,
@@ -3792,13 +3797,24 @@ fn cli_trap_waves<'a>(
             c::TrapWaves::DEFAULT.amplitude
         };
     }
+    // The ripples' rings (coloring plan §12).
+    if let Some(n) =
+        val(&flag("rings")).map(|s| arg_parse::<u32>(&flag("rings"), s, "a whole number, 1 to 32"))
+    {
+        w.rings = n.clamp(c::RIPPLE_RINGS_MIN, c::RIPPLE_RINGS_MAX);
+    }
     w
 }
 
 /// The standing-wave shapes' settings a spec carries (coloring plan §12): the vibrating ring's wave,
-/// lobes and amplitude, clamped into their ranges; an unreadable amplitude takes its default. The
-/// other settings at their defaults until their shapes come.
-fn trap_waves_from(wave: &str, lobes: u32, amplitude: f32) -> fractadyne_core::coloring::TrapWaves {
+/// lobes and amplitude, and the ripples' rings, clamped into their ranges; an unreadable amplitude
+/// takes its default. The other settings at their defaults until their shapes come.
+fn trap_waves_from(
+    wave: &str,
+    lobes: u32,
+    amplitude: f32,
+    rings: u32,
+) -> fractadyne_core::coloring::TrapWaves {
     use fractadyne_core::coloring as c;
     let d = c::TrapWaves::DEFAULT;
     c::TrapWaves {
@@ -3809,6 +3825,7 @@ fn trap_waves_from(wave: &str, lobes: u32, amplitude: f32) -> fractadyne_core::c
         } else {
             d.amplitude
         },
+        rings: rings.clamp(c::RIPPLE_RINGS_MIN, c::RIPPLE_RINGS_MAX),
         ..d
     }
 }
@@ -11222,6 +11239,7 @@ impl FractadyneApp {
             trap_wave: self.coloring.trap_place.waves.wave.key().to_string(),
             trap_lobes: self.coloring.trap_place.waves.lobes,
             trap_amplitude: self.coloring.trap_place.waves.amplitude,
+            trap_rings: self.coloring.trap_place.waves.rings,
             interior_trap: self.coloring.interior_trap.map_or(String::new(), |t| t.key().to_string()),
             interior_trap_x: self.coloring.interior_trap_place.center[0],
             interior_trap_y: self.coloring.interior_trap_place.center[1],
@@ -11241,6 +11259,7 @@ impl FractadyneApp {
                 .to_string(),
             interior_trap_lobes: self.coloring.interior_trap_place.waves.lobes,
             interior_trap_amplitude: self.coloring.interior_trap_place.waves.amplitude,
+            interior_trap_rings: self.coloring.interior_trap_place.waves.rings,
             trap_outline: self.coloring.trap_outline.as_ref().map_or_else(String::new, |o| o.text().to_string()),
             trap_outline_name: self.coloring.trap_outline_name.clone(),
             trap_tail: self.coloring.trap_tail,

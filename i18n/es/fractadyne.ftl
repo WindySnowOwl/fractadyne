@@ -3150,6 +3150,8 @@ panel-trap-lobes = Lóbulos
 panel-trap-lobes-hover = En cuántos lóbulos vibra el anillo, de 2 a 24. También --trap-lobes para --render.
 panel-trap-amplitude = Amplitud
 panel-trap-amplitude-hover = Cuánto oscilan los lóbulos, como fracción del radio del anillo: 0 es un círculo simple. También --trap-amplitude para --render.
+panel-trap-rings = Anillos
+panel-trap-rings-hover = Cuántos anillos caben en el tamaño de la trampa, de 1 a 32. Siguen con ese espaciado hasta el círculo de escape, y la fase los mueve hacia fuera, un espaciado cada 360°. También --trap-rings para --render.
 panel-inside-trap = Trampa interior
 panel-inside-trap-same = Igual que el método
 panel-inside-trap-hover = Colorear el interior del conjunto con una trampa propia, con su propia forma y posición, mientras la trampa del método colorea el exterior. Igual que el método: una sola trampa colorea ambos.
@@ -4199,6 +4201,7 @@ trap-sinc = Sinc
 trap-square-wave = Onda cuadrada
 trap-outline = Contorno
 trap-ring-wave = Anillo vibrante
+trap-ripples = Ondas
 # Palette animation: none.
 palette-anim-off = Desactivada
 palette-anim-forward = Adelante

@@ -3149,6 +3149,8 @@ panel-trap-lobes = Lobi
 panel-trap-lobes-hover = In quanti lobi vibra l'anello, da 2 a 24. Anche --trap-lobes per --render.
 panel-trap-amplitude = Ampiezza
 panel-trap-amplitude-hover = Quanto oscillano i lobi, come frazione del raggio dell'anello: 0 è un cerchio semplice. Anche --trap-amplitude per --render.
+panel-trap-rings = Anelli
+panel-trap-rings-hover = Quanti anelli entrano nella dimensione della trappola, da 1 a 32. Proseguono con quella spaziatura fino al cerchio di fuga, e la fase li sposta verso l'esterno, una spaziatura ogni 360°. Anche --trap-rings per --render.
 panel-inside-trap = Trappola interna
 panel-inside-trap-same = Come il metodo
 panel-inside-trap-hover = Colorare l’interno dell’insieme con una trappola propria, con forma e posizione proprie, mentre la trappola del metodo colora l’esterno. Come il metodo: una sola trappola colora entrambi.
@@ -4198,6 +4200,7 @@ trap-sinc = Sinc
 trap-square-wave = Onda quadra
 trap-outline = Contorno
 trap-ring-wave = Anello vibrante
+trap-ripples = Increspature
 # Palette animation: none.
 palette-anim-off = No
 palette-anim-forward = Avanti

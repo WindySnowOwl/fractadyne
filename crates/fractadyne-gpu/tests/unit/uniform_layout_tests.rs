@@ -393,7 +393,7 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
     assert_eq!(of(Extra), ["line", "square", "hexagon", "star", "sine", "s-curve"]);
     // The vibrating ring (coloring plan §12) with them: its code there cost the square wave's frames
     // +0.7% (eight alternated rounds, 2026-12-10).
-    assert_eq!(of(Waves), ["sinc", "square-wave", "ring-wave"]);
+    assert_eq!(of(Waves), ["sinc", "square-wave", "ring-wave", "ripples"]);
     assert_eq!(of(Outline), ["outline"]);
     assert!(
         super::iter_constants(false, Base, false, false).is_empty(),

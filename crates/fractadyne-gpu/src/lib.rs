@@ -184,8 +184,8 @@ pub(crate) fn trap_wave_rows(
     }
     let shape = fractadyne_core::coloring::TrapType::from_gpu_id(trap_type).unwrap_or_default();
     (
-        trap.waves.words(shape),
-        inside.map_or([0; 4], |(s, p)| p.waves.words(s)),
+        trap.wave_words(shape),
+        inside.map_or([0; 4], |(s, p)| p.wave_words(s)),
     )
 }
 

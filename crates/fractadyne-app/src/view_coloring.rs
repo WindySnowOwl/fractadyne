@@ -305,6 +305,8 @@ impl ViewColoring {
             interior_trap_wave: self.interior_trap_place.waves.wave.key().to_string(),
             interior_trap_lobes: self.interior_trap_place.waves.lobes,
             interior_trap_amplitude: self.interior_trap_place.waves.amplitude,
+            trap_rings: self.trap_place.waves.rings,
+            interior_trap_rings: self.interior_trap_place.waves.rings,
             trap_tail: self.trap_tail,
             trap_tail_len: self.trap_tail_len,
             band_texture: match self.band_texture {

@@ -149,11 +149,13 @@ fn variants() -> Vec<ViewColoring> {
     for t in TrapType::ALL {
         v.push(ViewColoring { method: ColorMethod::OrbitTrap, trap: t, ..d.clone() });
         // Placed (F4): moved, turned and sized, each shape writing what it uses (a wave its phase, the
-        // square wave its harmonics, the vibrating ring its wave, lobes and amplitude).
+        // square wave its harmonics, the vibrating ring its wave, lobes and amplitude, the ripples their
+        // rings).
         let waves = fractadyne_core::coloring::TrapWaves {
             wave: fractadyne_core::coloring::RingWave::Running,
             lobes: 9,
             amplitude: 0.45,
+            rings: 7,
             ..fractadyne_core::coloring::TrapWaves::DEFAULT
         };
         let place = crate::TrapPlace { center: [-0.75, 1.5], rotation: -40.0, size: 2.5, phase: 60.0, harmonics: 12, sine_harmonics: 5, pivot: [0.0, 0.0], waves }.for_shape(t);
@@ -202,6 +204,20 @@ fn variants() -> Vec<ViewColoring> {
         ..crate::TrapPlace::DEFAULT
     };
     v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_trap: Some(TrapType::RingWave), interior_trap_place: vibrating, ..d.clone() });
+    // The inside's own ripples, with their own rings.
+    let rippled = crate::TrapPlace {
+        waves: fractadyne_core::coloring::TrapWaves {
+            rings: 11,
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..crate::TrapPlace::DEFAULT
+    };
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        interior_trap: Some(TrapType::Ripples),
+        interior_trap_place: rippled,
+        ..d.clone()
+    });
     // The inside's own square wave, of three harmonics (its harmonics key).
     let three = crate::TrapPlace { harmonics: 3, ..crate::TrapPlace::DEFAULT };
     v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_trap: Some(TrapType::SquareWave), interior_trap_place: three, ..d.clone() });

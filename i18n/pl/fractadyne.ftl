@@ -3245,6 +3245,8 @@ panel-trap-lobes = Płaty
 panel-trap-lobes-hover = W ilu płatach drga pierścień, od 2 do 24. Także --trap-lobes dla --render.
 panel-trap-amplitude = Amplituda
 panel-trap-amplitude-hover = Jak daleko wychylają się płaty, jako część promienia pierścienia: 0 to zwykły okrąg. Także --trap-amplitude dla --render.
+panel-trap-rings = Pierścienie
+panel-trap-rings-hover = Ile pierścieni mieści się w rozmiarze pułapki, od 1 do 32. Ciągną się w tym odstępie aż do okręgu ucieczki, a faza przesuwa je na zewnątrz, o jeden odstęp co 360°. Także --trap-rings dla --render.
 panel-inside-trap = Pułapka wnętrza
 panel-inside-trap-same = Jak w metodzie
 panel-inside-trap-hover = Koloruje wnętrze zbioru własną pułapką, z własnym kształtem i położeniem, podczas gdy pułapka metody koloruje obszar zewnętrzny. Jak w metodzie: jedna pułapka koloruje oba.
@@ -4329,6 +4331,7 @@ trap-sinc = Sinc
 trap-square-wave = Fala prostokątna
 trap-outline = Obrys
 trap-ring-wave = Drgający pierścień
+trap-ripples = Zmarszczki
 # Palette animation: none.
 palette-anim-off = Wył.
 palette-anim-forward = Do przodu

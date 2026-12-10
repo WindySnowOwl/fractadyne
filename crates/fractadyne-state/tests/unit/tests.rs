@@ -391,6 +391,8 @@ fn every_session_field_survives_save_and_reload() {
         interior_trap_lobes: 3,
         trap_amplitude: 0.55,
         interior_trap_amplitude: 0.1,
+        trap_rings: 7,
+        interior_trap_rings: 2,
         trap_outline: "M -1 0 L 1 0 L 0 1".into(),
         trap_outline_name: "tri.svg".into(),
         trap_tail: true,
@@ -924,6 +926,8 @@ fn a_session_written_before_the_coloring_spec_reads_and_writes_the_same_keys() {
         "trap_sine_harmonics", "interior_trap_sine_harmonics",
         // The vibrating ring trap's wave, lobes and amplitude (coloring plan §12).
         "trap_wave", "interior_trap_wave", "trap_lobes", "interior_trap_lobes", "trap_amplitude", "interior_trap_amplitude",
+        // The ripples trap's rings (coloring plan §12).
+        "trap_rings", "interior_trap_rings",
         "trap_outline", "trap_outline_name",
         // The trap's tail (F4 part 5).
         "trap_tail", "trap_tail_len",

@@ -3150,6 +3150,8 @@ panel-trap-lobes = Ausbuchtungen
 panel-trap-lobes-hover = In wie vielen Ausbuchtungen der Ring schwingt, 2 bis 24. Auch --trap-lobes für --render.
 panel-trap-amplitude = Amplitude
 panel-trap-amplitude-hover = Wie weit die Ausbuchtungen ausschwingen, als Teil des Ringradius: 0 ist ein einfacher Kreis. Auch --trap-amplitude für --render.
+panel-trap-rings = Ringe
+panel-trap-rings-hover = Wie viele Ringe in die Größe der Falle passen, 1 bis 32. Sie setzen sich in diesem Abstand bis zum Fluchtkreis fort, und die Phase bewegt sie nach außen, einen Abstand alle 360°. Auch --trap-rings für --render.
 panel-inside-trap = Innenfalle
 panel-inside-trap-same = Wie die Methode
 panel-inside-trap-hover = Das Innere der Menge mit einer eigenen Falle färben, mit eigener Form und Lage, während die Falle der Methode das Äußere färbt. „Wie die Methode“: Eine einzige Falle färbt beides.
@@ -4199,6 +4201,7 @@ trap-sinc = Sinc
 trap-square-wave = Rechteckwelle
 trap-outline = Umriss
 trap-ring-wave = Schwingender Ring
+trap-ripples = Wellenringe
 # Palette animation: none.
 palette-anim-off = Aus
 palette-anim-forward = Vorwärts

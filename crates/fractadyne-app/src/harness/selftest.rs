@@ -7771,6 +7771,25 @@ impl FractadyneApp {
                     },
                     "orbit-trap-ring-wave-running",
                 ),
+                // The ripples (coloring plan §12): `trap_ripples` against core's `ripples`, their rings
+                // through the count and their last ring through the uniform, moved out by the phase.
+                (M::OrbitTrap, T::Ripples, 1.0, at, "orbit-trap-ripples"),
+                (
+                    M::OrbitTrap,
+                    T::Ripples,
+                    1.0,
+                    P {
+                        phase: 120.0,
+                        center: [0.2, -0.1],
+                        size: 0.7,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            rings: 9,
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-ripples-9-placed",
+                ),
                 // F4 part 4: the outline's grid on the GPU against core's, which the aggregates fold.
                 (M::OrbitTrap, T::Outline, 1.0, at, "orbit-trap-outline"),
                 (M::TriangleIneq, T::Point, 1.0, at, "triangle-ineq"),
@@ -9137,6 +9156,22 @@ impl FractadyneApp {
                         ..d
                     },
                     "running ring at phase 45",
+                ),
+                // The ripples (coloring plan §12): their rings, their last one from where the trap sits,
+                // moved out by the phase.
+                (T::Ripples, d, "ripples"),
+                (
+                    T::Ripples,
+                    P {
+                        phase: 120.0,
+                        size: 0.6,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            rings: 7,
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "ripples of 7 rings at size 0.6, phase 120",
                 ),
                 (T::Outline, d, "outline (a triangle and a zigzag)"),
                 // The Outline trap from text (0.4.0): "Fd" in the first font the app carries, the
@@ -13165,6 +13200,8 @@ zoom = \"1e94\"
                 interior_trap_lobes: 8,
                 trap_amplitude: 0.6,
                 interior_trap_amplitude: 0.25,
+                trap_rings: 6,
+                interior_trap_rings: 3,
                 // A drawing's outline (F4 part 4), its canonical text, and the file it came from.
                 trap_outline: "M -1 0 L 1 0 L 0 1 L -1 0".into(),
                 trap_outline_name: "triangle.svg".into(),

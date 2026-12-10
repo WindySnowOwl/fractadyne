@@ -382,6 +382,9 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "interior_trap_harmonics", "interior_trap_sine_harmonics",
     // Written only when a trap the picture uses is the vibrating ring (coloring plan §12).
     "trap_wave", "trap_lobes", "trap_amplitude", "interior_trap_wave", "interior_trap_lobes", "interior_trap_amplitude",
+    // ...or the ripples.
+    "trap_rings",
+    "interior_trap_rings",
     // Written only when a trap the picture uses is the outline (F4, part 4).
     "trap_outline", "trap_outline_name",
     // Written only with the trap's tail on (F4, part 5).

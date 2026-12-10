@@ -3141,6 +3141,8 @@ panel-trap-lobes = Loblar
 panel-trap-lobes-hover = Halkanın kaç lobla titreştiği, 2 ile 24 arası. --render için --trap-lobes de vardır.
 panel-trap-amplitude = Genlik
 panel-trap-amplitude-hover = Lobların ne kadar salındığı, halkanın yarıçapının bir parçası olarak: 0 düz bir çemberdir. --render için --trap-amplitude de vardır.
+panel-trap-rings = Halkalar
+panel-trap-rings-hover = Tuzağın boyutuna kaç halka sığdığı, 1 ile 32 arası. Halkalar bu aralıkla kaçış çemberine kadar sürer ve faz onları dışarı doğru, her 360°'de bir aralık taşır. --render için --trap-rings de vardır.
 panel-inside-trap = İç tuzak
 panel-inside-trap-same = Yöntemle aynı
 panel-inside-trap-hover = Yöntemin tuzağı dış bölgeyi renklendirirken kümenin içini, kendi şekli ve yeri olan ayrı bir tuzakla renklendirir. Yöntemle aynı: tek bir tuzak ikisini de renklendirir.
@@ -4193,6 +4195,7 @@ trap-sinc = Sinc
 trap-square-wave = Kare dalga
 trap-outline = Dış hat
 trap-ring-wave = Titreşen halka
+trap-ripples = Dalgacıklar
 # Palette animation: none.
 palette-anim-off = Kapalı
 palette-anim-forward = İleri

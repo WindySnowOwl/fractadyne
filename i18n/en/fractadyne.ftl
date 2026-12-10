@@ -3235,6 +3235,9 @@ panel-trap-lobes = Lobes
 panel-trap-lobes-hover = How many lobes the ring vibrates in, 2 to 24. Also --trap-lobes for --render.
 panel-trap-amplitude = Amplitude
 panel-trap-amplitude-hover = How far the lobes swing, as a part of the ring's radius: 0 is a plain circle. Also --trap-amplitude for --render.
+# The ripples trap's row (coloring plan §12): its rings within the trap's size.
+panel-trap-rings = Rings
+panel-trap-rings-hover = How many rings fit within the trap's size, 1 to 32. They go on at that spacing out to the escape circle, and the phase moves them outward, one spacing every 360°. Also --trap-rings for --render.
 # With the Orbit trap method and the inside colored by the trap: the inside's own trap, or the method's.
 panel-inside-trap = Inside trap
 panel-inside-trap-same = Same as the method
@@ -4326,6 +4329,7 @@ trap-sinc = Sinc
 trap-square-wave = Square wave
 trap-outline = Outline
 trap-ring-wave = Vibrating ring
+trap-ripples = Ripples
 # Palette animation: none.
 palette-anim-off = Off
 palette-anim-forward = Forward

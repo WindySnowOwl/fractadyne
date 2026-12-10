@@ -1910,8 +1910,20 @@ fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32, wv: vec4<u32>) 
         if (ty == TRAP_SQUARE_WAVE) { return trap_square_wave(w, phase, harm); }
         // The vibrating ring (coloring plan §12): `harm` its lobes, `wv.x` its amplitude.
         if (ty == TRAP_RING_WAVE) { return trap_ring_wave(w, harm, bitcast<f32>(wv.x) * cos(phase)); }
+        // The ripples (coloring plan §12): `harm` their rings, `wv.z` the last one's index.
+        if (ty == TRAP_RIPPLES) { return trap_ripples(w, harm, phase, wv.z); }
     }
     return length(w);
+}
+// The ripples at size 1 (core `ripples`, the same forms): the nearest of the circles (k + off) / n,
+// k from 0 to `last` (out to the escape circle, core `ripples_last`), off the phase's part of a
+// spacing, so a full wave moves each ring out to the next. Rounded as +0.5 and floor, as core does.
+fn trap_ripples(w: vec2<f32>, n: u32, phase: f32, last: u32) -> f32 {
+    let nf = f32(max(n, 1u));
+    let off = fract(phase / 6.2831855);
+    let rho = length(w);
+    let k = clamp(floor(rho * nf - off + 0.5), 0.0, f32(last));
+    return abs(rho - (k + off) / nf);
 }
 // The vibrating ring at size 1 (core `ring_wave`, the same forms): r(t) = 1 + amp cos(n t), amp the
 // amplitude its phase leaves; the first-order distance |rho - r| / sqrt(1 + (r'/rho)^2), held to the

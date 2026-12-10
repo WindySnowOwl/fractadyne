@@ -3061,6 +3061,8 @@ panel-trap-lobes = 꽃잎 수
 panel-trap-lobes-hover = 고리가 진동하는 꽃잎의 수로, 2~24입니다. --render에서는 --trap-lobes로도 쓸 수 있습니다.
 panel-trap-amplitude = 진폭
 panel-trap-amplitude-hover = 꽃잎이 흔들리는 정도를 고리 반지름에 대한 비율로 나타냅니다. 0은 평범한 원입니다. --render에서는 --trap-amplitude로도 쓸 수 있습니다.
+panel-trap-rings = 고리 수
+panel-trap-rings-hover = 트랩 크기 안에 들어가는 고리의 수로, 1~32입니다. 고리는 같은 간격으로 탈출 원까지 이어지고, 위상에 따라 바깥으로 움직이며 360°마다 한 간격씩 나아갑니다. --render에서는 --trap-rings로도 쓸 수 있습니다.
 panel-inside-trap = 내부 트랩
 panel-inside-trap-same = 방식과 같음
 panel-inside-trap-hover = 집합 내부를 고유한 모양과 위치를 가진 자체 트랩으로 칠하고, 방식의 트랩은 바깥을 칠합니다. 방식과 같음: 트랩 하나가 둘 다 칠합니다.
@@ -4072,6 +4074,7 @@ trap-sinc = Sinc
 trap-square-wave = 사각파
 trap-outline = 윤곽선
 trap-ring-wave = 진동하는 고리
+trap-ripples = 물결무늬
 # Palette animation: none.
 palette-anim-off = 끄기
 palette-anim-forward = 정방향

@@ -156,6 +156,9 @@ fn kitchen_sink() -> fractadyne_state::ColoringSpec {
         interior_trap_lobes: 4,
         trap_amplitude: 0.45,
         interior_trap_amplitude: 0.2,
+        // Shown only by the ripples (coloring plan §12).
+        trap_rings: 9,
+        interior_trap_rings: 2,
         // Shown only by an outline trap (`drawings`' last): a triangle and a chevron (F4 part 4).
         trap_outline: "M -1 0 L 1 0 L 0 1 L -1 0 M -0.5 -0.8 L 0 -0.4 L 0.5 -0.8".into(),
         trap_outline_name: "triangle.svg".into(),
@@ -285,6 +288,8 @@ fn scrambled_for(d: &fractadyne_state::ColoringSpec) -> fractadyne_state::Colori
         interior_trap_lobes: 2,
         trap_amplitude: 0.7,
         interior_trap_amplitude: 0.05,
+        trap_rings: 16,
+        interior_trap_rings: 5,
         trap_outline: "M -0.7 -0.7 L 0.7 -0.7 L 0.7 0.7 L -0.7 0.7 L -0.7 -0.7".into(),
         trap_outline_name: "square.svg".into(),
         trap_tail: false,

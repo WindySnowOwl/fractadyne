@@ -3062,6 +3062,8 @@ panel-trap-lobes = 膨らみの数
 panel-trap-lobes-hover = リングが振動する膨らみの数で、2〜24 です。--render では --trap-lobes も使えます。
 panel-trap-amplitude = 振幅
 panel-trap-amplitude-hover = 膨らみがどれだけ揺れるかを、リングの半径に対する割合で表します。0 は普通の円です。--render では --trap-amplitude も使えます。
+panel-trap-rings = 輪の数
+panel-trap-rings-hover = トラップの大きさに入る輪の数で、1〜32 です。輪は同じ間隔で脱出円まで続き、位相によって外へ動き、360° ごとに一間隔進みます。--render では --trap-rings も使えます。
 panel-inside-trap = 内部のトラップ
 panel-inside-trap-same = 着色方法と同じ
 panel-inside-trap-hover = 集合の内部を、独自の形と位置を持つ専用のトラップで着色し、外側は着色方法のトラップで着色します。「着色方法と同じ」：1つのトラップで両方を着色します。
@@ -4079,6 +4081,7 @@ trap-sinc = Sinc
 trap-square-wave = 矩形波
 trap-outline = 輪郭
 trap-ring-wave = 振動するリング
+trap-ripples = 波紋
 # Palette animation: none.
 palette-anim-off = オフ
 palette-anim-forward = 順方向

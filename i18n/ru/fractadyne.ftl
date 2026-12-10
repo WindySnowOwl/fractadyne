@@ -3217,6 +3217,8 @@ panel-trap-lobes = Лепестки
 panel-trap-lobes-hover = Сколько лепестков у колеблющегося кольца, от 2 до 24. Также --trap-lobes для --render.
 panel-trap-amplitude = Амплитуда
 panel-trap-amplitude-hover = Насколько отклоняются лепестки, в долях радиуса кольца: 0 даёт простую окружность. Также --trap-amplitude для --render.
+panel-trap-rings = Кольца
+panel-trap-rings-hover = Сколько колец помещается в размер ловушки, от 1 до 32. Кольца продолжаются с тем же шагом до круга убегания, а фаза двигает их наружу, на один шаг каждые 360°. Также --trap-rings для --render.
 panel-inside-trap = Ловушка внутри
 panel-inside-trap-same = Как у метода
 panel-inside-trap-hover = Окрашивать внутренность множества собственной ловушкой, со своей формой и положением, а ловушка метода окрашивает внешнюю область. «Как у метода»: одна ловушка окрашивает обе.
@@ -4299,6 +4301,7 @@ trap-sinc = Sinc
 trap-square-wave = Прямоугольная волна
 trap-outline = Контур
 trap-ring-wave = Колеблющееся кольцо
+trap-ripples = Рябь
 # Palette animation: none.
 palette-anim-off = Выкл.
 palette-anim-forward = Вперёд
