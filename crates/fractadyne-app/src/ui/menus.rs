@@ -1914,11 +1914,10 @@ impl FractadyneApp {
                                         egui::Button::new(egui::RichText::new(crate::icons::TOUR).size(14.0))
                                             .small(),
                                     )
-                                    .on_hover_text(if has_source {
-                                        tr!(play_render)
-                                    } else {
-                                        tr!(play_render_none)
-                                    })
+                                    .on_hover_text(tr!(play_render))
+                                    // ⛔Shown only on an ENABLED widget, `on_hover_text`: the
+                                    // grayed-out button's reason is its own.
+                                    .on_disabled_hover_text(tr!(play_render_none))
                                     .clicked()
                                 {
                                     open_render = true;

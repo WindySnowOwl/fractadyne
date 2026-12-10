@@ -17034,7 +17034,7 @@ impl FractadyneApp {
                     let name = self.coloring.gradient_name.trim().to_string();
                     let can_save = !name.is_empty() && !self.coloring.custom_segments.is_empty();
                     let overwrites = self.saved_gradients.iter().any(|g| g.name == name);
-                    if ui
+                    let save = ui
                         .add_enabled(
                             can_save,
                             egui::Button::new(if overwrites {
@@ -17043,13 +17043,15 @@ impl FractadyneApp {
                                 tr!(app_gradient_save)
                             }),
                         )
-                        .on_hover_text(if can_save {
-                            tr!(app_gradient_save_hover)
-                        } else {
-                            tr!(app_gradient_save_needs_name_hover)
-                        })
-                        .clicked()
-                    {
+                        .on_hover_text(tr!(app_gradient_save_hover));
+                    // ⛔egui shows `on_hover_text` only on an ENABLED widget: the reason a grayed-out
+                    // Save gives is its own (it was chosen inside `on_hover_text` and never showed).
+                    let save = if name.is_empty() {
+                        save.on_disabled_hover_text(tr!(app_gradient_save_needs_name_hover))
+                    } else {
+                        save
+                    };
+                    if save.clicked() {
                         self.save_gradient_as(&name);
                     }
                     let saved_label = tr!(app_gradient_saved_menu, count = self.saved_gradients.len());

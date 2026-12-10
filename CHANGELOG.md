@@ -17,6 +17,10 @@ detail is in the git history.
   landed, so one click on a slider within about half a second of a double-click on another slider
   or on the light's dial counted as a double-click there too, and reset it. Now both clicks must
   land on the same slider.
+- **Two grayed-out buttons say why on hover.** The gradient editor's Save, before the gradient has
+  a name, and the tour player's Render, for the built-in benchmark, which has no script file. Each
+  had its reason written, but it was given in a way that only shows on a button that can be
+  pressed.
 - **The statistics layer, bump and gloss are fitted to each picture.** Their gray had a fixed
   middle and stretch, measured in the seahorse valley. Deep, an orbit's whole-orbit average settles
   at a level the place sets, so the layer clamped every pixel to black (the spiral in
