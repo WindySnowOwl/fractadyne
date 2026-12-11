@@ -67,9 +67,10 @@ follows from that.
 ## 3. What else it touches (rules)
 
 1. **The derivative.** Every coloring and tool that reads the complex derivative (the distance estimate,
-   lighting, the minibrot and Misiurewicz solvers, anything else found in step 2) is unavailable with masses,
-   as with a fold family, and the panel says why (⛔egui shows no hover text on a disabled widget: the reason
-   beside it). Orbit statistics (traps, stripes, orbit shape) read the moved orbit and work unchanged.
+   lighting, the minibrot and Misiurewicz solvers, and the rest found in step 2: §11) is unavailable with
+   masses, as with a fold family, and the panel says why (egui drops `on_hover_text` on a disabled widget:
+   the reason goes in `on_disabled_hover_text`, as since c6df9b4c, or beside the control). Orbit statistics
+   (traps, stripes, orbit shape) read the moved orbit and work unchanged.
 2. **The repeat check** (a cycle found when z repeats bit for bit) stays valid: the step is still a fixed
    map of z. With momentum the state is (z, v): both must repeat.
 3. **Keys and caches.** The masses are part of the formula: the iteration key, the reference's, the export
@@ -83,7 +84,10 @@ follows from that.
    tiles only, priced to stay short, unless a fifth target is added (its cost measured first); the
    perturbation step carries v's own δ beside δz, and the reference v beside Z.
 6. **Precision of a position.** p is f64. Past about 1e13x a drag cannot move a mass by a pixel; there the
-   markers hide and positions are typed.
+   markers hide and positions are typed. ⛔And past about 1e16x the picture depends on every bit of every
+   mass's position, pull, swirl and softness (step 1, §10): view files, tours and the session keep them
+   exactly (a float64 written so it reads back to the same bits), and a test's truth iterates with the
+   float64 values, never the decimals they were typed as.
 7. **Julia sets** take the masses too (the same step, c fixed); the dual view shows both.
 8. **Determinism.** The pull divides: GPUs and the CPU twin round differently, so the self-test compares
    with tolerances (as the custom formulas' gates), and the cross-GPU goldens get a masses view.
@@ -102,18 +106,18 @@ follows from that.
 
 ## 5. The order
 
-| Step | What                                                                                                                                                                                             |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | Evidence first: the custom formula above, run in the app at the overview, 1e10x and 1e30x (does its deep path take the term, and at what speed); the defaults and slider ranges in the prototype |
-| 2    | Core: `Masses` (up to four), the f64 CPU twin, the bignum reference step, ΔF in its safe form; the list of what reads the derivative                                                             |
-| 3    | GPU direct and df32 under `MASSES`; every frame without masses bit for bit (the gate); each mass's cost measured and priced                                                                      |
-| 4    | Deep: the perturbation step in df32 and floatexp, no SA, no BLA; its deep speed measured                                                                                                         |
-| 5    | The 2×2 BLA, if step 4 asks for it                                                                                                                                                               |
-| 6    | App plumbing: session, view keys, tour fields and keyframes, the command line, caches' keys, the derivative's tools off with their reasons                                                       |
-| 7    | The interface: the panel section, the markers and their drag                                                                                                                                     |
-| 8    | Momentum                                                                                                                                                                                         |
-| 9    | Orbital motion (§9), confirmed 2026-12-08                                                                                                                                                        |
-| 10   | A showcase tour (masses in orbit round the set); translations, CHANGELOG, Help; the gate (self-test, both cards' walks, PLUTO)                                                                   |
+| Step | What                                                                                                                                                                                                                   |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Evidence first: the custom formula above, run in the app at the overview, 1e10x and 1e30x (does its deep path take the term, and at what speed; done 2026-12-10, §10); the defaults and slider ranges in the prototype |
+| 2    | Core: `Masses` (up to four), the f64 CPU twin, the bignum reference step, ΔF in its safe form; the list of what reads the derivative                                                                                   |
+| 3    | GPU direct and df32 under `MASSES`; every frame without masses bit for bit (the gate); each mass's cost measured and priced                                                                                            |
+| 4    | Deep: the perturbation step in df32 and floatexp, no SA, no BLA; its deep speed measured                                                                                                                               |
+| 5    | The 2×2 BLA, if step 4 asks for it                                                                                                                                                                                     |
+| 6    | App plumbing: session, view keys, tour fields and keyframes, the command line, caches' keys, the derivative's tools off with their reasons                                                                             |
+| 7    | The interface: the panel section, the markers and their drag                                                                                                                                                           |
+| 8    | Momentum                                                                                                                                                                                                               |
+| 9    | Orbital motion (§9), confirmed 2026-12-08                                                                                                                                                                              |
+| 10   | A showcase tour (masses in orbit round the set); translations, CHANGELOG, Help; the gate (self-test, both cards' walks, PLUTO)                                                                                         |
 
 ## 6. Tests
 
@@ -186,3 +190,231 @@ they are, and their trails).
 10. **Answered (the user, 2026-12-08):** in beta.2 ("yes, beta 2"); pushes and swirls move as the pulls do
     ("all 3"); masses that meet pass through each other, the softening keeping a close pass finite ("pass
     through"), never merge.
+
+## 10. Step 1 as found (2026-12-10)
+
+The custom formula of §2 point 5, `z = z^2 + c + p2*(p1 - z)/((p1 - z)*conj(p1 - z) + 0.0025)`, one pull
+of 0.05 at 0.35 (p1 = 0.35, p2 = 0.05), run headless by main's build 8453 on the RTX 3080 (`--render`,
+`--render-iter`), against escape counts at radius 256 in 50 digits (stable at 100 and 200). Scripts and
+pictures: the prototype's `gravity/step1/` (`masses_deep.py`, `precision_check.py`, `pixel_grid.py`,
+`rate.py`).
+
+1. **The overview** (direct arithmetic) draws what the prototype did: the cusp becomes a crescent facing
+   the mass, the period-2 bulb thins to a spindle, the boundary roughens. With p2 = 0 the formula draws
+   the plain Mandelbrot set.
+2. **The deep path takes the term.** At a boundary point found by bisection, 25 pixels a view against the
+   truth: 1e10x (df32) 25 of 25, one of them a pixel whose half-pixel neighborhood is 8 of 49 inside,
+   where the app read inside; 1e20x (df32) 25 of 25; 1e30x (floatexp) 25 of 25. The app's smooth count
+   runs 2 to 3 below this escape count, as it does for the plain set (the controls: `z = z^2 + c`, and the
+   formula with p2 = 0, the same counts as each other).
+3. ⛔**The truth must use the float64 constants.** A formula's numbers are doubles, and the deep
+   reference iterates with exactly those: 0.0025, 0.35 and 0.05 are each a few parts in 1e17 off. With
+   decimal constants the truth found a boundary point 3e-14 away from the app's, and at 1e30x it scored
+   a correct render 0 of 25 (the app's flat picture there, every pixel escaping at step 180, is the
+   float64 formula's). Hence §3 rule 6's second half.
+4. **Speed.** 400x300, 6,000 iterations, two runs each, in billions of steps a second:
+
+   | Depth | `z^2 + c` | the term, p2 = 0 | a pull of 0.05 |
+   | ----- | --------- | ---------------- | -------------- |
+   | 1e10x | 41        | 19               | 15             |
+   | 1e20x | 52-57     | 24-25            | 12             |
+   | 1e30x | 18-19     | 10.3             | 8.5            |
+
+   The term's arithmetic alone halves the custom formula's step rate. With a pull, the pixels rebase
+   onto the reference's start about once every 3 steps (the plain set: almost never): where orbits pass
+   near the mass they leave the reference at once, and the reference stops helping (§7 risk 1). The
+   built-in step (§2) has to do better than this: its cost is measured in step 3 against these numbers.
+5. **Deep pictures are streaks.** The pull is not complex-analytic, so the step stretches one direction
+   far more than the other, and at 1e10x to 1e30x a boundary point shows diagonal stripes with bands of
+   speckle between them (structure finer than a pixel), not minibrots. Deep zooms with masses will look
+   like this; the showcase (step 10) belongs at shallow depth and in motion.
+6. **The ranges and defaults** (the prototype, `step1/ranges.py`: `sheet-pull.png`, one mass at 0.8i,
+   pulls and pushes against softness; `sheet-swirl.png`, swirls under each falloff). Looked at:
+
+   | Setting  | Slider      | A new mass | Why                                                                                                                                                                                                           |
+   | -------- | ----------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Pull     | −0.2 to 0.2 | 0.05       | 0.01-0.02 barely shows (a notch by the mass); 0.05 a clear hook; 0.1 the top curls and the set shifts; 0.2 a plume curls toward the mass and the whole set warps. Pushes: −0.05 a dent, −0.1 the top flattens |
+   | Swirl    | −0.2 to 0.2 | 0          | under 1/r, 0.05-0.1 twists the whole set gently; under 1/r² the same swirl draws a whirlpool of rings at the mass and an echo of it where the orbits it turned land (lower left)                              |
+   | Softness | 0.01 to 0.2 | 0.05       | 0.01 to 0.05 look alike at the overview (a small eye at the mass); 0.2 softens the curl. The floor 0.01 draws cleanly in float64                                                                              |
+   | Falloff  | 1/r or 1/r² | 1/r        | 1/r² is far stronger close in (its peak pull about 0.4 g/s², 1/r's g/2s) and far weaker away: tight whirls                                                                                                    |
+
+   ⚠The floor is checked in float64 only. Under 1/r² at softness 0.01 the step's slope near the mass
+   reaches about g/s³ (2e5 at a pull of 0.2): step 3 compares the GPU's f32 with the CPU twin there,
+   and raises the floor under 1/r² if f32 shows noise near the mass.
+
+## 11. What reads the derivative, or assumes the plain step (step 2, 2026-12-10)
+
+A sweep of the three crates and the shader (spot-checked: the caps, the shader's derivative condition, the
+period walk's gate, the hard-coded Mandelbrot tests in the reference). ⛔**Every gate today is keyed on the
+formula id**, so Mandelbrot, a Multibrot or Burning Ship with masses passes all of them as it is. Two
+inputs are needed: the core's `formula::caps` taken for (formula, masses active), so the app's gates follow
+as they do for a fold family; and the shader's `MASSES` constant added to every condition below that
+tests `iu.formula`.
+
+**Off through the caps once they take the masses** (each already off, with its reason, for the folds):
+
+- The Distance and Fringe methods (`Lacks::DistanceEstimate`), relief lighting and gloss, distance glow,
+  edge shading, equipotential lines and rays (`caps.distance_estimate`; the shader writes no derivative
+  unless `iu.formula <= 3u || iu.formula == 8u || fam_holo(...)`, wgsl ~2816, 3347, 3617, which
+  `de_gate_tests.rs` pins to the caps).
+- The minibrot finder (`nucleus_finder`), the feature go-to, the Misiurewicz explorer and the
+  autopilot's Misiurewicz target, snap to nearest center (`feature_solvers`).
+- The series approximation (`series_approximation`), which also stands for "z^d + c" in `basin_for` and
+  `cycle_stop_for` (`render.rs`, Julia basins and the early stop, `cycle.rs`'s complex Newton and the
+  Schwarz lemma's stop radius) and in placing the trap on the cycle (`trap_cycle.rs`).
+- Resumable chunk passes (`resumable_passes`): their resolve computes the derivative unconditionally.
+- The zoom video and its strips (`zoom_video_family`, a list): `kf_count` steps back by the plain step.
+
+**Gates that test the id directly, each needing the masses too:**
+
+- The periodic reference (`reference.rs` 1217, 2931, 4016: `formula != MANDELBROT`), which feeds the
+  shader's fold wrap, the reference pick's nucleus hint, `cycle_of_reference` and the renormalized step
+  (`render.rs` ~1897, shader `rn_on`). With masses on Mandelbrot it would run.
+- Snap zoom to features (`zoom_snap.rs` 98, `== Mandelbrot`; its real-axis snap also assumes the mirror
+  symmetry an off-axis mass breaks).
+- The reference's precision schedule (`reference.rs` ~546-800): complex dZ/dc, or the folds' 2×2
+  Jacobian without the masses' term. Extend it with the term's Jacobian or switch it off with masses.
+- The shader's other id tests: `period_holo` (the inside by its period, D3, and the parameter plane's
+  basins: their walk re-steps without the masses), `bla_formula`/`bla_fold` (a complex BLA applied to
+  Mandelbrot with masses would be wrong: none, or the 2×2 tree with the masses' Jacobian, step 5),
+  `rn_on`, `tail_df32_ok` (the df32 tail phase hard-codes 2Zδz + δz² + δc), `honest_power` (Multibrot
+  Julia views replace the whole step).
+- The reference pick's perturbation scoring (`perturb_scoring_supported`, the z^d + c δ-step).
+
+**Not grayed today for the folds either** (they fall back without a word; with masses the same): palette
+anti-aliasing's distance footprint, the band texture's "only near the set", coloring hooks (they get the
+no-distance sentinel), the angle colorings' distance-filtered edges, the Inside-by-period choice, the
+trap's Place on the cycle button (a toast only), snap zoom's checkbox. The autopilot's Detail target falls
+back to escape counts only if the shader writes the sentinel, not a wrong distance. TODO.md lists 45
+disabled controls with no reason yet; the masses' new gates give theirs.
+
+**Unaffected:** the exact-repeat cycle check (§3 rule 2), Pauldelbrot glitch detection (a precision
+test), auto-iteration, orbit statistics, traps, the orbit overlay.
+
+## 12. Step 3 as built (2026-12-10): direct mode
+
+1. **The shader.** `MASSES` (a pipeline constant) adds `masses_df(z)`, Σ F in df32, after the step in the
+   direct loop and in its chunk twin; every setting goes up in df32 (`mass_rows`: three rows a mass after
+   the standing waves' rows), so the direct picture follows the float64 settings to df32's reach, and a
+   new `df_sqrt` serves 1/r². The three distance writes test `!MASSES && (...)` (`de_gate_tests`).
+2. **The pipelines.** `iter_constants` takes the masses (128 maps), the live renderer's slots double
+   (`ITER_SLOTS`, 55, built when a frame with masses first needs one), and the export cache keys on them.
+   A frame or request with masses never chunks (`ExportRequest::resumable`): the chunk passes have no
+   term. Keys: `Masses::key` (every setting's bits) in the GPU's `IterKey` and the app's `settings_hash`.
+3. **Only direct mode so far.** An export past direct arithmetic's reach is refused
+   (`GpuError::MassesTooDeep`); the live view leaves the masses off a deeper frame (step 4 brings both
+   perturbation modes).
+4. **The command line.** `--mass X,Y,PULL[,SWIRL[,SOFT]]` (up to four) and `--mass-falloff 1|2`, for
+   every launch (a window too, which is how the live path was checked before the panel exists). A value
+   `Mass::held` would repair is refused instead.
+5. **Checked.** Without masses, the gate's 21 renders pixel for pixel as the build without the code.
+   With them, against a float64 twin over every pixel (`twin_check.py`): five views 0.05 to 0.5% of
+   counts off by more than 1.5, 0.004 to 0.1% inside against outside. The seahorse valley with a strong
+   mass in view (softness 0.02) 20%: that view's own float64 twin moves 9-11% of its pixels when every
+   c moves by 1e-14 to 1e-12, and the same view without masses (df32 against float64 there) is 2.3%
+   off where it moves 0.26%: every view sits 2-9 times above its own sensitivity, the masses' or not.
+   The live window (`--shot` with `--mass`) draws them in both panes of the dual view.
+6. **The price** (`masses_steps`): the RTX 3080, an all-interior view with the exact-repeat check off,
+   masses far off with tiny pulls: 1 to 4 masses 1.22, 1.71, 2.22, 2.71 plain steps a step under 1/r,
+   1.32, 1.93, 2.55, 3.14 under 1/r²; priced at 1.25, 1.75, 2.25, 2.75 and 1.35, 2.0, 2.6, 3.2. It joins
+   a trap's in the live budget (`trap_price`, `MandelbrotParams::trap_step_weight`) and scales an
+   export tile's work.
+7. ⛔**A count below 0 is the inside.** At the softness floor under 1/r² (a swirl of 0.2, softness 0.01,
+   the view on the mass), 690 pixels the float64 twin let escape read inside; a 50-digit referee sided
+   with the twin on all 16 sampled. Not the arithmetic: step 1's pull puts such an orbit within 0.005
+   of the mass, step 2's (715) throws it to |z| = 716, and its smooth count, 2 + 1 − log2(log2 716) =
+   −0.25, reads as the inside to every reader. The count is clamped at 0 under `MASSES`
+   (`smooth_count`), as a custom formula's module clamps its own: 10 pixels apart after, 0.008%. The
+   floor holds otherwise: a pull of 0.2 there, 1/r² 0 pixels off and 1/r 0.05%.
+8. **Open.** The masses' pipelines build cold on the UI thread (10 s on the RTX 3080 the first time):
+   warm them on a worker when masses appear (step 7, with the panel). Not on the RTX 3070 or the
+   RX 6800 XT yet. The self-test (step 10) should hold a view like item 7's: no escaped pixel inside.
+
+## 13. Step 4 as built (2026-12-10): the perturbation modes, for exports
+
+1. **The reference.** `reference_orbit_masses_t` (core) adds Σ F(Z_n) after each step, in arbitrary
+   precision at the build's bits (`Masses::force_bf`, carried into the backend exactly); every step
+   at full precision (the precision schedule reckons the fractal's own derivative), no periodic stop,
+   the generic loop in either backend (MPFR's in-place loop has no term). The tail keeps the masses,
+   so `extend_reference_orbit` continues the same map. Unit tests: the samples follow an orbit
+   iterated by hand (c plane and Julia, Mandelbrot and Burning Ship, both falloffs; the pull taken
+   at Z_{n+1} instead fails at step 1), an extension equals the build at once, and still masses
+   build the plain orbit bit for bit.
+2. **The app's reference.** A build with masses takes the custom formula's path (`center_reference`):
+   the view center, or the longest of a 3×3 grid when it escapes early; no pick, no series, no BLA,
+   no critical orbit, no extension, no disk cache. Its key (`reference_step_key`: a custom formula's
+   picture key XOR `Masses::key`) is what every test of a reference against the values compares, so a
+   reference for other masses never draws a frame.
+3. **The shader.** ΔF in the safe form of §2 point 3: `masses_delta_df` (mode 0) and
+   `masses_delta_fe` (mode 2; the ordinary factors d, D, D′ in df32, δ and the numerator in
+   floatexp), added after the formula's own δ-step from Z_n and δz_n. Under `MASSES` none of the
+   shortcuts that assume the fractal's step: the series skip, BLA, the renormalized step, the df32
+   tail, the critical orbit, the period walk (that last one in direct mode too: it re-stepped
+   without the masses since step 3), and no derivative is carried (nothing reads it; leaving it out
+   made a mass's ΔF about 25% cheaper). The direct mode's refusal of deeper exports is gone.
+4. **⛔The live view still shows masses only in direct mode** (`live_masses`): its references carry
+   none (`masses: None` in the live, hold and lookahead builds; `custom_reference_key` is the live
+   key, `export_reference_key` an export's), and an export borrows no live reference while masses are
+   set. A live deep frame with masses waits for its pricing to be checked on hardware: the live
+   budget prices a frame's pixels by `trap_price`, but the dispatch ceiling
+   (`calibration::ceiling_for`) and the live-refresh admission count plain steps, and a step with
+   masses costs 8 to 24 of them. To try on PLUTO first (a device loss here takes the user's session).
+5. **Checked** (RTX 3080). Without masses, 21 shallow and 11 deep renders (df32 with the series and a
+   trap, the period inside, floatexp with BLA and the tail, a minibrot's renormalized step, a deep
+   Julia set, Burning Ship, Multibrot 3) pixel for pixel as step 3's build. With masses, against 60
+   digits (`prototype/gravity/step4/masses4_truth.py`, 25 pixels a view, 6,000 iterations): one pull
+   under 1/r at a boundary point 24 of 25 at 1e10x (mode 0), 1e30x and 1e40x (mode 2), each miss a
+   pixel whose half-pixel neighborhood runs from 157 steps to the inside; a pull with a swirl and a
+   push under 1/r² 25 of 25 at all three, every count 2.0 to 3.0 below the escape count. Against the
+   float64 twin in mode 0 (1e6x, 1e9x, every pixel): the 1/r² pair 0.02% apart; the 1/r pull 2 to
+   4%, where the twin itself moves 2.6% of its pixels when c moves by 1e-16. Sabotaged (no ΔF), the
+   same truth scores 12 to 13 of 25. Deep pictures are the streaks §10 item 5 found.
+6. **Speed and price.** Per executed step on the RTX 3080, an all-inside Julia view (every pixel runs
+   every step), masses far off with tiny pulls, plain without BLA, tail or renormalized step; 320x200
+   (the mode's own ratio) and, for one mass, 1024x768 at full occupancy (the absolute cost):
+
+   | Mode         | plain, 320x200 | 1 mass  | 4 masses | In the mode's steps | 1 mass, 1024x768 |
+   | ------------ | -------------- | ------- | -------- | ------------------- | ---------------- |
+   | direct (1)   |                |         |          |                     | 0.052 ns         |
+   | df32 (0)     | 0.043 ns       | 0.34 ns | 0.98 ns  | 8 to 23             | 0.29 ns          |
+   | floatexp (2) | 0.10 ns        | 0.40 ns | 1.08 ns  | 4 to 11             | 0.23 ns          |
+
+   Either falloff alike. `masses_step_weight` prices the live budget in the mode's own steps.
+   `masses_direct_steps` prices an export in the card's direct steps (`card_step_ms(1)`, the dispatch
+   ceiling's calibrated 5.35e-9 ms on the 3080, ⛔not a direct step measured here, 0.013 ns, which
+   first made the table 2.4 times low): one mass about 10, 54 and 44 of them direct, df32 and
+   floatexp, four masses 1.2, 2.9 and 2.7 times that; priced a little above. ⛔Direct mode's cost
+   depends on the view: in the c plane (inside the cardioid, 800x500 and 1024x768) one and four masses
+   cost 1.6 and 3.2 plain direct steps, as step 3 measured, in this Julia view 4.6 and 5.1; not
+   understood (one difference: the c-plane renders chunked, the Julia renders ran whole). The export
+   prices the Julia view's; the live view's direct price (`masses_steps`) is still the c plane's.
+7. **⛔⭐A frame with masses is LATENCY bound: an export chunks it.** Smaller tiles did not help: a
+   16x16 render (about one warp group) of the all-inside view costs per step, along one pixel's chain,
+   1.5 and 2.0 us direct, 5.6 and 15 us in df32, 8.7 and 23 us in floatexp with 1 and 4 masses
+   (plain 0.33, 1.0, 2.5), so a 150,000-iteration floatexp render with masses would hold one dispatch
+   for seconds whatever its tile (as an outline trap's did, 2026-12-03). Step 3's "never chunks" was
+   the hole. Now an export's chunk passes compile the term in (`chunk_constants(.., masses)`; the
+   df32 and floatexp chunk loops add ΔF as the single pass does, carry no derivative, take no series
+   or BLA; the resolve writes no distance when the masses' uniform head counts any), the pricer opens
+   each tile's first window from `masses_serial_ms` (four times the 3080's chain, as the trap shapes'
+   serial costs are), a frame with masses takes no step-bounded tiles (their prior is a plain step's),
+   and the glitch corrector's gather pass (whose dispatch is one pixel's whole chain, and which has no
+   term) leaves its pixels to the tiled path. A chunked tile is not shrunk by its whole ask (its
+   windows bound each dispatch): weighed so, 400x300 at 6,000 iterations ran as 27 tiles of one
+   window each, each its slowest chain's ~86 ms, 2.3 s; now 2 tiles, 0.35 s. A frame that cannot chunk
+   (Burning Ship's family has no resumable passes; a device without the state targets) is refused past
+   what one pass may hold at `masses_serial_ms` (`GpuError::MassesTooLong`; Burning Ship with one mass
+   in df32: 18,181 iterations). Checked: chunked against single-pass renders (the build before, which
+   never chunked masses) bit for bit in every EXR channel, in direct, df32 and floatexp (one PNG
+   83 pixels apart with its EXR identical: the color pass's whole-frame readings sample a grid per
+   tile, and the tiles moved); two masses under 1/r² at 1e30x and 100,000 iterations: 2 tiles, 28
+   passes, the longest dispatch 352 ms, 3.7 s (320x200); Burning Ship at 3,000 iterations drawn, at
+   100,000 refused.
+8. **Open.** The live deep frames (item 4), and the live view's own walks with masses (its chunk
+   pipelines never take the term, so a live direct frame with masses still runs whole: a frame at a
+   high iteration count is exposed as step 3 left it). Burning Ship with masses past the guard's
+   count. Speed: a mass costs about 0.3 ns a step in df32 and floatexp, where in direct mode in the
+   c plane it costs about a quarter of a direct step (§12 item 6); in step 1 the custom formula's
+   leaner floatexp loop ran about 3x faster at the same 1e30x view; to try: ΔF's ordinary factors in
+   f32, a leaner loop. A reference with masses is never extended or reused across pans (deep live
+   frames will want it), and every pan builds a new one.

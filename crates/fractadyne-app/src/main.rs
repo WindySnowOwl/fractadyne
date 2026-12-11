@@ -8410,6 +8410,10 @@ struct FractadyneApp {
     /// The early stop's cycle point and radius (coloring plan D4 point 3, `cycle_stop_for`) for the
     /// Julia constant and degree they were found for: found once, not every frame.
     cycle_stop_cache: std::cell::RefCell<Option<CycleStopEntry>>,
+    /// The masses that pull, push or swirl the orbits (design/masses.md): `None`, the fractal's own
+    /// step. Set by `--mass` for now (design step 3); the panel, the session and the view files come
+    /// with steps 6 and 7.
+    pub(crate) masses: Option<fractadyne_core::masses::Masses>,
     /// Active scripted camera tour / benchmark (None when idle).
     playback: Option<Playback>,
     /// The viewer's own iteration budget + coloring, saved while a tour overrides them and
@@ -9561,6 +9565,7 @@ impl FractadyneApp {
             orbit_cache: std::cell::RefCell::new(None),
             basin_cache: std::cell::RefCell::new(None),
             cycle_stop_cache: std::cell::RefCell::new(None),
+            masses: None,
             playback: None,
             last_script: s.last_script.clone().map(std::path::PathBuf::from),
             last_dir: s.last_dir.clone().map(std::path::PathBuf::from),
@@ -10127,6 +10132,8 @@ impl FractadyneApp {
         if app.render_cli.run {
             app.apply_cli_render(args);
         }
+        // After the render's options, so the fractal is the one the masses are judged against.
+        app.apply_cli_masses(args);
         // `--import-kfr FILE`: load a Kalles Fraktaler location at startup (and before any
         // `--render`), so it works both live and headless.
         if let Some(p) = args
@@ -10168,6 +10175,66 @@ impl FractadyneApp {
         }
         app.nav.undo.push(app.snapshot_view()); // baseline for navigation undo
         app
+    }
+
+    /// The masses (design/masses.md), for every launch: `--mass X,Y,PULL[,SWIRL[,SOFT]]`, up to four,
+    /// and `--mass-falloff 1|2`. A value the arithmetic would repair (`Mass::held`) is refused here
+    /// instead: a typed setting is never changed without a word. A render of a family the masses do
+    /// not apply to is refused too; a window just leaves them off (`masses_now`).
+    fn apply_cli_masses(&mut self, args: &[String]) {
+        use fractadyne_core::masses::{Falloff, Mass, Masses, MASSES_MAX, SOFT_MIN};
+        let mass_args: Vec<&String> = args.windows(2).filter(|w| w[0] == "--mass").map(|w| &w[1]).collect();
+        let falloff_arg = args.windows(2).find(|w| w[0] == "--mass-falloff").map(|w| w[1].as_str());
+        if mass_args.is_empty() && falloff_arg.is_none() {
+            return;
+        }
+        if mass_args.len() > MASSES_MAX {
+            eprintln!("fractadyne: --mass: at most {MASSES_MAX} masses, not {}.", mass_args.len());
+            crate::exit(2)
+        }
+        if self.render_cli.run && !self.fractal.takes_masses() {
+            eprintln!("fractadyne: --mass: masses apply to the Mandelbrot set, the Multibrot sets and Burning Ship (and their Julia sets) only.");
+            crate::exit(2)
+        }
+        let mut list = Vec::new();
+        for a in &mass_args {
+            let parts: Vec<&str> = a.split(',').map(str::trim).collect();
+            if !(3..=5).contains(&parts.len()) {
+                eprintln!("fractadyne: --mass '{a}': give X,Y,PULL and, if wanted, SWIRL and SOFT, separated by commas.");
+                crate::exit(2)
+            }
+            let num = |k: usize| {
+                let v = arg_parse::<f64>("--mass", parts[k], "a number");
+                if !v.is_finite() {
+                    eprintln!("fractadyne: --mass '{a}': {} is not a finite number.", parts[k]);
+                    crate::exit(2)
+                }
+                v
+            };
+            let m = Mass {
+                x: num(0),
+                y: num(1),
+                pull: num(2),
+                swirl: if parts.len() > 3 { num(3) } else { 0.0 },
+                soft: if parts.len() > 4 { num(4) } else { Mass::NEW.soft },
+            };
+            if m.soft < SOFT_MIN {
+                eprintln!("fractadyne: --mass '{a}': SOFT must be {SOFT_MIN} or more.");
+                crate::exit(2)
+            }
+            list.push(m);
+        }
+        let falloff = match falloff_arg {
+            None => Falloff::Plane,
+            Some(v) => match v.trim().parse::<u8>().ok().and_then(Falloff::from_power) {
+                Some(f) => f,
+                None => {
+                    eprintln!("fractadyne: --mass-falloff '{v}': 1 (as 1/r) or 2 (as 1/r^2).");
+                    crate::exit(2)
+                }
+            },
+        };
+        self.masses = Some(Masses::new(list, falloff, 0.0));
     }
 
     /// Configure the view from `--render` CLI options (fractal / center / zoom / size
@@ -10230,6 +10297,7 @@ impl FractadyneApp {
                 arg_parse::<f64>("--julia-c", im, "a number"),
             );
         }
+        // (The masses, `--mass` and `--mass-falloff`: `apply_cli_masses`, for every launch.)
         // --size: a bare width (`1920`) or `WIDTHxHEIGHT` (`5120x2160`). Set the viewport dimensions
         // *before* the center/zoom below — magnification is defined relative to the viewport height —
         // and drive the export width. A bare width keeps the current aspect.

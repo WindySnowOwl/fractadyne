@@ -224,8 +224,9 @@ pub(crate) struct RecomputeResult {
     orbit_tail: Option<fractadyne_core::OrbitTail>,
     /// The view's `orbit_id` when this build was spawned (see `RecomputeInputs::spawn_orbit_id`).
     spawn_orbit_id: u64,
-    /// The picture key of the custom formula it was built for, its parameters' values included (0
-    /// for a built-in): its orbit serves no other value's.
+    /// What its step read besides the formula id ([`reference_step_key`]): the picture key of the
+    /// custom formula it was built for, its parameters' values included, and the masses (0 for a
+    /// built-in without them): its orbit serves no other value's.
     custom: u64,
     /// The live-render panel's (role, build id) for this build (see `RecomputeInputs::blinken`).
     blinken: (u32, u32),
@@ -458,8 +459,12 @@ pub(crate) struct RecomputeInputs {
     julia: bool,
     formula: u32,
     /// The custom formula the orbit is built from when `formula` is `formula::CUSTOM` (the id
-    /// alone names no step). Such a build takes its own path — see [`custom_reference`].
+    /// alone names no step). Such a build takes its own path — see [`center_reference`].
     custom: Option<std::sync::Arc<crate::custom_formula::CustomFormula>>,
+    /// The masses every step of the orbit adds (design/masses.md step 4; `masses_now`: only ones
+    /// that move an orbit, on a fractal that takes them). Such a build takes the custom formula's
+    /// path ([`center_reference`]): none of the shortcuts that assume the fractal's own step.
+    masses: Option<fractadyne_core::masses::Masses>,
     julia_c: (f64, f64),
     do_sa: bool,
     bla_dc_max: Option<fractadyne_core::FloatExp>,
@@ -496,10 +501,23 @@ pub(crate) struct RecomputeInputs {
 }
 
 impl RecomputeResult {
-    /// The custom formula's values it was built for (`CustomShader::picture`), else 0.
+    /// What its step read besides the formula id ([`reference_step_key`]), else 0.
     pub(crate) fn custom_key(&self) -> u64 {
         self.custom
     }
+}
+
+/// What a reference's step reads besides the formula id, as one key: a custom formula's picture
+/// key (`CustomShader::picture`, its values included) and the masses (`Masses::key`, every
+/// setting's bits; design/masses.md step 4); 0 for a built-in without masses. Every test that holds
+/// a reference to the custom formula's values (`RecomputeResult::custom`, `RefCache::ref_values`,
+/// `view_reference_key`) holds it to the masses too, so a reference built for other masses never
+/// draws a frame.
+pub(crate) fn reference_step_key(
+    picture: u64,
+    masses: Option<&fractadyne_core::masses::Masses>,
+) -> u64 {
+    picture ^ masses.map_or(0, fractadyne_core::masses::Masses::key)
 }
 
 impl RecomputeInputs {
@@ -805,8 +823,8 @@ pub(crate) fn recompute_worker(inp: RecomputeInputs) -> RecomputeResult {
         u64::from(inp.gpu_iter),
         inp.precision,
     );
-    if inp.custom.is_some() {
-        return custom_reference(&inp);
+    if inp.custom.is_some() || inp.masses.is_some() {
+        return center_reference(&inp);
     }
     // Deep-dive reuse: when the prior reference is still valid for this (deeper) frame, EXTEND its
     // orbit instead of recomputing every bignum step (the orbit build dominates a deep frame). Falls
@@ -837,15 +855,17 @@ pub(crate) fn recompute_worker(inp: RecomputeInputs) -> RecomputeResult {
     res
 }
 
-/// A custom formula's reference: its orbit from the IR interpreter in bignum (`ir::reference_orbit`),
-/// with none of the built-ins' machinery — no candidate pick (`best_reference` iterates the
-/// built-in steps), no extension of a previous orbit, no disk cache (keyed on the formula id), no
-/// series approximation or BLA (neither is derived for a custom step; `do_sa` and `bla_dc_max`
-/// arrive off from the capabilities). The reference is the view center; when the center escapes
-/// early, a 3×3 grid of points a quarter-span apart is tried and the longest orbit kept (the first
-/// to reach the cap wins). Pixels past a short reference's end rebase, so the choice is speed and
-/// fewer rebases, not correctness.
-fn custom_reference(inp: &RecomputeInputs) -> RecomputeResult {
+/// A custom formula's reference, or one with masses: its orbit from the IR interpreter in bignum
+/// (`ir::reference_orbit`), or the fractal's step with the masses' pull
+/// (`reference_orbit_masses_t`), with none of the built-ins' machinery — no candidate pick
+/// (`best_reference` iterates the built-in steps), no extension of a previous orbit, no disk cache
+/// (keyed on the formula id), no series approximation or BLA (neither is derived for a custom step
+/// or the masses' pull; `do_sa` and `bla_dc_max` arrive off from a custom formula's capabilities, and
+/// `finish_reference` takes neither with masses). The reference is the view center; when the center
+/// escapes early, a 3×3 grid of points a quarter-span apart is tried and the longest orbit kept (the
+/// first to reach the cap wins). Pixels past a short reference's end rebase, so the choice is speed
+/// and fewer rebases, not correctness.
+fn center_reference(inp: &RecomputeInputs) -> RecomputeResult {
     use fractadyne_core as fc;
     let cap = build_cap(inp.gpu_iter, inp);
     let mut best = (inp.center_bf.clone(), build_orbit(&inp.center_bf, inp.gpu_iter, inp, false));
@@ -1283,7 +1303,9 @@ fn take_early_reference(inputs: &RecomputeInputs) -> Option<RecomputeResult> {
 /// request (every field `recompute_worker` reads, and neither carries a reuse).
 fn early_inputs_differ(a: &RecomputeInputs, b: &RecomputeInputs) -> Option<&'static str> {
     let custom = |i: &RecomputeInputs| i.custom.as_ref().map(|c| c.shader.picture);
-    let fields: [(&'static str, bool); 18] = [
+    // Every setting's bits (`Masses::key`): at depth a bit apart is another picture.
+    let masses = |i: &RecomputeInputs| i.masses.as_ref().map(fractadyne_core::masses::Masses::key);
+    let fields: [(&'static str, bool); 19] = [
         ("center", !same_point(&a.center_bf, &b.center_bf)),
         ("span", a.span != b.span),
         ("span mantissa", a.span_mantissa != b.span_mantissa),
@@ -1294,6 +1316,7 @@ fn early_inputs_differ(a: &RecomputeInputs, b: &RecomputeInputs) -> Option<&'sta
         ("Julia flag", a.julia != b.julia),
         ("formula", a.formula != b.formula),
         ("custom formula", custom(a) != custom(b)),
+        ("masses", masses(a) != masses(b)),
         ("Julia c", a.julia_c.0.to_bits() != b.julia_c.0.to_bits() || a.julia_c.1.to_bits() != b.julia_c.1.to_bits()),
         ("series approximation flag", a.do_sa != b.do_sa),
         ("BLA radius", a.bla_dc_max != b.bla_dc_max),
@@ -1630,26 +1653,76 @@ fn build_orbit(rp: &[fractadyne_core::BigFloat; 2], orbit_iter: u32, inp: &Recom
             fc::ir::reference_orbit_sliced(c.drawn(), &z0x, &z0y, &cx0, &cy0, &c.values(inp.julia), offset, cap, orbit_prec)
                 .expect("a perturbable custom formula evaluates in bignum")
         }
+        None => match &inp.masses {
+            // With masses: every step at full precision, no periodic stop (design/masses.md step 4).
+            Some(m) => fc::reference_orbit_masses_t(
+                &z0x,
+                &z0y,
+                &cx0,
+                &cy0,
+                inp.formula,
+                m,
+                cap,
+                orbit_prec,
+                inp.julia,
+            ),
+            None => plain_orbit(
+                &z0x,
+                &z0y,
+                &cx0,
+                &cy0,
+                cap,
+                orbit_prec,
+                inp,
+                record.then_some(&mut fe),
+            ),
+        },
+    };
+    let fe = (record && inp.custom.is_none() && inp.masses.is_none() && !inp.julia).then_some(fe);
+    BuiltOrbit {
+        o,
+        len,
+        tail,
+        orbit_prec,
+        ref_ms: t.elapsed().as_secs_f64() * 1000.0,
+        fe,
+    }
+}
+
+/// [`build_orbit`]'s build of the fractal's own orbit: periodic in the c plane, scheduled for a
+/// Julia view.
+#[allow(clippy::too_many_arguments)]
+fn plain_orbit(
+    z0x: &fractadyne_core::BigFloat,
+    z0y: &fractadyne_core::BigFloat,
+    cx0: &fractadyne_core::BigFloat,
+    cy0: &fractadyne_core::BigFloat,
+    cap: u32,
+    orbit_prec: usize,
+    inp: &RecomputeInputs,
+    fe: Option<&mut Vec<fractadyne_core::CFloatExp>>,
+) -> (Vec<[f32; 4]>, u32, fractadyne_core::OrbitTail) {
+    use fractadyne_core as fc;
+    if inp.julia {
+        // A Julia view: the precision schedule follows dZ/dZ_0 (design/precision-schedule.md P2).
+        fc::reference_orbit_julia_t(z0x, z0y, cx0, cy0, inp.formula, cap, orbit_prec)
+    } else {
         // ⭐A minibrot-centered view's orbit closes on itself: the build stops at the period and
         // the shader wraps (see `OrbitPeriod`), instead of walking the whole cap — at 1e10000×,
         // 137,396 steps instead of 4.12 million. Julia's orbit starts at the center, not 0.
-        None if !inp.julia => fc::reference_orbit_periodic_until(
-            &z0x,
-            &z0y,
-            &cx0,
-            &cy0,
+        fc::reference_orbit_periodic_until(
+            z0x,
+            z0y,
+            cx0,
+            cy0,
             inp.formula,
             cap,
             orbit_prec,
             log2_view_span(inp),
             inp.stop_at.as_deref(),
-            record.then_some(&mut fe),
-        ),
-        // A Julia view: the precision schedule follows dZ/dZ_0 (design/precision-schedule.md P2).
-        None => fc::reference_orbit_julia_t(&z0x, &z0y, &cx0, &cy0, inp.formula, cap, orbit_prec),
-    };
-    let fe = (record && inp.custom.is_none() && !inp.julia).then_some(fe);
-    BuiltOrbit { o, len, tail, orbit_prec, ref_ms: t.elapsed().as_secs_f64() * 1000.0, fe }
+            fe,
+        )
+    }
 }
 
 /// THE CRITICAL ORBIT of a Julia view: the same map's orbit of the critical point,
@@ -1674,7 +1747,13 @@ fn critical_orbit(inp: &RecomputeInputs, orbit_iter: u32, orbit_prec: usize) -> 
     type Key = (u32, u64, u64, u32, usize);
     static KEPT: std::sync::Mutex<Vec<(Key, std::sync::Arc<Vec<[f32; 4]>>)>> = std::sync::Mutex::new(Vec::new());
     const KEEP: usize = 4;
-    if !inp.julia || inp.custom.is_some() || inp.formula == fc::formula::PHOENIX || inp.bla_dc_max.is_some() {
+    // Nor with masses: the critical orbit would be the fractal's own (the shader's `crit_on` agrees).
+    if !inp.julia
+        || inp.custom.is_some()
+        || inp.masses.is_some()
+        || inp.formula == fc::formula::PHOENIX
+        || inp.bla_dc_max.is_some()
+    {
         return std::sync::Arc::new(Vec::new());
     }
     let cap = build_cap(orbit_iter, inp);
@@ -1758,6 +1837,7 @@ pub(crate) fn series_log2_dc(
 /// too, and none has a series (forcing one would walk z²'s for a Burning Ship reference).
 fn sa_short_escaper(inp: &RecomputeInputs, len: u32, partial: bool) -> bool {
     inp.bla_dc_max.is_some()
+        && inp.masses.is_none()
         && fractadyne_core::formula::caps(inp.formula).series_approximation
         && !partial
         && short_escaper_ask(len, inp.gpu_iter)
@@ -1873,7 +1953,8 @@ fn finish_reference(
     // being well short of the budget so a rare long escaper (where the skip still pays for itself)
     // keeps its tree.
     let t_bla = Instant::now();
-    let (bla, bla_dc_max_log2) = match inp.bla_dc_max {
+    // Never with masses: the tree is the fractal's own step's (design/masses.md §2 point 4).
+    let (bla, bla_dc_max_log2) = match inp.bla_dc_max.filter(|_| inp.masses.is_none()) {
         Some(dc_max) => {
             let power = fc::formula::power(inp.formula);
             let tree = fc::bla_tree_gpu(
@@ -1968,7 +2049,10 @@ fn finish_reference(
         coarse_stage: false,
         orbit_tail,
         spawn_orbit_id: inp.spawn_orbit_id,
-        custom: inp.custom.as_ref().map_or(0, |c| c.shader.picture),
+        custom: reference_step_key(
+            inp.custom.as_ref().map_or(0, |c| c.shader.picture),
+            inp.masses.as_ref(),
+        ),
         blinken: inp.blinken,
         // The reuse path sets this on the way out; every other caller of `finish_reference` built
         // the orbit from a fresh pick. `from_disk` likewise, by `recompute_worker`.
@@ -2096,7 +2180,7 @@ fn recompute_worker_staged(
     // `gpu_iter` is already below it at shallow depth (until ~1e17×), so this naturally no-ops for
     // normal views → a single full build.
     const COARSE_ITER: u32 = 16384;
-    if progressive && COARSE_ITER < inp.gpu_iter && inp.custom.is_none() {
+    if progressive && COARSE_ITER < inp.gpu_iter && inp.custom.is_none() && inp.masses.is_none() {
         // ⭐A cold start at a location the on-disk cache holds is not cold: the full orbit is
         // there, and a coarse preview would only put a capped frame on screen for the instant
         // it takes to load. Same lookup as `recompute_worker`, and for the same reason it comes
@@ -3818,6 +3902,8 @@ impl FractadyneApp {
                 julia: false,
                 formula: self.fractal.formula_id(),
                 custom: self.custom_reference_formula_for(self.fractal),
+                // The live view's references carry no masses (`live_masses`).
+                masses: None,
                 julia_c: self.julia_c,
                 do_sa,
                 bla_dc_max: bla_will_build
@@ -4106,6 +4192,8 @@ impl FractadyneApp {
             julia: false,
             formula: self.fractal.formula_id(),
             custom: self.custom_reference_formula_for(self.fractal),
+            // The live view's references carry no masses (`live_masses`).
+            masses: None,
             julia_c: self.julia_c,
             do_sa,
             bla_dc_max: bla_will_build
@@ -4245,6 +4333,10 @@ impl FractadyneApp {
         let rp = vc.ref_pt.as_ref()?;
         if vc.orbit_len == 0 || vc.orbit.is_empty() {
             return None; // cold start: nothing resident to borrow
+        }
+        // ⛔Nor with masses: the live view's references carry none (`live_masses`), an export's do.
+        if self.masses_now().is_some() {
+            return None;
         }
         // Same clamp the live renderer applies to its own dispatch — see the note above.
         let max_iter = partial_ref_cap(vc.partial, eff_iter, vc.orbit_len);
@@ -4539,6 +4631,7 @@ impl FractadyneApp {
             julia,
             formula: self.fractal.formula_id(),
             custom: self.custom_reference_formula_for(self.fractal),
+            masses: self.masses_now(),
             julia_c: self.julia_c,
             do_sa,
             bla_dc_max,
@@ -4911,6 +5004,23 @@ impl FractadyneApp {
         b
     }
 
+    /// The masses an export iterates with (design/masses.md), at any depth: the session's, while one
+    /// moves an orbit and the fractal takes them ([`FractalKind::takes_masses`]); else `None`, the
+    /// fractal's own step bit for bit. The live view's are [`Self::live_masses`].
+    pub(crate) fn masses_now(&self) -> Option<fractadyne_core::masses::Masses> {
+        self.masses.clone().filter(|m| m.active() && self.fractal.takes_masses())
+    }
+
+    /// The masses a LIVE frame in `band` iterates with: [`Self::masses_now`] in direct mode, none
+    /// deeper, so the live view's references carry none (`masses: None` in its `RecomputeInputs`).
+    /// ⛔Exports draw them at any depth (design/masses.md step 4), but a live deep frame with masses
+    /// waits until its pricing is checked on hardware: one of its steps costs 8 to 24 of the band's
+    /// own (`fractadyne_gpu::masses_step_weight`), and the live budget's dispatch ceiling
+    /// (`calibration::ceiling_for`) counts plain steps.
+    pub(crate) fn live_masses(&self, band: RenderMode) -> Option<fractadyne_core::masses::Masses> {
+        self.masses_now().filter(|_| band == RenderMode::Direct)
+    }
+
     /// The early stop for a view's inside pixels (coloring plan D4 point 3): a Julia view's cycle point
     /// and the radius within which an orbit is settled (`fractadyne_core::cycle::stop_radius`), for an
     /// inside that needs nothing more from the orbit: one color (Solid, or the method's own when it is
@@ -5022,7 +5132,7 @@ impl FractadyneApp {
                                 eff_iter,
                                 precision,
                                 self.bla_aux(),
-                                self.custom_reference_key(),
+                                self.export_reference_key(),
                                 self.export_fresh_reference_inputs(vp, julia)
                                     .is_none_or(|i| i.do_sa),
                             ) =>
@@ -5102,6 +5212,13 @@ impl FractadyneApp {
         fractadyne_gpu::ExportRequest {
             basin: self.basin_for(julia),
             cycle_stop: self.cycle_stop_for(julia),
+            // At any depth; the coarse-preview probe's reference is the live view's, which carries
+            // them only where a live frame does (`live_masses`).
+            masses: if probe {
+                self.live_masses(mode)
+            } else {
+                self.masses_now()
+            },
             width,
             height,
             work_budget: None, // default export tile budget; the tour path overrides per frame
@@ -5210,6 +5327,7 @@ pub(crate) fn params_to_request(p: &fractadyne_gpu::MandelbrotParams) -> fractad
         rotation: p.rotation,
         basin: p.basin,
         cycle_stop: p.cycle_stop,
+        masses: p.masses.clone(),
         // The live view stores its counts as they are (coloring plan D2, stage 1), and so does a
         // render of its frame.
         count_base: fractadyne_gpu::CountBase::Fixed(0),
@@ -5565,7 +5683,7 @@ impl FractadyneApp {
                 glitch.iter().map(|&i| [(i % w) as u32, (i / w) as u32]).collect();
             // Both branches yield the same thing: the G-buffer for `glitch` (and its aux plane, when
             // the frame carries the final angle), in `glitch` order.
-            let (pass, pass_aux) = if fractadyne_gpu::gather_dispatch_safe(r.max_iter) {
+            let (pass, pass_aux) = if fractadyne_gpu::gather_dispatch_safe(&r) {
                 let gp = gather.get_or_insert_with(|| fractadyne_gpu::GatherPass::new(device));
                 match gp.run(device, queue, &r, &coords, CORRECT_WORK_BUDGET, None) {
                     Ok(g) => {
@@ -5625,7 +5743,7 @@ impl FractadyneApp {
             let mut r = req.clone();
             r.glitch_on = 0;
             let coords: Vec<[u32; 2]> = leftover.iter().map(|&i| [(i % w) as u32, (i / w) as u32]).collect();
-            let plain: Option<(Vec<f32>, Vec<f32>)> = if fractadyne_gpu::gather_dispatch_safe(r.max_iter) {
+            let plain: Option<(Vec<f32>, Vec<f32>)> = if fractadyne_gpu::gather_dispatch_safe(&r) {
                 let gp = gather.get_or_insert_with(|| fractadyne_gpu::GatherPass::new(device));
                 gp.run(device, queue, &r, &coords, CORRECT_WORK_BUDGET, None).ok().map(|g| {
                     for (c, v) in counters.iter_mut().zip(g.counters) {
@@ -7753,9 +7871,25 @@ impl FractadyneApp {
             .flatten()
     }
 
-    /// What [`RecomputeResult::custom`] must be for a reference to serve the view as it is now.
+    /// What [`RecomputeResult::custom`] must be for a reference to serve the LIVE view as it is now:
+    /// the custom formula's values; never masses, which its references carry none of
+    /// ([`Self::live_masses`]).
     pub(crate) fn custom_reference_key(&self) -> u64 {
-        self.custom_reference_formula_for(self.fractal).map_or(0, |c| c.shader.picture)
+        reference_step_key(
+            self.custom_reference_formula_for(self.fractal)
+                .map_or(0, |c| c.shader.picture),
+            None,
+        )
+    }
+
+    /// What [`RecomputeResult::custom`] must be for a reference to serve an EXPORT of the view as it
+    /// is now: the custom formula's values and the masses ([`Self::masses_now`]).
+    pub(crate) fn export_reference_key(&self) -> u64 {
+        reference_step_key(
+            self.custom_reference_formula_for(self.fractal)
+                .map_or(0, |c| c.shader.picture),
+            self.masses_now().as_ref(),
+        )
     }
 
     /// Whether `fractal` renders by perturbation past the direct range: a built-in by its spec, a
@@ -7863,20 +7997,30 @@ impl FractadyneApp {
         julia: bool,
         iters: u32,
     ) -> f64 {
+        // The masses' extra over the band's own step (`fractadyne_gpu::masses_step_weight`), added to a
+        // trap's: a live frame's, direct mode only (`live_masses`).
+        let masses =
+            fractadyne_gpu::masses_step_weight(band.to_u32(), self.live_masses(band).as_ref())
+                - 1.0;
         if !self.coloring.orbit_stats(band).has(crate::Stat::Trap) {
-            return 1.0;
+            return 1.0 + masses;
         }
         let half = (0.5 * span.0.to_f64(), 0.5 * span.1.to_f64());
         let orbits = sample_orbits(center, half, julia.then_some(self.julia_c), iters);
-        self.coloring.trap_price_weight(band, &orbits)
+        // The trap's weight is 1 + its extra over the card's step in the band; the masses' extra joins it.
+        let trap = self.coloring.trap_price_weight(band, &orbits);
+        trap + masses
     }
 
     /// Whether `fractal`'s frames may be spread over chunked passes: the family's capability, and
     /// for a custom formula its module's — not one with Fractint's sections, whose init and
-    /// persistent variables live only in the single-pass loop.
+    /// persistent variables live only in the single-pass loop. Never with masses: the chunk passes
+    /// have no term for them (`fractadyne_gpu::chunk_constants`), so such a frame runs whole (a deep
+    /// live frame too, which draws without them, `live_masses`: the conservative side).
     pub(crate) fn resumable(&self, fractal: FractalKind) -> bool {
         fractal.caps().resumable_passes
             && (fractal != FractalKind::Custom || self.custom.as_ref().is_none_or(|c| c.shader.resumable))
+            && self.masses_now().is_none()
     }
 
     /// `build_params` epilogue: the no-reference placeholder guard on the iteration ask,
@@ -8442,6 +8586,9 @@ impl FractadyneApp {
             // The cycle a Julia view's inside settles onto, for its basins (D4).
             basin: self.basin_for(julia),
             cycle_stop: self.cycle_stop_for(julia),
+            // Direct mode only, live (`live_masses`): a deeper frame draws the fractal's own set, with
+            // a reference built without them.
+            masses: self.live_masses(mode),
             // Progressive on-settle supersampling command for this view (computed in
             // `drive_accumulation`). All-off on a moving/shallow/harness frame → a classic frame.
             jitter: self.perf.accum_cmd[vsub].jitter,
@@ -10187,6 +10334,10 @@ impl FractadyneApp {
             {
                 "period-walk".hash(&mut h);
             }
+            // The masses (design/masses.md), an `IterKey` field too; none, nothing.
+            if let Some(m) = self.masses_now() {
+                m.key().hash(&mut h);
+            }
             h.finish()
         };
         // `resolution` here is still the raw panel size: the motion res_scale doesn't apply to
@@ -10979,6 +11130,8 @@ impl FractadyneApp {
                     julia,
                     formula: self.fractal.formula_id(),
                     custom: self.custom_reference_formula_for(self.fractal),
+                    // The live view's references carry no masses (`live_masses`).
+                    masses: None,
                     julia_c: self.julia_c,
                     do_sa,
                     bla_dc_max: bla_will_build
@@ -11888,15 +12041,17 @@ impl FractadyneApp {
             }
         }
         // ...and so does one whose inside is colored by the period, those with its walk (D3).
-        // ...and so does one colored by the orbit's shape, those with it (F3).
+        // ...and so does one colored by the orbit's shape, those with it (F3), and one with masses,
+        // those with their term.
         let walk = params.period_walk();
         let shape = params.shape_pipelines();
-        if (tier != fractadyne_gpu::TrapTier::Base || walk || shape)
+        let masses = params.masses_pipelines();
+        if (tier != fractadyne_gpu::TrapTier::Base || walk || shape || masses)
             && fractal != FractalKind::Custom
         {
             if let Some(rs) = self.render_state.as_ref() {
                 let t = std::time::Instant::now();
-                if fractadyne_gpu::prepare_trap_shapes_now(rs, tier, walk, shape) {
+                if fractadyne_gpu::prepare_trap_shapes_now(rs, tier, walk, shape, masses) {
                     let ms = t.elapsed().as_secs_f64() * 1000.0;
                     self.perf.ui_compile_ms += ms;
                     crate::diag::log_line(

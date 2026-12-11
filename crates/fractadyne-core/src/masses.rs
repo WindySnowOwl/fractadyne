@@ -1,0 +1,233 @@
+//! Masses: points that pull, push or swirl the orbits like gravity (design/masses.md, 0.4.0-beta.2).
+//!
+//! A mass sits at p in the orbit's plane with a strength g = pull + i·swirl and a softness s. Each
+//! step of the orbit adds every mass's pull to the fractal's own step:
+//!
+//! ```text
+//! z ← f(z, c) + Σ F(z),    F(z) = g (p − z) / D^k,    D = |p − z|² + s²
+//! ```
+//!
+//! with k = 1 under the plane's own gravity (1/r, [`Falloff::Plane`]) and k = 3/2 under space's
+//! (1/r², [`Falloff::Space`]). This module holds the settings, the pull in `f64` (the CPU twin) and
+//! in arbitrary precision (the deep reference orbit), and the pull's change between a reference
+//! orbit's Z and a pixel's Z + δ in a form with no cancellation (the perturbation step, design §2
+//! point 3).
+//!
+//! ⛔**Every bit counts at depth** (design §10 item 3): past about 1e16x the picture depends on the
+//! exact `f64` value of every setting here, so they are kept as `f64` and converted to arbitrary
+//! precision exactly ([`BigFloat::from_f64`] at 53 bits or more), never through a decimal.
+
+use crate::bignum::RM;
+use astro_float::BigFloat;
+
+/// The most masses a picture takes (the user, 2026-12-08: four, "for now").
+pub const MASSES_MAX: usize = 4;
+/// The pull's and the swirl's slider reach, either way (design §10 item 6: 0.2 already warps the
+/// whole set). Typed values may go further.
+pub const PULL_MAX: f64 = 0.2;
+pub const SWIRL_MAX: f64 = 0.2;
+/// The softness's slider range; [`SOFT_MIN`] is also its floor (design §10 item 6 and §7 risk 2:
+/// the step's slope near a mass grows as 1/s² under 1/r and 1/s³ under 1/r²).
+pub const SOFT_MIN: f64 = 0.01;
+pub const SOFT_MAX: f64 = 0.2;
+/// The most momentum an orbit keeps of its last pull (below 1: an orbit's velocity stays bounded).
+pub const MOMENTUM_MAX: f64 = 0.95;
+
+/// One mass.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mass {
+    /// Where it sits, in the plane the orbit moves in.
+    pub x: f64,
+    pub y: f64,
+    /// g's real part: positive pulls the orbit toward the mass, negative pushes it away.
+    pub pull: f64,
+    /// g's imaginary part: the pull turned sideways, round the mass.
+    pub swirl: f64,
+    /// s: the distance at which the pull is strongest; it keeps the pull finite at the mass.
+    pub soft: f64,
+}
+
+impl Mass {
+    /// A new mass (design §10 item 6): pulling 0.05 with softness 0.05, at the set's top.
+    pub const NEW: Mass = Mass { x: 0.0, y: 0.8, pull: 0.05, swirl: 0.0, soft: 0.05 };
+
+    /// Held to what the arithmetic takes: `None` for a position that is not finite; a strength that
+    /// is not finite is 0, and the softness at least [`SOFT_MIN`] (a NaN softness is the floor).
+    pub fn held(self) -> Option<Mass> {
+        if !(self.x.is_finite() && self.y.is_finite()) {
+            return None;
+        }
+        let finite_or_0 = |v: f64| if v.is_finite() { v } else { 0.0 };
+        let soft = if self.soft.is_finite() { self.soft.max(SOFT_MIN) } else { SOFT_MIN };
+        Some(Mass { pull: finite_or_0(self.pull), swirl: finite_or_0(self.swirl), soft, ..self })
+    }
+
+    /// Whether it moves no orbit (no pull and no swirl).
+    pub fn is_still(&self) -> bool {
+        self.pull == 0.0 && self.swirl == 0.0
+    }
+}
+
+/// How a mass's pull falls off with distance.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Falloff {
+    /// The plane's own gravity, 1/r: F = g (p − z) / D.
+    #[default]
+    Plane,
+    /// Space's, 1/r²: F = g (p − z) / D^(3/2). Sharper close in, shorter reaching.
+    Space,
+}
+
+impl Falloff {
+    /// The power of r it falls off as (the command line's `--mass-falloff 1|2`).
+    pub fn power(self) -> u8 {
+        match self {
+            Falloff::Plane => 1,
+            Falloff::Space => 2,
+        }
+    }
+
+    pub fn from_power(p: u8) -> Option<Falloff> {
+        match p {
+            1 => Some(Falloff::Plane),
+            2 => Some(Falloff::Space),
+            _ => None,
+        }
+    }
+}
+
+/// A picture's masses: up to [`MASSES_MAX`], how their pull falls off, and the momentum an orbit
+/// keeps (design §1; momentum's step is step 8's).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Masses {
+    list: Vec<Mass>,
+    pub falloff: Falloff,
+    momentum: f64,
+}
+
+impl Masses {
+    /// Each mass held ([`Mass::held`]; one whose position is not finite is left out), the first
+    /// [`MASSES_MAX`] kept; the momentum held to 0..=[`MOMENTUM_MAX`] (not a number: 0).
+    pub fn new(list: impl IntoIterator<Item = Mass>, falloff: Falloff, momentum: f64) -> Masses {
+        let list = list.into_iter().filter_map(Mass::held).take(MASSES_MAX).collect();
+        let momentum = if momentum.is_finite() { momentum.clamp(0.0, MOMENTUM_MAX) } else { 0.0 };
+        Masses { list, falloff, momentum }
+    }
+
+    pub fn list(&self) -> &[Mass] {
+        &self.list
+    }
+
+    pub fn momentum(&self) -> f64 {
+        self.momentum
+    }
+
+    /// Whether any mass moves an orbit. Without one the step is the fractal's own, bit for bit: the
+    /// renderers leave the term out rather than add zeros.
+    pub fn active(&self) -> bool {
+        self.list.iter().any(|m| !m.is_still())
+    }
+
+    /// A key for the picture's caches: every setting's exact bits (FNV-1a over them), and 0 when no
+    /// mass moves an orbit ([`Masses::active`]), the key of no masses at all. Two settings a bit
+    /// apart are two keys (design §10 item 3: at depth a bit changes the picture).
+    pub fn key(&self) -> u64 {
+        if !self.active() {
+            return 0;
+        }
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut eat = |v: u64| {
+            for b in v.to_le_bytes() {
+                h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        eat(u64::from(self.falloff.power()));
+        eat(self.momentum.to_bits());
+        eat(self.list.len() as u64);
+        for m in &self.list {
+            for v in [m.x, m.y, m.pull, m.swirl, m.soft] {
+                eat(v.to_bits());
+            }
+        }
+        h.max(1)
+    }
+
+    /// Σ F(z) in `f64` (the CPU twin).
+    pub fn force(&self, zx: f64, zy: f64) -> (f64, f64) {
+        let (mut fx, mut fy) = (0.0, 0.0);
+        for m in &self.list {
+            let (ax, ay) = (m.x - zx, m.y - zy);
+            let d = ax * ax + ay * ay + m.soft * m.soft;
+            let w = match self.falloff {
+                Falloff::Plane => 1.0 / d,
+                Falloff::Space => 1.0 / (d * d.sqrt()),
+            };
+            fx += (m.pull * ax - m.swirl * ay) * w;
+            fy += (m.pull * ay + m.swirl * ax) * w;
+        }
+        (fx, fy)
+    }
+
+    /// Σ F(z) in arbitrary precision at `p` bits (the deep reference orbit). Each setting enters
+    /// exactly (`f64` → `BigFloat` at `p` ≥ 53 bits is exact).
+    pub fn force_bf(&self, zx: &BigFloat, zy: &BigFloat, p: usize) -> (BigFloat, BigFloat) {
+        let p = p.max(64);
+        let mut fx = BigFloat::from_f64(0.0, p);
+        let mut fy = BigFloat::from_f64(0.0, p);
+        for m in &self.list {
+            let ax = BigFloat::from_f64(m.x, p).sub(zx, p, RM);
+            let ay = BigFloat::from_f64(m.y, p).sub(zy, p, RM);
+            let s = BigFloat::from_f64(m.soft, p);
+            let d = ax.mul(&ax, p, RM).add(&ay.mul(&ay, p, RM), p, RM).add(&s.mul(&s, p, RM), p, RM);
+            let den = match self.falloff {
+                Falloff::Plane => d,
+                Falloff::Space => d.mul(&d.sqrt(p, RM), p, RM),
+            };
+            let (gr, gi) = (BigFloat::from_f64(m.pull, p), BigFloat::from_f64(m.swirl, p));
+            let nx = gr.mul(&ax, p, RM).sub(&gi.mul(&ay, p, RM), p, RM);
+            let ny = gr.mul(&ay, p, RM).add(&gi.mul(&ax, p, RM), p, RM);
+            fx = fx.add(&nx.div(&den, p, RM), p, RM);
+            fy = fy.add(&ny.div(&den, p, RM), p, RM);
+        }
+        (fx, fy)
+    }
+
+    /// ΔF = Σ F(Z + δ) − F(Z) in `f64`, in a form whose every term is of order δ, so nothing
+    /// subtracts two nearly equal values however small δ is (design §2 point 3). With d = p − Z,
+    /// D = |d|² + s², D' = |d − δ|² + s² and D − D' = 2 Re(d δ̄) − |δ|² (computed as that, not as
+    /// a difference):
+    ///
+    /// ```text
+    /// 1/r:   ΔF = g (d (D − D') − δ D) / (D D')
+    /// 1/r²:  ΔF = g (d (D − D') (D² + D D' + D'²) / (D^(3/2) + D'^(3/2)) − δ D^(3/2)) / (D^(3/2) D'^(3/2))
+    /// ```
+    ///
+    /// (the second from D^(3/2) − D'^(3/2) = (D³ − D'³) / (D^(3/2) + D'^(3/2)) and
+    /// D³ − D'³ = (D − D')(D² + D D' + D'²)). The GPU's perturbation step writes the same.
+    pub fn delta_force(&self, zx: f64, zy: f64, dx: f64, dy: f64) -> (f64, f64) {
+        let (mut fx, mut fy) = (0.0, 0.0);
+        for m in &self.list {
+            let (ax, ay) = (m.x - zx, m.y - zy);
+            let s2 = m.soft * m.soft;
+            let d = ax * ax + ay * ay + s2;
+            let (bx, by) = (ax - dx, ay - dy);
+            let d1 = bx * bx + by * by + s2;
+            let diff = 2.0 * (ax * dx + ay * dy) - (dx * dx + dy * dy);
+            let (nx, ny, den) = match self.falloff {
+                Falloff::Plane => (ax * diff - dx * d, ay * diff - dy * d, d * d1),
+                Falloff::Space => {
+                    let (d32, d132) = (d * d.sqrt(), d1 * d1.sqrt());
+                    let k = diff * (d * d + d * d1 + d1 * d1) / (d32 + d132);
+                    (ax * k - dx * d32, ay * k - dy * d32, d32 * d132)
+                }
+            };
+            fx += (m.pull * nx - m.swirl * ny) / den;
+            fy += (m.pull * ny + m.swirl * nx) / den;
+        }
+        (fx, fy)
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/masses/tests.rs"]
+mod tests;

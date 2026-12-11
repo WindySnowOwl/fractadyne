@@ -472,19 +472,19 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
     );
     assert!(Drum < Chladni && Chladni < Polygon);
     assert!(
-        super::iter_constants(false, Base, false, false).is_empty(),
+        super::iter_constants(false, Base, false, false, false).is_empty(),
         "every other pipeline as before"
     );
     assert_eq!(
-        super::iter_constants(false, Extra, false, false).get("TRAP_EXTRA"),
+        super::iter_constants(false, Extra, false, false, false).get("TRAP_EXTRA"),
         Some(&1.0)
     );
     assert_eq!(
-        super::iter_constants(false, Extra, false, false).get("TRAP_WAVES"),
+        super::iter_constants(false, Extra, false, false, false).get("TRAP_WAVES"),
         None,
         "the six shapes' pipelines as before"
     );
-    let waves = super::iter_constants(false, Waves, false, false);
+    let waves = super::iter_constants(false, Waves, false, false, false);
     assert_eq!(
         (
             waves.get("TRAP_EXTRA"),
@@ -493,10 +493,10 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         ),
         (Some(&1.0), Some(&1.0), 2)
     );
-    assert_eq!(super::iter_constants(true, Extra, false, false).len(), 2);
-    assert_eq!(super::iter_constants(true, Waves, false, false).len(), 3);
+    assert_eq!(super::iter_constants(true, Extra, false, false, false).len(), 2);
+    assert_eq!(super::iter_constants(true, Waves, false, false, false).len(), 3);
     // The outline's (F4 part 4) carry every switch; the waves' and the six shapes' none of it.
-    let outline = super::iter_constants(false, Outline, false, false);
+    let outline = super::iter_constants(false, Outline, false, false, false);
     assert_eq!(
         (
             outline.get("TRAP_EXTRA"),
@@ -518,17 +518,17 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         )
     );
     assert_eq!(
-        super::iter_constants(false, Waves, false, false).get("TRAP_DRAWING"),
+        super::iter_constants(false, Waves, false, false, false).get("TRAP_DRAWING"),
         None,
         "the waves' pipelines as before"
     );
     assert_eq!(
-        super::iter_constants(false, Waves, false, false).get("TRAP_EDGE_WAVES"),
+        super::iter_constants(false, Waves, false, false, false).get("TRAP_EDGE_WAVES"),
         None,
         "the waves' pipelines as before"
     );
     // The polygon's carry the waves', the drum's, the plate's and its own, never the outline's.
-    let polygon = super::iter_constants(false, Polygon, false, false);
+    let polygon = super::iter_constants(false, Polygon, false, false, false);
     assert_eq!(
         (
             polygon.get("TRAP_EXTRA"),
@@ -551,7 +551,7 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
     );
     // The drum's carry the waves' and its own, never the plate's, the polygon's or the outline's; the
     // plate's the drum's too.
-    let drum = super::iter_constants(false, Drum, false, false);
+    let drum = super::iter_constants(false, Drum, false, false, false);
     assert_eq!(
         (
             drum.get("TRAP_NODAL"),
@@ -562,7 +562,7 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         ),
         (Some(&1.0), None, None, None, 3)
     );
-    let plate = super::iter_constants(false, Chladni, false, false);
+    let plate = super::iter_constants(false, Chladni, false, false, false);
     assert_eq!(
         (
             plate.get("TRAP_NODAL"),
@@ -573,24 +573,25 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         (Some(&1.0), Some(&1.0), None, 4)
     );
     assert_eq!(
-        super::iter_constants(false, Waves, false, false).get("TRAP_NODAL"),
+        super::iter_constants(false, Waves, false, false, false).get("TRAP_NODAL"),
         None
     );
-    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 7);
+    assert_eq!(super::iter_constants(true, Outline, false, false, false).len(), 7);
     assert_eq!(
-        super::iter_constants(true, Base, false, false).get("RN_BLA"),
+        super::iter_constants(true, Base, false, false, false).get("RN_BLA"),
         Some(&1.0)
     );
     // The period's walk (D3) in a period frame's alone, beside whatever else it needs.
     for (rn_bla, tier) in [(false, Base), (true, Base), (false, Extra), (true, Outline)] {
-        let off = super::iter_constants(rn_bla, tier, false, false);
-        let on = super::iter_constants(rn_bla, tier, true, false);
+        let off = super::iter_constants(rn_bla, tier, false, false, false);
+        let on = super::iter_constants(rn_bla, tier, true, false, false);
         assert_eq!(off.get("PERIOD_WALK"), None, "{rn_bla} {tier:?}: no walk unless asked");
         assert_eq!(on.get("PERIOD_WALK"), Some(&1.0), "{rn_bla} {tier:?}");
         assert_eq!(on.len(), off.len() + 1, "{rn_bla} {tier:?}: the walk and nothing else");
-        let chunk = super::chunk_constants(rn_bla, tier, true, true);
+        let chunk = super::chunk_constants(rn_bla, tier, true, true, false);
         assert_eq!((chunk.get("CHUNK_AUX"), chunk.get("PERIOD_WALK"), chunk.len()), (Some(&1.0), Some(&1.0), off.len() + 2));
-        assert_eq!(super::chunk_constants(rn_bla, tier, true, false).get("PERIOD_WALK"), None);
+        let no_walk = super::chunk_constants(rn_bla, tier, true, false, false);
+        assert_eq!(no_walk.get("PERIOD_WALK"), None);
     }
     // The orbit's shape (F3) in a shape frame's alone, beside whatever else it needs; never a chunk
     // pass's (a shape frame runs its tiles in one pass).
@@ -600,8 +601,8 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         (false, Extra, true),
         (true, Outline, true),
     ] {
-        let off = super::iter_constants(rn_bla, tier, walk, false);
-        let on = super::iter_constants(rn_bla, tier, walk, true);
+        let off = super::iter_constants(rn_bla, tier, walk, false, false);
+        let on = super::iter_constants(rn_bla, tier, walk, true, false);
         assert_eq!(
             off.get("SHAPE"),
             None,
@@ -614,7 +615,7 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
             "{rn_bla} {tier:?} {walk}: the shape and nothing else"
         );
         assert_eq!(
-            super::chunk_constants(rn_bla, tier, true, walk).get("SHAPE"),
+            super::chunk_constants(rn_bla, tier, true, walk, false).get("SHAPE"),
             None
         );
     }
@@ -637,19 +638,22 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
                 "trap walk {tier:?} {fe}: slot {s}"
             );
         }
-        for walk in [false, true] {
-            for shape in [false, true] {
-                if tier != TrapTier::Base || walk || shape {
-                    let s = super::iter_slot(tier, walk, shape);
+        for (masses, walk, shape) in [false, true].into_iter().flat_map(|m| {
+            [false, true].into_iter().flat_map(move |w| [false, true].map(|s| (m, w, s)))
+        }) {
+            {
+                if tier != TrapTier::Base || walk || shape || masses {
+                    let s = super::iter_slot(tier, walk, shape, masses);
                     assert!(
-                        s < 4 * super::TIERS - 1 && iter_slots.insert(s),
-                        "{tier:?} {walk} {shape}: slot {s}"
+                        s < super::ITER_SLOTS && iter_slots.insert(s),
+                        "{tier:?} {walk} {shape} {masses}: slot {s}"
                     );
                 }
                 for rn_bla in [false, true] {
                     let mut want: Vec<&str> = Vec::new();
                     for (on, k) in [
                         (rn_bla, "RN_BLA"),
+                        (masses, "MASSES"),
                         (walk, "PERIOD_WALK"),
                         (shape, "SHAPE"),
                         (tier >= TrapTier::Extra, "TRAP_EXTRA"),
@@ -670,24 +674,26 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
                     };
                     let mut sorted: Vec<String> = want.iter().map(|k| k.to_string()).collect();
                     sorted.sort();
-                    let what = format!("{tier:?} rn_bla {rn_bla} walk {walk} shape {shape}");
+                    let what = format!("{tier:?} rn_bla {rn_bla} walk {walk} shape {shape} masses {masses}");
                     assert_eq!(
-                        keys(super::iter_constants(rn_bla, tier, walk, shape)),
+                        keys(super::iter_constants(rn_bla, tier, walk, shape, masses)),
                         sorted,
                         "{what}"
                     );
+                    // A chunk pass never has the orbit's shape (a shape frame runs whole); it has the
+                    // masses' term with masses (an export's, design/masses.md step 4 item 7).
                     if !shape {
                         // A chunk pass: CHUNK_AUX on top with `aux`, the iterate's own without.
                         let mut aux = sorted.clone();
                         aux.push("CHUNK_AUX".to_string());
                         aux.sort();
                         assert_eq!(
-                            keys(super::chunk_constants(rn_bla, tier, true, walk)),
+                            keys(super::chunk_constants(rn_bla, tier, true, walk, masses)),
                             aux,
                             "{what} aux"
                         );
                         assert_eq!(
-                            keys(super::chunk_constants(rn_bla, tier, false, walk)),
+                            keys(super::chunk_constants(rn_bla, tier, false, walk, masses)),
                             sorted,
                             "{what} plain"
                         );
@@ -696,9 +702,10 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
             }
         }
     }
+    // Every slot filled, the masses' half included: none left over, none shared.
     assert_eq!(
         (iter_slots.len(), walk_slots.len()),
-        (4 * super::TIERS - 1, 2 * super::TIERS)
+        (super::ITER_SLOTS, 2 * super::TIERS)
     );
 }
 

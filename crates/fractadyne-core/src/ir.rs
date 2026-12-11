@@ -2009,6 +2009,7 @@ fn run_reference<B: RefBackend + IrField>(
         hints: Vec::new(),
         backend: B::BIT,
         sched: None,
+        masses: None,
     })
 }
 
