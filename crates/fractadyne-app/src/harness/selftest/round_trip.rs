@@ -14,7 +14,7 @@
 //! `bookmarks.toml`); an exported image in each format (PNG, JPG, AVIF, GIF, EXR: the view the export
 //! embeds, read back by File > Open); and the session (the file a restart, and a farm child, reads:
 //! `coloring_from_session` and `effects_from_session`, as start-up runs them). The session way
-//! scrambles only the coloring, the part of the session this test reads back.
+//! scrambles only the coloring and the masses, the parts of the session this test reads back.
 //!
 //! ⛔**The masses by their text too** (design/masses.md §15): at a drawing's depth a bit of a mass's
 //! setting does not show, and past about 1e16x it is another picture, so every way must bring back the
@@ -644,16 +644,27 @@ impl crate::FractadyneApp {
                 checked(self, &m, &format!("round-trip.{}", format.ext()))
             }
             Way::Session => {
-                // As the autosave writes the coloring and start-up reads it back.
+                // As the autosave writes the coloring and the masses, and start-up reads them back.
                 let s = fractadyne_state::SessionState {
                     coloring: self.coloring_spec(),
                     light_anim: self.effects.light_anim,
                     de_anim: self.effects.de_anim,
                     coloring_hook_path: String::new(),
+                    masses: self
+                        .masses
+                        .as_ref()
+                        .map(crate::masses_text::lines)
+                        .unwrap_or_default(),
                     ..Default::default()
                 };
                 let text = toml::to_string_pretty(&s).map_err(|e| e.to_string())?;
                 self.rt_scramble(d, false);
+                // The masses too, which the session keeps (design/masses.md §15).
+                self.masses = if d.masses.is_some() {
+                    None
+                } else {
+                    Some(awkward_masses(true))
+                };
                 let (mut back, load) = fractadyne_state::parse_with_status(&text);
                 if load != fractadyne_state::StateLoad::Ok {
                     return Err(format!("the session read back as {load:?}"));
@@ -665,6 +676,8 @@ impl crate::FractadyneApp {
                 if self.coloring.custom_segments.is_empty() && !self.coloring.custom_palette.is_empty() {
                     self.rebuild_segments_from_palette();
                 }
+                // As start-up reads them (`masses_text::read_text`): none when the text has none.
+                self.masses = crate::masses_text::read_text(&back.masses).masses;
                 Ok((!fixed.is_empty()).then(|| format!("start-up's sanitize changed {fixed:?}")))
             }
         }

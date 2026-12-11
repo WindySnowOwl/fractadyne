@@ -100,6 +100,16 @@ pub(crate) fn read(get: impl Fn(&str) -> Option<String>) -> Read {
     out
 }
 
+/// [`read`] over `text`'s own `key=value` lines: the session's `masses` (the lines [`lines`] wrote).
+pub(crate) fn read_text(text: &str) -> Read {
+    read(|key: &str| {
+        text.lines()
+            .filter_map(|l| l.split_once('='))
+            .find(|(k, _)| k.trim() == key)
+            .map(|(_, v)| v.trim().to_string())
+    })
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/masses_text/tests.rs"]
 mod tests;

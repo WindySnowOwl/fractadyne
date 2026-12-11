@@ -7307,6 +7307,9 @@ struct PointerState {
     /// (`wheel_gain`).
     wheel_rate: f64,
     wheel_t: f64,
+    /// A mass whose marker is being dragged (design/masses.md §4 point 2; `ui::masses_panel`,
+    /// `mass_marker_drag`).
+    mass_drag: Option<ui::masses_panel::MassDrag>,
 }
 
 /// How the fractal is *computed* (not colored): iteration budget + auto-scale, the perturbation
@@ -9490,6 +9493,8 @@ impl FractadyneApp {
         // through the app).
         let life_text = s.life.clone();
         let lsystem_text = s.lsystem.clone();
+        // The masses (design/masses.md §15), as a view file's lines.
+        let masses_saved = s.masses.clone();
         // The center's expression and the dual view's Julia pane camera, put back once the app
         // exists (review findings 11 and 8). Not after a GPU-loss relaunch, which opens at Home.
         let center_expr_text = s.center_expr.clone();
@@ -9972,6 +9977,16 @@ impl FractadyneApp {
             if let Err(e) = app.apply_lsystem_lines(&lsystem_text, false) {
                 diag::log_line("start", &format!("saved L-system dropped: {e}"));
             }
+        }
+        // The masses (design/masses.md §15), read as a view file's, repaired rather than dropped; a
+        // `--mass` on the command line replaces them below (`apply_cli_masses`). Kept after a GPU-loss
+        // relaunch too: the masses are not where a device was lost, the view is.
+        if !masses_saved.trim().is_empty() {
+            let read = masses_text::read_text(&masses_saved);
+            for p in &read.problems {
+                diag::log_line("start", &format!("saved masses: {p}"));
+            }
+            app.masses = read.masses;
         }
         if !restarted_after_gpu_loss {
             if !center_expr_text.trim().is_empty() {
@@ -11797,6 +11812,12 @@ impl FractadyneApp {
             formula_textbook: self.formula_dialog.textbook,
             life: self.life_lines(),
             lsystem: self.lsystem_lines(),
+            // Whichever family is shown, as the panel keeps them (design/masses.md §15).
+            masses: self
+                .masses
+                .as_ref()
+                .map(masses_text::lines)
+                .unwrap_or_default(),
             julia_mode: self.julia_mode,
             // Never a non-finite constant: it would come back on every launch (review finding 6).
             julia_c_re: if self.julia_c.0.is_finite() && self.julia_c.1.is_finite() { self.julia_c.0 } else { -0.8 },
@@ -13298,6 +13319,9 @@ impl FractadyneApp {
 
         // Ctrl+drag turns the pane instead of panning it (design/view-rotation.md R4).
         let turning = ctx.input(|i| i.modifiers.command) && self.fractal.is_escape_time();
+        // A press on a mass's marker drags the mass, not the pane (design/masses.md §4 point 2): asked
+        // before `vp` borrows the pane's viewport.
+        let mass_drag = !zoom_boxing && self.mass_marker_drag(&resp, rect, ppp, ctx, is_julia);
         let vp = if is_julia {
             &mut self.julia_viewport
         } else {
@@ -13354,7 +13378,7 @@ impl FractadyneApp {
             vp.zoom_at(w * 0.5, h * 0.5, factor); // then zoom the box to fill
         }
         // Plain drag pans (unless we're dragging a zoom box); Ctrl+drag turns.
-        if !zoom_boxing && resp.dragged_by(egui::PointerButton::Primary) {
+        if !zoom_boxing && !mass_drag && resp.dragged_by(egui::PointerButton::Primary) {
             let d = resp.drag_delta();
             if turning {
                 if let Some(t) = resp.interact_pointer_pos().and_then(|p| crate::ui::central::drag_turn_degrees(rect.center(), p, d)) {
@@ -13486,13 +13510,18 @@ impl FractadyneApp {
         // settles. Without this the coarse moving preview shows no detail at deep zoom, so you
         // can't see what you're panning toward. `pan_px` accumulates the same device-pixel
         // deltas fed to `pan_pixels`, so the slide matches the eventual settled render exactly.
-        if resp.drag_started_by(egui::PointerButton::Primary) && !zoom_boxing && !turning {
+        if resp.drag_started_by(egui::PointerButton::Primary)
+            && !zoom_boxing
+            && !turning
+            && !mass_drag
+        {
             self.pointer.pan_px = egui::Vec2::ZERO;
             self.pointer.pan_view = Some(view_id);
         }
         if self.pointer.pan_view == Some(view_id)
             && !zoom_boxing
             && !turning
+            && !mass_drag
             && resp.dragged_by(egui::PointerButton::Primary)
         {
             let d = resp.drag_delta();
@@ -13578,6 +13607,8 @@ impl FractadyneApp {
             self.uitest_note_drawn(&params);
         }
         add_mandelbrot(ui.painter(), rect, params);
+        // The masses' markers, over the pane's picture (design/masses.md §4 point 2).
+        self.draw_mass_markers(&ui.painter_at(rect), rect, ppp, resp.hover_pos(), is_julia);
         resp
     }
 

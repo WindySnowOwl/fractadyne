@@ -169,3 +169,24 @@ fn a_gap_in_the_keys_keeps_the_order() {
         .collect();
     assert_eq!(xs, vec![1.0, 3.0]);
 }
+
+/// The session's text (`read_text`, as start-up reads it) brings back what `lines` wrote, bit for bit;
+/// empty text is none.
+#[test]
+fn the_session_text_reads_back() {
+    let masses = Masses::new(
+        [Mass {
+            x: 0.1 + 0.2,
+            y: -0.7,
+            pull: -0.04,
+            swirl: 1e-17,
+            soft: 0.06000000000000001,
+        }],
+        Falloff::Space,
+        0.0,
+    );
+    let back = read_text(&lines(&masses)).masses.expect("the masses");
+    assert_eq!(back.falloff, Falloff::Space);
+    assert_eq!(bits(&back.list()[0]), bits(&masses.list()[0]));
+    assert_eq!(read_text("").masses, None);
+}

@@ -529,6 +529,7 @@ fn every_session_field_survives_save_and_reload() {
         formula_textbook: true,
         life: "rule=B3/S23\npattern=bo$2bo$3o!\n".into(),
         lsystem: "lsystem=name x\\naxiom F\n".into(),
+        masses: "mass1=0.35,0.0,0.05,0.020000000000000004,0.05\nmasses_falloff=2\n".into(),
         julia_mode: true,
         julia_c_re: -0.4,
         julia_c_im: 0.6,

@@ -520,12 +520,13 @@ panel to remove them would leave a single `--mass` launch on for good.
    (`masses_between`) and step otherwise; a tour leaves you on its masses, as on its formula. Every path
    that sets a frame puts them on (`install_tour_masses`; the successor's reference is built with the
    successor's). "Tour from current view" writes them (format 7).
-4. **Checked.** Unit: `masses_text` (8: bit-for-bit round trip of values with no short decimal, a
+4. **Checked.** Unit: `masses_text` (9: bit-for-bit round trip of values with no short decimal, a
    negative zero and the smallest normal; the command line's short forms; repairs; unreadable lines;
-   numbers past the fifth; key gaps), tours (4: glide, step, `[]`, refusals), the crash view. Self-test
-   `round-trip`: a drawing with two masses under 1/r², and every way (view text, `.fdn`, Share,
-   bookmark, five image formats) must bring back the masses' lines exactly; the scrambled session has
-   other masses or none, so a way that kept the ones on screen fails. 12/12. ⛔Its first runs tripped the
+   numbers past the fifth; key gaps; the session's text), tours (4: glide, step, `[]`, refusals), the
+   crash view. Self-test `round-trip`: a drawing with two masses under 1/r², and every way (view text,
+   `.fdn`, Share, bookmark, five image formats, and since item 7 the session) must bring back the
+   masses' lines exactly; the scrambled session has other masses or none, so a way that kept the ones
+   on screen fails. 12/12, again with the session. ⛔Its first runs tripped the
    log check's `possible hang`: a NEW EXE PATH is a cold driver cache here (400 s of compiles, single
    ones up to 46 s), and the drawing first had the kitchen-sink coloring, the largest pipelines with the
    masses on top; now Smooth with a plain inside, and the self-tests run from one path (`fd-wt.exe`):
@@ -542,3 +543,37 @@ panel to remove them would leave a single `--mass` launch on for good.
 6. **`--mass` wins over a harness's location file** (`keep_cli_masses`): `--shot`, the soak and the
    zoom test load their location after the command line, and a file without masses has none (item 1),
    which would have dropped the masses PLUTO's live runs (§14) gave on the command line.
+7. **The session.** `SessionState.masses` holds the view file's lines (`masses_text::lines`; empty for
+   none), whatever family is shown; only a family that takes masses draws them (`masses_now`). At start
+   they are read back as a view file's are (`read_text`: repaired, a line that does not read left out
+   and logged), before `--mass`, which replaces them. Kept after a GPU-loss relaunch: it opens at Home,
+   where masses are direct arithmetic.
+8. **The panel** (§4 point 1). Controls ▸ Masses, above Effects, for a family that takes masses, open
+   when there are some. Each mass: its number and a remove button, then x, y, pull, swirl and softness,
+   each a slider that never clamps a value outside its reach (softness logarithmic; a double-click puts
+   back the new mass's value, or its place for x and y) and the formula sliders' exact field, so a
+   typed value is kept as typed (§3 rule 6). Add mass (grayed at four, its hover says why) puts the new
+   one at the first of the set's top, bottom, left and right that no mass sits on (`new_mass`). The
+   falloff (1/r or 1/r²) shows once there is a mass. A change, compared bit for bit, replaces the
+   masses whole (`Masses::new` holds each value to what the arithmetic takes). 21 new strings, drafts
+   in all 15 languages.
+9. **The markers** (§4 point 2). A ring at each mass on the view, a plus for a pull or a minus for a
+   push, an arc for a swirl, and its number; the one under the pointer or being dragged in the accent
+   color. Both panes of the dual view show them: a mass sits in the plane the orbits move in, so its
+   numbers are the same in the parameter plane and in a Julia set's. A press within 12 pt of a marker
+   drags the mass, not the view (the pane's pan and turn step aside). In direct arithmetic the picture
+   follows the drag; deeper, each position would need a new reference orbit, so the marker follows and
+   the release puts the mass there. The markers hide past 2^43 (about 1e13x, §3 rule 6: deeper a drag
+   cannot move a mass by a pixel, and positions are typed in the panel) and while a tour plays.
+10. **Checked (items 7 to 9).** Unit: the session's text reads back (`masses_text`), a new mass takes
+    the first free place (`ui::masses_panel`). `--uitest` steps `mass-marker-base`, `-drag` and
+    `-drag-deep`: one mass, its marker pressed and dragged through egui's own input. At 1x (direct)
+    and at 1e9x (perturbation, asked of `live_render_mode`, not assumed) the mass ends 0.00 px from the
+    release and the view does not move; the check that the view stayed put is what catches a press that
+    missed the marker, since a pan carries a mass under the release too. ⛔The drag step first in a
+    walk failed that way: a walk's first step is set up before the window has its size (its mass
+    placed by a view 1280x720 px, pressed at 976x735), hence the base step. Looked at: the Masses
+    section with two masses, and the markers on both panes of the dual view (`--shot`); the drag's
+    picture, the set pulled toward the mass where it was let go. Not checked: a drag on the dual view's
+    panes (the uitest presses the single view), a turned view's drag, and the panel's sliders and fields
+    through the pointer.
