@@ -58,9 +58,10 @@ detail is in the git history.
   parts of it to dust. Two more values, SWIRL and SOFT, turn the pull sideways round the mass and set
   how close in it is strongest. Up to four masses, and `--mass-falloff 2` for a pull that falls off as
   1/r² in place of 1/r. They apply to the Mandelbrot set, the Multibrot sets, Burning Ship and their
-  Julia sets. A rendered image draws them at any depth (past about 1e5x more slowly than without
-  them); the window draws them only to about 1e5x for now. Distance colorings and lighting are off
-  with masses. A panel for them, view files and tours, and masses that orbit each other are planned.
+  Julia sets. The window and rendered images draw them at any depth, past about 1e5x more slowly than
+  without them. Distance colorings and lighting are off with masses, and the Basins inside colors a
+  Julia set's inside one color (the masses move the cycle it is colored by). A panel for them, view
+  files and tours, and masses that orbit each other are planned.
 - **The self-test no longer reads the graphics card as slow right after a cold start.** It times
   the card before its checks, and from a fresh install or update it does so straight after about
   12 seconds of shader compiling with the card idle. The card's clock had sometimes not come up

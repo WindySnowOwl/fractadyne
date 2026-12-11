@@ -429,3 +429,53 @@ test), auto-iteration, orbit statistics, traps, the orbit overlay.
 
 **Steps 1 to 4 merged into main 2026-12-11** (`59bff160`, the user: "Merge masses"): `--mass` and
 `--mass-falloff` from the command line. The rest of §5's order goes on a new branch.
+
+## 14. The live view's deep frames (2026-12-11, `feat/masses-live`; the user: "Continue")
+
+Step 4 left the window drawing masses in direct mode only (§13 item 4), and its walks without them, so a
+live frame with masses ran whole: one dispatch a tile over every iteration, one pixel's latency-bound
+chain bounding it whatever the tile's size (a direct frame at a high iteration count since step 3 too).
+
+1. **The live view's references carry the masses at any depth** (`masses_now` in the live, hold and
+   lookahead builds, which take `center_reference` as an export's do). The key every reference is held
+   to (`custom_reference_key`) is now the custom formula's values and the masses, live or exported (the
+   export's own key, `export_reference_key`, is gone), so a reference for other masses is dropped
+   before a frame draws (`drop_refs_of_other_values`). An export borrows the live reference only when
+   it was built for the view's values and masses (`RefCache::ref_values`, asked in `live_ref_fields`;
+   before, it refused whenever masses were set).
+2. **The live walks take the term.** The live renderer's chunk pass with `MASSES`, three state targets
+   in direct mode and df32 (`fs_iterate_chunk`) and four in floatexp (`fs_iterate_chunk_fe`), kept in
+   `masses_chunk` and built by the app before the frame that first walks (`prepare_masses_chunk_now`),
+   the paint callback's build the fallback; its resolve is the plain one, as an export's is. A trap
+   walk's pairs with the term too (`trap_walk_slot(.., masses)`, 4 × 7 slots). ⛔Never the plain chunk
+   pass for a frame with masses: none (the dispatch clamped) where the device lacks the targets.
+3. **A frame with masses is resumable** (the app's `resumable`, and `MandelbrotParams::resumable`,
+   which a second GPU's worker asks: `worker_draws`, `LiveTwin::walk`), so the live budget walks it in
+   iteration windows as any other, and the worker takes its moving frames, its passes priced at the
+   masses' weight (`trap_step_weight`).
+4. **Priced in every band:** `trap_price` adds `masses_step_weight` for the live band (before: direct
+   only), so every pixel count the budget prices, and the dispatch ceiling's, is weighted.
+5. **The df32 band stays df32 with masses** (`band_bla_if`): a frame with them takes no BLA, and
+   floatexp without it costs more a step than df32 (§13 item 6).
+6. **⛔A Julia set's early stop and basins assumed the plain step** (§11's `series_approximation` gate,
+   which masses do not change): `cycle_stop_for` found the cycle of z^d + c, and the masses move it.
+   In a deep Julia view (the stop runs in the perturbation loops only) where orbits pass through the
+   plain cycle's disk and then escape, main's build (8473) drew 120,000 of 120,000 pixels as the inside
+   where the stop switched off (`--set CYCLE_STOP=0`) drew 1 (c = −0.5+0.1i, a push of 0.08 at
+   (0.2, 0.2), the view at (−0.455, −0.055) and 1e7x, 3,000 iterations; found by a NumPy scan of the
+   map for pixels that enter the disk and escape, `cyc_scan.py`). Now `cycle_stop_for` gives none with
+   masses, and `basin_for` the one-color basin of a family that is not z^d + c.
+7. **Checked** (RTX 3080): the self-test's new "a live chunked walk with masses is its one pass, bit for
+   bit", on the app's own params for view B (`build_params`, a reference the live view built with the
+   masses), walked in windows and by the worker's own walk (`LiveTwin::walk`, step-bounded in
+   floatexp, at a 1 ms pass target): 0 of 184,320 channels differ in the df32 band (mode 0, which the
+   check asserts) and in floatexp at 1e30x (mode 2); the same frame without the masses differs in
+   about 10,000 to 11,000. ⛔Its first run found the worker's walk refusing the frame
+   (`MandelbrotParams::resumable` still said no to masses).
+   Sabotaged (the masses' arms handed the plain chunk passes), both fail: the walk is the frame
+   without the masses, 11,361 and 10,261 channels from its one pass.
+8. **Open.** PLUTO: live deep frames with masses at 100,000 iterations and more on the RTX 3070 and
+   the RX 6800 XT, the exact-repeat check off for the worst case, and a direct-mode Julia view (the
+   direct price is still the c plane's, §13 item 6, where a Julia view cost 4.6 to 5.1 plain steps).
+   The masses' pipelines compile on the UI thread the first time a frame needs them (on the RTX 3080,
+   cold, about 6 s for the floatexp chunk pass): to warm on a worker when masses appear (step 7).
