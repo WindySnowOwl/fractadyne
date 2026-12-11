@@ -490,7 +490,15 @@ interior unless the coloring says otherwise. Prototype: `local/research_notes/li
 
 lift(t) = 0.3 + 0.7 t: the prototype's first sheets put young cells and the center's neighborhood at
 the palette's dark end, which a dark interior swallows. The trail starts below the live cells' 1 so
-a live cell stands out against its own fresh trail. Every coloring but State uses cycle 1.
+a live cell stands out against its own fresh trail.
+
+**Onto the palette.** Every coloring writes t under State's map (half a palette cycle, rotated by the
+Offset), so State stays bit for bit what it was, a coloring's top (t = 1) is State's live color, and
+its low end falls towards the palette's dark start. ⛔Two tries that failed, both seen in `--shot`
+sheets (2026-12-11): t doubled (a full cycle) put t = 1 at 1.1 under the default Offset, which the
+Repeat wrap takes to the dark start (live cells and old still lifes dark red); kept inside the
+palette's ends instead, live cells went dim, because the app's palettes repeat: Ember starts AND ends
+black (brightest at 0.82), so a ramp over the whole palette meets itself.
 
 What each shows (the prototype's sheets): **age** separates still lifes (old, one end) from
 oscillators' blinking cells and moving ones (young, always reset); **trail** is a long exposure, a
@@ -509,6 +517,7 @@ last turned alive or not alive (state 1 or not: a Generations dying state is not
 at 65535. Packed two to a u32, in a buffer of its own indexed like the pool (slot · 4096 + cell);
 `cs_step` updates it IN PLACE (each thread reads and writes only its own four cells' counters, so no
 second buffer): unchanged aliveness ⇒ +1 (saturating), changed ⇒ 0. Rules:
+
 1. Allocated only while a coloring that reads it is chosen; it grows (by copy) with the highest slot
    in use, so its memory follows the pattern's tiles, not the pool's capacity (a full pool's
    counters would be 512 MiB). Over a budget (256 MiB, 32k tiles) the counters stop and the view
@@ -536,13 +545,15 @@ later step.
 
 **Interface.** For Life the Coloring section shows Life's own list in place of the method list,
 with the chosen coloring's one setting under it, and only what a Life frame reads: Palette (Edit
-gradient), Brightness, Contrast, Saturation, Anti-alias the palette, Blend in OKLab, Offset and the
-interior (dead cell) color. The rest is hidden for Life (not grayed: none of it ever applies).
-Saved in view files and the session (`life_coloring=`, `life_coloring_setting=`; an older build
-ignores them and shows State); `--life-coloring state|age|trail|birth|neighbors|distance` on the
-command line (for `--shot` checks).
+gradient), Brightness, Contrast, Saturation, Anti-alias the palette, Blend in OKLab and Offset. The
+rest is hidden for Life (not grayed: none of it ever applies). (A Life view's dead cells are the
+family's fixed near-black, or Duotone's low color: no row.) Saved in view files and the session
+(`life_coloring=`, `life_coloring_setting=`, written only when the coloring is not State, so a Life
+view without one is byte-identical to before; an older build ignores them and shows State). No
+command-line flag: Life has none, and a `--shot` of a view file carries the coloring.
 
 **Checks.**
+
 1. The counters against the CPU: step one generation at a time, download each, and compute the
    expected counters from the states (+1 or 0); a soup on the plane (tiles added and freed), a gun,
    a Generations rule, a bounded plane and a torus; slots reused.
@@ -551,9 +562,26 @@ command line (for `--shot` checks).
 3. Display values at known cells: a block's age grows by one a generation; a blinker's end cells
    reset; a glider's trail behind it; a blinker's center has 2 neighbors.
 4. State is today's frame bit for bit (the Life goldens unchanged); the saved keys round-trip; an
-   unknown coloring name is refused with a message.
+   unknown coloring name in a file (a newer build's) is shown as State, with a message in the panel.
 5. The self-test's Life rows grow a counter row; a uitest step shows the Life list; LOOK at each
    coloring on the R-pentomino and the gun at 1:1.
 
 **Cost.** The counters add 2 bytes a cell (the two pools hold 2 today) while a counter coloring is
 chosen, and each step thread reads and writes two more words; the stats pass four more sums a row.
+
+**As built (2026-12-11, `feat/life-coloring`).** Core `life::LifeColoring` (keys, settings, the
+definition `cell_value`); `life.wgsl` `cs_step` keeps the counters, `cs_count_init` starts them,
+`cs_stats` sums the moments; `LifeGpu` grows the counters with the slots in use and finds the
+center; `life_display.wgsl` draws the colorings (Neighbors' fine grid a tile wider on every side, so
+an edge cell counts its neighbors off the view); the app's `LifeState` holds the coloring and a
+setting per coloring, `panels.rs` `life_coloring_rows`. Checks (the GPU crate's device test and the
+self-test's Life rows, 30 in all on the RTX 3080): the counters equal a CPU model batch by batch
+(2.9 million cell counters: Life, Star Wars, B0/S, Seeds on plane, torus and bounded plane; switched
+on at generation 37, off, on again; a glider over 640 generations, slots freed and reused); the
+center and RMS radius equal the CPU's (a block exactly, a soup, a soup 10^12 cells out); every
+texel of every coloring equals `cell_value` (1 cell and 2 cells a pixel, settings off their
+defaults). Sabotage: counter +2 and x² as x failed every counter row but B0/S (every cell flips
+every generation there, so it never counts past 0) and the center row; four broken formulas failed
+their four rows. `--shot` sheets LOOKED at (R-pentomino 600, Gosper gun 300, maze rule 120). Left:
+a uitest step for the Life list; the colorings far out (the coarse grid draws density for all); the
+RX 6800 XT not run; activity and object kind.

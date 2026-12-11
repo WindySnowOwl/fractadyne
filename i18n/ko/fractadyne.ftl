@@ -3594,6 +3594,31 @@ life-text-intro = 패턴을 붙여 넣으십시오: RLE(LifeWiki와 Golly가 제
 life-text-load = 불러오기
 life-text-current = 현재 상태를 RLE로
 life-text-current-hover = 마지막으로 불러온 세계로 상자를 채웁니다.
+life-coloring = 색칠
+life-coloring-hover = Life 전용 색칠입니다. 탈출 시간 방식은 우주에 적용되지 않습니다. 보기 파일에 선택이 저장됩니다.
+life-coloring-state = 상태
+life-coloring-state-hover = 살아 있는 세포는 한 가지 색으로, Generations 규칙의 죽어 가는 세포는 옅어지는 색으로 보여 줍니다. 아주 멀리 축소하면 살아 있는 세포의 비율을 보여 줍니다.
+life-coloring-age = 나이
+life-coloring-age-hover = 각 세포가 끊김 없이 살아 있은 세대 수입니다. 정물은 늙어 가고, 깜박이거나 움직이는 세포는 젊게 남습니다. 패턴을 불러온 때나 이 색칠을 고른 때부터 셉니다.
+life-coloring-trail = 자취
+life-coloring-trail-hover = 죽은 세포를 죽은 지 얼마나 되었는지에 따라 옅어지게 보여 줍니다. 글라이더는 자국을 남기고, 다 타 버린 영역은 패턴이 있던 곳을 보여 줍니다.
+life-coloring-birth = 탄생 세대
+life-coloring-birth-hover = 각 세포가 태어난 세대를 팔레트를 따라 돌며 보여 줍니다. 패턴이 자라는 곳에 나이테가 생깁니다.
+life-coloring-neighbors = 이웃
+life-coloring-neighbors-hover = 살아 있는 세포의 여덟 이웃 가운데 살아 있는 수입니다. 덩어리의 가장자리와 안쪽이 구별됩니다.
+life-coloring-distance = 중심에서의 거리
+life-coloring-distance-hover = 살아 있는 세포가 패턴 중심에서 얼마나 떨어져 있는지를 패턴의 대표 거리(제곱평균제곱근)로 잽니다. 가운데에서 바깥으로 고리가 생기고, 빠져나가는 글라이더는 멀어질수록 색이 바뀝니다.
+life-coloring-span = 팔레트 끝 나이
+life-coloring-span-hover = 팔레트 끝에 닿는 나이입니다. 더 오래된 세포는 끝의 색에 머뭅니다.
+life-coloring-trail-length = 자취 길이
+life-coloring-trail-length-hover = 죽은 세포가 자취에 남는 세대 수입니다.
+life-coloring-cycle = 팔레트 주기
+life-coloring-cycle-hover = 팔레트 한 주기가 담는 탄생 세대의 수입니다.
+life-coloring-scale = 팔레트 끝 거리
+life-coloring-scale-hover = 팔레트 끝에 닿는 거리로, 대표 거리의 몇 배인지로 정합니다.
+life-coloring-generations = 세대
+life-coloring-over-budget = 이 패턴은 너무 커서 모든 세포의 세대를 셀 수 없습니다(256 MiB 초과). 상태로 보여 줍니다.
+life-coloring-unknown = 이 보기의 Life 색칠 "{ $name }"은(는) 이 버전에서 알 수 없습니다. 상태로 보여 줍니다.
 
 ## L-systems: the side panel
 

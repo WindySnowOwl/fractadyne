@@ -3703,6 +3703,31 @@ life-text-intro = Collez un motif : RLE (tel que le donnent LifeWiki et Golly),
 life-text-load = Charger
 life-text-current = Actuel en RLE
 life-text-current-hover = Remplir le champ avec l’univers tel qu’il a été chargé en dernier.
+life-coloring = Coloration
+life-coloring-hover = Les colorations propres à Life : les méthodes de temps d'échappement ne s'appliquent pas à un univers. Un fichier de vue garde le choix.
+life-coloring-state = État
+life-coloring-state-hover = Les cellules vivantes d'une couleur, et les cellules mourantes d'une règle Generations qui s'estompent. De très loin, combien de cellules sont vivantes.
+life-coloring-age = Âge
+life-coloring-age-hover = Depuis combien de générations chaque cellule vivante vit sans interruption : les natures mortes vieillissent, les cellules qui clignotent ou se déplacent restent jeunes. Compté depuis le chargement du motif ou le choix de cette coloration.
+life-coloring-trail = Traînée
+life-coloring-trail-hover = Les cellules mortes selon le temps écoulé depuis leur mort, en s'estompant : les planeurs laissent des traces, et une zone consumée montre où le motif est passé.
+life-coloring-birth = Génération de naissance
+life-coloring-birth-hover = La génération où chaque cellule vivante est née, parcourant la palette : des cernes de croissance là où un motif grandit.
+life-coloring-neighbors = Voisins
+life-coloring-neighbors-hover = Combien des huit voisines d'une cellule vivante sont vivantes : les bords des amas face à leur intérieur.
+life-coloring-distance = Distance au centre
+life-coloring-distance-hover = La distance d'une cellule vivante au centre du motif, mesurée en distance typique du motif (moyenne quadratique) : des anneaux du milieu vers l'extérieur, et les planeurs qui s'échappent changent de couleur en s'éloignant.
+life-coloring-span = Palette entière à
+life-coloring-span-hover = L'âge qui atteint la fin de la palette ; les cellules plus âgées y restent.
+life-coloring-trail-length = Longueur de traînée
+life-coloring-trail-length-hover = Pendant combien de générations une cellule morte reste sur la traînée.
+life-coloring-cycle = Cycle de palette
+life-coloring-cycle-hover = Combien de générations de naissance couvre un cycle de la palette.
+life-coloring-scale = Palette entière à
+life-coloring-scale-hover = La distance, en distances typiques, qui atteint la fin de la palette.
+life-coloring-generations = générations
+life-coloring-over-budget = Ce motif est trop grand pour compter les générations de chaque cellule (plus de 256 Mio) : il est montré par État.
+life-coloring-unknown = Cette version ne connaît pas la coloration Life « { $name } » de cette vue ; affichage par État.
 
 ## L-systems: the side panel
 

@@ -356,6 +356,8 @@ palette_custom=0,0.25,0.5,0,0,0,1,1,0.2,0.1,1,0,0,0,0,0,0;\
 /// - `dual` … `julia_view_upp_log2` (the dual view's layout and Julia pane camera) appear ONLY in a
 ///   dual view, which the sample is not; their round trip is the selftest `a dual view carries both
 ///   panes` (review 2026-11-16, finding 8).
+// Grouped by hand, a comment for each group: rustfmt would put every key on its own line.
+#[rustfmt::skip]
 const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "dual", "dual_split", "julia_view_center_re", "julia_view_center_im", "julia_view_upp_log2",
     // Written only by a turned view (format 7); their round trip is the selftest group
@@ -365,6 +367,8 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "center_re_expr", "center_im_expr", "center_re_offset", "center_im_offset",
     "formula", "formula_params", "formula_slice",
     "rule", "pattern", "pattern_origin", "pattern_generation", "generation", "pattern_name",
+    // A Life view's coloring, written only when it is not State (design/automata.md §12).
+    "life_coloring", "life_coloring_setting",
     "lsystem", "lsystem_order", "lsystem_angle", "lsystem_width", "lsystem_colour",
     "iter_div",
     "method", "stripe_freq", "stripe_tail", "stripe_tail_len", "interior", "interior_palette", "interior_fit", "trap",

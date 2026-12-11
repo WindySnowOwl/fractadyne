@@ -3818,6 +3818,32 @@ life-text-intro = Paste a pattern: RLE (as LifeWiki and Golly give it), plaintex
 life-text-load = Load
 life-text-current = Current as RLE
 life-text-current-hover = Fill the box with the universe as last loaded.
+# Life's own colorings (design/automata.md §12): the list, what each shows, the one setting, and two notes.
+life-coloring = Coloring
+life-coloring-hover = Life's own colorings: the escape-time methods do not apply to a universe. A view file keeps the choice.
+life-coloring-state = State
+life-coloring-state-hover = Live cells one color, and a Generations rule's dying cells fading. Zoomed far out, how many cells are alive.
+life-coloring-age = Age
+life-coloring-age-hover = How many generations each live cell has been alive without a break: still lifes grow old, and blinking or moving cells stay young. Counted from when the pattern was loaded or this coloring was chosen.
+life-coloring-trail = Trail
+life-coloring-trail-hover = Dead cells by how long ago they died, fading out: gliders leave tracks, and a burnt-out area shows where the pattern has been.
+life-coloring-birth = Birth generation
+life-coloring-birth-hover = The generation each live cell was born in, cycling through the palette: growth rings where a pattern grows.
+life-coloring-neighbors = Neighbors
+life-coloring-neighbors-hover = How many of a live cell's eight neighbors are alive: the edges of clumps against their insides.
+life-coloring-distance = Distance from center
+life-coloring-distance-hover = How far a live cell is from the pattern's center, measured in the pattern's typical (root mean square) distance: rings from the middle out, and escaping gliders change color as they leave.
+life-coloring-span = Full palette at
+life-coloring-span-hover = The age that reaches the end of the palette; older cells stay there.
+life-coloring-trail-length = Trail length
+life-coloring-trail-length-hover = How many generations a dead cell stays on the trail.
+life-coloring-cycle = Palette cycle
+life-coloring-cycle-hover = How many generations of birth one cycle of the palette spans.
+life-coloring-scale = Full palette at
+life-coloring-scale-hover = The distance, in typical distances, that reaches the end of the palette.
+life-coloring-generations = generations
+life-coloring-over-budget = This pattern is too large to count every cell's generations (over 256 MiB), so it is shown by State.
+life-coloring-unknown = This view's Life coloring "{ $name }" is not one this version knows; showing State.
 
 ## L-systems: the side panel
 

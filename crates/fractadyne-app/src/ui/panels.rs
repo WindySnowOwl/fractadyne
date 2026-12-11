@@ -1138,6 +1138,81 @@ pub(crate) fn labelled<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut 
 }
 
 impl FractadyneApp {
+    /// A Life view's own colorings (design/automata.md §12) in place of the method rows: the list,
+    /// each with what it shows, and the chosen one's setting (a double-click puts it back). The
+    /// escape-time methods never reach a Life frame, so they are not shown for it.
+    pub(crate) fn life_coloring_rows(&mut self, ui: &mut egui::Ui) {
+        use fractadyne_core::life::LifeColoring as C;
+        let name = |c: C| match c {
+            C::State => tr!(life_coloring_state),
+            C::Age => tr!(life_coloring_age),
+            C::Trail => tr!(life_coloring_trail),
+            C::Birth => tr!(life_coloring_birth),
+            C::Neighbors => tr!(life_coloring_neighbors),
+            C::Distance => tr!(life_coloring_distance),
+        };
+        let about = |c: C| match c {
+            C::State => tr!(life_coloring_state_hover),
+            C::Age => tr!(life_coloring_age_hover),
+            C::Trail => tr!(life_coloring_trail_hover),
+            C::Birth => tr!(life_coloring_birth_hover),
+            C::Neighbors => tr!(life_coloring_neighbors_hover),
+            C::Distance => tr!(life_coloring_distance_hover),
+        };
+        labelled(ui, &tr!(life_coloring), |ui| {
+            egui::ComboBox::from_id_salt("life_coloring")
+                .selected_text(name(self.life.coloring))
+                .width(150.0)
+                .show_ui(ui, |ui| {
+                    for c in C::ALL {
+                        ui.selectable_value(&mut self.life.coloring, c, name(c))
+                            .on_hover_text(about(c));
+                    }
+                })
+                .response
+                .on_hover_text(format!(
+                    "{}\n\n{}",
+                    about(self.life.coloring),
+                    tr!(life_coloring_hover)
+                ));
+        });
+        let c = self.life.coloring;
+        if let (Some((lo, hi)), Some(default)) = (c.setting_range(), c.default_setting()) {
+            let (label, hover) = match c {
+                C::Age => (tr!(life_coloring_span), tr!(life_coloring_span_hover)),
+                C::Trail => (
+                    tr!(life_coloring_trail_length),
+                    tr!(life_coloring_trail_length_hover),
+                ),
+                C::Birth => (tr!(life_coloring_cycle), tr!(life_coloring_cycle_hover)),
+                _ => (tr!(life_coloring_scale), tr!(life_coloring_scale_hover)),
+            };
+            let slot = c.shader_id() as usize;
+            let mut v = self.life.coloring_setting();
+            let r = labelled(ui, &label, |ui| {
+                let s = egui::Slider::new(&mut v, lo..=hi).logarithmic(c != C::Distance);
+                ui.add(if c == C::Distance {
+                    s.suffix("×").max_decimals(2)
+                } else {
+                    s.suffix(format!(" {}", tr!(life_coloring_generations)))
+                        .max_decimals(0)
+                })
+            });
+            if slider_double_clicked(&r) {
+                v = default;
+            }
+            r.on_hover_text(format!("{hover}\n\n{}", tr!(panel_double_click_reset)));
+            self.life.coloring_settings[slot] = c.clamp_setting(v);
+        }
+        if c.reads_counters() && self.life.status().counters_over_budget {
+            ui.label(
+                egui::RichText::new(tr!(life_coloring_over_budget))
+                    .small()
+                    .color(ui.visuals().warn_fg_color),
+            );
+        }
+    }
+
     /// The "Log color scale" checkbox, drawn identically in the Color menu and the Controls
     /// panel — one function so the two can never disagree about its state, its wording, or when
     /// it is live.
@@ -1447,6 +1522,13 @@ impl FractadyneApp {
                 // ⭐The list is `method_list`'s, shared with Color ▸ Method (coloring plan B6): the
                 // methods under headings, each tooltip saying what it shows and what choosing it
                 // costs here.
+                // A Life view colors its cells its own way (design/automata.md §12): its list in place
+                // of the method rows, and of the rest only what a Life frame reads (the palette and
+                // its look, Offset).
+                let life = self.fractal == FractalKind::Life;
+                if life {
+                    self.life_coloring_rows(ui);
+                } else {
                 let caps = self.fractal.caps();
                 labelled(ui, &tr!(panel_method), |ui| {
                     if std::mem::take(&mut self.dialogs.open_method_list) {
@@ -1581,6 +1663,7 @@ impl FractadyneApp {
                 // The angle colorings (D1), over whichever method.
                 if ColorMethod::Decomposition.lacks(caps).is_none() {
                     self.angle_rows(ui);
+                }
                 }
                 // The palette, and how it looks.
                 ui.separator();
@@ -1741,6 +1824,7 @@ impl FractadyneApp {
                 // Every slider here resets on a double-click, to a new session's value (user,
                 // 2026-11-20); Color ▸ Reset coloring settings puts the section's numbers back at once.
                 let d = fractadyne_state::ColoringSpec::default();
+                if !life {
                 let r = labelled(ui, &tr!(panel_cycle), |ui| {
                     ui.add(egui::Slider::new(&mut self.coloring.cycle, crate::slider_range::CYCLE))
                 });
@@ -1778,6 +1862,7 @@ impl FractadyneApp {
                 } else {
                     tr!(panel_iter_div_method_hover)
                 });
+                }
                 let r = labelled(ui, &tr!(panel_offset), |ui| {
                     ui.add(egui::Slider::new(&mut self.coloring.offset, crate::slider_range::OFFSET))
                 });
@@ -1785,6 +1870,7 @@ impl FractadyneApp {
                     self.coloring.offset = d.offset;
                 }
                 r.on_hover_text(tr!(panel_double_click_reset));
+                if !life {
                 // How the palette continues past its end, and the bands a cycle is cut into (C2).
                 labelled(ui, &tr!(panel_wrap), |ui| {
                     egui::ComboBox::from_id_salt("panel_wrap")
@@ -1868,6 +1954,7 @@ impl FractadyneApp {
                     self.inside_trap_rows(ui);
                 }
                 self.inside_palette_rows(ui);
+                }
                 });
                 // Iterations, supersampling, relief and glow are escape-time settings: a Life
                 // universe has none of them.

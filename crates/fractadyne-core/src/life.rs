@@ -20,3 +20,6 @@ pub mod library;
 
 mod window;
 pub use window::*;
+
+mod coloring;
+pub use coloring::*;

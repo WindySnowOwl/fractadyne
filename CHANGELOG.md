@@ -44,6 +44,14 @@ detail is in the git history.
   offers pairs that blend well, six for each drum. A second mode is never the first again (on the
   square plate, nor the first with its numbers swapped), since that figure would vanish at one
   phase and leave the drum still.
+- **Life has its own colorings.** A Life view's Coloring section now offers colorings that suit a
+  universe, in place of the fractal methods, which never reached it. Age shows how long each live
+  cell has been alive, so still lifes stand apart from blinking and moving cells. Trail fades dead
+  cells by how long ago they died, a long exposure of where the pattern has been. Birth generation
+  draws growth rings where a pattern grows. Neighbors and Distance from center color live cells by
+  how crowded they are and how far out. State, the look before, stays the default. Ages are counted
+  from when the pattern loads or the coloring is chosen. View files and the session keep the choice,
+  and the section shows only what colors a Life view: the palette and its look, and Offset.
 - **The self-test no longer reads the graphics card as slow right after a cold start.** It times
   the card before its checks, and from a fresh install or update it does so straight after about
   12 seconds of shader compiling with the card idle. The card's clock had sometimes not come up
