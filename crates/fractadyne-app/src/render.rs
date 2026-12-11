@@ -3902,8 +3902,8 @@ impl FractadyneApp {
                 julia: false,
                 formula: self.fractal.formula_id(),
                 custom: self.custom_reference_formula_for(self.fractal),
-                // The live view's references carry no masses (`live_masses`).
-                masses: None,
+                // The live view's references carry the masses at any depth (design/masses.md §14).
+                masses: self.masses_now(),
                 julia_c: self.julia_c,
                 do_sa,
                 bla_dc_max: bla_will_build
@@ -4192,8 +4192,8 @@ impl FractadyneApp {
             julia: false,
             formula: self.fractal.formula_id(),
             custom: self.custom_reference_formula_for(self.fractal),
-            // The live view's references carry no masses (`live_masses`).
-            masses: None,
+            // The live view's references carry the masses at any depth (design/masses.md §14).
+            masses: self.masses_now(),
             julia_c: self.julia_c,
             do_sa,
             bla_dc_max: bla_will_build
@@ -4334,8 +4334,10 @@ impl FractadyneApp {
         if vc.orbit_len == 0 || vc.orbit.is_empty() {
             return None; // cold start: nothing resident to borrow
         }
-        // ⛔Nor with masses: the live view's references carry none (`live_masses`), an export's do.
-        if self.masses_now().is_some() {
+        // Nor one built for other values or masses than the view has now (`RefCache::ref_values`):
+        // a frame drops such a reference before it draws (`drop_refs_of_other_values`), but an export
+        // can be asked between a change and the next frame.
+        if vc.ref_values != self.custom_reference_key() {
             return None;
         }
         // Same clamp the live renderer applies to its own dispatch — see the note above.
@@ -4968,8 +4970,10 @@ impl FractadyneApp {
             degree: 2,
             plane: false,
         };
-        // `z^d + c`: the families the series approximation covers (Mandelbrot, Multibrot 3-8).
-        if !self.fractal.caps().series_approximation {
+        // `z^d + c`: the families the series approximation covers (Mandelbrot, Multibrot 3-8), and
+        // without masses, which move the cycle the CPU would find for the plain step (design/masses.md
+        // §11), and whose plane has no period walk (the shader's `period_walk_on`).
+        if !self.fractal.caps().series_approximation || self.masses_now().is_some() {
             return Some(none);
         }
         let d = fractadyne_core::formula::power(self.fractal.formula_id());
@@ -5004,21 +5008,13 @@ impl FractadyneApp {
         b
     }
 
-    /// The masses an export iterates with (design/masses.md), at any depth: the session's, while one
-    /// moves an orbit and the fractal takes them ([`FractalKind::takes_masses`]); else `None`, the
-    /// fractal's own step bit for bit. The live view's are [`Self::live_masses`].
+    /// The masses every frame iterates with (design/masses.md), live and exported, at any depth: the
+    /// session's, while one moves an orbit and the fractal takes them ([`FractalKind::takes_masses`]);
+    /// else `None`, the fractal's own step bit for bit. A live frame with them is priced at their
+    /// cost in the band's own steps ([`Self::trap_price`], `fractadyne_gpu::masses_step_weight`) and
+    /// walks in iteration windows like any resumable frame ([`Self::resumable`]; design/masses.md §14).
     pub(crate) fn masses_now(&self) -> Option<fractadyne_core::masses::Masses> {
         self.masses.clone().filter(|m| m.active() && self.fractal.takes_masses())
-    }
-
-    /// The masses a LIVE frame in `band` iterates with: [`Self::masses_now`] in direct mode, none
-    /// deeper, so the live view's references carry none (`masses: None` in its `RecomputeInputs`).
-    /// ⛔Exports draw them at any depth (design/masses.md step 4), but a live deep frame with masses
-    /// waits until its pricing is checked on hardware: one of its steps costs 8 to 24 of the band's
-    /// own (`fractadyne_gpu::masses_step_weight`), and the live budget's dispatch ceiling
-    /// (`calibration::ceiling_for`) counts plain steps.
-    pub(crate) fn live_masses(&self, band: RenderMode) -> Option<fractadyne_core::masses::Masses> {
-        self.masses_now().filter(|_| band == RenderMode::Direct)
     }
 
     /// The early stop for a view's inside pixels (coloring plan D4 point 3): a Julia view's cycle point
@@ -5031,9 +5027,13 @@ impl FractadyneApp {
     /// per constant and degree.
     pub(crate) fn cycle_stop_for(&self, julia: bool) -> Option<[f64; 3]> {
         use fractadyne_core::coloring::{InteriorShading, Stat};
+        // Not with masses: the cycle and its radius are the plain step's (`attracting_cycle` iterates
+        // z^d + c), and the masses move it, so a pixel passing through the plain cycle's disk would be
+        // stopped as the inside (design/masses.md §11, §14).
         if !julia
             || crate::tunables::cost().cycle_stop != 1
             || !self.fractal.caps().series_approximation
+            || self.masses_now().is_some()
         {
             return None;
         }
@@ -5132,7 +5132,7 @@ impl FractadyneApp {
                                 eff_iter,
                                 precision,
                                 self.bla_aux(),
-                                self.export_reference_key(),
+                                self.custom_reference_key(),
                                 self.export_fresh_reference_inputs(vp, julia)
                                     .is_none_or(|i| i.do_sa),
                             ) =>
@@ -5212,13 +5212,9 @@ impl FractadyneApp {
         fractadyne_gpu::ExportRequest {
             basin: self.basin_for(julia),
             cycle_stop: self.cycle_stop_for(julia),
-            // At any depth; the coarse-preview probe's reference is the live view's, which carries
-            // them only where a live frame does (`live_masses`).
-            masses: if probe {
-                self.live_masses(mode)
-            } else {
-                self.masses_now()
-            },
+            // At any depth, the coarse-preview probe's too (its reference is the live view's, which
+            // carries them: design/masses.md §14).
+            masses: self.masses_now(),
             width,
             height,
             work_budget: None, // default export tile budget; the tour path overrides per frame
@@ -7871,20 +7867,11 @@ impl FractadyneApp {
             .flatten()
     }
 
-    /// What [`RecomputeResult::custom`] must be for a reference to serve the LIVE view as it is now:
-    /// the custom formula's values; never masses, which its references carry none of
-    /// ([`Self::live_masses`]).
+    /// What [`RecomputeResult::custom`] must be for a reference to serve the view as it is now, live
+    /// or exported: the custom formula's values and the masses ([`Self::masses_now`]), which the live
+    /// view's references carry too (design/masses.md §14). A reference built for other masses is
+    /// dropped before a frame draws (`drop_refs_of_other_values`).
     pub(crate) fn custom_reference_key(&self) -> u64 {
-        reference_step_key(
-            self.custom_reference_formula_for(self.fractal)
-                .map_or(0, |c| c.shader.picture),
-            None,
-        )
-    }
-
-    /// What [`RecomputeResult::custom`] must be for a reference to serve an EXPORT of the view as it
-    /// is now: the custom formula's values and the masses ([`Self::masses_now`]).
-    pub(crate) fn export_reference_key(&self) -> u64 {
         reference_step_key(
             self.custom_reference_formula_for(self.fractal)
                 .map_or(0, |c| c.shader.picture),
@@ -7953,6 +7940,10 @@ impl FractadyneApp {
             && self.render_cfg.use_bla
             && !accumulates
             && actuators::can_chunk(self.perf.actuators.as_ref(), RenderMode::Floatexp)
+            // Not with masses: a frame with them takes no BLA (the tree is the fractal's own step),
+            // and floatexp without it costs more a step than df32 (one mass on the RTX 3080: 0.40 ns
+            // against 0.34, design/masses.md §13 item 6), so the band stays df32.
+            && self.masses_now().is_none()
     }
 
     /// ⭐Whether a live walk can carry this frame's statistics (the live half of the trap windows,
@@ -7998,10 +7989,9 @@ impl FractadyneApp {
         iters: u32,
     ) -> f64 {
         // The masses' extra over the band's own step (`fractadyne_gpu::masses_step_weight`), added to a
-        // trap's: a live frame's, direct mode only (`live_masses`).
+        // trap's, in every band (design/masses.md §14).
         let masses =
-            fractadyne_gpu::masses_step_weight(band.to_u32(), self.live_masses(band).as_ref())
-                - 1.0;
+            fractadyne_gpu::masses_step_weight(band.to_u32(), self.masses_now().as_ref()) - 1.0;
         if !self.coloring.orbit_stats(band).has(crate::Stat::Trap) {
             return 1.0 + masses;
         }
@@ -8014,13 +8004,13 @@ impl FractadyneApp {
 
     /// Whether `fractal`'s frames may be spread over chunked passes: the family's capability, and
     /// for a custom formula its module's — not one with Fractint's sections, whose init and
-    /// persistent variables live only in the single-pass loop. Never with masses: the chunk passes
-    /// have no term for them (`fractadyne_gpu::chunk_constants`), so such a frame runs whole (a deep
-    /// live frame too, which draws without them, `live_masses`: the conservative side).
+    /// persistent variables live only in the single-pass loop. With masses too (design/masses.md §14):
+    /// the live walks' chunk passes compile their term in as an export's do (`prepare_masses_chunk_now`,
+    /// the trap walk's pairs with it), and only iteration windows bound a frame with them, whose chain
+    /// is latency bound (up to ~23 us a step on the RTX 3080, §13 item 7).
     pub(crate) fn resumable(&self, fractal: FractalKind) -> bool {
         fractal.caps().resumable_passes
             && (fractal != FractalKind::Custom || self.custom.as_ref().is_none_or(|c| c.shader.resumable))
-            && self.masses_now().is_none()
     }
 
     /// `build_params` epilogue: the no-reference placeholder guard on the iteration ask,
@@ -8586,9 +8576,8 @@ impl FractadyneApp {
             // The cycle a Julia view's inside settles onto, for its basins (D4).
             basin: self.basin_for(julia),
             cycle_stop: self.cycle_stop_for(julia),
-            // Direct mode only, live (`live_masses`): a deeper frame draws the fractal's own set, with
-            // a reference built without them.
-            masses: self.live_masses(mode),
+            // At any depth (design/masses.md §14): a deep frame's reference carries them too.
+            masses: self.masses_now(),
             // Progressive on-settle supersampling command for this view (computed in
             // `drive_accumulation`). All-off on a moving/shallow/harness frame → a classic frame.
             jitter: self.perf.accum_cmd[vsub].jitter,
@@ -11130,8 +11119,8 @@ impl FractadyneApp {
                     julia,
                     formula: self.fractal.formula_id(),
                     custom: self.custom_reference_formula_for(self.fractal),
-                    // The live view's references carry no masses (`live_masses`).
-                    masses: None,
+                    // The live view's references carry the masses at any depth (design/masses.md §14).
+                    masses: self.masses_now(),
                     julia_c: self.julia_c,
                     do_sa,
                     bla_dc_max: bla_will_build
@@ -12066,12 +12055,26 @@ impl FractadyneApp {
         if params.chunk_range.is_some() && params.trap_walks() {
             if let Some(rs) = self.render_state.as_ref() {
                 let t = std::time::Instant::now();
-                if fractadyne_gpu::prepare_trap_walk_now(rs, tier, params.mode == 2) {
+                if fractadyne_gpu::prepare_trap_walk_now(rs, tier, params.mode == 2, masses) {
                     let ms = t.elapsed().as_secs_f64() * 1000.0;
                     self.perf.ui_compile_ms += ms;
                     crate::diag::log_line(
                         "trap",
                         &format!("the trap walk's pipelines ready on the UI thread after {ms:.0} ms (not priced as GPU work)"),
+                    );
+                }
+            }
+        } else if params.chunk_range.is_some() && masses {
+            // ...and a walk with masses but no trap, their term's own chunk pass (design/masses.md
+            // §14), built the first time one walks.
+            if let Some(rs) = self.render_state.as_ref() {
+                let t = std::time::Instant::now();
+                if fractadyne_gpu::prepare_masses_chunk_now(rs, params.mode == 2) {
+                    let ms = t.elapsed().as_secs_f64() * 1000.0;
+                    self.perf.ui_compile_ms += ms;
+                    crate::diag::log_line(
+                        "trap",
+                        &format!("the masses' chunk pipeline ready on the UI thread after {ms:.0} ms (not priced as GPU work)"),
                     );
                 }
             }

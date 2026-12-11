@@ -2624,11 +2624,20 @@ struct Renderer {
     /// The four-target chunk layout (`iter_bgl`, `state_bgl4`), kept to build a trap walk's pairs
     /// against; `None` where the device did not grant the 64 bytes.
     chunk_layout4: Option<wgpu::PipelineLayout>,
+    /// The three-target chunk layout (`iter_bgl`, `state_bgl`), kept to build the masses' chunk pass
+    /// against; `None` where the device did not grant the 48 bytes.
+    chunk_layout3: Option<wgpu::PipelineLayout>,
     /// A trap walk's chunk and resolve pipelines ([`MandelbrotParams::trap_walks`]), one pair a trap
-    /// tier in df32 and direct, then a pair a tier in floatexp ([`trap_walk_slot`]): built by the
-    /// start-up's worker ([`warm_trap_shapes`]), or the outline's sooner ([`warm_trap_outline`]), or
-    /// when the app first needs one ([`prepare_trap_walk_now`]).
-    trap_walk: [std::sync::Arc<TrapWalkPipelines>; 2 * TIERS],
+    /// tier in df32 and direct, then a pair a tier in floatexp, then all of those with the masses'
+    /// term ([`trap_walk_slot`]): built by the start-up's worker ([`warm_trap_shapes`]), or the
+    /// outline's sooner ([`warm_trap_outline`]), or when the app first needs one
+    /// ([`prepare_trap_walk_now`]).
+    trap_walk: [std::sync::Arc<TrapWalkPipelines>; 4 * TIERS],
+    /// The masses' chunk pass for a live walk without a trap (design/masses.md §14): `fs_iterate_chunk`
+    /// with their term in df32 and direct, `fs_iterate_chunk_fe` in floatexp (indexed by `fe`). Its
+    /// resolve is the plain one, as an export's is. Built when the app first needs one
+    /// ([`prepare_masses_chunk_now`]).
+    masses_chunk: [std::sync::Arc<std::sync::OnceLock<wgpu::RenderPipeline>>; 2],
     /// 4-byte u32::MAX source for seeding the escape-range MIN counter slot per frame.
     esc_min_seed: wgpu::Buffer,
     /// Progressive on-settle supersampling: the fold pass (`fs_accum` → `ITER_FORMAT` average) and
@@ -2839,28 +2848,34 @@ type TrapWalkPipelines = std::sync::OnceLock<(wgpu::RenderPipeline, wgpu::Render
 /// The paint callback has said once that it refused a walk its passes could not carry.
 static WALK_REFUSED_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Where the live renderer keeps a trap walk's pair in `trap_walk`: by tier, floatexp's after the rest.
-fn trap_walk_slot(tier: TrapTier, fe: bool) -> usize {
-    tier as usize + TIERS * usize::from(fe)
+/// Where the live renderer keeps a trap walk's pair in `trap_walk`: by tier, floatexp's after the rest,
+/// then all of those again with the masses' term.
+fn trap_walk_slot(tier: TrapTier, fe: bool, masses: bool) -> usize {
+    tier as usize + TIERS * usize::from(fe) + 2 * TIERS * usize::from(masses)
 }
 
 /// Build a live trap walk's pair: an export's trap windows' entry points and constants
 /// (`fs_iterate_chunk_aux`, or `fs_iterate_chunk_fe` in floatexp, then `fs_resolve_aux`, with
-/// `CHUNK_AUX` and the trap's tier), on the live renderer's own four-target layout, which its state
-/// bind groups match.
+/// `CHUNK_AUX` and the trap's tier, and the masses' term with `masses`), on the live renderer's own
+/// four-target layout, which its state bind groups match.
 fn build_trap_walk(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     tier: TrapTier,
     fe: bool,
+    masses: bool,
     on: &str,
 ) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
     let t = std::time::Instant::now();
     pipeline_compile::set_source(0);
-    // Never the masses: the live view's walks do not take them yet (the app's `live_masses`).
-    let c = chunk_constants(false, tier, true, false, false);
-    let tag = format!("{}{}", if fe { ".fe" } else { "" }, tier_tag(tier));
+    let c = chunk_constants(false, tier, true, false, masses);
+    let tag = format!(
+        "{}{}{}",
+        if fe { ".fe" } else { "" },
+        tier_tag(tier),
+        if masses { ".masses" } else { "" }
+    );
     let chunk = fullscreen_pipeline_c(
         device,
         shader,
@@ -2884,20 +2899,22 @@ fn build_trap_walk(
         c,
     );
     eprintln!(
-        "[fd-gpu] the live trap walk's {tier:?}{} pipelines built on {on} in {:.0} ms",
+        "[fd-gpu] the live trap walk's {tier:?}{}{} pipelines built on {on} in {:.0} ms",
         if fe { " floatexp" } else { "" },
+        if masses { " with the masses" } else { "" },
         t.elapsed().as_secs_f64() * 1000.0
     );
     (chunk, resolve)
 }
 
-/// Have a live trap walk's pair for `tier` (floatexp's with `fe`) ready before a frame that walks
-/// one reaches the paint callback, as [`prepare_trap_shapes_now`] does for the iterate pairs.
-/// `true` when it was not ready and the caller's thread waited.
+/// Have a live trap walk's pair for `tier` (floatexp's with `fe`, the masses' term with `masses`)
+/// ready before a frame that walks one reaches the paint callback, as [`prepare_trap_shapes_now`] does
+/// for the iterate pairs. `true` when it was not ready and the caller's thread waited.
 pub fn prepare_trap_walk_now(
     render_state: &egui_wgpu::RenderState,
     tier: TrapTier,
     fe: bool,
+    masses: bool,
 ) -> bool {
     let (src, layout, pair) = {
         let guard = render_state.renderer.read();
@@ -2907,7 +2924,7 @@ pub fn prepare_trap_walk_now(
         let Some(layout) = r.chunk_layout4.clone() else {
             return false;
         };
-        let pair = &r.trap_walk[trap_walk_slot(tier, fe)];
+        let pair = &r.trap_walk[trap_walk_slot(tier, fe, masses)];
         if pair.get().is_some() {
             return false;
         }
@@ -2919,6 +2936,83 @@ pub fn prepare_trap_walk_now(
             &src.shader,
             &layout,
             tier,
+            fe,
+            masses,
+            "the UI thread",
+        )
+    });
+    true
+}
+
+/// Build the masses' chunk pass for a live walk without a trap (design/masses.md §14):
+/// `fs_iterate_chunk` (direct and df32, three state targets) or `fs_iterate_chunk_fe` (floatexp, four)
+/// with their term (`MASSES`), on the live renderer's own layout for that many targets, and say how
+/// long it took and where. Its resolve is the plain one ([`Renderer::resolve_pipeline`],
+/// `resolve_fe_pipeline`), as an export's is: the resolve has no step.
+fn build_masses_chunk(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    fe: bool,
+    on: &str,
+) -> wgpu::RenderPipeline {
+    let t = std::time::Instant::now();
+    pipeline_compile::set_source(0);
+    let targets = if fe { 4 } else { 3 };
+    let chunk = fullscreen_pipeline_c(
+        device,
+        shader,
+        layout,
+        if fe {
+            "fs_iterate_chunk_fe"
+        } else {
+            "fs_iterate_chunk"
+        },
+        &[ITER_FORMAT; 4][..targets],
+        if fe {
+            "fractadyne.chunk_fe_pipeline.masses"
+        } else {
+            "fractadyne.chunk_pipeline.masses"
+        },
+        chunk_constants(false, TrapTier::Base, false, false, true),
+    );
+    eprintln!(
+        "[fd-gpu] the live walk's{} chunk pipeline with the masses built on {on} in {:.0} ms",
+        if fe { " floatexp" } else { "" },
+        t.elapsed().as_secs_f64() * 1000.0
+    );
+    chunk
+}
+
+/// Have the masses' chunk pass for a live walk without a trap ready (floatexp's with `fe`) before a
+/// frame that walks one reaches the paint callback ([`build_masses_chunk`]). `true` when it was not
+/// ready and the caller's thread waited; `false` too where the device has no state targets for it
+/// (the frame is then clamped, as any walk there is).
+pub fn prepare_masses_chunk_now(render_state: &egui_wgpu::RenderState, fe: bool) -> bool {
+    let (src, layout, chunk) = {
+        let guard = render_state.renderer.read();
+        let Some(r) = guard.callback_resources.get::<Renderer>() else {
+            return false;
+        };
+        let layout = if fe {
+            r.chunk_layout4.clone()
+        } else {
+            r.chunk_layout3.clone()
+        };
+        let Some(layout) = layout else {
+            return false;
+        };
+        let chunk = &r.masses_chunk[usize::from(fe)];
+        if chunk.get().is_some() {
+            return false;
+        }
+        (r.iter_src.clone(), layout, chunk.clone())
+    };
+    chunk.get_or_init(|| {
+        build_masses_chunk(
+            &render_state.device,
+            &src.shader,
+            &layout,
             fe,
             "the UI thread",
         )
@@ -3036,13 +3130,14 @@ pub fn warm_trap_shapes(render_state: &egui_wgpu::RenderState) {
             // exports' just built, on this renderer's layout; the floatexp ones are new to the driver.
             if let Some((layout, walks)) = walks {
                 for fe in [false, true] {
-                    walks[trap_walk_slot(TrapTier::Outline, fe)].get_or_init(|| {
+                    walks[trap_walk_slot(TrapTier::Outline, fe, false)].get_or_init(|| {
                         build_trap_walk(
                             &device,
                             &src.shader,
                             &layout,
                             TrapTier::Outline,
                             fe,
+                            false,
                             "a worker",
                         )
                     });
@@ -3094,7 +3189,8 @@ pub fn warm_trap_outline(render_state: &egui_wgpu::RenderState) {
         let walks = r.chunk_layout4.clone().map(|l| {
             (
                 l,
-                [false, true].map(|fe| r.trap_walk[trap_walk_slot(TrapTier::Outline, fe)].clone()),
+                [false, true]
+                    .map(|fe| r.trap_walk[trap_walk_slot(TrapTier::Outline, fe, false)].clone()),
             )
         });
         (r.iter_src.clone(), pair.clone(), walks)
@@ -3116,6 +3212,7 @@ pub fn warm_trap_outline(render_state: &egui_wgpu::RenderState) {
                             &layout,
                             TrapTier::Outline,
                             fe,
+                            false,
                             "a worker",
                         )
                     });
@@ -4778,26 +4875,36 @@ impl Renderer {
         // granted that limit (requested at creation; a lesser device leaves these `None` and the
         // caller clamps instead).
         let state_bgl = state_bind_group_layout(device);
-        let (chunk_pipeline, resolve_pipeline) =
-            if device.limits().max_color_attachment_bytes_per_sample >= 48 {
-                let chunk_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        // Kept for the masses' chunk pass too (`masses_chunk`), built when first needed.
+        let chunk_layout3 =
+            (device.limits().max_color_attachment_bytes_per_sample >= 48).then(|| {
+                device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: Some("fractadyne.chunk_layout"),
                     bind_group_layouts: &[&iter_bgl, &state_bgl],
                     push_constant_ranges: &[],
-                });
-                (
-                    Some(fullscreen_pipeline(
-                        device, &shader, &chunk_layout, "fs_iterate_chunk",
-                        &[ITER_FORMAT, ITER_FORMAT, ITER_FORMAT], "fractadyne.chunk_pipeline",
-                    )),
-                    Some(fullscreen_pipeline(
-                        device, &shader, &chunk_layout, "fs_resolve",
-                        &[ITER_FORMAT, ITER_FORMAT], "fractadyne.resolve_pipeline",
-                    )),
-                )
-            } else {
-                (None, None)
-            };
+                })
+            });
+        let (chunk_pipeline, resolve_pipeline) = match chunk_layout3.as_ref() {
+            Some(chunk_layout) => (
+                Some(fullscreen_pipeline(
+                    device,
+                    &shader,
+                    chunk_layout,
+                    "fs_iterate_chunk",
+                    &[ITER_FORMAT, ITER_FORMAT, ITER_FORMAT],
+                    "fractadyne.chunk_pipeline",
+                )),
+                Some(fullscreen_pipeline(
+                    device,
+                    &shader,
+                    chunk_layout,
+                    "fs_resolve",
+                    &[ITER_FORMAT, ITER_FORMAT],
+                    "fractadyne.resolve_pipeline",
+                )),
+            ),
+            None => (None, None),
+        };
 
         // Mode-2 (floatexp) chunking: the same pair over FOUR state targets = 64 bytes/sample.
         // Built whenever the device granted 64 even though `chunk_over` does not yet route mode 2
@@ -4887,7 +4994,9 @@ impl Renderer {
             resolve_fe_pipeline,
             state_bgl4,
             chunk_layout4,
+            chunk_layout3,
             trap_walk: Default::default(),
+            masses_chunk: Default::default(),
             esc_min_seed,
             accum_pipeline,
             present_pipeline,
@@ -6303,15 +6412,33 @@ impl CallbackTrait for MandelbrotParams {
         let fe_walk = self.mode == 2;
         let trap_pair = if trap_walk {
             r.chunk_layout4.as_ref().map(|l| {
-                r.trap_walk[trap_walk_slot(tier, fe_walk)].get_or_init(|| {
+                r.trap_walk[trap_walk_slot(tier, fe_walk, masses)].get_or_init(|| {
                     build_trap_walk(
                         device,
                         &r.iter_src.shader,
                         l,
                         tier,
                         fe_walk,
+                        masses,
                         "the paint callback",
                     )
+                })
+            })
+        } else {
+            None
+        };
+        // ⭐…and a walk with masses but no trap, their term's own chunk pass (design/masses.md §14),
+        // built by the app (`prepare_masses_chunk_now`) before this callback, so this build is the
+        // fallback. Its resolve is the plain one.
+        let masses_chunk = if self.chunk_range.is_some() && !trap_walk && masses {
+            let layout = if fe_walk {
+                r.chunk_layout4.as_ref()
+            } else {
+                r.chunk_layout3.as_ref()
+            };
+            layout.map(|l| {
+                r.masses_chunk[usize::from(fe_walk)].get_or_init(|| {
+                    build_masses_chunk(device, &r.iter_src.shader, l, fe_walk, "the paint callback")
                 })
             })
         } else {
@@ -6352,6 +6479,20 @@ impl CallbackTrait for MandelbrotParams {
                     let pair = p.chunk.as_ref();
                     (pair.map(|c| &c.0), pair.map(|c| &c.1), &r.state_bgl, 3usize)
                 }
+                // With masses: their chunk pass, or none (the dispatch clamped) where the device has
+                // no layout for it; never the plain pass, which would iterate without their term.
+                _ if masses && fe_walk => (
+                    masses_chunk,
+                    r.resolve_fe_pipeline.as_ref(),
+                    &r.state_bgl4,
+                    4usize,
+                ),
+                _ if masses => (
+                    masses_chunk,
+                    r.resolve_pipeline.as_ref(),
+                    &r.state_bgl,
+                    3usize,
+                ),
                 _ if self.mode == 2 => (
                     r.chunk_fe_pipeline.as_ref(),
                     r.resolve_fe_pipeline.as_ref(),

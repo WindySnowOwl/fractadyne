@@ -2831,6 +2831,240 @@ impl FractadyneApp {
                     pass,
                 });
             }
+
+            // ⭐A LIVE WALK WITH MASSES (design/masses.md §14). The live view's chunk passes compile the
+            // masses' term in (`prepare_masses_chunk_now`: the three-target pass in the df32 band, the
+            // four-target one in floatexp), so a frame with masses walked in windows must be its one
+            // pass bit for bit, as the plain frame above is. The app's own params with masses
+            // (`build_params`, on a reference the live view built with them: §13's view B, a pull with
+            // a swirl and a push under 1/r²); the windows end inside the frame's escapes. ⛔A walk run by
+            // the plain chunk pass, which has no term, is not its one pass, which has it. The df32 band
+            // stays df32 with masses (`band_bla_if`): the mode is checked. Control: the same frame
+            // without the masses differs.
+            {
+                use fractadyne_core::masses::{Falloff, Mass, Masses};
+                const LW: u32 = 192;
+                const LH: u32 = 120;
+                const LITER: u32 = 6_000;
+                const BX: &str = "-0.5";
+                const BY: &str = "0.2633228579910103617437184778542448933061656316795";
+                let masses = Masses::new(
+                    [
+                        Mass {
+                            x: 0.35,
+                            y: 0.0,
+                            pull: 0.05,
+                            swirl: 0.02,
+                            soft: 0.05,
+                        },
+                        Mass {
+                            x: -0.7,
+                            y: 0.45,
+                            pull: -0.04,
+                            swirl: -0.03,
+                            soft: 0.05,
+                        },
+                    ],
+                    Falloff::Space,
+                    0.0,
+                );
+                for (label, log2mag, mode) in
+                    [("df32 1e10x", 33.22, 0u32), ("floatexp 1e30x", 99.66, 2u32)]
+                {
+                    // A fresh frame state, a cold reference cache and no build in flight, the
+                    // session's put back whole afterwards, as the live twin's check above does.
+                    let saved_vp = self.viewport.clone();
+                    let saved = (
+                        self.render_cfg.max_iter,
+                        self.render_cfg.auto_iter,
+                        self.coloring.color_method,
+                    );
+                    let saved_masses = self.masses.replace(masses.clone());
+                    let fresh = crate::Perf {
+                        ts_supported: self.perf.ts_supported,
+                        wall_fallback: self.perf.wall_fallback,
+                        actuators: self.perf.actuators,
+                        ..Default::default()
+                    };
+                    let saved_perf = std::mem::replace(&mut self.perf, fresh);
+                    let saved_cache = self.ref_cache.clone();
+                    let saved_rx = std::mem::take(&mut self.recompute_rx);
+                    self.ref_cache[0] = Default::default();
+                    self.render_cfg.max_iter = LITER;
+                    self.render_cfg.auto_iter = false;
+                    self.coloring.color_method = crate::ColorMethod::Smooth;
+                    self.viewport.set_size(LW as f64, LH as f64);
+                    self.viewport.set_center_log2mag(
+                        fractadyne_core::parse_bf(BX).unwrap(),
+                        fractadyne_core::parse_bf(BY).unwrap(),
+                        log2mag,
+                    );
+                    let live = |app: &mut Self| {
+                        app.perf.frame_idx += 1;
+                        let center_bf =
+                            [app.viewport.center_x.clone(), app.viewport.center_y.clone()];
+                        let center = app.viewport.center_f64();
+                        let span = app.viewport.complex_span_fe();
+                        let mag = app.viewport.magnification();
+                        let l2 = app.viewport.log2_magnification();
+                        app.build_params(
+                            center_bf,
+                            center,
+                            span,
+                            mag,
+                            l2,
+                            app.fractal,
+                            false,
+                            LITER,
+                            false,
+                            1,
+                            [LW, LH],
+                            0,
+                            None,
+                        )
+                    };
+                    let mut warm = 0;
+                    while self.ref_cache[0].ref_pt.is_none() && warm < 400 {
+                        let _ = live(self);
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                        warm += 1;
+                    }
+                    let have_ref = self.ref_cache[0].ref_pt.is_some();
+                    let pr = live(self);
+                    self.viewport = saved_vp;
+                    (
+                        self.render_cfg.max_iter,
+                        self.render_cfg.auto_iter,
+                        self.coloring.color_method,
+                    ) = saved;
+                    self.masses = saved_masses;
+                    self.perf = saved_perf;
+                    self.ref_cache = saved_cache;
+                    self.recompute_rx = saved_rx;
+
+                    let mut base = pr.headless();
+                    base.tile = None;
+                    base.chunk_range = None;
+                    base.chunk_idx = 0;
+                    base.split = [1, 0];
+                    base.ss = 1;
+                    base.jitter = [0.0, 0.0];
+                    base.resolution = [LW, LH];
+                    let max_iter = base.max_iter;
+                    let render = |passes: &[fractadyne_gpu::MandelbrotParams]| -> Result<fractadyne_gpu::GBuffer, String> {
+                        let mut t = fractadyne_gpu::LiveTwin::new(device, queue);
+                        for p in passes {
+                            t.frame(device, queue, p).map_err(|e| e.to_string())?;
+                        }
+                        t.gbuffer(device, queue, base.view_id, true).map_err(|e| e.to_string())
+                    };
+                    let differ = |a: &fractadyne_gpu::GBuffer,
+                                  b: &fractadyne_gpu::GBuffer|
+                     -> Option<usize> {
+                        ([a.width, a.height] == [b.width, b.height]
+                            && a.iter.len() == b.iter.len()
+                            && a.aux.len() == b.aux.len())
+                        .then(|| bit_exact(&a.iter, &b.iter) + bit_exact(&a.aux, &b.aux))
+                    };
+                    let escaped = |g: &fractadyne_gpu::GBuffer| {
+                        g.iter.chunks(4).filter(|t| t[0] >= 0.0).count()
+                    };
+                    let one = render(&[base.clone()]);
+                    // The windows end at the quintiles of the one pass's escape counts, then the rest
+                    // of the limit, then the walk's empty tail.
+                    let mut counts: Vec<f32> = one
+                        .as_ref()
+                        .map(|g| {
+                            g.iter
+                                .chunks(4)
+                                .map(|t| t[0])
+                                .filter(|v| *v >= 0.0)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    counts.sort_by(|a, b| a.total_cmp(b));
+                    let mut cuts: Vec<u32> = (1..5)
+                        .filter_map(|k| counts.get(counts.len() * k / 5).map(|v| *v as u32))
+                        .filter(|&c| c > 0 && c < max_iter)
+                        .collect();
+                    cuts.dedup();
+                    cuts.push(max_iter);
+                    let step = cuts[0];
+                    let mut walk = Vec::new();
+                    let mut s0 = 0;
+                    for e in cuts {
+                        let mut p = base.clone();
+                        p.chunk_range = Some([s0, e]);
+                        p.chunk_idx = walk.len() as u32;
+                        walk.push(p);
+                        s0 = e;
+                    }
+                    let mut tail = base.clone();
+                    tail.chunk_range = Some([max_iter, max_iter]);
+                    tail.chunk_idx = walk.len() as u32;
+                    walk.push(tail);
+                    let walked = render(&walk);
+                    // And the worker's own walk (`LiveTwin::walk`, a second GPU's settle samples): its
+                    // passes are step-bounded in floatexp, so its pixels pause at other iterations than
+                    // any window's; at a 1 ms pass target it takes many.
+                    let stepped = (|| {
+                        let mut lt = fractadyne_gpu::LiveTwin::new(device, queue);
+                        let mut pricer = fractadyne_gpu::WalkPricer::default().with_pass_ms(1.0);
+                        let stats = lt
+                            .walk(device, queue, &base, &mut pricer, &|| false)
+                            .map_err(|e| e.to_string())?;
+                        let g = lt
+                            .gbuffer(device, queue, base.view_id, true)
+                            .map_err(|e| e.to_string())?;
+                        Ok::<_, String>((g, stats))
+                    })();
+                    let mut plain = base.clone();
+                    plain.masses = None;
+                    let without = render(&[plain]);
+                    let paused = |g: &fractadyne_gpu::GBuffer| {
+                        g.iter.chunks(4).filter(|t| t[0] > step as f32).count()
+                    };
+                    let (pass, result) = match (&one, &walked, &stepped, &without) {
+                        (Ok(o), Ok(w), Ok((s, stats)), Ok(p)) => match (differ(o, w), differ(o, s), differ(o, p)) {
+                            (Some(d), Some(ds), Some(dp)) => (
+                                d == 0
+                                    && ds == 0
+                                    && stats.passes >= 3
+                                    && dp > 0
+                                    && have_ref
+                                    && base.mode == mode
+                                    && base.masses.is_some()
+                                    && paused(w) > 0,
+                                format!(
+                                    "{d} of {} channels differ; {} of {} texels escaped, {} after the first window; mode {}{}; the worker's walk: {ds} differ, {} passes, longest {:.1} ms; without the masses {dp} channels differ",
+                                    o.iter.len() * 2,
+                                    escaped(o),
+                                    o.iter.len() / 4,
+                                    paused(w),
+                                    base.mode,
+                                    if base.masses.is_some() { ", with the masses" } else { ", WITHOUT the masses" },
+                                    stats.passes,
+                                    stats.max_pass_ms,
+                                ),
+                            ),
+                            _ => (false, "sizes differ".into()),
+                        },
+                        (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, _, Err(e)) => (false, e.clone()),
+                        (_, _, Err(e), _) => (false, format!("the worker's walk: {e}")),
+                    };
+                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        category: "Worker",
+                        name: format!("a live chunked walk with masses is its one pass, bit for bit ({label})"),
+                        params: format!(
+                            "design/masses.md §13 view B (two masses, 1/r²), {max_iter} iter, {LW}×{LH}, the app's params; walk {:?} + tail",
+                            walk.iter().filter_map(|p| p.chunk_range).filter(|r| r[0] < r[1]).map(|r| r[1]).collect::<Vec<_>>()
+                        ),
+                        result: if have_ref { result } else { format!("{result}; the reference never arrived") },
+                        threshold: "0 channels differ (iter + aux planes) for the window walk and the worker's, the mode named, with the masses; a walk pauses pixels, the worker's in 3 passes or more; without them some differ",
+                        pass,
+                    });
+                }
+            }
         }
 
         // ⭐⭐THE RENORMALIZED STEP (`fractadyne_core::RenormStep`) through every path that runs it. The

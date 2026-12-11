@@ -632,11 +632,13 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
     let mut walk_slots = std::collections::HashSet::new();
     for tier in TrapTier::ALL {
         for fe in [false, true] {
-            let s = super::trap_walk_slot(tier, fe);
-            assert!(
-                s < 2 * super::TIERS && walk_slots.insert(s),
-                "trap walk {tier:?} {fe}: slot {s}"
-            );
+            for masses in [false, true] {
+                let s = super::trap_walk_slot(tier, fe, masses);
+                assert!(
+                    s < 4 * super::TIERS && walk_slots.insert(s),
+                    "trap walk {tier:?} {fe} {masses}: slot {s}"
+                );
+            }
         }
         for (masses, walk, shape) in [false, true].into_iter().flat_map(|m| {
             [false, true].into_iter().flat_map(move |w| [false, true].map(|s| (m, w, s)))
@@ -705,7 +707,7 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
     // Every slot filled, the masses' half included: none left over, none shared.
     assert_eq!(
         (iter_slots.len(), walk_slots.len()),
-        (super::ITER_SLOTS, 2 * super::TIERS)
+        (super::ITER_SLOTS, 4 * super::TIERS)
     );
 }
 
