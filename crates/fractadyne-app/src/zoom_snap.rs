@@ -91,11 +91,16 @@ pub(crate) struct ZoomSnap {
 }
 
 impl FractadyneApp {
-    /// Whether zooms snap at all: the option, a Mandelbrot single view, and a person at the
-    /// controls (a harness's driven zoom keeps its scripted path).
+    /// Whether zooms snap at all: the option, a Mandelbrot single view without masses (they move the
+    /// minibrots and break the real axis's mirror, design/masses.md §11), and a person at the controls
+    /// (a harness's driven zoom keeps its scripted path).
     pub(crate) fn snap_active(&self) -> bool {
         let person = !launched_as_task() || self.harness.zoomtest.as_ref().is_some_and(|z| z.snap);
-        self.render_cfg.snap_zoom && person && self.fractal == FractalKind::Mandelbrot && !self.dual
+        self.render_cfg.snap_zoom
+            && person
+            && self.fractal == FractalKind::Mandelbrot
+            && !self.dual
+            && self.masses_now().is_none()
     }
 
     /// Once a frame, before the zoom is applied: take a finished search's answer, and start a new

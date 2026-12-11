@@ -530,3 +530,15 @@ panel to remove them would leave a single `--mass` launch on for good.
    ones up to 46 s), and the drawing first had the kitchen-sink coloring, the largest pipelines with the
    masses on top; now Smooth with a plain inside, and the self-tests run from one path (`fd-wt.exe`):
    warm, 18 s of compiles, the group 265 s, the log check passes.
+5. **The derivative's tools off, with their reason** (§3 rule 1, §11). `caps_now`: the family's
+   capabilities with the distance estimate, the minibrot finder and the feature solvers off while
+   masses move the orbits. The method list, its note, the method sheet's plan, Effects, gloss, the
+   inside color for edges, Tools ▸ Find minibrot and Solver, the minibrot finder, Go to's features,
+   Misiurewicz browsing, the autopilot's Misiurewicz target, click-zoom's snap and the wheel's snap
+   zoom ask it; each says the masses are why where the family has the tool
+   (`masses-no-derivative`, `masses-method-no-derivative`, `masses-effects-no-de`, `masses-no-solver`,
+   drafts in all 15 languages). `--mass` with `--method distance` or a distance effect says it changes
+   nothing. Looked at: a shot with Distance chosen under a mass shows the masses' note.
+6. **`--mass` wins over a harness's location file** (`keep_cli_masses`): `--shot`, the soak and the
+   zoom test load their location after the command line, and a file without masses has none (item 1),
+   which would have dropped the masses PLUTO's live runs (§14) gave on the command line.

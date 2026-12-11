@@ -426,7 +426,8 @@ impl crate::FractadyneApp {
             self.method_sheet.render.stop();
             return;
         }
-        let plan = sheet_plan(self.fractal.caps(), self.sheet_frame());
+        // The methods the view offers: none that needs a distance estimate with masses (`caps_now`).
+        let plan = sheet_plan(self.caps_now(), self.sheet_frame());
         self.refresh_method_atlas(ctx, &plan);
         if self.sheet_can_draw() {
             self.sheet_render_step(ctx, &plan);

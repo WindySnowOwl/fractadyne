@@ -205,8 +205,10 @@ impl FractadyneApp {
     /// The method list, for the panel's Method box and Color ▸ Method. Returns whether a method was
     /// chosen (the menu closes then).
     pub(crate) fn method_list(&mut self, ui: &mut egui::Ui) -> bool {
-        let caps = self.fractal.caps();
+        // As the view has them: no distance estimate with masses either (`caps_now`).
+        let caps = self.caps_now();
         let family = self.fractal.display_name();
+        let no_derivative = self.no_derivative_reason();
         let offered = self.offered();
         let forced = self.dialogs.uitest_method_tooltip;
         let mut chosen = None;
@@ -224,7 +226,7 @@ impl FractadyneApp {
                 let tip = |ui: &mut egui::Ui| self.method_tooltip(ui, m, offered);
                 if let Some(l) = lacks {
                     r.on_disabled_hover_text(match l {
-                        Lacks::DistanceEstimate => tr!(coloring_needs_derivative, family = family.clone()),
+                        Lacks::DistanceEstimate => no_derivative.clone(),
                         Lacks::OrbitStatistics => tr!(coloring_needs_statistics, family = family.clone()),
                     });
                 } else if forced == Some(m) {
@@ -284,7 +286,8 @@ impl FractadyneApp {
             // Edge shading's Inside color shades the edges toward (user, 2026-11-26: show it, as
             // it is in the picture). Duotone and Binary use their dark color for both, which their
             // own swatch sets.
-            let edges_use = self.effects.edge && self.effects.edge_inside && self.fractal.caps().distance_estimate;
+            let edges_use =
+                self.effects.edge && self.effects.edge_inside && self.caps_now().distance_estimate;
             if (inside == InteriorMode::Solid || edges_use) && !self.coloring.use_duotone && !self.coloring.use_binary {
                 let hover = if inside == InteriorMode::Solid { tr!(panel_inside_color_hover) } else { tr!(panel_inside_color_edges_hover) };
                 if let Some(c) = crate::color_swatch(ui, egui::Id::new("panel_inside_color"), self.coloring.interior_color, &hover) {

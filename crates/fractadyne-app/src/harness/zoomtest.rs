@@ -616,6 +616,8 @@ impl FractadyneApp {
                     StartView::File(loc) => match std::fs::read_to_string(loc) {
                         Ok(text) => {
                             let load = self.load_view_metadata(&text);
+                            // `--mass` wins over the file's masses, or its having none.
+                            self.keep_cli_masses();
                             if !load.clamped.is_empty() {
                                 eprintln!("--zoomtest: clamped {}", load.clamped.join(", "));
                             }

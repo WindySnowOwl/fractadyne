@@ -757,11 +757,17 @@ impl FractadyneApp {
                         // The mathematical tools lead: they are what distinguishes this app from
                         // every other deep-zoom explorer, and until 2026-08-13 they were filed
                         // under Locations / buried in a dialog tooltip (UI review).
-                        ui.add_enabled_ui(self.fractal.caps().nucleus_finder, |ui| {
+                        // Not with masses either (`caps_now`): the solvers find the plain set's features.
+                        let no_nucleus = if self.fractal.caps().nucleus_finder {
+                            tr!(masses_no_solver)
+                        } else {
+                            tr!(menu_tools_no_nucleus, name = self.fractal.display_name())
+                        };
+                        ui.add_enabled_ui(self.caps_now().nucleus_finder, |ui| {
                             if ui
                                 .button(format!("{}  (M)", tr!(menu_tools_find_minibrot)))
                                 .on_hover_text(tr!(menu_tools_find_minibrot_hover))
-                                .on_disabled_hover_text(tr!(menu_tools_no_nucleus, name = self.fractal.display_name()))
+                                .on_disabled_hover_text(&no_nucleus)
                                 .clicked()
                             {
                                 self.find_minibrot(&ctx);
@@ -770,7 +776,7 @@ impl FractadyneApp {
                             if ui
                                 .button(tr!(menu_tools_solver))
                                 .on_hover_text(tr!(menu_tools_solver_hover))
-                                .on_disabled_hover_text(tr!(menu_tools_no_nucleus, name = self.fractal.display_name()))
+                                .on_disabled_hover_text(&no_nucleus)
                                 .clicked()
                             {
                                 self.open_goto();

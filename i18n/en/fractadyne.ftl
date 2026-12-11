@@ -3117,6 +3117,11 @@ coloring-needs-derivative = { $family } has no distance estimate: only Mandelbro
 # Under the Method box when Distance estimate is chosen for a fractal without one (the method stays chosen). $family = the fractal's name.
 panel-method-no-derivative = { $family } has no distance estimate, so this method colors the whole view one color. Choose another method.
 coloring-needs-statistics = { $family } records no orbit statistics: its pixels converge to a root instead of escaping, and this method colors by statistics of the orbit.
+# With masses (design/masses.md §15): why the derivative's tools are off.
+masses-no-derivative = Not with masses: they bend the orbits, so there is no distance estimate.
+masses-method-no-derivative = With masses there is no distance estimate, so this method colors the whole view one color. Choose another method.
+masses-effects-no-de = With masses there is no distance estimate, so relief lighting, the glow, edge shading, equipotential lines and rays change nothing here.
+masses-no-solver = The minibrot solver and the Misiurewicz points belong to the set without masses; with masses, its features are elsewhere.
 panel-method-no-statistics = { $family } records no orbit statistics, so this method colors the whole view one color. Choose another method.
 # At the top of Effects when relief lighting, the glow, edge shading, the equipotential lines or the rays are on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
 panel-effects-no-de = { $family } has no distance estimate, so relief lighting, the glow, edge shading, equipotential lines and rays change nothing here.

@@ -8421,6 +8421,10 @@ struct FractadyneApp {
     /// step. Set by `--mass` for now (design step 3); the panel, the session and the view files come
     /// with steps 6 and 7.
     pub(crate) masses: Option<fractadyne_core::masses::Masses>,
+    /// The masses `--mass` gave, kept to put back after a harness loads its location file
+    /// ([`Self::keep_cli_masses`]): a view file without masses has none (format 9), and the command
+    /// line's ask wins.
+    cli_masses: Option<fractadyne_core::masses::Masses>,
     /// Active scripted camera tour / benchmark (None when idle).
     playback: Option<Playback>,
     /// The viewer's own iteration budget + coloring, saved while a tour overrides them and
@@ -9573,6 +9577,7 @@ impl FractadyneApp {
             basin_cache: std::cell::RefCell::new(None),
             cycle_stop_cache: std::cell::RefCell::new(None),
             masses: None,
+            cli_masses: None,
             playback: None,
             last_script: s.last_script.clone().map(std::path::PathBuf::from),
             last_dir: s.last_dir.clone().map(std::path::PathBuf::from),
@@ -10184,6 +10189,15 @@ impl FractadyneApp {
         app
     }
 
+    /// Put the command line's masses back after a harness loaded its location file (`--shot`, the
+    /// soak, the zoom test): a view file without masses has none (format 9, design/masses.md §15), and
+    /// `--mass` on the command line wins over the file. Nothing without `--mass`.
+    pub(crate) fn keep_cli_masses(&mut self) {
+        if let Some(m) = &self.cli_masses {
+            self.masses = Some(m.clone());
+        }
+    }
+
     /// The masses (design/masses.md), for every launch: `--mass X,Y,PULL[,SWIRL[,SOFT]]`, up to four,
     /// and `--mass-falloff 1|2`. A value the arithmetic would repair (`Mass::held`) is refused here
     /// instead: a typed setting is never changed without a word. A render of a family the masses do
@@ -10242,6 +10256,27 @@ impl FractadyneApp {
             },
         };
         self.masses = Some(Masses::new(list, falloff, 0.0));
+        self.cli_masses = self.masses.clone();
+        // With masses there is no distance estimate (`caps_now`): a distance coloring or effect asked
+        // for changes nothing, and is said, as a family's own lack is in `apply_cli_render`.
+        if self.masses_now().is_some() && self.fractal.caps().distance_estimate {
+            let has = |flag: &str| args.iter().any(|a| a == flag);
+            if has("--method") && self.coloring.color_method.needs_distance_estimate() {
+                eprintln!("fractadyne: --method distance: with masses there is no distance estimate, so the picture is one color.");
+            }
+            for flag in [
+                "--light",
+                "--de",
+                "--edge",
+                "--edge-inside",
+                "--equipotentials",
+                "--equipotential-rays",
+            ] {
+                if has(flag) {
+                    eprintln!("fractadyne: {flag} has no effect: with masses there is no distance estimate.");
+                }
+            }
+        }
     }
 
     /// Configure the view from `--render` CLI options (fractal / center / zoom / size
@@ -13579,8 +13614,14 @@ impl FractadyneApp {
     ///   next report about it has no evidence to work from (this one arrived with none).
     fn find_minibrot(&mut self, ctx: &egui::Context) {
         let formula = self.fractal.formula_id();
-        if !self.fractal.caps().nucleus_finder {
-            self.set_toast(tr!(app_feature_needs_holomorphic), ctx);
+        if !self.caps_now().nucleus_finder {
+            // With masses the family has a finder, but the plain set's minibrots are not these.
+            let why = if self.fractal.caps().nucleus_finder {
+                tr!(masses_no_solver)
+            } else {
+                tr!(app_feature_needs_holomorphic)
+            };
+            self.set_toast(why, ctx);
             return;
         }
         if self.julia_mode {
@@ -13686,8 +13727,14 @@ impl FractadyneApp {
     /// working. The worker runs the pure core calls; everything needing `&self` waits for
     /// [`poll_feature_solve`](Self::poll_feature_solve).
     fn goto_feature(&mut self, ctx: &egui::Context) {
-        if !self.fractal.caps().feature_solvers {
-            self.goto.msg = Some(tr!(app_feature_mandelbrot_only));
+        if !self.caps_now().feature_solvers {
+            // With masses: the plain set's features are not this picture's (`caps_now`).
+            let why = if self.fractal.caps().feature_solvers {
+                tr!(masses_no_solver)
+            } else {
+                tr!(app_feature_mandelbrot_only)
+            };
+            self.goto.msg = Some(why);
             return;
         }
         if self.feature_solve.is_some() {
@@ -13919,8 +13966,8 @@ impl FractadyneApp {
     /// Start the nucleus solve behind "snap to nearest center", seeded at the view the click just
     /// landed on. Never blocks; a solve already running wins (one at a time).
     fn start_snap_solve(&mut self, ctx: &egui::Context) {
-        if self.snap_solve.is_some() || !self.fractal.caps().feature_solvers || self.julia_mode {
-            return; // Mandelbrot-only, like every other nucleus solve in the app
+        if self.snap_solve.is_some() || !self.caps_now().feature_solvers || self.julia_mode {
+            return; // Mandelbrot-only, like every other nucleus solve in the app, and not with masses
         }
         let center = [self.viewport.center_x.clone(), self.viewport.center_y.clone()];
         let l2 = self.viewport.log2_magnification();
