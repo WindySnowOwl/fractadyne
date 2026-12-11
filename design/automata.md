@@ -3,8 +3,9 @@
 Status: **phases 1, 0 and most of 2 built** (2026-10-01, §6.1–6.2): the Life core in
 `fractadyne-core::life`; the GPU tile stepper and display pass in `fractadyne-gpu::life`; Life in
 the app (`life_view.rs`) with panel, menus, status bar, drawing, pattern files, view files and the
-session. Not yet: image export of a Life view, the age coloring, tours with generations, the
-Radeon battery. Phase 1 went before phase 0 — the two are independent, and the class layer's
+session. Not yet: image export of a Life view, tours with generations, the Radeon battery. Life's
+own colorings (age, trail, birth generation, neighbors, distance from the center): PLANNED for
+0.4.0-beta.2, §12 (the user, 2026-12-11). Phase 1 went before phase 0 — the two are independent, and the class layer's
 state wanted the engine's types. The user: "design it and plan on handling both things
 like Life and Sierpinski". §9 records the user's answers to the first draft's open questions (`988f20c`):
 an unbounded plane by default on a sparse structure that scales to extremely large grids; standard
@@ -86,13 +87,13 @@ included), `Life`, `Cellular1D`, `DigitAutomaton`. Three new `FractalKind`s, one
 outside the shader's range like `CUSTOM` (proposed 1100–1102), so no escape-time path can be handed
 one. The class decides:
 
-| | EscapeTime | Life | Cellular1D | DigitAutomaton |
-|---|---|---|---|---|
-| Renderer | `fs_iterate` & co. | compute stepper + display pass | compute rows + display pass | `fs_digit` (fragment) |
-| Parameters | formula / Julia c | rule, pattern, generation | rule, start row | automaton |
-| Time axis | — | generations | rows | — |
-| Extent / depth | to 1e60000× | unbounded plane: sparse tiles (±2^62 cells), Hashlife quadtree beyond | rows simulated, unbounded width (exact for additive rules) | unlimited, exact |
-| Julia, perturbation, SA/BLA, DE, nucleus finder, autopilot | as today | off | off | off |
+|                                                            | EscapeTime         | Life                                                                  | Cellular1D                                                 | DigitAutomaton        |
+| ---------------------------------------------------------- | ------------------ | --------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------- |
+| Renderer                                                   | `fs_iterate` & co. | compute stepper + display pass                                        | compute rows + display pass                                | `fs_digit` (fragment) |
+| Parameters                                                 | formula / Julia c  | rule, pattern, generation                                             | rule, start row                                            | automaton             |
+| Time axis                                                  | —                  | generations                                                           | rows                                                       | —                     |
+| Extent / depth                                             | to 1e60000×        | unbounded plane: sparse tiles (±2^62 cells), Hashlife quadtree beyond | rows simulated, unbounded width (exact for additive rules) | unlimited, exact      |
+| Julia, perturbation, SA/BLA, DE, nucleus finder, autopilot | as today           | off                                                                   | off                                                        | off                   |
 
 Gating is by class, not per feature: menus hide what does not apply (the Julia toggle, iteration
 controls), and `caps()` answers "none" for the new ids, as it does for `CUSTOM`. Each class's state
@@ -319,15 +320,15 @@ the config directory, and import/export as text.
 
 ## 6. Phases and gates
 
-| Phase | Content | Gate |
-|---|---|---|
-| **0** | The class layer: `FractalClass`, the three ids, class gating in menus/panels/view files/session/CLI, center precision that counts the center's magnitude, per-class zoom readout; no new picture yet | goldens 31/31 byte-identical; self-test unchanged; an unknown class in a view file is refused with a message; a center 2^100 out keeps its sub-cell bits through pan/zoom |
+| Phase | Content                                                                                                                                                                                                                                                                                          | Gate                                                                                                                                                                                                                                                                                                                                                                            |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **0** | The class layer: `FractalClass`, the three ids, class gating in menus/panels/view files/session/CLI, center precision that counts the center's magnitude, per-class zoom readout; no new picture yet                                                                                             | goldens 31/31 byte-identical; self-test unchanged; an unknown class in a view file is refused with a message; a center 2^100 out keeps its sub-cell bits through pan/zoom                                                                                                                                                                                                       |
 | **1** | Life core (CPU, no app): rule parser and table compiler (B/S, S/B, V, Hensel, MAP, Generations, B0 via the background state), the tile-map universe (plane, torus, bounded), the reference and tile steppers, RLE / `.cells` / Life 1.05–1.06 read and write, the built-in rule and pattern sets | compiler vs definitions (Hensel letters partition the 256 neighborhoods into 51 symmetry orbits with the counts of §4.1; B3/S23 = "B3cekainyqjr/S2cekain3cekainyqjr"; MAP round-trips); tile stepper = reference stepper bit for bit over thousands of generations (soups, gliders crossing tile corners, torus wrap, B0, every rule class); known facts (§7); mutations go red |
-| **2** | Life in the app: GPU tile stepper (the first compute pipeline), display (cells, age, density pyramid, far-out density grid), play/step/speed, editing, random fill, open/paste/save, the libraries with custom rules and patterns, view files/session/tours/export | GPU = CPU tile stepper bit for bit including the tile set (growth, churn, pool full = pause); breach counter zero; goldens; Radeon battery |
-| **3** | Hashlife: quadtree universe, step 2^k, coordinates beyond i64, density from node populations, node budget + GC, macrocell read/write, tiles ⇄ tree, automatic engine choice | Hashlife = tile stepper wherever both run (soups, guns, breeders, B0); long-run facts at 2^40 generations; memory stays in budget |
-| **4** | Digit automata: text format, standard set + custom editor, `fs_digit`, exact prefix states, unlimited zoom | GPU = exact CPU digits per pixel at 1×, 1e10×, 1e100×, 1e1000×; membership against `x AND y` / Lucas on integer grids; self-similarity (a cell zoomed k^n is the whole picture, exactly); goldens; Radeon |
-| **5** | 1-D automata: elementary + Fractint totalistic, sparse history, `.par` import, additive rules routed to the digit engine | GPU = CPU; Rule 90 simulated = Pascal mod 2 digit automaton pixel for pixel; `.par` entries with known pictures; goldens (Rule 30, 90, 110); Radeon |
-| **6** | Bit-packed binary stepper; selection/copy/paste; more neighborhoods | bit-packed = byte stepper bit for bit; measured speed-up |
+| **2** | Life in the app: GPU tile stepper (the first compute pipeline), display (cells, age, density pyramid, far-out density grid), play/step/speed, editing, random fill, open/paste/save, the libraries with custom rules and patterns, view files/session/tours/export                               | GPU = CPU tile stepper bit for bit including the tile set (growth, churn, pool full = pause); breach counter zero; goldens; Radeon battery                                                                                                                                                                                                                                      |
+| **3** | Hashlife: quadtree universe, step 2^k, coordinates beyond i64, density from node populations, node budget + GC, macrocell read/write, tiles ⇄ tree, automatic engine choice                                                                                                                      | Hashlife = tile stepper wherever both run (soups, guns, breeders, B0); long-run facts at 2^40 generations; memory stays in budget                                                                                                                                                                                                                                               |
+| **4** | Digit automata: text format, standard set + custom editor, `fs_digit`, exact prefix states, unlimited zoom                                                                                                                                                                                       | GPU = exact CPU digits per pixel at 1×, 1e10×, 1e100×, 1e1000×; membership against `x AND y` / Lucas on integer grids; self-similarity (a cell zoomed k^n is the whole picture, exactly); goldens; Radeon                                                                                                                                                                       |
+| **5** | 1-D automata: elementary + Fractint totalistic, sparse history, `.par` import, additive rules routed to the digit engine                                                                                                                                                                         | GPU = CPU; Rule 90 simulated = Pascal mod 2 digit automaton pixel for pixel; `.par` entries with known pictures; goldens (Rule 30, 90, 110); Radeon                                                                                                                                                                                                                             |
+| **6** | Bit-packed binary stepper; selection/copy/paste; more neighborhoods                                                                                                                                                                                                                              | bit-packed = byte stepper bit for bit; measured speed-up                                                                                                                                                                                                                                                                                                                        |
 
 Order: Life first (the user's interest, and the class whose time axis shapes the layer most), with
 Hashlife straight after it (the user's "extremely large grids"), then digit automata (cheap, and the
@@ -458,3 +459,101 @@ pattern collections (LifeWiki, Golly's) are not bundled — users open their own
 - LifeWiki (conwaylife.com/wiki): rule notation (including isotropic non-totalistic rules and MAP
   rules), RLE, macrocell, pattern facts.
 - Fractint documentation: the `cellular` fractal type and parameter files.
+
+## 12. Life's own colorings (planned 2026-12-11, for 0.4.0-beta.2)
+
+The user, 2026-12-11: "For Life, the Coloring methods should be updated to be apropos for Life. Are
+there any coloring options that apply? If not, how about how many iterations a cell has been alive?
+are there other options for coloring? How about distance from the centroid?" Then "yes" to writing
+them here and building the first set.
+
+**What applies today.** A Life frame (`build_life_params`) reads only the palette table (with
+Brightness, Contrast, Saturation and Blend in OKLab baked into it), Offset, the palette's
+anti-aliasing and the interior color (dead cells). Its cycle is pinned at 0.5 (a live cell
+mid-palette). The display pass (`life_display.wgsl`) writes 1 for a live cell, a fade for
+Generations' dying states and, zoomed out, the share of live cells. Every method, the band texture,
+layers, bump, gloss, Cycle, Divide iterations, Wrap, Steps, the normalization and the lighting are
+shown for Life and reach nothing.
+
+**The colorings.** Each writes a palette coordinate t in (0, 1] per cell; dead cells are the
+interior unless the coloring says otherwise. Prototype: `local/research_notes/life-coloring/`
+(`life_colorings.py`, sheets for the R-pentomino, the Gosper gun, a soup and the maze rule B3/S12345).
+
+| Coloring             | Live cell                                     | Dead cell                                     | Setting (default)        |
+| -------------------- | --------------------------------------------- | --------------------------------------------- | ------------------------ |
+| State (the default)  | 1 (cycle 0.5: today's look, bit for bit)      | interior; Generations' dying states fade      | none                     |
+| Age                  | lift(log2(1 + age) / log2(1 + span)), capped  | interior                                      | span, generations (1000) |
+| Trail                | 1                                             | 0.8 → 0.05 over `length` generations of death | length, generations (48) |
+| Birth generation     | lift(((generation − age) mod cycle) / cycle)  | interior                                      | cycle, generations (64)  |
+| Neighbors            | lift(n / 8), n its live neighbors             | interior                                      | none                     |
+| Distance from center | lift(min(1, distance / (scale · RMS radius))) | interior                                      | scale (2.5)              |
+
+lift(t) = 0.3 + 0.7 t: the prototype's first sheets put young cells and the center's neighborhood at
+the palette's dark end, which a dark interior swallows. The trail starts below the live cells' 1 so
+a live cell stands out against its own fresh trail. Every coloring but State uses cycle 1.
+
+What each shows (the prototype's sheets): **age** separates still lifes (old, one end) from
+oscillators' blinking cells and moving ones (young, always reset); **trail** is a long exposure, a
+gun's stream and a soup's burnt area (the most striking); **birth generation** draws growth rings in
+a rule that grows (the maze) and says little in Life, whose cells are reborn all the time;
+**neighbors** textures clumps, edge against inside; **distance from the center** grades a pattern from
+its middle outward and colors escaping gliders by how far they are. Distance is position only: a
+still pattern gets fixed rings; the center slides as the pattern evolves, and one far glider drags
+it and stretches the scale (the RMS radius, not the farthest cell, keeps it steady).
+
+Later, not in the first set: **activity** (how often a cell changed lately: a second per-cell value)
+and **object kind** (still life, oscillator, spaceship: objects and their periods found).
+
+**The counter.** Age, Trail and Birth generation read one per-cell u16: generations since the cell
+last turned alive or not alive (state 1 or not: a Generations dying state is not alive), saturating
+at 65535. Packed two to a u32, in a buffer of its own indexed like the pool (slot · 4096 + cell);
+`cs_step` updates it IN PLACE (each thread reads and writes only its own four cells' counters, so no
+second buffer): unchanged aliveness ⇒ +1 (saturating), changed ⇒ 0. Rules:
+1. Allocated only while a coloring that reads it is chosen; it grows (by copy) with the highest slot
+   in use, so its memory follows the pattern's tiles, not the pool's capacity (a full pool's
+   counters would be 512 MiB). Over a budget (256 MiB, 32k tiles) the counters stop and the view
+   shows State with a message.
+2. A load (a pattern, an edit, Reset, a rule change) and switching a counter coloring on start the
+   counters: live cells at 0, dead at 65535 (never alive: no trail). The history before that is not
+   known, and the picture says so by starting every cell young.
+3. A tile the resize adds, or a slot reused, gets 65535 (dead, no trail) for every cell.
+4. B0 rules (the background flips each generation) count the unstored background as flipping: such a
+   view's background cells are always "young". Said, not fixed.
+5. Birth generation = generation − age, exact while age < 65535 (older cells are "born long ago":
+   the palette's start).
+
+**Center and radius.** `cs_stats` also sums, per tile, the tile-local x, y, x², y² of the cells that
+differ from the background (each fits a u32: 4096 · 63² < 2^24). The host combines them in f64 (the
+tiles' origins are i64) into the centroid and the RMS radius, every batch, and passes the centroid
+relative to the view window's origin (small, so f32) and the radius to the display.
+
+**Neighbors** are counted in the display pass (its eight reads through `state_at`); no memory.
+
+**Zoomed out.** Between 1 and 8 cells a texel the display averages the coloring's values of the live
+cells (the trail's cells too) under the texel, interior where there are none. Far out (the coarse
+density grid), every coloring shows the density as today; per-tile sums of a coloring's value are a
+later step.
+
+**Interface.** For Life the Coloring section shows Life's own list in place of the method list,
+with the chosen coloring's one setting under it, and only what a Life frame reads: Palette (Edit
+gradient), Brightness, Contrast, Saturation, Anti-alias the palette, Blend in OKLab, Offset and the
+interior (dead cell) color. The rest is hidden for Life (not grayed: none of it ever applies).
+Saved in view files and the session (`life_coloring=`, `life_coloring_setting=`; an older build
+ignores them and shows State); `--life-coloring state|age|trail|birth|neighbors|distance` on the
+command line (for `--shot` checks).
+
+**Checks.**
+1. The counters against the CPU: step one generation at a time, download each, and compute the
+   expected counters from the states (+1 or 0); a soup on the plane (tiles added and freed), a gun,
+   a Generations rule, a bounded plane and a torus; slots reused.
+2. The moments against the CPU's from the downloaded universe; the centroid and radius of known
+   patterns (a block, a glider after n generations).
+3. Display values at known cells: a block's age grows by one a generation; a blinker's end cells
+   reset; a glider's trail behind it; a blinker's center has 2 neighbors.
+4. State is today's frame bit for bit (the Life goldens unchanged); the saved keys round-trip; an
+   unknown coloring name is refused with a message.
+5. The self-test's Life rows grow a counter row; a uitest step shows the Life list; LOOK at each
+   coloring on the R-pentomino and the gun at 1:1.
+
+**Cost.** The counters add 2 bytes a cell (the two pools hold 2 today) while a counter coloring is
+chosen, and each step thread reads and writes two more words; the stats pass four more sums a row.
