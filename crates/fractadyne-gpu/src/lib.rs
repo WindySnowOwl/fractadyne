@@ -1570,6 +1570,9 @@ mod iter_key_tests;
 #[path = "../tests/unit/de_gate_tests.rs"]
 mod de_gate_tests;
 #[cfg(test)]
+#[path = "../tests/unit/wgsl_portability_tests.rs"]
+mod wgsl_portability_tests;
+#[cfg(test)]
 #[path = "../tests/unit/band_pos_tests.rs"]
 mod band_pos_tests;
 #[cfg(test)]

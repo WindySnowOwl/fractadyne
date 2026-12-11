@@ -2065,8 +2065,15 @@ fn trap_drum_two(w: vec2<f32>, m1: u32, m2: u32, base: u32, phase: f32) -> f32 {
 }
 // One plate mode's figures at (X, Y) across the plate (core `plate_fields`): F = A − B and G = A + B
 // with their derivatives in X and Y, A = cos(nπX) cos(mπY), B = cos(mπX) cos(nπY); `mode` m in bits 0
-// to 7, n in 8 to 11. Returned as (F, Fx, Fy) and (G, Gx, Gy).
-fn trap_plate_fields(p: vec2<f32>, mode: u32) -> array<vec3<f32>, 2> {
+// to 7, n in 8 to 11. Returned as `f` = (F, Fx, Fy) and `g` = (G, Gx, Gy).
+// ⛔A struct, not an array: naga's HLSL for a function returning `array<vec3<f32>, 2>` declared it as
+// returning float3, and DirectX 12's FXC refused the whole module (X3017, "cannot convert from 'const
+// typedef float3[2]' to 'float3'"): every DX12 start panicked (PLUTO dev.72's gputest, 2026-12-10).
+struct PlateFields {
+    f: vec3<f32>,
+    g: vec3<f32>,
+};
+fn trap_plate_fields(p: vec2<f32>, mode: u32) -> PlateFields {
     let mp = f32(mode & 0xffu) * 3.14159265;
     let np = f32((mode >> 8u) & 0xfu) * 3.14159265;
     let cnx = cos(np * p.x);
@@ -2079,7 +2086,7 @@ fn trap_plate_fields(p: vec2<f32>, mode: u32) -> array<vec3<f32>, 2> {
     let sny = sin(np * p.y);
     let a = vec3<f32>(cnx * cmy, -np * snx * cmy, -mp * cnx * smy);
     let b = vec3<f32>(cmx * cny, -mp * smx * cny, -np * cmx * sny);
-    return array<vec3<f32>, 2>(a - b, a + b);
+    return PlateFields(a - b, a + b);
 }
 // The square plate at size 1 (core `drum_square`, the same steps): its Chladni figure's still lines to
 // first order |f| / |∇f|, the nearer of that and its outline inside; outside, the outline. One mode:
@@ -2090,9 +2097,9 @@ fn trap_drum_square(w: vec2<f32>, mode: u32, second: u32, phase: f32) -> f32 {
     if (max(q.x, q.y) > 0.0) { return length(max(q, vec2<f32>(0.0, 0.0))); }
     let p = (w / s + vec2<f32>(1.0, 1.0)) * 0.5;
     let one = trap_plate_fields(p, mode);
-    var other = one[1];
-    if ((second & 0x10000u) != 0u) { other = trap_plate_fields(p, second)[0]; }
-    let f = cos(phase) * one[0] + sin(phase) * other;
+    var other = one.g;
+    if ((second & 0x10000u) != 0u) { other = trap_plate_fields(p, second).f; }
+    let f = cos(phase) * one.f + sin(phase) * other;
     let grad = length(f.yz) / (2.0 * s);
     return min(abs(f.x) / max(grad, 1.0e-30), -max(q.x, q.y));
 }

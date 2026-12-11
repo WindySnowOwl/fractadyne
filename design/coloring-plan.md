@@ -2626,4 +2626,10 @@ Nothing is left to ask before the work starts: the user answered every question 
    wrong line (errors up to 0.26 against the twin); now `u32(k + 2m) % m`. After: old and new builds
    agree to 5e-7 away from that case; the twin's check as before ((3,2) 196 samples over 1e-5, (5,4)
    186, (8,1) 187, (1,2) 217); BLA against plain at the deep Burning Ship 1,588
-   px of 64,000 (the circle's 2,867, the ring's 4,310, the polygon's 2,970).
+   px of 64,000 (the circle's 2,867, the ring's 4,310, the polygon's 2,970). ⛔PLUTO's battery on
+   dev.72 (the RTX 3070) found the step-7 plate's `trap_plate_fields`, which returned
+   `array<vec3<f32>, 2>`, refused by DirectX 12: naga's HLSL declared it as returning float3, FXC
+   failed the whole module (X3017) and every DX12 start panicked; Vulkan, where everything else here
+   ran, takes it. Reproduced on the RTX 3080; now a struct (`PlateFields`), the plate's pictures bit for
+   bit as before (six views), the GPU primitive self-test's DX12 sweep as main's; a test keeps any
+   function from returning an array (`wgsl_portability_tests`).
