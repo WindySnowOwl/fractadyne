@@ -1526,7 +1526,19 @@ impl FractadyneApp {
         s.push_str("# render: fractadyne --render-tour <this file> --out frames --mp4.\n");
         // A sliced formula needs the format that has slices: an older build warns then.
         let sliced = self.fractal == crate::FractalKind::Custom && self.custom.as_ref().is_some_and(|c| c.slice.is_some());
-        s.push_str(&format!("format_version = {}\n", if sliced { crate::scripting::SLICE_FORMAT } else { 2 }));
+        // And masses the format that has them (design/masses.md §15).
+        let masses = self
+            .masses
+            .clone()
+            .filter(|m| !m.list().is_empty() && self.fractal.takes_masses());
+        let format = if masses.is_some() {
+            crate::scripting::MASSES_FORMAT
+        } else if sliced {
+            crate::scripting::SLICE_FORMAT
+        } else {
+            2
+        };
+        s.push_str(&format!("format_version = {format}\n"));
         s.push_str("name = \"Dive to view\"\n\n");
         s.push_str("[render]\n");
         s.push_str("size = \"1920x1080\"\n");
@@ -1553,6 +1565,23 @@ impl FractadyneApp {
             }
             if c.slice.is_some() {
                 s.push_str(&format!("formula_slice = {}\n", toml::Value::String(c.slice_line())));
+            }
+        }
+        // The masses, each number exact (`{:?}`), held to the destination (inherited forward).
+        if let Some(m) = &masses {
+            let list: Vec<String> = m
+                .list()
+                .iter()
+                .map(|m| {
+                    format!(
+                        "[{:?}, {:?}, {:?}, {:?}, {:?}]",
+                        m.x, m.y, m.pull, m.swirl, m.soft
+                    )
+                })
+                .collect();
+            s.push_str(&format!("masses = [{}]\n", list.join(", ")));
+            if m.falloff.power() != 1 {
+                s.push_str(&format!("masses_falloff = {}\n", m.falloff.power()));
             }
         }
         if self.julia_mode {

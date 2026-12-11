@@ -15,9 +15,15 @@
 //! embeds, read back by File > Open); and the session (the file a restart, and a farm child, reads:
 //! `coloring_from_session` and `effects_from_session`, as start-up runs them). The session way
 //! scrambles only the coloring, the part of the session this test reads back.
+//!
+//! ⛔**The masses by their text too** (design/masses.md §15): at a drawing's depth a bit of a mass's
+//! setting does not show, and past about 1e16x it is another picture, so every way must bring back the
+//! masses' lines (`masses_metadata`) exactly as well as the picture. The scrambled session has other
+//! masses, or none, so a way that keeps the ones on screen is seen too.
 
 use super::{frame, SelfCheck};
 use crate::{ColorMethod, ExportFormat, FractalKind, InteriorMode, TrapType};
+use fractadyne_core::masses::{Falloff, Mass, Masses};
 use fractadyne_core::Viewport;
 
 /// The pictures' size: big enough to show every effect, small enough for 400 renders.
@@ -71,6 +77,38 @@ struct Drawing {
     max_iter: u32,
     aa: u32,
     spec: fractadyne_state::ColoringSpec,
+    /// The masses (design/masses.md), or none.
+    masses: Option<Masses>,
+}
+
+/// Two masses whose settings have no short decimal (a pull with a swirl, a push), under 1/r²: what the
+/// masses drawing places, and (other ones) what the scrambled session has.
+fn awkward_masses(other: bool) -> Masses {
+    let k = if other { 1.5 } else { 1.0 };
+    Masses::new(
+        [
+            Mass {
+                x: (0.1 + 0.25) * k,
+                y: -1.0 / 3.0,
+                pull: 0.05 * k,
+                swirl: 0.020000000000000004,
+                soft: 0.05,
+            },
+            Mass {
+                x: -0.7,
+                y: 0.45 / k,
+                pull: -0.04,
+                swirl: -0.03 * k,
+                soft: 0.06000000000000001,
+            },
+        ],
+        if other {
+            Falloff::Plane
+        } else {
+            Falloff::Space
+        },
+        0.0,
+    )
 }
 
 /// A preset other than `ice` and `ember` (the kitchen sink's palettes), for the scrambled session.
@@ -398,6 +436,7 @@ fn drawings() -> Vec<Drawing> {
         max_iter: 500,
         aa: 2,
         spec,
+        masses: None,
     };
     let mut out = Vec::new();
     // Each method with each inside, in a gradient of its own (which shows every value the method
@@ -450,6 +489,18 @@ fn drawings() -> Vec<Drawing> {
     ));
     // A drawing's outline (F4 part 4): the view carries the outline's text, and its name.
     out.push(base("the trap a drawing's outline, the inside's a star".into(), waves(TrapType::Outline, TrapType::Star)));
+    // Masses (design/masses.md §15): two whose settings have no short decimal, under 1/r². Smooth with
+    // a plain inside: the drawing is for the masses, and the kitchen sink's coloring with them compiled
+    // the largest pipelines there are, cold on every new build (the group 413 s against 273).
+    let plain = fractadyne_state::ColoringSpec {
+        color_method: ColorMethod::Smooth.key().into(),
+        interior: InteriorMode::Solid.key().into(),
+        ..sink.clone()
+    };
+    out.push(Drawing {
+        masses: Some(awkward_masses(false)),
+        ..base("two masses, 1/r²".into(), plain)
+    });
     out
 }
 
@@ -508,6 +559,7 @@ impl crate::FractadyneApp {
         self.apply_coloring_spec(&d.spec);
         self.effects.light_anim = false;
         self.effects.de_anim = false;
+        self.masses = d.masses.clone();
     }
 
     /// Scramble the session away from drawing `d`: its coloring, and (`whole`) the family, the view,
@@ -522,6 +574,12 @@ impl crate::FractadyneApp {
             self.render_cfg.aa = if d.aa == 1 { 2 } else { 1 };
             let at = |t: &str| fractadyne_core::parse_bf_prec(t, 128).expect("the scrambled center");
             self.viewport.set_center_mag(at("0.25"), at("0.5"), 3.0);
+            // Other masses than the drawing's, or none where it has some.
+            self.masses = if d.masses.is_some() {
+                None
+            } else {
+                Some(awkward_masses(true))
+            };
         }
     }
 
@@ -625,6 +683,7 @@ impl crate::FractadyneApp {
         out.push(("magnification".into(), format!("{:.6e}", self.viewport.magnification())));
         out.push(("max_iter".into(), format!("{} auto {}", self.render_cfg.max_iter, self.render_cfg.auto_iter)));
         out.push(("aa".into(), self.render_cfg.aa.to_string()));
+        out.push(("masses".into(), self.masses_metadata()));
         out
     }
 
@@ -659,6 +718,7 @@ impl crate::FractadyneApp {
     /// The checks: one per way, over every drawing, and the coverage of the scramble.
     pub(super) fn round_trip_checks(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue) -> Vec<SelfCheck> {
         let was = (self.coloring_spec(), self.fractal, self.julia_mode, self.julia_c, self.viewport.clone(), self.dual);
+        let was_masses = self.masses.clone();
         let was_cfg = (self.render_cfg.max_iter, self.render_cfg.auto_iter, self.render_cfg.aa);
         let dir = std::env::temp_dir().join(format!("fractadyne-round-trip-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
@@ -708,6 +768,20 @@ impl crate::FractadyneApp {
                         if let Some(n) = note {
                             bad.push(format!("{}: the import said {n:?}", d.name));
                         }
+                        // The masses by their text: every bit (design/masses.md §15).
+                        let was = before
+                            .iter()
+                            .find(|(k, _)| k == "masses")
+                            .map_or("", |(_, v)| v.as_str());
+                        let now = self.masses_metadata();
+                        if now != was {
+                            bad.push(format!(
+                                "{}: the masses came back {:?} where they were {:?}",
+                                d.name,
+                                now.trim(),
+                                was.trim()
+                            ));
+                        }
                         match (a, self.rt_render(device, queue)) {
                             (Some(a), Some(b)) => {
                                 let dist = frame::distance(a, &b);
@@ -749,6 +823,7 @@ impl crate::FractadyneApp {
         self.apply_coloring_spec(&was.0);
         (self.fractal, self.julia_mode, self.julia_c, self.viewport, self.dual) = (was.1, was.2, was.3, was.4, was.5);
         (self.render_cfg.max_iter, self.render_cfg.auto_iter, self.render_cfg.aa) = was_cfg;
+        self.masses = was_masses;
         checks
     }
 }

@@ -588,6 +588,8 @@ impl crate::FractadyneApp {
         }
         self.fractal.name().hash(h);
         self.custom_formula_metadata().hash(h);
+        // The masses (design/masses.md §15): every setting's bits, as the view file writes them.
+        self.masses_metadata().hash(h);
         julia.hash(h);
         self.dual.hash(h);
         self.julia_c.0.to_bits().hash(h);

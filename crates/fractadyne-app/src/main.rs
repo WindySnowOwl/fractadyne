@@ -81,6 +81,7 @@ mod formula_slice;
 mod formula_sliders;
 mod fractal;
 mod life_view;
+mod masses_text;
 pub(crate) use life_view::UiPointer;
 mod lsystem_view;
 mod driver_cache;
@@ -979,6 +980,8 @@ struct CrashView {
     rotation: f64,
     max_iter: u32,
     auto_iter: bool,
+    /// The masses the frame drew (`masses_now`, design/masses.md §15), written only when there are.
+    masses: Option<fractadyne_core::masses::Masses>,
 }
 
 /// Process-global so the wgpu device-lost callback (a different thread, no `&self`) can reach it,
@@ -1003,7 +1006,7 @@ pub(crate) fn crash_view_fdn() -> Option<String> {
     let v = g.as_ref()?;
     Some(format!(
         "app=Fractadyne\nfractal={}\njulia={}\njulia_c_re={:.17e}\njulia_c_im={:.17e}\n\
-         center_re={}\ncenter_im={}\nupp_log2={:.17e}\nzoom={}\n{}max_iter={}\nauto_iter={}\n{}",
+         center_re={}\ncenter_im={}\nupp_log2={:.17e}\nzoom={}\n{}max_iter={}\nauto_iter={}\n{}{}",
         v.fractal.name(),
         v.julia as u32,
         v.julia_c.0,
@@ -1018,6 +1021,10 @@ pub(crate) fn crash_view_fdn() -> Option<String> {
         v.custom
             .as_ref()
             .map(|c| c.view_lines())
+            .unwrap_or_default(),
+        v.masses
+            .as_ref()
+            .map(masses_text::lines)
             .unwrap_or_default(),
     ))
 }
@@ -12490,6 +12497,7 @@ impl FractadyneApp {
                 rotation: self.viewport.rotation,
                 max_iter: self.render_cfg.max_iter,
                 auto_iter: self.render_cfg.auto_iter,
+                masses: self.masses_now(),
             });
         }
     }
@@ -12650,7 +12658,7 @@ impl FractadyneApp {
         format!(
             "{}/{:x}:{}|{}|{}|{}",
             self.fractal.formula_id(),
-            self.custom_key_for(self.fractal),
+            self.values_key_now(),
             self.julia_mode as u8,
             fmt_zoom_field(self.viewport.log2_magnification()),
             fractadyne_core::to_decimal_string(&self.viewport.center_x),
@@ -17888,7 +17896,8 @@ impl FractadyneApp {
         };
         (
             self.fractal.formula_id(),
-            self.custom_key_for(self.fractal),
+            // The custom formula's values and the masses: the map is drawn with them.
+            self.values_key_now(),
             pal_idx,
             self.coloring.color_method.gpu_id(),
             pal_rev,

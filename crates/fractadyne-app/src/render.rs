@@ -7855,6 +7855,13 @@ impl FractadyneApp {
         self.custom_shader_for(fractal, false).map_or(0, |s| s.picture)
     }
 
+    /// [`Self::custom_key_for`] the fractal on screen, with the masses' key (`Masses::key`, 0 without
+    /// any that moves an orbit): what a cache of the picture changes with besides the view (the ambient
+    /// period readout's view, the overview map; design/masses.md §15).
+    pub(crate) fn values_key_now(&self) -> u64 {
+        self.custom_key_for(self.fractal) ^ self.masses_now().map_or(0, |m| m.key())
+    }
+
     /// The custom formula a reference orbit for `fractal` is built from: `Some` only for a
     /// `FractalKind::Custom` whose step has a perturbed form (otherwise it renders direct, with
     /// no reference).

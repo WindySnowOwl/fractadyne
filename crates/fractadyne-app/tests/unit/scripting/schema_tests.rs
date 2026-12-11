@@ -76,6 +76,10 @@ fn stopping_playback_restores_interaction() {
         "order",
         "angle",
         "draw",
+        // A tour with masses leaves you on them, as one with a formula leaves you on its values
+        // (design/masses.md §15); one without them leaves you without.
+        "masses",
+        "masses_falloff",
         // Where the tour left the view, turned as it was there: the view you keep exploring from.
         "rotate",
     ];

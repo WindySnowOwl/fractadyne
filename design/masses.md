@@ -496,3 +496,37 @@ chain bounding it whatever the tile's size (a direct frame at a high iteration c
    iterations (4.6 s at 1e10x on PLUTO's CPU) and is built again when the view outgrows it.
 
 **Merged into main 2026-12-11** (`0dfac5d5`, the user: "Yes"): the window draws masses at any depth.
+
+## 15. Steps 6 and 7: the masses kept, and placed (2026-12-11, `feat/masses-plumbing`; the user: "Go")
+
+Step 5 (the 2×2 BLA) waits: §5 makes it conditional, and the deep speed it would buy matters less than
+placing masses at all. Steps 6 and 7 go together on one branch: a session that kept the masses without a
+panel to remove them would leave a single `--mass` launch on for good.
+
+1. **View files (format 9).** `mass1=` .. `mass4=` (`X,Y,PULL,SWIRL,SOFT`, the command line's form) and
+   `masses_falloff=2` under 1/r² (`masses_text`), each number in its shortest exact form (`{:?}`).
+   Written only by a view with masses, of a family that takes them, so every other file is unchanged
+   byte for byte; read as `--mass` is (three to five numbers; more are a newer format's, ignored),
+   repaired rather than refused (`Mass::held`, said as "masses" in the load's note), and a file without
+   them has none: the reader never keeps the masses on screen. Bookmarks, Share, `.fdn`, the images'
+   embedded views and the crash view's `.fdn` (`CrashView`) all carry them.
+2. **Keys.** The ambient period readout's view key and the overview map's key take the masses
+   (`values_key_now`), the method sheet's place hash their lines. The tour's shared deep reference and
+   reference chain serve no frame with masses (its reference is built fresh at its center).
+3. **Tours (format 7).** A keyframe's `masses = [[X, Y, PULL, SWIRL, SOFT], ..]` (`[]` for none) and
+   `masses_falloff`, inherited forward from none, refused in an older format (an older build would play
+   the plain set), refused when a value is not finite, the softness below `SOFT_MIN`, more than four, or
+   on a family that takes none. They glide where the next keyframe has as many under the same falloff
+   (`masses_between`) and step otherwise; a tour leaves you on its masses, as on its formula. Every path
+   that sets a frame puts them on (`install_tour_masses`; the successor's reference is built with the
+   successor's). "Tour from current view" writes them (format 7).
+4. **Checked.** Unit: `masses_text` (8: bit-for-bit round trip of values with no short decimal, a
+   negative zero and the smallest normal; the command line's short forms; repairs; unreadable lines;
+   numbers past the fifth; key gaps), tours (4: glide, step, `[]`, refusals), the crash view. Self-test
+   `round-trip`: a drawing with two masses under 1/r², and every way (view text, `.fdn`, Share,
+   bookmark, five image formats) must bring back the masses' lines exactly; the scrambled session has
+   other masses or none, so a way that kept the ones on screen fails. 12/12. ⛔Its first runs tripped the
+   log check's `possible hang`: a NEW EXE PATH is a cold driver cache here (400 s of compiles, single
+   ones up to 46 s), and the drawing first had the kitchen-sink coloring, the largest pipelines with the
+   masses on top; now Smooth with a plain inside, and the self-tests run from one path (`fd-wt.exe`):
+   warm, 18 s of compiles, the group 265 s, the log check passes.

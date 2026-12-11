@@ -19,10 +19,26 @@ fn crash_view_fdn_is_a_loadable_location() {
         rotation: 30.0,
         max_iter: 10_000_000,
         auto_iter: false,
+        masses: Some(fractadyne_core::masses::Masses::new(
+            [fractadyne_core::masses::Mass {
+                x: 0.35,
+                y: 0.0,
+                pull: 0.05,
+                swirl: 0.02,
+                soft: 0.05,
+            }],
+            fractadyne_core::masses::Falloff::Space,
+            0.0,
+        )),
     });
     let fdn = super::crash_view_fdn().expect("a view was stashed");
     assert!(super::location_text_verdict(&fdn).is_ok(), "not accepted as a location:\n{fdn}");
     assert!(fdn.contains("max_iter=10000000"), "iteration count missing:\n{fdn}");
+    // The masses the frame drew (design/masses.md §15), as a view file writes them.
+    assert!(
+        fdn.contains("\nmass1=0.35,0.0,0.05,0.02,0.05\nmasses_falloff=2\n"),
+        "the masses are missing:\n{fdn}"
+    );
     // The center round-trips (notation-independent — `to_decimal_string` writes scientific form for
     // |x| < 1, e.g. `-7.436…e-1`), which is what makes the crashing spot recoverable.
     let cre = fdn.lines().find_map(|l| l.strip_prefix("center_re=")).expect("center_re present");
@@ -51,6 +67,7 @@ fn crash_view_fdn_is_a_loadable_location() {
         rotation: 0.0,
         max_iter: 500,
         auto_iter: false,
+        masses: None,
     });
     let fdn = super::crash_view_fdn().expect("a view was stashed");
     assert!(super::location_text_verdict(&fdn).is_ok(), "not accepted as a location:\n{fdn}");
@@ -58,6 +75,10 @@ fn crash_view_fdn_is_a_loadable_location() {
     assert!(fdn.contains("formula=t = sqr(z)\\nz = t + p1*z + c\n"), "the formula, one escaped line:\n{fdn}");
     assert!(fdn.contains("formula_params=0.5,-0.25\n"), "{fdn}");
     assert!(!fdn.contains("rotation="), "an unturned view writes no rotation:\n{fdn}");
+    assert!(
+        !fdn.contains("mass1="),
+        "a view without masses writes none:\n{fdn}"
+    );
 }
 
 #[test]
