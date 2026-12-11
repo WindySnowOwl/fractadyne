@@ -12,6 +12,38 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A new orbit trap shape: the vibrating ring.** A ring in one of its modes of vibration, with 2
+  to 24 lobes swinging in and out (Lobes, Amplitude). As a standing wave, the phase swells and
+  shrinks alternate lobes in place, passing through a plain circle at 90°. As a running wave, the
+  lobes travel round the ring, one lobe every 360°. Animate the phase to watch either move. Also
+  `--trap ring-wave` with `--trap-wave`, `--trap-lobes` and `--trap-amplitude`, and the same keys in
+  view files and tours. The first of the standing-wave shapes planned for 0.4.0-beta.2.
+- **Another new orbit trap shape: the ripples.** Rings at an even spacing from the trap's center,
+  as many as you like within its size (Rings), going on out to the escape circle and stopping there,
+  so the outside stays smooth. The phase moves them outward, one spacing every 360°, with a new ring
+  growing from the center, so the animation never jumps. Also `--trap ripples` with `--trap-rings`.
+- **A third new orbit trap shape: the vibrating polygon.** A regular polygon of 3 to 12 sides whose
+  edges vibrate like plucked strings between corners that stay put, in their first to eighth mode
+  (Sides, Edge mode, Amplitude). The edges swing together, alternately (with an even number of
+  sides), or in turn, which sends the swing round the polygon as the phase runs. Also
+  `--trap polygon-wave` with `--trap-sides`, `--trap-edge-mode`, `--trap-edges` (together,
+  alternate, in-turn) and `--trap-amplitude`.
+- **A fourth new orbit trap shape: the drum.** The still lines of a round drum ringing in one of its
+  modes: up to 8 diameters and up to 4 circles, the rim among them (Diameters, Circles), where a
+  drumhead dusted with sand would gather it. The circles sit at the zeros of the Bessel functions,
+  computed once, so the trap costs about as much as the vibrating ring. The phase turns the drum
+  through its symmetry. Also `--trap drum` with `--trap-mode M,N`.
+- **The drum can be a square plate too.** Its Chladni figure, the lines where sand gathers on a
+  vibrating metal plate, for any two different mode numbers up to 8 (Drum: Square, Mode m,
+  Mode n). The phase moves it through its family: the classic figure, a straight grid at 45°, the
+  other figure at 90°, the other grid at 135°. Turn on a second mode and the phase blends the two
+  figures instead. Also `--trap-drum square` and `--trap-mode2 M,N`.
+- **Either drum can blend two modes.** Turn on Second mode and the phase moves the drum's still
+  lines from one mode's figure to the other's and back, as a drumhead does between two resonances:
+  the round drum's diameters and circles bend into curves on the way. A Suggestions menu beside it
+  offers pairs that blend well, six for each drum. A second mode is never the first again (on the
+  square plate, nor the first with its numbers swapped), since that figure would vanish at one
+  phase and leave the drum still.
 - **The self-test no longer reads the graphics card as slow right after a cold start.** It times
   the card before its checks, and from a fresh install or update it does so straight after about
   12 seconds of shader compiling with the card idle. The card's clock had sometimes not come up

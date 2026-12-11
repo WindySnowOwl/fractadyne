@@ -43,6 +43,7 @@ fn scrambled() -> ViewColoring {
             harmonics: 20,
             sine_harmonics: 9,
             pivot: [0.0, 0.0],
+            waves: fractadyne_core::coloring::TrapWaves::DEFAULT,
         },
         interior_trap: Some(TrapType::Cross),
         interior_trap_place: crate::TrapPlace {
@@ -53,6 +54,7 @@ fn scrambled() -> ViewColoring {
             harmonics: 7,
             sine_harmonics: 11,
             pivot: [-1.0, 0.75],
+            waves: fractadyne_core::coloring::TrapWaves::DEFAULT,
         },
         trap_tail: true,
         trap_tail_len: 900,
@@ -147,8 +149,19 @@ fn variants() -> Vec<ViewColoring> {
     for t in TrapType::ALL {
         v.push(ViewColoring { method: ColorMethod::OrbitTrap, trap: t, ..d.clone() });
         // Placed (F4): moved, turned and sized, each shape writing what it uses (a wave its phase, the
-        // square wave its harmonics).
-        let place = crate::TrapPlace { center: [-0.75, 1.5], rotation: -40.0, size: 2.5, phase: 60.0, harmonics: 12, sine_harmonics: 5, pivot: [0.0, 0.0] }.for_shape(t);
+        // square wave its harmonics, the vibrating ring its wave, lobes and amplitude, the ripples their
+        // rings, the polygon its sides, edge mode and edges).
+        let waves = fractadyne_core::coloring::TrapWaves {
+            wave: fractadyne_core::coloring::RingWave::Running,
+            lobes: 9,
+            amplitude: 0.45,
+            rings: 7,
+            sides: 6,
+            edge_mode: 2,
+            edges: fractadyne_core::coloring::EdgeMotion::Alternate,
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        };
+        let place = crate::TrapPlace { center: [-0.75, 1.5], rotation: -40.0, size: 2.5, phase: 60.0, harmonics: 12, sine_harmonics: 5, pivot: [0.0, 0.0], waves }.for_shape(t);
         v.push(ViewColoring { method: ColorMethod::OrbitTrap, trap: t, trap_place: place, ..d.clone() });
     }
     // The trap method's inside with a trap of its own: a cross moved and turned, a circle sized.
@@ -183,6 +196,106 @@ fn variants() -> Vec<ViewColoring> {
     // The inside's own sine wave with three harmonics overlaid (its sine harmonics key).
     let overlaid = crate::TrapPlace { sine_harmonics: 3, ..crate::TrapPlace::DEFAULT };
     v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_trap: Some(TrapType::Sine), interior_trap_place: overlaid, ..d.clone() });
+    // The inside's own vibrating ring, running with its own lobes and amplitude (coloring plan §12).
+    let vibrating = crate::TrapPlace {
+        waves: fractadyne_core::coloring::TrapWaves {
+            wave: fractadyne_core::coloring::RingWave::Running,
+            lobes: 4,
+            amplitude: 0.2,
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..crate::TrapPlace::DEFAULT
+    };
+    v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_trap: Some(TrapType::RingWave), interior_trap_place: vibrating, ..d.clone() });
+    // The inside's own ripples, with their own rings.
+    let rippled = crate::TrapPlace {
+        waves: fractadyne_core::coloring::TrapWaves {
+            rings: 11,
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..crate::TrapPlace::DEFAULT
+    };
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        interior_trap: Some(TrapType::Ripples),
+        interior_trap_place: rippled,
+        ..d.clone()
+    });
+    // The inside's own vibrating polygon, its edges in turn in their third mode, at a smaller swing.
+    let polygonal = crate::TrapPlace {
+        waves: fractadyne_core::coloring::TrapWaves {
+            sides: 8,
+            edge_mode: 3,
+            edges: fractadyne_core::coloring::EdgeMotion::InTurn,
+            amplitude: 0.2,
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..crate::TrapPlace::DEFAULT
+    };
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        interior_trap: Some(TrapType::PolygonWave),
+        interior_trap_place: polygonal,
+        ..d.clone()
+    });
+    // The round drum: the method's in mode (6, 3), the inside's own all circles, (0, 4).
+    let drum = |m: u32, n: u32| crate::TrapPlace {
+        waves: fractadyne_core::coloring::TrapWaves {
+            mode: [m, n],
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..crate::TrapPlace::DEFAULT
+    };
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        trap: TrapType::Drum,
+        trap_place: drum(6, 3),
+        interior_trap: Some(TrapType::Drum),
+        interior_trap_place: drum(0, 4),
+        ..d.clone()
+    });
+    // The square plate: the method's (1, 4) with a second mode (3, 7), the inside's (5, 2) alone, then
+    // the inside's (0, 6) with a second mode (4, 1).
+    let plate = |mode: [u32; 2], mode2: Option<[u32; 2]>| crate::TrapPlace {
+        phase: 25.0,
+        waves: fractadyne_core::coloring::TrapWaves {
+            drum: fractadyne_core::coloring::DrumShape::Square,
+            mode,
+            mode2,
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..crate::TrapPlace::DEFAULT
+    };
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        trap: TrapType::Drum,
+        trap_place: plate([1, 4], Some([3, 7])),
+        interior_trap: Some(TrapType::Drum),
+        interior_trap_place: plate([5, 2], None),
+        ..d.clone()
+    });
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        interior_trap: Some(TrapType::Drum),
+        interior_trap_place: plate([0, 6], Some([4, 1])),
+        ..d.clone()
+    });
+    // The round drum with two modes (step 8): (3, 2) with (1, 3).
+    let two = crate::TrapPlace {
+        phase: 40.0,
+        waves: fractadyne_core::coloring::TrapWaves {
+            mode: [3, 2],
+            mode2: Some([1, 3]),
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..crate::TrapPlace::DEFAULT
+    };
+    v.push(ViewColoring {
+        method: ColorMethod::OrbitTrap,
+        trap: TrapType::Drum,
+        trap_place: two,
+        ..d.clone()
+    });
     // The inside's own square wave, of three harmonics (its harmonics key).
     let three = crate::TrapPlace { harmonics: 3, ..crate::TrapPlace::DEFAULT };
     v.push(ViewColoring { method: ColorMethod::OrbitTrap, interior_trap: Some(TrapType::SquareWave), interior_trap_place: three, ..d.clone() });

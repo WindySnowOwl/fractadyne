@@ -7738,6 +7738,149 @@ impl FractadyneApp {
                 (M::OrbitTrap, T::SquareWave, 1.0, P { harmonics: 12, phase: 40.0, ..at }, "orbit-trap-square-wave-12-phased"),
                 // The sine wave with four harmonics overlaid (the waves' pipelines), shifted.
                 (M::OrbitTrap, T::Sine, 1.0, P { sine_harmonics: 4, phase: 30.0, ..at }, "orbit-trap-sine-4-overlaid"),
+                // The vibrating ring (coloring plan §12): the shader's `trap_ring_wave` against core's
+                // `ring_wave`, its lobes and amplitude through the uniform (`trap_wave`), the standing
+                // wave's phase, and a running one's phase folded into its turn.
+                (M::OrbitTrap, T::RingWave, 1.0, at, "orbit-trap-ring-wave"),
+                (
+                    M::OrbitTrap,
+                    T::RingWave,
+                    1.0,
+                    P {
+                        phase: 60.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            lobes: 9,
+                            amplitude: 0.5,
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-ring-wave-9-phased",
+                ),
+                (
+                    M::OrbitTrap,
+                    T::RingWave,
+                    1.0,
+                    P {
+                        phase: 45.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            wave: fractadyne_core::coloring::RingWave::Running,
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-ring-wave-running",
+                ),
+                // The ripples (coloring plan §12): `trap_ripples` against core's `ripples`, their rings
+                // through the count and their last ring through the uniform, moved out by the phase.
+                (M::OrbitTrap, T::Ripples, 1.0, at, "orbit-trap-ripples"),
+                (
+                    M::OrbitTrap,
+                    T::Ripples,
+                    1.0,
+                    P {
+                        phase: 120.0,
+                        center: [0.2, -0.1],
+                        size: 0.7,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            rings: 9,
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-ripples-9-placed",
+                ),
+                // The vibrating polygon (coloring plan §12): `trap_polygon_wave` against core's
+                // `polygon_wave`, its sides, edge mode, motion and amplitude through the uniform.
+                (M::OrbitTrap, T::PolygonWave, 1.0, at, "orbit-trap-polygon-wave"),
+                (
+                    M::OrbitTrap,
+                    T::PolygonWave,
+                    1.0,
+                    P {
+                        phase: 130.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            sides: 6,
+                            edge_mode: 2,
+                            edges: fractadyne_core::coloring::EdgeMotion::InTurn,
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-polygon-wave-6-in-turn",
+                ),
+                // The round drum (coloring plan §12): `trap_drum` against core's `drum_round`, its
+                // diameters through the count and its circles through the words; turned by a phase.
+                (M::OrbitTrap, T::Drum, 1.0, at, "orbit-trap-drum"),
+                (
+                    M::OrbitTrap,
+                    T::Drum,
+                    1.0,
+                    P {
+                        phase: 100.0,
+                        center: [-0.3, 0.1],
+                        size: 0.8,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            mode: [5, 4],
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-drum-5-4-turned",
+                ),
+                // The square plate (step 7): `trap_drum_square` against core's `drum_square`, one mode
+                // mixed by its phase, then two blended.
+                (
+                    M::OrbitTrap,
+                    T::Drum,
+                    1.0,
+                    P {
+                        phase: 60.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            drum: fractadyne_core::coloring::DrumShape::Square,
+                            mode: [2, 5],
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-plate-2-5",
+                ),
+                (
+                    M::OrbitTrap,
+                    T::Drum,
+                    1.0,
+                    P {
+                        phase: -40.0,
+                        rotation: 20.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            drum: fractadyne_core::coloring::DrumShape::Square,
+                            mode: [1, 2],
+                            mode2: Some([3, 7]),
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-plate-two-modes",
+                ),
+                // The round drum with two modes (step 8): `trap_drum_two` reading its radial table from
+                // the reference buffer against core's `drum_round_two` over the same table.
+                (
+                    M::OrbitTrap,
+                    T::Drum,
+                    1.0,
+                    P {
+                        phase: 50.0,
+                        center: [0.15, -0.1],
+                        size: 0.9,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            mode: [3, 2],
+                            mode2: Some([1, 3]),
+                            ..at.waves
+                        },
+                        ..at
+                    },
+                    "orbit-trap-drum-two-modes",
+                ),
                 // F4 part 4: the outline's grid on the GPU against core's, which the aggregates fold.
                 (M::OrbitTrap, T::Outline, 1.0, at, "orbit-trap-outline"),
                 (M::TriangleIneq, T::Point, 1.0, at, "triangle-ineq"),
@@ -9077,6 +9220,113 @@ impl FractadyneApp {
                 // The sine wave with its harmonics overlaid (user 2026-11-25): the count through the
                 // uniform, the waves' pipelines and the aggregates.
                 (T::Sine, P { sine_harmonics: 4, phase: 30.0, ..d }, "sine wave with 4 harmonics overlaid at phase 30"),
+                // The vibrating ring (coloring plan §12): its lobes and amplitude through the uniform and
+                // the aggregates, standing at a phase, and running (its phase a turn).
+                (T::RingWave, d, "vibrating ring"),
+                (
+                    T::RingWave,
+                    P {
+                        phase: 60.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            lobes: 9,
+                            amplitude: 0.5,
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "vibrating ring of 9 lobes at amplitude 0.5, phase 60",
+                ),
+                (
+                    T::RingWave,
+                    P {
+                        phase: 45.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            wave: fractadyne_core::coloring::RingWave::Running,
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "running ring at phase 45",
+                ),
+                // The ripples (coloring plan §12): their rings, their last one from where the trap sits,
+                // moved out by the phase.
+                (T::Ripples, d, "ripples"),
+                (
+                    T::Ripples,
+                    P {
+                        phase: 120.0,
+                        size: 0.6,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            rings: 7,
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "ripples of 7 rings at size 0.6, phase 120",
+                ),
+                // The vibrating polygon (coloring plan §12): together at its defaults, and a hexagon
+                // alternately in its third mode, turned.
+                (T::PolygonWave, d, "vibrating polygon"),
+                (
+                    T::PolygonWave,
+                    P {
+                        phase: 200.0,
+                        rotation: 15.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            sides: 6,
+                            edge_mode: 3,
+                            edges: fractadyne_core::coloring::EdgeMotion::Alternate,
+                            amplitude: 0.15,
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "hexagon alternately in mode 3, turned 15, phase 200",
+                ),
+                // The round drum (coloring plan §12): its default mode, and mode (2, 3) turned by a
+                // phase.
+                (T::Drum, d, "round drum"),
+                (
+                    T::Drum,
+                    P {
+                        phase: 70.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            mode: [2, 3],
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "round drum in mode (2, 3), phase 70",
+                ),
+                // The square plate (step 7), with a second mode.
+                (
+                    T::Drum,
+                    P {
+                        phase: 30.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            drum: fractadyne_core::coloring::DrumShape::Square,
+                            mode: [3, 1],
+                            mode2: Some([0, 4]),
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "square plate (3, 1) with (0, 4), phase 30",
+                ),
+                // The round drum with two modes (step 8).
+                (
+                    T::Drum,
+                    P {
+                        phase: 135.0,
+                        waves: fractadyne_core::coloring::TrapWaves {
+                            mode: [2, 1],
+                            mode2: Some([4, 2]),
+                            ..d.waves
+                        },
+                        ..d
+                    },
+                    "round drum (2, 1) with (4, 2), phase 135",
+                ),
                 (T::Outline, d, "outline (a triangle and a zigzag)"),
                 // The Outline trap from text (0.4.0): "Fd" in the first font the app carries, the
                 // outline the Text… window and `--trap-text` make, through the outline's pipelines.
@@ -13097,6 +13347,35 @@ zoom = \"1e94\"
                 interior_trap_harmonics: 3,
                 trap_sine_harmonics: 4,
                 interior_trap_sine_harmonics: 2,
+                // The vibrating ring's settings (coloring plan §12), every one off its default (the
+                // check fails a field the test leaves at it: the inside's wave was, 2026-12-10).
+                trap_wave: "running".into(),
+                interior_trap_wave: "running".into(),
+                trap_lobes: 5,
+                interior_trap_lobes: 8,
+                trap_amplitude: 0.6,
+                interior_trap_amplitude: 0.25,
+                trap_rings: 6,
+                interior_trap_rings: 3,
+                trap_sides: 7,
+                interior_trap_sides: 4,
+                trap_edge_mode: 2,
+                interior_trap_edge_mode: 3,
+                trap_edges: "in-turn".into(),
+                interior_trap_edges: "alternate".into(),
+                trap_mode_m: 4,
+                trap_mode_n: 3,
+                interior_trap_mode_m: 1,
+                // Off its default, 2, as every field here must be.
+                interior_trap_mode_n: 3,
+                trap_drum: "square".into(),
+                interior_trap_drum: "square".into(),
+                trap_mode2: true,
+                interior_trap_mode2: true,
+                trap_mode2_m: 1,
+                trap_mode2_n: 4,
+                interior_trap_mode2_m: 3,
+                interior_trap_mode2_n: 6,
                 // A drawing's outline (F4 part 4), its canonical text, and the file it came from.
                 trap_outline: "M -1 0 L 1 0 L 0 1 L -1 0".into(),
                 trap_outline_name: "triangle.svg".into(),

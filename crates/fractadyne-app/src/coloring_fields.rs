@@ -222,7 +222,7 @@ pub(crate) fn inside_color_used(s: &ColoringSpec) -> bool {
 }
 
 /// The table, in the order a view writes its keys. A row's parents come before it.
-pub(crate) const FIELDS: [Field; 88] = [
+pub(crate) const FIELDS: [Field; 114] = [
     Field {
         key: "method",
         name: "coloring method",
@@ -504,7 +504,7 @@ pub(crate) const FIELDS: [Field; 88] = [
     Field {
         key: "trap",
         name: "orbit trap",
-        doc: "The orbit trap's shape: point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave or outline (a drawing's, which the view carries as `trap_outline`; method \"trap\", or an inside colored by the trap).",
+        doc: "The orbit trap's shape: point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline (a drawing's, which the view carries as `trap_outline`), ring-wave (a ring vibrating in its lobes), ripples (rings moving outward) or polygon-wave (a polygon whose edges vibrate) (method \"trap\", or an inside colored by the trap).",
         access: Access::Choice(|s| &s.trap_type, |s, v| s.trap_type = v.to_string(), || {
             TrapType::ALL.iter().map(|t| t.key()).collect()
         }),
@@ -614,6 +614,126 @@ pub(crate) const FIELDS: [Field; 88] = [
         shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type).spec().overlaid,
     },
     Field {
+        key: "trap_wave",
+        name: "trap wave",
+        doc: "The vibrating ring trap's wave: standing, whose phase swells and shrinks alternate lobes in place (the plain circle at 90 degrees), or running, whose phase runs the lobes round the ring, one lobe every 360 (the shapes with a wave: ring-wave).",
+        access: Access::Choice(|s| &s.trap_wave, |s, v| s.trap_wave = v.to_string(), || {
+            fractadyne_core::coloring::RingWave::ALL.iter().map(|w| w.key()).collect()
+        }),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::RingWave,
+    },
+    Field {
+        key: "trap_lobes",
+        name: "trap lobes",
+        doc: "The vibrating ring trap's lobes, 2 to 24 (ring-wave).",
+        access: Access::Count(|s| s.trap_lobes, |s, v| s.trap_lobes = v, *slider_range::TRAP_LOBES.start(), *slider_range::TRAP_LOBES.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::RingWave,
+    },
+    Field {
+        key: "trap_amplitude",
+        name: "trap amplitude",
+        doc: "How far the vibrating ring trap's lobes swing, as a part of its radius, 0 (a circle) to 0.9 (ring-wave); the vibrating polygon's edges, as a part of an edge, up to its own bound (polygon-wave).",
+        access: Access::Real(
+            |s| s.trap_amplitude,
+            |s, v| s.trap_amplitude = v,
+            *slider_range::TRAP_AMPLITUDE.start(),
+            *slider_range::TRAP_AMPLITUDE.end(),
+        ),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && matches!(TrapType::from_key(&s.trap_type), TrapType::RingWave | TrapType::PolygonWave),
+    },
+    Field {
+        key: "trap_rings",
+        name: "trap rings",
+        doc: "How many of the ripples trap's rings fit within its size, 1 to 32; they go on at that spacing out to the escape circle (ripples).",
+        access: Access::Count(|s| s.trap_rings, |s, v| s.trap_rings = v, *slider_range::TRAP_RINGS.start(), *slider_range::TRAP_RINGS.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Ripples,
+    },
+    Field {
+        key: "trap_sides",
+        name: "trap sides",
+        doc: "The vibrating polygon trap's sides, 3 to 12 (polygon-wave).",
+        access: Access::Count(|s| s.trap_sides, |s, v| s.trap_sides = v, *slider_range::TRAP_SIDES.start(), *slider_range::TRAP_SIDES.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::PolygonWave,
+    },
+    Field {
+        key: "trap_edge_mode",
+        name: "trap edge mode",
+        doc: "The vibrating polygon's edges' mode, 1 to 8: how many half waves each edge, pinned at its corners, swings in (polygon-wave).",
+        access: Access::Count(
+            |s| s.trap_edge_mode,
+            |s, v| s.trap_edge_mode = v,
+            *slider_range::TRAP_EDGE_MODE.start(),
+            *slider_range::TRAP_EDGE_MODE.end(),
+        ),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::PolygonWave,
+    },
+    Field {
+        key: "trap_edges",
+        name: "trap edges",
+        doc: "How the vibrating polygon's edges swing: together, alternate (every other edge the other way; even sides only, together otherwise) or in-turn (the swell walks round the polygon, one edge every 360/n degrees of phase) (polygon-wave).",
+        access: Access::Choice(|s| &s.trap_edges, |s, v| s.trap_edges = v.to_string(), || {
+            fractadyne_core::coloring::EdgeMotion::ALL.iter().map(|m| m.key()).collect()
+        }),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::PolygonWave,
+    },
+    Field {
+        key: "trap_drum",
+        name: "trap drum shape",
+        doc: "The drum trap's outline: round (a drumhead's still diameters and circles) or square (a plate's Chladni figure) (drum).",
+        access: Access::Choice(|s| &s.trap_drum, |s, v| s.trap_drum = v.to_string(), || {
+            fractadyne_core::coloring::DrumShape::ALL.iter().map(|d| d.key()).collect()
+        }),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum,
+    },
+    Field {
+        key: "trap_mode_m",
+        name: "trap drum mode m",
+        doc: "The drum trap's mode, its m: a round drum's still diameters, 0 to 8 (the phase turns it 180/m degrees every 360); a square plate's m, 0 to 8, never equal to n, in A = cos(n pi X) cos(m pi Y) and B = cos(m pi X) cos(n pi Y) (drum).",
+        access: Access::Count(|s| s.trap_mode_m, |s, v| s.trap_mode_m = v, *slider_range::TRAP_PLATE_MODE.start(), *slider_range::TRAP_PLATE_MODE.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum,
+    },
+    Field {
+        key: "trap_mode_n",
+        name: "trap drum mode n",
+        doc: "The drum trap's mode, its n: a round drum's still circles with its rim, 1 to 4, at the zeros of the Bessel function J_m; a square plate's n, 0 to 8, never equal to m (drum).",
+        access: Access::Count(|s| s.trap_mode_n, |s, v| s.trap_mode_n = v, *slider_range::TRAP_PLATE_MODE.start(), *slider_range::TRAP_PLATE_MODE.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum,
+    },
+    Field {
+        key: "trap_mode2",
+        name: "trap drum second mode",
+        doc: "A second mode on the drum, which the phase blends with the first: cos(phase) times the first's figure plus sin(phase) times the second's; never the first again (nor, on the square plate, the first with m and n swapped) (drum).",
+        access: Access::Flag(|s| s.trap_mode2, |s, v| s.trap_mode2 = v),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum,
+    },
+    Field {
+        key: "trap_mode2_m",
+        name: "trap drum second mode m",
+        doc: "The drum's second mode's m, 0 to 8 (with `trap_mode2`): a round drum's diameters, a square plate's m, never equal to its n.",
+        access: Access::Count(|s| s.trap_mode2_m, |s, v| s.trap_mode2_m = v, *slider_range::TRAP_PLATE_MODE.start(), *slider_range::TRAP_PLATE_MODE.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum && s.trap_mode2,
+    },
+    Field {
+        key: "trap_mode2_n",
+        name: "trap drum second mode n",
+        doc: "The drum's second mode's n (with `trap_mode2`): a round drum's circles, 1 to 4, a square plate's n, 0 to 8, never equal to its m.",
+        access: Access::Count(|s| s.trap_mode2_n, |s, v| s.trap_mode2_n = v, *slider_range::TRAP_PLATE_MODE.start(), *slider_range::TRAP_PLATE_MODE.end()),
+        parents: &["method", "interior", "trap"],
+        shows: |s| trap_drawn(s) && TrapType::from_key(&s.trap_type) == TrapType::Drum && s.trap_mode2,
+    },
+    Field {
         key: "trap_tail",
         name: "trap tail",
         doc: "The trap's hits aged by their distance from the orbit's end, each counting as twice as far for every `trap_tail_len` iterations before it, the trap's and the inside's own: draws the trap again at depth, where every orbit comes nearest it in the stretch all of them share (method \"trap\", or an inside colored by the trap).",
@@ -637,7 +757,7 @@ pub(crate) const FIELDS: [Field; 88] = [
     Field {
         key: "interior_trap",
         name: "inside trap",
-        doc: "The inside's own trap shape, point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave or outline, when the trap method colors the inside by a trap (the inside's own placement in the keys after). Left out: the method's trap.",
+        doc: "The inside's own trap shape, point, cross, circle, line, square, hexagon, star, sine, s-curve, sinc, square-wave, outline, ring-wave, ripples or polygon-wave, when the trap method colors the inside by a trap (the inside's own placement in the keys after). Left out: the method's trap.",
         access: Access::Choice(|s| &s.interior_trap, |s, v| s.interior_trap = v.to_string(), || {
             TrapType::ALL.iter().map(|t| t.key()).collect()
         }),
@@ -725,6 +845,161 @@ pub(crate) const FIELDS: [Field; 88] = [
         ),
         parents: &["method", "interior", "interior_trap"],
         shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap).spec().overlaid,
+    },
+    Field {
+        key: "interior_trap_wave",
+        name: "inside trap wave",
+        doc: "The inside's own vibrating ring's wave, as `trap_wave`.",
+        access: Access::Choice(|s| &s.interior_trap_wave, |s, v| s.interior_trap_wave = v.to_string(), || {
+            fractadyne_core::coloring::RingWave::ALL.iter().map(|w| w.key()).collect()
+        }),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::RingWave,
+    },
+    Field {
+        key: "interior_trap_lobes",
+        name: "inside trap lobes",
+        doc: "The inside's own vibrating ring's lobes, as `trap_lobes`.",
+        access: Access::Count(
+            |s| s.interior_trap_lobes,
+            |s, v| s.interior_trap_lobes = v,
+            *slider_range::TRAP_LOBES.start(),
+            *slider_range::TRAP_LOBES.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::RingWave,
+    },
+    Field {
+        key: "interior_trap_amplitude",
+        name: "inside trap amplitude",
+        doc: "The inside's own vibrating ring's amplitude, as `trap_amplitude`.",
+        access: Access::Real(
+            |s| s.interior_trap_amplitude,
+            |s, v| s.interior_trap_amplitude = v,
+            *slider_range::TRAP_AMPLITUDE.start(),
+            *slider_range::TRAP_AMPLITUDE.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && matches!(TrapType::from_key(&s.interior_trap), TrapType::RingWave | TrapType::PolygonWave),
+    },
+    Field {
+        key: "interior_trap_rings",
+        name: "inside trap rings",
+        doc: "The inside's own ripples' rings, as `trap_rings`.",
+        access: Access::Count(
+            |s| s.interior_trap_rings,
+            |s, v| s.interior_trap_rings = v,
+            *slider_range::TRAP_RINGS.start(),
+            *slider_range::TRAP_RINGS.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Ripples,
+    },
+    Field {
+        key: "interior_trap_sides",
+        name: "inside trap sides",
+        doc: "The inside's own vibrating polygon's sides, as `trap_sides`.",
+        access: Access::Count(
+            |s| s.interior_trap_sides,
+            |s, v| s.interior_trap_sides = v,
+            *slider_range::TRAP_SIDES.start(),
+            *slider_range::TRAP_SIDES.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::PolygonWave,
+    },
+    Field {
+        key: "interior_trap_edge_mode",
+        name: "inside trap edge mode",
+        doc: "The inside's own vibrating polygon's edge mode, as `trap_edge_mode`.",
+        access: Access::Count(
+            |s| s.interior_trap_edge_mode,
+            |s, v| s.interior_trap_edge_mode = v,
+            *slider_range::TRAP_EDGE_MODE.start(),
+            *slider_range::TRAP_EDGE_MODE.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::PolygonWave,
+    },
+    Field {
+        key: "interior_trap_edges",
+        name: "inside trap edges",
+        doc: "How the inside's own vibrating polygon's edges swing, as `trap_edges`.",
+        access: Access::Choice(|s| &s.interior_trap_edges, |s, v| s.interior_trap_edges = v.to_string(), || {
+            fractadyne_core::coloring::EdgeMotion::ALL.iter().map(|m| m.key()).collect()
+        }),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::PolygonWave,
+    },
+    Field {
+        key: "interior_trap_drum",
+        name: "inside trap drum shape",
+        doc: "The inside's own drum's outline, as `trap_drum`.",
+        access: Access::Choice(|s| &s.interior_trap_drum, |s, v| s.interior_trap_drum = v.to_string(), || {
+            fractadyne_core::coloring::DrumShape::ALL.iter().map(|d| d.key()).collect()
+        }),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum,
+    },
+    Field {
+        key: "interior_trap_mode_m",
+        name: "inside trap drum mode m",
+        doc: "The inside's own drum's mode m, as `trap_mode_m`.",
+        access: Access::Count(
+            |s| s.interior_trap_mode_m,
+            |s, v| s.interior_trap_mode_m = v,
+            *slider_range::TRAP_PLATE_MODE.start(),
+            *slider_range::TRAP_PLATE_MODE.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum,
+    },
+    Field {
+        key: "interior_trap_mode_n",
+        name: "inside trap drum mode n",
+        doc: "The inside's own drum's mode n, as `trap_mode_n`.",
+        access: Access::Count(
+            |s| s.interior_trap_mode_n,
+            |s, v| s.interior_trap_mode_n = v,
+            *slider_range::TRAP_PLATE_MODE.start(),
+            *slider_range::TRAP_PLATE_MODE.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum,
+    },
+    Field {
+        key: "interior_trap_mode2",
+        name: "inside trap drum second mode",
+        doc: "A second mode on the inside's own drum, as `trap_mode2`.",
+        access: Access::Flag(|s| s.interior_trap_mode2, |s, v| s.interior_trap_mode2 = v),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum,
+    },
+    Field {
+        key: "interior_trap_mode2_m",
+        name: "inside trap drum second mode m",
+        doc: "The inside's own drum's second mode's m, as `trap_mode2_m`.",
+        access: Access::Count(
+            |s| s.interior_trap_mode2_m,
+            |s, v| s.interior_trap_mode2_m = v,
+            *slider_range::TRAP_PLATE_MODE.start(),
+            *slider_range::TRAP_PLATE_MODE.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum && s.interior_trap_mode2,
+    },
+    Field {
+        key: "interior_trap_mode2_n",
+        name: "inside trap drum second mode n",
+        doc: "The inside's own drum's second mode's n, as `trap_mode2_n`.",
+        access: Access::Count(
+            |s| s.interior_trap_mode2_n,
+            |s, v| s.interior_trap_mode2_n = v,
+            *slider_range::TRAP_PLATE_MODE.start(),
+            *slider_range::TRAP_PLATE_MODE.end(),
+        ),
+        parents: &["method", "interior", "interior_trap"],
+        shows: |s| inside_own_trap(s) && TrapType::from_key(&s.interior_trap) == TrapType::Drum && s.interior_trap_mode2,
     },
     Field {
         key: "light",

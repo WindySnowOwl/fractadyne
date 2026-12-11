@@ -348,7 +348,7 @@ fn the_renderer_module_survives_its_pipeline_constants() {
             .validate(&module)
             .unwrap_or_else(|e| panic!("{e:?}"));
         for on in [0.0, 1.0] {
-            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "PERIOD_WALK"]
+            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "TRAP_NODAL", "TRAP_CHLADNI", "TRAP_EDGE_WAVES", "TRAP_DRAWING", "PERIOD_WALK"]
                 .iter()
                 .map(|k| (k.to_string(), on))
                 .collect();
@@ -361,10 +361,12 @@ fn the_renderer_module_survives_its_pipeline_constants() {
 
 /// A frame needs a tier's trap shapes compiled in exactly when it accumulates the trap and its trap
 /// or the inside's own is of that tier, the higher of the two; the constants then carry
-/// `TRAP_EXTRA`, for the waves `TRAP_WAVES` with it, and for the outline `TRAP_DRAWING` with both.
+/// `TRAP_EXTRA`, for the waves `TRAP_WAVES` with it, for the drum `TRAP_NODAL` with both, for the
+/// square plate `TRAP_CHLADNI` with those, for the vibrating polygon `TRAP_EDGE_WAVES` with those, and
+/// for the outline `TRAP_DRAWING` with all five.
 #[test]
 fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
-    use super::TrapTier::{Base, Extra, Outline, Waves};
+    use super::TrapTier::{Base, Chladni, Drum, Extra, Outline, Polygon, Waves};
     use fractadyne_core::coloring::{Stat, StatSet, TrapPlace, TrapType};
     let trap = StatSet::of(Stat::Trap);
     for t in TrapType::ALL {
@@ -391,8 +393,84 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
     assert_eq!(super::trap_tier(trap, TrapType::Star.gpu_id(), stray.for_shape(TrapType::Star), None), Extra);
     let of = |tier| TrapType::ALL.iter().filter(|t| t.spec().tier == tier).map(|t| t.key()).collect::<Vec<_>>();
     assert_eq!(of(Extra), ["line", "square", "hexagon", "star", "sine", "s-curve"]);
-    assert_eq!(of(Waves), ["sinc", "square-wave"]);
+    // The vibrating ring (coloring plan §12) with them: its code there cost the square wave's frames
+    // +0.7% (eight alternated rounds, 2026-12-10); the ripples too.
+    assert_eq!(of(Waves), ["sinc", "square-wave", "ring-wave", "ripples"]);
+    // The drum in its own: in the waves' it cost the ripples' frames 4.4% (2026-12-10).
+    assert_eq!(of(Drum), ["drum"]);
+    // The vibrating polygon in its own: in the waves' it cost their frames 9-10%, in the outline's the
+    // outline's code cost its frames 80% (2026-12-10).
+    assert_eq!(of(Polygon), ["polygon-wave"]);
     assert_eq!(of(Outline), ["outline"]);
+    // The polygon with an outline inside takes the outline's pipelines, which carry it; with a wave,
+    // its own, which carry the waves.
+    let d = TrapPlace::DEFAULT;
+    let poly = TrapType::PolygonWave.gpu_id();
+    assert_eq!(
+        super::trap_tier(trap, poly, d, Some((TrapType::Outline, d))),
+        Outline
+    );
+    assert_eq!(
+        super::trap_tier(trap, poly, d, Some((TrapType::RingWave, d))),
+        Polygon
+    );
+    assert_eq!(
+        super::trap_tier(
+            trap,
+            TrapType::Sinc.gpu_id(),
+            d,
+            Some((TrapType::PolygonWave, d))
+        ),
+        Polygon
+    );
+    // The drum with the polygon inside takes the polygon's pipelines, which carry it.
+    assert_eq!(
+        super::trap_tier(
+            trap,
+            TrapType::Drum.gpu_id(),
+            d,
+            Some((TrapType::PolygonWave, d))
+        ),
+        Polygon
+    );
+    assert_eq!(
+        super::trap_tier(
+            trap,
+            TrapType::Drum.gpu_id(),
+            d,
+            Some((TrapType::Ripples, d))
+        ),
+        Drum
+    );
+    // The drum as a square plate takes the plate's (its placement says so: `TrapType::tier_for`), the
+    // trap's or the inside's; with the polygon inside, the polygon's, which carry it.
+    let square = TrapPlace {
+        waves: fractadyne_core::coloring::TrapWaves {
+            drum: fractadyne_core::coloring::DrumShape::Square,
+            ..fractadyne_core::coloring::TrapWaves::DEFAULT
+        },
+        ..d
+    };
+    let drum_id = TrapType::Drum.gpu_id();
+    assert_eq!(super::trap_tier(trap, drum_id, square, None), Chladni);
+    assert_eq!(
+        super::trap_tier(
+            trap,
+            TrapType::Point.gpu_id(),
+            d,
+            Some((TrapType::Drum, square))
+        ),
+        Chladni
+    );
+    assert_eq!(
+        super::trap_tier(trap, drum_id, d, Some((TrapType::Drum, square))),
+        Chladni
+    );
+    assert_eq!(
+        super::trap_tier(trap, drum_id, square, Some((TrapType::PolygonWave, d))),
+        Polygon
+    );
+    assert!(Drum < Chladni && Chladni < Polygon);
     assert!(
         super::iter_constants(false, Base, false, false).is_empty(),
         "every other pipeline as before"
@@ -420,15 +498,85 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
     // The outline's (F4 part 4) carry every switch; the waves' and the six shapes' none of it.
     let outline = super::iter_constants(false, Outline, false, false);
     assert_eq!(
-        (outline.get("TRAP_EXTRA"), outline.get("TRAP_WAVES"), outline.get("TRAP_DRAWING"), outline.len()),
-        (Some(&1.0), Some(&1.0), Some(&1.0), 3)
+        (
+            outline.get("TRAP_EXTRA"),
+            outline.get("TRAP_WAVES"),
+            outline.get("TRAP_NODAL"),
+            outline.get("TRAP_CHLADNI"),
+            outline.get("TRAP_EDGE_WAVES"),
+            outline.get("TRAP_DRAWING"),
+            outline.len()
+        ),
+        (
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            6
+        )
     );
     assert_eq!(
         super::iter_constants(false, Waves, false, false).get("TRAP_DRAWING"),
         None,
         "the waves' pipelines as before"
     );
-    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 4);
+    assert_eq!(
+        super::iter_constants(false, Waves, false, false).get("TRAP_EDGE_WAVES"),
+        None,
+        "the waves' pipelines as before"
+    );
+    // The polygon's carry the waves', the drum's, the plate's and its own, never the outline's.
+    let polygon = super::iter_constants(false, Polygon, false, false);
+    assert_eq!(
+        (
+            polygon.get("TRAP_EXTRA"),
+            polygon.get("TRAP_WAVES"),
+            polygon.get("TRAP_NODAL"),
+            polygon.get("TRAP_CHLADNI"),
+            polygon.get("TRAP_EDGE_WAVES"),
+            polygon.get("TRAP_DRAWING"),
+            polygon.len()
+        ),
+        (
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            Some(&1.0),
+            None,
+            5
+        )
+    );
+    // The drum's carry the waves' and its own, never the plate's, the polygon's or the outline's; the
+    // plate's the drum's too.
+    let drum = super::iter_constants(false, Drum, false, false);
+    assert_eq!(
+        (
+            drum.get("TRAP_NODAL"),
+            drum.get("TRAP_CHLADNI"),
+            drum.get("TRAP_EDGE_WAVES"),
+            drum.get("TRAP_DRAWING"),
+            drum.len()
+        ),
+        (Some(&1.0), None, None, None, 3)
+    );
+    let plate = super::iter_constants(false, Chladni, false, false);
+    assert_eq!(
+        (
+            plate.get("TRAP_NODAL"),
+            plate.get("TRAP_CHLADNI"),
+            plate.get("TRAP_EDGE_WAVES"),
+            plate.len()
+        ),
+        (Some(&1.0), Some(&1.0), None, 4)
+    );
+    assert_eq!(
+        super::iter_constants(false, Waves, false, false).get("TRAP_NODAL"),
+        None
+    );
+    assert_eq!(super::iter_constants(true, Outline, false, false).len(), 7);
     assert_eq!(
         super::iter_constants(true, Base, false, false).get("RN_BLA"),
         Some(&1.0)
@@ -470,6 +618,88 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
             None
         );
     }
+}
+
+/// ⛔Every combination of switches has its own constants and its own pipeline slot. The maps and the
+/// slots are packed by the tier's number, so a tier added moves every bit above it (the vibrating
+/// polygon's, 2026-12-10, made five tiers, which need the third bit the walk's had): each combination
+/// is checked whole, not one switch at a time.
+#[test]
+fn every_switch_combination_has_its_own_constants_and_slot() {
+    use super::TrapTier;
+    let mut iter_slots = std::collections::HashSet::new();
+    let mut walk_slots = std::collections::HashSet::new();
+    for tier in TrapTier::ALL {
+        for fe in [false, true] {
+            let s = super::trap_walk_slot(tier, fe);
+            assert!(
+                s < 2 * super::TIERS && walk_slots.insert(s),
+                "trap walk {tier:?} {fe}: slot {s}"
+            );
+        }
+        for walk in [false, true] {
+            for shape in [false, true] {
+                if tier != TrapTier::Base || walk || shape {
+                    let s = super::iter_slot(tier, walk, shape);
+                    assert!(
+                        s < 4 * super::TIERS - 1 && iter_slots.insert(s),
+                        "{tier:?} {walk} {shape}: slot {s}"
+                    );
+                }
+                for rn_bla in [false, true] {
+                    let mut want: Vec<&str> = Vec::new();
+                    for (on, k) in [
+                        (rn_bla, "RN_BLA"),
+                        (walk, "PERIOD_WALK"),
+                        (shape, "SHAPE"),
+                        (tier >= TrapTier::Extra, "TRAP_EXTRA"),
+                        (tier >= TrapTier::Waves, "TRAP_WAVES"),
+                        (tier >= TrapTier::Drum, "TRAP_NODAL"),
+                        (tier >= TrapTier::Chladni, "TRAP_CHLADNI"),
+                        (tier >= TrapTier::Polygon, "TRAP_EDGE_WAVES"),
+                        (tier >= TrapTier::Outline, "TRAP_DRAWING"),
+                    ] {
+                        if on {
+                            want.push(k);
+                        }
+                    }
+                    let keys = |m: &std::collections::HashMap<String, f64>| {
+                        let mut k: Vec<String> = m.keys().cloned().collect();
+                        k.sort();
+                        k
+                    };
+                    let mut sorted: Vec<String> = want.iter().map(|k| k.to_string()).collect();
+                    sorted.sort();
+                    let what = format!("{tier:?} rn_bla {rn_bla} walk {walk} shape {shape}");
+                    assert_eq!(
+                        keys(super::iter_constants(rn_bla, tier, walk, shape)),
+                        sorted,
+                        "{what}"
+                    );
+                    if !shape {
+                        // A chunk pass: CHUNK_AUX on top with `aux`, the iterate's own without.
+                        let mut aux = sorted.clone();
+                        aux.push("CHUNK_AUX".to_string());
+                        aux.sort();
+                        assert_eq!(
+                            keys(super::chunk_constants(rn_bla, tier, true, walk)),
+                            aux,
+                            "{what} aux"
+                        );
+                        assert_eq!(
+                            keys(super::chunk_constants(rn_bla, tier, false, walk)),
+                            sorted,
+                            "{what} plain"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(
+        (iter_slots.len(), walk_slots.len()),
+        (4 * super::TIERS - 1, 2 * super::TIERS)
+    );
 }
 
 /// The inside's own trap reaches the shader only while the trap is accumulated, with its shape; the
@@ -588,4 +818,80 @@ fn the_outline_row_points_at_its_parts_from_its_base() {
     assert_eq!(super::outline_row(1000, Some(&o), false), [0; 4]);
     assert_eq!(super::outline_row(1000, None, true), [0; 4]);
     assert_eq!(l.len as usize, o.data.len());
+}
+
+/// A round drum with two modes reads its radial table where the frame put it (coloring plan §12, step
+/// 8): the tables after the outline, the trap's first, then the inside's own; its third word says where.
+#[test]
+fn a_two_mode_drum_reads_its_table_where_the_frame_put_it() {
+    use fractadyne_core::coloring::{Stat, StatSet, TrapPlace, TrapType, TrapWaves, DRUM_TABLE_N};
+    let two = |m2| {
+        TrapPlace {
+            waves: TrapWaves {
+                mode2: Some(m2),
+                ..TrapWaves::DEFAULT
+            },
+            ..TrapPlace::DEFAULT
+        }
+        .for_shape(TrapType::Drum)
+    };
+    let drum = TrapType::Drum.gpu_id();
+    let n = DRUM_TABLE_N as u32;
+    let (t, i) = super::trap_wave_rows(
+        drum,
+        two([1, 3]),
+        Some((TrapType::Drum, two([0, 2]))),
+        true,
+        1000,
+    );
+    assert_eq!((t[2], i[2]), (1000, 1000 + n));
+    assert_eq!([t[0], t[1], t[3]], [1 | 3 << 8, 3 | 2 << 8 | 1 << 17, 0]);
+    // The inside's alone: first.
+    let (t, i) = super::trap_wave_rows(
+        TrapType::Circle.gpu_id(),
+        TrapPlace::DEFAULT,
+        Some((TrapType::Drum, two([0, 2]))),
+        true,
+        1000,
+    );
+    assert_eq!((t[2], i[2]), (0, 1000));
+    // Not accumulated: no words, no tables.
+    assert_eq!(
+        super::trap_wave_rows(drum, two([1, 3]), None, false, 1000),
+        ([0; 4], [0; 4])
+    );
+    assert_eq!(
+        super::drum_table_modes(drum, two([1, 3]), None, false),
+        [None, None]
+    );
+    let modes =
+        super::drum_table_modes(drum, two([1, 3]), Some((TrapType::Drum, two([0, 2]))), true);
+    assert_eq!(modes, [Some(([3, 2], [1, 3])), Some(([3, 2], [0, 2]))]);
+    assert_eq!(super::drum_tables_len(modes), 2 * DRUM_TABLE_N);
+    let data = super::drum_tables(modes);
+    assert_eq!(data.len(), 2 * DRUM_TABLE_N);
+    assert_eq!(
+        data[..DRUM_TABLE_N],
+        fractadyne_core::coloring::drum_table([3, 2], [1, 3])[..]
+    );
+    assert_ne!(
+        super::drum_tables_key(modes),
+        super::drum_tables_key([modes[0], None])
+    );
+    assert_ne!(
+        super::drum_tables_key(modes),
+        super::drum_tables_key([modes[1], modes[0]])
+    );
+    // A one-mode drum reads none, and its words stay its own.
+    let one = TrapPlace::DEFAULT.for_shape(TrapType::Drum);
+    assert_eq!(super::drum_table_modes(drum, one, None, true), [None, None]);
+    assert_eq!(
+        super::trap_wave_rows(drum, one, None, true, 1000).0,
+        one.wave_words(TrapType::Drum)
+    );
+    // Its tier: the Chladni figures'.
+    assert_eq!(
+        super::trap_tier(StatSet::of(Stat::Trap), drum, two([1, 3]), None),
+        super::TrapTier::Chladni
+    );
 }

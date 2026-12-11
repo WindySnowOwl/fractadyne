@@ -2469,3 +2469,167 @@ What the work changes (the rules §11's trap work left, kept):
 | 9     | The translations, CHANGELOG, Help, the gate (self-test, both cards' walks, PLUTO)                                                                                                                                                                                                                                                          |
 
 Nothing is left to ask before the work starts: the user answered every question on 2026-12-08.
+
+### §12 as built (`feat/standing-waves`, from 2026-12-10)
+
+1. **Step 1, the ring and the ripples** (2026-12-10): `circular-waves/defaults_ring.py` drew the ring
+   (standing at 0° and 60°, running at 30°; lobes 3, 6 and 12; amplitude 0.15, 0.3 and 0.5) and the
+   ripples (2, 4, 8 and 16 rings; phase 0° and 180°) at the overview, the seahorse valley, the
+   period-3 minibrot whole and a Julia set (c = -0.8 + 0.156i), looked at 1:1. The plan's defaults
+   hold: six lobes and 0.3 read clearly at every view, 0.15 is faint and 0.5 crowds the set; four
+   rings stay clean where eight and sixteen turn busy. ⛔A frame INSIDE a minibrot shows nothing of a
+   trap but rays from its center: frame a minibrot whole. The drums' and the polygon's defaults are
+   still to look at (their steps).
+2. **Step 2** (2026-12-10): `TrapWaves` (core) on `TrapPlace::waves`, reset to its defaults by
+   `for_shape` for every shape that reads none (`TrapType::reads_waves`, none yet); `TrapWaves::words`,
+   the shader's four words a trap (`trap_wave`, `trap_in_wave`: two rows at the end of the iterate
+   uniform, so no field moved), zeros for such a shape; the placement's key bits 7 words to 11 (the
+   keys live in memory only). Gate: 21 `--render`s (every shape, a moved, a phased, a pivoted trap, the
+   tail, the inside's own trap, a Julia set, 1e12x, two non-trap methods) bit for bit the old build's,
+   RTX 3080.
+3. **Step 3, the vibrating ring** (2026-12-10): `TrapType::RingWave` (`ring-wave`, GPU id 12), in the
+   Waves tier. Its distance (`ring_wave`, the shader's `trap_ring_wave`): the planned first-order form,
+   ⭐held to the band 1 ± |a| the ring lies in, so a point nearer the center than 1 − |a| is at least that
+   far. Without it the first-order form falls to 0 at the center (r′/ρ grows without end; in f32 it
+   overflows), and every orbit passing near 0 drew as on the ring; against a brute-force distance to the
+   sampled curve (`circular-waves/ring_dist_check.py`) twelve lobes' median error went from 0.29 to
+   0.04. At ρ = 0 exactly, 1 − |a| (WGSL leaves atan2(0, 0) to the implementation). Standing: phased,
+   the swing a·cos φ in the shader. Running: `TrapType::phase_rule` folds the phase into the turn,
+   360°/n a full wave, as the plan said; no shader code of its own. The lobes ride `trap_harm` (the
+   count, `TrapPlace::count`), the amplitude `trap_wave`; each shape packs only what it reads
+   (`TrapWaves::words`). Closed (`unit_radius_waves` for Place on the cycle). Measured on the RTX 3080:
+   the GPU's trap lane against a float64 twin at the overview, median relative error 2e-7 (the circle
+   trap's tail of diverging boundary orbits, 186 pixels over 1e-3, the same for the ring at amplitude 0,
+   and the ring's own close to it); its step costs 1.34 direct steps (the neck at 1e3x, 800x500, 50,000
+   iterations, 146 ms against Smooth's 62.5; the circle 0.37 in the same runs), priced 1.5; the square
+   wave's frames with its code in the tier, +0.7% over eight alternated rounds (+2.0% over the first
+   three), the sinc's −0.5%: in Waves. The gate's 21 renders still bit for bit. Plumbing: the session
+   (`trap_wave`, `trap_lobes`, `trap_amplitude` and the inside's), view keys, tour fields and TOURS.md,
+   `--trap-wave|lobes|amplitude` and `--interior-trap-…`, the panel's Wave, Lobes and Amplitude rows,
+   nine messages in all 15 languages (drafts). Self-test cases in `trap-place` and the BLA fold group.
+   ⛔Not run yet: the self-test, a UI walk with the new rows, PLUTO (the session was locked).
+4. **Step 4, the ripples** (2026-12-10): `TrapType::Ripples` (`ripples`, GPU id 13), in the Waves tier,
+   phased, not turned (round), closed (its size is its outline: Place on the cycle scales it). Exact
+   distance (`ripples`, the shader's `trap_ripples`): the nearest of r_k = (k + off)/N, rounded as +0.5
+   and floor in both (WGSL's `round` breaks ties to even), held to ring 0 and the last. The last ring is
+   the placement's (`TrapPlace::wave_words`, `ripples_last`): the last inside the escape circle, radius
+   2 about the origin (`ESCAPE_REACH`), which reaches (2 + |center|)/size of the trap's units from its
+   center, clamped to 4095 rings; it rides `trap_wave`'s third word, the rings `trap_harm`. ⛔`words`
+   moved from the settings alone to the placement for this. RTX 3080: the trap lane against a float64
+   twin, absolute error median 6e-8, 99th percentile 1.4e-6 (relative errors run larger, as every
+   ripple distance is small; the 0.4% of pixels over 1e-5 are mostly late or never escaping orbits,
+   where the f32 and f64 orbits part); the step measured 0.80 direct steps (112 ms against Smooth's 62,
+   six rounds), priced 0.9; with its code in the tier the square wave's frames +0.1%, the ring's +1.3%
+   (six alternated rounds each): in Waves. The gate's 21 renders and two ring renders bit for bit the
+   step before's. Looked at: the overview and a Julia set, rings out to the escape circle and a smooth
+   outside beyond it. Plumbing as the ring's (`trap_rings`, `--trap-rings`, the Rings row, three
+   messages in 15 languages); unit tests (the nearest ring, the phase, the last ring from the center
+   and size, clamps, closed) and self-test cases. ⛔Not run yet, as the ring's: the self-test, a UI
+   walk, PLUTO.
+5. **Step 5, the vibrating polygon** (2026-12-10). Step 1 for it first
+   (`circular-waves/defaults_poly.py`, the four views): five sides, mode 1, together, at the shared
+   amplitude; ⭐the amplitude held under 0.75 of where bowed-in edges meet at the center
+   (`polygon_amplitude_max`), not the prototype's 0.9: at 0.9 the triangle's star collapsed onto its
+   center and broke a minibrot up. `TrapType::PolygonWave` (`polygon-wave`, GPU id 14): the sector's
+   edge and its nearer neighbor, first order in each edge's frame. ⭐Two fixes to the planned form,
+   both found by the unit tests: past a corner the corner's distance, but "past" across the CURVE's
+   normal there, not the straight edge's (across the straight edge's normal the field jumped by
+   √(1 + y′²), 27% at amplitude 0.3: the prototype's faint straight lines from the corners); and each
+   edge's first-order distance held to its band |v| ≥ |amp| (a hexagon in mode 3 had a median error of
+   16% against brute force without it). Alternately is together for odd sides (`for_shape`); the panel
+   grays it out and says why beside it. Place on the cycle: the outline's radius along the ray by
+   halving. RTX 3080: the trap lane against a float64 twin, absolute median 1e-7 (99% 2e-6; ~0.5% over
+   1e-5, as the circle's diverging orbits); its step measured 2.65 direct steps (224 ms against Smooth's
+   61), priced 3.0. ⛔IN THE WAVES TIER IT SLOWED THE OTHER WAVES' FRAMES 9-10% (the ring 142 to 155 ms,
+   the square wave 145 to 160, six alternated rounds): over the plan's 2%. ⛔Nor in the outline's: there
+   the outline's code made the polygon's own frames 80% slower (218-229 ms to 404-409, four rounds),
+   though the polygon's code cost the outline's only 0.3%. ⭐So a tier of its own, `TrapTier::Polygon`
+   (`TRAP_EDGE_WAVES`), BETWEEN the waves' and the outline's: its pipelines carry the waves' code and
+   not the outline's, and the outline's carry it. Measured again, four alternated rounds: the polygon
+   220.6 ms against 221.7 in the waves' tier, the outline +0.7%, the square wave 0, the ring −0.3%.
+   The start-up worker builds its pair after the waves', and the trap windows' chunk pipelines for it.
+   ⛔Five tiers need a third bit for the tier in the constants maps' index, where the period walk's bit
+   was: the maps, the pipeline slots and the custom formula's pairs are now strided by `TIERS`, and a
+   unit test checks every combination of switches whole (`every_switch_combination_has_its_own_...`).
+6. **Step 6, the round drum with one mode** (2026-12-10). Step 1 for it first
+   (`circular-waves/defaults_drum.py`, the four views): (3, 2) as planned, three diameters and one
+   circle inside the rim, clear at all four; (2, n) plainer, (6, 3) on crowded. `TrapType::Drum`
+   (`drum`, GPU id 15): exactly, the nearest of its m diameters (ρ·|sin| of the angle from the nearest
+   one), its circles and its rim, beyond the rim the rim. ⭐No table in the shader: J_m's zeros are
+   core's (`BESSEL_ZEROS`, mpmath, checked against scipy and by a unit test against J_m's series), and
+   the CPU sends the mode's circles inside the rim, at most three, as f32 in the shape's words
+   (`drum_radii`; m in the count). A phase turns it by its symmetry, 180°/m every 360°
+   (`phase_rule`); with m = 0 a phase does nothing and the panel offers none (`TrapPlace::takes_phase`
+   now asks `phase_rule`). Closed: its rim. Its own tier, `TrapTier::Drum` (`TRAP_NODAL`, not
+   `TRAP_DRUM`, the shape's id), between the waves' and the polygon's: in the waves' its code slowed
+   the ripples' frames 4.4% (108.3 to 113.1 ms, six rounds); in its own, the ripples −1.7%, the
+   square wave +0.3%, the polygon +1.5% (its pipelines carry the drum's now), the outline −0.1%. Its
+   step 1.38 direct steps (146.5 ms in its own tier, against Smooth's 63), priced 1.5, as the ring.
+   RTX 3080, headless: the trap lane against a float64 twin at five modes and phases (m = 0 and 8
+   among them), absolute median 6e-8 (99% 1e-6; ~0.3% over 1e-5, the circle's boundary-orbit tail);
+   the gate's 21 renders, a polygon and an outline render bit for bit. Rows: Diameters and Circles
+   (`--trap-mode M,N`, keys `trap_mode_m`/`_n`). The square plate and a second mode (steps 7 and 8)
+   are reset by `for_shape` until then. ⛔The first full beta.2 self-test (on step 5: 863/865, goldens
+   37/37) failed two literals from step 3 that left the inside's wave at its default or equal in both
+   halves of a round trip: fixed here.
+7. **Step 7, the square plate, one mode and two** (2026-12-10). Step 1 for it first
+   (`circular-waves/defaults_square.py`: the plates alone, then the four views): the classic figures
+   read as Chladni's, the phase cycle runs classic, A's grid, the other figure, B's grid as planned,
+   and the shared default (3, 2) reads clearly (the same lines as (2, 3)), so the plate keeps it. ⭐The
+   mode is `[m, n]` for both drums, the plate's A = cos(nπX) cos(mπY) (the plan wrote it (n, m)), so
+   `--trap-mode M,N` and the keys mean the same letters on both. `DrumShape` keys `round`/`square`;
+   `plate_mode` keeps m and n apart (equal: n up one, down one from 8); the panel refuses an equal pair
+   and says why beside it for two seconds. The second mode is `mode2`, (2, 5) when first turned on, its
+   numbers not kept while off. Its phase is its own (`phase_rule`: phased). Exact outside (the square's
+   outline); inside |f| / |∇f| with the gradient in closed form, the nearer of that and the outline.
+   ⭐First order is close by its lines and long far from them: within 0.03 of a line the median error
+   is under 2% (90% under 9%), by an antinode, where the gradient vanishes, it reads half as far again
+   (`plate_err.py`); a floor on the gradient (`plate_floor.py`, κ 0.2 to 0.5 of its largest) cut that
+   only by losing the near lines' accuracy, so none. Its own tier, `TrapTier::Plate` (`TRAP_CHLADNI`),
+   chosen by the placement (`tier_for`), between the drum's and the polygon's: in the drum's its code
+   slowed the round drum's frames 4.3% (144.5 to 150.7 ms); in its own, the round drum +0.1%, the
+   polygon −1.1%. Its step 1.41 direct steps with one mode (147.5 ms), 1.63 with two (161.0), priced
+   1.5 and 1.8 by the placement (`trap_place_steps`; `trap_steps` takes the placement now, not the
+   count). RTX 3080, headless: against a float64 twin at six modes and phases, two blends among them,
+   absolute median 5e-8 (99% 1.2e-6); the gate's 21, a round drum and a polygon render bit for bit.
+   Looked at the overview with one mode and two, and the antenna's minibrot ((1, 3) has a line along
+   y = 0 at every phase: the real axis's orbits draw a bright streak, as the cross does).
+8. **Step 8, the round drum's second mode and both drums' suggested pairs** (2026-12-10). Step 1
+   (`circular-waves/defaults_drum2.py`, an even blend, 45°, at the overview; the minibrot's sheets
+   were stopped, scipy's Bessel per orbit point being too slow there): the default second mode (1, 3),
+   and six pairs a drum, each unlike the others (`DRUM_PAIRS`, `PLATE_PAIRS`), in a Suggestions menu
+   beside Second mode. ⭐The table as planned, smaller: not J_m for every m but the frame's two modes'
+   radial profiles, R(r) = J_m(j_mn r) and R′, 512 samples over the radius (`drum_table`, core's own
+   J_m by its series, checked against the series in the tests and scipy in the prototype), appended to
+   the reference buffer after the outline, the trap's then the inside's (`drum_table_modes`), live (a
+   key, `last_drum_tables`) and in exports; the drum's third word says where (`trap_wave_rows` fills
+   it in; core leaves 0, so no key moves with the buffer). R by cubic Hermite, R′ linearly
+   (`drum_table_at`; the shader's `trap_drum_table` the same): R within 2e-6, R′ within a part in a
+   thousand of its largest. The CPU twin reads the same table (`with_drum_table`, cached a thread), so
+   GPU and CPU agree to f32's reach. ⛔Found here, a step-7 bug: a second mode equal to the first (on
+   the plate, also its swap, whose figure is the first's negated) blends to nothing at one phase and
+   leaves the whole drum still; `second_mode` keeps them apart and the panel refuses such a pair,
+   saying why. In the Chladni tier (renamed from Plate: the square plate and the two-mode drum), its
+   code cost the plate's frames +1.7% (one mode and two), the round drum −0.5%, the polygon +0.45%
+   over twelve rounds (+2.1% in a first six, noise). Its step 2.11 direct steps (192.3 ms), priced
+   2.5. RTX 3080: against a float64 twin at five pairs and phases, absolute median 6e-8 (99% 1e-6);
+   the gate's 21, a round drum, the plate's two and a polygon render bit for bit; the live window
+   (`--shot` of a two-mode view) draws it as the export does.
+9. **Step 9, the gate** (from 2026-12-10). ⛔The full self-test's coloring matrix found the round
+   drum's BLA render 92% apart from its plain one at `burning-ship-deep-2e28` (every other trap there
+   within a few percent). The cause, in f32: the distance to a diameter was ρ·|sin(a − θ)|, and near
+   90° atan2's angle moves in steps of about 1e-7, so a point 3.4e-9 off the vertical diameter read 0
+   there; the CPU's f64 trap minimum, which BLA folds over the spans it skips, read 3.4e-9. Now the
+   point's projection on the diameter's normal, |cos θ·y − sin θ·x|, with |x| exactly for the vertical
+   diameter (`drum_diameter_dist`; the shader's `trap_drum_diameter`). ⛔WGSL: the first version's
+   sector index, a signed `%` of a negative k, behaved as unsigned on the RTX 3080 and picked the
+   wrong line (errors up to 0.26 against the twin); now `u32(k + 2m) % m`. After: old and new builds
+   agree to 5e-7 away from that case; the twin's check as before ((3,2) 196 samples over 1e-5, (5,4)
+   186, (8,1) 187, (1,2) 217); BLA against plain at the deep Burning Ship 1,588
+   px of 64,000 (the circle's 2,867, the ring's 4,310, the polygon's 2,970). ⛔PLUTO's battery on
+   dev.72 (the RTX 3070) found the step-7 plate's `trap_plate_fields`, which returned
+   `array<vec3<f32>, 2>`, refused by DirectX 12: naga's HLSL declared it as returning float3, FXC
+   failed the whole module (X3017) and every DX12 start panicked; Vulkan, where everything else here
+   ran, takes it. Reproduced on the RTX 3080; now a struct (`PlateFields`), the plate's pictures bit for
+   bit as before (six views), the GPU primitive self-test's DX12 sweep as main's; a test keeps any
+   function from returning an array (`wgsl_portability_tests`).

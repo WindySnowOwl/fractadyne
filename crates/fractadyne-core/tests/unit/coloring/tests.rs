@@ -18,7 +18,27 @@ fn the_keys_are_the_persisted_ones() {
         ]
     );
     let traps: Vec<_> = TrapType::ALL.iter().map(|t| t.key()).collect();
-    assert_eq!(traps, ["point", "cross", "circle", "line", "square", "hexagon", "star", "sine", "s-curve", "sinc", "square-wave", "outline"]);
+    assert_eq!(
+        traps,
+        [
+            "point",
+            "cross",
+            "circle",
+            "line",
+            "square",
+            "hexagon",
+            "star",
+            "sine",
+            "s-curve",
+            "sinc",
+            "square-wave",
+            "outline",
+            "ring-wave",
+            "ripples",
+            "polygon-wave",
+            "drum"
+        ]
+    );
 }
 
 /// Each variant's row is its own, and the GPU number is the row's position.
@@ -312,7 +332,10 @@ fn the_shader_constants_are_the_table() {
     assert_eq!(ids.matches(&format!("const OUTLINE_GRID: u32 = {}u;", crate::outline::GRID)).count(), 1);
     assert_eq!(ids.matches(&format!("const OUTLINE_DOMAIN: f32 = {:?};", crate::outline::DOMAIN as f32)).count(), 1);
     assert_eq!(ids.matches(&format!("const OUTLINE_SKIP_MARGIN: f32 = {:?};", crate::outline::SKIP_MARGIN as f32)).count(), 1);
-    assert_eq!(consts, ColorMethod::ALL.len() + TrapType::ALL.len() + Stat::ALL.len() + InteriorShading::ALL.len() + dims.len() + 1 + 3);
+    // ...and the round drum's most diameters and its two modes' table's samples (coloring plan §12).
+    assert_eq!(ids.matches(&format!("const TRAP_DRUM_M_MAX: u32 = {DRUM_M_MAX}u;")).count(), 1);
+    assert_eq!(ids.matches(&format!("const TRAP_DRUM_TABLE_N: u32 = {DRUM_TABLE_N}u;")).count(), 1);
+    assert_eq!(consts, ColorMethod::ALL.len() + TrapType::ALL.len() + Stat::ALL.len() + InteriorShading::ALL.len() + dims.len() + 1 + 3 + 2);
     // Every other line is a comment or blank, so the block can go anywhere at module scope.
     for l in ids.lines().filter(|l| !l.starts_with("const ")) {
         assert!(l.is_empty() || l.starts_with("//"), "{l:?}");
@@ -397,14 +420,27 @@ fn each_trap_shape_says_what_it_uses() {
             ("sinc", true, true, false),
             ("square-wave", true, true, false),
             ("outline", true, true, false),
+            ("ring-wave", true, true, true),
+            ("ripples", false, true, true),
+            ("polygon-wave", true, true, true),
+            ("drum", true, true, true),
         ]
     );
     // Which pipelines carry each shape's code: the six of F4 part 3 in the Extra ones, the two waves
     // in their own and the outline (F4 part 4) in its own, so adding each left the pipelines below
     // it as they were.
     let tiers: Vec<_> = TrapType::ALL.iter().map(|t| t.spec().tier).collect();
-    use TrapTier::{Base, Extra, Outline, Waves};
-    assert_eq!(tiers, [Base, Base, Base, Extra, Extra, Extra, Extra, Extra, Extra, Waves, Waves, Outline]);
+    use TrapTier::{Base, Drum, Extra, Outline, Polygon, Waves};
+    // The vibrating ring and the ripples (coloring plan §12) in the waves' pipelines, the drum and the
+    // vibrating polygon each in its own, below the outline's.
+    assert_eq!(
+        tiers,
+        [
+            Base, Base, Base, Extra, Extra, Extra, Extra, Extra, Extra, Waves, Waves, Outline,
+            Waves, Waves, Polygon, Drum
+        ]
+    );
+    assert!(Waves < Drum && Drum < Polygon && Polygon < Outline);
 }
 
 /// At the default placement every shape measures exactly as it always did, bit for bit: the
@@ -625,7 +661,7 @@ fn the_sine_wave_overlays_its_harmonics() {
         assert_eq!(TrapPlace { sine_harmonics: 6, ..TrapPlace::DEFAULT }.for_shape(t).sine_harmonics, 1, "{t:?}");
         assert_eq!(t.tier_for(TrapPlace { sine_harmonics: 6, ..TrapPlace::DEFAULT }.for_shape(t)), t.spec().tier);
     }
-    assert_ne!(sine(2).bits(), sine(3).bits());
+    assert_ne!(sine(2).bits(TrapType::Sine), sine(3).bits(TrapType::Sine));
     assert_eq!((TrapType::Sine.tier_for(sine(1)), TrapType::Sine.tier_for(sine(2))), (TrapTier::Extra, TrapTier::Waves));
     // The count each shape draws with.
     let both = TrapPlace { harmonics: 7, sine_harmonics: 3, ..TrapPlace::DEFAULT };
@@ -661,7 +697,10 @@ fn the_square_wave_is_summed_from_its_harmonics() {
         assert_eq!(TrapPlace { harmonics: 9, ..TrapPlace::DEFAULT }.for_shape(t).harmonics, HARMONICS_DEFAULT, "{t:?}");
     }
     assert!(wave(HARMONICS_DEFAULT).is_default() && !wave(9).is_default());
-    assert_ne!(wave(9).bits(), wave(10).bits());
+    assert_ne!(
+        wave(9).bits(TrapType::SquareWave),
+        wave(10).bits(TrapType::SquareWave)
+    );
     // The default count measures exactly as the unit shape.
     assert_eq!(wave(HARMONICS_DEFAULT).dist(TrapType::SquareWave, 0.3, 0.1).to_bits(), TrapType::SquareWave.unit_dist(0.3, 0.1).to_bits());
 }
@@ -726,8 +765,13 @@ fn the_sine_wave_s_phase_shifts_it_along_itself() {
     assert_eq!(phased(190.0).phase, -170.0);
     assert_eq!(phased(-180.0).phase, -180.0);
     assert!(phased(0.0).is_default() && !phased(10.0).is_default());
-    assert_ne!(phased(10.0).bits(), phased(20.0).bits());
-    for t in TrapType::ALL.into_iter().filter(|&t| t != TrapType::Sine && t != TrapType::SquareWave) {
+    assert_ne!(phased(10.0).bits(TrapType::Sine), phased(20.0).bits(TrapType::Sine));
+    // The standing ring keeps its phase too, for its wave (coloring plan §12; its own tests), and the
+    // drum's row is phased for its later forms (one round mode's phase is a turn: its own tests).
+    for t in TrapType::ALL
+        .into_iter()
+        .filter(|&t| !matches!(t, TrapType::Sine | TrapType::SquareWave | TrapType::RingWave | TrapType::Ripples | TrapType::PolygonWave | TrapType::Drum))
+    {
         assert!(!t.spec().phased, "{t:?}");
         assert_eq!(TrapPlace { phase: 40.0, ..TrapPlace::DEFAULT }.for_shape(t).phase, 0.0, "{t:?} keeps no phase");
     }

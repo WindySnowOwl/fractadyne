@@ -299,6 +299,48 @@ impl ViewColoring {
             interior_trap_pivot_y: self.interior_trap_place.pivot[1],
             interior_trap_harmonics: self.interior_trap_place.harmonics,
             interior_trap_sine_harmonics: self.interior_trap_place.sine_harmonics,
+            trap_wave: self.trap_place.waves.wave.key().to_string(),
+            trap_lobes: self.trap_place.waves.lobes,
+            trap_amplitude: self.trap_place.waves.amplitude,
+            interior_trap_wave: self.interior_trap_place.waves.wave.key().to_string(),
+            interior_trap_lobes: self.interior_trap_place.waves.lobes,
+            interior_trap_amplitude: self.interior_trap_place.waves.amplitude,
+            trap_rings: self.trap_place.waves.rings,
+            interior_trap_rings: self.interior_trap_place.waves.rings,
+            trap_sides: self.trap_place.waves.sides,
+            interior_trap_sides: self.interior_trap_place.waves.sides,
+            trap_edge_mode: self.trap_place.waves.edge_mode,
+            interior_trap_edge_mode: self.interior_trap_place.waves.edge_mode,
+            trap_edges: self.trap_place.waves.edges.key().to_string(),
+            interior_trap_edges: self.interior_trap_place.waves.edges.key().to_string(),
+            trap_mode_m: self.trap_place.waves.mode[0],
+            trap_mode_n: self.trap_place.waves.mode[1],
+            interior_trap_mode_m: self.interior_trap_place.waves.mode[0],
+            interior_trap_mode_n: self.interior_trap_place.waves.mode[1],
+            trap_drum: self.trap_place.waves.drum.key().to_string(),
+            interior_trap_drum: self.interior_trap_place.waves.drum.key().to_string(),
+            trap_mode2: self.trap_place.waves.mode2.is_some(),
+            interior_trap_mode2: self.interior_trap_place.waves.mode2.is_some(),
+            trap_mode2_m: self
+                .trap_place
+                .waves
+                .mode2
+                .unwrap_or(fractadyne_core::coloring::PLATE_MODE2_DEFAULT)[0],
+            trap_mode2_n: self
+                .trap_place
+                .waves
+                .mode2
+                .unwrap_or(fractadyne_core::coloring::PLATE_MODE2_DEFAULT)[1],
+            interior_trap_mode2_m: self
+                .interior_trap_place
+                .waves
+                .mode2
+                .unwrap_or(fractadyne_core::coloring::PLATE_MODE2_DEFAULT)[0],
+            interior_trap_mode2_n: self
+                .interior_trap_place
+                .waves
+                .mode2
+                .unwrap_or(fractadyne_core::coloring::PLATE_MODE2_DEFAULT)[1],
             trap_tail: self.trap_tail,
             trap_tail_len: self.trap_tail_len,
             band_texture: match self.band_texture {

@@ -336,6 +336,72 @@ pub struct ColoringSpec {
     pub trap_sine_harmonics: u32,
     #[serde(default = "default_sine_harmonics")]
     pub interior_trap_sine_harmonics: u32,
+    /// The vibrating ring trap's settings (coloring plan §12), the method's and the inside's own:
+    /// its wave (`standing` or `running`), its lobes (2 to 24; 6) and its amplitude (0 to 0.9; 0.3);
+    /// absent from every session from before it, so at their defaults.
+    #[serde(default = "default_trap_wave")]
+    pub trap_wave: String,
+    #[serde(default = "default_trap_wave")]
+    pub interior_trap_wave: String,
+    #[serde(default = "default_trap_lobes")]
+    pub trap_lobes: u32,
+    #[serde(default = "default_trap_lobes")]
+    pub interior_trap_lobes: u32,
+    #[serde(default = "default_trap_amplitude")]
+    pub trap_amplitude: f32,
+    #[serde(default = "default_trap_amplitude")]
+    pub interior_trap_amplitude: f32,
+    /// The ripples trap's rings within its size (coloring plan §12, 1 to 32; 4), the method's and the
+    /// inside's own; absent from every session from before it.
+    #[serde(default = "default_trap_rings")]
+    pub trap_rings: u32,
+    #[serde(default = "default_trap_rings")]
+    pub interior_trap_rings: u32,
+    /// The vibrating polygon trap's sides (3 to 12; 5), its edges' mode (1 to 8; 1) and how they swing
+    /// (`together`, `alternate` or `in-turn`), the method's and the inside's own (coloring plan §12);
+    /// absent from every session from before it.
+    #[serde(default = "default_trap_sides")]
+    pub trap_sides: u32,
+    #[serde(default = "default_trap_sides")]
+    pub interior_trap_sides: u32,
+    #[serde(default = "default_trap_edge_mode")]
+    pub trap_edge_mode: u32,
+    #[serde(default = "default_trap_edge_mode")]
+    pub interior_trap_edge_mode: u32,
+    #[serde(default = "default_trap_edges")]
+    pub trap_edges: String,
+    #[serde(default = "default_trap_edges")]
+    pub interior_trap_edges: String,
+    /// The round drum trap's mode (m, n): its still diameters (0 to 8; 3) and its still circles with
+    /// the rim (1 to 4; 2), the method's and the inside's own (coloring plan §12); absent from every
+    /// session from before it.
+    #[serde(default = "default_trap_mode_m")]
+    pub trap_mode_m: u32,
+    #[serde(default = "default_trap_mode_n")]
+    pub trap_mode_n: u32,
+    #[serde(default = "default_trap_mode_m")]
+    pub interior_trap_mode_m: u32,
+    #[serde(default = "default_trap_mode_n")]
+    pub interior_trap_mode_n: u32,
+    /// The drum's outline (`round` or `square`), and the square plate's second mode (off, or m and
+    /// n each 0 to 8; (2, 5) when first turned on), the method's and the inside's own (coloring plan
+    /// §12); absent from every session from before them.
+    #[serde(default = "default_trap_drum")]
+    pub trap_drum: String,
+    #[serde(default = "default_trap_drum")]
+    pub interior_trap_drum: String,
+    #[serde(default)]
+    pub trap_mode2: bool,
+    #[serde(default)]
+    pub interior_trap_mode2: bool,
+    #[serde(default = "default_trap_mode2_m")]
+    pub trap_mode2_m: u32,
+    #[serde(default = "default_trap_mode2_n")]
+    pub trap_mode2_n: u32,
+    #[serde(default = "default_trap_mode2_m")]
+    pub interior_trap_mode2_m: u32,
+    #[serde(default = "default_trap_mode2_n")]
+    pub interior_trap_mode2_n: u32,
     /// The view's trap outline (coloring plan F4, part 4), which an Outline trap measures from: its
     /// text (`fractadyne_core::outline::Outline::text`), empty for none, and what it was loaded from.
     #[serde(default)]
@@ -1050,6 +1116,74 @@ fn default_sine_harmonics() -> u32 {
     1
 }
 
+/// `fractadyne_core::coloring::TrapWaves::DEFAULT`'s lobes and amplitude (this crate does not depend
+/// on core; the app's tests hold them equal).
+pub const DEFAULT_TRAP_LOBES: u32 = 6;
+pub const DEFAULT_TRAP_AMPLITUDE: f32 = 0.3;
+/// ...and its ripples' rings.
+pub const DEFAULT_TRAP_RINGS: u32 = 4;
+
+fn default_trap_rings() -> u32 {
+    DEFAULT_TRAP_RINGS
+}
+
+/// ...and its polygon's sides and edge mode.
+pub const DEFAULT_TRAP_SIDES: u32 = 5;
+pub const DEFAULT_TRAP_EDGE_MODE: u32 = 1;
+
+fn default_trap_sides() -> u32 {
+    DEFAULT_TRAP_SIDES
+}
+
+fn default_trap_edge_mode() -> u32 {
+    DEFAULT_TRAP_EDGE_MODE
+}
+
+/// `fractadyne_core::coloring::EdgeMotion::Together`'s key.
+fn default_trap_edges() -> String {
+    "together".to_string()
+}
+
+/// ...and its round drum's mode (m, n).
+pub const DEFAULT_TRAP_MODE: [u32; 2] = [3, 2];
+
+fn default_trap_mode_m() -> u32 {
+    DEFAULT_TRAP_MODE[0]
+}
+
+fn default_trap_mode_n() -> u32 {
+    DEFAULT_TRAP_MODE[1]
+}
+
+/// ...its drum's outline (`DrumShape::Round`'s key) and the square plate's second mode
+/// (`PLATE_MODE2_DEFAULT`).
+fn default_trap_drum() -> String {
+    "round".to_string()
+}
+
+pub const DEFAULT_TRAP_MODE2: [u32; 2] = [2, 5];
+
+fn default_trap_mode2_m() -> u32 {
+    DEFAULT_TRAP_MODE2[0]
+}
+
+fn default_trap_mode2_n() -> u32 {
+    DEFAULT_TRAP_MODE2[1]
+}
+
+fn default_trap_lobes() -> u32 {
+    DEFAULT_TRAP_LOBES
+}
+
+/// `fractadyne_core::coloring::RingWave::Standing`'s key.
+fn default_trap_wave() -> String {
+    "standing".to_string()
+}
+
+fn default_trap_amplitude() -> f32 {
+    DEFAULT_TRAP_AMPLITUDE
+}
+
 /// `fractadyne_core::coloring::BAND_TEXTURE_AMOUNT_DEFAULT` (the app's tests hold the two equal).
 pub const DEFAULT_BAND_TEXTURE_AMOUNT: f32 = 2.0;
 
@@ -1174,6 +1308,32 @@ impl Default for ColoringSpec {
             interior_trap_harmonics: DEFAULT_TRAP_HARMONICS,
             trap_sine_harmonics: 1,
             interior_trap_sine_harmonics: 1,
+            trap_wave: default_trap_wave(),
+            interior_trap_wave: default_trap_wave(),
+            trap_lobes: DEFAULT_TRAP_LOBES,
+            interior_trap_lobes: DEFAULT_TRAP_LOBES,
+            trap_amplitude: DEFAULT_TRAP_AMPLITUDE,
+            interior_trap_amplitude: DEFAULT_TRAP_AMPLITUDE,
+            trap_rings: DEFAULT_TRAP_RINGS,
+            interior_trap_rings: DEFAULT_TRAP_RINGS,
+            trap_sides: DEFAULT_TRAP_SIDES,
+            interior_trap_sides: DEFAULT_TRAP_SIDES,
+            trap_edge_mode: DEFAULT_TRAP_EDGE_MODE,
+            interior_trap_edge_mode: DEFAULT_TRAP_EDGE_MODE,
+            trap_edges: default_trap_edges(),
+            interior_trap_edges: default_trap_edges(),
+            trap_mode_m: DEFAULT_TRAP_MODE[0],
+            trap_mode_n: DEFAULT_TRAP_MODE[1],
+            interior_trap_mode_m: DEFAULT_TRAP_MODE[0],
+            interior_trap_mode_n: DEFAULT_TRAP_MODE[1],
+            trap_drum: default_trap_drum(),
+            interior_trap_drum: default_trap_drum(),
+            trap_mode2: false,
+            interior_trap_mode2: false,
+            trap_mode2_m: DEFAULT_TRAP_MODE2[0],
+            trap_mode2_n: DEFAULT_TRAP_MODE2[1],
+            interior_trap_mode2_m: DEFAULT_TRAP_MODE2[0],
+            interior_trap_mode2_n: DEFAULT_TRAP_MODE2[1],
             trap_outline: String::new(),
             trap_outline_name: String::new(),
             trap_tail: false,

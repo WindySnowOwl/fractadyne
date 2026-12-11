@@ -380,6 +380,31 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "trap_pivot_x", "trap_pivot_y", "interior_trap_pivot_x", "interior_trap_pivot_y",
     "interior_trap", "interior_trap_x", "interior_trap_y", "interior_trap_rotation", "interior_trap_size", "interior_trap_phase",
     "interior_trap_harmonics", "interior_trap_sine_harmonics",
+    // Written only when a trap the picture uses is the vibrating ring (coloring plan §12).
+    "trap_wave", "trap_lobes", "trap_amplitude", "interior_trap_wave", "interior_trap_lobes", "interior_trap_amplitude",
+    // ...or the ripples.
+    "trap_rings",
+    "interior_trap_rings",
+    // ...or the vibrating polygon.
+    "trap_sides",
+    "trap_edge_mode",
+    "trap_edges",
+    "interior_trap_sides",
+    "interior_trap_edge_mode",
+    "interior_trap_edges",
+    // ...or the drum.
+    "trap_drum",
+    "trap_mode_m",
+    "trap_mode_n",
+    "trap_mode2",
+    "trap_mode2_m",
+    "trap_mode2_n",
+    "interior_trap_drum",
+    "interior_trap_mode_m",
+    "interior_trap_mode_n",
+    "interior_trap_mode2",
+    "interior_trap_mode2_m",
+    "interior_trap_mode2_n",
     // Written only when a trap the picture uses is the outline (F4, part 4).
     "trap_outline", "trap_outline_name",
     // Written only with the trap's tail on (F4, part 5).

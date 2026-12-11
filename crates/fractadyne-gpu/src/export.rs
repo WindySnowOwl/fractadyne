@@ -539,6 +539,21 @@ impl ExportRequest {
         crate::outline_row(self.outline_base(), self.outline.as_deref(), true)
     }
 
+    /// The modes of this request's round drums with two modes ([`crate::drum_table_modes`]).
+    fn drum_table_modes(&self) -> [Option<([u32; 2], [u32; 2])>; 2] {
+        crate::drum_table_modes(
+            self.trap_type,
+            self.trap_place,
+            self.trap_in,
+            self.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+        )
+    }
+
+    /// Where their radial tables start in the reference buffer: after the outline, last.
+    fn drum_tables_base(&self) -> usize {
+        self.outline_base() + self.outline.as_deref().map_or(0, |o| o.data.len())
+    }
+
     /// The reference storage buffer: the orbit, its BLA tree from index `orbit.len()`, then the
     /// u-space tree ([`Self::rn_uniform`] points the shader at it), then a Julia view's critical
     /// orbit ([`Self::crit_span`]; neither tree exists for one).
@@ -546,7 +561,9 @@ impl ExportRequest {
         let rn_bla: &[[f32; 4]] = if self.rn_bla_k() > 0 { self.rn_bla.as_slice() } else { &[] };
         let crit = self.crit_span();
         let outline = self.outline.as_deref().map_or(&[][..], |o| o.data.as_slice());
-        let tail = self.bla.len() + rn_bla.len() + crit[1] as usize + outline.len();
+        // The two-mode round drums' radial tables after the outline (coloring plan §12, step 8).
+        let tables = crate::drum_tables(self.drum_table_modes());
+        let tail = self.bla.len() + rn_bla.len() + crit[1] as usize + outline.len() + tables.len();
         check_orbit_binding(device, self.orbit.len(), tail)?;
         let orbit_buf = make_orbit_buffer(device, (self.orbit.len() + tail).max(1) as u32);
         if !self.orbit.is_empty() {
@@ -566,6 +583,13 @@ impl ExportRequest {
         }
         if !outline.is_empty() {
             queue.write_buffer(&orbit_buf, self.outline_base() as u64 * 16, bytemuck::cast_slice(outline));
+        }
+        if !tables.is_empty() {
+            queue.write_buffer(
+                &orbit_buf,
+                self.drum_tables_base() as u64 * 16,
+                bytemuck::cast_slice(tables.as_slice()),
+            );
         }
         Ok(orbit_buf)
     }
@@ -925,12 +949,41 @@ pub fn trap_step_weight(mode: u32, steps: impl IntoIterator<Item = f64>) -> f64 
 /// What one trap adds to a step, in the card's direct steps, for [`trap_step_weight`]: an outline whose
 /// step reads up to `scan` segments (its longest cell list, the most a step reads) at
 /// [`TRAP_SEG_STEPS`] each; any other shape, and an outline with no drawing (which measures as the
-/// point), its measured cost drawn with `count` ([`trap_shape_steps`]).
-pub fn trap_steps(shape: fractadyne_core::coloring::TrapType, count: u32, scan: u32) -> f64 {
+/// point), its measured cost placed at `place` ([`trap_place_steps`]).
+pub fn trap_steps(
+    shape: fractadyne_core::coloring::TrapType,
+    place: fractadyne_core::coloring::TrapPlace,
+    scan: u32,
+) -> f64 {
     if shape == fractadyne_core::coloring::TrapType::Outline && scan > 0 {
         f64::from(scan) * TRAP_SEG_STEPS
     } else {
-        trap_shape_steps(shape, count)
+        trap_place_steps(shape, place)
+    }
+}
+
+/// What `shape` placed at `place` adds to a step, in the card's direct steps: its measured cost with
+/// its count ([`trap_shape_steps`]), and the square plate's own, one mode or two (its settings are the
+/// placement's, not the count's).
+pub fn trap_place_steps(
+    shape: fractadyne_core::coloring::TrapType,
+    place: fractadyne_core::coloring::TrapPlace,
+) -> f64 {
+    use fractadyne_core::coloring::{DrumShape, TrapType};
+    if shape == TrapType::Drum && place.waves.drum == DrumShape::Square {
+        // Eight sines and cosines a mode, measured as the others in its own tier (2026-12-10, six rounds
+        // against Smooth's 61): one mode 1.41 (147.5 ms), two 1.63 (161.0).
+        if place.waves.mode2.is_some() {
+            1.8
+        } else {
+            1.5
+        }
+    } else if shape == TrapType::Drum && place.waves.mode2.is_some() {
+        // The round drum with two modes: two table reads, an atan2 and four sines and cosines, measured
+        // 2.11 the same way (192.3 ms against Smooth's 62, six rounds, 2026-12-10).
+        2.5
+    } else {
+        trap_shape_steps(shape, place.count(shape))
     }
 }
 
@@ -969,6 +1022,19 @@ pub fn trap_shape_steps(shape: fractadyne_core::coloring::TrapType, count: u32) 
         TrapType::SquareWave => 1.0 + 0.12 * n,
         TrapType::Sine if count > 1 => 0.9 + 0.14 * n,
         TrapType::Sinc => 0.9,
+        // The vibrating ring (coloring plan §12): its atan2, sine and cosine measured 1.34 the same way
+        // (2026-12-10: 146 ms against Smooth's 62.5, three rounds interleaved; the circle 0.37 in the
+        // same runs, as above), whatever its lobes.
+        TrapType::RingWave => 1.5,
+        // The ripples: measured 0.80 the same way (112 ms against Smooth's 62, six rounds), whatever
+        // their rings; with their code in the tier the square wave's frames +0.1%, the ring's +1.3%.
+        TrapType::Ripples => 0.9,
+        // The vibrating polygon: an atan2 and two edges' sines and cosines, measured 2.65 the same way
+        // (224 ms against Smooth's 61, six rounds).
+        TrapType::PolygonWave => 3.0,
+        // The round drum in one mode: an atan2 and a sine, measured 1.38 the same way (149.9 ms against
+        // Smooth's 63, six rounds, 2026-12-10), whatever its mode.
+        TrapType::Drum => 1.5,
         TrapType::SCurve => 0.75,
         TrapType::Square | TrapType::Hexagon | TrapType::Star => 0.6,
         _ => 0.5,
@@ -1926,6 +1992,9 @@ pub fn warm_trap_chunks(device: &wgpu::Device) {
         (TrapTier::Base, false),
         (TrapTier::Extra, false),
         (TrapTier::Waves, false),
+        (TrapTier::Drum, false),
+        (TrapTier::Chladni, false),
+        (TrapTier::Polygon, false),
         (TrapTier::Outline, false),
         (TrapTier::Base, true),
     ];
@@ -2953,6 +3022,22 @@ impl<'a> TileRenderer<'a> {
             cparam: crate::custom::uniform_params(req.custom.as_deref()),
             cycle_stop: crate::cycle_stop_row(req.cycle_stop),
             stat_hist: req.stat_hist.row(),
+            trap_wave: crate::trap_wave_rows(
+                req.trap_type,
+                req.trap_place,
+                req.trap_in,
+                req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                req.drum_tables_base(),
+            )
+            .0,
+            trap_in_wave: crate::trap_wave_rows(
+                req.trap_type,
+                req.trap_place,
+                req.trap_in,
+                req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                req.drum_tables_base(),
+            )
+            .1,
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4353,6 +4438,22 @@ fn render_iter_tiled_impl(
                 cparam: crate::custom::uniform_params(req.custom.as_deref()),
                 cycle_stop: crate::cycle_stop_row(req.cycle_stop),
                 stat_hist: req.stat_hist.row(),
+                trap_wave: crate::trap_wave_rows(
+                    req.trap_type,
+                    req.trap_place,
+                    req.trap_in,
+                    accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                    req.drum_tables_base(),
+                )
+                .0,
+                trap_in_wave: crate::trap_wave_rows(
+                    req.trap_type,
+                    req.trap_place,
+                    req.trap_in,
+                    accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
+                    req.drum_tables_base(),
+                )
+                .1,
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4932,6 +5033,9 @@ impl GatherPass {
                 cparam: crate::custom::uniform_params(req.custom.as_deref()),
                 cycle_stop: crate::cycle_stop_row(req.cycle_stop),
                 stat_hist: req.stat_hist.row(),
+                // No trap in this pass (its trap rows are the defaults above).
+                trap_wave: [0; 4],
+                trap_in_wave: [0; 4],
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5358,6 +5462,9 @@ fn render_iter_passes(
         cparam: crate::custom::uniform_params(req.custom.as_deref()),
         cycle_stop: crate::cycle_stop_row(req.cycle_stop),
         stat_hist: req.stat_hist.row(),
+        // No trap in this pass (its trap rows are the defaults above).
+        trap_wave: [0; 4],
+        trap_in_wave: [0; 4],
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {

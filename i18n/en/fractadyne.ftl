@@ -1575,7 +1575,7 @@ help-method-stripe-text = Flowing bands from the orbit's angle (Stripe density s
 help-method-triangle = Triangle inequality
 help-method-triangle-text = Fine texture from where each step lands between bounds.
 help-method-trap = Orbit trap
-help-method-trap-text = Distance of the orbit to a shape (point/cross/circle); colors interior too.
+help-method-trap-text = Distance of the orbit to a shape (a point, lines, polygons, waves, a vibrating ring or polygon, ripples, a drum, an outline); colors interior too.
 help-method-distance = Distance estimate
 help-method-distance-text = Shades by nearness to the boundary.
 help-method-decomposition = Decomposition
@@ -3226,6 +3226,52 @@ panel-trap-harmonics = Harmonics
 panel-trap-harmonics-hover = How many of the square wave's odd harmonics are added up: 1 is a sine wave, and more make its corners sharper and its sides steeper. Each one is a little more calculation in every step of every orbit. Also --trap-harmonics for --render.
 # The sine wave trap's overlaid harmonics (user 2026-11-25): the Harmonics row under the sine wave.
 panel-trap-sine-harmonics-hover = How many of the sine wave's harmonics are drawn over it, each at its height: 1 is the wave alone, 2 adds the wave of twice its frequency, 3 the wave of three times, and so on. Each one is a little more calculation in every step of every orbit. Also --trap-sine-harmonics for --render.
+# The vibrating ring trap's rows (coloring plan §12): its wave, standing or running, its lobes and their swing.
+panel-trap-wave = Wave
+panel-trap-wave-standing = Standing
+panel-trap-wave-running = Running
+panel-trap-wave-hover = Standing: the phase swells and shrinks alternate lobes in place, the plain circle at 90°. Running: the phase runs the lobes round the ring, one lobe every 360°. Also --trap-wave for --render.
+panel-trap-lobes = Lobes
+panel-trap-lobes-hover = How many lobes the ring vibrates in, 2 to 24. Also --trap-lobes for --render.
+panel-trap-amplitude = Amplitude
+panel-trap-amplitude-hover = How far the lobes swing, as a part of the ring's radius: 0 is a plain circle. Also --trap-amplitude for --render.
+# The ripples trap's row (coloring plan §12): its rings within the trap's size.
+panel-trap-rings = Rings
+panel-trap-rings-hover = How many rings fit within the trap's size, 1 to 32. They go on at that spacing out to the escape circle, and the phase moves them outward, one spacing every 360°. Also --trap-rings for --render.
+# The vibrating polygon trap's rows (coloring plan §12): its sides, its edges' mode and motion, its amplitude.
+panel-trap-sides = Sides
+panel-trap-sides-hover = The polygon's sides, 3 to 12. Also --trap-sides for --render.
+panel-trap-edge-mode = Edge mode
+panel-trap-edge-mode-hover = How many half waves each edge swings in, pinned at its corners, 1 to 8. Also --trap-edge-mode for --render.
+panel-trap-edges = Edges
+panel-trap-edges-hover = Together: every edge swings the same way, and the polygon breathes. Alternately: every other edge the other way (even sides only). In turn: the swell walks round the polygon, one edge every 360°/n of phase. Also --trap-edges for --render.
+panel-trap-edges-together = Together
+panel-trap-edges-alternate = Alternately
+panel-trap-edges-in-turn = In turn
+panel-trap-edges-alternate-odd = alternately needs an even number of sides
+panel-trap-amplitude-polygon-hover = How far the edges swing, as a part of an edge: 0 is the plain polygon. Held under where bowed-in edges would meet at the center. Also --trap-amplitude for --render.
+# The round drum trap's rows (coloring plan §12): its mode (m, n).
+panel-trap-drum-m = Diameters
+panel-trap-drum-m-hover = The drum's still diameters, 0 to 8: m of its mode (m, n). With them the phase turns the drum, 180°/m every 360°. Also --trap-mode M,N for --render.
+panel-trap-drum-n = Circles
+panel-trap-drum-n-hover = The drum's still circles, its rim among them, 1 to 4: n of its mode (m, n). They sit at the zeros of the Bessel function J_m. Also --trap-mode M,N for --render.
+# The drum's outline, and the square plate's rows (coloring plan §12): its mode and a second.
+panel-trap-drum-shape = Drum
+panel-trap-drum-shape-hover = Round: a drumhead's still diameters and circles. Square: a plate's Chladni figure, the lines where sand gathers on a vibrating plate. Also --trap-drum for --render.
+panel-trap-drum-round = Round
+panel-trap-drum-square = Square
+panel-trap-plate-m = Mode m
+panel-trap-plate-m-hover = The plate's m, 0 to 8: its figure is A − B, A = cos(nπX) cos(mπY) and B = cos(mπX) cos(nπY) across the plate. The phase mixes in A + B: A's straight grid at 45°, the other figure at 90°. Also --trap-mode M,N for --render.
+panel-trap-plate-n = Mode n
+panel-trap-plate-n-hover = The plate's n, 0 to 8, never equal to m. Also --trap-mode M,N for --render.
+panel-trap-plate-same = m and n must differ: with them equal the plate is still everywhere
+panel-trap-mode2-same = The second mode must differ from the first: the same mode (on the square plate, either way round) goes still at one phase
+panel-trap-drum-suggest = Suggestions
+panel-trap-drum-suggest-hover = Pairs of modes that blend well: one sets both modes and turns the second on.
+panel-trap-mode2 = Second mode
+panel-trap-mode2-hover = A second mode, which the phase blends with the first: cos(phase) times the first's figure plus sin(phase) times the second's. Also --trap-mode2 M,N for --render.
+panel-trap-mode2-m = Second m
+panel-trap-mode2-n = Second n
 # With the Orbit trap method and the inside colored by the trap: the inside's own trap, or the method's.
 panel-inside-trap = Inside trap
 panel-inside-trap-same = Same as the method
@@ -4316,6 +4362,10 @@ trap-s-curve = S curve
 trap-sinc = Sinc
 trap-square-wave = Square wave
 trap-outline = Outline
+trap-ring-wave = Vibrating ring
+trap-ripples = Ripples
+trap-polygon-wave = Vibrating polygon
+trap-drum = Drum
 # Palette animation: none.
 palette-anim-off = Off
 palette-anim-forward = Forward

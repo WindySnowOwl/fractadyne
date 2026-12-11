@@ -1141,6 +1141,11 @@ struct IterU {
     // triangle inequality's start and how many buckets a unit of each is, (stripe lo, stripe per,
     // triangle lo, triangle per); a lane with per 0 is not counted (`stat_hist_commit`).
     stat_hist: vec4<f32>,
+    // THE STANDING-WAVE SHAPES' SETTINGS (coloring plan §12; lib.rs `trap_wave_rows`, core
+    // `TrapWaves::words`): the trap's, then the inside's own trap's, each (the amplitude's f32 bits,
+    // the counts, the mode, the second mode); zeros for every shape that reads none.
+    trap_wave: vec4<u32>,
+    trap_in_wave: vec4<u32>,
 };
 @group(0) @binding(0) var<uniform> iu: IterU;
 // Reference orbit as double-single: each Z_n = (re.hi, im.hi, re.lo, im.lo). When BLA is on,
@@ -1814,6 +1819,19 @@ override TRAP_EXTRA: bool = false;
 // that draws one (core `TrapTier::Waves`): kept out of the TRAP_EXTRA pipelines so the six shapes there
 // keep their speed (code added there for the F4.4 outline cost them 7-10% on the RX 6800 XT).
 override TRAP_WAVES: bool = false;
+// The drum (coloring plan §12), compiled in only with the two switches above and only for a frame that
+// draws one (core `TrapTier::Drum`): its code in the TRAP_WAVES pipelines slowed the ripples' frames
+// 4.4% (RTX 3080, 2026-12-10). (Not TRAP_DRUM: that is the drum shape's id, generated from core.)
+override TRAP_NODAL: bool = false;
+// The drum as a square plate (its Chladni figure, coloring plan §12 step 7), compiled in only with the
+// switches above and only for a frame that draws one (core `TrapTier::Plate`): its code in the
+// TRAP_NODAL pipelines slowed the round drum's frames 4.3% (RTX 3080, 2026-12-10).
+override TRAP_CHLADNI: bool = false;
+// The vibrating polygon (coloring plan §12), compiled in only with the switches above and only for a
+// frame that draws one (core `TrapTier::Polygon`): its code in the TRAP_WAVES pipelines slowed the
+// ring's and the square wave's frames 9-10%, and in the TRAP_DRAWING ones the outline's code made its
+// own frames 80% slower (RTX 3080, 2026-12-10). The TRAP_DRAWING pipelines carry it too (+0.3% there).
+override TRAP_EDGE_WAVES: bool = false;
 // A drawing's outline (coloring plan F4, part 4), compiled in only with the switches above and only
 // for a frame that draws one (core `TrapTier::Outline`): its cell lookup and segment loop, present in
 // the TRAP_EXTRA pipelines, slowed the six shapes there 7-10% on the RX 6800 XT and timed out the
@@ -1835,7 +1853,8 @@ override CHUNK_AUX: bool = false;
 override SHAPE: bool = false;
 // `limit`: the value the caller takes the minimum against. Only the outline uses it, to stop its scan;
 // what it returns then is `limit` itself, so the minimum is the one a full scan gives.
-fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, size: f32, inv: f32, phase: f32, harm: u32, limit: f32) -> f32 {
+// `wv`: the standing-wave shapes' words (`trap_wave`, coloring plan §12), read by those shapes alone.
+fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, size: f32, inv: f32, phase: f32, harm: u32, wv: vec4<u32>, limit: f32) -> f32 {
     var w = zf;
     if (on != 0u) {
         let d = zf - c;
@@ -1848,7 +1867,7 @@ fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, siz
         s = trap_outline_dist(w, limit, on, size);
         if (s < 0.0) { return limit; }
     }
-    else if (TRAP_EXTRA) { s = trap_extra_dist(w, ty, phase, harm); }
+    else if (TRAP_EXTRA) { s = trap_extra_dist(w, ty, phase, harm, wv); }
     else { s = length(w); }
     if (on != 0u) { s = s * size; }
     return s;
@@ -1859,7 +1878,7 @@ fn trap_dist_of(zf: vec2<f32>, ty: u32, on: u32, c: vec2<f32>, t: vec2<f32>, siz
 // generated (`TRAP_STAR_INNER`, `TRAP_SINE_*`, `TRAP_S_RADIUS`). Exact distances with no angle taken
 // (reflections and dot products), so a frame that draws one carries few extra registers: the
 // angle-based forms cost 3% (measured 2026-11-24). Core's `TrapType::unit_dist` has the same forms.
-fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32) -> f32 {
+fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32, wv: vec4<u32>) -> f32 {
     if (ty == TRAP_LINE) { return abs(w.y); }
     if (ty == TRAP_SQUARE) {
         // Inscribed in the unit circle, sides along the axes: half-side 1/sqrt 2.
@@ -1902,8 +1921,214 @@ fn trap_extra_dist(w: vec2<f32>, ty: u32, phase: f32, harm: u32) -> f32 {
     if (TRAP_WAVES) {
         if (ty == TRAP_SINC) { return trap_sinc(w); }
         if (ty == TRAP_SQUARE_WAVE) { return trap_square_wave(w, phase, harm); }
+        // The vibrating ring (coloring plan §12): `harm` its lobes, `wv.x` its amplitude.
+        if (ty == TRAP_RING_WAVE) { return trap_ring_wave(w, harm, bitcast<f32>(wv.x) * cos(phase)); }
+        // The ripples (coloring plan §12): `harm` their rings, `wv.z` the last one's index.
+        if (ty == TRAP_RIPPLES) { return trap_ripples(w, harm, phase, wv.z); }
+    }
+    // The drum (coloring plan §12). The square plate (bit 15 of the second word): its mode there, its
+    // second mode in the third. The round drum in one mode: `harm` its diameters m, its still circles
+    // inside the rim the words x, z and w (core `drum_radii`), so the shader needs no table.
+    if (TRAP_NODAL && ty == TRAP_DRUM) {
+        if (TRAP_CHLADNI && (wv.y & 0x8000u) != 0u) { return trap_drum_square(w, wv.y, wv.z, phase); }
+        // The round drum with two modes (bit 17): its first mode in the second word, its second in the
+        // first, its radial table's place in the reference buffer in the third (step 8).
+        if (TRAP_CHLADNI && (wv.y & 0x20000u) != 0u) { return trap_drum_two(w, wv.y & 0xffu, wv.x & 0xffu, wv.z, phase); }
+        return trap_drum(w, harm, bitcast<vec4<f32>>(wv));
+    }
+    // The vibrating polygon (coloring plan §12): `harm` its sides, `wv.y` its edge mode (bits 8 to 11)
+    // and motion (12 and 13), `wv.x` its amplitude.
+    if (TRAP_EDGE_WAVES && ty == TRAP_POLYGON_WAVE) {
+        return trap_polygon_wave(w, harm, (wv.y >> 8u) & 15u, (wv.y >> 12u) & 3u, bitcast<f32>(wv.x), phase);
     }
     return length(w);
+}
+// One edge of the vibrating polygon (core `polygon_wave`, the same steps): edge `j` of `n`, `first`
+// corner 0's angle, `half` half an edge, `apothem` the edge's distance from the center; mode `k`,
+// motion 0 together, 1 alternately, 2 in turn; amplitude `a` a part of the edge, phase `phase`.
+fn trap_polygon_edge(w: vec2<f32>, j: f32, nf: f32, first: f32, half: f32, apothem: f32, k: u32, motion: u32, a: f32, phase: f32) -> f32 {
+    let th = first + (j + 0.5) * (6.2831855 / nf);
+    let cs = cos(th);
+    let sn = sin(th);
+    let px = cs * w.x + sn * w.y;
+    let py = cs * w.y - sn * w.x;
+    var swing = cos(phase);
+    if (motion == 1u) {
+        if (j - 2.0 * floor(j * 0.5) != 0.0) { swing = -swing; }
+    } else if (motion == 2u) {
+        swing = cos(phase - 6.2831855 * j / nf);
+    }
+    let amp = a * 2.0 * half * swing;
+    let u = py + half;
+    let v = px - apothem;
+    let kl = f32(k) * 3.14159265 / (2.0 * half);
+    // Past a corner across the curve's normal there, the corner's distance (continuous there).
+    let slope0 = amp * kl;
+    var slope1 = -slope0;
+    if ((k & 1u) == 0u) { slope1 = slope0; }
+    if (u + v * slope0 < 0.0) { return length(vec2<f32>(v, u)); }
+    if ((u - 2.0 * half) + v * slope1 > 0.0) { return length(vec2<f32>(v, u - 2.0 * half)); }
+    let dy = amp * kl * cos(kl * u);
+    return max(abs(v - amp * sin(kl * u)) / sqrt(1.0 + dy * dy), abs(v) - abs(amp));
+}
+// The vibrating polygon at size 1 (core `polygon_wave`): the edge whose sector the angle is in and
+// its nearer neighbor. At the very center (atan2(0, 0) the implementation's) the angle 0, as core's.
+fn trap_polygon_wave(w: vec2<f32>, n: u32, k: u32, motion: u32, a: f32, phase: f32) -> f32 {
+    let nf = f32(max(n, 3u));
+    let sector = 6.2831855 / nf;
+    let first = -1.5707964 - 3.14159265 / nf;
+    let half = sin(3.14159265 / nf);
+    let apothem = cos(3.14159265 / nf);
+    var ang = 0.0;
+    if (w.x != 0.0 || w.y != 0.0) { ang = atan2(w.y, w.x); }
+    let s = (ang - first) / sector;
+    let fl = floor(s);
+    let j = fl - nf * floor(fl / nf);
+    var jn = j + 1.0;
+    if (s - fl < 0.5) { jn = j - 1.0; }
+    jn = jn - nf * floor(jn / nf);
+    return min(trap_polygon_edge(w, j, nf, first, half, apothem, k, motion, a, phase),
+               trap_polygon_edge(w, jn, nf, first, half, apothem, k, motion, a, phase));
+}
+// The round drum at size 1 in one mode (core `drum_round`, the same steps): the nearest of its m
+// diameters, its circles r.x, r.z, r.w and its rim; beyond the rim, the rim. At the very center the
+// diameters pass through it (and atan2(0, 0) is the implementation's): 0 there.
+fn trap_drum(w: vec2<f32>, m: u32, r: vec4<f32>) -> f32 {
+    let rho = length(w);
+    if (rho >= 1.0) { return rho - 1.0; }
+    var d = min(1.0 - rho, min(abs(rho - r.x), min(abs(rho - r.z), abs(rho - r.w))));
+    let mm = min(m, TRAP_DRUM_M_MAX);
+    if (mm > 0u) {
+        if (rho == 0.0) { return 0.0; }
+        d = min(d, trap_drum_diameter(w, mm));
+    }
+    return d;
+}
+// The distance to the nearest of the round drum's m diameters (core `drum_diameter_dist`, the same
+// steps): the line picked by the angle, then the projection on its normal, and on the vertical
+// diameter (odd m) |x| exactly. ⛔Not ρ·|sin| of the angle from the line: near 90° the f32 angle
+// steps by ~1e-7, and a point 3e-9 off the vertical diameter read 0 (a deep Burning Ship, 2026-12-10).
+fn trap_drum_diameter(w: vec2<f32>, m: u32) -> f32 {
+    let sector = 3.14159265 / f32(m);
+    let a = atan2(w.y, w.x) - 0.5 * sector;
+    let k = floor(a / sector + 0.5);
+    // The line's index 0 to m − 1, from k (−m to m) moved up by 2m first. ⛔Not a signed `%` of a
+    // negative k: on the RTX 3080 here it came out as an unsigned one (−3 % 3 read 1), took the
+    // 30° line for the vertical one and drew |x| (2026-12-10).
+    let idx = u32(k + f32(2u * m)) % m;
+    if ((m & 1u) == 1u && 2u * idx + 1u == m) { return abs(w.x); }
+    let th = 0.5 * sector + k * sector;
+    return abs(cos(th) * w.y - sin(th) * w.x);
+}
+// The round drum's two modes' radial table at radius r (core `drum_table_at`, the same steps): R₁ and
+// R₂ by cubic Hermite from the samples and their slopes, R₁′ and R₂′ linearly; `base` its first vec4.
+fn trap_drum_table(base: u32, r: f32) -> vec4<f32> {
+    let last = TRAP_DRUM_TABLE_N - 1u;
+    let t = clamp(r, 0.0, 1.0) * f32(last);
+    let k = min(u32(floor(t)), last - 1u);
+    let u = t - f32(k);
+    let h = 1.0 / f32(last);
+    let a = reference[base + k];
+    let b = reference[base + k + 1u];
+    let h00 = (1.0 + 2.0 * u) * (1.0 - u) * (1.0 - u);
+    let h10 = u * (1.0 - u) * (1.0 - u);
+    let h01 = u * u * (3.0 - 2.0 * u);
+    let h11 = u * u * (u - 1.0);
+    return vec4<f32>(
+        h00 * a.x + h10 * h * a.y + h01 * b.x + h11 * h * b.y,
+        mix(a.y, b.y, u),
+        h00 * a.z + h10 * h * a.w + h01 * b.z + h11 * h * b.w,
+        mix(a.w, b.w, u),
+    );
+}
+// The round drum with two modes at size 1 (core `drum_round_two`, the same steps): the still set of
+// f = cos φ R₁ cos(m₁θ) + sin φ R₂ cos(m₂θ) to first order, the nearer of that and the rim; beyond the
+// rim, the rim. At the very center the angle is 0 (atan2(0, 0) is the implementation's).
+fn trap_drum_two(w: vec2<f32>, m1: u32, m2: u32, base: u32, phase: f32) -> f32 {
+    let rho = length(w);
+    if (rho >= 1.0) { return rho - 1.0; }
+    var th = 0.0;
+    if (rho > 0.0) { th = atan2(w.y, w.x); }
+    let t = trap_drum_table(base, rho);
+    let a = f32(min(m1, TRAP_DRUM_M_MAX));
+    let b = f32(min(m2, TRAP_DRUM_M_MAX));
+    let cp = cos(phase);
+    let sp = sin(phase);
+    let c1 = cos(a * th);
+    let s1 = sin(a * th);
+    let c2 = cos(b * th);
+    let s2 = sin(b * th);
+    let f = cp * t.x * c1 + sp * t.z * c2;
+    let fr = cp * t.y * c1 + sp * t.w * c2;
+    let ft = -(cp * a * t.x * s1 + sp * b * t.z * s2) / max(rho, 1.0e-6);
+    return min(abs(f) / max(length(vec2<f32>(fr, ft)), 1.0e-30), 1.0 - rho);
+}
+// One plate mode's figures at (X, Y) across the plate (core `plate_fields`): F = A − B and G = A + B
+// with their derivatives in X and Y, A = cos(nπX) cos(mπY), B = cos(mπX) cos(nπY); `mode` m in bits 0
+// to 7, n in 8 to 11. Returned as `f` = (F, Fx, Fy) and `g` = (G, Gx, Gy).
+// ⛔A struct, not an array: naga's HLSL for a function returning `array<vec3<f32>, 2>` declared it as
+// returning float3, and DirectX 12's FXC refused the whole module (X3017, "cannot convert from 'const
+// typedef float3[2]' to 'float3'"): every DX12 start panicked (PLUTO dev.72's gputest, 2026-12-10).
+struct PlateFields {
+    f: vec3<f32>,
+    g: vec3<f32>,
+};
+fn trap_plate_fields(p: vec2<f32>, mode: u32) -> PlateFields {
+    let mp = f32(mode & 0xffu) * 3.14159265;
+    let np = f32((mode >> 8u) & 0xfu) * 3.14159265;
+    let cnx = cos(np * p.x);
+    let snx = sin(np * p.x);
+    let cmy = cos(mp * p.y);
+    let smy = sin(mp * p.y);
+    let cmx = cos(mp * p.x);
+    let smx = sin(mp * p.x);
+    let cny = cos(np * p.y);
+    let sny = sin(np * p.y);
+    let a = vec3<f32>(cnx * cmy, -np * snx * cmy, -mp * cnx * smy);
+    let b = vec3<f32>(cmx * cny, -mp * smx * cny, -np * cmx * sny);
+    return PlateFields(a - b, a + b);
+}
+// The square plate at size 1 (core `drum_square`, the same steps): its Chladni figure's still lines to
+// first order |f| / |∇f|, the nearer of that and its outline inside; outside, the outline. One mode:
+// f = cos φ (A − B) + sin φ (A + B); a second (`second`, bit 16 on): cos φ F₁ + sin φ F₂.
+fn trap_drum_square(w: vec2<f32>, mode: u32, second: u32, phase: f32) -> f32 {
+    let s = 0.70710678;
+    let q = abs(w) - vec2<f32>(s, s);
+    if (max(q.x, q.y) > 0.0) { return length(max(q, vec2<f32>(0.0, 0.0))); }
+    let p = (w / s + vec2<f32>(1.0, 1.0)) * 0.5;
+    let one = trap_plate_fields(p, mode);
+    var other = one.g;
+    if ((second & 0x10000u) != 0u) { other = trap_plate_fields(p, second).f; }
+    let f = cos(phase) * one.f + sin(phase) * other;
+    let grad = length(f.yz) / (2.0 * s);
+    return min(abs(f.x) / max(grad, 1.0e-30), -max(q.x, q.y));
+}
+// The ripples at size 1 (core `ripples`, the same forms): the nearest of the circles (k + off) / n,
+// k from 0 to `last` (out to the escape circle, core `ripples_last`), off the phase's part of a
+// spacing, so a full wave moves each ring out to the next. Rounded as +0.5 and floor, as core does.
+fn trap_ripples(w: vec2<f32>, n: u32, phase: f32, last: u32) -> f32 {
+    let nf = f32(max(n, 1u));
+    let off = fract(phase / 6.2831855);
+    let rho = length(w);
+    let k = clamp(floor(rho * nf - off + 0.5), 0.0, f32(last));
+    return abs(rho - (k + off) / nf);
+}
+// The vibrating ring at size 1 (core `ring_wave`, the same forms): r(t) = 1 + amp cos(n t), amp the
+// amplitude its phase leaves; the first-order distance |rho - r| / sqrt(1 + (r'/rho)^2), held to the
+// band 1 +- |amp| the ring lies in (near its center r'/rho overflows f32 and the first form is 0; the
+// band's bound is the distance there).
+fn trap_ring_wave(w: vec2<f32>, n: u32, amp: f32) -> f32 {
+    let rho = length(w);
+    // At the very center (an orbit through 0) the angle is undefined (WGSL leaves atan2(0, 0) to the
+    // implementation): the ring's nearest point is 1 - |amp| away.
+    if (rho == 0.0) { return 1.0 - abs(amp); }
+    let k = f32(n) * atan2(w.y, w.x);
+    let r = 1.0 + amp * cos(k);
+    let dr = -amp * f32(n) * sin(k);
+    let q = dr / max(rho, 1.0e-30);
+    let first = abs(rho - r) / sqrt(1.0 + q * q);
+    let a = abs(amp);
+    return max(first, max((1.0 - a) - rho, rho - (1.0 + a)));
 }
 // How far w is from the curve whose height and slope at w.x are f and df, to first order (core
 // `curve_dist`).
@@ -2040,11 +2265,11 @@ fn trap_s_bowl(w: vec2<f32>) -> f32 {
     return abs(length(p) - r);
 }
 fn trap_dist(zf: vec2<f32>, limit: f32) -> f32 {
-    return trap_dist_of(zf, iu.trap_type, iu.trap_on, iu.trap_c, iu.trap_turn, iu.trap_size, iu.trap_inv, iu.trap_phase, iu.trap_harm, limit);
+    return trap_dist_of(zf, iu.trap_type, iu.trap_on, iu.trap_c, iu.trap_turn, iu.trap_size, iu.trap_inv, iu.trap_phase, iu.trap_harm, iu.trap_wave, limit);
 }
 // The inside's own trap's distance (`trap_in_*`), measured as `trap_dist` measures the trap's.
 fn trap_in_dist(zf: vec2<f32>, limit: f32) -> f32 {
-    return trap_dist_of(zf, iu.trap_in_type, iu.trap_in_on, iu.trap_in_c, iu.trap_in_turn, iu.trap_in_size, iu.trap_in_inv, iu.trap_in_phase, iu.trap_in_harm, limit);
+    return trap_dist_of(zf, iu.trap_in_type, iu.trap_in_on, iu.trap_in_c, iu.trap_in_turn, iu.trap_in_size, iu.trap_in_inv, iu.trap_in_phase, iu.trap_in_harm, iu.trap_in_wave, limit);
 }
 fn aux_step(a: ptr<function, Aux>, zf: vec2<f32>, cmag: f32, power_f: f32) {
     let st = iu.orbit_stats;
