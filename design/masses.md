@@ -418,3 +418,14 @@ test), auto-iteration, orbit statistics, traps, the orbit overlay.
    leaner floatexp loop ran about 3x faster at the same 1e30x view; to try: ΔF's ordinary factors in
    f32, a leaner loop. A reference with masses is never extended or reused across pans (deep live
    frames will want it), and every pan builds a new one.
+9. **On PLUTO (2026-12-11, field agent v44, dev.74).** The step's exports on the RTX 3070 and the
+   RX 6800 XT. The 3070's EXR channels are the 3080's bit for bit in all six views. The 6800's df32
+   at 1e10x differs from NVIDIA's only in chaotic pixels and is as right against the 60-digit truth:
+   view A 25, 24 and 24 of 25 at 1e10x, 1e30x and 1e40x, view B 25 of 25 at all three; on the 24
+   pixels where the cards disagree, the truth sides with the 3080 on 6 and with the 6800 on 5. The
+   longest dispatch of the 100,000-iteration renders: 374 ms on the 3070 and 195 ms on the 6800
+   (391 ms on the 3080). The 6800 runs floatexp with masses about 3.5 times faster than the 3080
+   (1.0 s against 3.7 s). Not tried there yet: the live deep frames (item 4).
+
+**Steps 1 to 4 merged into main 2026-12-11** (`59bff160`, the user: "Merge masses"): `--mass` and
+`--mass-falloff` from the command line. The rest of §5's order goes on a new branch.
