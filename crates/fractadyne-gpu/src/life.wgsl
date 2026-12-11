@@ -14,6 +14,12 @@ struct Gen {
     background: u32,
     next_background: u32,
     active_count: u32,
+    // 1 while a coloring reads the cells' counters (`counters`, design/automata.md §12): the step
+    // keeps them. 0: the counters binding is a stand-in, never touched.
+    counting: u32,
+    _g0: u32,
+    _g1: u32,
+    _g2: u32,
 };
 
 @group(0) @binding(0) var<uniform> G: Gen;
@@ -29,8 +35,13 @@ struct Gen {
 // [0]: breach count — a cell differing from the next background on an edge (or corner) whose
 // neighbor is not stored, which could seed a birth the pool cannot hold. Must stay zero.
 @group(0) @binding(6) var<storage, read_write> breach: array<atomic<u32>>;
+// Life's colorings (design/automata.md §12): per cell, the generations since it last turned alive
+// (state 1) or not alive, saturating at 65535 (a cell never seen alive starts there), a u16 each, two
+// to a word, indexed like the pool (slot · 4096 + cell). Binding 11: its own number, as the stats'.
+@group(0) @binding(11) var<storage, read_write> counters: array<u32>;
 
 const SIDE: i32 = 64;
+const COUNT_MAX: u32 = 65535u;
 const WORDS: u32 = 1024u;
 
 fn neighbour_slot(slot: u32, dx: i32, dy: i32) -> i32 {
@@ -113,6 +124,24 @@ fn cs_step(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) 
     }
     dst[slot * WORDS + u32(y) * 16u + lid.x] = word;
 
+    // The counters, in place: this thread alone reads and writes its four cells' (two words), so
+    // they need no second buffer. Aliveness unchanged ⇒ one more generation (saturating); changed ⇒ 0.
+    if (G.counting != 0u) {
+        let base = (slot * 4096u + u32(y) * 64u + u32(x0)) >> 1u;
+        for (var h = 0u; h < 2u; h++) {
+            let w = counters[base + h];
+            var nw = 0u;
+            for (var q = 0u; q < 2u; q++) {
+                let k = h * 2u + q;
+                let was = r[1][k + 1u] == 1u;
+                let now = ((word >> (k * 8u)) & 0xFFu) == 1u;
+                let c = (w >> (q * 16u)) & 0xFFFFu;
+                nw |= select(0u, min(c + 1u, COUNT_MAX), was == now) << (q * 16u);
+            }
+            counters[base + h] = nw;
+        }
+    }
+
     // The breach tripwire.
     let any_differs = differs[0] || differs[1] || differs[2] || differs[3];
     var bad = false;
@@ -135,6 +164,29 @@ fn cs_step(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) 
     }
 }
 
+// The counters' start (design/automata.md §12 rule 2): a live cell 0, any other 65535 (never seen
+// alive: no trail). The history before is not known. cs_step's dispatch and bindings; reads `src`,
+// the current generation.
+@compute @workgroup_size(16, 4, 1)
+fn cs_count_init(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+    let t = wid.y;
+    if (t >= G.active_count) {
+        return;
+    }
+    let slot = active_slots[t];
+    let y = wid.x * 4u + lid.y;
+    let word = src[slot * WORDS + y * 16u + lid.x];
+    let base = (slot * 4096u + y * 64u + lid.x * 4u) >> 1u;
+    for (var h = 0u; h < 2u; h++) {
+        var w = 0u;
+        for (var q = 0u; q < 2u; q++) {
+            let st = (word >> ((h * 2u + q) * 8u)) & 0xFFu;
+            w |= select(COUNT_MAX, 0u, st == 1u) << (q * 16u);
+        }
+        counters[base + h] = w;
+    }
+}
+
 // Per-tile statistics after a batch: how many cells differ from the background, so the host can
 // grow and shrink the tile set. One workgroup a tile, one thread a row; dispatch (active_count, 1, 1).
 struct Stats {
@@ -150,29 +202,45 @@ struct Stats {
 @group(0) @binding(9) var<storage, read> stat_active: array<u32>;
 // Per active index: the number of cells differing from the background.
 @group(0) @binding(10) var<storage, read_write> population: array<u32>;
+// Per active index: those cells' sums of x, y, x², y² in tile-local cells (each < 4096 · 63² < 2^24),
+// from which the host finds the pattern's center and RMS radius (design/automata.md §12).
+@group(0) @binding(12) var<storage, read_write> moments: array<vec4<u32>>;
 
 var<workgroup> row_counts: array<u32, 64>;
+var<workgroup> row_moments: array<vec4<u32>, 64>;
 
 @compute @workgroup_size(64, 1, 1)
 fn cs_stats(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
     let t = wid.x;
     var n = 0u;
+    var sx = 0u;
+    var sxx = 0u;
     if (t < S.active_count) {
         let slot = stat_active[t];
         for (var w = 0u; w < 16u; w++) {
             let word = cur[slot * WORDS + lid.x * 16u + w];
             for (var k = 0u; k < 4u; k++) {
-                n += select(0u, 1u, ((word >> (k * 8u)) & 0xFFu) != S.background);
+                if (((word >> (k * 8u)) & 0xFFu) != S.background) {
+                    let x = w * 4u + k;
+                    n += 1u;
+                    sx += x;
+                    sxx += x * x;
+                }
             }
         }
     }
     row_counts[lid.x] = n;
+    // Row lid.x: its n cells share y = lid.x.
+    row_moments[lid.x] = vec4<u32>(sx, n * lid.x, sxx, n * lid.x * lid.x);
     workgroupBarrier();
     if (lid.x == 0u && t < S.active_count) {
         var total = 0u;
+        var m = vec4<u32>(0u);
         for (var i = 0u; i < 64u; i++) {
             total += row_counts[i];
+            m += row_moments[i];
         }
         population[t] = total;
+        moments[t] = m;
     }
 }

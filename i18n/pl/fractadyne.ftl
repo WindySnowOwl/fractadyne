@@ -3820,6 +3820,31 @@ life-text-intro = Wklej wzorzec: RLE (w postaci z LifeWiki i Golly), zwykły tek
 life-text-load = Wczytaj
 life-text-current = Bieżący jako RLE
 life-text-current-hover = Wypełnij pole wszechświatem w ostatnio wczytanej postaci.
+life-coloring = Kolorowanie
+life-coloring-hover = Własne kolorowania Life: metody czasu ucieczki nie dotyczą wszechświata. Plik widoku zapamiętuje wybór.
+life-coloring-state = Stan
+life-coloring-state-hover = Żywe komórki jednym kolorem, a umierające komórki reguły Generations blednące. Przy dużym oddaleniu: ile komórek żyje.
+life-coloring-age = Wiek
+life-coloring-age-hover = Ile pokoleń każda żywa komórka żyje bez przerwy: niezmienniki się starzeją, a mrugające i poruszające się komórki pozostają młode. Liczone od wczytania wzoru lub wybrania tego kolorowania.
+life-coloring-trail = Ślad
+life-coloring-trail-hover = Martwe komórki według tego, jak dawno umarły, blednące: szybowce zostawiają ślady, a wypalony obszar pokazuje, gdzie był wzór.
+life-coloring-birth = Pokolenie narodzin
+life-coloring-birth-hover = Pokolenie, w którym urodziła się każda żywa komórka, krążące po palecie: słoje przyrostu tam, gdzie wzór rośnie.
+life-coloring-neighbors = Sąsiedzi
+life-coloring-neighbors-hover = Ile z ośmiu sąsiadów żywej komórki żyje: brzegi skupisk w odróżnieniu od ich wnętrza.
+life-coloring-distance = Odległość od środka
+life-coloring-distance-hover = Jak daleko żywa komórka jest od środka wzoru, mierzone typową odległością wzoru (średnią kwadratową): pierścienie od środka na zewnątrz, a uciekające szybowce zmieniają kolor, oddalając się.
+life-coloring-span = Pełna paleta przy
+life-coloring-span-hover = Wiek, który sięga końca palety; starsze komórki zostają przy nim.
+life-coloring-trail-length = Długość śladu
+life-coloring-trail-length-hover = Ile pokoleń martwa komórka pozostaje na śladzie.
+life-coloring-cycle = Cykl palety
+life-coloring-cycle-hover = Ile pokoleń narodzin obejmuje jeden cykl palety.
+life-coloring-scale = Pełna paleta przy
+life-coloring-scale-hover = Odległość, w typowych odległościach, która sięga końca palety.
+life-coloring-generations = pokoleń
+life-coloring-over-budget = Ten wzór jest za duży, by liczyć pokolenia każdej komórki (ponad 256 MiB), więc jest pokazany według stanu.
+life-coloring-unknown = Ta wersja nie zna kolorowania Life „{ $name }” z tego widoku; pokazuje Stan.
 
 ## L-systems: the side panel
 

@@ -59,7 +59,7 @@ pub fn stepper_matches_cpu(device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<Ou
             for (t, &topology) in topologies.iter().enumerate() {
                 let mut cpu = Universe::new(rule.clone(), topology).map_err(|e| e.to_string())?;
                 soup(&mut cpu, 3 + 11 * k as u64 + t as u64, -20, 5, 48, 40, rule.states());
-                gpu.load(queue, &cpu).map_err(|e| e.to_string())?;
+                gpu.load(device, queue, &cpu).map_err(|e| e.to_string())?;
                 for step in [1u64, 2, 13, 16, 17, 40, 111] {
                     cpu.step_n(step);
                     gpu.step(device, queue, step).map_err(|e| e.to_string())?;
@@ -97,7 +97,7 @@ pub fn tile_set_and_pool(device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<Outc
             cpu.set(x, y, 1);
         }
         let mut gpu = LifeGpu::new(device, 64);
-        gpu.load(queue, &cpu).map_err(|e| e.to_string())?;
+        gpu.load(device, queue, &cpu).map_err(|e| e.to_string())?;
         let mut most = 0;
         for _ in 0..250 {
             gpu.step(device, queue, 16).map_err(|e| e.to_string())?;
@@ -118,7 +118,9 @@ pub fn tile_set_and_pool(device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<Outc
         seeds.set(0, 0, 1);
         seeds.set(1, 0, 1);
         let mut small = LifeGpu::new(device, 9);
-        small.load(queue, &seeds).map_err(|e| e.to_string())?;
+        small
+            .load(device, queue, &seeds)
+            .map_err(|e| e.to_string())?;
         let mut stopped = None;
         for _ in 0..20 {
             if let Err(e) = small.step(device, queue, 16) {
@@ -152,7 +154,7 @@ pub fn known_facts(device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<Outcome> {
             u.set(x, y, s);
         }
         let mut gpu = LifeGpu::new(device, 1024);
-        gpu.load(queue, &u).map_err(|e| e.to_string())?;
+        gpu.load(device, queue, &u).map_err(|e| e.to_string())?;
         let mut seen = Vec::new();
         for &(generation, want) in checkpoints {
             gpu.step(device, queue, generation - gpu.generation()).map_err(|e| e.to_string())?;
@@ -176,8 +178,353 @@ pub fn known_facts(device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<Outcome> {
     ]
 }
 
+/// The counters the step should keep (design/automata.md §12), modeled on the CPU from the CPU
+/// stepper's states: per stored cell, +1 (saturating) while its aliveness holds, 0 when it changes;
+/// a tile the GPU adds starts at [`COUNT_MAX`], one it frees is forgotten.
+struct CounterModel {
+    counts: HashMap<(i64, i64), Vec<u16>>,
+}
+
+impl CounterModel {
+    /// Started from `u`'s cells in `tiles`: a live cell 0, any other [`COUNT_MAX`].
+    fn start(u: &Universe, tiles: &[(i64, i64)]) -> CounterModel {
+        let counts = tiles
+            .iter()
+            .map(|&k| {
+                (
+                    k,
+                    states_of(u, k)
+                        .iter()
+                        .map(|&s| if s == 1 { 0 } else { COUNT_MAX })
+                        .collect(),
+                )
+            })
+            .collect();
+        CounterModel { counts }
+    }
+
+    /// `k` generations on `cpu` over the tiles held now (a batch keeps its tile set), then the tile
+    /// set the GPU holds after.
+    fn advance(&mut self, cpu: &mut Universe, k: u64, after: &[(i64, i64)]) {
+        for _ in 0..k {
+            let before: HashMap<(i64, i64), Vec<u8>> = self
+                .counts
+                .keys()
+                .map(|&t| (t, states_of(cpu, t)))
+                .collect();
+            cpu.step_n(1);
+            for (t, c) in &mut self.counts {
+                let now = states_of(cpu, *t);
+                for (i, v) in c.iter_mut().enumerate() {
+                    *v = if (before[t][i] == 1) == (now[i] == 1) {
+                        v.saturating_add(1)
+                    } else {
+                        0
+                    };
+                }
+            }
+        }
+        let keep: HashSet<(i64, i64)> = after.iter().copied().collect();
+        self.counts.retain(|t, _| keep.contains(t));
+        for &t in after {
+            self.counts
+                .entry(t)
+                .or_insert_with(|| vec![COUNT_MAX; TILE_CELLS]);
+        }
+    }
+
+    /// Where the GPU's counters differ from the model's, for a failure message.
+    fn compare(&self, gpu: &HashMap<(i64, i64), Vec<u16>>) -> Result<u64, String> {
+        if gpu.len() != self.counts.len() {
+            return Err(format!(
+                "{} tiles counted, the model holds {}",
+                gpu.len(),
+                self.counts.len()
+            ));
+        }
+        let mut cells = 0u64;
+        for (t, want) in &self.counts {
+            let got = gpu
+                .get(t)
+                .ok_or_else(|| format!("tile {t:?} not counted"))?;
+            if let Some(i) = (0..TILE_CELLS).find(|&i| got[i] != want[i]) {
+                let (x, y) = (
+                    t.0 * TILE + (i % TILE as usize) as i64,
+                    t.1 * TILE + (i / TILE as usize) as i64,
+                );
+                return Err(format!(
+                    "cell ({x}, {y}): counter {} vs {}",
+                    got[i], want[i]
+                ));
+            }
+            cells += TILE_CELLS as u64;
+        }
+        Ok(cells)
+    }
+}
+
+/// Tile `key`'s states in row order (the background where `u` stores none).
+fn states_of(u: &Universe, key: (i64, i64)) -> Vec<u8> {
+    (0..TILE_CELLS as i64)
+        .map(|i| u.get(key.0 * TILE + i % TILE, key.1 * TILE + i / TILE))
+        .collect()
+}
+
+/// The center and RMS radius of `u`'s cells that differ from the background, as `CenterOfMass`
+/// gives them: the offset from tile `tile`'s corner.
+fn cpu_center(u: &Universe, tile: (i64, i64)) -> ([f64; 2], f64) {
+    let cells = u.cells();
+    let n = cells.len() as f64;
+    let rel = |c: &(i64, i64, u8)| {
+        (
+            ((c.0 - tile.0 * TILE) as f64),
+            ((c.1 - tile.1 * TILE) as f64),
+        )
+    };
+    let (mx, my) = cells
+        .iter()
+        .map(rel)
+        .fold((0.0, 0.0), |a, (x, y)| (a.0 + x / n, a.1 + y / n));
+    let var = cells
+        .iter()
+        .map(rel)
+        .map(|(x, y)| ((x - mx).powi(2) + (y - my).powi(2)) / n)
+        .sum::<f64>();
+    ([mx + 0.5, my + 0.5], var.sqrt())
+}
+
+/// The cells' counters on the GPU equal the CPU model's, every stored cell, batch by batch: Life,
+/// a Generations rule, a B0 rule and Seeds, each on the plane (tiles added and freed), a torus and
+/// a bounded plane; counting switched on mid-run; a glider across tile corners (slots freed and
+/// reused). And the pattern's center and RMS radius equal the CPU's, near and 10^12 cells out.
+pub fn counters_and_center(device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<Outcome> {
+    let topologies = [
+        Topology::Plane,
+        Topology::Torus {
+            width: 128,
+            height: 64,
+        },
+        Topology::Bounded {
+            x: -37,
+            y: 11,
+            width: 100,
+            height: 70,
+        },
+    ];
+    // Single generations, then batches of several (a batch keeps its tile set), across batch ends.
+    let schedule = [1u64, 1, 1, 2, 13, 16, 1, 5];
+    let mut out = Vec::new();
+    for (k, r) in ["B3/S23", "B2/S345/C4", "B0/S", "B2/S"].iter().enumerate() {
+        let rule = Rule::parse(r).expect("a check rule parses");
+        let verdict = (|| -> Result<String, String> {
+            let mut gpu = LifeGpu::new(device, 4096);
+            let mut compared = 0u64;
+            for (t, &topology) in topologies.iter().enumerate() {
+                let mut cpu = Universe::new(rule.clone(), topology).map_err(|e| e.to_string())?;
+                soup(
+                    &mut cpu,
+                    101 + 7 * k as u64 + t as u64,
+                    -20,
+                    5,
+                    48,
+                    40,
+                    rule.states(),
+                );
+                gpu.load(device, queue, &cpu).map_err(|e| e.to_string())?;
+                gpu.set_counting(device, queue, true);
+                let mut model = CounterModel::start(&cpu, &gpu.stored_tiles());
+                for &n in &schedule {
+                    gpu.step(device, queue, n).map_err(|e| e.to_string())?;
+                    model.advance(&mut cpu, n, &gpu.stored_tiles());
+                    let got = gpu
+                        .download_counters(device, queue)
+                        .map_err(|e| e.to_string())?
+                        .ok_or("not counting")?;
+                    compared += model.compare(&got).map_err(|e| {
+                        format!("{topology:?} at generation {}: {e}", cpu.generation())
+                    })?;
+                }
+            }
+            Ok(format!(
+                "equal at 24 checkpoints ({compared} cell counters compared)"
+            ))
+        })();
+        out.push(outcome(
+            "GPU cell counters = CPU model",
+            format!("{r}: soups on plane / torus / bounded, 40 generations"),
+            verdict,
+        ));
+    }
+    // Batches of at most `BATCH`, one `step` each, so the model sees every tile set the GPU holds.
+    let run = |gpu: &mut LifeGpu,
+               cpu: &mut Universe,
+               model: &mut CounterModel,
+               generations: u64|
+     -> Result<u64, String> {
+        let mut compared = 0;
+        let mut left = generations;
+        while left > 0 {
+            let n = left.min(u64::from(BATCH));
+            gpu.step(device, queue, n).map_err(|e| e.to_string())?;
+            model.advance(cpu, n, &gpu.stored_tiles());
+            left -= n;
+        }
+        let got = gpu
+            .download_counters(device, queue)
+            .map_err(|e| e.to_string())?
+            .ok_or("not counting")?;
+        compared += model
+            .compare(&got)
+            .map_err(|e| format!("at generation {}: {e}", cpu.generation()))?;
+        Ok(compared)
+    };
+    let midway = (|| -> Result<String, String> {
+        let mut cpu = Universe::new(Rule::life(), Topology::Plane).map_err(|e| e.to_string())?;
+        soup(&mut cpu, 77, 0, 0, 40, 40, 2);
+        let mut gpu = LifeGpu::new(device, 1024);
+        gpu.load(device, queue, &cpu).map_err(|e| e.to_string())?;
+        gpu.step(device, queue, 37).map_err(|e| e.to_string())?;
+        cpu.step_n(37);
+        if gpu
+            .download_counters(device, queue)
+            .map_err(|e| e.to_string())?
+            .is_some()
+        {
+            return Err("counters before they were asked for".into());
+        }
+        gpu.set_counting(device, queue, true);
+        let mut model = CounterModel::start(&cpu, &gpu.stored_tiles());
+        let compared = run(&mut gpu, &mut cpu, &mut model, 50)?;
+        // Off frees them; on again starts them again.
+        gpu.set_counting(device, queue, false);
+        if gpu
+            .download_counters(device, queue)
+            .map_err(|e| e.to_string())?
+            .is_some()
+        {
+            return Err("counters after they were switched off".into());
+        }
+        gpu.step(device, queue, 9).map_err(|e| e.to_string())?;
+        cpu.step_n(9);
+        gpu.set_counting(device, queue, true);
+        let mut model = CounterModel::start(&cpu, &gpu.stored_tiles());
+        let again = run(&mut gpu, &mut cpu, &mut model, 23)?;
+        Ok(format!(
+            "{} cell counters compared after 50 and 23 more generations",
+            compared + again
+        ))
+    })();
+    out.push(outcome(
+        "GPU cell counters = CPU model",
+        "Life: switched on at generation 37, off, on again",
+        midway,
+    ));
+    let glider = (|| -> Result<String, String> {
+        let mut cpu = Universe::new(Rule::life(), Topology::Plane).map_err(|e| e.to_string())?;
+        for (x, y) in [(61, 60), (62, 61), (60, 62), (61, 62), (62, 62)] {
+            cpu.set(x, y, 1);
+        }
+        let mut gpu = LifeGpu::new(device, 64);
+        gpu.set_counting(device, queue, true);
+        gpu.load(device, queue, &cpu).map_err(|e| e.to_string())?;
+        let mut model = CounterModel::start(&cpu, &gpu.stored_tiles());
+        let mut compared = 0;
+        // 4 × 160 generations: 160 cells, across tile corners, its tiles freed and slots reused.
+        for _ in 0..4 {
+            compared += run(&mut gpu, &mut cpu, &mut model, 160)?;
+        }
+        Ok(format!(
+            "{compared} cell counters compared over 640 generations"
+        ))
+    })();
+    out.push(outcome(
+        "GPU cell counters = CPU model",
+        "a glider across tile corners (tiles freed, slots reused)",
+        glider,
+    ));
+    let center = (|| -> Result<String, String> {
+        let mut seen = Vec::new();
+        // A block's center and radius are known; a soup's, near the origin and 10^12 cells out, are
+        // the CPU's from its cells.
+        for (name, x0, y0) in [
+            ("block", 0i64, 0i64),
+            ("soup", -20, 5),
+            ("soup 10^12 out", 1_000_000_000_000, -300_000_000_000),
+        ] {
+            let mut cpu =
+                Universe::new(Rule::life(), Topology::Plane).map_err(|e| e.to_string())?;
+            if name == "block" {
+                for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    cpu.set(x0 + x, y0 + y, 1);
+                }
+            } else {
+                soup(&mut cpu, 5, x0, y0, 48, 40, 2);
+            }
+            let mut gpu = LifeGpu::new(device, 1024);
+            gpu.load(device, queue, &cpu).map_err(|e| e.to_string())?;
+            for &n in &[0u64, 1, 16, 30] {
+                if n > 0 {
+                    gpu.step(device, queue, n).map_err(|e| e.to_string())?;
+                    cpu.step_n(n);
+                }
+                let c = gpu.center_of_mass().ok_or("no center")?;
+                let (want, radius) = cpu_center(&cpu, c.tile);
+                let err = (c.offset[0] - want[0])
+                    .abs()
+                    .max((c.offset[1] - want[1]).abs())
+                    .max((c.rms_radius - radius).abs());
+                if err > 1e-9 * radius.max(1.0) || c.cells != cpu.population() {
+                    return Err(format!(
+                        "{name} at generation {}: center {:?} radius {} ({} cells) vs {want:?} {radius} ({} cells)",
+                        cpu.generation(),
+                        c.offset,
+                        c.rms_radius,
+                        c.cells,
+                        cpu.population()
+                    ));
+                }
+                if name == "block"
+                    && (c.offset != [1.0, 1.0] || (c.rms_radius - 0.5f64.sqrt()).abs() > 1e-12)
+                {
+                    return Err(format!(
+                        "block: center {:?} radius {}, want [1, 1] and 0.7071",
+                        c.offset, c.rms_radius
+                    ));
+                }
+            }
+            seen.push(name);
+        }
+        Ok(format!(
+            "{}: equal to the CPU's at load and after 1, 17 and 47 generations",
+            seen.join(", ")
+        ))
+    })();
+    out.push(outcome(
+        "GPU pattern center = CPU's",
+        "a block, a soup, a soup 10^12 cells out",
+        center,
+    ));
+    out
+}
+
 /// Draw `u` through the display pass into a `size` texture and read back main.r per texel.
 pub fn render_display(device: &wgpu::Device, queue: &wgpu::Queue, u: &Universe, window: CellWindow, size: [u32; 2]) -> Result<Vec<f32>, String> {
+    render_colored(device, queue, u, window, size, LifeColoring::State, 0.0, 0).map(|(px, _)| px)
+}
+
+/// Load `u`, step it `steps` generations, draw it under `coloring` and read back main.r per texel;
+/// the renderer comes back too, for its universe, counters and center.
+#[allow(clippy::too_many_arguments)]
+fn render_colored(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    u: &Universe,
+    window: CellWindow,
+    size: [u32; 2],
+    coloring: LifeColoring,
+    setting: f32,
+    steps: u64,
+) -> Result<(Vec<f32>, LifeRenderer), String> {
     // Group 0 as the display shader sees it: only the counters (binding 2).
     let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("life.check.counters"),
@@ -198,11 +545,13 @@ pub fn render_display(device: &wgpu::Device, queue: &wgpu::Queue, u: &Universe, 
     let frame = LifeFrame {
         load_id: 1,
         load: Arc::new(u.clone()),
-        target: u.generation(),
-        max_steps: 0,
+        target: u.generation() + steps,
+        max_steps: steps,
         window,
         status: Arc::new(Mutex::new(LifeStatus::default())),
         download: false,
+        coloring,
+        coloring_setting: setting,
     };
     lr.update(device, queue, &frame, size, 1);
     let texture = |label| {
@@ -251,7 +600,163 @@ pub fn render_display(device: &wgpu::Device, queue: &wgpu::Queue, u: &Universe, 
     let words = read_back(device, &read, row * u64::from(size[1])).map_err(|e| e.to_string())?;
     let floats: &[f32] = bytemuck::cast_slice(&words);
     let per_row = (row / 4) as usize;
-    Ok((0..size[1] as usize).flat_map(|y| (0..size[0] as usize).map(move |x| (y, x))).map(|(y, x)| floats[y * per_row + x * 4]).collect())
+    let px = (0..size[1] as usize)
+        .flat_map(|y| (0..size[0] as usize).map(move |x| (y, x)))
+        .map(|(y, x)| floats[y * per_row + x * 4])
+        .collect();
+    Ok((px, lr))
+}
+
+/// Cell `(x, y)` of `u` (a window at tile (0, 0)) under `coloring`, from the core's definition
+/// (`LifeColoring::cell_value`): what the display writes for it, or 0 for the interior (zoomed
+/// out, the mean of the colored cells under the texel).
+#[allow(clippy::too_many_arguments)]
+fn expected_cell(
+    u: &Universe,
+    counters: &HashMap<(i64, i64), Vec<u16>>,
+    center: Option<CenterOfMass>,
+    coloring: LifeColoring,
+    setting: f32,
+    gen_phase: f32,
+    x: i64,
+    y: i64,
+) -> f32 {
+    let tile = (x.div_euclid(TILE), y.div_euclid(TILE));
+    let counter = counters.get(&tile).map_or(COUNT_MAX, |c| {
+        c[(y.rem_euclid(TILE) * TILE + x.rem_euclid(TILE)) as usize]
+    });
+    let neighbors = (-1..=1)
+        .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
+        .filter(|&(dx, dy)| (dx, dy) != (0, 0) && u.get(x + dx, y + dy) == 1)
+        .count() as u32;
+    let distance = center.map_or(0.0, |c| {
+        let (cx, cy) = (
+            c.tile.0 as f64 * TILE as f64 + c.offset[0],
+            c.tile.1 as f64 * TILE as f64 + c.offset[1],
+        );
+        let d = ((x as f64 + 0.5 - cx).powi(2) + (y as f64 + 0.5 - cy).powi(2)).sqrt();
+        if c.rms_radius > 0.0 {
+            (d / c.rms_radius) as f32
+        } else {
+            0.0
+        }
+    });
+    coloring.cell_value(
+        setting,
+        u.get(x, y),
+        counter,
+        neighbors,
+        distance,
+        gen_phase,
+        u.rule().states(),
+    )
+}
+
+/// Life's colorings on the display (design/automata.md §12): every texel equals the core's
+/// definition, from the GPU's own cells, counters and center — zoomed in (1 px a cell) and at
+/// 2 cells a pixel (the mean of the colored cells), for each coloring at a setting off its default,
+/// after 23 generations of a soup and a glider (counters started at load).
+pub fn display_colorings(device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<Outcome> {
+    let mut out = Vec::new();
+    let mut u = Universe::new(Rule::life(), Topology::Plane).expect("Life");
+    soup(&mut u, 9, 6, 6, 40, 40, 2);
+    for (x, y) in [(51, 50), (52, 51), (50, 52), (51, 52), (52, 52)] {
+        u.set(x, y, 1);
+    }
+    let settings = [
+        (LifeColoring::Age, 16.0),
+        (LifeColoring::Trail, 8.0),
+        (LifeColoring::Birth, 5.0),
+        (LifeColoring::Neighbors, 0.0),
+        (LifeColoring::Distance, 1.0),
+    ];
+    for (coloring, setting) in settings {
+        let verdict = (|| -> Result<String, String> {
+            let mut seen = Vec::new();
+            for cells_per_px in [1.0f64, 2.0] {
+                let n = (64.0 / cells_per_px) as u32;
+                let window = CellWindow {
+                    tile_x0: 0,
+                    tile_y0: 0,
+                    origin: [0.0, 0.0],
+                    cells_per_px,
+                };
+                let (px, lr) =
+                    render_colored(device, queue, &u, window, [n, n], coloring, setting, 23)?;
+                let gpu = &lr.gpu;
+                let cells = gpu.download(device, queue).map_err(|e| e.to_string())?;
+                let counters = gpu
+                    .download_counters(device, queue)
+                    .map_err(|e| e.to_string())?
+                    .unwrap_or_default();
+                if coloring.reads_counters() && counters.is_empty() {
+                    return Err("no counters kept".into());
+                }
+                let center = gpu.center_of_mass();
+                let gen_phase = if coloring == LifeColoring::Birth {
+                    (cells.generation() as f64 % f64::from(setting)) as f32
+                } else {
+                    0.0
+                };
+                let k = cells_per_px as i64;
+                let (mut bad, mut first, mut colored) = (0, None, 0);
+                for ty in 0..n as i64 {
+                    for tx in 0..n as i64 {
+                        // The texel's cells (the shader samples each cell's center at 2 a pixel).
+                        let vals: Vec<f32> = (0..k)
+                            .flat_map(|j| (0..k).map(move |i| (tx * k + i, ty * k + j)))
+                            .map(|(x, y)| {
+                                expected_cell(
+                                    &cells, &counters, center, coloring, setting, gen_phase, x, y,
+                                )
+                            })
+                            .filter(|&v| v > 0.0)
+                            .collect();
+                        let want = if vals.is_empty() {
+                            -1.0
+                        } else {
+                            vals.iter().sum::<f32>() / vals.len() as f32
+                        };
+                        let got = px[(ty * n as i64 + tx) as usize];
+                        // GPU log2 and division: a few ulps.
+                        let ok = if want < 0.0 {
+                            got == -1.0
+                        } else {
+                            (got - want).abs() <= 2e-5 * want.max(1.0)
+                        };
+                        colored += usize::from(want > 0.0);
+                        if !ok {
+                            bad += 1;
+                            first.get_or_insert(format!("texel ({tx}, {ty}): {got} vs {want}"));
+                        }
+                    }
+                }
+                if bad > 0 {
+                    return Err(format!(
+                        "{cells_per_px} cells a pixel: {bad} texels differ, first {}",
+                        first.unwrap_or_default()
+                    ));
+                }
+                if colored == 0 {
+                    return Err(format!("{cells_per_px} cells a pixel: nothing colored"));
+                }
+                seen.push(format!(
+                    "{colored} colored of {} at {cells_per_px} cells a pixel",
+                    n * n
+                ));
+            }
+            Ok(seen.join("; "))
+        })();
+        out.push(outcome(
+            "Life coloring on the display = its definition",
+            format!(
+                "{} (setting {setting}): a soup and a glider, 23 generations",
+                coloring.key()
+            ),
+            verdict,
+        ));
+    }
+    out
 }
 
 /// The display pass writes the values it is defined to: zoomed in, 1 for a live cell, the

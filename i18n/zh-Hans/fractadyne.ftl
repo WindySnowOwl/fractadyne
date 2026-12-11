@@ -3595,6 +3595,31 @@ life-text-intro = 粘贴图样：RLE（LifeWiki 和 Golly 所提供的格式）�
 life-text-load = 加载
 life-text-current = 当前图样的 RLE
 life-text-current-hover = 用最近一次加载的宇宙填充此框。
+life-coloring = 着色
+life-coloring-hover = Life 自己的着色方式：逃逸时间的方法不适用于宇宙。视图文件会保存这一选择。
+life-coloring-state = 状态
+life-coloring-state-hover = 活细胞用一种颜色，Generations 规则中垂死的细胞逐渐变淡。缩得很远时，显示活细胞的比例。
+life-coloring-age = 年龄
+life-coloring-age-hover = 每个活细胞不间断地活了多少代：静物会变老，闪烁或移动的细胞保持年轻。从载入图案或选择此着色时开始计数。
+life-coloring-trail = 轨迹
+life-coloring-trail-hover = 死细胞按死去多久逐渐变淡：滑翔机留下轨迹，烧尽的区域显示图案曾经到过的地方。
+life-coloring-birth = 出生代数
+life-coloring-birth-hover = 每个活细胞出生的代数，沿调色板循环：图案生长处出现年轮。
+life-coloring-neighbors = 邻居
+life-coloring-neighbors-hover = 活细胞的八个邻居中有几个是活的：区分团块的边缘与内部。
+life-coloring-distance = 到中心的距离
+life-coloring-distance-hover = 活细胞离图案中心有多远，以图案的典型距离（均方根）为单位：从中间向外成环，逃逸的滑翔机越飞越远，颜色随之改变。
+life-coloring-span = 调色板终点年龄
+life-coloring-span-hover = 到达调色板末端的年龄；更老的细胞停留在那里。
+life-coloring-trail-length = 轨迹长度
+life-coloring-trail-length-hover = 死细胞在轨迹上停留的代数。
+life-coloring-cycle = 调色板周期
+life-coloring-cycle-hover = 调色板一个周期涵盖的出生代数。
+life-coloring-scale = 调色板终点距离
+life-coloring-scale-hover = 到达调色板末端的距离，以典型距离的倍数计。
+life-coloring-generations = 代
+life-coloring-over-budget = 此图案太大，无法为每个细胞计数代数（超过 256 MiB），因此按状态显示。
+life-coloring-unknown = 此版本不认识此视图的 Life 着色“{ $name }”；按状态显示。
 
 ## L-systems: the side panel
 

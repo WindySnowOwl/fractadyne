@@ -3595,6 +3595,31 @@ life-text-intro = パターンを貼り付けてください：RLE（LifeWikiや
 life-text-load = 読み込む
 life-text-current = 現在の盤面をRLEで
 life-text-current-hover = 最後に読み込んだ盤面でボックスを埋めます。
+life-coloring = 配色
+life-coloring-hover = Life 専用の配色です。脱出時間のメソッドは宇宙には適用されません。ビューファイルに選択が保存されます。
+life-coloring-state = 状態
+life-coloring-state-hover = 生きているセルを一色で、Generations ルールの死にかけのセルは薄れていく色で示します。大きく縮小すると、生きているセルの割合を示します。
+life-coloring-age = 年齢
+life-coloring-age-hover = 各セルが途切れずに生きている世代数です。静物は年を取り、点滅するセルや動くセルは若いままです。パターンを読み込んだとき、またはこの配色を選んだときから数えます。
+life-coloring-trail = 軌跡
+life-coloring-trail-hover = 死んだセルを、死んでからの時間で薄れていく色で示します。グライダーは跡を残し、燃え尽きた領域はパターンがあった場所を示します。
+life-coloring-birth = 誕生世代
+life-coloring-birth-hover = 各セルが生まれた世代をパレットに沿って循環させて示します。パターンが成長する場所に年輪が現れます。
+life-coloring-neighbors = 近傍
+life-coloring-neighbors-hover = 生きているセルの 8 つの近傍のうち生きている数です。かたまりの縁と内側の違いが見えます。
+life-coloring-distance = 中心からの距離
+life-coloring-distance-hover = 生きているセルがパターンの中心からどれだけ離れているかを、パターンの典型的な距離（二乗平均平方根）で測ります。中心から外へ輪ができ、逃げていくグライダーは離れるにつれて色が変わります。
+life-coloring-span = パレット全体の年齢
+life-coloring-span-hover = パレットの端に達する年齢です。それより古いセルは端の色のままです。
+life-coloring-trail-length = 軌跡の長さ
+life-coloring-trail-length-hover = 死んだセルが軌跡に残る世代数です。
+life-coloring-cycle = パレットの周期
+life-coloring-cycle-hover = パレット 1 周期が覆う誕生世代の数です。
+life-coloring-scale = パレット全体の距離
+life-coloring-scale-hover = パレットの端に達する距離を、典型的な距離の何倍かで指定します。
+life-coloring-generations = 世代
+life-coloring-over-budget = このパターンは大きすぎて、すべてのセルの世代を数えられません（256 MiB 超）。状態で表示します。
+life-coloring-unknown = このビューの Life 配色「{ $name }」はこのバージョンでは使えません。状態で表示します。
 
 ## L-systems: the side panel
 

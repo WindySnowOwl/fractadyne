@@ -3703,6 +3703,31 @@ life-text-intro = Ein Muster einfügen: RLE (wie LifeWiki und Golly es liefern),
 life-text-load = Laden
 life-text-current = Aktuelles als RLE
 life-text-current-hover = Das Feld mit dem zuletzt geladenen Universum füllen.
+life-coloring = Färbung
+life-coloring-hover = Eigene Färbungen für Life: Die Methoden für Fluchtzeit-Fraktale gelten nicht für ein Universum. Eine Ansichtsdatei speichert die Wahl.
+life-coloring-state = Zustand
+life-coloring-state-hover = Lebende Zellen in einer Farbe, die sterbenden Zellen einer Generations-Regel verblassend. Weit herausgezoomt: wie viele Zellen leben.
+life-coloring-age = Alter
+life-coloring-age-hover = Wie viele Generationen jede lebende Zelle ohne Unterbrechung lebt: Stillleben altern, blinkende und wandernde Zellen bleiben jung. Gezählt ab dem Laden des Musters oder der Wahl dieser Färbung.
+life-coloring-trail = Spur
+life-coloring-trail-hover = Tote Zellen danach, wie lange sie schon tot sind, verblassend: Gleiter hinterlassen Spuren, und ein ausgebrannter Bereich zeigt, wo das Muster war.
+life-coloring-birth = Geburtsgeneration
+life-coloring-birth-hover = Die Generation, in der jede lebende Zelle geboren wurde, durch die Palette laufend: Wachstumsringe, wo ein Muster wächst.
+life-coloring-neighbors = Nachbarn
+life-coloring-neighbors-hover = Wie viele der acht Nachbarn einer lebenden Zelle leben: die Ränder von Klumpen gegenüber ihrem Inneren.
+life-coloring-distance = Abstand vom Zentrum
+life-coloring-distance-hover = Wie weit eine lebende Zelle vom Zentrum des Musters entfernt ist, gemessen am typischen Abstand des Musters (quadratisches Mittel): Ringe von der Mitte nach außen, und entweichende Gleiter wechseln beim Davonfliegen die Farbe.
+life-coloring-span = Ganze Palette bei
+life-coloring-span-hover = Das Alter, das das Ende der Palette erreicht; ältere Zellen bleiben dort.
+life-coloring-trail-length = Spurlänge
+life-coloring-trail-length-hover = Wie viele Generationen eine tote Zelle auf der Spur bleibt.
+life-coloring-cycle = Palettenzyklus
+life-coloring-cycle-hover = Wie viele Generationen von Geburten ein Zyklus der Palette umfasst.
+life-coloring-scale = Ganze Palette bei
+life-coloring-scale-hover = Der Abstand, in typischen Abständen, der das Ende der Palette erreicht.
+life-coloring-generations = Generationen
+life-coloring-over-budget = Dieses Muster ist zu groß, um die Generationen jeder Zelle zu zählen (über 256 MiB); es wird nach Zustand gezeigt.
+life-coloring-unknown = Die Life-Färbung „{ $name }“ dieser Ansicht kennt diese Version nicht; gezeigt wird Zustand.
 
 ## L-systems: the side panel
 

@@ -8,7 +8,7 @@
 //! change, and applies it to what comes back. So a change never lands on a stale universe.
 
 use crate::{FractadyneApp, FractalKind};
-use fractadyne_core::life::{self, Rule, Topology, Universe};
+use fractadyne_core::life::{self, LifeColoring, Rule, Topology, Universe};
 use fractadyne_gpu::life::{LifeFrame, LifeStatus};
 use std::sync::{Arc, Mutex};
 
@@ -168,6 +168,15 @@ pub(crate) struct LifeState {
     pub(crate) text_error: Option<String>,
     /// Shown in the panel: why the last step, load or save failed.
     pub(crate) message: Option<String>,
+    /// What the cells are colored by (design/automata.md §12), and each coloring's setting (by
+    /// `LifeColoring::shader_id`; 0 for one without), so switching back finds the value it had.
+    pub(crate) coloring: LifeColoring,
+    pub(crate) coloring_settings: [f32; 6],
+}
+
+/// Each coloring's default setting, by `LifeColoring::shader_id` (0 for one without a setting).
+fn default_coloring_settings() -> [f32; 6] {
+    LifeColoring::ALL.map(|c| c.default_setting().unwrap_or(0.0))
 }
 
 fn universe_from(pattern: &life::Pattern, rule: Rule) -> Universe {
@@ -214,11 +223,57 @@ impl Default for LifeState {
             text: String::new(),
             text_error: None,
             message: None,
+            coloring: LifeColoring::State,
+            coloring_settings: default_coloring_settings(),
         }
     }
 }
 
 impl LifeState {
+    /// The chosen coloring's setting, kept in its range.
+    pub(crate) fn coloring_setting(&self) -> f32 {
+        self.coloring
+            .clamp_setting(self.coloring_settings[self.coloring.shader_id() as usize])
+    }
+
+    /// The coloring as a view file and the session carry it: `life_coloring=` and
+    /// `life_coloring_setting=` lines, none for State (so a Life view without a coloring is written
+    /// as before the keys existed).
+    pub(crate) fn coloring_lines(&self) -> String {
+        match self.coloring {
+            LifeColoring::State => String::new(),
+            c if c.default_setting().is_some() => format!(
+                "life_coloring={}\nlife_coloring_setting={}\n",
+                c.key(),
+                self.coloring_setting()
+            ),
+            c => format!("life_coloring={}\n", c.key()),
+        }
+    }
+
+    /// Take a view's coloring: its `life_coloring` (absent: State) and `life_coloring_setting`.
+    /// An unknown coloring (a newer build's) is shown as State, and says so.
+    pub(crate) fn apply_coloring(&mut self, coloring: Option<&str>, setting: Option<&str>) {
+        let Some(key) = coloring else {
+            self.coloring = LifeColoring::State;
+            return;
+        };
+        match LifeColoring::from_key(key) {
+            Some(c) => {
+                self.coloring = c;
+                if let Some(v) = setting.and_then(|s| s.trim().parse::<f32>().ok()) {
+                    self.coloring_settings[c.shader_id() as usize] = c.clamp_setting(v);
+                }
+            }
+            None => {
+                self.coloring = LifeColoring::State;
+                self.message = Some(tr!(
+                    life_coloring_unknown,
+                    name = key.trim().chars().take(40).collect::<String>()
+                ));
+            }
+        }
+    }
     /// A copy of the GPU's status.
     pub(crate) fn status(&self) -> LifeStatus {
         self.status.lock().map(|s| LifeStatus { downloaded: None, ..s.clone() }).unwrap_or_default()
@@ -450,6 +505,8 @@ impl FractadyneApp {
             window,
             status: self.life.status.clone(),
             download: self.life.want_download,
+            coloring: self.life.coloring,
+            coloring_setting: self.life.coloring_setting(),
         };
         // The SCREEN's palette, a picker's hover preview included (`view_lut`).
         let (lut, lut_smooth) = self.view_lut();
@@ -459,7 +516,8 @@ impl FractadyneApp {
             lut,
             lut_smooth,
             // Life writes intensities in (0, 1]: half a palette cycle, rotated by the offset — a
-            // live cell lands mid-palette, where palettes are bright, rather than at an end.
+            // live cell lands mid-palette, where palettes are bright, rather than at an end. Its
+            // other colorings write values in (0, 1] under the same map (design/automata.md §12).
             cycle: 0.5,
             offset: self.coloring.offset,
             interior_col: self.view_interior_color(),

@@ -11,7 +11,7 @@ fn the_life_shader_validates() {
         .validate(&module)
         .unwrap_or_else(|e| panic!("{}", e.emit_to_string(SOURCE)));
     let names: Vec<&str> = module.entry_points.iter().map(|e| e.name.as_str()).collect();
-    assert_eq!(names, ["cs_step", "cs_stats"]);
+    assert_eq!(names, ["cs_step", "cs_count_init", "cs_stats"]);
 }
 
 /// `life_display.wgsl` validates, and its counter slots are the iterate shader's: the live
@@ -36,11 +36,48 @@ fn the_display_shader_validates_and_shares_the_counter_slots() {
     assert_eq!(span as usize, std::mem::size_of::<LifeViewU>());
 }
 
-/// The host's `Gen` record matches the shader's uniform: the 512-bit rule, then four u32.
+/// The host's `Gen` record matches the shader's uniform: the 512-bit rule, then eight u32 (states,
+/// the two backgrounds, the active count, counting, three padding).
 #[test]
 fn the_generation_record_has_the_shaders_size() {
-    assert_eq!(GEN_SIZE, 16 * 4 + 4 * 4);
+    use egui_wgpu::wgpu::naga;
+    assert_eq!(GEN_SIZE, 16 * 4 + 8 * 4);
     assert!(GEN_SIZE <= GEN_STRIDE && GEN_STRIDE % 256 == 0);
+    let module = naga::front::wgsl::parse_str(SOURCE).expect("life.wgsl parses");
+    let gen = module
+        .types
+        .iter()
+        .find(|(_, t)| t.name.as_deref() == Some("Gen"))
+        .expect("Gen")
+        .1;
+    let naga::TypeInner::Struct { span, ref members } = gen.inner else {
+        panic!("a struct")
+    };
+    assert_eq!(u64::from(span), GEN_SIZE);
+    // `run_batch` writes counting at word 20.
+    let counting = members
+        .iter()
+        .find(|m| m.name.as_deref() == Some("counting"))
+        .expect("counting");
+    assert_eq!(counting.offset, 20 * 4);
+}
+
+/// A tile's moments as `cs_stats` sums them: x, y, x², y² of the cells off the background.
+#[test]
+fn a_tiles_moments_are_its_cells_sums() {
+    let mut t = [0u8; TILE_CELLS];
+    for (x, y) in [(0usize, 0usize), (63, 0), (5, 7), (63, 63)] {
+        t[y * 64 + x] = 1;
+    }
+    assert_eq!(
+        tile_moments(&t, 0),
+        [63 + 5 + 63, 7 + 63, 63 * 63 + 25 + 63 * 63, 49 + 63 * 63]
+    );
+    // On a live background the dead cells are the ones counted.
+    let all: [u8; TILE_CELLS] = [1; TILE_CELLS];
+    assert_eq!(tile_moments(&all, 1), [0; 4]);
+    let sum: u32 = (0..64).sum::<u32>() * 64;
+    assert_eq!(tile_moments(&all, 0)[..2], [sum, sum]);
 }
 
 fn block_on<F: std::future::Future>(fut: F) -> F::Output {
@@ -87,6 +124,8 @@ fn the_device_checks_pass() {
     all.extend(check::tile_set_and_pool(&device, &queue));
     all.extend(check::known_facts(&device, &queue));
     all.extend(check::display(&device, &queue));
+    all.extend(check::counters_and_center(&device, &queue));
+    all.extend(check::display_colorings(&device, &queue));
     let failed: Vec<String> = all
         .iter()
         .filter_map(|o| o.result.as_ref().err().map(|e| format!("{} ({}): {e}", o.name, o.params)))
@@ -95,5 +134,5 @@ fn the_device_checks_pass() {
         eprintln!("{} ({}): {}", o.name, o.params, o.result.as_ref().map_or_else(|e| format!("FAIL {e}"), |s| s.clone()));
     }
     assert!(failed.is_empty(), "{}", failed.join("\n"));
-    assert_eq!(all.len(), check::RULES.len() + 2 + 3 + 3);
+    assert_eq!(all.len(), check::RULES.len() + 2 + 3 + 3 + 4 + 3 + 5);
 }

@@ -3594,6 +3594,31 @@ life-text-intro = Tempelkan pola: RLE (seperti yang diberikan LifeWiki dan Golly
 life-text-load = Muat
 life-text-current = Saat ini sebagai RLE
 life-text-current-hover = Isi kotak dengan semesta seperti saat terakhir dimuat.
+life-coloring = Pewarnaan
+life-coloring-hover = Pewarnaan khusus Life: metode waktu lolos tidak berlaku untuk sebuah alam. Berkas tampilan menyimpan pilihannya.
+life-coloring-state = Status
+life-coloring-state-hover = Sel hidup satu warna, dan sel sekarat aturan Generations memudar. Diperkecil jauh, berapa banyak sel yang hidup.
+life-coloring-age = Umur
+life-coloring-age-hover = Berapa generasi setiap sel hidup telah hidup tanpa terputus: pola diam menua, sel yang berkedip atau bergerak tetap muda. Dihitung sejak pola dimuat atau pewarnaan ini dipilih.
+life-coloring-trail = Jejak
+life-coloring-trail-hover = Sel mati menurut berapa lama sejak mati, memudar: glider meninggalkan jejak, dan area yang sudah habis terbakar menunjukkan di mana pola pernah berada.
+life-coloring-birth = Generasi lahir
+life-coloring-birth-hover = Generasi tempat setiap sel hidup lahir, berputar melalui palet: cincin pertumbuhan di tempat pola tumbuh.
+life-coloring-neighbors = Tetangga
+life-coloring-neighbors-hover = Berapa banyak dari delapan tetangga sel hidup yang hidup: tepi gumpalan dibandingkan bagian dalamnya.
+life-coloring-distance = Jarak dari pusat
+life-coloring-distance-hover = Seberapa jauh sel hidup dari pusat pola, diukur dengan jarak khas pola (akar rata-rata kuadrat): cincin dari tengah ke luar, dan glider yang lepas berganti warna saat menjauh.
+life-coloring-span = Palet penuh pada
+life-coloring-span-hover = Umur yang mencapai ujung palet; sel yang lebih tua tetap di sana.
+life-coloring-trail-length = Panjang jejak
+life-coloring-trail-length-hover = Berapa generasi sel mati tetap berada di jejak.
+life-coloring-cycle = Siklus palet
+life-coloring-cycle-hover = Berapa generasi kelahiran yang dicakup satu siklus palet.
+life-coloring-scale = Palet penuh pada
+life-coloring-scale-hover = Jarak, dalam jarak khas, yang mencapai ujung palet.
+life-coloring-generations = generasi
+life-coloring-over-budget = Pola ini terlalu besar untuk menghitung generasi setiap sel (lebih dari 256 MiB), jadi ditampilkan menurut Status.
+life-coloring-unknown = Versi ini tidak mengenal pewarnaan Life "{ $name }" pada tampilan ini; menampilkan Status.
 
 ## L-systems: the side panel
 

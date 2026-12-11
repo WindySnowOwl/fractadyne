@@ -180,3 +180,63 @@ fn undo_returns_to_before_each_edit() {
     assert_eq!(s.loaded.cells(), original, "undo the stroke");
     assert!(!s.undo_edit() && !s.can_undo());
 }
+
+/// A view's Life coloring (design/automata.md §12): State writes no lines (a view as before the
+/// keys), every other coloring its key and setting, and the lines read back to the same choice.
+#[test]
+fn the_coloring_is_saved_and_read_back() {
+    let mut s = LifeState::default();
+    assert_eq!(s.coloring, LifeColoring::State);
+    assert_eq!(s.coloring_lines(), "", "State: no lines");
+    for c in LifeColoring::ALL {
+        let mut a = LifeState {
+            coloring: c,
+            ..LifeState::default()
+        };
+        if let (Some((lo, hi)), Some(_)) = (c.setting_range(), c.default_setting()) {
+            a.coloring_settings[c.shader_id() as usize] = (lo * hi).sqrt();
+        }
+        let lines = a.coloring_lines();
+        let get = |k: &str| crate::meta_get(&lines, k);
+        let (key, setting) = (get("life_coloring"), get("life_coloring_setting"));
+        // Read into a state holding another coloring, so the read must set it.
+        let mut b = LifeState {
+            coloring: LifeColoring::Trail,
+            ..LifeState::default()
+        };
+        b.apply_coloring(
+            (!key.is_empty()).then_some(key.as_str()),
+            (!setting.is_empty()).then_some(setting.as_str()),
+        );
+        assert_eq!(b.coloring, c, "{lines:?}");
+        assert_eq!(
+            b.coloring_setting(),
+            a.coloring_setting(),
+            "{c:?}: the setting round-trips"
+        );
+        assert!(b.message.is_none());
+    }
+    // A setting out of range is clamped; an unreadable one leaves the setting as it was.
+    s.apply_coloring(Some("age"), Some("1e9"));
+    assert_eq!(
+        (s.coloring, s.coloring_setting()),
+        (LifeColoring::Age, 65535.0)
+    );
+    s.apply_coloring(Some("trail"), Some("many"));
+    assert_eq!(
+        (s.coloring, s.coloring_setting()),
+        (LifeColoring::Trail, 48.0)
+    );
+    // A coloring this build does not know is shown as State, and the panel says so.
+    s.apply_coloring(Some("activity"), None);
+    assert_eq!(s.coloring, LifeColoring::State);
+    assert!(
+        s.message.as_deref().is_some_and(|m| m.contains("activity")),
+        "{:?}",
+        s.message
+    );
+    // No key at all: State.
+    s.coloring = LifeColoring::Birth;
+    s.apply_coloring(None, Some("20"));
+    assert_eq!(s.coloring, LifeColoring::State);
+}

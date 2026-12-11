@@ -3694,6 +3694,31 @@ life-text-intro = Bir desen yapıştırın: RLE (LifeWiki ve Golly’nin verdiğ
 life-text-load = Yükle
 life-text-current = Geçerliyi RLE olarak
 life-text-current-hover = Kutuyu, evrenin son yüklendiği hâliyle doldur.
+life-coloring = Renklendirme
+life-coloring-hover = Life'a özgü renklendirmeler: kaçış süresi yöntemleri bir evrene uygulanmaz. Görünüm dosyası seçimi saklar.
+life-coloring-state = Durum
+life-coloring-state-hover = Canlı hücreler tek renk, Generations kuralının ölmekte olan hücreleri solarak. Çok uzaktan bakınca, kaç hücrenin canlı olduğu.
+life-coloring-age = Yaş
+life-coloring-age-hover = Her canlı hücrenin kesintisiz kaç nesildir canlı olduğu: durağan desenler yaşlanır, yanıp sönen ve hareket eden hücreler genç kalır. Desenin yüklendiği ya da bu renklendirmenin seçildiği andan itibaren sayılır.
+life-coloring-trail = İz
+life-coloring-trail-hover = Ölü hücreler, ne kadar önce öldüklerine göre solarak: planörler iz bırakır, yanıp tükenmiş bir alan desenin nerede olduğunu gösterir.
+life-coloring-birth = Doğum nesli
+life-coloring-birth-hover = Her canlı hücrenin doğduğu nesil, palette dolaşarak: bir desenin büyüdüğü yerde büyüme halkaları.
+life-coloring-neighbors = Komşular
+life-coloring-neighbors-hover = Bir canlı hücrenin sekiz komşusundan kaçının canlı olduğu: kümelerin kenarları ile içleri arasındaki fark.
+life-coloring-distance = Merkeze uzaklık
+life-coloring-distance-hover = Bir canlı hücrenin desenin merkezine uzaklığı, desenin tipik uzaklığıyla (karesel ortalama) ölçülür: ortadan dışa halkalar; kaçan planörler uzaklaştıkça renk değiştirir.
+life-coloring-span = Tam palet
+life-coloring-span-hover = Paletin sonuna ulaşan yaş; daha yaşlı hücreler orada kalır.
+life-coloring-trail-length = İz uzunluğu
+life-coloring-trail-length-hover = Ölü bir hücrenin kaç nesil boyunca izde kaldığı.
+life-coloring-cycle = Palet döngüsü
+life-coloring-cycle-hover = Paletin bir döngüsünün kaç doğum neslini kapsadığı.
+life-coloring-scale = Tam palet
+life-coloring-scale-hover = Paletin sonuna ulaşan uzaklık, tipik uzaklık cinsinden.
+life-coloring-generations = nesil
+life-coloring-over-budget = Bu desen her hücrenin nesillerini saymak için çok büyük (256 MiB'tan fazla), bu yüzden Durum'a göre gösteriliyor.
+life-coloring-unknown = Bu sürüm, bu görünümün "{ $name }" Life renklendirmesini tanımıyor; Durum gösteriliyor.
 
 ## L-systems: the side panel
 

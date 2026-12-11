@@ -10,7 +10,7 @@
 //! edge whose neighbor is not stored — is the tripwire that this holds; it must read zero.
 
 use egui_wgpu::wgpu;
-use fractadyne_core::life::{Rule, Topology, Universe, TILE, TILE_CELLS};
+use fractadyne_core::life::{LifeColoring, Rule, Topology, Universe, TILE, TILE_CELLS};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -20,10 +20,18 @@ const TILE_BYTES: u64 = TILE_CELLS as u64;
 pub const BATCH: u32 = 16;
 /// Per-generation parameters sit 256 bytes apart (the uniform dynamic-offset alignment).
 const GEN_STRIDE: u64 = 256;
-/// The `Gen` uniform's size in `life.wgsl`: the 512-bit rule as four vec4s, then four u32.
-const GEN_SIZE: u64 = 80;
+/// The `Gen` uniform's size in `life.wgsl`: the 512-bit rule as four vec4s, then eight u32 (the
+/// last three padding).
+const GEN_SIZE: u64 = 96;
 /// The most tiles a pool may hold: a dispatch's y dimension is one per active tile.
 pub const MAX_TILES: u32 = 65_535;
+/// A tile's counters (design/automata.md §12): a u16 a cell.
+const COUNTER_TILE_BYTES: u64 = 2 * TILE_CELLS as u64;
+/// The most the counters may take (§12 rule 1): 32,768 tiles. Past it they stop, and the view says so.
+pub const COUNTER_BUDGET_BYTES: u64 = 256 << 20;
+/// A counter's ceiling: generations since the cell last turned alive or not alive saturate here, and
+/// a cell never seen alive starts here.
+pub const COUNT_MAX: u16 = u16::MAX;
 
 /// What can stop the GPU stepper.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -44,6 +52,23 @@ pub struct StepReport {
     pub tiles: usize,
 }
 
+/// The pattern's center and RMS radius (design/automata.md §12): of the cells that differ from the
+/// background, from the per-tile sums of the last batch (or load).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CenterOfMass {
+    /// The stored tile the center is measured from (the first occupied one in dispatch order), so
+    /// the numbers stay small however far out the pattern is.
+    pub tile: (i64, i64),
+    /// The center, in cells from that tile's top-left corner (a cell's own center is at +0.5).
+    pub offset: [f64; 2],
+    /// The root of the cells' mean squared distance from the center.
+    pub rms_radius: f64,
+    pub cells: u64,
+}
+
+/// Each stored tile's counters, cell by cell in row order ([`LifeGpu::download_counters`]).
+pub type TileCounters = HashMap<(i64, i64), Vec<u16>>;
+
 /// The GPU universe.
 pub struct LifeGpu {
     capacity: u32,
@@ -57,13 +82,26 @@ pub struct LifeGpu {
     breach_buf: wgpu::Buffer,
     stats_uniform: wgpu::Buffer,
     population_buf: wgpu::Buffer,
+    moments_buf: wgpu::Buffer,
     readback: wgpu::Buffer,
     step_pipeline: wgpu::ComputePipeline,
+    count_init_pipeline: wgpu::ComputePipeline,
     stats_pipeline: wgpu::ComputePipeline,
+    step_layout: wgpu::BindGroupLayout,
     /// Indexed by the SOURCE pool.
     step_groups: [wgpu::BindGroup; 2],
     /// Indexed by the pool counted.
     stats_groups: [wgpu::BindGroup; 2],
+    /// The cells' counters (design/automata.md §12), while a coloring reads them: `counter_slots`
+    /// tiles' worth. A 16-byte stand-in otherwise (`counter_slots` 0), never touched.
+    counters: wgpu::Buffer,
+    counter_slots: u32,
+    counting: bool,
+    /// Counting stopped because the pattern outgrew [`COUNTER_BUDGET_BYTES`]; cleared by a load or
+    /// by switching counting off.
+    counters_over_budget: bool,
+    /// Bumped whenever `counters` is replaced: the display's bind groups hold it too.
+    counters_version: u64,
 
     rule: Rule,
     topology: Topology,
@@ -76,7 +114,85 @@ pub struct LifeGpu {
     active: Vec<u32>,
     /// Per active index, from the last read-back: cells that differ from the background.
     population: Vec<u32>,
+    /// Per active index, from the last read-back: those cells' sums of x, y, x², y² (tile-local).
+    moments: Vec<[u32; 4]>,
     breaches: u64,
+}
+
+/// A tile's sums of x, y, x², y² (tile-local) over its cells that differ from `background`: what
+/// `cs_stats` writes, for a tile the host loads.
+fn tile_moments(cells: &[u8; TILE_CELLS], background: u8) -> [u32; 4] {
+    let side = TILE as u32;
+    let mut m = [0u32; 4];
+    for (i, &c) in cells.iter().enumerate() {
+        if c != background {
+            let (x, y) = (i as u32 % side, i as u32 / side);
+            m[0] += x;
+            m[1] += y;
+            m[2] += x * x;
+            m[3] += y * y;
+        }
+    }
+    m
+}
+
+/// The bind groups of `cs_step` (and `cs_count_init`), one per source pool.
+#[allow(clippy::too_many_arguments)]
+fn step_groups(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    gens: &wgpu::Buffer,
+    pools: &[wgpu::Buffer; 2],
+    active: &wgpu::Buffer,
+    links: &wgpu::Buffer,
+    clip: &wgpu::Buffer,
+    breach: &wgpu::Buffer,
+    counters: &wgpu::Buffer,
+) -> [wgpu::BindGroup; 2] {
+    [0, 1].map(|s| {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("life.step.group"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: gens,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(GEN_SIZE),
+                    }),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: pools[s].as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: pools[1 - s].as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: active.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: links.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: clip.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: breach.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 11,
+                    resource: counters.as_entire_binding(),
+                },
+            ],
+        })
+    })
 }
 
 fn storage(read_only: bool) -> wgpu::BindingType {
@@ -122,7 +238,20 @@ impl LifeGpu {
         let breach_buf = buffer(device, "life.breach", 16, U::STORAGE | U::COPY_DST | U::COPY_SRC);
         let stats_uniform = buffer(device, "life.stats", 16, U::UNIFORM | U::COPY_DST);
         let population_buf = buffer(device, "life.population", 4 * u64::from(capacity), U::STORAGE | U::COPY_SRC);
-        let readback = buffer(device, "life.readback", 4 * u64::from(capacity) + 16, U::MAP_READ | U::COPY_DST);
+        let moments_buf = buffer(
+            device,
+            "life.moments",
+            16 * u64::from(capacity),
+            U::STORAGE | U::COPY_SRC,
+        );
+        // The populations, the breach count, then the moments.
+        let readback = buffer(
+            device,
+            "life.readback",
+            20 * u64::from(capacity) + 16,
+            U::MAP_READ | U::COPY_DST,
+        );
+        let counters = buffer(device, "life.counters.none", 16, U::STORAGE);
 
         let step_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("life.step.layout"),
@@ -141,6 +270,7 @@ impl LifeGpu {
                 entry(4, storage(true)),
                 entry(5, storage(true)),
                 entry(6, storage(false)),
+                entry(11, storage(false)),
             ],
         });
         let stats_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -153,6 +283,7 @@ impl LifeGpu {
                 entry(8, storage(true)),
                 entry(9, storage(true)),
                 entry(10, storage(false)),
+                entry(12, storage(false)),
             ],
         });
         let pipeline = |layout: &wgpu::BindGroupLayout, entry_point: &str| {
@@ -171,32 +302,22 @@ impl LifeGpu {
             }))
         };
         let step_pipeline = pipeline(&step_layout, "cs_step");
+        let count_init_pipeline = pipeline(&step_layout, "cs_count_init");
         let stats_pipeline = pipeline(&stats_layout, "cs_stats");
         fn whole(b: &wgpu::Buffer) -> wgpu::BindingResource<'_> {
             b.as_entire_binding()
         }
-        let step_groups = [0, 1].map(|s| {
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("life.step.group"),
-                layout: &step_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer: &gens,
-                            offset: 0,
-                            size: wgpu::BufferSize::new(GEN_SIZE),
-                        }),
-                    },
-                    wgpu::BindGroupEntry { binding: 1, resource: whole(&pools[s]) },
-                    wgpu::BindGroupEntry { binding: 2, resource: whole(&pools[1 - s]) },
-                    wgpu::BindGroupEntry { binding: 3, resource: whole(&active_buf) },
-                    wgpu::BindGroupEntry { binding: 4, resource: whole(&links_buf) },
-                    wgpu::BindGroupEntry { binding: 5, resource: whole(&clip_buf) },
-                    wgpu::BindGroupEntry { binding: 6, resource: whole(&breach_buf) },
-                ],
-            })
-        });
+        let step_groups = step_groups(
+            device,
+            &step_layout,
+            &gens,
+            &pools,
+            &active_buf,
+            &links_buf,
+            &clip_buf,
+            &breach_buf,
+            &counters,
+        );
         let stats_groups = [0, 1].map(|s| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("life.stats.group"),
@@ -206,6 +327,10 @@ impl LifeGpu {
                     wgpu::BindGroupEntry { binding: 8, resource: whole(&pools[s]) },
                     wgpu::BindGroupEntry { binding: 9, resource: whole(&active_buf) },
                     wgpu::BindGroupEntry { binding: 10, resource: whole(&population_buf) },
+                    wgpu::BindGroupEntry {
+                        binding: 12,
+                        resource: whole(&moments_buf),
+                    },
                 ],
             })
         });
@@ -220,11 +345,19 @@ impl LifeGpu {
             breach_buf,
             stats_uniform,
             population_buf,
+            moments_buf,
             readback,
             step_pipeline,
+            count_init_pipeline,
             stats_pipeline,
+            step_layout,
             step_groups,
             stats_groups,
+            counters,
+            counter_slots: 0,
+            counting: false,
+            counters_over_budget: false,
+            counters_version: 0,
             rule: Rule::life(),
             topology: Topology::Plane,
             background: 0,
@@ -234,6 +367,7 @@ impl LifeGpu {
             free: (0..capacity).rev().collect(),
             active: Vec::new(),
             population: Vec::new(),
+            moments: Vec::new(),
             breaches: 0,
         }
     }
@@ -274,12 +408,19 @@ impl LifeGpu {
     }
 
     /// Replace the GPU universe with `u`: its rule, topology, background, generation and cells.
-    pub fn load(&mut self, queue: &wgpu::Queue, u: &Universe) -> Result<(), LifeGpuError> {
+    /// While counting, the counters start again (design/automata.md §12 rule 2).
+    pub fn load(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        u: &Universe,
+    ) -> Result<(), LifeGpuError> {
         self.rule = u.rule().clone();
         self.topology = u.topology();
         self.background = u.background();
         self.generation = u.generation();
         self.breaches = 0;
+        self.counters_over_budget = false;
         self.slot_of.clear();
         self.coord_of.iter_mut().for_each(|c| *c = None);
         self.free = (0..self.capacity).rev().collect();
@@ -304,8 +445,242 @@ impl LifeGpu {
             let key = self.coord_of[*s as usize].expect("an active slot has a tile");
             contents.get(&key).map_or(0, |t| t.iter().filter(|&&c| c != self.background).count() as u32)
         }).collect();
+        self.moments = self
+            .active
+            .iter()
+            .map(|s| {
+                let key = self.coord_of[*s as usize].expect("an active slot has a tile");
+                contents
+                    .get(&key)
+                    .map_or([0; 4], |t| tile_moments(t, self.background))
+            })
+            .collect();
         self.upload_tables(queue);
+        if self.counting {
+            self.start_counters(device, queue);
+        }
         Ok(())
+    }
+
+    /// Whether the step keeps the cells' counters (design/automata.md §12).
+    pub fn counting(&self) -> bool {
+        self.counting
+    }
+
+    /// Whether counting stopped because the pattern outgrew [`COUNTER_BUDGET_BYTES`].
+    pub fn counters_over_budget(&self) -> bool {
+        self.counters_over_budget
+    }
+
+    /// Keep the cells' counters from now on, or stop (design/automata.md §12 rules 1-2). Switched on,
+    /// they start: live cells 0, the rest [`COUNT_MAX`]. Off, their memory goes.
+    pub fn set_counting(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, on: bool) {
+        if on == self.counting {
+            // Off and asked off again: a stop over the budget is forgotten (the ask has ended).
+            if !on {
+                self.counters_over_budget = false;
+            }
+            return;
+        }
+        if on {
+            self.counting = true;
+            self.counters_over_budget = false;
+            self.start_counters(device, queue);
+        } else {
+            self.stop_counting(device);
+            self.counters_over_budget = false;
+        }
+    }
+
+    fn stop_counting(&mut self, device: &wgpu::Device) {
+        self.counting = false;
+        self.counter_slots = 0;
+        self.counters = buffer(
+            device,
+            "life.counters.none",
+            16,
+            wgpu::BufferUsages::STORAGE,
+        );
+        self.rebuild_step_groups(device);
+    }
+
+    /// After the counters buffer is replaced: the step's bind groups again, and a new
+    /// [`LifeGpu::counters_version`] for the display's.
+    fn rebuild_step_groups(&mut self, device: &wgpu::Device) {
+        self.counters_version += 1;
+        self.step_groups = step_groups(
+            device,
+            &self.step_layout,
+            &self.gens,
+            &self.pools,
+            &self.active_buf,
+            &self.links_buf,
+            &self.clip_buf,
+            &self.breach_buf,
+            &self.counters,
+        );
+    }
+
+    /// The highest slot in use, plus one.
+    fn slots_in_use(&self) -> u32 {
+        self.active.iter().max().map_or(0, |&s| s + 1)
+    }
+
+    /// Make the counters hold `slots` tiles, keeping what they hold; past the budget, stop counting.
+    /// Returns whether counting goes on.
+    fn ensure_counter_slots(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        slots: u32,
+    ) -> bool {
+        if slots <= self.counter_slots {
+            return true;
+        }
+        let most = (COUNTER_BUDGET_BYTES / COUNTER_TILE_BYTES) as u32;
+        if slots > most {
+            self.stop_counting(device);
+            self.counters_over_budget = true;
+            return false;
+        }
+        let new_slots = slots.next_power_of_two().clamp(16, most);
+        let bigger = buffer(
+            device,
+            "life.counters",
+            u64::from(new_slots) * COUNTER_TILE_BYTES,
+            wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
+        );
+        if self.counter_slots > 0 {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("life.counters.grow"),
+            });
+            enc.copy_buffer_to_buffer(
+                &self.counters,
+                0,
+                &bigger,
+                0,
+                u64::from(self.counter_slots) * COUNTER_TILE_BYTES,
+            );
+            queue.submit([enc.finish()]);
+        }
+        self.counters = bigger;
+        self.counter_slots = new_slots;
+        self.rebuild_step_groups(device);
+        true
+    }
+
+    /// Start every stored cell's counter from the current generation's state (`cs_count_init`).
+    fn start_counters(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        if !self.ensure_counter_slots(device, queue, self.slots_in_use().max(1)) {
+            return;
+        }
+        let n = self.active.len() as u32;
+        if n == 0 {
+            return;
+        }
+        let mut words = [0u32; (GEN_SIZE / 4) as usize];
+        words[19] = n;
+        queue.write_buffer(&self.gens, 0, bytemuck::cast_slice(&words));
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("life.counters.start"),
+        });
+        {
+            let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("life.counters.start"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.count_init_pipeline);
+            pass.set_bind_group(0, &self.step_groups[self.cur], &[0]);
+            pass.dispatch_workgroups(16, n, 1);
+        }
+        queue.submit([enc.finish()]);
+    }
+
+    /// The tiles stored (and stepped), in dispatch order.
+    pub fn stored_tiles(&self) -> Vec<(i64, i64)> {
+        self.active
+            .iter()
+            .map(|&s| self.coord_of[s as usize].expect("an active slot has a tile"))
+            .collect()
+    }
+
+    /// The pattern's center and RMS radius, from the last batch's (or load's) per-tile sums; `None`
+    /// when no cell differs from the background.
+    pub fn center_of_mass(&self) -> Option<CenterOfMass> {
+        let (mut n, mut sx, mut sy, mut sxx, mut syy) = (0f64, 0f64, 0f64, 0f64, 0f64);
+        let mut reference = None;
+        for (&slot, (&p, m)) in self
+            .active
+            .iter()
+            .zip(self.population.iter().zip(&self.moments))
+        {
+            if p == 0 {
+                continue;
+            }
+            let key = self.coord_of[slot as usize].expect("an active slot has a tile");
+            let (rx, ry) = *reference.get_or_insert(key);
+            let (ox, oy) = (((key.0 - rx) * TILE) as f64, ((key.1 - ry) * TILE) as f64);
+            let p = f64::from(p);
+            let [mx, my, mxx, myy] = m.map(f64::from);
+            n += p;
+            sx += ox * p + mx;
+            sy += oy * p + my;
+            sxx += ox * ox * p + 2.0 * ox * mx + mxx;
+            syy += oy * oy * p + 2.0 * oy * my + myy;
+        }
+        let tile = reference?;
+        let (cx, cy) = (sx / n, sy / n);
+        let var = (sxx / n - cx * cx).max(0.0) + (syy / n - cy * cy).max(0.0);
+        Some(CenterOfMass {
+            tile,
+            offset: [cx + 0.5, cy + 0.5],
+            rms_radius: var.sqrt(),
+            cells: n as u64,
+        })
+    }
+
+    /// Each stored tile's counters, cell by cell in row order (the checks'); `None` while not counting.
+    pub fn download_counters(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Result<Option<TileCounters>, LifeGpuError> {
+        if !self.counting {
+            return Ok(None);
+        }
+        let n = self.active.len() as u64;
+        let mut out = HashMap::new();
+        if n == 0 {
+            return Ok(Some(out));
+        }
+        let staging = buffer(
+            device,
+            "life.counters.download",
+            n * COUNTER_TILE_BYTES,
+            wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        );
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("life.counters.download"),
+        });
+        for (i, &slot) in self.active.iter().enumerate() {
+            enc.copy_buffer_to_buffer(
+                &self.counters,
+                u64::from(slot) * COUNTER_TILE_BYTES,
+                &staging,
+                i as u64 * COUNTER_TILE_BYTES,
+                COUNTER_TILE_BYTES,
+            );
+        }
+        queue.submit([enc.finish()]);
+        let words = read_back(device, &staging, n * COUNTER_TILE_BYTES)?;
+        let halves: &[u16] = bytemuck::cast_slice(&words);
+        for (i, &slot) in self.active.iter().enumerate() {
+            let key = self.coord_of[slot as usize].expect("an active slot has a tile");
+            out.insert(key, halves[i * TILE_CELLS..(i + 1) * TILE_CELLS].to_vec());
+        }
+        Ok(Some(out))
     }
 
     /// The tiles to store for these occupied ones: on a plane, each with its eight neighbors; a
@@ -386,7 +761,7 @@ impl LifeGpu {
             report.generations += u64::from(k);
             report.batches += 1;
             report.tiles = self.active.len();
-            self.resize(queue)?;
+            self.resize(device, queue)?;
         }
         Ok(report)
     }
@@ -398,12 +773,13 @@ impl LifeGpu {
         let mut gens = vec![0u8; (GEN_STRIDE * u64::from(k)) as usize];
         for g in 0..k as usize {
             let next = if self.topology == Topology::Plane { self.rule.next_background(bg) } else { 0 };
-            let mut words = [0u32; 20];
+            let mut words = [0u32; (GEN_SIZE / 4) as usize];
             words[..16].copy_from_slice(&table);
             words[16] = u32::from(self.rule.states());
             words[17] = u32::from(bg);
             words[18] = u32::from(next);
             words[19] = n;
+            words[20] = u32::from(self.counting);
             let at = g * GEN_STRIDE as usize;
             gens[at..at + GEN_SIZE as usize].copy_from_slice(bytemuck::cast_slice(&words));
             bg = next;
@@ -431,11 +807,31 @@ impl LifeGpu {
         }
         let at = 4 * u64::from(self.capacity);
         enc.copy_buffer_to_buffer(&self.breach_buf, 0, &self.readback, at, 16);
+        if n > 0 {
+            enc.copy_buffer_to_buffer(
+                &self.moments_buf,
+                0,
+                &self.readback,
+                at + 16,
+                16 * u64::from(n),
+            );
+        }
         queue.submit([enc.finish()]);
 
-        let words = read_back(device, &self.readback, at + 16)?;
+        let words = read_back(device, &self.readback, at + 16 + 16 * u64::from(n))?;
         self.population = words[..n as usize].to_vec();
         self.breaches = u64::from(words[(at / 4) as usize]);
+        let m0 = ((at + 16) / 4) as usize;
+        self.moments = (0..n as usize)
+            .map(|i| {
+                [
+                    words[m0 + 4 * i],
+                    words[m0 + 4 * i + 1],
+                    words[m0 + 4 * i + 2],
+                    words[m0 + 4 * i + 3],
+                ]
+            })
+            .collect();
         self.cur = src;
         self.background = bg;
         self.generation += u64::from(k);
@@ -443,8 +839,8 @@ impl LifeGpu {
     }
 
     /// After a batch: keep each occupied tile and its halo, free the rest, give new tiles the
-    /// background's cells.
-    fn resize(&mut self, queue: &wgpu::Queue) -> Result<(), LifeGpuError> {
+    /// background's cells (and, while counting, counters at [`COUNT_MAX`]: §12 rule 3).
+    fn resize(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<(), LifeGpuError> {
         if self.topology != Topology::Plane {
             return Ok(());
         }
@@ -461,6 +857,8 @@ impl LifeGpu {
         }
         let keep: HashSet<(i64, i64)> = wanted.iter().copied().collect();
         let mut pop_of: HashMap<u32, u32> = self.active.iter().copied().zip(self.population.iter().copied()).collect();
+        let moments = self.moments.iter().copied();
+        let mom_of: HashMap<u32, [u32; 4]> = self.active.iter().copied().zip(moments).collect();
         for &slot in &self.active {
             let key = self.coord_of[slot as usize].expect("an active slot has a tile");
             if !keep.contains(&key) {
@@ -472,6 +870,8 @@ impl LifeGpu {
         let blank = [self.background; TILE_CELLS];
         self.active.clear();
         self.population.clear();
+        self.moments.clear();
+        let mut fresh = Vec::new();
         for key in wanted {
             let slot = match self.slot_of.get(&key) {
                 Some(&s) => s,
@@ -481,11 +881,23 @@ impl LifeGpu {
                     self.coord_of[s as usize] = Some(key);
                     queue.write_buffer(&self.pools[self.cur], u64::from(s) * TILE_BYTES, &blank);
                     pop_of.insert(s, 0);
+                    fresh.push(s);
                     s
                 }
             };
             self.active.push(slot);
             self.population.push(pop_of.get(&slot).copied().unwrap_or(0));
+            let moments = mom_of.get(&slot).copied().unwrap_or([0; 4]);
+            self.moments.push(moments);
+        }
+        if self.counting
+            && !fresh.is_empty()
+            && self.ensure_counter_slots(device, queue, self.slots_in_use())
+        {
+            let never = [0xFFu8; COUNTER_TILE_BYTES as usize];
+            for s in fresh {
+                queue.write_buffer(&self.counters, u64::from(s) * COUNTER_TILE_BYTES, &never);
+            }
         }
         self.upload_tables(queue);
         Ok(())
@@ -558,6 +970,10 @@ pub struct LifeFrame {
     pub status: Arc<Mutex<LifeStatus>>,
     /// Download the universe into [`LifeStatus::downloaded`] this frame (saving, editing).
     pub download: bool,
+    /// What the cells are colored by (design/automata.md §12), and its setting (kept in range by
+    /// [`LifeColoring::clamp_setting`]). A coloring that reads the counters has the step keep them.
+    pub coloring: LifeColoring,
+    pub coloring_setting: f32,
 }
 
 /// What the GPU universe reports to the app.
@@ -574,6 +990,10 @@ pub struct LifeStatus {
     pub breaches: u64,
     /// Why stepping stopped (the pool is full); the app pauses and shows it.
     pub error: Option<String>,
+    /// The cells' counters are kept (a coloring asked, and they fit).
+    pub counting: bool,
+    /// They were asked for and stopped: the pattern outgrew [`COUNTER_BUDGET_BYTES`].
+    pub counters_over_budget: bool,
     /// The universe, when a download was asked for.
     pub downloaded: Option<Universe>,
 }
@@ -589,7 +1009,12 @@ struct LifeViewU {
     bin: f32,
     background: u32,
     states: u32,
-    _pad: [u32; 3],
+    coloring: u32,
+    setting: f32,
+    gen_phase: f32,
+    center: [f32; 2],
+    inv_radius: f32,
+    _pad: u32,
 }
 
 /// Fine grids (a slot per tile) up to this many entries; past it the display bins densities.
@@ -609,6 +1034,8 @@ pub(crate) struct LifeRenderer {
     grid_cap: u64,
     /// Display bind groups, one per pool (indexed like `LifeGpu::pools`).
     groups: [wgpu::BindGroup; 2],
+    /// The [`LifeGpu::counters_version`] the groups bind.
+    groups_counters: u64,
     load_id: Option<u64>,
     /// Bumped whenever the cells change: part of the display key.
     changes: u64,
@@ -644,6 +1071,7 @@ impl LifeRenderer {
                 frag(0, wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }),
                 frag(1, storage(true)),
                 frag(2, storage(true)),
+                frag(3, storage(true)),
             ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -658,7 +1086,19 @@ impl LifeRenderer {
         let grid_cap = 1024;
         let grid = buffer(device, "life.grid", 4 * grid_cap, U::STORAGE | U::COPY_DST);
         let groups = Self::make_groups(device, &bgl, &uniform, &gpu, &grid);
-        LifeRenderer { gpu, pipeline, bgl, uniform, grid, grid_cap, groups, load_id: None, changes: 0 }
+        let groups_counters = gpu.counters_version;
+        LifeRenderer {
+            gpu,
+            pipeline,
+            bgl,
+            uniform,
+            grid,
+            grid_cap,
+            groups,
+            groups_counters,
+            load_id: None,
+            changes: 0,
+        }
     }
 
     fn make_groups(
@@ -676,6 +1116,10 @@ impl LifeRenderer {
                     wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 1, resource: gpu.pools[i].as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 2, resource: grid.as_entire_binding() },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: gpu.counters.as_entire_binding(),
+                    },
                 ],
             })
         })
@@ -687,11 +1131,21 @@ impl LifeRenderer {
     pub(crate) fn update(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &LifeFrame, size: [u32; 2], ss: u32) -> u64 {
         let mut error = None;
         if self.load_id != Some(frame.load_id) {
-            if let Err(e) = self.gpu.load(queue, &frame.load) {
+            if let Err(e) = self.gpu.load(device, queue, &frame.load) {
                 error = Some(e.to_string());
             }
             self.load_id = Some(frame.load_id);
             self.changes += 1;
+        }
+        // Counting asked for and over the budget stays off until a load or the ask ends.
+        let asked = frame.coloring.reads_counters();
+        let want = asked && !self.gpu.counters_over_budget();
+        if want != self.gpu.counting() {
+            self.gpu.set_counting(device, queue, want);
+            self.changes += 1;
+        }
+        if !asked && self.gpu.counters_over_budget() {
+            self.gpu.set_counting(device, queue, false);
         }
         let steps = frame.target.saturating_sub(self.gpu.generation()).min(frame.max_steps);
         if steps > 0 && error.is_none() {
@@ -712,6 +1166,8 @@ impl LifeRenderer {
             s.tiles = self.gpu.tile_count();
             s.capacity = self.gpu.capacity();
             s.breaches = self.gpu.breaches();
+            s.counting = self.gpu.counting();
+            s.counters_over_budget = self.gpu.counters_over_budget();
             if error.is_some() {
                 s.error = error;
             }
@@ -729,6 +1185,47 @@ impl LifeRenderer {
         let tiles = |o: f64, s: f64| ((o + s) / TILE as f64).ceil().max(1.0) as u64;
         let (gx, gy) = (tiles(w.origin[0], span[0]), tiles(w.origin[1], span[1]));
         let bg = self.gpu.background();
+        // The coloring drawn: a counter coloring whose counters are not kept (over the budget) is
+        // drawn as State.
+        let coloring = if frame.coloring.reads_counters() && !self.gpu.counting() {
+            LifeColoring::State
+        } else {
+            frame.coloring
+        };
+        let setting = coloring.clamp_setting(frame.coloring_setting);
+        let gen_phase = if coloring == LifeColoring::Birth {
+            (self.gpu.generation() as f64 % f64::from(setting)) as f32
+        } else {
+            0.0
+        };
+        // Distance: the center in the window's cell coordinates (relative to tile (tile_x0, tile_y0)).
+        let (center, inv_radius) = match self
+            .gpu
+            .center_of_mass()
+            .filter(|_| coloring == LifeColoring::Distance)
+        {
+            Some(c) => {
+                let at = |t: i64, t0: i64, o: f64| ((t - t0) as f64 * TILE as f64 + o) as f32;
+                let inv = if c.rms_radius > 0.0 {
+                    (1.0 / c.rms_radius) as f32
+                } else {
+                    0.0
+                };
+                (
+                    [
+                        at(c.tile.0, w.tile_x0, c.offset[0]),
+                        at(c.tile.1, w.tile_y0, c.offset[1]),
+                    ],
+                    inv,
+                )
+            }
+            None => ([0.0; 2], 0.0),
+        };
+        if self.groups_counters != self.gpu.counters_version {
+            self.groups =
+                Self::make_groups(device, &self.bgl, &self.uniform, &self.gpu, &self.grid);
+            self.groups_counters = self.gpu.counters_version;
+        }
         let mut u = LifeViewU {
             origin: [w.origin[0] as f32, w.origin[1] as f32],
             step: step as f32,
@@ -737,14 +1234,34 @@ impl LifeRenderer {
             bin: TILE as f32,
             background: u32::from(bg),
             states: u32::from(self.gpu.rule().states()),
-            _pad: [0; 3],
+            coloring: coloring.shader_id(),
+            setting,
+            gen_phase,
+            center,
+            inv_radius,
+            _pad: 0,
         };
-        let entries: Vec<i32> = if step <= 8.0 && gx * gy <= MAX_FINE_GRID {
-            let mut v = vec![-1i32; (gx * gy) as usize];
-            for j in 0..gy {
-                for i in 0..gx {
-                    if let Some(s) = self.gpu.slot_for_tile((w.tile_x0 + i as i64, w.tile_y0 + j as i64)) {
-                        v[(j * gx + i) as usize] = s as i32;
+        // Neighbors reads one cell past each cell: a tile more on every side of the fine grid, so a
+        // cell at the view's edge counts its neighbors off the view too.
+        let pad = u64::from(coloring == LifeColoring::Neighbors);
+        let (fx, fy) = (gx + 2 * pad, gy + 2 * pad);
+        let entries: Vec<i32> = if step <= 8.0 && fx * fy <= MAX_FINE_GRID {
+            let (x0, y0) = (w.tile_x0 - pad as i64, w.tile_y0 - pad as i64);
+            u.origin = [
+                (w.origin[0] + (pad * TILE as u64) as f64) as f32,
+                (w.origin[1] + (pad * TILE as u64) as f64) as f32,
+            ];
+            u.grid = [fx as u32, fy as u32];
+            // Distance's center is relative to the grid's corner tile too.
+            u.center = [
+                center[0] + (pad * TILE as u64) as f32,
+                center[1] + (pad * TILE as u64) as f32,
+            ];
+            let mut v = vec![-1i32; (fx * fy) as usize];
+            for j in 0..fy {
+                for i in 0..fx {
+                    if let Some(s) = self.gpu.slot_for_tile((x0 + i as i64, y0 + j as i64)) {
+                        v[(j * fx + i) as usize] = s as i32;
                     }
                 }
             }
@@ -802,6 +1319,16 @@ impl LifeRenderer {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         use std::hash::{Hash, Hasher};
         (self.changes, w.tile_x0, w.tile_y0, w.origin[0].to_bits(), w.origin[1].to_bits(), step.to_bits(), size, ss).hash(&mut h);
+        // And the coloring: which, its setting, Birth's phase, Distance's center.
+        (
+            u.coloring,
+            setting.to_bits(),
+            gen_phase.to_bits(),
+            center[0].to_bits(),
+            center[1].to_bits(),
+            inv_radius.to_bits(),
+        )
+            .hash(&mut h);
         h.finish()
     }
 

@@ -378,6 +378,9 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     // `pattern_generation` (their top-left at `pattern_origin`), and the generation on screen —
     // reached again by running the difference, which Life's determinism makes exact.
     "rule", "pattern", "pattern_origin", "pattern_generation", "generation", "pattern_name",
+    // Its coloring (design/automata.md §12), written only when it is not State.
+    "life_coloring",
+    "life_coloring_setting",
     // An L-system (format 4): the system's text (one line, `\n`/`\\` escaped), the order (`auto` or
     // fixed), the angle slider's override, the line width, the coloring.
     "lsystem", "lsystem_order", "lsystem_angle", "lsystem_width", "lsystem_colour",
@@ -1448,7 +1451,13 @@ impl FractadyneApp {
         let name = get("pattern_name").unwrap_or_else(|| "view".into());
         let text = format!("#CXRLE Pos={},{}\nx = 0, y = 0, rule = {rule}\n{pattern}!", origin.0, origin.1);
         let p = fractadyne_core::life::parse_rle(&text).map_err(|e| format!("the Life pattern does not read: {e}"))?;
-        self.life_open_view(p, &rule, name, at, shown, show)
+        self.life_open_view(p, &rule, name, at, shown, show)?;
+        // The view's coloring (design/automata.md §12): State where it names none.
+        self.life.apply_coloring(
+            get("life_coloring").as_deref(),
+            get("life_coloring_setting").as_deref(),
+        );
+        Ok(())
     }
 
     /// The universe as the lines a Life view carries — what was last loaded on the GPU, at its
@@ -1464,15 +1473,16 @@ impl FractadyneApp {
         // `#N` name is straightened on load, so written raw it failed the file's own checksum.
         let name: String =
             fractadyne_text::clean(&self.life.pattern_name).text.chars().filter(|c| !c.is_control()).take(120).collect();
+        let coloring = self.life.coloring_lines();
         if runs.len() > MAX_VIEW_PATTERN {
             return format!(
-                "rule={}\ngeneration={}\npattern_name={name}\n",
+                "rule={}\ngeneration={}\npattern_name={name}\n{coloring}",
                 u.rule().canonical(),
                 self.life.generation()
             );
         }
         format!(
-            "rule={}\npattern={}\npattern_origin={},{}\npattern_generation={}\ngeneration={}\npattern_name={name}\n",
+            "rule={}\npattern={}\npattern_origin={},{}\npattern_generation={}\ngeneration={}\npattern_name={name}\n{coloring}",
             u.rule().canonical(),
             runs,
             if cells.is_empty() { 0 } else { x0 },

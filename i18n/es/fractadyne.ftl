@@ -3703,6 +3703,31 @@ life-text-intro = Pega un patrón: RLE (tal como lo dan LifeWiki y Golly), .cell
 life-text-load = Cargar
 life-text-current = Actual como RLE
 life-text-current-hover = Rellenar el cuadro con el universo tal como se cargó por última vez.
+life-coloring = Coloreado
+life-coloring-hover = Coloreados propios de Life: los métodos de tiempo de escape no se aplican a un universo. Un archivo de vista guarda la elección.
+life-coloring-state = Estado
+life-coloring-state-hover = Las células vivas de un color, y las células moribundas de una regla Generations desvaneciéndose. Muy alejado, cuántas células están vivas.
+life-coloring-age = Edad
+life-coloring-age-hover = Cuántas generaciones lleva viva cada célula sin interrupción: las vidas estáticas envejecen, y las células que parpadean o se mueven siguen jóvenes. Contado desde que se cargó el patrón o se eligió este coloreado.
+life-coloring-trail = Estela
+life-coloring-trail-hover = Las células muertas según cuánto hace que murieron, desvaneciéndose: los planeadores dejan huellas, y una zona quemada muestra dónde estuvo el patrón.
+life-coloring-birth = Generación de nacimiento
+life-coloring-birth-hover = La generación en que nació cada célula viva, recorriendo la paleta: anillos de crecimiento donde un patrón crece.
+life-coloring-neighbors = Vecinos
+life-coloring-neighbors-hover = Cuántos de los ocho vecinos de una célula viva están vivos: los bordes de los grupos frente a su interior.
+life-coloring-distance = Distancia al centro
+life-coloring-distance-hover = A qué distancia está una célula viva del centro del patrón, medida en la distancia típica del patrón (la media cuadrática): anillos desde el medio hacia fuera, y los planeadores que escapan cambian de color al alejarse.
+life-coloring-span = Paleta completa en
+life-coloring-span-hover = La edad que llega al final de la paleta; las células más viejas se quedan allí.
+life-coloring-trail-length = Longitud de la estela
+life-coloring-trail-length-hover = Cuántas generaciones permanece una célula muerta en la estela.
+life-coloring-cycle = Ciclo de la paleta
+life-coloring-cycle-hover = Cuántas generaciones de nacimiento abarca un ciclo de la paleta.
+life-coloring-scale = Paleta completa en
+life-coloring-scale-hover = La distancia, en distancias típicas, que llega al final de la paleta.
+life-coloring-generations = generaciones
+life-coloring-over-budget = Este patrón es demasiado grande para contar las generaciones de cada célula (más de 256 MiB), así que se muestra por Estado.
+life-coloring-unknown = Esta versión no conoce el coloreado de Life «{ $name }» de esta vista; se muestra Estado.
 
 ## L-systems: the side panel
 

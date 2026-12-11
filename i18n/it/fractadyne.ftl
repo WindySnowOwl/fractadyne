@@ -3702,6 +3702,31 @@ life-text-intro = Incolla un pattern: RLE (come lo forniscono LifeWiki e Golly),
 life-text-load = Carica
 life-text-current = Corrente come RLE
 life-text-current-hover = Riempire la casella con l’universo così come è stato caricato l’ultima volta.
+life-coloring = Colorazione
+life-coloring-hover = Le colorazioni proprie di Life: i metodi a tempo di fuga non si applicano a un universo. Un file di vista conserva la scelta.
+life-coloring-state = Stato
+life-coloring-state-hover = Le celle vive di un colore, e le celle morenti di una regola Generations che sfumano. Da molto lontano, quante celle sono vive.
+life-coloring-age = Età
+life-coloring-age-hover = Da quante generazioni ogni cella viva è viva senza interruzioni: le nature morte invecchiano, le celle che lampeggiano o si spostano restano giovani. Contato da quando il motivo è stato caricato o è stata scelta questa colorazione.
+life-coloring-trail = Scia
+life-coloring-trail-hover = Le celle morte secondo quanto tempo fa sono morte, sfumando: gli alianti lasciano tracce, e una zona bruciata mostra dove è passato il motivo.
+life-coloring-birth = Generazione di nascita
+life-coloring-birth-hover = La generazione in cui è nata ogni cella viva, percorrendo la tavolozza: anelli di crescita dove un motivo cresce.
+life-coloring-neighbors = Vicini
+life-coloring-neighbors-hover = Quanti degli otto vicini di una cella viva sono vivi: i bordi degli ammassi rispetto al loro interno.
+life-coloring-distance = Distanza dal centro
+life-coloring-distance-hover = Quanto dista una cella viva dal centro del motivo, misurata nella distanza tipica del motivo (media quadratica): anelli dal centro verso l'esterno, e gli alianti che fuggono cambiano colore allontanandosi.
+life-coloring-span = Tavolozza intera a
+life-coloring-span-hover = L'età che raggiunge la fine della tavolozza; le celle più vecchie restano lì.
+life-coloring-trail-length = Lunghezza della scia
+life-coloring-trail-length-hover = Per quante generazioni una cella morta resta nella scia.
+life-coloring-cycle = Ciclo della tavolozza
+life-coloring-cycle-hover = Quante generazioni di nascita copre un ciclo della tavolozza.
+life-coloring-scale = Tavolozza intera a
+life-coloring-scale-hover = La distanza, in distanze tipiche, che raggiunge la fine della tavolozza.
+life-coloring-generations = generazioni
+life-coloring-over-budget = Questo motivo è troppo grande per contare le generazioni di ogni cella (oltre 256 MiB), quindi è mostrato per Stato.
+life-coloring-unknown = Questa versione non conosce la colorazione Life «{ $name }» di questa vista; mostra Stato.
 
 ## L-systems: the side panel
 
