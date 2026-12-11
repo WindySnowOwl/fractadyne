@@ -333,6 +333,8 @@ pub(crate) const CLI_REFERENCE: &[CliRef] = {
         Flag("--zoom-log2 L", "Magnification = 2^L — for depths past f64 range (>= ~1e308x)."),
         Flag("--julia", "Julia mode."),
         Flag("--julia-c RE IM", "Julia parameter c."),
+        Flag("--mass X,Y,PULL[,SWIRL[,SOFT]]", "A mass that pulls the orbits toward X,Y (a negative PULL pushes them away; SWIRL turns the pull sideways, round the mass; SOFT, 0.01 or more, default 0.05, is the distance at which the pull is strongest). Repeat for up to four. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets; for now only at depths direct arithmetic reaches (about 1e5x). Distance colorings and lighting are not available with masses."),
+        Flag("--mass-falloff 1|2", "How the masses' pull falls off with distance: 1, as 1/r (the default), or 2, as 1/r^2 (sharper close in, shorter reaching)."),
         Section("Image & color (with --render)"),
         Flag("--size W | WxH", "Image size: bare width (height from aspect) or WIDTHxHEIGHT."),
         Flag("--ss N", "Supersampling 1–8."),

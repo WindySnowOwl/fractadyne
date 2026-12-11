@@ -37,6 +37,33 @@ fn still_masses_move_nothing() {
     assert!(Masses::new([Mass { pull: 0.0, swirl: 0.01, ..Mass::NEW }], Falloff::Plane, 0.0).active());
 }
 
+/// The caches' key: 0 without a mass that moves an orbit, the same for the same settings, another
+/// for any setting a bit apart (at depth a bit changes the picture).
+#[test]
+fn the_key_tells_every_bit_apart() {
+    assert_eq!(Masses::default().key(), 0);
+    assert_eq!(Masses::new([Mass { pull: 0.0, swirl: 0.0, ..Mass::NEW }], Falloff::Space, 0.5).key(), 0);
+    let base = pair(Falloff::Plane);
+    assert_ne!(base.key(), 0);
+    assert_eq!(base.key(), pair(Falloff::Plane).key());
+    let next = |v: f64| f64::from_bits(v.to_bits() + 1);
+    let m = base.list()[1];
+    let variants = [
+        Mass { x: next(m.x), ..m },
+        Mass { y: next(m.y), ..m },
+        Mass { pull: next(m.pull), ..m },
+        Mass { swirl: next(m.swirl), ..m },
+        Mass { soft: next(m.soft), ..m },
+    ];
+    for v in variants {
+        let ms = Masses::new([base.list()[0], v], Falloff::Plane, 0.0);
+        assert_ne!(ms.key(), base.key(), "{v:?}");
+    }
+    assert_ne!(pair(Falloff::Space).key(), base.key());
+    assert_ne!(Masses::new(base.list().iter().copied(), Falloff::Plane, 0.25).key(), base.key());
+    assert_ne!(Masses::new([base.list()[0]], Falloff::Plane, 0.0).key(), base.key());
+}
+
 #[test]
 fn the_settings_are_held_to_what_the_arithmetic_takes() {
     // At most four; a mass whose position is not finite is left out.

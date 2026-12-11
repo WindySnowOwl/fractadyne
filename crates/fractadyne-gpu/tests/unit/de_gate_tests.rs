@@ -5,8 +5,9 @@
 
 use fractadyne_core::formula;
 
-/// The shader's test, as each of its distance writes spells it.
-const GATE: &str = "iu.formula <= 3u || iu.formula == 8u || fam_holo(iu.formula)";
+/// The shader's test, as each of its distance writes spells it. With masses (`MASSES`) the step is
+/// not complex-analytic and no formula has a distance (design/masses.md §11).
+const GATE: &str = "!MASSES && (iu.formula <= 3u || iu.formula == 8u || fam_holo(iu.formula))";
 
 #[test]
 fn the_shader_writes_a_distance_exactly_where_the_caps_say() {

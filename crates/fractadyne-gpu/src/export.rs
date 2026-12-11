@@ -55,6 +55,11 @@ pub enum GpuError {
     /// this card it is priced past the limit one pass may take.
     #[error("not run: one pass would take up to {est_ms:.0} ms on this GPU, over the {limit_ms:.0} ms the self-test allows a pass")]
     TooSlowForThisGpu { est_ms: f64, limit_ms: f64 },
+    /// A request with masses at a depth that needs perturbation (design/masses.md): only direct
+    /// arithmetic adds their term so far (design step 4 brings the rest). Refused rather than drawn
+    /// without the masses.
+    #[error("masses are drawn only at depths direct arithmetic reaches so far (about 1e5x); this view needs more")]
+    MassesTooDeep,
 }
 
 /// Guard the reference-orbit storage binding against the GPU's max binding size. The orbit and its
@@ -371,6 +376,9 @@ pub struct ExportRequest {
     pub basin: Option<crate::Basin>,
     /// The early stop for a Julia view's inside ([`crate::MandelbrotParams::cycle_stop`]).
     pub cycle_stop: Option<[f64; 3]>,
+    /// The masses ([`crate::MandelbrotParams::masses`]): `None` or none active, the fractal's own
+    /// step bit for bit ([`ExportRequest::masses_pipelines`]).
+    pub masses: Option<fractadyne_core::masses::Masses>,
     /// Test hook: the largest tile side, output px, the tiled loops may use. `None` in production.
     /// The selftest's tile-loop cases pin the pre-occupancy tile with it, so a 220-px frame still
     /// runs several tiles — a single tile cannot exercise cross-tile state or mix entry points.
@@ -450,6 +458,20 @@ impl ExportRequest {
     pub fn shape_pipelines(&self) -> bool {
         self.iter_stats()
             .has(fractadyne_core::coloring::Stat::Shape)
+    }
+
+    /// Whether this request's iterate pipelines need the masses' term compiled in (`MASSES`,
+    /// design/masses.md), as [`crate::MandelbrotParams::masses_pipelines`] says for a live frame.
+    /// ⛔Such a request iterates its tiles in one pass each: the chunk passes have no term
+    /// ([`crate::chunk_constants`]).
+    pub fn masses_pipelines(&self) -> bool {
+        self.masses.as_ref().is_some_and(fractadyne_core::masses::Masses::active) && self.custom.is_none()
+    }
+
+    /// What one of this request's steps costs in plain steps for its masses ([`masses_steps`], in
+    /// direct steps, which is this mode's: only direct mode draws masses so far): 1 without.
+    pub fn masses_weight(&self) -> f64 {
+        if self.masses_pipelines() { 1.0 + masses_steps(self.masses.as_ref()) } else { 1.0 }
     }
 
     /// Whether an interior pixel's period is found ([`crate::MandelbrotParams::walks_period`]).
@@ -634,7 +656,11 @@ impl ExportRequest {
     /// and for a custom formula its own shader's — one with Fractint's sections (an init section,
     /// variables kept from step to step) has state the chunk pass neither starts nor carries.
     pub fn resumable(&self) -> bool {
-        fractadyne_core::formula::caps(self.formula).resumable_passes && self.custom.as_ref().is_none_or(|s| s.resumable)
+        // Not with masses: the chunk passes have no term (`chunk_constants`), and their resolve
+        // writes a distance the masses' step has none of (design/masses.md §11).
+        !self.masses_pipelines()
+            && fractadyne_core::formula::caps(self.formula).resumable_passes
+            && self.custom.as_ref().is_none_or(|s| s.resumable)
     }
 }
 
@@ -1038,6 +1064,22 @@ pub fn trap_shape_steps(shape: fractadyne_core::coloring::TrapType, count: u32) 
         TrapType::SCurve => 0.75,
         TrapType::Square | TrapType::Hexagon | TrapType::Star => 0.6,
         _ => 0.5,
+    }
+}
+
+/// ⭐What the masses add to a step, in the card's direct steps (design/masses.md step 3): 0 without
+/// one that moves an orbit. Measured on the RTX 3080 (2026-12-10: direct exports of an all-interior
+/// view, the exact-repeat check off, 800x500 at 4,000 iterations, three rounds interleaved, masses far
+/// off with tiny pulls so the picture stays the plain one's): 1, 2, 3 and 4 masses cost 1.22, 1.71,
+/// 2.22 and 2.71 plain steps a step under 1/r, and 1.32, 1.93, 2.55 and 3.14 under 1/r² (its square
+/// root). Priced a little above.
+pub fn masses_steps(masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
+    use fractadyne_core::masses::Falloff;
+    let Some(m) = masses.filter(|m| m.active()) else { return 0.0 };
+    let k = m.list().len().clamp(1, 4) - 1;
+    match m.falloff {
+        Falloff::Plane => [0.25, 0.75, 1.25, 1.75][k],
+        Falloff::Space => [0.35, 1.0, 1.6, 2.2][k],
     }
 }
 
@@ -1796,7 +1838,7 @@ type PackKey = (bool, Option<fractadyne_core::coloring::TrapTier>);
 
 /// A cached iterate pipeline's constants (`iter_constants`): the u-space BLA, the trap tier and the
 /// period's walk.
-type IterConsts = (bool, fractadyne_core::coloring::TrapTier, bool, bool);
+type IterConsts = (bool, fractadyne_core::coloring::TrapTier, bool, bool, bool);
 
 /// The color hooks whose pipelines an [`ExportCache`] keeps: a hook is the user's own text, any number
 /// of them in a session.
@@ -1911,19 +1953,20 @@ impl ExportCache {
         self.base.get_or_init(|| ExportBase::new(&self.device, None)).clone()
     }
 
-    /// The iterate pipelines of the constants `rn_bla`, `tier`, `walk` and `shape` (`iter_constants`),
-    /// built by `build` the first time.
+    /// The iterate pipelines of the constants `rn_bla`, `tier`, `walk`, `shape` and `masses`
+    /// (`iter_constants`), built by `build` the first time.
     fn iter(
         &self,
         rn_bla: bool,
         tier: fractadyne_core::coloring::TrapTier,
         walk: bool,
         shape: bool,
+        masses: bool,
         build: impl FnOnce() -> crate::iter_split::ModePipelines,
     ) -> crate::iter_split::ModePipelines {
         kept_or_built(
             &self.iters,
-            (rn_bla, tier, walk, shape),
+            (rn_bla, tier, walk, shape, masses),
             build,
             (&self.pipes_built, &self.pipes_found),
         )
@@ -2537,7 +2580,9 @@ fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: 
     };
     let by_tex = (max_dim / ss).max(1);
     let by_buf = (((max_buf / 16) as f64).sqrt() as u32).max(256);
-    let work_per_px = (ss as u64 * ss as u64) * (req.max_iter.max(1) as u64);
+    // A step with masses costs more than a plain one, and such a frame never chunks: its tile is its
+    // pass (`masses_weight`).
+    let work_per_px = ((ss as u64 * ss as u64 * req.max_iter.max(1) as u64) as f64 * req.masses_weight()).ceil() as u64;
     // ⚠The 64² efficiency floor may NEVER override the work budget upward — it did, and at an
     // extreme ask the floor tile was 3.3× the budget: a bookmark thumbnail (which had inherited
     // the export dialog's ss=2 on top of an explicit 4,000,000) dispatched 64²-px tiles of
@@ -2701,6 +2746,7 @@ impl<'a> TileRenderer<'a> {
                         req.trap_tier(),
                         req.period_walk(),
                         req.shape_pipelines(),
+                        req.masses_pipelines(),
                     ),
                 )
             })
@@ -2711,6 +2757,7 @@ impl<'a> TileRenderer<'a> {
                 req.trap_tier(),
                 req.period_walk(),
                 req.shape_pipelines(),
+                req.masses_pipelines(),
                 build_iter,
             ),
             None => build_iter(),
@@ -3038,6 +3085,8 @@ impl<'a> TileRenderer<'a> {
                 req.drum_tables_base(),
             )
             .1,
+            mass_head: crate::mass_rows(req.masses.as_ref()).0,
+            mass_rows: crate::mass_rows(req.masses.as_ref()).1,
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -3544,6 +3593,10 @@ fn render_export_impl(
     allow_chunking: bool,
     cache: Option<&ExportCache>,
 ) -> Result<ExportResult, GpuError> {
+    // Only the direct loop has the masses' term so far: anything deeper would draw without it.
+    if req.masses_pipelines() && req.mode != 1 {
+        return Err(GpuError::MassesTooDeep);
+    }
     let auto = req.count_base == crate::CountBase::Auto;
     let resolved = resolve_count_base(device, queue, req)?;
     let req = resolved.as_ref().unwrap_or(req);
@@ -3978,25 +4031,28 @@ impl IterScaffold {
             fractadyne_core::coloring::TrapTier::Base,
             false,
             false,
+            false,
         )
     }
 
     /// For a custom formula's module (`None` = the fixed one).
     /// `tier`: with the trap shapes up to it compiled in ([`ExportRequest::trap_tier`]); `walk`: with
     /// the period's walk ([`ExportRequest::period_walk`]); `shape`: with the orbit's shape
-    /// ([`ExportRequest::shape_pipelines`]).
+    /// ([`ExportRequest::shape_pipelines`]); `masses`: with the masses' term
+    /// ([`ExportRequest::masses_pipelines`]).
     fn new_for(
         device: &wgpu::Device,
         custom: Option<&crate::custom::CustomShader>,
         tier: fractadyne_core::coloring::TrapTier,
         walk: bool,
         shape: bool,
+        masses: bool,
     ) -> Self {
         // Split on OpenGL (`iter_split`); a custom formula's module keeps its own, leaner mode 2. A
         // period frame's, the walk's module (`renderer_wgsl_walk`).
         let split = custom.is_none().then_some(crate::renderer_wgsl_for(walk));
         let shader = if walk { crate::walk_shader_module(device) } else { crate::shader_module_for(device, custom) };
-        Self::from_shader(device, shader, split, tier, walk, shape)
+        Self::from_shader(device, shader, split, tier, walk, shape, masses)
     }
 
     /// For an exponential-map strip: the strip module ([`crate::strip`]), which every pipeline of a
@@ -4010,6 +4066,7 @@ impl IterScaffold {
             fractadyne_core::coloring::TrapTier::Base,
             false,
             false,
+            false,
         )
     }
 
@@ -4021,6 +4078,7 @@ impl IterScaffold {
         tier: fractadyne_core::coloring::TrapTier,
         walk: bool,
         shape: bool,
+        masses: bool,
     ) -> Self {
         let iter_bgl = iter_bind_group_layout(device);
         let iter_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -4039,7 +4097,7 @@ impl IterScaffold {
                     "fs_iterate",
                     &[ITER_FORMAT, ITER_FORMAT],
                     &format!("itertiled.pipeline{half}"),
-                    crate::iter_constants(false, tier, walk, shape),
+                    crate::iter_constants(false, tier, walk, shape, masses),
                 )
             });
         Self {
@@ -4154,6 +4212,10 @@ fn render_iter_tiled_impl(
     scaffold: Option<&IterScaffold>,
     carry: Carry,
 ) -> Result<ExportResult, GpuError> {
+    // As `render_export_impl`: only the direct loop has the masses' term so far.
+    if req.masses_pipelines() && req.mode != 1 {
+        return Err(GpuError::MassesTooDeep);
+    }
     let max_dim = device.limits().max_texture_dimension_2d;
     let max_buf = device.limits().max_buffer_size;
     let w = req.width.max(1);
@@ -4166,7 +4228,7 @@ fn render_iter_tiled_impl(
     // finishes well inside the TDR window, so the loop stays interruptible between tiles.
     let by_tex = max_dim.max(1);
     let by_buf = (((max_buf / 16) as f64).sqrt() as u32).max(256);
-    let work_per_px = req.max_iter.max(1) as u64;
+    let work_per_px = (req.max_iter.max(1) as f64 * req.masses_weight()).ceil() as u64;
     let by_work = (((work_budget / work_per_px.max(1)) as f64).sqrt() as u32).max(16);
     // ⛔**MEASURED-FALSE, 2026-08-21: do not shrink the tile when an `roi` is set.** The idea was
     // that a big tile defeats ROI twice over — it catches a scattered glitch almost everywhere
@@ -4235,14 +4297,15 @@ fn render_iter_tiled_impl(
     // private one — same shader/layout/pipeline either way, so output is byte-identical. A caller's
     // scaffold holds the FIXED module, so a custom formula always builds its own.
     let local_scaffold;
-    // Nor a request that draws a trap shape above the base, walks to the period or accumulates the
-    // orbit's shape: it builds its own.
+    // Nor a request that draws a trap shape above the base, walks to the period, accumulates the
+    // orbit's shape or has masses: it builds its own.
     let sc = match scaffold.filter(|_| {
         req.custom.is_none()
             && !strip
             && req.trap_tier() == fractadyne_core::coloring::TrapTier::Base
             && !req.period_walk()
             && !req.shape_pipelines()
+            && !req.masses_pipelines()
     }) {
         Some(s) => s,
         None => {
@@ -4255,6 +4318,7 @@ fn render_iter_tiled_impl(
                     req.trap_tier(),
                     req.period_walk(),
                     req.shape_pipelines(),
+                    req.masses_pipelines(),
                 )
             };
             &local_scaffold
@@ -4454,6 +4518,8 @@ fn render_iter_tiled_impl(
                     req.drum_tables_base(),
                 )
                 .1,
+                mass_head: crate::mass_rows(req.masses.as_ref()).0,
+                mass_rows: crate::mass_rows(req.masses.as_ref()).1,
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5036,6 +5102,8 @@ impl GatherPass {
                 // No trap in this pass (its trap rows are the defaults above).
                 trap_wave: [0; 4],
                 trap_in_wave: [0; 4],
+                mass_head: [0; 4],
+                mass_rows: [[0.0; 4]; 12],
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5321,6 +5389,10 @@ fn render_iter_passes(
     timed: Option<(u32, &mut Vec<[f64; 2]>)>,
     live: Option<&crate::LiveIterPipeline>,
 ) -> Result<ExportResult, GpuError> {
+    // As `render_export_impl`: only the direct loop has the masses' term so far.
+    if req.masses_pipelines() && req.mode != 1 {
+        return Err(GpuError::MassesTooDeep);
+    }
     let max_dim = device.limits().max_texture_dimension_2d;
     let w = req.width.clamp(1, max_dim);
     let h = req.height.clamp(1, max_dim);
@@ -5375,6 +5447,7 @@ fn render_iter_passes(
                             req.trap_tier(),
                             req.period_walk(),
                             req.shape_pipelines(),
+                            req.masses_pipelines(),
                         ),
                     )
                 } else {
@@ -5386,6 +5459,7 @@ fn render_iter_passes(
                             req.trap_tier(),
                             req.period_walk(),
                             req.shape_pipelines(),
+                            req.masses_pipelines(),
                         ),
                     )
                 }
@@ -5465,6 +5539,9 @@ fn render_iter_passes(
         // No trap in this pass (its trap rows are the defaults above).
         trap_wave: [0; 4],
         trap_in_wave: [0; 4],
+        // The masses, as its pipelines have their term (`masses_pipelines` above).
+        mass_head: crate::mass_rows(req.masses.as_ref()).0,
+        mass_rows: crate::mass_rows(req.masses.as_ref()).1,
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {

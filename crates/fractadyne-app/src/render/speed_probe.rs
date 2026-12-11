@@ -531,6 +531,7 @@ fn plan_request(plan: Plan) -> (fractadyne_gpu::ExportRequest, u32) {
         rotation: 0.0,
         basin: None,
         cycle_stop: None,
+        masses: None,
         count_base: fractadyne_gpu::CountBase::Fixed(0),
     };
     (req, iters_cap)

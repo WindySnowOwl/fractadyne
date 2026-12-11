@@ -128,6 +128,30 @@ impl Masses {
         self.list.iter().any(|m| !m.is_still())
     }
 
+    /// A key for the picture's caches: every setting's exact bits (FNV-1a over them), and 0 when no
+    /// mass moves an orbit ([`Masses::active`]), the key of no masses at all. Two settings a bit
+    /// apart are two keys (design §10 item 3: at depth a bit changes the picture).
+    pub fn key(&self) -> u64 {
+        if !self.active() {
+            return 0;
+        }
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut eat = |v: u64| {
+            for b in v.to_le_bytes() {
+                h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        eat(u64::from(self.falloff.power()));
+        eat(self.momentum.to_bits());
+        eat(self.list.len() as u64);
+        for m in &self.list {
+            for v in [m.x, m.y, m.pull, m.swirl, m.soft] {
+                eat(v.to_bits());
+            }
+        }
+        h.max(1)
+    }
+
     /// Σ F(z) in `f64` (the CPU twin).
     pub fn force(&self, zx: f64, zy: f64) -> (f64, f64) {
         let (mut fx, mut fy) = (0.0, 0.0);

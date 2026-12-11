@@ -54,6 +54,7 @@ const VALUE_FLAGS: &[(&str, usize)] = &[
     ("--interior-trap-center", 1),
     ("--trap-pivot", 1),
     ("--interior-trap-pivot", 1),
+    ("--mass", 1),
 ];
 
 /// What is wrong with a command line, if anything. Pure, so the rules are pinned by test —

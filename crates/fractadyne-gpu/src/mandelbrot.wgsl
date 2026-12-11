@@ -138,6 +138,15 @@ fn df_div(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
     let q2 = r / b.x;
     return quick_two_sum(q1, q2);
 }
+// df32 square root of a > 0 (the masses' 1/r² falloff): the f32 root, then one Newton step on its
+// residual a − x², taken exactly. 0 for a ≤ 0.
+fn df_sqrt(a: vec2<f32>) -> vec2<f32> {
+    if (a.x <= 0.0) { return vec2<f32>(0.0, 0.0); }
+    let x = sqrt(a.x);
+    let p = two_prod(x, x);
+    let r = ((a.x - p.x) - p.y) + a.y;
+    return quick_two_sum(x, r / (2.0 * x));
+}
 
 // Complex number in df32: real and imaginary parts each a (hi, lo) pair.
 struct Cdf {
@@ -1146,8 +1155,41 @@ struct IterU {
     // the counts, the mode, the second mode); zeros for every shape that reads none.
     trap_wave: vec4<u32>,
     trap_in_wave: vec4<u32>,
+    // THE MASSES (design/masses.md; lib.rs `mass_rows`, core `masses`): (how many, the falloff's
+    // power, 0, 0), then three rows a mass, each setting in df32: its position (x hi, x lo, y hi,
+    // y lo), its strength (pull hi, pull lo, swirl hi, swirl lo) and (softness² hi, lo, 0, 0). Read
+    // only under `MASSES`; zeros without masses.
+    mass_head: vec4<u32>,
+    mass_rows: array<vec4<f32>, 12>,
 };
 @group(0) @binding(0) var<uniform> iu: IterU;
+
+// THE MASSES (design/masses.md §2 point 1): up to four points that pull, push or swirl the orbits,
+// added to every step, z ← f(z, c) + Σ g (p − z) / D^k with D = |p − z|² + s² (k = 1, or 3/2 under
+// 1/r²). Off, the shader's default, every frame without masses keeps its pipelines and its pictures
+// bit for bit (lib.rs `iter_constants`). Direct mode (1) for now: the perturbation modes take the
+// masses' change with the reference's (design step 4).
+override MASSES: bool = false;
+
+// Σ F(z) in df32: core `Masses::force`'s arithmetic, each setting in df32 (`mass_rows`).
+fn masses_df(z: Cdf) -> Cdf {
+    var fx = vec2<f32>(0.0, 0.0);
+    var fy = vec2<f32>(0.0, 0.0);
+    let n = min(iu.mass_head.x, 4u);
+    for (var k = 0u; k < n; k = k + 1u) {
+        let p = iu.mass_rows[3u * k];
+        let g = iu.mass_rows[3u * k + 1u];
+        let s2 = iu.mass_rows[3u * k + 2u].xy;
+        let ax = df_sub(p.xy, z.re);
+        let ay = df_sub(p.zw, z.im);
+        var d = df_add(df_add(df_mul(ax, ax), df_mul(ay, ay)), s2);
+        if (iu.mass_head.y == 2u) { d = df_mul(d, df_sqrt(d)); }
+        let w = df_div(vec2<f32>(1.0, 0.0), d);
+        fx = df_add(fx, df_mul(df_sub(df_mul(g.xy, ax), df_mul(g.zw, ay)), w));
+        fy = df_add(fy, df_mul(df_add(df_mul(g.xy, ay), df_mul(g.zw, ax)), w));
+    }
+    return cset(fx, fy);
+}
 // Reference orbit as double-single: each Z_n = (re.hi, im.hi, re.lo, im.lo). When BLA is on,
 // the BLA tree is appended right after (starting at index orbit_len): 4 vec4 per node —
 // [A mantissa], [B mantissa], [a_exp, b_exp, r_exp, r_mant], [span, trap_min, ΣTIA, Σstripe]
@@ -2983,6 +3025,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 }
                 zn = c_add(zn, c);
                 if (hon_d != 0u && honest_step(z, hon_r2)) { zn = mb_step_h(z, hon_d, c); }
+                if (MASSES) { zn = c_add(zn, masses_df(z)); }
                 // @@CUSTOM_STEP_END
                 zprev = z;
                 z = zn;
@@ -3038,7 +3081,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         // @@CUSTOM_SMOOTH_END
         var nrm = vec2<f32>(0.0, 0.0);
         var de = 1.0e30;
-        if (iu.formula <= 3u || iu.formula == 8u || fam_holo(iu.formula)) {
+        if (!MASSES && (iu.formula <= 3u || iu.formula == 8u || fam_holo(iu.formula))) {
             nrm = view_normal(slope_normal(zf, vec2<f32>(dz.re.x, dz.im.x)));
             de = de_log2(mag2, vec2<f32>(dz.re.x, dz.im.x), 0.0);
         }
@@ -3569,7 +3612,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         let smit = smooth_count(iter, nu);
         var nrm = vec2<f32>(0.0, 0.0);
         var de = 1.0e30;
-        if (iu.formula <= 3u || iu.formula == 8u || fam_holo(iu.formula)) {
+        if (!MASSES && (iu.formula <= 3u || iu.formula == 8u || fam_holo(iu.formula))) {
             nrm = view_normal(slope_normal(zf, vec2<f32>(D.m.re.x, D.m.im.x)));
             de = de_log2(mag2, vec2<f32>(D.m.re.x, D.m.im.x), f32(D.e));
         }
@@ -3839,7 +3882,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         // @@CUSTOM_SMOOTH0_END
         var nrm = vec2<f32>(0.0, 0.0);
         var de = 1.0e30;
-        if (iu.formula <= 3u || iu.formula == 8u || fam_holo(iu.formula)) {
+        if (!MASSES && (iu.formula <= 3u || iu.formula == 8u || fam_holo(iu.formula))) {
             nrm = view_normal(slope_normal(zf, vec2<f32>(D.m.re.x, D.m.im.x)));
             de = de_log2(mag2, vec2<f32>(D.m.re.x, D.m.im.x), f32(D.e));
         }
@@ -4175,6 +4218,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             if (iu.julia == 0u) { dz = c_add(dz, one); }
             zn = c_add(zn, c);
             if (hon_d != 0u && honest_step(z, hon_r2)) { zn = mb_step_h(z, hon_d, c); }
+            if (MASSES) { zn = c_add(zn, masses_df(z)); }
             z = zn;
             // @@CUSTOM_CHUNK_STEP_END
             iter = iter + 1u;

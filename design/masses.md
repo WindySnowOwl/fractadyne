@@ -290,3 +290,35 @@ disabled controls with no reason yet; the masses' new gates give theirs.
 
 **Unaffected:** the exact-repeat cycle check (§3 rule 2), Pauldelbrot glitch detection (a precision
 test), auto-iteration, orbit statistics, traps, the orbit overlay.
+
+## 12. Step 3 as built (2026-12-10): direct mode
+
+1. **The shader.** `MASSES` (a pipeline constant) adds `masses_df(z)`, Σ F in df32, after the step in the
+   direct loop and in its chunk twin; every setting goes up in df32 (`mass_rows`: three rows a mass after
+   the standing waves' rows), so the direct picture follows the float64 settings to df32's reach, and a
+   new `df_sqrt` serves 1/r². The three distance writes test `!MASSES && (...)` (`de_gate_tests`).
+2. **The pipelines.** `iter_constants` takes the masses (128 maps), the live renderer's slots double
+   (`ITER_SLOTS`, 55, built when a frame with masses first needs one), and the export cache keys on them.
+   A frame or request with masses never chunks (`ExportRequest::resumable`): the chunk passes have no
+   term. Keys: `Masses::key` (every setting's bits) in the GPU's `IterKey` and the app's `settings_hash`.
+3. **Only direct mode so far.** An export past direct arithmetic's reach is refused
+   (`GpuError::MassesTooDeep`); the live view leaves the masses off a deeper frame (step 4 brings both
+   perturbation modes).
+4. **The command line.** `--mass X,Y,PULL[,SWIRL[,SOFT]]` (up to four) and `--mass-falloff 1|2`, for
+   every launch (a window too, which is how the live path was checked before the panel exists). A value
+   `Mass::held` would repair is refused instead.
+5. **Checked.** Without masses, the gate's 21 renders pixel for pixel as the build without the code.
+   With them, against a float64 twin over every pixel (`twin_check.py`): five views 0.05 to 0.5% of
+   counts off by more than 1.5, 0.004 to 0.1% inside against outside. The seahorse valley with a strong
+   mass in view (softness 0.02) 20%: that view's own float64 twin moves 9-11% of its pixels when every
+   c moves by 1e-14 to 1e-12, and the same view without masses (df32 against float64 there) is 2.3%
+   off where it moves 0.26%: every view sits 2-9 times above its own sensitivity, the masses' or not.
+   The live window (`--shot` with `--mass`) draws them in both panes of the dual view.
+6. **The price** (`masses_steps`): the RTX 3080, an all-interior view with the exact-repeat check off,
+   masses far off with tiny pulls: 1 to 4 masses 1.22, 1.71, 2.22, 2.71 plain steps a step under 1/r,
+   1.32, 1.93, 2.55, 3.14 under 1/r²; priced at 1.25, 1.75, 2.25, 2.75 and 1.35, 2.0, 2.6, 3.2. It joins
+   a trap's in the live budget (`trap_price`, `MandelbrotParams::trap_step_weight`) and scales an
+   export tile's work.
+7. **Open.** The masses' pipelines build cold on the UI thread (10 s on the RTX 3080 the first time):
+   warm them on a worker when masses appear (step 7, with the panel). The softness floor under 1/r² in
+   f32 (§10 item 6) is not checked yet; nor the RTX 3070 or the RX 6800 XT.

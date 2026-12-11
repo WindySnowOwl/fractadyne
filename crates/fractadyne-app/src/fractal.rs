@@ -481,6 +481,26 @@ impl FractalKind {
 
     /// What this family supports beyond plain iteration (series approximation, BLA, resumable
     /// passes, the finders, the export glitch-correction policy). Ask this, not the id.
+    /// Whether masses apply to this family (design/masses.md §2 point 5, the user 2026-12-08):
+    /// the Mandelbrot set, the Multibrot sets, and Burning Ship with its higher powers (and their
+    /// Julia sets); the other folds stay out until asked, and a custom formula writes its own step.
+    pub(crate) fn takes_masses(self) -> bool {
+        matches!(
+            self,
+            FractalKind::Mandelbrot
+                | FractalKind::Multibrot3
+                | FractalKind::Multibrot4
+                | FractalKind::Multibrot5
+                | FractalKind::Multibrot6
+                | FractalKind::Multibrot7
+                | FractalKind::Multibrot8
+                | FractalKind::BurningShip
+                | FractalKind::BurningShip3
+                | FractalKind::BurningShip4
+                | FractalKind::BurningShip5
+        )
+    }
+
     pub(crate) fn caps(self) -> fractadyne_core::formula::FormulaCaps {
         fractadyne_core::formula::caps(self.formula_id())
     }

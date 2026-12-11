@@ -4911,6 +4911,13 @@ impl FractadyneApp {
         b
     }
 
+    /// The masses this frame iterates with (design/masses.md): the session's, while one moves an
+    /// orbit and the fractal takes them ([`FractalKind::takes_masses`]); else `None`, the fractal's
+    /// own step bit for bit.
+    pub(crate) fn masses_now(&self) -> Option<fractadyne_core::masses::Masses> {
+        self.masses.clone().filter(|m| m.active() && self.fractal.takes_masses())
+    }
+
     /// The early stop for a view's inside pixels (coloring plan D4 point 3): a Julia view's cycle point
     /// and the radius within which an orbit is settled (`fractadyne_core::cycle::stop_radius`), for an
     /// inside that needs nothing more from the orbit: one color (Solid, or the method's own when it is
@@ -5102,6 +5109,7 @@ impl FractadyneApp {
         fractadyne_gpu::ExportRequest {
             basin: self.basin_for(julia),
             cycle_stop: self.cycle_stop_for(julia),
+            masses: self.masses_now(),
             width,
             height,
             work_budget: None, // default export tile budget; the tour path overrides per frame
@@ -5210,6 +5218,7 @@ pub(crate) fn params_to_request(p: &fractadyne_gpu::MandelbrotParams) -> fractad
         rotation: p.rotation,
         basin: p.basin,
         cycle_stop: p.cycle_stop,
+        masses: p.masses.clone(),
         // The live view stores its counts as they are (coloring plan D2, stage 1), and so does a
         // render of its frame.
         count_base: fractadyne_gpu::CountBase::Fixed(0),
@@ -7863,12 +7872,17 @@ impl FractadyneApp {
         julia: bool,
         iters: u32,
     ) -> f64 {
+        // The masses' term, in the card's direct steps (`fractadyne_gpu::masses_steps`), added as a
+        // trap's is: direct mode only so far (design/masses.md step 3).
+        let masses = if band == RenderMode::Direct { fractadyne_gpu::masses_steps(self.masses_now().as_ref()) } else { 0.0 };
         if !self.coloring.orbit_stats(band).has(crate::Stat::Trap) {
-            return 1.0;
+            return fractadyne_gpu::trap_step_weight_of(band.to_u32(), masses);
         }
         let half = (0.5 * span.0.to_f64(), 0.5 * span.1.to_f64());
         let orbits = sample_orbits(center, half, julia.then_some(self.julia_c), iters);
-        self.coloring.trap_price_weight(band, &orbits)
+        // The trap's weight is 1 + its extra over the card's step in the band; the masses' extra joins it.
+        let trap = self.coloring.trap_price_weight(band, &orbits);
+        trap + (fractadyne_gpu::trap_step_weight_of(band.to_u32(), masses) - 1.0)
     }
 
     /// Whether `fractal`'s frames may be spread over chunked passes: the family's capability, and
@@ -8442,6 +8456,9 @@ impl FractadyneApp {
             // The cycle a Julia view's inside settles onto, for its basins (D4).
             basin: self.basin_for(julia),
             cycle_stop: self.cycle_stop_for(julia),
+            // Direct mode only so far (design/masses.md step 4 brings the rest): a deeper frame draws
+            // the fractal's own set rather than a step without the masses' term in its arithmetic.
+            masses: self.masses_now().filter(|_| mode == RenderMode::Direct),
             // Progressive on-settle supersampling command for this view (computed in
             // `drive_accumulation`). All-off on a moving/shallow/harness frame → a classic frame.
             jitter: self.perf.accum_cmd[vsub].jitter,
@@ -10187,6 +10204,10 @@ impl FractadyneApp {
             {
                 "period-walk".hash(&mut h);
             }
+            // The masses (design/masses.md), an `IterKey` field too; none, nothing.
+            if let Some(m) = self.masses_now() {
+                m.key().hash(&mut h);
+            }
             h.finish()
         };
         // `resolution` here is still the raw panel size: the motion res_scale doesn't apply to
@@ -11888,15 +11909,17 @@ impl FractadyneApp {
             }
         }
         // ...and so does one whose inside is colored by the period, those with its walk (D3).
-        // ...and so does one colored by the orbit's shape, those with it (F3).
+        // ...and so does one colored by the orbit's shape, those with it (F3), and one with masses,
+        // those with their term.
         let walk = params.period_walk();
         let shape = params.shape_pipelines();
-        if (tier != fractadyne_gpu::TrapTier::Base || walk || shape)
+        let masses = params.masses_pipelines();
+        if (tier != fractadyne_gpu::TrapTier::Base || walk || shape || masses)
             && fractal != FractalKind::Custom
         {
             if let Some(rs) = self.render_state.as_ref() {
                 let t = std::time::Instant::now();
-                if fractadyne_gpu::prepare_trap_shapes_now(rs, tier, walk, shape) {
+                if fractadyne_gpu::prepare_trap_shapes_now(rs, tier, walk, shape, masses) {
                     let ms = t.elapsed().as_secs_f64() * 1000.0;
                     self.perf.ui_compile_ms += ms;
                     crate::diag::log_line(
