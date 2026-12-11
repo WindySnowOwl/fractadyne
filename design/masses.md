@@ -474,8 +474,23 @@ chain bounding it whatever the tile's size (a direct frame at a high iteration c
    (`MandelbrotParams::resumable` still said no to masses).
    Sabotaged (the masses' arms handed the plain chunk passes), both fail: the walk is the frame
    without the masses, 11,361 and 10,261 channels from its one pass.
-8. **Open.** PLUTO: live deep frames with masses at 100,000 iterations and more on the RTX 3070 and
-   the RX 6800 XT, the exact-repeat check off for the worst case, and a direct-mode Julia view (the
-   direct price is still the c plane's, §13 item 6, where a Julia view cost 4.6 to 5.1 plain steps).
-   The masses' pipelines compile on the UI thread the first time a frame needs them (on the RTX 3080,
-   cold, about 6 s for the floatexp chunk pass): to warm on a worker when masses appear (step 7).
+8. **On PLUTO (2026-12-11, dev.75).** Live `--shot`s with view B's masses on the RTX 3070 and the
+   RX 6800 XT: 1e10x (df32) and 1e30x (floatexp) at 100,000 iterations, 1e30x again with the
+   exact-repeat check off (`CYCLE_CHECK=0`: every inside pixel runs every step), and a direct-mode
+   Julia view at 200,000 iterations with the check off. No device lost, no lethal-band frame, every
+   frame walked in chunks; the longest iterate pass the frame record timed: 67, 167, 164 and 73 ms on
+   the 3070, 27, 152, 147 and 23 ms on the 6800. The two cards' shots agree (the Julia panes too, once
+   seen at full size; both walks had reached 200,000). The 3070's 1e30x shots hit the 300 s cap
+   before supersampling converged (the 6800 finished in about 70 s: its floatexp with masses is about
+   3.5 times faster, §13 item 9). The 6800's first run of the build tripped the log check's
+   `budget-blind` on a 1.3 s frame 3 (a new build's cold driver cache on that card, known since
+   2026-11), and three of its five runs `timing-starved` (25 to 32 lines, all while the reference
+   with the masses was building, 4.6 to 5 s, with no iterate to time): the start-up flap PLUTO's
+   plain shots had in October (22 to 40 lines, both cards, no masses). The masses make it likely: a
+   reference with them takes every step at full precision and no periodic stop.
+9. **Open.** The direct price is still the c plane's (§13 item 6, where a Julia view cost 4.6 to 5.1
+   plain steps): the Julia shots' longest passes (73 and 23 ms) say it is safe there. The masses'
+   pipelines compile on the UI thread the first time a frame needs them (on the RTX 3080, cold, about
+   6 s for the floatexp chunk pass; on the 6800 2.2 s, beside 7.7 s for the iterate pair): to warm
+   on a worker when masses appear (step 7). A reference with masses takes seconds at 100,000
+   iterations (4.6 s at 1e10x on PLUTO's CPU) and is built again when the view outgrows it.
