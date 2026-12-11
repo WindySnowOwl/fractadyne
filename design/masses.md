@@ -494,3 +494,5 @@ chain bounding it whatever the tile's size (a direct frame at a high iteration c
    6 s for the floatexp chunk pass; on the 6800 2.2 s, beside 7.7 s for the iterate pair): to warm
    on a worker when masses appear (step 7). A reference with masses takes seconds at 100,000
    iterations (4.6 s at 1e10x on PLUTO's CPU) and is built again when the view outgrows it.
+
+**Merged into main 2026-12-11** (`0dfac5d5`, the user: "Yes"): the window draws masses at any depth.
