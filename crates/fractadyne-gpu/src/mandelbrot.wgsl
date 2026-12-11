@@ -1613,6 +1613,11 @@ fn smooth_count(iter: u32, nu: f32) -> f32 {
         atomicAdd(&counters[CTR_BELOW_BASE], 1u);
         return 0.0;
     }
+    // ⛔A mass can fling an orbit far past the escape circle in one step (design/masses.md §12): an
+    // escape at step 2 with |z| at 716 counts 2 + 1 − log2(log2 716) = −0.25, and every reader of the
+    // count takes below 0 for the inside, so such pixels drew as the set (680 of a softness-floor
+    // view's, 2026-12-10). Clamped at 0, as a custom formula's module clamps its own (`@@CUSTOM_SMOOTH`).
+    if (MASSES) { return max(s, 0.0); }
     return s;
 }
 

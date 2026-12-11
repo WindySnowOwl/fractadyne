@@ -319,6 +319,13 @@ test), auto-iteration, orbit statistics, traps, the orbit overlay.
    1.32, 1.93, 2.55, 3.14 under 1/r²; priced at 1.25, 1.75, 2.25, 2.75 and 1.35, 2.0, 2.6, 3.2. It joins
    a trap's in the live budget (`trap_price`, `MandelbrotParams::trap_step_weight`) and scales an
    export tile's work.
-7. **Open.** The masses' pipelines build cold on the UI thread (10 s on the RTX 3080 the first time):
-   warm them on a worker when masses appear (step 7, with the panel). The softness floor under 1/r² in
-   f32 (§10 item 6) is not checked yet; nor the RTX 3070 or the RX 6800 XT.
+7. ⛔**A count below 0 is the inside.** At the softness floor under 1/r² (a swirl of 0.2, softness 0.01,
+   the view on the mass), 690 pixels the float64 twin let escape read inside; a 50-digit referee sided
+   with the twin on all 16 sampled. Not the arithmetic: step 1's pull puts such an orbit within 0.005
+   of the mass, step 2's (715) throws it to |z| = 716, and its smooth count, 2 + 1 − log2(log2 716) =
+   −0.25, reads as the inside to every reader. The count is clamped at 0 under `MASSES`
+   (`smooth_count`), as a custom formula's module clamps its own: 10 pixels apart after, 0.008%. The
+   floor holds otherwise: a pull of 0.2 there, 1/r² 0 pixels off and 1/r 0.05%.
+8. **Open.** The masses' pipelines build cold on the UI thread (10 s on the RTX 3080 the first time):
+   warm them on a worker when masses appear (step 7, with the panel). Not on the RTX 3070 or the
+   RX 6800 XT yet. The self-test (step 10) should hold a view like item 7's: no escaped pixel inside.
