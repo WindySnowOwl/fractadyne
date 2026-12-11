@@ -8627,8 +8627,8 @@ Mockups: [design/mockups/](design/mockups/).
 
 - [ ] **0.4.0-beta.2: Life's own colorings** (the user, 2026-12-11: "For Life, the Coloring methods
   should be updated to be apropos for Life ... how many iterations a cell has been alive? ... How
-  about distance from the centroid?", then "yes" to the first set). Built on `feat/life-coloring`
-  (`design/automata.md` §12): State (as before), Age, Trail, Birth generation, Neighbors, Distance from
+  about distance from the centroid?", then "yes" to the first set). MERGED main `bacaacb1`
+  2026-12-11 (the user: "yes"; `design/automata.md` §12): State (as before), Age, Trail, Birth generation, Neighbors, Distance from
   center; a per-cell counter kept by the step only while Age, Trail or Birth is chosen; the pattern's
   center and RMS radius from per-tile sums; Life's own list and setting in the Coloring section, the
   rest hidden for Life; `life_coloring=` in view files and the session. Checked: counters = a CPU
