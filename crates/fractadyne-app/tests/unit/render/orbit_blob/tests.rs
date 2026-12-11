@@ -48,6 +48,7 @@ pub(crate) fn blob_at(orbit: &[[f32; 4]], prec: usize, iter: u32, k: OrbitKey, r
         hints: Vec::new(),
         backend: k.backend,
         sched: None,
+        masses: None,
     };
     let mut out = Vec::new();
     out.extend_from_slice(MAGIC);

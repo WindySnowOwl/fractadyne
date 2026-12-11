@@ -749,9 +749,12 @@ impl Renderer {
 impl MandelbrotParams {
     /// Whether the chunk passes can draw this frame's family at all: the capability the window's
     /// `resumable` and an export's ([`crate::ExportRequest::resumable`]) ask, and for a custom formula
-    /// its module's. They draw any other with Mandelbrot's step.
+    /// its module's. They draw any other with Mandelbrot's step. Never a frame with masses: the
+    /// chunk passes have no term for them ([`crate::chunk_constants`]).
     pub fn resumable(&self) -> bool {
-        fractadyne_core::formula::caps(self.formula).resumable_passes && self.custom.as_ref().is_none_or(|c| c.resumable)
+        !self.masses_pipelines()
+            && fractadyne_core::formula::caps(self.formula).resumable_passes
+            && self.custom.as_ref().is_none_or(|c| c.resumable)
     }
 
     /// This frame's params for a headless renderer ([`LiveTwin`]): every sink dropped — a twin's

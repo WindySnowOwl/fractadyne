@@ -588,9 +588,10 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
         assert_eq!(off.get("PERIOD_WALK"), None, "{rn_bla} {tier:?}: no walk unless asked");
         assert_eq!(on.get("PERIOD_WALK"), Some(&1.0), "{rn_bla} {tier:?}");
         assert_eq!(on.len(), off.len() + 1, "{rn_bla} {tier:?}: the walk and nothing else");
-        let chunk = super::chunk_constants(rn_bla, tier, true, true);
+        let chunk = super::chunk_constants(rn_bla, tier, true, true, false);
         assert_eq!((chunk.get("CHUNK_AUX"), chunk.get("PERIOD_WALK"), chunk.len()), (Some(&1.0), Some(&1.0), off.len() + 2));
-        assert_eq!(super::chunk_constants(rn_bla, tier, true, false).get("PERIOD_WALK"), None);
+        let no_walk = super::chunk_constants(rn_bla, tier, true, false, false);
+        assert_eq!(no_walk.get("PERIOD_WALK"), None);
     }
     // The orbit's shape (F3) in a shape frame's alone, beside whatever else it needs; never a chunk
     // pass's (a shape frame runs its tiles in one pass).
@@ -614,7 +615,7 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
             "{rn_bla} {tier:?} {walk}: the shape and nothing else"
         );
         assert_eq!(
-            super::chunk_constants(rn_bla, tier, true, walk).get("SHAPE"),
+            super::chunk_constants(rn_bla, tier, true, walk, false).get("SHAPE"),
             None
         );
     }
@@ -679,19 +680,20 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
                         sorted,
                         "{what}"
                     );
-                    // A chunk pass never has the masses' term: a frame with masses runs whole.
-                    if !shape && !masses {
+                    // A chunk pass never has the orbit's shape (a shape frame runs whole); it has the
+                    // masses' term with masses (an export's, design/masses.md step 4 item 7).
+                    if !shape {
                         // A chunk pass: CHUNK_AUX on top with `aux`, the iterate's own without.
                         let mut aux = sorted.clone();
                         aux.push("CHUNK_AUX".to_string());
                         aux.sort();
                         assert_eq!(
-                            keys(super::chunk_constants(rn_bla, tier, true, walk)),
+                            keys(super::chunk_constants(rn_bla, tier, true, walk, masses)),
                             aux,
                             "{what} aux"
                         );
                         assert_eq!(
-                            keys(super::chunk_constants(rn_bla, tier, false, walk)),
+                            keys(super::chunk_constants(rn_bla, tier, false, walk, masses)),
                             sorted,
                             "{what} plain"
                         );

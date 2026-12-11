@@ -379,7 +379,20 @@ pub(crate) fn decode(buf: &[u8]) -> Option<DecodedOrbit> {
     let reuse = ReuseRef {
         point: header.point.clone(),
         prefix: std::sync::Arc::new(orbit),
-        tail: fractadyne_core::OrbitTail { zx, zy, zpx, zpy, escaped, period: None, hints: Vec::new(), backend: tail_backend, sched },
+        // The store never keeps an orbit built with masses: `recompute_worker` builds those by
+        // `center_reference`, which offers none.
+        tail: fractadyne_core::OrbitTail {
+            zx,
+            zy,
+            zpx,
+            zpy,
+            escaped,
+            period: None,
+            hints: Vec::new(),
+            backend: tail_backend,
+            sched,
+            masses: None,
+        },
         prec: header.prec,
     };
     Some(DecodedOrbit { header, reuse })

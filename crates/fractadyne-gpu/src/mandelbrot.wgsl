@@ -535,7 +535,8 @@ const TAIL_Z_MIN: f32 = 8.881784197001252e-16; // 2^-50: the reference value, as
 // df32 precision, and f32 could not hold it anyway.
 const TAIL_DC_MIN_E: i32 = -120;
 fn tail_df32_ok() -> bool {
-    return (iu.tail_on & 1u) == 1u && iu.formula == 0u && iu.glitch_on == 0u;
+    // Not with masses: the tail's step is the plain 2Zδz + δz² + δc (design/masses.md §11).
+    return (iu.tail_on & 1u) == 1u && iu.formula == 0u && iu.glitch_on == 0u && !MASSES;
 }
 fn tail_dc(dc: Fe) -> Cdf {
     if (dc.e < TAIL_DC_MIN_E) {
@@ -615,7 +616,8 @@ fn rebase_df32(z2: f32, zf: vec2<f32>, dz: Cdf) -> bool {
 // against its length, not the reference's. `crit_len` 0 = the rule before (Mandelbrot views, custom
 // formulas, Phoenix — whose rebased δz_{n-1} is the full previous value either way).
 fn crit_on() -> bool {
-    return iu.julia == 1u && iu.crit_len > 0u;
+    // Not with masses: the critical orbit is the fractal's own (the CPU builds none for them).
+    return iu.julia == 1u && iu.crit_len > 0u && !MASSES;
 }
 // One past the last sample of the segment `ref_n` is on.
 fn seg_end(ref_n: u32) -> u32 {
@@ -1167,8 +1169,11 @@ struct IterU {
 // THE MASSES (design/masses.md §2 point 1): up to four points that pull, push or swirl the orbits,
 // added to every step, z ← f(z, c) + Σ g (p − z) / D^k with D = |p − z|² + s² (k = 1, or 3/2 under
 // 1/r²). Off, the shader's default, every frame without masses keeps its pipelines and its pictures
-// bit for bit (lib.rs `iter_constants`). Direct mode (1) for now: the perturbation modes take the
-// masses' change with the reference's (design step 4).
+// bit for bit (lib.rs `iter_constants`). Direct mode adds Σ F (`masses_df`); the perturbation modes
+// add its change ΔF (`masses_delta_df`, `masses_delta_fe`) to a step about a reference orbit that
+// has the masses in it (core `reference_orbit_masses_t`), with none of the shortcuts that assume
+// the fractal's own step: no series skip, BLA, renormalized step, df32 tail, critical orbit or
+// period walk (design step 4). Never in the chunk passes: a frame with masses runs whole.
 override MASSES: bool = false;
 
 // Σ F(z) in df32: core `Masses::force`'s arithmetic, each setting in df32 (`mass_rows`).
@@ -1189,6 +1194,94 @@ fn masses_df(z: Cdf) -> Cdf {
         fy = df_add(fy, df_mul(df_add(df_mul(g.xy, ay), df_mul(g.zw, ax)), w));
     }
     return cset(fx, fy);
+}
+
+// The three ordinary factors of one mass's ΔF (core `Masses::delta_force`), from D = |d|² + s² and
+// D' = |d − δ|² + s²: ΔF = g (d·(diff·q) − δ·r) / den with diff = D − D'. Under 1/r q = 1, r = D,
+// den = D D'; under 1/r² q = (D² + D D' + D'²) / (D^(3/2) + D'^(3/2)), r = D^(3/2) and
+// den = D^(3/2) D'^(3/2).
+struct MassTerms {
+    q: vec2<f32>,
+    r: vec2<f32>,
+    den: vec2<f32>,
+};
+fn mass_terms(d: vec2<f32>, d1: vec2<f32>) -> MassTerms {
+    var t: MassTerms;
+    if (iu.mass_head.y == 2u) {
+        let d32 = df_mul(d, df_sqrt(d));
+        let d132 = df_mul(d1, df_sqrt(d1));
+        let sq = df_add(df_add(df_mul(d, d), df_mul(d, d1)), df_mul(d1, d1));
+        t.q = df_div(sq, df_add(d32, d132));
+        t.r = d32;
+        t.den = df_mul(d32, d132);
+    } else {
+        t.q = vec2<f32>(1.0, 0.0);
+        t.r = d;
+        t.den = df_mul(d, d1);
+    }
+    return t;
+}
+
+// ΔF = Σ F(Z + δ) − F(Z) for the df32 perturbation step (mode 0), in the safe form (design/masses.md
+// §2 point 3: every term of the numerator of order δ, so nothing cancels however small δ is).
+fn masses_delta_df(Z: Cdf, dz: Cdf) -> Cdf {
+    var fx = vec2<f32>(0.0, 0.0);
+    var fy = vec2<f32>(0.0, 0.0);
+    let n = min(iu.mass_head.x, 4u);
+    for (var k = 0u; k < n; k = k + 1u) {
+        let p = iu.mass_rows[3u * k];
+        let g = iu.mass_rows[3u * k + 1u];
+        let s2 = iu.mass_rows[3u * k + 2u].xy;
+        let ax = df_sub(p.xy, Z.re);
+        let ay = df_sub(p.zw, Z.im);
+        let d = df_add(df_add(df_mul(ax, ax), df_mul(ay, ay)), s2);
+        let bx = df_sub(ax, dz.re);
+        let by = df_sub(ay, dz.im);
+        let d1 = df_add(df_add(df_mul(bx, bx), df_mul(by, by)), s2);
+        // D − D' = 2 Re(d δ̄) − |δ|², of order δ.
+        let rd = df_add(df_mul(ax, dz.re), df_mul(ay, dz.im));
+        let dd = df_add(df_mul(dz.re, dz.re), df_mul(dz.im, dz.im));
+        let diff = df_sub(df_two(rd), dd);
+        let t = mass_terms(d, d1);
+        let kq = df_mul(diff, t.q);
+        let nx = df_sub(df_mul(ax, kq), df_mul(dz.re, t.r));
+        let ny = df_sub(df_mul(ay, kq), df_mul(dz.im, t.r));
+        let w = df_div(vec2<f32>(1.0, 0.0), t.den);
+        fx = df_add(fx, df_mul(df_sub(df_mul(g.xy, nx), df_mul(g.zw, ny)), w));
+        fy = df_add(fy, df_mul(df_add(df_mul(g.xy, ny), df_mul(g.zw, nx)), w));
+    }
+    return cset(fx, fy);
+}
+
+// ΔF for the floatexp perturbation step (mode 2): `masses_delta_df`'s arithmetic with δ in floatexp,
+// so a δ past f32's range keeps its size. The ordinary factors (d, D, D', q, r, den) are df32: D'
+// reads δ in df32, where a δ too small for it is 0 against |d|² + s² ≥ s².
+fn masses_delta_fe(Z: Cdf, dz: Fe) -> Fe {
+    var acc = fe_zero();
+    let n = min(iu.mass_head.x, 4u);
+    let dzc = fe_to_cdf(dz);
+    let dd = sf_norm(df_add(df_mul(dz.m.re, dz.m.re), df_mul(dz.m.im, dz.m.im)), dz.e + dz.e);
+    for (var k = 0u; k < n; k = k + 1u) {
+        let p = iu.mass_rows[3u * k];
+        let g = iu.mass_rows[3u * k + 1u];
+        let s2 = iu.mass_rows[3u * k + 2u].xy;
+        let a = cset(df_sub(p.xy, Z.re), df_sub(p.zw, Z.im));
+        let d = df_add(df_add(df_mul(a.re, a.re), df_mul(a.im, a.im)), s2);
+        let b = c_sub(a, dzc);
+        let d1 = df_add(df_add(df_mul(b.re, b.re), df_mul(b.im, b.im)), s2);
+        // 2 Re(d δ̄) − |δ|² in scalar floatexp: Re(δ · conj(d)) = d.x δ.x + d.y δ.y.
+        let rd = sf_re(fe_mul_cdf(dz, c_conj(a)));
+        let diff = sf_add(sf_two(rd), sf_neg(dd));
+        let t = mass_terms(d, d1);
+        let kq = sf_norm(df_mul(diff.m, t.q), diff.e);
+        let num = fe_sub(
+            fe_norm(cset(df_mul(a.re, kq.m), df_mul(a.im, kq.m)), kq.e),
+            fe_norm(cset(df_mul(dz.m.re, t.r), df_mul(dz.m.im, t.r)), dz.e),
+        );
+        let gw = cset(df_div(g.xy, t.den), df_div(g.zw, t.den));
+        acc = fe_add(acc, fe_mul_cdf(num, gw));
+    }
+    return acc;
 }
 // Reference orbit as double-single: each Z_n = (re.hi, im.hi, re.lo, im.lo). When BLA is on,
 // the BLA tree is appended right after (starting at index orbit_len): 4 vec4 per node —
@@ -1380,8 +1473,9 @@ const RN_STEP_WEIGHT: u32 = 8u;
 // `ref_n` (info ch2) of a chunked pixel paused INSIDE the renormalized step: never a real index.
 const RN_PAUSED: f32 = -1.0;
 fn rn_on() -> bool {
+    // Not with masses: a renormalized period is the plain map's (design/masses.md §11).
     return iu.rn_len > 0u && iu.formula == 0u && iu.julia == 0u && (iu.aux_on & 1u) == 0u
-        && iu.glitch_on == 0u;
+        && iu.glitch_on == 0u && !MASSES;
 }
 // The pixel's δc′ = (a·b)·δc in floatexp, or `ok = false` past the model's |δc|.
 struct RnC {
@@ -2591,7 +2685,8 @@ const PERIOD_TOL: f32 = 1.0e-4;
 // The frame colors its inside by the period: an inside pixel's aux lanes carry it (bit 3 of `tail_on`).
 fn period_lanes_on() -> bool { return (iu.tail_on & 8u) != 0u; }
 // ...and this pipeline walks to find it.
-fn period_walk_on() -> bool { return PERIOD_WALK && period_lanes_on(); }
+// Not with masses: the walk re-steps the fractal's own map (design/masses.md §11).
+fn period_walk_on() -> bool { return PERIOD_WALK && !MASSES && period_lanes_on(); }
 fn period_holo(f: u32) -> bool { return f <= 3u || fam_holo(f); }
 fn period_degree(f: u32) -> f32 {
     if (f <= 3u) { return f32(f + 2u); }
@@ -3141,7 +3236,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         var bla_off: array<u32, 32>;
         var bla_len: array<u32, 32>;
         var bla_levels = 0u;
-        if (iu.bla_on == 1u && bla_formula(iu.formula) && iu.orbit_len > 1u) {
+        // No BLA with masses (design/masses.md §2 point 4): its tree is the fractal's own step's.
+        if (iu.bla_on == 1u && bla_formula(iu.formula) && iu.orbit_len > 1u && !MASSES) {
             var blen = iu.orbit_len - 1u;
             var boff = 0u;
             loop {
@@ -3158,8 +3254,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         // perturbation steps. The `z^d + c` families only (the CPU gates this: the formula's
         // `series_approximation`, no Julia). A statistics coloring method reaches it in one case
         // only, a BLA view whose reference escapes early (`sa_short_escaper`), and gets the skipped
-        // prefix's statistics folded in below.
-        if (iu.sa_skip > 0u && iu.julia == 0u) {
+        // prefix's statistics folded in below. Never with masses (their step is not the series').
+        if (iu.sa_skip > 0u && iu.julia == 0u && !MASSES) {
             let A = fe_norm(cset(iu.sa_a.xy, iu.sa_a.zw), iu.sa_a_exp);
             let B = fe_norm(cset(iu.sa_b.xy, iu.sa_b.zw), iu.sa_b_exp);
             let C = fe_norm(cset(iu.sa_c.xy, iu.sa_c.zw), iu.sa_c_exp);
@@ -3401,8 +3497,9 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             }
 
             // Derivative update D ← f'(z_n)·D (+1 Mandelbrot) using full z_n = Z_n + δz_n; in floatexp
-            // at a dip f32 cannot hold (`deriv_dip`).
-            if (iu.formula <= 3u) {
+            // at a dip f32 cannot hold (`deriv_dip`). None with masses: nothing reads it (§11).
+            if (MASSES) {
+            } else if (iu.formula <= 3u) {
                 let dzc = fe_lo_f32(dz);
                 let zfn = vec2<f32>(Z.re.x + dzc.x, Z.im.x + dzc.y);
                 let fp = deriv_factor(iu.formula, zfn);
@@ -3437,6 +3534,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 if (iu.julia == 0u) { D = fe_add(D, fe_one()); }
             }
 
+            // The masses' change (design/masses.md step 4) reads δz_n, before the step replaces it.
+            let dz_n = dz;
             if (iu.formula == 1u) {
                 // z³: δz' = 3Z²δz + 3Z δz² + δz³ + δc
                 power_f = 3.0;
@@ -3541,6 +3640,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 t = fe_add(t, fe_sqr(dz));
                 dz = fe_add(t, dc);
             }
+            // Z reads 0 at an extended dip: d = p − Z there is p to far below df32's reach.
+            if (MASSES) { dz = fe_add(dz, masses_delta_fe(Z, dz_n)); }
 
             ref_n = ref_n + 1u;
             iter = iter + 1u;
@@ -3661,8 +3762,9 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         // Series approximation: seed δz + derivative D from the order-3 polynomial and start
         // at iteration `sa_skip`, skipping that many steps. Same coefficients as mode 2, but
         // evaluated in floatexp (the coeffs overflow f32) then collapsed to the absolute df32
-        // δ this path carries. Mandelbrot only (the CPU gates formula 0 / no Julia / no aux).
-        if (iu.sa_skip > 0u && iu.julia == 0u) {
+        // δ this path carries. Mandelbrot only (the CPU gates formula 0 / no Julia / no aux), never
+        // with masses.
+        if (iu.sa_skip > 0u && iu.julia == 0u && !MASSES) {
             let A = fe_norm(cset(iu.sa_a.xy, iu.sa_a.zw), iu.sa_a_exp);
             let B = fe_norm(cset(iu.sa_b.xy, iu.sa_b.zw), iu.sa_b_exp);
             let C = fe_norm(cset(iu.sa_c.xy, iu.sa_c.zw), iu.sa_c_exp);
@@ -3710,7 +3812,9 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             // orbit_cdf: an extended-range dip sample (NaN-marked) reads as (0,0) here —
             // mode 0's plain df32 math cannot carry it, matching pre-encoding behavior.
             let z = orbit_cdf(reference[ref_n]);
-            if (iu.formula <= 3u) {
+            // The derivative; none with masses: nothing reads it (design/masses.md §11).
+            if (MASSES) {
+            } else if (iu.formula <= 3u) {
                 let zfn = vec2<f32>(z.re.x + dz.re.x, z.im.x + dz.im.x); // full z_n
                 let fp = deriv_factor(iu.formula, zfn);
                 D = fe_mul_c(D, fp.x, fp.y);
@@ -3730,6 +3834,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             }
             // @@CUSTOM_PSTEP_BEGIN — a custom formula's module replaces the perturbed step from
             // here to the matching END marker with its generated one (`custom.rs`).
+            let dz_n = dz; // for the masses' change, below
             if (iu.formula == 1u) {
                 power_f = 3.0;
                 let z2 = c_sqr(z); let dz2 = c_sqr(dz); let dz3 = c_mul(dz2, dz);
@@ -3785,6 +3890,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             } else {
                 dz = c_add(c_add(c_two(c_mul(z, dz)), c_sqr(dz)), dc);
             }
+            // The masses' change (design/masses.md step 4), from Z_n and δz_n.
+            if (MASSES) { dz = c_add(dz, masses_delta_df(z, dz_n)); }
             // @@CUSTOM_PSTEP_END
             ref_n = ref_n + 1u;
             iter = iter + 1u;
@@ -4308,7 +4415,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             D.e = i32(sm.w);
             iter = info_iter(sm);
             ref_n = u32(sm.z);
-        } else if (iu.sa_skip > 0u && iu.julia == 0u) {
+        } else if (iu.sa_skip > 0u && iu.julia == 0u && !MASSES) {
             // Series-approximation seeding, exactly as the single-pass branch does it.
             let A = fe_norm(cset(iu.sa_a.xy, iu.sa_a.zw), iu.sa_a_exp);
             let B = fe_norm(cset(iu.sa_b.xy, iu.sa_b.zw), iu.sa_b_exp);
@@ -4390,12 +4497,16 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             let z = orbit_cdf(reference[ref_n]);
             // @@CUSTOM_CHUNK_PSTEP_BEGIN — a custom module replaces the derivative and the δ-update
             // from here to the matching END marker with its generated perturbed step.
-            // Derivative update using the CURRENT full z (before the δ advances).
-            let zfn = vec2<f32>(z.re.x + dz.re.x, z.im.x + dz.im.x);
-            var fp: vec2<f32>;
-            if (fam_holo(iu.formula)) { fp = fam_deriv(iu.formula, zfn); } else { fp = deriv_factor(iu.formula, zfn); }
-            D = fe_mul_c(D, fp.x, fp.y);
-            if (iu.julia == 0u) { D = fe_add(D, fe_one()); }
+            // Derivative update using the CURRENT full z (before the δ advances). None with masses,
+            // as the single pass's: nothing reads it.
+            if (!MASSES) {
+                let zfn = vec2<f32>(z.re.x + dz.re.x, z.im.x + dz.im.x);
+                var fp: vec2<f32>;
+                if (fam_holo(iu.formula)) { fp = fam_deriv(iu.formula, zfn); } else { fp = deriv_factor(iu.formula, zfn); }
+                D = fe_mul_c(D, fp.x, fp.y);
+                if (iu.julia == 0u) { D = fe_add(D, fe_one()); }
+            }
+            let dz_n = dz; // for the masses' change, below
             // Formula δ-update (holomorphic families only — the app gates to `resumable_passes`:
             // Mandelbrot, Multibrot 3–8).
             if (fam_holo(iu.formula)) {
@@ -4422,6 +4533,8 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             } else {
                 dz = c_add(c_add(c_two(c_mul(z, dz)), c_sqr(dz)), dc);
             }
+            // The masses' change, as the single pass's (design/masses.md step 4).
+            if (MASSES) { dz = c_add(dz, masses_delta_df(z, dz_n)); }
             // @@CUSTOM_CHUNK_PSTEP_END
             ref_n = ref_n + 1u;
             iter = iter + 1u;
@@ -4669,7 +4782,8 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
     var bla_off: array<u32, 32>;
     var bla_len: array<u32, 32>;
     var bla_levels = 0u;
-    if (iu.bla_on == 1u && bla_formula(iu.formula) && !bla_fold(iu.formula) && iu.orbit_len > 1u) {
+    // Never with masses, as the single pass's (design/masses.md §2 point 4).
+    if (iu.bla_on == 1u && bla_formula(iu.formula) && !bla_fold(iu.formula) && iu.orbit_len > 1u && !MASSES) {
         var blen = iu.orbit_len - 1u;
         var boff = 0u;
         loop {
@@ -4704,7 +4818,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
         D = fe_make(cset(vec2<f32>(sdz.x, sdz.y), vec2<f32>(sdz.z, sdz.w)), i32(se.x));
         iter = info_iter(sm);
         ref_n = u32(sm.z);
-    } else if (iu.sa_skip > 0u && iu.julia == 0u) {
+    } else if (iu.sa_skip > 0u && iu.julia == 0u && !MASSES) {
         // Series-approximation seeding, exactly as the single-pass branch does it.
         let A = fe_norm(cset(iu.sa_a.xy, iu.sa_a.zw), iu.sa_a_exp);
         let B = fe_norm(cset(iu.sa_b.xy, iu.sa_b.zw), iu.sa_b_exp);
@@ -4965,19 +5079,23 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
         }
 
         // Derivative update D <- f'(z_n)*D (+1 Mandelbrot) using the full z_n = Z_n + δz_n,
-        // BEFORE the δ advances — the same order as the single-pass loop.
-        let dzc = fe_lo_f32(dz);
-        let zfn = vec2<f32>(Z.re.x + dzc.x, Z.im.x + dzc.y);
-        var fp: vec2<f32>;
-        if (fam_holo(iu.formula)) { fp = fam_deriv(iu.formula, zfn); } else { fp = deriv_factor(iu.formula, zfn); }
-        // In floatexp at a dip f32 cannot hold (`deriv_dip`), as the single-pass loop.
-        if ((iu.formula <= 3u || fam_holo(iu.formula)) && deriv_dip(r, fp)) {
-            D = fe_mul(D, fe_deriv_factor(iu.formula, fe_add(orbit_fe(r), dz)));
-        } else {
-            D = fe_mul_c(D, fp.x, fp.y);
+        // BEFORE the δ advances — the same order as the single-pass loop. None with masses, as the
+        // single pass's: nothing reads it.
+        if (!MASSES) {
+            let dzc = fe_lo_f32(dz);
+            let zfn = vec2<f32>(Z.re.x + dzc.x, Z.im.x + dzc.y);
+            var fp: vec2<f32>;
+            if (fam_holo(iu.formula)) { fp = fam_deriv(iu.formula, zfn); } else { fp = deriv_factor(iu.formula, zfn); }
+            // In floatexp at a dip f32 cannot hold (`deriv_dip`), as the single-pass loop.
+            if ((iu.formula <= 3u || fam_holo(iu.formula)) && deriv_dip(r, fp)) {
+                D = fe_mul(D, fe_deriv_factor(iu.formula, fe_add(orbit_fe(r), dz)));
+            } else {
+                D = fe_mul_c(D, fp.x, fp.y);
+            }
+            if (iu.julia == 0u) { D = fe_add(D, fe_one()); }
         }
-        if (iu.julia == 0u) { D = fe_add(D, fe_one()); }
 
+        let dz_n = dz; // for the masses' change, below
         if (fam_holo(iu.formula)) {
             // Multibrot 6–8, as fs_iterate's family arm (no extended-range dip handling, as 3–5).
             dz = fe_add(fam_pert_fe(iu.formula, Z, dz), dc);
@@ -5028,6 +5146,8 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             t = fe_add(t, fe_sqr(dz));
             dz = fe_add(t, dc);
         }
+        // The masses' change, as the single pass's (design/masses.md step 4).
+        if (MASSES) { dz = fe_add(dz, masses_delta_fe(Z, dz_n)); }
 
         ref_n = ref_n + 1u;
         iter = iter + 1u;
@@ -5323,8 +5443,15 @@ fn resolve_at(in: VsOut) -> FragOut {
     // @@STRIP_RESOLVE_AT_END
     // @@CUSTOM_RESOLVE_DE_BEGIN — a custom module has no derivative (st_dz carries z_{n-1}), so
     // it writes fs_iterate's no-DE values here instead.
-    let nrm = view_normal(slope_normal(zf, d));
-    let de = de_log2(mag2, d, sm.w);
+    var nrm = view_normal(slope_normal(zf, d));
+    var de = de_log2(mag2, d, sm.w);
+    // Nor a frame with masses (design/masses.md §11): their passes carry no derivative, and this
+    // pass, built without the iterate's constants, knows them by their uniform rows (`mass_rows`:
+    // a count of 0 without masses).
+    if (iu.mass_head.x != 0u) {
+        nrm = vec2<f32>(0.0, 0.0);
+        de = 1.0e30;
+    }
     // @@CUSTOM_RESOLVE_DE_END
     // ⭐⭐WHOLE-FRAME ESCAPE RANGE FOR LIVE AUTO-NORMALIZATION. The iterate passes commit the range
     // at each pixel's SETTLE TRANSITION, which on a chunked walk means only the pixels that

@@ -2858,7 +2858,8 @@ fn build_trap_walk(
 ) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
     let t = std::time::Instant::now();
     pipeline_compile::set_source(0);
-    let c = chunk_constants(false, tier, true, false);
+    // Never the masses: the live view's walks do not take them yet (the app's `live_masses`).
+    let c = chunk_constants(false, tier, true, false, false);
     let tag = format!("{}{}", if fe { ".fe" } else { "" }, tier_tag(tier));
     let chunk = fullscreen_pipeline_c(
         device,
@@ -4136,21 +4137,32 @@ pub(crate) fn iter_constants(
 
 /// [`iter_constants`] for a chunk pass: with `CHUNK_AUX` on for a trap or period frame's
 /// (`ExportRequest::aux_chunks`), its trap tier and the period's walk; a plain frame's are exactly
-/// `iter_constants`'. Never the masses: a frame with them runs its tiles in one pass
-/// ([`ExportRequest::masses_pipelines`], design/masses.md §11).
-pub(crate) fn chunk_constants(rn_bla: bool, tier: TrapTier, aux: bool, walk: bool) -> &'static std::collections::HashMap<String, f64> {
+/// `iter_constants`'. With `masses`, the masses' term (an export's chunk passes, design/masses.md
+/// step 4: one pixel's chain with masses costs up to ~23 us a step on the RTX 3080, so only
+/// iteration windows bound a dispatch; the live view's walks never take them yet).
+pub(crate) fn chunk_constants(
+    rn_bla: bool,
+    tier: TrapTier,
+    aux: bool,
+    walk: bool,
+    masses: bool,
+) -> &'static std::collections::HashMap<String, f64> {
     use std::collections::HashMap;
     type Map = std::sync::OnceLock<HashMap<String, f64>>;
-    static MAPS: [Map; 32] = [const { Map::new() }; 32];
+    static MAPS: [Map; 64] = [const { Map::new() }; 64];
     // Never the orbit's shape: a frame with it runs its tiles in one pass (`aux_chunks`).
     if !aux {
-        return iter_constants(rn_bla, tier, walk, false, false);
+        return iter_constants(rn_bla, tier, walk, false, masses);
     }
-    MAPS[usize::from(rn_bla) | (tier as usize) << 1 | usize::from(walk) << 4].get_or_init(|| {
-        let mut m = iter_constants(rn_bla, tier, walk, false, false).clone();
-        m.insert("CHUNK_AUX".to_string(), 1.0);
-        m
-    })
+    MAPS[usize::from(rn_bla)
+        | (tier as usize) << 1
+        | usize::from(walk) << 4
+        | usize::from(masses) << 5]
+        .get_or_init(|| {
+            let mut m = iter_constants(rn_bla, tier, walk, false, masses).clone();
+            m.insert("CHUNK_AUX".to_string(), 1.0);
+            m
+        })
 }
 
 /// Which trap shapes a frame needs compiled in: the highest tier among its trap and the inside's own
@@ -6159,7 +6171,7 @@ impl MandelbrotParams {
             && !self.period_walk()
     }
     /// What one of this frame's steps costs in plain steps ([`trap_step_weight`]): 1 unless it
-    /// measures a trap or has masses ([`masses_steps`]).
+    /// measures a trap or has masses ([`masses_step_weight`]: their extra joins the traps').
     pub fn trap_step_weight(&self) -> f64 {
         use fractadyne_core::coloring::TrapType;
         let longest = self.outline.as_deref().map_or(0, |o| o.longest);
@@ -6173,8 +6185,12 @@ impl MandelbrotParams {
         let inside = self
             .trap_in
             .map(|(shape, place)| trap_steps(shape, place, longest));
-        let masses = self.masses_pipelines().then(|| masses_steps(self.masses.as_ref()));
-        trap_step_weight(self.mode, outside.into_iter().chain(inside).chain(masses))
+        let masses = if self.masses_pipelines() {
+            masses_step_weight(self.mode, self.masses.as_ref()) - 1.0
+        } else {
+            0.0
+        };
+        trap_step_weight(self.mode, outside.into_iter().chain(inside)) + masses
     }
     /// Whether an interior pixel's period is found (the walk after its repeat, the aux lanes it
     /// fills): the period's inside (D3), or the parameter plane's basins (D4 point 4).

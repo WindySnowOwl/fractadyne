@@ -209,3 +209,146 @@ fn a_large_delta_is_the_plain_difference() {
         }
     }
 }
+
+/// An orbit iterated here, independently of the reference builder: `Z_{n+1} = f(Z_n) + c + Σ F(Z_n)`
+/// in `p` bits, for Mandelbrot and Burning Ship, as `f64` values to compare with a build's samples.
+fn orbit_by_hand(
+    z0: (f64, f64),
+    c: (f64, f64),
+    formula: u32,
+    ms: &Masses,
+    steps: usize,
+    p: usize,
+) -> Vec<(f64, f64)> {
+    let b = |v: f64| BigFloat::from_f64(v, p);
+    let (mut x, mut y) = (b(z0.0), b(z0.1));
+    let (cx, cy) = (b(c.0), b(c.1));
+    let mut out = vec![z0];
+    for _ in 0..steps {
+        let xx = x.mul(&x, p, RM);
+        let yy = y.mul(&y, p, RM);
+        let mut xy2 = x.mul(&y, p, RM).mul(&b(2.0), p, RM);
+        if formula == crate::formula::BURNING_SHIP {
+            xy2 = xy2.abs();
+        }
+        let (fx, fy) = ms.force_bf(&x, &y, p);
+        let nx = xx.sub(&yy, p, RM).add(&cx, p, RM).add(&fx, p, RM);
+        let ny = xy2.add(&cy, p, RM).add(&fy, p, RM);
+        x = nx;
+        y = ny;
+        let (vx, vy) = (to_f64(&x), to_f64(&y));
+        out.push((vx, vy));
+        if vx * vx + vy * vy > 1e6 {
+            break;
+        }
+    }
+    out
+}
+
+/// ⭐The deep reference adds the masses' pull at Z_n after each step (design/masses.md step 4), in
+/// the c plane and in a Julia view, for Mandelbrot and Burning Ship, under both falloffs: its
+/// samples follow an orbit iterated here by hand to `f64`'s reach. (Adding the pull at Z_{n+1}
+/// instead, or not at all, parts from it by the pull's own size within a step.)
+#[test]
+fn the_reference_orbit_adds_the_pull_at_each_step() {
+    const PREC: usize = 256;
+    for falloff in [Falloff::Plane, Falloff::Space] {
+        // Gentler than `pair` and away from where these orbits settle, so they run the whole 60
+        // steps (`pair` flings most orbits out within 20 under 1/r²).
+        let ms = Masses::new(
+            [
+                Mass {
+                    x: 0.6,
+                    y: 0.5,
+                    pull: 0.03,
+                    swirl: 0.01,
+                    soft: 0.1,
+                },
+                Mass {
+                    x: -0.8,
+                    y: -0.4,
+                    pull: -0.02,
+                    swirl: 0.0,
+                    soft: 0.08,
+                },
+            ],
+            falloff,
+            0.0,
+        );
+        for formula in [crate::formula::MANDELBROT, crate::formula::BURNING_SHIP] {
+            for (julia, z0, c) in [
+                (false, (0.0, 0.0), (-0.2, 0.1)),
+                (true, (-0.15, 0.05), (-0.2, 0.1)),
+            ] {
+                let b = |v: f64| BigFloat::from_f64(v, PREC);
+                let (orbit, len, tail) = crate::reference_orbit_masses_t(
+                    &b(z0.0),
+                    &b(z0.1),
+                    &b(c.0),
+                    &b(c.1),
+                    formula,
+                    &ms,
+                    60,
+                    PREC,
+                    julia,
+                );
+                let hand = orbit_by_hand(z0, c, formula, &ms, 60, PREC);
+                // Neither escapes: every sample is compared.
+                assert!(
+                    len == 61 && hand.len() == 61,
+                    "{falloff:?} formula {formula} julia {julia}: {len} and {} samples",
+                    hand.len()
+                );
+                assert_eq!(tail.masses.as_ref(), Some(&ms));
+                for (n, (s, h)) in orbit.iter().zip(&hand).enumerate() {
+                    let (sx, sy) = crate::sample_xy(s);
+                    let tol = 1e-13 * h.0.hypot(h.1).max(1.0);
+                    assert!(
+                        (sx - h.0).abs() <= tol && (sy - h.1).abs() <= tol,
+                        "{falloff:?} formula {formula} julia {julia} step {n}: built ({sx}, {sy}) vs by hand ({}, {})",
+                        h.0,
+                        h.1
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// An orbit built with masses and extended later is the orbit built at once, sample for sample, and
+/// masses that move no orbit build the fractal's own orbit, bit for bit.
+#[test]
+fn a_masses_orbit_extends_as_it_builds_and_still_masses_build_the_plain_one() {
+    const PREC: usize = 256;
+    let b = |v: f64| BigFloat::from_f64(v, PREC);
+    let (zero, cx, cy) = (b(0.0), b(-0.1), b(0.65));
+    let ms = pair(Falloff::Space);
+    let mn = crate::formula::MANDELBROT;
+    let (whole, whole_len, _) =
+        crate::reference_orbit_masses_t(&zero, &zero, &cx, &cy, mn, &ms, 120, PREC, false);
+    let (part, _, tail) =
+        crate::reference_orbit_masses_t(&zero, &zero, &cx, &cy, mn, &ms, 40, PREC, false);
+    let (ext, ext_len, _) = crate::extend_reference_orbit(&part, &tail, &cx, &cy, mn, 120, PREC);
+    assert_eq!(ext_len, whole_len);
+    let bits = |o: &[[f32; 4]]| {
+        o.iter()
+            .flat_map(|s| s.map(f32::to_bits))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(bits(&ext), bits(&whole), "extended vs built at once");
+
+    let still = Masses::new(
+        [Mass {
+            pull: 0.0,
+            swirl: 0.0,
+            ..Mass::NEW
+        }],
+        Falloff::Plane,
+        0.0,
+    );
+    let (with, _, t) =
+        crate::reference_orbit_masses_t(&zero, &zero, &cx, &cy, mn, &still, 120, PREC, false);
+    let (plain, _, _) = crate::reference_orbit_t(&zero, &zero, &cx, &cy, mn, 120, PREC);
+    assert_eq!(bits(&with), bits(&plain), "still masses vs the plain orbit");
+    assert!(t.masses.is_none());
+}

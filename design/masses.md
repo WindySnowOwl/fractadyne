@@ -329,3 +329,92 @@ test), auto-iteration, orbit statistics, traps, the orbit overlay.
 8. **Open.** The masses' pipelines build cold on the UI thread (10 s on the RTX 3080 the first time):
    warm them on a worker when masses appear (step 7, with the panel). Not on the RTX 3070 or the
    RX 6800 XT yet. The self-test (step 10) should hold a view like item 7's: no escaped pixel inside.
+
+## 13. Step 4 as built (2026-12-10): the perturbation modes, for exports
+
+1. **The reference.** `reference_orbit_masses_t` (core) adds Σ F(Z_n) after each step, in arbitrary
+   precision at the build's bits (`Masses::force_bf`, carried into the backend exactly); every step
+   at full precision (the precision schedule reckons the fractal's own derivative), no periodic stop,
+   the generic loop in either backend (MPFR's in-place loop has no term). The tail keeps the masses,
+   so `extend_reference_orbit` continues the same map. Unit tests: the samples follow an orbit
+   iterated by hand (c plane and Julia, Mandelbrot and Burning Ship, both falloffs; the pull taken
+   at Z_{n+1} instead fails at step 1), an extension equals the build at once, and still masses
+   build the plain orbit bit for bit.
+2. **The app's reference.** A build with masses takes the custom formula's path (`center_reference`):
+   the view center, or the longest of a 3×3 grid when it escapes early; no pick, no series, no BLA,
+   no critical orbit, no extension, no disk cache. Its key (`reference_step_key`: a custom formula's
+   picture key XOR `Masses::key`) is what every test of a reference against the values compares, so a
+   reference for other masses never draws a frame.
+3. **The shader.** ΔF in the safe form of §2 point 3: `masses_delta_df` (mode 0) and
+   `masses_delta_fe` (mode 2; the ordinary factors d, D, D′ in df32, δ and the numerator in
+   floatexp), added after the formula's own δ-step from Z_n and δz_n. Under `MASSES` none of the
+   shortcuts that assume the fractal's step: the series skip, BLA, the renormalized step, the df32
+   tail, the critical orbit, the period walk (that last one in direct mode too: it re-stepped
+   without the masses since step 3), and no derivative is carried (nothing reads it; leaving it out
+   made a mass's ΔF about 25% cheaper). The direct mode's refusal of deeper exports is gone.
+4. **⛔The live view still shows masses only in direct mode** (`live_masses`): its references carry
+   none (`masses: None` in the live, hold and lookahead builds; `custom_reference_key` is the live
+   key, `export_reference_key` an export's), and an export borrows no live reference while masses are
+   set. A live deep frame with masses waits for its pricing to be checked on hardware: the live
+   budget prices a frame's pixels by `trap_price`, but the dispatch ceiling
+   (`calibration::ceiling_for`) and the live-refresh admission count plain steps, and a step with
+   masses costs 8 to 24 of them. To try on PLUTO first (a device loss here takes the user's session).
+5. **Checked** (RTX 3080). Without masses, 21 shallow and 11 deep renders (df32 with the series and a
+   trap, the period inside, floatexp with BLA and the tail, a minibrot's renormalized step, a deep
+   Julia set, Burning Ship, Multibrot 3) pixel for pixel as step 3's build. With masses, against 60
+   digits (`prototype/gravity/step4/masses4_truth.py`, 25 pixels a view, 6,000 iterations): one pull
+   under 1/r at a boundary point 24 of 25 at 1e10x (mode 0), 1e30x and 1e40x (mode 2), each miss a
+   pixel whose half-pixel neighborhood runs from 157 steps to the inside; a pull with a swirl and a
+   push under 1/r² 25 of 25 at all three, every count 2.0 to 3.0 below the escape count. Against the
+   float64 twin in mode 0 (1e6x, 1e9x, every pixel): the 1/r² pair 0.02% apart; the 1/r pull 2 to
+   4%, where the twin itself moves 2.6% of its pixels when c moves by 1e-16. Sabotaged (no ΔF), the
+   same truth scores 12 to 13 of 25. Deep pictures are the streaks §10 item 5 found.
+6. **Speed and price.** Per executed step on the RTX 3080, an all-inside Julia view (every pixel runs
+   every step), masses far off with tiny pulls, plain without BLA, tail or renormalized step; 320x200
+   (the mode's own ratio) and, for one mass, 1024x768 at full occupancy (the absolute cost):
+
+   | Mode         | plain, 320x200 | 1 mass  | 4 masses | In the mode's steps | 1 mass, 1024x768 |
+   | ------------ | -------------- | ------- | -------- | ------------------- | ---------------- |
+   | direct (1)   |                |         |          |                     | 0.052 ns         |
+   | df32 (0)     | 0.043 ns       | 0.34 ns | 0.98 ns  | 8 to 23             | 0.29 ns          |
+   | floatexp (2) | 0.10 ns        | 0.40 ns | 1.08 ns  | 4 to 11             | 0.23 ns          |
+
+   Either falloff alike. `masses_step_weight` prices the live budget in the mode's own steps.
+   `masses_direct_steps` prices an export in the card's direct steps (`card_step_ms(1)`, the dispatch
+   ceiling's calibrated 5.35e-9 ms on the 3080, ⛔not a direct step measured here, 0.013 ns, which
+   first made the table 2.4 times low): one mass about 10, 54 and 44 of them direct, df32 and
+   floatexp, four masses 1.2, 2.9 and 2.7 times that; priced a little above. ⛔Direct mode's cost
+   depends on the view: in the c plane (inside the cardioid, 800x500 and 1024x768) one and four masses
+   cost 1.6 and 3.2 plain direct steps, as step 3 measured, in this Julia view 4.6 and 5.1; not
+   understood (one difference: the c-plane renders chunked, the Julia renders ran whole). The export
+   prices the Julia view's; the live view's direct price (`masses_steps`) is still the c plane's.
+7. **⛔⭐A frame with masses is LATENCY bound: an export chunks it.** Smaller tiles did not help: a
+   16x16 render (about one warp group) of the all-inside view costs per step, along one pixel's chain,
+   1.5 and 2.0 us direct, 5.6 and 15 us in df32, 8.7 and 23 us in floatexp with 1 and 4 masses
+   (plain 0.33, 1.0, 2.5), so a 150,000-iteration floatexp render with masses would hold one dispatch
+   for seconds whatever its tile (as an outline trap's did, 2026-12-03). Step 3's "never chunks" was
+   the hole. Now an export's chunk passes compile the term in (`chunk_constants(.., masses)`; the
+   df32 and floatexp chunk loops add ΔF as the single pass does, carry no derivative, take no series
+   or BLA; the resolve writes no distance when the masses' uniform head counts any), the pricer opens
+   each tile's first window from `masses_serial_ms` (four times the 3080's chain, as the trap shapes'
+   serial costs are), a frame with masses takes no step-bounded tiles (their prior is a plain step's),
+   and the glitch corrector's gather pass (whose dispatch is one pixel's whole chain, and which has no
+   term) leaves its pixels to the tiled path. A chunked tile is not shrunk by its whole ask (its
+   windows bound each dispatch): weighed so, 400x300 at 6,000 iterations ran as 27 tiles of one
+   window each, each its slowest chain's ~86 ms, 2.3 s; now 2 tiles, 0.35 s. A frame that cannot chunk
+   (Burning Ship's family has no resumable passes; a device without the state targets) is refused past
+   what one pass may hold at `masses_serial_ms` (`GpuError::MassesTooLong`; Burning Ship with one mass
+   in df32: 18,181 iterations). Checked: chunked against single-pass renders (the build before, which
+   never chunked masses) bit for bit in every EXR channel, in direct, df32 and floatexp (one PNG
+   83 pixels apart with its EXR identical: the color pass's whole-frame readings sample a grid per
+   tile, and the tiles moved); two masses under 1/r² at 1e30x and 100,000 iterations: 2 tiles, 28
+   passes, the longest dispatch 352 ms, 3.7 s (320x200); Burning Ship at 3,000 iterations drawn, at
+   100,000 refused.
+8. **Open.** The live deep frames (item 4), and the live view's own walks with masses (its chunk
+   pipelines never take the term, so a live direct frame with masses still runs whole: a frame at a
+   high iteration count is exposed as step 3 left it). Burning Ship with masses past the guard's
+   count. Speed: a mass costs about 0.3 ns a step in df32 and floatexp, where in direct mode in the
+   c plane it costs about a quarter of a direct step (§12 item 6); in step 1 the custom formula's
+   leaner floatexp loop ran about 3x faster at the same 1e30x view; to try: ΔF's ordinary factors in
+   f32, a leaner loop. A reference with masses is never extended or reused across pans (deep live
+   frames will want it), and every pan builds a new one.

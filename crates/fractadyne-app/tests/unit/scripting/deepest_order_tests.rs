@@ -99,6 +99,7 @@ fn reference(re: &str, prec: usize, len: usize) -> crate::render::ReuseRef {
             hints: Vec::new(),
             backend: 0,
             sched: None,
+            masses: None,
         },
         prec,
     }

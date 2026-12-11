@@ -55,11 +55,11 @@ pub enum GpuError {
     /// this card it is priced past the limit one pass may take.
     #[error("not run: one pass would take up to {est_ms:.0} ms on this GPU, over the {limit_ms:.0} ms the self-test allows a pass")]
     TooSlowForThisGpu { est_ms: f64, limit_ms: f64 },
-    /// A request with masses at a depth that needs perturbation (design/masses.md): only direct
-    /// arithmetic adds their term so far (design step 4 brings the rest). Refused rather than drawn
-    /// without the masses.
-    #[error("masses are drawn only at depths direct arithmetic reaches so far (about 1e5x); this view needs more")]
-    MassesTooDeep,
+    /// A request with masses that would run in ONE pass per tile (a family without resumable passes,
+    /// Burning Ship's, or a device without their state targets) at more iterations than one pass with
+    /// masses may hold: its chain is latency bound (`masses_serial_ms`), so no tile size bounds it.
+    #[error("not run: with masses this view's {iters} iterations would run in one pass, which holds at most {most} here (the family has no passes that split its iterations)")]
+    MassesTooLong { iters: u32, most: u32 },
 }
 
 /// Guard the reference-orbit storage binding against the GPU's max binding size. The orbit and its
@@ -468,10 +468,14 @@ impl ExportRequest {
         self.masses.as_ref().is_some_and(fractadyne_core::masses::Masses::active) && self.custom.is_none()
     }
 
-    /// What one of this request's steps costs in plain steps for its masses ([`masses_steps`], in
-    /// direct steps, which is this mode's: only direct mode draws masses so far): 1 without.
+    /// What one of this request's steps costs in the card's direct steps for its masses
+    /// ([`masses_direct_steps`]): 1 without.
     pub fn masses_weight(&self) -> f64 {
-        if self.masses_pipelines() { 1.0 + masses_steps(self.masses.as_ref()) } else { 1.0 }
+        if self.masses_pipelines() {
+            masses_direct_steps(self.mode, self.masses.as_ref())
+        } else {
+            1.0
+        }
     }
 
     /// Whether an interior pixel's period is found ([`crate::MandelbrotParams::walks_period`]).
@@ -537,10 +541,62 @@ impl ExportRequest {
                 .sum::<f64>()
     }
 
+    /// The most one iteration with this request's masses may cost along ONE pixel's chain, ms
+    /// ([`masses_serial_ms`]); 0 without.
+    pub(crate) fn masses_serial_ms(&self) -> f64 {
+        if self.masses_pipelines() {
+            masses_serial_ms(self.mode, self.masses.as_ref())
+        } else {
+            0.0
+        }
+    }
+
+    /// What a chunk pass's first window opens from (`ChunkPricer::with_serial`): a trap frame's
+    /// traps ([`Self::trap_serial_ms`]) and the masses, whichever costs more along one chain.
+    pub(crate) fn chunk_serial_ms(&self, trap: bool) -> f64 {
+        let traps = if trap { self.trap_serial_ms() } else { 0.0 };
+        traps.max(self.masses_serial_ms())
+    }
+
+    /// ⛔The guard for a request with masses that runs WHOLE (`chunked` false: one pass per tile over
+    /// every iteration): `Err` when one pixel's chain could pass [`CHUNK_HOT_MS`] at
+    /// [`masses_serial_ms`], whatever the tile. Without masses, or chunked, nothing to guard.
+    pub(crate) fn masses_whole_guard(&self, chunked: bool) -> Result<(), GpuError> {
+        let serial = self.masses_serial_ms();
+        if chunked || serial <= 0.0 {
+            return Ok(());
+        }
+        let most = (CHUNK_HOT_MS / serial) as u32;
+        if self.max_iter > most {
+            return Err(GpuError::MassesTooLong {
+                iters: self.max_iter,
+                most,
+            });
+        }
+        Ok(())
+    }
+
     /// The card's measured cost of one pixel-step in this request's mode (`card_step_ms`), with the
     /// most a trap frame's traps add to it: `TRAP_SEG_STEPS` of the card's direct steps a segment of an
     /// outline's longest list, else `TRAP_SHAPE_STEPS`. Plain where the frame does not chunk its trap.
     pub(crate) fn card_step_ms_priced(&self, trap: bool) -> Option<f64> {
+        // With masses, the card's direct step times what one of theirs costs in it (`masses_weight`),
+        // and every trap's extra: the mode's own measured step may be a BLA frame's, far below the
+        // full steps a frame with masses runs (design/masses.md §13).
+        if self.masses_pipelines() {
+            let direct = card_step_ms(1)?;
+            let traps: f64 = self
+                .trap_scans()
+                .map(|n| {
+                    if n > 0 {
+                        f64::from(n) * TRAP_SEG_STEPS
+                    } else {
+                        TRAP_SHAPE_STEPS
+                    }
+                })
+                .sum();
+            return Some(direct * (self.masses_weight() + traps));
+        }
         let c = card_step_ms(self.mode)?;
         if !trap {
             return Some(c);
@@ -656,10 +712,10 @@ impl ExportRequest {
     /// and for a custom formula its own shader's — one with Fractint's sections (an init section,
     /// variables kept from step to step) has state the chunk pass neither starts nor carries.
     pub fn resumable(&self) -> bool {
-        // Not with masses: the chunk passes have no term (`chunk_constants`), and their resolve
-        // writes a distance the masses' step has none of (design/masses.md §11).
-        !self.masses_pipelines()
-            && fractadyne_core::formula::caps(self.formula).resumable_passes
+        // With masses too (design/masses.md step 4): an export's chunk passes compile their term in
+        // (`chunk_constants`), carry no derivative, and the resolve writes no distance for them. A
+        // frame with masses is latency bound, so only its iteration windows bound a dispatch.
+        fractadyne_core::formula::caps(self.formula).resumable_passes
             && self.custom.as_ref().is_none_or(|s| s.resumable)
     }
 }
@@ -1080,6 +1136,66 @@ pub fn masses_steps(masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
     match m.falloff {
         Falloff::Plane => [0.25, 0.75, 1.25, 1.75][k],
         Falloff::Space => [0.35, 1.0, 1.6, 2.2][k],
+    }
+}
+
+/// ⭐What one step with `masses` costs in mode `mode`'s own plain steps (the live budget's unit): 1
+/// without one that moves an orbit. Direct mode's is [`masses_steps`] as a trap's extra is priced
+/// ([`trap_step_weight_of`]). ⛔Not that conversion in the perturbation modes: ΔF (`masses_delta_df`,
+/// `masses_delta_fe`) is arithmetic in the mode's own number form, and a direct step's extra scaled
+/// down by the card's step ratio priced a floatexp ΔF at almost nothing. Measured on the RTX 3080
+/// (2026-12-10, design/masses.md §13): an all-inside Julia view (every pixel runs every step: the
+/// exact-repeat check and the cycle stop off), plain without BLA, the df32 tail or the renormalized
+/// step, against masses far off with tiny pulls; cost per EXECUTED step. df32 (mode 0): plain 0.043
+/// ns, 1 mass 0.34, 4 masses 0.98; floatexp (mode 2): plain 0.10, 1 mass 0.40, 4 masses 1.08 (either
+/// falloff). Priced a little above, linear in the count between.
+pub fn masses_step_weight(mode: u32, masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
+    let Some(m) = masses.filter(|m| m.active()) else {
+        return 1.0;
+    };
+    let k = m.list().len().clamp(1, 4) - 1;
+    match mode {
+        1 => trap_step_weight_of(1, masses_steps(Some(m))),
+        0 => [8.5, 13.5, 18.5, 23.5][k],
+        _ => [4.25, 6.5, 8.75, 11.0][k],
+    }
+}
+
+/// ⭐What one iteration with `masses` may cost along ONE pixel's chain in mode `mode`, ms: what opens a
+/// chunk pass's first window ([`ExportRequest::chunk_serial_ms`]). A frame with masses is latency
+/// bound like a trap frame: on the RTX 3080 a 16x16 render (about one warp group) of an all-inside
+/// view costs per step, with 1 and 4 masses, 1.5 and 2.0 us direct, 5.6 and 15 us in df32, 8.7 and
+/// 23 us in floatexp (plain: 0.33, 1.0 and 2.5), against the plain opening's 1 us. Four times that,
+/// as the trap shapes' leave room for slower cards; every later window is priced from measured walls.
+pub fn masses_serial_ms(mode: u32, masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
+    let Some(m) = masses.filter(|m| m.active()) else {
+        return 0.0;
+    };
+    let k = m.list().len().clamp(1, 4) - 1;
+    match mode {
+        1 => [6.0e-3, 6.7e-3, 7.3e-3, 8.0e-3][k],
+        0 => [2.2e-2, 3.5e-2, 4.8e-2, 6.1e-2][k],
+        _ => [3.5e-2, 5.3e-2, 7.2e-2, 9.0e-2][k],
+    }
+}
+
+/// ⭐What one step with `masses` costs in the card's DIRECT steps (`card_step_ms(1)`: the dispatch
+/// ceiling's calibrated direct step, 5.35e-9 ms on the RTX 3080), the unit of the nominal tile
+/// budget and the card's tile bound: 1 without. Measured on the RTX 3080 at full occupancy
+/// (1024x768, an all-inside Julia view, every pixel every step, design/masses.md §13): one mass
+/// 0.052 ns a step direct, 0.29 in df32, 0.23 in floatexp; four masses about 1.2, 2.9 and 2.7 times
+/// that (the 320x200 readings' ratios). ⛔At the nominal budget's 2e10 steps, a floatexp tile with
+/// four masses priced as one direct step a step would run about 13 s; an export chunks such a frame
+/// (its windows bound a dispatch), and this prices its windows' throughput.
+pub fn masses_direct_steps(mode: u32, masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
+    let Some(m) = masses.filter(|m| m.active()) else {
+        return 1.0;
+    };
+    let k = m.list().len().clamp(1, 4) - 1;
+    match mode {
+        1 => [11.0, 11.5, 12.5, 13.0][k],
+        0 => [60.0, 95.0, 130.0, 165.0][k],
+        _ => [48.0, 75.0, 100.0, 125.0][k],
     }
 }
 
@@ -1517,7 +1633,8 @@ impl PackPipelines {
         let pass_pipeline = crate::fullscreen_pipeline_c(
             device, shader, &layout, "fs_iterate_chunk_fe_packed", &formats, "export.pack_pass",
             // Mode 2's: no repeat check there, so never the period's walk.
-            crate::chunk_constants(rn_bla, aux.unwrap_or_default(), aux.is_some(), false),
+            // Never the masses: a frame with them takes no step-bounded tiles (`export_plan`).
+            crate::chunk_constants(rn_bla, aux.unwrap_or_default(), aux.is_some(), false, false),
         );
         let gather_pipeline =
             fullscreen_pipeline(device, shader, &layout, "fs_pack_gather", &formats, "export.pack_gather");
@@ -1738,6 +1855,8 @@ struct ChunkKey {
     aux: Option<fractadyne_core::coloring::TrapTier>,
     /// The period's walk (`PERIOD_WALK`), in a period frame's four-target passes alone.
     walk: bool,
+    /// The masses' term (`MASSES`, design/masses.md step 4).
+    masses: bool,
 }
 
 impl ChunkKey {
@@ -1780,7 +1899,13 @@ impl ChunkPipelines {
             },
             &chunk_formats[..targets],
             "export.tilechunk_pipeline",
-            crate::chunk_constants(key.rn_bla, key.aux.unwrap_or_default(), key.aux.is_some(), key.walk),
+            crate::chunk_constants(
+                key.rn_bla,
+                key.aux.unwrap_or_default(),
+                key.aux.is_some(),
+                key.walk,
+                key.masses,
+            ),
         );
         let resolve = fullscreen_pipeline(
             device, shader, &layout, if key.aux.is_some() { "fs_resolve_aux" } else { "fs_resolve" },
@@ -2045,7 +2170,18 @@ pub fn warm_trap_chunks(device: &wgpu::Device) {
         let t = std::time::Instant::now();
         crate::pipeline_compile::set_source(if walk { crate::WALK_SOURCE } else { 0 });
         let m = if walk { &walk_shader } else { &shader };
-        let _ = ChunkPipelines::build(device, m, &iter_bgl, ChunkKey { fe: false, rn_bla: false, aux: Some(tier), walk });
+        let _ = ChunkPipelines::build(
+            device,
+            m,
+            &iter_bgl,
+            ChunkKey {
+                fe: false,
+                rn_bla: false,
+                aux: Some(tier),
+                walk,
+                masses: false,
+            },
+        );
         let with = if walk { " (the period's walk)" } else { "" };
         eprintln!("[fd-gpu] the trap windows' {tier:?}{with} chunk pipelines built on a worker in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
     }
@@ -2068,7 +2204,8 @@ impl TileChunker {
     /// `walk`: a period frame's passes, with the period's walk compiled in (`PERIOD_WALK`; with `aux`
     /// alone, whose fourth target keeps its repeat check).
     /// `cache`: the pipelines kept for the device's exports ([`ExportCache`]), where the caller keeps
-    /// them and the export's shader is the fixed one.
+    /// them and the export's shader is the fixed one. `masses`: the masses' term compiled in
+    /// (`ExportRequest::masses_pipelines`); never with `steps`.
     #[allow(clippy::too_many_arguments)]
     fn new(
         device: &wgpu::Device,
@@ -2080,10 +2217,21 @@ impl TileChunker {
         rn_bla: bool,
         aux: Option<fractadyne_core::coloring::TrapTier>,
         walk: bool,
+        masses: bool,
         cache: Option<&ExportCache>,
     ) -> Self {
         let t = std::time::Instant::now();
-        let key = ChunkKey { fe, rn_bla, aux, walk: walk && aux.is_some() };
+        debug_assert!(
+            !(masses && steps),
+            "a frame with masses takes no step-bounded tiles"
+        );
+        let key = ChunkKey {
+            fe,
+            rn_bla,
+            aux,
+            walk: walk && aux.is_some(),
+            masses,
+        };
         let build = || ChunkPipelines::build(device, shader, iter_bgl, key);
         let (pipes, found) = match cache {
             Some(c) if c.serves(device) => c.chunker(key, build),
@@ -2580,9 +2728,17 @@ fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: 
     };
     let by_tex = (max_dim / ss).max(1);
     let by_buf = (((max_buf / 16) as f64).sqrt() as u32).max(256);
-    // A step with masses costs more than a plain one, and such a frame never chunks: its tile is its
-    // pass (`masses_weight`).
-    let work_per_px = ((ss as u64 * ss as u64 * req.max_iter.max(1) as u64) as f64 * req.masses_weight()).ceil() as u64;
+    // A step with masses costs many plain ones (`masses_weight`, in direct steps). Chunked, its
+    // windows bound each dispatch (priced by the card's bound and the pricer), and weighing the tile
+    // by the whole ask only made it small: each small tile then cost its slowest chain's wall, ~27
+    // tiles of ~86 ms for 0.4 s of work (design/masses.md §13 item 7). Whole, the tile is the pass.
+    let masses_w = if chunk_scope {
+        1.0
+    } else {
+        req.masses_weight()
+    };
+    let work_per_px =
+        ((ss as u64 * ss as u64 * req.max_iter.max(1) as u64) as f64 * masses_w).ceil() as u64;
     // ⚠The 64² efficiency floor may NEVER override the work budget upward — it did, and at an
     // extreme ask the floor tile was 3.3× the budget: a bookmark thumbnail (which had inherited
     // the export dialog's ss=2 on top of an explicit 4,000,000) dispatched 64²-px tiles of
@@ -2604,7 +2760,9 @@ fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: 
     // `OCC_TILE_SAMPLES`). Everything else keeps the nominal-work tile, which is its bound.
     // ⛔Not a trap frame's: a step-bounded pass is sized from a prior of ~1.5 ns a pixel-step, and an
     // outline's worst step costs ~550 ns at full occupancy (RTX 3080): its windows are priced instead.
-    let occupancy = chunk_scope && fe && crate::tile_occupancy_on() && aux.is_none();
+    // Nor one with masses, whose chain is latency bound too (`masses_serial_ms`).
+    let occupancy =
+        chunk_scope && fe && crate::tile_occupancy_on() && aux.is_none() && !req.masses_pipelines();
     let tile_work = if occupancy { occupancy_tile(by_work, ss) } else { by_work };
     // The card's own bound (`CARD_STEP_MS`): one pass of the fewest iterations a pass can hold
     // (a step-bounded pass's floor, a chunk window's floor, or the whole ask where the tile is the
@@ -2814,6 +2972,7 @@ impl<'a> TileRenderer<'a> {
                 plan.rn_bla,
                 plan.aux,
                 chunk_walk,
+                req.masses_pipelines(),
                 cache,
             ))
         } else {
@@ -2974,7 +3133,7 @@ impl<'a> TileRenderer<'a> {
             chunker,
             pricer: ChunkPricer::for_pass(req.pass_ms)
                 .with_card(req.card_step_ms_priced(plan.aux.is_some()), plan_tile_samples(&plan))
-                .with_serial(if plan.aux.is_some() { req.trap_serial_ms() } else { 0.0 }),
+                .with_serial(req.chunk_serial_ms(plan.aux.is_some())),
             steps: StepPricer::for_pass(req.pass_ms).with_card(card_step_ms(req.mode)),
             running_read,
             iter_uniform,
@@ -3593,10 +3752,6 @@ fn render_export_impl(
     allow_chunking: bool,
     cache: Option<&ExportCache>,
 ) -> Result<ExportResult, GpuError> {
-    // Only the direct loop has the masses' term so far: anything deeper would draw without it.
-    if req.masses_pipelines() && req.mode != 1 {
-        return Err(GpuError::MassesTooDeep);
-    }
     let auto = req.count_base == crate::CountBase::Auto;
     let resolved = resolve_count_base(device, queue, req)?;
     let req = resolved.as_ref().unwrap_or(req);
@@ -3620,6 +3775,8 @@ fn render_export_at(
 ) -> Result<ExportResult, GpuError> {
     use std::sync::atomic::Ordering::Relaxed;
     let plan = export_plan(&device.limits(), req, allow_chunking);
+    // A frame with masses that cannot chunk runs whole: only so many iterations (`masses_whole_guard`).
+    req.masses_whole_guard(plan.chunk_scope)?;
     let (w, h, ss, tile) = (plan.w, plan.h, plan.ss, plan.tile);
     let mut renderer = TileRenderer::new(device, queue, req, plan, cache)?;
     let mut sum = TileSum::new(w, h);
@@ -4212,10 +4369,6 @@ fn render_iter_tiled_impl(
     scaffold: Option<&IterScaffold>,
     carry: Carry,
 ) -> Result<ExportResult, GpuError> {
-    // As `render_export_impl`: only the direct loop has the masses' term so far.
-    if req.masses_pipelines() && req.mode != 1 {
-        return Err(GpuError::MassesTooDeep);
-    }
     let max_dim = device.limits().max_texture_dimension_2d;
     let max_buf = device.limits().max_buffer_size;
     let w = req.width.max(1);
@@ -4228,8 +4381,6 @@ fn render_iter_tiled_impl(
     // finishes well inside the TDR window, so the loop stays interruptible between tiles.
     let by_tex = max_dim.max(1);
     let by_buf = (((max_buf / 16) as f64).sqrt() as u32).max(256);
-    let work_per_px = (req.max_iter.max(1) as f64 * req.masses_weight()).ceil() as u64;
-    let by_work = (((work_budget / work_per_px.max(1)) as f64).sqrt() as u32).max(16);
     // ⛔**MEASURED-FALSE, 2026-08-21: do not shrink the tile when an `roi` is set.** The idea was
     // that a big tile defeats ROI twice over — it catches a scattered glitch almost everywhere
     // (10/11 tiles wanted at 816 px) and allocates ~32 MB of textures + readback to repair a
@@ -4259,11 +4410,25 @@ fn render_iter_tiled_impl(
         && !req.interior.shading.walks()
         && device.limits().max_color_attachment_bytes_per_sample
             >= if req.mode == 2 { 64 } else { 48 };
+    // A frame with masses that cannot chunk runs whole: only so many iterations (`masses_whole_guard`).
+    req.masses_whole_guard(chunk_scope)?;
+    // The work per pixel, as `export_plan` weighs it (masses whole only).
+    let masses_w = if chunk_scope {
+        1.0
+    } else {
+        req.masses_weight()
+    };
+    let work_per_px = (req.max_iter.max(1) as f64 * masses_w).ceil() as u64;
+    let by_work = (((work_budget / work_per_px.max(1)) as f64).sqrt() as u32).max(16);
     // Occupancy-sized, step-bounded tiles (see `OCC_TILE_SAMPLES`), mode 2 only as in
     // `render_export`. They always chunk, which is safe here because mode 2's two entry points
     // agree bit for bit. Not for the corrector's ROI passes, whose wanted pixels are scattered and
-    // whose tile size was measured on its own (the note above).
-    let occupancy = chunk_scope && req.mode == 2 && roi.is_none() && crate::tile_occupancy_on();
+    // whose tile size was measured on its own (the note above). Nor with masses, as `export_plan`.
+    let occupancy = chunk_scope
+        && req.mode == 2
+        && roi.is_none()
+        && crate::tile_occupancy_on()
+        && !req.masses_pipelines();
     // An exponential-map STRIP renders with the strip module ([`crate::strip`]: every pipeline below,
     // the chunk passes and the resolve included), reads its aux target back too, and chunks from
     // its FIRST tile: the lazy chunker below could otherwise leave a strip's first tiles on
@@ -4274,8 +4439,8 @@ fn render_iter_tiled_impl(
     } else {
         by_work
     };
-    // The card's own bound, as in `export_plan` (`CARD_STEP_MS`).
-    let by_card = card_step_ms(req.mode).map_or(u32::MAX, |c| {
+    // The card's own bound, as in `export_plan` (`CARD_STEP_MS`; with masses, theirs).
+    let by_card = req.card_step_ms_priced(false).map_or(u32::MAX, |c| {
         let window = if occupancy {
             STEP_MIN_CAP
         } else if chunk_scope {
@@ -4333,7 +4498,12 @@ fn render_iter_tiled_impl(
     // Lazy for the same reason as `render_export` — and it matters most HERE, since the
     // multi-reference corrector calls this once per pass (up to 64).
     let mut chunker: Option<TileChunker> = None;
-    let mut pricer = ChunkPricer::new().with_card(card_step_ms(req.mode), u64::from(tile) * u64::from(tile));
+    let mut pricer = ChunkPricer::new()
+        .with_card(
+            req.card_step_ms_priced(false),
+            u64::from(tile) * u64::from(tile),
+        )
+        .with_serial(req.chunk_serial_ms(false));
     let mut steps = StepPricer::new().with_card(card_step_ms(req.mode));
     let running_read = make_running_read(device);
     let mut max_dispatch_ms = 0.0f64;
@@ -4563,11 +4733,19 @@ fn render_iter_tiled_impl(
                 && chunker.is_none()
                 && (occupancy || strip || pricer.open(req.max_iter) < req.max_iter)
             {
-                chunker =
-                    Some(TileChunker::new(
-                        device, shader, iter_bgl, req.mode == 2, state_size, occupancy,
-                        occupancy && req.rn_bla_k() > 0, None, false, None,
-                    ));
+                chunker = Some(TileChunker::new(
+                    device,
+                    shader,
+                    iter_bgl,
+                    req.mode == 2,
+                    state_size,
+                    occupancy,
+                    occupancy && req.rn_bla_k() > 0,
+                    None,
+                    false,
+                    req.masses_pipelines(),
+                    None,
+                ));
             }
             // Chunked tiles iterate BEFORE the main encoder, one polled submission per window;
             // the first window clears the counters. The deadline is honored between windows.
@@ -4835,9 +5013,10 @@ pub struct GatherResult {
 /// it rather than inventing a second threshold that would drift from the one the device-loss work
 /// calibrated.
 ///
-/// Above the limit the caller must keep to the tiled + ROI path, which does chunk.
-pub fn gather_dispatch_safe(max_iter: u32) -> bool {
-    ChunkPricer::new().open(max_iter) >= max_iter.max(1)
+/// Above the limit the caller must keep to the tiled + ROI path, which does chunk. Never with masses:
+/// the gather pass has no term for them, and their chain is latency bound (`masses_serial_ms`).
+pub fn gather_dispatch_safe(req: &ExportRequest) -> bool {
+    !req.masses_pipelines() && ChunkPricer::new().open(req.max_iter) >= req.max_iter.max(1)
 }
 
 /// Render the iteration pass for an arbitrary **scattered list of pixels** and read back exactly
@@ -5389,10 +5568,8 @@ fn render_iter_passes(
     timed: Option<(u32, &mut Vec<[f64; 2]>)>,
     live: Option<&crate::LiveIterPipeline>,
 ) -> Result<ExportResult, GpuError> {
-    // As `render_export_impl`: only the direct loop has the masses' term so far.
-    if req.masses_pipelines() && req.mode != 1 {
-        return Err(GpuError::MassesTooDeep);
-    }
+    // Always whole: a frame with masses only to so many iterations (`masses_whole_guard`).
+    req.masses_whole_guard(false)?;
     let max_dim = device.limits().max_texture_dimension_2d;
     let w = req.width.clamp(1, max_dim);
     let h = req.height.clamp(1, max_dim);

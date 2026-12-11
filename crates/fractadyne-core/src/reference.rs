@@ -484,6 +484,9 @@ pub struct OrbitTail {
     /// THE PRECISION SCHEDULE's state for the next step ([`SchedState`]), so an extension resumes
     /// it where a fresh build would be; `None` = every step at full precision.
     pub sched: Option<SchedState>,
+    /// The masses the orbit's every step added (design/masses.md step 4, [`reference_orbit_masses_t`]),
+    /// so an extension continues the same map; `None` for the fractal's own step.
+    pub masses: Option<crate::masses::Masses>,
 }
 
 // ---- THE PRECISION SCHEDULE --------------------------------------------------------------------
@@ -849,10 +852,19 @@ fn run_orbit(
     probe: Option<&mut PeriodProbe<'_>>,
     fe: Option<&mut Vec<CFloatExp>>,
     julia: bool,
+    masses: Option<&crate::masses::Masses>,
 ) -> OrbitTail {
-    let sched = if n == 0 { start_sched(p, formula, &zx, &zy, julia) } else { None };
-    dispatch_orbit(bit, out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe)
-        .expect("a BackendChoice variant only exists when its backend is compiled in")
+    // No schedule with masses: it reckons the derivative of the fractal's own step, which the
+    // masses' pull changes (design/masses.md §11).
+    let sched = if n == 0 && masses.is_none() {
+        start_sched(p, formula, &zx, &zy, julia)
+    } else {
+        None
+    };
+    dispatch_orbit(
+        bit, out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, masses,
+    )
+    .expect("a BackendChoice variant only exists when its backend is compiled in")
 }
 
 /// Run the orbit in the backend identified by `bit`. The ONE place the backend is chosen.
@@ -879,10 +891,17 @@ fn dispatch_orbit(
     probe: Option<&mut PeriodProbe<'_>>,
     sched: Option<SchedState>,
     fe: Option<&mut Vec<CFloatExp>>,
+    masses: Option<&crate::masses::Masses>,
 ) -> Option<OrbitTail> {
     match bit {
         0 => Some(run_orbit_carrier::<BigFloat>(
-            out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe,
+            out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, masses,
+        )),
+        // The masses' pull is computed in the carrier (`Masses::force_bf`): the generic loop, never
+        // the backend's in-place one, which has no term for it.
+        #[cfg(feature = "rug")]
+        1 if masses.is_some() => Some(run_orbit_carrier::<rug::Float>(
+            out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, masses,
         )),
         #[cfg(feature = "rug")]
         1 => {
@@ -902,19 +921,20 @@ fn dispatch_orbit(
                     crate::backend::note_observed::<rug::Float>();
                     let (period, hints) = probe_outcome(probe);
                     Some(OrbitTail {
-                    zx: tzx,
-                    zy: tzy,
-                    zpx,
-                    zpy,
-                    escaped,
-                    period,
-                    hints,
-                    backend: <rug::Float as RefBackend>::BIT,
-                    sched,
+                        zx: tzx,
+                        zy: tzy,
+                        zpx,
+                        zpy,
+                        escaped,
+                        period,
+                        hints,
+                        backend: <rug::Float as RefBackend>::BIT,
+                        sched,
+                        masses: None,
                     })
                 }
                 None => Some(run_orbit_carrier::<rug::Float>(
-                    out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe,
+                    out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, None,
                 )),
             }
         }
@@ -945,14 +965,30 @@ fn run_orbit_carrier<B: RefBackend>(
     mut probe: Option<&mut PeriodProbe<'_>>,
     sched: Option<SchedState>,
     fe: Option<&mut Vec<CFloatExp>>,
+    masses: Option<&crate::masses::Masses>,
 ) -> OrbitTail {
     let ctx = B::ctx_for(p);
     let (bzx, bzy) = (B::from_carrier(&zx, ctx), B::from_carrier(&zy, ctx));
     let (bzpx, bzpy) = (B::from_carrier(&zpx, ctx), B::from_carrier(&zpy, ctx));
     let (bcx, bcy) = (B::from_carrier(cx, ctx), B::from_carrier(cy, ctx));
     let mut sched = Schedule::new(p, formula, to_f64(cx), to_f64(cy), sched);
+    let pull = masses.map(|m| (m, p));
     let (zx, zy, zpx, zpy, escaped) = run_orbit_gen::<B>(
-        out, bzx, bzy, bzpx, bzpy, &bcx, &bcy, formula, n, max_iter, ctx, probe.as_deref_mut(), &mut sched, fe,
+        out,
+        bzx,
+        bzy,
+        bzpx,
+        bzpy,
+        &bcx,
+        &bcy,
+        formula,
+        n,
+        max_iter,
+        ctx,
+        probe.as_deref_mut(),
+        &mut sched,
+        fe,
+        pull,
     );
     // Stamp AFTER the work, not before: `crate::backend::status_line` is quoted by the startup
     // log, crash reports and every gate, and must report what ran rather than what was asked for.
@@ -968,6 +1004,7 @@ fn run_orbit_carrier<B: RefBackend>(
         hints,
         backend: B::BIT,
         sched: sched.state(),
+        masses: masses.cloned(),
     }
 }
 
@@ -994,17 +1031,25 @@ fn run_orbit_gen<B: RefBackend>(
     mut probe: Option<&mut PeriodProbe<'_>>,
     sched: &mut Schedule,
     mut fe: Option<&mut Vec<CFloatExp>>,
+    masses: Option<(&crate::masses::Masses, usize)>,
 ) -> (B, B, B, B, bool) {
     let mut escaped = false;
     let escape2 = ref_escape2(formula);
     while n < max_iter {
         // The precision schedule's bits for this step (only the `z^d + c` families from 0 schedule).
         let ctx = if sched.active() { B::ctx_for(sched.bits() as usize) } else { ctx };
-        let (nzx, nzy) = if formula == formula::PHOENIX {
+        let (mut nzx, mut nzy) = if formula == formula::PHOENIX {
             phoenix_step_gen(&zx, &zy, &zpx, &zpy, cx, cy, ctx)
         } else {
             step_gen(&zx, &zy, cx, cy, formula, ctx)
         };
+        // The masses' pull at Z_n, added after the step (design/masses.md §2 point 2), at the
+        // build's precision `p` and carried over exactly (`from_carrier` never rounds).
+        if let Some((m, p)) = masses {
+            let (fx, fy) = m.force_bf(&zx.to_carrier(ctx), &zy.to_carrier(ctx), p);
+            nzx = nzx.fadd(&B::from_carrier(&fx, ctx), ctx);
+            nzy = nzy.fadd(&B::from_carrier(&fy, ctx), ctx);
+        }
         if formula == formula::PHOENIX {
             // Shift z_prev ← z (before z ← z'); std::mem::replace avoids a bignum clone.
             zpx = std::mem::replace(&mut zx, nzx);
@@ -1071,7 +1116,9 @@ pub fn reference_orbit_t_in(
     max_iter: u32,
     p: usize,
 ) -> (Vec<[f32; 4]>, u32, OrbitTail) {
-    reference_orbit_t_rec(backend, z0x, z0y, cx, cy, formula, max_iter, p, None, false)
+    reference_orbit_t_rec(
+        backend, z0x, z0y, cx, cy, formula, max_iter, p, None, false, None,
+    )
 }
 
 /// [`reference_orbit_t`] for a JULIA view: `Z_0` is the reference point, `c` the Julia constant,
@@ -1103,11 +1150,47 @@ pub fn reference_orbit_julia_t_in(
     max_iter: u32,
     p: usize,
 ) -> (Vec<[f32; 4]>, u32, OrbitTail) {
-    reference_orbit_t_rec(backend, z0x, z0y, cx, cy, formula, max_iter, p, None, true)
+    reference_orbit_t_rec(
+        backend, z0x, z0y, cx, cy, formula, max_iter, p, None, true, None,
+    )
+}
+
+/// [`reference_orbit_t`] (or [`reference_orbit_julia_t`] with `julia`) with the masses' pull added
+/// to every step (design/masses.md step 4): `Z_{n+1} = f(Z_n, c) + Σ F(Z_n)`, the pull in arbitrary
+/// precision at `p` bits ([`crate::masses::Masses::force_bf`]). Every step at full precision (no
+/// schedule: it reckons the fractal's own derivative), and the tail keeps the masses, so
+/// [`extend_reference_orbit`] continues the same map. Masses that move no orbit build the plain
+/// orbit, bit for bit.
+#[allow(clippy::too_many_arguments)]
+pub fn reference_orbit_masses_t(
+    z0x: &BigFloat,
+    z0y: &BigFloat,
+    cx: &BigFloat,
+    cy: &BigFloat,
+    formula: u32,
+    masses: &crate::masses::Masses,
+    max_iter: u32,
+    p: usize,
+    julia: bool,
+) -> (Vec<[f32; 4]>, u32, OrbitTail) {
+    let masses = Some(masses).filter(|m| m.active());
+    reference_orbit_t_rec(
+        crate::backend::selected(),
+        z0x,
+        z0y,
+        cx,
+        cy,
+        formula,
+        max_iter,
+        p,
+        None,
+        julia,
+        masses,
+    )
 }
 
 /// [`reference_orbit_t_in`] that can also record the orbit extended-range into `fe`
-/// (`Z_0..=Z_len−1`, as [`orbit_length_in`]'s sink does).
+/// (`Z_0..=Z_len−1`, as [`orbit_length_in`]'s sink does), and add the masses' pull to every step.
 #[allow(clippy::too_many_arguments)]
 fn reference_orbit_t_rec(
     backend: crate::BackendChoice,
@@ -1120,6 +1203,7 @@ fn reference_orbit_t_rec(
     p: usize,
     mut fe: Option<&mut Vec<CFloatExp>>,
     julia: bool,
+    masses: Option<&crate::masses::Masses>,
 ) -> (Vec<[f32; 4]>, u32, OrbitTail) {
     let bit = backend.bit();
     let mut out = Vec::with_capacity(max_iter as usize + 1);
@@ -1134,7 +1218,9 @@ fn reference_orbit_t_rec(
     if let Some(s) = fe.as_deref_mut() {
         s.push(CFloatExp { re: bf_to_floatexp(&zx), im: bf_to_floatexp(&zy) });
     }
-    let tail = run_orbit(&mut out, bit, zx, zy, zpx, zpy, cx, cy, formula, 0, max_iter, p, None, fe, julia);
+    let tail = run_orbit(
+        &mut out, bit, zx, zy, zpx, zpy, cx, cy, formula, 0, max_iter, p, None, fe, julia, masses,
+    );
     let len = out.len() as u32;
     (out, len, tail)
 }
@@ -1215,7 +1301,9 @@ fn reference_orbit_periodic_until_in(
     mut fe: Option<&mut Vec<CFloatExp>>,
 ) -> (Vec<[f32; 4]>, u32, OrbitTail) {
     if formula != formula::MANDELBROT || !z0x.is_zero() || !z0y.is_zero() {
-        return reference_orbit_t_rec(backend, z0x, z0y, cx, cy, formula, max_iter, p, fe, false);
+        return reference_orbit_t_rec(
+            backend, z0x, z0y, cx, cy, formula, max_iter, p, fe, false, None,
+        );
     }
     let mut probe = PeriodProbe::new(log2_span);
     probe.stop_at = stop_at;
@@ -1241,6 +1329,7 @@ fn reference_orbit_periodic_until_in(
         Some(&mut probe),
         fe,
         false,
+        None,
     );
     let len = out.len() as u32;
     (out, len, tail)
@@ -1251,7 +1340,7 @@ fn reference_orbit_periodic_until_in(
 /// state at `Z_k` from [`reference_orbit_t`]. **Requires the identical `(cx, cy, formula, p)`** the
 /// prefix was built with — then the result is byte-identical to a fresh `reference_orbit` to
 /// `max_iter`. If the cached orbit already escaped (a complete reference) or is already long enough,
-/// it is returned unchanged.
+/// it is returned unchanged. An orbit built with masses continues with the tail's masses.
 pub fn extend_reference_orbit(
     prefix: &[[f32; 4]],
     tail: &OrbitTail,
@@ -1288,6 +1377,7 @@ pub fn extend_reference_orbit(
         None,
         tail.sched,
         None,
+        tail.masses.as_ref(),
     );
     let Some(new_tail) = extended else {
         // The prefix was built by a backend this binary does not have. Finishing it in a different
