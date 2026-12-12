@@ -663,3 +663,12 @@ its two masses at 1e30x and 100,000 iterations took 5.9 s with the longest dispa
    by design: a frame that has the budget admits windows up to the device's ceiling (in the band's
    floatexp trial, item 3, one priced at 6.8e9 steps ran 8.05e9, under the 400 ms ceiling's 11.2e9),
    and main's build ran them as long.
+8. **On PLUTO (2026-12-11, dev.76).** Views A and B at 1e30x and 1e40x (6,000 iterations): the RTX
+   3070's iteration EXRs are the 3080's bit for bit in all four; the RX 6800 XT's differ only in the
+   smooth count, by 6e-5 of an iteration at most, and agree with the 60-digit truth 25 of 25 in all
+   four. At 1e30x and 100,000 iterations, view B took 3.74 s on the 3070 (longest dispatch 270 ms)
+   and 1.87 s on the 6800 (206 ms); the inside view 57 ms and 6.5 ms. Live `--shot`s of view B and the
+   inside view at 1e30x and 100,000 iterations: no lethal-band frame, no device lost, the longest
+   iterate pass 170 and 16 ms on the 3070, 157 and 6 ms on the 6800; the log checks passed but for the
+   6800's inside shot, `timing-starved` (32 lines), 63 of its 64 timing lines while the masses'
+   reference was building (0.8 to 5.8 s, nothing iterating): §14 item 8's start-up flap.
