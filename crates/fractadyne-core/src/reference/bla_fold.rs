@@ -89,6 +89,24 @@ impl Mat2Fe {
         ((f + disc).mul_f64(0.5)).sqrt()
     }
 
+    /// From `f64` entries, row-major.
+    pub fn from_f64(m: [f64; 4]) -> Mat2Fe {
+        Mat2Fe(m.map(FloatExp::from_f64))
+    }
+
+    /// The least singular value, `|det|` over the spectral norm (0 for the zero matrix): the least
+    /// `|self·v|` for a unit `v`.
+    pub fn min_singular(self) -> FloatExp {
+        let m = self.0;
+        let det = (m[0] * m[3] - m[1] * m[2]).abs();
+        let n = self.norm();
+        if n.m == 0.0 {
+            FloatExp::ZERO
+        } else {
+            det * n.recip()
+        }
+    }
+
     /// GPU form: four f32 mantissas under one shared base-2 exponent.
     pub fn to_gpu(self) -> ([f32; 4], i32) {
         let nz = self.0.iter().filter(|v| v.m != 0.0);
@@ -192,6 +210,57 @@ fn fold_level0_node(n: usize, orbit: &[[f32; 4]], eps: f64, aux: &AuxAggParams, 
     }
 }
 
+/// The single-step node at orbit sample `n` of a frame with masses (design/masses.md §16): the
+/// fractal's own step's linear part (the complex `d·Z^(d−1)` as a matrix for a `z^d + c` family, the
+/// fold's matrix for a fold, each with its own radius as above) plus the masses' Jacobian at `Z`
+/// ([`crate::masses::Masses::linear_part`]). What the two leave out is at most
+/// `(C(d,2)·|Z|^(d−2) + b)·|δ|²`, and the linear part keeps at least `σ_min(A)·|δ|`, so the node holds
+/// while `|δ| ≤ eps·σ_min(A) / (C(d,2)·|Z|^(d−2) + b)`, within the masses' `cap` (where `b` holds).
+/// Without masses that is the `z^d + c` tree's own `2·eps·|Z|/(d−1)`.
+fn masses_level0_node(
+    n: usize,
+    orbit: &[[f32; 4]],
+    eps: f64,
+    aux: &AuxAggParams,
+    formula: u32,
+    masses: &crate::masses::Masses,
+) -> BlaFoldNode {
+    let (zr, zi) = sample_xy(&orbit[n]);
+    let (mut node, d) = match fold_shape(formula) {
+        Some((shape, d)) => (fold_level0_node(n, orbit, eps, aux, shape, d), d),
+        None => {
+            let d = formula::power(formula);
+            let z = CFloatExp {
+                re: FloatExp::from_f64(zr),
+                im: FloatExp::from_f64(zi),
+            };
+            let [agg_trap, agg_tia, agg_stripe, agg_window, agg_trap_in] =
+                bla_level0_aux(n, orbit, aux);
+            let node = BlaFoldNode {
+                a: Mat2Fe::complex(cpow(z, d - 1).mul_f64(f64::from(d))),
+                b: Mat2Fe::identity(),
+                r: z.abs().mul_f64(2.0 * eps / (f64::from(d) - 1.0)),
+                span: 1,
+                agg_trap,
+                agg_tia,
+                agg_stripe,
+                agg_window,
+                agg_trap_in,
+                agg_trap_aged: agg_trap,
+                agg_trap_in_aged: agg_trap_in,
+            };
+            (node, d)
+        }
+    };
+    let (j, b, cap) = masses.linear_part(zr, zi);
+    node.a = node.a.add(Mat2Fe::from_f64(j));
+    let pairs = f64::from(d * (d - 1) / 2);
+    let quad = pairs * zr.hypot(zi).powi(d as i32 - 2);
+    let r_masses = node.a.min_singular().mul_f64(eps / (quad + b));
+    node.r = node.r.min_fe(r_masses).min_fe(FloatExp::from_f64(cap));
+    node
+}
+
 trait MinFe {
     fn min_fe(self, o: FloatExp) -> FloatExp;
 }
@@ -234,8 +303,64 @@ fn fold_merge(
 
 /// The fold tree for `formula` (see [`fold_shape`]; empty for any other formula), laid out as
 /// [`build_bla`]'s: `levels[l][j]` covers the steps from `j·2^l`, an odd tail carried up.
-pub fn build_bla_fold(orbit: &[[f32; 4]], dc_max: FloatExp, eps: f64, aux: AuxAggParams, formula: u32) -> Vec<Vec<BlaFoldNode>> {
-    let Some((shape, d)) = fold_shape(formula) else { return Vec::new() };
+pub fn build_bla_fold(
+    orbit: &[[f32; 4]],
+    dc_max: FloatExp,
+    eps: f64,
+    aux: AuxAggParams,
+    formula: u32,
+) -> Vec<Vec<BlaFoldNode>> {
+    let Some((shape, d)) = fold_shape(formula) else {
+        return Vec::new();
+    };
+    fold_levels(orbit, dc_max, &aux, |n| {
+        fold_level0_node(n, orbit, eps, &aux, shape, d)
+    })
+}
+
+/// The 2×2 tree of a frame with masses (design/masses.md §16; see [`masses_level0_node`]), for any
+/// formula with a tree (`FormulaCaps::bla`: the `z^d + c` families and the folds); laid out and packed
+/// as a fold's, so the GPU walks it as one ([`bla_fold_to_gpu`]).
+pub fn build_bla_masses(
+    orbit: &[[f32; 4]],
+    dc_max: FloatExp,
+    eps: f64,
+    aux: AuxAggParams,
+    formula: u32,
+    masses: &crate::masses::Masses,
+) -> Vec<Vec<BlaFoldNode>> {
+    if !formula::caps(formula).bla {
+        return Vec::new();
+    }
+    fold_levels(orbit, dc_max, &aux, |n| {
+        masses_level0_node(n, orbit, eps, &aux, formula, masses)
+    })
+}
+
+/// [`build_bla_masses`] packed for the GPU (empty for a formula with no tree, or an orbit too short).
+pub fn bla_tree_masses_gpu(
+    orbit: &[[f32; 4]],
+    dc_max: FloatExp,
+    eps: f64,
+    aux: AuxAggParams,
+    formula: u32,
+    masses: &crate::masses::Masses,
+) -> Vec<[f32; 4]> {
+    let levels = build_bla_masses(orbit, dc_max, eps, aux, formula, masses);
+    if levels.is_empty() {
+        Vec::new()
+    } else {
+        bla_fold_to_gpu(&levels)
+    }
+}
+
+/// A 2×2 tree's levels from its single-step nodes (`level0`), merged as [`build_bla`]'s are.
+fn fold_levels(
+    orbit: &[[f32; 4]],
+    dc_max: FloatExp,
+    aux: &AuxAggParams,
+    level0: impl Fn(usize) -> BlaFoldNode + Sync,
+) -> Vec<Vec<BlaFoldNode>> {
     let nstep = orbit.len().saturating_sub(1);
     if nstep == 0 {
         return Vec::new();
@@ -254,9 +379,7 @@ pub fn build_bla_fold(orbit: &[[f32; 4]], dc_max: FloatExp, eps: f64, aux: AuxAg
         agg_trap_in_aged: 0.0,
     };
     let mut lvl0 = vec![placeholder; nstep];
-    par_fill(&mut lvl0, BLA_PAR_THRESHOLD, |n| {
-        fold_level0_node(n, orbit, eps, &aux, shape, d)
-    });
+    par_fill(&mut lvl0, BLA_PAR_THRESHOLD, level0);
     let mut levels = vec![lvl0];
     while levels.last().unwrap().len() > 1 {
         let prev = levels.last().unwrap();
@@ -382,6 +505,9 @@ pub fn bla_fold_iterate(
     bla_fold_walk(orbit, levels, dc, bailout2, max_iter, formula, bla, None)
 }
 
+/// Where a walk records `(iteration, reference index, δz)` ([`bla_fold_walk`]), when it does.
+pub type WalkTrace<'a> = Option<&'a mut Vec<(u32, u32, (f64, f64))>>;
+
 /// [`bla_fold_iterate`], recording `(iteration, reference index, δz)` after every skip's landing
 /// (`bla`) or every step (without), before any rebase, into `trace` — so a test can compare where a
 /// skip landed with where the exact steps went, which a final escape count cannot tell at a chaotic
@@ -395,9 +521,73 @@ pub fn bla_fold_walk(
     max_iter: u32,
     formula: u32,
     bla: bool,
-    mut trace: Option<&mut Vec<(u32, u32, (f64, f64))>>,
+    trace: WalkTrace<'_>,
 ) -> Option<f64> {
+    walk_2x2(
+        orbit,
+        levels,
+        dc,
+        bailout2,
+        max_iter,
+        formula::power(formula),
+        bla,
+        trace,
+        |z, e| fold_pert_step(formula, z, e, dc),
+    )
+}
+
+/// [`bla_fold_walk`] for a frame with masses and its tree ([`build_bla_masses`]): a full step is the
+/// formula's own perturbed step (a fold's, or `z^d + c`'s) plus the masses' ΔF
+/// ([`crate::masses::Masses::delta_force`]), as the shader's floatexp loop takes it.
+#[allow(clippy::too_many_arguments)]
+pub fn bla_masses_walk(
+    orbit: &[[f32; 4]],
+    levels: &[Vec<BlaFoldNode>],
+    dc: (f64, f64),
+    bailout2: f64,
+    max_iter: u32,
+    formula: u32,
+    masses: &crate::masses::Masses,
+    bla: bool,
+    trace: WalkTrace<'_>,
+) -> Option<f64> {
+    let fold = fold_shape(formula).is_some();
     let d = formula::power(formula);
+    walk_2x2(
+        orbit,
+        levels,
+        dc,
+        bailout2,
+        max_iter,
+        d,
+        bla,
+        trace,
+        |z, e| {
+            let own = if fold {
+                fold_pert_step(formula, z, e, dc)
+            } else {
+                let p = pert_pow(d, z, e);
+                (p.0 + dc.0, p.1 + dc.1)
+            };
+            let f = masses.delta_force(z.0, z.1, e.0, e.1);
+            (own.0 + f.0, own.1 + f.1)
+        },
+    )
+}
+
+/// The walk of [`bla_fold_walk`] and [`bla_masses_walk`]: `step(Z, δz)` is one full perturbed step.
+#[allow(clippy::too_many_arguments)]
+fn walk_2x2(
+    orbit: &[[f32; 4]],
+    levels: &[Vec<BlaFoldNode>],
+    dc: (f64, f64),
+    bailout2: f64,
+    max_iter: u32,
+    d: u32,
+    bla: bool,
+    mut trace: WalkTrace<'_>,
+    step: impl Fn((f64, f64), (f64, f64)) -> (f64, f64),
+) -> Option<f64> {
     let dc_c = CFloatExp { re: FloatExp::from_f64(dc.0), im: FloatExp::from_f64(dc.1) };
     let mut dz = CFloatExp::ZERO;
     let (mut m, mut iter): (u32, u32) = (0, 0);
@@ -438,7 +628,7 @@ pub fn bla_fold_walk(
             break;
         }
         if !applied {
-            let e = fold_pert_step(formula, sample(m), (dz.re.to_f64(), dz.im.to_f64()), dc);
+            let e = step(sample(m), (dz.re.to_f64(), dz.im.to_f64()));
             dz = CFloatExp { re: FloatExp::from_f64(e.0), im: FloatExp::from_f64(e.1) };
             m += 1;
             iter += 1;

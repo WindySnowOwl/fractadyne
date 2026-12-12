@@ -859,9 +859,10 @@ pub(crate) fn recompute_worker(inp: RecomputeInputs) -> RecomputeResult {
 /// (`ir::reference_orbit`), or the fractal's step with the masses' pull
 /// (`reference_orbit_masses_t`), with none of the built-ins' machinery — no candidate pick
 /// (`best_reference` iterates the built-in steps), no extension of a previous orbit, no disk cache
-/// (keyed on the formula id), no series approximation or BLA (neither is derived for a custom step
-/// or the masses' pull; `do_sa` and `bla_dc_max` arrive off from a custom formula's capabilities, and
-/// `finish_reference` takes neither with masses). The reference is the view center; when the center
+/// (keyed on the formula id), no series approximation (none is derived for a custom step or the
+/// masses' pull; `do_sa` arrives off, and `finish_reference` runs none with masses), and BLA only for
+/// masses, from their own 2×2 tree (design/masses.md §16; a custom formula's capabilities leave
+/// `bla_dc_max` off). The reference is the view center; when the center
 /// escapes early, a 3×3 grid of points a quarter-span apart is tried and the longest orbit kept (the
 /// first to reach the cap wins). Pixels past a short reference's end rebase, so the choice is speed
 /// and fewer rebases, not correctness.
@@ -1953,17 +1954,23 @@ fn finish_reference(
     // being well short of the budget so a rare long escaper (where the skip still pays for itself)
     // keeps its tree.
     let t_bla = Instant::now();
-    // Never with masses: the tree is the fractal's own step's (design/masses.md §2 point 4).
-    let (bla, bla_dc_max_log2) = match inp.bla_dc_max.filter(|_| inp.masses.is_none()) {
+    // With masses, the 2×2 tree of their step (design/masses.md §16), never the fractal's own.
+    let (bla, bla_dc_max_log2) = match inp.bla_dc_max {
         Some(dc_max) => {
             let power = fc::formula::power(inp.formula);
-            let tree = fc::bla_tree_gpu(
+            let aux = aux_agg_from_orbit(
                 &orbit,
-                dc_max,
-                crate::tunables::cost().bla_eps,
-                aux_agg_from_orbit(&orbit, inp.stripe_freq, inp.stripe_tail_alpha, inp.trap, inp.outline.clone(), power),
-                inp.formula,
+                inp.stripe_freq,
+                inp.stripe_tail_alpha,
+                inp.trap,
+                inp.outline.clone(),
+                power,
             );
+            let eps = crate::tunables::cost().bla_eps;
+            let tree = match inp.masses.as_ref() {
+                Some(m) => fc::bla_tree_masses_gpu(&orbit, dc_max, eps, aux, inp.formula, m),
+                None => fc::bla_tree_gpu(&orbit, dc_max, eps, aux, inp.formula),
+            };
             (std::sync::Arc::new(tree), dc_max.log2())
         }
         _ => (std::sync::Arc::new(Vec::new()), f64::NEG_INFINITY),
@@ -4292,8 +4299,19 @@ impl FractadyneApp {
         } else {
             (zero.clone(), zero, rp[0].clone(), rp[1].clone())
         };
-        let (o, l) =
-            fractadyne_core::reference_orbit(&z0x, &z0y, &cx0, &cy0, formula, eff_iter, precision);
+        // With masses, their orbit: a correction pass's pixels take the masses' term at every step,
+        // so the reference they are perturbed from must too (design/masses.md §16 item 5).
+        let (o, l) = match self.masses_now() {
+            Some(m) => {
+                let (o, l, _) = fractadyne_core::reference_orbit_masses_t(
+                    &z0x, &z0y, &cx0, &cy0, formula, &m, eff_iter, precision, julia,
+                );
+                (o, l)
+            }
+            None => fractadyne_core::reference_orbit(
+                &z0x, &z0y, &cx0, &cy0, formula, eff_iter, precision,
+            ),
+        };
         (std::sync::Arc::new(o), l, rp)
     }
 
@@ -4552,20 +4570,22 @@ impl FractadyneApp {
     ) -> Option<std::sync::Arc<Vec<[f32; 4]>>> {
         let formula = self.fractal.formula_id();
         let power = fractadyne_core::formula::power(formula);
-        let tree = fractadyne_core::bla_tree_gpu(
+        let eps = crate::tunables::cost().bla_eps;
+        let aux = aux_agg_from_orbit(
             orbit,
-            dc_max,
-            crate::tunables::cost().bla_eps,
-            aux_agg_from_orbit(
-                orbit,
-                self.bla_lane_freq(),
-                self.bla_tail_alpha(),
-                self.coloring.trap(),
-                self.coloring.outline_for(self.coloring.trap()),
-                power,
-            ),
-            formula,
+            self.bla_lane_freq(),
+            self.bla_tail_alpha(),
+            self.coloring.trap(),
+            self.coloring.outline_for(self.coloring.trap()),
+            power,
         );
+        // With masses, their step's tree (design/masses.md §16): the cached reference is theirs (one
+        // for other values is dropped before a frame draws, `drop_refs_of_other_values`), and so is
+        // its orbit id, which the tree's cache is keyed on.
+        let tree = match self.masses_now() {
+            Some(m) => fractadyne_core::bla_tree_masses_gpu(orbit, dc_max, eps, aux, formula, &m),
+            None => fractadyne_core::bla_tree_gpu(orbit, dc_max, eps, aux, formula),
+        };
         if tree.is_empty() {
             return None;
         }
@@ -5659,20 +5679,29 @@ impl FractadyneApp {
             let (bla, bla_on) = match bla_dc_max {
                 Some(dc_max) => {
                     let power = fractadyne_core::formula::power(req.formula);
-                    let tree = fractadyne_core::bla_tree_gpu(
+                    let eps = crate::tunables::cost().bla_eps;
+                    let aux = aux_agg_from_orbit(
                         &orbit,
-                        dc_max,
-                        crate::tunables::cost().bla_eps,
-                        aux_agg_from_orbit(
-                            &orbit,
-                            self.bla_lane_freq(),
-                            self.bla_tail_alpha(),
-                            self.coloring.trap(),
-                            self.coloring.outline_for(self.coloring.trap()),
-                            power,
-                        ),
-                        req.formula,
+                        self.bla_lane_freq(),
+                        self.bla_tail_alpha(),
+                        self.coloring.trap(),
+                        self.coloring.outline_for(self.coloring.trap()),
+                        power,
                     );
+                    // The request's masses: the tree of the step its pixels take (design/masses.md §16).
+                    let tree = match req.masses.as_ref() {
+                        Some(m) => fractadyne_core::bla_tree_masses_gpu(
+                            &orbit,
+                            dc_max,
+                            eps,
+                            aux,
+                            req.formula,
+                            m,
+                        ),
+                        None => {
+                            fractadyne_core::bla_tree_gpu(&orbit, dc_max, eps, aux, req.formula)
+                        }
+                    };
                     let on = u32::from(!tree.is_empty());
                     (std::sync::Arc::new(tree), on)
                 }
@@ -7975,9 +8004,10 @@ impl FractadyneApp {
             && self.render_cfg.use_bla
             && !accumulates
             && actuators::can_chunk(self.perf.actuators.as_ref(), RenderMode::Floatexp)
-            // Not with masses: a frame with them takes no BLA (the tree is the fractal's own step),
-            // and floatexp without it costs more a step than df32 (one mass on the RTX 3080: 0.40 ns
-            // against 0.34, design/masses.md §13 item 6), so the band stays df32.
+            // Not with masses, though they have their own 2×2 tree (design/masses.md §16): in the
+            // band the live view took a boundary view with them 67% longer in floatexp with the tree
+            // than in df32 (view B at 1e10x, 6,000 iterations: 35.5 s against 21.3), and an inside
+            // one only 19% less (27.0 s against 33.4), so the band stays df32.
             && self.masses_now().is_none()
     }
 

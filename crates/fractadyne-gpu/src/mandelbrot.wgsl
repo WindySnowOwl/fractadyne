@@ -794,6 +794,15 @@ fn fe_mat(m: vec4<f32>, me: i32, v: Fe) -> Fe {
     let im = df_add(df_mul_f32(v.m.re, m.z), df_mul_f32(v.m.im, m.w));
     return fe_norm(cset(re, im), v.e + me);
 }
+// With masses: can no level skip from `ref_n`? A node's radius is at most its first child's, so none
+// exceeds level 0's at ref_n, and a |δz| past it rules every level out with one read where the search
+// read a node a level. Most steps of a chaotic pixel cannot skip (view B at 1e30x and 100,000
+// iterations ran 4.5 s with the tree against 2.9 s without, design/masses.md §16).
+fn masses_no_skip(dzmag: Sf, ref_n: u32, off0: u32, len0: u32) -> bool {
+    if (ref_n >= len0) { return false; }
+    let r0 = reference[iu.orbit_len + (off0 + ref_n) * BLA_NODE + 2u];
+    return !sf_lt(dzmag, sf_norm(vec2<f32>(r0.w, 0.0), i32(r0.z)));
+}
 fn fam_shape(f: u32) -> u32 { return (f - 10u) / 3u; }
 fn fam_power(f: u32) -> u32 {
     let k = f - 10u;
@@ -3236,8 +3245,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         var bla_off: array<u32, 32>;
         var bla_len: array<u32, 32>;
         var bla_levels = 0u;
-        // No BLA with masses (design/masses.md §2 point 4): its tree is the fractal's own step's.
-        if (iu.bla_on == 1u && bla_formula(iu.formula) && iu.orbit_len > 1u && !MASSES) {
+        // With masses, the host's 2×2 tree of their step (design/masses.md §16), walked as a fold's.
+        if (iu.bla_on == 1u && bla_formula(iu.formula) && iu.orbit_len > 1u) {
             var blen = iu.orbit_len - 1u;
             var boff = 0u;
             loop {
@@ -3372,6 +3381,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 // Levels above ref_n's alignment would all `continue`: start at the highest it is aligned
                 // to — the same levels in the same order, without walking the ~20 above it every step.
                 if (ref_n != 0u) { l = min(l, countTrailingZeros(ref_n) + 1u); }
+                if (MASSES && masses_no_skip(dzmag, ref_n, bla_off[0], bla_len[0])) { l = 0u; }
                 loop {
                     if (l == 0u) { break; }
                     l = l - 1u;
@@ -3398,7 +3408,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                     let A = fe_norm(cset(v0.xy, v0.zw), i32(v2.x));
                     let B = fe_norm(cset(v1.xy, v1.zw), i32(v2.y));
                     var ndz: Fe;
-                    let fold = bla_fold(iu.formula);
+                    // A fold's tree, or the masses' (a 2×2 tree for every family, design/masses.md §16).
+                    let fold = bla_fold(iu.formula) || MASSES;
                     if (fold) {
                         ndz = fe_add(fe_mat(v0, i32(v2.x), dz), fe_mat(v1, i32(v2.y), dc));
                     } else {
@@ -3411,7 +3422,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                     let zx = rn.re.x + ndzf.x;
                     let zy = rn.im.x + ndzf.y;
                     if (zx * zx + zy * zy > bail2) { continue; } // overshoot → drop a level
-                    // (The folds carry no derivative: they have no distance estimate.)
+                    // (The folds and the masses carry no derivative: no distance estimate.)
                     if (bla_formula(iu.formula) && !fold) { D = fe_add(fe_mul(A, D), B); }
                     dz = ndz;
                     ref_n = nref;
@@ -4777,13 +4788,13 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
     var n_ext: u32 = 0u;
     var n_bla: u32 = 0u;
 
-    // BLA level layout, rebuilt per pass from the reference length — see the note above. Never a
-    // fold's 2×2 tree: the folds are not resumable, and this pass reads a node as complex.
+    // BLA level layout, rebuilt per pass from the reference length — see the note above. A fold's
+    // 2×2 tree never comes here (the folds are not resumable); the masses' 2×2 tree does
+    // (design/masses.md §16), applied below as a matrix, the rest's as complex.
     var bla_off: array<u32, 32>;
     var bla_len: array<u32, 32>;
     var bla_levels = 0u;
-    // Never with masses, as the single pass's (design/masses.md §2 point 4).
-    if (iu.bla_on == 1u && bla_formula(iu.formula) && !bla_fold(iu.formula) && iu.orbit_len > 1u && !MASSES) {
+    if (iu.bla_on == 1u && bla_formula(iu.formula) && (MASSES || !bla_fold(iu.formula)) && iu.orbit_len > 1u) {
         var blen = iu.orbit_len - 1u;
         var boff = 0u;
         loop {
@@ -4978,6 +4989,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             // Levels above ref_n's alignment would all `continue`: start at the highest it is aligned
             // to — the same levels in the same order, without walking the ~20 above it every step.
             if (ref_n != 0u) { l = min(l, countTrailingZeros(ref_n) + 1u); }
+            if (MASSES && masses_no_skip(dzmag, ref_n, bla_off[0], bla_len[0])) { l = 0u; }
             loop {
                 if (l == 0u) { break; }
                 l = l - 1u;
@@ -4998,7 +5010,13 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
                 let v1 = reference[node + 1u];
                 let A = fe_norm(cset(v0.xy, v0.zw), i32(v2.x));
                 let B = fe_norm(cset(v1.xy, v1.zw), i32(v2.y));
-                let ndz = fe_add(fe_mul(A, dz), fe_mul(B, dc));
+                var ndz: Fe;
+                if (MASSES) {
+                    // The masses' 2×2 tree (design/masses.md §16), as the single pass applies a fold's.
+                    ndz = fe_add(fe_mat(v0, i32(v2.x), dz), fe_mat(v1, i32(v2.y), dc));
+                } else {
+                    ndz = fe_add(fe_mul(A, dz), fe_mul(B, dc));
+                }
                 let nref = ref_n + span;
                 // orbit_cdf: the landing sample may be an extended-range dip (NaN-marked).
                 let rn = orbit_cdf(reference[nref]);
@@ -5006,7 +5024,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
                 let zx = rn.re.x + ndzf.x;
                 let zy = rn.im.x + ndzf.y;
                 if (zx * zx + zy * zy > bail2) { continue; } // overshoot → drop a level
-                D = fe_add(fe_mul(A, D), B); // a `z^d + c` family by `bla_levels` above
+                if (!MASSES) { D = fe_add(fe_mul(A, D), B); } // a `z^d + c` family by `bla_levels` above
                 dz = ndz;
                 ref_n = nref;
                 iter = iter + span;
