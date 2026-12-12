@@ -226,6 +226,57 @@ impl Masses {
         }
         (fx, fy)
     }
+
+    /// The masses' linear part at `z`, for the BLA (design/masses.md §2 point 4, §16): the real 2×2
+    /// Jacobian of Σ F (row-major, acting on `(re, im)`), a bound `b` on what it leaves out, and
+    /// the reach `cap` that bound holds within:
+    ///
+    /// ```text
+    /// |ΣF(z + δ) − ΣF(z) − J·δ| ≤ b·|δ|²   while |δ| ≤ cap
+    /// ```
+    ///
+    /// With d = p − z, D = |d|² + s² and F = g·d·D^(−k) (k = 1 for 1/r, 3/2 for 1/r²), the Jacobian is
+    /// M(g)·(−D^(−k)·I + 2k·D^(−k−1)·d·dᵀ), M(g) the multiply by g = pull + i·swirl. The second
+    /// derivative of d·D^(−k) in a unit direction is at most (6k + 4k(k+1))·D^(−k−½) (each term
+    /// bounded with |d| ≤ √D), and while |δ| ≤ √D/8 every point between z and z + δ has D at least
+    /// (7/8)²·D (D(δ) ≥ (|d| − |δ|)² + s² ≥ D·(1 − 1/8)² for |d| ≤ √D), so the remainder is at most
+    /// ½·|g|·(6k + 4k(k+1))·(8/7)^(2k+1)·D^(−k−½)·|δ|²: 10.5·|g|·D^(−3/2) for 1/r (7·1.4927),
+    /// 20.5·|g|·D^(−2) for 1/r² (12·1.7060). `cap` is the least √D/8 over the masses: far above the
+    /// radii the BLA meets in practice, and the looser √D/2 would cost a factor of 8 to 16 in `b`.
+    pub fn linear_part(&self, zx: f64, zy: f64) -> ([f64; 4], f64, f64) {
+        let (k, c) = match self.falloff {
+            Falloff::Plane => (1.0, 10.5),
+            Falloff::Space => (1.5, 20.5),
+        };
+        let mut j = [0.0; 4];
+        let mut b = 0.0;
+        let mut cap = f64::INFINITY;
+        for m in &self.list {
+            let (ax, ay) = (m.x - zx, m.y - zy);
+            let d = ax * ax + ay * ay + m.soft * m.soft;
+            let rd = d.sqrt();
+            // D^(−k) and 2k·D^(−k−1).
+            let w = match self.falloff {
+                Falloff::Plane => 1.0 / d,
+                Falloff::Space => 1.0 / (d * rd),
+            };
+            let w1 = 2.0 * k * w / d;
+            let l = [
+                -w + w1 * ax * ax,
+                w1 * ax * ay,
+                w1 * ax * ay,
+                -w + w1 * ay * ay,
+            ];
+            let (gr, gi) = (m.pull, m.swirl);
+            j[0] += gr * l[0] - gi * l[2];
+            j[1] += gr * l[1] - gi * l[3];
+            j[2] += gi * l[0] + gr * l[2];
+            j[3] += gi * l[1] + gr * l[3];
+            b += c * gr.hypot(gi) * w / rd;
+            cap = cap.min(0.125 * rd);
+        }
+        (j, b, cap)
+    }
 }
 
 #[cfg(test)]

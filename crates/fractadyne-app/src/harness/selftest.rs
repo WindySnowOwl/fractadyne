@@ -2868,9 +2868,12 @@ impl FractadyneApp {
                     Falloff::Space,
                     0.0,
                 );
-                for (label, log2mag, mode) in
-                    [("df32 1e10x", 33.22, 0u32), ("floatexp 1e30x", 99.66, 2u32)]
-                {
+                // The band with BLA on, which stays df32 with masses and takes no tree
+                // (`band_bla_if`, design/masses.md §16 item 3); floatexp at 1e30x with their tree.
+                for (label, log2mag, mode, bla) in [
+                    ("df32 1e10x", 33.22, 0u32, true),
+                    ("floatexp 1e30x, with the masses' tree", 99.66, 2u32, true),
+                ] {
                     // A fresh frame state, a cold reference cache and no build in flight, the
                     // session's put back whole afterwards, as the live twin's check above does.
                     let saved_vp = self.viewport.clone();
@@ -2878,7 +2881,9 @@ impl FractadyneApp {
                         self.render_cfg.max_iter,
                         self.render_cfg.auto_iter,
                         self.coloring.color_method,
+                        self.render_cfg.use_bla,
                     );
+                    self.render_cfg.use_bla = bla;
                     let saved_masses = self.masses.replace(masses.clone());
                     let fresh = crate::Perf {
                         ts_supported: self.perf.ts_supported,
@@ -2936,6 +2941,7 @@ impl FractadyneApp {
                         self.render_cfg.max_iter,
                         self.render_cfg.auto_iter,
                         self.coloring.color_method,
+                        self.render_cfg.use_bla,
                     ) = saved;
                     self.masses = saved_masses;
                     self.perf = saved_perf;
@@ -3018,9 +3024,15 @@ impl FractadyneApp {
                             .map_err(|e| e.to_string())?;
                         Ok::<_, String>((g, stats))
                     })();
+                    // The control: the same frame without the masses, and without their tree (the plain
+                    // step would read its nodes as complex ones).
                     let mut plain = base.clone();
                     plain.masses = None;
+                    plain.bla_on = 0;
                     let without = render(&[plain]);
+                    // The tree is in the params exactly where the case asks for one in floatexp.
+                    let tree = base.bla_on == 1;
+                    let tree_ok = tree == (bla && base.mode == 2);
                     let paused = |g: &fractadyne_gpu::GBuffer| {
                         g.iter.chunks(4).filter(|t| t[0] > step as f32).count()
                     };
@@ -3034,15 +3046,17 @@ impl FractadyneApp {
                                     && have_ref
                                     && base.mode == mode
                                     && base.masses.is_some()
+                                    && tree_ok
                                     && paused(w) > 0,
                                 format!(
-                                    "{d} of {} channels differ; {} of {} texels escaped, {} after the first window; mode {}{}; the worker's walk: {ds} differ, {} passes, longest {:.1} ms; without the masses {dp} channels differ",
+                                    "{d} of {} channels differ; {} of {} texels escaped, {} after the first window; mode {} (want {mode}){}, {}; the worker's walk: {ds} differ, {} passes, longest {:.1} ms; without the masses {dp} channels differ",
                                     o.iter.len() * 2,
                                     escaped(o),
                                     o.iter.len() / 4,
                                     paused(w),
                                     base.mode,
                                     if base.masses.is_some() { ", with the masses" } else { ", WITHOUT the masses" },
+                                    if tree { "the masses' tree" } else { "no tree" },
                                     stats.passes,
                                     stats.max_pass_ms,
                                 ),
@@ -3060,7 +3074,7 @@ impl FractadyneApp {
                             walk.iter().filter_map(|p| p.chunk_range).filter(|r| r[0] < r[1]).map(|r| r[1]).collect::<Vec<_>>()
                         ),
                         result: if have_ref { result } else { format!("{result}; the reference never arrived") },
-                        threshold: "0 channels differ (iter + aux planes) for the window walk and the worker's, the mode named, with the masses; a walk pauses pixels, the worker's in 3 passes or more; without them some differ",
+                        threshold: "0 channels differ (iter + aux planes) for the window walk and the worker's, the mode named, with the masses and their tree exactly where the case asks for it in floatexp; a walk pauses pixels, the worker's in 3 passes or more; without them some differ",
                         pass,
                     });
                 }

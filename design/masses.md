@@ -577,3 +577,89 @@ panel to remove them would leave a single `--mass` launch on for good.
     picture, the set pulled toward the mass where it was let go. Not checked: a drag on the dual view's
     panes (the uitest presses the single view), a turned view's drag, and the panel's sliders and fields
     through the pointer.
+
+**Merged into main 2026-12-11** (`bf3f7fe2`, the user: "yes"): the masses kept, placed and dragged.
+
+## 16. Step 5: the masses' BLA (2026-12-11, `feat/masses-bla`; the user: "Go")
+
+§5 makes the step conditional on step 4's measurement. On the RTX 3080, the deep gate's minibrot at
+9.3e78x and 200,000 iterations iterates in 36 ms with BLA and 1,297 ms without (36x), and view B with
+its two masses at 1e30x and 100,000 iterations took 5.9 s with the longest dispatch 464 ms: it asks.
+
+1. **The masses' linear part** (`Masses::linear_part`). The Jacobian of Σ F, a real 2×2 matrix:
+   M(g)·(−D^(−k)·I + 2k·D^(−k−1)·d·dᵀ), with d = p − z, D = |d|² + s², k = 1 for 1/r and 3/2 for 1/r².
+   And a bound on what it leaves out, |ΣF(z + δ) − ΣF(z) − J·δ| ≤ b·|δ|² while |δ| ≤ cap: the second
+   derivative of d·D^(−k) in a unit direction is at most (6k + 4k(k+1))·D^(−k−½), and while
+   |δ| ≤ √D/8 every point between has D at least (7/8)²·D, so b = Σ 10.5·|g|·D^(−3/2) (1/r) or
+   Σ 20.5·|g|·D^(−2) (1/r²), cap the least √D/8. ⛔A first cap of √D/2 cost a factor of 8 to 16 in b,
+   and the tree barely skipped at δc = 1e-9 (1,993 operations of 2,000). Unit test against 2048 bits:
+   the bound holds from cap down to a millionth of it, both falloffs, z far from the masses, near
+   and on each, and is within 1,000 times of what it bounds at worst; sabotaged (half the d·dᵀ
+   term), it fails.
+2. **The tree** (`build_bla_masses`, `bla_tree_masses_gpu`). A step's node is the fractal's own
+   linear part (the complex d·Z^(d−1) as a matrix for a `z^d + c` family, the fold's matrix for
+   Burning Ship) plus the masses' Jacobian, valid while what both leave out, at most
+   (C(d,2)·|Z|^(d−2) + b)·|δ|², stays within eps of the least the linear part keeps, σ_min(A)·|δ|:
+   r = eps·σ_min(A)/(C(d,2)·|Z|^(d−2) + b), within the masses' cap and the fold's own radius. Without
+   masses that is the complex tree's 2·eps·|Z|/(d−1). Merged and packed as a fold's tree
+   (`fold_levels`, shared with `build_bla_fold`). Unit tests: at an interior reference with view B's
+   masses, the skips reproduce the exact perturbation (with ΔF) to 3e-11 while taking 253, 12 and 257
+   operations of 2,000 (Mandelbrot and Burning Ship under 1/r², Multibrot 3 under 1/r, δc = 1e-12;
+   at 1e-9 the masses' curvature binds Burning Ship's skips, 610); at view B's center at 1e-30 every
+   skip of `bla_masses_walk` lands within 1e-4 of the exact steps, both falloffs, and the counts agree
+   at the stable pixels as the folds' test asks. Sabotaged (no masses' Jacobian in the nodes), both
+   fail (1.6e4 relative; a skip 46% off at its second step).
+3. **The app** builds it wherever a tree is built: an export's reference (`finish_reference`), the
+   live view's (`build_bla`: the cached reference is the masses' own, and so is its orbit id, the
+   tree's cache key), and a glitch correction's re-reference. ⛔**The live band stays df32 with
+   masses** (`band_bla_if`), though plain frames take floatexp with BLA there: tried, the window took
+   view B at 1e10x (6,000 iterations, the RTX 3080, warm) 35.5 s in floatexp with the tree against
+   21.3 s in df32, and an inside view only 19% less (27.0 s against 33.4): df32 is quick in the band,
+   and a boundary view skips little. The tree works where floatexp runs anyway: past the band, and in
+   exports' floatexp.
+4. **The shader.** Both floatexp loops (the single pass and the chunked walk) walk the tree under
+   `MASSES` and apply its nodes as matrices (`fe_mat`, the folds' apply), carrying no derivative.
+   ⭐**Level 0's radius rules the search out first** (`masses_no_skip`): a node's radius is at most its
+   first child's, so a |δz| past level 0's at the step leaves every level out with one read. Without it
+   view B, where almost nothing skips, ran 4.5 s with the tree against 2.9 s without. The early-out
+   changes no pixel (the deep EXRs bit for bit with and without it).
+5. **⛔Fixed on the way: a glitch correction's references took no masses.** `compute_reference`
+   built the plain orbit while the pass's pixels took the masses' term. The correction runs by default
+   for every Julia export and for Burning Ship's; now it builds the masses' orbit
+   (`reference_orbit_masses_t`). Found by reading, then shown: §14 item 6's deep Julia view (c =
+   −0.5+0.1i, a push of 0.08 at (0.2, 0.2), (−0.455, −0.055) at 1e7x, 3,000 iterations, 400x300),
+   exported with the correction on and off (a session file saying `glitch_correct = false`). Main's
+   build (8480) drew a black stripe with the correction, 4,348 near-black pixels where an f64 truth of
+   every pixel has none inside (7 without the correction); this build draws 7 either way. Uncorrected,
+   the two builds' pictures are the same, and their iteration EXRs agree with the truth at all 34,963
+   pixels stable under quarter-pixel nudges. (`corr5.sh`, `juliatruth.py`, `black_count.py`.)
+6. **Checked** (RTX 3080). Without masses, the 21 shallow and 11 deep gate renders bit for bit as
+   main's; `--gputest` the 3080's 52 declared lines exactly. With masses, the 60-digit truth: view A
+   24 of 25 at 1e10x (df32, which takes no tree; the same pixel as step 4) and 25 of 25 at 1e30x and
+   1e40x (step 4: 24 and 24), view B 25 of 25 at all three. Speed, 400x300 at 1e30x and 100,000
+   iterations, GPU iterate time with the tree and without:
+
+   | View                               | With the tree | Without  | Steps skipped |
+   | ---------------------------------- | ------------- | -------- | ------------- |
+   | View B (boundary, two masses)      | 3.1 s         | 2.9 s    | 1%            |
+   | View A (boundary, one pull)        | 1.84 s        | 1.61 s   | 3.6%          |
+   | Inside, (−0.9, −0.3) with view B's | 18.5 ms       | 2,766 ms | 99.98%        |
+
+   ⛔**What the tree buys depends on the view.** Where a pixel's orbit follows the reference's (inside
+   its component, near a minibrot of the masses' set) it skips nearly everything, 150 times faster;
+   at a boundary at 1e30x a pixel's δz outgrows any radius within about a hundred steps and its inside
+   settles on another cycle than the reference's (view B: two billion rebases at 100,000 iterations),
+   so almost nothing skips and the search costs 5 to 14%. The plain set's references are picked for
+   the first case (`pick_reference`); the masses' are the view's center (§13 item 2).
+7. **In the window** (live `--shot`s with view B's masses, the RTX 3080, 6,000 iterations: a chain
+   of 6,000 steps is short whatever the pricing; warm, main's build 8480 against this one):
+
+   | View          | Main's, until settled | This build's | Longest iterate pass (main, this) |
+   | ------------- | --------------------- | ------------ | --------------------------------- |
+   | View B, 1e30x | 150.8 s               | 95.3 s       | 287 ms, 254 ms                    |
+   | Inside, 1e30x | 202.3 s               | 7.9 s        | 402 ms, 3 ms                      |
+
+   No lethal-band frame, no device lost, every log check passed. The long passes are the settle walk's
+   by design: a frame that has the budget admits windows up to the device's ceiling (in the band's
+   floatexp trial, item 3, one priced at 6.8e9 steps ran 8.05e9, under the 400 ms ceiling's 11.2e9),
+   and main's build ran them as long.

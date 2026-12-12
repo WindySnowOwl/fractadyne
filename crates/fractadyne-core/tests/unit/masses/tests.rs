@@ -210,6 +210,65 @@ fn a_large_delta_is_the_plain_difference() {
     }
 }
 
+/// The BLA's linear part (`linear_part`, design §16): what J·δ leaves out of ΔF, against 2048 bits,
+/// is within b·|δ|² for every δ up to `cap`, from `cap` itself down to a millionth of it (where it
+/// says J is ΔF's first order: a wrong J would leave |J_err|·|δ| ≫ b·|δ|²). Both falloffs, a pull
+/// with a swirl and a push, z far from the masses, near them and on each.
+#[test]
+fn the_linear_part_bounds_what_it_leaves_out() {
+    let mul = |a: f64, b: f64| bf(a).mul(&bf(b), P, RM);
+    for falloff in [Falloff::Plane, Falloff::Space] {
+        let ms = pair(falloff);
+        let mut worst: f64 = 0.0;
+        for (zx, zy) in [
+            (0.0, 0.0),
+            (0.33, 0.04),
+            (0.35, 0.0),
+            (-0.7, 0.45),
+            (-0.69, 0.46),
+            (1.2, -0.8),
+            (0.1, 0.3),
+        ] {
+            let (j, b, cap) = ms.linear_part(zx, zy);
+            assert!(
+                b > 0.0 && cap > 0.0 && cap.is_finite(),
+                "{falloff:?} ({zx}, {zy}): b {b}, cap {cap}"
+            );
+            let (f0x, f0y) = ms.force_bf(&bf(zx), &bf(zy), P);
+            for t in [1.0, 0.5, 0.1, 1e-2, 1e-4, 1e-6] {
+                for (ux, uy) in [
+                    (0.6, 0.8),
+                    (-0.28, 0.96),
+                    (1.0, 0.0),
+                    (0.0, -1.0),
+                    (-0.8, -0.6),
+                ] {
+                    let (dx, dy) = (ux * cap * t, uy * cap * t);
+                    let (f1x, f1y) =
+                        ms.force_bf(&bf(zx).add(&bf(dx), P, RM), &bf(zy).add(&bf(dy), P, RM), P);
+                    let jx = mul(j[0], dx).add(&mul(j[1], dy), P, RM);
+                    let jy = mul(j[2], dx).add(&mul(j[3], dy), P, RM);
+                    let rx = to_f64(&f1x.sub(&f0x, P, RM).sub(&jx, P, RM));
+                    let ry = to_f64(&f1y.sub(&f0y, P, RM).sub(&jy, P, RM));
+                    let (r, d2) = (rx.hypot(ry), dx * dx + dy * dy);
+                    assert!(
+                        r <= b * d2,
+                        "{falloff:?} at ({zx}, {zy}), δ = {t}·cap ({ux}, {uy}): left out {r:e} > b·|δ|² = {:e}",
+                        b * d2
+                    );
+                    worst = worst.max(r / (b * d2));
+                }
+            }
+        }
+        // Not idle either: a bound a thousand times loose would shrink every skip as much.
+        assert!(
+            worst > 1e-3,
+            "{falloff:?}: the bound is {:.0} times what it leaves out at worst",
+            1.0 / worst
+        );
+    }
+}
+
 /// An orbit iterated here, independently of the reference builder: `Z_{n+1} = f(Z_n) + c + Σ F(Z_n)`
 /// in `p` bits, for Mandelbrot and Burning Ship, as `f64` values to compare with a build's samples.
 fn orbit_by_hand(

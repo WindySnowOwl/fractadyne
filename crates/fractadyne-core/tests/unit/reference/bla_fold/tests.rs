@@ -373,3 +373,296 @@ fn fold_bla_lands_where_the_exact_steps_go() {
         assert!(levels.len() > 8, "formula {f}: a tree of {} levels", levels.len());
     }
 }
+
+/// View B's two masses (design/masses.md §13 item 5): a pull with a swirl and a push with a swirl.
+fn view_b_masses(falloff: crate::masses::Falloff) -> crate::masses::Masses {
+    use crate::masses::{Mass, Masses};
+    Masses::new(
+        [
+            Mass {
+                x: 0.35,
+                y: 0.0,
+                pull: 0.05,
+                swirl: 0.02,
+                soft: 0.05,
+            },
+            Mass {
+                x: -0.7,
+                y: 0.45,
+                pull: -0.04,
+                swirl: -0.03,
+                soft: 0.05,
+            },
+        ],
+        falloff,
+        0.0,
+    )
+}
+
+/// One step of `formula` with the masses in `f64`: the fractal's own (`orbit_points`' step) plus ΣF.
+fn masses_step(f: u32, masses: &crate::masses::Masses, z: (f64, f64), c: (f64, f64)) -> (f64, f64) {
+    let s = orbit_points(z, c, f, 1, f64::MAX)[1];
+    let p = masses.force(z.0, z.1);
+    (s.0 + p.0, s.1 + p.1)
+}
+
+/// A grid point whose orbit with the masses is attracted and stays off every fold and off 0 (see
+/// [`interior_point`]: the same tests with the masses' step).
+fn masses_interior_point(f: u32, masses: &crate::masses::Masses) -> Option<(f64, f64)> {
+    let fold = fold_shape(f).is_some();
+    let run = |c: (f64, f64)| {
+        let mut z = (0.0, 0.0);
+        let mut pts = Vec::with_capacity(3001);
+        for _ in 0..3000 {
+            z = masses_step(f, masses, z, c);
+            if z.0 * z.0 + z.1 * z.1 > 65536.0 || !z.0.is_finite() {
+                return None;
+            }
+            pts.push(z);
+        }
+        Some(pts)
+    };
+    for i in 0..41 {
+        for j in 0..41 {
+            let c = (-1.5 + 0.05 * i as f64, -1.0 + 0.05 * j as f64);
+            let (Some(a), Some(b)) = (run(c), run((c.0 + 1e-9, c.1 + 1e-9))) else {
+                continue;
+            };
+            let (za, zb) = (a[2999], b[2999]);
+            if (za.0 - zb.0).hypot(za.1 - zb.1) > 1e-6 {
+                continue; // repelling, or chaotic
+            }
+            if a[2500..]
+                .iter()
+                .all(|&(x, y)| x * x + y * y > 1e-6 && (!fold || x.abs().min(y.abs()) > 1e-3))
+            {
+                return Some(c);
+            }
+        }
+    }
+    None
+}
+
+/// The masses' tree (`build_bla_masses`, design/masses.md §16) reproduces the exact perturbation with
+/// the masses at an interior reference while skipping most steps, as the folds' does: Mandelbrot and
+/// Burning Ship under 1/r², Multibrot 3 under 1/r. At δc = 1e-12 (measured 2026-12-11: 253, 12 and
+/// 257 operations of 2,000, 3e-11 from the steps at worst); at the folds' 1e-9 the masses' curvature
+/// binds Burning Ship's skips (610 operations, still 3e-8 from the steps).
+#[test]
+fn masses_bla_reproduces_exact_perturbation() {
+    use crate::masses::Falloff;
+    let p = 96;
+    let target: u32 = 2000;
+    let dc = (1.0e-12_f64, 0.5e-12_f64);
+    let dc_c = CFloatExp {
+        re: fe(dc.0),
+        im: fe(dc.1),
+    };
+    for (f, falloff) in [
+        (formula::MANDELBROT, Falloff::Space),
+        (formula::MULTIBROT3, Falloff::Plane),
+        (formula::BURNING_SHIP, Falloff::Space),
+    ] {
+        let masses = view_b_masses(falloff);
+        let c = masses_interior_point(f, &masses)
+            .unwrap_or_else(|| panic!("formula {f}: no interior grid point with the masses"));
+        let (orbit, len, _) = reference_orbit_masses_t(
+            &bf(0.0, p),
+            &bf(0.0, p),
+            &bf(c.0, p),
+            &bf(c.1, p),
+            f,
+            &masses,
+            target,
+            p,
+            false,
+        );
+        assert!(
+            len >= target,
+            "formula {f} at {c:?}: reference escaped early (len={len})"
+        );
+        let levels = build_bla_masses(
+            &orbit,
+            fe(1.2e-9),
+            1.0e-6,
+            AuxAggParams::default(),
+            f,
+            &masses,
+        );
+        let fold = fold_shape(f).is_some();
+        let d = formula::power(f);
+        let full = |z: (f64, f64), e: (f64, f64)| {
+            let own = if fold {
+                fold_pert_step(f, z, e, dc)
+            } else {
+                let w = pert_pow(d, z, e);
+                (w.0 + dc.0, w.1 + dc.1)
+            };
+            let g = masses.delta_force(z.0, z.1, e.0, e.1);
+            (own.0 + g.0, own.1 + g.1)
+        };
+        let z_at = |m: u32| sample_xy(&orbit[m as usize]);
+        let (mut dz, mut m, mut ops) = ((0.0f64, 0.0f64), 0u32, 0u32);
+        while m < target {
+            ops += 1;
+            let dzc = CFloatExp {
+                re: fe(dz.0),
+                im: fe(dz.1),
+            };
+            let mut used = false;
+            for l in (0..levels.len()).rev() {
+                if (m & ((1u32 << l) - 1)) != 0 {
+                    continue;
+                }
+                let Some(&node) = levels[l].get((m >> l) as usize) else {
+                    continue;
+                };
+                if m + node.span > target || !dzc.abs().lt(node.r) {
+                    continue;
+                }
+                let n = node.a.apply(dzc) + node.b.apply(dc_c);
+                dz = (n.re.to_f64(), n.im.to_f64());
+                m += node.span;
+                used = true;
+                break;
+            }
+            if !used {
+                dz = full(z_at(m), dz);
+                m += 1;
+            }
+        }
+        let mut e = (0.0f64, 0.0f64);
+        for m in 0..target {
+            e = full(z_at(m), e);
+        }
+        let err = (dz.0 - e.0).hypot(dz.1 - e.1) / e.0.hypot(e.1).max(1e-300);
+        assert!(
+            err < 1.0e-3,
+            "formula {f} at {c:?}: BLA vs exact rel err {err:.2e} (ops={ops})"
+        );
+        assert!(
+            ops < target / 4,
+            "formula {f} at {c:?}: BLA didn't skip enough (ops={ops} of {target})"
+        );
+    }
+}
+
+/// At view B's center with its masses (design/masses.md §13 item 5), over a 5×5 grid of δc spanning
+/// 1e-30: every skip of `bla_masses_walk` lands within 1e-4 of where the exact steps are at that
+/// iteration (compared up to each walk's first rebase), as [`fold_bla_lands_where_the_exact_steps_go`]
+/// asks of the folds; and the final counts agree at nine in ten of the pixels stable under ±1e-35
+/// nudges of δc. Both falloffs.
+#[test]
+fn masses_bla_lands_where_the_exact_steps_go() {
+    use crate::masses::Falloff;
+    let p = 192;
+    let max_iter: u32 = 6000;
+    let bail2 = 65536.0;
+    let f = formula::MANDELBROT;
+    let agree = |a: Option<f64>, b: Option<f64>| match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => (x - y).abs() < 0.5,
+        _ => false,
+    };
+    let before_rebase = |t: &[(u32, u32, (f64, f64))]| -> usize {
+        t.windows(2)
+            .position(|w| w[1].1 <= w[0].1)
+            .map_or(t.len(), |i| i + 1)
+    };
+    let cx = parse_bf_prec("-0.5", p).unwrap();
+    let cy = parse_bf_prec("0.2633228579910103617437184778542448933061656316795", p).unwrap();
+    for falloff in [Falloff::Space, Falloff::Plane] {
+        let masses = view_b_masses(falloff);
+        let (orbit, len, _) = reference_orbit_masses_t(
+            &bf(0.0, p),
+            &bf(0.0, p),
+            &cx,
+            &cy,
+            f,
+            &masses,
+            max_iter,
+            p,
+            false,
+        );
+        let levels = build_bla_masses(
+            &orbit,
+            fe(1.0e-30),
+            1.0e-6,
+            AuxAggParams::default(),
+            f,
+            &masses,
+        );
+        let (mut landings, mut worst, mut skipped) = (0usize, 0.0f64, 0u64);
+        let (mut judged, mut counted_agree) = (0usize, 0usize);
+        for i in 0..5 {
+            for j in 0..5 {
+                let dc = ((i as f64 - 2.0) * 0.25e-30, (j as f64 - 2.0) * 0.25e-30);
+                let (mut tp, mut tb) = (Vec::new(), Vec::new());
+                let n = bla_masses_walk(
+                    &orbit,
+                    &levels,
+                    dc,
+                    bail2,
+                    max_iter,
+                    f,
+                    &masses,
+                    false,
+                    Some(&mut tp),
+                );
+                let b = bla_masses_walk(
+                    &orbit,
+                    &levels,
+                    dc,
+                    bail2,
+                    max_iter,
+                    f,
+                    &masses,
+                    true,
+                    Some(&mut tb),
+                );
+                let plain_at: std::collections::HashMap<u32, (u32, (f64, f64))> = tp
+                    [..before_rebase(&tp)]
+                    .iter()
+                    .map(|&(it, m, e)| (it, (m, e)))
+                    .collect();
+                let mut last = 0u32;
+                for &(it, m, e) in &tb[..before_rebase(&tb)] {
+                    skipped += u64::from(m - last);
+                    last = m;
+                    let Some(&(pm, pe)) = plain_at.get(&it) else {
+                        continue;
+                    };
+                    assert_eq!(
+                        pm, m,
+                        "{falloff:?}, δc {dc:?}: at iteration {it} the reference index differs"
+                    );
+                    let rel = (e.0 - pe.0).hypot(e.1 - pe.1) / pe.0.hypot(pe.1).max(1e-300);
+                    worst = worst.max(rel);
+                    landings += 1;
+                    assert!(rel <= 1.0e-4, "{falloff:?}, δc {dc:?}: a skip landed at iteration {it} {rel:.2e} from the exact steps");
+                }
+                let h = 1.0e-35;
+                let plain = |d: (f64, f64)| {
+                    bla_masses_walk(&orbit, &levels, d, bail2, max_iter, f, &masses, false, None)
+                };
+                if [(h, 0.0), (-h, 0.0), (0.0, h), (0.0, -h)]
+                    .iter()
+                    .all(|&(dx, dy)| agree(plain((dc.0 + dx, dc.1 + dy)), n))
+                {
+                    judged += 1;
+                    counted_agree += usize::from(agree(b, n));
+                }
+            }
+        }
+        assert!(landings >= 25, "{falloff:?}: only {landings} skip landings compared (worst {worst:.2e}; reference {len})");
+        assert!(
+            skipped >= 25 * 100,
+            "{falloff:?}: the skips covered {skipped} steps in 25 pixels (reference {len})"
+        );
+        assert!(judged >= 5, "{falloff:?}: only {judged} of 25 δc stable");
+        assert!(
+            counted_agree * 10 >= judged * 9,
+            "{falloff:?}: BLA's count agreed at {counted_agree} of {judged} stable pixels"
+        );
+    }
+}
