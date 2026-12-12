@@ -156,12 +156,10 @@ fn interior(s: &ColoringSpec) -> InteriorMode {
     InteriorMode::parse_key(&s.interior).unwrap_or(InteriorMode::of_method(method(s)))
 }
 
-/// The inside is colored through its own palette: by the trap, the basins (D4) or the period (D3).
+/// The inside is colored through its own palette: by the trap, the basins (D4), the period (D3) or
+/// the distance (G1).
 fn interior_paletted(s: &ColoringSpec) -> bool {
-    matches!(
-        interior(s),
-        InteriorMode::Trap | InteriorMode::Basin | InteriorMode::Period
-    )
+    interior(s).paletted()
 }
 
 /// The inside is colored by the period (D3).
@@ -453,7 +451,7 @@ pub(crate) const FIELDS: [Field; 114] = [
     Field {
         key: "interior",
         name: "inside",
-        doc: "What colors the inside of the set: \"solid\" (one color), \"trap\" (how near each orbit came to the orbit trap, through `interior_palette`), \"basin\" (how quickly each orbit settles onto the attracting cycle, in smooth bands through `interior_palette`: a Julia set's inside; elsewhere one color) or \"period\" (the period of the cycle each orbit settles onto, one color of `interior_palette` a period, shaded by `interior_period_shade`; where no repeat is found within the iterations, and past about 1e28x, one color). Left out: the method's own (method \"trap\" colors it by its trap, every other method one color).",
+        doc: "What colors the inside of the set: \"solid\" (one color), \"trap\" (how near each orbit came to the orbit trap, through `interior_palette`), \"basin\" (how quickly each orbit settles onto the attracting cycle, in smooth bands through `interior_palette`: a Julia set's inside; elsewhere one color), \"period\" (the period of the cycle each orbit settles onto, one color of `interior_palette` a period, shaded by `interior_period_shade`; where no repeat is found within the iterations, and past about 1e28x, one color) or \"distance\" (how far each point lies from the edge of its bulb or minibrot, through `interior_palette`: the Mandelbrot and Multibrot sets where \"period\" finds a period; a Julia set's inside and elsewhere one color). Left out: the method's own (method \"trap\" colors it by its trap, every other method one color).",
         access: Access::Choice(|s| &s.interior, |s, v| s.interior = v.to_string(), || {
             InteriorMode::ALL.iter().map(|m| m.key()).collect()
         }),

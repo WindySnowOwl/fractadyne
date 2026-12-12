@@ -2633,3 +2633,68 @@ Nothing is left to ask before the work starts: the user answered every question 
    ran, takes it. Reproduced on the RTX 3080; now a struct (`PlateFields`), the plate's pictures bit for
    bit as before (six views), the GPU primitive self-test's DX12 sweep as main's; a test keeps any
    function from returning an array (`wgsl_portability_tests`).
+
+## 13. G1 for 0.4.0-beta.2: the inside by its distance (2026-12-12, `feat/interior-de`)
+
+The user (2026-12-11), after the Fractal Forums thread "Julia set outlines: why bother with inverse
+iteration method?": "yes, let's work on these items next as part of beta 2" (interior distance
+estimation, convergent custom formulas' basins, a mean |z| for coloring hooks). This is the first.
+
+**The prototype** (`local/research_notes/Fractal coloring methods/prototype/interior_de/`, `ide.py`): the
+formula of the TODO entry (2026-08-14's attempt) holds its anchors: c = 0 gives d = 0.5 (the true distance
+0.25; a distance estimate is within a factor of about 2), the period-2 nucleus 0.25, and near the
+cardioid's neck no period is found (one flat color, as intended). Shaded by log2 of the distance in
+pixels, every component, satellites included, draws a clean gradient toward its edge; no mottle once the
+period is found with a tolerance.
+
+**The plan.**
+
+1. **Inside: Distance** (`InteriorMode::Distance`, key `distance`, `InteriorShading::Distance`), beside
+   Solid, Trap, Basin and Period, as §9's Inside combo foresaw. The interior palette at log2 of the
+   distance in output pixels times the interior's rate plus its offset, as Basin and Trap read their
+   values; one color where no period was found.
+2. **D3's walk computes it.** The walk (`period_walk_direct`, `period_walk_pert`) already starts on the
+   cycle, steps one period and accumulates log2 |λ|; with Distance it also carries the three other
+   derivatives (∂c, ∂z∂z, ∂c∂z, in floatexp: they grow as the component shrinks) and hands back
+   log2(d / texel) where it handed back log2 |λ| (which Distance does not read). So the value travels
+   exactly where the period's lanes already go: the single passes' aux, and from a chunk pass's exit
+   through the meta texel to the resolve (`period_aux_resolved`). The handoff that sank 2026-08-14's
+   attempt (the resolve had no `c`) does not arise: the walk has `c`, and the resolve only reads a
+   number. A `tail_on` bit (16) says to compute it; Period frames keep their arithmetic and text paths.
+3. **Where.** Where D3's period is found: the direct and df32 loops, `z^d + c` (d from 2 to 8, item 5),
+   the parameter plane (item 6), no masses, no custom formula. Floatexp and the rest: one
+   color, as Period. Every switch that asks "does the inside need the walk" asks
+   `InteriorMode::walks()` (Period or Distance): the walk pipelines, the whole live iterate, the
+   chunked exports that keep the repeat check, the zoom video's refusal.
+4. **Checks.** A CPU twin (`cycle::interior_distance`, the anchors as unit tests); the self-test's
+   period-inside group: the GPU's distance against the twin on direct and df32 views, chunked as one
+   pass bit for bit, and frames without Distance bit for bit as main's; a walk step with the Inside
+   combo on Distance; PLUTO.
+
+**As built (2026-12-12).**
+
+5. **The families.** The walk's formulas are `z^d + c` for d from 2 to 8 (the `fam_holo` families are
+   Multibrot 6 to 8, plain powers), so all of them take the distance, not only d 2 to 5.
+6. **A Julia view: one color.** Its pixels share `c`, so the parameter plane's estimate would give its
+   whole inside one value; a Julia set's own interior distance is by the starting z, another estimate.
+7. **⛔The Multibrot nucleus.** For d ≥ 3, f'' is 0 on the main component's cycle at c = 0, so the
+   denominator vanishes there and the estimate runs off to infinity nearby (the CPU twin says `None`
+   at exactly 0): the palette wrapped into rings at the center. The color pass caps the distance at 16
+   times the output's size. ⛔Not the output's size itself: zoomed into a component every distance was
+   past it and the whole view drew one flat color.
+8. **Checked (RTX 3080).** The twin's unit tests: the anchors, the main cardioid's closed form
+   (d = (1 − |λ|²)·|1 − λ| / 2), the period-2 bulb within a factor of 2 of its true distance and going
+   to 0 at its edge (three of the four fail when ∂z is advanced first). The self-test's period-inside
+   group 12/12: the GPU's log2 distance within 0.0007 of the twin's on the Mandelbrot set and Multibrot
+   3 (direct) and a period-159 minibrot at 3e6x (df32), chunked frames (2 and 77 passes) their one pass
+   to the texel; sabotaged the same way, the three comparisons fail (off by up to 2.7). Without
+   Distance: the 32 gate renders, and Period (direct, Multibrot 3, two minibrots, shaded by the trap) and
+   a Julia set's basins, bit for bit as main's build 8485 in PNG and EXR; `--gputest` the declared lines.
+9. **Cost.** As the period at the overview, the period-2 bulb and the df32 minibrot; about twice the
+   period's at a minibrot at 300x (38 against 20 ms, 960x720), whose large inside walks a moderate period
+   in floatexp. Frames without Distance are untouched.
+10. **The period's own speckle.** Inside a minibrot (300x) the period finds a multiple of the period,
+    or none, at scattered pixels (main's build draws the same speckle in Period); in Distance a multiple
+    gives about the same distance, so only the pixels with no period show (one color), near the
+    nucleus. And a view at a minibrot's nucleus in df32 (the airship at 1e8x) finds no period at all,
+    in Period as in Distance. D3's, not this step's.

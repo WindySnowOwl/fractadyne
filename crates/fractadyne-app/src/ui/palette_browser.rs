@@ -325,12 +325,12 @@ impl crate::FractadyneApp {
         Some(AtlasPalette { lut: l.entries, smooth: l.smooth })
     }
 
-    /// Whether the orbit trap or the period (D3) colors the inside, so the browser can choose the
-    /// inside's palette.
+    /// Whether the orbit trap, the period (D3) or the distance (G1) colors the inside, so the browser
+    /// can choose the inside's palette.
     pub(crate) fn browser_inside_available(&self) -> bool {
         matches!(
             self.coloring.interior_of(self.coloring.color_method),
-            crate::InteriorMode::Trap | crate::InteriorMode::Period
+            crate::InteriorMode::Trap | crate::InteriorMode::Period | crate::InteriorMode::Distance
         )
     }
 

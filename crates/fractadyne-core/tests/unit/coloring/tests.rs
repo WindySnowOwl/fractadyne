@@ -811,8 +811,8 @@ fn only_the_trap_alone_is_a_trap_frame_that_chunks() {
 
 /// The inside by its period (coloring plan D3): its key and its shading's keys are what files
 /// store; the choice of shading gives the GPU's (the multiplier's, or the trap's), whatever the
-/// method; only those two walk after a repeat; the period reads no statistic and its trap shading
-/// the trap.
+/// method; only those two, and the distance (G1), walk after a repeat; the period reads no statistic
+/// and its trap shading the trap.
 #[test]
 fn the_period_inside_shades_as_chosen_and_walks() {
     assert_eq!(InteriorMode::parse_key("period"), Some(InteriorMode::Period));
@@ -830,8 +830,54 @@ fn the_period_inside_shades_as_chosen_and_walks() {
         }
     }
     let walking: Vec<_> = InteriorShading::ALL.into_iter().filter(|s| s.walks()).collect();
-    assert_eq!(walking, [InteriorShading::Period, InteriorShading::PeriodTrap]);
+    assert_eq!(
+        walking,
+        [
+            InteriorShading::Period,
+            InteriorShading::PeriodTrap,
+            InteriorShading::Distance
+        ]
+    );
     assert_eq!(InteriorMode::Period.reads(), None);
     assert_eq!(PeriodShade::Multiplier.reads(), None);
     assert_eq!(PeriodShade::Trap.reads(), Some(Stat::Trap));
+}
+
+/// The inside by its distance (coloring plan G1, §13): its key is what files store; whatever the
+/// method, the colors or the period's shading, it shades as Distance; it walks (D3's walk finds it)
+/// and only it has the walk hand back the distance; it reads no statistic; every inside but one color
+/// is paletted.
+#[test]
+fn the_distance_inside_walks_and_hands_back_its_distance() {
+    assert_eq!(
+        InteriorMode::parse_key("distance"),
+        Some(InteriorMode::Distance)
+    );
+    assert_eq!(InteriorMode::Distance.key(), "distance");
+    for m in ColorMethod::ALL {
+        for own in [false, true] {
+            for shade in PeriodShade::ALL {
+                assert_eq!(
+                    InteriorShading::for_view(InteriorMode::Distance, m, own, shade),
+                    InteriorShading::Distance
+                );
+            }
+        }
+    }
+    let walking: Vec<_> = InteriorMode::ALL
+        .into_iter()
+        .filter(|m| m.walks())
+        .collect();
+    assert_eq!(walking, [InteriorMode::Period, InteriorMode::Distance]);
+    let distance: Vec<_> = InteriorShading::ALL
+        .into_iter()
+        .filter(|s| s.walks_distance())
+        .collect();
+    assert_eq!(distance, [InteriorShading::Distance]);
+    assert_eq!(InteriorMode::Distance.reads(), None);
+    let paletted: Vec<_> = InteriorMode::ALL
+        .into_iter()
+        .filter(|m| !m.paletted())
+        .collect();
+    assert_eq!(paletted, [InteriorMode::Solid]);
 }

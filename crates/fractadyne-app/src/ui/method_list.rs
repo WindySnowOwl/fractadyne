@@ -147,9 +147,11 @@ impl FractadyneApp {
         }
         // The basins' count rides the trap's lane: into or out of them the lane is computed anew
         // (their cycle is part of the iteration key), though both read the same statistic. So does
-        // the period's (D3: the walk after a repeat is part of the key).
+        // the period's (D3: the walk after a repeat is part of the key), and the distance's (G1: the
+        // walk hands back another value), into, out of or between them.
         if (to == crate::InteriorMode::Basin) != (from == crate::InteriorMode::Basin)
-            || (to == crate::InteriorMode::Period) != (from == crate::InteriorMode::Period)
+            || to.walks()
+            || from.walks()
         {
             return SwitchCost::Recalculates;
         }
@@ -304,10 +306,7 @@ impl FractadyneApp {
     /// interior palette selection").
     pub(crate) fn inside_palette_rows(&mut self, ui: &mut egui::Ui) {
         let inside = self.coloring.interior_of(self.coloring.color_method);
-        if !matches!(
-            inside,
-            crate::InteriorMode::Trap | crate::InteriorMode::Basin | crate::InteriorMode::Period
-        ) {
+        if !inside.paletted() {
             return;
         }
         let presets = fractadyne_color::PRESETS;
@@ -423,6 +422,7 @@ impl FractadyneApp {
             crate::InteriorMode::Trap => tr!(inside_trap_desc),
             crate::InteriorMode::Basin => tr!(inside_basin_desc),
             crate::InteriorMode::Period => tr!(inside_period_desc),
+            crate::InteriorMode::Distance => tr!(inside_distance_desc),
         });
         match self.inside_switch_cost(m) {
             SwitchCost::InUse => {}
@@ -443,6 +443,7 @@ pub(crate) fn inside_label(m: crate::InteriorMode) -> String {
         crate::InteriorMode::Trap => tr!(inside_trap),
         crate::InteriorMode::Basin => tr!(inside_basin),
         crate::InteriorMode::Period => tr!(inside_period),
+        crate::InteriorMode::Distance => tr!(inside_distance),
     }
 }
 

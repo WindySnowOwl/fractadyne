@@ -522,6 +522,9 @@ enum Screen {
     Period,
     /// ...and shaded by the trap instead of the multiplier: the inside changes again, the outside not.
     PeriodTrap,
+    /// ...and the inside by its distance to each component's edge (coloring plan G1): the inside
+    /// changes from the period's and varies, the outside not.
+    PeriodDistance,
     /// The orbit's shape (coloring plan F3): the seahorse valley under its spikes, the control, with
     /// the panel's Shape row...
     OrbitShapeSpike,
@@ -2233,6 +2236,7 @@ fn build_steps() -> Vec<Step> {
         screen("period-solid", Screen::PeriodSolid),
         screen("period", Screen::Period),
         screen("period-trap", Screen::PeriodTrap),
+        screen("period-distance", Screen::PeriodDistance),
         screen("orbit-shape-spike", Screen::OrbitShapeSpike),
         screen("orbit-shape-area", Screen::OrbitShapeArea),
         screen("orbit-shape-tail", Screen::OrbitShapeTail),
@@ -4814,6 +4818,8 @@ impl FractadyneApp {
     ///   is the screen over the inside's core (8x8 block means, as the basins' step: the screen
     ///   averages its texels, the export takes one sample a pixel).
     /// - `period-trap`: the trap's shading changes the inside from `period`'s, and not the outside.
+    /// - `period-distance`: the distance (G1) changes the inside from `period`'s and varies over its
+    ///   core, and does not change the outside.
     fn uitest_period_checks(
         &self,
         sc: Screen,
@@ -4905,6 +4911,45 @@ impl FractadyneApp {
                 pass("period-trap-shades-the-inside", detail)
             } else {
                 fail("period-trap-shades-the-inside", detail)
+            });
+            return;
+        }
+        // The inside by its distance (coloring plan G1): changed from the period's colors over the
+        // inside's core, varying there (a gradient toward each component's edge, not one color), and
+        // the outside as it was.
+        if matches!(sc, Screen::PeriodDistance) {
+            let Some((period_px, _)) = step("period")
+                .and_then(|r| r.inside_view.as_ref())
+                .filter(|b| b.1 == *size && b.0.len() == px.len())
+            else {
+                checks.push(fail(
+                    "period-distance",
+                    "no picture from the period step at this size".into(),
+                ));
+                return;
+            };
+            let (d_in, n_in) = diff(px, period_px, &core);
+            let (d_out, n_out) = diff(px, period_px, &is_out);
+            let luma: Vec<f64> = (0..w * h)
+                .filter(|i| core(*i))
+                .map(|i| {
+                    0.299 * px[i * 4] as f64
+                        + 0.587 * px[i * 4 + 1] as f64
+                        + 0.114 * px[i * 4 + 2] as f64
+                })
+                .collect();
+            let m = luma.iter().sum::<f64>() / luma.len().max(1) as f64;
+            let spread = (luma.iter().map(|v| (v - m) * (v - m)).sum::<f64>()
+                / luma.len().max(1) as f64)
+                .sqrt();
+            let detail = format!(
+                "{n_in} inside pixels changed from the period's colors by {d_in:.1}, their luma spread {spread:.1}; {n_out} outside pixels by {d_out:.2}"
+            );
+            let ok = n_in * 50 >= w * h && d_in >= 2.0 && spread >= 4.0 && d_out <= 1.0;
+            checks.push(if ok {
+                pass("period-distance-shades-the-inside", detail)
+            } else {
+                fail("period-distance-shades-the-inside", detail)
             });
             return;
         }
@@ -6454,7 +6499,7 @@ impl FractadyneApp {
             }
             // The home view (fixed iterations, Smooth, the inside in the outside palette): the
             // control, then the period under the multiplier's shading, then under the trap's.
-            Screen::PeriodSolid | Screen::Period | Screen::PeriodTrap => {
+            Screen::PeriodSolid | Screen::Period | Screen::PeriodTrap | Screen::PeriodDistance => {
                 if matches!(s, Screen::PeriodSolid) {
                     self.set_show_mode(crate::ShowMode::Set);
                     self.set_fractal(crate::FractalKind::Mandelbrot);
@@ -6468,10 +6513,11 @@ impl FractadyneApp {
                     self.coloring.period_strength =
                         fractadyne_core::coloring::PERIOD_STRENGTH_DEFAULT;
                 }
-                self.coloring.interior = Some(if matches!(s, Screen::PeriodSolid) {
-                    crate::InteriorMode::Solid
-                } else {
-                    crate::InteriorMode::Period
+                self.coloring.interior = Some(match s {
+                    Screen::PeriodSolid => crate::InteriorMode::Solid,
+                    // The inside by its distance (coloring plan G1), which the same walk finds.
+                    Screen::PeriodDistance => crate::InteriorMode::Distance,
+                    _ => crate::InteriorMode::Period,
                 });
                 self.coloring.period_shade = if matches!(s, Screen::PeriodTrap) {
                     fractadyne_core::coloring::PeriodShade::Trap
@@ -7796,6 +7842,7 @@ impl FractadyneApp {
                     | Screen::PeriodSolid
                     | Screen::Period
                     | Screen::PeriodTrap
+                    | Screen::PeriodDistance
                     | Screen::OrbitShapeSpike
                     | Screen::OrbitShapeArea
                     | Screen::OrbitShapeTail
@@ -8804,7 +8851,10 @@ impl FractadyneApp {
         }
 
         // ---- the inside by its period (coloring plan D3) ----
-        if let StepKind::Screen(sc @ (Screen::Period | Screen::PeriodTrap)) = step.kind {
+        if let StepKind::Screen(
+            sc @ (Screen::Period | Screen::PeriodTrap | Screen::PeriodDistance),
+        ) = step.kind
+        {
             self.uitest_period_checks(sc, ut, inside_view.as_ref(), ran_why, &mut checks);
         }
 

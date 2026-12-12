@@ -8132,7 +8132,10 @@ impl FractadyneApp {
             && trap.tail == 0
             && !(trap.inside.is_some() && basin.is_some())
             && !basin.is_some_and(|b| b.plane)
-            && self.coloring.interior_of(self.coloring.color_method) != crate::InteriorMode::Period
+            && !self
+                .coloring
+                .interior_of(self.coloring.color_method)
+                .walks()
             && actuators::can_chunk(self.perf.actuators.as_ref(), RenderMode::Floatexp)
     }
 
