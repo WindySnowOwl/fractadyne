@@ -242,7 +242,14 @@ pub(crate) fn stamp_watermark(pixels: &mut [f32], w: u32, h: u32, ov: &WmOverlay
 /// 8 — `formula_slice=` (a custom formula's slice, `formula_slice::Slice::line`). Written only by a
 /// sliced view, for the reason of 2: an older build would draw the formula untilted. A file
 /// without the key has none.
-pub(crate) const VIEW_FORMAT_VERSION: u32 = 8;
+///
+/// 9 — `mass1=` .. `mass4=` and `masses_falloff=` (design/masses.md §15, `masses_text`): the masses
+/// that pull, push or swirl the orbits, each number exact. Written only by a view with masses, for
+/// the reason of 2: an older build would draw the plain set. A file without the keys has none: the
+/// reader never keeps the masses on screen.
+pub(crate) const VIEW_FORMAT_VERSION: u32 = 9;
+/// What a view with masses writes (format 9), whatever else it is.
+pub(crate) const VIEW_FORMAT_MASSES: u32 = 9;
 /// What a sliced view writes (format 8), whatever else it is.
 pub(crate) const VIEW_FORMAT_SLICE: u32 = 8;
 /// What a turned view writes (format 7), whatever else it is.
@@ -374,6 +381,12 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     "formula", "formula_params",
     // Its slice, where it has one (format 8).
     "formula_slice",
+    // The masses (format 9, `masses_text`): `X,Y,PULL,SWIRL,SOFT` each, and how their pull falls off.
+    "mass1",
+    "mass2",
+    "mass3",
+    "mass4",
+    "masses_falloff",
     // A Life universe (format 3): the rule, the cells as one line of RLE runs at
     // `pattern_generation` (their top-left at `pattern_origin`), and the generation on screen —
     // reached again by running the difference, which Life's determinism makes exact.
@@ -1318,11 +1331,18 @@ impl FractadyneApp {
         // A sliced formula (format 8): an older build would draw it untilted.
         let sliced = self.fractal == FractalKind::Custom && self.custom.as_ref().is_some_and(|c| c.slice.is_some());
         let format = if sliced { format.max(VIEW_FORMAT_SLICE) } else { format };
+        // The masses (format 9): an older build would draw the plain set.
+        let masses = self.masses_metadata();
+        let format = if masses.is_empty() {
+            format
+        } else {
+            format.max(VIEW_FORMAT_MASSES)
+        };
         format!(
             "app=Fractadyne\nversion={}\nformat_version={}\nsaved_unix={}\nsaved={}\n\
              notes={}\nfractal={}\njulia={}\n{julia_c}\
              center_re={}\ncenter_im={}\n{scale}max_iter={}\nauto_iter={}\n\
-             palette={}\npalette_id={}\ncycle={}\n{}offset={}\naa={}\n{dual}{}{}{}{}{}",
+             palette={}\npalette_id={}\ncycle={}\n{}offset={}\naa={}\n{dual}{masses}{}{}{}{}{}",
             version_string(),
             format,
             secs,
@@ -1414,6 +1434,16 @@ impl FractadyneApp {
     /// [`Self::export_meta`] for the view on screen now.
     pub(crate) fn export_meta_live(&self) -> ExportMeta {
         self.export_meta(&self.viewport, self.julia_mode, self.dual.then_some(&self.julia_viewport), self.export.dual_mode)
+    }
+
+    /// The masses (`mass1=` .. and `masses_falloff=`, design/masses.md §15) for a family that takes
+    /// them, whether or not one moves an orbit now: a view keeps the masses placed in it. Empty
+    /// otherwise, so a view without masses is byte-identical to what it was before the keys existed.
+    pub(crate) fn masses_metadata(&self) -> String {
+        match self.masses.as_ref().filter(|_| self.fractal.takes_masses()) {
+            Some(m) => crate::masses_text::lines(m),
+            None => String::new(),
+        }
     }
 
     /// `rule=`, `pattern=` … for a Life view, `lsystem=` … for an L-system view; empty for every
@@ -1668,6 +1698,14 @@ impl FractadyneApp {
         }
         self.julia_mode =
             get("julia").map(|s| s == "1").unwrap_or(false) && self.fractal.supports_julia();
+        // The masses (format 9, design/masses.md §15): the file's, or none. A view without them never
+        // opens with the ones on screen, and a family that takes none leaves the keys unread.
+        let masses = crate::masses_text::read(get);
+        if !masses.repaired.is_empty() {
+            report.clamped.push("masses");
+        }
+        report.problems.extend(masses.problems);
+        self.masses = masses.masses.filter(|_| self.fractal.takes_masses());
         if let (Some(re), Some(im)) = (
             get("julia_c_re").and_then(|s| s.parse::<f64>().ok()),
             get("julia_c_im").and_then(|s| s.parse::<f64>().ok()),

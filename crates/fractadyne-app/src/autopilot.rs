@@ -582,8 +582,14 @@ impl FractadyneApp {
     /// Misiurewicz points are a Mandelbrot-set feature: any other formula, or Julia mode, dives
     /// toward detail instead and says so.
     fn start_misi_target_solve(&mut self, ctx: &egui::Context) {
-        if !self.fractal.caps().feature_solvers || self.julia_mode {
-            self.set_toast(tr!(autopilot_misi_needs_mandelbrot), ctx);
+        if !self.caps_now().feature_solvers || self.julia_mode {
+            // With masses the plain set's Misiurewicz points are not this picture's (`caps_now`).
+            let why = if self.fractal.caps().feature_solvers && !self.julia_mode {
+                tr!(masses_no_solver)
+            } else {
+                tr!(autopilot_misi_needs_mandelbrot)
+            };
+            self.set_toast(why, ctx);
             return;
         }
         let center = [self.viewport.center_x.clone(), self.viewport.center_y.clone()];

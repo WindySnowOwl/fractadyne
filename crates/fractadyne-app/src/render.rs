@@ -5017,6 +5017,34 @@ impl FractadyneApp {
         self.masses.clone().filter(|m| m.active() && self.fractal.takes_masses())
     }
 
+    /// The fractal's capabilities as the view has them now (design/masses.md §11, §15): its own
+    /// (`FractalKind::caps`), with the distance estimate, the minibrot finder and the feature solvers
+    /// off while masses move the orbits (no derivative is carried, and the plain set's features are not
+    /// this picture's). Every control that asks those three asks this, and gives the reason
+    /// [`Self::no_derivative_reason`] or `masses_no_solver` when the masses, not the family, are why.
+    pub(crate) fn caps_now(&self) -> fractadyne_core::formula::FormulaCaps {
+        let mut caps = self.fractal.caps();
+        if self.masses_now().is_some() {
+            caps.distance_estimate = false;
+            caps.nucleus_finder = false;
+            caps.feature_solvers = false;
+        }
+        caps
+    }
+
+    /// Why there is no distance estimate here, for a control it grays out: the masses where the family
+    /// has one, else the family.
+    pub(crate) fn no_derivative_reason(&self) -> String {
+        if self.fractal.caps().distance_estimate {
+            tr!(masses_no_derivative)
+        } else {
+            tr!(
+                coloring_needs_derivative,
+                family = self.fractal.display_name()
+            )
+        }
+    }
+
     /// The early stop for a view's inside pixels (coloring plan D4 point 3): a Julia view's cycle point
     /// and the radius within which an orbit is settled (`fractadyne_core::cycle::stop_radius`), for an
     /// inside that needs nothing more from the orbit: one color (Solid, or the method's own when it is
@@ -7853,6 +7881,13 @@ impl FractadyneApp {
     /// A view of `c`'s, for a Julia view too: there it tells apart all that differ, and more.
     pub(crate) fn custom_key_for(&self, fractal: FractalKind) -> u64 {
         self.custom_shader_for(fractal, false).map_or(0, |s| s.picture)
+    }
+
+    /// [`Self::custom_key_for`] the fractal on screen, with the masses' key (`Masses::key`, 0 without
+    /// any that moves an orbit): what a cache of the picture changes with besides the view (the ambient
+    /// period readout's view, the overview map; design/masses.md §15).
+    pub(crate) fn values_key_now(&self) -> u64 {
+        self.custom_key_for(self.fractal) ^ self.masses_now().map_or(0, |m| m.key())
     }
 
     /// The custom formula a reference orbit for `fractal` is built from: `Some` only for a

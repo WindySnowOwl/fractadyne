@@ -224,7 +224,10 @@ impl crate::FractadyneApp {
             BandTexture::Triangle => tr!(color_method_triangle),
         };
         let e = &self.effects;
-        let drawn = self.fractal.caps().distance_estimate && e.light && e.light_steep && e.light_highlight > 0.0;
+        let drawn = self.caps_now().distance_estimate
+            && e.light
+            && e.light_steep
+            && e.light_highlight > 0.0;
         ui.add_enabled_ui(drawn, |ui| {
             labelled(ui, &tr!(panel_stat_gloss), |ui| {
                 egui::ComboBox::from_id_salt("panel_stat_gloss")
@@ -1529,7 +1532,8 @@ impl FractadyneApp {
                 if life {
                     self.life_coloring_rows(ui);
                 } else {
-                let caps = self.fractal.caps();
+                // As the view has them: no distance estimate with masses either (`caps_now`).
+                let caps = self.caps_now();
                 labelled(ui, &tr!(panel_method), |ui| {
                     if std::mem::take(&mut self.dialogs.open_method_list) {
                         // The combo box's own id rule (see the fractal dropdown in menus.rs).
@@ -1568,6 +1572,10 @@ impl FractadyneApp {
                 });
                 if let Some(l) = self.coloring.color_method.lacks(caps) {
                     let note = match l {
+                        // The masses' reason where the family has a distance estimate of its own.
+                        fractadyne_core::coloring::Lacks::DistanceEstimate if self.fractal.caps().distance_estimate => {
+                            tr!(masses_method_no_derivative)
+                        }
                         fractadyne_core::coloring::Lacks::DistanceEstimate => {
                             tr!(panel_method_no_derivative, family = self.fractal.display_name())
                         }
@@ -2025,6 +2033,16 @@ impl FractadyneApp {
                 });
 
                 });
+                // The masses (design/masses.md §4 point 1, §15), for a family that takes them; open from
+                // the start when the view has some.
+                if self.fractal.takes_masses() {
+                    egui::CollapsingHeader::new(tr!(masses_section))
+                        .id_salt("fractadyne.panel.masses")
+                        .default_open(self.masses.is_some())
+                        .show(ui, |ui| self.masses_section(ui))
+                        .header_response
+                        .on_hover_text(tr!(masses_section_hover));
+                }
                 let effects = egui::CollapsingHeader::new(tr!(panel_section_effects))
                     .id_salt("fractadyne.panel.effects")
                     .default_open(false)
@@ -2034,14 +2052,16 @@ impl FractadyneApp {
                 // a family without a derivative does not have: both are grayed out there with the
                 // reason. A switch already on stays on (it comes back with a family that has one),
                 // and the note says it does nothing here.
-                let has_de = self.fractal.caps().distance_estimate;
-                let no_de = tr!(coloring_needs_derivative, family = self.fractal.display_name());
+                // Nor with masses (`caps_now`), which say so themselves (design/masses.md §15).
+                let has_de = self.caps_now().distance_estimate;
+                let no_de = self.no_derivative_reason();
                 if !has_de && (self.effects.light || self.effects.de || self.effects.edge || self.effects.grid || self.coloring.rays) {
-                    ui.label(
-                        egui::RichText::new(tr!(panel_effects_no_de, family = self.fractal.display_name()))
-                            .small()
-                            .color(ui.visuals().warn_fg_color),
-                    );
+                    let note = if self.fractal.caps().distance_estimate {
+                        tr!(masses_effects_no_de)
+                    } else {
+                        tr!(panel_effects_no_de, family = self.fractal.display_name())
+                    };
+                    ui.label(egui::RichText::new(note).small().color(ui.visuals().warn_fg_color));
                 }
                 ui.add_enabled(has_de, egui::Checkbox::new(&mut self.effects.light, tr!(panel_relief_lighting)))
                     .on_hover_text(tr!(panel_relief_lighting_hover))

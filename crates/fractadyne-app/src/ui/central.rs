@@ -1142,10 +1142,19 @@ impl FractadyneApp {
                         .complex_at_pixel_f64(l.x as f64 * ppp, l.y as f64 * ppp)
                 });
 
-                // Pan with left-drag (unless dragging a zoom box, or drawing Life cells); with Ctrl, turn
-                // the view instead (design/view-rotation.md R4), the picture following the pointer.
+                // A press on a mass's marker drags the mass, not the view (design/masses.md §4 point 2).
+                let mass_drag = !zoom_boxing
+                    && !life_draw
+                    && self.mass_marker_drag(&response, rect, ppp, ctx, false);
+
+                // Pan with left-drag (unless dragging a zoom box, a mass, or drawing Life cells); with
+                // Ctrl, turn the view instead (design/view-rotation.md R4), the picture following the pointer.
                 let turning = ctx.input(|i| i.modifiers.command) && self.fractal.is_escape_time();
-                if !zoom_boxing && !life_draw && response.dragged_by(egui::PointerButton::Primary) {
+                if !zoom_boxing
+                    && !life_draw
+                    && !mass_drag
+                    && response.dragged_by(egui::PointerButton::Primary)
+                {
                     let d = response.drag_delta();
                     if turning {
                         if let Some(t) = response.interact_pointer_pos().and_then(|p| drag_turn_degrees(rect.center(), p, d)) {
@@ -1386,7 +1395,11 @@ impl FractadyneApp {
                 ];
                 // Pan reprojection: while dragging, translate the last detailed frame instead
                 // of re-rendering coarse (see `nav_and_draw` for the full rationale).
-                let panning = !zoom_boxing && self.pointer.box_start.is_none() && !life_draw && !turning;
+                let panning = !zoom_boxing
+                    && self.pointer.box_start.is_none()
+                    && !life_draw
+                    && !turning
+                    && !mass_drag;
                 if response.drag_started_by(egui::PointerButton::Primary) && panning {
                     self.pointer.pan_px = egui::Vec2::ZERO;
                     self.pointer.pan_view = Some(0);
@@ -1496,6 +1509,15 @@ impl FractadyneApp {
                         self.draw_orbit(&painter, rect, &self.viewport, cpx, self.julia_mode, ppp);
                     }
                 }
+
+                // The masses' markers, over the picture (design/masses.md §4 point 2).
+                self.draw_mass_markers(
+                    &ui.painter_at(rect),
+                    rect,
+                    ppp,
+                    response.hover_pos(),
+                    false,
+                );
 
                 // Draw the in-progress box-zoom selection on top of the fractal.
                 if let Some(start) = self.pointer.box_start {

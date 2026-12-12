@@ -467,8 +467,13 @@ impl crate::FractadyneApp {
             .default_height(460.0)
             .resizable(true)
             .show(ctx, |ui| {
-                if !self.fractal.caps().feature_solvers {
-                    ui.label(tr!(misi_mandelbrot_only));
+                if !self.caps_now().feature_solvers {
+                    // With masses its points are the plain set's, not this picture's (`caps_now`).
+                    ui.label(if self.fractal.caps().feature_solvers {
+                        tr!(masses_no_solver)
+                    } else {
+                        tr!(misi_mandelbrot_only)
+                    });
                     return;
                 }
                 ui.horizontal(|ui| {

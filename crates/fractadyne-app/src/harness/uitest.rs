@@ -350,6 +350,19 @@ enum Screen {
     TurnedCtrlDrag,
     /// The keys (R4): `[`, `[` and Shift+`]` turn the view 15 + 15 - 1 = 29 degrees.
     TurnedKeys,
+    /// The masses' markers (design/masses.md §15): one mass on a shallow view, no pointer (the base,
+    /// for the eye; first in the walk its mass is off the drag's start). ⛔Not for nothing: a walk's
+    /// first step is set up before the window has its size. The drag step, first, placed its mass by
+    /// a view 1280x720 px that was 976x735 at the press, missed the marker and panned the view
+    /// (2026-12-11)...
+    MassMarkerBase,
+    /// ...then the same with the marker pressed and dragged through egui's input ([`MASS_DRAG`]). The
+    /// mass ends under the release and the view stays where it was (direct arithmetic: the picture
+    /// follows the drag)...
+    MassMarkerDrag,
+    /// ...and the same at [`MASS_DRAG_DEEP_MAG`], past direct arithmetic, where the marker follows the
+    /// drag and the release puts the mass there.
+    MassMarkerDragDeep,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -1188,6 +1201,12 @@ const TURNED_CLICK_FACTOR: f32 = 4.0;
 /// The Ctrl+drag, from right of the view's center to above it, as fractions of the view's rect: a
 /// quarter turn counterclockwise whatever the rect's shape.
 const TURNED_CTRL_DRAG: ((f32, f32), (f32, f32)) = ((0.80, 0.50), (0.50, 0.20));
+/// The mass-marker steps' drag, from the mass's marker to where it is let go, as fractions of the
+/// view's rect.
+const MASS_DRAG: ((f32, f32), (f32, f32)) = ((0.40, 0.40), (0.60, 0.55));
+/// The `mass-marker-drag-deep` step's magnification: past direct arithmetic (1e4x), short of where
+/// the markers hide (2^43).
+const MASS_DRAG_DEEP_MAG: f64 = 1.0e9;
 
 /// The `julia-linked*` steps' c: outside the set, its critical orbit escaping after 17 iterations
 /// (`--render-iter`: the set's count at c 16.90, the Julia count at z = c 15.90).
@@ -2335,6 +2354,9 @@ fn build_steps() -> Vec<Step> {
         screen("turned-dial-reset", Screen::TurnedDialReset),
         screen("turned-ctrl-drag", Screen::TurnedCtrlDrag),
         screen("turned-keys", Screen::TurnedKeys),
+        screen("mass-marker-base", Screen::MassMarkerBase),
+        screen("mass-marker-drag", Screen::MassMarkerDrag),
+        screen("mass-marker-drag-deep", Screen::MassMarkerDragDeep),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2414,7 +2436,16 @@ impl FractadyneApp {
                 if matches!(step.kind, StepKind::Screen(Screen::PanDrag)) {
                     ut.pan_rec_from = crate::diag::frame_record::since(0).1;
                 }
-                if matches!(step.kind, StepKind::Screen(Screen::TurnedDrag | Screen::TurnedClick | Screen::TurnedCtrlDrag)) {
+                if matches!(
+                    step.kind,
+                    StepKind::Screen(
+                        Screen::TurnedDrag
+                            | Screen::TurnedClick
+                            | Screen::TurnedCtrlDrag
+                            | Screen::MassMarkerDrag
+                            | Screen::MassMarkerDragDeep
+                    )
+                ) {
                     ut.turned_before = Some(self.viewport.clone());
                 }
                 if matches!(
@@ -2461,6 +2492,9 @@ impl FractadyneApp {
                         | Screen::TurnedDialReset
                         | Screen::TurnedCtrlDrag
                         | Screen::TurnedKeys
+                        | Screen::MassMarkerBase
+                        | Screen::MassMarkerDrag
+                        | Screen::MassMarkerDragDeep
                         | Screen::WalkBackSmooth
                         | Screen::WalkBackTrap
                         | Screen::WalkBackAgain,
@@ -5437,8 +5471,10 @@ impl FractadyneApp {
         self.coloring.angle_phase = 0.0;
         self.coloring.binary_decomposition = false;
         self.coloring.rays = false;
-        // ...or the relief's slope from the distance (each `relief-*` step sets its own, C5).
+        // ...or the relief's slope from the distance (each `relief-*` step sets its own, C5)...
         self.effects.light_steep = false;
+        // ...or masses (each `mass-marker-*` step sets its own).
+        self.masses = None;
         self.blinken.size = crate::blinken::Size::Off;
         self.blinken.pinned_help = None;
         self.dialogs.help_open = false;
@@ -6097,6 +6133,65 @@ impl FractadyneApp {
                 }
                 q.push_back(ViewRelease(x1, y1));
                 self.harness.uitest_pointer = q;
+            }
+            // One mass where the drag starts, on a plain view of the set: the home view, or 1e9x at
+            // the turned steps' point, unturned; the base without the drag.
+            Screen::MassMarkerBase | Screen::MassMarkerDrag | Screen::MassMarkerDragDeep => {
+                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
+                use fractadyne_core::masses::{Falloff, Mass, Masses};
+                let deep = matches!(s, Screen::MassMarkerDragDeep);
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.render_cfg.aa = 1;
+                self.render_cfg.auto_iter = false;
+                self.render_cfg.max_iter = 2_000;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.normalize_live = false;
+                self.effects.light = false;
+                self.dialogs.minimap = false;
+                self.click_zoom = false;
+                let (cx, cy, mag) = if deep {
+                    (
+                        -0.743_643_887_037_158_7,
+                        0.131_825_904_205_311_9,
+                        MASS_DRAG_DEEP_MAG,
+                    )
+                } else {
+                    (-0.5, 0.0, 1.0)
+                };
+                self.viewport.set_center_mag(
+                    fractadyne_core::BigFloat::from_f64(cx, 64),
+                    fractadyne_core::BigFloat::from_f64(cy, 64),
+                    mag,
+                );
+                self.viewport.rotation = 0.0;
+                let ((x0, y0), (x1, y1)) = MASS_DRAG;
+                let (mx, my) = self.viewport.complex_at_pixel_f64(
+                    f64::from(x0) * self.viewport.width_px,
+                    f64::from(y0) * self.viewport.height_px,
+                );
+                self.masses = Some(Masses::new(
+                    vec![Mass {
+                        x: mx,
+                        y: my,
+                        ..Mass::NEW
+                    }],
+                    Falloff::Plane,
+                    0.0,
+                ));
+                self.invalidate_refs();
+                self.pointer.settle_t = [-1.0e9, -1.0e9];
+                if !matches!(s, Screen::MassMarkerBase) {
+                    let mut q = std::collections::VecDeque::new();
+                    q.push_back(ViewMove(x0, y0));
+                    q.push_back(ViewPress(x0, y0));
+                    for k in 1..=15 {
+                        let f = k as f32 / 15.0;
+                        q.push_back(ViewMove(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
+                    }
+                    q.push_back(ViewRelease(x1, y1));
+                    self.harness.uitest_pointer = q;
+                }
             }
             Screen::MisiDiveA => {
                 self.set_show_mode(crate::ShowMode::Set);
@@ -8762,6 +8857,58 @@ impl FractadyneApp {
                     self.perf.layout.light_dial,
                     self.harness.uitest_pointer.len(),
                     self.harness.uitest_dial_waits
+                ),
+            });
+        }
+
+        // ---- the masses' markers (design/masses.md §15) ----
+        if let StepKind::Screen(sc @ (Screen::MassMarkerDrag | Screen::MassMarkerDragDeep)) =
+            step.kind
+        {
+            let deep = matches!(sc, Screen::MassMarkerDragDeep);
+            let vp = &self.viewport;
+            let (_, (x1, y1)) = MASS_DRAG;
+            let release = (f64::from(x1) * vp.width_px, f64::from(y1) * vp.height_px);
+            let off = self
+                .masses
+                .as_ref()
+                .and_then(|m| m.list().first().copied())
+                .map(|m| {
+                    let (x, y) = vp.pixel_of_f64((m.x, m.y));
+                    (x - release.0).hypot(y - release.1)
+                });
+            let still = ut.turned_before.as_ref().is_some_and(|b| {
+                b.center_x == vp.center_x
+                    && b.center_y == vp.center_y
+                    && b.units_per_pixel == vp.units_per_pixel
+            });
+            // The arithmetic the step means to drag in, asked, not assumed.
+            let direct = self
+                .live_render_mode(self.fractal, false, vp.magnification())
+                .is_direct();
+            let left = self.harness.uitest_pointer.len();
+            let held = self.pointer.mass_drag.is_some();
+            // The view's size its mass was placed by, against the one pressed (`MassMarkerBase`).
+            let placed_by = ut.turned_before.as_ref().map_or_else(
+                || "?".to_string(),
+                |b| format!("{}x{}", b.width_px, b.height_px),
+            );
+            checks.push(Check {
+                name: if deep {
+                    "a mass's marker dragged past direct arithmetic puts the mass under the release, the view still".into()
+                } else {
+                    "a mass's marker dragged puts the mass under the release, the view still".into()
+                },
+                verdict: if off.is_some_and(|o| o < 1.5) && still && direct != deep && left == 0 && !held { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "{:.3e}x, {}: the mass {} px from the release at ({:.1}, {:.1}); the view stayed put: {still}; {left} pointer events left; a drag still held: {held}; the view {placed_by} px as its mass was placed, {}x{} now",
+                    vp.magnification(),
+                    if direct { "direct" } else { "perturbation" },
+                    off.map_or_else(|| "none (no mass)".to_string(), |o| format!("{o:.2}")),
+                    release.0,
+                    release.1,
+                    vp.width_px,
+                    vp.height_px
                 ),
             });
         }

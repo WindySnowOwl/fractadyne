@@ -113,6 +113,8 @@ impl crate::FractadyneApp {
             // Same allow-listed, clamped loader the Open dialog uses — a location file is
             // untrusted input whether a person or a script hands it over.
             let load = self.load_view_metadata(&text);
+            // `--mass` wins over the file's masses, or its having none.
+            self.keep_cli_masses();
             if let Some(v) = load.newer {
                 eprintln!(
                     "fractadyne: --shot: {} declares format_version {v}, newer than this \

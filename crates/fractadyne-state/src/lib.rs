@@ -791,6 +791,12 @@ pub struct SessionState {
     /// L-systems.
     #[serde(default)]
     pub lsystem: String,
+    /// The masses that pull, push or swirl the orbits (design/masses.md §15), as the lines a view
+    /// file carries (`mass1=` .. `mass4=`, `masses_falloff=`), every setting exact. Kept whichever
+    /// family is shown, as the panel keeps them; empty without masses, and in a session from before
+    /// them.
+    #[serde(default)]
+    pub masses: String,
     /// Julia mode + parameter `c` (the view state that pairs with center/zoom).
     #[serde(default)]
     pub julia_mode: bool,
@@ -1451,6 +1457,7 @@ impl Default for SessionState {
             formula_textbook: false,
             life: String::new(),
             lsystem: String::new(),
+            masses: String::new(),
             julia_mode: false,
             julia_c_re: default_julia_c_re(),
             julia_c_im: default_julia_c_im(),

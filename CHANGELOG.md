@@ -52,16 +52,20 @@ detail is in the git history.
   how crowded they are and how far out. State, the look before, stays the default. Ages are counted
   from when the pattern loads or the coloring is chosen. View files and the session keep the choice,
   and the section shows only what colors a Life view: the palette and its look, and Offset.
-- **Masses that pull or push the orbits, from the command line for now.** `--mass X,Y,PULL` places a
-  mass in the plane the orbits move in; each step of every orbit is pulled toward it, so the set
-  grows hooks, curls and buds toward an attractor, and a negative pull bites holes in it and turns
-  parts of it to dust. Two more values, SWIRL and SOFT, turn the pull sideways round the mass and set
-  how close in it is strongest. Up to four masses, and `--mass-falloff 2` for a pull that falls off as
-  1/r² in place of 1/r. They apply to the Mandelbrot set, the Multibrot sets, Burning Ship and their
-  Julia sets. The window and rendered images draw them at any depth, past about 1e5x more slowly than
-  without them. Distance colorings and lighting are off with masses, and the Basins inside colors a
-  Julia set's inside one color (the masses move the cycle it is colored by). A panel for them, view
-  files and tours, and masses that orbit each other are planned.
+- **Masses that pull or push the orbits.** Controls ▸ Masses places up to four masses in the plane
+  the orbits move in (or `--mass X,Y,PULL` on the command line); each step of every orbit is pulled
+  toward them, so the set grows hooks, curls and buds toward an attractor, and a negative pull bites
+  holes in it and turns parts of it to dust. A mass's swirl turns the pull sideways round it and its
+  softness sets how close in it is strongest; the pull falls off as 1/r, or as 1/r² (`--mass-falloff
+  2`). A ring on the view marks each mass: drag it to move the mass, shallower than about 1e13x. They
+  apply to the Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets. The window and
+  rendered images draw them at any depth, past about 1e5x more slowly than without them. Distance
+  colorings and lighting are off with masses, and so are the minibrot finder, Go to's features,
+  Misiurewicz browsing and snap zoom, which find the plain set's features; each grayed-out control
+  says the masses are why. The Basins inside colors a Julia set's inside one color (the masses move
+  the cycle it is colored by). The session, saved views, bookmarks, shared locations and exported
+  images keep the masses, every setting exactly, and a tour's keyframes can place them and move them
+  (`masses`, `masses_falloff`, tour format 7). Masses that orbit each other are planned.
 - **The self-test no longer reads the graphics card as slow right after a cold start.** It times
   the card before its checks, and from a fresh install or update it does so straight after about
   12 seconds of shader compiling with the card idle. The card's clock had sometimes not come up

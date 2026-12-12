@@ -81,6 +81,7 @@ mod formula_slice;
 mod formula_sliders;
 mod fractal;
 mod life_view;
+mod masses_text;
 pub(crate) use life_view::UiPointer;
 mod lsystem_view;
 mod driver_cache;
@@ -979,6 +980,8 @@ struct CrashView {
     rotation: f64,
     max_iter: u32,
     auto_iter: bool,
+    /// The masses the frame drew (`masses_now`, design/masses.md §15), written only when there are.
+    masses: Option<fractadyne_core::masses::Masses>,
 }
 
 /// Process-global so the wgpu device-lost callback (a different thread, no `&self`) can reach it,
@@ -1003,7 +1006,7 @@ pub(crate) fn crash_view_fdn() -> Option<String> {
     let v = g.as_ref()?;
     Some(format!(
         "app=Fractadyne\nfractal={}\njulia={}\njulia_c_re={:.17e}\njulia_c_im={:.17e}\n\
-         center_re={}\ncenter_im={}\nupp_log2={:.17e}\nzoom={}\n{}max_iter={}\nauto_iter={}\n{}",
+         center_re={}\ncenter_im={}\nupp_log2={:.17e}\nzoom={}\n{}max_iter={}\nauto_iter={}\n{}{}",
         v.fractal.name(),
         v.julia as u32,
         v.julia_c.0,
@@ -1018,6 +1021,10 @@ pub(crate) fn crash_view_fdn() -> Option<String> {
         v.custom
             .as_ref()
             .map(|c| c.view_lines())
+            .unwrap_or_default(),
+        v.masses
+            .as_ref()
+            .map(masses_text::lines)
             .unwrap_or_default(),
     ))
 }
@@ -7300,6 +7307,9 @@ struct PointerState {
     /// (`wheel_gain`).
     wheel_rate: f64,
     wheel_t: f64,
+    /// A mass whose marker is being dragged (design/masses.md §4 point 2; `ui::masses_panel`,
+    /// `mass_marker_drag`).
+    mass_drag: Option<ui::masses_panel::MassDrag>,
 }
 
 /// How the fractal is *computed* (not colored): iteration budget + auto-scale, the perturbation
@@ -8414,6 +8424,10 @@ struct FractadyneApp {
     /// step. Set by `--mass` for now (design step 3); the panel, the session and the view files come
     /// with steps 6 and 7.
     pub(crate) masses: Option<fractadyne_core::masses::Masses>,
+    /// The masses `--mass` gave, kept to put back after a harness loads its location file
+    /// ([`Self::keep_cli_masses`]): a view file without masses has none (format 9), and the command
+    /// line's ask wins.
+    cli_masses: Option<fractadyne_core::masses::Masses>,
     /// Active scripted camera tour / benchmark (None when idle).
     playback: Option<Playback>,
     /// The viewer's own iteration budget + coloring, saved while a tour overrides them and
@@ -9479,6 +9493,8 @@ impl FractadyneApp {
         // through the app).
         let life_text = s.life.clone();
         let lsystem_text = s.lsystem.clone();
+        // The masses (design/masses.md §15), as a view file's lines.
+        let masses_saved = s.masses.clone();
         // The center's expression and the dual view's Julia pane camera, put back once the app
         // exists (review findings 11 and 8). Not after a GPU-loss relaunch, which opens at Home.
         let center_expr_text = s.center_expr.clone();
@@ -9566,6 +9582,7 @@ impl FractadyneApp {
             basin_cache: std::cell::RefCell::new(None),
             cycle_stop_cache: std::cell::RefCell::new(None),
             masses: None,
+            cli_masses: None,
             playback: None,
             last_script: s.last_script.clone().map(std::path::PathBuf::from),
             last_dir: s.last_dir.clone().map(std::path::PathBuf::from),
@@ -9961,6 +9978,16 @@ impl FractadyneApp {
                 diag::log_line("start", &format!("saved L-system dropped: {e}"));
             }
         }
+        // The masses (design/masses.md §15), read as a view file's, repaired rather than dropped; a
+        // `--mass` on the command line replaces them below (`apply_cli_masses`). Kept after a GPU-loss
+        // relaunch too: the masses are not where a device was lost, the view is.
+        if !masses_saved.trim().is_empty() {
+            let read = masses_text::read_text(&masses_saved);
+            for p in &read.problems {
+                diag::log_line("start", &format!("saved masses: {p}"));
+            }
+            app.masses = read.masses;
+        }
         if !restarted_after_gpu_loss {
             if !center_expr_text.trim().is_empty() {
                 let get = |k: &str| {
@@ -10177,6 +10204,15 @@ impl FractadyneApp {
         app
     }
 
+    /// Put the command line's masses back after a harness loaded its location file (`--shot`, the
+    /// soak, the zoom test): a view file without masses has none (format 9, design/masses.md §15), and
+    /// `--mass` on the command line wins over the file. Nothing without `--mass`.
+    pub(crate) fn keep_cli_masses(&mut self) {
+        if let Some(m) = &self.cli_masses {
+            self.masses = Some(m.clone());
+        }
+    }
+
     /// The masses (design/masses.md), for every launch: `--mass X,Y,PULL[,SWIRL[,SOFT]]`, up to four,
     /// and `--mass-falloff 1|2`. A value the arithmetic would repair (`Mass::held`) is refused here
     /// instead: a typed setting is never changed without a word. A render of a family the masses do
@@ -10235,6 +10271,27 @@ impl FractadyneApp {
             },
         };
         self.masses = Some(Masses::new(list, falloff, 0.0));
+        self.cli_masses = self.masses.clone();
+        // With masses there is no distance estimate (`caps_now`): a distance coloring or effect asked
+        // for changes nothing, and is said, as a family's own lack is in `apply_cli_render`.
+        if self.masses_now().is_some() && self.fractal.caps().distance_estimate {
+            let has = |flag: &str| args.iter().any(|a| a == flag);
+            if has("--method") && self.coloring.color_method.needs_distance_estimate() {
+                eprintln!("fractadyne: --method distance: with masses there is no distance estimate, so the picture is one color.");
+            }
+            for flag in [
+                "--light",
+                "--de",
+                "--edge",
+                "--edge-inside",
+                "--equipotentials",
+                "--equipotential-rays",
+            ] {
+                if has(flag) {
+                    eprintln!("fractadyne: {flag} has no effect: with masses there is no distance estimate.");
+                }
+            }
+        }
     }
 
     /// Configure the view from `--render` CLI options (fractal / center / zoom / size
@@ -11755,6 +11812,12 @@ impl FractadyneApp {
             formula_textbook: self.formula_dialog.textbook,
             life: self.life_lines(),
             lsystem: self.lsystem_lines(),
+            // Whichever family is shown, as the panel keeps them (design/masses.md §15).
+            masses: self
+                .masses
+                .as_ref()
+                .map(masses_text::lines)
+                .unwrap_or_default(),
             julia_mode: self.julia_mode,
             // Never a non-finite constant: it would come back on every launch (review finding 6).
             julia_c_re: if self.julia_c.0.is_finite() && self.julia_c.1.is_finite() { self.julia_c.0 } else { -0.8 },
@@ -12490,6 +12553,7 @@ impl FractadyneApp {
                 rotation: self.viewport.rotation,
                 max_iter: self.render_cfg.max_iter,
                 auto_iter: self.render_cfg.auto_iter,
+                masses: self.masses_now(),
             });
         }
     }
@@ -12650,7 +12714,7 @@ impl FractadyneApp {
         format!(
             "{}/{:x}:{}|{}|{}|{}",
             self.fractal.formula_id(),
-            self.custom_key_for(self.fractal),
+            self.values_key_now(),
             self.julia_mode as u8,
             fmt_zoom_field(self.viewport.log2_magnification()),
             fractadyne_core::to_decimal_string(&self.viewport.center_x),
@@ -13255,6 +13319,9 @@ impl FractadyneApp {
 
         // Ctrl+drag turns the pane instead of panning it (design/view-rotation.md R4).
         let turning = ctx.input(|i| i.modifiers.command) && self.fractal.is_escape_time();
+        // A press on a mass's marker drags the mass, not the pane (design/masses.md §4 point 2): asked
+        // before `vp` borrows the pane's viewport.
+        let mass_drag = !zoom_boxing && self.mass_marker_drag(&resp, rect, ppp, ctx, is_julia);
         let vp = if is_julia {
             &mut self.julia_viewport
         } else {
@@ -13311,7 +13378,7 @@ impl FractadyneApp {
             vp.zoom_at(w * 0.5, h * 0.5, factor); // then zoom the box to fill
         }
         // Plain drag pans (unless we're dragging a zoom box); Ctrl+drag turns.
-        if !zoom_boxing && resp.dragged_by(egui::PointerButton::Primary) {
+        if !zoom_boxing && !mass_drag && resp.dragged_by(egui::PointerButton::Primary) {
             let d = resp.drag_delta();
             if turning {
                 if let Some(t) = resp.interact_pointer_pos().and_then(|p| crate::ui::central::drag_turn_degrees(rect.center(), p, d)) {
@@ -13443,13 +13510,18 @@ impl FractadyneApp {
         // settles. Without this the coarse moving preview shows no detail at deep zoom, so you
         // can't see what you're panning toward. `pan_px` accumulates the same device-pixel
         // deltas fed to `pan_pixels`, so the slide matches the eventual settled render exactly.
-        if resp.drag_started_by(egui::PointerButton::Primary) && !zoom_boxing && !turning {
+        if resp.drag_started_by(egui::PointerButton::Primary)
+            && !zoom_boxing
+            && !turning
+            && !mass_drag
+        {
             self.pointer.pan_px = egui::Vec2::ZERO;
             self.pointer.pan_view = Some(view_id);
         }
         if self.pointer.pan_view == Some(view_id)
             && !zoom_boxing
             && !turning
+            && !mass_drag
             && resp.dragged_by(egui::PointerButton::Primary)
         {
             let d = resp.drag_delta();
@@ -13535,6 +13607,8 @@ impl FractadyneApp {
             self.uitest_note_drawn(&params);
         }
         add_mandelbrot(ui.painter(), rect, params);
+        // The masses' markers, over the pane's picture (design/masses.md §4 point 2).
+        self.draw_mass_markers(&ui.painter_at(rect), rect, ppp, resp.hover_pos(), is_julia);
         resp
     }
 
@@ -13571,8 +13645,14 @@ impl FractadyneApp {
     ///   next report about it has no evidence to work from (this one arrived with none).
     fn find_minibrot(&mut self, ctx: &egui::Context) {
         let formula = self.fractal.formula_id();
-        if !self.fractal.caps().nucleus_finder {
-            self.set_toast(tr!(app_feature_needs_holomorphic), ctx);
+        if !self.caps_now().nucleus_finder {
+            // With masses the family has a finder, but the plain set's minibrots are not these.
+            let why = if self.fractal.caps().nucleus_finder {
+                tr!(masses_no_solver)
+            } else {
+                tr!(app_feature_needs_holomorphic)
+            };
+            self.set_toast(why, ctx);
             return;
         }
         if self.julia_mode {
@@ -13678,8 +13758,14 @@ impl FractadyneApp {
     /// working. The worker runs the pure core calls; everything needing `&self` waits for
     /// [`poll_feature_solve`](Self::poll_feature_solve).
     fn goto_feature(&mut self, ctx: &egui::Context) {
-        if !self.fractal.caps().feature_solvers {
-            self.goto.msg = Some(tr!(app_feature_mandelbrot_only));
+        if !self.caps_now().feature_solvers {
+            // With masses: the plain set's features are not this picture's (`caps_now`).
+            let why = if self.fractal.caps().feature_solvers {
+                tr!(masses_no_solver)
+            } else {
+                tr!(app_feature_mandelbrot_only)
+            };
+            self.goto.msg = Some(why);
             return;
         }
         if self.feature_solve.is_some() {
@@ -13911,8 +13997,8 @@ impl FractadyneApp {
     /// Start the nucleus solve behind "snap to nearest center", seeded at the view the click just
     /// landed on. Never blocks; a solve already running wins (one at a time).
     fn start_snap_solve(&mut self, ctx: &egui::Context) {
-        if self.snap_solve.is_some() || !self.fractal.caps().feature_solvers || self.julia_mode {
-            return; // Mandelbrot-only, like every other nucleus solve in the app
+        if self.snap_solve.is_some() || !self.caps_now().feature_solvers || self.julia_mode {
+            return; // Mandelbrot-only, like every other nucleus solve in the app, and not with masses
         }
         let center = [self.viewport.center_x.clone(), self.viewport.center_y.clone()];
         let l2 = self.viewport.log2_magnification();
@@ -17888,7 +17974,8 @@ impl FractadyneApp {
         };
         (
             self.fractal.formula_id(),
-            self.custom_key_for(self.fractal),
+            // The custom formula's values and the masses: the map is drawn with them.
+            self.values_key_now(),
             pal_idx,
             self.coloring.color_method.gpu_id(),
             pal_rev,

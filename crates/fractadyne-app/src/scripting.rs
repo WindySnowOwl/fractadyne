@@ -26,7 +26,13 @@ use serde::Deserialize;
 /// 6 — a keyframe's `coloring` table, the coloring from there on (coloring plan §11, the demo tour).
 /// Bumped and refused in an older format for the same reason: an older build plays the whole tour in
 /// one coloring.
-pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 6;
+///
+/// 7 — a keyframe's `masses` and `masses_falloff` (design/masses.md §15): the masses that pull, push
+/// or swirl the orbits, gliding to the next keyframe's where it has as many under the same falloff.
+/// Bumped and refused in an older format for the same reason: an older build plays the plain set.
+pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 7;
+/// The first format whose keyframes may place masses.
+pub(crate) const MASSES_FORMAT: u32 = 7;
 /// The first format that may slice a formula.
 pub(crate) const SLICE_FORMAT: u32 = 5;
 /// The first format whose keyframes may change the coloring.
@@ -748,6 +754,84 @@ struct KeyframeFile {
     /// when the camera arrives here and inherited forward until a later keyframe changes it.
     #[serde(default)]
     coloring: Option<toml::Table>,
+    // --- the masses (design/masses.md §15) ---
+    /// The masses here (format 7): each `[X, Y, PULL, SWIRL, SOFT]` (three to five numbers, as
+    /// `--mass` takes them), at most four; `[]` for none. INTERPOLATED along a glide to the next
+    /// keyframe's when it has as many under the same falloff, else stepped at the keyframe. Inherited
+    /// forward from none.
+    #[serde(default)]
+    masses: Option<Vec<Vec<f64>>>,
+    /// How their pull falls off (format 7): 1 for 1/r, 2 for 1/r². Inherited forward from 1.
+    #[serde(default)]
+    masses_falloff: Option<u8>,
+}
+
+/// A keyframe's masses (format 7, design/masses.md §15): each `[X, Y, PULL, SWIRL, SOFT]`, three to
+/// five numbers as `--mass` takes them, at most `MASSES_MAX`, every number finite and the softness at
+/// least `SOFT_MIN`; `None` for an empty list. Refused rather than repaired, as a tour's other numbers
+/// are: a tour is written to be played as written.
+fn tour_masses(
+    id: &str,
+    list: &[Vec<f64>],
+    falloff: fractadyne_core::masses::Falloff,
+) -> Result<Option<fractadyne_core::masses::Masses>, String> {
+    use fractadyne_core::masses::{Mass, Masses, MASSES_MAX, SOFT_MIN};
+    if list.len() > MASSES_MAX {
+        return Err(format!(
+            "keyframe {id}: {} masses; a picture takes at most {MASSES_MAX}",
+            list.len()
+        ));
+    }
+    let mut out = Vec::with_capacity(list.len());
+    for (n, v) in list.iter().enumerate() {
+        if !(3..=5).contains(&v.len()) {
+            return Err(format!("keyframe {id}: mass {} is [X, Y, PULL] with SWIRL and SOFT if wanted, not {} numbers", n + 1, v.len()));
+        }
+        if v.iter().any(|x| !x.is_finite()) {
+            return Err(format!(
+                "keyframe {id}: mass {} has a setting that is not a finite number",
+                n + 1
+            ));
+        }
+        let m = Mass {
+            x: v[0],
+            y: v[1],
+            pull: v[2],
+            swirl: v.get(3).copied().unwrap_or(0.0),
+            soft: v.get(4).copied().unwrap_or(Mass::NEW.soft),
+        };
+        if m.soft < SOFT_MIN {
+            return Err(format!(
+                "keyframe {id}: mass {}'s softness {} is below {SOFT_MIN}",
+                n + 1,
+                m.soft
+            ));
+        }
+        out.push(m);
+    }
+    Ok((!out.is_empty()).then(|| Masses::new(out, falloff, 0.0)))
+}
+
+/// The masses `ease` of the way from `a` to `b` (0 is `a`), each setting interpolated: `None` unless the
+/// two have as many masses under the same falloff (then a tour steps them at the keyframe).
+pub(crate) fn masses_between(
+    a: &fractadyne_core::masses::Masses,
+    b: &fractadyne_core::masses::Masses,
+    ease: f64,
+) -> Option<fractadyne_core::masses::Masses> {
+    use fractadyne_core::masses::{Mass, Masses};
+    if a.list().len() != b.list().len() || a.falloff != b.falloff {
+        return None;
+    }
+    let l = |x: f64, y: f64| x + (y - x) * ease;
+    let list = a.list().iter().zip(b.list()).map(|(p, q)| Mass {
+        x: l(p.x, q.x),
+        y: l(p.y, q.y),
+        pull: l(p.pull, q.pull),
+        swirl: l(p.swirl, q.swirl),
+        soft: l(p.soft, q.soft),
+    });
+    Some(Masses::new(list, a.falloff, a.momentum()))
 }
 
 /// The wave traps' phases a keyframe states, inherited forward, in degrees and unwrapped (`None`:
@@ -837,7 +921,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
         repeatable: false,
         summary: "Script-wide settings.",
         fields: &[
-            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 6 (5, 4, 3 and 2 still play: they may not use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
+            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 7 (6, 5, 4, 3 and 2 still play: they may not place `masses`, before 6 use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
             SchemaField { name: "name", ty: "string", default: "\"\"", doc: "Display name (shown in render progress and the end-of-script toast)." },
             SchemaField { name: "loop", ty: "bool", default: "false", doc: "Loop the tour during live playback (Tools -> Play tour)." },
             SchemaField { name: "render", ty: "[render]", default: "{}", doc: "How the tour is meant to be rendered — see below." },
@@ -949,6 +1033,8 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "rotate", ty: "float, degrees", default: "(inherit, else 0)", doc: "The view's rotation here, in degrees, positive turning the picture counterclockwise, and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the picture once around. A tour that never states it plays unturned. Up to a thousand turns either way." },
             SchemaField { name: "palette_offset", ty: "float, palette cycles", default: "(inherit, else the coloring's)", doc: "The palette's offset here (format 6), in palette cycles and never wrapped: interpolated along the glide, so 0 here and 2 at the next keyframe run the colors twice through their bands (color cycling), and a negative step runs them the other way. Two keyframes at the same place with `ease = \"linear\"` cycle the colors evenly while the camera stays still (a hold keeps its keyframe's offset). Up to a thousand cycles either way." },
             SchemaField { name: "coloring", ty: "table", default: "(inherit, else [render.coloring])", doc: "The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = \"stripe\", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = \"dissolve\"` crossfades the change. The palette is `palette`'s." },
+            SchemaField { name: "masses", ty: "array of [X, Y, PULL, SWIRL, SOFT]", default: "(inherit, else none)", doc: "The masses here (format 7), up to four, each as `--mass` takes it: where it sits, its pull (negative pushes), and if wanted its swirl and its softness (0.01 or more, default 0.05), as `masses = [[0.35, 0, 0.05, 0.02, 0.05], [-0.7, 0.45, -0.04]]`. `[]` removes them. They glide to the next keyframe's where it has as many under the same falloff, so a tour can move a mass or turn its pull up; otherwise they change at the keyframe. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only." },
+            SchemaField { name: "masses_falloff", ty: "1 or 2", default: "(inherit, else 1)", doc: "How the masses' pull falls off with distance (format 7): 1 as 1/r, 2 as 1/r² (sharper close in, shorter reaching)." },
         ],
     },
     SchemaTable {
@@ -1358,9 +1444,14 @@ impl DeepReference {
     }
 
     /// Whether a frame sampled as `s` may take a reference built for `key`: a single view of an
-    /// escape-time fractal, no custom formula, the same fractal, Julia flag and c.
+    /// escape-time fractal, no custom formula, no masses (a reference with them is their orbit, built
+    /// fresh at its frame's center: design/masses.md §15), the same fractal, Julia flag and c.
     pub(crate) fn may_take(key: &(FractalKind, bool, Option<(u64, u64)>), s: &Sampled) -> bool {
-        !s.dual && s.custom.is_none() && s.fractal.is_escape_time() && Self::key(s) == *key
+        !s.dual
+            && s.custom.is_none()
+            && s.masses.is_none()
+            && s.fractal.is_escape_time()
+            && Self::key(s) == *key
     }
 }
 
@@ -1738,6 +1829,9 @@ struct Kf {
     /// The coloring keys the keyframes have named up to here, each its latest value (format 6;
     /// `None` until one does): stepped at the keyframe, not glided.
     coloring: Option<std::sync::Arc<Vec<(String, String)>>>,
+    /// The masses here (format 7; `None` until a keyframe places some), glided where the next
+    /// keyframe's can be ([`masses_between`]).
+    masses: Option<fractadyne_core::masses::Masses>,
 }
 
 /// The fully-resolved tour state at a moment in time: interpolated camera + the active keyframe's
@@ -1935,6 +2029,8 @@ pub(crate) struct Sampled {
     pub(crate) palette_offset: Option<f64>,
     /// The coloring keys the keyframes have named up to this frame's (format 6), when any has.
     pub(crate) coloring: Option<std::sync::Arc<Vec<(String, String)>>>,
+    /// The masses this frame (format 7; `None`: none), glided between keyframes where they can be.
+    pub(crate) masses: Option<fractadyne_core::masses::Masses>,
 }
 
 impl Sampled {
@@ -2157,7 +2253,8 @@ impl Playback {
                   ls,
                   phases,
                   rotate,
-                  palette_offset| Sampled {
+                  palette_offset,
+                  masses| Sampled {
             cx,
             cy,
             logmag: lm,
@@ -2179,6 +2276,7 @@ impl Playback {
             palette_offset,
             // Stepped at the keyframe, as the fractal is.
             coloring: a.coloring.clone(),
+            masses,
         };
         // Holding at `a` (or past the final keyframe): return its state unchanged.
         if e <= a.at + a.hold || i + 1 >= n {
@@ -2200,6 +2298,7 @@ impl Playback {
                 a.phases,
                 a.rotate,
                 a.palette_offset,
+                a.masses.clone(),
             );
         }
         // Gliding a → b over its move window, with b's easing.
@@ -2307,6 +2406,12 @@ impl Playback {
             (Some(x), Some(y)) => Some(x + (y - x) * ease),
             (x, _) => x,
         };
+        // The masses glide where the two keyframes have as many under the same falloff (design/masses.md
+        // §15); otherwise they step at the keyframe, as the fractal does.
+        let masses = match (&a.masses, &b.masses) {
+            (Some(ma), Some(mb)) => masses_between(ma, mb, ease).or_else(|| a.masses.clone()),
+            (x, _) => x.clone(),
+        };
         mk(
             cx,
             cy,
@@ -2321,6 +2426,7 @@ impl Playback {
             phases,
             rotate,
             palette_offset,
+            masses,
         )
     }
 
@@ -2928,6 +3034,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
     let mut rotate = 0.0f64;
     let mut palette_offset: Option<f64> = None;
     let mut coloring: Option<std::sync::Arc<Vec<(String, String)>>> = None;
+    let mut masses: Option<fractadyne_core::masses::Masses> = None;
     for (i, k) in sf.keyframe.iter().enumerate() {
         let id = k.id.clone().unwrap_or_else(|| format!("#{}", i + 1));
         let at = match k.t {
@@ -3156,6 +3263,46 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             }
             coloring = Some(std::sync::Arc::new(list));
         }
+        // The masses from here on (format 7): the list stated, or the ones in force under a new
+        // falloff; `[]` for none. Only on a family that takes them.
+        if k.masses.is_some() || k.masses_falloff.is_some() {
+            if sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < MASSES_FORMAT {
+                let key = if k.masses.is_some() {
+                    "masses"
+                } else {
+                    "masses_falloff"
+                };
+                return Err(format!(
+                    "keyframe {id}: `{key}` needs format_version = {MASSES_FORMAT}"
+                ));
+            }
+            let falloff = match k.masses_falloff {
+                Some(p) => fractadyne_core::masses::Falloff::from_power(p).ok_or_else(|| {
+                    format!("keyframe {id}: masses_falloff = {p} — 1 for 1/r, 2 for 1/r²")
+                })?,
+                None => masses.as_ref().map(|m| m.falloff).unwrap_or_default(),
+            };
+            let list: Vec<Vec<f64>> = match &k.masses {
+                Some(l) => l.clone(),
+                None => masses
+                    .as_ref()
+                    .map(|m| {
+                        m.list()
+                            .iter()
+                            .map(|m| vec![m.x, m.y, m.pull, m.swirl, m.soft])
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+            };
+            masses = tour_masses(&id, &list, falloff)?;
+        }
+        if masses.is_some() && !fractal.takes_masses() {
+            return Err(format!(
+                "keyframe {id}: masses apply to the Mandelbrot set, the Multibrot sets and Burning Ship \
+                 (and their Julia sets), not {}; write masses = [] before changing to it",
+                fractal.name()
+            ));
+        }
         if let Some(j) = k.julia {
             julia = j;
         }
@@ -3229,6 +3376,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             rotate,
             palette_offset,
             coloring: coloring.clone(),
+            masses: masses.clone(),
         });
     }
     let total = kfs.last().map(|k| k.at + k.hold).unwrap_or(0.0);
@@ -3598,6 +3746,7 @@ impl FractadyneApp {
     /// (One function so the self-test rebuilds a tour's frame exactly as the loop rendered it.)
     pub(crate) fn enter_tour_frame(&mut self, s: &Sampled, base_iter: u32, base_auto: bool) -> crate::render::IterBudget {
         self.install_tour_formula(s);
+        self.install_tour_masses(s);
         self.fractal = s.fractal;
         self.julia_mode = s.julia && s.fractal.supports_julia();
         // (A family with no Julia set has no dual view, whatever an earlier keyframe said.)
@@ -3910,6 +4059,7 @@ impl FractadyneApp {
             return None;
         }
         self.install_tour_formula(&s);
+        self.install_tour_masses(&s);
         self.fractal = s.fractal;
         self.julia_mode = s.julia && s.fractal.supports_julia();
         self.dual = s.dual;
@@ -3956,7 +4106,7 @@ impl FractadyneApp {
         let (fi, zoom10) = pb.deepest_keyframe(fps, frames)?;
         let t = if pb.total <= 0.0 { 0.0 } else { (fi as f64 / fps).min(pb.total) };
         let s = pb.sample(t);
-        if s.dual || s.custom.is_some() || !s.fractal.is_escape_time() {
+        if s.dual || s.custom.is_some() || s.masses.is_some() || !s.fractal.is_escape_time() {
             return None;
         }
         let key = DeepReference::key(&s);
@@ -4587,6 +4737,8 @@ impl FractadyneApp {
                         // ⭐And with its custom formula and values: a reference is their orbit. Built
                         // with this frame's, it drew the successor with them (2026-11-30).
                         let held_custom = s2.custom.clone().map(|c| self.custom.replace(c));
+                        // And with its masses (format 7): a reference with them is their orbit.
+                        let held_masses = std::mem::replace(&mut self.masses, s2.masses.clone());
                         // ⭐And with its coloring (format 6): whether the reference may skip iterations
                         // is the coloring's to say, and built for this frame's Smooth it skipped
                         // iterations the successor's stripe average needed (2026-12-08, the self-test
@@ -4602,6 +4754,7 @@ impl FractadyneApp {
                         if let Some(c) = held_custom {
                             self.custom = c;
                         }
+                        self.masses = held_masses;
                         (self.coloring.trap_place, self.coloring.interior_trap_place) = held;
                         if let Some(p) = spawned {
                             pending_ref = Some((nfi, p));
@@ -5043,6 +5196,7 @@ impl FractadyneApp {
         pb.cur_t = e;
         let s = pb.sample(e);
         self.install_tour_formula(&s);
+        self.install_tour_masses(&s);
         if s.fractal != self.fractal || s.julia != self.julia_mode {
             self.fractal = s.fractal;
             self.julia_mode = s.julia && s.fractal.supports_julia();
@@ -5568,6 +5722,16 @@ impl FractadyneApp {
         }
     }
 
+    /// Put on the masses a tour frame shows (format 7, design/masses.md §15), none where it has none.
+    /// Every reference is held to them (`custom_reference_key`), so one built for others is dropped
+    /// before the frame draws, as a slider drag's values are.
+    pub(crate) fn install_tour_masses(&mut self, s: &Sampled) {
+        if self.masses != s.masses {
+            self.masses = s.masses.clone();
+            self.drop_other_values_refs();
+        }
+    }
+
     /// Restore the live settings a standardized benchmark overrode.
     pub(crate) fn restore_from_bench(&mut self, s: BenchSnapshot) {
         self.set_fractal(s.fractal);
@@ -5868,3 +6032,7 @@ mod palette_offset_tests;
 #[cfg(test)]
 #[path = "../tests/unit/scripting/schema_tests.rs"]
 mod schema_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/scripting/masses_tests.rs"]
+mod masses_tests;
