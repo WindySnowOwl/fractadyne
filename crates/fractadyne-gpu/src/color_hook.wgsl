@@ -19,6 +19,10 @@ struct Lanes {
     triangle: f32,
     trap: f32,
     angle: f32,
+    // The orbit's shape, the kind chosen under Shape, as its own mean: spikes 0 to 1, swirl -1 to 1,
+    // the areas, or the mean |z| (0 to about 2.5). It shares the stripe's lane: a hook reads one or
+    // the other.
+    shape: f32,
     // In the set (count below 0).
     inside: bool,
     // The view's method's palette position here (its value under Cycle, Offset and the range
@@ -65,6 +69,17 @@ fn palette_inside(t: f32) -> vec3<f32> {
     return palette(t);
 }
 
+// The orbit shape's own mean from its lane, which holds it mapped for the palette fit (the fixed
+// module's `shape_value`, by kind): that map undone.
+fn shape_mean(v: f32) -> f32 {
+    let k = cu.shape_kind;
+    if (k == 0u) { return (v + 8.0) / 76.0; }
+    if (k == 1u) { return (v - 30.0) / 38.0; }
+    if (k == 2u) { return sinh((v - 30.0) / 9.2) / 30.0; }
+    if (k == 3u) { return sinh((v + 8.0) / 18.4) / 30.0; }
+    return (v + 8.0) / 30.4;
+}
+
 fn hook_lanes(m: vec4<f32>, a: vec4<f32>, col: vec3<f32>) -> Lanes {
     var l: Lanes;
     // The count itself: the texture holds it less the frame's count base (coloring plan D2).
@@ -76,6 +91,7 @@ fn hook_lanes(m: vec4<f32>, a: vec4<f32>, col: vec3<f32>) -> Lanes {
     l.triangle = a.g;
     l.trap = a.b;
     l.angle = a.a;
+    l.shape = shape_mean(a.r);
     l.inside = m.r < 0.0;
     l.coord = coord_shown(m, a);
     l.color = col;

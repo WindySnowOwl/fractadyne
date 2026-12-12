@@ -6,7 +6,7 @@ use super::*;
 use std::f64::consts::{PI, TAU};
 
 /// Each kind's mean over the points `zs` (the first is `z0`).
-fn means(zs: &[[f64; 2]]) -> [f64; 4] {
+fn means(zs: &[[f64; 2]]) -> [f64; 5] {
     ShapeKind::ALL.map(|k| {
         let mut s = ShapeSum::new(k, zs[0]);
         for z in &zs[1..] {
@@ -24,8 +24,9 @@ fn polar(r: f64, t: f64) -> [f64; 2] {
 fn a_regular_polygon_turns_by_its_angle_either_way() {
     for m in [3.0, 4.0, 8.0] {
         let ccw: Vec<[f64; 2]> = (0..4000).map(|k| polar(0.9, TAU * k as f64 / m)).collect();
-        let [spike, swirl, area, swept] = means(&ccw);
+        let [spike, swirl, area, swept, modulus] = means(&ccw);
         assert!((spike - 2.0 / m).abs() < 1e-9, "{m}-gon spike {spike}");
+        assert!((modulus - 0.9).abs() < 1e-9, "{m}-gon modulus {modulus}");
         assert!(
             (swirl - (TAU / m).sin()).abs() < 1e-9,
             "{m}-gon swirl {swirl}"
@@ -35,8 +36,9 @@ fn a_regular_polygon_turns_by_its_angle_either_way() {
         assert!((swept - a).abs() < 1e-9, "{m}-gon swept {swept}");
         // Clockwise: the turn's size alike, its sign and the area's flipped.
         let cw: Vec<[f64; 2]> = ccw.iter().map(|z| [z[0], -z[1]]).collect();
-        let [spike2, swirl2, area2, swept2] = means(&cw);
+        let [spike2, swirl2, area2, swept2, modulus2] = means(&cw);
         assert!((spike2 - spike).abs() < 1e-9 && (swept2 - swept).abs() < 1e-9);
+        assert!((modulus2 - modulus).abs() < 1e-12);
         assert!((swirl2 + swirl).abs() < 1e-9 && (area2 + area).abs() < 1e-9);
     }
 }
@@ -46,9 +48,10 @@ fn back_and_forth_on_a_line_is_all_spike_and_no_swirl_or_area() {
     let zs: Vec<[f64; 2]> = (0..1000)
         .map(|k| [if k % 2 == 0 { 0.5 } else { -0.5 }, 0.0])
         .collect();
-    let [spike, swirl, area, _] = means(&zs);
+    let [spike, swirl, area, _, modulus] = means(&zs);
     assert!((spike - 1.0).abs() < 1e-9, "{spike}");
     assert!(swirl.abs() < 1e-9 && area.abs() < 1e-12, "{swirl} {area}");
+    assert!((modulus - 0.5).abs() < 1e-12, "{modulus}");
 }
 
 #[test]
@@ -57,7 +60,7 @@ fn a_spiral_turns_by_its_multipliers_argument_every_step() {
     let zs: Vec<[f64; 2]> = (1..3000)
         .map(|k| polar(0.9f64.powi(k), PI / 4.0 * k as f64))
         .collect();
-    let [spike, swirl, _, _] = means(&zs);
+    let [spike, swirl, _, _, _] = means(&zs);
     assert!((spike - 0.25).abs() < 1e-9, "{spike}");
     assert!((swirl - (PI / 4.0).sin()).abs() < 1e-9, "{swirl}");
 }
@@ -67,6 +70,8 @@ fn points_past_four_add_nothing() {
     let mut zs: Vec<[f64; 2]> = (0..400).map(|k| polar(0.9, TAU * k as f64 / 4.0)).collect();
     zs.extend((0..50).map(|k| polar(10.0, k as f64)));
     assert!((means(&zs)[0] - 0.5).abs() < 1e-9);
+    // The modulus too: the points at 10 weigh 0, so the mean stays the square's radius.
+    assert!((means(&zs)[4] - 0.9).abs() < 1e-9);
     assert_eq!((shape_window(16.0), shape_window(4.0)), (0.0, 1.0));
 }
 

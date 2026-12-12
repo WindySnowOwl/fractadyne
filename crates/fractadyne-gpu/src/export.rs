@@ -3148,6 +3148,8 @@ impl<'a> TileRenderer<'a> {
                 &req.stat_fit,
             )
             .3,
+            shape_kind: req.shape_kind.gpu_id(),
+            _pad_shape: [0; 3],
         };
         queue.write_buffer(&color_uniform, 0, bytemuck::bytes_of(&cu));
         let split = |v: f64| -> (f32, f32) {
@@ -6134,6 +6136,8 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         period_trap_k: iw.period_trap[1],
         bump_contrast: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).3,
         gloss_contrast: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).3,
+        shape_kind: req.shape_kind.gpu_id(),
+        _pad_shape: [0; 3],
     }
 }
 

@@ -2724,3 +2724,49 @@ period is found with a tolerance.
     insides: before the fix 2372 of 25,600 texels differed (every inside one), after it none. The
     failing round trip had also doubled the self-test's time (386 s to 1809 s for that group: it
     re-renders once per changed setting to find the culprit).
+
+## 14. The mean |z| for coloring hooks, for 0.4.0-beta.2 (2026-12-12, `feat/shape-modulus`)
+
+The third of the Fractal Forums items the user put in beta.2 (2026-12-11; the thread on Julia
+outlines): Jux colors by tanh of each orbit's mean |z|, and a hook could not reach any such value.
+
+1. **A fifth orbit-shape kind, not a sixth statistic.** The four aux lanes are taken (stripe,
+   triangle, trap, angle); F3's shape already shares the stripe's lane, with its BLA aggregate, chunk
+   state, tail and fit. `ShapeKind::Modulus` (key `modulus`, "Mean |z|"): the term |z_n| where each
+   step lands, weighed by the window there and the step ramp, as the areas are. The ramp keeps a
+   settled orbit's mean off the iteration limit (the unit test `a_settled_orbit_reads_the_same_at_
+   any_iteration_limit` holds every kind to it); a plain mean, as Jux takes, would drift with it.
+   `shape_value` maps it linearly, −8 + 30.4 m (m from 0 to 2.5, the window fading past |z| = 2).
+2. **The kind needs a third bit:** `aux_on` bits 23-25 (`& 7`), 25 to 31 were free.
+3. **Hooks read `l.shape`, the kind's own mean**, not the lane's mapped value: the color uniform gains
+   a row with the kind (`ColorUniforms::shape_kind`), and the hook interface's `shape_mean` undoes
+   `shape_value` per kind. A hook that reads `.stripe` and `.shape` together does not build (one
+   lane). While a hook reads the shape, the panel shows the Shape rows whatever the method,
+   `lane_tail` takes the shape's tail, and a view keeps the kind and the tail (`shape_used`); the
+   stripe's settings likewise for a hook that reads `l.stripe` (`stripe_used`, which only asked
+   the method and Smooth's textures before). Example hook `mean-z.wgsl`: `palette(tanh(l.shape *
+   p2()) * p1() + palette_offset())`.
+4. **Not done:** a hook cannot choose the kind itself (a `// @shape` line); the Shape choice is the
+   view's.
+5. **Checked (RTX 3080, Vulkan).** Self-test `orbit-shape` 26/26: Mean |z| against core's
+   `ShapeSum` along each pixel's orbit in arbitrary precision, direct, df32 and floatexp with BLA,
+   without the series and without BLA: 0.00% of the frame's spread at the median, at most 0.5% at the
+   90th percentile, its worst pixels (11 to 32%) like the other kinds'. Self-test `hook`: each kind's
+   hook (the kind's map of `l.shape` through `palette_map`) within 0.00 levels of the Orbit shape
+   method; `l.shape` as a gray is the same bit for bit under Smooth, Orbit shape and Stripe.
+   Sabotaged (Mean |z| unmapped by 30 for 30.4; the view rules without the hook), the hook check
+   failed (6.58 levels) and the round trip's two new drawings failed in every format (21 and 20
+   levels off, the second restored by `orbit_shape`). Unit tests 2858.
+6. **Pictures.** Mean |z| fills the overview's frame: an orbit that starts past |z| = 2 reads its own
+   |c| while the window fades it, a gradient where spike and area are flat. In the seahorse valley its
+   texture is neither spike's nor area's; at 1e20 the method draws a full texture. The example hook
+   cannot fit itself to the screen: rate 8 and sharpness 1 suit the overview and the seahorse
+   valley; deep, the rate has to rise (the means of neighboring orbits differ by a few hundredths).
+7. **DX12.** `--gputest` as main's (its 108 FAIL lines are the backends' diagnostic sweep). Mean |z|
+   and the hook as Vulkan's at the overview and in the seahorse valley (a few hundred boundary pixels
+   apart). At the star at 1e20 the hook differs in 1.2% of pixels (chaotic ones) and the method in 89%,
+   by 2.1 levels on average: the fit's window moved a bucket. Mean |z|'s spread there is about 19 of
+   the histogram's 1216 buckets (spike's 29, whose frame moved 0.27). Every DX12 render of an
+   orbit-shape frame spends 5 to 6 minutes in FXC and fails the log check's hang count, main's build
+   8485 too (390 s against this branch's 307 to 326 s).
+8. **Not checked:** PLUTO's cards; the uitest walk has no Mean |z| step.

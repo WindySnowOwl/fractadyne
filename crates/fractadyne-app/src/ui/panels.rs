@@ -1659,8 +1659,10 @@ impl FractadyneApp {
                         r.on_hover_text(format!("{}\n\n{}", tr!(panel_tail_length_hover), tr!(panel_double_click_reset)));
                     }
                 }
-                // What of the orbit's shape colors the outside, and its tail (F3).
-                if self.coloring.color_method == ColorMethod::OrbitShape {
+                // What of the orbit's shape colors the outside, and its tail (F3): also for a
+                // coloring hook that reads it (`l.shape`), whatever the method.
+                let hook_shape = self.coloring.hook.active.as_ref().is_some_and(|h| h.stats.has(fractadyne_core::coloring::Stat::Shape));
+                if self.coloring.color_method == ColorMethod::OrbitShape || hook_shape {
                     self.orbit_shape_rows(ui);
                 }
                 // The trap's shape beside the method that uses it. When only the inside uses the

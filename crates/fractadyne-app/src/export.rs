@@ -2787,7 +2787,7 @@ impl FractadyneApp {
                 "triangle": "triangle-inequality average, 0..1, blended as stripe",
                 "trap": "the orbit's nearest approach to the trap shape, placed at coloring.trap_center, turned and sized (1e30 if never)",
                 "angle": "the final z's angle, 0..1 (atan2/2pi + 0.5)",
-                "shape": "the orbit's shape (coloring.orbit_shape), its window-weighted mean over the orbit (or the tail, coloring.stripe_tail_len while coloring.stripe_tail) mapped as the palette fit takes it: spike -8 + 76m, swirl 30 + 38m, area 30 + 9.2 asinh(30m), swept -8 + 18.4 asinh(30m)",
+                "shape": "the orbit's shape (coloring.orbit_shape), its window-weighted mean over the orbit (or the tail, coloring.stripe_tail_len while coloring.stripe_tail) mapped as the palette fit takes it: spike -8 + 76m, swirl 30 + 38m, area 30 + 9.2 asinh(30m), swept -8 + 18.4 asinh(30m), modulus -8 + 30.4m",
             },
             "coloring": {
                 "method": method.key(),

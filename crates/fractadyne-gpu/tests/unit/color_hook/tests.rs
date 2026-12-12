@@ -11,7 +11,13 @@ fn every_example_builds() {
     for (name, text) in EXAMPLES {
         let h = build(text).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(h.params.len(), MAX_PARAMS, "{name}");
-        assert!(h.stats.is_empty(), "{name} reads no statistic");
+        // Mean |z| reads the orbit's shape; the others no statistic.
+        let want = if *name == "mean-z.wgsl" {
+            StatSet::of(Stat::Shape)
+        } else {
+            StatSet::NONE
+        };
+        assert_eq!(h.stats, want, "{name}");
         // As written, line ends aside (a Windows checkout gives the examples CRLF).
         assert!(h.source.ends_with(&format!("{}\n", text.replace("\r\n", "\n"))), "{name}: the text is last, as written");
     }
@@ -142,6 +148,20 @@ fn the_statistics_read_are_found_in_code_only() {
     let h = build("/* l.triangle /* nested */ still a comment */\nfn custom_color(l: Lanes) -> vec3<f32> { return palette(l.angle); }\n").unwrap();
     assert_eq!(h.stats, StatSet::of(Stat::Angle));
     assert!(build(SMOOTH).unwrap().stats.is_empty());
+    // The orbit's shape, and what reads it without building (a view's settings).
+    let shape = "fn custom_color(l: Lanes) -> vec3<f32> {\n    return palette(tanh(l.shape));\n}\n";
+    assert_eq!(build(shape).unwrap().stats, StatSet::of(Stat::Shape));
+    assert_eq!(reads(shape), StatSet::of(Stat::Shape));
+    assert_eq!(reads("// l.shape in a comment\nfn custom_color(l: Lanes) -> vec3<f32> { return palette(l.stripe); }\n"), StatSet::of(Stat::Stripe));
+}
+
+/// The orbit's shape is kept in the stripe's place (coloring plan F3): a hook that reads both is
+/// refused, at the line that reads the shape.
+#[test]
+fn a_hook_reads_the_stripe_or_the_shape_not_both() {
+    let e = line_of_error("fn custom_color(l: Lanes) -> vec3<f32> {\n    let s = l.stripe;\n    return palette(s + l.shape);\n}\n");
+    assert_eq!(e.line, Some(3), "{e}");
+    assert!(e.message.contains("one or the other"), "{e}");
 }
 
 #[test]

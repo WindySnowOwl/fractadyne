@@ -454,6 +454,37 @@ fn drawings() -> Vec<Drawing> {
     }
     let hook = fractadyne_gpu::color_hook::EXAMPLES[1].1.replace("\r\n", "\n");
     out.push(base("a coloring hook".into(), fractadyne_state::ColoringSpec { coloring_hook: hook, ..sink.clone() }));
+    // A hook that reads a statistic nothing else in the view draws, under plain Smooth: the view must
+    // keep that statistic's settings for the hook alone (the stripe's density and tail; the orbit's
+    // shape's kind and tail, Mean |z| here, 0.4.0-beta.2).
+    let plain_smooth = fractadyne_state::ColoringSpec {
+        color_method: ColorMethod::Smooth.key().into(),
+        band_texture: "none".into(),
+        stat_layer: "none".into(),
+        stat_bump: "none".into(),
+        stat_gloss: "none".into(),
+        ..sink.clone()
+    };
+    let stripe_hook = "fn custom_color(l: Lanes) -> vec3<f32> {\n    if (l.inside) { return l.color; }\n    return palette(l.stripe * 1.5 + palette_offset());\n}\n";
+    out.push(base(
+        "a hook that reads the stripe, under plain Smooth".into(),
+        fractadyne_state::ColoringSpec {
+            coloring_hook: stripe_hook.into(),
+            ..plain_smooth.clone()
+        },
+    ));
+    let mean_z = fractadyne_gpu::color_hook::EXAMPLES
+        .iter()
+        .find(|(n, _)| *n == "mean-z.wgsl")
+        .map_or(String::new(), |(_, t)| t.replace("\r\n", "\n"));
+    out.push(base(
+        "a hook that reads the orbit's shape (Mean |z|), under plain Smooth".into(),
+        fractadyne_state::ColoringSpec {
+            coloring_hook: mean_z,
+            orbit_shape: fractadyne_core::coloring::ShapeKind::Modulus.key().into(),
+            ..plain_smooth
+        },
+    ));
     out.push(Drawing {
         name: "a Julia view".into(),
         julia: Some((-0.8, 0.156)),

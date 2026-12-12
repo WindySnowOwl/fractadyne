@@ -1270,6 +1270,11 @@ pub(crate) struct ColorUniforms {
     /// mirrors them.
     pub(crate) bump_contrast: f32,
     pub(crate) gloss_contrast: f32,
+    /// The orbit's shape's kind ([`fractadyne_core::coloring::ShapeKind::gpu_id`]), for a coloring
+    /// hook's `l.shape`, which hands it the kind's own mean (the hook interface's `shape_mean`
+    /// undoes [`shape_value`]). A new 16-byte row; `ColorU` mirrors it.
+    pub(crate) shape_kind: u32,
+    pub(crate) _pad_shape: [u32; 3],
 }
 
 /// [`ColorUniforms::tap_stride`] for a palette-browser thumbnail colored from a texture built at
@@ -3651,7 +3656,8 @@ pub const INSIDE_WINDOW_QUANTILES: (f64, f64) = (0.01, 0.99);
 /// (the shader's `shape_value`, coloring plan F3): a fixed map per kind into the trap histogram's
 /// domain ([`TRAP_HIST_LO`] up), linear for the turns (spike 0..1, swirl −1..1); for the areas,
 /// which run from about 0.005 (a deep view's spread) to 1, linear below about 0.03 and logarithmic
-/// above (`asinh(30 v)`), so one histogram resolves them all.
+/// above (`asinh(30 v)`), so one histogram resolves them all; linear for the modulus, 0 to 2.5 (the
+/// weights fade past |z| = 2, so its mean stays under about 2.5).
 pub fn shape_value(kind: fractadyne_core::coloring::ShapeKind, mean: f64) -> f64 {
     use fractadyne_core::coloring::ShapeKind;
     match kind {
@@ -3659,6 +3665,7 @@ pub fn shape_value(kind: fractadyne_core::coloring::ShapeKind, mean: f64) -> f64
         ShapeKind::Swirl => 30.0 + 38.0 * mean,
         ShapeKind::Area => 30.0 + 9.2 * (30.0 * mean).asinh(),
         ShapeKind::Swept => -8.0 + 18.4 * (30.0 * mean).asinh(),
+        ShapeKind::Modulus => -8.0 + 30.4 * mean,
     }
 }
 /// Pixels that escaped below the frame's count base ([`CountBase`], coloring plan D2), stored as 0:
@@ -6251,14 +6258,14 @@ impl Default for MandelbrotParams {
 /// (`StatSet::accumulates`: not for the final angle alone, which the shader writes at escape from
 /// `orbit_stats`' bit without any per-iteration work, coloring plan B8), bit 1 = stripe
 /// average over an exponential tail window, bits 2-22 = that window's length in iterations
-/// (clamped to `1..=2^20`), bits 23-24 = the orbit's shape's kind (`shape_kind`, coloring plan F3;
-/// the tail is the shape's when it is accumulated). One word, so the uniform layout — bound by every
-/// iterate pipeline — did not have to move.
+/// (clamped to `1..=2^20`), bits 23-25 = the orbit's shape's kind (`shape_kind`, coloring plan F3;
+/// the tail is the shape's when it is accumulated; bit 25 since the modulus, the fifth kind). One
+/// word, so the uniform layout — bound by every iterate pipeline — did not have to move.
 pub fn aux_on_word(aux: bool, stripe_tail: bool, stripe_tail_len: u32, shape_kind: u32) -> u32 {
     (aux as u32)
         | ((stripe_tail as u32) << 1)
         | (stripe_tail_len.clamp(1, 1 << 20) << 2)
-        | ((shape_kind & 3) << 23)
+        | ((shape_kind & 7) << 23)
 }
 
 /// What a frame's iteration accumulates: the statistics asked for (`orbit_stats`) and the one the
@@ -6929,6 +6936,8 @@ impl CallbackTrait for MandelbrotParams {
             period_trap_k: iw.period_trap[1],
             bump_contrast: stat_bump_words(self.color_method, self.stat_bump, &self.stat_fit).3,
             gloss_contrast: stat_gloss_words(self.color_method, self.stat_gloss, &self.stat_fit).3,
+            shape_kind: self.shape_kind.gpu_id(),
+            _pad_shape: [0; 3],
         };
         queue.write_buffer(&view.color_uniform, 0, bytemuck::bytes_of(&cu));
         view.last_cu = Some(cu);

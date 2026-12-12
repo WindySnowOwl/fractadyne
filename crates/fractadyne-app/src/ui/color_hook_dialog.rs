@@ -40,6 +40,7 @@ fn example_label(file: &str) -> String {
         "fringe.wgsl" => tr!(color_hook_example_fringe),
         "transfer-curves.wgsl" => tr!(color_hook_example_transfer),
         "darken-near-set.wgsl" => tr!(color_hook_example_darken),
+        "mean-z.wgsl" => tr!(color_hook_example_mean_z),
         other => other.to_string(),
     }
 }
