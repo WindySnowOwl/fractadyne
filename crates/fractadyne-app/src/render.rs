@@ -184,6 +184,10 @@ pub(crate) struct RecomputeResult {
     /// empty without one.
     rn_bla: std::sync::Arc<Vec<[f32; 4]>>,
     bla: std::sync::Arc<Vec<[f32; 4]>>,
+    /// With the masses' momentum (design/masses.md §17), the reference's velocity beside each
+    /// sample (core `reference_orbit_masses_vt`), where the tree would go; empty otherwise (and then
+    /// `bla` is empty: a frame with momentum takes no tree).
+    pub(crate) masses_v: std::sync::Arc<Vec<[f32; 4]>>,
     bla_dc_max_log2: f64,
     /// Stripe frequency the BLA's `agg_stripe` lane was built with, so the live path can detect a
     /// frequency-slider change against it and rebuild (see `RefCache::bla_stripe_freq`).
@@ -888,9 +892,23 @@ fn center_reference(inp: &RecomputeInputs) -> RecomputeResult {
         }
     }
     let (rp, mut b) = best;
-    // An explosive formula's escaping sample can be past what the GPU holds (`trim_reference`).
+    // An explosive formula's escaping sample can be past what the GPU holds (`trim_reference`);
+    // the momentum's V samples keep one beside each that stays.
     let len = fractadyne_gpu::custom::trim_reference(&mut b.o);
-    finish_reference(rp, b.o, len, b.tail, b.orbit_prec, inp.gpu_iter, false, inp, b.ref_ms, None)
+    b.v.truncate(b.o.len());
+    finish_reference(
+        rp,
+        b.o,
+        len,
+        b.tail,
+        b.orbit_prec,
+        inp.gpu_iter,
+        false,
+        inp,
+        b.ref_ms,
+        None,
+        b.v,
+    )
 }
 
 /// Pick a reference and build it. With `overlap`, the CENTER's walks run beside the pick instead
@@ -1024,7 +1042,17 @@ fn pick_and_build(inp: &RecomputeInputs, overlap: bool) -> RecomputeResult {
                 }
                 let sa_pre = sa.and_then(|h| h.join().ok()).filter(|_| sa_wanted);
                 let mut res = finish_reference(
-                    rp, b.o, b.len, b.tail, b.orbit_prec, inp.gpu_iter, inp.do_sa, inp, b.ref_ms, sa_pre,
+                    rp,
+                    b.o,
+                    b.len,
+                    b.tail,
+                    b.orbit_prec,
+                    inp.gpu_iter,
+                    inp.do_sa,
+                    inp,
+                    b.ref_ms,
+                    sa_pre,
+                    b.v,
                 );
                 res.spec_build = "centre";
                 res.pick_centre_from_build = pick_diag.centre_from_build;
@@ -1593,12 +1621,26 @@ fn build_reference_from_point(
     inp: &RecomputeInputs,
 ) -> RecomputeResult {
     let b = build_orbit(&rp, orbit_iter, inp, false);
-    finish_reference(rp, b.o, b.len, b.tail, b.orbit_prec, orbit_iter, do_sa, inp, b.ref_ms, None)
+    finish_reference(
+        rp,
+        b.o,
+        b.len,
+        b.tail,
+        b.orbit_prec,
+        orbit_iter,
+        do_sa,
+        inp,
+        b.ref_ms,
+        None,
+        b.v,
+    )
 }
 
 /// A fresh orbit build of one point: what `finish_reference` takes, plus its cost.
 struct BuiltOrbit {
     o: Vec<[f32; 4]>,
+    /// The masses' momentum's V samples, one beside each of `o`'s; empty without momentum.
+    v: Vec<[f32; 4]>,
     len: u32,
     tail: fractadyne_core::OrbitTail,
     orbit_prec: usize,
@@ -1645,6 +1687,7 @@ fn build_orbit(rp: &[fractadyne_core::BigFloat; 2], orbit_iter: u32, inp: &Recom
     };
     let cap = build_cap(orbit_iter, inp);
     let mut fe = Vec::new();
+    let mut v = Vec::new();
     let (o, len, tail) = match &inp.custom {
         // Only a formula with a perturbed step reaches here, and those evaluate in bignum (no
         // division or functions) with every parameter supplied.
@@ -1655,18 +1698,23 @@ fn build_orbit(rp: &[fractadyne_core::BigFloat; 2], orbit_iter: u32, inp: &Recom
                 .expect("a perturbable custom formula evaluates in bignum")
         }
         None => match &inp.masses {
-            // With masses: every step at full precision, no periodic stop (design/masses.md step 4).
-            Some(m) => fc::reference_orbit_masses_t(
-                &z0x,
-                &z0y,
-                &cx0,
-                &cy0,
-                inp.formula,
-                m,
-                cap,
-                orbit_prec,
-                inp.julia,
-            ),
+            // With masses: every step at full precision, no periodic stop (design/masses.md step 4),
+            // and with their momentum the velocity beside each sample (§17).
+            Some(m) => {
+                let (o, len, tail, mv) = fc::reference_orbit_masses_vt(
+                    &z0x,
+                    &z0y,
+                    &cx0,
+                    &cy0,
+                    inp.formula,
+                    m,
+                    cap,
+                    orbit_prec,
+                    inp.julia,
+                );
+                v = mv;
+                (o, len, tail)
+            }
             None => plain_orbit(
                 &z0x,
                 &z0y,
@@ -1682,6 +1730,7 @@ fn build_orbit(rp: &[fractadyne_core::BigFloat; 2], orbit_iter: u32, inp: &Recom
     let fe = (record && inp.custom.is_none() && inp.masses.is_none() && !inp.julia).then_some(fe);
     BuiltOrbit {
         o,
+        v,
         len,
         tail,
         orbit_prec,
@@ -1861,6 +1910,7 @@ fn finish_reference(
     inp: &RecomputeInputs,
     ref_ms: f64,
     sa_pre: Option<SaPre>,
+    masses_v: Vec<[f32; 4]>,
 ) -> RecomputeResult {
     use fractadyne_core as fc;
     // A periodic orbit valid for this view is the WHOLE orbit: not partial, so pixels are not
@@ -1954,8 +2004,9 @@ fn finish_reference(
     // being well short of the budget so a rare long escaper (where the skip still pays for itself)
     // keeps its tree.
     let t_bla = Instant::now();
-    // With masses, the 2×2 tree of their step (design/masses.md §16), never the fractal's own.
-    let (bla, bla_dc_max_log2) = match inp.bla_dc_max {
+    // With masses, the 2×2 tree of their step (design/masses.md §16), never the fractal's own; none
+    // with their momentum (§17: its state is four-dimensional, and its V samples go where a tree would).
+    let (bla, bla_dc_max_log2) = match inp.bla_dc_max.filter(|_| masses_v.is_empty()) {
         Some(dc_max) => {
             let power = fc::formula::power(inp.formula);
             let aux = aux_agg_from_orbit(
@@ -2042,6 +2093,7 @@ fn finish_reference(
         rn,
         rn_bla,
         bla,
+        masses_v: std::sync::Arc::new(masses_v),
         bla_dc_max_log2,
         bla_stripe_freq: inp.stripe_freq,
         bla_stripe_tail: inp.stripe_tail_alpha,
@@ -2167,6 +2219,8 @@ fn try_reuse_reference(inp: &RecomputeInputs) -> Option<RecomputeResult> {
         inp,
         ref_ms,
         None,
+        // A reused orbit is never the masses' (their references are built afresh, `center_reference`).
+        Vec::new(),
     );
     res.reused = true;
     Some(res)
@@ -2425,6 +2479,8 @@ struct RefFields {
     rn_bla: std::sync::Arc<Vec<[f32; 4]>>,
     bla: std::sync::Arc<Vec<[f32; 4]>>,
     bla_on: u32,
+    /// The masses' momentum's V samples (`RecomputeResult::masses_v`); empty without momentum.
+    masses_v: std::sync::Arc<Vec<[f32; 4]>>,
 }
 
 impl Default for RefFields {
@@ -2439,6 +2495,7 @@ impl Default for RefFields {
             rn_bla: std::sync::Arc::new(Vec::new()),
             bla: std::sync::Arc::new(Vec::new()),
             bla_on: 0,
+            masses_v: std::sync::Arc::new(Vec::new()),
         }
     }
 }
@@ -2465,6 +2522,7 @@ fn assemble_ref_fields(vp: &Viewport, precision: usize, delta_exp: i32, res: Rec
         rn_bla: res.rn_bla,
         bla: res.bla,
         bla_on,
+        masses_v: res.masses_v,
     }
 }
 
@@ -3402,6 +3460,7 @@ impl FractadyneApp {
         vc.orbit = res.orbit;
         vc.orbit_len = res.orbit_len;
         vc.crit = res.crit;
+        vc.masses_v = res.masses_v;
         vc.orbit_prec = res.prec;
         vc.orbit_iter = res.iter;
         vc.partial = res.partial; // always written, so the full stage clears a prior coarse's flag
@@ -4272,6 +4331,8 @@ impl FractadyneApp {
         std::sync::Arc<Vec<[f32; 4]>>,
         u32,
         [fractadyne_core::BigFloat; 2],
+        // With the masses' momentum, the reference's V samples (design/masses.md §17); else empty.
+        std::sync::Arc<Vec<[f32; 4]>>,
     ) {
         let formula = self.fractal.formula_id();
         let (jcx, jcy) = self.julia_c;
@@ -4300,19 +4361,23 @@ impl FractadyneApp {
             (zero.clone(), zero, rp[0].clone(), rp[1].clone())
         };
         // With masses, their orbit: a correction pass's pixels take the masses' term at every step,
-        // so the reference they are perturbed from must too (design/masses.md §16 item 5).
-        let (o, l) = match self.masses_now() {
+        // so the reference they are perturbed from must too (design/masses.md §16 item 5), and with
+        // their momentum its velocity (§17).
+        let (o, l, v) = match self.masses_now() {
             Some(m) => {
-                let (o, l, _) = fractadyne_core::reference_orbit_masses_t(
+                let (o, l, _, v) = fractadyne_core::reference_orbit_masses_vt(
                     &z0x, &z0y, &cx0, &cy0, formula, &m, eff_iter, precision, julia,
                 );
-                (o, l)
+                (o, l, v)
             }
-            None => fractadyne_core::reference_orbit(
-                &z0x, &z0y, &cx0, &cy0, formula, eff_iter, precision,
-            ),
+            None => {
+                let (o, l) = fractadyne_core::reference_orbit(
+                    &z0x, &z0y, &cx0, &cy0, formula, eff_iter, precision,
+                );
+                (o, l, Vec::new())
+            }
         };
-        (std::sync::Arc::new(o), l, rp)
+        (std::sync::Arc::new(o), l, rp, std::sync::Arc::new(v))
     }
 
     /// Assemble an export request's reference fields by BORROWING the live view's resident
@@ -4403,6 +4468,7 @@ impl FractadyneApp {
                 rn_bla: std::sync::Arc::new(Vec::new()),
                 bla,
                 bla_on,
+                masses_v: vc.masses_v.clone(),
             },
             max_iter,
         ))
@@ -4568,6 +4634,11 @@ impl FractadyneApp {
         orbit: &[[f32; 4]],
         dc_max: fractadyne_core::FloatExp,
     ) -> Option<std::sync::Arc<Vec<[f32; 4]>>> {
+        // None with the masses' momentum (design/masses.md §17): its state is four-dimensional, and its
+        // V samples go where a tree would (`RefCache::masses_v`).
+        if self.masses_now().is_some_and(|m| m.momentum() != 0.0) {
+            return None;
+        }
         let formula = self.fractal.formula_id();
         let power = fractadyne_core::formula::power(formula);
         let eps = crate::tunables::cost().bla_eps;
@@ -5146,7 +5217,18 @@ impl FractadyneApp {
         // by `live_ref_fields` for a borrowed reference and below for a built one.
         let mut req_max_iter = eff_iter;
         let probe = matches!(src, RefSource::ProbeOnly(_));
-        let RefFields { ref_offset, orbit, orbit_len, crit, sa, rn, rn_bla, bla, bla_on } = if !mode.is_direct() {
+        let RefFields {
+            ref_offset,
+            orbit,
+            orbit_len,
+            crit,
+            sa,
+            rn,
+            rn_bla,
+            bla,
+            bla_on,
+            masses_v,
+        } = if !mode.is_direct() {
             // ⭐Borrowed live reference: no bignum, and no `prof.set` (the probe fires many times a
             // second and would otherwise clobber the `--profile` breakdown of the real render).
             // `None` = the cache cannot serve this view, so fall through to a fresh build.
@@ -5296,6 +5378,7 @@ impl FractadyneApp {
             crit,
             bla,
             bla_on,
+            masses_v,
             max_iter: req_max_iter,
             mode: mode.to_u32(),
             formula: self.fractal.formula_id(),
@@ -5372,6 +5455,7 @@ pub(crate) fn params_to_request(p: &fractadyne_gpu::MandelbrotParams) -> fractad
         basin: p.basin,
         cycle_stop: p.cycle_stop,
         masses: p.masses.clone(),
+        masses_v: p.masses_v.clone(),
         // The live view stores its counts as they are (coloring plan D2, stage 1), and so does a
         // render of its frame.
         count_base: fractadyne_gpu::CountBase::Fixed(0),
@@ -5658,10 +5742,18 @@ impl FractadyneApp {
             }
             cpu_spent += build_price;
             gpu_spent += pass_steps;
-            let (orbit, len, rp) =
-                self.compute_reference(&center_bf, span, eff_iter, precision, julia, Some([rx, ry]));
-            let dx = fractadyne_core::ref_offset_mantissa(&center_bf[0], &rp[0], delta_exp, precision);
-            let dy = fractadyne_core::ref_offset_mantissa(&center_bf[1], &rp[1], delta_exp, precision);
+            let (orbit, len, rp, masses_v) = self.compute_reference(
+                &center_bf,
+                span,
+                eff_iter,
+                precision,
+                julia,
+                Some([rx, ry]),
+            );
+            let dx =
+                fractadyne_core::ref_offset_mantissa(&center_bf[0], &rp[0], delta_exp, precision);
+            let dy =
+                fractadyne_core::ref_offset_mantissa(&center_bf[1], &rp[1], delta_exp, precision);
             // Re-reference pass: fresh orbit, and — ⭐since the e100 device loss — a FRESH BLA
             // TREE to go with it. The base reference's tree cannot be reused (it approximates
             // THAT orbit), which is why this used to run with `bla_on = 0`; but "cannot reuse"
@@ -5673,9 +5765,11 @@ impl FractadyneApp {
             // device, deterministically. The tree costs one build per pass and buys back that
             // factor, so the pass is bounded by the same arithmetic that bounds every other
             // render instead of by hope. SA stays off (it seeds from the base reference's point).
+            // (None with the masses' momentum, design/masses.md §17: its V samples go where it would.)
             let bla_dc_max = self
                 .bla_eligible(RenderMode::from_u32(req.mode), julia)
-                .then(|| Self::bla_dc_max(req.span_mantissa, delta_exp));
+                .then(|| Self::bla_dc_max(req.span_mantissa, delta_exp))
+                .filter(|_| masses_v.is_empty());
             let (bla, bla_on) = match bla_dc_max {
                 Some(dc_max) => {
                     let power = fractadyne_core::formula::power(req.formula);
@@ -5710,6 +5804,7 @@ impl FractadyneApp {
             let mut r = req.clone();
             r.orbit = orbit;
             r.orbit_len = len;
+            r.masses_v = masses_v;
             r.ref_offset = RefOffset::from_df32(dx, dy);
             r.sa_skip = 0;
             // The renormalized step described the PRIMARY reference's orbit, not this one's.
@@ -8536,6 +8631,8 @@ impl FractadyneApp {
             orbit_len: self.ref_cache[vi].orbit_len,
             bla,
             bla_on,
+            // The masses' momentum's V samples (design/masses.md §17), which come with the orbit.
+            masses_v: self.ref_cache[vi].masses_v.clone(),
             ref_offset,
             delta_exp,
             sa_skip: sa_skip_eff,

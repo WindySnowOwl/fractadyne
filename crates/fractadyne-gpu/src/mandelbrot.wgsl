@@ -1292,6 +1292,29 @@ fn masses_delta_fe(Z: Cdf, dz: Fe) -> Fe {
     }
     return acc;
 }
+// THE MASSES' MOMENTUM (design/masses.md §17): v ← μ·v + Σ F(z), z ← f(z, c) + v from v₀ = 0; in a
+// perturbation loop δv ← μ·δv + ΔF, which reads no reference value (V_n only at a rebase, after the
+// orbit where a BLA tree would be: a frame with momentum takes none). μ in df32 in mass 0's third
+// row's second half (lib.rs `mass_rows`), 0 without: a uniform branch, not a pipeline constant, and
+// at μ = 0 these give the pull itself, the masses' step bit for bit.
+fn masses_momentum() -> bool { return MASSES && iu.mass_rows[2].z != 0.0; }
+fn masses_v_df(v: Cdf, f: Cdf) -> Cdf {
+    if (!masses_momentum()) { return f; }
+    let mu = iu.mass_rows[2].zw;
+    return c_add(cset(df_mul(v.re, mu), df_mul(v.im, mu)), f);
+}
+fn masses_v_fe(v: Fe, f: Fe) -> Fe {
+    if (!masses_momentum()) { return f; }
+    let mu = iu.mass_rows[2].zw;
+    return fe_add(fe_norm(cset(df_mul(v.m.re, mu), df_mul(v.m.im, mu)), v.e), f);
+}
+// V_n, the reference's velocity at sample n (core `reference_orbit_masses_vt`), after the orbit:
+// (re hi, im hi, re lo, im lo), read directly, never as `orbit_cdf` reads a Z sample (a V with no real
+// part and an imaginary one past 2 would pass for its extended-range marker).
+fn masses_ref_v(n: u32) -> Cdf {
+    let s = reference[iu.orbit_len + n];
+    return cset(vec2<f32>(s.x, s.z), vec2<f32>(s.y, s.w));
+}
 // Reference orbit as double-single: each Z_n = (re.hi, im.hi, re.lo, im.lo). When BLA is on,
 // the BLA tree is appended right after (starting at index orbit_len): 4 vec4 per node —
 // [A mantissa], [B mantissa], [a_exp, b_exp, r_exp, r_mant], [span, trap_min, ΣTIA, Σstripe]
@@ -3030,9 +3053,13 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         var aux = aux_init(vec2<f32>(z.re.x, z.im.x));
         // @@CUSTOM_INIT_BEGIN — a custom formula's init section, run once from z₀ (`custom.rs`).
         // @@CUSTOM_INIT_END
-        // The exact-repeat check (`cycle_check_on`): z as last saved, and when it is next replaced.
+        // The masses' momentum's velocity (design/masses.md §17), from v₀ = 0.
+        var mv = cset(zero, zero);
+        // The exact-repeat check (`cycle_check_on`): z as last saved (and v, with momentum), and when
+        // it is next replaced.
         var cyc_on = cycle_check_on(iu.formula);
         var cyc_z = z;
+        var cyc_v = mv;
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
         // The honest step past the critical point (`honest_step`): the power, 0 = never, and the radius.
@@ -3134,7 +3161,11 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 }
                 zn = c_add(zn, c);
                 if (hon_d != 0u && honest_step(z, hon_r2)) { zn = mb_step_h(z, hon_d, c); }
-                if (MASSES) { zn = c_add(zn, masses_df(z)); }
+                // The masses' pull, or with momentum the velocity it feeds (design/masses.md §17).
+                if (MASSES) {
+                    mv = masses_v_df(mv, masses_df(z));
+                    zn = c_add(zn, mv);
+                }
                 // @@CUSTOM_STEP_END
                 zprev = z;
                 z = zn;
@@ -3145,12 +3176,12 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 if (dot(zf, zf) > bail2) { escaped = true; break; }
                 // @@CUSTOM_BAILOUT_END
                 if (cyc_on) {
-                    // z repeated bit for bit: this arithmetic cycles from here on and the pixel can
-                    // never escape, so it ends now as the interior it would be at `max_iter`
-                    // (after `aux_past_repeat`, below, with the trap's tail on).
+                    // z repeated bit for bit (and v, with momentum): this arithmetic cycles from here
+                    // on and the pixel can never escape, so it ends now as the interior it would be at
+                    // `max_iter` (after `aux_past_repeat`, below, with the trap's tail on).
                     cyc_k = cyc_k + 1u;
-                    if (cdf_bits_eq(z, cyc_z)) { break; }
-                    if (cyc_k == cyc_at) { cyc_z = z; cyc_at = cyc_at * 2u; }
+                    if (cdf_bits_eq(z, cyc_z) && (!masses_momentum() || cdf_bits_eq(mv, cyc_v))) { break; }
+                    if (cyc_k == cyc_at) { cyc_z = z; cyc_v = mv; cyc_at = cyc_at * 2u; }
                 }
             }
         }
@@ -3227,6 +3258,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             dc = pert;
         }
         var dz_prev: Fe = fe_zero(); // Phoenix: δz_{n-1} (unused by other formulas)
+        var mdv: Fe = fe_zero(); // the masses' momentum's δv (design/masses.md §17)
         // Derivative dz/dc (Mandelbrot) or dz/dz0 (Julia) in floatexp, for DE lighting.
         var D: Fe;
         if (iu.julia == 1u) { D = fe_one(); } else { D = fe_zero(); }
@@ -3245,8 +3277,9 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         var bla_off: array<u32, 32>;
         var bla_len: array<u32, 32>;
         var bla_levels = 0u;
-        // With masses, the host's 2×2 tree of their step (design/masses.md §16), walked as a fold's.
-        if (iu.bla_on == 1u && bla_formula(iu.formula) && iu.orbit_len > 1u) {
+        // With masses, the host's 2×2 tree of their step (design/masses.md §16), walked as a fold's;
+        // none with their momentum (§17: its state is four-dimensional, and V lies where a tree would).
+        if (iu.bla_on == 1u && bla_formula(iu.formula) && iu.orbit_len > 1u && !masses_momentum()) {
             var blen = iu.orbit_len - 1u;
             var boff = 0u;
             loop {
@@ -3651,8 +3684,12 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 t = fe_add(t, fe_sqr(dz));
                 dz = fe_add(t, dc);
             }
-            // Z reads 0 at an extended dip: d = p − Z there is p to far below df32's reach.
-            if (MASSES) { dz = fe_add(dz, masses_delta_fe(Z, dz_n)); }
+            // Z reads 0 at an extended dip: d = p − Z there is p to far below df32's reach. With
+            // momentum, the change of the velocity it feeds (design/masses.md §17).
+            if (MASSES) {
+                mdv = masses_v_fe(mdv, masses_delta_fe(Z, dz_n));
+                dz = fe_add(dz, mdv);
+            }
 
             ref_n = ref_n + 1u;
             iter = iter + 1u;
@@ -3706,6 +3743,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 if (iu.formula == 8u) {
                     dz_prev = fe_add(orbit_fe(reference[ref_n - 1u]), dz_prev);
                 }
+                // The momentum's δv onto V_0 = 0: the full v = V_{ref_n} + δv (before ref_n resets).
+                if (masses_momentum()) { mdv = fe_add(fe_from_cdf(masses_ref_v(ref_n)), mdv); }
                 if (rebase_crit_fe(zfull, d0)) {
                     dz = zfull;
                     ref_n = iu.crit_at;
@@ -3757,6 +3796,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         var dc: Cdf;
         if (iu.julia == 1u) { dz = pert; dc = zero; } else { dz = zero; dc = pert; }
         var dz_prev: Cdf = zero; // Phoenix: δz_{n-1} (unused by other formulas)
+        var mdv: Cdf = zero; // the masses' momentum's δv (design/masses.md §17)
         // Derivative in floatexp (grows past f32 range at depth), for DE lighting.
         var D: Fe;
         if (iu.julia == 1u) { D = fe_one(); } else { D = fe_zero(); }
@@ -3807,6 +3847,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             cyc_n = n0 + (cyc_n - n0) % iu.fold_by;
         }
         var cyc_dz = dz;
+        var cyc_dv = mdv; // with the masses' momentum, δv repeats too (design/masses.md §17)
         var cyc_ref = cyc_n;
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
@@ -3901,8 +3942,12 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             } else {
                 dz = c_add(c_add(c_two(c_mul(z, dz)), c_sqr(dz)), dc);
             }
-            // The masses' change (design/masses.md step 4), from Z_n and δz_n.
-            if (MASSES) { dz = c_add(dz, masses_delta_df(z, dz_n)); }
+            // The masses' change (design/masses.md step 4), from Z_n and δz_n; with momentum the
+            // change of the velocity it feeds (§17).
+            if (MASSES) {
+                mdv = masses_v_df(mdv, masses_delta_df(z, dz_n));
+                dz = c_add(dz, mdv);
+            }
             // @@CUSTOM_PSTEP_END
             ref_n = ref_n + 1u;
             iter = iter + 1u;
@@ -3940,6 +3985,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                         df_add(rp.im, dz_prev.im),
                     );
                 }
+                // The momentum's δv onto V_0 = 0: the full v = V_{ref_n} + δv (before ref_n resets).
+                if (masses_momentum()) { mdv = c_add(masses_ref_v(ref_n), mdv); }
                 let d0 = cset(
                     df_sub(zr_full, r0.re),
                     df_sub(zi_full, r0.im),
@@ -3969,8 +4016,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 // (escape and glitch tests included), so the pixel ends as the interior it would be
                 // at `max_iter` (after `aux_past_repeat`, below, with the trap's tail on).
                 cyc_k = cyc_k + 1u;
-                if (cyc_n == cyc_ref && cdf_bits_eq(dz, cyc_dz)) { break; }
-                if (cyc_k == cyc_at) { cyc_dz = dz; cyc_ref = cyc_n; cyc_at = cyc_at * 2u; }
+                if (cyc_n == cyc_ref && cdf_bits_eq(dz, cyc_dz) && (!masses_momentum() || cdf_bits_eq(mdv, cyc_dv))) { break; }
+                if (cyc_k == cyc_at) { cyc_dz = dz; cyc_dv = mdv; cyc_ref = cyc_n; cyc_at = cyc_at * 2u; }
             }
         }
         // As the direct loop's: what is neither escaped nor at the limit repeats.
@@ -4255,8 +4302,10 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             z = cset(zero, zero);
             c = cset(pr, pi);
         }
+        // The derivative, or with masses (which carry none, design/masses.md §11) the momentum's
+        // velocity v (§17), from v₀ = 0: either rides between passes in `st_dz`.
         var dz: Cdf;
-        if (iu.julia == 1u) { dz = one; } else { dz = cset(zero, zero); }
+        if (iu.julia == 1u && !MASSES) { dz = one; } else { dz = cset(zero, zero); }
         var iter: u32 = 0u;
         var status: f32 = ST_RUNNING;
         var smit: f32 = 0.0;
@@ -4285,6 +4334,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
         // in each pass: a repeat inside one window ends the pixel as interior for every later one.
         let cyc_on = cycle_check_on(iu.formula);
         var cyc_z = z;
+        var cyc_v = dz; // with the masses' momentum, v repeats too (design/masses.md §17)
         var rep_len: u32 = 0u; // the bit-exact length at a repeat, for the period's walk (D3)
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
@@ -4324,24 +4374,30 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             } else {
                 zn = c_mul(c_sqr(c_sqr(z)), z);
             }
-            var fp: Cdf;
-            if (iu.formula == 0u) {
-                fp = c_two(z);
-            } else if (iu.formula == 1u) {
-                fp = c_scale(c_sqr(z), 3.0);
-            } else if (iu.formula == 2u) {
-                fp = c_scale(c_mul(c_sqr(z), z), 4.0);
-            } else if (fam_holo(iu.formula)) {
-                let d = fam_power(iu.formula);
-                fp = c_scale(fam_pow_df(z, d - 1u), f32(d));
-            } else {
-                fp = c_scale(c_sqr(c_sqr(z)), 5.0);
+            if (!MASSES) {
+                var fp: Cdf;
+                if (iu.formula == 0u) {
+                    fp = c_two(z);
+                } else if (iu.formula == 1u) {
+                    fp = c_scale(c_sqr(z), 3.0);
+                } else if (iu.formula == 2u) {
+                    fp = c_scale(c_mul(c_sqr(z), z), 4.0);
+                } else if (fam_holo(iu.formula)) {
+                    let d = fam_power(iu.formula);
+                    fp = c_scale(fam_pow_df(z, d - 1u), f32(d));
+                } else {
+                    fp = c_scale(c_sqr(c_sqr(z)), 5.0);
+                }
+                dz = c_mul(fp, dz);
+                if (iu.julia == 0u) { dz = c_add(dz, one); }
             }
-            dz = c_mul(fp, dz);
-            if (iu.julia == 0u) { dz = c_add(dz, one); }
             zn = c_add(zn, c);
             if (hon_d != 0u && honest_step(z, hon_r2)) { zn = mb_step_h(z, hon_d, c); }
-            if (MASSES) { zn = c_add(zn, masses_df(z)); }
+            // The masses' pull, or with momentum the velocity it feeds (design/masses.md §17).
+            if (MASSES) {
+                dz = masses_v_df(dz, masses_df(z));
+                zn = c_add(zn, dz);
+            }
             z = zn;
             // @@CUSTOM_CHUNK_STEP_END
             iter = iter + 1u;
@@ -4356,12 +4412,12 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
                         if (all(zf == kept)) { cycled = true; rep_len = period_kept_len(iter); break; }
                         if ((iter & (iter - 1u)) == 0u) { kept = zf; }
                     } else {
-                        if (cdf_bits_eq(z, cyc_z)) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
-                        if (cyc_k == cyc_at) { cyc_z = z; cyc_at = cyc_at * 2u; }
+                        if (cdf_bits_eq(z, cyc_z) && (!masses_momentum() || cdf_bits_eq(dz, cyc_v))) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
+                        if (cyc_k == cyc_at) { cyc_z = z; cyc_v = dz; cyc_at = cyc_at * 2u; }
                     }
                 } else {
-                    if (cdf_bits_eq(z, cyc_z)) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
-                    if (cyc_k == cyc_at) { cyc_z = z; cyc_at = cyc_at * 2u; }
+                    if (cdf_bits_eq(z, cyc_z) && (!masses_momentum() || cdf_bits_eq(dz, cyc_v))) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
+                    if (cyc_k == cyc_at) { cyc_z = z; cyc_v = dz; cyc_at = cyc_at * 2u; }
                 }
             }
         }
@@ -4414,8 +4470,10 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             dz = cset(zero, zero);
             dc = pert;
         }
+        // The derivative; with masses (which carry none, design/masses.md §11) `D.m` carries the
+        // momentum's δv in df32 instead (§17, `D.e` unused), from 0, so `st_dz` keeps it between passes.
         var D: Fe;
-        if (iu.julia == 1u) { D = fe_one(); } else { D = fe_zero(); }
+        if (iu.julia == 1u && !MASSES) { D = fe_one(); } else { D = fe_zero(); }
         var iter: u32 = 0u;
         var ref_n: u32 = 0u;
         var status: f32 = ST_RUNNING;
@@ -4487,6 +4545,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             cyc_n = n0 + (cyc_n - n0) % iu.fold_by;
         }
         var cyc_dz = dz;
+        var cyc_dv = D.m; // with the masses' momentum, δv repeats too (design/masses.md §17)
         var cyc_ref = cyc_n;
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
@@ -4544,8 +4603,12 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             } else {
                 dz = c_add(c_add(c_two(c_mul(z, dz)), c_sqr(dz)), dc);
             }
-            // The masses' change, as the single pass's (design/masses.md step 4).
-            if (MASSES) { dz = c_add(dz, masses_delta_df(z, dz_n)); }
+            // The masses' change, as the single pass's (design/masses.md step 4), and with momentum
+            // the change of the velocity it feeds, in `D.m` (§17).
+            if (MASSES) {
+                D.m = masses_v_df(D.m, masses_delta_df(z, dz_n));
+                dz = c_add(dz, D.m);
+            }
             // @@CUSTOM_CHUNK_PSTEP_END
             ref_n = ref_n + 1u;
             iter = iter + 1u;
@@ -4577,6 +4640,8 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             if (rebase_now || ref_n + 1u >= seg_end(ref_n)) {
                 n_rebase = n_rebase + 1u;
                 let r0 = orbit_cdf(reference[0]);
+                // The momentum's δv onto V_0 = 0, as the single pass's.
+                if (masses_momentum()) { D.m = c_add(masses_ref_v(ref_n), D.m); }
                 let d0 = cset(
                     df_sub(z_full_re, r0.re),
                     df_sub(z_full_im, r0.im),
@@ -4604,8 +4669,8 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
                     if (all(dh == kept)) { cycled = true; rep_len = period_kept_len(k); break; }
                     if ((k & (k - 1u)) == 0u) { kept = dh; }
                 } else {
-                    if (cyc_n == cyc_ref && cdf_bits_eq(dz, cyc_dz)) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
-                    if (cyc_k == cyc_at) { cyc_dz = dz; cyc_ref = cyc_n; cyc_at = cyc_at * 2u; }
+                    if (cyc_n == cyc_ref && cdf_bits_eq(dz, cyc_dz) && (!masses_momentum() || cdf_bits_eq(D.m, cyc_dv))) { cycled = true; rep_len = cyc_k - cyc_at / 2u; break; }
+                    if (cyc_k == cyc_at) { cyc_dz = dz; cyc_dv = D.m; cyc_ref = cyc_n; cyc_at = cyc_at * 2u; }
                 }
             }
         }
@@ -4779,8 +4844,10 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
         dz = fe_zero();
         dc = pert;
     }
+    // The derivative; with masses (which carry none, design/masses.md §11) `D` is the momentum's δv
+    // instead (§17), from 0, which `st_dz` and `st_exp.x` keep between passes as they would D.
     var D: Fe;
-    if (iu.julia == 1u) { D = fe_one(); } else { D = fe_zero(); }
+    if (iu.julia == 1u && !MASSES) { D = fe_one(); } else { D = fe_zero(); }
     var iter: u32 = 0u;
     var ref_n: u32 = 0u;
     var status: f32 = ST_RUNNING;
@@ -4790,11 +4857,12 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
 
     // BLA level layout, rebuilt per pass from the reference length — see the note above. A fold's
     // 2×2 tree never comes here (the folds are not resumable); the masses' 2×2 tree does
-    // (design/masses.md §16), applied below as a matrix, the rest's as complex.
+    // (design/masses.md §16), applied below as a matrix, the rest's as complex; never with their
+    // momentum (§17), as the single pass's.
     var bla_off: array<u32, 32>;
     var bla_len: array<u32, 32>;
     var bla_levels = 0u;
-    if (iu.bla_on == 1u && bla_formula(iu.formula) && (MASSES || !bla_fold(iu.formula)) && iu.orbit_len > 1u) {
+    if (iu.bla_on == 1u && bla_formula(iu.formula) && (MASSES || !bla_fold(iu.formula)) && iu.orbit_len > 1u && !masses_momentum()) {
         var blen = iu.orbit_len - 1u;
         var boff = 0u;
         loop {
@@ -5165,7 +5233,11 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             dz = fe_add(t, dc);
         }
         // The masses' change, as the single pass's (design/masses.md step 4).
-        if (MASSES) { dz = fe_add(dz, masses_delta_fe(Z, dz_n)); }
+        // With momentum, the change of the velocity it feeds, in `D` (design/masses.md §17).
+        if (MASSES) {
+            D = masses_v_fe(D, masses_delta_fe(Z, dz_n));
+            dz = fe_add(dz, D);
+        }
 
         ref_n = ref_n + 1u;
         iter = iter + 1u;
@@ -5200,6 +5272,8 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
             // the reference point for Julia), or a Julia view's critical orbit — fs_iterate's own
             // decision. A pass ending one iteration either side of this must produce the same
             // pixel — that is what the chunk-boundary gates assert.
+            // The momentum's δv onto V_0 = 0: the full v = V_{ref_n} + δv (before ref_n resets).
+            if (masses_momentum()) { D = fe_add(fe_from_cdf(masses_ref_v(ref_n)), D); }
             let d0 = fe_sub(z_full, orbit_fe(reference[0]));
             if (rebase_crit_fe(z_full, d0)) {
                 dz = z_full;

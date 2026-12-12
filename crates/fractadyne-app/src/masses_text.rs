@@ -1,5 +1,5 @@
-//! The masses as text (design/masses.md §15): a view file's and the session's `mass1` .. `mass4` and
-//! `masses_falloff` lines.
+//! The masses as text (design/masses.md §15, §17): a view file's and the session's `mass1` .. `mass4`,
+//! `masses_falloff` and `masses_momentum` lines.
 //!
 //! ⛔**Every bit counts at depth** (design §3 rule 6, §10 item 3): past about 1e16x the picture depends
 //! on the exact `f64` value of every setting, so each number is written in its shortest form that reads
@@ -17,9 +17,11 @@ use fractadyne_core::masses::{Falloff, Mass, Masses, MASSES_MAX};
 pub(crate) const MASS_KEYS: [&str; MASSES_MAX] = ["mass1", "mass2", "mass3", "mass4"];
 /// How their pull falls off: `2` for 1/r²; absent, 1/r.
 pub(crate) const FALLOFF_KEY: &str = "masses_falloff";
+/// The momentum an orbit keeps of its last pull (design/masses.md §17); absent, 0.
+pub(crate) const MOMENTUM_KEY: &str = "masses_momentum";
 
-/// One `massN=X,Y,PULL,SWIRL,SOFT` line a mass, and `masses_falloff=2` under 1/r² (1/r, the default,
-/// writes nothing). Empty without masses.
+/// One `massN=X,Y,PULL,SWIRL,SOFT` line a mass, `masses_falloff=2` under 1/r² (1/r, the default,
+/// writes nothing) and `masses_momentum=M` with momentum (0 writes nothing). Empty without masses.
 pub(crate) fn lines(masses: &Masses) -> String {
     let mut out = String::new();
     for (key, m) in MASS_KEYS.iter().zip(masses.list()) {
@@ -30,6 +32,9 @@ pub(crate) fn lines(masses: &Masses) -> String {
     }
     if !out.is_empty() && masses.falloff != Falloff::Plane {
         out.push_str(&format!("{FALLOFF_KEY}={}\n", masses.falloff.power()));
+    }
+    if !out.is_empty() && masses.momentum() != 0.0 {
+        out.push_str(&format!("{MOMENTUM_KEY}={:?}\n", masses.momentum()));
     }
     out
 }
@@ -45,8 +50,8 @@ pub(crate) struct Read {
     pub(crate) problems: Vec<String>,
 }
 
-/// The masses in `get`'s fields (a view file's, or the session's text): [`MASS_KEYS`] in order and
-/// [`FALLOFF_KEY`].
+/// The masses in `get`'s fields (a view file's, or the session's text): [`MASS_KEYS`] in order,
+/// [`FALLOFF_KEY`] and [`MOMENTUM_KEY`].
 pub(crate) fn read(get: impl Fn(&str) -> Option<String>) -> Read {
     let mut out = Read::default();
     let mut list = Vec::new();
@@ -94,8 +99,19 @@ pub(crate) fn read(get: impl Fn(&str) -> Option<String>) -> Read {
                 Falloff::Plane
             }
         };
+    // Held to 0..=MOMENTUM_MAX as `Masses::new` holds it, and said when that changed it.
+    let momentum = match get(MOMENTUM_KEY).map(|s| s.trim().parse::<f64>()) {
+        None => 0.0,
+        Some(Ok(m)) if (0.0..=fractadyne_core::masses::MOMENTUM_MAX).contains(&m) => m,
+        Some(_) => {
+            out.repaired.push(MOMENTUM_KEY);
+            get(MOMENTUM_KEY)
+                .and_then(|s| s.trim().parse::<f64>().ok())
+                .unwrap_or(0.0)
+        }
+    };
     if !list.is_empty() {
-        out.masses = Some(Masses::new(list, falloff, 0.0));
+        out.masses = Some(Masses::new(list, falloff, momentum));
     }
     out
 }

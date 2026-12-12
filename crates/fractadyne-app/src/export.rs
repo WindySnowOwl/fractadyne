@@ -247,9 +247,14 @@ pub(crate) fn stamp_watermark(pixels: &mut [f32], w: u32, h: u32, ov: &WmOverlay
 /// that pull, push or swirl the orbits, each number exact. Written only by a view with masses, for
 /// the reason of 2: an older build would draw the plain set. A file without the keys has none: the
 /// reader never keeps the masses on screen.
-pub(crate) const VIEW_FORMAT_VERSION: u32 = 9;
+///
+/// 10 — `masses_momentum=` (design/masses.md §17): the momentum an orbit keeps of its last pull.
+/// Written only with momentum, for the reason of 2: an older build would draw the masses without it.
+pub(crate) const VIEW_FORMAT_VERSION: u32 = 10;
 /// What a view with masses writes (format 9), whatever else it is.
 pub(crate) const VIEW_FORMAT_MASSES: u32 = 9;
+/// What a view whose masses have momentum writes (format 10), whatever else it is.
+pub(crate) const VIEW_FORMAT_MOMENTUM: u32 = 10;
 /// What a sliced view writes (format 8), whatever else it is.
 pub(crate) const VIEW_FORMAT_SLICE: u32 = 8;
 /// What a turned view writes (format 7), whatever else it is.
@@ -387,6 +392,8 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     "mass3",
     "mass4",
     "masses_falloff",
+    // Their momentum (format 10, design/masses.md §17).
+    "masses_momentum",
     // A Life universe (format 3): the rule, the cells as one line of RLE runs at
     // `pattern_generation` (their top-left at `pattern_origin`), and the generation on screen —
     // reached again by running the difference, which Life's determinism makes exact.
@@ -1331,10 +1338,13 @@ impl FractadyneApp {
         // A sliced formula (format 8): an older build would draw it untilted.
         let sliced = self.fractal == FractalKind::Custom && self.custom.as_ref().is_some_and(|c| c.slice.is_some());
         let format = if sliced { format.max(VIEW_FORMAT_SLICE) } else { format };
-        // The masses (format 9): an older build would draw the plain set.
+        // The masses (format 9): an older build would draw the plain set; their momentum (format 10):
+        // an older build would draw them without it.
         let masses = self.masses_metadata();
         let format = if masses.is_empty() {
             format
+        } else if masses.contains(crate::masses_text::MOMENTUM_KEY) {
+            format.max(VIEW_FORMAT_MOMENTUM)
         } else {
             format.max(VIEW_FORMAT_MASSES)
         };

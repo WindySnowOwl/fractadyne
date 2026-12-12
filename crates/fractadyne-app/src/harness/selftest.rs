@@ -2848,6 +2848,13 @@ impl FractadyneApp {
                 const LITER: u32 = 6_000;
                 const BX: &str = "-0.5";
                 const BY: &str = "0.2633228579910103617437184778542448933061656316795";
+                // With momentum 0.6 view B's center escapes within a few steps (the momentum tears
+                // most of the set away): a point on the boundary of the map WITH that momentum
+                // (design/masses.md §17, found in 60 digits), where pixels run long and some stay.
+                // ⛔Its real part exact in binary: a short decimal reads at 64 bits here (`parse_bf`),
+                // 1e-20 from the decimal the truth means, another place at 1e30x.
+                const MX: &str = "-1.125";
+                const MY: &str = "0.037362501044858364985462331468134419203518399534723";
                 let masses = Masses::new(
                     [
                         Mass {
@@ -2869,11 +2876,37 @@ impl FractadyneApp {
                     0.0,
                 );
                 // The band with BLA on, which stays df32 with masses and takes no tree
-                // (`band_bla_if`, design/masses.md §16 item 3); floatexp at 1e30x with their tree.
-                for (label, log2mag, mode, bla) in [
-                    ("df32 1e10x", 33.22, 0u32, true),
-                    ("floatexp 1e30x, with the masses' tree", 99.66, 2u32, true),
+                // (`band_bla_if`, design/masses.md §16 item 3); floatexp at 1e30x with their tree; and
+                // both again with momentum (§17), whose δv the walks carry between their passes in the
+                // derivative's state, and whose frames take no tree but the reference's V samples.
+                for (label, log2mag, mode, bla, mu, (cx, cy)) in [
+                    ("df32 1e10x", 33.22, 0u32, true, 0.0, (BX, BY)),
+                    (
+                        "floatexp 1e30x, with the masses' tree",
+                        99.66,
+                        2u32,
+                        true,
+                        0.0,
+                        (BX, BY),
+                    ),
+                    (
+                        "df32 1e10x, with momentum 0.6",
+                        33.22,
+                        0u32,
+                        true,
+                        0.6,
+                        (MX, MY),
+                    ),
+                    (
+                        "floatexp 1e30x, with momentum 0.6",
+                        99.66,
+                        2u32,
+                        true,
+                        0.6,
+                        (MX, MY),
+                    ),
                 ] {
+                    let masses = Masses::new(masses.list().to_vec(), masses.falloff, mu);
                     // A fresh frame state, a cold reference cache and no build in flight, the
                     // session's put back whole afterwards, as the live twin's check above does.
                     let saved_vp = self.viewport.clone();
@@ -2900,8 +2933,8 @@ impl FractadyneApp {
                     self.coloring.color_method = crate::ColorMethod::Smooth;
                     self.viewport.set_size(LW as f64, LH as f64);
                     self.viewport.set_center_log2mag(
-                        fractadyne_core::parse_bf(BX).unwrap(),
-                        fractadyne_core::parse_bf(BY).unwrap(),
+                        fractadyne_core::parse_bf(cx).unwrap(),
+                        fractadyne_core::parse_bf(cy).unwrap(),
                         log2mag,
                     );
                     let live = |app: &mut Self| {
@@ -3029,13 +3062,23 @@ impl FractadyneApp {
                     let mut plain = base.clone();
                     plain.masses = None;
                     plain.bla_on = 0;
+                    plain.masses_v = std::sync::Arc::new(Vec::new());
                     let without = render(&[plain]);
-                    // The tree is in the params exactly where the case asks for one in floatexp.
+                    // The tree is in the params exactly where the case asks for one in floatexp, never
+                    // with momentum; the reference's V samples exactly with momentum.
                     let tree = base.bla_on == 1;
-                    let tree_ok = tree == (bla && base.mode == 2);
+                    let tree_ok = tree == (bla && base.mode == 2 && mu == 0.0);
+                    let v_ok = base.masses_v.is_empty() == (mu == 0.0);
                     let paused = |g: &fractadyne_gpu::GBuffer| {
                         g.iter.chunks(4).filter(|t| t[0] > step as f32).count()
                     };
+                    // With momentum the walk must carry δv over several windows, and some pixels
+                    // must stay to the limit (the repeat check compares v too): a view whose pixels
+                    // all escape in the first few steps tests one boundary.
+                    let windows = walk.len() - 1;
+                    let stays = |g: &fractadyne_gpu::GBuffer| escaped(g) < g.iter.len() / 4;
+                    let reach_ok =
+                        |o: &fractadyne_gpu::GBuffer| mu == 0.0 || (windows >= 3 && stays(o));
                     let (pass, result) = match (&one, &walked, &stepped, &without) {
                         (Ok(o), Ok(w), Ok((s, stats)), Ok(p)) => match (differ(o, w), differ(o, s), differ(o, p)) {
                             (Some(d), Some(ds), Some(dp)) => (
@@ -3047,9 +3090,11 @@ impl FractadyneApp {
                                     && base.mode == mode
                                     && base.masses.is_some()
                                     && tree_ok
+                                    && v_ok
+                                    && reach_ok(o)
                                     && paused(w) > 0,
                                 format!(
-                                    "{d} of {} channels differ; {} of {} texels escaped, {} after the first window; mode {} (want {mode}){}, {}; the worker's walk: {ds} differ, {} passes, longest {:.1} ms; without the masses {dp} channels differ",
+                                    "{d} of {} channels differ; {} of {} texels escaped, {} after the first window; mode {} (want {mode}){}, {}, {} V samples; the worker's walk: {ds} differ, {} passes, longest {:.1} ms; without the masses {dp} channels differ",
                                     o.iter.len() * 2,
                                     escaped(o),
                                     o.iter.len() / 4,
@@ -3057,6 +3102,7 @@ impl FractadyneApp {
                                     base.mode,
                                     if base.masses.is_some() { ", with the masses" } else { ", WITHOUT the masses" },
                                     if tree { "the masses' tree" } else { "no tree" },
+                                    base.masses_v.len(),
                                     stats.passes,
                                     stats.max_pass_ms,
                                 ),
@@ -3070,11 +3116,12 @@ impl FractadyneApp {
                         category: "Worker",
                         name: format!("a live chunked walk with masses is its one pass, bit for bit ({label})"),
                         params: format!(
-                            "design/masses.md §13 view B (two masses, 1/r²), {max_iter} iter, {LW}×{LH}, the app's params; walk {:?} + tail",
+                            "design/masses.md §13 view B's two masses (1/r²){}, {max_iter} iter, {LW}×{LH}, the app's params; walk {:?} + tail",
+                            if mu == 0.0 { " at its center" } else { " at §17's center (on the boundary with the momentum)" },
                             walk.iter().filter_map(|p| p.chunk_range).filter(|r| r[0] < r[1]).map(|r| r[1]).collect::<Vec<_>>()
                         ),
                         result: if have_ref { result } else { format!("{result}; the reference never arrived") },
-                        threshold: "0 channels differ (iter + aux planes) for the window walk and the worker's, the mode named, with the masses and their tree exactly where the case asks for it in floatexp; a walk pauses pixels, the worker's in 3 passes or more; without them some differ",
+                        threshold: "0 channels differ (iter + aux planes) for the window walk and the worker's, the mode named, with the masses and their tree exactly where the case asks for it in floatexp (never with momentum), the V samples exactly with momentum; a walk pauses pixels, the worker's in 3 passes or more, with momentum in 3 windows or more and some pixels staying to the limit; without them some differ",
                         pass,
                     });
                 }
@@ -4775,7 +4822,7 @@ impl FractadyneApp {
                         fractadyne_core::add_f64(&cxb, ox, prec),
                         fractadyne_core::add_f64(&cyb, oy, prec),
                     ];
-                    let (orbit, len, rp) = self.compute_reference(
+                    let (orbit, len, rp, _) = self.compute_reference(
                         &[cxb.clone(), cyb.clone()], (span_fe, span_fe), base.max_iter, prec, false, Some(ref_pt),
                     );
                     let dx = fractadyne_core::ref_offset_mantissa(&cxb, &rp[0], base.delta_exp, prec);

@@ -80,6 +80,7 @@ fn stopping_playback_restores_interaction() {
         // (design/masses.md §15); one without them leaves you without.
         "masses",
         "masses_falloff",
+        "masses_momentum",
         // Where the tour left the view, turned as it was there: the view you keep exploring from.
         "rotate",
     ];

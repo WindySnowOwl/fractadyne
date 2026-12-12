@@ -82,7 +82,8 @@ follows from that.
 5. **Momentum's state** (in beta.2: the user). v is a second per-pixel value that a chunked walk must carry
    between passes, and the four state targets are full (z, δz and the trap's aux). Momentum frames draw in
    tiles only, priced to stay short, unless a fifth target is added (its cost measured first); the
-   perturbation step carries v's own δ beside δz, and the reference v beside Z.
+   perturbation step carries v's own δ beside δz, and the reference v beside Z. (As built, neither: v
+   rides in the derivative's state, which a frame with masses does not use, §17 item 1.)
 6. **Precision of a position.** p is f64. Past about 1e13x a drag cannot move a mass by a pixel; there the
    markers hide and positions are typed. ⛔And past about 1e16x the picture depends on every bit of every
    mass's position, pull, swirl and softness (step 1, §10): view files, tours and the session keep them
@@ -672,3 +673,56 @@ its two masses at 1e30x and 100,000 iterations took 5.9 s with the longest dispa
    iterate pass 170 and 16 ms on the 3070, 157 and 6 ms on the 6800; the log checks passed but for the
    6800's inside shot, `timing-starved` (32 lines), 63 of its 64 timing lines while the masses'
    reference was building (0.8 to 5.8 s, nothing iterating): §14 item 8's start-up flap.
+
+## 17. Step 8: momentum (2026-12-11, `feat/masses-momentum`; the user: "Go")
+
+The plan (§1, §3 rule 5): v ← μ·v + Σ F(z), z ← f(z, c) + v, from v₀ = 0, μ in 0..0.95. At μ = 0 it is the
+masses' step exactly (v is that step's pull). The plan foresaw a fifth state target; none is needed:
+
+1. **Where v rides.** A frame with masses carries no derivative (§13 item 3), so the derivative's state
+   carries v between passes: `st_dz` its df32 value (direct mode: v; perturbation: δv), and in floatexp
+   `st_dz` the mantissa and `st_exp.x` (the derivative's exponent) the exponent; the trap's running
+   statistics keep `st_exp`'s y, z and w. The single pass keeps v in a local.
+2. **The perturbation step.** δv ← μ·δv + ΔF(Z, δz), δz ← (f's δ-step) + δc + δv: v enters linearly, so
+   δv's recurrence needs no reference value. The reference's V_n is read only at a rebase (δv ← V_m + δv
+   as the pixel restarts at V₀ = 0) and by the exact-repeat check (a cycle repeats z AND v).
+3. **The reference.** The bignum loop carries v beside z (`run_orbit_gen`: v ← μ·v + Σ F, at the build's
+   precision); V's samples, df32 as Z's, go after the orbit in the reference buffer where the BLA tree
+   would go: with momentum the state is four-dimensional and no 2×2 tree applies, so a frame with
+   momentum takes no tree (§16). The tail carries v, so an extension continues the same map.
+4. **The GPU's μ.** In df32 in mass 0's third row's free half (`mass_rows[2].zw`), and a uniform branch
+   on μ ≠ 0, not a pipeline constant: the masses' pipelines are not doubled again (their cold compiles
+   are the cost, §13), and at μ = 0 the arithmetic is the masses' step's bit for bit.
+5. **The interface.** The Masses section's Momentum slider (0 to 0.95, under the falloff), `--mass-momentum
+   M`, view files' `masses_momentum=` (written only when not 0), tours' `masses_momentum` (glides as the
+   masses do), the session.
+6. **Checks.** Unit: the reference's Z and V against an orbit iterated by hand; μ = 0 builds the masses'
+   orbit bit for bit. GPU: the no-masses gates and the masses' renders without momentum bit for bit as
+   before; with momentum, the 60-digit truth (`masses4_truth.py` taught the momentum); chunked against
+   single-pass bit for bit; the live walk's self-test case with momentum.
+7. **As checked (2026-12-11, RTX 3080).** 2852 unit tests. Without masses the 32 gate renders bit for bit
+   as main's build 8484, and with masses but no momentum 9 renders (direct, df32 and floatexp, views A and
+   B, a deep Julia) bit for bit in PNG and in every EXR channel; `--gputest` exactly the 3080's declared
+   lines. With momentum 0.6, against the 60-digit truth at 1e3x (direct), 1e10x (df32), 1e30x and 1e40x
+   (floatexp): view A (one mass, 1/r) 25 of 25 at all four; view B (two masses, 1/r²) 25, 25 and 24 of 25,
+   and 24 of 25 at 1e3x where the miss is within its half-pixel stencil. The 1e30x miss (the truth escapes
+   at 287, the render stays) is a pixel whose fate flips five times within 0.01 px of its center, inside
+   at 0.002 px: finer than floatexp's 48-bit steps can follow through 287 chaotic steps (step 4's view A
+   had one such pixel too). A control: the same renders against the truth WITHOUT momentum agree 13 and
+   0 of 25. The self-test's live walks with momentum (df32 1e10x, floatexp 1e30x) are their one pass bit
+   for bit over 5 windows each, about 4,000 of 23,040 pixels staying to the limit; sabotaged (a resumed
+   pass dropping δv) both fail with 22,000 channels apart, the other 19 checks still passing. Live
+   `--shot`s of both views at 1x, 1e10x and 1e30x: no lethal-band frame, no device lost, the log checks
+   passed, the longest iterate pass 289 ms (view B at 1e30x, 6,000 iterations). On DX12 (FXC compiles
+   the momentum's code): the same truth scores. Against Vulkan, 0.01 to 0.04% of view A's pixels and
+   0.3 to 0.8% of view B's flip between escaped and inside; at 24 of them per view neither backend
+   tracks the truth better (Vulkan right at 5 and 7, DX12 at 8 and 3, most of both within the half-pixel
+   stencil): chaotic pixels, as step 4's two cards' were (§13 item 9). Speed: a frame with
+   momentum takes no tree, so an inside view costs what step 4's did (the tree's 150 times does not apply).
+8. **⛔A short decimal center is another place at depth.** The truth's centers must be found on the map
+   WITH the momentum (`masses4_truth.py find`; `scan` shows where it is bounded: 0.6 under view B's masses
+   tears most of the set away). And their real parts must be exact in binary (here −0.125 and −1.125): a
+   view file and the self-test read a short decimal at its natural 64 bits (`parse_bf`), while `--center`
+   reads at the depth's precision. With −1.133 the view file's 1e30x view sat 1e-20 from the CLI's, 1e10
+   view widths away, all inside, and it looked exactly like a broken live path (its orbit was the 64-bit
+   point's: `masses4_truth.py orbit` with `CPREC=64` reproduced it).

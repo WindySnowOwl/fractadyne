@@ -20,7 +20,7 @@ Script-wide settings.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `format_version` | int | (required) | Schema version the script targets: 7 (6, 5, 4, 3 and 2 still play: they may not place `masses`, before 6 use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render. |
+| `format_version` | int | (required) | Schema version the script targets: 8 (7, 6, 5, 4, 3 and 2 still play: 7 may not set `masses_momentum`, before 7 they may not place `masses`, before 6 use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render. |
 | `name` | string | "" | Display name (shown in render progress and the end-of-script toast). |
 | `loop` | bool | false | Loop the tour during live playback (Tools -> Play tour). |
 | `render` | [render] | {} | How the tour is meant to be rendered — see below. |
@@ -255,6 +255,7 @@ A camera waypoint. The view eases from the previous keyframe to this one, ARRIVI
 | `coloring` | table | (inherit, else [render.coloring]) | The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = "stripe", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = "dissolve"` crossfades the change. The palette is `palette`'s. |
 | `masses` | array of [X, Y, PULL, SWIRL, SOFT] | (inherit, else none) | The masses here (format 7), up to four, each as `--mass` takes it: where it sits, its pull (negative pushes), and if wanted its swirl and its softness (0.01 or more, default 0.05), as `masses = [[0.35, 0, 0.05, 0.02, 0.05], [-0.7, 0.45, -0.04]]`. `[]` removes them. They glide to the next keyframe's where it has as many under the same falloff, so a tour can move a mass or turn its pull up; otherwise they change at the keyframe. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only. |
 | `masses_falloff` | 1 or 2 | (inherit, else 1) | How the masses' pull falls off with distance (format 7): 1 as 1/r, 2 as 1/r² (sharper close in, shorter reaching). |
+| `masses_momentum` | 0 to 0.95 | (inherit, else 0) | How much of its last pull an orbit keeps (format 8): the pull builds up like a velocity, which spreads the masses' effect further and adds speckle. Glides as the masses do. |
 
 ### `[[annotation]]` — repeatable
 

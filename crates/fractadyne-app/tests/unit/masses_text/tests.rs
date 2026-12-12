@@ -190,3 +190,40 @@ fn the_session_text_reads_back() {
     assert_eq!(bits(&back.list()[0]), bits(&masses.list()[0]));
     assert_eq!(read_text("").masses, None);
 }
+
+/// The momentum (design/masses.md §17): `masses_momentum=` only when it is not 0, read back bit for
+/// bit; a value past 0..=0.95 is held there and said, one that is not a number is 0 and said.
+#[test]
+fn the_momentum_reads_back_and_is_held() {
+    use fractadyne_core::masses::MOMENTUM_MAX;
+    let ms = Masses::new([Mass::NEW], Falloff::Plane, 0.123_456_789_012_345_67);
+    let text = lines(&ms);
+    assert!(
+        text.contains(&format!("{MOMENTUM_KEY}={:?}", ms.momentum())),
+        "{text}"
+    );
+    let back = read_text(&text);
+    assert_eq!(
+        back.masses.as_ref().map(|m| m.momentum().to_bits()),
+        Some(ms.momentum().to_bits())
+    );
+    assert!(
+        back.repaired.is_empty() && back.problems.is_empty(),
+        "{back:?}"
+    );
+    let still = Masses::new([Mass::NEW], Falloff::Plane, 0.0);
+    assert!(
+        !lines(&still).contains(MOMENTUM_KEY),
+        "no momentum writes no line"
+    );
+    assert_eq!(
+        read_text(&lines(&still)).masses.map(|m| m.momentum()),
+        Some(0.0)
+    );
+    let held = read_text("mass1=0,0.8,0.05\nmasses_momentum=1.5\n");
+    assert_eq!(held.masses.map(|m| m.momentum()), Some(MOMENTUM_MAX));
+    assert_eq!(held.repaired, vec![MOMENTUM_KEY]);
+    let bad = read_text("mass1=0,0.8,0.05\nmasses_momentum=fast\n");
+    assert_eq!(bad.masses.map(|m| m.momentum()), Some(0.0));
+    assert_eq!(bad.repaired, vec![MOMENTUM_KEY]);
+}

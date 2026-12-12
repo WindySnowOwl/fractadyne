@@ -30,9 +30,14 @@ use serde::Deserialize;
 /// 7 — a keyframe's `masses` and `masses_falloff` (design/masses.md §15): the masses that pull, push
 /// or swirl the orbits, gliding to the next keyframe's where it has as many under the same falloff.
 /// Bumped and refused in an older format for the same reason: an older build plays the plain set.
-pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 7;
+///
+/// 8 — a keyframe's `masses_momentum` (design/masses.md §17), gliding as the masses do. Bumped and
+/// refused in an older format: an older build plays the masses without it.
+pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 8;
 /// The first format whose keyframes may place masses.
 pub(crate) const MASSES_FORMAT: u32 = 7;
+/// The first format whose keyframes may give the masses momentum.
+pub(crate) const MOMENTUM_FORMAT: u32 = 8;
 /// The first format that may slice a formula.
 pub(crate) const SLICE_FORMAT: u32 = 5;
 /// The first format whose keyframes may change the coloring.
@@ -764,6 +769,10 @@ struct KeyframeFile {
     /// How their pull falls off (format 7): 1 for 1/r, 2 for 1/r². Inherited forward from 1.
     #[serde(default)]
     masses_falloff: Option<u8>,
+    /// The momentum an orbit keeps of its last pull (format 8, design/masses.md §17), 0 to 0.95.
+    /// INTERPOLATED as the masses are; inherited forward from 0.
+    #[serde(default)]
+    masses_momentum: Option<f64>,
 }
 
 /// A keyframe's masses (format 7, design/masses.md §15): each `[X, Y, PULL, SWIRL, SOFT]`, three to
@@ -774,6 +783,7 @@ fn tour_masses(
     id: &str,
     list: &[Vec<f64>],
     falloff: fractadyne_core::masses::Falloff,
+    momentum: f64,
 ) -> Result<Option<fractadyne_core::masses::Masses>, String> {
     use fractadyne_core::masses::{Mass, Masses, MASSES_MAX, SOFT_MIN};
     if list.len() > MASSES_MAX {
@@ -809,11 +819,12 @@ fn tour_masses(
         }
         out.push(m);
     }
-    Ok((!out.is_empty()).then(|| Masses::new(out, falloff, 0.0)))
+    Ok((!out.is_empty()).then(|| Masses::new(out, falloff, momentum)))
 }
 
-/// The masses `ease` of the way from `a` to `b` (0 is `a`), each setting interpolated: `None` unless the
-/// two have as many masses under the same falloff (then a tour steps them at the keyframe).
+/// The masses `ease` of the way from `a` to `b` (0 is `a`), each setting interpolated, the momentum
+/// too: `None` unless the two have as many masses under the same falloff (then a tour steps them at
+/// the keyframe).
 pub(crate) fn masses_between(
     a: &fractadyne_core::masses::Masses,
     b: &fractadyne_core::masses::Masses,
@@ -831,7 +842,7 @@ pub(crate) fn masses_between(
         swirl: l(p.swirl, q.swirl),
         soft: l(p.soft, q.soft),
     });
-    Some(Masses::new(list, a.falloff, a.momentum()))
+    Some(Masses::new(list, a.falloff, l(a.momentum(), b.momentum())))
 }
 
 /// The wave traps' phases a keyframe states, inherited forward, in degrees and unwrapped (`None`:
@@ -921,7 +932,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
         repeatable: false,
         summary: "Script-wide settings.",
         fields: &[
-            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 7 (6, 5, 4, 3 and 2 still play: they may not place `masses`, before 6 use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
+            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 8 (7, 6, 5, 4, 3 and 2 still play: 7 may not set `masses_momentum`, before 7 they may not place `masses`, before 6 use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
             SchemaField { name: "name", ty: "string", default: "\"\"", doc: "Display name (shown in render progress and the end-of-script toast)." },
             SchemaField { name: "loop", ty: "bool", default: "false", doc: "Loop the tour during live playback (Tools -> Play tour)." },
             SchemaField { name: "render", ty: "[render]", default: "{}", doc: "How the tour is meant to be rendered — see below." },
@@ -1035,6 +1046,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "coloring", ty: "table", default: "(inherit, else [render.coloring])", doc: "The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = \"stripe\", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = \"dissolve\"` crossfades the change. The palette is `palette`'s." },
             SchemaField { name: "masses", ty: "array of [X, Y, PULL, SWIRL, SOFT]", default: "(inherit, else none)", doc: "The masses here (format 7), up to four, each as `--mass` takes it: where it sits, its pull (negative pushes), and if wanted its swirl and its softness (0.01 or more, default 0.05), as `masses = [[0.35, 0, 0.05, 0.02, 0.05], [-0.7, 0.45, -0.04]]`. `[]` removes them. They glide to the next keyframe's where it has as many under the same falloff, so a tour can move a mass or turn its pull up; otherwise they change at the keyframe. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only." },
             SchemaField { name: "masses_falloff", ty: "1 or 2", default: "(inherit, else 1)", doc: "How the masses' pull falls off with distance (format 7): 1 as 1/r, 2 as 1/r² (sharper close in, shorter reaching)." },
+            SchemaField { name: "masses_momentum", ty: "0 to 0.95", default: "(inherit, else 0)", doc: "How much of its last pull an orbit keeps (format 8): the pull builds up like a velocity, which spreads the masses' effect further and adds speckle. Glides as the masses do." },
         ],
     },
     SchemaTable {
@@ -3264,18 +3276,37 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             coloring = Some(std::sync::Arc::new(list));
         }
         // The masses from here on (format 7): the list stated, or the ones in force under a new
-        // falloff; `[]` for none. Only on a family that takes them.
-        if k.masses.is_some() || k.masses_falloff.is_some() {
+        // falloff or momentum (format 8); `[]` for none. Only on a family that takes them.
+        if k.masses.is_some() || k.masses_falloff.is_some() || k.masses_momentum.is_some() {
             if sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < MASSES_FORMAT {
                 let key = if k.masses.is_some() {
                     "masses"
-                } else {
+                } else if k.masses_falloff.is_some() {
                     "masses_falloff"
+                } else {
+                    "masses_momentum"
                 };
                 return Err(format!(
                     "keyframe {id}: `{key}` needs format_version = {MASSES_FORMAT}"
                 ));
             }
+            if k.masses_momentum.is_some()
+                && sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < MOMENTUM_FORMAT
+            {
+                return Err(format!(
+                    "keyframe {id}: `masses_momentum` needs format_version = {MOMENTUM_FORMAT}"
+                ));
+            }
+            let momentum = match k.masses_momentum {
+                Some(m) if (0.0..=fractadyne_core::masses::MOMENTUM_MAX).contains(&m) => m,
+                Some(m) => {
+                    return Err(format!(
+                        "keyframe {id}: masses_momentum = {m} — from 0 to {}",
+                        fractadyne_core::masses::MOMENTUM_MAX
+                    ))
+                }
+                None => masses.as_ref().map_or(0.0, |m| m.momentum()),
+            };
             let falloff = match k.masses_falloff {
                 Some(p) => fractadyne_core::masses::Falloff::from_power(p).ok_or_else(|| {
                     format!("keyframe {id}: masses_falloff = {p} — 1 for 1/r, 2 for 1/r²")
@@ -3294,7 +3325,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
                     })
                     .unwrap_or_default(),
             };
-            masses = tour_masses(&id, &list, falloff)?;
+            masses = tour_masses(&id, &list, falloff, momentum)?;
         }
         if masses.is_some() && !fractal.takes_masses() {
             return Err(format!(

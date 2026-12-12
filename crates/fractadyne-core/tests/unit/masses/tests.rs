@@ -374,6 +374,151 @@ fn the_reference_orbit_adds_the_pull_at_each_step() {
     }
 }
 
+/// An orbit's samples, (re, im) each.
+type Samples = Vec<(f64, f64)>;
+
+/// [`orbit_by_hand`] with the masses' momentum μ (design/masses.md §17): `v ← μ·v + Σ F(Z_n)`,
+/// `Z_{n+1} = f(Z_n) + c + v`, from `v = 0`; the samples of Z and of v.
+fn orbit_by_hand_momentum(
+    z0: (f64, f64),
+    c: (f64, f64),
+    formula: u32,
+    ms: &Masses,
+    steps: usize,
+    p: usize,
+) -> (Samples, Samples) {
+    let b = |v: f64| BigFloat::from_f64(v, p);
+    let (mut x, mut y) = (b(z0.0), b(z0.1));
+    let (mut vx, mut vy) = (b(0.0), b(0.0));
+    let (cx, cy, mu) = (b(c.0), b(c.1), b(ms.momentum()));
+    let (mut zs, mut vs) = (vec![z0], vec![(0.0, 0.0)]);
+    for _ in 0..steps {
+        let xx = x.mul(&x, p, RM);
+        let yy = y.mul(&y, p, RM);
+        let mut xy2 = x.mul(&y, p, RM).mul(&b(2.0), p, RM);
+        if formula == crate::formula::BURNING_SHIP {
+            xy2 = xy2.abs();
+        }
+        let (fx, fy) = ms.force_bf(&x, &y, p);
+        vx = vx.mul(&mu, p, RM).add(&fx, p, RM);
+        vy = vy.mul(&mu, p, RM).add(&fy, p, RM);
+        x = xx.sub(&yy, p, RM).add(&cx, p, RM).add(&vx, p, RM);
+        y = xy2.add(&cy, p, RM).add(&vy, p, RM);
+        let (zf, vf) = ((to_f64(&x), to_f64(&y)), (to_f64(&vx), to_f64(&vy)));
+        zs.push(zf);
+        vs.push(vf);
+        if zf.0 * zf.0 + zf.1 * zf.1 > 1e6 {
+            break;
+        }
+    }
+    (zs, vs)
+}
+
+/// ⭐With momentum (design/masses.md §17) the reference carries the velocity: its Z samples follow an
+/// orbit iterated here by hand with v ← μ·v + Σ F, and so do its V samples (V_0 = 0, one beside each
+/// Z), in the c plane and a Julia view, Mandelbrot and Burning Ship, both falloffs. Without momentum
+/// it records no V, and its Z is `reference_orbit_masses_t`'s bit for bit.
+#[test]
+fn the_reference_carries_the_momentum() {
+    const PREC: usize = 256;
+    for falloff in [Falloff::Plane, Falloff::Space] {
+        let list = [
+            Mass {
+                x: 0.6,
+                y: 0.5,
+                pull: 0.03,
+                swirl: 0.01,
+                soft: 0.1,
+            },
+            Mass {
+                x: -0.8,
+                y: -0.4,
+                pull: -0.02,
+                swirl: 0.0,
+                soft: 0.08,
+            },
+        ];
+        let ms = Masses::new(list, falloff, 0.6);
+        for formula in [crate::formula::MANDELBROT, crate::formula::BURNING_SHIP] {
+            for (julia, z0, c) in [
+                (false, (0.0, 0.0), (-0.2, 0.1)),
+                (true, (-0.15, 0.05), (-0.2, 0.1)),
+            ] {
+                let b = |v: f64| BigFloat::from_f64(v, PREC);
+                let (orbit, len, tail, v) = crate::reference_orbit_masses_vt(
+                    &b(z0.0),
+                    &b(z0.1),
+                    &b(c.0),
+                    &b(c.1),
+                    formula,
+                    &ms,
+                    60,
+                    PREC,
+                    julia,
+                );
+                let (hz, hv) = orbit_by_hand_momentum(z0, c, formula, &ms, 60, PREC);
+                let at = format!("{falloff:?} formula {formula} julia {julia}");
+                assert!(
+                    len == 61 && hz.len() == 61,
+                    "{at}: {len} and {} samples",
+                    hz.len()
+                );
+                assert_eq!(v.len(), orbit.len(), "{at}: a V sample beside each Z");
+                assert_eq!(tail.masses.as_ref(), Some(&ms));
+                for (n, ((s, w), (h, hw))) in
+                    orbit.iter().zip(&v).zip(hz.iter().zip(&hv)).enumerate()
+                {
+                    let ((sx, sy), (wx, wy)) = (crate::sample_xy(s), crate::sample_xy(w));
+                    let tol = 1e-13 * h.0.hypot(h.1).max(1.0);
+                    assert!(
+                        (sx - h.0).abs() <= tol && (sy - h.1).abs() <= tol,
+                        "{at} step {n}: Z built ({sx}, {sy}) vs by hand ({}, {})",
+                        h.0,
+                        h.1
+                    );
+                    assert!(
+                        (wx - hw.0).abs() <= tol && (wy - hw.1).abs() <= tol,
+                        "{at} step {n}: V built ({wx}, {wy}) vs by hand ({}, {})",
+                        hw.0,
+                        hw.1
+                    );
+                }
+                // Without momentum: no V, and the masses' own orbit bit for bit.
+                let still = Masses::new(list, falloff, 0.0);
+                let (o0, _, _, v0) = crate::reference_orbit_masses_vt(
+                    &b(z0.0),
+                    &b(z0.1),
+                    &b(c.0),
+                    &b(c.1),
+                    formula,
+                    &still,
+                    60,
+                    PREC,
+                    julia,
+                );
+                let (o1, _, _) = crate::reference_orbit_masses_t(
+                    &b(z0.0),
+                    &b(z0.1),
+                    &b(c.0),
+                    &b(c.1),
+                    formula,
+                    &still,
+                    60,
+                    PREC,
+                    julia,
+                );
+                assert!(v0.is_empty(), "{at}: V recorded without momentum");
+                assert_eq!(o0, o1, "{at}: no momentum is the masses' orbit");
+                // And the momentum moves the orbit: not the masses' orbit within the steps compared.
+                assert!(
+                    orbit.iter().zip(&o0).any(|(a, b)| a != b),
+                    "{at}: the momentum moved nothing"
+                );
+            }
+        }
+    }
+}
+
 /// An orbit built with masses and extended later is the orbit built at once, sample for sample, and
 /// masses that move no orbit build the fractal's own orbit, bit for bit.
 #[test]
