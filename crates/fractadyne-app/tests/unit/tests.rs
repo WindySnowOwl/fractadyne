@@ -366,8 +366,9 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     "thumb", "checksum",
     "center_re_expr", "center_im_expr", "center_re_offset", "center_im_offset",
     "formula", "formula_params", "formula_slice",
-    // The masses, written only by a view with masses (format 9, design/masses.md §15).
-    "mass1", "mass2", "mass3", "mass4", "masses_falloff",
+    // The masses, written only by a view with masses (format 9, design/masses.md §15), and their
+    // momentum (format 10, §17).
+    "mass1", "mass2", "mass3", "mass4", "masses_falloff", "masses_momentum",
     "rule", "pattern", "pattern_origin", "pattern_generation", "generation", "pattern_name",
     // A Life view's coloring, written only when it is not State (design/automata.md §12).
     "life_coloring", "life_coloring_setting",

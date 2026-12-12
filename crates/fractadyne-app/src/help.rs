@@ -335,6 +335,7 @@ pub(crate) const CLI_REFERENCE: &[CliRef] = {
         Flag("--julia-c RE IM", "Julia parameter c."),
         Flag("--mass X,Y,PULL[,SWIRL[,SOFT]]", "A mass that pulls the orbits toward X,Y (a negative PULL pushes them away; SWIRL turns the pull sideways, round the mass; SOFT, 0.01 or more, default 0.05, is the distance at which the pull is strongest). Repeat for up to four. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets. The window and rendered images draw them at any depth, past about 1e5x more slowly than without them. Distance colorings and lighting are not available with masses, and the Basins inside colors a Julia set's inside one color."),
         Flag("--mass-falloff 1|2", "How the masses' pull falls off with distance: 1, as 1/r (the default), or 2, as 1/r^2 (sharper close in, shorter reaching)."),
+        Flag("--mass-momentum M", "How much of its last pull an orbit keeps, from 0 (none, the default) to 0.95: the pull builds up like a velocity, which spreads the masses' effect further and adds speckle. Deep views with momentum skip no steps, so they render more slowly."),
         Section("Image & color (with --render)"),
         Flag("--size W | WxH", "Image size: bare width (height from aspect) or WIDTHxHEIGHT."),
         Flag("--ss N", "Supersampling 1–8."),

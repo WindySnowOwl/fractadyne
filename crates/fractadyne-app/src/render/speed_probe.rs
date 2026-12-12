@@ -474,6 +474,7 @@ fn plan_request(plan: Plan) -> (fractadyne_gpu::ExportRequest, u32) {
         crit: fields.crit, // a Mandelbrot probe (`julia: 0`): empty
         bla: std::sync::Arc::new(Vec::new()),
         bla_on: 0,
+        masses_v: std::sync::Arc::new(Vec::new()),
         max_iter: ITERS_START,
         mode: mode.to_u32(),
         formula: FractalKind::Mandelbrot.formula_id(),

@@ -6647,6 +6647,9 @@ struct RefCache {
     orbit_len: u32,
     /// A Julia view's critical orbit, built with `orbit` (`render::critical_orbit`); empty otherwise.
     crit: std::sync::Arc<Vec<[f32; 4]>>,
+    /// With the masses' momentum, the velocity beside each of `orbit`'s samples (design/masses.md
+    /// §17), built with it; empty otherwise.
+    masses_v: std::sync::Arc<Vec<[f32; 4]>>,
     /// Bumped whenever `orbit` changes (tells the GPU to re-upload).
     orbit_id: u64,
     /// Precision / iteration count the cached orbit was computed at.
@@ -6780,6 +6783,7 @@ impl Default for RefCache {
             orbit: std::sync::Arc::new(Vec::new()),
             orbit_len: 0,
             crit: std::sync::Arc::new(Vec::new()),
+            masses_v: std::sync::Arc::new(Vec::new()),
             orbit_id: 0,
             orbit_prec: 0,
             orbit_iter: 0,
@@ -10214,14 +10218,26 @@ impl FractadyneApp {
     }
 
     /// The masses (design/masses.md), for every launch: `--mass X,Y,PULL[,SWIRL[,SOFT]]`, up to four,
-    /// and `--mass-falloff 1|2`. A value the arithmetic would repair (`Mass::held`) is refused here
-    /// instead: a typed setting is never changed without a word. A render of a family the masses do
-    /// not apply to is refused too; a window just leaves them off (`masses_now`).
+    /// `--mass-falloff 1|2` and `--mass-momentum M` (0 to 0.95, §17). A value the arithmetic would
+    /// repair (`Mass::held`, `Masses::new`) is refused here instead: a typed setting is never changed
+    /// without a word. A render of a family the masses do not apply to is refused too; a window just
+    /// leaves them off (`masses_now`).
     fn apply_cli_masses(&mut self, args: &[String]) {
-        use fractadyne_core::masses::{Falloff, Mass, Masses, MASSES_MAX, SOFT_MIN};
-        let mass_args: Vec<&String> = args.windows(2).filter(|w| w[0] == "--mass").map(|w| &w[1]).collect();
-        let falloff_arg = args.windows(2).find(|w| w[0] == "--mass-falloff").map(|w| w[1].as_str());
-        if mass_args.is_empty() && falloff_arg.is_none() {
+        use fractadyne_core::masses::{Falloff, Mass, Masses, MASSES_MAX, MOMENTUM_MAX, SOFT_MIN};
+        let mass_args: Vec<&String> = args
+            .windows(2)
+            .filter(|w| w[0] == "--mass")
+            .map(|w| &w[1])
+            .collect();
+        let falloff_arg = args
+            .windows(2)
+            .find(|w| w[0] == "--mass-falloff")
+            .map(|w| w[1].as_str());
+        let momentum_arg = args
+            .windows(2)
+            .find(|w| w[0] == "--mass-momentum")
+            .map(|w| w[1].as_str());
+        if mass_args.is_empty() && falloff_arg.is_none() && momentum_arg.is_none() {
             return;
         }
         if mass_args.len() > MASSES_MAX {
@@ -10270,7 +10286,19 @@ impl FractadyneApp {
                 }
             },
         };
-        self.masses = Some(Masses::new(list, falloff, 0.0));
+        let momentum = match momentum_arg {
+            None => 0.0,
+            Some(v) => match v.trim().parse::<f64>() {
+                Ok(m) if (0.0..=MOMENTUM_MAX).contains(&m) => m,
+                _ => {
+                    eprintln!(
+                        "fractadyne: --mass-momentum '{v}': a number from 0 to {MOMENTUM_MAX}."
+                    );
+                    crate::exit(2)
+                }
+            },
+        };
+        self.masses = Some(Masses::new(list, falloff, momentum));
         self.cli_masses = self.masses.clone();
         // With masses there is no distance estimate (`caps_now`): a distance coloring or effect asked
         // for changes nothing, and is said, as a family's own lack is in `apply_cli_render`.

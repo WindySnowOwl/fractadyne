@@ -197,6 +197,11 @@ pub(crate) fn mass_rows(masses: Option<&fractadyne_core::masses::Masses>) -> ([u
         rows[3 * k + 1] = [p[0], p[1], s[0], s[1]];
         rows[3 * k + 2] = [s2[0], s2[1], 0.0, 0.0];
     }
+    // The momentum (design/masses.md §17) in df32, in mass 0's third row's free half: the shader's
+    // `masses_momentum` reads it; 0 is the masses' step bit for bit.
+    let mu = df32_of(m.momentum());
+    rows[2][2] = mu[0];
+    rows[2][3] = mu[1];
     ([m.list().len().min(4) as u32, u32::from(m.falloff.power()), 0, 0], rows)
 }
 
@@ -5657,6 +5662,11 @@ pub struct MandelbrotParams {
     /// BLA is off. `bla_on = 1` activates the shader's BLA traversal (Mandelbrot mode 2).
     pub bla: Arc<Vec<[f32; 4]>>,
     pub bla_on: u32,
+    /// With the masses' momentum (design/masses.md §17), the reference's velocity `V_0..`, one
+    /// beside each orbit sample (core `reference_orbit_masses_vt`), uploaded where the BLA tree
+    /// would go ([`Self::after_orbit`]): a frame with momentum has none. Empty otherwise. Built with
+    /// the reference, so it changes with `orbit_id`.
+    pub masses_v: Arc<Vec<[f32; 4]>>,
     /// The u-space BLA for `rn` ([`fractadyne_core::renorm_bla_gpu`]), uploaded after `bla` with
     /// the orbit (so it changes only with `orbit_id`); empty = plain u-steps.
     pub rn_bla: Arc<Vec<[f32; 4]>>,
@@ -5991,14 +6001,32 @@ impl MandelbrotParams {
         rn_bla_k(self.rn.len, self.orbit_len, self.rn_bla.len())
     }
 
+    /// What goes right after the orbit in the reference buffer: the masses' momentum's `V` samples
+    /// when there are any (design/masses.md §17: a frame with momentum takes no tree), else the BLA
+    /// tree (empty without one). The shader reads either at `orbit_len`.
+    fn after_orbit(&self) -> &[[f32; 4]] {
+        if self.masses_v.is_empty() {
+            self.bla.as_slice()
+        } else {
+            self.masses_v.as_slice()
+        }
+    }
+
     /// Where this frame's critical orbit sits in its view's reference buffer ([`crit_span`]), for a
     /// buffer of at most `limit_slots` samples.
     /// Where the trap outline starts in the reference buffer: after the orbit, its trees and a Julia
     /// view's critical orbit (only without trees, right after the orbit), all as uploaded.
     fn outline_base(&self) -> usize {
         let limit_slots = u64::MAX;
-        let rn_bla = if self.rn_bla_k() > 0 { self.rn_bla.len() } else { 0 };
-        self.orbit.len() + self.bla.len() + rn_bla + self.crit_span(limit_slots)[1] as usize
+        let rn_bla = if self.rn_bla_k() > 0 {
+            self.rn_bla.len()
+        } else {
+            0
+        };
+        self.orbit.len()
+            + self.after_orbit().len()
+            + rn_bla
+            + self.crit_span(limit_slots)[1] as usize
     }
 
     /// The modes of this frame's round drums with two modes ([`drum_table_modes`]).
@@ -6017,8 +6045,18 @@ impl MandelbrotParams {
     }
 
     fn crit_span(&self, limit_slots: u64) -> [u32; 2] {
-        let rn_bla = if self.rn_bla_k() > 0 { self.rn_bla.len() } else { 0 };
-        crit_span(self.julia, self.orbit.len(), self.bla.len() + rn_bla, self.crit.len(), limit_slots)
+        let rn_bla = if self.rn_bla_k() > 0 {
+            self.rn_bla.len()
+        } else {
+            0
+        };
+        crit_span(
+            self.julia,
+            self.orbit.len(),
+            self.after_orbit().len() + rn_bla,
+            self.crit.len(),
+            limit_slots,
+        )
     }
 
     /// The renormalized step's uniform, pointing at the u-space tree uploaded after the BLA tree
@@ -6028,7 +6066,8 @@ impl MandelbrotParams {
         let k = self.rn_bla_k();
         rn.bla_k = k;
         rn.bla_off = if k > 0 {
-            1 + (self.orbit.len() + self.bla.len()).saturating_sub(self.orbit_len as usize) as u32
+            1 + (self.orbit.len() + self.after_orbit().len())
+                .saturating_sub(self.orbit_len as usize) as u32
         } else {
             0
         };
@@ -6111,6 +6150,7 @@ impl Default for MandelbrotParams {
             orbit_len: 0,
             crit: Arc::new(Vec::new()),
             bla: Arc::new(Vec::new()),
+            masses_v: Arc::new(Vec::new()),
             bla_on: 0,
             rn_bla: Arc::new(Vec::new()),
             ref_offset: RefOffset::ZERO,
@@ -6933,12 +6973,14 @@ impl CallbackTrait for MandelbrotParams {
             if (new_orbit || grows) && !self.orbit.is_empty() {
                 queue.write_buffer(&view.orbit_buf, 0, bytemuck::cast_slice(self.orbit.as_slice()));
             }
-            if !self.bla.is_empty() {
+            // The tree, or the masses' momentum's V samples (`after_orbit`; they come with the orbit).
+            let after = self.after_orbit();
+            if !after.is_empty() {
                 let off = (self.orbit.len() * 16) as u64; // 16 B per [f32;4]
-                queue.write_buffer(&view.orbit_buf, off, bytemuck::cast_slice(self.bla.as_slice()));
+                queue.write_buffer(&view.orbit_buf, off, bytemuck::cast_slice(after));
             }
             if !rn_bla.is_empty() {
-                let off = ((self.orbit.len() + self.bla.len()) * 16) as u64;
+                let off = ((self.orbit.len() + after.len()) * 16) as u64;
                 queue.write_buffer(&view.orbit_buf, off, bytemuck::cast_slice(rn_bla));
             }
             if crit[1] > 0 {

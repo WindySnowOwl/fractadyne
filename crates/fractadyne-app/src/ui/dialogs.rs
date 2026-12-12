@@ -1531,7 +1531,9 @@ impl FractadyneApp {
             .masses
             .clone()
             .filter(|m| !m.list().is_empty() && self.fractal.takes_masses());
-        let format = if masses.is_some() {
+        let format = if masses.as_ref().is_some_and(|m| m.momentum() != 0.0) {
+            crate::scripting::MOMENTUM_FORMAT
+        } else if masses.is_some() {
             crate::scripting::MASSES_FORMAT
         } else if sliced {
             crate::scripting::SLICE_FORMAT
@@ -1582,6 +1584,9 @@ impl FractadyneApp {
             s.push_str(&format!("masses = [{}]\n", list.join(", ")));
             if m.falloff.power() != 1 {
                 s.push_str(&format!("masses_falloff = {}\n", m.falloff.power()));
+            }
+            if m.momentum() != 0.0 {
+                s.push_str(&format!("masses_momentum = {:?}\n", m.momentum()));
             }
         }
         if self.julia_mode {

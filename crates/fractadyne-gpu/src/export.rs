@@ -259,6 +259,9 @@ pub struct ExportRequest {
     /// BLA tree (flattened) appended after the orbit; `bla_on = 1` enables the traversal.
     pub bla: Arc<Vec<[f32; 4]>>,
     pub bla_on: u32,
+    /// The masses' momentum's `V` samples ([`crate::MandelbrotParams::masses_v`]), where the tree
+    /// would go; empty = none.
+    pub masses_v: Arc<Vec<[f32; 4]>>,
     pub max_iter: u32,
     pub mode: u32,
     pub formula: u32,
@@ -606,10 +609,20 @@ impl ExportRequest {
         Some(c + steps * direct)
     }
 
+    /// What goes right after the orbit: the masses' momentum's `V` samples, or else the BLA tree
+    /// ([`crate::MandelbrotParams`]'s `after_orbit`: a frame with momentum takes no tree).
+    fn after_orbit(&self) -> &[[f32; 4]] {
+        if self.masses_v.is_empty() {
+            self.bla.as_slice()
+        } else {
+            self.masses_v.as_slice()
+        }
+    }
+
     /// Where the trap outline starts in the reference buffer ([`Self::upload_reference`]): last.
     fn outline_base(&self) -> usize {
         let rn_bla = if self.rn_bla_k() > 0 { self.rn_bla.len() } else { 0 };
-        self.orbit.len() + self.bla.len() + rn_bla + self.crit_span()[1] as usize
+        self.orbit.len() + self.after_orbit().len() + rn_bla + self.crit_span()[1] as usize
     }
 
     /// The outline's uniform row ([`crate::outline_row`]).
@@ -641,18 +654,19 @@ impl ExportRequest {
         let outline = self.outline.as_deref().map_or(&[][..], |o| o.data.as_slice());
         // The two-mode round drums' radial tables after the outline (coloring plan §12, step 8).
         let tables = crate::drum_tables(self.drum_table_modes());
-        let tail = self.bla.len() + rn_bla.len() + crit[1] as usize + outline.len() + tables.len();
+        let after = self.after_orbit();
+        let tail = after.len() + rn_bla.len() + crit[1] as usize + outline.len() + tables.len();
         check_orbit_binding(device, self.orbit.len(), tail)?;
         let orbit_buf = make_orbit_buffer(device, (self.orbit.len() + tail).max(1) as u32);
         if !self.orbit.is_empty() {
             queue.write_buffer(&orbit_buf, 0, bytemuck::cast_slice(self.orbit.as_slice()));
         }
-        if !self.bla.is_empty() {
+        if !after.is_empty() {
             let off = (self.orbit.len() * 16) as u64;
-            queue.write_buffer(&orbit_buf, off, bytemuck::cast_slice(self.bla.as_slice()));
+            queue.write_buffer(&orbit_buf, off, bytemuck::cast_slice(after));
         }
         if !rn_bla.is_empty() {
-            let off = ((self.orbit.len() + self.bla.len()) * 16) as u64;
+            let off = ((self.orbit.len() + after.len()) * 16) as u64;
             queue.write_buffer(&orbit_buf, off, bytemuck::cast_slice(rn_bla));
         }
         if crit[1] > 0 {
@@ -676,8 +690,18 @@ impl ExportRequest {
     /// device limit here: `upload_reference` checks the whole buffer against the binding
     /// (`check_orbit_binding`), and the uniform's words must not depend on the device.
     fn crit_span(&self) -> [u32; 2] {
-        let rn_bla = if self.rn_bla_k() > 0 { self.rn_bla.len() } else { 0 };
-        crate::crit_span(self.julia, self.orbit.len(), self.bla.len() + rn_bla, self.crit.len(), u64::MAX)
+        let rn_bla = if self.rn_bla_k() > 0 {
+            self.rn_bla.len()
+        } else {
+            0
+        };
+        crate::crit_span(
+            self.julia,
+            self.orbit.len(),
+            self.after_orbit().len() + rn_bla,
+            self.crit.len(),
+            u64::MAX,
+        )
     }
 
     /// The uniform's fold row: mode 0's fold of this request's reference, `[fold_end, period]`
@@ -701,7 +725,8 @@ impl ExportRequest {
         let k = self.rn_bla_k();
         rn.bla_k = k;
         rn.bla_off = if k > 0 {
-            1 + (self.orbit.len() + self.bla.len()).saturating_sub(self.orbit_len as usize) as u32
+            1 + (self.orbit.len() + self.after_orbit().len())
+                .saturating_sub(self.orbit_len as usize) as u32
         } else {
             0
         };

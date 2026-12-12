@@ -1,6 +1,7 @@
 //! The Masses section of the Controls panel and the masses' markers on the view (design/masses.md §4
 //! points 1 and 2, §15). The section: up to four masses, each with its position, pull, swirl and
-//! softness and a button that removes it, a button that adds one, and how their pull falls off. Each
+//! softness and a button that removes it, a button that adds one, how their pull falls off and the
+//! momentum an orbit keeps (§17). Each
 //! number is a slider and the formula sliders' exact field ([`super::formula_sliders::number_field`]):
 //! past about 1e16x every bit of a setting is another picture (§3 rule 6), so a typed value is kept as
 //! typed, and a slider never clamps one outside its reach. The markers: a ring at each mass, dragged to
@@ -11,7 +12,7 @@ use super::panels::slider_double_clicked;
 use crate::theme::BRAND_ACCENT;
 use crate::FractadyneApp;
 use fractadyne_core::masses::{
-    Falloff, Mass, Masses, MASSES_MAX, PULL_MAX, SOFT_MAX, SOFT_MIN, SWIRL_MAX,
+    Falloff, Mass, Masses, MASSES_MAX, MOMENTUM_MAX, PULL_MAX, SOFT_MAX, SOFT_MIN, SWIRL_MAX,
 };
 
 /// How near a press must land to a marker, in points, to drag its mass instead of the view.
@@ -98,8 +99,8 @@ impl FractadyneApp {
             .map(|m| m.list().to_vec())
             .unwrap_or_default();
         let mut falloff = self.masses.as_ref().map(|m| m.falloff).unwrap_or_default();
-        let momentum = self.masses.as_ref().map_or(0.0, Masses::momentum);
-        let was = (list.clone(), falloff);
+        let mut momentum = self.masses.as_ref().map_or(0.0, Masses::momentum);
+        let was = (list.clone(), falloff, momentum);
         if list.is_empty() {
             ui.label(egui::RichText::new(tr!(masses_none)).small().weak());
         }
@@ -199,6 +200,17 @@ impl FractadyneApp {
                     .response
                     .on_hover_text(tr!(masses_falloff_hover));
             });
+            // The momentum (design/masses.md §17): how much of its last pull an orbit keeps.
+            momentum = value_row(
+                ui,
+                &tr!(masses_momentum),
+                &tr!(masses_momentum_hover),
+                egui::Id::new("mass_momentum"),
+                momentum,
+                0.0..=MOMENTUM_MAX,
+                0.0,
+                false,
+            );
         }
         // Compared by bits: a value typed equal to the one shown is no change.
         let bits = |l: &[Mass]| {
@@ -207,7 +219,8 @@ impl FractadyneApp {
                 .map(f64::to_bits)
                 .collect::<Vec<_>>()
         };
-        if bits(&list) != bits(&was.0) || falloff != was.1 {
+        if bits(&list) != bits(&was.0) || falloff != was.1 || momentum.to_bits() != was.2.to_bits()
+        {
             self.masses = (!list.is_empty()).then(|| Masses::new(list, falloff, momentum));
         }
     }

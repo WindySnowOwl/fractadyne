@@ -154,6 +154,17 @@ fn bad_masses_are_refused() {
                 .to_string(),
             "not Tricorn",
         ),
+        // The momentum (format 8, design/masses.md §17): refused in format 7, and past 0..=0.95.
+        (
+            7,
+            format!("{one}masses = [[0.0, 0.8, 0.05]]\nmasses_momentum = 0.5\n"),
+            "format_version = 8",
+        ),
+        (
+            8,
+            format!("{one}masses = [[0.0, 0.8, 0.05]]\nmasses_momentum = 1.5\n"),
+            "from 0 to",
+        ),
     ];
     for (version, body, says) in cases {
         match tour(version, &body) {
@@ -161,4 +172,29 @@ fn bad_masses_are_refused() {
             Err(e) => assert!(e.contains(says), "{body}\n=> {e}"),
         }
     }
+}
+
+/// The momentum (format 8, design/masses.md §17) glides as the masses do, and is inherited forward:
+/// a keyframe that states masses without it keeps the momentum in force.
+#[test]
+fn the_momentum_glides_and_is_inherited() {
+    let p = tour(
+        8,
+        "[[keyframe]]\nt = 0.0\nre = \"-0.75\"\nim = \"0.1\"\nzoom = 4\nmasses = [[0.0, 0.8, 0.05]]\nmasses_momentum = 0.2\n\
+         [[keyframe]]\nt = 4.0\nmasses_momentum = 0.6\nease = \"linear\"\n\
+         [[keyframe]]\nt = 6.0\nmasses = [[0.1, 0.8, 0.05]]\n",
+    )
+    .expect("a tour with momentum parses");
+    let mu = |t: f64| p.sample(t).masses.map(|m| m.momentum());
+    assert_eq!(mu(0.0), Some(0.2));
+    let half = mu(2.0).expect("masses at t = 2");
+    assert!(
+        (half - 0.4).abs() < 1e-12,
+        "halfway between 0.2 and 0.6: {half}"
+    );
+    assert_eq!(
+        mu(5.9).map(|m| (m * 1e12).round()),
+        Some((0.6 * 1e12_f64).round()),
+        "kept past its keyframe"
+    );
 }
