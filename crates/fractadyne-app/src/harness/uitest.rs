@@ -5346,9 +5346,14 @@ impl FractadyneApp {
                     .iter()
                     .map(|(c, px, _)| (c.shape.map_or("none", |k| k.key()), luma_spread(px)))
                     .collect();
-                let detail = format!("{} of 4 calculated; luma spreads {spreads:?}", shapes.len());
+                // One a kind (Mean |z| the fifth, coloring plan §14).
+                let kinds = fractadyne_core::coloring::ShapeKind::ALL.len();
+                let detail = format!(
+                    "{} of {kinds} calculated; luma spreads {spreads:?}",
+                    shapes.len()
+                );
                 checks.push(
-                    if shapes.len() == 4 && spreads.iter().all(|(_, s)| *s >= 20.0) {
+                    if shapes.len() == kinds && spreads.iter().all(|(_, s)| *s >= 20.0) {
                         pass("sheet-shape-cells-fitted", detail)
                     } else {
                         fail("sheet-shape-cells-fitted", detail)

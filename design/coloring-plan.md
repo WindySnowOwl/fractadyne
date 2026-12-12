@@ -2769,4 +2769,8 @@ outlines): Jux colors by tanh of each orbit's mean |z|, and a hook could not rea
    the histogram's 1216 buckets (spike's 29, whose frame moved 0.27). Every DX12 render of an
    orbit-shape frame spends 5 to 6 minutes in FXC and fails the log check's hang count, main's build
    8485 too (390 s against this branch's 307 to 326 s).
-8. **Not checked:** PLUTO's cards; the uitest walk has no Mean |z| step.
+8. **The full check** (d19925e4, RTX 3080): unit tests 2858; the self-test 903/903 and 37/37 golden
+   images; the uitest walk 283 steps, main's five warnings and one failure, `sheet-shape-cells-fitted`,
+   which counted 4 shape cells (now `ShapeKind::ALL.len()`; the method-sheet steps alone then 11/11,
+   Mean |z|'s cell fitted with a luma spread of 74).
+9. **Not checked:** PLUTO's cards; the uitest walk has no Mean |z| step of its own.
