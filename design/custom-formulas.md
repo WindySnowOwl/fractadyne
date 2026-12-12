@@ -977,3 +977,12 @@ pixel as escaped, colored by its plain count: no basin told from another, no edg
     entries (Nova, Magnet I and II, and the new Newton's basins) open with Inside ▸ Basin
     (`StartView::inside`); a saved formula keeps Basin or Distance in its view. The self-test judge of
     the custom formulas reads a settled stop as inside.
+12. **The checks (full, at 7356f4a8 on the RTX 3080).** The self-test group `settled-basins`
+    renders Newton's basins (a Julia view, Distance), Nova (Basin) and Magnet I (Distance) at 96×96
+    and holds the GPU's lanes to the f64 twin (`ir::settle_f64`, `settled_lanes`): at least a quarter
+    settled, 98% agreeing on which, each settled pixel inside under a solid inside, the key's p99 1e-4,
+    the count's p95 0.02, the distance's p95 0.02 in log2. Sabotage (the distance without `|ln v|`, a
+    wrong `SETTLE_LREF`) fails all three. Newton's basins on DX12 and Vulkan differ at 0.4% of pixels,
+    at the boundaries' chaos. The rest as main: unit tests 2869, `--gputest`, the self-test 906/906
+    and 37/37 goldens, the walk (283 steps, 0 failures; Magnet I opens with Basin, its basin of 1 in
+    count rings, the bodies that never settle black).
