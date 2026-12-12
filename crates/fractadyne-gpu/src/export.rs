@@ -486,6 +486,15 @@ impl ExportRequest {
         self.interior.shading.walks() || self.basin.is_some_and(|b| b.plane)
     }
 
+    /// Whether the trap's tail reaches the shader: set, and the trap accumulated, the rule of
+    /// [`crate::trap_tail_row`]. ⛔Never the setting alone: a tail left on from an Orbit trap drawing
+    /// stays in the request whatever the method, and a period frame that chose its passes by it took
+    /// the plain windows, which keep no repeat check, and drew its inside black (main 8485,
+    /// 2026-12-12).
+    pub fn trap_tail_on(&self) -> bool {
+        self.trap_tail != 0 && self.iter_stats().has(fractadyne_core::coloring::Stat::Trap)
+    }
+
     /// ⭐A trap frame whose tiles iterate in windows (2026-12-03, local plan trap-windows-2026-12-03):
     /// the trap is the only statistic accumulated as the orbit runs, so a chunk pass carries its
     /// running values in the fourth state target (`CHUNK_AUX` in the shader). Such a frame was one
@@ -497,7 +506,7 @@ impl ExportRequest {
     /// and the basins together (one slot for both; the app never has both).
     pub fn trap_chunks(&self) -> bool {
         self.iter_stats().accumulates_trap_alone()
-            && self.trap_tail == 0
+            && !self.trap_tail_on()
             && self.custom.is_none()
             && !(self.trap_in.is_some() && self.basin.is_some())
     }
@@ -506,12 +515,13 @@ impl ExportRequest {
     /// the same four-target passes as a trap frame: their fourth target keeps the repeat check
     /// between passes (`chunk_exp_kept` in the shader), which three targets have no room for, and a
     /// cycle longer than one pass is found as the single pass finds it. Direct and df32 only (mode 2
-    /// has no repeat check and no period), not a custom formula's, and not with the trap's tail.
+    /// has no repeat check and no period), not a custom formula's, and not with the trap's tail
+    /// ([`Self::trap_tail_on`]).
     pub fn period_chunks(&self) -> bool {
         self.walks_period()
             && self.mode != 2
             && self.custom.is_none()
-            && self.trap_tail == 0
+            && !self.trap_tail_on()
             && (!self.iter_stats().accumulates() || self.iter_stats().accumulates_trap_alone())
     }
 

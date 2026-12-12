@@ -23,31 +23,31 @@ most editors; sections are the `##` headings the items live under.
 | yellow |     | The first jump to a deep view shows a few black frames (2026-11-29, seen in frame-by-frame …                  | Open bugs                                                     | 1285  |
 | yellow |     | BLA IS SLOWER THAN NONE AT THE FOLDS JUST PAST 1e28x (2026-11-23, seen in coloring plan …                     | Open bugs                                                     | 1303  |
 | yellow |     | The coloring matrix's `gbuffer` check fails on the RTX 3070 in floatexp (2026-12-10, …                        | Coloring plan follow-ups                                      | 8491  |
-| yellow |     | Relative-performance benchmark kit — F3 + Imagina + FractalShark, public (user, …                             | Proposed feature set — reconciled backlog (2026-08-06)        | 11372 |
+| yellow |     | Relative-performance benchmark kit — F3 + Imagina + FractalShark, public (user, …                             | Proposed feature set — reconciled backlog (2026-08-06)        | 11379 |
 | green  |     | PARKED (user, 2026-11-10: "note it as a limitation and stop work on this for now. it's very …                 | Open bugs                                                     | 2155  |
 | green  |     | Peer-renderer adoption list — reconciled (2026-08-18). Sources: `5E-324/Imagina` (+ Imagina 2), …             | Open bugs                                                     | 5290  |
 | -      | 2   | ▶⭐⭐PALETTE IMPORT — THE PLANNED ORDER IS COMPLETE: LUT + segment model (beta.23), `.map` (beta.24), `.ugr`… | Open bugs                                                     | 2642  |
 | -      | 2   | T2c. Restructure the acceleration table along MipLA lines — the converged recommendation of …                 | Open bugs                                                     | 5374  |
 | -      | 2   | T3. Julia-mipmap early termination (Imagina's renormalization trick): once a pixel's tail …                   | Open bugs                                                     | 5422  |
-| -      | 2   | PR-A2. Measure the interior share before building any interior shortcut. Add a step …                         | Performance & throughput (M7)                                 | 11829 |
-| -      | 2   | PR-A3. Subgroup support on our backends. Log whether the adapter offers …                                     | Performance & throughput (M7)                                 | 11834 |
-| -      | 2   | PR-A4. Ask for the adapter's full storage-binding size. `main.rs` asks for at most …                          | Performance & throughput (M7)                                 | 11841 |
-| -      | 2   | PR-A5. Check for CPU oversubscription during deep dives. Two lookahead references …                           | Performance & throughput (M7)                                 | 11847 |
-| -      | 2   | PR-A6. Estimate what adaptive supersampling would save. From 4- and 24-sample settle …                        | Performance & throughput (M7)                                 | 11853 |
+| -      | 2   | PR-A2. Measure the interior share before building any interior shortcut. Add a step …                         | Performance & throughput (M7)                                 | 11836 |
+| -      | 2   | PR-A3. Subgroup support on our backends. Log whether the adapter offers …                                     | Performance & throughput (M7)                                 | 11841 |
+| -      | 2   | PR-A4. Ask for the adapter's full storage-binding size. `main.rs` asks for at most …                          | Performance & throughput (M7)                                 | 11848 |
+| -      | 2   | PR-A5. Check for CPU oversubscription during deep dives. Two lookahead references …                           | Performance & throughput (M7)                                 | 11854 |
+| -      | 2   | PR-A6. Estimate what adaptive supersampling would save. From 4- and 24-sample settle …                        | Performance & throughput (M7)                                 | 11860 |
 | -      | 1   | RX 6800 XT under Linux (Mesa RADV): df32 and floatexp disagree on 4–6% of pixels — dig in …                   | Open bugs                                                     | 2358  |
 | -      | 1   | T2a. Derive BLA level-0 in-shader. `a = 2Z_n`, `b = one`, `r = \|2Z_n\|·eps`, `span = 1`, all …               | Open bugs                                                     | 5362  |
 | -      | 1   | Runtime EFT / fused-fma capability probe that derates mode thresholds. Buried in a …                          | Open bugs                                                     | 5438  |
 | -      | 1   | 0.4.0-beta.2 TARGET: standing waves as trap shapes, round and polygonal (the user, 2026-12-08: "Consider …    | Coloring plan follow-ups                                      | 8452  |
 | -      | 1   | 0.4.0-beta.1 TARGET: finish the coloring work, with the orbit-shape colorings (the user, …                    | Coloring plan follow-ups                                      | 8499  |
 | -      | 1   | 0.4.0-beta.2 TARGET: masses, points that pull, push or swirl the orbits (the user, …                          | Requested 2026-12-08 (user)                                   | 8644  |
-| -      | 1   | PR-B1. Period-synchronized LA stages — retargets T2c, absorbs T2a and T2b. Our own …                          | Performance & throughput (M7)                                 | 11860 |
-| -      | 1   | PR-B2. A native in-place bignum kernel for the standard build. Most users run …                               | Performance & throughput (M7)                                 | 11873 |
-| -      | 1   | PR-B3. Adaptive supersampling at settle — the "DE-adaptive anti-aliasing" backlog item.                       | Performance & throughput (M7)                                 | 11883 |
-| -      | 1   | PR-B4. A lattice-aligned tile pyramid with a RAM tile cache — `design/xaos-reuse.md` …                        | Performance & throughput (M7)                                 | 11889 |
-| -      | 1   | PR-B5. Packed live settle walks, then a compute work list. The live renderer still …                          | Performance & throughput (M7)                                 | 11898 |
-| -      | 1   | PR-B6. A live exponential-map cache for autopilot dives and tours. A dive toward a …                          | Performance & throughput (M7)                                 | 11907 |
-| -      | 1   | PR-B7. Julia-mipmap early termination — T3, after PR-B1. PR-B1's step counters will …                         | Performance & throughput (M7)                                 | 11912 |
-| -      | 1   | Attempt a Fractadyne render of an ultradeep minibrot shared by the FractalShark author.                       | ▶ Render the ultradeep view34 location (someday) (2026-09-12) | 12551 |
+| -      | 1   | PR-B1. Period-synchronized LA stages — retargets T2c, absorbs T2a and T2b. Our own …                          | Performance & throughput (M7)                                 | 11867 |
+| -      | 1   | PR-B2. A native in-place bignum kernel for the standard build. Most users run …                               | Performance & throughput (M7)                                 | 11880 |
+| -      | 1   | PR-B3. Adaptive supersampling at settle — the "DE-adaptive anti-aliasing" backlog item.                       | Performance & throughput (M7)                                 | 11890 |
+| -      | 1   | PR-B4. A lattice-aligned tile pyramid with a RAM tile cache — `design/xaos-reuse.md` …                        | Performance & throughput (M7)                                 | 11896 |
+| -      | 1   | PR-B5. Packed live settle walks, then a compute work list. The live renderer still …                          | Performance & throughput (M7)                                 | 11905 |
+| -      | 1   | PR-B6. A live exponential-map cache for autopilot dives and tours. A dive toward a …                          | Performance & throughput (M7)                                 | 11914 |
+| -      | 1   | PR-B7. Julia-mipmap early termination — T3, after PR-B1. PR-B1's step counters will …                         | Performance & throughput (M7)                                 | 11919 |
+| -      | 1   | Attempt a Fractadyne render of an ultradeep minibrot shared by the FractalShark author.                       | ▶ Render the ultradeep view34 location (someday) (2026-09-12) | 12558 |
 
 ### Unflagged backlog (118)
 
@@ -135,42 +135,42 @@ most editors; sections are the `##` headings the items live under.
 | Zoom video: hold the inner strips coarser (the third high-resolution fix, …                          | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11095 |
 | Resumable/checkpointed tiled export (P2, §1.5 partial) — tiled iterate exists; see …                 | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11105 |
 | Interior distance-estimation coloring (P0, §2.2 gap) — exterior DE ships and is stable …             | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11118 |
-| Log-scaled + histogram/percentile palette mapping (P0, §2.4 partial) — `--normalize` and …           | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11162 |
-| Curvature-average coloring (P1, §2.5 gap) — stripe, triangle-inequality and orbit traps …            | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11172 |
-| Layer compositing (P1, §2.7 absent) — multiple colorings over one G-buffer with masks and …          | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11181 |
-| DE-adaptive anti-aliasing (P1, §2.8 absent) — supersample only where DE says the boundary …          | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11184 |
-| Interior colorings (P2, §2.10 absent) — period coloring, atom domains, interior-coordinate …         | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11189 |
-| (2) Bifurcation-measure coloring mode — μ_bif = Δ G(c), and the G-buffer already holds …             | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11200 |
-| (1) Galois orbits of PCF parameters — the flagship. For fixed (k,n) the PCF parameters …             | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11208 |
-| (4) Unlikely-intersection explorer (DeMarco–Krieger–Ye) — two parameters c₁, c₂; …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11221 |
-| (3) Exact rational critical-orbit arithmetic — for c ∈ ℚ iterate the critical orbit in …             | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11228 |
-| (5) Special curves / PCF loci in two-parameter families (André–Oort setting) — the …                 | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11239 |
-| Embedded-Julia size/orientation estimates (P1, §3.5 absent) — shape-stacking navigation; …           | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11258 |
-| Orbit cycle detection + multipliers (P1, §3.6 partial) — the cursor-point orbit plot, …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11260 |
-| Critical-orbit overlay in the Julia panel (P2, §3.7 gap) — the dual linked view otherwise …          | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11263 |
-| Guided descent modes (P1, §4.4 partial) — approach-nucleus, λ-stepped Misiurewicz …                  | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11266 |
-| External angles and rays (P2, §3.8 absent) — landing angles, parameter rays, equipotentials.         | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11270 |
-| Internal addresses and tuning navigation (P2, §3.9 absent) — "go to p/q bulb", display the …         | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11272 |
-| Verified computation mode (P2, §3.10 absent) — interval/ball arithmetic for certified …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11275 |
-| Numeric egress (P2, §3.11 absent) — iteration grids, orbits, ray data as CSV/NumPy via the …         | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11277 |
-| Auto-stretch (P2, §4.5 absent) — unskew sheared deep locations from iteration histograms …           | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11284 |
-| `.kfr` export / `.kfb` support (§4.2 gap) — `.kfr` import ships (hardened + fuzzed); …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11286 |
-| F3 goldens for the tours' key steps (user, 2026-08-10). The grand tour's regression …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11739 |
-| Landmark benchmark regimes (P1, §5.2 partial) — `--bench-matrix` covers zoom bands, …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11757 |
-| λ-scaling zoom-loop test (P1, §5.3 absent) — a Misiurewicz-centered zoom must become …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11762 |
-| Per-channel cross-tool differential testing (P2, §5.4 partial) — the F3 corpus (20 …                 | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11765 |
-| PR-C1. Faster double-word arithmetic (Zhang & Aiken 2025 add; Yang et al. 2024 …                     | Performance & throughput (M7)                                                                           | 11917 |
-| PR-C3. BLA for Julia views. `bla_eligible` excludes Julia; with δc = 0 the B terms …                 | Performance & throughput (M7)                                                                           | 11989 |
-| PR-C4. Certified interior: a per-pixel attracting-cycle test (Tucker & Wilczak 2009) and …           | Performance & throughput (M7)                                                                           | 11992 |
-| PR-C5. Speculative work along the camera path, with camera prediction (L4 in …                       | Performance & throughput (M7)                                                                           | 11996 |
-| PR-C6. Split orbit and tree bindings; 8-byte orbit samples. Raises the orbit cap past …              | Performance & throughput (M7)                                                                           | 11999 |
-| PR-C7. Temporal accumulation during slow motion. Needs PR-B4's lattice. M.                           | Performance & throughput (M7)                                                                           | 12002 |
-| PR-C8. Second-order BLA. One report: 21× at 2.8e40, from a single pull request …                     | Performance & throughput (M7)                                                                           | 12003 |
-| PR-C9. Foveation during motion (the zoom center as the fovea): a modest gain in motion, …            | Performance & throughput (M7)                                                                           | 12005 |
-| PR-C10. An NTT with transform reuse for the complex square, above ~100k bits. 1.5–3× …               | Performance & throughput (M7)                                                                           | 12007 |
-| PR-C11. The precision cascade (Level 3 below), with the literature's ceiling. The cost …             | Performance & throughput (M7)                                                                           | 12010 |
-| GPU-assisted reference-candidate scoring (the practical "bignum on GPU"). Full GPU bignum …          | Performance & throughput (M7)                                                                           | 12178 |
-| Tile-level export pipeline — overlap tile N+1 iterate with tile N async readback + …                 | Performance & throughput (M7)                                                                           | 12308 |
+| Log-scaled + histogram/percentile palette mapping (P0, §2.4 partial) — `--normalize` and …           | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11169 |
+| Curvature-average coloring (P1, §2.5 gap) — stripe, triangle-inequality and orbit traps …            | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11179 |
+| Layer compositing (P1, §2.7 absent) — multiple colorings over one G-buffer with masks and …          | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11188 |
+| DE-adaptive anti-aliasing (P1, §2.8 absent) — supersample only where DE says the boundary …          | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11191 |
+| Interior colorings (P2, §2.10 absent) — period coloring, atom domains, interior-coordinate …         | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11196 |
+| (2) Bifurcation-measure coloring mode — μ_bif = Δ G(c), and the G-buffer already holds …             | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11207 |
+| (1) Galois orbits of PCF parameters — the flagship. For fixed (k,n) the PCF parameters …             | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11215 |
+| (4) Unlikely-intersection explorer (DeMarco–Krieger–Ye) — two parameters c₁, c₂; …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11228 |
+| (3) Exact rational critical-orbit arithmetic — for c ∈ ℚ iterate the critical orbit in …             | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11235 |
+| (5) Special curves / PCF loci in two-parameter families (André–Oort setting) — the …                 | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11246 |
+| Embedded-Julia size/orientation estimates (P1, §3.5 absent) — shape-stacking navigation; …           | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11265 |
+| Orbit cycle detection + multipliers (P1, §3.6 partial) — the cursor-point orbit plot, …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11267 |
+| Critical-orbit overlay in the Julia panel (P2, §3.7 gap) — the dual linked view otherwise …          | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11270 |
+| Guided descent modes (P1, §4.4 partial) — approach-nucleus, λ-stepped Misiurewicz …                  | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11273 |
+| External angles and rays (P2, §3.8 absent) — landing angles, parameter rays, equipotentials.         | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11277 |
+| Internal addresses and tuning navigation (P2, §3.9 absent) — "go to p/q bulb", display the …         | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11279 |
+| Verified computation mode (P2, §3.10 absent) — interval/ball arithmetic for certified …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11282 |
+| Numeric egress (P2, §3.11 absent) — iteration grids, orbits, ray data as CSV/NumPy via the …         | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11284 |
+| Auto-stretch (P2, §4.5 absent) — unskew sheared deep locations from iteration histograms …           | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11291 |
+| `.kfr` export / `.kfb` support (§4.2 gap) — `.kfr` import ships (hardened + fuzzed); …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11293 |
+| F3 goldens for the tours' key steps (user, 2026-08-10). The grand tour's regression …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11746 |
+| Landmark benchmark regimes (P1, §5.2 partial) — `--bench-matrix` covers zoom bands, …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11764 |
+| λ-scaling zoom-loop test (P1, §5.3 absent) — a Misiurewicz-centered zoom must become …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11769 |
+| Per-channel cross-tool differential testing (P2, §5.4 partial) — the F3 corpus (20 …                 | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11772 |
+| PR-C1. Faster double-word arithmetic (Zhang & Aiken 2025 add; Yang et al. 2024 …                     | Performance & throughput (M7)                                                                           | 11924 |
+| PR-C3. BLA for Julia views. `bla_eligible` excludes Julia; with δc = 0 the B terms …                 | Performance & throughput (M7)                                                                           | 11996 |
+| PR-C4. Certified interior: a per-pixel attracting-cycle test (Tucker & Wilczak 2009) and …           | Performance & throughput (M7)                                                                           | 11999 |
+| PR-C5. Speculative work along the camera path, with camera prediction (L4 in …                       | Performance & throughput (M7)                                                                           | 12003 |
+| PR-C6. Split orbit and tree bindings; 8-byte orbit samples. Raises the orbit cap past …              | Performance & throughput (M7)                                                                           | 12006 |
+| PR-C7. Temporal accumulation during slow motion. Needs PR-B4's lattice. M.                           | Performance & throughput (M7)                                                                           | 12009 |
+| PR-C8. Second-order BLA. One report: 21× at 2.8e40, from a single pull request …                     | Performance & throughput (M7)                                                                           | 12010 |
+| PR-C9. Foveation during motion (the zoom center as the fovea): a modest gain in motion, …            | Performance & throughput (M7)                                                                           | 12012 |
+| PR-C10. An NTT with transform reuse for the complex square, above ~100k bits. 1.5–3× …               | Performance & throughput (M7)                                                                           | 12014 |
+| PR-C11. The precision cascade (Level 3 below), with the literature's ceiling. The cost …             | Performance & throughput (M7)                                                                           | 12017 |
+| GPU-assisted reference-candidate scoring (the practical "bignum on GPU"). Full GPU bignum …          | Performance & throughput (M7)                                                                           | 12185 |
+| Tile-level export pipeline — overlap tile N+1 iterate with tile N async readback + …                 | Performance & throughput (M7)                                                                           | 12315 |
 <!-- TODO-INDEX:END -->
 
 ## ▶ Offline render path: the fixed cost in the shallow/mid band (2026-08-21)
@@ -11130,8 +11130,15 @@ descent and the Tan Lei self-checking test).
   the cycle, so the window drew Period one flat color past about 1e4x (main's build too) and
   Distance as nested squares; `band_bla_if` now keeps df32 for them (design §13 item 11). DX12 as
   Vulkan; PLUTO (dev.78): the period-inside group passes on the 3070 and 6800 with the 3080's
-  numbers, live shots alike on both cards. Waits on the full self-test and walk, and the user's
-  word to merge.
+  numbers, live shots alike on both cards. Also fixed (D3's, found by the full self-test's round
+  trip): a rendered image with the trap's tail left on drew the Period inside black; the tail now
+  counts only where the trap is drawn (`ExportRequest::trap_tail_on`, design §13 item 14, two new
+  period-inside checks that failed before the fix). Full check at 53032cd1 (RTX 3080): 2857 unit
+  tests, the walk 283 steps (0 fail, main's 5 warnings), the self-test 886/895 with the 9 failures
+  that bug; after the fix period-inside 14/14 and round-trip 12/12. Cold compiles (each exe from a
+  fresh path, both orders): no clear change where the walk is blanked (renorm 47.6 s main, 50.9 s
+  here, against a 5-12 s order effect); the longest walking module about 1.2 s (8-10%) longer.
+  Waits on the user's word to merge.
   ⭐**ATTEMPTED 2026-08-14 and REVERTED — the math works, the integration is the real job. Start
   from here, don't re-derive it.** A working direct-mode implementation renders correctly: the
   cardioid and the period-2 bulb shade smoothly, brightening toward the nucleus.

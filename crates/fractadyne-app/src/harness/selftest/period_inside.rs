@@ -366,6 +366,56 @@ impl crate::FractadyneApp {
                 pass,
             });
         }
+        // A trap's tail left on from an Orbit trap drawing changes nothing where no trap is drawn: the
+        // shader never sees it (`trap_tail_row`). The export chose its passes by the setting alone,
+        // though, and took the plain windows, which keep no repeat check, so the walk never ran and
+        // the inside came out black (main 8485, 2026-12-12; the round trip's distance drawings caught
+        // it). The control: a solid inside.
+        self.fractal = crate::FractalKind::Mandelbrot;
+        (self.render_cfg.max_iter, self.render_cfg.auto_iter) = (3_000, false);
+        let vp = view("-0.75", "0", 1.0);
+        let was_tail = (self.coloring.trap_tail, self.coloring.trap_tail_len);
+        for chosen in [crate::InteriorMode::Period, crate::InteriorMode::Distance] {
+            use std::sync::atomic::{AtomicBool, AtomicU32};
+            let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
+            let mut shots = Vec::new();
+            for (interior, tail) in [
+                (chosen, false),
+                (chosen, true),
+                (crate::InteriorMode::Solid, false),
+            ] {
+                self.coloring.interior = Some(interior);
+                (self.coloring.trap_tail, self.coloring.trap_tail_len) = (tail, 64);
+                let mut req = self.current_export_request_for(&vp, false);
+                (req.width, req.height, req.ss) = (N, N, 1);
+                req.aa_palette = fractadyne_gpu::PaletteAa::Off;
+                req.pass_ms = Some(1.0);
+                shots.push(
+                    fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok(),
+                );
+            }
+            let (pass, result) = match (&shots[0], &shots[1], &shots[2]) {
+                (Some(off), Some(on), Some(solid)) => {
+                    let all = off.pixels.len() / 4;
+                    let differ = texels_differ(&off.pixels, &on.pixels);
+                    let control = texels_differ(&off.pixels, &solid.pixels);
+                    (
+                        differ == 0 && control * 100 >= all,
+                        format!("{differ} of {all} texels differ with the tail on; the control (a solid inside) differs in {control}"),
+                    )
+                }
+                _ => (false, "a render failed".to_string()),
+            };
+            checks.push(SelfCheck {
+                category: "consistency",
+                name: format!("a trap's tail left on changes nothing in a frame that draws no trap ({} inside)", chosen.key()),
+                params: format!("the overview, {N}x{N} at 1x, 3000 iterations, the tail at 64, 1 ms passes, point sampled"),
+                result,
+                threshold: "no texel differs; the control at least 1%",
+                pass,
+            });
+        }
+        (self.coloring.trap_tail, self.coloring.trap_tail_len) = was_tail;
         // The Inside list says a switch to the period calculates, and the lanes say why: an interior
         // pixel's stripe lane holds its period only with the period chosen.
         use crate::ui::method_list::SwitchCost;

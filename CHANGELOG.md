@@ -79,6 +79,10 @@ detail is in the git history.
   another loop, which does not find the cycle, so the inside of every bulb and minibrot drew one flat
   color, though a rendered image colored it by its period. The window now keeps the loop that finds
   it for an inside colored by its period or its distance.
+- **A rendered image keeps the Period inside with the trap's tail left on.** The Tail option under
+  Trap shape stays on after a switch away from Orbit trap, where it changes nothing, but a rendered
+  image read it anyway and took a way of rendering that cannot find the cycle: the inside of every
+  bulb and minibrot came out black (0.4.0-beta.1). The tail now counts only where the trap is drawn.
 - **The self-test no longer reads the graphics card as slow right after a cold start.** It times
   the card before its checks, and from a fresh install or update it does so straight after about
   12 seconds of shader compiling with the card idle. The card's clock had sometimes not come up

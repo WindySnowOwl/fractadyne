@@ -2713,3 +2713,14 @@ period is found with a tolerance.
 13. **The live palette fit varies.** Live shots of the df32 minibrot with "Normalize deep colors" on
     landed on different palette windows run to run (this branch's two shots 42 apart in mean, main's
     three within 5); with the fit off the two builds' shots are identical to the pixel.
+14. **⛔A trap's tail left on blacked the inside (a D3 bug, found here).** The full self-test's round
+    trip failed for every distance method with the Distance inside, 4 levels off, restored by
+    `trap_tail`. The tail stays in an export request whatever the method (the shader ignores it
+    without the trap, `trap_tail_row`), but `period_chunks` read the setting alone: a period frame with
+    a stray tail took the plain three-target windows, which keep no repeat check, so the walk never ran
+    and the inside drew black, Period as Distance (main's build 8485 too, in every rendered image).
+    `ExportRequest::trap_tail_on` (set AND the trap accumulated) now gates `period_chunks` and
+    `trap_chunks`. A period-inside check renders the overview with and without a tail of 64 for both
+    insides: before the fix 2372 of 25,600 texels differed (every inside one), after it none. The
+    failing round trip had also doubled the self-test's time (386 s to 1809 s for that group: it
+    re-renders once per changed setting to find the culprit).
