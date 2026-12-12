@@ -297,6 +297,11 @@ impl FractadyneApp {
             // Before the statistics: shaded by the trap, the period's inside reads one too, and
             // the cycle is what to say.
             Some(tr!(zoom_video_no_period))
+        } else if self.coloring.interior_of(self.coloring.color_method)
+            == crate::InteriorMode::Distance
+        {
+            // The distance (G1) is found by the same walk, which no strip keeps.
+            Some(tr!(zoom_video_no_distance))
         } else if !unkept.is_empty() {
             Some(tr!(zoom_video_no_stats, options = unkept.join(", ")))
         } else if end_log2 < 1.0 {

@@ -241,7 +241,10 @@ pub fn render_iter_chunked_timed(
         start_iter: 0,
         end_iter: 0,
         gather: [0; 2],
-        tail: crate::tail_word(req.interior.shading.walks()),
+        tail: crate::tail_word(
+            req.interior.shading.walks(),
+            req.interior.shading.walks_distance(),
+        ),
         rn: req.rn_uniform(),
         map: crate::StripMap::default(),
         fold: req.ref_fold(),

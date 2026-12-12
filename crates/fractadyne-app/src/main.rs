@@ -991,6 +991,10 @@ static CRASH_VIEW: std::sync::Mutex<Option<CrashView>> = std::sync::Mutex::new(N
 /// Palette cycles a period of the basins' count (coloring plan D4): the prototype's rate, a few
 /// bands of the inside palette across each pool.
 const BASIN_CYCLE: f32 = 0.35;
+/// Palette cycles per doubling of the inside's distance to its edge (coloring plan G1, §13): one
+/// sweep of the inside palette over 8 doublings, from a component's edge (about 1 pixel) toward its
+/// middle (2^7 pixels in the cardioid at the overview), as the prototype's log ramp.
+const DISTANCE_CYCLE: f32 = 0.125;
 /// The early stop's cycle point and radius (coloring plan D4 point 3) for the Julia constant and
 /// degree it was found for (`FractadyneApp::cycle_stop_cache`).
 type CycleStopEntry = ((u64, u64, u32), Option<[f64; 3]>);
@@ -7901,9 +7905,10 @@ impl ColoringConfig {
     /// Whether a live frame in `mode` must iterate whole, not in passes (coloring plan D3): the
     /// period colors the inside (in the direct and df32 loops, where it is found) and the live walk's
     /// three state targets have no room to keep the repeat check between passes, so a cycle longer
-    /// than one pass would never be found. It then renders as a frame with statistics does.
+    /// than one pass would never be found. It then renders as a frame with statistics does. So does
+    /// one whose inside is colored by its distance (G1), which the same walk finds.
     pub(crate) fn period_iterates_whole(&self, mode: RenderMode) -> bool {
-        mode != RenderMode::Floatexp && self.interior_of(self.color_method) == InteriorMode::Period
+        mode != RenderMode::Floatexp && self.interior_of(self.color_method).walks()
     }
     /// Whether a frame accumulates a statistic as the orbit runs ([`StatSet::accumulates`]; not the
     /// final angle alone, read off the final z): the same answer in every band, since the G-buffer
@@ -11187,12 +11192,8 @@ impl FractadyneApp {
         if args.iter().any(|a| a == "--interior-fit") && inside != crate::InteriorMode::Trap {
             eprintln!("fractadyne: --interior-fit has no effect: the trap does not color the inside (add --interior trap).");
         }
-        let paletted = matches!(
-            inside,
-            crate::InteriorMode::Trap | crate::InteriorMode::Basin | crate::InteriorMode::Period
-        );
-        if val("--interior-palette").is_some() && !paletted {
-            eprintln!("fractadyne: --interior-palette has no effect: the inside is one color (add --interior trap, basin or period).");
+        if val("--interior-palette").is_some() && !inside.paletted() {
+            eprintln!("fractadyne: --interior-palette has no effect: the inside is one color (add --interior trap, basin, period or distance).");
         }
         if (val("--interior-period-shade").is_some() || val("--interior-period-strength").is_some())
             && inside != crate::InteriorMode::Period
@@ -14975,6 +14976,8 @@ impl FractadyneApp {
             Some((lo, hi)) => render::inside_fit_map(lo, hi, self.coloring.offset),
             // The basins' count is in periods (D4): its own rate, the prototype's.
             None if shading == InteriorShading::Basin => (BASIN_CYCLE, self.coloring.offset),
+            // The distance's log2 in pixels (G1): its own rate.
+            None if shading == InteriorShading::Distance => (DISTANCE_CYCLE, self.coloring.offset),
             None => (self.color_cycle_for(ColorMethod::OrbitTrap), self.coloring.offset),
         };
         // The period's shading by the trap (D3): across the inside's measured window of trap values

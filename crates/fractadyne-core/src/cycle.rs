@@ -150,6 +150,43 @@ pub fn stop_radius(cycle: &Cycle, c: [f64; 2], d: u32, cap: f64) -> Option<f64> 
     None
 }
 
+/// The interior distance estimate (coloring plan G1, §13) of a parameter `c` whose orbit settles onto
+/// the attracting `cycle` of `z^d + c`: about how far `c` lies from the edge of its hyperbolic component
+/// (within a factor of about 2, as a distance estimate is), in the units of `c`. Around one period from
+/// the cycle's first point, with `f' = d·z^(d−1)` and `f'' = d(d−1)·z^(d−2)`:
+/// `∂c∂z ← f''·∂z·∂c + f'·∂c∂z`, `∂z∂z ← f''·∂z² + f'·∂z∂z`, `∂c ← f'·∂c + 1`, `∂z ← f'·∂z` (`∂z`
+/// last: the others read the one before; from ∂z = 1, the rest 0), then
+/// `d = (1 − |λ|²) / |∂c∂z + ∂z∂z·∂c/(1 − λ)|` with λ = ∂z. `None` for a cycle that does not attract,
+/// or where the denominator vanishes (Multibrot 3 to 5 at `c = 0`, where `f''` is 0 on the cycle too).
+/// The GPU's twin is in D3's walk (`period_walk_direct`, `period_walk_pert`).
+pub fn interior_distance(cycle: &Cycle, d: u32) -> Option<f64> {
+    let d = d.max(2);
+    let df = f64::from(d);
+    let pow0 = |z: [f64; 2], n: u32| if n == 0 { [1.0, 0.0] } else { pow(z, n) };
+    let scale = |a: [f64; 2], s: f64| [a[0] * s, a[1] * s];
+    let add = |a: [f64; 2], b: [f64; 2]| [a[0] + b[0], a[1] + b[1]];
+    let (mut dz, mut dc, mut dzdz, mut dcdz) = ([1.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]);
+    for &z in &cycle.points {
+        let f1 = scale(pow0(z, d - 1), df);
+        let f2 = scale(pow0(z, d - 2), df * (df - 1.0));
+        dcdz = add(mul(f2, mul(dz, dc)), mul(f1, dcdz));
+        dzdz = add(mul(f2, mul(dz, dz)), mul(f1, dzdz));
+        dc = add(mul(f1, dc), [1.0, 0.0]);
+        dz = mul(f1, dz);
+    }
+    let lam2 = dz[0] * dz[0] + dz[1] * dz[1];
+    if cycle.points.is_empty() || lam2.is_nan() || lam2 >= 1.0 {
+        return None;
+    }
+    // dc / (1 − λ)
+    let om = [1.0 - dz[0], -dz[1]];
+    let om2 = om[0] * om[0] + om[1] * om[1];
+    let q = scale(mul(dc, [om[0], -om[1]]), 1.0 / om2);
+    let den = abs(add(dcdz, mul(dzdz, q)));
+    let dist = (1.0 - lam2) / den;
+    (dist.is_finite() && dist > 0.0).then_some(dist)
+}
+
 /// Below this `|λ|` [`basin_model_count`] reads the first step in closed form.
 pub const BASIN_MODEL_CLOSED: f64 = 1.0e-12;
 

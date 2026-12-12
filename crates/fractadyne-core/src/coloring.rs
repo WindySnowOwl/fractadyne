@@ -2642,13 +2642,34 @@ pub enum InteriorMode {
     /// direct and df32 loops only, and only where the orbit repeats within the iterations; elsewhere
     /// one color (the rim at a component's edge, the floatexp range).
     Period,
+    /// The distance to the component's edge (coloring plan G1, §13): how far each pixel is from the
+    /// boundary of the hyperbolic component it lies in, estimated from the attracting cycle the period's
+    /// walk finds ([`crate::cycle::interior_distance`]), through the interior palette by log2 of the
+    /// distance in pixels. Where the period is found ([`InteriorMode::Period`]'s loops and families);
+    /// elsewhere one color.
+    Distance,
 }
 
-const INTERIOR_KEYS: [&str; 4] = ["solid", "trap", "basin", "period"];
+const INTERIOR_KEYS: [&str; 5] = ["solid", "trap", "basin", "period", "distance"];
 
 impl InteriorMode {
     /// Every mode, in the table's order.
-    pub const ALL: [InteriorMode; 4] = [InteriorMode::Solid, InteriorMode::Trap, InteriorMode::Basin, InteriorMode::Period];
+    pub const ALL: [InteriorMode; 5] = [
+        InteriorMode::Solid,
+        InteriorMode::Trap,
+        InteriorMode::Basin,
+        InteriorMode::Period,
+        InteriorMode::Distance,
+    ];
+    /// Whether the iteration must find each interior pixel's attracting cycle (D3's walk after its
+    /// repeat): the period colors it, or the distance it gives.
+    pub const fn walks(self) -> bool {
+        matches!(self, InteriorMode::Period | InteriorMode::Distance)
+    }
+    /// Whether the inside is colored through its own palette (every mode but one color).
+    pub const fn paletted(self) -> bool {
+        !matches!(self, InteriorMode::Solid)
+    }
     /// The persisted key.
     pub const fn key(self) -> &'static str {
         INTERIOR_KEYS[self as usize]
@@ -2671,7 +2692,7 @@ impl InteriorMode {
     pub const fn reads(self) -> Option<Stat> {
         match self {
             InteriorMode::Trap | InteriorMode::Basin => Some(Stat::Trap),
-            InteriorMode::Solid | InteriorMode::Period => None,
+            InteriorMode::Solid | InteriorMode::Period | InteriorMode::Distance => None,
         }
     }
 }
@@ -2734,19 +2755,32 @@ pub enum InteriorShading {
     Period,
     /// [`InteriorShading::Period`] with its lightness by the trap's value (the trap's lane).
     PeriodTrap,
+    /// The distance to the component's edge (G1, §13): log2 of it in texels, carried in the
+    /// triangle's lane where the period's walk leaves log2 |λ| (which this shading does not read),
+    /// under the interior's own rate through the interior palette; one color where the walk found no
+    /// period, or no distance.
+    Distance,
 }
 
-const SHADING_WGSL: [&str; 6] =
-    ["INTERIOR_METHOD", "INTERIOR_SOLID", "INTERIOR_TRAP", "INTERIOR_BASIN", "INTERIOR_PERIOD", "INTERIOR_PERIOD_TRAP"];
+const SHADING_WGSL: [&str; 7] = [
+    "INTERIOR_METHOD",
+    "INTERIOR_SOLID",
+    "INTERIOR_TRAP",
+    "INTERIOR_BASIN",
+    "INTERIOR_PERIOD",
+    "INTERIOR_PERIOD_TRAP",
+    "INTERIOR_DISTANCE",
+];
 
 impl InteriorShading {
-    pub const ALL: [InteriorShading; 6] = [
+    pub const ALL: [InteriorShading; 7] = [
         InteriorShading::Method,
         InteriorShading::Solid,
         InteriorShading::Trap,
         InteriorShading::Basin,
         InteriorShading::Period,
         InteriorShading::PeriodTrap,
+        InteriorShading::Distance,
     ];
     /// Its GPU number in this build. Never store it.
     pub const fn gpu_id(self) -> u32 {
@@ -2766,11 +2800,19 @@ impl InteriorShading {
                 PeriodShade::Multiplier => InteriorShading::Period,
                 PeriodShade::Trap => InteriorShading::PeriodTrap,
             },
+            (InteriorMode::Distance, _) => InteriorShading::Distance,
         }
     }
     /// Whether the iteration must find each interior pixel's period (the walk after its repeat).
     pub const fn walks(self) -> bool {
-        matches!(self, InteriorShading::Period | InteriorShading::PeriodTrap)
+        matches!(
+            self,
+            InteriorShading::Period | InteriorShading::PeriodTrap | InteriorShading::Distance
+        )
+    }
+    /// Whether the walk hands back the distance (G1) where it hands back log2 |λ| otherwise.
+    pub const fn walks_distance(self) -> bool {
+        matches!(self, InteriorShading::Distance)
     }
 }
 

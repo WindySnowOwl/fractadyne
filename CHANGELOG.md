@@ -69,6 +69,20 @@ detail is in the git history.
   images keep the masses, every setting exactly, and a tour's keyframes can place them and move them
   (`masses`, `masses_falloff`, tour format 7; `masses_momentum`, format 8). Masses that orbit each
   other are planned.
+- **The inside can show how far each point is from the edge.** Inside ▸ Distance colors each bulb
+  and minibrot by how far each point lies from its edge, through the inside palette: gradients that
+  follow each component's shape in toward its middle, so the inside reads as shapes with depth
+  rather than one flat color. It works on the Mandelbrot and Multibrot sets wherever the Period
+  inside finds a period; elsewhere, and in a Julia set's inside, the inside keeps one color. Also
+  `--interior distance`, and the same key in view files and tours.
+- **The Period inside shows in the window past about 1e4x.** There the window draws faster through
+  another loop, which does not find the cycle, so the inside of every bulb and minibrot drew one flat
+  color, though a rendered image colored it by its period. The window now keeps the loop that finds
+  it for an inside colored by its period or its distance.
+- **A rendered image keeps the Period inside with the trap's tail left on.** The Tail option under
+  Trap shape stays on after a switch away from Orbit trap, where it changes nothing, but a rendered
+  image read it anyway and took a way of rendering that cannot find the cycle: the inside of every
+  bulb and minibrot came out black (0.4.0-beta.1). The tail now counts only where the trap is drawn.
 - **The self-test no longer reads the graphics card as slow right after a cold start.** It times
   the card before its checks, and from a fresh install or update it does so straight after about
   12 seconds of shader compiling with the card idle. The card's clock had sometimes not come up

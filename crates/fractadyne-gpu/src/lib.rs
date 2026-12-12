@@ -1064,13 +1064,16 @@ pub fn set_honest_step(on: bool) {
 /// The uniform row carrying the tail-phase switch (bit 0 of its first word), the exact-repeat
 /// check's OFF bit (bit 1), the honest step's OFF bit (bit 2) and, for a frame whose inside is
 /// colored by the period (`walk`, [`fractadyne_core::coloring::InteriorShading::walks`]), the
-/// period's walk after a repeat (bit 3, coloring plan D3). The OFF bits are set only when a feature
-/// is turned off, so a row built without them reads as on.
-pub(crate) fn tail_word(walk: bool) -> [u32; 4] {
+/// period's walk after a repeat (bit 3, coloring plan D3), and for one colored by its distance
+/// (`distance`, [`fractadyne_core::coloring::InteriorShading::walks_distance`]) the walk's distance in
+/// place of log2 |λ| (bit 4, coloring plan G1). The OFF bits are set only when a feature is turned
+/// off, so a row built without them reads as on.
+pub(crate) fn tail_word(walk: bool, distance: bool) -> [u32; 4] {
     let tail = TAIL_DF32.load(std::sync::atomic::Ordering::Relaxed) as u32;
     let cycle_off = !CYCLE_CHECK.load(std::sync::atomic::Ordering::Relaxed) as u32;
     let honest_off = !HONEST_STEP.load(std::sync::atomic::Ordering::Relaxed) as u32;
-    [tail | (cycle_off << 1) | (honest_off << 2) | (u32::from(walk) << 3), 0, 0, 0]
+    let lanes = (u32::from(walk) << 3) | (u32::from(walk && distance) << 4);
+    [tail | (cycle_off << 1) | (honest_off << 2) | lanes, 0, 0, 0]
 }
 
 /// Occupancy-sized export tiles (`TILE_OCCUPANCY`, a `--set` tunable in the app; on by default).
@@ -7121,7 +7124,7 @@ impl CallbackTrait for MandelbrotParams {
                 start_iter: 0,
                 end_iter: 0,
                 gather: [0; 2],
-                tail: tail_word(self.walks_period()),
+                tail: tail_word(self.walks_period(), self.interior.shading.walks_distance()),
                 rn: self.rn_uniform(),
                 map: StripMap::default(),
                 fold,

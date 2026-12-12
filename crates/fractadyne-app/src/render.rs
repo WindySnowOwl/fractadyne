@@ -8104,6 +8104,11 @@ impl FractadyneApp {
             // than in df32 (view B at 1e10x, 6,000 iterations: 35.5 s against 21.3), and an inside
             // one only 19% less (27.0 s against 33.4), so the band stays df32.
             && self.masses_now().is_none()
+            // ⛔Nor an inside colored by the period or its distance (coloring plans D3, G1): only the
+            // df32 loop walks the cycle, so in floatexp the inside's lanes held what the BLA left
+            // there, drawn as the period's hue (one flat color) or, as the distance, nested squares
+            // (a period-159 minibrot at 3e6x, 2026-12-12; the export, df32, drew it right).
+            && !self.coloring.interior_of(self.coloring.color_method).walks()
     }
 
     /// ⭐Whether a live walk can carry this frame's statistics (the live half of the trap windows,
@@ -8132,7 +8137,10 @@ impl FractadyneApp {
             && trap.tail == 0
             && !(trap.inside.is_some() && basin.is_some())
             && !basin.is_some_and(|b| b.plane)
-            && self.coloring.interior_of(self.coloring.color_method) != crate::InteriorMode::Period
+            && !self
+                .coloring
+                .interior_of(self.coloring.color_method)
+                .walks()
             && actuators::can_chunk(self.perf.actuators.as_ref(), RenderMode::Floatexp)
     }
 

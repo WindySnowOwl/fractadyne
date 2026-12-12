@@ -2724,6 +2724,58 @@ fn period_degree(f: u32) -> f32 {
     if (f <= 3u) { return f32(f + 2u); }
     return f32(fam_power(f));
 }
+// The inside is colored by its distance (coloring plan G1, §13; bit 4 of `tail_on`): the walk hands
+// back log2 of the distance in texels where it hands back log2 |λ| otherwise.
+fn period_distance_on() -> bool { return (iu.tail_on & 16u) != 0u; }
+// What the walk hands back where it found the period but no distance (a cycle whose denominator
+// vanishes, Multibrot 3 to 8 at c = 0): the color pass keeps the one interior color above IDE_NONE / 2.
+const IDE_NONE: f32 = 1.0e30;
+// The interior distance's running derivatives around one period, in floatexp (∂c and the second
+// derivatives grow as the component shrinks): ∂z (the multiplier λ, from 1), ∂c, ∂z∂z and ∂c∂z (from
+// 0), as `fractadyne_core::cycle::interior_distance` carries them in f64.
+struct IdeAcc {
+    dz: Fe,
+    dc: Fe,
+    dzdz: Fe,
+    dcdz: Fe,
+};
+fn ide_start() -> IdeAcc {
+    return IdeAcc(fe_one(), fe_zero(), fe_zero(), fe_zero());
+}
+// One step at the cycle point `w` (f32 holds a derivative's factor) of z^d + c: f' = d·w^(d−1),
+// f'' = d(d−1)·w^(d−2); ∂z last, the others read the one before.
+fn ide_step(a: IdeAcc, w: vec2<f32>, d: f32) -> IdeAcc {
+    var p = vec2<f32>(1.0, 0.0); // w^(d−2)
+    for (var k = 2.0; k < d - 0.5; k = k + 1.0) {
+        p = bp_mul(p, w);
+    }
+    let f2 = p * (d * (d - 1.0));
+    let f1 = bp_mul(p, w) * d;
+    var r: IdeAcc;
+    r.dcdz = fe_add(fe_mul_c(fe_mul(a.dz, a.dc), f2.x, f2.y), fe_mul_c(a.dcdz, f1.x, f1.y));
+    r.dzdz = fe_add(fe_mul_c(fe_sqr(a.dz), f2.x, f2.y), fe_mul_c(a.dzdz, f1.x, f1.y));
+    r.dc = fe_add(fe_mul_c(a.dc, f1.x, f1.y), fe_one());
+    r.dz = fe_mul_c(a.dz, f1.x, f1.y);
+    return r;
+}
+// After one period: log2 of d = (1 − |λ|²) / |∂c∂z + ∂z∂z·∂c/(1 − λ)| in texels (`de_log2`'s size of
+// one), or IDE_NONE for a cycle that does not attract or a denominator that vanishes.
+fn ide_log2_texels(a: IdeAcc) -> f32 {
+    // The parameter plane's distance: its derivatives are by c, which a Julia view's pixels share (its
+    // inside's distance would be by the starting z, another estimate): one color there.
+    if (iu.julia == 1u) { return IDE_NONE; }
+    let lam = fe_lo_f32(a.dz);
+    let l2 = dot(lam, lam);
+    if (!(l2 < 1.0)) { return IDE_NONE; }
+    let om = vec2<f32>(1.0 - lam.x, -lam.y);
+    let inv = vec2<f32>(om.x, -om.y) / dot(om, om); // 1 / (1 − λ)
+    let s = fe_add(a.dcdz, fe_mul(a.dzdz, fe_mul_c(a.dc, inv.x, inv.y)));
+    let sm = sqrt(s.m.re.x * s.m.re.x + s.m.im.x * s.m.im.x);
+    if (!(sm > 0.0) || s.e <= FE_ZERO_E / 2) { return IDE_NONE; }
+    // (No strip module draws a walked inside: the zoom video refuses it, so the plain texel size.)
+    let steplog = log2(max(abs(iu.step.x), 1.0e-30)) + f32(iu.delta_exp);
+    return log2(1.0 - l2) - (log2(sm) + f32(s.e)) - steplog;
+}
 // log2 |f'(w)| for z^d + c: log2 d + (d − 1) log2 |w|.
 fn period_log2_slope(w: vec2<f32>, d: f32) -> f32 {
     return log2(d) + (d - 1.0) * 0.5 * log2(max(dot(w, w), 1.0e-38));
@@ -2807,10 +2859,13 @@ fn period_walk_direct(z0: Cdf, c: Cdf, praw: u32, cap: u32) -> vec2<f32> {
     var lg = 0.0;
     var arg_l = 0.0; // arg λ, for the parameter plane's basins
     let plane = basin_plane_on();
+    let dist = period_distance_on();
+    var ide = ide_start();
     let n = min(praw, cap);
     for (var j: u32 = 1u; j <= n; j = j + 1u) {
         lg = lg + period_log2_slope(vec2<f32>(w.re.x, w.im.x), d);
         if (plane) { arg_l = period_arg_step(arg_l, vec2<f32>(w.re.x, w.im.x), d); }
+        if (dist) { ide = ide_step(ide, vec2<f32>(w.re.x, w.im.x), d); }
         var wn: Cdf;
         if (iu.formula == 0u) {
             wn = c_sqr(w);
@@ -2826,7 +2881,10 @@ fn period_walk_direct(z0: Cdf, c: Cdf, praw: u32, cap: u32) -> vec2<f32> {
         wn = c_add(wn, c);
         if (hon_d != 0u && honest_step(w, hon_r2)) { wn = mb_step_h(w, hon_d, c); }
         w = wn;
-        if (lg < 0.0 && period_near(vec2<f32>(w.re.x, w.im.x), zf0)) { return period_found(j, lg, arg_l, d); }
+        if (lg < 0.0 && period_near(vec2<f32>(w.re.x, w.im.x), zf0)) {
+            if (dist) { return vec2<f32>(f32(j), ide_log2_texels(ide)); }
+            return period_found(j, lg, arg_l, d);
+        }
     }
     return vec2<f32>(0.0, 0.0);
 }
@@ -2890,11 +2948,14 @@ fn period_walk_pert(ref0: u32, dz0: Cdf, dc: Cdf, praw: u32, cap: u32) -> vec2<f
     let tol2 = PERIOD_TOL * PERIOD_TOL * max(dot(d0, d0), 1.0e-38);
     var arg_l = 0.0; // arg λ, for the parameter plane's basins
     let plane = basin_plane_on();
+    let dist = period_distance_on();
+    var ide = ide_start();
     let n = min(praw, cap);
     for (var j: u32 = 1u; j <= n; j = j + 1u) {
         let z = orbit_cdf(reference[ref_n]);
         lg = lg + period_log2_slope(vec2<f32>(z.re.x + dz.re.x, z.im.x + dz.im.x), d);
         if (plane) { arg_l = period_arg_step(arg_l, vec2<f32>(z.re.x + dz.re.x, z.im.x + dz.im.x), d); }
+        if (dist) { ide = ide_step(ide, vec2<f32>(z.re.x + dz.re.x, z.im.x + dz.im.x), d); }
         dz = c_add(period_pert_delta(iu.formula, z, dz), dc);
         ref_n = ref_n + 1u;
         let rn = orbit_cdf(reference[ref_n]);
@@ -2927,7 +2988,10 @@ fn period_walk_pert(ref0: u32, dz0: Cdf, dc: Cdf, praw: u32, cap: u32) -> vec2<f
                 e = c_add(cset(df_sub(zc.re, z0c.re), df_sub(zc.im, z0c.im)), c_sub(dz, dz0));
             }
             let ef = vec2<f32>(e.re.x, e.im.x);
-            if (dot(ef, ef) <= tol2) { return period_found(j, lg, arg_l, d); }
+            if (dot(ef, ef) <= tol2) {
+                if (dist) { return vec2<f32>(f32(j), ide_log2_texels(ide)); }
+                return period_found(j, lg, arg_l, d);
+            }
         }
     }
     return vec2<f32>(0.0, 0.0);
@@ -5881,6 +5945,21 @@ fn interior_shade(a: vec4<f32>) -> vec3<f32> {
     // the one interior color.
     if (cu.interior_mode == INTERIOR_BASIN && a.b >= 0.0) {
         let t = a.b * cu.interior_cycle + cu.interior_offset;
+        if (cu.lut2_len > 0u) {
+            return palette_in(t, LUT2_BASE, cu.lut2_len, cu.lut2_smooth);
+        }
+        return palette(t);
+    }
+    // The distance to the component's edge (G1) in the triangle's lane: log2 of it in texels, in
+    // output pixels less `de_px_shift`, under the interior's own rate through the interior palette.
+    // No period (the stripe's lane 0) or no distance (the walk's IDE_NONE, 1e30): the one color.
+    // ⭐At most 16 times the output's own size: near a Multibrot's main nucleus (z^3 + c and up: f''
+    // is 0 on its cycle at c = 0) the estimate runs off to infinity and wrapped the palette into rings
+    // there (2026-12-12). ⛔Not the output's size itself: zoomed into a component every distance is
+    // past it, and the whole view went one flat color.
+    if (cu.interior_mode == INTERIOR_DISTANCE && a.r >= 0.5 && a.g < 1.0e29) {
+        let cap = log2(max(max(cu.out_res.x, cu.out_res.y), 1.0)) + 4.0;
+        let t = min(a.g - de_px_shift, cap) * cu.interior_cycle + cu.interior_offset;
         if (cu.lut2_len > 0u) {
             return palette_in(t, LUT2_BASE, cu.lut2_len, cu.lut2_smooth);
         }

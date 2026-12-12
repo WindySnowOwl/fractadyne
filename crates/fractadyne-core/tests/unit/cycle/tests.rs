@@ -364,3 +364,88 @@ fn the_model_count_is_continuous_grows_outward_and_needs_an_attracting_cycle() {
     assert_eq!(basin_model_count([1.2, 0.0], 2), None);
     assert_eq!(basin_model_count([f64::NAN, 0.0], 2), None);
 }
+
+/// The interior distance (coloring plan G1) of `c`, its cycle found as the app's twin finds it.
+fn inside_distance(c: [f64; 2], d: u32) -> Option<f64> {
+    attracting_cycle(c, d, BUDGET, MAX_PERIOD).and_then(|cy| interior_distance(&cy, d))
+}
+
+/// The prototype's anchors (`prototype/interior_de`, and TODO.md's from 2026-08-14): the main
+/// cardioid's center 0.5, the period-2 bulb's 0.25, a point inside the cardioid 0.563489.
+#[test]
+fn the_interior_distance_holds_its_anchors() {
+    let at = |c: [f64; 2]| inside_distance(c, 2).unwrap();
+    assert!((at([0.0, 0.0]) - 0.5).abs() < 1e-12, "{}", at([0.0, 0.0]));
+    assert!(
+        (at([-1.0, 0.0]) - 0.25).abs() < 1e-12,
+        "{}",
+        at([-1.0, 0.0])
+    );
+    assert!(
+        (at([-0.1, 0.1]) - 0.563489).abs() < 1e-6,
+        "{}",
+        at([-0.1, 0.1])
+    );
+}
+
+/// The main cardioid in closed form: its fixed point has λ = 1 − √(1 − 4c), and one step gives
+/// ∂c = 1, ∂z∂z = 2, ∂c∂z = 0, so d = (1 − |λ|²)·|1 − λ| / 2.
+#[test]
+fn the_main_cardioid_s_distance_is_the_closed_form() {
+    for lam in [
+        [0.0, 0.0],
+        [0.3, 0.1],
+        [-0.5, 0.4],
+        [0.1, -0.85],
+        [0.95, 0.0],
+        [-0.7, -0.6],
+    ] {
+        // c from λ: the fixed point is λ/2, so c = λ/2 − λ²/4.
+        let l2 = mul(lam, lam);
+        let c = [lam[0] / 2.0 - l2[0] / 4.0, lam[1] / 2.0 - l2[1] / 4.0];
+        let mod2 = lam[0] * lam[0] + lam[1] * lam[1];
+        let want = (1.0 - mod2) * abs([1.0 - lam[0], -lam[1]]) / 2.0;
+        let got = inside_distance(c, 2).unwrap();
+        assert!(
+            (got - want).abs() <= 1e-9 * want.max(1e-12),
+            "λ {lam:?}: {got} vs {want}"
+        );
+    }
+}
+
+/// In the period-2 bulb, whose edge is the circle |c + 1| = 1/4, the estimate is within a factor of 2
+/// of the true distance, and goes to 0 at the edge as the distance does.
+#[test]
+fn the_period_2_bulb_s_distance_is_within_a_factor_of_2_and_vanishes_at_its_edge() {
+    let mut last = f64::INFINITY;
+    for r in [0.0, 0.05, 0.1, 0.15, 0.2, 0.24, 0.249] {
+        for t in [0.0, 1.0, 2.5, 4.0] {
+            let c = [-1.0 + r * f64::cos(t), r * f64::sin(t)];
+            let truth = 0.25 - r;
+            let got = inside_distance(c, 2).unwrap();
+            assert!(
+                got >= 0.5 * truth && got <= 2.0 * truth,
+                "r {r}, t {t}: {got} against {truth}"
+            );
+            if t == 0.0 {
+                assert!(got < last, "r {r}: {got} not below {last}");
+                last = got;
+            }
+        }
+    }
+}
+
+/// Degrees 3 to 5: an estimate that shrinks toward the edge of the main component along the real axis,
+/// and none where the denominator vanishes (c = 0: f'' is 0 on the cycle too) or outside the set.
+#[test]
+fn other_degrees_shrink_toward_the_edge_and_refuse_what_they_cannot_say() {
+    for d in [3, 4, 5] {
+        assert_eq!(inside_distance([0.0, 0.0], d), None, "degree {d} at 0");
+        let ds: Vec<f64> = [0.05, 0.1, 0.2, 0.3]
+            .iter()
+            .map(|x| inside_distance([*x, 0.0], d).unwrap())
+            .collect();
+        assert!(ds.windows(2).all(|w| w[0] > w[1]), "degree {d}: {ds:?}");
+        assert_eq!(inside_distance([2.0, 0.0], d), None, "degree {d} outside");
+    }
+}
