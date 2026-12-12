@@ -75,6 +75,10 @@ detail is in the git history.
   rather than one flat color. It works on the Mandelbrot and Multibrot sets wherever the Period
   inside finds a period; elsewhere, and in a Julia set's inside, the inside keeps one color. Also
   `--interior distance`, and the same key in view files and tours.
+- **The Period inside shows in the window past about 1e4x.** There the window draws faster through
+  another loop, which does not find the cycle, so the inside of every bulb and minibrot drew one flat
+  color, though a rendered image colored it by its period. The window now keeps the loop that finds
+  it for an inside colored by its period or its distance.
 - **The self-test no longer reads the graphics card as slow right after a cold start.** It times
   the card before its checks, and from a fresh install or update it does so straight after about
   12 seconds of shader compiling with the card idle. The card's clock had sometimes not come up

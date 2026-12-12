@@ -2698,3 +2698,18 @@ period is found with a tolerance.
     gives about the same distance, so only the pixels with no period show (one color), near the
     nucleus. And a view at a minibrot's nucleus in df32 (the airship at 1e8x) finds no period at all,
     in Period as in Distance. D3's, not this step's.
+11. **⛔The live band had no walk (a D3 bug, found here).** In the df32 range the live view renders in
+    floatexp with BLA (`band_bla`, `BAND_FLOATEXP`), whose loops never walk the cycle: an inside colored
+    by the period drew one flat color there in the window (main's build 8485 too, while its exports
+    colored it), and by the distance nested squares (the inside's lanes held what the BLA left). PLUTO's
+    live shots of the period-159 minibrot at 3e6x showed it first. `band_bla_if` now keeps the df32
+    loop for an inside that walks: the window draws Period and Distance as exports do (whole frames, as
+    D3's are; the longest iterate pass 55 and 67 ms there, 40,000 iterations).
+12. **DX12** (FXC compiles the walk with the distance's floatexp struct): Period and Distance at the
+    overview and both minibrots as Vulkan's, at most 0.01 of mean difference (a few boundary pixels).
+    **PLUTO (dev.78):** the period-inside group passes on the RTX 3070 and the RX 6800 XT with the
+    3080's numbers (the distance within 0.0007 of the twin's); live shots of the three views on both
+    cards draw the inside alike (identical but for the exterior's chaotic pixels).
+13. **The live palette fit varies.** Live shots of the df32 minibrot with "Normalize deep colors" on
+    landed on different palette windows run to run (this branch's two shots 42 apart in mean, main's
+    three within 5); with the fit off the two builds' shots are identical to the pixel.
