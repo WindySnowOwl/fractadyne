@@ -908,3 +908,45 @@ redistribution terms and are not bundled.
   github.com/fract4d/formulas, the Ultra Fractal public formula database (ultrafractal.com/formulas).
 - The survey behind this document, with verbatim samples and per-source notes, is kept outside the
   repository (it quotes third-party formulas).
+
+## 12. Convergent formulas: their basins and the distance to them (0.4.0-beta.2, 2026-12-12)
+
+The last of the Fractal Forums items the user put in beta.2 (2026-12-11; the thread on Julia outlines,
+where a rational map with no attractor at infinity came up), and §9 question 3. A formula whose own
+test stops an orbit that settles (Newton's method, Nova, Magnet's fixed point 1) drew every settled
+pixel as escaped, colored by its plain count: no basin told from another, no edge between them.
+
+1. **The user's choice (2026-12-12): a settled pixel is INSIDE.** Inside ▸ Basin colors each basin by
+   its attractor, shaded by how fast the orbit settled; Inside ▸ Distance draws the basins' edges from
+   a distance estimate. Pixels that escape (Magnet's outside) stay outside, every method as before.
+   The library's convergent entries open with Inside ▸ Basin.
+2. **Settled or escaped.** Where the formula's own test stops an orbit: escaped if `|z|² > 4` (the
+   line the smooth count already draws), else settled. Without its own test nothing settles.
+3. **Derivatives of a formula (§4.1's "forward-mode duals over the IR", built here).** `ir::deriv`
+   rewrites a step into one computing `dz' = ∂f/∂z·dz + ∂f/∂c·dc` by a rule table, as `ir::perturb`
+   rewrites it into δz': the derivative arrives as [`Op::Delta`], `dc` as [`Op::DeltaC`] (1 for the
+   parameter plane, 0 for a Julia view), so the interpreters and the WGSL generator run it unchanged.
+   A persistent variable's derivative is a variable of its own (`Var(V + j)`). Only what feeds the
+   iterate needs a rule: a variable or test that reads `|z|`, `re`, `conj` or an abs fold feeds no
+   derivative unless the iterate uses it; one that does makes the formula non-holomorphic, and it has
+   no distance estimate (a settled pixel then still shows its basin).
+4. **The distance estimate.** The escape estimate run on the last step: with `v = |z_n − z_{n−1}|`,
+   `d = v·|ln v| / |dz_n − dz_{n−1}|` (the form in the Fractal Forums thread "convergent distance
+   estimation" and Ultra Fractal's MMF Newton estimator, which scale `v` by `(p − 1)/2` for `z^p − r`:
+   a constant factor, an offset in log2 that the inside's rate and offset absorb). Exact for a
+   superattracting fixed point (the local Böttcher coordinate of `1/(z − z*)`); for one that attracts
+   only linearly (Nova's roots with a relaxation, Magnet's 1) an approximation, measured below.
+5. **The basin.** The attractor is where the orbit stopped. Its key, the palette position Basin colors
+   the basin by: `turn(z) + ¼·log₂|z|` (wrapped), so roots on one ray (1 and 2) part as well as roots
+   round a circle; in a parameter plane, where each pixel has an attractor of its own, the key varies
+   smoothly with `c`. The shading: the count, smooth as D4's superattracting count from the last two
+   steps' sizes.
+6. **Lanes and passes** (a settled pixel's aux, as an interior one's): the key in the stripe's lane,
+   `log2` of the distance in texels in the triangle's (G1's lane and units: Inside ▸ Distance reads it
+   as it reads G1's), the count in the trap's (Basin's lane). The color pass learns the frame is a
+   convergent formula's from a word in the shape kind's row (§14 of the coloring plan).
+7. **Steps:** (a) `ir::deriv` with the f64 interpreter as its twin, unit tests against finite
+   differences; (b) the WGSL derivative step and the settled branch in the custom direct loop; (c) the
+   color pass, the Inside list for custom formulas, the library (a Newton's basins entry, Basin by
+   default); (d) checks: GPU against the CPU twin (key, count, distance) on Newton's basins, Nova and
+   Magnet, the round trip, the walk; CHANGELOG, docs, i18n.
