@@ -8722,8 +8722,8 @@ Mockups: [design/mockups/](design/mockups/).
     palette windows as 11-23, 11-29 and 12-07), and two reruns of the same exe passed at meanD 0.0
     (`local/uitest-flakes/minimap-pan-verify-2026-12-11`). Open: the masses' reference pick (a
     boundary view's inside settles on another cycle than the center's, so its tree barely skips).
-  - 🔨 **Step 8: the masses' momentum (`feat/masses-momentum`, 2026-12-11, the user: "finish the
-    momentum work"; design §17).** v ← μ·v + Σ F(z), z ← f(z, c) + v, μ from 0 to 0.95: an orbit keeps
+  - ✅ **Step 8: the masses' momentum — MERGED `b574231e` (2026-12-12, the user: "yes"; design
+    §17).** v ← μ·v + Σ F(z), z ← f(z, c) + v, μ from 0 to 0.95: an orbit keeps
     part of its last pull. Every mode and both passes (direct, df32 and floatexp, single and chunked):
     v rides in the derivative's state (a frame with masses has none), the reference carries V beside Z
     (where a tree would go: a frame with momentum takes none), δv folds V in at a rebase, the repeat
@@ -8739,7 +8739,7 @@ Mockups: [design/mockups/](design/mockups/).
     device lost, the cards' views alike, the 6800's two known log-check flaps (design §17 item 9).
     Checked on the branch's tip (RTX 3080): 2852 unit tests; the full self-test 890/890 (the two
     momentum cases new) and 37/37 goldens; the full uitest walk 282 steps, 0 failed, its 5 warnings
-    the standing ones. Waits on the user's word to merge.
+    the standing ones. Next: steps 9 and 10 (orbital motion, the showcase), after the forum items.
   - [ ] **A view file reads a short decimal center at 64 bits; `--center` at the depth's** (found
     2026-12-11, design/masses.md §17 item 8). `export.rs` parses `center_re`/`center_im` with `parse_bf`
     (a literal's natural width), the command line with the depth's precision. The app writes its own
