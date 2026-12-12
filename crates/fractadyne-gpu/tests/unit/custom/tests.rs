@@ -393,7 +393,8 @@ fn the_dip_step_keeps_the_reference_value_in_floatexp() {
 fn fractint_sections_generate_valid_modules() {
     let parse = |src: &str| fractadyne_core::ir::parse::parse(src).unwrap_or_else(|e| panic!("{src:?}: {e}"));
     let cases = [
-        ("z = 0.5:\n z = c*z*(1 - z)\n |z| <= 100", ["fn custom_init(", "z = custom_init(z, c);", "if (!cv_go) { escaped = true; break; }"]),
+        // The own test's stop: settled (inside, its lanes written) or escaped (design/custom-formulas.md §12).
+        ("z = 0.5:\n z = c*z*(1 - z)\n |z| <= 100", ["fn custom_init(", "z = custom_init(z, c);", "cv_settled = true; } else { escaped = true; }"]),
         ("z = pixel, z1 = pixel:\n t = z\n z = sqr(z) + z1 + pixel\n z1 = t\n |z| <= 4", ["var<private> cv0: Cdf;", "cv0 = v", "cv_go = v"]),
         ("z = pixel:\n if (real(z) >= 0)\n  z = (z - 1)*p1\n else\n  z = (z + 1)*p1\n endif\n |z| <= 4", ["cf_select(", "cf_cmp(df_order(", "cv_go"]),
         ("z = sqr((z^2 + c - 1)/(2*z + c - 2))\n |z| <= 100 && |z - 1| > 0.000001", ["cf_bool(", "cf_cmp(", "cv_go"]),
@@ -419,7 +420,65 @@ fn fractint_sections_generate_valid_modules() {
     let plain = build(&parse("z^2 + c"), &[]).unwrap();
     assert!(plain.resumable && plain.perturbation.is_ok());
     assert!(!plain.source.contains("custom_init") && !plain.source.contains("cv_go"));
-    assert!(plain.source.contains("if (dot(zf, zf) > bail2) { escaped = true; break; }"));
+    assert!(plain
+        .source
+        .contains("if (dot(zf, zf) > bail2) { escaped = true; break; }"));
+    assert!(
+        !plain.settles && !plain.source.contains("custom_settled"),
+        "no test of its own: nothing settles"
+    );
+}
+
+/// A formula with a test of its own settles (design/custom-formulas.md §12): its module writes a
+/// settled orbit's lanes, and the one built with its derivative ([`build_settled`]) keeps the
+/// derivative's change for the distance; one without a test, or whose iterate has no complex
+/// derivative, has no such module.
+#[test]
+fn a_formula_that_settles_writes_its_basins_lanes() {
+    let parse = |src: &str| {
+        fractadyne_core::ir::parse::parse(src).unwrap_or_else(|e| panic!("{src:?}: {e}"))
+    };
+    let newton = parse("w = z\nz = z - (z^3 - 1)/(3*z^2)\n|z - w| > 0.000000001");
+    let plain = build(&newton, &[]).unwrap();
+    assert!(plain.settles && !plain.distance);
+    for w in [
+        "fn custom_settled(",
+        "cv_settled = true;",
+        "aux_out = custom_settled(",
+        "aux_out = vec4<f32>(0.0, 1.0e30, -1.0, 0.0);",
+    ] {
+        assert!(plain.source.contains(w), "no {w:?}");
+    }
+    assert!(
+        !plain.source.contains("cv_k_ddz = cdf_f32(c_sub(cv"),
+        "no derivative: no distance"
+    );
+    for julia in [false, true] {
+        let derived = build_settled(&newton, &[], julia)
+            .unwrap()
+            .expect("Newton's step has a derivative");
+        assert!(derived.settles && derived.distance);
+        assert!(
+            derived.source.contains("cv_k_ddz = cdf_f32(c_sub(cv"),
+            "julia {julia}"
+        );
+    }
+    assert!(
+        build_settled(&parse("z^2 + c"), &[], false)
+            .unwrap()
+            .is_none(),
+        "no test of its own"
+    );
+    assert!(
+        build_settled(
+            &parse("w = z\nz = conj(z)^2 + c\n|z - w| > 0.000001"),
+            &[],
+            false
+        )
+        .unwrap()
+        .is_none(),
+        "no complex derivative"
+    );
 }
 
 #[test]

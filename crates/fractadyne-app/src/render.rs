@@ -7994,7 +7994,21 @@ impl FractadyneApp {
         fractal: FractalKind,
         julia: bool,
     ) -> Option<std::sync::Arc<fractadyne_gpu::custom::CustomShader>> {
-        (fractal == FractalKind::Custom).then(|| self.custom.as_ref().map(|c| c.shader_for(julia).clone())).flatten()
+        if fractal != FractalKind::Custom {
+            return None;
+        }
+        let c = self.custom.as_ref()?;
+        // Inside ▸ Distance for a formula whose orbits settle: the module carrying the derivative
+        // (design/custom-formulas.md §12), which a frame's caches tell apart by its own picture key.
+        if c.settles()
+            && self.coloring.interior_of(self.coloring.color_method)
+                == crate::InteriorMode::Distance
+        {
+            if let Some(s) = c.settled_shader_for(julia) {
+                return Some(s);
+            }
+        }
+        Some(c.shader_for(julia).clone())
     }
 
     /// The key that tells two renders of `fractal` apart where `formula_id` cannot: every custom

@@ -348,3 +348,99 @@ fn the_settled_distance_follows_the_basins_edges() {
     assert!((0.1..=10.0).contains(&median), "median ratio {median}");
     assert!(p90 / p10 <= 16.0, "spread p90/p10 {}", p90 / p10);
 }
+
+/// The distance as the shader draws it: read at the kept step (`SETTLE_RES`), against the same
+/// brute-force distance. The estimate holds at any step of the convergence, so it stays a constant
+/// up to its spread there too.
+#[test]
+fn the_kept_steps_distance_follows_the_basins_edges() {
+    let orig = f("w = z\nz = z - (z^3 - 1)/(3*z^2)\n|z - w| > 0.000000001");
+    let derived = with_derivative(&orig, true).unwrap();
+    let dz = Some(dz_var(&orig));
+    let mut ratios = Vec::new();
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut rnd = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    while ratios.len() < 40 {
+        let p = (-1.5 + 3.0 * rnd(), -1.5 + 3.0 * rnd());
+        let Some(root) = newton_root(p) else { continue };
+        let s = settle_f64(&derived, p, (0.0, 0.0), &[], 200, f64::INFINITY).unwrap();
+        let Some(lanes) = settled_lanes(&s, dz) else {
+            continue;
+        };
+        let Some(de) = lanes.distance else { continue };
+        let truth = brute_distance(p, root);
+        if truth.is_finite() && truth > 1.0e-5 {
+            ratios.push(de / truth);
+        }
+    }
+    ratios.sort_by(f64::total_cmp);
+    let median = ratios[ratios.len() / 2];
+    let (p10, p90) = (ratios[ratios.len() / 10], ratios[ratios.len() * 9 / 10]);
+    eprintln!("kept step's distance / brute force on Newton's basins: p10 {p10:.3}, median {median:.3}, p90 {p90:.3}");
+    assert!((0.1..=10.0).contains(&median), "median ratio {median}");
+    assert!(p90 / p10 <= 16.0, "spread p90/p10 {}", p90 / p10);
+}
+
+/// The count is the same whichever step the orbit stops at: Newton's quadratic convergence (each
+/// step's size the square of the one before) and a linear one (each a fixed share of the one before).
+#[test]
+fn the_settled_count_does_not_depend_on_the_step_it_is_read_at() {
+    // Quadratic: 1e-2, 1e-4, 1e-8, 1e-16 at steps 3, 4, 5, 6.
+    let q = [
+        (3, 1e-2, 1e-1),
+        (4, 1e-4, 1e-2),
+        (5, 1e-8, 1e-4),
+        (6, 1e-16, 1e-8),
+    ];
+    let qc: Vec<f64> = q.iter().map(|&(n, s, b)| settled_count(n, s, b)).collect();
+    assert!(qc.windows(2).all(|w| (w[0] - w[1]).abs() < 1e-9), "{qc:?}");
+    // Linear, a share of 0.3 a step.
+    let lc: Vec<f64> = (10..16)
+        .map(|n| {
+            let s = 0.3f64.powi(n);
+            settled_count(n as u32, s, s / 0.3)
+        })
+        .collect();
+    assert!(lc.windows(2).all(|w| (w[0] - w[1]).abs() < 1e-9), "{lc:?}");
+    // Fewer than two steps: the plain count.
+    assert_eq!(settled_count(1, 1e-9, 0.0), 1.0);
+}
+
+/// The basin's key: the three cube roots of 1 at a third of a turn apart, and roots on one ray (1, 2)
+/// apart by a quarter of a turn; every key in [0, 1).
+#[test]
+fn the_basins_keys_part_attractors() {
+    let roots = [
+        (1.0, 0.0),
+        (-0.5, 0.75f64.sqrt()),
+        (-0.5, -(0.75f64.sqrt())),
+    ];
+    let k: Vec<f64> = roots.iter().map(|&z| settled_key(z)).collect();
+    for (i, a) in k.iter().enumerate() {
+        assert!((0.0..1.0).contains(a), "{k:?}");
+        for b in &k[i + 1..] {
+            let d = (a - b).rem_euclid(1.0).min((b - a).rem_euclid(1.0));
+            assert!(d > 0.3, "{k:?}");
+        }
+    }
+    let (one, two) = (settled_key((1.0, 0.0)), settled_key((2.0, 0.0)));
+    assert!(
+        ((two - one).rem_euclid(1.0) - 0.25).abs() < 1e-12,
+        "{one} {two}"
+    );
+}
+
+/// A stop by the formula's own test settled where the last step was small, escaped where it was as
+/// large as the orbit (a test that is an escape radius).
+#[test]
+fn a_small_last_step_settles_and_a_large_one_escapes() {
+    assert!(settled((1.0, 0.0), (1e-6, 0.0)));
+    assert!(settled((50.0, 0.0), (0.3, 0.0)));
+    assert!(!settled((3.0, 0.0), (1.5, 0.5)));
+    assert!(!settled((0.5, 0.2), (0.4, 0.0)));
+}

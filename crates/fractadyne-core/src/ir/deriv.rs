@@ -454,6 +454,106 @@ pub fn settled_distance(step: (f64, f64), dstep: (f64, f64)) -> Option<f64> {
     d.is_finite().then_some(d)
 }
 
+/// An orbit its own test stopped SETTLED (it is inside) when the last step was under this share of
+/// `max(|z|, 1)`; else it escaped (a test that is an escape radius, Fractint's `|z| < 4`, stops a
+/// step as large as the orbit). The shader's `SETTLE_STEP2` is its square.
+pub const SETTLE_STEP: f64 = 0.01;
+
+/// The step size a settled orbit's smooth count is measured from: `ln(1/10³)`, the shader's
+/// `SETTLE_LREF`.
+pub const SETTLE_LREF: f64 = 6.907_755_278_982_137;
+
+/// A settled orbit's count and distance are read at the latest step larger than this share of
+/// `max(|z|, 1)`: 2⁻¹², about 2,000 `f32` units. ⛔The direct loop's df32 runs as plain `f32` on the
+/// shipping stacks, so a converging `z` stops changing once its step falls under one `f32` unit: the
+/// last step read 0 (the count jumped by 2.3, the distance went missing on Newton's basins,
+/// 2026-12-12). ⛔Not a few units either: at four, the steps carried ~25% errors, and a linear
+/// rate (Nova's roots) estimated from two of them made the count grainy. Both values are the same at
+/// any step of the convergence, so an earlier one serves; an orbit starting within this of its
+/// attractor has none (count 0, no distance). The shader's `SETTLE_RES`; [`super::settle_f64`]
+/// keeps that step for the twin.
+pub const SETTLE_RES: f64 = 1.0 / 4096.0;
+
+/// A settled orbit's lanes as the shader writes them ([`settled_lanes`]): its basin's key, its
+/// count, and the distance to its basin's edge in the plane's units (none without the derivative,
+/// or where it has no value).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SettledLanes {
+    pub key: f64,
+    pub count: f64,
+    pub distance: Option<f64>,
+}
+
+/// The CPU twin of a settled pixel's lanes: from an orbit [`super::settle_f64`] ran to its own test,
+/// the key from where it ended, the count and the distance from the step it kept ([`SETTLE_RES`]),
+/// the distance only for a derived formula (`dz`, [`dz_var`] of the original). `None` if the orbit
+/// did not settle.
+pub fn settled_lanes(s: &super::Settled, dz: Option<u16>) -> Option<SettledLanes> {
+    let step = (s.z.0 - s.z_before.0, s.z.1 - s.z_before.1);
+    if s.end != super::OrbitEnd::Test || !settled(s.z, step) {
+        return None;
+    }
+    let key = settled_key(s.z);
+    let Some(k) = &s.kept else {
+        // No step f32 resolves: the shader's kept step count is 0, and so is the count.
+        return Some(SettledLanes {
+            key,
+            count: 0.0,
+            distance: None,
+        });
+    };
+    let last = (k.z.0 - k.z_before.0).hypot(k.z.1 - k.z_before.1);
+    let before = (k.z_before.0 - k.z_before2.0).hypot(k.z_before.1 - k.z_before2.1);
+    let count = settled_count(k.steps, last, before);
+    let distance = dz.and_then(|j| {
+        let (a, b) = (k.vars[usize::from(j)], k.vars[usize::from(j) + 1]);
+        settled_distance(
+            (k.z.0 - k.z_before.0, k.z.1 - k.z_before.1),
+            (a.0 - b.0, a.1 - b.1),
+        )
+    });
+    Some(SettledLanes {
+        key,
+        count,
+        distance,
+    })
+}
+
+/// Whether an orbit its own test stopped at `z` after the step `step` settled ([`SETTLE_STEP`]).
+pub fn settled(z: (f64, f64), step: (f64, f64)) -> bool {
+    let s2 = step.0 * step.0 + step.1 * step.1;
+    s2 < SETTLE_STEP * SETTLE_STEP * (z.0 * z.0 + z.1 * z.1).max(1.0)
+}
+
+/// The palette position a settled orbit's basin takes (design/custom-formulas.md §12 item 5): the
+/// turn of the point it settled on plus a quarter of `log₂` of its modulus, wrapped to `[0, 1)`, so
+/// attractors round a circle and attractors on one ray part. The shader's `custom_settled`.
+pub fn settled_key(z: (f64, f64)) -> f64 {
+    let turn = z.1.atan2(z.0) / std::f64::consts::TAU;
+    let k = turn + 0.25 * z.0.hypot(z.1).max(1.0e-30).log2();
+    k - k.floor()
+}
+
+/// A settled orbit's smooth count (design §12 item 5), from the steps `n` it took and the sizes of
+/// its last two steps: with `L = ln(1/size)`, `n − log₂(L_n / L_ref)` where the steps shrink faster
+/// than geometrically (`L_n > 1.5·L_{n−1}`: Newton's quadratic convergence, `L` doubling a step),
+/// else `n − (L_n − L_ref)/(L_n − L_{n−1})` (a linear rate); either way the same value whichever step
+/// the orbit stops at. At least 0; the plain `n` without two steps to go by.
+pub fn settled_count(n: u32, step: f64, step_before: f64) -> f64 {
+    let ln = -step.max(1.0e-37).ln();
+    let lp = -step_before.max(1.0e-37).ln();
+    let n = f64::from(n);
+    if n < 2.0 || ln <= 0.0 {
+        return n.max(0.0);
+    }
+    let c = if lp <= 0.0 || ln > 1.5 * lp {
+        n - (ln / SETTLE_LREF).log2()
+    } else {
+        n - (ln - SETTLE_LREF) / (ln - lp).max(1.0e-6)
+    };
+    c.max(0.0)
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/ir/deriv/tests.rs"]
 mod tests;

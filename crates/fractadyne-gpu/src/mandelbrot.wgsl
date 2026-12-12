@@ -3274,6 +3274,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 if (period_walk_on() && rep_len > 0u) { pw = period_walk_direct(rep_z, c, rep_len, iu.max_iter - rep_iter); } // @@PERIOD_WALK
                 aux_out = period_aux(aux_out, pw);
             }
+            // @@CUSTOM_SETTLED_BEGIN — a custom formula's settled orbit: its basin's lanes (`custom.rs`).
+            // @@CUSTOM_SETTLED_END
             return FragOut(vec4<f32>(-1.0, 0.0, 0.0, 1.0e30), aux_out);
         }
         if (newton) {
@@ -5844,7 +5846,10 @@ struct ColorU {
     // The orbit's shape's kind (core `ShapeKind`, as `shape_kind` reads it in the iteration), for a
     // coloring hook's `l.shape` (`shape_mean`). Mirrors `ColorUniforms.shape_kind` and its pad.
     shape_kind: u32,
-    pad_shape0: u32,
+    // 1 where a custom formula's settled orbits wrote their lanes (design/custom-formulas.md §12):
+    // the basin's key in the stripe's, log2 of the distance in texels in the triangle's, the count
+    // in the trap's. Mirrors `ColorUniforms.settles`.
+    settles: u32,
     pad_shape1: u32,
     pad_shape2: u32,
 };
@@ -5951,6 +5956,33 @@ fn interior_shade(a: vec4<f32>) -> vec3<f32> {
             s = 0.30 + 0.70 * clamp((v - cu.period_trap_lo) * cu.period_trap_k, 0.0, 1.0);
         }
         return with_lightness(col, oklab_of(col).x * mix(1.0, s, cu.period_strength));
+    }
+    // A custom formula's settled orbit (design/custom-formulas.md §12): Basin gives each basin its own
+    // quarter of the interior palette from the key of the point it settled on (the stripe's lane),
+    // its count (the trap's lane) running back and forth through it under the interior's own rate (a
+    // triangle wave: no seam where a step's count wraps); Distance reads the distance to the basins'
+    // edges (the triangle's lane) as G1's. A pixel that never settled keeps the one color. ⭐Not the
+    // key's color with the count as lightness: one attractor (Magnet's 1) is one color, and with a
+    // dark palette color nothing showed (prototyped on the lanes, 2026-12-12).
+    if (cu.settles == 1u && cu.interior_mode == INTERIOR_BASIN && a.b >= 0.0) {
+        let x = a.b * cu.interior_cycle;
+        let tri = 1.0 - abs(2.0 * (x - floor(x)) - 1.0);
+        let t = a.r + cu.interior_offset + 0.25 * tri;
+        if (cu.lut2_len > 0u) {
+            return palette_in(t, LUT2_BASE, cu.lut2_len, cu.lut2_smooth);
+        }
+        return palette(t);
+    }
+    if (cu.settles == 1u && cu.interior_mode == INTERIOR_DISTANCE) {
+        if (a.g < 1.0e29) {
+            let cap = log2(max(max(cu.out_res.x, cu.out_res.y), 1.0)) + 4.0;
+            let t = min(a.g - de_px_shift, cap) * cu.interior_cycle + cu.interior_offset;
+            if (cu.lut2_len > 0u) {
+                return palette_in(t, LUT2_BASE, cu.lut2_len, cu.lut2_smooth);
+            }
+            return palette(t);
+        }
+        return cu.interior_col.rgb;
     }
     // The basins' count (D4) in the trap's lane; -1 (never settled within the iterations) keeps
     // the one interior color.

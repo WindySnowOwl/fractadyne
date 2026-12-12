@@ -61,6 +61,10 @@ pub(crate) struct StartView {
     pub(crate) iterations: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) julia: Option<[String; 2]>,
+    /// The inside it opens with, by key (`InteriorMode::key`): a formula whose orbits settle opens
+    /// with its basins ("basin", design/custom-formulas.md §12). None: the inside as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) inside: Option<String>,
 }
 
 /// The most iterations a starting view may ask for (a view file's limit).
@@ -100,6 +104,11 @@ impl StartView {
             zoom: self.zoom.trim().chars().take(64).collect(),
             iterations: self.iterations.map(|n| n.clamp(16, VIEW_ITER_MAX)),
             julia: self.julia.map(|[re, im]| [re.trim().to_string(), im.trim().to_string()]),
+            // An inside this build does not know is dropped, not a reason to refuse the view.
+            inside: self
+                .inside
+                .map(|k| k.trim().to_string())
+                .filter(|k| crate::InteriorMode::parse_key(k).is_some()),
         };
         let ok = finite(&v.center[0]) && finite(&v.center[1]) && v.log2_zoom().is_some();
         (ok && (v.julia.is_none() || v.julia_c().is_some())).then_some(v)

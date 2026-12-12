@@ -213,6 +213,7 @@ fn a_starting_view_round_trips_and_a_bad_one_is_dropped() {
         zoom: "1.2346e500".into(),
         iterations: Some(5000),
         julia: Some(["-0.8".into(), "0.156".into()]),
+        inside: Some("basin".into()),
     };
     let with = SavedFormula { view: Some(view.clone()), ..entry("deep", "z = z^2 + c", &[]) };
     let back = parse_file(&file_text(&[with.clone()])).unwrap().remove(0).tidy().unwrap();
@@ -228,8 +229,26 @@ fn a_starting_view_round_trips_and_a_bad_one_is_dropped() {
         let e = SavedFormula { view: Some(bad.clone()), ..entry("e", "z = z^2 + c", &[]) }.tidy().unwrap();
         assert_eq!(e.view, None, "{bad:?}");
     }
-    let many = SavedFormula { view: Some(StartView { iterations: Some(u32::MAX), ..view }), ..entry("e", "z", &[]) };
-    assert_eq!(many.tidy().unwrap().view.unwrap().iterations, Some(10_000_000));
+    let many = SavedFormula {
+        view: Some(StartView {
+            iterations: Some(u32::MAX),
+            ..view.clone()
+        }),
+        ..entry("e", "z", &[])
+    };
+    assert_eq!(
+        many.tidy().unwrap().view.unwrap().iterations,
+        Some(10_000_000)
+    );
+    // An inside this build does not know is dropped, and the view kept (design/custom-formulas.md §12).
+    let odd = SavedFormula {
+        view: Some(StartView {
+            inside: Some("plaid".into()),
+            ..view
+        }),
+        ..entry("e", "z", &[])
+    };
+    assert_eq!(odd.tidy().unwrap().view.unwrap().inside, None);
 }
 
 /// A zoom written as text reads back as the same depth, plainly or past f64's range.
@@ -473,7 +492,13 @@ fn every_collection_formula_shows_a_picture_at_its_view() {
     let control = |source: &str, center: [&str; 2], zoom: &str| SavedFormula {
         name: "control".into(),
         source: source.into(),
-        view: Some(StartView { center: center.map(String::from), zoom: zoom.into(), iterations: Some(300), julia: None }),
+        view: Some(StartView {
+            center: center.map(String::from),
+            zoom: zoom.into(),
+            iterations: Some(300),
+            julia: None,
+            inside: None,
+        }),
         ..Default::default()
     };
     let nothing = judge(&render(&control("z = z^2 + c", ["1000", "1000"], "1"), 64, 40, 300));
@@ -536,7 +561,13 @@ fn an_import_keeps_the_entries_that_read() {
 fn a_deep_starting_view_keeps_its_whole_center() {
     let digits = "1".repeat(30_000);
     let center = format!("-7.{digits}e-1");
-    let v = StartView { center: [center.clone(), "1.0e-1".into()], zoom: "1e25000".into(), iterations: None, julia: None };
+    let v = StartView {
+        center: [center.clone(), "1.0e-1".into()],
+        zoom: "1e25000".into(),
+        iterations: None,
+        julia: None,
+        inside: None,
+    };
     let kept = v.tidy().expect("a 30,000-digit center is a view");
     assert_eq!(kept.center[0], center, "every digit and the exponent kept");
     let huge = StartView {
@@ -544,6 +575,7 @@ fn a_deep_starting_view_keeps_its_whole_center() {
         zoom: "4".into(),
         iterations: None,
         julia: None,
+        inside: None,
     };
     assert!(huge.tidy().is_none(), "past the limit: no view, not a cut one");
 }

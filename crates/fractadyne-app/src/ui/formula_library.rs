@@ -155,6 +155,19 @@ impl FractadyneApp {
             zoom: lib::zoom_text(v.log2_magnification()),
             iterations: Some(self.render_cfg.max_iter),
             julia: self.julia_mode.then(|| [self.julia_c.0.to_string(), self.julia_c.1.to_string()]),
+            // A formula whose orbits settle keeps its basins' inside (design/custom-formulas.md §12).
+            inside: self
+                .custom
+                .as_ref()
+                .filter(|c| c.settles())
+                .and(self.coloring.interior)
+                .filter(|m| {
+                    matches!(
+                        m,
+                        crate::InteriorMode::Basin | crate::InteriorMode::Distance
+                    )
+                })
+                .map(|m| m.key().to_string()),
         }
     }
 
@@ -176,6 +189,9 @@ impl FractadyneApp {
         self.viewport.set_center_log2mag(cx, cy, l2);
         if let Some(n) = v.iterations {
             self.render_cfg.max_iter = n;
+        }
+        if let Some(m) = v.inside.as_deref().and_then(crate::InteriorMode::parse_key) {
+            self.coloring.interior = Some(m);
         }
         self.center_expr = None;
         self.pointer.zoom_vel = 0.0;

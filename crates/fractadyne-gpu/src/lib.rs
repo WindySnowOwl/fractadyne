@@ -1066,14 +1066,28 @@ pub fn set_honest_step(on: bool) {
 /// colored by the period (`walk`, [`fractadyne_core::coloring::InteriorShading::walks`]), the
 /// period's walk after a repeat (bit 3, coloring plan D3), and for one colored by its distance
 /// (`distance`, [`fractadyne_core::coloring::InteriorShading::walks_distance`]) the walk's distance in
-/// place of log2 |λ| (bit 4, coloring plan G1). The OFF bits are set only when a feature is turned
-/// off, so a row built without them reads as on.
-pub(crate) fn tail_word(walk: bool, distance: bool) -> [u32; 4] {
+/// place of log2 |λ| (bit 4, coloring plan G1), and for a custom formula whose orbits settle with
+/// the inside colored by their basins or the distance to them (`settled`, [`settled_lanes`]) the
+/// settled orbit's lanes (bit 5, design/custom-formulas.md §12). The OFF bits are set only when a
+/// feature is turned off, so a row built without them reads as on.
+pub(crate) fn tail_word(walk: bool, distance: bool, settled: bool) -> [u32; 4] {
     let tail = TAIL_DF32.load(std::sync::atomic::Ordering::Relaxed) as u32;
     let cycle_off = !CYCLE_CHECK.load(std::sync::atomic::Ordering::Relaxed) as u32;
     let honest_off = !HONEST_STEP.load(std::sync::atomic::Ordering::Relaxed) as u32;
-    let lanes = (u32::from(walk) << 3) | (u32::from(walk && distance) << 4);
+    let lanes =
+        (u32::from(walk) << 3) | (u32::from(walk && distance) << 4) | (u32::from(settled) << 5);
     [tail | (cycle_off << 1) | (honest_off << 2) | lanes, 0, 0, 0]
+}
+
+/// Whether a frame writes a settled orbit's lanes (design/custom-formulas.md §12): its custom formula
+/// settles ([`custom::CustomShader::settles`]) and the inside reads them, the basins or the distance.
+pub(crate) fn settled_lanes(
+    custom: Option<&custom::CustomShader>,
+    shading: fractadyne_core::coloring::InteriorShading,
+) -> bool {
+    use fractadyne_core::coloring::InteriorShading;
+    custom.is_some_and(|c| c.settles)
+        && matches!(shading, InteriorShading::Basin | InteriorShading::Distance)
 }
 
 /// Occupancy-sized export tiles (`TILE_OCCUPANCY`, a `--set` tunable in the app; on by default).
@@ -1274,7 +1288,11 @@ pub(crate) struct ColorUniforms {
     /// hook's `l.shape`, which hands it the kind's own mean (the hook interface's `shape_mean`
     /// undoes [`shape_value`]). A new 16-byte row; `ColorU` mirrors it.
     pub(crate) shape_kind: u32,
-    pub(crate) _pad_shape: [u32; 3],
+    /// 1 where a custom formula's settled orbits wrote their lanes ([`settled_lanes`],
+    /// design/custom-formulas.md §12): the inside's Basin and Distance read the basin's key, the
+    /// count and the distance there. In the row's first pad word; `ColorU.settles` mirrors it.
+    pub(crate) settles: u32,
+    pub(crate) _pad_shape: [u32; 2],
 }
 
 /// [`ColorUniforms::tap_stride`] for a palette-browser thumbnail colored from a texture built at
@@ -6356,6 +6374,10 @@ impl MandelbrotParams {
     pub fn walks_period(&self) -> bool {
         self.interior.shading.walks() || self.basin.is_some_and(|b| b.plane)
     }
+    /// Whether its custom formula's settled orbits write their lanes ([`settled_lanes`]).
+    pub fn settled_lanes(&self) -> bool {
+        settled_lanes(self.custom.as_deref(), self.interior.shading)
+    }
     /// Whether this frame's color pass needs Binary decomposition and the rays compiled in
     /// ([`angle_lines`], of the words its uniforms get).
     fn angle_lines(&self) -> bool {
@@ -6937,7 +6959,8 @@ impl CallbackTrait for MandelbrotParams {
             bump_contrast: stat_bump_words(self.color_method, self.stat_bump, &self.stat_fit).3,
             gloss_contrast: stat_gloss_words(self.color_method, self.stat_gloss, &self.stat_fit).3,
             shape_kind: self.shape_kind.gpu_id(),
-            _pad_shape: [0; 3],
+            settles: u32::from(self.settled_lanes()),
+            _pad_shape: [0; 2],
         };
         queue.write_buffer(&view.color_uniform, 0, bytemuck::bytes_of(&cu));
         view.last_cu = Some(cu);
@@ -7133,7 +7156,11 @@ impl CallbackTrait for MandelbrotParams {
                 start_iter: 0,
                 end_iter: 0,
                 gather: [0; 2],
-                tail: tail_word(self.walks_period(), self.interior.shading.walks_distance()),
+                tail: tail_word(
+                    self.walks_period(),
+                    self.interior.shading.walks_distance(),
+                    self.settled_lanes(),
+                ),
                 rn: self.rn_uniform(),
                 map: StripMap::default(),
                 fold,

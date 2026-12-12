@@ -72,7 +72,9 @@ const GOLDEN_MEAN_STRICT: f64 = 2.0;
 const GOLDEN_MEAN_CROSS_GPU: f64 = 24.0;
 
 /// The check groups `--selftest-list` prints: every `want("…")` tag in this file
-/// (`every_want_group_is_listed`), so a group can be found and run on its own.
+/// (`every_want_group_is_listed`), so a group can be found and run on its own. Kept compact by hand
+/// (rustfmt would set every tag on a line of its own, a hundred lines).
+#[rustfmt::skip]
 pub(crate) const GROUPS: &[&str] = &[
     "numeric", "symmetry", "abs-family", "custom-formula", "custom-dip", "life", "lsystem", "multibrot-sa", "bla", "aux-bla", "aux-series", "angle", "trap-place",
     "consistency", "counters", "iter-budget", "iter-chunk", "renorm", "live-split", "worker", "nr-zoom", "coords",
@@ -88,6 +90,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "trap-tail-repeat", "formula-params", "tour-formula-values", "formula-slice", "value-stop", "value-drawn",
     "value-false-stop", "value-motion", "trap-windows", "trap-walk",
     "period-inside", "orbit-shape", "speed-probe", "palette-adjust", "tour-coloring",
+    "settled-basins",
 ];
 
 /// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
@@ -5959,13 +5962,19 @@ impl FractadyneApp {
                     let steps = pts.len() - 1;
                     let nu = |mag2: f64| (mag2.ln() * 0.5 / 2f64.ln()).ln() / power.ln();
                     // …and its smooth value, clamped at 0 as the generated module clamps it. A formula's
-                    // own test ends the orbit where it says (escaped, unless it ran to the cap); the
-                    // module's log-log term applies only past |z| = 2, the step count below.
+                    // own test ends the orbit where it says: SETTLED, which is inside, where the last
+                    // step was small (design/custom-formulas.md §12, core `ir::deriv::settled`), else
+                    // escaped, unless it ran to the cap; the module's log-log term applies only past
+                    // |z| = 2, the step count below.
+                    let settled = steps >= 1 && {
+                        let (z, b) = (pts[steps], pts[steps - 1]);
+                        ir::deriv::settled(z, (z.0 - b.0, z.1 - b.1))
+                    };
                     let v = if own_test {
-                        match (steps < req.max_iter as usize, mag2 > 4.0) {
-                            (false, _) => -1.0,
-                            (true, true) => (steps as f64 + 1.0 - nu(mag2)).max(0.0),
-                            (true, false) => steps as f64,
+                        match (steps < req.max_iter as usize, settled, mag2 > 4.0) {
+                            (false, ..) | (true, true, _) => -1.0,
+                            (true, false, true) => (steps as f64 + 1.0 - nu(mag2)).max(0.0),
+                            (true, false, false) => steps as f64,
                         }
                     } else if mag2 > bail2 {
                         (steps as f64 + 1.0 - nu(mag2)).max(0.0)
@@ -9368,6 +9377,12 @@ impl FractadyneApp {
         // ---- the inside by its period (coloring plan D3): `period-inside` ----
         if want("period-inside") {
             for c in self.period_inside_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+        // ---- a custom formula's settled orbits (design/custom-formulas.md §12): `settled-basins` ----
+        if want("settled-basins") {
+            for c in self.settled_basins_checks(device, queue) {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
@@ -18787,3 +18802,5 @@ mod worker_families;
 
 // The inside by its period (coloring plan D3), in a group of its own so the list above keeps its order.
 mod period_inside;
+// A custom formula's settled orbits, their basins and the distance to them (design/custom-formulas.md §12).
+mod settled_basins;
