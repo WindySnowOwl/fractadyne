@@ -39,6 +39,7 @@ pub const EXAMPLES: &[(&str, &str)] = &[
     ("fringe.wgsl", include_str!("hooks/fringe.wgsl")),
     ("transfer-curves.wgsl", include_str!("hooks/transfer-curves.wgsl")),
     ("darken-near-set.wgsl", include_str!("hooks/darken-near-set.wgsl")),
+    ("mean-z.wgsl", include_str!("hooks/mean-z.wgsl")),
 ];
 
 /// Where the coloring pass starts in `mandelbrot.wgsl`, where it ends, and where the vertex stage
@@ -76,8 +77,8 @@ pub struct ColorHook {
     pub source: String,
     /// FNV-1a of `source`: the pipeline's cache key.
     pub key: u64,
-    /// The statistics the text reads (`l.stripe`, `l.triangle`, `l.trap`, `l.angle`): the
-    /// iteration accumulates them whatever the method, as it does the method's own.
+    /// The statistics the text reads (`l.stripe`, `l.triangle`, `l.trap`, `l.angle`, `l.shape`):
+    /// the iteration accumulates them whatever the method, as it does the method's own.
     pub stats: StatSet,
     /// `p1`..`p4`, always [`MAX_PARAMS`] long.
     pub params: Vec<HookParam>,
@@ -179,13 +180,21 @@ fn calls(code: &str, name: &str) -> bool {
     })
 }
 
-/// The statistics `code` reads: `.stripe`, `.triangle`, `.trap`, `.angle` as whole field names.
+/// The statistics `code` reads: `.stripe`, `.triangle`, `.trap`, `.angle`, `.shape` as whole field
+/// names.
 fn stats_read(code: &str) -> StatSet {
     Stat::ALL.into_iter().fold(StatSet::NONE, |set, s| {
         let field = format!(".{}", s.spec().key);
         let read = code.match_indices(&field).any(|(at, _)| !code[at + field.len()..].starts_with(is_ident));
         if read { set.with(s) } else { set }
     })
+}
+
+/// The statistics a hook's `text` reads (comments aside), without building it: what a view must
+/// keep the settings of (the stripe's density and tail, the orbit's shape's kind and tail), whatever
+/// the method.
+pub fn reads(text: &str) -> StatSet {
+    stats_read(&code_only(text))
 }
 
 /// The 1-based line `byte` of `text` is on.
@@ -431,9 +440,25 @@ pub fn build(text: &str) -> Result<ColorHook, HookError> {
             ));
         }
     }
+    let stats = stats_read(&code);
+    if stats.has(Stat::Stripe) && stats.has(Stat::Shape) {
+        let at = code.find(".shape").map(|at| line_of(text, at));
+        return Err(HookError {
+            line: at,
+            column: None,
+            message: "`l.stripe` and `l.shape` together: the orbit's shape is kept in the stripe's place, so a hook reads one or the other".into(),
+        });
+    }
     let key = crate::custom::fnv1a(source.as_bytes());
     let used = std::array::from_fn(|i| calls(&code, &format!("p{}", i + 1)));
-    Ok(ColorHook { text: text.to_string(), source, key, stats: stats_read(&code), params, used })
+    Ok(ColorHook {
+        text: text.to_string(),
+        source,
+        key,
+        stats,
+        params,
+        used,
+    })
 }
 
 impl ColorHook {

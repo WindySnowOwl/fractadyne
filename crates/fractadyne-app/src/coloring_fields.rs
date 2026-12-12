@@ -107,18 +107,25 @@ fn layer_on(s: &ColoringSpec) -> bool {
     method(s) == ColorMethod::Smooth && stat_layer(s) != BandTexture::None
 }
 
-/// The stripe average is drawn: the stripe method, or Smooth's bands textured (E1), layered (E3),
-/// bumped (E4) or glossed (E5) by it. Its density and tail then matter.
+/// A coloring hook reads `stat` (`l.stripe`, `l.shape`, ...), whatever the method.
+fn hook_reads(s: &ColoringSpec, stat: fractadyne_core::coloring::Stat) -> bool {
+    !s.coloring_hook.is_empty() && fractadyne_gpu::color_hook::reads(&s.coloring_hook).has(stat)
+}
+
+/// The stripe average is drawn: the stripe method, Smooth's bands textured (E1), layered (E3),
+/// bumped (E4) or glossed (E5) by it, or a coloring hook that reads it. Its density and tail then
+/// matter.
 fn stripe_used(s: &ColoringSpec) -> bool {
     let stripe = BandTexture::Stripe;
     method(s) == ColorMethod::Stripe
         || (method(s) == ColorMethod::Smooth
             && (band_texture(s) == stripe || stat_layer(s) == stripe || stat_bump(s) == stripe || stat_gloss(s) == stripe))
+        || hook_reads(s, fractadyne_core::coloring::Stat::Stripe)
 }
 
-/// The orbit's shape colors the outside (coloring plan F3).
+/// The orbit's shape colors the outside (coloring plan F3), or a coloring hook reads it.
 fn shape_used(s: &ColoringSpec) -> bool {
-    method(s) == ColorMethod::OrbitShape
+    method(s) == ColorMethod::OrbitShape || hook_reads(s, fractadyne_core::coloring::Stat::Shape)
 }
 
 /// The equipotential lines or the rays, which share their settings, are drawn (C10, D1).
@@ -420,7 +427,7 @@ pub(crate) const FIELDS: [Field; 114] = [
     Field {
         key: "orbit_shape",
         name: "orbit shape",
-        doc: "What the orbit's shape colors by (method \"orbit-shape\"): \"spike\" (how sharply each orbit turns), \"swirl\" (which way and how fast it turns), \"area\" (the area it encloses about 0, signed) or \"swept\" (the area it sweeps about 0, either way).",
+        doc: "What the orbit's shape colors by (method \"orbit-shape\"): \"spike\" (how sharply each orbit turns), \"swirl\" (which way and how fast it turns), \"area\" (the area it encloses about 0, signed), \"swept\" (the area it sweeps about 0, either way) or \"modulus\" (how far from 0 it stays, on average).",
         access: Access::Choice(|s| &s.orbit_shape, |s, v| s.orbit_shape = v.to_string(), || {
             ShapeKind::ALL.iter().map(|k| k.key()).collect()
         }),

@@ -3586,6 +3586,7 @@ impl ColoringLabel for fractadyne_core::coloring::ShapeKind {
             ShapeKind::Swirl => tr!(orbit_shape_swirl),
             ShapeKind::Area => tr!(orbit_shape_area),
             ShapeKind::Swept => tr!(orbit_shape_swept),
+            ShapeKind::Modulus => tr!(orbit_shape_modulus),
         }
     }
 }
@@ -7850,10 +7851,10 @@ impl ColoringConfig {
         set.lanes_resolved()
     }
     /// The tail window of the lane statistic a frame colored with `method` holds, as the GPU's
-    /// `stripe_tail` fields carry it: the orbit's shape's under its method (it takes the stripe's
-    /// lane, coloring plan F3), else the stripe's.
+    /// `stripe_tail` fields carry it: the orbit's shape's under its method or with a hook that reads
+    /// it (it takes the stripe's lane, coloring plan F3), else the stripe's.
     pub(crate) fn lane_tail(&self, method: ColorMethod) -> (bool, u32) {
-        if method == ColorMethod::OrbitShape {
+        if method == ColorMethod::OrbitShape || self.hook.stats().has(Stat::Shape) {
             (self.shape_tail, self.shape_tail_len)
         } else {
             (self.stripe_tail, self.stripe_tail_len)
@@ -10819,7 +10820,7 @@ impl FractadyneApp {
         // The orbit-shape method's kind and its tail (coloring plan F3): 0 for the whole orbit.
         if let Some(k) = val("--orbit-shape") {
             let Some(kind) = fractadyne_core::coloring::ShapeKind::parse_key(k) else {
-                eprintln!("fractadyne: --orbit-shape: unknown shape \"{k}\"; use spike, swirl, area or swept.");
+                eprintln!("fractadyne: --orbit-shape: unknown shape \"{k}\"; use spike, swirl, area, swept or modulus.");
                 crate::exit(2)
             };
             self.coloring.orbit_shape = kind;

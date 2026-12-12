@@ -1859,9 +1859,10 @@ fn aux_landed(a: ptr<function, Aux>, z: vec2<f32>, n: u32) {
 }
 
 // ---- The orbit's shape (coloring plan F3; core `ShapeSum` is the CPU twin) ----
-// Its kind (core `ShapeKind`: 0 spike, 1 swirl, 2 area, 3 swept), in `aux_on` bits 23 and 24.
+// Its kind (core `ShapeKind`: 0 spike, 1 swirl, 2 area, 3 swept, 4 modulus), in `aux_on` bits 23
+// to 25.
 fn shape_kind() -> u32 {
-    return (iu.aux_on >> 23u) & 3u;
+    return (iu.aux_on >> 23u) & 7u;
 }
 // What a step keeps of the sums before it: 1 − 1/length with the tail window on (`aux_on` bit 1
 // and its length, as the stripe's tail: a frame holds one or the other), else 1.
@@ -1887,7 +1888,7 @@ fn shape_ramp(d: vec2<f32>, z: vec2<f32>) -> f32 {
     return t * t * (3.0 - 2.0 * t);
 }
 // Fold the step to `zf` (core `shape_term`): the turn from the step before (spike |θ|/π, swirl
-// sin θ) or the triangle (0, previous point, zf) (area, swept), each weighted.
+// sin θ), the triangle (0, previous point, zf) (area, swept) or |zf| (modulus), each weighted.
 fn shape_step(a: ptr<function, Aux>, zf: vec2<f32>) {
     let p = (*a).sh_p;
     let d = zf - p;
@@ -1904,6 +1905,9 @@ fn shape_step(a: ptr<function, Aux>, zf: vec2<f32>) {
             let th = atan2(d.y * pd.x - d.x * pd.y, dot(d, pd));
             term = select(sin(th), abs(th) * 0.31830988, kind == 0u);
         }
+    } else if (kind == 4u) {
+        w = wz * shape_ramp(d, zf);
+        term = length(zf);
     } else {
         w = wp * wz * shape_ramp(d, zf);
         let ar = 0.5 * (p.x * zf.y - p.y * zf.x);
@@ -1925,14 +1929,15 @@ fn asinh_f(x: f32) -> f32 {
 // per kind into the trap histogram's domain (−8 to 68, `TRAP_HIST_*`), linear for the turns (spike
 // 0..1, swirl −1..1); for the areas, which run from about 0.005 (a deep view's spread) to 1 (the
 // overview's), linear below about 0.03 and logarithmic above (asinh(30 v)): asinh(1000 v) drew a
-// sharp line wherever the area passes 0 (the overview's real axis). With nothing weighed, the mean
-// 0. The GPU crate's `shape_value` mirrors it.
+// sharp line wherever the area passes 0 (the overview's real axis); linear for the modulus, 0 to
+// 2.5. With nothing weighed, the mean 0. The GPU crate's `shape_value` mirrors it.
 fn shape_value(a: Aux) -> f32 {
     var v = 0.0;
     if (a.sac_prev > 0.0) { v = a.sac_sum / a.sac_prev; }
     let k = shape_kind();
     if (k == 0u) { return -8.0 + 76.0 * v; }
     if (k == 1u) { return 30.0 + 38.0 * v; }
+    if (k == 4u) { return -8.0 + 30.4 * v; }
     let s = asinh_f(30.0 * v);
     if (k == 2u) { return 30.0 + 9.2 * s; }
     return -8.0 + 18.4 * s;
@@ -5836,6 +5841,12 @@ struct ColorU {
     // statistic's fit to the picture. Mirrors `ColorUniforms.bump_contrast`, `.gloss_contrast`.
     bump_contrast: f32,
     gloss_contrast: f32,
+    // The orbit's shape's kind (core `ShapeKind`, as `shape_kind` reads it in the iteration), for a
+    // coloring hook's `l.shape` (`shape_mean`). Mirrors `ColorUniforms.shape_kind` and its pad.
+    shape_kind: u32,
+    pad_shape0: u32,
+    pad_shape1: u32,
+    pad_shape2: u32,
 };
 @group(0) @binding(0) var<uniform> cu: ColorU;
 @group(0) @binding(1) var iter_tex: texture_2d<f32>;

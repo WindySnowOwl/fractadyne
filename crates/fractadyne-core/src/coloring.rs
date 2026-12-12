@@ -587,14 +587,19 @@ pub enum ShapeKind {
     Area,
     /// `½ |Im(conj z_{n−1} · z_n)|`: the area it sweeps about 0 either way, a step.
     Swept,
+    /// `|z_n|`: how far from 0 the orbit stays, on average (the mean |z| Jux colors by; asked for in
+    /// the Fractal Forums thread on Julia outlines, 0.4.0-beta.2). Weighed as the areas are, so a
+    /// settled orbit stops counting and the mean does not hang on the iteration limit.
+    Modulus,
 }
 
 impl ShapeKind {
-    pub const ALL: [ShapeKind; 4] = [
+    pub const ALL: [ShapeKind; 5] = [
         ShapeKind::Spike,
         ShapeKind::Swirl,
         ShapeKind::Area,
         ShapeKind::Swept,
+        ShapeKind::Modulus,
     ];
     /// The persisted key (session, view files, farm, `--orbit-shape`).
     pub const fn key(self) -> &'static str {
@@ -603,6 +608,7 @@ impl ShapeKind {
             ShapeKind::Swirl => "swirl",
             ShapeKind::Area => "area",
             ShapeKind::Swept => "swept",
+            ShapeKind::Modulus => "modulus",
         }
     }
     pub fn parse_key(s: &str) -> Option<ShapeKind> {
@@ -613,7 +619,8 @@ impl ShapeKind {
         self as u32
     }
     /// It reads the turn (spike, swirl): its terms start at the second step and weigh by both
-    /// steps' lengths ([`shape_step_ramp`]). Else the area's: from the first step, by its one.
+    /// steps' lengths ([`shape_step_ramp`]). Else the area's or the modulus's: from the first step,
+    /// by its one.
     pub const fn turning(self) -> bool {
         matches!(self, ShapeKind::Spike | ShapeKind::Swirl)
     }
@@ -771,6 +778,9 @@ pub fn shape_term(
             th.sin()
         };
         (term, w)
+    } else if kind == ShapeKind::Modulus {
+        // |z| where the step lands, weighed by that point alone.
+        ((z[0] * z[0] + z[1] * z[1]).sqrt(), wz * ramp)
     } else {
         // Im(conj p · z): twice the signed triangle (0, p, z).
         let a = p[0] * z[1] - p[1] * z[0];

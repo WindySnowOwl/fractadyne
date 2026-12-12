@@ -14834,6 +14834,107 @@ zoom = \"1e94\"
                     pass,
                 });
             }
+            // A hook that reads the orbit's shape (`l.shape`) gets the chosen kind's own mean: mapped
+            // back as the lane holds it, through the view's palette map, each kind is the Orbit shape
+            // method within a level. Mean |z| first (the forum's item, 0.4.0-beta.2). And the Mean |z|
+            // example under Smooth has the frame accumulate the shape, with that kind.
+            {
+                use fractadyne_core::coloring::{ShapeKind, Stat};
+                let saved_kind = self.coloring.orbit_shape;
+                let (mut all_ok, mut notes, mut band_seen) = (true, Vec::new(), String::new());
+                for (kind, forward) in [
+                    (ShapeKind::Modulus, "-8.0 + 30.4 * m"),
+                    (ShapeKind::Spike, "-8.0 + 76.0 * m"),
+                    (ShapeKind::Swirl, "30.0 + 38.0 * m"),
+                    (ShapeKind::Area, "30.0 + 9.2 * asinh(30.0 * m)"),
+                    (ShapeKind::Swept, "-8.0 + 18.4 * asinh(30.0 * m)"),
+                ] {
+                    self.coloring.orbit_shape = kind;
+                    let text = format!("fn custom_color(l: Lanes) -> vec3<f32> {{\n    if (l.inside) {{ return l.color; }}\n    let m = l.shape;\n    return palette(palette_map({forward}));\n}}\n");
+                    let method = request(self, crate::ColorMethod::OrbitShape, 1e10, 8_000, None);
+                    let hooked = request(
+                        self,
+                        crate::ColorMethod::OrbitShape,
+                        1e10,
+                        8_000,
+                        Some((text.as_str(), None)),
+                    );
+                    let carried = hooked.as_ref().is_some_and(|r| r.color_hook.is_some());
+                    band_seen = band(&method);
+                    match (render(&method), render(&hooked)) {
+                        (Some(a), Some(b)) if a.len() == b.len() && carried => {
+                            let (n, max) = diff(&a, &b);
+                            all_ok &= max <= 1.0;
+                            notes.push(format!("{} {n} channels differ, max {max:.2}", kind.key()));
+                        }
+                        _ => {
+                            all_ok = false;
+                            notes.push(format!(
+                                "{}: the hook did not build, was not carried, or a render failed",
+                                kind.key()
+                            ));
+                        }
+                    }
+                }
+                self.coloring.orbit_shape = ShapeKind::Modulus;
+                let mean_z = example("mean-z.wgsl");
+                let under_smooth = request(
+                    self,
+                    crate::ColorMethod::Smooth,
+                    1e10,
+                    8_000,
+                    Some((mean_z.as_str(), None)),
+                );
+                let accumulates = under_smooth.as_ref().is_some_and(|r| {
+                    r.color_hook.is_some()
+                        && r.iter_stats().has(Stat::Shape)
+                        && r.shape_kind == ShapeKind::Modulus
+                });
+                // l.shape as a gray (no palette, no Offset, which the method sets): the same under Smooth,
+                // where only the hook asks for the shape, as under Orbit shape, bit for bit.
+                let gray = "fn custom_color(l: Lanes) -> vec3<f32> {\n    if (l.inside) { return vec3<f32>(0.0); }\n    return vec3<f32>(clamp(l.shape / 2.5, 0.0, 1.0));\n}\n";
+                let gray_smooth = request(
+                    self,
+                    crate::ColorMethod::Smooth,
+                    1e10,
+                    8_000,
+                    Some((gray, None)),
+                );
+                let gray_shape = request(
+                    self,
+                    crate::ColorMethod::OrbitShape,
+                    1e10,
+                    8_000,
+                    Some((gray, None)),
+                );
+                let (drew, same, gray_note) = match (render(&gray_smooth), render(&gray_shape)) {
+                    (Some(a), Some(b)) if a.len() == b.len() => {
+                        let (n, _) = diff(&a, &b);
+                        // Not all one gray: the escaped samples' grays span more than 2 levels (a deep
+                        // view's means differ little, a few hundredths at 1e10x).
+                        let escaped = a.chunks_exact(4).map(|p| p[0]).filter(|g| *g > 0.0);
+                        let (lo, hi) = escaped
+                            .fold((f32::MAX, f32::MIN), |(lo, hi), g| (lo.min(g), hi.max(g)));
+                        let varied = hi - lo > 2.0 / 255.0;
+                        (true, n == 0 && varied, format!("l.shape in gray: {n} channels differ from Orbit shape's, its escaped samples span {:.1} levels", (hi - lo).max(0.0) * 255.0))
+                    }
+                    _ => (false, false, "l.shape in gray: a render failed".to_string()),
+                };
+                let drew = drew && render(&under_smooth).is_some();
+                self.coloring.orbit_shape = saved_kind;
+                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    category: "export",
+                    name: "a hook that reads the orbit's shape gets each kind's own mean".into(),
+                    params: format!("the tour's point at 1e10x, {w}x{h}, ss 1, point sampled, {band_seen}; palette(palette_map(the kind's map of l.shape)) under Orbit shape against the method; mean-z.wgsl under Smooth"),
+                    result: format!(
+                        "{}; mean-z.wgsl under Smooth {}; {gray_note}",
+                        notes.join(", "),
+                        if accumulates && drew { "accumulates the shape as Mean |z|" } else { "did NOT accumulate the shape as Mean |z|, or did not render" }
+                    ),
+                    threshold: "every kind within 1 level (8-bit) on every channel; the example under Smooth accumulates the shape, kind Mean |z|; l.shape as a gray under Smooth is Orbit shape's bit for bit, its escaped samples spanning more than 2 levels",
+                    pass: all_ok && accumulates && drew && same,
+                });
+            }
             // A view carries the hook: its text and parameters, as format 5.
             {
                 let mut notes = Vec::new();
