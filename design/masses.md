@@ -726,3 +726,13 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    reads at the depth's precision. With −1.133 the view file's 1e30x view sat 1e-20 from the CLI's, 1e10
    view widths away, all inside, and it looked exactly like a broken live path (its orbit was the 64-bit
    point's: `masses4_truth.py orbit` with `CPREC=64` reproduced it).
+9. **On PLUTO (2026-12-11, dev.77).** Live `--shot`s of view files that carry the masses and the momentum
+   (agent v44 knows no `--mass-momentum`; a view file needs no flag): views A and B at 1e30x, view B at
+   1e10x and its overview (6,000 iterations), view B at 1e30x with 100,000. On both cards every shot
+   exited 0, no lethal-band frame, no device lost; the longest iterate pass 206 ms (RTX 3070, the
+   100,000-iteration shot) and 247 ms (RX 6800 XT, view A at 1e30x). The two cards' views agree (mean
+   difference 0.01 to 1.33 of 255, at most 1.5% of pixels apart by more than 32: view B's chaotic
+   pixels, as DX12 against Vulkan), and look as the 3080's. The 6800's log checks failed twice on the
+   known flaps: `budget-blind` on frame 3 (1.39 s: the masses' chunk pipeline compiling on the UI
+   thread, 1,470 ms), and `timing-starved` between 2.3 and 5.8 s while the masses' reference built
+   (§14 item 8). Exports with momentum on PLUTO would need agent v45 (`--mass-momentum`): not run.
