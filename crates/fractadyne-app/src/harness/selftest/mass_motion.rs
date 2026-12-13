@@ -51,13 +51,15 @@ impl crate::FractadyneApp {
         let eight = Preset::Eight.setup();
 
         // The masses at a time, however the window reaches it: from a fresh track, playing on to it,
-        // scrubbing back to it from later; the core's from the start, every bit.
-        let want = at(&eight, 12.3).moved();
+        // scrubbing back to it from later; the core's from the start, every bit; and the bytes every
+        // machine computes (the key pinned on the RTX 3080 box).
+        use fractadyne_core::masses::motion::{EIGHT_PIN_KEY, EIGHT_PIN_T};
+        let want = at(&eight, EIGHT_PIN_T).moved();
         let mut got = Vec::new();
         *self.mass_track.borrow_mut() = None;
-        for t in [12.3, 0.5, 3.0, 7.9, 12.3, 20.0, 12.3] {
+        for t in [EIGHT_PIN_T, 0.5, 3.0, 7.9, EIGHT_PIN_T, 20.0, EIGHT_PIN_T] {
             self.masses = Some(at(&eight, t));
-            if t == 12.3 {
+            if t == EIGHT_PIN_T {
                 got.push(self.masses_now());
             }
         }
@@ -66,17 +68,22 @@ impl crate::FractadyneApp {
             .filter(|m| m.as_ref().map(bits) == Some(bits(&want)))
             .count();
         let moved = want.list()[0].x != eight.list()[0].x;
+        let key = want.key();
         checks.push(SelfCheck {
             category: "consistency",
-            name: "the masses at a time are the same bytes however the window reaches it".into(),
-            params: "the figure eight at 12.3: fresh, playing on from 7.9, back from 20; against Masses::moved".into(),
+            name: "the masses at a time are the same bytes however the window reaches it, and on every machine".into(),
+            params: format!("the figure eight at {EIGHT_PIN_T}: fresh, playing on from 7.9, back from 20; against Masses::moved and the key pinned on the RTX 3080 box"),
             result: format!(
-                "{same} of {} the core's, bit for bit; moved from the start: {moved}; a motion of their own: {}",
+                "{same} of {} the core's, bit for bit; moved from the start: {moved}; a motion of their own: {}; the key {key:#018x}",
                 got.len(),
                 got.iter().flatten().any(Masses::moving)
             ),
-            threshold: "3 of 3, moved, none",
-            pass: same == got.len() && got.len() == 3 && moved && !got.iter().flatten().any(Masses::moving),
+            threshold: "3 of 3, moved, none, the key 0x64e60ee0092801cb",
+            pass: same == got.len()
+                && got.len() == 3
+                && moved
+                && !got.iter().flatten().any(Masses::moving)
+                && key == EIGHT_PIN_KEY,
         });
 
         // GPU frames at a time.

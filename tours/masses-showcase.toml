@@ -1,0 +1,267 @@
+# Fractadyne MASSES SHOWCASE: masses that pull, push and swirl the orbits, then masses in orbit round
+# the set (design/masses.md §5 step 10; the user, 2026-12-08: "Consider this: the ability to place
+# attractors and repulsors that perturb the orbits like gravity", then "Could we add orbital simulations
+# for the masses?").
+#
+#   Play in-app:  Tools -> Play script...
+#   Render movie: fractadyne --render-tour tours/masses-showcase.toml --out frames --mp4
+#   One chapter:  fractadyne --render-tour tours/masses-showcase.toml --segment orbits
+#
+# Chapter 1 places three masses that move nothing (pull and swirl 0) from the start, so each one's pull
+# glides up from 0 at its keyframe (masses glide where two keyframes have as many). Chapter 2's presets
+# each play exactly one period (`masses_time` from 0 to the period with `ease = "linear"`: a steady
+# speed of one unit of time a second), so each comes back to where it started.
+#
+# Each caption stays up for its reading time at 12 characters a second plus its fade-in, at least 3 s.
+#
+# Timeline is 141 s; every `t` is absolute seconds from the start.
+format_version = 9
+name = "Masses showcase"
+
+[render]
+size = "1920x1080"
+fps = 30
+ss = 2
+
+[render.coloring]
+method = "smooth"
+interior = "solid"
+
+[playback]
+pace = "settled"
+settle_timeout = 20
+
+# ============================================================ named coordinates
+[[location]]
+id = "home"
+re = "-0.6"
+im = "0.0"
+
+[[location]]
+id = "middle"
+re = "-0.5"
+im = "0.0"
+note = "The presets' middle: the figure eight's third mass passes through it."
+
+[[location]]
+id = "eight-close"
+re = "-0.3"
+im = "0.05"
+note = "East of the middle, where the figure eight reshapes the set most: at 5x its bands fill the frame at every time looked at (0, a quarter and half a period). Centered on the middle itself, at 20x, the last frame was mostly the escape color."
+
+# ============================================================ chapters
+[[segment]]
+id = "masses"
+title = "1. Masses that pull and push"
+t = 0
+
+[[segment]]
+id = "orbits"
+title = "2. Masses in orbit"
+t = 47
+
+[[segment]]
+id = "close"
+title = "3. Close in"
+t = 112
+
+# ============================================================ 1. Masses that pull and push
+[[keyframe]]
+id = "open"
+t = 0
+location = "home"
+zoom = 1.3
+max_iter = 1500
+palette = "ember"
+palette_offset = 0.1
+masses = [[0.0, 0.8, 0.0, 0.0, 0.05], [-1.25, -0.35, 0.0, 0.0, 0.05], [0.25, -0.6, 0.0, 0.0, 0.05]]
+transition = "fade"
+transition_secs = 1.0
+hold = 5
+
+# A pull at the set's top, turned up from nothing.
+[[keyframe]]
+id = "pull"
+t = 9
+masses = [[0.0, 0.8, 0.05, 0.0, 0.05], [-1.25, -0.35, 0.0, 0.0, 0.05], [0.25, -0.6, 0.0, 0.0, 0.05]]
+ease = "linear"
+hold = 4
+
+# A push at the left.
+[[keyframe]]
+id = "push"
+t = 17
+masses = [[0.0, 0.8, 0.05, 0.0, 0.05], [-1.25, -0.35, -0.04, 0.0, 0.05], [0.25, -0.6, 0.0, 0.0, 0.05]]
+ease = "linear"
+hold = 4
+
+# A swirl below.
+[[keyframe]]
+id = "swirl"
+t = 25
+masses = [[0.0, 0.8, 0.05, 0.0, 0.05], [-1.25, -0.35, -0.04, 0.0, 0.05], [0.25, -0.6, 0.0, 0.05, 0.05]]
+ease = "linear"
+hold = 4
+
+# Momentum: each orbit keeps part of its last pull.
+[[keyframe]]
+id = "momentum"
+t = 33
+masses_momentum = 0.5
+ease = "linear"
+hold = 3
+
+# The pull falls off as 1/r²: sharper close in, shorter reaching (a falloff steps at its keyframe).
+[[keyframe]]
+id = "falloff"
+t = 40
+masses_falloff = 2
+transition = "dissolve"
+transition_secs = 1.0
+hold = 6
+
+# ============================================================ 2. Masses in orbit
+# Two equal pulls circling their middle: one turn (17.91) at one unit of time a second.
+[[keyframe]]
+id = "binary"
+t = 47
+location = "middle"
+zoom = 1.3
+masses_preset = "binary"
+masses_momentum = 0.0
+masses_time = 0.0
+transition = "dissolve"
+transition_secs = 1.0
+hold = 1
+
+[[keyframe]]
+id = "binary-turn"
+t = 65.91
+masses_time = 17.909834
+ease = "linear"
+
+# A planet on a circle round a pinned sun: one turn (20.02).
+[[keyframe]]
+id = "planet"
+t = 66
+masses_preset = "planet"
+masses_time = 0.0
+transition = "dissolve"
+transition_secs = 1.0
+hold = 1
+
+[[keyframe]]
+id = "planet-turn"
+t = 87.02
+masses_time = 20.023803
+ease = "linear"
+
+# The figure eight under 1/r²: one period (22.73).
+[[keyframe]]
+id = "eight"
+t = 87.1
+masses_preset = "eight"
+masses_time = 0.0
+transition = "dissolve"
+transition_secs = 1.0
+hold = 1
+
+[[keyframe]]
+id = "eight-turn"
+t = 110.83
+masses_time = 22.725052718
+ease = "linear"
+
+# ============================================================ 3. Close in
+# The figure eight's second period, the camera closing in east of the middle, where the masses reshape
+# the set most. The time goes on from the first period's end (a keyframe back at 0 would glide it
+# backwards).
+[[keyframe]]
+id = "close"
+t = 112
+hold = 1
+
+[[keyframe]]
+id = "close-in"
+t = 135.73
+location = "eight-close"
+zoom = 5
+masses_time = 45.450105436
+ease = "linear"
+fade_out_secs = 2.0
+hold = 5
+
+# ============================================================ narration
+[[annotation]]
+kind = "caption"
+text = "Masses"
+t = 0.6
+secs = 3.5
+pos = "center"
+size = 40
+
+[[annotation]]
+kind = "caption"
+text = "A pull: the set grows hooks and buds toward it"
+t = 5.5
+secs = 7
+
+[[annotation]]
+kind = "caption"
+text = "A push bites into the set and turns parts of it to dust"
+t = 13.5
+secs = 7
+
+[[annotation]]
+kind = "caption"
+text = "A swirl turns the pull sideways and twists the set round it"
+t = 21.5
+secs = 7
+
+[[annotation]]
+kind = "caption"
+text = "Momentum: each orbit keeps part of its last pull"
+t = 29.5
+secs = 6.5
+
+[[annotation]]
+kind = "caption"
+text = "Falloff 1/r²: sharper close in, shorter reaching"
+t = 40.5
+secs = 5.5
+
+[[annotation]]
+kind = "caption"
+text = "Masses in orbit, each pulled by the others as the orbits are"
+t = 47.6
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "Two equal pulls circling each other: after one turn, the picture is back"
+t = 55
+secs = 7
+
+[[annotation]]
+kind = "caption"
+text = "A planet circling a pinned sun"
+t = 67
+secs = 5
+
+[[annotation]]
+kind = "caption"
+text = "Three equal pulls chasing each other round a figure eight"
+t = 88
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "Close in, the set reshapes as the masses pass"
+t = 113
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "The same time gives the same picture on every machine"
+t = 125
+secs = 6

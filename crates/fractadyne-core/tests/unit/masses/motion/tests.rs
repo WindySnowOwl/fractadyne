@@ -412,6 +412,14 @@ fn the_key_and_the_preset_follow_the_motion() {
     assert_eq!(Preset::of(&eight.at_rest()), None);
 }
 
+/// ⛔The figure eight at 12.3 is these bytes (`EIGHT_PIN_KEY`): here, and through the self-test on every
+/// machine that runs it.
+#[test]
+fn the_figure_eight_at_its_pin_time_is_these_bytes() {
+    let m = at_time(&Preset::Eight.setup(), EIGHT_PIN_T).moved();
+    assert_eq!(m.key(), EIGHT_PIN_KEY, "the key is {:#018x}", m.key());
+}
+
 /// The motion's bookkeeping: a removed mass's body goes, the rest move down; `is_set` says whether a
 /// view file has motion to write.
 #[test]
