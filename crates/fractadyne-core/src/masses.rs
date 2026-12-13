@@ -98,22 +98,48 @@ impl Falloff {
     }
 }
 
-/// A picture's masses: up to [`MASSES_MAX`], how their pull falls off, and the momentum an orbit
-/// keeps (design §1; momentum's step is step 8's).
+/// A picture's masses: up to [`MASSES_MAX`], how their pull falls off, the momentum an orbit keeps
+/// (design §1; momentum's step is step 8's), and their motion in each other's fields (§9, step 9).
+///
+/// With a motion the list is where the masses START: a picture iterates with them where the motion
+/// has them at its time ([`Masses::moved`]), and only those (no motion of their own) ever reach a
+/// renderer.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Masses {
     list: Vec<Mass>,
     pub falloff: Falloff,
     momentum: f64,
+    motion: motion::Motion,
 }
 
 impl Masses {
     /// Each mass held ([`Mass::held`]; one whose position is not finite is left out), the first
-    /// [`MASSES_MAX`] kept; the momentum held to 0..=[`MOMENTUM_MAX`] (not a number: 0).
+    /// [`MASSES_MAX`] kept; the momentum held to 0..=[`MOMENTUM_MAX`] (not a number: 0). No motion:
+    /// [`Masses::with_motion`] gives them one.
     pub fn new(list: impl IntoIterator<Item = Mass>, falloff: Falloff, momentum: f64) -> Masses {
-        let list = list.into_iter().filter_map(Mass::held).take(MASSES_MAX).collect();
-        let momentum = if momentum.is_finite() { momentum.clamp(0.0, MOMENTUM_MAX) } else { 0.0 };
-        Masses { list, falloff, momentum }
+        let list = list
+            .into_iter()
+            .filter_map(Mass::held)
+            .take(MASSES_MAX)
+            .collect();
+        let momentum = if momentum.is_finite() {
+            momentum.clamp(0.0, MOMENTUM_MAX)
+        } else {
+            0.0
+        };
+        Masses {
+            list,
+            falloff,
+            momentum,
+            motion: motion::Motion::default(),
+        }
+    }
+
+    /// The same masses with `motion` (held, [`motion::Motion::held`]; its bodies by their places in
+    /// the list).
+    pub fn with_motion(mut self, motion: motion::Motion) -> Masses {
+        self.motion = motion.held();
+        self
     }
 
     pub fn list(&self) -> &[Mass] {
@@ -124,6 +150,34 @@ impl Masses {
         self.momentum
     }
 
+    /// Their motion: each mass's start velocity and pin, and the time.
+    pub fn motion(&self) -> &motion::Motion {
+        &self.motion
+    }
+
+    /// Whether the motion says anything ([`motion::Motion::is_set`]): a time, a velocity or a pin.
+    pub fn moving(&self) -> bool {
+        self.motion.is_set(self.list.len())
+    }
+
+    /// The masses standing where the list has them, without the motion.
+    pub fn at_rest(&self) -> Masses {
+        Masses {
+            motion: motion::Motion::default(),
+            ..self.clone()
+        }
+    }
+
+    /// The masses where the motion has them at its time, without the motion ([`motion::Track`]): what
+    /// a picture iterates with. At time 0, where they start.
+    pub fn moved(&self) -> Masses {
+        if self.motion.t == 0.0 {
+            self.at_rest()
+        } else {
+            motion::Track::new(self).masses_at(self.motion.t)
+        }
+    }
+
     /// Whether any mass moves an orbit. Without one the step is the fractal's own, bit for bit: the
     /// renderers leave the term out rather than add zeros.
     pub fn active(&self) -> bool {
@@ -132,7 +186,8 @@ impl Masses {
 
     /// A key for the picture's caches: every setting's exact bits (FNV-1a over them), and 0 when no
     /// mass moves an orbit ([`Masses::active`]), the key of no masses at all. Two settings a bit
-    /// apart are two keys (design §10 item 3: at depth a bit changes the picture).
+    /// apart are two keys (design §10 item 3: at depth a bit changes the picture). A motion that says
+    /// anything is in it too (a renderer only ever sees masses [`Masses::moved`], which have none).
     pub fn key(&self) -> u64 {
         if !self.active() {
             return 0;
@@ -149,6 +204,14 @@ impl Masses {
         for m in &self.list {
             for v in [m.x, m.y, m.pull, m.swirl, m.soft] {
                 eat(v.to_bits());
+            }
+        }
+        if self.moving() {
+            eat(self.motion.t.to_bits());
+            for b in &self.motion.bodies[..self.list.len()] {
+                eat(b.vx.to_bits());
+                eat(b.vy.to_bits());
+                eat(u64::from(b.pinned));
             }
         }
         h.max(1)

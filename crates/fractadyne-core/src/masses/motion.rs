@@ -144,9 +144,9 @@ pub struct Track {
 }
 
 impl Track {
-    /// The track of `masses` from `motion`'s start (its time aside).
-    pub fn new(masses: &Masses, motion: &Motion) -> Track {
-        let motion = motion.held();
+    /// The track of `masses` from their start, by their motion's bodies (its time aside).
+    pub fn new(masses: &Masses) -> Track {
+        let motion = *masses.motion();
         let mut s = State {
             p: [(0.0, 0.0); MASSES_MAX],
             v: [(0.0, 0.0); MASSES_MAX],
@@ -157,7 +157,7 @@ impl Track {
             s.v[j] = if b.pinned { (0.0, 0.0) } else { (b.vx, b.vy) };
         }
         Track {
-            start: masses.clone(),
+            start: masses.at_rest(),
             bodies: motion.bodies,
             dt: step_for(masses),
             checkpoints: vec![s],
@@ -165,10 +165,10 @@ impl Track {
         }
     }
 
-    /// Whether this is the track of `masses` from `motion`'s start: every bit of every setting and
-    /// body the same (the time aside).
-    pub fn is_for(&self, masses: &Masses, motion: &Motion) -> bool {
-        let motion = motion.held();
+    /// Whether this is the track of `masses` from their start: every bit of every setting and body
+    /// the same (the time aside).
+    pub fn is_for(&self, masses: &Masses) -> bool {
+        let motion = masses.motion();
         let n = masses.list().len();
         let bits = |m: &Mass| [m.x, m.y, m.pull, m.swirl, m.soft].map(f64::to_bits);
         let body = |b: &Body| (b.vx.to_bits(), b.vy.to_bits(), b.pinned);
@@ -269,10 +269,24 @@ impl Track {
         s
     }
 
-    /// The masses at time `t`: the start's, each at its place then (a place that is not finite, which
-    /// the softening keeps from happening, stays where the mass started).
+    /// Each mass's place at `n + 1` evenly spaced times from `t0` to `t1` (both ends; `t0` ≤ `t1`),
+    /// stepped once through from the nearest point below `t0`: the trail behind the masses.
+    pub fn path(&mut self, t0: f64, t1: f64, n: usize) -> Vec<[(f64, f64); MASSES_MAX]> {
+        let n = n.max(1);
+        (0..=n)
+            .map(|k| self.state_at(t0 + (t1 - t0) * k as f64 / n as f64).p)
+            .collect()
+    }
+
+    /// The masses at time `t`, without a motion: the start's, each at its place then (a place that is
+    /// not finite, which the softening keeps from happening, stays where the mass started).
     pub fn masses_at(&mut self, t: f64) -> Masses {
         let s = self.state_at(t);
+        self.masses_of(&s)
+    }
+
+    /// The start's masses at the places of `s` (one of this track's states), without a motion.
+    pub fn masses_of(&self, s: &State) -> Masses {
         let list = self.start.list().iter().enumerate().map(|(j, m)| {
             let (x, y) = s.p[j];
             if x.is_finite() && y.is_finite() {
@@ -285,16 +299,11 @@ impl Track {
     }
 }
 
-/// The masses where `motion` has them at its time ([`Track::masses_at`], from the start).
-pub fn masses_at(masses: &Masses, motion: &Motion) -> Masses {
-    Track::new(masses, motion).masses_at(motion.held().t)
-}
-
-/// The motion at its time made a new start (time 0): each mass where it is then, each body with its
-/// velocity then. What a drag at a time past 0 starts from: the mass is picked up where it is.
-pub fn rebased(masses: &Masses, motion: &Motion) -> (Masses, Motion) {
-    let motion = motion.held();
-    let mut track = Track::new(masses, &motion);
+/// The masses at their motion's time made a new start (time 0): each mass where it is then, each body
+/// with its velocity then. What a drag at a time past 0 starts from: the mass is picked up where it is.
+pub fn rebased(masses: &Masses) -> Masses {
+    let motion = *masses.motion();
+    let mut track = Track::new(masses);
     let s = track.state_at(motion.t);
     let moved = track.masses_at(motion.t);
     let mut bodies = motion.bodies;
@@ -303,7 +312,7 @@ pub fn rebased(masses: &Masses, motion: &Motion) -> (Masses, Motion) {
             (b.vx, b.vy) = s.v[j];
         }
     }
-    (moved, Motion { bodies, t: 0.0 }.held())
+    moved.with_motion(Motion { bodies, t: 0.0 })
 }
 
 /// The motions offered ready made (design §9 item 5), round the Mandelbrot set's middle (−0.5, 0).
@@ -442,10 +451,18 @@ impl Preset {
         }
     }
 
-    /// Its masses and their motion, at time 0.
-    pub fn setup(self) -> (Masses, Motion) {
+    /// Its masses, with their motion at time 0.
+    pub fn setup(self) -> Masses {
         let (list, falloff, bodies, _) = self.build();
-        (Masses::new(list, falloff, 0.0), Motion { bodies, t: 0.0 })
+        Masses::new(list, falloff, 0.0).with_motion(Motion { bodies, t: 0.0 })
+    }
+
+    /// The preset whose motion `masses` start as (every mass's setting and body, bit for bit; the
+    /// time and the orbits' momentum aside), if any: their motion then loops with its period.
+    pub fn of(masses: &Masses) -> Option<Preset> {
+        Preset::ALL
+            .into_iter()
+            .find(|p| Track::new(&p.setup()).is_for(masses))
     }
 
     /// The time after which every mass is back where it started, moving as it started; `None` for

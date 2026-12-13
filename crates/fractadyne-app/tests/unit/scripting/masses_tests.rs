@@ -198,3 +198,106 @@ fn the_momentum_glides_and_is_inherited() {
         "kept past its keyframe"
     );
 }
+
+/// The masses' motion (format 9, design/masses.md §18): a preset's masses bit for bit, its time
+/// gliding between keyframes (linear: a steady speed), the start kept bit for bit along the glide (so
+/// the same track serves every frame), and a keyframe that states only a time keeping the velocities
+/// and pins in force.
+#[test]
+fn the_motion_plays_between_keyframes() {
+    use fractadyne_core::masses::motion::Preset;
+    let p = tour(
+        9,
+        "[[keyframe]]\nt = 0.0\nre = \"-0.5\"\nim = \"0\"\nzoom = 1\nmasses_preset = \"eight\"\n\
+         [[keyframe]]\nt = 10.0\nmasses_time = 20.0\nease = \"linear\"\n\
+         [[keyframe]]\nt = 12.0\nmasses_momentum = 0.3\n",
+    )
+    .expect("a tour with a motion parses");
+    let eight = Preset::Eight.setup();
+    let at = |t: f64| p.sample(t).masses.expect("masses");
+    assert_eq!(
+        at(0.0),
+        eight,
+        "the preset's masses and motion, bit for bit"
+    );
+    assert_eq!(Preset::of(&at(0.0)), Some(Preset::Eight));
+    let mid = at(2.5);
+    assert_eq!(mid.motion().t, 5.0, "a quarter of the way to 20");
+    assert_eq!(
+        mid.at_rest(),
+        eight.at_rest(),
+        "the start held exactly along the glide"
+    );
+    assert_eq!(mid.motion().bodies, eight.motion().bodies);
+    // The keyframe that states only a momentum keeps the motion in force.
+    let later = at(12.5);
+    assert_eq!(later.motion().t, 20.0);
+    assert_eq!(later.motion().bodies, eight.motion().bodies);
+    assert_eq!(later.momentum(), 0.3);
+    // Velocities and a pin written out read back.
+    let q = tour(
+        9,
+        "[[keyframe]]\nt = 0.0\nzoom = 4\nmasses = [[-0.5, 0, 0.08, 0, 0.05, 0, 0, 1], [0.4, 0, 0.03, 0, 0.05, 0, 0.25, 0]]\nmasses_time = 3.5\n",
+    )
+    .expect("parses");
+    let m = q.sample(0.0).masses.expect("masses");
+    assert!(m.motion().bodies[0].pinned && !m.motion().bodies[1].pinned);
+    assert_eq!(m.motion().bodies[1].vy, 0.25);
+    assert_eq!(m.motion().t, 3.5);
+}
+
+/// Refused with their keyframe: the motion's keys in a format older than 9 (an older build would play
+/// the masses standing), a time past 0..=1000, an unknown preset, a preset beside `masses`, a pin other
+/// than 0 or 1, and six numbers (a velocity needs both parts).
+#[test]
+fn bad_motions_are_refused() {
+    let one = "[[keyframe]]\nt = 0.0\nzoom = 4\n";
+    let cases = [
+        (
+            8,
+            format!("{one}masses = [[0.0, 0.8, 0.05]]\nmasses_time = 2\n"),
+            "format_version = 9",
+        ),
+        (
+            8,
+            format!("{one}masses_preset = \"binary\"\n"),
+            "format_version = 9",
+        ),
+        (
+            8,
+            format!("{one}masses = [[0.0, 0.8, 0.05, 0, 0.05, 0.1, 0]]\n"),
+            "format_version = 9",
+        ),
+        (
+            9,
+            format!("{one}masses = [[0.0, 0.8, 0.05]]\nmasses_time = 2000\n"),
+            "from 0 to",
+        ),
+        (
+            9,
+            format!("{one}masses_preset = \"comet\"\n"),
+            "one of binary",
+        ),
+        (
+            9,
+            format!("{one}masses_preset = \"binary\"\nmasses = [[0.0, 0.8, 0.05]]\n"),
+            "without masses",
+        ),
+        (
+            9,
+            format!("{one}masses = [[0.0, 0.8, 0.05, 0, 0.05, 0.1, 0, 2]]\n"),
+            "PIN is 1",
+        ),
+        (
+            9,
+            format!("{one}masses = [[0.0, 0.8, 0.05, 0, 0.05, 0.1]]\n"),
+            "not 6 numbers",
+        ),
+    ];
+    for (version, body, says) in cases {
+        match tour(version, &body) {
+            Ok(_) => panic!("should be refused:\n{body}"),
+            Err(e) => assert!(e.contains(says), "{body}\n=> {e}"),
+        }
+    }
+}

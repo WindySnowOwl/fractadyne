@@ -250,11 +250,17 @@ pub(crate) fn stamp_watermark(pixels: &mut [f32], w: u32, h: u32, ov: &WmOverlay
 ///
 /// 10 — `masses_momentum=` (design/masses.md §17): the momentum an orbit keeps of its last pull.
 /// Written only with momentum, for the reason of 2: an older build would draw the masses without it.
-pub(crate) const VIEW_FORMAT_VERSION: u32 = 10;
+///
+/// 11 — the masses' motion (design/masses.md §18): each `massN=` line's sixth to eighth numbers (the
+/// start velocity and the pin) and `masses_time=`. Written only by masses that move, for the reason
+/// of 2: an older build would draw them where they start.
+pub(crate) const VIEW_FORMAT_VERSION: u32 = 11;
 /// What a view with masses writes (format 9), whatever else it is.
 pub(crate) const VIEW_FORMAT_MASSES: u32 = 9;
 /// What a view whose masses have momentum writes (format 10), whatever else it is.
 pub(crate) const VIEW_FORMAT_MOMENTUM: u32 = 10;
+/// What a view whose masses move writes (format 11), whatever else it is.
+pub(crate) const VIEW_FORMAT_MOTION: u32 = 11;
 /// What a sliced view writes (format 8), whatever else it is.
 pub(crate) const VIEW_FORMAT_SLICE: u32 = 8;
 /// What a turned view writes (format 7), whatever else it is.
@@ -394,6 +400,8 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     "masses_falloff",
     // Their momentum (format 10, design/masses.md §17).
     "masses_momentum",
+    // Their motion's time (format 11, design/masses.md §18; the velocities ride on the mass lines).
+    "masses_time",
     // A Life universe (format 3): the rule, the cells as one line of RLE runs at
     // `pattern_generation` (their top-left at `pattern_origin`), and the generation on screen —
     // reached again by running the difference, which Life's determinism makes exact.
@@ -1339,10 +1347,17 @@ impl FractadyneApp {
         let sliced = self.fractal == FractalKind::Custom && self.custom.as_ref().is_some_and(|c| c.slice.is_some());
         let format = if sliced { format.max(VIEW_FORMAT_SLICE) } else { format };
         // The masses (format 9): an older build would draw the plain set; their momentum (format 10):
-        // an older build would draw them without it.
+        // an older build would draw them without it; their motion (format 11): an older build would
+        // draw them where they start.
         let masses = self.masses_metadata();
+        let moving = self
+            .masses
+            .as_ref()
+            .is_some_and(fractadyne_core::masses::Masses::moving);
         let format = if masses.is_empty() {
             format
+        } else if moving {
+            format.max(VIEW_FORMAT_MOTION)
         } else if masses.contains(crate::masses_text::MOMENTUM_KEY) {
             format.max(VIEW_FORMAT_MOMENTUM)
         } else {
@@ -1446,9 +1461,10 @@ impl FractadyneApp {
         self.export_meta(&self.viewport, self.julia_mode, self.dual.then_some(&self.julia_viewport), self.export.dual_mode)
     }
 
-    /// The masses (`mass1=` .. and `masses_falloff=`, design/masses.md §15) for a family that takes
-    /// them, whether or not one moves an orbit now: a view keeps the masses placed in it. Empty
-    /// otherwise, so a view without masses is byte-identical to what it was before the keys existed.
+    /// The masses (`mass1=` .. and `masses_falloff=`, design/masses.md §15; their motion, §18) for a
+    /// family that takes them, whether or not one moves an orbit now: a view keeps the masses placed
+    /// in it. Empty otherwise, so a view without masses is byte-identical to what it was before the
+    /// keys existed.
     pub(crate) fn masses_metadata(&self) -> String {
         match self.masses.as_ref().filter(|_| self.fractal.takes_masses()) {
             Some(m) => crate::masses_text::lines(m),
@@ -1716,6 +1732,8 @@ impl FractadyneApp {
         }
         report.problems.extend(masses.problems);
         self.masses = masses.masses.filter(|_| self.fractal.takes_masses());
+        // A view opens at its masses' time, held there (design/masses.md §18).
+        self.play_masses(false);
         if let (Some(re), Some(im)) = (
             get("julia_c_re").and_then(|s| s.parse::<f64>().ok()),
             get("julia_c_im").and_then(|s| s.parse::<f64>().ok()),

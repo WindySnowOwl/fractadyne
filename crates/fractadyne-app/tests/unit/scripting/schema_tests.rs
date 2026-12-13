@@ -81,6 +81,9 @@ fn stopping_playback_restores_interaction() {
         "masses",
         "masses_falloff",
         "masses_momentum",
+        // And at the masses' motion where it left them (§18), held there.
+        "masses_time",
+        "masses_preset",
         // Where the tour left the view, turned as it was there: the view you keep exploring from.
         "rotate",
     ];

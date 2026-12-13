@@ -1,16 +1,21 @@
 //! The Masses section of the Controls panel and the masses' markers on the view (design/masses.md §4
-//! points 1 and 2, §15). The section: up to four masses, each with its position, pull, swirl and
-//! softness and a button that removes it, a button that adds one, how their pull falls off and the
-//! momentum an orbit keeps (§17). Each
-//! number is a slider and the formula sliders' exact field ([`super::formula_sliders::number_field`]):
-//! past about 1e16x every bit of a setting is another picture (§3 rule 6), so a typed value is kept as
-//! typed, and a slider never clamps one outside its reach. The markers: a ring at each mass, dragged to
-//! move it.
+//! points 1 and 2, §15, §18). The section: up to four masses, each with its position, pull, swirl and
+//! softness, its start velocity and a pin, and a button that removes it; a button that adds one; how
+//! their pull falls off and the momentum an orbit keeps (§17); and their motion in each other's pull
+//! (§18): a preset, play, step and reset, the time, the speed and the trails. Each number is a slider
+//! and the formula sliders' exact field ([`super::formula_sliders::number_field`]): past about 1e16x
+//! every bit of a setting is another picture (§3 rule 6), so a typed value is kept as typed, and a
+//! slider never clamps one outside its reach. The rows are where the masses START; the markers show
+//! where they are at the motion's time: a ring at each mass, dragged to move it, an arrow for its
+//! velocity whose tip is dragged to change it, a Shift-drag on the ring throws it, and the trail
+//! behind it.
 
 use super::formula_sliders::{name_label, number_field, NAME_W, NUMBER_W};
 use super::panels::slider_double_clicked;
+use crate::mass_motion::{SPEED_DEFAULT, SPEED_MAX, SPEED_MIN};
 use crate::theme::BRAND_ACCENT;
 use crate::FractadyneApp;
+use fractadyne_core::masses::motion::{Body, Motion, Preset, T_MAX};
 use fractadyne_core::masses::{
     Falloff, Mass, Masses, MASSES_MAX, MOMENTUM_MAX, PULL_MAX, SOFT_MAX, SOFT_MIN, SWIRL_MAX,
 };
@@ -22,6 +27,21 @@ const MARKER_R: f32 = 8.0;
 /// The deepest view the markers show in (log2 of the magnification, about 1e13x): deeper a drag cannot
 /// move a mass by a pixel (design §3 rule 6), and positions are typed in the panel.
 const MARKER_LOG2_MAG_MAX: f64 = 43.0;
+/// A velocity arrow reaches where the mass would be this much time later at that velocity.
+const ARROW_TIME: f64 = 2.0;
+/// The velocity arrow's tip handle's radius, in points.
+const TIP_R: f32 = 4.0;
+/// The time slider's reach for masses that are not a looping preset (a typed time goes to `T_MAX`).
+const TIME_SPAN: f64 = 100.0;
+
+/// What a drag on the masses' markers is doing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum DragKind {
+    /// Moving the mass.
+    Move,
+    /// Setting its velocity: its arrow's tip dragged, or the mass thrown (Shift-drag).
+    Velocity,
+}
 
 /// A mass whose marker is being dragged.
 #[derive(Clone, Copy, Debug)]
@@ -30,6 +50,8 @@ pub(crate) struct MassDrag {
     index: usize,
     /// Whether on the dual view's Julia pane.
     julia_pane: bool,
+    /// Moving it or setting its velocity.
+    kind: DragKind,
     /// In a deep view, where the marker shows until the release puts the mass there.
     shown: Option<(f64, f64)>,
 }
@@ -46,6 +68,17 @@ pub(crate) fn new_mass(list: &[Mass]) -> Mass {
         .find(|&(x, y)| !list.iter().any(|m| m.x == x && m.y == y))
         .unwrap_or(NEW_PLACES[0]);
     Mass { x, y, ..Mass::NEW }
+}
+
+/// A preset's name in the panel.
+fn preset_label(p: Preset) -> String {
+    match p {
+        Preset::Binary => tr!(masses_preset_binary),
+        Preset::Planet => tr!(masses_preset_planet),
+        Preset::Rosette => tr!(masses_preset_rosette),
+        Preset::Triangle => tr!(masses_preset_triangle),
+        Preset::Eight => tr!(masses_preset_eight),
+    }
 }
 
 /// One number of a mass: a slider over `range` (never clamping a value outside it; a double-click puts
@@ -87,11 +120,20 @@ fn value_row(
     out
 }
 
+/// What the Motion rows asked for, done after the rows are drawn (each replaces the masses).
+#[derive(Default)]
+struct MotionAsk {
+    preset: Option<Preset>,
+    play: Option<bool>,
+    step: bool,
+    reset: bool,
+}
+
 impl FractadyneApp {
-    /// The Masses section's rows (design/masses.md §4 point 1): for a family that takes masses
+    /// The Masses section's rows (design/masses.md §4 point 1, §18): for a family that takes masses
     /// ([`crate::fractal::FractalKind::takes_masses`]). A change replaces [`Self::masses`] whole
-    /// (`Masses::new` holds each value to what the arithmetic takes), and every key the picture is
-    /// cached by follows (`masses_now`, `custom_reference_key`).
+    /// (`Masses::new` and `with_motion` hold each value to what the arithmetic takes), and every key
+    /// the picture is cached by follows (`masses_now`, `custom_reference_key`).
     pub(crate) fn masses_section(&mut self, ui: &mut egui::Ui) {
         let mut list: Vec<Mass> = self
             .masses
@@ -100,14 +142,18 @@ impl FractadyneApp {
             .unwrap_or_default();
         let mut falloff = self.masses.as_ref().map(|m| m.falloff).unwrap_or_default();
         let mut momentum = self.masses.as_ref().map_or(0.0, Masses::momentum);
-        let was = (list.clone(), falloff, momentum);
+        let mut motion = self.mass_motion();
+        let was = (list.clone(), falloff, momentum, motion);
         if list.is_empty() {
             ui.label(egui::RichText::new(tr!(masses_none)).small().weak());
         }
         let mut remove = None;
         for (i, m) in list.iter_mut().enumerate() {
+            let body = &mut motion.bodies[i];
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(tr!(masses_mass, n = i + 1)).strong());
+                ui.checkbox(&mut body.pinned, tr!(masses_pinned))
+                    .on_hover_text(tr!(masses_pinned_hover));
                 if ui
                     .small_button(crate::icons::DELETE)
                     .on_hover_text(tr!(masses_remove_hover))
@@ -169,9 +215,24 @@ impl FractadyneApp {
                 Mass::NEW.soft,
                 true,
             );
+            // Its start velocity (§18), x then y; a pinned mass has none.
+            if !body.pinned {
+                ui.horizontal(|ui| {
+                    name_label(ui, &tr!(masses_velocity), NAME_W);
+                    if let Some(v) = number_field(ui, id("vx"), body.vx) {
+                        body.vx = v;
+                    }
+                    if let Some(v) = number_field(ui, id("vy"), body.vy) {
+                        body.vy = v;
+                    }
+                })
+                .response
+                .on_hover_text(tr!(masses_velocity_hover));
+            }
         }
         if let Some(i) = remove {
             list.remove(i);
+            motion.remove(i);
         }
         let full = list.len() >= MASSES_MAX;
         let add = ui
@@ -182,8 +243,10 @@ impl FractadyneApp {
             .on_hover_text(tr!(masses_add_hover))
             .on_disabled_hover_text(tr!(masses_add_full));
         if add.clicked() {
+            motion.bodies[list.len()] = Body::default();
             list.push(new_mass(&list));
         }
+        let mut ask = MotionAsk::default();
         if !list.is_empty() {
             super::labelled(ui, &tr!(masses_falloff), |ui| {
                 let label = |f: Falloff| match f {
@@ -211,18 +274,126 @@ impl FractadyneApp {
                 0.0,
                 false,
             );
+            self.motion_rows(ui, &mut motion, &mut ask);
         }
         // Compared by bits: a value typed equal to the one shown is no change.
-        let bits = |l: &[Mass]| {
-            l.iter()
+        let bits = |l: &[Mass], m: &Motion| {
+            let mut b: Vec<u64> = l
+                .iter()
                 .flat_map(|m| [m.x, m.y, m.pull, m.swirl, m.soft])
                 .map(f64::to_bits)
-                .collect::<Vec<_>>()
+                .collect();
+            for body in &m.bodies[..l.len()] {
+                b.extend([body.vx.to_bits(), body.vy.to_bits(), u64::from(body.pinned)]);
+            }
+            b.push(m.t.to_bits());
+            b
         };
-        if bits(&list) != bits(&was.0) || falloff != was.1 || momentum.to_bits() != was.2.to_bits()
+        if bits(&list, &motion) != bits(&was.0, &was.3)
+            || falloff != was.1
+            || momentum.to_bits() != was.2.to_bits()
         {
-            self.masses = (!list.is_empty()).then(|| Masses::new(list, falloff, momentum));
+            if motion.t != was.3.t {
+                // A time typed or scrubbed: the picture holds there.
+                self.play_masses(false);
+            }
+            self.masses = (!list.is_empty())
+                .then(|| Masses::new(list, falloff, momentum).with_motion(motion));
         }
+        if let Some(p) = ask.preset {
+            self.apply_mass_preset(p);
+        }
+        if ask.reset {
+            self.reset_masses();
+        }
+        if ask.step {
+            self.step_masses();
+        }
+        if let Some(on) = ask.play {
+            self.play_masses(on);
+        }
+    }
+
+    /// The Motion rows (design §18): a preset, play or pause, step, reset, the time, the speed, the
+    /// trails. The time edits `motion` in place; the buttons and the preset are asked for in `ask`.
+    fn motion_rows(&mut self, ui: &mut egui::Ui, motion: &mut Motion, ask: &mut MotionAsk) {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(tr!(masses_motion)).strong())
+            .on_hover_text(tr!(masses_motion_hover));
+        let current = self.mass_preset();
+        super::labelled(ui, &tr!(masses_preset), |ui| {
+            egui::ComboBox::from_id_salt("panel_masses_preset")
+                .selected_text(current.map_or_else(|| tr!(masses_preset_choose), preset_label))
+                .show_ui(ui, |ui| {
+                    for p in Preset::ALL {
+                        if ui
+                            .selectable_label(current == Some(p), preset_label(p))
+                            .clicked()
+                        {
+                            ask.preset = Some(p);
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tr!(masses_preset_hover));
+        });
+        ui.horizontal(|ui| {
+            name_label(ui, "", NAME_W);
+            let playing = self.mass_play.playing;
+            let (icon, hover) = if playing {
+                (crate::icons::PAUSE, tr!(masses_pause))
+            } else {
+                (crate::icons::PLAY, tr!(masses_play))
+            };
+            if ui.button(icon).on_hover_text(hover).clicked() {
+                ask.play = Some(!playing);
+            }
+            if ui
+                .button(crate::icons::FORWARD)
+                .on_hover_text(tr!(masses_step))
+                .clicked()
+            {
+                ask.step = true;
+            }
+            if ui
+                .button(crate::icons::SKIP_BACK)
+                .on_hover_text(tr!(masses_reset))
+                .clicked()
+            {
+                ask.reset = true;
+            }
+        });
+        let span = current.and_then(Preset::period).unwrap_or(TIME_SPAN);
+        let t = value_row(
+            ui,
+            &tr!(masses_time),
+            &tr!(masses_time_hover),
+            egui::Id::new("mass_time"),
+            motion.t,
+            0.0..=span,
+            0.0,
+            false,
+        );
+        motion.t = if t.is_finite() {
+            t.clamp(0.0, T_MAX)
+        } else {
+            motion.t
+        };
+        let speed = value_row(
+            ui,
+            &tr!(masses_speed),
+            &tr!(masses_speed_hover),
+            egui::Id::new("mass_speed"),
+            self.mass_play.speed,
+            SPEED_MIN..=SPEED_MAX,
+            SPEED_DEFAULT,
+            true,
+        );
+        if speed.is_finite() {
+            self.mass_play.speed = speed.clamp(SPEED_MIN, SPEED_MAX);
+        }
+        ui.checkbox(&mut self.mass_play.trails, tr!(masses_trails))
+            .on_hover_text(tr!(masses_trails_hover));
     }
 
     /// The viewport of the pane the markers are drawn in: the dual view's Julia pane with `julia_pane`,
@@ -246,18 +417,47 @@ impl FractadyneApp {
             && !self.tour_playing()
     }
 
-    /// Each mass's marker in `rect` (`ppp` pixels a point): its index, where it is on screen (the
-    /// dragged one where the drag holds it), and the mass.
+    /// The screen point of plane point `at` in `rect` (`ppp` pixels a point) on a pane.
+    fn marker_screen(
+        &self,
+        rect: egui::Rect,
+        ppp: f64,
+        julia_pane: bool,
+        at: (f64, f64),
+    ) -> egui::Pos2 {
+        let (px, py) = self.marker_viewport(julia_pane).pixel_of_f64(at);
+        egui::pos2(
+            rect.min.x + (px / ppp) as f32,
+            rect.min.y + (py / ppp) as f32,
+        )
+    }
+
+    /// The plane point under screen point `p` in `rect` on a pane.
+    fn marker_plane(
+        &self,
+        rect: egui::Rect,
+        ppp: f64,
+        julia_pane: bool,
+        p: egui::Pos2,
+    ) -> (f64, f64) {
+        let l = p - rect.min;
+        self.marker_viewport(julia_pane)
+            .complex_at_pixel_f64(l.x as f64 * ppp, l.y as f64 * ppp)
+    }
+
+    /// Each mass's marker in `rect` (`ppp` pixels a point): its index, where it is on screen (where the
+    /// motion has it at its time, the dragged one where the drag holds it), the mass, and its velocity
+    /// arrow's tip on screen (`None` for a pinned or still mass).
     fn mass_marker_points(
         &self,
         rect: egui::Rect,
         ppp: f64,
         julia_pane: bool,
-    ) -> Vec<(usize, egui::Pos2, Mass)> {
-        let Some(m) = self.masses.as_ref() else {
+    ) -> Vec<(usize, egui::Pos2, Mass, Option<egui::Pos2>)> {
+        let Some(m) = self.masses_moved() else {
             return Vec::new();
         };
-        let vp = self.marker_viewport(julia_pane);
+        let v = self.mass_velocities_now();
         m.list()
             .iter()
             .enumerate()
@@ -265,44 +465,59 @@ impl FractadyneApp {
                 let at = match self.pointer.mass_drag {
                     Some(MassDrag {
                         index,
+                        kind: DragKind::Move,
                         shown: Some(p),
                         ..
                     }) if index == i => p,
                     _ => (mass.x, mass.y),
                 };
-                let (px, py) = vp.pixel_of_f64(at);
-                (
-                    i,
-                    egui::pos2(
-                        rect.min.x + (px / ppp) as f32,
-                        rect.min.y + (py / ppp) as f32,
-                    ),
-                    *mass,
-                )
+                let (vx, vy) = v[i];
+                let tip = (vx != 0.0 || vy != 0.0).then(|| {
+                    self.marker_screen(
+                        rect,
+                        ppp,
+                        julia_pane,
+                        (at.0 + vx * ARROW_TIME, at.1 + vy * ARROW_TIME),
+                    )
+                });
+                (i, self.marker_screen(rect, ppp, julia_pane, at), *mass, tip)
             })
             .collect()
     }
 
-    /// The marker within [`MARKER_REACH`] of `p`, the nearest.
+    /// The marker (or, with `tips`, a velocity arrow's tip, nearer than the rings) within
+    /// [`MARKER_REACH`] of `p`, the nearest: its index and whether it is a tip.
     fn mass_marker_at(
         &self,
         rect: egui::Rect,
         ppp: f64,
         p: egui::Pos2,
         julia_pane: bool,
-    ) -> Option<usize> {
-        self.mass_marker_points(rect, ppp, julia_pane)
+    ) -> Option<(usize, DragKind)> {
+        let points = self.mass_marker_points(rect, ppp, julia_pane);
+        let near = |q: egui::Pos2| q.distance(p) <= MARKER_REACH;
+        let tip = points
+            .iter()
+            .filter_map(|&(i, _, _, tip)| tip.filter(|&q| near(q)).map(|q| (i, q.distance(p))))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((i, _)) = tip {
+            return Some((i, DragKind::Velocity));
+        }
+        points
             .into_iter()
-            .map(|(i, q, _)| (i, q.distance(p)))
+            .map(|(i, q, _, _)| (i, q.distance(p)))
             .filter(|&(_, d)| d <= MARKER_REACH)
             .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
+            .map(|(i, _)| (i, DragKind::Move))
     }
 
-    /// A press on a marker drags its mass, not the pane (design §4 point 2). Returns whether a mass is
-    /// being dragged on this pane this frame, so the pane's own pan and turn step aside. In direct
-    /// arithmetic the picture follows the drag; deeper, where a moved mass needs a new reference orbit,
-    /// the marker moves and the mass takes its place on the release.
+    /// A press on a marker drags its mass, not the pane (design §4 point 2); on a velocity arrow's tip,
+    /// or with Shift held on the ring, it sets the mass's velocity (a throw, §18). Returns whether a
+    /// mass is being dragged on this pane this frame, so the pane's own pan and turn step aside. In
+    /// direct arithmetic the picture follows a move; deeper, where a moved mass needs a new reference
+    /// orbit, the marker moves and the mass takes its place on the release. At a time past 0 a drag
+    /// first makes the masses' places then their new start (it picks the mass up where it is) and
+    /// pauses the motion.
     pub(crate) fn mass_marker_drag(
         &mut self,
         response: &egui::Response,
@@ -320,15 +535,28 @@ impl FractadyneApp {
         }
         if response.drag_started_by(egui::PointerButton::Primary) {
             let press = ctx.input(|i| i.pointer.press_origin());
-            if let Some(index) = press.and_then(|p| self.mass_marker_at(rect, ppp, p, julia_pane)) {
+            let shift = ctx.input(|i| i.modifiers.shift);
+            if let Some((index, kind)) =
+                press.and_then(|p| self.mass_marker_at(rect, ppp, p, julia_pane))
+            {
+                let pinned = self.mass_motion().bodies[index].pinned;
+                let kind = if shift && !pinned {
+                    DragKind::Velocity
+                } else {
+                    kind
+                };
+                self.play_masses(false);
+                self.rebase_masses();
                 self.pointer.mass_drag = Some(MassDrag {
                     index,
                     julia_pane,
+                    kind,
                     shown: None,
                 });
             }
         }
-        let Some(MassDrag { index: i, .. }) = self.pointer.mass_drag.filter(on_this_pane) else {
+        let Some(MassDrag { index: i, kind, .. }) = self.pointer.mass_drag.filter(on_this_pane)
+        else {
             if response
                 .hover_pos()
                 .is_some_and(|p| self.mass_marker_at(rect, ppp, p, julia_pane).is_some())
@@ -344,24 +572,32 @@ impl FractadyneApp {
             .is_direct();
         if response.dragged_by(egui::PointerButton::Primary) {
             if let Some(p) = response.interact_pointer_pos() {
-                let l = p - rect.min;
-                let at = self
-                    .marker_viewport(julia_pane)
-                    .complex_at_pixel_f64(l.x as f64 * ppp, l.y as f64 * ppp);
-                if deep {
-                    self.pointer.mass_drag = Some(MassDrag {
-                        index: i,
-                        julia_pane,
-                        shown: Some(at),
-                    });
-                } else {
-                    self.move_mass(i, at);
+                let at = self.marker_plane(rect, ppp, julia_pane, p);
+                match kind {
+                    // A velocity changes no picture at time 0 (the drag made the time 0): set live.
+                    DragKind::Velocity => {
+                        if let Some(m) = self.masses.as_ref().and_then(|m| m.list().get(i).copied())
+                        {
+                            let v = ((at.0 - m.x) / ARROW_TIME, (at.1 - m.y) / ARROW_TIME);
+                            self.set_mass_velocity(i, v);
+                        }
+                    }
+                    DragKind::Move if deep => {
+                        self.pointer.mass_drag = Some(MassDrag {
+                            index: i,
+                            julia_pane,
+                            kind,
+                            shown: Some(at),
+                        });
+                    }
+                    DragKind::Move => self.move_mass(i, at),
                 }
             }
         }
         if response.drag_stopped() || !ctx.input(|inp| inp.pointer.primary_down()) {
             if let Some(MassDrag {
                 index,
+                kind: DragKind::Move,
                 shown: Some(at),
                 ..
             }) = self.pointer.mass_drag
@@ -374,8 +610,10 @@ impl FractadyneApp {
         true
     }
 
-    /// Put mass `i` at `(x, y)`, keeping the rest.
+    /// Put mass `i` at `(x, y)`, keeping the rest (at a time past 0, from the masses' places then:
+    /// [`Self::rebase_masses`]).
     fn move_mass(&mut self, i: usize, (x, y): (f64, f64)) {
+        self.rebase_masses();
         let Some(m) = self.masses.as_ref() else {
             return;
         };
@@ -383,12 +621,26 @@ impl FractadyneApp {
         let Some(mass) = list.get_mut(i) else { return };
         mass.x = x;
         mass.y = y;
-        self.masses = Some(Masses::new(list, m.falloff, m.momentum()));
+        self.masses = Some(Masses::new(list, m.falloff, m.momentum()).with_motion(*m.motion()));
     }
 
-    /// Draw the masses' markers on `painter` (a pane's `rect`), after the picture: a ring at each mass
-    /// with a plus for a pull or a minus for a push, a turning arc for a swirl, and its number; the one
-    /// under the pointer or being dragged in the accent color.
+    /// Mass `i`'s start velocity put at `v` (at a time past 0, from the masses' places then).
+    fn set_mass_velocity(&mut self, i: usize, (vx, vy): (f64, f64)) {
+        self.rebase_masses();
+        if let Some(m) = self.masses.take() {
+            let mut motion = *m.motion();
+            if i < m.list().len() && vx.is_finite() && vy.is_finite() {
+                motion.bodies[i].vx = vx;
+                motion.bodies[i].vy = vy;
+            }
+            self.masses = Some(m.with_motion(motion));
+        }
+    }
+
+    /// Draw the masses' markers on `painter` (a pane's `rect`), after the picture: the trails behind
+    /// them (§18), then a ring at each mass with a plus for a pull or a minus for a push, a turning arc
+    /// for a swirl, its velocity arrow, and its number; the one under the pointer or being dragged in
+    /// the accent color.
     pub(crate) fn draw_mass_markers(
         &self,
         painter: &egui::Painter,
@@ -400,12 +652,25 @@ impl FractadyneApp {
         if !self.mass_markers_shown(julia_pane) {
             return;
         }
-        let hot = self
-            .pointer
-            .mass_drag
-            .map(|d| d.index)
-            .or_else(|| hover.and_then(|p| self.mass_marker_at(rect, ppp, p, julia_pane)));
-        for (i, p, m) in self.mass_marker_points(rect, ppp, julia_pane) {
+        if self.mass_play.trails {
+            if let Some(trail) = self.mass_trail() {
+                let n = self.masses.as_ref().map_or(0, |m| m.list().len());
+                let stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_white_alpha(150));
+                for j in 0..n {
+                    let pts: Vec<egui::Pos2> = trail
+                        .iter()
+                        .map(|p| self.marker_screen(rect, ppp, julia_pane, p[j]))
+                        .collect();
+                    painter.add(egui::Shape::line(pts, stroke));
+                }
+            }
+        }
+        let hot = self.pointer.mass_drag.map(|d| d.index).or_else(|| {
+            hover
+                .and_then(|p| self.mass_marker_at(rect, ppp, p, julia_pane))
+                .map(|h| h.0)
+        });
+        for (i, p, m, tip) in self.mass_marker_points(rect, ppp, julia_pane) {
             if !rect.expand(MARKER_REACH).contains(p) {
                 continue;
             }
@@ -415,6 +680,15 @@ impl FractadyneApp {
                 egui::Color32::WHITE
             };
             let stroke = egui::Stroke::new(1.5_f32, col);
+            if let Some(tip) = tip.filter(|&q| q.distance(p) > MARKER_R + 2.0) {
+                // The arrow from the ring's edge to the tip, with a head and a handle to drag.
+                let dir = (tip - p).normalized();
+                painter.line_segment([p + dir * MARKER_R, tip], stroke);
+                let side = egui::vec2(-dir.y, dir.x) * 4.0;
+                painter.line_segment([tip, tip - dir * 7.0 + side], stroke);
+                painter.line_segment([tip, tip - dir * 7.0 - side], stroke);
+                painter.circle_stroke(tip, TIP_R, egui::Stroke::new(1.0_f32, col));
+            }
             painter.circle_filled(p, MARKER_R + 2.0, egui::Color32::from_black_alpha(110));
             painter.circle_stroke(p, MARKER_R, stroke);
             let h = MARKER_R * 0.55;

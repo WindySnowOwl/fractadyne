@@ -15,20 +15,27 @@ fn bits(s: &State) -> Vec<u64> {
         .collect()
 }
 
+/// `masses` with their motion at time `t`.
+fn at_time(masses: &Masses, t: f64) -> Masses {
+    masses.clone().with_motion(Motion {
+        t,
+        ..*masses.motion()
+    })
+}
+
 /// The step: a power of two from the quickest turn (the least softness, the strongest pull), at least
 /// `DT_MIN`; the free step when nothing pulls.
 #[test]
 fn the_step_is_a_power_of_two_from_the_quickest_turn() {
-    let (binary, _) = Preset::Binary.setup();
+    let binary = Preset::Binary.setup();
     let dt = step_for(&binary);
     assert_eq!(
         dt,
         1.0 / 256.0,
         "binary: τ = 0.05·√(2/0.05) = 0.316, over 64, down to 2⁻⁸"
     );
-    let (eight, _) = Preset::Eight.setup();
     assert_eq!(
-        step_for(&eight),
+        step_for(&Preset::Eight.setup()),
         1.0 / 512.0,
         "eight: τ² = 2.598·0.05³/0.012"
     );
@@ -82,9 +89,9 @@ fn the_step_is_a_power_of_two_from_the_quickest_turn() {
 /// middle at v = √(r·a), a the pull each feels; after 2πr/v both are back where they started.
 #[test]
 fn the_binary_comes_back_after_its_period() {
-    let (masses, motion) = Preset::Binary.setup();
+    let masses = Preset::Binary.setup();
     let period = Preset::Binary.period().unwrap();
-    let mut track = Track::new(&masses, &motion);
+    let mut track = Track::new(&masses);
     let start = track.state_at(0.0);
     let back = track.state_at(period);
     assert!(
@@ -94,8 +101,8 @@ fn the_binary_comes_back_after_its_period() {
     );
     // Half way round, each is where the other started.
     let half = track.state_at(period / 2.0);
-    let swapped = |a: (f64, f64), b: (f64, f64)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
-    assert!(swapped(half.p[0], start.p[1]) < 1e-6 && swapped(half.p[1], start.p[0]) < 1e-6);
+    let d = |a: (f64, f64), b: (f64, f64)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
+    assert!(d(half.p[0], start.p[1]) < 1e-6 && d(half.p[1], start.p[0]) < 1e-6);
 }
 
 /// Every looping preset closes within its tolerance after its period; the figure eight (the softened
@@ -109,10 +116,10 @@ fn every_looping_preset_closes() {
         (Preset::Triangle, 1e-6),
         (Preset::Eight, 1e-9),
     ] {
-        let (masses, motion) = p.setup();
+        let masses = p.setup();
         let n = masses.list().len();
         let period = p.period().unwrap();
-        let mut track = Track::new(&masses, &motion);
+        let mut track = Track::new(&masses);
         let start = track.state_at(0.0);
         let one = track.state_at(period);
         assert!(
@@ -132,8 +139,7 @@ fn every_looping_preset_closes() {
     }
     assert_eq!(Preset::Rosette.period(), None);
     // The rosette turns: after the planet's circle period it is not back.
-    let (masses, motion) = Preset::Rosette.setup();
-    let mut track = Track::new(&masses, &motion);
+    let mut track = Track::new(&Preset::Rosette.setup());
     let start = track.state_at(0.0);
     assert!(apart(&start, &track.state_at(Preset::Planet.period().unwrap()), 2) > 0.05);
 }
@@ -143,7 +149,7 @@ fn every_looping_preset_closes() {
 /// oscillates instead of drifting.
 #[test]
 fn energy_stays_bounded_for_equal_pulls() {
-    let (masses, motion) = Preset::Eight.setup();
+    let masses = Preset::Eight.setup();
     let g = masses.list()[0].pull;
     let s = masses.list()[0].soft;
     let energy = |st: &State| {
@@ -158,7 +164,7 @@ fn energy_stays_bounded_for_equal_pulls() {
         }
         e
     };
-    let mut track = Track::new(&masses, &motion);
+    let mut track = Track::new(&masses);
     let dt = track.dt();
     let e0 = energy(&track.state_at(0.0));
     let worst = (1..=100)
@@ -172,7 +178,7 @@ fn energy_stays_bounded_for_equal_pulls() {
 /// too.
 #[test]
 fn the_same_time_gives_the_same_bytes() {
-    let (masses, motion) = Preset::Eight.setup();
+    let masses = Preset::Eight.setup();
     let dt = step_for(&masses);
     // Times either side of the first checkpoints (4096 steps), one between steps.
     let times = [
@@ -186,20 +192,21 @@ fn the_same_time_gives_the_same_bytes() {
     ];
     let fresh: Vec<Vec<u64>> = times
         .iter()
-        .map(|&t| bits(&Track::new(&masses, &motion).state_at(t)))
+        .map(|&t| bits(&Track::new(&masses).state_at(t)))
         .collect();
-    let mut one = Track::new(&masses, &motion);
+    let mut one = Track::new(&masses);
     for (t, want) in times.iter().zip(&fresh) {
         assert_eq!(&bits(&one.state_at(*t)), want, "t = {t}");
     }
     // Again, in the other order.
-    let mut back = Track::new(&masses, &motion);
+    let mut back = Track::new(&masses);
     for (t, want) in times.iter().zip(&fresh).rev() {
         assert_eq!(&bits(&back.state_at(*t)), want, "t = {t} (backwards)");
     }
-    // And `masses_at` agrees with the track.
-    let m = masses_at(&masses, &Motion { t: 9.0, ..motion });
-    let s = Track::new(&masses, &motion).state_at(9.0);
+    // And `Masses::moved` agrees with the track, and has no motion of its own.
+    let m = at_time(&masses, 9.0).moved();
+    assert!(!m.moving());
+    let s = Track::new(&masses).state_at(9.0);
     for (j, mass) in m.list().iter().enumerate() {
         assert_eq!(
             (mass.x.to_bits(), mass.y.to_bits()),
@@ -208,12 +215,14 @@ fn the_same_time_gives_the_same_bytes() {
     }
 }
 
-/// At time 0 the masses are the start, bit for bit; the time is held to 0..=T_MAX.
+/// At time 0 the masses are the start, bit for bit, without a motion; the time is held to 0..=T_MAX.
 #[test]
 fn at_time_zero_the_masses_are_the_start() {
     for p in Preset::ALL {
-        let (masses, motion) = p.setup();
-        assert_eq!(masses_at(&masses, &motion), masses, "{p:?}");
+        let masses = p.setup();
+        assert!(masses.moving(), "{p:?}");
+        assert_eq!(masses.moved(), masses.at_rest(), "{p:?}");
+        assert_eq!(masses.moved().list(), masses.list(), "{p:?}");
     }
     let held = |t: f64| {
         Motion {
@@ -235,26 +244,35 @@ fn at_time_zero_the_masses_are_the_start() {
     }
     .held();
     assert_eq!((b.vx, b.vy, b.pinned), (0.0, 0.0, true));
+    // `with_motion` holds what it is given.
+    let m = Preset::Binary.setup().with_motion(Motion {
+        t: f64::NAN,
+        ..Motion::default()
+    });
+    assert_eq!(m.motion().t, 0.0);
 }
 
 /// A pinned mass stays put, bit for bit, whatever its velocity and the pulls on it; the others still
 /// feel its pull.
 #[test]
 fn a_pinned_mass_stays_put() {
-    let (masses, mut motion) = Preset::Planet.setup();
+    let planet = Preset::Planet.setup();
+    let mut motion = *planet.motion();
     motion.bodies[0].vx = 0.3;
-    let mut track = Track::new(&masses, &motion);
+    let masses = planet.with_motion(motion);
+    let sun = masses.list()[0];
+    let mut track = Track::new(&masses);
     for t in [1.0, 7.5, 40.0] {
         let s = track.state_at(t);
         assert_eq!(
             (s.p[0].0.to_bits(), s.p[0].1.to_bits()),
-            (masses.list()[0].x.to_bits(), masses.list()[0].y.to_bits())
+            (sun.x.to_bits(), sun.y.to_bits())
         );
         assert_eq!(s.v[0], (0.0, 0.0));
     }
     // The planet goes round it: at a quarter period it is above the sun.
     let quarter = track.state_at(Preset::Planet.period().unwrap() / 4.0);
-    assert!((quarter.p[1].0 - masses.list()[0].x).abs() < 1e-3 && quarter.p[1].1 > 0.85);
+    assert!((quarter.p[1].0 - sun.x).abs() < 1e-3 && quarter.p[1].1 > 0.85);
 }
 
 /// A mass accelerates by the field the other masses make at its place: what `Masses::force` gives an
@@ -286,19 +304,15 @@ fn a_mass_feels_the_field_the_orbits_feel() {
     ];
     for falloff in [Falloff::Plane, Falloff::Space] {
         let masses = Masses::new(list, falloff, 0.0);
-        let track = Track::new(&masses, &Motion::default());
-        let p = track.checkpoints[0].p;
-        let a = track.accel(&p);
+        let track = Track::new(&masses);
+        let a = track.accel(&track.checkpoints[0].p);
         for j in 0..3 {
-            let others = Masses::new(
-                list.iter()
-                    .enumerate()
-                    .filter(|&(k, _)| k != j)
-                    .map(|(_, m)| *m),
-                falloff,
-                0.0,
-            );
-            let (fx, fy) = others.force(list[j].x, list[j].y);
+            let others = list
+                .iter()
+                .enumerate()
+                .filter(|&(k, _)| k != j)
+                .map(|(_, m)| *m);
+            let (fx, fy) = Masses::new(others, falloff, 0.0).force(list[j].x, list[j].y);
             assert_eq!(
                 (a[j].0.to_bits(), a[j].1.to_bits()),
                 (fx.to_bits(), fy.to_bits()),
@@ -313,6 +327,17 @@ fn a_mass_feels_the_field_the_orbits_feel() {
 #[test]
 fn masses_that_meet_pass_through() {
     for falloff in [Falloff::Plane, Falloff::Space] {
+        let mut motion = Motion::default();
+        motion.bodies[0] = Body {
+            vx: 0.6,
+            vy: 0.0,
+            pinned: false,
+        };
+        motion.bodies[1] = Body {
+            vx: -0.6,
+            vy: 0.0,
+            pinned: false,
+        };
         let masses = Masses::new(
             [
                 Mass {
@@ -328,19 +353,9 @@ fn masses_that_meet_pass_through() {
             ],
             falloff,
             0.0,
-        );
-        let mut motion = Motion::default();
-        motion.bodies[0] = Body {
-            vx: 0.6,
-            vy: 0.0,
-            pinned: false,
-        };
-        motion.bodies[1] = Body {
-            vx: -0.6,
-            vy: 0.0,
-            pinned: false,
-        };
-        let mut track = Track::new(&masses, &motion);
+        )
+        .with_motion(motion);
+        let mut track = Track::new(&masses);
         let mut crossed = false;
         for k in 1..=40 {
             let s = track.state_at(k as f64 * 0.1);
@@ -360,15 +375,41 @@ fn masses_that_meet_pass_through() {
 /// is going on from the old one, bit for bit when the time is a whole number of steps.
 #[test]
 fn a_rebased_start_goes_on_as_before() {
-    let (masses, motion) = Preset::Triangle.setup();
+    let masses = Preset::Triangle.setup();
     let dt = step_for(&masses);
     let t = 1000.0 * dt;
-    let (moved, again) = rebased(&masses, &Motion { t, ..motion });
-    assert_eq!(again.t, 0.0);
-    assert_eq!(step_for(&moved), dt);
-    let later = Track::new(&masses, &motion).state_at(t + 300.0 * dt);
-    let from_new = Track::new(&moved, &again).state_at(300.0 * dt);
+    let again = rebased(&at_time(&masses, t));
+    assert_eq!(again.motion().t, 0.0);
+    assert_eq!(step_for(&again), dt);
+    let later = Track::new(&masses).state_at(t + 300.0 * dt);
+    let from_new = Track::new(&again).state_at(300.0 * dt);
     assert_eq!(bits(&later), bits(&from_new));
+}
+
+/// The key tells motions apart (a motion that says anything), and is the standing masses' key without
+/// one; `Preset::of` knows a preset's start, and no longer once a setting moves a bit.
+#[test]
+fn the_key_and_the_preset_follow_the_motion() {
+    let eight = Preset::Eight.setup();
+    assert_ne!(eight.key(), eight.at_rest().key());
+    assert_ne!(at_time(&eight, 1.0).key(), eight.key());
+    assert_eq!(
+        Masses::new(eight.list().to_vec(), eight.falloff, 0.0).key(),
+        eight.at_rest().key()
+    );
+    for p in Preset::ALL {
+        assert_eq!(Preset::of(&p.setup()), Some(p));
+        assert_eq!(
+            Preset::of(&at_time(&p.setup(), 3.0)),
+            Some(p),
+            "the time aside"
+        );
+    }
+    let mut list = eight.list().to_vec();
+    list[1].pull = f64::from_bits(list[1].pull.to_bits() + 1);
+    let nudged = Masses::new(list, eight.falloff, 0.0).with_motion(*eight.motion());
+    assert_eq!(Preset::of(&nudged), None);
+    assert_eq!(Preset::of(&eight.at_rest()), None);
 }
 
 /// The motion's bookkeeping: a removed mass's body goes, the rest move down; `is_set` says whether a

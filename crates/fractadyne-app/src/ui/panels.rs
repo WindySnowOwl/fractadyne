@@ -2038,12 +2038,19 @@ impl FractadyneApp {
                 // The masses (design/masses.md §4 point 1, §15), for a family that takes them; open from
                 // the start when the view has some.
                 if self.fractal.takes_masses() {
-                    egui::CollapsingHeader::new(tr!(masses_section))
+                    let held = self.dialogs.uitest_masses_scroll.then_some(true);
+                    let r = egui::CollapsingHeader::new(tr!(masses_section))
                         .id_salt("fractadyne.panel.masses")
                         .default_open(self.masses.is_some())
-                        .show(ui, |ui| self.masses_section(ui))
-                        .header_response
-                        .on_hover_text(tr!(masses_section_hover));
+                        .open(held)
+                        .show(ui, |ui| self.masses_section(ui));
+                    if held.is_some() {
+                        // The Motion rows at the bottom of the section in view (the walk's screen).
+                        if let Some(body) = &r.body_response {
+                            ui.scroll_to_rect(body.rect, Some(egui::Align::Max));
+                        }
+                    }
+                    r.header_response.on_hover_text(tr!(masses_section_hover));
                 }
                 let effects = egui::CollapsingHeader::new(tr!(panel_section_effects))
                     .id_salt("fractadyne.panel.effects")

@@ -81,8 +81,10 @@ mod formula_slice;
 mod formula_sliders;
 mod fractal;
 mod life_view;
+mod mass_motion;
 mod masses_text;
 pub(crate) use life_view::UiPointer;
+use mass_motion::{MassPlay, MassTrackEntry};
 mod lsystem_view;
 mod driver_cache;
 mod gpu_choice;
@@ -8086,6 +8088,9 @@ struct DialogState {
     /// `--uitest` only: scroll the panel to the Effects header while it is held open (the
     /// `edge-shade-panel` screen, whose rows are below the fold otherwise).
     uitest_effects_scroll: bool,
+    /// `--uitest` only: hold the Masses section open and scroll the panel to its Motion rows (the
+    /// `mass-motion-eight` screen, design/masses.md §18).
+    uitest_masses_scroll: bool,
     /// `--uitest` only: scroll the panel to the Inside trap row (the `inside-own-trap` screen).
     uitest_inside_trap_scroll: bool,
     /// `--uitest` only: scroll the panel to the rotation dial in Navigate (the `turned-dial*`
@@ -8431,9 +8436,15 @@ struct FractadyneApp {
     /// Julia constant and degree they were found for: found once, not every frame.
     cycle_stop_cache: std::cell::RefCell<Option<CycleStopEntry>>,
     /// The masses that pull, push or swirl the orbits (design/masses.md): `None`, the fractal's own
-    /// step. Set by `--mass` for now (design step 3); the panel, the session and the view files come
-    /// with steps 6 and 7.
+    /// step. Set by the panel, the session, view files, tours and `--mass`. With a motion (§18) these
+    /// are where the masses START: every frame iterates with them where the motion has them at its
+    /// time ([`Self::masses_moved`]).
     pub(crate) masses: Option<fractadyne_core::masses::Masses>,
+    /// The masses' motion's track and the masses at the time last asked (design/masses.md §18): built
+    /// once a start, stepped on as the time moves ([`Self::masses_moved`]).
+    mass_track: std::cell::RefCell<Option<MassTrackEntry>>,
+    /// Whether the masses' motion is playing, and how fast (the Masses section's Motion row).
+    pub(crate) mass_play: MassPlay,
     /// The masses `--mass` gave, kept to put back after a harness loads its location file
     /// ([`Self::keep_cli_masses`]): a view file without masses has none (format 9), and the command
     /// line's ask wins.
@@ -9592,6 +9603,8 @@ impl FractadyneApp {
             basin_cache: std::cell::RefCell::new(None),
             cycle_stop_cache: std::cell::RefCell::new(None),
             masses: None,
+            mass_track: std::cell::RefCell::new(None),
+            mass_play: MassPlay::default(),
             cli_masses: None,
             playback: None,
             last_script: s.last_script.clone().map(std::path::PathBuf::from),
@@ -9760,6 +9773,7 @@ impl FractadyneApp {
                 uitest_advanced_open: None,
                 uitest_effects_open: None,
                 uitest_effects_scroll: false,
+                uitest_masses_scroll: false,
                 uitest_inside_trap_scroll: false,
                 uitest_navigate_scroll: false,
                 uitest_angle_scroll: false,
@@ -10223,27 +10237,36 @@ impl FractadyneApp {
         }
     }
 
-    /// The masses (design/masses.md), for every launch: `--mass X,Y,PULL[,SWIRL[,SOFT]]`, up to four,
-    /// `--mass-falloff 1|2` and `--mass-momentum M` (0 to 0.95, §17). A value the arithmetic would
-    /// repair (`Mass::held`, `Masses::new`) is refused here instead: a typed setting is never changed
-    /// without a word. A render of a family the masses do not apply to is refused too; a window just
-    /// leaves them off (`masses_now`).
+    /// The masses (design/masses.md), for every launch: `--mass X,Y,PULL[,SWIRL[,SOFT[,VX,VY[,PIN]]]]`,
+    /// up to four (VX and VY the start velocity, PIN 1 for a pinned mass, §18), or `--mass-preset NAME`
+    /// (a ready-made motion); `--mass-falloff 1|2`, `--mass-momentum M` (0 to 0.95, §17) and
+    /// `--mass-time T` (how far along the motion is, 0 to 1000). A value the arithmetic would repair
+    /// (`Mass::held`, `Masses::new`) is refused here instead: a typed setting is never changed without a
+    /// word. A render of a family the masses do not apply to is refused too; a window just leaves them
+    /// off (`masses_now`).
     fn apply_cli_masses(&mut self, args: &[String]) {
+        use fractadyne_core::masses::motion::{Body, Motion, Preset, T_MAX};
         use fractadyne_core::masses::{Falloff, Mass, Masses, MASSES_MAX, MOMENTUM_MAX, SOFT_MIN};
         let mass_args: Vec<&String> = args
             .windows(2)
             .filter(|w| w[0] == "--mass")
             .map(|w| &w[1])
             .collect();
-        let falloff_arg = args
-            .windows(2)
-            .find(|w| w[0] == "--mass-falloff")
-            .map(|w| w[1].as_str());
-        let momentum_arg = args
-            .windows(2)
-            .find(|w| w[0] == "--mass-momentum")
-            .map(|w| w[1].as_str());
-        if mass_args.is_empty() && falloff_arg.is_none() && momentum_arg.is_none() {
+        let value_of = |flag: &str| {
+            args.windows(2)
+                .find(|w| w[0] == flag)
+                .map(|w| w[1].as_str())
+        };
+        let falloff_arg = value_of("--mass-falloff");
+        let momentum_arg = value_of("--mass-momentum");
+        let time_arg = value_of("--mass-time");
+        let preset_arg = value_of("--mass-preset");
+        if mass_args.is_empty()
+            && falloff_arg.is_none()
+            && momentum_arg.is_none()
+            && time_arg.is_none()
+            && preset_arg.is_none()
+        {
             return;
         }
         if mass_args.len() > MASSES_MAX {
@@ -10254,11 +10277,24 @@ impl FractadyneApp {
             eprintln!("fractadyne: --mass: masses apply to the Mandelbrot set, the Multibrot sets and Burning Ship (and their Julia sets) only.");
             crate::exit(2)
         }
+        let preset = preset_arg.map(|name| match Preset::from_key(name.trim()) {
+            Some(p) if mass_args.is_empty() && falloff_arg.is_none() => p,
+            Some(_) => {
+                eprintln!("fractadyne: --mass-preset sets the masses and their falloff: give it without --mass and --mass-falloff.");
+                crate::exit(2)
+            }
+            None => {
+                let names: Vec<&str> = Preset::ALL.iter().map(|p| p.key()).collect();
+                eprintln!("fractadyne: --mass-preset '{name}': one of {}.", names.join(", "));
+                crate::exit(2)
+            }
+        });
         let mut list = Vec::new();
+        let mut motion = Motion::default();
         for a in &mass_args {
             let parts: Vec<&str> = a.split(',').map(str::trim).collect();
-            if !(3..=5).contains(&parts.len()) {
-                eprintln!("fractadyne: --mass '{a}': give X,Y,PULL and, if wanted, SWIRL and SOFT, separated by commas.");
+            if !(3..=8).contains(&parts.len()) || parts.len() == 6 {
+                eprintln!("fractadyne: --mass '{a}': give X,Y,PULL and, if wanted, SWIRL, SOFT, then VX,VY (the start velocity) and PIN (1 for a pinned mass), separated by commas.");
                 crate::exit(2)
             }
             let num = |k: usize| {
@@ -10279,6 +10315,21 @@ impl FractadyneApp {
             if m.soft < SOFT_MIN {
                 eprintln!("fractadyne: --mass '{a}': SOFT must be {SOFT_MIN} or more.");
                 crate::exit(2)
+            }
+            let pinned = match parts.get(7) {
+                None | Some(&"0") => false,
+                Some(&"1") => true,
+                Some(p) => {
+                    eprintln!("fractadyne: --mass '{a}': PIN is 1 (pinned) or 0, not {p}.");
+                    crate::exit(2)
+                }
+            };
+            if parts.len() > 5 {
+                motion.bodies[list.len()] = Body {
+                    vx: num(5),
+                    vy: num(6),
+                    pinned,
+                };
             }
             list.push(m);
         }
@@ -10304,7 +10355,28 @@ impl FractadyneApp {
                 }
             },
         };
-        self.masses = Some(Masses::new(list, falloff, momentum));
+        motion.t = match time_arg {
+            None => 0.0,
+            Some(v) => match v.trim().parse::<f64>() {
+                Ok(t) if (0.0..=T_MAX).contains(&t) => t,
+                _ => {
+                    eprintln!("fractadyne: --mass-time '{v}': a number from 0 to {T_MAX}.");
+                    crate::exit(2)
+                }
+            },
+        };
+        let masses = match preset {
+            Some(p) => {
+                let m = p.setup();
+                let bodies = m.motion().bodies;
+                Masses::new(m.list().to_vec(), m.falloff, momentum).with_motion(Motion {
+                    bodies,
+                    t: motion.t,
+                })
+            }
+            None => Masses::new(list, falloff, momentum).with_motion(motion),
+        };
+        self.masses = Some(masses);
         self.cli_masses = self.masses.clone();
         // With masses there is no distance estimate (`caps_now`): a distance coloring or effect asked
         // for changes nothing, and is said, as a family's own lack is in `apply_cli_render`.
@@ -21578,6 +21650,8 @@ impl eframe::App for FractadyneApp {
         if self.playback.is_some() && self.advance_playback(ctx) {
             self.schedule_repaint(ctx);
         }
+        // The masses' motion playing (design/masses.md §18): the time moves on before anything renders.
+        self.mass_play_tick(ctx);
 
         // CLI auto-benchmark: once the tour has finished and produced a report, print
         // + save it and quit.

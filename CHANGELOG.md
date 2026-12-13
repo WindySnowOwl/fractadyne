@@ -67,8 +67,19 @@ detail is in the git history.
   says the masses are why. The Basins inside colors a Julia set's inside one color (the masses move
   the cycle it is colored by). The session, saved views, bookmarks, shared locations and exported
   images keep the masses, every setting exactly, and a tour's keyframes can place them and move them
-  (`masses`, `masses_falloff`, tour format 7; `masses_momentum`, format 8). Masses that orbit each
-  other are planned.
+  (`masses`, `masses_falloff`, tour format 7; `masses_momentum`, format 8).
+- **The masses can move in each other's pull.** Give a mass a velocity, or pick a preset in the
+  Masses section's Motion rows, and press play: each mass is pulled by the others as the orbits are,
+  a push drives the others off and a swirl sends them round, and the set reshapes as they go. A
+  pinned mass stays put, like a sun. The presets are a binary pair, a planet circling a sun, a
+  rosette, a turning triangle and a figure eight; all but the rosette come back to where they
+  started, so their motion loops. Each mass's arrow shows its velocity: drag its tip to change it,
+  or Shift-drag the mass to throw it, and its trail shows where it has been. The Time row scrubs
+  the motion, and the same time gives the same picture on every machine. Shallow views play
+  smoothly; deeper ones go on one finished picture at a time. Saved views, the session and
+  exported images keep the motion and its time (view format 11), a tour can play it (`masses_time`,
+  `masses_preset`, a mass's velocity and pin; tour format 9), and the command line takes
+  `--mass-time`, `--mass-preset` and a mass's velocity and pin.
 - **The inside can show how far each point is from the edge.** Inside ▸ Distance colors each bulb
   and minibrot by how far each point lies from its edge, through the inside palette: gradients that
   follow each component's shape in toward its middle, so the inside reads as shapes with depth

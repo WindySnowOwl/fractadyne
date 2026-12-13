@@ -33,11 +33,17 @@ use serde::Deserialize;
 ///
 /// 8 — a keyframe's `masses_momentum` (design/masses.md §17), gliding as the masses do. Bumped and
 /// refused in an older format: an older build plays the masses without it.
-pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 8;
+///
+/// 9 — the masses' motion (design/masses.md §18): a mass's sixth to eighth numbers (its start
+/// velocity and pin), `masses_time` (how far along the motion is, gliding) and `masses_preset`. Bumped
+/// and refused in an older format: an older build plays the masses standing where they start.
+pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 9;
 /// The first format whose keyframes may place masses.
 pub(crate) const MASSES_FORMAT: u32 = 7;
 /// The first format whose keyframes may give the masses momentum.
 pub(crate) const MOMENTUM_FORMAT: u32 = 8;
+/// The first format whose keyframes may set the masses moving.
+pub(crate) const MOTION_FORMAT: u32 = 9;
 /// The first format that may slice a formula.
 pub(crate) const SLICE_FORMAT: u32 = 5;
 /// The first format whose keyframes may change the coloring.
@@ -761,11 +767,21 @@ struct KeyframeFile {
     coloring: Option<toml::Table>,
     // --- the masses (design/masses.md §15) ---
     /// The masses here (format 7): each `[X, Y, PULL, SWIRL, SOFT]` (three to five numbers, as
-    /// `--mass` takes them), at most four; `[]` for none. INTERPOLATED along a glide to the next
-    /// keyframe's when it has as many under the same falloff, else stepped at the keyframe. Inherited
+    /// `--mass` takes them) and from format 9 `[.., VX, VY, PIN]` (their motion's start velocity and
+    /// pin, §18), at most four; `[]` for none. INTERPOLATED along a glide to the next keyframe's when
+    /// it has as many under the same falloff (and pins), else stepped at the keyframe. Inherited
     /// forward from none.
     #[serde(default)]
     masses: Option<Vec<Vec<f64>>>,
+    /// How far along the masses' motion is here (format 9, design/masses.md §18), 0 to 1000.
+    /// INTERPOLATED as the masses are, so two keyframes play the motion between their times;
+    /// inherited forward from 0.
+    #[serde(default)]
+    masses_time: Option<f64>,
+    /// A ready-made motion's masses here (format 9): `binary`, `planet`, `rosette`, `triangle` or
+    /// `eight`, in place of `masses` and `masses_falloff`.
+    #[serde(default)]
+    masses_preset: Option<String>,
     /// How their pull falls off (format 7): 1 for 1/r, 2 for 1/r². Inherited forward from 1.
     #[serde(default)]
     masses_falloff: Option<u8>,
@@ -776,15 +792,18 @@ struct KeyframeFile {
 }
 
 /// A keyframe's masses (format 7, design/masses.md §15): each `[X, Y, PULL, SWIRL, SOFT]`, three to
-/// five numbers as `--mass` takes them, at most `MASSES_MAX`, every number finite and the softness at
-/// least `SOFT_MIN`; `None` for an empty list. Refused rather than repaired, as a tour's other numbers
-/// are: a tour is written to be played as written.
+/// five numbers as `--mass` takes them, or from format 9 seven or eight with the motion's start
+/// velocity and pin (§18), at most `MASSES_MAX`, every number finite, the softness at least `SOFT_MIN`
+/// and a pin 0 or 1; the motion's time `t`; `None` for an empty list. Refused rather than repaired, as
+/// a tour's other numbers are: a tour is written to be played as written.
 fn tour_masses(
     id: &str,
     list: &[Vec<f64>],
     falloff: fractadyne_core::masses::Falloff,
     momentum: f64,
+    t: f64,
 ) -> Result<Option<fractadyne_core::masses::Masses>, String> {
+    use fractadyne_core::masses::motion::{Body, Motion};
     use fractadyne_core::masses::{Mass, Masses, MASSES_MAX, SOFT_MIN};
     if list.len() > MASSES_MAX {
         return Err(format!(
@@ -793,9 +812,27 @@ fn tour_masses(
         ));
     }
     let mut out = Vec::with_capacity(list.len());
+    let mut motion = Motion {
+        t,
+        ..Motion::default()
+    };
     for (n, v) in list.iter().enumerate() {
-        if !(3..=5).contains(&v.len()) {
-            return Err(format!("keyframe {id}: mass {} is [X, Y, PULL] with SWIRL and SOFT if wanted, not {} numbers", n + 1, v.len()));
+        if !(3..=8).contains(&v.len()) || v.len() == 6 {
+            return Err(format!("keyframe {id}: mass {} is [X, Y, PULL] with SWIRL, SOFT, then VX, VY (its start velocity) and PIN if wanted, not {} numbers", n + 1, v.len()));
+        }
+        if v.get(7).is_some_and(|&p| p != 0.0 && p != 1.0) {
+            return Err(format!(
+                "keyframe {id}: mass {}'s PIN is 1 (pinned) or 0, not {}",
+                n + 1,
+                v[7]
+            ));
+        }
+        if v.len() > 5 {
+            motion.bodies[n] = Body {
+                vx: v[5],
+                vy: v[6],
+                pinned: v.get(7) == Some(&1.0),
+            };
         }
         if v.iter().any(|x| !x.is_finite()) {
             return Err(format!(
@@ -819,19 +856,45 @@ fn tour_masses(
         }
         out.push(m);
     }
-    Ok((!out.is_empty()).then(|| Masses::new(out, falloff, momentum)))
+    Ok((!out.is_empty()).then(|| Masses::new(out, falloff, momentum).with_motion(motion)))
 }
 
-/// The masses `ease` of the way from `a` to `b` (0 is `a`), each setting interpolated, the momentum
-/// too: `None` unless the two have as many masses under the same falloff (then a tour steps them at
-/// the keyframe).
+/// A keyframe's list of the masses in force, as a keyframe writes them: `[X, Y, PULL, SWIRL, SOFT]`,
+/// with `VX, VY, PIN` when they move.
+fn tour_mass_numbers(m: &fractadyne_core::masses::Masses) -> Vec<Vec<f64>> {
+    let bodies = m.motion().bodies;
+    m.list()
+        .iter()
+        .zip(bodies)
+        .map(|(m, b)| {
+            let mut v = vec![m.x, m.y, m.pull, m.swirl, m.soft];
+            if bodies.iter().any(|b| !b.is_default()) {
+                v.extend([b.vx, b.vy, f64::from(u8::from(b.pinned))]);
+            }
+            v
+        })
+        .collect()
+}
+
+/// The masses `ease` of the way from `a` to `b` (0 is `a`), each setting interpolated, the momentum,
+/// the motion's start velocities and its time too: `None` unless the two have as many masses under
+/// the same falloff with the same pins (then a tour steps them at the keyframe).
 pub(crate) fn masses_between(
     a: &fractadyne_core::masses::Masses,
     b: &fractadyne_core::masses::Masses,
     ease: f64,
 ) -> Option<fractadyne_core::masses::Masses> {
+    use fractadyne_core::masses::motion::{Body, Motion};
     use fractadyne_core::masses::{Mass, Masses};
-    if a.list().len() != b.list().len() || a.falloff != b.falloff {
+    let (ma, mb) = (a.motion(), b.motion());
+    let n = a.list().len();
+    if n != b.list().len()
+        || a.falloff != b.falloff
+        || ma.bodies[..n]
+            .iter()
+            .zip(&mb.bodies[..n])
+            .any(|(p, q)| p.pinned != q.pinned)
+    {
         return None;
     }
     let l = |x: f64, y: f64| x + (y - x) * ease;
@@ -842,7 +905,19 @@ pub(crate) fn masses_between(
         swirl: l(p.swirl, q.swirl),
         soft: l(p.soft, q.soft),
     });
-    Some(Masses::new(list, a.falloff, l(a.momentum(), b.momentum())))
+    let mut bodies = ma.bodies;
+    for (o, q) in bodies.iter_mut().zip(&mb.bodies).take(n) {
+        *o = Body {
+            vx: l(o.vx, q.vx),
+            vy: l(o.vy, q.vy),
+            ..*o
+        };
+    }
+    let motion = Motion {
+        bodies,
+        t: l(ma.t, mb.t),
+    };
+    Some(Masses::new(list, a.falloff, l(a.momentum(), b.momentum())).with_motion(motion))
 }
 
 /// The wave traps' phases a keyframe states, inherited forward, in degrees and unwrapped (`None`:
@@ -1044,7 +1119,9 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "rotate", ty: "float, degrees", default: "(inherit, else 0)", doc: "The view's rotation here, in degrees, positive turning the picture counterclockwise, and never wrapped: interpolated along the glide, so 0 here and 360 at the next keyframe turn the picture once around. A tour that never states it plays unturned. Up to a thousand turns either way." },
             SchemaField { name: "palette_offset", ty: "float, palette cycles", default: "(inherit, else the coloring's)", doc: "The palette's offset here (format 6), in palette cycles and never wrapped: interpolated along the glide, so 0 here and 2 at the next keyframe run the colors twice through their bands (color cycling), and a negative step runs them the other way. Two keyframes at the same place with `ease = \"linear\"` cycle the colors evenly while the camera stays still (a hold keeps its keyframe's offset). Up to a thousand cycles either way." },
             SchemaField { name: "coloring", ty: "table", default: "(inherit, else [render.coloring])", doc: "The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = \"stripe\", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = \"dissolve\"` crossfades the change. The palette is `palette`'s." },
-            SchemaField { name: "masses", ty: "array of [X, Y, PULL, SWIRL, SOFT]", default: "(inherit, else none)", doc: "The masses here (format 7), up to four, each as `--mass` takes it: where it sits, its pull (negative pushes), and if wanted its swirl and its softness (0.01 or more, default 0.05), as `masses = [[0.35, 0, 0.05, 0.02, 0.05], [-0.7, 0.45, -0.04]]`. `[]` removes them. They glide to the next keyframe's where it has as many under the same falloff, so a tour can move a mass or turn its pull up; otherwise they change at the keyframe. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only." },
+            SchemaField { name: "masses", ty: "array of [X, Y, PULL, SWIRL, SOFT, VX, VY, PIN]", default: "(inherit, else none)", doc: "The masses here (format 7), up to four, each as `--mass` takes it: where it sits, its pull (negative pushes), and if wanted its swirl and its softness (0.01 or more, default 0.05), as `masses = [[0.35, 0, 0.05, 0.02, 0.05], [-0.7, 0.45, -0.04]]`; from format 9 also VX and VY, its velocity where the masses start moving in each other's pull, and PIN, 1 to hold it in place (see `masses_time`). `[]` removes them. They glide to the next keyframe's where it has as many under the same falloff (and the same pins), so a tour can move a mass or turn its pull up; otherwise they change at the keyframe. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only." },
+            SchemaField { name: "masses_time", ty: "0 to 1000", default: "(inherit, else 0)", doc: "How far along the masses' motion the picture is (format 9): 0 where they start. Glides as the masses do, so two keyframes play the motion between their times; with `ease = \"linear\"` at a steady speed. The same time gives the same picture on every machine." },
+            SchemaField { name: "masses_preset", ty: "string", default: "(none)", doc: "Masses already moving in each other's pull, in place of `masses` and `masses_falloff` (format 9): \"binary\" (two circling each other, back where they started after 17.9), \"planet\" (one circling a pinned sun, 20.0), \"rosette\" (the planet started slower: its orbit turns as it goes and never comes back), \"triangle\" (three turning as one, 18.9) or \"eight\" (three chasing each other round a figure eight, 22.7). A tour that plays one of those times from 0 can repeat without a jump." },
             SchemaField { name: "masses_falloff", ty: "1 or 2", default: "(inherit, else 1)", doc: "How the masses' pull falls off with distance (format 7): 1 as 1/r, 2 as 1/r² (sharper close in, shorter reaching)." },
             SchemaField { name: "masses_momentum", ty: "0 to 0.95", default: "(inherit, else 0)", doc: "How much of its last pull an orbit keeps (format 8): the pull builds up like a velocity, which spreads the masses' effect further and adds speckle. Glides as the masses do." },
         ],
@@ -3276,27 +3353,84 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             coloring = Some(std::sync::Arc::new(list));
         }
         // The masses from here on (format 7): the list stated, or the ones in force under a new
-        // falloff or momentum (format 8); `[]` for none. Only on a family that takes them.
-        if k.masses.is_some() || k.masses_falloff.is_some() || k.masses_momentum.is_some() {
-            if sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < MASSES_FORMAT {
+        // falloff or momentum (format 8) or motion time (format 9), or a preset's (format 9); `[]`
+        // for none. Only on a family that takes them.
+        if k.masses.is_some()
+            || k.masses_falloff.is_some()
+            || k.masses_momentum.is_some()
+            || k.masses_time.is_some()
+            || k.masses_preset.is_some()
+        {
+            let version = sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN);
+            if version < MASSES_FORMAT {
                 let key = if k.masses.is_some() {
                     "masses"
                 } else if k.masses_falloff.is_some() {
                     "masses_falloff"
-                } else {
+                } else if k.masses_momentum.is_some() {
                     "masses_momentum"
+                } else if k.masses_time.is_some() {
+                    "masses_time"
+                } else {
+                    "masses_preset"
                 };
                 return Err(format!(
                     "keyframe {id}: `{key}` needs format_version = {MASSES_FORMAT}"
                 ));
             }
-            if k.masses_momentum.is_some()
-                && sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < MOMENTUM_FORMAT
-            {
+            if k.masses_momentum.is_some() && version < MOMENTUM_FORMAT {
                 return Err(format!(
                     "keyframe {id}: `masses_momentum` needs format_version = {MOMENTUM_FORMAT}"
                 ));
             }
+            let moving_list = k
+                .masses
+                .as_ref()
+                .is_some_and(|l| l.iter().any(|v| v.len() > 5));
+            if version < MOTION_FORMAT
+                && (k.masses_time.is_some() || k.masses_preset.is_some() || moving_list)
+            {
+                let key = if k.masses_time.is_some() {
+                    "masses_time"
+                } else if k.masses_preset.is_some() {
+                    "masses_preset"
+                } else {
+                    "a mass's VX, VY and PIN"
+                };
+                return Err(format!(
+                    "keyframe {id}: {key} needs format_version = {MOTION_FORMAT}"
+                ));
+            }
+            if k.masses_preset.is_some() && (k.masses.is_some() || k.masses_falloff.is_some()) {
+                return Err(format!(
+                    "keyframe {id}: masses_preset sets the masses and their falloff: give it without masses and masses_falloff"
+                ));
+            }
+            let t = match k.masses_time {
+                Some(t) if (0.0..=fractadyne_core::masses::motion::T_MAX).contains(&t) => t,
+                Some(t) => {
+                    return Err(format!(
+                        "keyframe {id}: masses_time = {t} — from 0 to {}",
+                        fractadyne_core::masses::motion::T_MAX
+                    ))
+                }
+                None => masses.as_ref().map_or(0.0, |m| m.motion().t),
+            };
+            let preset = match k.masses_preset.as_deref() {
+                None => None,
+                Some(name) => Some(
+                    fractadyne_core::masses::motion::Preset::from_key(name).ok_or_else(|| {
+                        let names: Vec<&str> = fractadyne_core::masses::motion::Preset::ALL
+                            .iter()
+                            .map(|p| p.key())
+                            .collect();
+                        format!(
+                            "keyframe {id}: masses_preset = \"{name}\" — one of {}",
+                            names.join(", ")
+                        )
+                    })?,
+                ),
+            };
             let momentum = match k.masses_momentum {
                 Some(m) if (0.0..=fractadyne_core::masses::MOMENTUM_MAX).contains(&m) => m,
                 Some(m) => {
@@ -3307,25 +3441,21 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
                 }
                 None => masses.as_ref().map_or(0.0, |m| m.momentum()),
             };
-            let falloff = match k.masses_falloff {
-                Some(p) => fractadyne_core::masses::Falloff::from_power(p).ok_or_else(|| {
-                    format!("keyframe {id}: masses_falloff = {p} — 1 for 1/r, 2 for 1/r²")
-                })?,
-                None => masses.as_ref().map(|m| m.falloff).unwrap_or_default(),
+            let falloff = match (preset, k.masses_falloff) {
+                (Some(p), _) => p.setup().falloff,
+                (None, Some(p)) => {
+                    fractadyne_core::masses::Falloff::from_power(p).ok_or_else(|| {
+                        format!("keyframe {id}: masses_falloff = {p} — 1 for 1/r, 2 for 1/r²")
+                    })?
+                }
+                (None, None) => masses.as_ref().map(|m| m.falloff).unwrap_or_default(),
             };
-            let list: Vec<Vec<f64>> = match &k.masses {
-                Some(l) => l.clone(),
-                None => masses
-                    .as_ref()
-                    .map(|m| {
-                        m.list()
-                            .iter()
-                            .map(|m| vec![m.x, m.y, m.pull, m.swirl, m.soft])
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+            let list: Vec<Vec<f64>> = match (preset, &k.masses) {
+                (Some(p), _) => tour_mass_numbers(&p.setup()),
+                (None, Some(l)) => l.clone(),
+                (None, None) => masses.as_ref().map(tour_mass_numbers).unwrap_or_default(),
             };
-            masses = tour_masses(&id, &list, falloff, momentum)?;
+            masses = tour_masses(&id, &list, falloff, momentum, t)?;
         }
         if masses.is_some() && !fractal.takes_masses() {
             return Err(format!(

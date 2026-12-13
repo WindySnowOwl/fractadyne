@@ -117,7 +117,7 @@ follows from that.
 | 6    | App plumbing: session, view keys, tour fields and keyframes, the command line, caches' keys, the derivative's tools off with their reasons                                                                             |
 | 7    | The interface: the panel section, the markers and their drag                                                                                                                                                           |
 | 8    | Momentum                                                                                                                                                                                                               |
-| 9    | Orbital motion (§9), confirmed 2026-12-08                                                                                                                                                                              |
+| 9    | Orbital motion (§9), confirmed 2026-12-08; built 2026-12-12 (§18)                                                                                                                                                      |
 | 10   | A showcase tour (masses in orbit round the set); translations, CHANGELOG, Help; the gate (self-test, both cards' walks, PLUTO)                                                                                         |
 
 ## 6. Tests
@@ -736,3 +736,55 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    known flaps: `budget-blind` on frame 3 (1.39 s: the masses' chunk pipeline compiling on the UI
    thread, 1,470 ms), and `timing-starved` between 2.3 and 5.8 s while the masses' reference built
    (§14 item 8). Exports with momentum on PLUTO would need agent v45 (`--mass-momentum`): not run.
+
+## 18. Step 9: the masses in orbit (2026-12-12, `feat/masses-motion`; the user: "go")
+
+§9's plan, built. What was decided on the way:
+
+1. **The integrator** (`masses::motion`): each mass accelerates by the field the other masses make at
+   its place, `Masses::force`'s terms in its order (a unit test holds them equal bit for bit); a pinned
+   mass has none and stays put. Kick-drift-kick leapfrog in f64 with sums, products, quotients and
+   square roots only (no `hypot`: it is the C library's, and two machines' may differ). The step is a
+   power of two (`t / dt` exact): the quickest turn any mass can make, τ = √(s/a) at the distance its
+   pull peaks (τ² = 2s²/|g| under 1/r, 3√3 s³/(2|g|) under 1/r²), over 64, down to a power of two, at
+   least 2⁻¹⁴ (the binary 2⁻⁸, the eight 2⁻⁹). Times run 0 to 1000 (at most 16 million steps, once).
+2. **A track** (`Track`) steps a start to any time: whole steps from the nearest point below already
+   reached (a checkpoint every 4096 steps, or the latest step), then one step of what is left. The
+   same time gives the same bytes from the start, a checkpoint, the latest step or a fresh track (unit
+   test, sabotaged by caching the partial step: fails).
+3. **The presets**, round (−0.5, 0), softness 0.05: the binary pair (pulls 0.05, 1/r, period 17.91,
+   closes to 4e-7), a planet on a circle round a pinned sun (0.08 and 0.03, 1/r, 20.02), the rosette
+   (the planet at 0.75√g, no period), the Lagrange triangle (three 0.04, 1/r, 18.87; ⛔under 1/r² it
+   breaks up within ten turns, under 1/r its error only grows linearly, 1e-5 after 20 turns), and the
+   figure eight (three 0.012, 1/r², 22.73). ⛔The softening moves the eight off Simó's start (it closed
+   within 0.06): least squares over this very step (scratchpad `motion/proto.py eight`, the Python
+   twin's arithmetic in the Rust order) found the softened system's own periodic start, which closes
+   within 6e-12 a period and 2e-10 after ten; the Rust track closes within 1e-9 (unit test).
+   `Preset::of` knows a preset's start bit for bit, so its motion loops: play wraps the time into the
+   period.
+4. **Where the motion lives.** In `Masses` itself (`with_motion`, `motion()`, `moving()`), as the
+   masses' START: so the view file, the session, the tours, the command line and the panel carry it
+   with the masses. A renderer only ever sees `Masses::moved()` (the masses at the time, no motion of
+   their own), through `masses_now`, which the app caches with its track (`mass_motion.rs`,
+   `masses_moved`): playing on steps on from the last time, scrubbing back from a checkpoint. The key
+   of masses with a motion includes it.
+5. **The panel** (the Masses section): each mass's Velocity (two exact fields) and Pinned; the Motion
+   rows: a preset, play or pause, step (a quarter second of play), reset, the time (a slider over the
+   preset's period, else 0 to 100, a typed time to 1000), the speed (0.1 to 10 time a second), trails.
+   The rows are the START; the markers show the masses at the time. ⛔A drag at a time past 0 first
+   makes the masses' places and velocities then their new start (`motion::rebased`: going on from it is
+   going on from before, bit for bit at a whole step) and pauses: it picks the mass up where it is on
+   screen. A velocity's arrow reaches where the mass would be 2 time units on; its tip drags the
+   velocity, and Shift-drag on a ring throws the mass. Trails: each mass's places over its last 30
+   time units, stepped once through (`Track::path`).
+6. **Playing.** At shallow depth the time moves with the wall clock at the speed (a stall counts at
+   most 0.1 s), and the picture follows as it follows a drag. Past direct arithmetic every time is a
+   new reference orbit, so the time moves on by one frame's worth (1/30 s of play) only once every pane
+   has settled (a frame of the last time in flight and done, or 0.3 s with none started). A tour, a
+   view loaded or a drag pauses it.
+7. **The keys.** View files format 11: a mass line's sixth to eighth numbers (VX, VY, PIN 0 or 1) and
+   `masses_time=` (both only for masses that move). Tours format 9: a mass's `[.., VX, VY, PIN]`,
+   `masses_time` (gliding: two keyframes play the motion between their times, steadily with `ease =
+   "linear"`) and `masses_preset`; the masses' start glides bit for bit where both keyframes have the
+   same (`masses_between` of equal values is exact), so one track serves the whole glide. The command
+   line: `--mass` takes eight numbers, `--mass-time T`, `--mass-preset NAME`.
