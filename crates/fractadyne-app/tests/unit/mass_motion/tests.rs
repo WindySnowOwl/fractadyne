@@ -128,3 +128,69 @@ fn one_mass_never_folds_the_grid() {
         }
     }
 }
+
+/// Several masses, as a tour and the window show them: a pull, a push and a swirl, a pair, and the figure
+/// eight at moments its masses are near each other and far apart.
+fn several() -> Vec<Masses> {
+    use fractadyne_core::masses::motion::{Motion, Preset};
+    let at = |x: f64, y: f64, pull: f64, swirl: f64| Mass {
+        x,
+        y,
+        pull,
+        swirl,
+        soft: 0.05,
+    };
+    let three = [
+        at(0.0, 0.8, 0.05, 0.0),
+        at(-1.25, -0.35, -0.04, 0.0),
+        at(0.25, -0.6, 0.0, 0.05),
+    ];
+    let mut all = vec![
+        Masses::new(three, Falloff::Plane, 0.0),
+        Masses::new(three, Falloff::Space, 0.0),
+        Preset::Binary.setup().at_rest(),
+    ];
+    let eight = Preset::Eight.setup();
+    all.extend([3.8, 7.3, 12.3, 22.725].map(|t| {
+        let motion = Motion {
+            t,
+            ..*eight.motion()
+        };
+        eight.clone().with_motion(motion).moved()
+    }));
+    all
+}
+
+/// Every mass stays where it is under the others' pulls, so each pinch, bulge and twist is at its mass (and
+/// under its marker); added plainly they were off by up to a sixth of the picture.
+#[test]
+fn the_grid_stays_put_at_every_mass() {
+    for masses in several() {
+        for m in masses.list() {
+            let d = grid_point(&masses, (m.x, m.y), GRID_STRENGTH_MAX);
+            let off = len((d.0 - m.x, d.1 - m.y));
+            assert!(off < 1.0e-12, "{off} at ({}, {})", m.x, m.y);
+        }
+    }
+}
+
+/// Between several masses the grid does not fold at the strength it comes with: the share of the plane
+/// round them where it turns over is under a half a percent (added plainly: up to 30%).
+#[test]
+fn the_grid_between_masses_does_not_fold() {
+    for masses in several() {
+        let (mut over, mut n) = (0, 0);
+        let e = 1.0e-6;
+        for i in 0..300 {
+            for j in 0..200 {
+                let q = (-2.0 + f64::from(i) * 0.01, -1.0 + f64::from(j) * 0.01);
+                let at = |x: f64, y: f64| grid_point(&masses, (x, y), GRID_STRENGTH_DEFAULT);
+                let (o, a, b) = (at(q.0, q.1), at(q.0 + e, q.1), at(q.0, q.1 + e));
+                let area = (a.0 - o.0) * (b.1 - o.1) - (b.0 - o.0) * (a.1 - o.1);
+                n += 1;
+                over += usize::from(area < 0.0);
+            }
+        }
+        assert!(over * 200 < n, "{over} of {n} turned over: {masses:?}");
+    }
+}

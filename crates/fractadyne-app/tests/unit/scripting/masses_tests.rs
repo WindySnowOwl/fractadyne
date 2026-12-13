@@ -246,6 +246,42 @@ fn the_motion_plays_between_keyframes() {
     assert_eq!(m.motion().t, 3.5);
 }
 
+/// `mass_markers` (§19 item 4): off until a keyframe turns it on, from there on until one turns it
+/// off, changing at the keyframe's time and not along the glide to it.
+#[test]
+fn the_markers_are_turned_on_and_off_at_keyframes() {
+    let p = tour(
+        9,
+        "[[keyframe]]\nt = 0.0\nzoom = 1\nmasses_preset = \"binary\"\n\
+         [[keyframe]]\nt = 2.0\nmass_markers = true\n\
+         [[keyframe]]\nt = 4.0\nzoom = 2\n\
+         [[keyframe]]\nt = 6.0\nmass_markers = false\n\
+         [[keyframe]]\nt = 8.0\nzoom = 1\n",
+    )
+    .expect("parses");
+    let shown = [0.0, 1.9, 2.0, 3.0, 4.5, 5.9, 6.0, 7.0, 9.0].map(|t| p.sample(t).mass_markers);
+    assert_eq!(
+        shown,
+        [false, false, true, true, true, true, false, false, false]
+    );
+}
+
+/// `mass_grid` (§19 item 5): none until a keyframe states a strength, gliding to the next one's, held
+/// through a hold and kept by a keyframe that says nothing of it.
+#[test]
+fn the_grid_glides_between_keyframes() {
+    let p = tour(
+        9,
+        "[[keyframe]]\nt = 0.0\nzoom = 1\nmasses_preset = \"binary\"\nhold = 2\n\
+         [[keyframe]]\nt = 6.0\nmass_grid = 3\nease = \"linear\"\n\
+         [[keyframe]]\nt = 8.0\nzoom = 2\n\
+         [[keyframe]]\nt = 10.0\nmass_grid = 0\nease = \"linear\"\n",
+    )
+    .expect("parses");
+    let at = [0.0, 2.0, 4.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0].map(|t| p.sample(t).mass_grid);
+    assert_eq!(at, [0.0, 0.0, 1.5, 3.0, 3.0, 3.0, 1.5, 0.0, 0.0]);
+}
+
 /// Refused with their keyframe: the motion's keys in a format older than 9 (an older build would play
 /// the masses standing), a time past 0..=1000, an unknown preset, a preset beside `masses`, a pin other
 /// than 0 or 1, and six numbers (a velocity needs both parts).
@@ -263,6 +299,14 @@ fn bad_motions_are_refused() {
             format!("{one}masses_preset = \"binary\"\n"),
             "format_version = 9",
         ),
+        (
+            8,
+            format!("{one}mass_markers = true\n"),
+            "format_version = 9",
+        ),
+        (8, format!("{one}mass_grid = 3\n"), "format_version = 9"),
+        (9, format!("{one}mass_grid = 11\n"), "from 0 to 10"),
+        (9, format!("{one}mass_grid = -1\n"), "from 0 to 10"),
         (
             8,
             format!("{one}masses = [[0.0, 0.8, 0.05, 0, 0.05, 0.1, 0]]\n"),

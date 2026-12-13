@@ -10,7 +10,10 @@
 # Chapter 1 places three masses that move nothing (pull and swirl 0) from the start, so each one's pull
 # glides up from 0 at its keyframe (masses glide where two keyframes have as many). Chapter 2's presets
 # each play exactly one period (`masses_time` from 0 to the period with `ease = "linear"`: a steady
-# speed of one unit of time a second), so each comes back to where it started.
+# speed of one unit of time a second), so each comes back to where it started. A marker rides each
+# mass throughout (`mass_markers`): a plus for a pull, a minus for a push, a turning arc for a
+# swirl, fading in as the mass starts to act. A grid bent the way the masses pull the plane comes in with
+# the first pull and stays (`mass_grid`).
 #
 # Each caption stays up for its reading time at 12 characters a second plus its fade-in, at least 3 s.
 #
@@ -75,6 +78,7 @@ max_iter = 1500
 palette = "ember"
 palette_offset = 0.1
 masses = [[0.0, 0.8, 0.0, 0.0, 0.05], [-1.25, -0.35, 0.0, 0.0, 0.05], [0.25, -0.6, 0.0, 0.0, 0.05]]
+mass_markers = true
 transition = "fade"
 transition_secs = 1.0
 hold = 5
@@ -83,6 +87,7 @@ hold = 5
 [[keyframe]]
 id = "pull"
 t = 9
+mass_grid = 3
 masses = [[0.0, 0.8, 0.05, 0.0, 0.05], [-1.25, -0.35, 0.0, 0.0, 0.05], [0.25, -0.6, 0.0, 0.0, 0.05]]
 ease = "linear"
 hold = 4
@@ -262,6 +267,6 @@ secs = 6
 
 [[annotation]]
 kind = "caption"
-text = "The same time gives the same picture on every machine"
+text = "The same time puts the masses in the same places on every machine"
 t = 125
 secs = 6

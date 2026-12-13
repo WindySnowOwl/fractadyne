@@ -798,8 +798,8 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    point past it. The exponent is capped softly (tanh): a pull shrinks a point's distance at most
    e^1.4, a push grows it at most e^0.35, a swirl turns it at most 0.8 radians, so one mass never
    folds the grid (a pull's map is monotonic in the distance whatever the cap; a push's is with its
-   cap: 2x·sech²(x/0.35) stays under 0.31; unit tests along a ray at strength 10). Each mass's move is
-   added. Prototyped first (scratchpad `motion/gridproto.py`): holding every move under half a cell
+   cap: 2x·sech²(x/0.35) stays under 0.31; unit tests along a ray at strength 10). The masses' moves
+   are added, each held back near the others (changed 2026-12-13, §19 item 5). Prototyped first (scratchpad `motion/gridproto.py`): holding every move under half a cell
    flattened the wells; the exponential without caps flung the grid across the view round a push.
    Not kept between sessions, as the trails are not.
 9. **As checked (2026-12-12, RTX 3080, at 8b7789f0).** 2888 unit tests; the full self-test 910/910
@@ -819,7 +819,10 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    stills at 3 to 12x over three times put it at (−0.3, 0.05) and 5x, where the eight's bands fill
    the frame. ⛔A keyframe that set the time back to 0 under the same preset would glide it
    BACKWARDS through a whole period in a second: the third chapter goes on into the second period.
-   The full-size render (4230 frames at 1920×1080, ss 2) waits on the user's word.
+   Rendered at 3840×2160 on the user's word (2026-12-13, 4223 frames). ⛔Its caption "The same time
+   gives the same picture on every machine" claimed too much: the masses' places are the same bytes
+   (item 2), chaotic pixels can differ between cards; it now says "puts the masses in the same
+   places", as do the hover text, the help and the tour reference.
 2. **The same bytes on every machine, checked** (§9 items 2 and 9). `EIGHT_PIN_KEY`: the figure eight
    moved to 12.3 (past a checkpoint, between steps) has the key 0x64e60ee0092801cb on the RTX 3080 box;
    a core unit test and the self-test `mass-motion` hold the integrator to it, so the self-test on any
@@ -840,3 +843,29 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    the window draws the markers for a new size over the old picture for a frame in ordinary use (the
    markers have drawn this way since step 7), and why the shot took its capture before the new size's
    picture had converged.
+4. **Markers in a tour** (2026-12-13, `feat/tour-mass-markers`; the user, on the 4K video: "can you
+   add a marker that identifies the locations of the masses"). A keyframe's `mass_markers = true`
+   (tour format 9, which no release has read yet; stepped, as the orbit overlay is) shows the
+   window's ring with its plus, minus or turning arc (`mass_markers.rs::marker_lines`, one shape for
+   both) at each mass where it is at the frame's time, without the handles, in live playback and in
+   rendered frames, under the captions. Twice the window's size on a frame 1080 lines tall. A marker
+   is as opaque as its mass is strong (full from 0.01), so one whose pull glides up from 0 fades in,
+   and it fades out before it touches the frame's edge: in the showcase's closing still a mass rests
+   4 pixels from the left edge, and half a ring would have hung there for five seconds.
+5. **The grid in a tour** (the user: "can you also add the mesh overlay for rendering"). A
+   keyframe's `mass_grid`, 0 (none) to 10, gliding; below 1 the grid fades. The lines are the
+   window's (`grid_lines`), in cells of at most 128 pixels at 1080 lines, and where the camera moves
+   in the lines between fade in until the cell halves, so a film has no jump. ⛔With the markers on,
+   the grid's pinches were seen NOT to be at the masses: plainly adding the masses' moves carries
+   each mass's point off by the others' pulls (up to 18% of the picture's height in the figure
+   eight), and between two pulls the grid folded into a ribbon (30% of the closing still). Each
+   mass's move is now held back near every other by u²/(u² + (d/2)²), u the distance to the other
+   and d the two masses' distance: every mass stays put exactly, nothing folds in the showcase, far
+   off the moves still add up, and one mass alone is as it was. The window's grid is the same
+   function. Prototype: scratchpad `motion/gridfix.py`. ⛔A frame's pixels are DISPLAY values
+   (sRGB), though older comments in `scripting.rs` call them linear: converting them again drew the
+   grid at a third of its white.
+   Checked (RTX 3080): unit tests for both, each sabotaged; the walk's new `mass-tour-markers` step
+   reads both from a playing tour's screenshot (sabotaged: markers 6 points off fail); the tour
+   rendered with and without markers differs at the markers only; live and rendered grid lines
+   measured alike. Not checked: the dual view's two panes, a turned view, an AMD card.

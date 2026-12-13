@@ -377,6 +377,11 @@ enum Screen {
     /// a swirl standing, at strength 3, for the eye: it pinches in toward the pull, bulges away from
     /// the push and twists round the swirl.
     MassGrid,
+    /// A playing tour held on the figure eight at [`MASS_MOTION_T`] with its markers and its distortion
+    /// grid on (`mass_markers`, `mass_grid`; design/masses.md §19 items 4 and 5): in the screenshot a
+    /// ring with a plus in it at each mass, none of the window's handles, and the grid's lines where
+    /// they should be.
+    MassTourMarkers,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -2395,6 +2400,7 @@ fn build_steps() -> Vec<Step> {
         screen("mass-motion-play", Screen::MassMotionPlay),
         screen("mass-motion-drag", Screen::MassMotionDrag),
         screen("mass-grid", Screen::MassGrid),
+        screen("mass-tour-markers", Screen::MassTourMarkers),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2543,8 +2549,10 @@ impl FractadyneApp {
                     ) => (500u64, 30_000u64),
                     // A dive never settles: capture after this long.
                     StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
-                    // Nor do masses playing: two seconds of play.
-                    StepKind::Screen(Screen::MassMotionPlay) => (2_000u64, 2_000u64),
+                    // Nor do masses playing: two seconds of play. A tour's hold, for as long.
+                    StepKind::Screen(Screen::MassMotionPlay | Screen::MassTourMarkers) => {
+                        (2_000u64, 2_000u64)
+                    }
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
                     // gallery (`misi_gallery_ready` joins the busy condition below).
@@ -4719,6 +4727,107 @@ impl FractadyneApp {
         }
     }
 
+    /// The `mass-tour-markers` step's grid, in the screenshot: on the plain outside (its darkest channel
+    /// near 0) the grid's lines are grayer than the picture a third of a cell beside them.
+    fn uitest_mass_tour_grid_check(&self, image: &egui::ColorImage) -> Check {
+        use crate::mass_markers::{tour_grid_lines, tour_scale};
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(f64::from);
+        let scale = f64::from(tour_scale(ch as f32));
+        let lines = self.masses_moved().map_or_else(Vec::new, |m| {
+            tour_grid_lines(&self.viewport, &m, self.mass_play.tour_grid, scale)
+        });
+        // The darkest channel at a point of the view, the most of the nine pixels round it; none off the
+        // view or near its edges and the player's bar.
+        let dark = |x: f64, y: f64| -> Option<u8> {
+            let inside = x > 40.0 && y > ch * 0.2 && x < cw - 40.0 && y < ch - 60.0;
+            inside.then(|| {
+                (0..9)
+                    .filter_map(|k| {
+                        let (x, y) = (cx + x + f64::from(k % 3 - 1), cy + y + f64::from(k / 3 - 1));
+                        let p = image.pixels.get(y as usize * image.size[0] + x as usize)?;
+                        Some(p.r().min(p.g()).min(p.b()))
+                    })
+                    .max()
+                    .unwrap_or(0)
+            })
+        };
+        let (mut on, mut n, beside) = (0, 0, 14.0 * scale);
+        for line in lines.iter().filter(|l| l.alpha == 1.0) {
+            for s in line.points.windows(2).step_by(5) {
+                let (x, y) = s[0];
+                let (dx, dy) = (s[1].0 - x, s[1].1 - y);
+                let l = dx.hypot(dy).max(1.0e-9);
+                let side = |f: f64| dark(x - dy / l * beside * f, y + dx / l * beside * f);
+                // Only where the picture on both sides is plain: the fractal's own light is no line.
+                if let (Some(at), Some(a), Some(b)) = (dark(x, y), side(1.0), side(-1.0)) {
+                    if a < 12 && b < 12 {
+                        n += 1;
+                        on += usize::from(at > 40);
+                    }
+                }
+            }
+        }
+        Check {
+            name: "a playing tour draws its distortion grid".into(),
+            verdict: if n >= 200 && on * 20 >= n * 19 { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "{on} of {n} points along the grid's lines are lit where the picture beside them is plain; strength {}",
+                self.mass_play.tour_grid
+            ),
+        }
+    }
+
+    /// The `mass-tour-markers` step: at each mass of the tour's figure eight, in the screenshot, the
+    /// middle of a plus and its ring white and the picture between them not.
+    fn uitest_mass_tour_check(&self, image: &egui::ColorImage) -> Check {
+        use crate::mass_markers::{tour_scale, MARKER_R};
+        use fractadyne_core::masses::motion::{Preset, Track};
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(f64::from);
+        let r = f64::from(MARKER_R * tour_scale(ch as f32));
+        let vp = &self.viewport;
+        let want = Track::new(&Preset::Eight.setup()).state_at(MASS_MOTION_T);
+        // The darkest channel at a point of the view, in its pixels.
+        let white = |x: f64, y: f64| -> u8 {
+            let (x, y) = ((cx + x) as usize, (cy + y) as usize);
+            match image.pixels.get(y * image.size[0] + x) {
+                Some(p) if x < image.size[0] => p.r().min(p.g()).min(p.b()),
+                _ => 0,
+            }
+        };
+        let diag = std::f64::consts::FRAC_1_SQRT_2;
+        let seen: Vec<[u8; 3]> = want.p[..3]
+            .iter()
+            .map(|&p| {
+                let (x, y) = vp.pixel_of_f64(p);
+                let (x, y) = (x * cw / vp.width_px, y * ch / vp.height_px);
+                // The ring is about two pixels wide: the whitest of the nine round its point.
+                let ring = (0..9)
+                    .map(|k| {
+                        let (i, j) = (f64::from(k % 3 - 1), f64::from(k / 3 - 1));
+                        white(x + r * diag + i, y + r * diag + j)
+                    })
+                    .max();
+                let between = 0.55 * r * diag;
+                [
+                    ring.unwrap_or(0),
+                    white(x, y),
+                    white(x + between, y + between),
+                ]
+            })
+            .collect();
+        let marked = seen
+            .iter()
+            .all(|&[ring, plus, between]| ring > 160 && plus > 200 && between < 120);
+        let (playing, handles) = (self.tour_playing(), self.mass_markers_shown(false));
+        Check {
+            name: "a playing tour marks where its masses are".into(),
+            verdict: if marked && playing && !handles { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "the darkest channel on each mass's ring, its plus and between them: {seen:?}; a tour plays: {playing}; the window's own markers: {handles}; ring {r:.1} px in {cw}x{ch}"
+            ),
+        }
+    }
+
     fn uitest_palette_adjust_checks(&self, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
         let before = ut.results.iter().rev().find(|r| r.name == "palette-aa");
         let (Some((px, size)), Some(b)) = (view, before) else {
@@ -6426,6 +6535,24 @@ impl FractadyneApp {
                 self.mass_play.grid_strength = 3.0;
                 self.invalidate_refs();
                 self.pointer.settle_t = [-1.0e9, -1.0e9];
+            }
+            // A tour held on the figure eight, its markers on.
+            Screen::MassTourMarkers => {
+                self.set_show_mode(crate::ShowMode::Set);
+                self.render_cfg.aa = 1;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.normalize_live = false;
+                self.effects.light = false;
+                self.masses = None;
+                let text = format!(
+                    "format_version = 9\nname = \"Marked masses\"\n\
+                     [[keyframe]]\nt = 0\nre = \"-0.5\"\nim = \"0\"\nzoom = 1\nmax_iter = 2000\n\
+                     masses_preset = \"eight\"\nmasses_time = {MASS_MOTION_T:?}\nmass_markers = true\nmass_grid = 3\nhold = 600\n"
+                );
+                match crate::scripting::parse_tour_text(&text) {
+                    Ok(pb) => self.begin_playback(pb),
+                    Err(e) => self.pending_toast = Some(format!("mass-tour-markers: {e}")),
+                }
             }
             // The masses in orbit (design/masses.md §18): the figure eight on the home view, at a time,
             // trails on; playing from it; or at time 5 with mass 1's marker dragged.
@@ -9210,6 +9337,10 @@ impl FractadyneApp {
         ) = step.kind
         {
             self.uitest_mass_motion_checks(sc, ut, &mut checks);
+        }
+        if let StepKind::Screen(Screen::MassTourMarkers) = step.kind {
+            checks.push(self.uitest_mass_tour_check(image));
+            checks.push(self.uitest_mass_tour_grid_check(image));
         }
 
         // ---- the palette anti-aliased (coloring plan C8) ----

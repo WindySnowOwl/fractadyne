@@ -77,13 +77,17 @@ detail is in the git history.
   or Shift-drag the mass to throw it, and its trail shows where it has been. Masses ▸ Distortion
   grid draws a grid on the view bent the way the masses pull the plane: it pinches in toward a pull,
   bulges away from a push and twists round a swirl, and moves with the masses. The Time row scrubs
-  the motion, and the same time gives the same picture on every machine. Shallow views play
-  smoothly; deeper ones go on one finished picture at a time. Saved views, the session and
+  the motion, and the same time puts the masses in the same places on every machine. Shallow views
+  play smoothly; deeper ones go on one finished picture at a time. Saved views, the session and
   exported images keep the motion and its time (view format 11), a tour can play it (`masses_time`,
   `masses_preset`, a mass's velocity and pin; tour format 9), and the command line takes
-  `--mass-time`, `--mass-preset` and a mass's velocity and pin. A new tour,
-  `tours/masses-showcase.toml`, shows the masses' pulls, pushes and swirls, then the binary pair,
-  the planet and the figure eight in orbit round the set.
+  `--mass-time`, `--mass-preset` and a mass's velocity and pin. A tour can also show where the
+  masses are and how they bend the plane, live and in rendered frames: `mass_markers` puts a ring
+  on each mass that rides along with it, with a plus for a pull, a minus for a push and an arc that
+  turns the way a swirl does, and `mass_grid` draws the distortion grid at a strength that can
+  glide from keyframe to keyframe. A new tour, `tours/masses-showcase.toml`, shows the masses'
+  pulls, pushes and swirls, then the binary pair, the planet and the figure eight in orbit round
+  the set, with the markers and the grid on.
 - **The inside can show how far each point is from the edge.** Inside ▸ Distance colors each bulb
   and minibrot by how far each point lies from its edge, through the inside palette: gradients that
   follow each component's shape in toward its middle, so the inside reads as shapes with depth

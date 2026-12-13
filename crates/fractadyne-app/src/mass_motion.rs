@@ -56,15 +56,20 @@ pub(crate) const GRID_STRENGTH_DEFAULT: f64 = 3.0;
 const GRID_PULL_CAP: f64 = 1.4;
 const GRID_PUSH_CAP: f64 = 0.35;
 const GRID_TURN_CAP: f64 = 0.8;
+/// How far from another mass, as a share of the distance between the two, a mass's move of the grid is
+/// held back to half ([`grid_point`]).
+const GRID_ASIDE: f64 = 0.5;
 
 /// Where the distortion grid draws plane point `q` (design §18 item 8; the user, 2026-12-12: "an
 /// optional grid overlay that shows the local distortion of space around the gravitational point").
 /// One mass alone moves an orbit's point by its pull, q → p + (q − p)(1 − g/D^k) (`Masses::force`);
 /// drawn with the factor exp(−G·g/D^k) instead, the same where small (times the strength G) and never
-/// past the mass where large, its exponent softly capped. Each mass's move is added.
+/// past the mass where large, its exponent softly capped. The masses' moves are added, each held back
+/// near the others (to nothing at them, to half [`GRID_ASIDE`] of the way): plainly added, one mass's
+/// pull drags the next one's pinch off it, and between two pulls the grid folds into a ribbon.
 pub(crate) fn grid_point(masses: &Masses, (qx, qy): (f64, f64), strength: f64) -> (f64, f64) {
     let (mut ox, mut oy) = (0.0, 0.0);
-    for m in masses.list() {
+    for (i, m) in masses.list().iter().enumerate() {
         let (ax, ay) = (qx - m.x, qy - m.y);
         let d = ax * ax + ay * ay + m.soft * m.soft;
         let w = match masses.falloff {
@@ -79,8 +84,16 @@ pub(crate) fn grid_point(masses: &Masses, (qx, qy): (f64, f64), strength: f64) -
         };
         let ei = GRID_TURN_CAP * (fi / GRID_TURN_CAP).tanh();
         let (mr, mi) = (er.exp() * ei.cos() - 1.0, er.exp() * ei.sin());
-        ox += ax * mr - ay * mi;
-        oy += ax * mi + ay * mr;
+        let mut here = 1.0;
+        for (k, o) in masses.list().iter().enumerate() {
+            let apart = (m.x - o.x).powi(2) + (m.y - o.y).powi(2);
+            if k != i && apart > 0.0 {
+                let u = (qx - o.x).powi(2) + (qy - o.y).powi(2);
+                here *= u / (u + GRID_ASIDE * GRID_ASIDE * apart);
+            }
+        }
+        ox += here * (ax * mr - ay * mi);
+        oy += here * (ax * mi + ay * mr);
     }
     (qx + ox, qy + oy)
 }
@@ -95,6 +108,11 @@ pub(crate) struct MassPlay {
     pub(crate) trails: bool,
     pub(crate) grid: bool,
     pub(crate) grid_strength: f64,
+    /// The playing tour shows the masses' markers here (its keyframes' `mass_markers`); read only
+    /// while one plays.
+    pub(crate) tour_markers: bool,
+    /// ...and the distortion grid's strength (`mass_grid`; 0: none).
+    pub(crate) tour_grid: f64,
     last: Option<Instant>,
     moved_at: Option<Instant>,
     seen_busy: bool,
@@ -108,6 +126,8 @@ impl Default for MassPlay {
             trails: true,
             grid: false,
             grid_strength: GRID_STRENGTH_DEFAULT,
+            tour_markers: false,
+            tour_grid: 0.0,
             last: None,
             moved_at: None,
             seen_busy: false,
