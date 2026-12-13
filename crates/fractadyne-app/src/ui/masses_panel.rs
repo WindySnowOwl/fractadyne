@@ -12,7 +12,10 @@
 
 use super::formula_sliders::{name_label, number_field, NAME_W, NUMBER_W};
 use super::panels::slider_double_clicked;
-use crate::mass_motion::{SPEED_DEFAULT, SPEED_MAX, SPEED_MIN};
+use crate::mass_motion::{
+    GRID_STRENGTH_DEFAULT, GRID_STRENGTH_MAX, GRID_STRENGTH_MIN, SPEED_DEFAULT, SPEED_MAX,
+    SPEED_MIN,
+};
 use crate::theme::BRAND_ACCENT;
 use crate::FractadyneApp;
 use fractadyne_core::masses::motion::{Body, Motion, Preset, T_MAX};
@@ -33,6 +36,10 @@ const ARROW_TIME: f64 = 2.0;
 const TIP_R: f32 = 4.0;
 /// The time slider's reach for masses that are not a looping preset (a typed time goes to `T_MAX`).
 const TIME_SPAN: f64 = 100.0;
+/// The distortion grid's cell at most, in points (a power of two in plane units at most this), and
+/// how far apart its lines' points are drawn.
+const GRID_CELL_PX: f64 = 48.0;
+const GRID_STEP_PX: f64 = 6.0;
 
 /// What a drag on the masses' markers is doing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -274,6 +281,24 @@ impl FractadyneApp {
                 0.0,
                 false,
             );
+            // The distortion grid (§18 item 8): how the masses pull the plane, drawn on the view.
+            ui.checkbox(&mut self.mass_play.grid, tr!(masses_grid))
+                .on_hover_text(tr!(masses_grid_hover));
+            if self.mass_play.grid {
+                let s = value_row(
+                    ui,
+                    &tr!(masses_grid_strength),
+                    &tr!(masses_grid_strength_hover),
+                    egui::Id::new("mass_grid_strength"),
+                    self.mass_play.grid_strength,
+                    GRID_STRENGTH_MIN..=GRID_STRENGTH_MAX,
+                    GRID_STRENGTH_DEFAULT,
+                    true,
+                );
+                if s.is_finite() {
+                    self.mass_play.grid_strength = s.clamp(GRID_STRENGTH_MIN, GRID_STRENGTH_MAX);
+                }
+            }
             self.motion_rows(ui, &mut motion, &mut ask);
         }
         // Compared by bits: a value typed equal to the one shown is no change.
@@ -637,10 +662,80 @@ impl FractadyneApp {
         }
     }
 
-    /// Draw the masses' markers on `painter` (a pane's `rect`), after the picture: the trails behind
-    /// them (§18), then a ring at each mass with a plus for a pull or a minus for a push, a turning arc
-    /// for a swirl, its velocity arrow, and its number; the one under the pointer or being dragged in
-    /// the accent color.
+    /// The distortion grid on a pane (design/masses.md §18 item 8): lines at multiples of a power of two
+    /// in the plane, about [`GRID_CELL_PX`] apart on screen (so the grid moves with the picture), each
+    /// point drawn where [`crate::mass_motion::grid_point`] puts it under the masses where they are now.
+    fn draw_mass_grid(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        ppp: f64,
+        julia_pane: bool,
+    ) {
+        let Some(m) = self.masses_moved() else {
+            return;
+        };
+        let strength = self.mass_play.grid_strength;
+        // The view's plane bounds, from its four corners (it may be turned).
+        let corners = [
+            rect.left_top(),
+            rect.right_top(),
+            rect.left_bottom(),
+            rect.right_bottom(),
+        ]
+        .map(|c| self.marker_plane(rect, ppp, julia_pane, c));
+        let (x0, x1) = corners
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c.0), b.max(c.0)));
+        let (y0, y1) = corners
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c.1), b.max(c.1)));
+        // Plane units a point: across the top edge.
+        let (a, b) = (corners[0], corners[1]);
+        let upp = (b.0 - a.0).hypot(b.1 - a.1) / f64::from(rect.width()).max(1.0);
+        if !(upp.is_finite() && upp > 0.0) {
+            return;
+        }
+        // A power of two at most GRID_CELL_PX points, from its bits.
+        let cell = f64::from_bits((GRID_CELL_PX * upp).to_bits() & 0xFFF0_0000_0000_0000);
+        let step = upp * GRID_STEP_PX;
+        let stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_white_alpha(90));
+        let (kx0, kx1) = ((x0 / cell).floor() - 1.0, (x1 / cell).ceil() + 1.0);
+        let (ky0, ky1) = ((y0 / cell).floor() - 1.0, (y1 / cell).ceil() + 1.0);
+        if !(kx1 - kx0 <= 400.0 && ky1 - ky0 <= 400.0) {
+            return;
+        }
+        let line = |a: (f64, f64), b: (f64, f64)| {
+            let span = (b.0 - a.0).abs().max((b.1 - a.1).abs());
+            let n = (span / step).ceil().clamp(1.0, 2000.0) as usize;
+            let pts: Vec<egui::Pos2> = (0..=n)
+                .map(|i| {
+                    let f = i as f64 / n as f64;
+                    let q = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
+                    let d = crate::mass_motion::grid_point(&m, q, strength);
+                    self.marker_screen(rect, ppp, julia_pane, d)
+                })
+                .collect();
+            painter.add(egui::Shape::line(pts, stroke));
+        };
+        let (ya, yb) = (ky0 * cell, ky1 * cell);
+        let (xa, xb) = (kx0 * cell, kx1 * cell);
+        let mut k = kx0;
+        while k <= kx1 {
+            line((k * cell, ya), (k * cell, yb));
+            k += 1.0;
+        }
+        let mut k = ky0;
+        while k <= ky1 {
+            line((xa, k * cell), (xb, k * cell));
+            k += 1.0;
+        }
+    }
+
+    /// Draw the masses' markers on `painter` (a pane's `rect`), after the picture: the distortion grid
+    /// and the trails behind them (§18), then a ring at each mass with a plus for a pull or a minus for
+    /// a push, a turning arc for a swirl, its velocity arrow, and its number; the one under the pointer
+    /// or being dragged in the accent color.
     pub(crate) fn draw_mass_markers(
         &self,
         painter: &egui::Painter,
@@ -651,6 +746,9 @@ impl FractadyneApp {
     ) {
         if !self.mass_markers_shown(julia_pane) {
             return;
+        }
+        if self.mass_play.grid {
+            self.draw_mass_grid(painter, rect, ppp, julia_pane);
         }
         if self.mass_play.trails {
             if let Some(trail) = self.mass_trail() {

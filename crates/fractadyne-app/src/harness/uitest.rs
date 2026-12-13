@@ -373,6 +373,10 @@ enum Screen {
     /// up where it is (the time 0 again, the other masses where they were at 5 and every velocity what
     /// it was then) and puts it under the release, the view still.
     MassMotionDrag,
+    /// The distortion grid (design/masses.md §18 item 8; the user, 2026-12-12) round a pull, a push and
+    /// a swirl standing, at strength 3, for the eye: it pinches in toward the pull, bulges away from
+    /// the push and twists round the swirl.
+    MassGrid,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -2390,6 +2394,7 @@ fn build_steps() -> Vec<Step> {
         screen("mass-motion-eight", Screen::MassMotionEight),
         screen("mass-motion-play", Screen::MassMotionPlay),
         screen("mass-motion-drag", Screen::MassMotionDrag),
+        screen("mass-grid", Screen::MassGrid),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2531,6 +2536,7 @@ impl FractadyneApp {
                         | Screen::MassMarkerDragDeep
                         | Screen::MassMotionEight
                         | Screen::MassMotionDrag
+                        | Screen::MassGrid
                         | Screen::WalkBackSmooth
                         | Screen::WalkBackTrap
                         | Screen::WalkBackAgain,
@@ -5657,10 +5663,11 @@ impl FractadyneApp {
         self.coloring.rays = false;
         // ...or the relief's slope from the distance (each `relief-*` step sets its own, C5)...
         self.effects.light_steep = false;
-        // ...or masses (each `mass-marker-*` and `mass-motion-*` step sets its own), or their motion
-        // playing.
+        // ...or masses (each `mass-marker-*` and `mass-motion-*` step sets its own), their motion
+        // playing, or their distortion grid (`mass-grid`).
         self.masses = None;
         self.play_masses(false);
+        self.mass_play.grid = false;
         self.blinken.size = crate::blinken::Size::Off;
         self.blinken.pinned_help = None;
         self.dialogs.help_open = false;
@@ -6379,6 +6386,46 @@ impl FractadyneApp {
                     q.push_back(ViewRelease(x1, y1));
                     self.harness.uitest_pointer = q;
                 }
+            }
+            // The distortion grid round a pull, a push and a swirl standing, on the home view.
+            Screen::MassGrid => {
+                use fractadyne_core::masses::{Falloff, Mass, Masses};
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.render_cfg.aa = 1;
+                self.render_cfg.auto_iter = false;
+                self.render_cfg.max_iter = 2_000;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.normalize_live = false;
+                self.effects.light = false;
+                self.dialogs.minimap = false;
+                self.click_zoom = false;
+                self.viewport.set_center_mag(
+                    fractadyne_core::BigFloat::from_f64(-0.5, 64),
+                    fractadyne_core::BigFloat::from_f64(0.0, 64),
+                    1.0,
+                );
+                self.viewport.rotation = 0.0;
+                let mass = |x: f64, y: f64, pull: f64, swirl: f64| Mass {
+                    x,
+                    y,
+                    pull,
+                    swirl,
+                    soft: 0.05,
+                };
+                self.masses = Some(Masses::new(
+                    [
+                        mass(-0.1, 0.55, 0.05, 0.0),
+                        mass(-1.1, -0.3, -0.04, 0.0),
+                        mass(0.2, -0.5, 0.0, 0.05),
+                    ],
+                    Falloff::Plane,
+                    0.0,
+                ));
+                self.mass_play.grid = true;
+                self.mass_play.grid_strength = 3.0;
+                self.invalidate_refs();
+                self.pointer.settle_t = [-1.0e9, -1.0e9];
             }
             // The masses in orbit (design/masses.md §18): the figure eight on the home view, at a time,
             // trails on; playing from it; or at time 5 with mass 1's marker dragged.

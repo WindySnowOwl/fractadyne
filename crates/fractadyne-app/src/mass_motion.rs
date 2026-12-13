@@ -46,13 +46,55 @@ pub(crate) struct MassTrackEntry {
 /// counts as settled anyway (a time whose frame never starts, say the masses all still).
 const GRACE: Duration = Duration::from_millis(300);
 
+/// The distortion grid's strength (design/masses.md §18 item 8): its reach and default.
+pub(crate) const GRID_STRENGTH_MIN: f64 = 1.0;
+pub(crate) const GRID_STRENGTH_MAX: f64 = 10.0;
+pub(crate) const GRID_STRENGTH_DEFAULT: f64 = 3.0;
+/// The soft caps on a mass's grid factor's exponent: a pull shrinks a point's distance to it by at most
+/// e^1.4, a push grows it by at most e^0.35 (so a push cannot fold the grid), a swirl turns it at most
+/// 0.8 radians.
+const GRID_PULL_CAP: f64 = 1.4;
+const GRID_PUSH_CAP: f64 = 0.35;
+const GRID_TURN_CAP: f64 = 0.8;
+
+/// Where the distortion grid draws plane point `q` (design §18 item 8; the user, 2026-12-12: "an
+/// optional grid overlay that shows the local distortion of space around the gravitational point").
+/// One mass alone moves an orbit's point by its pull, q → p + (q − p)(1 − g/D^k) (`Masses::force`);
+/// drawn with the factor exp(−G·g/D^k) instead, the same where small (times the strength G) and never
+/// past the mass where large, its exponent softly capped. Each mass's move is added.
+pub(crate) fn grid_point(masses: &Masses, (qx, qy): (f64, f64), strength: f64) -> (f64, f64) {
+    let (mut ox, mut oy) = (0.0, 0.0);
+    for m in masses.list() {
+        let (ax, ay) = (qx - m.x, qy - m.y);
+        let d = ax * ax + ay * ay + m.soft * m.soft;
+        let w = match masses.falloff {
+            fractadyne_core::masses::Falloff::Plane => strength / d,
+            fractadyne_core::masses::Falloff::Space => strength / (d * d.sqrt()),
+        };
+        let (fr, fi) = (-m.pull * w, -m.swirl * w);
+        let er = if fr < 0.0 {
+            GRID_PULL_CAP * (fr / GRID_PULL_CAP).tanh()
+        } else {
+            GRID_PUSH_CAP * (fr / GRID_PUSH_CAP).tanh()
+        };
+        let ei = GRID_TURN_CAP * (fi / GRID_TURN_CAP).tanh();
+        let (mr, mi) = (er.exp() * ei.cos() - 1.0, er.exp() * ei.sin());
+        ox += ax * mr - ay * mi;
+        oy += ax * mi + ay * mr;
+    }
+    (qx + ox, qy + oy)
+}
+
 /// Whether the motion plays, how fast, and when the last frame of play was; deeper, when the time last
-/// moved and whether a frame has been in flight since; whether the masses' trails are drawn.
+/// moved and whether a frame has been in flight since; whether the masses' trails and the distortion
+/// grid are drawn, and the grid's strength.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MassPlay {
     pub(crate) playing: bool,
     pub(crate) speed: f64,
     pub(crate) trails: bool,
+    pub(crate) grid: bool,
+    pub(crate) grid_strength: f64,
     last: Option<Instant>,
     moved_at: Option<Instant>,
     seen_busy: bool,
@@ -64,6 +106,8 @@ impl Default for MassPlay {
             playing: false,
             speed: SPEED_DEFAULT,
             trails: true,
+            grid: false,
+            grid_strength: GRID_STRENGTH_DEFAULT,
             last: None,
             moved_at: None,
             seen_busy: false,
@@ -266,3 +310,7 @@ impl FractadyneApp {
         ctx.request_repaint();
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/mass_motion/tests.rs"]
+mod tests;

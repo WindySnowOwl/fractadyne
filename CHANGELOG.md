@@ -74,7 +74,9 @@ detail is in the git history.
   pinned mass stays put, like a sun. The presets are a binary pair, a planet circling a sun, a
   rosette, a turning triangle and a figure eight; all but the rosette come back to where they
   started, so their motion loops. Each mass's arrow shows its velocity: drag its tip to change it,
-  or Shift-drag the mass to throw it, and its trail shows where it has been. The Time row scrubs
+  or Shift-drag the mass to throw it, and its trail shows where it has been. Masses ▸ Distortion
+  grid draws a grid on the view bent the way the masses pull the plane: it pinches in toward a pull,
+  bulges away from a push and twists round a swirl, and moves with the masses. The Time row scrubs
   the motion, and the same time gives the same picture on every machine. Shallow views play
   smoothly; deeper ones go on one finished picture at a time. Saved views, the session and
   exported images keep the motion and its time (view format 11), a tour can play it (`masses_time`,

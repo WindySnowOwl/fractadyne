@@ -788,3 +788,17 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    "linear"`) and `masses_preset`; the masses' start glides bit for bit where both keyframes have the
    same (`masses_between` of equal values is exact), so one track serves the whole glide. The command
    line: `--mass` takes eight numbers, `--mass-time T`, `--mass-preset NAME`.
+8. **The distortion grid** (the user, 2026-12-12: "an optional grid overlay that shows the local
+   distortion of space around the gravitational point"). Masses ▸ Distortion grid draws, on the view
+   with the markers, lines at multiples of a power of two in the plane (about 48 points apart, so
+   the grid moves with the picture), each point where the masses move it: mass k alone moves an
+   orbit's point by its pull, q → p + (q − p)(1 − g/D^k), and the grid draws the factor as
+   exp(−G·g/D^k), G the strength (1 to 10, default 3). Where G·g/D^k is small that is G times the
+   pull an orbit's step takes (a unit test, far off: within 1%); near the mass it never carries a
+   point past it. The exponent is capped softly (tanh): a pull shrinks a point's distance at most
+   e^1.4, a push grows it at most e^0.35, a swirl turns it at most 0.8 radians, so one mass never
+   folds the grid (a pull's map is monotonic in the distance whatever the cap; a push's is with its
+   cap: 2x·sech²(x/0.35) stays under 0.31; unit tests along a ray at strength 10). Each mass's move is
+   added. Prototyped first (scratchpad `motion/gridproto.py`): holding every move under half a cell
+   flattened the wells; the exponential without caps flung the grid across the view round a push.
+   Not kept between sessions, as the trails are not.
