@@ -176,6 +176,18 @@ detail is in the git history.
   built more pipelines while the render ran, so a 4K `--render` took 0.1 to 0.2 s longer than in
   0.3.0 on an RTX 3080. It now takes 0.2 to 0.3 s less than in beta.1, about 0.1 s less than in
   0.3.0, and the pictures are the same, pixel for pixel.
+- **A render farm's first render no longer hangs after an update.** Since 0.4.0-beta.1 a farm
+  client's render process waited forever whenever its shaders took longer than 0.4 s to build, as
+  they do the first time after an update of Fractadyne or of the graphics driver, and sometimes
+  when two clients started together: the farm gave up on its test render after two minutes, and on
+  a run after five, and tried again. It had hidden its window and then waited for a frame, which
+  Windows never gives a hidden window. It no longer opens a window at all, and each run starts a
+  little sooner. A test render that does time out now says what it was doing.
+- **`--language` says when a language is not there.** Asked for one whose file is missing, Fractadyne
+  used English without a word. It now says so, and lists the languages it has; a test or an offline
+  render stops instead.
+- **Help explains the masses.** Help ▸ Fractals has a section on them: how to add, move and play
+  them, the grid, and what does not work with them.
 - **A drag of Angle phase off 0 no longer stops.** In 0.4.0-beta.1 the line that says Angle phase
   is on was under Method, above the slider: it appeared as a drag left 0, moved the slider down a
   row, and the drag stopped there, just past 0. The line is under the slider now, so it moves only

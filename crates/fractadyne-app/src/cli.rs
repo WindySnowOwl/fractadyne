@@ -816,20 +816,25 @@ impl crate::FractadyneApp {
             // It cannot be set before the first frame — egui converts it to a zoom factor through
             // the NATIVE scale, unknown until a pass has run (measured: set at creation, the render
             // still saw 1.5) — and it applies from the NEXT pass, while the whole tour renders
-            // inside one. So: set it, drop the mark built at the native scale, repaint, start then.
+            // inside one. So: set it, drop the mark built at the native scale, and discard this pass:
+            // egui runs another at once, in the same frame, and the tour starts in that one.
             //
-            // ⚠That extra frame has a cost: eframe 0.31 shows the window once its FIRST frame is
-            // painted (`post_rendering`), whatever `with_visible` asked for — an ordinary tour stays
-            // hidden only because it renders inside frame one and never finishes it. So the window
-            // is hidden again here; eframe applies this frame's viewport commands after showing it.
+            // ⛔Not in the next FRAME, as until 2026-12-13: eframe 0.31 shows the window once its
+            // first frame is painted (`post_rendering`), so the child hid it again and asked for a
+            // repaint, which Windows never gives a hidden window. A child lived only where events
+            // left over from the window's opening happened to bring that frame. In one frame the
+            // window is never shown. The hide and the repaint stay for a pass egui will not give.
             if self.render_cli.tour_cfg.farm_child
                 && !self.render_cli.tour_done
                 && (ctx.pixels_per_point() - FARM_PIXELS_PER_POINT).abs() > 1e-6
             {
                 ctx.set_pixels_per_point(FARM_PIXELS_PER_POINT);
                 self.watermark_overlay = None;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-                ctx.request_repaint();
+                ctx.request_discard("a farm child's scale");
+                if !ctx.will_discard() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                    ctx.request_repaint();
+                }
                 return;
             }
             if !self.render_cli.tour_done {

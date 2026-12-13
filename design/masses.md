@@ -868,4 +868,7 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    Checked (RTX 3080): unit tests for both, each sabotaged; the walk's new `mass-tour-markers` step
    reads both from a playing tour's screenshot (sabotaged: markers 6 points off fail); the tour
    rendered with and without markers differs at the markers only; live and rendered grid lines
-   measured alike. Not checked: the dual view's two panes, a turned view, an AMD card.
+   measured alike. The dual view's two panes and a turned view: rendered frames looked at, and the
+   walk's `mass-tour-dual` reads the markers in both panes of a dual view whose set is turned 30°
+   (2026-12-13); `mass-marker-drag-turned` drags a mass on a turned view (0.00 px from the release).
+   Not checked: an AMD card; a drag in the dual view.

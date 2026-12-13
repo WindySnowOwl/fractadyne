@@ -622,7 +622,17 @@ pub(crate) fn render_probe(dir: &Path, adapter: Option<&str>) -> Result<(Vec<u8>
         }
         if Instant::now() > deadline {
             let _ = child.kill();
-            return Err("the test render did not finish within 120 s".into());
+            // What it was doing, for whoever reads the farm's log: its folder goes with the next try.
+            let said: Vec<String> = tail
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .cloned()
+                .collect();
+            return Err(format!(
+                "the test render did not finish within 120 s; its last lines: {}",
+                fractadyne_farm::proto::tail(&said.join(" | "), 400)
+            ));
         }
         std::thread::sleep(Duration::from_millis(50));
     };
