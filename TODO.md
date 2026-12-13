@@ -8763,11 +8763,11 @@ Mockups: [design/mockups/](design/mockups/).
     steps, 0 failures, main's 5 warnings (`--gputest` not run: no shader changed). Not checked: play
     at depth (frame by frame) by a test, a marker drag on the dual view or a turned view, PLUTO's
     cards. Next: step 10 (the showcase tour, the gate, PLUTO).
-  - 🔨 **Step 10: the showcase and the gate — BUILT 2026-12-13 on `feat/masses-showcase` (the user:
-    "continue"; design §19), waiting on the user's word to merge.** `tours/masses-showcase.toml`
+  - ✅ **Step 10: the showcase and the gate — MERGED `ce102da4` (2026-12-13, the user: "continue",
+    then "yes merge"; design §19).** `tours/masses-showcase.toml`
     (141 s: pulls, pushes, swirls, momentum, 1/r²; the binary pair, the planet and the figure eight
-    each one period; a close-in on the eight), rendered small and looked at; the full-size render
-    waits on the user's word. The figure eight's places at 12.3 pinned by their key
+    each one period; a close-in on the eight), rendered small and looked at; a 3840x2160 render
+    started on the user's word (2026-12-13). The figure eight's places at 12.3 pinned by their key
     (0x64e60ee0092801cb): a unit test, and the self-test `mass-motion` on whatever machine runs it.
     PLUTO (dev.79): `mass-motion` 4/4 on the RTX 3070 and the RX 6800 XT with the same key (the same
     bytes as this box), the walk's motion and grid steps 4/4 on both, live shots of a moving view
