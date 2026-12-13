@@ -37,7 +37,17 @@ impl LanguageState {
     /// a language for this run only. On the first run (`saved` empty) the system's languages decide;
     /// on a later launch whose system language has changed to one the app has, the question is
     /// queued.
-    pub(crate) fn start(saved: &str, system_seen: &str, decimal: &str, run: Option<String>) -> LanguageState {
+    ///
+    /// A language asked for by name that cannot be used says so on the console and in the log, and with
+    /// `strict` (a harness or an offline job) ends the run: a UI walk "in Russian" that ran in English
+    /// passed (2026-12-13).
+    pub(crate) fn start(
+        saved: &str,
+        system_seen: &str,
+        decimal: &str,
+        run: Option<String>,
+        strict: bool,
+    ) -> LanguageState {
         let installed = langs::discover();
         let system = langs::system_languages();
         let system_top = system.first().cloned().unwrap_or_default();
@@ -67,8 +77,21 @@ impl LanguageState {
                 None => st.system_seen = system_top.clone(),
             }
         }
+        let asked = run.is_some();
         let want = run.unwrap_or_else(|| st.saved.clone());
-        st.activate(&want);
+        if !st.activate(&want) && asked {
+            let have: Vec<&str> = st.installed.iter().map(|i| i.tag.as_str()).collect();
+            let said = format!(
+                "--language {want}: not available here (there are {}, {}); the languages besides English are files in a `languages` folder beside the program",
+                have.join(", "),
+                pseudo::TAG
+            );
+            eprintln!("fractadyne: {said}");
+            crate::diag::log_line("start", &said);
+            if strict {
+                crate::exit(2);
+            }
+        }
         i18n::set_decimal_mark(st.decimal_mark);
         st
     }

@@ -9957,6 +9957,7 @@ impl FractadyneApp {
                 // A harness or offline job writes numbers as English does: its checks read them.
                 if crate::is_task_invocation(args) { "" } else { &s.decimal_mark },
                 crate::ui::language::run_language(args),
+                crate::is_task_invocation(args),
             ),
             attach_bytes_per_sample: (0, 0), // (granted, available) — filled on the first frame
             show_watermark: s.show_watermark,
