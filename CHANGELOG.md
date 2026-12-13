@@ -81,7 +81,9 @@ detail is in the git history.
   smoothly; deeper ones go on one finished picture at a time. Saved views, the session and
   exported images keep the motion and its time (view format 11), a tour can play it (`masses_time`,
   `masses_preset`, a mass's velocity and pin; tour format 9), and the command line takes
-  `--mass-time`, `--mass-preset` and a mass's velocity and pin.
+  `--mass-time`, `--mass-preset` and a mass's velocity and pin. A new tour,
+  `tours/masses-showcase.toml`, shows the masses' pulls, pushes and swirls, then the binary pair,
+  the planet and the figure eight in orbit round the set.
 - **The inside can show how far each point is from the edge.** Inside ▸ Distance colors each bulb
   and minibrot by how far each point lies from its edge, through the inside palette: gradients that
   follow each component's shape in toward its middle, so the inside reads as shapes with depth

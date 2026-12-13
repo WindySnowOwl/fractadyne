@@ -118,7 +118,7 @@ follows from that.
 | 7    | The interface: the panel section, the markers and their drag                                                                                                                                                           |
 | 8    | Momentum                                                                                                                                                                                                               |
 | 9    | Orbital motion (§9), confirmed 2026-12-08; built 2026-12-12 (§18)                                                                                                                                                      |
-| 10   | A showcase tour (masses in orbit round the set); translations, CHANGELOG, Help; the gate (self-test, both cards' walks, PLUTO)                                                                                         |
+| 10   | A showcase tour (masses in orbit round the set); translations, CHANGELOG, Help; the gate (self-test, both cards' walks, PLUTO); built 2026-12-13 (§19)                                                                 |
 
 ## 6. Tests
 
@@ -802,3 +802,41 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    added. Prototyped first (scratchpad `motion/gridproto.py`): holding every move under half a cell
    flattened the wells; the exponential without caps flung the grid across the view round a push.
    Not kept between sessions, as the trails are not.
+9. **As checked (2026-12-12, RTX 3080, at 8b7789f0).** 2888 unit tests; the full self-test 910/910
+   (`mass-motion` 4 new) and 37/37 goldens; the full walk 287 steps, 0 failures, main's 5 warnings.
+   `--gputest` not run: no shader changed. Merged `5e3976bd` (the user: "if everything is good,
+   merge").
+
+## 19. Step 10: the showcase and the gate (2026-12-13, `feat/masses-showcase`; the user: "continue")
+
+1. **The tour** `tours/masses-showcase.toml` (format 9, 141 s): a pull, a push and a swirl turned up
+   one at a time on the set (three masses that move nothing from the start, so each one's strength
+   glides up from 0), momentum, 1/r²; the binary pair, the planet and the figure eight each playing
+   exactly one period (`masses_time` from 0 to the period with `ease = "linear"`: one unit of time a
+   second, back where it started); the eight's second period with the camera closing in. Rendered
+   at 320×180 and 2 fps to check (283 frames, 3 s) and looked at: ⛔centered on the middle at 20x the
+   close-in ended mostly the escape color (the eight's third mass sits at the middle at time 0);
+   stills at 3 to 12x over three times put it at (−0.3, 0.05) and 5x, where the eight's bands fill
+   the frame. ⛔A keyframe that set the time back to 0 under the same preset would glide it
+   BACKWARDS through a whole period in a second: the third chapter goes on into the second period.
+   The full-size render (4230 frames at 1920×1080, ss 2) waits on the user's word.
+2. **The same bytes on every machine, checked** (§9 items 2 and 9). `EIGHT_PIN_KEY`: the figure eight
+   moved to 12.3 (past a checkpoint, between steps) has the key 0x64e60ee0092801cb on the RTX 3080 box;
+   a core unit test and the self-test `mass-motion` hold the integrator to it, so the self-test on any
+   machine says whether it computes those bytes.
+3. **PLUTO** (dev.79, the RTX 3070 and the RX 6800 XT, Vulkan). `mass-motion` 4/4 on both, each with
+   the key 0x64e60ee0092801cb: PLUTO's CPU computes the masses' places bit for bit as this box's. GPU
+   frames at a time bit for bit as the masses standing there (64,000 of 64,000), the picture moving
+   (96.8% and 96.7% of pixels), the eight coming back (0.006% and 0.000%). The walk's `mass-motion-*`
+   and `mass-grid` steps 4/4 on both (play from 7.3 to 9.47 and 9.43 in two seconds; the drag's
+   pick-up bit for bit), the screenshots alike and as the 3080's. A live `--shot` of a view file
+   holding the moving eight (format 11): the 3070 sharp, its markers and trail over the masses. ⛔The
+   6800's first shot was a coarse frame with its markers about 200 px below the picture: its first
+   frame took 10.7 s (cold shader compiles on a new exe; the masses' chunk pipeline 2.2 s on the UI
+   thread, the known `budget-blind` flap of §14 item 8), the window resized from 1280×800 to
+   1920×1200 at 11.4 s, and the shot captured 1.7 s later, with the markers placed for the new size
+   over a picture of the old one. Run again with a warm cache it resized at 0.9 s and the shot is
+   sharp, its markers aligned, as the 3070's, its log checks passing. Open, not looked into: whether
+   the window draws the markers for a new size over the old picture for a frame in ordinary use (the
+   markers have drawn this way since step 7), and why the shot took its capture before the new size's
+   picture had converged.

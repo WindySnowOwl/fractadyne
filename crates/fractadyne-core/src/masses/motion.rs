@@ -333,6 +333,16 @@ pub enum Preset {
     Eight,
 }
 
+/// ⛔The figure eight at time [`EIGHT_PIN_T`], as these bytes on every machine (design §9 item 2): the
+/// key (`Masses::key`, every bit of every place) of `Preset::Eight` moved to that time, recorded on the
+/// RTX 3080 box. A unit test and the self-test `mass-motion` (on whatever machine runs it: PLUTO's
+/// cards, a farm client) hold the integrator to it; a deliberate change to its arithmetic records a new
+/// one.
+pub const EIGHT_PIN_KEY: u64 = 0x64e6_0ee0_0928_01cb;
+/// The time [`EIGHT_PIN_KEY`] is at: past a checkpoint (12.3 / 2⁻⁹ = 6297.6 steps, the first at 4096)
+/// and between steps.
+pub const EIGHT_PIN_T: f64 = 12.3;
+
 /// The presets' softness.
 const PRESET_SOFT: f64 = 0.05;
 /// The presets' middle.
