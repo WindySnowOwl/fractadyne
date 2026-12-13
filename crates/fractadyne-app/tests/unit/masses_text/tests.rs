@@ -139,13 +139,20 @@ fn a_line_that_does_not_read_is_left_out_and_said() {
     );
 }
 
-/// Numbers past the fifth are a newer format's fields (design §9's velocities): ignored, not a problem.
+/// The sixth to eighth numbers are a mass's start velocity and pin (design §18); numbers past the
+/// eighth are a newer format's fields: ignored, not a problem.
 #[test]
-fn numbers_past_the_fifth_are_ignored() {
-    let read = read(fields("mass1=1,2,0.05,0,0.05,9,9,1\n"));
-    assert!(read.problems.is_empty() && read.repaired.is_empty());
+fn the_velocity_and_pin_read_and_numbers_past_the_eighth_are_ignored() {
+    let read = read(fields(
+        "mass1=1,2,0.05,0,0.05,0.25,-0.5,1,7,7\nmass2=0,0,0.05,0,0.05,0.1\n",
+    ));
+    assert!(
+        read.problems.is_empty() && read.repaired.is_empty(),
+        "{read:?}"
+    );
+    let m = read.masses.expect("the masses");
     assert_eq!(
-        read.masses.expect("the mass").list()[0],
+        m.list()[0],
         Mass {
             x: 1.0,
             y: 2.0,
@@ -154,6 +161,55 @@ fn numbers_past_the_fifth_are_ignored() {
             soft: 0.05
         }
     );
+    let b = m.motion().bodies;
+    assert_eq!((b[0].vx, b[0].vy, b[0].pinned), (0.25, -0.5, true));
+    assert_eq!((b[1].vx, b[1].vy, b[1].pinned), (0.1, 0.0, false));
+    assert_eq!(m.motion().t, 0.0);
+}
+
+/// ⛔A motion comes back bit for bit (design §18: a start a bit apart is another path): every body's
+/// velocity and pin, the time; and the masses at that time are the same masses.
+#[test]
+fn a_motion_reads_back_bit_for_bit() {
+    use fractadyne_core::masses::motion::{Preset, T_MAX};
+    let eight = Preset::Eight.setup();
+    let masses = eight.clone().with_motion(Motion {
+        t: 0.1 + 0.2,
+        ..*eight.motion()
+    });
+    let text = lines(&masses);
+    assert!(
+        text.contains(&format!("{TIME_KEY}=0.30000000000000004")),
+        "{text}"
+    );
+    let back = read_text(&text);
+    assert!(
+        back.repaired.is_empty() && back.problems.is_empty(),
+        "{back:?}"
+    );
+    let back = back.masses.expect("the masses");
+    assert_eq!(back.key(), masses.key());
+    assert_eq!(back, masses);
+    assert_eq!(back.moved(), masses.moved());
+    // A pinned mass's pin, and a planet's pin, come back.
+    let planet = Preset::Planet.setup();
+    assert_eq!(read_text(&lines(&planet)).masses, Some(planet));
+    // Standing masses write no motion; a time past the end is held there and said.
+    assert!(!lines(&eight.at_rest()).contains(TIME_KEY));
+    assert_eq!(
+        lines(&eight.at_rest())
+            .lines()
+            .next()
+            .map(|l| l.matches(',').count()),
+        Some(4)
+    );
+    let held = read_text("mass1=0,0.8,0.05\nmasses_time=5000\n");
+    assert_eq!(held.masses.map(|m| m.motion().t), Some(T_MAX));
+    assert_eq!(held.repaired, vec![TIME_KEY]);
+    let bad = read_text("mass1=0,0.8,0.05,0,0.05,NaN,0,2\n");
+    assert_eq!(bad.repaired, vec!["mass1"]);
+    let b = bad.masses.expect("the mass").motion().bodies[0];
+    assert_eq!((b.vx, b.pinned), (0.0, true));
 }
 
 /// A gap in the keys keeps the order of those present.

@@ -1,0 +1,316 @@
+//! The masses' motion in the app (design/masses.md §9, §18): the masses where the motion has them at
+//! its time, built once a start and stepped on as the time moves; the Motion row's play, pause, step
+//! and reset; the presets.
+//!
+//! `FractadyneApp::masses` holds the masses where they START, with their motion (each mass's start
+//! velocity and pin, and the time). Every frame iterates with them moved to that time
+//! ([`FractadyneApp::masses_moved`], which `masses_now` reads): a time is a new formula, so a full
+//! recalculation, live at shallow depth as a drag is (the picture follows the time) and frame by
+//! frame deeper (the time moves on only once the picture has settled, by one frame's worth).
+
+use crate::FractadyneApp;
+use fractadyne_core::masses::motion::{self, Motion, Preset, State, Track, T_MAX};
+use fractadyne_core::masses::{Masses, MASSES_MAX};
+use std::time::{Duration, Instant};
+
+/// The slowest and fastest playing speed, time a second, and the default.
+pub(crate) const SPEED_MIN: f64 = 0.1;
+pub(crate) const SPEED_MAX: f64 = 10.0;
+pub(crate) const SPEED_DEFAULT: f64 = 1.0;
+/// What one Step button press moves the time by, in seconds at the playing speed.
+pub(crate) const STEP_SECONDS: f64 = 0.25;
+/// Deeper than direct arithmetic each settled frame moves the time by this many seconds of play.
+const FRAME_SECONDS: f64 = 1.0 / 30.0;
+/// The longest wall-clock gap one frame of play may take up: a stall (a dialog, a slow frame) does not
+/// make the masses jump.
+const GAP_MAX: Duration = Duration::from_millis(100);
+
+/// How far back a trail reaches, in time, and how many points it is drawn with.
+pub(crate) const TRAIL_TIME: f64 = 30.0;
+const TRAIL_POINTS: usize = 240;
+
+/// Each mass's places along a trail, oldest first.
+pub(crate) type Trail = Vec<[(f64, f64); MASSES_MAX]>;
+
+/// A motion's track, and the masses and their state at the time last asked; the trail behind them at
+/// the time it was last drawn.
+pub(crate) struct MassTrackEntry {
+    track: Track,
+    t: u64,
+    moved: Masses,
+    state: State,
+    trail: Option<(u64, Trail)>,
+}
+
+/// Deeper than direct arithmetic, how long after moving the time a pane that shows nothing in flight
+/// counts as settled anyway (a time whose frame never starts, say the masses all still).
+const GRACE: Duration = Duration::from_millis(300);
+
+/// The distortion grid's strength (design/masses.md §18 item 8): its reach and default.
+pub(crate) const GRID_STRENGTH_MIN: f64 = 1.0;
+pub(crate) const GRID_STRENGTH_MAX: f64 = 10.0;
+pub(crate) const GRID_STRENGTH_DEFAULT: f64 = 3.0;
+/// The soft caps on a mass's grid factor's exponent: a pull shrinks a point's distance to it by at most
+/// e^1.4, a push grows it by at most e^0.35 (so a push cannot fold the grid), a swirl turns it at most
+/// 0.8 radians.
+const GRID_PULL_CAP: f64 = 1.4;
+const GRID_PUSH_CAP: f64 = 0.35;
+const GRID_TURN_CAP: f64 = 0.8;
+
+/// Where the distortion grid draws plane point `q` (design §18 item 8; the user, 2026-12-12: "an
+/// optional grid overlay that shows the local distortion of space around the gravitational point").
+/// One mass alone moves an orbit's point by its pull, q → p + (q − p)(1 − g/D^k) (`Masses::force`);
+/// drawn with the factor exp(−G·g/D^k) instead, the same where small (times the strength G) and never
+/// past the mass where large, its exponent softly capped. Each mass's move is added.
+pub(crate) fn grid_point(masses: &Masses, (qx, qy): (f64, f64), strength: f64) -> (f64, f64) {
+    let (mut ox, mut oy) = (0.0, 0.0);
+    for m in masses.list() {
+        let (ax, ay) = (qx - m.x, qy - m.y);
+        let d = ax * ax + ay * ay + m.soft * m.soft;
+        let w = match masses.falloff {
+            fractadyne_core::masses::Falloff::Plane => strength / d,
+            fractadyne_core::masses::Falloff::Space => strength / (d * d.sqrt()),
+        };
+        let (fr, fi) = (-m.pull * w, -m.swirl * w);
+        let er = if fr < 0.0 {
+            GRID_PULL_CAP * (fr / GRID_PULL_CAP).tanh()
+        } else {
+            GRID_PUSH_CAP * (fr / GRID_PUSH_CAP).tanh()
+        };
+        let ei = GRID_TURN_CAP * (fi / GRID_TURN_CAP).tanh();
+        let (mr, mi) = (er.exp() * ei.cos() - 1.0, er.exp() * ei.sin());
+        ox += ax * mr - ay * mi;
+        oy += ax * mi + ay * mr;
+    }
+    (qx + ox, qy + oy)
+}
+
+/// Whether the motion plays, how fast, and when the last frame of play was; deeper, when the time last
+/// moved and whether a frame has been in flight since; whether the masses' trails and the distortion
+/// grid are drawn, and the grid's strength.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MassPlay {
+    pub(crate) playing: bool,
+    pub(crate) speed: f64,
+    pub(crate) trails: bool,
+    pub(crate) grid: bool,
+    pub(crate) grid_strength: f64,
+    last: Option<Instant>,
+    moved_at: Option<Instant>,
+    seen_busy: bool,
+}
+
+impl Default for MassPlay {
+    fn default() -> Self {
+        MassPlay {
+            playing: false,
+            speed: SPEED_DEFAULT,
+            trails: true,
+            grid: false,
+            grid_strength: GRID_STRENGTH_DEFAULT,
+            last: None,
+            moved_at: None,
+            seen_busy: false,
+        }
+    }
+}
+
+impl FractadyneApp {
+    /// The masses where they are now: the set ones moved to their motion's time, with no motion of
+    /// their own (`Masses::moved`, the same bytes); the set ones themselves when they stand. The track
+    /// is kept, so a time moving on steps on from the last one (and back, from a checkpoint).
+    pub(crate) fn masses_moved(&self) -> Option<Masses> {
+        let m = self.masses.as_ref()?;
+        if m.motion().t == 0.0 {
+            return Some(m.at_rest());
+        }
+        Some(self.with_mass_track(m, |e| e.moved.clone()))
+    }
+
+    /// `f` of the cached track entry for `m` at its time, stepped there first if the cache is for
+    /// another time or start.
+    fn with_mass_track<R>(&self, m: &Masses, f: impl FnOnce(&mut MassTrackEntry) -> R) -> R {
+        let t = m.motion().t;
+        let mut cache = self.mass_track.borrow_mut();
+        let fresh = cache
+            .as_ref()
+            .is_some_and(|e| e.t == t.to_bits() && e.track.is_for(m));
+        if !fresh {
+            let (mut track, trail) = match cache.take() {
+                Some(e) if e.track.is_for(m) => (e.track, e.trail),
+                _ => (Track::new(m), None),
+            };
+            let state = track.state_at(t);
+            let moved = track.masses_of(&state);
+            *cache = Some(MassTrackEntry {
+                track,
+                t: t.to_bits(),
+                moved,
+                state,
+                trail,
+            });
+        }
+        f(cache.as_mut().expect("just filled"))
+    }
+
+    /// Each mass's velocity now (design §18): its start velocity at time 0, else the motion's at its
+    /// time; none for a pinned mass. By the masses' places in the list.
+    pub(crate) fn mass_velocities_now(&self) -> [(f64, f64); MASSES_MAX] {
+        let Some(m) = self.masses.as_ref() else {
+            return [(0.0, 0.0); MASSES_MAX];
+        };
+        if m.motion().t == 0.0 {
+            return m
+                .motion()
+                .bodies
+                .map(|b| if b.pinned { (0.0, 0.0) } else { (b.vx, b.vy) });
+        }
+        self.with_mass_track(m, |e| e.state.v)
+    }
+
+    /// The trail behind the masses: each one's places over the last [`TRAIL_TIME`] (from 0 at
+    /// first), oldest first. `None` at time 0 or without masses.
+    pub(crate) fn mass_trail(&self) -> Option<Trail> {
+        let m = self.masses.as_ref()?;
+        let t = m.motion().t;
+        if t == 0.0 {
+            return None;
+        }
+        Some(self.with_mass_track(m, |e| {
+            if let Some((_, trail)) = e.trail.as_ref().filter(|(at, _)| *at == t.to_bits()) {
+                return trail.clone();
+            }
+            let points = e.track.path((t - TRAIL_TIME).max(0.0), t, TRAIL_POINTS);
+            e.trail = Some((t.to_bits(), points.clone()));
+            points
+        }))
+    }
+
+    /// The masses' motion as set (none without masses).
+    pub(crate) fn mass_motion(&self) -> Motion {
+        self.masses
+            .as_ref()
+            .map(|m| *m.motion())
+            .unwrap_or_default()
+    }
+
+    /// Put the motion's time at `t` (held to 0..=`T_MAX`), the start kept.
+    pub(crate) fn set_mass_time(&mut self, t: f64) {
+        if let Some(m) = self.masses.take() {
+            let motion = Motion { t, ..*m.motion() };
+            self.masses = Some(m.with_motion(motion));
+        }
+    }
+
+    /// The preset the masses start as, if any: their motion loops with its period.
+    pub(crate) fn mass_preset(&self) -> Option<Preset> {
+        self.masses.as_ref().and_then(Preset::of)
+    }
+
+    /// Put the preset's masses and motion in place of the masses, at time 0, playing.
+    pub(crate) fn apply_mass_preset(&mut self, p: Preset) {
+        let momentum = self.masses.as_ref().map_or(0.0, Masses::momentum);
+        let m = p.setup();
+        let motion = *m.motion();
+        self.masses = Some(Masses::new(m.list().to_vec(), m.falloff, momentum).with_motion(motion));
+        self.play_masses(true);
+    }
+
+    /// Play or pause the motion.
+    pub(crate) fn play_masses(&mut self, on: bool) {
+        self.mass_play.playing = on && self.masses.is_some();
+        self.mass_play.last = None;
+        self.mass_play.moved_at = None;
+        self.mass_play.seen_busy = false;
+    }
+
+    /// The Step button: the time moved on by [`STEP_SECONDS`] of play, paused.
+    pub(crate) fn step_masses(&mut self) {
+        self.play_masses(false);
+        let t = self.mass_motion().t + self.mass_play.speed * STEP_SECONDS;
+        self.set_mass_time(self.wrapped_time(t));
+    }
+
+    /// The Reset button: back to time 0, paused.
+    pub(crate) fn reset_masses(&mut self) {
+        self.play_masses(false);
+        self.set_mass_time(0.0);
+    }
+
+    /// The masses at their time made their new start (`motion::rebased`): what a drag at a time past
+    /// 0 picks up. Nothing at time 0.
+    pub(crate) fn rebase_masses(&mut self) {
+        if let Some(m) = self.masses.as_ref().filter(|m| m.motion().t != 0.0) {
+            self.masses = Some(motion::rebased(m));
+        }
+    }
+
+    /// `t` wrapped into a preset's period (its motion loops), else held at `T_MAX`.
+    fn wrapped_time(&self, t: f64) -> f64 {
+        match self.mass_preset().and_then(Preset::period) {
+            Some(p) if t >= p => t - p * (t / p).floor(),
+            _ => t.min(T_MAX),
+        }
+    }
+
+    /// Whether some pane draws by perturbation (not direct arithmetic): there a time is a new
+    /// reference orbit, so play goes frame by frame.
+    fn masses_deep(&self) -> bool {
+        let deep = |vp: &fractadyne_core::Viewport, julia: bool| {
+            !self
+                .live_render_mode(self.fractal, julia, vp.magnification())
+                .is_direct()
+        };
+        deep(&self.viewport, !self.dual && self.julia_mode)
+            || (self.dual && deep(&self.julia_viewport, true))
+    }
+
+    /// One frame of play (from the frame loop): the time moved on by the wall-clock time since the
+    /// last frame at the playing speed, or deeper by one frame's worth once every pane has settled;
+    /// wrapped into a preset's period, stopped at `T_MAX`. Asks for the next frame while playing.
+    pub(crate) fn mass_play_tick(&mut self, ctx: &egui::Context) {
+        if !self.mass_play.playing {
+            return;
+        }
+        if self.masses.is_none() || !self.fractal.takes_masses() || self.tour_playing() {
+            self.play_masses(false);
+            return;
+        }
+        let now = Instant::now();
+        let seconds = if self.masses_deep() {
+            // Settled: nothing in flight, once a frame of the last time has been (or the grace ran
+            // out without one starting).
+            let idle = self.view_idle(0) && (!self.dual || self.view_idle(1));
+            let play = &mut self.mass_play;
+            play.seen_busy |= !idle;
+            let waited = play
+                .moved_at
+                .is_none_or(|a| now.saturating_duration_since(a) > GRACE);
+            if idle && (play.seen_busy || waited) {
+                play.seen_busy = false;
+                play.moved_at = Some(now);
+                FRAME_SECONDS
+            } else {
+                0.0
+            }
+        } else {
+            self.mass_play.last.map_or(0.0, |l| {
+                now.saturating_duration_since(l).min(GAP_MAX).as_secs_f64()
+            })
+        };
+        self.mass_play.last = Some(now);
+        if seconds > 0.0 {
+            let t = self.mass_motion().t + self.mass_play.speed * seconds;
+            let next = self.wrapped_time(t);
+            self.set_mass_time(next);
+            if next >= T_MAX {
+                self.play_masses(false);
+            }
+        }
+        ctx.request_repaint();
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/mass_motion/tests.rs"]
+mod tests;

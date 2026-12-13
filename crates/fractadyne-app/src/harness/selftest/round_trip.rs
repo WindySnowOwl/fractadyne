@@ -530,7 +530,23 @@ fn drawings() -> Vec<Drawing> {
     };
     out.push(Drawing {
         masses: Some(awkward_masses(false)),
-        ..base("two masses, 1/r²".into(), plain)
+        ..base("two masses, 1/r²".into(), plain.clone())
+    });
+    // Their motion (design/masses.md §18): the figure eight at a time with no short decimal. Every
+    // way must bring back the start, the velocities and the time bit for bit, or the masses stand
+    // somewhere else.
+    let eight = fractadyne_core::masses::motion::Preset::Eight.setup();
+    let t = 0.1 + 0.2 + 7.0;
+    let motion = fractadyne_core::masses::motion::Motion {
+        t,
+        ..*eight.motion()
+    };
+    out.push(Drawing {
+        masses: Some(eight.with_motion(motion)),
+        ..base(
+            "three masses moving, the figure eight at an awkward time".into(),
+            plain,
+        )
     });
     out
 }

@@ -91,6 +91,7 @@ pub(crate) const GROUPS: &[&str] = &[
     "value-false-stop", "value-motion", "trap-windows", "trap-walk",
     "period-inside", "orbit-shape", "speed-probe", "palette-adjust", "tour-coloring",
     "settled-basins",
+    "mass-motion",
 ];
 
 /// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
@@ -9383,6 +9384,12 @@ impl FractadyneApp {
         // ---- a custom formula's settled orbits (design/custom-formulas.md §12): `settled-basins` ----
         if want("settled-basins") {
             for c in self.settled_basins_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+        // ---- the masses' motion (design/masses.md §18): `mass-motion` ----
+        if want("mass-motion") {
+            for c in self.mass_motion_checks(device, queue) {
                 push_check(&mut checks, &mut last_check_t, c);
             }
         }
@@ -18804,3 +18811,4 @@ mod worker_families;
 mod period_inside;
 // A custom formula's settled orbits, their basins and the distance to them (design/custom-formulas.md §12).
 mod settled_basins;
+mod mass_motion;

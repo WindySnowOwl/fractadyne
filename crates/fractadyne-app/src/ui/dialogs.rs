@@ -1531,7 +1531,12 @@ impl FractadyneApp {
             .masses
             .clone()
             .filter(|m| !m.list().is_empty() && self.fractal.takes_masses());
-        let format = if masses.as_ref().is_some_and(|m| m.momentum() != 0.0) {
+        let format = if masses
+            .as_ref()
+            .is_some_and(fractadyne_core::masses::Masses::moving)
+        {
+            crate::scripting::MOTION_FORMAT
+        } else if masses.as_ref().is_some_and(|m| m.momentum() != 0.0) {
             crate::scripting::MOMENTUM_FORMAT
         } else if masses.is_some() {
             crate::scripting::MASSES_FORMAT
@@ -1569,14 +1574,22 @@ impl FractadyneApp {
                 s.push_str(&format!("formula_slice = {}\n", toml::Value::String(c.slice_line())));
             }
         }
-        // The masses, each number exact (`{:?}`), held to the destination (inherited forward).
+        // The masses, each number exact (`{:?}`), held to the destination (inherited forward); with a
+        // motion, each mass's start velocity and pin and the motion's time, held too.
         if let Some(m) = &masses {
+            let moving = m.moving();
             let list: Vec<String> = m
                 .list()
                 .iter()
-                .map(|m| {
+                .zip(m.motion().bodies)
+                .map(|(m, b)| {
+                    let motion = if moving {
+                        format!(", {:?}, {:?}, {}", b.vx, b.vy, u8::from(b.pinned))
+                    } else {
+                        String::new()
+                    };
                     format!(
-                        "[{:?}, {:?}, {:?}, {:?}, {:?}]",
+                        "[{:?}, {:?}, {:?}, {:?}, {:?}{motion}]",
                         m.x, m.y, m.pull, m.swirl, m.soft
                     )
                 })
@@ -1587,6 +1600,9 @@ impl FractadyneApp {
             }
             if m.momentum() != 0.0 {
                 s.push_str(&format!("masses_momentum = {:?}\n", m.momentum()));
+            }
+            if m.motion().t != 0.0 {
+                s.push_str(&format!("masses_time = {:?}\n", m.motion().t));
             }
         }
         if self.julia_mode {

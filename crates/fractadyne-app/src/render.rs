@@ -5104,8 +5104,14 @@ impl FractadyneApp {
     /// else `None`, the fractal's own step bit for bit. A live frame with them is priced at their
     /// cost in the band's own steps ([`Self::trap_price`], `fractadyne_gpu::masses_step_weight`) and
     /// walks in iteration windows like any resumable frame ([`Self::resumable`]; design/masses.md §14).
+    /// With a motion, the masses where it has them at its time ([`Self::masses_moved`], design §18),
+    /// never with a motion of their own.
     pub(crate) fn masses_now(&self) -> Option<fractadyne_core::masses::Masses> {
-        self.masses.clone().filter(|m| m.active() && self.fractal.takes_masses())
+        if !self.fractal.takes_masses() {
+            return None;
+        }
+        self.masses_moved()
+            .filter(fractadyne_core::masses::Masses::active)
     }
 
     /// The fractal's capabilities as the view has them now (design/masses.md §11, §15): its own

@@ -363,6 +363,20 @@ enum Screen {
     /// ...and the same at [`MASS_DRAG_DEEP_MAG`], past direct arithmetic, where the marker follows the
     /// drag and the release puts the mass there.
     MassMarkerDragDeep,
+    /// The masses in orbit (design/masses.md §18): the figure eight at time [`MASS_MOTION_T`], with its
+    /// markers, their velocity arrows and trails, for the eye; the window's masses are the core's at
+    /// that time, bit for bit...
+    MassMotionEight,
+    /// ...then playing for two seconds at speed 1: the time moves on with the wall clock...
+    MassMotionPlay,
+    /// ...and at time 5, paused, mass 1's marker dragged through egui's input: the drag picks the mass
+    /// up where it is (the time 0 again, the other masses where they were at 5 and every velocity what
+    /// it was then) and puts it under the release, the view still.
+    MassMotionDrag,
+    /// The distortion grid (design/masses.md §18 item 8; the user, 2026-12-12) round a pull, a push and
+    /// a swirl standing, at strength 3, for the eye: it pinches in toward the pull, bulges away from
+    /// the push and twists round the swirl.
+    MassGrid,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -1210,6 +1224,22 @@ const MASS_DRAG: ((f32, f32), (f32, f32)) = ((0.40, 0.40), (0.60, 0.55));
 /// The `mass-marker-drag-deep` step's magnification: past direct arithmetic (1e4x), short of where
 /// the markers hide (2^43).
 const MASS_DRAG_DEEP_MAG: f64 = 1.0e9;
+/// The `mass-motion-eight` step's time (no short decimal), and the `mass-motion-drag` step's.
+const MASS_MOTION_T: f64 = 0.3 + 7.0;
+const MASS_MOTION_DRAG_T: f64 = 5.0;
+/// The `mass-motion-drag` step's release, from mass 1's place, as fractions of the view's rect.
+const MASS_MOTION_DRAG_BY: (f32, f32) = (0.08, 0.06);
+
+/// The `mass-motion-drag` step's press and release, as fractions of the view's rect: mass 1 of the
+/// figure eight where it is at [`MASS_MOTION_DRAG_T`], and that moved by [`MASS_MOTION_DRAG_BY`].
+fn mass_motion_drag(vp: &fractadyne_core::Viewport) -> ((f32, f32), (f32, f32)) {
+    use fractadyne_core::masses::motion::{Preset, Track};
+    let s = Track::new(&Preset::Eight.setup()).state_at(MASS_MOTION_DRAG_T);
+    let (px, py) = vp.pixel_of_f64(s.p[0]);
+    let from = ((px / vp.width_px) as f32, (py / vp.height_px) as f32);
+    let (dx, dy) = MASS_MOTION_DRAG_BY;
+    (from, (from.0 + dx, from.1 + dy))
+}
 
 /// The `julia-linked*` steps' c: outside the set, its critical orbit escaping after 17 iterations
 /// (`--render-iter`: the set's count at c 16.90, the Julia count at z = c 15.90).
@@ -2361,6 +2391,10 @@ fn build_steps() -> Vec<Step> {
         screen("mass-marker-base", Screen::MassMarkerBase),
         screen("mass-marker-drag", Screen::MassMarkerDrag),
         screen("mass-marker-drag-deep", Screen::MassMarkerDragDeep),
+        screen("mass-motion-eight", Screen::MassMotionEight),
+        screen("mass-motion-play", Screen::MassMotionPlay),
+        screen("mass-motion-drag", Screen::MassMotionDrag),
+        screen("mass-grid", Screen::MassGrid),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2448,6 +2482,7 @@ impl FractadyneApp {
                             | Screen::TurnedCtrlDrag
                             | Screen::MassMarkerDrag
                             | Screen::MassMarkerDragDeep
+                            | Screen::MassMotionDrag
                     )
                 ) {
                     ut.turned_before = Some(self.viewport.clone());
@@ -2499,12 +2534,17 @@ impl FractadyneApp {
                         | Screen::MassMarkerBase
                         | Screen::MassMarkerDrag
                         | Screen::MassMarkerDragDeep
+                        | Screen::MassMotionEight
+                        | Screen::MassMotionDrag
+                        | Screen::MassGrid
                         | Screen::WalkBackSmooth
                         | Screen::WalkBackTrap
                         | Screen::WalkBackAgain,
                     ) => (500u64, 30_000u64),
                     // A dive never settles: capture after this long.
                     StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
+                    // Nor do masses playing: two seconds of play.
+                    StepKind::Screen(Screen::MassMotionPlay) => (2_000u64, 2_000u64),
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
                     // gallery (`misi_gallery_ready` joins the busy condition below).
@@ -4579,6 +4619,106 @@ impl FractadyneApp {
         });
     }
 
+    /// The `mass-motion-*` steps' checks (design/masses.md §18).
+    fn uitest_mass_motion_checks(&self, sc: Screen, ut: &UiTest, checks: &mut Vec<Check>) {
+        use fractadyne_core::masses::motion::{Motion, Preset, Track};
+        let eight = Preset::Eight.setup();
+        let bits = |m: &fractadyne_core::masses::Masses| -> Vec<u64> {
+            m.list()
+                .iter()
+                .flat_map(|m| [m.x, m.y])
+                .map(f64::to_bits)
+                .collect()
+        };
+        let motion = self.mass_motion();
+        match sc {
+            Screen::MassMotionEight => {
+                let want = eight
+                    .clone()
+                    .with_motion(Motion {
+                        t: MASS_MOTION_T,
+                        ..*eight.motion()
+                    })
+                    .moved();
+                let got = self.masses_now();
+                let same = got.as_ref().is_some_and(|m| bits(m) == bits(&want));
+                let trail = self.mass_trail().map_or(0, |t| t.len());
+                let shown = self.mass_markers_shown(false);
+                checks.push(Check {
+                    name: "the window's masses at a time are the core's, with their trails and markers".into(),
+                    verdict: if same && trail > 1 && shown && !self.mass_play.playing { Verdict::Pass } else { Verdict::Fail },
+                    detail: format!(
+                        "time {}: the masses the core's at it, bit for bit: {same}; a trail of {trail} points; markers shown: {shown}; playing: {}",
+                        motion.t, self.mass_play.playing
+                    ),
+                });
+            }
+            Screen::MassMotionPlay => {
+                // Two seconds of play at speed 1, less the frames before the first tick.
+                let t = motion.t;
+                let ok =
+                    self.mass_play.playing && t > MASS_MOTION_T + 1.0 && t < MASS_MOTION_T + 4.0;
+                checks.push(Check {
+                    name: "playing moves the masses' time on with the wall clock".into(),
+                    verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                    detail: format!(
+                        "from {MASS_MOTION_T} at speed {}: at {t:.3} after two seconds; still playing: {}",
+                        self.mass_play.speed, self.mass_play.playing
+                    ),
+                });
+            }
+            Screen::MassMotionDrag => {
+                let vp = &self.viewport;
+                let s = Track::new(&eight).state_at(MASS_MOTION_DRAG_T);
+                let (_, (x1, y1)) = mass_motion_drag(vp);
+                let release = (f64::from(x1) * vp.width_px, f64::from(y1) * vp.height_px);
+                let list = self
+                    .masses
+                    .as_ref()
+                    .map(|m| m.list().to_vec())
+                    .unwrap_or_default();
+                let off = list.first().map(|m| {
+                    let (x, y) = vp.pixel_of_f64((m.x, m.y));
+                    (x - release.0).hypot(y - release.1)
+                });
+                // The other masses where they were at 5, and every velocity what it was, bit for bit.
+                let others = list.len() == 3
+                    && list[1..].iter().zip(&s.p[1..3]).all(|(m, p)| {
+                        m.x.to_bits() == p.0.to_bits() && m.y.to_bits() == p.1.to_bits()
+                    });
+                let velocities = motion.bodies[..3].iter().zip(&s.v[..3]).all(|(b, v)| {
+                    b.vx.to_bits() == v.0.to_bits() && b.vy.to_bits() == v.1.to_bits()
+                });
+                let still = ut.turned_before.as_ref().is_some_and(|b| {
+                    b.center_x == vp.center_x
+                        && b.center_y == vp.center_y
+                        && b.units_per_pixel == vp.units_per_pixel
+                });
+                let left = self.harness.uitest_pointer.len();
+                let held = self.pointer.mass_drag.is_some();
+                let ok = off.is_some_and(|o| o < 1.5)
+                    && motion.t == 0.0
+                    && others
+                    && velocities
+                    && still
+                    && left == 0
+                    && !held
+                    && !self.mass_play.playing;
+                checks.push(Check {
+                    name: "a mass dragged at a time picks it up where it is and puts it under the release".into(),
+                    verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                    detail: format!(
+                        "mass 1 {} px from the release; the time now {}; the others where they were at {MASS_MOTION_DRAG_T}: {others}; every velocity its own then: {velocities}; the view stayed put: {still}; {left} pointer events left; a drag still held: {held}; playing: {}",
+                        off.map_or_else(|| "none (no mass)".to_string(), |o| format!("{o:.2}")),
+                        motion.t,
+                        self.mass_play.playing
+                    ),
+                });
+            }
+            _ => {}
+        }
+    }
+
     fn uitest_palette_adjust_checks(&self, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
         let before = ut.results.iter().rev().find(|r| r.name == "palette-aa");
         let (Some((px, size)), Some(b)) = (view, before) else {
@@ -5523,8 +5663,11 @@ impl FractadyneApp {
         self.coloring.rays = false;
         // ...or the relief's slope from the distance (each `relief-*` step sets its own, C5)...
         self.effects.light_steep = false;
-        // ...or masses (each `mass-marker-*` step sets its own).
+        // ...or masses (each `mass-marker-*` and `mass-motion-*` step sets its own), their motion
+        // playing, or their distortion grid (`mass-grid`).
         self.masses = None;
+        self.play_masses(false);
+        self.mass_play.grid = false;
         self.blinken.size = crate::blinken::Size::Off;
         self.blinken.pinned_help = None;
         self.dialogs.help_open = false;
@@ -5566,6 +5709,7 @@ impl FractadyneApp {
         // The no-derivative screen's Effects section and the coloring it set, ONCE as the walk
         // leaves it: a later step pair carries its coloring from one step to the next.
         self.dialogs.uitest_effects_scroll = false;
+        self.dialogs.uitest_masses_scroll = false;
         self.dialogs.uitest_inside_trap_scroll = false;
         self.dialogs.uitest_navigate_scroll = false;
         self.dialogs.uitest_angle_scroll = false;
@@ -6232,6 +6376,98 @@ impl FractadyneApp {
                 self.invalidate_refs();
                 self.pointer.settle_t = [-1.0e9, -1.0e9];
                 if !matches!(s, Screen::MassMarkerBase) {
+                    let mut q = std::collections::VecDeque::new();
+                    q.push_back(ViewMove(x0, y0));
+                    q.push_back(ViewPress(x0, y0));
+                    for k in 1..=15 {
+                        let f = k as f32 / 15.0;
+                        q.push_back(ViewMove(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
+                    }
+                    q.push_back(ViewRelease(x1, y1));
+                    self.harness.uitest_pointer = q;
+                }
+            }
+            // The distortion grid round a pull, a push and a swirl standing, on the home view.
+            Screen::MassGrid => {
+                use fractadyne_core::masses::{Falloff, Mass, Masses};
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.render_cfg.aa = 1;
+                self.render_cfg.auto_iter = false;
+                self.render_cfg.max_iter = 2_000;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.normalize_live = false;
+                self.effects.light = false;
+                self.dialogs.minimap = false;
+                self.click_zoom = false;
+                self.viewport.set_center_mag(
+                    fractadyne_core::BigFloat::from_f64(-0.5, 64),
+                    fractadyne_core::BigFloat::from_f64(0.0, 64),
+                    1.0,
+                );
+                self.viewport.rotation = 0.0;
+                let mass = |x: f64, y: f64, pull: f64, swirl: f64| Mass {
+                    x,
+                    y,
+                    pull,
+                    swirl,
+                    soft: 0.05,
+                };
+                self.masses = Some(Masses::new(
+                    [
+                        mass(-0.1, 0.55, 0.05, 0.0),
+                        mass(-1.1, -0.3, -0.04, 0.0),
+                        mass(0.2, -0.5, 0.0, 0.05),
+                    ],
+                    Falloff::Plane,
+                    0.0,
+                ));
+                self.mass_play.grid = true;
+                self.mass_play.grid_strength = 3.0;
+                self.invalidate_refs();
+                self.pointer.settle_t = [-1.0e9, -1.0e9];
+            }
+            // The masses in orbit (design/masses.md §18): the figure eight on the home view, at a time,
+            // trails on; playing from it; or at time 5 with mass 1's marker dragged.
+            Screen::MassMotionEight | Screen::MassMotionPlay | Screen::MassMotionDrag => {
+                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
+                use fractadyne_core::masses::motion::{Motion, Preset};
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.render_cfg.aa = 1;
+                self.render_cfg.auto_iter = false;
+                self.render_cfg.max_iter = 2_000;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.normalize_live = false;
+                self.effects.light = false;
+                self.dialogs.minimap = false;
+                self.click_zoom = false;
+                self.viewport.set_center_mag(
+                    fractadyne_core::BigFloat::from_f64(-0.5, 64),
+                    fractadyne_core::BigFloat::from_f64(0.0, 64),
+                    1.0,
+                );
+                self.viewport.rotation = 0.0;
+                let t = if matches!(s, Screen::MassMotionDrag) {
+                    MASS_MOTION_DRAG_T
+                } else {
+                    MASS_MOTION_T
+                };
+                let eight = Preset::Eight.setup();
+                let motion = Motion {
+                    t,
+                    ..*eight.motion()
+                };
+                self.masses = Some(eight.with_motion(motion));
+                self.mass_play.speed = crate::mass_motion::SPEED_DEFAULT;
+                self.mass_play.trails = true;
+                self.play_masses(matches!(s, Screen::MassMotionPlay));
+                // The panel's Masses section open at its Motion rows, for the eye.
+                self.dialogs.uitest_masses_scroll = matches!(s, Screen::MassMotionEight);
+                self.invalidate_refs();
+                self.pointer.settle_t = [-1.0e9, -1.0e9];
+                if matches!(s, Screen::MassMotionDrag) {
+                    let ((x0, y0), (x1, y1)) = mass_motion_drag(&self.viewport);
                     let mut q = std::collections::VecDeque::new();
                     q.push_back(ViewMove(x0, y0));
                     q.push_back(ViewPress(x0, y0));
@@ -8966,6 +9202,14 @@ impl FractadyneApp {
                     vp.height_px
                 ),
             });
+        }
+
+        // ---- the masses in orbit (design/masses.md §18) ----
+        if let StepKind::Screen(
+            sc @ (Screen::MassMotionEight | Screen::MassMotionPlay | Screen::MassMotionDrag),
+        ) = step.kind
+        {
+            self.uitest_mass_motion_checks(sc, ut, &mut checks);
         }
 
         // ---- the palette anti-aliased (coloring plan C8) ----
