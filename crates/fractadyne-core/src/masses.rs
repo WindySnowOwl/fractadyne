@@ -20,6 +20,8 @@
 use crate::bignum::RM;
 use astro_float::BigFloat;
 
+pub mod motion;
+
 /// The most masses a picture takes (the user, 2026-12-08: four, "for now").
 pub const MASSES_MAX: usize = 4;
 /// The pull's and the swirl's slider reach, either way (design §10 item 6: 0.2 already warps the
