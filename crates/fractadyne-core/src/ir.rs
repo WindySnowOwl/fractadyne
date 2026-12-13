@@ -1843,6 +1843,100 @@ pub fn orbit_points(
     Ok(pts)
 }
 
+/// How an `f64` orbit ended ([`settle_f64`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OrbitEnd {
+    /// The formula's own test stopped it.
+    Test,
+    /// It passed the escape radius (a formula without a test of its own).
+    Escape,
+    /// The iteration limit.
+    Limit,
+}
+
+/// Where an `f64` orbit ended: after `steps` steps at `z`, with `z_before` the iterate before
+/// the last step and `z_before2` the one before that (both `z₀` where there was none), and every
+/// persistent variable as the last step left it. `kept`: the same at the latest step `f32` would
+/// resolve ([`deriv::SETTLE_RES`]), where the shader reads a settled orbit's count and distance.
+#[derive(Clone, Debug)]
+pub struct Settled {
+    pub end: OrbitEnd,
+    pub steps: u32,
+    pub z: (f64, f64),
+    pub z_before: (f64, f64),
+    pub z_before2: (f64, f64),
+    pub vars: Vec<(f64, f64)>,
+    pub kept: Option<Box<Settled>>,
+}
+
+/// Run `formula` from `z0` and `c` until its own test stops the orbit, it passes `bailout2` (a
+/// formula without a test), or `max_iter` steps, as [`orbit_points`] does; the end state with the
+/// persistent variables, which [`deriv::with_derivative`]'s formula carries `dz` in (the CPU twin
+/// of a settled pixel). `maxit` is `max_iter`.
+pub fn settle_f64(
+    formula: &Formula,
+    z0: (f64, f64),
+    c: (f64, f64),
+    params: &[(f64, f64)],
+    max_iter: u32,
+    bailout2: f64,
+) -> Result<Settled, IrError> {
+    check_params(formula, params)?;
+    let mut m = Machine::new(formula, z0, (0.0, 0.0), c, params, f64::from(max_iter), ())?;
+    m.init()?;
+    let mut z = (m.pool[Z_RE], m.pool[Z_IM]);
+    let mut z_before = z;
+    let mut z_before2 = z;
+    let mut end = OrbitEnd::Limit;
+    let mut steps = 0;
+    let vars_now = |m: &Machine<'_, f64>| -> Vec<(f64, f64)> {
+        (0..usize::from(formula.vars))
+            .map(|j| (m.pool[VAR_BASE + 2 * j], m.pool[VAR_BASE + 2 * j + 1]))
+            .collect()
+    };
+    let mut kept: Option<Box<Settled>> = None;
+    for n in 0..max_iter as usize {
+        m.step(n)?;
+        steps = n as u32 + 1;
+        z_before2 = z_before;
+        z_before = z;
+        z = (m.pool[Z_RE], m.pool[Z_IM]);
+        let st = (z.0 - z_before.0).hypot(z.1 - z_before.1);
+        if st > deriv::SETTLE_RES * z.0.hypot(z.1).max(1.0) {
+            kept = Some(Box::new(Settled {
+                end: OrbitEnd::Limit,
+                steps,
+                z,
+                z_before,
+                z_before2,
+                vars: vars_now(&m),
+                kept: None,
+            }));
+        }
+        match m.keep_going() {
+            Some(go) if !go => {
+                end = OrbitEnd::Test;
+                break;
+            }
+            Some(_) => {}
+            None if z.0 * z.0 + z.1 * z.1 > bailout2 => {
+                end = OrbitEnd::Escape;
+                break;
+            }
+            None => {}
+        }
+    }
+    let vars = vars_now(&m);
+    Ok(Settled {
+        end,
+        steps,
+        z,
+        z_before,
+        z_before2,
+        vars,
+        kept,
+    })
+}
 
 /// A reference orbit of `formula` in the session's bignum backend, with
 /// [`crate::reference_orbit_t`]'s contract: the same samples (`Z₀` split exactly, then
@@ -2021,6 +2115,9 @@ pub mod syntax;
 
 /// Perturbed steps derived from a formula (deep zoom).
 pub mod perturb;
+
+/// Derivatives of a formula's step (the distance estimate of a formula that settles).
+pub mod deriv;
 
 /// Planes through a formula's parameter space.
 pub mod slice;

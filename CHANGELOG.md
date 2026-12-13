@@ -81,6 +81,14 @@ detail is in the git history.
   the method, and the panel shows the Shape choice while one does; the new example hook Mean |z|
   runs it through tanh. The shape is kept where the stripe average would be, so a hook reads one
   or the other. Also `--orbit-shape modulus`, and the same key in view files and tours.
+- **A custom formula whose orbits settle shows its basins.** Where a formula's own test stops an
+  orbit that settles (Newton's method, Nova, Magnet's fixed point 1), the pixel is now inside:
+  Inside ▸ Basin gives each basin its own stretch of the inside palette, from the point its orbits
+  settle on, banded by how fast they settle, and Inside ▸ Distance draws the edges between the
+  basins from a distance estimate. Orbits that escape stay outside, as before. A new collection
+  entry, Newton's basins, shows the three roots of z³ = 1; it, Nova and both Magnets open with
+  Inside ▸ Basin. Before, every orbit the formula's test stopped drew as escaped, colored by its
+  plain count, and a settled pixel with another inside (Solid, say) now takes that inside's color.
 - **The Period inside shows in the window past about 1e4x.** There the window draws faster through
   another loop, which does not find the cycle, so the inside of every bulb and minibrot drew one flat
   color, though a rendered image colored it by its period. The window now keeps the loop that finds

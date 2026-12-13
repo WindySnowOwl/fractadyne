@@ -486,6 +486,11 @@ impl ExportRequest {
         self.interior.shading.walks() || self.basin.is_some_and(|b| b.plane)
     }
 
+    /// Whether its custom formula's settled orbits write their lanes ([`crate::settled_lanes`]).
+    pub fn settled_lanes(&self) -> bool {
+        crate::settled_lanes(self.custom.as_deref(), self.interior.shading)
+    }
+
     /// Whether the trap's tail reaches the shader: set, and the trap accumulated, the rule of
     /// [`crate::trap_tail_row`]. ⛔Never the setting alone: a tail left on from an Orbit trap drawing
     /// stays in the request whatever the method, and a period frame that chose its passes by it took
@@ -3149,7 +3154,8 @@ impl<'a> TileRenderer<'a> {
             )
             .3,
             shape_kind: req.shape_kind.gpu_id(),
-            _pad_shape: [0; 3],
+            settles: u32::from(req.settled_lanes()),
+            _pad_shape: [0; 2],
         };
         queue.write_buffer(&color_uniform, 0, bytemuck::bytes_of(&cu));
         let split = |v: f64| -> (f32, f32) {
@@ -3249,7 +3255,11 @@ impl<'a> TileRenderer<'a> {
             start_iter: 0,
             end_iter: 0,
             gather: [0; 2],
-            tail: crate::tail_word(req.walks_period(), req.interior.shading.walks_distance()),
+            tail: crate::tail_word(
+                req.walks_period(),
+                req.interior.shading.walks_distance(),
+                req.settled_lanes(),
+            ),
             rn: req.rn_uniform(),
             map: req.map,
             fold: self.fold,
@@ -4693,7 +4703,11 @@ fn render_iter_tiled_impl(
                 start_iter: 0,
                 end_iter: 0,
                 gather: [0; 2],
-                tail: crate::tail_word(req.walks_period(), req.interior.shading.walks_distance()),
+                tail: crate::tail_word(
+                    req.walks_period(),
+                    req.interior.shading.walks_distance(),
+                    req.settled_lanes(),
+                ),
                 rn: req.rn_uniform(),
                 map: req.map,
                 fold,
@@ -5299,7 +5313,11 @@ impl GatherPass {
                 start_iter: 0,
                 end_iter: 0,
                 gather: [gw, n as u32],
-                tail: crate::tail_word(req.walks_period(), req.interior.shading.walks_distance()),
+                tail: crate::tail_word(
+                    req.walks_period(),
+                    req.interior.shading.walks_distance(),
+                    req.settled_lanes(),
+                ),
                 rn: req.rn_uniform(),
                 map: req.map,
                 fold,
@@ -5734,7 +5752,11 @@ fn render_iter_passes(
         start_iter: 0,
         end_iter: 0,
         gather: [0; 2],
-        tail: crate::tail_word(req.walks_period(), req.interior.shading.walks_distance()),
+        tail: crate::tail_word(
+            req.walks_period(),
+            req.interior.shading.walks_distance(),
+            req.settled_lanes(),
+        ),
         rn: req.rn_uniform(),
         map: req.map,
         fold: req.ref_fold(),
@@ -6137,7 +6159,8 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         bump_contrast: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).3,
         gloss_contrast: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).3,
         shape_kind: req.shape_kind.gpu_id(),
-        _pad_shape: [0; 3],
+        settles: u32::from(req.settled_lanes()),
+        _pad_shape: [0; 2],
     }
 }
 

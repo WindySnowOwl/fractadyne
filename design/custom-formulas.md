@@ -908,3 +908,81 @@ redistribution terms and are not bundled.
   github.com/fract4d/formulas, the Ultra Fractal public formula database (ultrafractal.com/formulas).
 - The survey behind this document, with verbatim samples and per-source notes, is kept outside the
   repository (it quotes third-party formulas).
+
+## 12. Convergent formulas: their basins and the distance to them (0.4.0-beta.2, 2026-12-12)
+
+The last of the Fractal Forums items the user put in beta.2 (2026-12-11; the thread on Julia outlines,
+where a rational map with no attractor at infinity came up), and §9 question 3. A formula whose own
+test stops an orbit that settles (Newton's method, Nova, Magnet's fixed point 1) drew every settled
+pixel as escaped, colored by its plain count: no basin told from another, no edge between them.
+
+1. **The user's choice (2026-12-12): a settled pixel is INSIDE.** Inside ▸ Basin colors each basin by
+   its attractor, shaded by how fast the orbit settled; Inside ▸ Distance draws the basins' edges from
+   a distance estimate. Pixels that escape (Magnet's outside) stay outside, every method as before.
+   The library's convergent entries open with Inside ▸ Basin.
+2. **Settled or escaped.** Where the formula's own test stops an orbit: settled if the last step was
+   under 1% of `max(|z|, 1)` (`ir::deriv::settled`), else escaped. *As built:* not `|z|² ≤ 4` as
+   planned: many Fractint formulas use their own test as a small escape radius (`|z| < 4`, Fractint's
+   `|z|` the squared modulus), and a slow escape stops with a step as large as the orbit. Without its
+   own test nothing settles.
+3. **Derivatives of a formula (§4.1's "forward-mode duals over the IR", built here).** `ir::deriv`
+   rewrites a step into one computing `dz' = ∂f/∂z·dz + ∂f/∂c·dc` by a rule table, as `ir::perturb`
+   rewrites it into δz'. *As built:* the result is an ordinary formula whose persistent variables
+   carry the derivatives (`V + j` each variable's, `2V` the iterate's, `2V + 1` the step before's;
+   `dc` a constant, 1 for the parameter plane, 0 for a Julia view), so the interpreters and the WGSL
+   generator run it unchanged, with no new operation. Only what feeds the
+   iterate needs a rule: a variable or test that reads `|z|`, `re`, `conj` or an abs fold feeds no
+   derivative unless the iterate uses it; one that does makes the formula non-holomorphic, and it has
+   no distance estimate (a settled pixel then still shows its basin).
+4. **The distance estimate.** The escape estimate run on the last step: with `v = |z_n − z_{n−1}|`,
+   `d = v·|ln v| / |dz_n − dz_{n−1}|` (the form in the Fractal Forums thread "convergent distance
+   estimation" and Ultra Fractal's MMF Newton estimator, which scale `v` by `(p − 1)/2` for `z^p − r`:
+   a constant factor, an offset in log2 that the inside's rate and offset absorb). Exact for a
+   superattracting fixed point (the local Böttcher coordinate of `1/(z − z*)`); for one that attracts
+   only linearly (Nova's roots with a relaxation, Magnet's 1) an approximation, measured below.
+5. **The basin.** The attractor is where the orbit stopped. Its key, the palette position Basin colors
+   the basin by: `turn(z) + ¼·log₂|z|` (wrapped), so roots on one ray (1 and 2) part as well as roots
+   round a circle; in a parameter plane, where each pixel has an attractor of its own, the key varies
+   smoothly with `c`. The shading: the count, smooth as D4's superattracting count from the last two
+   steps' sizes.
+6. **Lanes and passes** (a settled pixel's aux, as an interior one's): the key in the stripe's lane,
+   `log2` of the distance in texels in the triangle's (G1's lane and units: Inside ▸ Distance reads it
+   as it reads G1's), the count in the trap's (Basin's lane). The color pass learns the frame is a
+   convergent formula's from a word in the shape kind's row (§14 of the coloring plan).
+7. **Steps:** (a) `ir::deriv` with the f64 interpreter as its twin, unit tests against finite
+   differences; (b) the WGSL derivative step and the settled branch in the custom direct loop; (c) the
+   color pass, the Inside list for custom formulas, the library (a Newton's basins entry, Basin by
+   default); (d) checks: GPU against the CPU twin (key, count, distance) on Newton's basins, Nova and
+   Magnet, the round trip, the walk; CHANGELOG, docs, i18n.
+8. **⛔The direct loop is f32 (found here).** The shader says it: its df32 runs as plain f32 on the
+   shipping stacks. A converging z stops changing once its step falls under one f32 unit, and the last
+   step read 0: on Newton's basins the count jumped by 2.3 and the distance went missing in rings
+   (where the stop step changes), against an independent NumPy twin. So the count and the distance
+   are read at the LATEST STEP f32 RESOLVES WELL, over `SETTLE_RES` = 2⁻¹² of `max(|z|, 1)` (both
+   values are the same at any step of the convergence; the derivative's cancellation, `dz −
+   d(f/f′)`, is worst at the last). Not a few f32 units: at four, Nova's linear rate from two noisy
+   steps made its count grainy. An orbit starting within 2⁻¹² of its attractor keeps no step (count
+   0, no distance). The twin keeps the same step (`Settled::kept`). Against it, on the GPU: Newton's
+   key to 1e-8, its count to 2e-6 and its distance to 7e-6 in log2 at the median (p99 1.2e-4 and
+   2.7e-4); Nova's count to 1.5e-4 (p99 0.12, chaotic pixels), its grain the twin's.
+9. **The colors (prototyped on the GPU's lanes, 2026-12-12).** Basin: the key plus a quarter of the
+   inside palette, the count running back and forth through it (a triangle wave, no seam). Not the
+   key's color with the count as its lightness: one attractor (Magnet's 1) is one color, and a dark
+   palette color showed nothing. Distance: as G1's, `log2` in texels under the inside's rate.
+10. **The distance against the truth.** Newton's basins, 40 random points, against a brute-force
+    distance to the nearest point of another basin (256 rays, bisection): read at the last step 0.65
+    to 1.10 times it (median 0.85), at the kept step 0.65 to 1.00 (median 0.84).
+11. **What changed for existing views.** A settled pixel is inside: a convergent formula with a
+    solid inside draws its basins one color (Newton's plane all of it). The collection's convergent
+    entries (Nova, Magnet I and II, and the new Newton's basins) open with Inside ▸ Basin
+    (`StartView::inside`); a saved formula keeps Basin or Distance in its view. The self-test judge of
+    the custom formulas reads a settled stop as inside.
+12. **The checks (full, at 7356f4a8 on the RTX 3080).** The self-test group `settled-basins`
+    renders Newton's basins (a Julia view, Distance), Nova (Basin) and Magnet I (Distance) at 96×96
+    and holds the GPU's lanes to the f64 twin (`ir::settle_f64`, `settled_lanes`): at least a quarter
+    settled, 98% agreeing on which, each settled pixel inside under a solid inside, the key's p99 1e-4,
+    the count's p95 0.02, the distance's p95 0.02 in log2. Sabotage (the distance without `|ln v|`, a
+    wrong `SETTLE_LREF`) fails all three. Newton's basins on DX12 and Vulkan differ at 0.4% of pixels,
+    at the boundaries' chaos. The rest as main: unit tests 2869, `--gputest`, the self-test 906/906
+    and 37/37 goldens, the walk (283 steps, 0 failures; Magnet I opens with Basin, its basin of 1 in
+    count rings, the bodies that never settle black).

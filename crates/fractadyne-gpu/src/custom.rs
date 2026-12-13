@@ -38,6 +38,10 @@ const INIT_BEGIN: &str = "// @@CUSTOM_INIT_BEGIN";
 const INIT_END: &str = "// @@CUSTOM_INIT_END";
 const BAILOUT_BEGIN: &str = "// @@CUSTOM_BAILOUT_BEGIN";
 const BAILOUT_END: &str = "// @@CUSTOM_BAILOUT_END";
+// A formula with a test of its own: the lanes of an orbit that SETTLED, at the direct loop's inside
+// return (design/custom-formulas.md §12): empty for every other formula.
+const SETTLED_BEGIN: &str = "// @@CUSTOM_SETTLED_BEGIN";
+const SETTLED_END: &str = "// @@CUSTOM_SETTLED_END";
 const STEP_BEGIN: &str = "// @@CUSTOM_STEP_BEGIN";
 const STEP_END: &str = "// @@CUSTOM_STEP_END";
 const SMOOTH_BEGIN: &str = "// @@CUSTOM_SMOOTH_BEGIN";
@@ -67,10 +71,11 @@ const CHUNK_FE_END: &str = "// @@CUSTOM_CHUNK_FE_END";
 const RESOLVE_DE_BEGIN: &str = "// @@CUSTOM_RESOLVE_DE_BEGIN";
 const RESOLVE_DE_END: &str = "// @@CUSTOM_RESOLVE_DE_END";
 /// Every slot, in file order: `(begin, end)`.
-const SLOTS: [(&str, &str); 15] = [
+const SLOTS: [(&str, &str); 16] = [
     (INIT_BEGIN, INIT_END),
     (STEP_BEGIN, STEP_END),
     (BAILOUT_BEGIN, BAILOUT_END),
+    (SETTLED_BEGIN, SETTLED_END),
     (SMOOTH_BEGIN, SMOOTH_END),
     (FE_BEGIN, FE_END),
     (PSTEP_BEGIN, PSTEP_END),
@@ -125,6 +130,13 @@ pub struct CustomShader {
     /// Whether the chunked passes may carry it: not a formula with Fractint's sections, whose
     /// persistent variables and init live only in the single-pass direct loop.
     pub resumable: bool,
+    /// The formula has a test of its own, so an orbit can SETTLE (design/custom-formulas.md §12):
+    /// the module writes a settled orbit's lanes (its basin's key, the distance, the count) where
+    /// the inside reads them (`IterU.tail_on` bit 5).
+    pub settles: bool,
+    /// The module carries the derivative ([`build_settled`]): a settled orbit's distance lane holds
+    /// the distance estimate, else none.
+    pub distance: bool,
     /// Which parameters the formula reads.
     reads: [bool; PARAMS],
 }
@@ -281,6 +293,39 @@ impl CustomShader {
 /// Build (and validate) the shader module for `formula`, for the parameter values `params`, which
 /// the module itself does not hold.
 pub fn build(formula: &Formula, params: &[(f64, f64)]) -> Result<CustomShader, CustomError> {
+    build_with(formula, params, None)
+}
+
+/// [`build`] for a formula with a test of its own, carrying its derivative
+/// ([`fractadyne_core::ir::deriv::with_derivative`]) so a settled orbit's distance lane holds the
+/// distance estimate (design/custom-formulas.md §12): for a Julia view (`julia`, the pixel is `z₀`)
+/// or the parameter plane. `Ok(None)` for a formula without a test, or one whose iterate has no
+/// complex derivative.
+pub fn build_settled(
+    formula: &Formula,
+    params: &[(f64, f64)],
+    julia: bool,
+) -> Result<Option<CustomShader>, CustomError> {
+    if !formula.has_bailout() {
+        return Ok(None);
+    }
+    let Ok(derived) = fractadyne_core::ir::deriv::with_derivative(formula, julia) else {
+        return Ok(None);
+    };
+    build_with(
+        &derived,
+        params,
+        Some(fractadyne_core::ir::deriv::dz_var(formula)),
+    )
+    .map(Some)
+}
+
+/// [`build`], and with `dz` the variable a derived formula carries the iterate's derivative in.
+fn build_with(
+    formula: &Formula,
+    params: &[(f64, f64)],
+    dz: Option<u16>,
+) -> Result<CustomShader, CustomError> {
     let reads = params_read(formula)?;
     let params = param_rows(params, &reads)?;
     let power = formula.escape_degree().filter(|d| *d > 1.0 && d.is_finite()).unwrap_or(2.0) as f32;
@@ -301,8 +346,17 @@ fn custom_fxstep(z: Fe, dz: Fe, dc: Fe, iter: u32) -> Fe { return dz; }
 ",
         ),
     }
-    step.push_str(&format!("const CUSTOM_PHASES: u32 = {}u;\n", formula.phases().len()));
-    let source = splice(&step, power, formula.init().is_some(), formula.has_bailout())?;
+    step.push_str(&format!(
+        "const CUSTOM_PHASES: u32 = {}u;\n",
+        formula.phases().len()
+    ));
+    let source = splice(
+        &step,
+        power,
+        formula.init().is_some(),
+        formula.has_bailout(),
+        dz,
+    )?;
     validate(&source)?;
     let key = fnv1a(source.as_bytes());
     Ok(CustomShader {
@@ -316,6 +370,8 @@ fn custom_fxstep(z: Fe, dz: Fe, dc: Fe, iter: u32) -> Fe { return dz; }
         cost_factor: cost_factor(formula),
         perturbation: perturbation.map(|_| ()),
         resumable: !formula.has_sections(),
+        settles: formula.has_bailout(),
+        distance: dz.is_some(),
     })
 }
 
@@ -1181,7 +1237,14 @@ fn marker_line(src: &str, marker: &'static str) -> Result<(usize, usize), Custom
 
 /// The fixed module with every slot filled: the direct and perturbed steps replaced by the
 /// generated ones, both smooth values clamped, the floatexp path cut, the rebase phase-aligned.
-fn splice(step_fns: &str, power: f32, init: bool, bailout: bool) -> Result<String, CustomError> {
+/// `dz`: the variable a derived formula carries the iterate's derivative in ([`build_settled`]).
+fn splice(
+    step_fns: &str,
+    power: f32,
+    init: bool,
+    bailout: bool,
+    dz: Option<u16>,
+) -> Result<String, CustomError> {
     // The power must stay OPAQUE to the compiler, as the fixed module's is (the uniform picks it
     // there), so `log(power_f)` in the smooth value runs on the GPU in both. Folded at compile time
     // it differs in the last bit: measured, a generated Mandelbrot then differed from the built-in
@@ -1222,17 +1285,63 @@ fn splice(step_fns: &str, power: f32, init: bool, bailout: bool) -> Result<Strin
     } else {
         smooth.clone()
     };
-    let fills: [String; 15] = [
+    // A formula's own test stopping an orbit (design/custom-formulas.md §12 item 2): SETTLED where the
+    // last step was under `SETTLE_STEP` of max(|z|, 1) (core `ir::deriv::settled`; the step in df32,
+    // so a 1e-9 step survives a z of 1), escaped otherwise, as every stop was before. The step sizes
+    // are kept for the count and the distance at the LATEST STEP f32 RESOLVES WELL (`SETTLE_RES`,
+    // 2^-12 of max(|z|, 1), core `ir::deriv::SETTLE_RES`): ⛔the direct loop's df32 runs as plain f32
+    // on the shipping stacks, so a converging z stops changing once its step falls under one f32
+    // unit, and the last step read 0 — the count jumped by 2.3 and the distance went missing (Newton's
+    // basins, 2026-12-12); at four units, the linear rate from two noisy steps made Nova's count
+    // grainy. Both values are the same at any step of the convergence (design §12 items 4-5), so an
+    // earlier one serves; the derivative's own cancellation (dz − d(f/f′)) is worst at the last.
+    let bailout_fill = if bailout {
+        let keep_ddz = match dz {
+            Some(k) => format!(" cv_k_ddz = cdf_f32(c_sub(cv{k}, cv{}));", k + 1),
+            None => String::new(),
+        };
+        format!(
+            "                let cv_st = c_sub(z, zprev);
+                let cv_ds = length(cdf_f32(cv_st));
+                if (cv_ds > SETTLE_RES * max(length(zf), 1.0)) {{ cv_k_ds = cv_ds; cv_k_dsp = cv_ds_prev; cv_k_n = iter;{keep_ddz} }}
+                if (!cv_go) {{
+                    if (cv_ds * cv_ds < SETTLE_STEP2 * max(dot(zf, zf), 1.0)) {{ cv_settled = true; }} else {{ escaped = true; }}
+                    break;
+                }}
+                cv_ds_prev = cv_ds;
+"
+        )
+    } else {
+        "                if (dot(zf, zf) > bail2) { escaped = true; break; }\n".to_string()
+    };
+    // A settled orbit's lanes, where the inside reads them (`tail_on` bit 5: Inside ▸ Basin or
+    // Distance); the derivative's last change from the derived formula's variables. ⛔An inside
+    // pixel that did NOT settle (it ran to the cap) is marked "never settled" (count -1, no distance):
+    // its lanes held whatever the interior left, which Distance read as a distance (Magnet's blobs one
+    // stray color) and the check as settled.
+    let settled_fill = if bailout {
+        format!(
+            "            if ((iu.tail_on & 32u) != 0u) {{
+                if (cv_settled) {{
+                    aux_out = custom_settled(z, cv_k_ds, cv_k_dsp, cv_k_n, cv_k_ddz, {});
+                }} else {{
+                    aux_out = vec4<f32>(0.0, 1.0e30, -1.0, 0.0);
+                }}
+            }}
+",
+            dz.is_some()
+        )
+    } else {
+        String::new()
+    };
+    let fills: [String; 16] = [
         if init { "        z = custom_init(z, c);\n".to_string() } else { String::new() },
         format!(
             "                var zn: Cdf = custom_tame(custom_step(z, c, zprev, iter));\n{}",
             power_line("                ")
         ),
-        if bailout {
-            "                if (!cv_go) { escaped = true; break; }\n".to_string()
-        } else {
-            "                if (dot(zf, zf) > bail2) { escaped = true; break; }\n".to_string()
-        },
+        bailout_fill,
+        settled_fill,
         direct_smooth,
         fe_branch(),
         // Tamed as the direct step is: a function's escape is a JUMP (sin z from |z| ≈ 6 past f32's
@@ -1282,8 +1391,61 @@ fn splice(step_fns: &str, power: f32, init: bool, bailout: bool) -> Result<Strin
     // high one, leaves f32's normal range at 2^-126): the zero-reference case of `fe_advance`.
     out.push_str("const CUSTOM_FX_DZ_E: i32 = -100;\n");
     out.push_str(&tame_source());
+    if bailout {
+        out.push_str(&settled_source());
+    }
     out.push_str(step_fns);
     Ok(out)
+}
+
+/// A formula with a test of its own: the state its settled orbits keep and their lanes
+/// (design/custom-formulas.md §12 items 4-6), the twins of core's `ir::deriv::{settled,
+/// settled_key, settled_count, settled_distance}`. The lanes, as an inside's are read: the basin's
+/// key in the stripe's, `log2` of the distance in texels in the triangle's (G1's units; 1e30 for
+/// none), the count in the trap's (the Basin inside's).
+fn settled_source() -> String {
+    format!(
+        "var<private> cv_settled: bool = false;
+var<private> cv_ds_prev: f32 = 0.0;
+var<private> cv_k_ds: f32 = 0.0;
+var<private> cv_k_dsp: f32 = 0.0;
+var<private> cv_k_n: u32 = 0u;
+var<private> cv_k_ddz: vec2<f32> = vec2<f32>(0.0, 0.0);
+const SETTLE_STEP2: f32 = {step2};
+const SETTLE_RES: f32 = {res};
+const SETTLE_LREF: f32 = {lref};
+fn cdf_f32(v: Cdf) -> vec2<f32> {{
+    return vec2<f32>(v.re.x + v.re.y, v.im.x + v.im.y);
+}}
+fn custom_settled(z: Cdf, ds: f32, dsp: f32, n: u32, ddz: vec2<f32>, has_d: bool) -> vec4<f32> {{
+    let zf = vec2<f32>(z.re.x, z.im.x);
+    let k = atan2(zf.y, zf.x) * 0.15915494 + 0.25 * log2(max(length(zf), 1.0e-30));
+    let key = k - floor(k);
+    let ln = -log(max(ds, 1.0e-37));
+    let lp = -log(max(dsp, 1.0e-37));
+    var count = f32(n);
+    if (n >= 2u && ln > 0.0) {{
+        if (lp <= 0.0 || ln > 1.5 * lp) {{
+            count = f32(n) - log2(ln / SETTLE_LREF);
+        }} else {{
+            count = f32(n) - (ln - SETTLE_LREF) / max(ln - lp, 1.0e-6);
+        }}
+    }}
+    count = max(count, 0.0);
+    var de = 1.0e30;
+    let dv = length(ddz);
+    if (has_d && ds > 0.0 && ds < 1.0 && dv > 0.0) {{
+        let steplog = log2(max(abs(iu.step.x), 1.0e-30)) + f32(iu.delta_exp);
+        de = log2(ds) + log2(abs(log(ds))) - log2(dv) - steplog;
+    }}
+    return vec4<f32>(key, de, count, 0.0);
+}}
+",
+        step2 = lit((fractadyne_core::ir::deriv::SETTLE_STEP
+            * fractadyne_core::ir::deriv::SETTLE_STEP) as f32),
+        res = lit(fractadyne_core::ir::deriv::SETTLE_RES as f32),
+        lref = lit(fractadyne_core::ir::deriv::SETTLE_LREF as f32),
+    )
 }
 
 /// One floatexp step of a custom formula, shared verbatim by the single-pass branch and the chunk

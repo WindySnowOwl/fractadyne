@@ -26,6 +26,11 @@ pub(crate) struct CustomFormula {
     drawn: Option<ir::Formula>,
     /// Renders it in a Julia view, where that differs ([`Self::flat_in_julia`]).
     julia: Option<Arc<CustomShader>>,
+    /// Its modules carrying the derivative, for the distance to a settled orbit's basin's edge
+    /// (design/custom-formulas.md §12): the parameter plane's and a Julia view's, generated the first
+    /// time Inside ▸ Distance asks ([`Self::settled_shader_for`]); `None` inside for a formula
+    /// without a test of its own, one with no complex derivative, or one along a slice.
+    settled: Arc<std::sync::OnceLock<Option<[Arc<CustomShader>; 2]>>>,
 }
 
 impl CustomFormula {
@@ -46,14 +51,69 @@ impl CustomFormula {
             Some(s) => Some(ir::slice::slice(&formula, s.axis).map_err(crate::formula_slice::why_not)?),
             None => None,
         };
-        let rows = slice.as_ref().map_or_else(|| params.clone(), |s| s.rows(&params, false));
-        let shader = fractadyne_gpu::custom::build(drawn.as_ref().unwrap_or(&formula), &rows).map_err(|e| e.to_string())?;
-        Self { source, params, formula, slice, shader: Arc::new(shader), drawn, julia: None }.given()
+        let rows = slice
+            .as_ref()
+            .map_or_else(|| params.clone(), |s| s.rows(&params, false));
+        let shader = fractadyne_gpu::custom::build(drawn.as_ref().unwrap_or(&formula), &rows)
+            .map_err(|e| e.to_string())?;
+        Self {
+            source,
+            params,
+            formula,
+            slice,
+            shader: Arc::new(shader),
+            drawn,
+            julia: None,
+            settled: Arc::default(),
+        }
+        .given()
     }
 
     /// A formula that is not from text, and its shader: for the self-tests.
-    pub(crate) fn from_parts(source: String, params: Vec<(f64, f64)>, formula: ir::Formula, shader: CustomShader) -> Self {
-        CustomFormula { source, params, formula, slice: None, shader: Arc::new(shader), drawn: None, julia: None }
+    pub(crate) fn from_parts(
+        source: String,
+        params: Vec<(f64, f64)>,
+        formula: ir::Formula,
+        shader: CustomShader,
+    ) -> Self {
+        CustomFormula {
+            source,
+            params,
+            formula,
+            slice: None,
+            shader: Arc::new(shader),
+            drawn: None,
+            julia: None,
+            settled: Arc::default(),
+        }
+    }
+
+    /// The module carrying the derivative for a Julia view or the parameter plane, with this
+    /// formula's values: what Inside ▸ Distance draws a settled orbit's distance with
+    /// (design/custom-formulas.md §12). `None` for a formula without a test of its own, one whose
+    /// iterate has no complex derivative, or one along a slice (its plane's derivative is not by the
+    /// pixel); a module that would not build is `None` too, the plain module drawing its basins.
+    pub(crate) fn settled_shader_for(&self, julia: bool) -> Option<Arc<CustomShader>> {
+        let both = self.settled.get_or_init(|| {
+            if self.slice.is_some() || !self.formula.has_bailout() {
+                return None;
+            }
+            let one = |j: bool| {
+                fractadyne_gpu::custom::build_settled(&self.formula, &self.params, j)
+                    .ok()
+                    .flatten()
+            };
+            Some([Arc::new(one(false)?), Arc::new(one(true)?)])
+        });
+        let s = both.as_ref()?[usize::from(julia)]
+            .with_params(&self.params)
+            .ok()?;
+        Some(Arc::new(s))
+    }
+
+    /// Whether its orbits can settle: it has a test of its own (design/custom-formulas.md §12).
+    pub(crate) fn settles(&self) -> bool {
+        self.shader.settles
     }
 
     /// The same module given this formula's values: what a frame is drawn with.
@@ -89,6 +149,8 @@ impl CustomFormula {
             shader: self.shader.clone(),
             drawn: self.drawn.clone(),
             julia: self.julia.clone(),
+            // The same formula and slice: the same modules (their values come with `with_params`).
+            settled: self.settled.clone(),
         }
     }
 
