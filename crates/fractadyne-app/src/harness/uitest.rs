@@ -44,6 +44,8 @@ enum Screen {
     /// Help opened AT the coordinate-expression reference — the section the Go-to dialog's `?`
     /// jumps to, and the one page whose tables are rendered from core data rather than prose.
     HelpExpressions,
+    /// Help opened at the fractals page, scrolled to its end: the masses.
+    HelpMasses,
     /// Help opened at the credits, scrolled to their end (the newest ones).
     HelpAcknowledgments,
     Welcome,
@@ -360,6 +362,8 @@ enum Screen {
     /// mass ends under the release and the view stays where it was (direct arithmetic: the picture
     /// follows the drag)...
     MassMarkerDrag,
+    /// ...the same on a view turned by [`MASS_TURN`]...
+    MassMarkerDragTurned,
     /// ...and the same at [`MASS_DRAG_DEEP_MAG`], past direct arithmetic, where the marker follows the
     /// drag and the release puts the mass there.
     MassMarkerDragDeep,
@@ -382,6 +386,9 @@ enum Screen {
     /// ring with a plus in it at each mass, none of the window's handles, and the grid's lines where
     /// they should be.
     MassTourMarkers,
+    /// ...and the tour on the dual view, the set's pane turned by [`MASS_TURN`]: the markers in both
+    /// panes, each where that pane has the masses.
+    MassTourDual,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -1229,6 +1236,8 @@ const MASS_DRAG: ((f32, f32), (f32, f32)) = ((0.40, 0.40), (0.60, 0.55));
 /// The `mass-marker-drag-deep` step's magnification: past direct arithmetic (1e4x), short of where
 /// the markers hide (2^43).
 const MASS_DRAG_DEEP_MAG: f64 = 1.0e9;
+/// The turned mass steps' rotation, degrees.
+const MASS_TURN: f64 = 30.0;
 /// The `mass-motion-eight` step's time (no short decimal), and the `mass-motion-drag` step's.
 const MASS_MOTION_T: f64 = 0.3 + 7.0;
 const MASS_MOTION_DRAG_T: f64 = 5.0;
@@ -2058,6 +2067,7 @@ fn build_steps() -> Vec<Step> {
         screen("minimap", Screen::Minimap),
         screen("help", Screen::Help),
         screen("help-expressions", Screen::HelpExpressions),
+        screen("help-masses", Screen::HelpMasses),
         screen("help-acknowledgments", Screen::HelpAcknowledgments),
         screen("welcome", Screen::Welcome),
         screen("second-device-prompt", Screen::SecondDevicePrompt),
@@ -2395,12 +2405,14 @@ fn build_steps() -> Vec<Step> {
         screen("turned-keys", Screen::TurnedKeys),
         screen("mass-marker-base", Screen::MassMarkerBase),
         screen("mass-marker-drag", Screen::MassMarkerDrag),
+        screen("mass-marker-drag-turned", Screen::MassMarkerDragTurned),
         screen("mass-marker-drag-deep", Screen::MassMarkerDragDeep),
         screen("mass-motion-eight", Screen::MassMotionEight),
         screen("mass-motion-play", Screen::MassMotionPlay),
         screen("mass-motion-drag", Screen::MassMotionDrag),
         screen("mass-grid", Screen::MassGrid),
         screen("mass-tour-markers", Screen::MassTourMarkers),
+        screen("mass-tour-dual", Screen::MassTourDual),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2487,6 +2499,7 @@ impl FractadyneApp {
                             | Screen::TurnedClick
                             | Screen::TurnedCtrlDrag
                             | Screen::MassMarkerDrag
+                            | Screen::MassMarkerDragTurned
                             | Screen::MassMarkerDragDeep
                             | Screen::MassMotionDrag
                     )
@@ -2539,6 +2552,7 @@ impl FractadyneApp {
                         | Screen::TurnedKeys
                         | Screen::MassMarkerBase
                         | Screen::MassMarkerDrag
+                        | Screen::MassMarkerDragTurned
                         | Screen::MassMarkerDragDeep
                         | Screen::MassMotionEight
                         | Screen::MassMotionDrag
@@ -2550,9 +2564,9 @@ impl FractadyneApp {
                     // A dive never settles: capture after this long.
                     StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
                     // Nor do masses playing: two seconds of play. A tour's hold, for as long.
-                    StepKind::Screen(Screen::MassMotionPlay | Screen::MassTourMarkers) => {
-                        (2_000u64, 2_000u64)
-                    }
+                    StepKind::Screen(
+                        Screen::MassMotionPlay | Screen::MassTourMarkers | Screen::MassTourDual,
+                    ) => (2_000u64, 2_000u64),
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
                     // gallery (`misi_gallery_ready` joins the busy condition below).
@@ -4777,14 +4791,20 @@ impl FractadyneApp {
         }
     }
 
-    /// The `mass-tour-markers` step: at each mass of the tour's figure eight, in the screenshot, the
-    /// middle of a plus and its ring white and the picture between them not.
-    fn uitest_mass_tour_check(&self, image: &egui::ColorImage) -> Check {
+    /// The `mass-tour-*` steps: at each mass of the tour's figure eight, in the screenshot, the middle
+    /// of a plus and its ring white and the picture between them not, on the pane at `rect` (x, y, width
+    /// and height in the screenshot's pixels) showing `vp`.
+    fn uitest_mass_tour_check(
+        &self,
+        image: &egui::ColorImage,
+        pane: &str,
+        rect: [f64; 4],
+        vp: &fractadyne_core::Viewport,
+    ) -> Check {
         use crate::mass_markers::{tour_scale, MARKER_R};
         use fractadyne_core::masses::motion::{Preset, Track};
-        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(f64::from);
+        let [cx, cy, cw, ch] = rect;
         let r = f64::from(MARKER_R * tour_scale(ch as f32));
-        let vp = &self.viewport;
         let want = Track::new(&Preset::Eight.setup()).state_at(MASS_MOTION_T);
         // The darkest channel at a point of the view, in its pixels.
         let white = |x: f64, y: f64| -> u8 {
@@ -4820,7 +4840,7 @@ impl FractadyneApp {
             .all(|&[ring, plus, between]| ring > 160 && plus > 200 && between < 120);
         let (playing, handles) = (self.tour_playing(), self.mass_markers_shown(false));
         Check {
-            name: "a playing tour marks where its masses are".into(),
+            name: format!("a playing tour marks where its masses are{pane}"),
             verdict: if marked && playing && !handles { Verdict::Pass } else { Verdict::Fail },
             detail: format!(
                 "the darkest channel on each mass's ring, its plus and between them: {seen:?}; a tour plays: {playing}; the window's own markers: {handles}; ring {r:.1} px in {cw}x{ch}"
@@ -5976,6 +5996,12 @@ impl FractadyneApp {
                     crate::help::section_index(crate::help::EXPRESSIONS_SECTION);
                 self.dialogs.help_open = true;
             }
+            Screen::HelpMasses => {
+                self.dialogs.help_section =
+                    crate::help::section_index(crate::help::FRACTALS_SECTION);
+                self.dialogs.help_scroll_to_end = true;
+                self.dialogs.help_open = true;
+            }
             Screen::HelpAcknowledgments => {
                 self.dialogs.help_section =
                     crate::help::section_index(crate::help::ACKNOWLEDGMENTS_SECTION);
@@ -6438,8 +6464,11 @@ impl FractadyneApp {
                 self.harness.uitest_pointer = q;
             }
             // One mass where the drag starts, on a plain view of the set: the home view, or 1e9x at
-            // the turned steps' point, unturned; the base without the drag.
-            Screen::MassMarkerBase | Screen::MassMarkerDrag | Screen::MassMarkerDragDeep => {
+            // the turned steps' point, unturned but for its own step; the base without the drag.
+            Screen::MassMarkerBase
+            | Screen::MassMarkerDrag
+            | Screen::MassMarkerDragTurned
+            | Screen::MassMarkerDragDeep => {
                 use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
                 use fractadyne_core::masses::{Falloff, Mass, Masses};
                 let deep = matches!(s, Screen::MassMarkerDragDeep);
@@ -6467,7 +6496,11 @@ impl FractadyneApp {
                     fractadyne_core::BigFloat::from_f64(cy, 64),
                     mag,
                 );
-                self.viewport.rotation = 0.0;
+                self.viewport.rotation = if matches!(s, Screen::MassMarkerDragTurned) {
+                    MASS_TURN
+                } else {
+                    0.0
+                };
                 let ((x0, y0), (x1, y1)) = MASS_DRAG;
                 let (mx, my) = self.viewport.complex_at_pixel_f64(
                     f64::from(x0) * self.viewport.width_px,
@@ -6536,18 +6569,25 @@ impl FractadyneApp {
                 self.invalidate_refs();
                 self.pointer.settle_t = [-1.0e9, -1.0e9];
             }
-            // A tour held on the figure eight, its markers on.
-            Screen::MassTourMarkers => {
+            // A tour held on the figure eight, its markers on: with its grid, or on the turned dual view.
+            Screen::MassTourMarkers | Screen::MassTourDual => {
                 self.set_show_mode(crate::ShowMode::Set);
                 self.render_cfg.aa = 1;
                 self.coloring.color_method = crate::ColorMethod::Smooth;
                 self.coloring.normalize_live = false;
                 self.effects.light = false;
                 self.masses = None;
+                let rest = if matches!(s, Screen::MassTourDual) {
+                    format!(
+                        "rotate = {MASS_TURN:?}\ndual = true\njulia_re = -0.4\njulia_im = 0.55\n"
+                    )
+                } else {
+                    "mass_grid = 3\n".to_string()
+                };
                 let text = format!(
                     "format_version = 9\nname = \"Marked masses\"\n\
                      [[keyframe]]\nt = 0\nre = \"-0.5\"\nim = \"0\"\nzoom = 1\nmax_iter = 2000\n\
-                     masses_preset = \"eight\"\nmasses_time = {MASS_MOTION_T:?}\nmass_markers = true\nmass_grid = 3\nhold = 600\n"
+                     masses_preset = \"eight\"\nmasses_time = {MASS_MOTION_T:?}\nmass_markers = true\n{rest}hold = 600\n"
                 );
                 match crate::scripting::parse_tour_text(&text) {
                     Ok(pb) => self.begin_playback(pb),
@@ -9280,10 +9320,14 @@ impl FractadyneApp {
         }
 
         // ---- the masses' markers (design/masses.md §15) ----
-        if let StepKind::Screen(sc @ (Screen::MassMarkerDrag | Screen::MassMarkerDragDeep)) =
-            step.kind
+        if let StepKind::Screen(
+            sc @ (Screen::MassMarkerDrag
+            | Screen::MassMarkerDragTurned
+            | Screen::MassMarkerDragDeep),
+        ) = step.kind
         {
             let deep = matches!(sc, Screen::MassMarkerDragDeep);
+            let turned = matches!(sc, Screen::MassMarkerDragTurned);
             let vp = &self.viewport;
             let (_, (x1, y1)) = MASS_DRAG;
             let release = (f64::from(x1) * vp.width_px, f64::from(y1) * vp.height_px);
@@ -9299,6 +9343,8 @@ impl FractadyneApp {
                 b.center_x == vp.center_x
                     && b.center_y == vp.center_y
                     && b.units_per_pixel == vp.units_per_pixel
+                    && b.rotation == vp.rotation
+                    && turned == (vp.rotation != 0.0)
             });
             // The arithmetic the step means to drag in, asked, not assumed.
             let direct = self
@@ -9314,6 +9360,8 @@ impl FractadyneApp {
             checks.push(Check {
                 name: if deep {
                     "a mass's marker dragged past direct arithmetic puts the mass under the release, the view still".into()
+                } else if turned {
+                    "a mass's marker dragged on a turned view puts the mass under the release, the view still".into()
                 } else {
                     "a mass's marker dragged puts the mass under the release, the view still".into()
                 },
@@ -9339,8 +9387,33 @@ impl FractadyneApp {
             self.uitest_mass_motion_checks(sc, ut, &mut checks);
         }
         if let StepKind::Screen(Screen::MassTourMarkers) = step.kind {
-            checks.push(self.uitest_mass_tour_check(image));
+            let rect = self.uitest_view_rect_px().map(f64::from);
+            checks.push(self.uitest_mass_tour_check(image, "", rect, &self.viewport));
             checks.push(self.uitest_mass_tour_grid_check(image));
+        }
+        if let StepKind::Screen(Screen::MassTourDual) = step.kind {
+            let panes = self.perf.layout.dual_panes.zip(self.perf.layout.window);
+            let turned = self.viewport.rotation == MASS_TURN;
+            match panes.filter(|_| self.dual && turned) {
+                Some((panes, win)) => {
+                    let ppp = image.size[0] as f64 / f64::from(win.width().max(1.0));
+                    let views = [&self.viewport, &self.julia_viewport];
+                    for (i, name) in [", the set's pane", ", the Julia set's pane"]
+                        .iter()
+                        .enumerate()
+                    {
+                        let p = panes[i];
+                        let rect =
+                            [p.min.x, p.min.y, p.width(), p.height()].map(|v| f64::from(v) * ppp);
+                        checks.push(self.uitest_mass_tour_check(image, name, rect, views[i]));
+                    }
+                }
+                None => checks.push(Check {
+                    name: "a playing tour marks its masses in both panes".into(),
+                    verdict: Verdict::Fail,
+                    detail: format!("dual view: {}; turned: {turned}", self.dual),
+                }),
+            }
         }
 
         // ---- the palette anti-aliased (coloring plan C8) ----

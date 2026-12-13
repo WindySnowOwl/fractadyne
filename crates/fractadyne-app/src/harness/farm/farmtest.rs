@@ -1,7 +1,9 @@
 //! `--farmtest [DIR]`: a whole render farm on one machine, with faults, against an independent
 //! reference (design §12, Phase 1 gate).
 //!
-//! 1. A reference: the gate tour rendered by one plain `--render-tour --farm-child` process.
+//! 1. A reference: the gate tour rendered by one plain `--render-tour --farm-child` process, its
+//!    start-up shaders made slow (`startup_shaders::SLOW_INSTRUMENT`), as after an update: a child
+//!    started so hung until 2026-12-13.
 //! 2. A controller on a loopback port, waiting for three clients.
 //! 3. Four clients: A sends its first two frames corrupted (the `FRACTADYNE_FARM_CORRUPT_FRAMES`
 //!    instrument) and must be removed with a diagnostics bundle; B is killed — by its own process
@@ -185,7 +187,19 @@ fn run_inner(args: &[String]) -> Result<i32, String> {
     // 1. The reference.
     println!("  reference render…");
     let refdir = base.join("reference");
-    let mut r = Proc::spawn("reference", &[s("--render-tour"), p(&tour), s("--out"), p(&refdir), s("--farm-child"), s("-y")], &base.join("cfg-reference"), &[])?;
+    let mut r = Proc::spawn(
+        "reference",
+        &[
+            s("--render-tour"),
+            p(&tour),
+            s("--out"),
+            p(&refdir),
+            s("--farm-child"),
+            s("-y"),
+        ],
+        &base.join("cfg-reference"),
+        &[(crate::startup_shaders::SLOW_INSTRUMENT, "1500")],
+    )?;
     let st = r.child.wait().map_err(|e| e.to_string())?;
     r.drain("");
     if !st.success() {

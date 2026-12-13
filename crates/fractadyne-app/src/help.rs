@@ -208,6 +208,10 @@ pub(crate) fn help_fractals(ui: &mut egui::Ui) {
     help_p(ui, &tr!(help_fractals_custom_numbers));
     help_p(ui, &tr!(help_fractals_custom_library));
     help_p(ui, &tr!(help_fractals_custom_collection, count = crate::formula_library::collection().len()));
+    help_sub(ui, &tr!(masses_section));
+    help_p(ui, &tr!(masses_section_hover));
+    help_p(ui, &tr!(help_masses_text));
+    help_p(ui, &tr!(help_masses_motion));
 }
 
 pub(crate) fn help_methodology(ui: &mut egui::Ui) {
@@ -786,6 +790,9 @@ pub(crate) fn help_licenses(ui: &mut egui::Ui) {
 /// open Help AT it by name rather than by an index that moves when a section is inserted.
 pub(crate) const EXPRESSIONS_SECTION: &str = "Coordinate expressions";
 
+/// The contents-list name of the fractals page, whose end (the masses) the UI walk photographs.
+pub(crate) const FRACTALS_SECTION: &str = "Fractals";
+
 /// The contents-list name of the credits, which the UI walk (`--uitest`) photographs.
 pub(crate) const ACKNOWLEDGMENTS_SECTION: &str = "Acknowledgments";
 
@@ -810,7 +817,7 @@ pub(crate) const SECTION_NAMES: [&str; 12] = [
     "Navigation",
     EXPRESSIONS_SECTION,
     "Coloring & options",
-    "Fractals",
+    FRACTALS_SECTION,
     "How it works",
     "Command line",
     "Shortcuts",

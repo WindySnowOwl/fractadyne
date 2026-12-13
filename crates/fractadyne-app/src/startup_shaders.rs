@@ -31,6 +31,14 @@ use crate::diag;
 /// in 0.1-0.7 s, and a screen that flashes up for a moment would say nothing.
 const FIRST_WAIT: Duration = Duration::from_millis(400);
 
+/// Test instrument: the worker waits this many milliseconds before it builds, as a start with a cold
+/// shader cache does (`--farmtest` starts its reference render with it).
+pub(crate) const SLOW_INSTRUMENT: &str = "FRACTADYNE_SLOW_STARTUP_SHADERS_MS";
+
+/// How long a render child's wait for its shaders counts as alive to the watchdog: past it, its
+/// `possible hang` lines say where the build is.
+const CHILD_ALIVE: Duration = Duration::from_secs(120);
+
 /// On the window's thread (OpenGL), how many frames of the screen, and for how long, before the
 /// build blocks it. ⛔Not the first two: on OpenGL the frames just after the window shows are
 /// presented at a stale size, and the one the build froze on screen showed only the screen's last
@@ -77,6 +85,10 @@ impl StartupGpu {
         let spawned = std::thread::Builder::new()
             .name("fd-startup-shaders".into())
             .spawn(move || {
+                let slow = crate::tunables::instrument(SLOW_INSTRUMENT);
+                if slow > 0 {
+                    std::thread::sleep(Duration::from_millis(slow.into()));
+                }
                 let _ = tx.send(build(&device, &queue, format, renderer));
             });
         match spawned {
@@ -134,6 +146,13 @@ fn build(
 impl crate::FractadyneApp {
     /// Once a frame, first thing, until start-up's renderer is installed: take it when it is built
     /// (and finish start-up), else draw the start-up screen. `true` when the frame goes on as usual.
+    ///
+    /// ⛔A farm's render child waits in its FIRST frame, however long, and draws no screen. Its window
+    /// is never shown (eframe shows it once a frame is painted, and this one ends in the child's
+    /// exit); with the screen up, the child then hid a window that was showing and asked for another
+    /// frame, which Windows never gives a hidden window: every start whose shaders took longer than
+    /// [`FIRST_WAIT`], so every first one after an update, hung until its farm gave up on it (two
+    /// minutes for the self-check, five for a run; found 2026-12-13).
     pub(crate) fn startup_gpu_ready(&mut self, ctx: &egui::Context, frame: &eframe::Frame) -> bool {
         let Some(rs) = frame.wgpu_render_state() else { return true };
         let since = match self.startup_gpu.since() {
@@ -144,12 +163,20 @@ impl crate::FractadyneApp {
         // discounted from the next frame's interval like the speed probe's, or the frame budget reads
         // a 195 s OpenGL build as one frame it never priced (PLUTO's 3070 on OpenGL, 2026-11-24).
         let t = Instant::now();
+        let child = self.render_cli.tour_cfg.farm_child && self.render_cli.tour.is_some();
         let built = match &mut self.startup_gpu {
             StartupGpu::Ready => None,
             StartupGpu::Building { rx, waited, .. } => {
                 let wait = if *waited { Duration::ZERO } else { FIRST_WAIT };
                 *waited = true;
-                match rx.recv_timeout(wait) {
+                let mut got = rx.recv_timeout(wait);
+                while child && matches!(got, Err(RecvTimeoutError::Timeout)) {
+                    if t.elapsed() < CHILD_ALIVE {
+                        diag::alive();
+                    }
+                    got = rx.recv_timeout(Duration::from_millis(500));
+                }
+                match got {
                     Ok(b) => Some(b),
                     Err(RecvTimeoutError::Timeout) => None,
                     // Its panic wrote a crash report; this thread's ends the program, with the dialog.
@@ -161,7 +188,7 @@ impl crate::FractadyneApp {
             StartupGpu::OnThisThread {
                 frames, renderer, ..
             } => {
-                if *frames >= GL_FRAMES && since.elapsed() >= GL_SETTLE {
+                if child || (*frames >= GL_FRAMES && since.elapsed() >= GL_SETTLE) {
                     Some(build(&rs.device, &rs.queue, rs.target_format, *renderer))
                 } else {
                     *frames += 1;
