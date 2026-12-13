@@ -84,6 +84,9 @@ fn stopping_playback_restores_interaction() {
         // And at the masses' motion where it left them (§18), held there.
         "masses_time",
         "masses_preset",
+        // Read only while a tour plays: after it the window draws its own markers and grid again.
+        "mass_markers",
+        "mass_grid",
         // Where the tour left the view, turned as it was there: the view you keep exploring from.
         "rotate",
     ];

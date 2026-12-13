@@ -81,6 +81,7 @@ mod formula_slice;
 mod formula_sliders;
 mod fractal;
 mod life_view;
+mod mass_markers;
 mod mass_motion;
 mod masses_text;
 pub(crate) use life_view::UiPointer;

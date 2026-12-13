@@ -12,6 +12,10 @@
 
 use super::formula_sliders::{name_label, number_field, NAME_W, NUMBER_W};
 use super::panels::slider_double_clicked;
+use crate::mass_markers::{
+    grid_lines, marker_lines, tour_alpha, tour_grid_alpha, tour_grid_lines, tour_scale, GRID_ALPHA,
+    GRID_CELL, GRID_STEP, MARKER_LINE, MARKER_R, TOUR_GRID_ALPHA, TOUR_GRID_LINE,
+};
 use crate::mass_motion::{
     GRID_STRENGTH_DEFAULT, GRID_STRENGTH_MAX, GRID_STRENGTH_MIN, SPEED_DEFAULT, SPEED_MAX,
     SPEED_MIN,
@@ -25,21 +29,15 @@ use fractadyne_core::masses::{
 
 /// How near a press must land to a marker, in points, to drag its mass instead of the view.
 const MARKER_REACH: f32 = 12.0;
-/// The markers' ring radius, in points.
-const MARKER_R: f32 = 8.0;
 /// The deepest view the markers show in (log2 of the magnification, about 1e13x): deeper a drag cannot
 /// move a mass by a pixel (design §3 rule 6), and positions are typed in the panel.
-const MARKER_LOG2_MAG_MAX: f64 = 43.0;
+pub(crate) const MARKER_LOG2_MAG_MAX: f64 = 43.0;
 /// A velocity arrow reaches where the mass would be this much time later at that velocity.
 const ARROW_TIME: f64 = 2.0;
 /// The velocity arrow's tip handle's radius, in points.
 const TIP_R: f32 = 4.0;
 /// The time slider's reach for masses that are not a looping preset (a typed time goes to `T_MAX`).
 const TIME_SPAN: f64 = 100.0;
-/// The distortion grid's cell at most, in points (a power of two in plane units at most this), and
-/// how far apart its lines' points are drawn.
-const GRID_CELL_PX: f64 = 48.0;
-const GRID_STEP_PX: f64 = 6.0;
 
 /// What a drag on the masses' markers is doing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -431,15 +429,19 @@ impl FractadyneApp {
         }
     }
 
-    /// Whether the masses' markers are on a pane (design §4 point 2): a family that takes masses, some
-    /// masses, the pane shallower than [`MARKER_LOG2_MAG_MAX`], and no tour playing (a presentation, not
-    /// an interaction). A mass sits in the plane the orbits move in, so its marker is at the same numbers
-    /// in the parameter plane and in a Julia set's.
-    pub(crate) fn mass_markers_shown(&self, julia_pane: bool) -> bool {
+    /// Whether a pane has markers to show (design §4 point 2): a family that takes masses, some masses,
+    /// and the pane shallower than [`MARKER_LOG2_MAG_MAX`]. A mass sits in the plane the orbits move in,
+    /// so its marker is at the same numbers in the parameter plane and in a Julia set's.
+    fn mass_markers_fit(&self, julia_pane: bool) -> bool {
         self.fractal.takes_masses()
             && self.masses.as_ref().is_some_and(|m| !m.list().is_empty())
             && self.marker_viewport(julia_pane).log2_magnification() < MARKER_LOG2_MAG_MAX
-            && !self.tour_playing()
+    }
+
+    /// Whether the window's own markers are on a pane, to look at and to drag: not while a tour plays (a
+    /// presentation, not an interaction), which draws its own ([`Self::draw_tour_mass_markers`]).
+    pub(crate) fn mass_markers_shown(&self, julia_pane: bool) -> bool {
+        self.mass_markers_fit(julia_pane) && !self.tour_playing()
     }
 
     /// The screen point of plane point `at` in `rect` (`ppp` pixels a point) on a pane.
@@ -662,73 +664,96 @@ impl FractadyneApp {
         }
     }
 
-    /// The distortion grid on a pane (design/masses.md §18 item 8): lines at multiples of a power of two
-    /// in the plane, about [`GRID_CELL_PX`] apart on screen (so the grid moves with the picture), each
-    /// point drawn where [`crate::mass_motion::grid_point`] puts it under the masses where they are now.
+    /// The distortion grid on a pane (design/masses.md §18 item 8), under the masses where they are now:
+    /// [`grid_lines`], which moves with the picture. A playing tour's (`tour`, its strength) is drawn
+    /// larger, as its rendered frames have it.
     fn draw_mass_grid(
         &self,
         painter: &egui::Painter,
         rect: egui::Rect,
         ppp: f64,
         julia_pane: bool,
+        tour: Option<f64>,
     ) {
         let Some(m) = self.masses_moved() else {
             return;
         };
-        let strength = self.mass_play.grid_strength;
-        // The view's plane bounds, from its four corners (it may be turned).
-        let corners = [
-            rect.left_top(),
-            rect.right_top(),
-            rect.left_bottom(),
-            rect.right_bottom(),
-        ]
-        .map(|c| self.marker_plane(rect, ppp, julia_pane, c));
-        let (x0, x1) = corners
-            .iter()
-            .fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c.0), b.max(c.0)));
-        let (y0, y1) = corners
-            .iter()
-            .fold((f64::MAX, f64::MIN), |(a, b), c| (a.min(c.1), b.max(c.1)));
-        // Plane units a point: across the top edge.
-        let (a, b) = (corners[0], corners[1]);
-        let upp = (b.0 - a.0).hypot(b.1 - a.1) / f64::from(rect.width()).max(1.0);
-        if !(upp.is_finite() && upp > 0.0) {
-            return;
-        }
-        // A power of two at most GRID_CELL_PX points, from its bits.
-        let cell = f64::from_bits((GRID_CELL_PX * upp).to_bits() & 0xFFF0_0000_0000_0000);
-        let step = upp * GRID_STEP_PX;
-        let stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_white_alpha(90));
-        let (kx0, kx1) = ((x0 / cell).floor() - 1.0, (x1 / cell).ceil() + 1.0);
-        let (ky0, ky1) = ((y0 / cell).floor() - 1.0, (y1 / cell).ceil() + 1.0);
-        if !(kx1 - kx0 <= 400.0 && ky1 - ky0 <= 400.0) {
-            return;
-        }
-        let line = |a: (f64, f64), b: (f64, f64)| {
-            let span = (b.0 - a.0).abs().max((b.1 - a.1).abs());
-            let n = (span / step).ceil().clamp(1.0, 2000.0) as usize;
-            let pts: Vec<egui::Pos2> = (0..=n)
-                .map(|i| {
-                    let f = i as f64 / n as f64;
-                    let q = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
-                    let d = crate::mass_motion::grid_point(&m, q, strength);
-                    self.marker_screen(rect, ppp, julia_pane, d)
+        let vp = self.marker_viewport(julia_pane);
+        let (lines, width, white) = match tour {
+            Some(strength) => {
+                let k = tour_scale(rect.height());
+                (
+                    tour_grid_lines(vp, &m, strength, f64::from(k) * ppp),
+                    TOUR_GRID_LINE * k,
+                    f32::from(TOUR_GRID_ALPHA) * tour_grid_alpha(strength),
+                )
+            }
+            None => (
+                grid_lines(
+                    vp,
+                    &m,
+                    self.mass_play.grid_strength,
+                    GRID_CELL * ppp,
+                    GRID_STEP * ppp,
+                    false,
+                ),
+                1.0,
+                f32::from(GRID_ALPHA),
+            ),
+        };
+        for line in lines {
+            let pts: Vec<egui::Pos2> = line
+                .points
+                .iter()
+                .map(|&(x, y)| {
+                    egui::pos2(rect.min.x + (x / ppp) as f32, rect.min.y + (y / ppp) as f32)
                 })
                 .collect();
-            painter.add(egui::Shape::line(pts, stroke));
-        };
-        let (ya, yb) = (ky0 * cell, ky1 * cell);
-        let (xa, xb) = (kx0 * cell, kx1 * cell);
-        let mut k = kx0;
-        while k <= kx1 {
-            line((k * cell, ya), (k * cell, yb));
-            k += 1.0;
+            painter.add(egui::Shape::line(
+                pts,
+                egui::Stroke::new(
+                    width,
+                    egui::Color32::from_white_alpha((white * line.alpha) as u8),
+                ),
+            ));
         }
-        let mut k = ky0;
-        while k <= ky1 {
-            line((xa, k * cell), (xb, k * cell));
-            k += 1.0;
+    }
+
+    /// A playing tour's markers (`mass_markers`, design §19 item 4), as its rendered frames have them
+    /// ([`crate::mass_markers::stamp_mass_markers`]): the ring, its sign and its swirl, sized by the pane, with none of the
+    /// handles.
+    fn draw_tour_mass_markers(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        ppp: f64,
+        julia_pane: bool,
+    ) {
+        let Some(masses) = self.masses_moved() else {
+            return;
+        };
+        let k = tour_scale(rect.height());
+        for m in masses.list() {
+            let p = self.marker_screen(rect, ppp, julia_pane, (m.x, m.y));
+            let (a, b) = (p - rect.min, rect.max - p);
+            let alpha = tour_alpha(m, a.min_elem().min(b.min_elem()), k);
+            if alpha <= 0.0 {
+                continue;
+            }
+            let stroke =
+                egui::Stroke::new(MARKER_LINE * k, egui::Color32::WHITE.gamma_multiply(alpha));
+            painter.circle_filled(
+                p,
+                (MARKER_R + 2.0) * k,
+                egui::Color32::from_black_alpha(110).gamma_multiply(alpha),
+            );
+            painter.circle_stroke(p, MARKER_R * k, stroke);
+            for line in marker_lines(m, k) {
+                painter.add(egui::Shape::line(
+                    line.iter().map(|&d| p + d).collect(),
+                    stroke,
+                ));
+            }
         }
     }
 
@@ -745,10 +770,19 @@ impl FractadyneApp {
         julia_pane: bool,
     ) {
         if !self.mass_markers_shown(julia_pane) {
+            if self.tour_playing() && self.mass_markers_fit(julia_pane) {
+                if self.mass_play.tour_grid > 0.0 {
+                    let strength = Some(self.mass_play.tour_grid);
+                    self.draw_mass_grid(painter, rect, ppp, julia_pane, strength);
+                }
+                if self.mass_play.tour_markers {
+                    self.draw_tour_mass_markers(painter, rect, ppp, julia_pane);
+                }
+            }
             return;
         }
         if self.mass_play.grid {
-            self.draw_mass_grid(painter, rect, ppp, julia_pane);
+            self.draw_mass_grid(painter, rect, ppp, julia_pane, None);
         }
         if self.mass_play.trails {
             if let Some(trail) = self.mass_trail() {
@@ -777,7 +811,7 @@ impl FractadyneApp {
             } else {
                 egui::Color32::WHITE
             };
-            let stroke = egui::Stroke::new(1.5_f32, col);
+            let stroke = egui::Stroke::new(MARKER_LINE, col);
             if let Some(tip) = tip.filter(|&q| q.distance(p) > MARKER_R + 2.0) {
                 // The arrow from the ring's edge to the tip, with a head and a handle to drag.
                 let dir = (tip - p).normalized();
@@ -789,32 +823,11 @@ impl FractadyneApp {
             }
             painter.circle_filled(p, MARKER_R + 2.0, egui::Color32::from_black_alpha(110));
             painter.circle_stroke(p, MARKER_R, stroke);
-            let h = MARKER_R * 0.55;
-            if m.pull != 0.0 {
-                painter.line_segment([p - egui::vec2(h, 0.0), p + egui::vec2(h, 0.0)], stroke);
-            }
-            if m.pull > 0.0 {
-                painter.line_segment([p - egui::vec2(0.0, h), p + egui::vec2(0.0, h)], stroke);
-            }
-            if m.swirl != 0.0 {
-                // A three-quarter arc outside the ring, ending in a tick that shows which way it turns.
-                let r = MARKER_R + 4.0;
-                let dir = if m.swirl > 0.0 { -1.0 } else { 1.0 };
-                let pts: Vec<egui::Pos2> = (0..=12)
-                    .map(|k| {
-                        let a = dir * (k as f32 / 12.0) * 1.5 * std::f32::consts::PI;
-                        p + egui::vec2(a.cos(), a.sin()) * r
-                    })
-                    .collect();
-                if let (Some(&end), Some(&before)) =
-                    (pts.last(), pts.get(pts.len().wrapping_sub(2)))
-                {
-                    let back = (before - end).normalized() * 4.0;
-                    let side = egui::vec2(-back.y, back.x) * 0.6;
-                    painter.line_segment([end, end + back + side], stroke);
-                    painter.line_segment([end, end + back - side], stroke);
-                }
-                painter.add(egui::Shape::line(pts, stroke));
+            for line in marker_lines(&m, 1.0) {
+                painter.add(egui::Shape::line(
+                    line.iter().map(|&d| p + d).collect(),
+                    stroke,
+                ));
             }
             painter.text(
                 p + egui::vec2(MARKER_R + 3.0, -(MARKER_R + 3.0)),

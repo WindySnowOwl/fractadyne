@@ -36,7 +36,9 @@ use serde::Deserialize;
 ///
 /// 9 — the masses' motion (design/masses.md §18): a mass's sixth to eighth numbers (its start
 /// velocity and pin), `masses_time` (how far along the motion is, gliding) and `masses_preset`. Bumped
-/// and refused in an older format: an older build plays the masses standing where they start.
+/// and refused in an older format: an older build plays the masses standing where they start. Also
+/// `mass_markers`, a marker at each mass, and `mass_grid`, the distortion grid (§19 items 4 and 5),
+/// added before any release read format 9.
 pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 9;
 /// The first format whose keyframes may place masses.
 pub(crate) const MASSES_FORMAT: u32 = 7;
@@ -778,6 +780,12 @@ struct KeyframeFile {
     /// inherited forward from 0.
     #[serde(default)]
     masses_time: Option<f64>,
+    /// Whether a marker shows where each mass is (format 9), from here on.
+    #[serde(default)]
+    mass_markers: Option<bool>,
+    /// The distortion grid's strength here (format 9), 0 for none, gliding.
+    #[serde(default)]
+    mass_grid: Option<f64>,
     /// A ready-made motion's masses here (format 9): `binary`, `planet`, `rosette`, `triangle` or
     /// `eight`, in place of `masses` and `masses_falloff`.
     #[serde(default)]
@@ -1120,7 +1128,9 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "palette_offset", ty: "float, palette cycles", default: "(inherit, else the coloring's)", doc: "The palette's offset here (format 6), in palette cycles and never wrapped: interpolated along the glide, so 0 here and 2 at the next keyframe run the colors twice through their bands (color cycling), and a negative step runs them the other way. Two keyframes at the same place with `ease = \"linear\"` cycle the colors evenly while the camera stays still (a hold keeps its keyframe's offset). Up to a thousand cycles either way." },
             SchemaField { name: "coloring", ty: "table", default: "(inherit, else [render.coloring])", doc: "The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = \"stripe\", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = \"dissolve\"` crossfades the change. The palette is `palette`'s." },
             SchemaField { name: "masses", ty: "array of [X, Y, PULL, SWIRL, SOFT, VX, VY, PIN]", default: "(inherit, else none)", doc: "The masses here (format 7), up to four, each as `--mass` takes it: where it sits, its pull (negative pushes), and if wanted its swirl and its softness (0.01 or more, default 0.05), as `masses = [[0.35, 0, 0.05, 0.02, 0.05], [-0.7, 0.45, -0.04]]`; from format 9 also VX and VY, its velocity where the masses start moving in each other's pull, and PIN, 1 to hold it in place (see `masses_time`). `[]` removes them. They glide to the next keyframe's where it has as many under the same falloff (and the same pins), so a tour can move a mass or turn its pull up; otherwise they change at the keyframe. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only." },
-            SchemaField { name: "masses_time", ty: "0 to 1000", default: "(inherit, else 0)", doc: "How far along the masses' motion the picture is (format 9): 0 where they start. Glides as the masses do, so two keyframes play the motion between their times; with `ease = \"linear\"` at a steady speed. The same time gives the same picture on every machine." },
+            SchemaField { name: "masses_time", ty: "0 to 1000", default: "(inherit, else 0)", doc: "How far along the masses' motion the picture is (format 9): 0 where they start. Glides as the masses do, so two keyframes play the motion between their times; with `ease = \"linear\"` at a steady speed. The same time puts the masses in the same places on every machine." },
+            SchemaField { name: "mass_markers", ty: "bool", default: "(inherit, else false)", doc: "Show a marker where each mass is (format 9), following it as it moves, played live and in rendered frames: a ring with a plus for a pull or a minus for a push, and an arc round it that turns the way a swirl does. A weak mass's marker is fainter and a mass that does nothing has none, so one whose pull glides up from 0 fades in. Shown shallower than about 1e13x." },
+            SchemaField { name: "mass_grid", ty: "0 to 10", default: "(inherit, else 0)", doc: "Draw a grid bent the way the masses pull the plane, as Masses > Distortion grid does in the window, at this strength (format 9; 3 is the window's own; 0: none), played live and in rendered frames: it pinches in toward a pull, bulges away from a push and twists round a swirl. Glides, so from 0 to 3 it fades in flat and then bends. Its lines stay in their places in the plane, and as the camera moves in the ones between fade in. Shown shallower than about 1e13x." },
             SchemaField { name: "masses_preset", ty: "string", default: "(none)", doc: "Masses already moving in each other's pull, in place of `masses` and `masses_falloff` (format 9): \"binary\" (two circling each other, back where they started after 17.9), \"planet\" (one circling a pinned sun, 20.0), \"rosette\" (the planet started slower: its orbit turns as it goes and never comes back), \"triangle\" (three turning as one, 18.9) or \"eight\" (three chasing each other round a figure eight, 22.7). A tour that plays one of those times from 0 can repeat without a jump." },
             SchemaField { name: "masses_falloff", ty: "1 or 2", default: "(inherit, else 1)", doc: "How the masses' pull falls off with distance (format 7): 1 as 1/r, 2 as 1/r² (sharper close in, shorter reaching)." },
             SchemaField { name: "masses_momentum", ty: "0 to 0.95", default: "(inherit, else 0)", doc: "How much of its last pull an orbit keeps (format 8): the pull builds up like a velocity, which spreads the masses' effect further and adds speckle. Glides as the masses do." },
@@ -1900,6 +1910,10 @@ struct Kf {
     julia_c: Option<(f64, f64)>,
     orbits: bool,
     minimap: bool,
+    /// The masses' markers show (format 9): stepped, as the overlays are.
+    mass_markers: bool,
+    /// The distortion grid's strength (format 9; 0: none), interpolated along a glide.
+    mass_grid: f64,
     orbit: Option<(f64, f64)>,
     /// Exact iteration budget at this keyframe (interpolated geometrically along a glide), or
     /// `None` to leave the budget to `[render]` / the session.
@@ -2101,6 +2115,10 @@ pub(crate) struct Sampled {
     pub(crate) julia_c: Option<(f64, f64)>,
     pub(crate) orbits: bool,
     pub(crate) minimap: bool,
+    /// A marker shows where each mass is this frame.
+    pub(crate) mass_markers: bool,
+    /// The distortion grid's strength this frame (0: none).
+    pub(crate) mass_grid: f64,
     pub(crate) orbit: Option<(f64, f64)>,
     /// Exact iteration budget this frame wants, when the script states one.
     pub(crate) max_iter: Option<u32>,
@@ -2343,7 +2361,8 @@ impl Playback {
                   phases,
                   rotate,
                   palette_offset,
-                  masses| Sampled {
+                  masses,
+                  mass_grid| Sampled {
             cx,
             cy,
             logmag: lm,
@@ -2356,6 +2375,8 @@ impl Playback {
             julia_c,
             orbits: a.orbits,
             minimap: a.minimap,
+            mass_markers: a.mass_markers,
+            mass_grid,
             orbit,
             max_iter,
             palette,
@@ -2388,6 +2409,7 @@ impl Playback {
                 a.rotate,
                 a.palette_offset,
                 a.masses.clone(),
+                a.mass_grid,
             );
         }
         // Gliding a → b over its move window, with b's easing.
@@ -2516,6 +2538,7 @@ impl Playback {
             rotate,
             palette_offset,
             masses,
+            a.mass_grid + (b.mass_grid - a.mass_grid) * ease,
         )
     }
 
@@ -3117,6 +3140,8 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
     let (mut julia, mut dual, mut julia_c, mut orbits, mut orbit) = (false, false, None, false, None);
     let mut dual_split: Option<f32> = None;
     let mut minimap = false;
+    let mut mass_markers = false;
+    let mut mass_grid = 0.0f64;
     let (mut max_iter, mut palette): (Option<u32>, Option<usize>) = (None, None);
     let mut ls = LsTour::default();
     let mut phases = TrapPhases::default();
@@ -3483,6 +3508,26 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
         if let Some(m) = k.minimap {
             minimap = m;
         }
+        if let Some(m) = k.mass_markers {
+            if sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < MOTION_FORMAT {
+                return Err(format!(
+                    "keyframe {id}: `mass_markers` needs format_version = {MOTION_FORMAT}"
+                ));
+            }
+            mass_markers = m;
+        }
+        if let Some(g) = k.mass_grid {
+            if sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < MOTION_FORMAT {
+                return Err(format!(
+                    "keyframe {id}: `mass_grid` needs format_version = {MOTION_FORMAT}"
+                ));
+            }
+            let most = crate::mass_motion::GRID_STRENGTH_MAX;
+            if !(0.0..=most).contains(&g) {
+                return Err(format!("keyframe {id}: mass_grid = {g} — from 0 to {most}"));
+            }
+            mass_grid = g;
+        }
         if let (Some(r), Some(i)) = (k.orbit_re, k.orbit_im) {
             orbit = Some((r, i));
         }
@@ -3529,6 +3574,8 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             julia_c,
             orbits,
             minimap,
+            mass_markers,
+            mass_grid,
             orbit,
             max_iter,
             palette,
@@ -3826,6 +3873,32 @@ impl FractadyneApp {
     /// testing `playback.is_some()`.
     pub(crate) fn tour_playing(&self) -> bool {
         self.playback.as_ref().is_some_and(|p| !p.finished)
+    }
+
+    /// The masses' markers (`mass_markers`) and the distortion grid (`mass_grid`) on a tour frame's pane
+    /// showing `vp`, for the masses where they are at the frame's time: on the families that take
+    /// masses, as deep as the window shows them.
+    fn stamp_tour_masses(
+        &self,
+        (markers, grid): (bool, f64),
+        px: &mut [f32],
+        w: u32,
+        h: u32,
+        vp: &fractadyne_core::Viewport,
+    ) {
+        if !(markers || grid > 0.0)
+            || !self.fractal.takes_masses()
+            || vp.log2_magnification() >= crate::ui::masses_panel::MARKER_LOG2_MAG_MAX
+        {
+            return;
+        }
+        let Some(m) = self.masses_moved() else {
+            return;
+        };
+        crate::mass_markers::stamp_mass_grid(px, w, h, vp, &m, grid);
+        if markers {
+            crate::mass_markers::stamp_mass_markers(px, w, h, vp, &m);
+        }
     }
 
     /// Start playing `pb` live: keep the viewer's own iteration budget, coloring and overlays to
@@ -4972,8 +5045,11 @@ impl FractadyneApp {
                 jvp.center_y = fractadyne_core::BigFloat::from_f64(0.0, 64);
                 jvp.units_per_pixel = fractadyne_core::FloatExp::from_f64(3.2 / height as f64);
                 jvp.precision = 64;
-                let mr = render(self, &self.viewport, false, lw, fractadyne_gpu::Vignette::default())?;
-                let jr = render(self, &jvp, true, rw_panel, fractadyne_gpu::Vignette::default())?;
+                let mut mr = render(self, &self.viewport, false, lw, fractadyne_gpu::Vignette::default())?;
+                let mut jr = render(self, &jvp, true, rw_panel, fractadyne_gpu::Vignette::default())?;
+                let show = (s.mass_markers, s.mass_grid);
+                self.stamp_tour_masses(show, &mut mr.pixels, mr.width, mr.height, &self.viewport);
+                self.stamp_tour_masses(show, &mut jr.pixels, jr.width, jr.height, &jvp);
                 let (w, h, p) = crate::stitch_side_by_side(&mr, &jr);
                 (p, w, h)
             } else {
@@ -5055,6 +5131,12 @@ impl FractadyneApp {
                     }
                 }
             };
+            // The masses' grid and markers, on the picture and under everything written over it (the dual
+            // view's two panels have theirs already).
+            if !self.dual {
+                let show = (s.mass_markers, s.mass_grid);
+                self.stamp_tour_masses(show, &mut px, rw, rh, &self.viewport);
+            }
             self.apply_watermark(&mut px, rw, rh);
             let mut placed_labels: Vec<egui::Rect> = Vec::new();
             for cap in &pb.captions {
@@ -5393,6 +5475,8 @@ impl FractadyneApp {
         // locations); the viewer's own toggle is in `PlaybackRestore`, so this never leaks past
         // the tour's end. Offline renders never reach this path.
         self.dialogs.minimap = s.minimap;
+        self.mass_play.tour_markers = s.mass_markers;
+        self.mass_play.tour_grid = s.mass_grid;
         // Per-keyframe iteration budget + palette (restored when the tour ends).
         self.apply_sampled_settings(&s);
         // log2 path so playback stays exact past f64's 1e308× ceiling.
