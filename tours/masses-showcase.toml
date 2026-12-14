@@ -15,8 +15,8 @@
 # each play exactly one period (`masses_time` from 0 to the period with `ease = "linear"`: a steady
 # speed of one unit of time a second), so each comes back to where it started. A marker rides each
 # mass throughout (`mass_markers`): a plus for a pull, a minus for a push, a turning arc for a
-# swirl, fading in as the mass starts to act. A grid bent the way the masses pull the plane comes in with
-# the first pull and stays (`mass_grid`).
+# swirl, fading in as the mass starts to act, and four arrows along its force that grow with it. A grid
+# bent the way the masses pull the plane comes in with the first pull and stays (`mass_grid`).
 #
 # Each caption stays up for its reading time at 12 characters a second plus its fade-in, at least 3 s.
 #

@@ -4821,8 +4821,9 @@ impl FractadyneApp {
     }
 
     /// The `mass-tour-*` steps: at each mass of the tour's figure eight, in the screenshot, the middle
-    /// of a plus and its ring white and the picture between them not, on the pane at `rect` (x, y, width
-    /// and height in the screenshot's pixels) showing `vp`.
+    /// of a plus, its ring and the middles of its four arrows white and the picture between the plus and
+    /// the ring not, on the pane at `rect` (x, y, width and height in the screenshot's pixels) showing
+    /// `vp`.
     fn uitest_mass_tour_check(
         &self,
         image: &egui::ColorImage,
@@ -4830,11 +4831,17 @@ impl FractadyneApp {
         rect: [f64; 4],
         vp: &fractadyne_core::Viewport,
     ) -> Check {
-        use crate::mass_markers::{tour_scale, MARKER_R};
+        use crate::mass_markers::{force_arrows, tour_scale, MARKER_R};
         use fractadyne_core::masses::motion::{Preset, Track};
         let [cx, cy, cw, ch] = rect;
         let r = f64::from(MARKER_R * tour_scale(ch as f32));
-        let want = Track::new(&Preset::Eight.setup()).state_at(MASS_MOTION_T);
+        let eight = Preset::Eight.setup();
+        let want = Track::new(&eight).state_at(MASS_MOTION_T);
+        // The middles of the arrows' shafts, about a mass: the eight's three are as strong.
+        let shafts: Vec<egui::Vec2> = force_arrows(&eight.list()[0], tour_scale(ch as f32))
+            .chunks(2)
+            .map(|arrow| (arrow[0][0] + arrow[0][1]) * 0.5)
+            .collect();
         // The darkest channel at a point of the view, in its pixels.
         let white = |x: f64, y: f64| -> u8 {
             let (x, y) = ((cx + x) as usize, (cy + y) as usize);
@@ -4844,35 +4851,40 @@ impl FractadyneApp {
             }
         };
         let diag = std::f64::consts::FRAC_1_SQRT_2;
-        let seen: Vec<[u8; 3]> = want.p[..3]
+        let seen: Vec<[u8; 4]> = want.p[..3]
             .iter()
             .map(|&p| {
                 let (x, y) = vp.pixel_of_f64(p);
                 let (x, y) = (x * cw / vp.width_px, y * ch / vp.height_px);
-                // The ring is about two pixels wide: the whitest of the nine round its point.
-                let ring = (0..9)
-                    .map(|k| {
-                        let (i, j) = (f64::from(k % 3 - 1), f64::from(k / 3 - 1));
-                        white(x + r * diag + i, y + r * diag + j)
-                    })
-                    .max();
+                // The lines are about two pixels wide: the whitest of the nine round a point.
+                let near = |x: f64, y: f64| -> u8 {
+                    (0..9)
+                        .map(|k| white(x + f64::from(k % 3 - 1), y + f64::from(k / 3 - 1)))
+                        .max()
+                        .unwrap_or(0)
+                };
                 let between = 0.55 * r * diag;
+                let arrows = shafts
+                    .iter()
+                    .map(|d| near(x + f64::from(d.x), y + f64::from(d.y)))
+                    .min();
                 [
-                    ring.unwrap_or(0),
+                    near(x + r * diag, y + r * diag),
                     white(x, y),
                     white(x + between, y + between),
+                    arrows.unwrap_or(0),
                 ]
             })
             .collect();
-        let marked = seen
-            .iter()
-            .all(|&[ring, plus, between]| ring > 160 && plus > 200 && between < 120);
+        let marked = seen.iter().all(|&[ring, plus, between, arrows]| {
+            ring > 160 && plus > 200 && between < 120 && arrows > 160
+        });
         let (playing, handles) = (self.tour_playing(), self.mass_markers_shown(false));
         Check {
             name: format!("a playing tour marks where its masses are{pane}"),
             verdict: if marked && playing && !handles { Verdict::Pass } else { Verdict::Fail },
             detail: format!(
-                "the darkest channel on each mass's ring, its plus and between them: {seen:?}; a tour plays: {playing}; the window's own markers: {handles}; ring {r:.1} px in {cw}x{ch}"
+                "the darkest channel on each mass's ring, its plus, between them and on the faintest of its arrows: {seen:?}; a tour plays: {playing}; the window's own markers: {handles}; ring {r:.1} px in {cw}x{ch}"
             ),
         }
     }
@@ -4886,15 +4898,26 @@ impl FractadyneApp {
         image: &egui::ColorImage,
         name: &str,
         (bent, plain): (crate::orbit_marks::Points, crate::orbit_marks::Points),
-        mass: (f64, f64),
+        masses: &fractadyne_core::masses::Masses,
         at_inside: impl Fn((f64, f64)) -> bool,
     ) -> Check {
+        use crate::mass_markers::{marker_reach, tour_scale};
         let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(f64::from);
-        let mark = self.viewport.pixel_of_f64(mass);
+        let mass = masses.list()[0];
+        let mark = self.viewport.pixel_of_f64((mass.x, mass.y));
+        // The marker's size in the screenshot: a tour's goes by the view's height, the window's by the
+        // pixels to a point.
+        let scale = if self.tour_playing() {
+            tour_scale(ch as f32)
+        } else {
+            let points = self.perf.layout.window.map_or(0.0, |w| w.width());
+            image.size[0] as f32 / points.max(1.0)
+        };
+        let clear = f64::from(marker_reach(&mass) * scale) + 4.0;
         let far = |a: (f64, f64), b: (f64, f64), d: f64| (a.0 - b.0).hypot(a.1 - b.1) > d;
         let counts = |p: &(f64, f64)| {
             let inside = p.0 > 10.0 && p.1 > ch * 0.15 && p.0 < cw - 10.0 && p.1 < ch - 60.0;
-            inside && far(*p, mark, 40.0) && at_inside(self.viewport.complex_at_pixel_f64(p.0, p.1))
+            inside && far(*p, mark, clear) && at_inside(self.viewport.complex_at_pixel_f64(p.0, p.1))
         };
         // The brightest channel near a place, the most of the nine pixels round it.
         let light = |p: &(f64, f64)| -> u8 {
@@ -4950,7 +4973,7 @@ impl FractadyneApp {
                 image,
                 "a playing tour draws the orbits as its mass bends them",
                 (bent, plain),
-                (MASS_ORBITS_MASS[0], MASS_ORBITS_MASS[1]),
+                &m,
                 stays,
             );
             if !(self.tour_playing() && self.julia_mode) {
@@ -4977,7 +5000,7 @@ impl FractadyneApp {
                 along(m.orbit_points((0.0, 0.0), MASS_CURSOR_AT, MANDELBROT, 12, 16.0)),
                 along(orbit_points((0.0, 0.0), MASS_CURSOR_AT, MANDELBROT, 12, 16.0)),
             ),
-            (MASS_CURSOR_MASS[0], MASS_CURSOR_MASS[1]),
+            &m,
             stays,
         )
     }

@@ -900,11 +900,27 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
      its own, the same after 20,000 steps. ⭐A pull of 0.002 makes the middle attract: every curve opens
      into a spiral (13 of 14 reach it, one leaves), and a push of 0.002 sends all fourteen to one shared
      curve between 0.219 and 0.363 from the middle. The set itself barely shows a mass that weak, so a
-     tour's markers fade in by the 0.4th power of the strength, not in step with it.
+     tour's markers show in full from 0.002 (item 6; 0.01 in beta.2) and fade in below it by the 0.4th
+     power of the strength, not in step with it.
 4. **The tour**: chapter 2 of `tours/masses-showcase.toml`, 47 to 98 s, the later chapters 51.1 s later;
    192 s in all. ⛔Where two scenes have different cameras the first one's hold must run to the second's
    keyframe exactly: a gap of 0.1 s glided the camera across in three frames before the dissolve.
 5. **Checked** (RTX 3080): core units hold `orbit_points` to the bignum reference, both falloffs, with and
    without momentum, three families; units for the marks, the stamped line's and dot's areas, a line
    from millions of pixels off; the walk's `mass-tour-orbits` and `mass-orbit-cursor` read the screenshot
-   at the places the core gives: lit along the orbits with the mass, dark along them without it.
+   at the places the core gives: lit along the orbits with the mass, dark along them without it. With the
+   masses taken out of the overlay both steps fail (2026-12-14), and the full walk is 288 pass, the 5
+   standing warnings, 0 failures of 293.
+6. **The strength, on the marker** (2026-12-14, the user, on the preview: "can we have a visual indicator of
+   the strength of the push and pull"). Four arrows round each mass along its force, −(pull + i·swirl)·d at d
+   from it: in for a pull, out for a push, round for a swirl, slanted for both
+   (`mass_markers.rs::force_arrows`, the window's and a tour's, live and rendered). Their length goes by the
+   square root of |pull + i·swirl|, 60 points (a tour's twice that at 1080 lines) at the slider's end, 0.2,
+   and no longer past it: the showcase's strengths run from 0.002 to 0.08, and in step with the strength
+   the slightest pull's arrows would be 1 pixel where the sun's are 48. So it is a reading of weaker and
+   stronger, not a scale to measure on; the panel has the number. A dark edge keeps them readable on a
+   bright picture. Tried in NumPy on the preview's frames first (scratchpad `arrows/proto.py`).
+   ⛔**The arc was backwards, in 0.4.0-beta.2 too**: a positive swirl moves the orbits clockwise (a point to
+   the right of the mass goes down), and so does the grid, but the marker's arc turned counterclockwise.
+   Its unit test held only that the two signs mirror each other. The arc and the arrows are now held to
+   `Masses::force` itself.

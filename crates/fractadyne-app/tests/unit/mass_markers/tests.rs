@@ -77,7 +77,108 @@ fn a_pull_is_a_plus_and_a_push_a_minus() {
         assert_eq!(up, if upright { 1.0 } else { inside }, "the upright bar");
         assert_eq!(red(&px, 350 + ring, 540), 1.0, "the ring");
         assert_eq!(red(&px, 350 + bar, 540 + bar), inside, "between them");
-        assert_eq!(red(&px, 350 + 4 * ring, 540), BASE, "past it");
+        assert_eq!(red(&px, 350 + 2 * ring, 540 + 2 * ring), BASE, "past it");
+    }
+}
+
+/// Each arrow points the way the mass moves an orbit's point that is where the arrow is: toward it for a
+/// pull, away for a push, round it for a swirl, and between for both.
+#[test]
+fn the_arrows_point_along_the_force() {
+    for (pull, swirl) in [
+        (0.05, 0.0),
+        (-0.05, 0.0),
+        (0.0, 0.05),
+        (0.0, -0.05),
+        (0.03, 0.04),
+        (-0.002, 0.001),
+    ] {
+        let m = mass(0.0, 0.0, pull, swirl);
+        let masses = Masses::new([m], Falloff::Plane, 0.0);
+        let lines = force_arrows(&m, 2.0);
+        assert_eq!(lines.len(), 8, "four shafts and four heads");
+        for arrow in lines.chunks(2) {
+            let (tail, tip) = (arrow[0][0], arrow[0][1]);
+            assert!(((tip - tail).length() - 2.0 * arrow_len(&m)).abs() < 1.0e-3);
+            assert_eq!(arrow[1][1], tip, "the head is at the tip");
+            let at = (tail + tip) * 0.5;
+            // The plane's y goes up, the screen's down.
+            let f = masses.force(f64::from(at.x) * 0.01, f64::from(-at.y) * 0.01);
+            let f = egui::vec2(f.0 as f32, -f.1 as f32).normalized();
+            let along = (tip - tail).normalized();
+            assert!(
+                along.dot(f) > 0.9999,
+                "pull {pull} swirl {swirl}: {along:?} for {f:?}"
+            );
+            let ahead = tip - (arrow[1][0] + arrow[1][2]) * 0.5;
+            assert!(ahead.normalized().dot(f) > 0.9999, "the head points ahead");
+        }
+    }
+}
+
+/// The arrows are longer the stronger the mass: twice as long at four times the strength, the longest at
+/// the slider's end, and none at 0. The weakest pull the showcase uses still has some to see.
+#[test]
+fn the_arrows_grow_with_the_strength() {
+    let len = |pull: f64, swirl: f64| arrow_len(&mass(0.0, 0.0, pull, swirl));
+    assert!((len(0.05, 0.0) / len(0.0125, 0.0) - 2.0).abs() < 1.0e-5);
+    assert_eq!(len(-0.05, 0.0), len(0.05, 0.0));
+    assert_eq!(len(0.0, 0.05), len(0.05, 0.0));
+    assert!((len(0.03, 0.04) - len(0.05, 0.0)).abs() < 1.0e-5);
+    assert_eq!(len(PULL_MAX, 0.0), ARROW_LEN);
+    assert_eq!(len(7.0, 0.0), ARROW_LEN);
+    assert!(len(0.002, 0.0) > 5.0);
+    assert!(force_arrows(&mass(0.0, 0.0, 0.0, 0.0), 1.0).is_empty());
+}
+
+/// In a rendered frame an arrow's line is white from its tail to its tip, its edge dimmed, and the
+/// picture past it and beside it untouched.
+#[test]
+fn a_frame_has_the_arrows() {
+    let vp = view();
+    let at = vp.complex_at_pixel_f64(350.5, 540.5);
+    let k = tour_scale(H as f32);
+    for pull in [0.05, -0.05, 0.012] {
+        let m = mass(at.0, at.1, pull, 0.0);
+        let px = stamped(&vp, &[m]);
+        let (from, to) = (ARROW_FROM * k, (ARROW_FROM + arrow_len(&m)) * k);
+        for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+            let along = |d: f32, side: i64| {
+                let d = d.round() as i64;
+                red(&px, 350 + dx * d + dy * side, 540 + dy * d + dx * side)
+            };
+            for f in [0.05, 0.5, 0.95] {
+                let d = from + (to - from) * f;
+                assert_eq!(along(d, 0), 1.0, "{pull}: on the arrow, {f} along");
+            }
+            let middle = (from + to) * 0.5;
+            let edge = ((MARKER_LINE * 0.5 + ARROW_EDGE * 0.5) * k).round() as i64;
+            let want = BASE * (1.0 - DISC_DIM);
+            // The head's lines cross the middle of a short arrow.
+            if arrow_len(&m) > 3.0 * ARROW_HEAD {
+                assert!((along(middle, edge) - want).abs() < 1.0e-6, "its dark edge");
+            }
+            assert_eq!(along(middle, (12.0 * k) as i64), BASE, "beside it");
+            assert_eq!(along(marker_reach(&m) * k + 2.0, 0), BASE, "past it");
+        }
+    }
+}
+
+/// A swirl's arc turns the way the swirl moves the orbits, its arrowhead with it. (In 0.4.0-beta.2 it
+/// turned the other way: the mirrored ends below were all that was checked.)
+#[test]
+fn a_swirls_arc_turns_with_its_force() {
+    for swirl in [0.05, -0.05] {
+        let m = mass(0.0, 0.0, 0.0, swirl);
+        let lines = marker_lines(&m, 1.0);
+        let arc = &lines[2];
+        let (last, end) = (arc[arc.len() - 2], arc[arc.len() - 1]);
+        let f = Masses::new([m], Falloff::Plane, 0.0)
+            .force(f64::from(end.x) * 0.01, f64::from(-end.y) * 0.01);
+        let f = egui::vec2(f.0 as f32, -f.1 as f32).normalized();
+        assert!((end - last).normalized().dot(f) > 0.95, "swirl {swirl}");
+        let back = (lines[0][1] + lines[1][1]) * 0.5;
+        assert!((end - back).normalized().dot(f) > 0.95, "its arrowhead");
     }
 }
 

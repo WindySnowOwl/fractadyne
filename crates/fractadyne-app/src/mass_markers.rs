@@ -2,30 +2,43 @@
 //! (design/masses.md §19 items 4 and 5; the user, 2026-12-13: "can you add a marker that identifies the
 //! locations of the masses", "can you also add the mesh overlay for rendering"). The window's
 //! markers ([`crate::ui::masses_panel`]) and a tour's share the shape: a ring at the mass, a plus in it
-//! for a pull or a minus for a push, and round it an arc that turns the way a swirl does. A tour shows
+//! for a pull or a minus for a push, round it an arc that turns the way a swirl does, and four arrows
+//! along the force, longer for a stronger mass (§20 item 6; the user, 2026-12-14: "can we have a visual
+//! indicator of the strength of the push and pull"). A tour shows
 //! them from a keyframe's `mass_markers = true` on, live and rendered, without the window's handles
 //! (the velocity arrows, the numbers and the trails are for working with the masses), and the grid at
 //! a keyframe's `mass_grid` strength.
 
 use crate::mass_motion::grid_point;
 use eframe::egui;
-use fractadyne_core::masses::{Mass, Masses};
+use fractadyne_core::masses::{Mass, Masses, PULL_MAX};
 use fractadyne_core::Viewport;
 
 /// The window's marker: the ring's radius, in points.
 pub(crate) const MARKER_R: f32 = 8.0;
 /// The lines' width, in points.
 pub(crate) const MARKER_LINE: f32 = 1.5;
-/// How much the dark disc behind a marker takes of the picture.
+/// How much the dark disc behind a marker takes of the picture, and the dark edge along its arrows.
 const DISC_DIM: f32 = 0.45;
+/// The same for the window's painter: black at this alpha.
+pub(crate) const DISC_ALPHA: u8 = 110;
+/// The force's arrows, in points: how far from the mass they start (clear of a swirl's arc and its
+/// head), how long one is at the slider's end ([`PULL_MAX`]), the longest there is, its head's length
+/// and half width, and the dark edge on either side of its line.
+const ARROW_FROM: f32 = 17.0;
+const ARROW_LEN: f32 = 60.0;
+const ARROW_HEAD: f32 = 5.0;
+const ARROW_HALF: f32 = 3.5;
+pub(crate) const ARROW_EDGE: f32 = 1.5;
 /// A tour's markers against the window's, on a frame 1080 lines tall: a film is watched from further
 /// off than a window is worked in.
 const TOUR_SCALE: f32 = 2.0;
 /// The strength (pull and swirl together) from which a tour's marker shows in full; a weaker mass's
-/// is fainter, and one that does nothing has none, so a mass whose pull glides up from 0 fades in.
-const TOUR_FULL_AT: f64 = 0.01;
-/// How fast it fades in: this power of the strength's share, below 1 so that a mass weak enough to
-/// leave the set alone (0.002, which winds a Siegel disk's rings up) has a marker one can see.
+/// is fainter, and one that does nothing has none, so a mass whose pull glides up from 0 fades in. As
+/// weak as 0.002, which leaves the set alone but winds a Siegel disk's rings up: the arrows say how
+/// strong a mass is, and one that does something has them to see.
+const TOUR_FULL_AT: f64 = 0.002;
+/// How fast it fades in: this power of the strength's share.
 const TOUR_FADE: f64 = 0.4;
 
 /// The window's distortion grid: its cell at most, in points (a power of two in plane units at most
@@ -57,10 +70,47 @@ pub(crate) fn tour_alpha(m: &Mass, inside: f32, scale: f32) -> f32 {
     (m.pull.hypot(m.swirl) / TOUR_FULL_AT).min(1.0).powf(TOUR_FADE) as f32 * edge
 }
 
+/// How long a mass's arrows are, in points: by the square root of its strength (pull and swirl
+/// together), so a pull four times as strong has arrows twice as long. In step with the strength, the
+/// weakest pull that changes a picture (0.002) would have none to see beside a usual one (0.05).
+pub(crate) fn arrow_len(m: &Mass) -> f32 {
+    ARROW_LEN * (m.pull.hypot(m.swirl) / PULL_MAX).min(1.0).sqrt() as f32
+}
+
+/// How far from the mass any part of its marker reaches, in points, the dark edges with it.
+pub(crate) fn marker_reach(m: &Mass) -> f32 {
+    ARROW_FROM + arrow_len(m) + ARROW_HALF + MARKER_LINE + ARROW_EDGE
+}
+
+/// The arrows of a mass's force at four places round it, each a shaft and a head as runs of points about
+/// the mass's place (y down), at `scale` times the window's size: toward the mass for a pull, away from
+/// it for a push, round it for a swirl, and between those for a mass with both. The force at d from the
+/// mass points along −(pull + i·swirl)·d (`Masses::force`).
+pub(crate) fn force_arrows(m: &Mass, scale: f32) -> Vec<Vec<egui::Vec2>> {
+    let len = arrow_len(m) * scale;
+    if len <= 0.0 {
+        return Vec::new();
+    }
+    let g = egui::vec2(m.pull as f32, m.swirl as f32) / m.pull.hypot(m.swirl) as f32;
+    let head = (ARROW_HEAD * scale).min(0.8 * len);
+    let half = head * (ARROW_HALF / ARROW_HEAD);
+    let mut lines = Vec::new();
+    for d in [egui::Vec2::X, egui::Vec2::Y, -egui::Vec2::X, -egui::Vec2::Y] {
+        // The multiply by g with y down, where a positive turn goes the other way.
+        let along = -egui::vec2(g.x * d.x + g.y * d.y, g.x * d.y - g.y * d.x);
+        let middle = d * (ARROW_FROM * scale + len * 0.5);
+        let (tail, tip) = (middle - along * (len * 0.5), middle + along * (len * 0.5));
+        let (neck, side) = (tip - along * head, along.rot90() * half);
+        lines.push(vec![tail, tip]);
+        lines.push(vec![neck + side, tip, neck - side]);
+    }
+    lines
+}
+
 /// The lines in and round a mass's ring, each a run of points about the mass's place (y down), at
 /// `scale` times the window's size: a bar for a pull or a push, a second one across it for a pull, and
 /// for a swirl a three-quarter arc outside the ring ending in an arrowhead that shows which way it
-/// turns.
+/// turns the orbits: clockwise for a positive one.
 pub(crate) fn marker_lines(m: &Mass, scale: f32) -> Vec<Vec<egui::Vec2>> {
     let mut lines = Vec::new();
     let h = MARKER_R * 0.55 * scale;
@@ -72,7 +122,7 @@ pub(crate) fn marker_lines(m: &Mass, scale: f32) -> Vec<Vec<egui::Vec2>> {
     }
     if m.swirl != 0.0 {
         let r = (MARKER_R + 4.0) * scale;
-        let dir = if m.swirl > 0.0 { -1.0 } else { 1.0 };
+        let dir = if m.swirl > 0.0 { 1.0 } else { -1.0 };
         let at = |k: i32| {
             let a = dir * (k as f32 / 12.0) * 1.5 * std::f32::consts::PI;
             egui::vec2(a.cos(), a.sin()) * r
@@ -267,16 +317,26 @@ pub(crate) fn stamp_mass_markers(px: &mut [f32], w: u32, h: u32, vp: &Viewport, 
     let k = tour_scale(h as f32);
     let half = MARKER_LINE * k * 0.5;
     let disc = (MARKER_R + 2.0) * k;
-    // The furthest any part reaches: the arc's arrowhead, its line and the soft edge.
-    let reach = (MARKER_R + 4.0 + 5.0) * k + half + 1.0;
+    // Where the ring's own lines end (the arc's arrowhead, its line and the soft edge) and the arrows
+    // begin: each is looked for only there.
+    let ring_out = (MARKER_R + 4.0 + 5.0) * k + half + 1.0;
+    let arrows_in = (ARROW_FROM - ARROW_HALF - ARROW_EDGE) * k - half - 1.0;
     for m in masses.list() {
+        let reach = marker_reach(m) * k + 1.0;
         let (cx, cy) = vp.pixel_of_f64((m.x, m.y));
         let inside = cx.min(f64::from(w) - cx).min(cy).min(f64::from(h) - cy);
         let alpha = tour_alpha(m, inside as f32, k);
         if alpha <= 0.0 {
             continue;
         }
-        let lines = marker_lines(m, k);
+        let (lines, arrows) = (marker_lines(m, k), force_arrows(m, k));
+        let nearest = |lines: &[Vec<egui::Vec2>], p: egui::Vec2| {
+            lines
+                .iter()
+                .flat_map(|l| l.windows(2))
+                .map(|s| to_line(p, s[0], s[1]))
+                .fold(f32::INFINITY, f32::min)
+        };
         let span = |c: f64, n: u32| {
             let lo = (c - f64::from(reach)).floor().max(0.0) as u32;
             let hi = (c + f64::from(reach)).ceil().max(0.0) as u32;
@@ -289,13 +349,16 @@ pub(crate) fn stamp_mass_markers(px: &mut [f32], w: u32, h: u32, vp: &Viewport, 
                     (f64::from(y) + 0.5 - cy) as f32,
                 );
                 let r = p.length();
-                let near = lines
-                    .iter()
-                    .flat_map(|l| l.windows(2))
-                    .map(|s| to_line(p, s[0], s[1]))
-                    .fold((r - MARKER_R * k).abs(), f32::min);
-                let line = (half - near + 0.5).clamp(0.0, 1.0) * alpha;
-                let dark = (disc - r + 0.5).clamp(0.0, 1.0) * DISC_DIM * alpha;
+                let (mut near, mut arrow) = ((r - MARKER_R * k).abs(), f32::INFINITY);
+                if r < ring_out {
+                    near = near.min(nearest(&lines, p));
+                }
+                if r > arrows_in && r < reach {
+                    arrow = nearest(&arrows, p);
+                }
+                let line = (half - near.min(arrow) + 0.5).clamp(0.0, 1.0) * alpha;
+                let behind = (disc - r).max(half + ARROW_EDGE * k - arrow);
+                let dark = (behind + 0.5).clamp(0.0, 1.0) * DISC_DIM * alpha;
                 if line <= 0.0 && dark <= 0.0 {
                     continue;
                 }

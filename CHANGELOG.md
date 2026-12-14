@@ -25,6 +25,13 @@ detail is in the git history.
   "dots"` marks only where each step lands, for orbits that trace a curve. The masses showcase tour
   has a new chapter made with them: one orbit bent by a pull and a swirl and thrown out of the set by
   a push, then the rings of a Siegel disk, which the slightest pull winds into a spiral.
+- **A mass's marker shows how strong it is.** Four arrows round it point the way the mass moves the
+  orbits: in for a pull, out for a push, round it for a swirl, and between those for a mass with
+  both. They grow with the strength, twice as long at four times the pull, on the view and in tours,
+  live and rendered.
+- **A swirl's marker turns the right way.** The arc round a mass with a swirl turned against the swirl
+  (0.4.0-beta.2): counterclockwise for a positive one, which moves the orbits clockwise. The picture
+  and the distortion grid were right.
 
 - **A new orbit trap shape: the vibrating ring.** A ring in one of its modes of vibration, with 2
   to 24 lobes swinging in and out (Lobes, Amplitude). As a standing wave, the phase swells and
