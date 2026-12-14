@@ -8805,9 +8805,9 @@ Mockups: [design/mockups/](design/mockups/).
     into the app to upload"). 2026-12-14, the user on the preview: "can we have a visual indicator of
     the strength of the push and pull": four arrows along each mass's force, longer for a stronger one
     (design §20 item 6), and the swirl's arc, which turned the wrong way in beta.2, turned right. The
-    full walk on the RTX 3080 before the arrows: 288 pass, 5 standing warnings, 0 failures. Left:
-    PLUTO's cards, the merge, the 4K render with its music (192 s), the YouTube and forum drafts for
-    the new chapter, and a beta.3.
+    full walk on the RTX 3080, before and after the arrows: 288 pass, 5 standing warnings, 0 failures;
+    PLUTO's two cards (dev.81) pass the masses' 12 steps. Left: the merge, the 4K render with its music
+    (192 s), the YouTube and forum drafts for the new chapter, and a beta.3.
   - ✅ **The masses' markers and the mesh in tours — MERGED `a62697dc` (2026-12-13, the user: "can
     you add a marker that identifies the locations of the masses", "can you also add the mesh overlay
     for rendering", then "go"; design §19 items 4 and 5).** Keyframes' `mass_markers` and

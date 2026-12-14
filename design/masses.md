@@ -924,3 +924,8 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    the right of the mass goes down), and so does the grid, but the marker's arc turned counterclockwise.
    Its unit test held only that the two signs mirror each other. The arc and the arrows are now held to
    `Masses::force` itself.
+   **Checked** (2026-12-14): the walk reads the arrows from the screenshot in `mass-tour-markers` and
+   `mass-tour-dual`, and fails on a build without them. On the RTX 3080 the full walk again 288 pass, the 5
+   standing warnings, 0 failures; on PLUTO's RTX 3070 and RX 6800 XT (dev.81) the masses' 12 steps pass. The
+   showcase rendered at 720p and looked at. Not checked: the orbit overlay with masses past 1e12x in the
+   window (the core tests hold the bignum reference it draws from; the drawing itself was not run).
