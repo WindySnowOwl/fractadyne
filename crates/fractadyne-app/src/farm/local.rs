@@ -264,6 +264,23 @@ fn render(
     drive(ca, args, adapters, n, "frame", &r.out)
 }
 
+/// Send the controller's log to a folder of its own, `guests/farm-render` under `logs` (this process's),
+/// or beside this process's when it is a guest itself (the Render tour window's). Only a windowed
+/// session leaves the marker that makes a process started beside it a guest (`diag::guest_of`), and this
+/// one, from a command line, is none: the controller wrote into this process's log, whose own check then
+/// found this process's exit line in the controller's part and said NO VERDICT for a complete render
+/// (found 2026-12-14). By the flag, not the variable, which the controller's render processes would inherit.
+fn set_controller_logs(ca: &mut Vec<String>, logs: &Path) {
+    if let Some(i) = ca.iter().position(|a| a == "--log-dir") {
+        ca.drain(i..(i + 2).min(ca.len()));
+    }
+    let guests = match logs.parent() {
+        Some(p) if p.ends_with("guests") => p.to_path_buf(),
+        _ => logs.join("guests"),
+    };
+    ca.extend(["--log-dir".into(), guests.join("farm-render").to_string_lossy().into_owned()]);
+}
+
 /// Start the controller (`ca`, the job's own command; the loopback, key and status flags are added
 /// here), then the client once it listens; relay progress as a single render prints it (`frame
 /// K/N`, or for a zoom video's strips `strip K/N` and then its assembly's own lines); end both.
@@ -297,6 +314,9 @@ fn drive(mut ca: Vec<String>, args: &[String], adapters: &str, n: usize, word: &
     ]);
     if dirty {
         ca.push("--farm-allow-dirty".into());
+    }
+    if let Some(logs) = crate::diag::logs_dir() {
+        set_controller_logs(&mut ca, &logs);
     }
     let mut ctl = Link::<ControllerStatus>::spawn(&ca, &[])?;
 

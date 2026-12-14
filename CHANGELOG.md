@@ -32,6 +32,9 @@ detail is in the git history.
 - **A swirl's marker turns the right way.** The arc round a mass with a swirl turned against the swirl
   (0.4.0-beta.2): counterclockwise for a positive one, which moves the orbits clockwise. The picture
   and the distortion grid were right.
+- **A render on several cards from the command line reports its log check again.** `--render-tour`
+  with `--gpus all` ended with "NO VERDICT" although the render was complete: the process that hands
+  out the frames wrote into the same log. It now has a log of its own.
 
 - **A new orbit trap shape: the vibrating ring.** A ring in one of its modes of vibration, with 2
   to 24 lobes swinging in and out (Lobes, Amplitude). As a standing wave, the phase swells and
