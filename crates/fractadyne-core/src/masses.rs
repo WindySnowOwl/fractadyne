@@ -233,6 +233,40 @@ impl Masses {
         (fx, fy)
     }
 
+    /// A point's orbit with the masses, in `f64`, for the orbit overlay: `z₀, z₁, …` as
+    /// [`crate::orbit_points`] gives them without masses (its `formula`, `max_points` and `bailout2`),
+    /// each step the fractal's own and then the masses' (with momentum, the velocity they build up,
+    /// design §17). Masses that move no orbit give the plain orbit, bit for bit. The masses as they
+    /// stand: a motion's are [`Masses::moved`] first.
+    pub fn orbit_points(
+        &self,
+        z0: (f64, f64),
+        c: (f64, f64),
+        formula: u32,
+        max_points: usize,
+        bailout2: f64,
+    ) -> Vec<(f64, f64)> {
+        if !self.active() {
+            return crate::orbit_points(z0, c, formula, max_points, bailout2);
+        }
+        let mut pts = vec![z0];
+        let (mut z, mut v) = (z0, (0.0, 0.0));
+        for _ in 0..max_points {
+            let f = self.force(z.0, z.1);
+            v = (self.momentum * v.0 + f.0, self.momentum * v.1 + f.1);
+            // The families that take masses all step through the one shared step.
+            let Some(s) = crate::fractal::trait_step(formula, &z.0, &z.1, &c.0, &c.1, ()) else {
+                break;
+            };
+            z = (s.0 + v.0, s.1 + v.1);
+            pts.push(z);
+            if z.0 * z.0 + z.1 * z.1 > bailout2 {
+                break;
+            }
+        }
+        pts
+    }
+
     /// Σ F(z) in arbitrary precision at `p` bits (the deep reference orbit). Each setting enters
     /// exactly (`f64` → `BigFloat` at `p` ≥ 53 bits is exact).
     pub fn force_bf(&self, zx: &BigFloat, zy: &BigFloat, p: usize) -> (BigFloat, BigFloat) {

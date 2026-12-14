@@ -13,8 +13,9 @@
 use super::formula_sliders::{name_label, number_field, NAME_W, NUMBER_W};
 use super::panels::slider_double_clicked;
 use crate::mass_markers::{
-    grid_lines, marker_lines, tour_alpha, tour_grid_alpha, tour_grid_lines, tour_scale, GRID_ALPHA,
-    GRID_CELL, GRID_STEP, MARKER_LINE, MARKER_R, TOUR_GRID_ALPHA, TOUR_GRID_LINE,
+    force_arrows, grid_lines, marker_lines, marker_reach, tour_alpha, tour_grid_alpha,
+    tour_grid_lines, tour_scale, ARROW_EDGE, DISC_ALPHA, GRID_ALPHA, GRID_CELL, GRID_STEP,
+    MARKER_LINE, MARKER_R, TOUR_GRID_ALPHA, TOUR_GRID_LINE,
 };
 use crate::mass_motion::{
     GRID_STRENGTH_DEFAULT, GRID_STRENGTH_MAX, GRID_STRENGTH_MIN, SPEED_DEFAULT, SPEED_MAX,
@@ -719,9 +720,38 @@ impl FractadyneApp {
         }
     }
 
+    /// One mass's marker at `p`, `scale` times the window's size, `alpha` of it showing: the arrows of
+    /// its force on a dark edge, then the ring on its dark disc with the sign and the swirl's arc.
+    fn paint_marker(
+        painter: &egui::Painter,
+        p: egui::Pos2,
+        m: &Mass,
+        scale: f32,
+        col: egui::Color32,
+        alpha: f32,
+    ) {
+        let dark = egui::Color32::from_black_alpha(DISC_ALPHA).gamma_multiply(alpha);
+        let stroke = egui::Stroke::new(MARKER_LINE * scale, col.gamma_multiply(alpha));
+        let edge = egui::Stroke::new((MARKER_LINE + 2.0 * ARROW_EDGE) * scale, dark);
+        let draw = |lines: &[Vec<egui::Vec2>], stroke: egui::Stroke| {
+            for line in lines {
+                painter.add(egui::Shape::line(
+                    line.iter().map(|&d| p + d).collect(),
+                    stroke,
+                ));
+            }
+        };
+        let arrows = force_arrows(m, scale);
+        draw(&arrows, edge);
+        draw(&arrows, stroke);
+        painter.circle_filled(p, (MARKER_R + 2.0) * scale, dark);
+        painter.circle_stroke(p, MARKER_R * scale, stroke);
+        draw(&marker_lines(m, scale), stroke);
+    }
+
     /// A playing tour's markers (`mass_markers`, design §19 item 4), as its rendered frames have them
-    /// ([`crate::mass_markers::stamp_mass_markers`]): the ring, its sign and its swirl, sized by the pane, with none of the
-    /// handles.
+    /// ([`crate::mass_markers::stamp_mass_markers`]): the ring, its sign, its swirl and its force's
+    /// arrows, sized by the pane, with none of the handles.
     fn draw_tour_mass_markers(
         &self,
         painter: &egui::Painter,
@@ -737,30 +767,16 @@ impl FractadyneApp {
             let p = self.marker_screen(rect, ppp, julia_pane, (m.x, m.y));
             let (a, b) = (p - rect.min, rect.max - p);
             let alpha = tour_alpha(m, a.min_elem().min(b.min_elem()), k);
-            if alpha <= 0.0 {
-                continue;
-            }
-            let stroke =
-                egui::Stroke::new(MARKER_LINE * k, egui::Color32::WHITE.gamma_multiply(alpha));
-            painter.circle_filled(
-                p,
-                (MARKER_R + 2.0) * k,
-                egui::Color32::from_black_alpha(110).gamma_multiply(alpha),
-            );
-            painter.circle_stroke(p, MARKER_R * k, stroke);
-            for line in marker_lines(m, k) {
-                painter.add(egui::Shape::line(
-                    line.iter().map(|&d| p + d).collect(),
-                    stroke,
-                ));
+            if alpha > 0.0 {
+                Self::paint_marker(painter, p, m, k, egui::Color32::WHITE, alpha);
             }
         }
     }
 
     /// Draw the masses' markers on `painter` (a pane's `rect`), after the picture: the distortion grid
     /// and the trails behind them (§18), then a ring at each mass with a plus for a pull or a minus for
-    /// a push, a turning arc for a swirl, its velocity arrow, and its number; the one under the pointer
-    /// or being dragged in the accent color.
+    /// a push, a turning arc for a swirl, the arrows of its force, its velocity arrow, and its number;
+    /// the one under the pointer or being dragged in the accent color.
     pub(crate) fn draw_mass_markers(
         &self,
         painter: &egui::Painter,
@@ -803,7 +819,7 @@ impl FractadyneApp {
                 .map(|h| h.0)
         });
         for (i, p, m, tip) in self.mass_marker_points(rect, ppp, julia_pane) {
-            if !rect.expand(MARKER_REACH).contains(p) {
+            if !rect.expand(marker_reach(&m)).contains(p) {
                 continue;
             }
             let col = if hot == Some(i) {
@@ -812,6 +828,7 @@ impl FractadyneApp {
                 egui::Color32::WHITE
             };
             let stroke = egui::Stroke::new(MARKER_LINE, col);
+            Self::paint_marker(painter, p, &m, 1.0, col, 1.0);
             if let Some(tip) = tip.filter(|&q| q.distance(p) > MARKER_R + 2.0) {
                 // The arrow from the ring's edge to the tip, with a head and a handle to drag.
                 let dir = (tip - p).normalized();
@@ -820,14 +837,6 @@ impl FractadyneApp {
                 painter.line_segment([tip, tip - dir * 7.0 + side], stroke);
                 painter.line_segment([tip, tip - dir * 7.0 - side], stroke);
                 painter.circle_stroke(tip, TIP_R, egui::Stroke::new(1.0_f32, col));
-            }
-            painter.circle_filled(p, MARKER_R + 2.0, egui::Color32::from_black_alpha(110));
-            painter.circle_stroke(p, MARKER_R, stroke);
-            for line in marker_lines(&m, 1.0) {
-                painter.add(egui::Shape::line(
-                    line.iter().map(|&d| p + d).collect(),
-                    stroke,
-                ));
             }
             painter.text(
                 p + egui::vec2(MARKER_R + 3.0, -(MARKER_R + 3.0)),

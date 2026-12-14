@@ -290,7 +290,8 @@ back to escape counts only if the shader writes the sentinel, not a wrong distan
 disabled controls with no reason yet; the masses' new gates give theirs.
 
 **Unaffected:** the exact-repeat cycle check (§3 rule 2), Pauldelbrot glitch detection (a precision
-test), auto-iteration, orbit statistics, traps, the orbit overlay.
+test), auto-iteration, orbit statistics, traps. (The orbit overlay was listed here and was NOT: it
+iterated the plain step until §20.)
 
 ## 12. Step 3 as built (2026-12-10): direct mode
 
@@ -872,3 +873,59 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    walk's `mass-tour-dual` reads the markers in both panes of a dual view whose set is turned 30°
    (2026-12-13); `mass-marker-drag-turned` drags a mass on a turned view (0.00 px from the release).
    Not checked: an AMD card; a drag in the dual view.
+
+## 20. The orbits themselves (2026-12-13, `feat/showcase-orbits`; the user: "can we add some views of the orbits themselves getting warped by the masses?", "to the showcase")
+
+1. **The overlay was wrong with masses, in 0.4.0-beta.2 too.** The window's `draw_orbit` and the rendered
+   tours' `stamp_orbit` each stepped the plain formula (the second `z² + c` whatever the fractal), so
+   with a mass placed the path was not the picture's; §11 had listed the overlay as unaffected. Now both
+   take the masses as the picture has them (`Masses::orbit_points` in `f64`; past 1e12x the bignum
+   reference with masses), and the overlay's cache key holds `Masses::key`.
+2. **What a tour can ask for** (format 10: beta.2 reads 9 and refuses it): `orbit_steps` (glides, a part of
+   a step drawn as that part of the last piece, so nothing jumps), `orbit_unbent`, `orbit_count` with
+   `orbit_to` (glides), `orbit_style`. `orbit_marks.rs` makes one set of strokes and dots, in the
+   viewport's pixels, which the window paints and a rendered frame stamps; both at `tour_scale`. A tour
+   with none of the five keys plays with the window's overlay as before, the racing dot included; rendered,
+   it has the same path in place of a line one pixel wide at any size. The orbits lie under the grid,
+   the markers and the captions.
+3. **What to look at.** Sketched first in NumPy (scratchpad `orb/`). A fan of nearby points and the flow
+   near the cusp were clutter. Two views read at once:
+   - *One orbit* of the main cardioid near its edge, c = 0.28191 + 0.44837i, whose step turns by nearly
+     the golden angle, so its path is a star. A pull of 0.02 and a swirl of −0.02 at 0.25 + 0.25i bend it
+     smoothly (median move of a step between frames at 30 a second 0.0015, no jump over 0.05), and a push
+     of 0.02 throws it out: c is then outside the set, which is why the set changes shape. ⛔Sliding the
+     mass about at a constant pull takes the orbit through chaos: 13 to 98 of 180 frames jump. Turn a
+     mass up in place.
+   - *A Siegel disk*, c = −0.39054 − 0.58679i (the golden mean): fourteen orbits, each on a closed curve of
+     its own, the same after 20,000 steps. ⭐A pull of 0.002 makes the middle attract: every curve opens
+     into a spiral (13 of 14 reach it, one leaves), and a push of 0.002 sends all fourteen to one shared
+     curve between 0.219 and 0.363 from the middle. The set itself barely shows a mass that weak, so a
+     tour's markers show in full from 0.002 (item 6; 0.01 in beta.2) and fade in below it by the 0.4th
+     power of the strength, not in step with it.
+4. **The tour**: chapter 2 of `tours/masses-showcase.toml`, 47 to 98 s, the later chapters 51.1 s later;
+   192 s in all. ⛔Where two scenes have different cameras the first one's hold must run to the second's
+   keyframe exactly: a gap of 0.1 s glided the camera across in three frames before the dissolve.
+5. **Checked** (RTX 3080): core units hold `orbit_points` to the bignum reference, both falloffs, with and
+   without momentum, three families; units for the marks, the stamped line's and dot's areas, a line
+   from millions of pixels off; the walk's `mass-tour-orbits` and `mass-orbit-cursor` read the screenshot
+   at the places the core gives: lit along the orbits with the mass, dark along them without it. With the
+   masses taken out of the overlay both steps fail (2026-12-14), and the full walk is 288 pass, the 5
+   standing warnings, 0 failures of 293.
+6. **The strength, on the marker** (2026-12-14, the user, on the preview: "can we have a visual indicator of
+   the strength of the push and pull"). Four arrows round each mass along its force, −(pull + i·swirl)·d at d
+   from it: in for a pull, out for a push, round for a swirl, slanted for both
+   (`mass_markers.rs::force_arrows`, the window's and a tour's, live and rendered). Their length goes by the
+   square root of |pull + i·swirl|, 60 points (a tour's twice that at 1080 lines) at the slider's end, 0.2,
+   and no longer past it: the showcase's strengths run from 0.002 to 0.08, and in step with the strength
+   the slightest pull's arrows would be 1 pixel where the sun's are 48. So it is a reading of weaker and
+   stronger, not a scale to measure on; the panel has the number. A dark edge keeps them readable on a
+   bright picture. Tried in NumPy on the preview's frames first (scratchpad `arrows/proto.py`).
+   ⛔**The arc was backwards, in 0.4.0-beta.2 too**: a positive swirl moves the orbits clockwise (a point to
+   the right of the mass goes down), and so does the grid, but the marker's arc turned counterclockwise.
+   Its unit test held only that the two signs mirror each other. The arc and the arrows are now held to
+   `Masses::force` itself.
+   **Checked** (2026-12-14): the walk reads the arrows from the screenshot in `mass-tour-markers` and
+   `mass-tour-dual`, and fails on a build without them. On the RTX 3080 the full walk again 288 pass, the 5
+   standing warnings, 0 failures; on PLUTO's RTX 3070 and RX 6800 XT (dev.81) the masses' 12 steps pass. The
+   showcase rendered at 720p and looked at. Not checked: the orbit overlay with masses past 1e12x in the
+   window (the core tests hold the bignum reference it draws from; the drawing itself was not run).

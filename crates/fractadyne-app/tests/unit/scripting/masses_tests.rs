@@ -246,6 +246,54 @@ fn the_motion_plays_between_keyframes() {
     assert_eq!(m.motion().t, 3.5);
 }
 
+/// The orbits a keyframe asks for (format 10, §20): the steps and the last point glide, the rest is
+/// inherited forward until a keyframe changes it, and a tour that says none has the one path as before.
+#[test]
+fn the_orbits_look_glides_and_is_inherited() {
+    let p = tour(
+        10,
+        "[[keyframe]]\nt = 0.0\nzoom = 4\norbits = true\norbit_re = 0.1\norbit_im = 0.2\n\
+         [[keyframe]]\nt = 2.0\norbit_steps = 1\norbit_count = 3\norbit_to = [0.5, 0.6]\norbit_unbent = true\n\
+         [[keyframe]]\nt = 4.0\norbit_steps = 201\norbit_to = [0.7, 0.2]\norbit_style = \"dots\"\nease = \"linear\"\n\
+         [[keyframe]]\nt = 6.0\norbit_style = \"path\"\norbit_unbent = false\n",
+    )
+    .expect("a tour with orbits parses");
+    let at = |t: f64| p.sample(t).orbit_look;
+    assert!(!at(0.0).is_set() && at(0.0).steps == 96.0);
+    let half = at(3.0);
+    assert_eq!((half.steps, half.count, half.dots, half.unbent), (101.0, 3, false, true));
+    let to = half.to.unwrap();
+    assert!((to.0 - 0.6).abs() < 1.0e-12 && (to.1 - 0.4).abs() < 1.0e-12);
+    let arrived = at(4.0);
+    assert_eq!((arrived.steps, arrived.count, arrived.dots, arrived.unbent), (201.0, 3, true, true));
+    assert_eq!((at(7.0).dots, at(7.0).unbent, at(7.0).steps), (false, false, 201.0));
+}
+
+/// What a keyframe may not say of its orbits, and the format that may say any of it.
+#[test]
+fn a_bad_orbit_look_is_refused() {
+    let one = "[[keyframe]]\nt = 0.0\nzoom = 4\n";
+    for (version, line, why) in [
+        (9, "orbit_steps = 10", "format_version = 10"),
+        (9, "orbit_count = 2", "format_version = 10"),
+        (9, "orbit_to = [0.1, 0.2]", "format_version = 10"),
+        (9, "orbit_style = \"dots\"", "format_version = 10"),
+        (9, "orbit_unbent = true", "format_version = 10"),
+        (10, "orbit_steps = 0", "from 1 to 4000"),
+        (10, "orbit_steps = 4001", "from 1 to 4000"),
+        (10, "orbit_steps = nan", "from 1 to 4000"),
+        (10, "orbit_count = 0", "from 1 to 64"),
+        (10, "orbit_count = 65", "from 1 to 64"),
+        (10, "orbit_to = [0.1, inf]", "finite"),
+        (10, "orbit_style = \"lines\"", "\"path\" or \"dots\""),
+    ] {
+        match tour(version, &format!("{one}{line}\n")) {
+            Err(e) => assert!(e.contains(why), "{line}: {e}"),
+            Ok(_) => panic!("format {version}: {line} was taken"),
+        }
+    }
+}
+
 /// `mass_markers` (§19 item 4): off until a keyframe turns it on, from there on until one turns it
 /// off, changing at the keyframe's time and not along the glide to it.
 #[test]

@@ -345,6 +345,7 @@ impl FractadyneApp {
                 let cpx = (l.x as f64 * ppp, l.y as f64 * ppp);
                 let painter = ui.painter_at(r);
                 self.draw_orbit(&painter, r, vp, cpx, is_julia, ppp);
+            } else if self.tour_orbits_drawn(&ui.painter_at(left), left, ppp) {
             } else if let Some((ox, oy)) = self.anim.tour_orbit {
                 let pr = self.viewport.precision;
                 let cpx = self.viewport.complex_to_pixel(
@@ -405,7 +406,8 @@ impl FractadyneApp {
     /// shallow/moderate zoom the orbit is iterated in `f64` from the exact cursor
     /// point. Past ~1e12× — where `f64` can't resolve the location — it iterates in
     /// **bignum from the cursor's high-precision coordinate**, so the orbit is the real
-    /// orbit *and* still follows the cursor (recomputed each move).
+    /// orbit *and* still follows the cursor (recomputed each move). With masses it is the orbit they
+    /// bend, the one the picture is drawn from.
     pub(crate) fn draw_orbit(
         &self,
         painter: &egui::Painter,
@@ -416,6 +418,7 @@ impl FractadyneApp {
         ppp: f64,
     ) {
         let formula = self.fractal.formula_id();
+        let masses = self.masses_now();
         let mag = vp.magnification();
         let (cx0, cy0) = vp.center_f64();
         let key = OrbitKey {
@@ -430,6 +433,7 @@ impl FractadyneApp {
             custom: self.custom_key_for(self.fractal),
             jcx: self.julia_c.0,
             jcy: self.julia_c.1,
+            masses: masses.as_ref().map_or(0, |m| m.key()),
         };
         // Reuse the cached orbit unless the cursor or view changed (the bignum orbit is
         // costly, and the app may repaint for unrelated reasons e.g. palette animation).
@@ -453,9 +457,17 @@ impl FractadyneApp {
                 } else {
                     (bf(0.0), bf(0.0), cbx, cby)
                 };
-                let (orbit, len) = fractadyne_core::reference_orbit(
-                    &z0x, &z0y, &cx, &cy, formula, ORBIT_MAX_DEEP, prec,
-                );
+                let (orbit, len) = match &masses {
+                    Some(m) => {
+                        let (o, l, _) = fractadyne_core::reference_orbit_masses_t(
+                            &z0x, &z0y, &cx, &cy, formula, m, ORBIT_MAX_DEEP, prec, is_julia,
+                        );
+                        (o, l)
+                    }
+                    None => fractadyne_core::reference_orbit(
+                        &z0x, &z0y, &cx, &cy, formula, ORBIT_MAX_DEEP, prec,
+                    ),
+                };
                 let n = (len as usize).min(orbit.len());
                 orbit[..n]
                     .iter()
@@ -463,26 +475,7 @@ impl FractadyneApp {
                     .collect()
             } else {
                 let point = vp.complex_at_pixel_f64(cursor_px.0, cursor_px.1);
-                let newton = fractadyne_core::formula::caps(formula).convergent;
-                let (z0, c) = if is_julia {
-                    (point, self.julia_c)
-                } else if newton {
-                    (point, (0.0, 0.0))
-                } else {
-                    ((0.0, 0.0), point)
-                };
-                match self.custom.as_ref().filter(|_| self.fractal == FractalKind::Custom) {
-                    // The core's id-keyed step would fall back to Mandelbrot for id 1000; the IR
-                    // interpreter iterates the formula itself.
-                    Some(cf) => {
-                        // Along its slice, at this point: the formula's own orbit, not the one the
-                        // shader iterates, which a tilted start moves.
-                        let (start, params) = cf.at(c);
-                        let z0 = if is_julia { z0 } else { start };
-                        fractadyne_core::ir::orbit_points(&cf.formula, z0, c, &params, ORBIT_MAX, 1.0e8).unwrap_or_default()
-                    }
-                    None => fractadyne_core::orbit_points(z0, c, formula, ORBIT_MAX, 1.0e8),
-                }
+                self.orbit_from(point, is_julia, masses.as_ref(), ORBIT_MAX, 1.0e8)
             };
             // Trim the final escape to infinity so the normalized fit / racing dot reflect
             // the real |z|≲4 trajectory rather than one huge blown-up iterate.
@@ -1504,8 +1497,10 @@ impl FractadyneApp {
                                 )
                             })
                         });
-                    if let Some(cpx) = cpx {
-                        let painter = ui.painter_at(rect);
+                    let painter = ui.painter_at(rect);
+                    if hover.is_none() && self.tour_orbits_drawn(&painter, rect, ppp) {
+                        // Drawn as the tour asks.
+                    } else if let Some(cpx) = cpx {
                         self.draw_orbit(&painter, rect, &self.viewport, cpx, self.julia_mode, ppp);
                     }
                 }

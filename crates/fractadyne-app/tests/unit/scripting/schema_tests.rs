@@ -71,6 +71,12 @@ fn stopping_playback_restores_interaction() {
         "julia_im",
         "orbit_re",
         "orbit_im",
+        // Read only while a tour plays, as the point is: after it the overlay follows the cursor again.
+        "orbit_steps",
+        "orbit_count",
+        "orbit_to",
+        "orbit_style",
+        "orbit_unbent",
         // An L-system tour leaves you on its system, as a formula tour leaves you on its formula.
         "lsystem",
         "order",
