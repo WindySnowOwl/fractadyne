@@ -12,6 +12,20 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The orbit overlay follows the masses.** Show orbits drew the path a point has without them
+  (0.4.0-beta.2), so with a mass placed the line and the picture did not belong together. It now
+  draws the orbit the picture is made from, with the masses' pull, falloff and momentum, at any
+  depth, as tours do. A rendered tour also draws the orbit of the fractal it shows (it was always
+  the Mandelbrot set's) and as the window draws it, its line as wide on a large frame as on a
+  small one.
+- **Tours can show what a mass does to the orbits.** Five new keyframe settings (tour format 10):
+  `orbit_steps` draws an orbit that many steps long and glides, so an orbit can draw itself on step
+  by step; `orbit_unbent` adds the same orbit without the masses, faint and gray behind it;
+  `orbit_count` and `orbit_to` draw up to 64 orbits at once, each its own color; and `orbit_style =
+  "dots"` marks only where each step lands, for orbits that trace a curve. The masses showcase tour
+  has a new chapter made with them: one orbit bent by a pull and a swirl and thrown out of the set by
+  a push, then the rings of a Siegel disk, which the slightest pull winds into a spiral.
+
 - **A new orbit trap shape: the vibrating ring.** A ring in one of its modes of vibration, with 2
   to 24 lobes swinging in and out (Lobes, Amplitude). As a standing wave, the phase swells and
   shrinks alternate lobes in place, passing through a plain circle at 90°. As a running wave, the

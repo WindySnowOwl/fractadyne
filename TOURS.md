@@ -244,6 +244,11 @@ A camera waypoint. The view eases from the previous keyframe to this one, ARRIVI
 | `minimap` | bool | (inherit) | Show the minimap overview overlay (live playback only; offline renders ignore it). The viewer's own setting is restored when the tour ends. |
 | `orbit_re` | float | (inherit) | The point whose orbit to draw, real part (both components required; interpolated). |
 | `orbit_im` | float | (inherit) | Orbit point imaginary part. |
+| `orbit_steps` | 1 to 4000 | (inherit, else 96) | How many steps of the orbit to draw (format 10). Interpolated, so from 1 to 200 along a glide the orbit draws itself on, step by step. |
+| `orbit_count` | 1 to 64 | (inherit, else 1) | How many orbits to draw at once (format 10), each in its own color, for points evenly spaced from the orbit point to `orbit_to`. In a Julia view each point is where an orbit starts. |
+| `orbit_to` | [re, im] | (inherit) | The last of `orbit_count` orbits' point (format 10; interpolated). |
+| `orbit_style` | "path" or "dots" | (inherit, else "path") | How the orbits are drawn (format 10): "path" joins each step to the next, "dots" marks only where each step lands, for orbits of many steps that trace a curve. |
+| `orbit_unbent` | bool | (inherit, else false) | Also draw the same orbits without the masses, faint and gray behind (format 10), to show how the masses bend them. With no masses acting there is nothing to compare and nothing more is drawn. |
 | `lsystem` | string | (inherit, else the one shown) | With fractal = "L-system": a library name ("Heighway dragon") or the system's text (a multi-line string). An L-system keyframe needs re, im and zoom in its own coordinates (any zoom, below 1x included) — Tools > Tour from current view writes them. |
 | `order` | int or "auto" | (inherit, else auto) | An L-system's order: a number fixes it; "auto" lets it follow the zoom. Stepped at the keyframe. |
 | `angle` | float | (inherit, else the system's) | An L-system's angle, degrees; interpolated, so the curve morphs as it turns. |

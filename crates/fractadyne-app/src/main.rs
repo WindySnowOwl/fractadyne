@@ -83,6 +83,7 @@ mod fractal;
 mod life_view;
 mod mass_markers;
 mod mass_motion;
+mod orbit_marks;
 mod masses_text;
 pub(crate) use life_view::UiPointer;
 use mass_motion::{MassPlay, MassTrackEntry};
@@ -6134,6 +6135,8 @@ struct OrbitKey {
     custom: u64,
     jcx: f64,
     jcy: f64,
+    /// The masses the orbit is bent by (`Masses::key`; 0 for none).
+    masses: u64,
 }
 
 struct OrbitCacheEntry {
@@ -7934,6 +7937,8 @@ struct AnimationState {
     /// A tour-scripted orbit point (complex) to draw when there's no cursor (during playback);
     /// `None` = use the cursor. Set each frame by `advance_playback` (transient).
     tour_orbit: Option<(f64, f64)>,
+    /// How the tour draws that orbit, and how many beside it (transient, as the point).
+    tour_orbit_look: orbit_marks::OrbitLook,
     /// Fit the orbit into a fixed inset (good view at any zoom) instead of overlaying it on the
     /// fractal through the viewport.
     orbit_normalize: bool,
@@ -9588,6 +9593,7 @@ impl FractadyneApp {
             anim: AnimationState {
                 show_orbits: s.show_orbits,
                 tour_orbit: None,
+                tour_orbit_look: orbit_marks::OrbitLook::default(),
                 orbit_normalize: s.orbit_normalize,
                 orbit_anim: s.orbit_anim,
                 orbit_anim_speed: s.orbit_anim_speed,

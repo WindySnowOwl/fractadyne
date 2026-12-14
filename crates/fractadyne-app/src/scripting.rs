@@ -2,6 +2,7 @@
 //! built-in benchmark tour, plus the playback engine that glides center+zoom along the
 //! timeline and samples FPS/CPU/RAM. `Playback`/`Bench` are pub(crate) (held as app state).
 
+use crate::orbit_marks::OrbitLook;
 use crate::{now_utc_string, process_memory, version_string, FractadyneApp, FractalKind};
 use serde::Deserialize;
 
@@ -39,13 +40,19 @@ use serde::Deserialize;
 /// and refused in an older format: an older build plays the masses standing where they start. Also
 /// `mass_markers`, a marker at each mass, and `mass_grid`, the distortion grid (§19 items 4 and 5),
 /// added before any release read format 9.
-pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 9;
+///
+/// 10 — how a keyframe's orbit is drawn (design/masses.md §20): `orbit_steps`, `orbit_count` and
+/// `orbit_to`, `orbit_style` and `orbit_unbent`. Bumped and refused in an older format: an older
+/// build draws the one orbit, and without the masses.
+pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 10;
 /// The first format whose keyframes may place masses.
 pub(crate) const MASSES_FORMAT: u32 = 7;
 /// The first format whose keyframes may give the masses momentum.
 pub(crate) const MOMENTUM_FORMAT: u32 = 8;
 /// The first format whose keyframes may set the masses moving.
 pub(crate) const MOTION_FORMAT: u32 = 9;
+/// The first format whose keyframes may say how the orbit is drawn.
+pub(crate) const ORBIT_LOOK_FORMAT: u32 = 10;
 /// The first format that may slice a formula.
 pub(crate) const SLICE_FORMAT: u32 = 5;
 /// The first format whose keyframes may change the coloring.
@@ -729,6 +736,21 @@ struct KeyframeFile {
     orbit_re: Option<f64>,
     #[serde(default)]
     orbit_im: Option<f64>,
+    /// How many steps of the orbit to draw (format 10). INTERPOLATED, so it can draw itself on.
+    #[serde(default)]
+    orbit_steps: Option<f64>,
+    /// How many orbits to draw (format 10), from the orbit point to `orbit_to`.
+    #[serde(default)]
+    orbit_count: Option<u32>,
+    /// The last of several orbits' point (format 10), `[RE, IM]`. INTERPOLATED.
+    #[serde(default)]
+    orbit_to: Option<[f64; 2]>,
+    /// `"path"` or `"dots"` (format 10).
+    #[serde(default)]
+    orbit_style: Option<String>,
+    /// Whether the same orbits without the masses show too, faint (format 10).
+    #[serde(default)]
+    orbit_unbent: Option<bool>,
     // --- L-systems (with `fractal = "L-system"`; inherited forward) ---
     /// The L-system shown: a library name (`"Heighway dragon"`) or the system's text.
     #[serde(default)]
@@ -1118,6 +1140,11 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "minimap", ty: "bool", default: "(inherit)", doc: "Show the minimap overview overlay (live playback only; offline renders ignore it). The viewer's own setting is restored when the tour ends." },
             SchemaField { name: "orbit_re", ty: "float", default: "(inherit)", doc: "The point whose orbit to draw, real part (both components required; interpolated)." },
             SchemaField { name: "orbit_im", ty: "float", default: "(inherit)", doc: "Orbit point imaginary part." },
+            SchemaField { name: "orbit_steps", ty: "1 to 4000", default: "(inherit, else 96)", doc: "How many steps of the orbit to draw (format 10). Interpolated, so from 1 to 200 along a glide the orbit draws itself on, step by step." },
+            SchemaField { name: "orbit_count", ty: "1 to 64", default: "(inherit, else 1)", doc: "How many orbits to draw at once (format 10), each in its own color, for points evenly spaced from the orbit point to `orbit_to`. In a Julia view each point is where an orbit starts." },
+            SchemaField { name: "orbit_to", ty: "[re, im]", default: "(inherit)", doc: "The last of `orbit_count` orbits' point (format 10; interpolated)." },
+            SchemaField { name: "orbit_style", ty: "\"path\" or \"dots\"", default: "(inherit, else \"path\")", doc: "How the orbits are drawn (format 10): \"path\" joins each step to the next, \"dots\" marks only where each step lands, for orbits of many steps that trace a curve." },
+            SchemaField { name: "orbit_unbent", ty: "bool", default: "(inherit, else false)", doc: "Also draw the same orbits without the masses, faint and gray behind (format 10), to show how the masses bend them. With no masses acting there is nothing to compare and nothing more is drawn." },
             SchemaField { name: "lsystem", ty: "string", default: "(inherit, else the one shown)", doc: "With fractal = \"L-system\": a library name (\"Heighway dragon\") or the system's text (a multi-line string). An L-system keyframe needs re, im and zoom in its own coordinates (any zoom, below 1x included) — Tools > Tour from current view writes them." },
             SchemaField { name: "order", ty: "int or \"auto\"", default: "(inherit, else auto)", doc: "An L-system's order: a number fixes it; \"auto\" lets it follow the zoom. Stepped at the keyframe." },
             SchemaField { name: "angle", ty: "float", default: "(inherit, else the system's)", doc: "An L-system's angle, degrees; interpolated, so the curve morphs as it turns." },
@@ -1915,6 +1942,9 @@ struct Kf {
     /// The distortion grid's strength (format 9; 0: none), interpolated along a glide.
     mass_grid: f64,
     orbit: Option<(f64, f64)>,
+    /// How the orbit is drawn, and how many (format 10): its steps and its last point interpolated
+    /// along a glide, the rest stepped.
+    orbit_look: OrbitLook,
     /// Exact iteration budget at this keyframe (interpolated geometrically along a glide), or
     /// `None` to leave the budget to `[render]` / the session.
     max_iter: Option<u32>,
@@ -2120,6 +2150,8 @@ pub(crate) struct Sampled {
     /// The distortion grid's strength this frame (0: none).
     pub(crate) mass_grid: f64,
     pub(crate) orbit: Option<(f64, f64)>,
+    /// How that orbit is drawn this frame, and how many beside it.
+    pub(crate) orbit_look: OrbitLook,
     /// Exact iteration budget this frame wants, when the script states one.
     pub(crate) max_iter: Option<u32>,
     /// Coloring for this frame, when the script states one.
@@ -2362,7 +2394,8 @@ impl Playback {
                   rotate,
                   palette_offset,
                   masses,
-                  mass_grid| Sampled {
+                  mass_grid,
+                  orbit_look| Sampled {
             cx,
             cy,
             logmag: lm,
@@ -2378,6 +2411,7 @@ impl Playback {
             mass_markers: a.mass_markers,
             mass_grid,
             orbit,
+            orbit_look,
             max_iter,
             palette,
             ls,
@@ -2410,6 +2444,7 @@ impl Playback {
                 a.palette_offset,
                 a.masses.clone(),
                 a.mass_grid,
+                a.orbit_look,
             );
         }
         // Gliding a → b over its move window, with b's easing.
@@ -2539,6 +2574,7 @@ impl Playback {
             palette_offset,
             masses,
             a.mass_grid + (b.mass_grid - a.mass_grid) * ease,
+            a.orbit_look.toward(&b.orbit_look, ease),
         )
     }
 
@@ -2966,47 +3002,47 @@ fn stamp_callout(
     ctx.fonts(|f| blit_galley(&f.image(), px, w, h, &galley, bx, by, ppp, [1.0, 1.0, 1.0], alpha));
 }
 
-/// Rasterize the escape-time orbit of `point` (z → z²+c from 0 for Mandelbrot, or from `point`
-/// with c = `julia_c` for Julia) onto an export frame — the offscreen twin of `draw_orbit`.
-fn stamp_orbit(px: &mut [f32], w: u32, h: u32, vp: &fractadyne_core::Viewport, point: (f64, f64), julia: bool, julia_c: (f64, f64)) {
-    let (mut zx, mut zy, cx, cy) = if julia {
-        (point.0, point.1, julia_c.0, julia_c.1)
-    } else {
-        (0.0, 0.0, point.0, point.1)
-    };
-    let mut zs = vec![(zx, zy)];
-    for _ in 0..96 {
-        let (nx, ny) = (zx * zx - zy * zy + cx, 2.0 * zx * zy + cy);
-        zx = nx;
-        zy = ny;
-        zs.push((zx, zy));
-        if zx * zx + zy * zy > 16.0 {
-            break; // escaped
+/// How a keyframe says its orbit is drawn (format 10), over `look`, what the keyframes before it said.
+fn tour_orbit_look(id: &str, k: &KeyframeFile, look: OrbitLook, version: u32) -> Result<OrbitLook, String> {
+    let mut look = look;
+    let named = [
+        ("orbit_steps", k.orbit_steps.is_some()),
+        ("orbit_count", k.orbit_count.is_some()),
+        ("orbit_to", k.orbit_to.is_some()),
+        ("orbit_style", k.orbit_style.is_some()),
+        ("orbit_unbent", k.orbit_unbent.is_some()),
+    ];
+    if let Some((name, _)) = named.iter().find(|(_, set)| *set).filter(|_| version < ORBIT_LOOK_FORMAT) {
+        return Err(format!("keyframe {id}: `{name}` needs format_version = {ORBIT_LOOK_FORMAT}"));
+    }
+    if let Some(n) = k.orbit_steps {
+        if !(1.0..=crate::orbit_marks::STEPS_MAX).contains(&n) {
+            return Err(format!("keyframe {id}: orbit_steps = {n} — from 1 to {}", crate::orbit_marks::STEPS_MAX));
         }
+        look.steps = n;
     }
-    let p = vp.precision;
-    let pts: Vec<(f32, f32)> = zs
-        .iter()
-        .map(|&(x, y)| {
-            let (a, b) = vp.complex_to_pixel(
-                &fractadyne_core::BigFloat::from_f64(x, p),
-                &fractadyne_core::BigFloat::from_f64(y, p),
-            );
-            (a as f32, b as f32)
-        })
-        .collect();
-    let line = [0.95, 0.75, 0.30]; // amber path
-    for seg in pts.windows(2) {
-        draw_line(px, w, h, seg[0].0, seg[0].1, seg[1].0, seg[1].1, line, 0.85);
-    }
-    for &(mx, my) in &pts {
-        // small white dot per orbit point
-        for dy in -1..=1 {
-            for dx in -1..=1 {
-                blend_px(px, w, h, mx.round() as i32 + dx, my.round() as i32 + dy, [1.0, 1.0, 1.0], 0.9);
-            }
+    if let Some(n) = k.orbit_count {
+        if !(1..=crate::orbit_marks::COUNT_MAX).contains(&n) {
+            return Err(format!("keyframe {id}: orbit_count = {n} — from 1 to {}", crate::orbit_marks::COUNT_MAX));
         }
+        look.count = n;
     }
+    if let Some([x, y]) = k.orbit_to {
+        if !(x.is_finite() && y.is_finite()) {
+            return Err(format!("keyframe {id}: orbit_to is two finite numbers, [re, im]"));
+        }
+        look.to = Some((x, y));
+    }
+    match k.orbit_style.as_deref() {
+        None => {}
+        Some("path") => look.dots = false,
+        Some("dots") => look.dots = true,
+        Some(other) => return Err(format!("keyframe {id}: orbit_style \"{other}\" — \"path\" or \"dots\"")),
+    }
+    if let Some(u) = k.orbit_unbent {
+        look.unbent = u;
+    }
+    Ok(look)
 }
 
 /// Resolve one `[[palette]]` definition into gradient stops (or a preset reference).
@@ -3142,6 +3178,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
     let mut minimap = false;
     let mut mass_markers = false;
     let mut mass_grid = 0.0f64;
+    let mut orbit_look = OrbitLook::default();
     let (mut max_iter, mut palette): (Option<u32>, Option<usize>) = (None, None);
     let mut ls = LsTour::default();
     let mut phases = TrapPhases::default();
@@ -3531,6 +3568,8 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
         if let (Some(r), Some(i)) = (k.orbit_re, k.orbit_im) {
             orbit = Some((r, i));
         }
+        let version = sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN);
+        orbit_look = tour_orbit_look(&id, k, orbit_look, version)?;
         if let Some(m) = k.max_iter {
             max_iter = Some(m.max(1));
         }
@@ -3577,6 +3616,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             mass_markers,
             mass_grid,
             orbit,
+            orbit_look,
             max_iter,
             palette,
             ls: ls.clone(),
@@ -5048,6 +5088,8 @@ impl FractadyneApp {
                 let mut mr = render(self, &self.viewport, false, lw, fractadyne_gpu::Vignette::default())?;
                 let mut jr = render(self, &jvp, true, rw_panel, fractadyne_gpu::Vignette::default())?;
                 let show = (s.mass_markers, s.mass_grid);
+                let orbits = (s.orbit.filter(|_| s.orbits), s.orbit_look);
+                self.stamp_tour_orbits(orbits, &mut mr.pixels, mr.width, mr.height, &self.viewport, false);
                 self.stamp_tour_masses(show, &mut mr.pixels, mr.width, mr.height, &self.viewport);
                 self.stamp_tour_masses(show, &mut jr.pixels, jr.width, jr.height, &jvp);
                 let (w, h, p) = crate::stitch_side_by_side(&mr, &jr);
@@ -5131,9 +5173,11 @@ impl FractadyneApp {
                     }
                 }
             };
-            // The masses' grid and markers, on the picture and under everything written over it (the dual
-            // view's two panels have theirs already).
+            // The orbit, then the masses' grid and markers, on the picture and under everything written
+            // over it (the dual view's two panels have theirs already).
             if !self.dual {
+                let orbits = (s.orbit.filter(|_| s.orbits), s.orbit_look);
+                self.stamp_tour_orbits(orbits, &mut px, rw, rh, &self.viewport, self.julia_mode);
                 let show = (s.mass_markers, s.mass_grid);
                 self.stamp_tour_masses(show, &mut px, rw, rh, &self.viewport);
             }
@@ -5157,12 +5201,7 @@ impl FractadyneApp {
                     stamp_callout(ctx, &mut px, rw, rh, co, vpx as f32, vpy as f32, a, &mut placed_labels);
                 }
             }
-            // Orbit overlay (single view only; the dual path already split the frame).
-            if s.orbits && !s.dual {
-                if let Some(pt) = s.orbit {
-                    stamp_orbit(&mut px, rw, rh, &self.viewport, pt, self.julia_mode, self.julia_c);
-                }
-            }
+
             // Location HUD (single view only — meaningless on the split dual frame).
             if show_location && !s.dual {
                 stamp_location(ctx, &mut px, rw, rh, &self.viewport);
@@ -5471,6 +5510,7 @@ impl FractadyneApp {
         }
         self.anim.show_orbits = s.orbits;
         self.anim.tour_orbit = s.orbit;
+        self.anim.tour_orbit_look = s.orbit_look;
         // Minimap is script-driven during a tour (a navigation aid while the script pans between
         // locations); the viewer's own toggle is in `PlaybackRestore`, so this never leaks past
         // the tour's end. Offline renders never reach this path.

@@ -24,6 +24,9 @@ const TOUR_SCALE: f32 = 2.0;
 /// The strength (pull and swirl together) from which a tour's marker shows in full; a weaker mass's
 /// is fainter, and one that does nothing has none, so a mass whose pull glides up from 0 fades in.
 const TOUR_FULL_AT: f64 = 0.01;
+/// How fast it fades in: this power of the strength's share, below 1 so that a mass weak enough to
+/// leave the set alone (0.002, which winds a Siegel disk's rings up) has a marker one can see.
+const TOUR_FADE: f64 = 0.4;
 
 /// The window's distortion grid: its cell at most, in points (a power of two in plane units at most
 /// this), and how far apart its lines' points are.
@@ -51,7 +54,7 @@ pub(crate) fn tour_scale(lines: f32) -> f32 {
 /// touches the edge: a mass that rests there would leave a piece of a ring on the picture.
 pub(crate) fn tour_alpha(m: &Mass, inside: f32, scale: f32) -> f32 {
     let edge = (inside / (MARKER_R * scale) - 1.0).clamp(0.0, 1.0);
-    (m.pull.hypot(m.swirl) / TOUR_FULL_AT).min(1.0) as f32 * edge
+    (m.pull.hypot(m.swirl) / TOUR_FULL_AT).min(1.0).powf(TOUR_FADE) as f32 * edge
 }
 
 /// The lines in and round a mass's ring, each a run of points about the mass's place (y down), at

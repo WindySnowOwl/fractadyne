@@ -37,6 +37,53 @@ fn still_masses_move_nothing() {
     assert!(Masses::new([Mass { pull: 0.0, swirl: 0.01, ..Mass::NEW }], Falloff::Plane, 0.0).active());
 }
 
+/// The overlay's orbit with masses is the one the pictures are drawn from: step for step the deep
+/// reference's, which the renderers iterate along, under both falloffs, with and without momentum, from
+/// 0 and from a Julia set's point, on the Mandelbrot set, a Multibrot and Burning Ship. Over 24 steps, or
+/// to where it gets away: rounding grows along an orbit, so a long one would tell nothing.
+#[test]
+fn an_orbit_is_the_references() {
+    use crate::formula::{BURNING_SHIP, MANDELBROT, MULTIBROT3};
+    let mut whole = 0;
+    for falloff in [Falloff::Plane, Falloff::Space] {
+        for momentum in [0.0, 0.5] {
+            let m = Masses::new(pair(falloff).list().iter().copied(), falloff, momentum);
+            for formula in [MANDELBROT, MULTIBROT3, BURNING_SHIP] {
+                for (z0, c, julia) in [((0.0, 0.0), (-0.1, 0.05), false), ((0.15, -0.1), (-0.05, 0.1), true)] {
+                    let got = m.orbit_points(z0, c, formula, 24, 1.0e8);
+                    let (want, len, _) = crate::reference::reference_orbit_masses_t(
+                        &bf(z0.0), &bf(z0.1), &bf(c.0), &bf(c.1), formula, &m, 24, P, julia,
+                    );
+                    let both = got.len().min(len as usize);
+                    assert!(both >= 7, "{} and {len}: too short to tell", got.len());
+                    whole += usize::from(both >= 24);
+                    for (n, (g, w)) in got.iter().zip(&want).take(both).enumerate() {
+                        let w = (f64::from(w[0]) + f64::from(w[2]), f64::from(w[1]) + f64::from(w[3]));
+                        let off = (g.0 - w.0).hypot(g.1 - w.1) / (1.0 + w.0.hypot(w.1));
+                        assert!(off < 1.0e-9, "{falloff:?} momentum {momentum} formula {formula} step {n}: {off}");
+                    }
+                    let plain = crate::orbit_points(z0, c, formula, 24, 1.0e8);
+                    assert!((plain[2].0 - got[2].0).hypot(plain[2].1 - got[2].1) > 1.0e-3, "they bend it");
+                }
+            }
+        }
+    }
+    assert!(whole >= 12, "only {whole} of 24 orbits stayed for all 24 steps");
+}
+
+/// Masses that move nothing leave the orbit as it is, bit for bit, and one far out ends where it left.
+#[test]
+fn an_orbit_without_a_pull_is_the_plain_one() {
+    let c = (-0.75, 0.11);
+    let plain = crate::orbit_points((0.0, 0.0), c, 0, 400, 16.0);
+    let still = Masses::new([Mass { pull: 0.0, ..Mass::NEW }], Falloff::Plane, 0.5);
+    for m in [Masses::default(), still] {
+        assert_eq!(m.orbit_points((0.0, 0.0), c, 0, 400, 16.0), plain);
+    }
+    let out = one(Mass::NEW, Falloff::Plane).orbit_points((0.0, 0.0), (1.0, 1.0), 0, 400, 16.0);
+    assert!(out.len() < 10 && out.iter().rev().skip(1).all(|z| z.0 * z.0 + z.1 * z.1 <= 16.0));
+}
+
 /// The caches' key: 0 without a mass that moves an orbit, the same for the same settings, another
 /// for any setting a bit apart (at depth a bit changes the picture).
 #[test]

@@ -389,6 +389,12 @@ enum Screen {
     /// ...and the tour on the dual view, the set's pane turned by [`MASS_TURN`]: the markers in both
     /// panes, each where that pane has the masses.
     MassTourDual,
+    /// The orbits a mass bends (design/masses.md §20), in the screenshot: a playing tour's, several as
+    /// dots in a Julia view...
+    MassTourOrbits,
+    /// ...and the window's own overlay of the orbit under the pointer, a path. Each shows where the
+    /// orbit with the mass goes, and nothing where it would go without.
+    MassOrbitCursor,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -1243,6 +1249,23 @@ const MASS_MOTION_T: f64 = 0.3 + 7.0;
 const MASS_MOTION_DRAG_T: f64 = 5.0;
 /// The `mass-motion-drag` step's release, from mass 1's place, as fractions of the view's rect.
 const MASS_MOTION_DRAG_BY: (f32, f32) = (0.08, 0.06);
+
+/// The `mass-tour-orbits` step: the golden-mean Siegel disk's c, the orbits' first and last points and
+/// how many, their steps, and a pull strong enough to move them many pixels in so few.
+const MASS_ORBITS_C: (f64, f64) = (-0.3905408702184, -0.5867879073469687);
+const MASS_ORBITS_FROM: (f64, f64) = (-0.3391897, -0.3107255);
+const MASS_ORBITS_TO: (f64, f64) = (-0.1622210, -0.1486076);
+const MASS_ORBITS: (u32, usize) = (7, 60);
+const MASS_ORBITS_MASS: [f64; 3] = [-0.02, -0.18, 0.01];
+/// The `mass-orbit-cursor` step: the point under the pointer, inside the main cardioid, and the mass.
+const MASS_CURSOR_AT: (f64, f64) = (0.2, 0.4);
+const MASS_CURSOR_MASS: [f64; 3] = [0.3, 0.15, 0.03];
+
+/// A standing mass that only pulls.
+fn puller([x, y, pull]: [f64; 3]) -> fractadyne_core::masses::Masses {
+    use fractadyne_core::masses::{Falloff, Mass, Masses};
+    Masses::new([Mass { x, y, pull, swirl: 0.0, soft: 0.05 }], Falloff::Plane, 0.0)
+}
 
 /// The `mass-motion-drag` step's press and release, as fractions of the view's rect: mass 1 of the
 /// figure eight where it is at [`MASS_MOTION_DRAG_T`], and that moved by [`MASS_MOTION_DRAG_BY`].
@@ -2413,6 +2436,8 @@ fn build_steps() -> Vec<Step> {
         screen("mass-grid", Screen::MassGrid),
         screen("mass-tour-markers", Screen::MassTourMarkers),
         screen("mass-tour-dual", Screen::MassTourDual),
+        screen("mass-tour-orbits", Screen::MassTourOrbits),
+        screen("mass-orbit-cursor", Screen::MassOrbitCursor),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2565,7 +2590,11 @@ impl FractadyneApp {
                     StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
                     // Nor do masses playing: two seconds of play. A tour's hold, for as long.
                     StepKind::Screen(
-                        Screen::MassMotionPlay | Screen::MassTourMarkers | Screen::MassTourDual,
+                        Screen::MassMotionPlay
+                        | Screen::MassTourMarkers
+                        | Screen::MassTourDual
+                        | Screen::MassTourOrbits
+                        | Screen::MassOrbitCursor,
                     ) => (2_000u64, 2_000u64),
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
@@ -4848,6 +4877,111 @@ impl FractadyneApp {
         }
     }
 
+    /// The `mass-*orbit*` steps: the screenshot lit at the places `bent` (the view's pixels) and dark at
+    /// those of `plain`. Only places inside the set or the Julia set count, which are black under the
+    /// overlay: `at_inside` says whether the orbit that belongs to a plane point stays. A `plain` place
+    /// near a `bent` one, or either near the mass's marker, tells nothing and is left out.
+    fn uitest_orbits_check(
+        &self,
+        image: &egui::ColorImage,
+        name: &str,
+        (bent, plain): (crate::orbit_marks::Points, crate::orbit_marks::Points),
+        mass: (f64, f64),
+        at_inside: impl Fn((f64, f64)) -> bool,
+    ) -> Check {
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(f64::from);
+        let mark = self.viewport.pixel_of_f64(mass);
+        let far = |a: (f64, f64), b: (f64, f64), d: f64| (a.0 - b.0).hypot(a.1 - b.1) > d;
+        let counts = |p: &(f64, f64)| {
+            let inside = p.0 > 10.0 && p.1 > ch * 0.15 && p.0 < cw - 10.0 && p.1 < ch - 60.0;
+            inside && far(*p, mark, 40.0) && at_inside(self.viewport.complex_at_pixel_f64(p.0, p.1))
+        };
+        // The brightest channel near a place, the most of the nine pixels round it.
+        let light = |p: &(f64, f64)| -> u8 {
+            (0..9)
+                .filter_map(|k| {
+                    let (x, y) = (cx + p.0 + f64::from(k % 3 - 1), cy + p.1 + f64::from(k / 3 - 1));
+                    let q = image.pixels.get(y as usize * image.size[0] + x as usize)?;
+                    Some(q.r().max(q.g()).max(q.b()))
+                })
+                .max()
+                .unwrap_or(0)
+        };
+        let on: Vec<u8> = bent.iter().filter(|p| counts(p)).map(light).collect();
+        let off: Vec<u8> = plain
+            .iter()
+            .filter(|p| counts(p) && bent.iter().all(|b| far(**p, *b, 7.0)))
+            .map(light)
+            .collect();
+        let lit = |v: &[u8]| v.iter().filter(|&&l| l > 90).count();
+        let (a, b) = (lit(&on), lit(&off));
+        let ok = on.len() >= 25 && a * 20 >= on.len() * 19 && off.len() >= 15 && b * 10 <= off.len();
+        Check {
+            name: name.into(),
+            verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "lit at {a} of {} places along the orbits with the mass, and at {b} of {} along them without it (and away from the bent ones)",
+                on.len(),
+                off.len()
+            ),
+        }
+    }
+
+    /// The `mass-tour-orbits` and `mass-orbit-cursor` steps' checks ([`Self::uitest_orbits_check`]), the
+    /// places reckoned here from the core's own steps.
+    fn uitest_mass_orbit_checks(&self, sc: Screen, image: &egui::ColorImage) -> Check {
+        use fractadyne_core::{formula::MANDELBROT, orbit_points};
+        let px = |z: &(f64, f64)| self.viewport.pixel_of_f64(*z);
+        if matches!(sc, Screen::MassTourOrbits) {
+            let m = puller(MASS_ORBITS_MASS);
+            let (n, steps) = MASS_ORBITS;
+            let starts = (0..n).map(|k| {
+                let t = f64::from(k) / f64::from(n - 1);
+                let (a, b) = (MASS_ORBITS_FROM, MASS_ORBITS_TO);
+                (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+            });
+            let (mut bent, mut plain) = (Vec::new(), Vec::new());
+            for z in starts {
+                bent.extend(m.orbit_points(z, MASS_ORBITS_C, MANDELBROT, steps, 16.0).iter().map(px));
+                plain.extend(orbit_points(z, MASS_ORBITS_C, MANDELBROT, steps, 16.0).iter().map(px));
+            }
+            let stays = |z| m.orbit_points(z, MASS_ORBITS_C, MANDELBROT, 500, 16.0).len() == 501;
+            let mut c = self.uitest_orbits_check(
+                image,
+                "a playing tour draws the orbits as its mass bends them",
+                (bent, plain),
+                (MASS_ORBITS_MASS[0], MASS_ORBITS_MASS[1]),
+                stays,
+            );
+            if !(self.tour_playing() && self.julia_mode) {
+                c.verdict = Verdict::Fail;
+                c.detail += &format!("; a tour plays: {}; a Julia view: {}", self.tour_playing(), self.julia_mode);
+            }
+            return c;
+        }
+        // The path between the steps, a few places along each of the first dozen.
+        let m = puller(MASS_CURSOR_MASS);
+        let along = |zs: Vec<(f64, f64)>| -> Vec<(f64, f64)> {
+            zs.windows(2)
+                .flat_map(|s| {
+                    let (a, b) = (px(&s[0]), px(&s[1]));
+                    [0.2, 0.35, 0.5, 0.65, 0.8].map(|t| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+                })
+                .collect()
+        };
+        let stays = |c| m.orbit_points((0.0, 0.0), c, MANDELBROT, 500, 16.0).len() == 501;
+        self.uitest_orbits_check(
+            image,
+            "the orbit under the pointer is the one the mass bends",
+            (
+                along(m.orbit_points((0.0, 0.0), MASS_CURSOR_AT, MANDELBROT, 12, 16.0)),
+                along(orbit_points((0.0, 0.0), MASS_CURSOR_AT, MANDELBROT, 12, 16.0)),
+            ),
+            (MASS_CURSOR_MASS[0], MASS_CURSOR_MASS[1]),
+            stays,
+        )
+    }
+
     fn uitest_palette_adjust_checks(&self, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
         let before = ut.results.iter().rev().find(|r| r.name == "palette-aa");
         let (Some((px, size)), Some(b)) = (view, before) else {
@@ -5911,6 +6045,7 @@ impl FractadyneApp {
         }
         self.life.tool = crate::life_view::LifeTool::Pan;
         self.harness.uitest_pointer.clear();
+        self.anim.show_orbits = false;
     }
 
     /// Scroll the Controls panel to its bottom. Nothing to scroll before its first frame, so a walk of
@@ -6593,6 +6728,57 @@ impl FractadyneApp {
                     Ok(pb) => self.begin_playback(pb),
                     Err(e) => self.pending_toast = Some(format!("mass-tour-markers: {e}")),
                 }
+            }
+            // A tour held on a Siegel disk's orbits under a pull, as dots.
+            Screen::MassTourOrbits => {
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.render_cfg.aa = 1;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.normalize_live = false;
+                self.effects.light = false;
+                self.dialogs.minimap = false;
+                self.masses = None;
+                let ((cr, ci), (a, b), (c, d)) = (MASS_ORBITS_C, MASS_ORBITS_FROM, MASS_ORBITS_TO);
+                let ((n, steps), [x, y, pull]) = (MASS_ORBITS, MASS_ORBITS_MASS);
+                let text = format!(
+                    "format_version = 10\nname = \"Bent orbits\"\n\
+                     [[keyframe]]\nt = 0\nre = \"-0.36\"\nim = \"-0.33\"\nzoom = 2.9\nmax_iter = 2000\n\
+                     julia = true\njulia_re = {cr:?}\njulia_im = {ci:?}\nmasses = [[{x:?}, {y:?}, {pull:?}]]\n\
+                     orbits = true\norbit_re = {a:?}\norbit_im = {b:?}\norbit_to = [{c:?}, {d:?}]\n\
+                     orbit_count = {n}\norbit_steps = {steps}\norbit_style = \"dots\"\nhold = 600\n"
+                );
+                match crate::scripting::parse_tour_text(&text) {
+                    Ok(pb) => self.begin_playback(pb),
+                    Err(e) => self.pending_toast = Some(format!("mass-tour-orbits: {e}")),
+                }
+            }
+            // The window's own orbit overlay, the pointer on a point whose orbit a mass bends.
+            Screen::MassOrbitCursor => {
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.julia_mode = false;
+                self.render_cfg.aa = 1;
+                self.render_cfg.auto_iter = false;
+                self.render_cfg.max_iter = 2_000;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.normalize_live = false;
+                self.effects.light = false;
+                self.dialogs.minimap = false;
+                self.click_zoom = false;
+                self.viewport.set_center_mag(
+                    fractadyne_core::BigFloat::from_f64(-0.1, 64),
+                    fractadyne_core::BigFloat::from_f64(0.25, 64),
+                    1.6,
+                );
+                self.viewport.rotation = 0.0;
+                self.masses = Some(puller(MASS_CURSOR_MASS));
+                (self.anim.show_orbits, self.anim.orbit_normalize, self.anim.orbit_anim) = (true, false, false);
+                let (x, y) = self.viewport.pixel_of_f64(MASS_CURSOR_AT);
+                let at = ((x / self.viewport.width_px) as f32, (y / self.viewport.height_px) as f32);
+                self.harness.uitest_pointer = [crate::UiPointer::ViewMove(at.0, at.1)].into_iter().collect();
+                self.invalidate_refs();
+                self.pointer.settle_t = [-1.0e9, -1.0e9];
             }
             // The masses in orbit (design/masses.md §18): the figure eight on the home view, at a time,
             // trails on; playing from it; or at time 5 with mass 1's marker dragged.
@@ -9390,6 +9576,9 @@ impl FractadyneApp {
             let rect = self.uitest_view_rect_px().map(f64::from);
             checks.push(self.uitest_mass_tour_check(image, "", rect, &self.viewport));
             checks.push(self.uitest_mass_tour_grid_check(image));
+        }
+        if let StepKind::Screen(sc @ (Screen::MassTourOrbits | Screen::MassOrbitCursor)) = step.kind {
+            checks.push(self.uitest_mass_orbit_checks(sc, image));
         }
         if let StepKind::Screen(Screen::MassTourDual) = step.kind {
             let panes = self.perf.layout.dual_panes.zip(self.perf.layout.window);
