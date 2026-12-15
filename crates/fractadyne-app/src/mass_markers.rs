@@ -371,6 +371,57 @@ pub(crate) fn stamp_mass_markers(px: &mut [f32], w: u32, h: u32, vp: &Viewport, 
     }
 }
 
+/// The mirrors and lenses (design/optics.md step 6) drawn into a rendered pane as the live window draws a
+/// playing tour's ([`crate::ui::optics_panel::marker_lines`]): each line on a dark edge, a one-way
+/// element's hatching and a lens's arrowheads, sized by the pane, fading with a weak element's strength.
+pub(crate) fn stamp_element_markers(
+    px: &mut [f32],
+    w: u32,
+    h: u32,
+    vp: &Viewport,
+    optics: &fractadyne_core::optics::Optics,
+) {
+    use crate::ui::optics_panel::{marker_alpha, marker_lines};
+    let k = tour_scale(h as f32);
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32));
+    let (half, edge) = (MARKER_LINE * k * 0.5, (MARKER_LINE + 2.0) * k * 0.5);
+    let reach = f64::from(edge) + 1.0;
+    let span = |a: f32, b: f32, n: u32| {
+        let lo = (f64::from(a.min(b)) - reach).floor().max(0.0) as u32;
+        let hi = (f64::from(a.max(b)) + reach).ceil().max(0.0) as u32;
+        lo..hi.min(n)
+    };
+    let (mut white, mut dark) = (
+        vec![0.0f32; w as usize * h as usize],
+        vec![0.0f32; w as usize * h as usize],
+    );
+    for e in optics.list() {
+        let alpha = marker_alpha(e);
+        let (pieces, extra) = marker_lines(e, rect, k, |p| vp.pixel_of_f64(p), false);
+        for line in pieces.iter().chain(&extra) {
+            for s in line.windows(2) {
+                let (a, b) = (s[0], s[1]);
+                for y in span(a.y, b.y, h) {
+                    for x in span(a.x, b.x, w) {
+                        let p = egui::vec2(x as f32 + 0.5, y as f32 + 0.5);
+                        let d = to_line(p, a.to_vec2(), b.to_vec2());
+                        let i = y as usize * w as usize + x as usize;
+                        white[i] = white[i].max((half - d + 0.5).clamp(0.0, 1.0) * alpha);
+                        dark[i] = dark[i].max((edge - d + 0.5).clamp(0.0, 1.0) * DISC_DIM * alpha);
+                    }
+                }
+            }
+        }
+    }
+    for ((p, &l), &d) in px.chunks_exact_mut(4).zip(&white).zip(&dark) {
+        if l > 0.0 || d > 0.0 {
+            for c in &mut p[..3] {
+                *c = *c * (1.0 - d) * (1.0 - l) + l;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/mass_markers/tests.rs"]
 mod tests;

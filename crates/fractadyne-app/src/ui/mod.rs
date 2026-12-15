@@ -15,6 +15,7 @@ pub(crate) mod formula_slice;
 pub(crate) mod formula_sliders;
 pub(crate) mod palette_browser;
 pub(crate) mod masses_panel;
+pub(crate) mod optics_panel;
 pub(crate) mod method_list;
 pub(crate) mod method_sheet;
 pub(crate) mod color_hook_dialog;

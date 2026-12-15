@@ -1588,6 +1588,9 @@ help-fractals-deep = Derin yakınlaştırma desteği
 help-fractals-deep-text = Mandelbrot, Multibrot 3/4/5 ve Tricorn aşırı derinlikte (floatexp) pertürbasyonlu derin yakınlaştırmayı destekler. Burning Ship, Celtic ve Buffalo analitik değildir (mutlak değer alırlar), bu yüzden işarete duyarlı bir pertürbasyon kullanırlar; bu artık floatexp aralığında da çalışır ve eski ~1e28× df32 sınırının çok ötesine derin yakınlaştırır (mutlak değer katlamalarının yakınındaki seyrek benekler çoklu referanslı bozulma düzeltmesini bekliyor). Phoenix iki terimli bir pertürbasyon kullanır ve o da floatexp aralığında derin yakınlaştırır (SA/BLA olmadan, bu yüzden Mandelbrot’tan daha ağırdır). Yüksek kuvvetler de aynı şekilde derin yakınlaştırır, her kuvvetin pertürbasyonu kendi kare alma zincirini izler; Multibrot 3–8, Mandelbrot gibi seri yaklaşımı ve BLA da kullanır; Tricorn, Burning Ship, Celtic ve Buffalo ise her kuvvette BLA kullanır (seri yok); BLA, derin bir görünümün iç bölgesini adım adım yinelemek yerine taşır. Yalnızca Newton doğrudan yolu kullanır ve ~1e6× düzeyine kadar keskindir; özel formüller, aşağıdaki Özel formüller bölümü aksini söylemedikçe derin yakınlaştırır.
 help-masses-text = Denetimler panelindeki Kütleler bölümünden bir tane ekleyin. Görünümdeki bir halka her kütleyi gösterir: artı çekimi, eksi itmeyi, yay girdabı belirtir. Kütleyi taşımak için halkayı sürükleyin. Çevresindeki dört ok, kütlenin yörüngeleri hangi yöne hareket ettirdiğini gösterir ve daha güçlü bir kütle için daha uzundur. Kütleler Mandelbrot kümesi, Multibrot kümeleri, Burning Ship ve bunların Julia kümeleriyle her derinlikte çalışır, ancak derin görünümler onlarla daha yavaş çizilir. Kütleler varken uzaklık tahmini yoktur, bu yüzden buna ihtiyaç duyan renklendirmeler ve efektler hiçbir şey yapmaz.
 help-masses-motion = Kütleler birbirini çekerek hareket de edebilir. Hareket altında İkili çift ya da Sekiz gibi bir hazır ayar seçip oynatın veya bir kütleye kendi hızını verin. Bozulma ızgarası, kütlelerin çekişine göre bükülen bir ızgara çizer; böylece nerede etkili olduklarını ve ne kadar uzağa ulaştıklarını görürsünüz.
+# Help ▸ Fractals, under the masses (design/optics.md step 6).
+help-optics-text = Denetimler panelindeki Kütleler, aynalar ve mercekler bölümünden ekleyin: bir ayna, eğri ya da parabolik bir ayna veya bir mercek. Bir yörüngenin bir adımının birini kestiği yerde adımın geri kalanı aynada yansır ya da mercekte kırılır; böylece arkasındaki küme yansır, katlanır ya da büyür. Her biri görünümde çizilir: taşımak için sürükleyin, germek için bir ucunu sürükleyin, eğmek, odaklamak ya da genişletmek için dolu tutamacını sürükleyin. Bir ayna ya da mercek yalnızca bir taraftan etki edip öbür taraftan gelen yörüngeleri tek yönlü ayna gibi geçirebilir; o taraf taranmış çizilir.
+help-optics-more = Mandelbrot kümesi, Multibrot kümeleri, Burning Ship ve bunların Julia kümeleriyle, her derinlikte, kütleli ya da kütlesiz çalışırlar (kütleler her adımı önce büker). Kenar yumuşaklığı resmi dikişsiz tutar; 0'da kenarlar serttir. Ayna ya da mercek içeren ilk resmin hazırlanması birkaç saniye daha uzun sürer, derin yakınlaştırma için olan kısım ise arka planda hazırlanır, yeni bir kurulumda yaklaşık bir dakika. Derin görünümler onlarla daha yavaş çizilir.
 help-fractals-custom = Özel formüller
 help-fractals-custom-text = Fraktal ▸ Özel formül…, bir formülün adımını Fractint tarzı ifadelerle alır: z = z^3 - p1*z + c ya da birkaç deyim (t = sqr(z), ardından z = t*t + c). z yineleme değeri, c piksel (Julia modunda Julia sabiti), p1-p5 ise parametrelerdir; |z|, Fractint’teki gibi modülün karesidir ve alışılmış fonksiyonlar kullanılabilir (sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx ile her kısmı ayrı ayrı yuvarlayan floor, ceil, trunc ve round). log, Fractint’te ve karmaşık analizde olduğu gibi doğal logaritmadır: birçok ders kitabının ln diye yazdığı şey (10 tabanlı logaritma yoktur). ln, cot, coth, Re ya da Im ile yazılmış bir formül okunmaz; sözdizimi denetimi kullanılacak fonksiyonu söyler, bir düğme formülü yeniden yazar ve ln yazınca log önerilir. Her adım, yerleşik fraktallarla aynı şekilde 1e28x ötesinde genişletilmiş aralıklı aritmetikle pertürbasyon yoluyla derin yakınlaştırılır; tek istisna, üssü z ya da c ile değişen bir kuvvet içeren formüldür (z^c gibi): o, doğrudan yolda işlenir ve c’nin tek hassasiyetli bir adımı bir pikseli kaplayana kadar, yani yaklaşık 1e4x ile 1e5x arasına kadar keskindir; orijinden uzakta daha az derindir. Formül penceresi hangisinin geçerli olduğunu söyler. log, sqrt ve tam sayı olmayan kuvvetler esas değerlerini alır; bu değerler negatif gerçel eksen boyunca sıçrar. Pertürbasyon sıçramayı tam olarak izler, ancak yörüngesi referansınkinin geçmediği bir yerden geçen bir piksel o andan itibaren yaklaşık tek hassasiyetle sürdürülür; bu yüzden yörüngeleri bir kesiğin iki yanına düşen derin görünümler orada gürültü gösterir (ölçüldü: sqrt(z^4 + c) için gerçel eksende 1e5x düzeyinde temiz, log formüllerinde 1e4x düzeyinde bile gürültülü). Her adım tam olarak yinelenir (seri yaklaşımı yok), bu yüzden yüksek yineleme sayılı derin bir görünüm, yerleşik bir fraktalınkinden daha yavaş işlenir. Fonksiyon içeren bir formül sınırının yakınında kaotik yörüngeler izler ve oradaki uzun bir yörünge tek hassasiyette ancak gevşek biçimde takip edilebilir: 2.000 yinelemede sin(z) + c formülünün piksellerinin üçte biri kesin yörüngeninkinden farklıdır, 60 yinelemede neredeyse hiçbiri. Görünümler, oturumlar ve dışa aktarılan görüntüler formülün metnini korur.
 help-fractals-custom-sections = Fractint’in bölümleri de çalışır. Bir “:” işaretinden önceki deyimler, piksel başına bir kez çalışan başlangıç bölümüdür; son deyim olarak bir karşılaştırma, formülün kendi kaçış testidir ve doğru olduğu sürece yineleme sürer (|z| <= 100 && |z - 1| > 0.000001, kaçan ya da 1’e yerleşen bir yörüngeyi durdurur); if (...), elseif (...), else ve endif deyimleri seçer; bir adımda atanmadan önce okunan bir değişken değerini bir önceki adımdan alır (başlangıç bölümünden ya da 0). Karşılaştırmalar gerçel kısımları karşılaştırır ve 1 ya da 0 verir, && ve || bunları birleştirir; bir atama da bir değerdir (a = b = pixel). pixel, p1-p5, pi ve e atanabilir ve atanana kadar kendi değerlerini korur; maxit yineleme sayısıdır, ismand ise 1’dir (formülün Mandelbrot biçimi). Bunlardan herhangi birini ya da yuvarlamayı içeren bir formül, derin yakınlaştırma olmadan doğrudan yolda işlenir. Formül kitaplığı > İçe aktar, Fractint .frm dosyalarını da okur. Okunabilen her girdi bir formül olur ve satırı okumanın neyi değiştirdiğini söyler: fn1-fn4 Fractint’in varsayılanlarını alır (sin, sqr, sinh, cosh); burada c piksel olduğundan Fractint’in c değişkeninin adı c_ olarak değiştirilir; hiçbir şeyin atamadığı bir ad, Fractint’te olduğu gibi 0’dır; bir adın içindeki boşluklar, Fractint’in yaptığı gibi atılır (end if, endif olur). İçe aktarma iletisi okunamayan girdileri sayar ve en yaygın nedeni verir: ekran ve görünüm değişkenleri (whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr ve rastgele sayılar desteklenmez. Koleksiyon’daki Fractint klasikleri (Magnet, Nova, Spider, Manowar ve diğerleri) bu bölümlerle yazılmıştır.
@@ -3101,6 +3104,48 @@ masses-grid = Bozulma ızgarası
 masses-grid-hover = Görünüme kütlelerin çekimiyle bükülmüş bir ızgara çizer: Her noktası, oradaki bir yörünge adımının kaydırıldığı gibi kaydırılır ve aşağıdaki güçle abartılır. Bir çekime doğru büzülür, bir itmeden uzağa şişer, bir girdabın etrafında bükülür ve kütlelerle birlikte hareket eder.
 masses-grid-strength = Izgara gücü
 masses-grid-strength-hover = Izgaranın çekimi ne kadar abarttığı, 1'den (tek bir adımın kendi çekimi) 10'a kadar. Bir kütlenin yakınında ızgara asla üst üste katlanmasın diye tutulur.
+# The Masses section's title and hover once it holds the mirrors and lenses too (design/optics.md step 6).
+masses-section-all = Kütleler, aynalar ve mercekler
+masses-section-all-hover = Düzleme yerleştirilip her yörüngeye etki eden nesneler: kütleler yörüngeleri yerçekimi gibi çeker, iter ya da döndürür, aynalar onları kesiştikleri yerde yansıtır ve mercekler kırar. Her türden en fazla dört.
+# The mirrors and lenses, in the same section (design/optics.md step 6).
+optics-heading = Aynalar ve mercekler
+optics-heading-hover = Her biri kendisini kesen yörüngelerin yönünü değiştirir: bir yörüngenin bir adımının ona çarptığı yerde adımın geri kalanı aynada yansır, mercekte kırılır. En fazla dört.
+optics-none = Ayna ya da mercek yok.
+optics-add = Ayna ya da mercek ekle
+optics-add-hover = Kümenin kenarının dışında yeni bir tane. Burada ya da görünümde değiştirin: taşımak için sürükleyin, germek için bir ucunu sürükleyin, eğmek, odaklamak ya da genişletmek için dolu tutamacını sürükleyin.
+optics-add-full = En fazla dört ayna ve mercek.
+optics-kind-line = Ayna
+optics-kind-arc = Eğri ayna
+optics-kind-parabola = Parabolik ayna
+optics-kind-lens = Mercek
+# A row's title: $kind is one of the four kinds above, $letter the element's letter on the view (A to D).
+optics-element = { $kind } { $letter }
+optics-remove-hover = Kaldır.
+optics-from-x = Başlangıç x
+optics-from-y = Başlangıç y
+optics-to-x = Bitiş x
+optics-to-y = Bitiş y
+optics-ends-hover = Uçlarının bulunduğu yer, genel görünümün kendi koordinatlarında.
+optics-vertex-x = Tepe x
+optics-vertex-y = Tepe y
+optics-focus-x = Odak x
+optics-focus-y = Odak y
+optics-parabola-hover = Tepesi ve odağı: odağa doğru açılır, aralarındaki uzaklık odak uzaklığıdır.
+optics-bulge = Bombe
+optics-bulge-hover = Ne kadar eğildiği: 1 yarım çemberdir, daha küçüğü daha düzdür, eksi bombe ise öbür yöne eğilir.
+optics-focal = Odak uzaklığı
+optics-focal-hover = Kendisini dik kesen yörüngeleri topladığı yer: daha kısası daha güçlüdür, eksi odak uzaklığı ise onları dağıtır.
+optics-half = Yarı genişlik
+optics-half-hover = Ekseninin her iki yanına ne kadar uzandığı.
+optics-strength = Güç
+optics-strength-hover = Yön değişiminin ne kadarını uyguladığı: 0 hiç, 1 tamamı.
+# The box beside each element's title that chooses which side it acts from.
+optics-side-hover = Hangi taraftan etki ettiği. Yalnızca bir taraftan etki eden, tek yönlü ayna gibi öbür taraftan gelen yörüngeleri doğrudan geçirir; o taraf görünümde taranmış çizilir. Bir aynanın ya da merceğin önü, ilk ucundan ikincisine bakıldığında sol tarafıdır; eğri ya da parabolik bir aynanın önü ise çukur tarafıdır.
+optics-side-both = İki taraf
+optics-side-front = Yalnızca ön
+optics-side-back = Yalnızca arka
+optics-softness = Kenar yumuşaklığı
+optics-softness-hover = Hepsi için birden ne kadar yumuşak etki ettikleri: her yön değişimi, yörüngenin adımı son değişiminden uzaklaştıkça yavaşça belirir ve öğenin uçlarına doğru söner; böylece resimde dikiş kalmaz. 0 sert kenarlar verir: keskin ama dikişli.
 panel-method-no-statistics = { $family } yörünge istatistiği kaydetmez, bu yüzden bu yöntem tüm görünümü tek renge boyar. Başka bir yöntem seçin.
 panel-stripe-density = Şerit yoğunluğu
 panel-stripe-tail = Yalnızca kuyruk (derin yakınlaştırma)

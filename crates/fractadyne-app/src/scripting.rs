@@ -958,20 +958,6 @@ fn tour_elements(
         .collect()
 }
 
-/// The masses with `optics` on them: elements without masses ride on masses of an empty list
-/// (`Masses::with_optics`); with neither, none.
-fn with_elements(
-    m: Option<fractadyne_core::masses::Masses>,
-    optics: &fractadyne_core::optics::Optics,
-) -> Option<fractadyne_core::masses::Masses> {
-    let has = !optics.list().is_empty();
-    match m {
-        Some(m) if has || !m.list().is_empty() => Some(m.with_optics(optics.clone())),
-        _ if has => Some(fractadyne_core::masses::Masses::default().with_optics(optics.clone())),
-        _ => None,
-    }
-}
-
 /// The mirrors and lenses `ease` of the way from `a` to `b` (0 is `a`): every place, bulge and
 /// half-width and every strength interpolated, a lens's power (1/focal length, so a converging lens
 /// can glide through none into a spreading one), and the softness: `None` unless the two have as
@@ -1364,7 +1350,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "coloring", ty: "table", default: "(inherit, else [render.coloring])", doc: "The coloring from this keyframe on (format 6): any of `[render.coloring]`'s keys, as `coloring = { method = \"stripe\", stripe_freq = 6 }` or a `[keyframe.coloring]` table under it. Each key replaces the setting when the camera arrives here, and holds until a later keyframe changes it; a key no keyframe has named is `[render.coloring]`'s, else the viewer's. It steps rather than glides: `transition = \"dissolve\"` crossfades the change. The palette is `palette`'s." },
             SchemaField { name: "masses", ty: "array of [X, Y, PULL, SWIRL, SOFT, VX, VY, PIN]", default: "(inherit, else none)", doc: "The masses here (format 7), up to four, each as `--mass` takes it: where it sits, its pull (negative pushes), and if wanted its swirl and its softness (0.01 or more, default 0.05), as `masses = [[0.35, 0, 0.05, 0.02, 0.05], [-0.7, 0.45, -0.04]]`; from format 9 also VX and VY, its velocity where the masses start moving in each other's pull, and PIN, 1 to hold it in place (see `masses_time`). `[]` removes them. They glide to the next keyframe's where it has as many under the same falloff (and the same pins), so a tour can move a mass or turn its pull up; otherwise they change at the keyframe. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only." },
             SchemaField { name: "masses_time", ty: "0 to 1000", default: "(inherit, else 0)", doc: "How far along the masses' motion the picture is (format 9): 0 where they start. Glides as the masses do, so two keyframes play the motion between their times; with `ease = \"linear\"` at a steady speed. The same time puts the masses in the same places on every machine." },
-            SchemaField { name: "mass_markers", ty: "bool", default: "(inherit, else false)", doc: "Show a marker where each mass is (format 9), following it as it moves, played live and in rendered frames: a ring with a plus for a pull or a minus for a push, an arc round it that turns the way a swirl does, and four arrows that point the way the mass moves the orbits (in for a pull, out for a push, round for a swirl), twice as long at four times the strength. A marker weaker than 0.002 is fainter and a mass that does nothing has none, so one whose pull glides up from 0 fades in. Shown shallower than about 1e13x." },
+            SchemaField { name: "mass_markers", ty: "bool", default: "(inherit, else false)", doc: "Show a marker where each mass is (format 9), following it as it moves, played live and in rendered frames: a ring with a plus for a pull or a minus for a push, an arc round it that turns the way a swirl does, and four arrows that point the way the mass moves the orbits (in for a pull, out for a push, round for a swirl), twice as long at four times the strength. A marker weaker than 0.002 is fainter and a mass that does nothing has none, so one whose pull glides up from 0 fades in. Mirrors and lenses show too, each drawn as the window draws it (a one-way one hatched on the side it lets through, a lens with arrowheads), fainter when weaker. Shown shallower than about 1e13x." },
             SchemaField { name: "mass_grid", ty: "0 to 10", default: "(inherit, else 0)", doc: "Draw a grid bent the way the masses pull the plane, as Masses > Distortion grid does in the window, at this strength (format 9; 3 is the window's own; 0: none), played live and in rendered frames: it pinches in toward a pull, bulges away from a push and twists round a swirl. Glides, so from 0 to 3 it fades in flat and then bends. Its lines stay in their places in the plane, and as the camera moves in the ones between fade in. Shown shallower than about 1e13x." },
             SchemaField { name: "masses_preset", ty: "string", default: "(none)", doc: "Masses already moving in each other's pull, in place of `masses` and `masses_falloff` (format 9): \"binary\" (two circling each other, back where they started after 17.9), \"planet\" (one circling a pinned sun, 20.0), \"rosette\" (the planet started slower: its orbit turns as it goes and never comes back), \"triangle\" (three turning as one, 18.9) or \"eight\" (three chasing each other round a figure eight, 22.7). A tour that plays one of those times from 0 can repeat without a jump." },
             SchemaField { name: "masses_falloff", ty: "1 or 2", default: "(inherit, else 1)", doc: "How the masses' pull falls off with distance (format 7): 1 as 1/r, 2 as 1/r² (sharper close in, shorter reaching)." },
@@ -3762,7 +3748,7 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             };
             optics = fractadyne_core::optics::Optics::new(list, soft);
         }
-        masses = with_elements(masses, &optics);
+        masses = crate::masses_text::with_elements(masses, &optics);
         if masses.is_some() && !fractal.takes_masses() {
             let (what, key) = if masses.as_ref().is_some_and(|m| m.list().is_empty()) {
                 ("mirrors and lenses", "elements")
@@ -4186,6 +4172,8 @@ impl FractadyneApp {
         };
         crate::mass_markers::stamp_mass_grid(px, w, h, vp, &m, grid);
         if markers {
+            // The mirrors and lenses under the masses (design/optics.md step 6), as the live window has them.
+            crate::mass_markers::stamp_element_markers(px, w, h, vp, m.optics());
             crate::mass_markers::stamp_mass_markers(px, w, h, vp, &m);
         }
     }

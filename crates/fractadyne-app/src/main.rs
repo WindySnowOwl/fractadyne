@@ -7427,6 +7427,9 @@ struct PointerState {
     /// A mass whose marker is being dragged (design/masses.md §4 point 2; `ui::masses_panel`,
     /// `mass_marker_drag`).
     mass_drag: Option<ui::masses_panel::MassDrag>,
+    /// A mirror or lens being dragged (design/optics.md step 6; `ui::optics_panel`,
+    /// `element_marker_drag`).
+    element_drag: Option<ui::optics_panel::ElementDrag>,
 }
 
 /// How the fractal is *computed* (not colored): iteration budget + auto-scale, the perturbation
@@ -13543,7 +13546,9 @@ impl FractadyneApp {
         let turning = ctx.input(|i| i.modifiers.command) && self.fractal.is_escape_time();
         // A press on a mass's marker drags the mass, not the pane (design/masses.md §4 point 2): asked
         // before `vp` borrows the pane's viewport.
-        let mass_drag = !zoom_boxing && self.mass_marker_drag(&resp, rect, ppp, ctx, is_julia);
+        let mass_drag = !zoom_boxing
+            && (self.mass_marker_drag(&resp, rect, ppp, ctx, is_julia)
+                || self.element_marker_drag(&resp, rect, ppp, ctx, is_julia));
         let vp = if is_julia {
             &mut self.julia_viewport
         } else {
@@ -13829,7 +13834,9 @@ impl FractadyneApp {
             self.uitest_note_drawn(&params);
         }
         add_mandelbrot(ui.painter(), rect, params);
-        // The masses' markers, over the pane's picture (design/masses.md §4 point 2).
+        // The mirrors and lenses, then the masses' markers, over the pane's picture (design/masses.md
+        // §4 point 2, design/optics.md step 6).
+        self.draw_element_markers(&ui.painter_at(rect), rect, ppp, resp.hover_pos(), is_julia);
         self.draw_mass_markers(&ui.painter_at(rect), rect, ppp, resp.hover_pos(), is_julia);
         resp
     }

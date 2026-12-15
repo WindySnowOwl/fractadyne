@@ -1613,6 +1613,9 @@ help-fractals-deep = Deep-zoom support
 help-fractals-deep-text = Mandelbrot, Multibrot 3/4/5 and Tricorn support extreme-depth (floatexp) perturbation deep zoom. Burning Ship, Celtic and Buffalo are non-analytic (they take absolute values), so they use a sign-aware perturbation; this now runs at floatexp range too, deep-zooming far past the old ~1e28× df32 limit (rare speckle near the abs folds awaits multi-reference glitch correction). Phoenix uses a two-term perturbation and also deep-zooms at floatexp range (without SA/BLA, so heavier than Mandelbrot). The higher powers deep-zoom the same way, each power's perturbation following its own chain of squarings; Multibrot 3–8 also take series approximation and BLA, as Mandelbrot does, and Tricorn, Burning Ship, Celtic and Buffalo at every power take BLA (no series), which carries a deep view's interior instead of iterating it step by step. Only Newton uses the direct path, sharp to ~1e6×; custom formulas deep-zoom unless the Custom formulas section below says otherwise.
 help-masses-text = Add one under Masses in the Controls panel. A ring on the view marks each mass, with a plus for a pull, a minus for a push and an arc for a swirl: drag the ring to move the mass. The four arrows round it show which way the mass moves the orbits, and are longer for a stronger mass. Masses work with the Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets, at any depth, though deep views draw more slowly with them. There is no distance estimate with masses, so the colorings and effects that need one do nothing.
 help-masses-motion = Masses can also move in each other's pull. Choose a preset under Motion, such as Binary pair or Figure eight, and press play, or give a mass a velocity of its own. Distortion grid draws a grid that bends the way the masses pull, so you can see where they act and how far they reach.
+# Help ▸ Fractals, under the masses (design/optics.md step 6).
+help-optics-text = Add one under Masses, mirrors and lenses in the Controls panel: a mirror, a curved or parabolic mirror, or a lens. Where a step of an orbit crosses one, the rest of the step is reflected by a mirror or bent by a lens, so the set is mirrored, folded or magnified behind it. Each is drawn on the view: drag it to move it, drag an end to stretch it, and drag its filled handle to curve it, focus it or widen it. A mirror or lens can act from one side only, letting orbits through from the other side like a one-way mirror; that side is hatched.
+help-optics-more = They work with the Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets, at any depth, with or without masses (the masses bend each step first). Edge softness keeps the picture free of seams; at 0 the edges are hard. The first picture with a mirror or lens takes a few seconds longer to prepare, and the part for deep zoom is prepared in the background, about a minute on a new install. Deep views draw more slowly with them.
 help-fractals-custom = Custom formulas
 help-fractals-custom-text = Fractal ▸ Custom formula… takes a formula's step in Fractint-style expressions: z = z^3 - p1*z + c, or several statements (t = sqr(z), then z = t*t + c). z is the iterate, c the pixel (the Julia constant in Julia mode), p1-p5 parameters; |z| is the squared modulus, as in Fractint, and the usual functions are available (sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx, and floor, ceil, trunc and round, which round each part). log is the natural logarithm, as in Fractint and in complex analysis: what many textbooks write ln (there is no base-10 logarithm). A formula written with ln, cot, coth, Re or Im does not read; the syntax check names the function to use, a button rewrites it, and typing ln offers log. Every step deep-zooms by perturbation, with the same extended-range arithmetic past 1e28x as the built-in fractals, except one with a power whose exponent varies with z or c (such as z^c): that renders on the direct path, sharp until one single-precision step of c spans a pixel, about 1e4x to 1e5x, and less deep away from the origin. The formula dialog says which applies. log, sqrt and non-integer powers take their principal values, which jump across the negative real axis. Perturbation follows the jump exactly, but a pixel whose orbit crosses where the reference's does not is carried on at about single precision from then on, so deep views whose orbits straddle a cut show noise there (measured: clean at 1e5x on the real axis for sqrt(z^4 + c), noisy for log formulas even at 1e4x). Every step is iterated in full (no series approximation), so a deep view with a high iteration count renders more slowly than a built-in fractal's. Near its boundary a formula with functions orbits chaotically, and a long orbit there is followed only loosely in single precision: at 2,000 iterations a third of sin(z) + c's pixels differ from the exact orbit's, at 60 almost none. Views, sessions and exported images keep the formula's text.
 help-fractals-custom-sections = Fractint's sections work too. Statements before a ':' are the init section, run once per pixel; a comparison as the last statement is the formula's own bailout test, iterating while it holds (|z| <= 100 && |z - 1| > 0.000001 stops an orbit that escapes or settles on 1); if (...), elseif (...), else and endif choose statements; and a variable read before it is set in a step has its value from the step before (from the init section, or 0). Comparisons compare real parts and give 1 or 0, && and || combine them, and an assignment is a value too (a = b = pixel). pixel, p1-p5, pi and e may be assigned, keeping their own value until they are; maxit is the iteration count and ismand is 1 (the formula's Mandelbrot form). A formula with any of these, or with rounding, renders on the direct path, without deep zoom. Formula library ▸ Import reads Fractint .frm files as well. Each entry that reads becomes a formula, and its row says what the reading changed: fn1-fn4 take Fractint's defaults (sin, sqr, sinh, cosh); Fractint's variable c is renamed c_, as c is the pixel here; a name nothing sets is 0, as in Fractint; blanks inside a name are dropped (end if is endif), as Fractint drops them. The import's message counts the entries that do not read and gives the commonest reason: the screen and view variables (whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr and random numbers are not supported. The Collection's Fractint classics (Magnet, Nova, Spider, Manowar and others) are written with these sections.
@@ -3177,6 +3180,48 @@ masses-grid = Distortion grid
 masses-grid-hover = Draw a grid on the view bent by the masses' pull: each of its points moved as one step of an orbit there is moved, made stronger by the strength below. It pinches in toward a pull, bulges away from a push and twists round a swirl, and moves with the masses.
 masses-grid-strength = Grid strength
 masses-grid-strength-hover = How much the grid exaggerates the pull, from 1 (one step's own pull) to 10. Near a mass the grid is held back so it never folds over.
+# The Masses section's title and hover once it holds the mirrors and lenses too (design/optics.md step 6).
+masses-section-all = Masses, mirrors and lenses
+masses-section-all-hover = Things placed on the plane that act on every orbit: masses pull, push or swirl the orbits like gravity, mirrors reflect them where they cross, and lenses bend them. Up to four of each.
+# The mirrors and lenses, in the same section (design/optics.md step 6).
+optics-heading = Mirrors and lenses
+optics-heading-hover = Each one turns the orbits that cross it: where a step of an orbit meets it, the rest of the step is reflected by a mirror or bent by a lens. Up to four.
+optics-none = No mirrors or lenses.
+optics-add = Add mirror or lens
+optics-add-hover = A new one, off the set's edge. Change it here, or on the view: drag it to move it, drag an end to stretch it, and drag its filled handle to curve it, focus it or widen it.
+optics-add-full = Four mirrors and lenses at most.
+optics-kind-line = Mirror
+optics-kind-arc = Curved mirror
+optics-kind-parabola = Parabolic mirror
+optics-kind-lens = Lens
+# A row's title: $kind is one of the four kinds above, $letter the element's letter on the view (A to D).
+optics-element = { $kind } { $letter }
+optics-remove-hover = Remove it.
+optics-from-x = From x
+optics-from-y = From y
+optics-to-x = To x
+optics-to-y = To y
+optics-ends-hover = Where its ends are, in the overview's own coordinates.
+optics-vertex-x = Vertex x
+optics-vertex-y = Vertex y
+optics-focus-x = Focus x
+optics-focus-y = Focus y
+optics-parabola-hover = Its vertex and its focus: it opens toward the focus, and the distance between them is its focal length.
+optics-bulge = Bulge
+optics-bulge-hover = How far it curves: 1 is a half circle, smaller is flatter, and a negative bulge curves the other way.
+optics-focal = Focal length
+optics-focal-hover = Where it gathers the orbits that cross it head-on: shorter is stronger, and a negative focal length spreads them instead.
+optics-half = Half-width
+optics-half-hover = How far it reaches to each side of its axis.
+optics-strength = Strength
+optics-strength-hover = How much of its turn it gives: 0 none, 1 all of it.
+# The box beside each element's title that chooses which side it acts from.
+optics-side-hover = Which side it acts from. One that acts from one side only lets orbits from the other side straight through, like a one-way mirror, and that side is hatched on the view. The front of a mirror or lens is its left side, looking from its first end to its second; the front of a curved or parabolic mirror is its hollow.
+optics-side-both = Both sides
+optics-side-front = Front only
+optics-side-back = Back only
+optics-softness = Edge softness
+optics-softness-hover = How gently they take hold, for all of them at once: each turn fades in as an orbit's step moves away from its last turn and fades out toward an element's ends, so the picture has no seams. 0 gives hard edges, sharp but seamed.
 panel-method-no-statistics = { $family } records no orbit statistics, so this method colors the whole view one color. Choose another method.
 # At the top of Effects when relief lighting, the glow, edge shading, the equipotential lines or the rays are on for a fractal without a distance estimate (they stay on). $family = the fractal's name.
 panel-effects-no-de = { $family } has no distance estimate, so relief lighting, the glow, edge shading, equipotential lines and rays change nothing here.

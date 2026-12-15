@@ -139,7 +139,7 @@ The rules the method needs:
 | 3    | ✅ GPU direct mode (2026-12-14, §12): the hop in df32 in the masses' pipelines; frames without elements, and with masses only, bit for bit; the cost measured and priced             |
 | 4    | ✅ Deep (2026-12-15, §13): the difference step in df32 and floatexp from the reference's record; right to the card's arithmetic's reach at 1e10x to 1e60x; priced; no BLA            |
 | 5    | ✅ Plumbing (2026-12-15, §14): view files, tours (places, strength, softness and a lens's power glide), the session, the command line, keys; and ONE-WAY elements (the user)         |
-| 6    | The interface: one list with the masses, handles to drag (ends, middle, the curve's bulge), markers live and in tours, Help in 15 languages                                          |
+| 6    | ✅ The interface (2026-12-15, §16): one list with the masses, handles to drag (ends, middle, the curve's bulge), markers live and in tours, Help in 15 languages                     |
 | 7    | The orbit overlay's corners                                                                                                                                                          |
 | 8    | A showcase tour; the gate (self-test, both of PLUTO's cards, the walk)                                                                                                               |
 
@@ -455,3 +455,42 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
 6. **Unit:** the hop's module is the mirrors' with the deep block and calls blanked byte for byte and the
    hop kept; only a direct frame takes it; four terms, each with its own slots and constants. Sabotaged and
    caught: the hop's module as the whole mirrors' module; a direct frame given the whole module.
+
+## 16. Step 6: the interface (2026-12-15; the user: "Y")
+
+1. **One list with the masses** (§8): the Controls section is now "Masses, mirrors and lenses"; the mirrors
+   and lenses follow the masses' rows (`ui/optics_panel.rs`, `optics_rows`). Each element: its kind and
+   letter (A to D; the masses are numbered), the side it acts from, a remove button; its two points (a
+   parabola's vertex and focus), its bulge, focal length or half-width, its strength, each a slider and
+   the exact field as the masses' are. A menu adds one of each kind (`new_element`: the prototype's places
+   off the set's edge, the next of a kind shifted 0.3); Edge softness, one for all. A change replaces them
+   whole; one the arithmetic would drop (its points together) keeps its old place.
+2. **⛔The masses dropped the elements.** Every path that rebuilt the masses from scratch (the panel's rows,
+   a marker's drag, a motion preset) made masses without elements: since step 3 a panel edit to a mass
+   threw away the elements the command line, a view or the session had given. They keep them now
+   (`masses_text::with_elements`, shared with the tours).
+3. **On the view** (`draw_element_markers`, under the masses' markers): each element's line on a dark edge,
+   fainter when weaker; a one-way one hatched on the side it lets through (a mirror's back), a lens with
+   arrowheads (out to focus, in to spread); a ring at each of its two points, a filled handle for its shape
+   (an arc's middle, a lens's focal point, a parabola's end) and its letter; the one under the pointer or
+   dragged in the accent color. Dragged by its body it moves, by a ring that point moves, by the filled
+   handle it bends, focuses (a focal length behind the lens spreads) or widens; past direct arithmetic the
+   marker follows and the release puts it there, as a mass's does. Shown shallower than the masses'
+   markers (2^43).
+4. **⛔At depth an element's ends lie far off the pane** (1e11 points at 1e9x, past an f32's reach to the
+   pixel), and a one-way one's hatching along its whole length would have been billions of ticks: the
+   curve is followed in f64 screen points, clipped to the pane (`clip`, Liang and Barsky), a curve cut finer
+   only where it nears the pane (`screen_curve`), every drawn piece at most 6 points long.
+5. **In tours:** with `mass_markers` the elements show too, live and in rendered frames, the same lines
+   (`marker_lines`, `stamp_element_markers`), sized by the pane, without handles.
+6. **Help** (Fractals, under the masses) and every new string in all 15 languages (40 strings; drafts
+   beside English, as the others are).
+7. **Checked.** Unit (8: placing, curves, handles read back, drags, hatching side, the front, clipping,
+   depth; sabotaged and caught: no refinement at depth, a lens's handle on the wrong side). The UI walk's
+   `element-*` steps (FRACTADYNE_UITEST_ONLY=element): the panel for the eye; a mirror dragged by its body,
+   by an end, a lens by its focal handle, and a mirror at 1e9x, each 0.00 px from where the release puts
+   it, the view still. English 5/5 and German 5/5; en-XA 5 warnings, two labels shortened to fit (Edge
+   softness, Focal length). ⛔The deep step needs the mirrors' deep pipelines: on a cold driver cache the
+   frame waits for the worker that builds them (its cap is 150 s); a first 1-unit mirror through the
+   seahorse valley trapped every orbit there (the truth agrees: all inside), so the step's mirror is a
+   thousandth long. Looked at: the walk's panel and markers, and a tour frame rendered with its markers.

@@ -310,6 +310,17 @@ pub(crate) fn read(get: impl Fn(&str) -> Option<String>) -> Read {
     out
 }
 
+/// The masses with `optics` on them: elements without masses ride on masses of an empty list
+/// (`Masses::with_optics`); with neither, none. Every path that changes one of the two keeps the other.
+pub(crate) fn with_elements(m: Option<Masses>, optics: &Optics) -> Option<Masses> {
+    let has = !optics.list().is_empty();
+    match m {
+        Some(m) if has || !m.list().is_empty() => Some(m.with_optics(optics.clone())),
+        _ if has => Some(Masses::default().with_optics(optics.clone())),
+        _ => None,
+    }
+}
+
 /// [`read`] over `text`'s own `key=value` lines: the session's `masses` (the lines [`lines`] wrote).
 pub(crate) fn read_text(text: &str) -> Read {
     read(|key: &str| {

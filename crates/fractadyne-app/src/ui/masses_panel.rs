@@ -90,7 +90,7 @@ fn preset_label(p: Preset) -> String {
 /// One number of a mass: a slider over `range` (never clamping a value outside it; a double-click puts
 /// back `default`) and its exact field. The value it leaves, `v` when nothing changed it.
 #[allow(clippy::too_many_arguments)]
-fn value_row(
+pub(crate) fn value_row(
     ui: &mut egui::Ui,
     name: &str,
     hover: &str,
@@ -321,8 +321,11 @@ impl FractadyneApp {
                 // A time typed or scrubbed: the picture holds there.
                 self.play_masses(false);
             }
-            self.masses = (!list.is_empty())
+            // The mirrors and lenses ride on the masses (design/optics.md): kept.
+            let optics = self.optics_now();
+            let masses = (!list.is_empty())
                 .then(|| Masses::new(list, falloff, momentum).with_motion(motion));
+            self.masses = crate::masses_text::with_elements(masses, &optics);
         }
         if let Some(p) = ask.preset {
             self.apply_mass_preset(p);
@@ -336,6 +339,8 @@ impl FractadyneApp {
         if let Some(on) = ask.play {
             self.play_masses(on);
         }
+        // The mirrors and lenses, in the same list (design/optics.md §8).
+        self.optics_rows(ui);
     }
 
     /// The Motion rows (design §18): a preset, play or pause, step, reset, the time, the speed, the
@@ -422,7 +427,7 @@ impl FractadyneApp {
 
     /// The viewport of the pane the markers are drawn in: the dual view's Julia pane with `julia_pane`,
     /// else the main view.
-    fn marker_viewport(&self, julia_pane: bool) -> &fractadyne_core::Viewport {
+    pub(crate) fn marker_viewport(&self, julia_pane: bool) -> &fractadyne_core::Viewport {
         if julia_pane {
             &self.julia_viewport
         } else {
@@ -446,7 +451,7 @@ impl FractadyneApp {
     }
 
     /// The screen point of plane point `at` in `rect` (`ppp` pixels a point) on a pane.
-    fn marker_screen(
+    pub(crate) fn marker_screen(
         &self,
         rect: egui::Rect,
         ppp: f64,
@@ -461,7 +466,7 @@ impl FractadyneApp {
     }
 
     /// The plane point under screen point `p` in `rect` on a pane.
-    fn marker_plane(
+    pub(crate) fn marker_plane(
         &self,
         rect: egui::Rect,
         ppp: f64,
@@ -649,7 +654,11 @@ impl FractadyneApp {
         let Some(mass) = list.get_mut(i) else { return };
         mass.x = x;
         mass.y = y;
-        self.masses = Some(Masses::new(list, m.falloff, m.momentum()).with_motion(*m.motion()));
+        self.masses = Some(
+            Masses::new(list, m.falloff, m.momentum())
+                .with_motion(*m.motion())
+                .with_optics(m.optics().clone()),
+        );
     }
 
     /// Mass `i`'s start velocity put at `v` (at a time past 0, from the masses' places then).

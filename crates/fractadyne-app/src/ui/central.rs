@@ -1135,10 +1135,12 @@ impl FractadyneApp {
                         .complex_at_pixel_f64(l.x as f64 * ppp, l.y as f64 * ppp)
                 });
 
-                // A press on a mass's marker drags the mass, not the view (design/masses.md §4 point 2).
+                // A press on a mass's marker drags the mass, not the view (design/masses.md §4 point 2),
+                // and one on a mirror or lens drags it (design/optics.md step 6).
                 let mass_drag = !zoom_boxing
                     && !life_draw
-                    && self.mass_marker_drag(&response, rect, ppp, ctx, false);
+                    && (self.mass_marker_drag(&response, rect, ppp, ctx, false)
+                        || self.element_marker_drag(&response, rect, ppp, ctx, false));
 
                 // Pan with left-drag (unless dragging a zoom box, a mass, or drawing Life cells); with
                 // Ctrl, turn the view instead (design/view-rotation.md R4), the picture following the pointer.
@@ -1505,7 +1507,15 @@ impl FractadyneApp {
                     }
                 }
 
-                // The masses' markers, over the picture (design/masses.md §4 point 2).
+                // The mirrors and lenses, then the masses' markers, over the picture (design/masses.md §4
+                // point 2, design/optics.md step 6).
+                self.draw_element_markers(
+                    &ui.painter_at(rect),
+                    rect,
+                    ppp,
+                    response.hover_pos(),
+                    false,
+                );
                 self.draw_mass_markers(
                     &ui.painter_at(rect),
                     rect,

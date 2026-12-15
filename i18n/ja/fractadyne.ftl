@@ -1581,6 +1581,9 @@ help-fractals-deep = ディープズームへの対応
 help-fractals-deep-text = Mandelbrot、Multibrot 3/4/5、Tricornは、超深度（floatexp）の摂動によるディープズームに対応しています。Burning Ship、Celtic、Buffaloは解析的ではない（絶対値を取る）ため、符号を考慮した摂動を使います。これも現在はfloatexpの範囲で動作し、以前のdf32での約1e28×の限界をはるかに超えてディープズームできます（絶対値の折り目付近でまれに出る斑点は、複数参照によるグリッチ補正の実装待ちです）。Phoenixは2項の摂動を使い、これもfloatexpの範囲でディープズームします（SA/BLAなしなので、Mandelbrotより重くなります）。高次のべきも同じようにディープズームし、各べきの摂動はそれぞれの2乗の連鎖に従います。Multibrot 3～8はMandelbrotと同様に級数近似とBLAにも対応し、すべてのべきのTricorn、Burning Ship、Celtic、BuffaloはBLAに対応しています（級数近似なし）。BLAは深いビューの内部を1ステップずつ反復する代わりに、まとめて進めます。directの方式を使うのはNewtonだけで、約1e6×まで鮮明です。カスタム数式は、下のカスタム数式のセクションに別の記載がない限りディープズームできます。
 help-masses-text = コントロールパネルの「質量」で追加します。ビュー上の輪が各質量の印です。引力はプラス、斥力はマイナス、渦は弧で示され、輪をドラッグすると質量が動きます。輪の周りの 4 本の矢印は質量が軌道を動かす向きを示し、質量が強いほど長くなります。質量は Mandelbrot 集合、Multibrot 集合、Burning Ship とそれぞれの Julia 集合で、どの深さでも使えますが、深いビューの描画は遅くなります。質量があると距離推定がないため、それを必要とする配色や効果は働きません。
 help-masses-motion = 質量は互いの引力で動くこともできます。「運動」で「連星」や「8 の字」などのプリセットを選んで再生するか、質量に速度を与えます。「歪みグリッド」は質量の引き方に沿って曲がるグリッドを描くので、どこにどこまで力が及ぶかがわかります。
+# Help ▸ Fractals, under the masses (design/optics.md step 6).
+help-optics-text = コントロールパネルの「質量・鏡・レンズ」で追加します。鏡、曲面鏡または放物面鏡、レンズがあります。軌道の 1 ステップが横切る場所で、ステップの残りが鏡なら反射し、レンズなら曲がるので、その奥の集合が映し出され、折り返され、拡大されます。それぞれがビュー上に描かれ、ドラッグで移動、端のドラッグで伸縮、塗りつぶしのハンドルのドラッグで曲げ・焦点・幅を変えられます。鏡やレンズは片側だけで作用させ、マジックミラーのように反対側からの軌道を通すこともでき、その側には斜線が引かれます。
+help-optics-more = Mandelbrot 集合、Multibrot 集合、Burning Ship とその Julia 集合で、どの深さでも、質量の有無にかかわらず使えます（質量がある場合は、まず質量が各ステップを曲げます）。縁のやわらかさで画像の継ぎ目を防ぎます。0 では縁が硬くなります。鏡やレンズのある最初の画像は準備に数秒余分にかかり、ディープズーム用の部分はバックグラウンドで準備されます（新しいインストールでは約 1 分）。深いビューではその分描画が遅くなります。
 help-fractals-custom = カスタム数式
 help-fractals-custom-text = フラクタル ▸ カスタム数式…では、数式の1ステップをFractint形式の式で入力します：z = z^3 - p1*z + c、または複数の文（t = sqr(z)、続いてz = t*t + c）。zは反復値、cはピクセル（JuliaモードではJulia定数）、p1-p5はパラメーターです。|z|はFractintと同じく絶対値の2乗で、一般的な関数が使えます（sqr、abs、conj、real、imag、cabs、flip、recip、ident、exp、log、sqrt、sin、cos、tan、cotan、sinh、cosh、tanh、cotanh、asin、acos、atan、asinh、acosh、atanh、cosxx、そして各部分を丸めるfloor、ceil、trunc、round）。logはFractintや複素解析と同じく自然対数で、多くの教科書がlnと書くものです（常用対数はありません）。ln、cot、coth、Re、Imを使って書いた数式は読み込めません。構文チェックが使うべき関数を示し、ボタンで書き換えられます。lnと入力するとlogが候補に出ます。どのステップも、組み込みのフラクタルと同じく1e28x以降は拡張範囲の演算を使って、摂動でディープズームします。ただし、指数がzやcによって変わるべき（z^cなど）を含む数式は例外です：それはdirectの方式でレンダリングされ、cの単精度での1ステップが1ピクセルにまたがるまで、つまり約1e4xから1e5xまで鮮明です（原点から離れるほど浅くなります）。どちらが適用されるかは数式ダイアログに表示されます。log、sqrt、整数でないべきは主値を取り、負の実軸をまたぐと値が跳びます。摂動はこの跳びを正確に追いますが、参照軌道がまたがない場所で軌道がまたいだピクセルは、それ以降およそ単精度で計算が続けられます。そのため、軌道が分岐截線をまたぐ深いビューでは、そこにノイズが出ます（測定結果：sqrt(z^4 + c)では実軸上で1e5xでもきれい、logを含む数式では1e4xでもノイズあり）。どのステップも完全に反復されるため（級数近似なし）、反復回数の多い深いビューは、組み込みのフラクタルより遅くレンダリングされます。関数を含む数式は境界の近くでカオス的な軌道を描き、そこでの長い軌道は単精度では大まかにしか追えません：2,000回の反復では、sin(z) + cのピクセルの3分の1が正確な軌道と異なり、60回ではほぼ一致します。ビュー、セッション、エクスポートした画像には数式のテキストが保存されます。
 help-fractals-custom-sections = Fractintのセクションも使えます。':'より前の文は初期化セクションで、ピクセルごとに1回実行されます。最後の文が比較であれば、それが数式独自の脱出判定になり、成り立つ間は反復を続けます（|z| <= 100 && |z - 1| > 0.000001は、脱出するか1に落ち着く軌道を止めます）。if (...)、elseif (...)、else、endifで文を選びます。また、あるステップで代入される前に読まれた変数は、前のステップの値（初期化セクションの値、または0）を持ちます。比較は実部どうしを比べて1か0を返し、&&と||でそれらを組み合わせます。代入も値になります（a = b = pixel）。pixel、p1-p5、pi、eには代入でき、代入されるまでは本来の値を保ちます。maxitは反復回数で、ismandは1です（数式のMandelbrot形式）。これらのいずれか、または丸めを含む数式は、ディープズームなしのdirectの方式でレンダリングされます。数式ライブラリ > インポートは、Fractintの.frmファイルも読み込みます。読み込めた各エントリは数式になり、その行には読み込みで変更された点が示されます：fn1-fn4はFractintの既定値（sin、sqr、sinh、cosh）になります。ここではcがピクセルなので、Fractintの変数cはc_に名前が変わります。Fractintと同じく、何も代入されない名前は0です。Fractintと同じく、名前の中の空白は取り除かれます（end ifはendifになります）。インポートのメッセージは読み込めなかったエントリの数と、最も多い理由を示します：画面とビューの変数（whitesq、scrnpix、scrnmax、center、magxmag、rotskew）、lastsqr、乱数には対応していません。コレクションにあるFractintの古典（Magnet、Nova、Spider、Manowarなど）は、これらのセクションを使って書かれています。
@@ -3022,6 +3025,48 @@ masses-grid = 歪みグリッド
 masses-grid-hover = 質量の引力で曲がったグリッドをビューに描きます。各点は、そこでの軌道の 1 ステップと同じように動かされ、下の強さで強調されます。引力の方へ縮み、斥力から膨らみ、渦の周りでねじれ、質量とともに動きます。
 masses-grid-strength = グリッドの強さ
 masses-grid-strength-hover = グリッドが引力をどれだけ強調するか（1 は 1 ステップそのものの引力、最大 10）。質量の近くでは、グリッドが折り重ならないよう抑えられます。
+# The Masses section's title and hover once it holds the mirrors and lenses too (design/optics.md step 6).
+masses-section-all = 質量・鏡・レンズ
+masses-section-all-hover = 平面上に置いて、すべての軌道に作用するもの。質量は重力のように軌道を引き寄せ、押しのけ、渦を巻かせます。鏡は横切る軌道を反射し、レンズは曲げます。各種類 4 つまで。
+# The mirrors and lenses, in the same section (design/optics.md step 6).
+optics-heading = 鏡とレンズ
+optics-heading-hover = それぞれが横切る軌道の向きを変えます。軌道の 1 ステップがぶつかった場所で、ステップの残りが鏡なら反射し、レンズなら曲がります。4 つまで。
+optics-none = 鏡もレンズもありません。
+optics-add = 鏡かレンズを追加
+optics-add-hover = 集合の縁の外に新しく置きます。ここで、またはビュー上で変更できます。ドラッグで移動、端のドラッグで伸縮、塗りつぶしのハンドルのドラッグで曲げ・焦点・幅を変えます。
+optics-add-full = 鏡とレンズは 4 つまでです。
+optics-kind-line = 鏡
+optics-kind-arc = 曲面鏡
+optics-kind-parabola = 放物面鏡
+optics-kind-lens = レンズ
+# A row's title: $kind is one of the four kinds above, $letter the element's letter on the view (A to D).
+optics-element = { $kind } { $letter }
+optics-remove-hover = 削除します。
+optics-from-x = 始点 x
+optics-from-y = 始点 y
+optics-to-x = 終点 x
+optics-to-y = 終点 y
+optics-ends-hover = 両端の位置（全体図そのものの座標）。
+optics-vertex-x = 頂点 x
+optics-vertex-y = 頂点 y
+optics-focus-x = 焦点 x
+optics-focus-y = 焦点 y
+optics-parabola-hover = 頂点と焦点。焦点の側に開き、両者の距離が焦点距離です。
+optics-bulge = ふくらみ
+optics-bulge-hover = 曲がり具合。1 で半円、小さいほど平らになり、負の値では反対側に曲がります。
+optics-focal = 焦点距離
+optics-focal-hover = 正面から横切る軌道を集める位置。短いほど強く、負の焦点距離では逆に広げます。
+optics-half = 半幅
+optics-half-hover = 軸の両側へどこまで広がるか。
+optics-strength = 強さ
+optics-strength-hover = 向きの変化をどれだけ与えるか。0 でなし、1 ですべて。
+# The box beside each element's title that chooses which side it acts from.
+optics-side-hover = どちら側から作用するか。片側だけで作用するものは、マジックミラーのように反対側からの軌道をそのまま通し、その側はビュー上で斜線が引かれます。鏡やレンズの表は、始点から終点へ見て左側です。曲面鏡と放物面鏡の表はくぼんだ側です。
+optics-side-both = 両側
+optics-side-front = 表のみ
+optics-side-back = 裏のみ
+optics-softness = 縁のやわらかさ
+optics-softness-hover = すべての要素に共通の、作用のなめらかさ。向きの変化は、軌道のステップが直前の変化から離れるにつれて強まり、要素の端に近づくにつれて弱まるので、画像に継ぎ目ができません。0 では縁が硬く、くっきりしますが継ぎ目が出ます。
 panel-method-no-statistics = { $family }は軌道の統計量を記録しないため、この着色方法ではビュー全体が1色になります。別の着色方法を選んでください。
 panel-stripe-density = ストライプ密度
 panel-stripe-tail = 末尾のみ（ディープズーム）

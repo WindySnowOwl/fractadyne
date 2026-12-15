@@ -212,6 +212,11 @@ pub(crate) fn help_fractals(ui: &mut egui::Ui) {
     help_p(ui, &tr!(masses_section_hover));
     help_p(ui, &tr!(help_masses_text));
     help_p(ui, &tr!(help_masses_motion));
+    // The mirrors and lenses (design/optics.md step 6), placed in the same section as the masses.
+    help_sub(ui, &tr!(optics_heading));
+    help_p(ui, &tr!(optics_heading_hover));
+    help_p(ui, &tr!(help_optics_text));
+    help_p(ui, &tr!(help_optics_more));
 }
 
 pub(crate) fn help_methodology(ui: &mut egui::Ui) {

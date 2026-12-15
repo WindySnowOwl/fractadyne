@@ -377,6 +377,21 @@ enum Screen {
     /// up where it is (the time 0 again, the other masses where they were at 5 and every velocity what
     /// it was then) and puts it under the release, the view still.
     MassMotionDrag,
+    /// The mirrors and lenses (design/optics.md step 6): one of each kind, two of them one-way, beside a
+    /// mass on the home view, with the panel's section open at their rows, for the eye: each drawn on
+    /// the view with its handles and its letter, a one-way one hatched on the side it lets through...
+    ElementPanel,
+    /// ...a line mirror dragged by its body through egui's input ([`MASS_DRAG`]): its middle under the
+    /// release, the view still...
+    ElementDrag,
+    /// ...by its first end: that end under the release, the other where it was...
+    ElementDragEnd,
+    /// ...a lens by its focal point's handle: its focal length the release's distance from its middle
+    /// along its axis (the handle moves on the axis alone)...
+    ElementDragShape,
+    /// ...and a line mirror by its body at [`MASS_DRAG_DEEP_MAG`], past direct arithmetic, where the
+    /// marker follows the drag and the release puts the element there: the line through the release.
+    ElementDragDeep,
     /// The distortion grid (design/masses.md §18 item 8; the user, 2026-12-12) round a pull, a push and
     /// a swirl standing, at strength 3, for the eye: it pinches in toward the pull, bulges away from
     /// the push and twists round the swirl.
@@ -1239,6 +1254,65 @@ const TURNED_CTRL_DRAG: ((f32, f32), (f32, f32)) = ((0.80, 0.50), (0.50, 0.20));
 /// The mass-marker steps' drag, from the mass's marker to where it is let go, as fractions of the
 /// view's rect.
 const MASS_DRAG: ((f32, f32), (f32, f32)) = ((0.40, 0.40), (0.60, 0.55));
+/// The element a drag step places, by the view's pixels about [`MASS_DRAG`]'s press: a line mirror whose
+/// middle (`element-drag`) or first end (`element-drag-end`) is there; an upright lens 40 px to the left
+/// whose focal point's handle is there (`element-drag-shape`); past direct arithmetic, a line through the
+/// press a thousandth each way (`element-drag-deep`): long enough for the arithmetic, its ends far off
+/// the view, and short enough to leave the view's orbits free (half a unit each way trapped every one
+/// there: the picture was one flat color, as the truth has it). None for the panel's step, which places
+/// one of each kind.
+fn element_drag_setup(
+    s: Screen,
+    vp: &fractadyne_core::Viewport,
+) -> Vec<fractadyne_core::optics::Element> {
+    use fractadyne_core::optics::{Element, Shape, Side};
+    let ((x0, y0), _) = MASS_DRAG;
+    let press = (f64::from(x0) * vp.width_px, f64::from(y0) * vp.height_px);
+    let at = |dx: f64, dy: f64| vp.complex_at_pixel_f64(press.0 + dx, press.1 + dy);
+    let element = |shape: Shape| Element {
+        shape,
+        strength: 1.0,
+        side: Side::Both,
+    };
+    let line = |a: (f64, f64), b: (f64, f64)| {
+        element(Shape::Line {
+            ax: a.0,
+            ay: a.1,
+            bx: b.0,
+            by: b.1,
+        })
+    };
+    match s {
+        Screen::ElementDrag => vec![line(at(-60.0, 0.0), at(60.0, 0.0))],
+        Screen::ElementDragEnd => vec![line(at(0.0, 0.0), at(120.0, 30.0))],
+        Screen::ElementDragShape => {
+            let (a, b, mid, p) = (
+                at(-40.0, 70.0),
+                at(-40.0, -70.0),
+                at(-40.0, 0.0),
+                at(0.0, 0.0),
+            );
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let l = dx.hypot(dy);
+            let n = (-dy / l, dx / l);
+            vec![element(Shape::Lens {
+                ax: a.0,
+                ay: a.1,
+                bx: b.0,
+                by: b.1,
+                focal: (p.0 - mid.0) * n.0 + (p.1 - mid.1) * n.1,
+            })]
+        }
+        Screen::ElementDragDeep => {
+            let (p, q) = (at(0.0, 0.0), at(100.0, 25.0));
+            let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+            let l = dx.hypot(dy);
+            let (ux, uy) = (1e-3 * dx / l, 1e-3 * dy / l);
+            vec![line((p.0 - ux, p.1 - uy), (p.0 + ux, p.1 + uy))]
+        }
+        _ => Vec::new(),
+    }
+}
 /// The `mass-marker-drag-deep` step's magnification: past direct arithmetic (1e4x), short of where
 /// the markers hide (2^43).
 const MASS_DRAG_DEEP_MAG: f64 = 1.0e9;
@@ -2438,6 +2512,11 @@ fn build_steps() -> Vec<Step> {
         screen("mass-tour-dual", Screen::MassTourDual),
         screen("mass-tour-orbits", Screen::MassTourOrbits),
         screen("mass-orbit-cursor", Screen::MassOrbitCursor),
+        screen("element-panel", Screen::ElementPanel),
+        screen("element-drag", Screen::ElementDrag),
+        screen("element-drag-end", Screen::ElementDragEnd),
+        screen("element-drag-shape", Screen::ElementDragShape),
+        screen("element-drag-deep", Screen::ElementDragDeep),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2527,6 +2606,10 @@ impl FractadyneApp {
                             | Screen::MassMarkerDragTurned
                             | Screen::MassMarkerDragDeep
                             | Screen::MassMotionDrag
+                            | Screen::ElementDrag
+                            | Screen::ElementDragEnd
+                            | Screen::ElementDragShape
+                            | Screen::ElementDragDeep
                     )
                 ) {
                     ut.turned_before = Some(self.viewport.clone());
@@ -2582,10 +2665,18 @@ impl FractadyneApp {
                         | Screen::MassMotionEight
                         | Screen::MassMotionDrag
                         | Screen::MassGrid
+                        | Screen::ElementPanel
+                        | Screen::ElementDrag
+                        | Screen::ElementDragEnd
+                        | Screen::ElementDragShape
                         | Screen::WalkBackSmooth
                         | Screen::WalkBackTrap
                         | Screen::WalkBackAgain,
                     ) => (500u64, 30_000u64),
+                    // The first deep frame with an element waits for the mirrors' deep pipelines, which a
+                    // worker builds once a shallow one is drawn (design/optics.md §15): on a cold driver
+                    // cache over a minute, which the drag's events wait behind.
+                    StepKind::Screen(Screen::ElementDragDeep) => (500u64, 150_000u64),
                     // A dive never settles: capture after this long.
                     StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
                     // Nor do masses playing: two seconds of play. A tour's hold, for as long.
@@ -4670,6 +4761,95 @@ impl FractadyneApp {
         });
     }
 
+    /// The `element-drag-*` steps' check (design/optics.md step 6): what the drag held is where the
+    /// release put it, in pixels (the body's middle, the end, the focal point's handle on the lens's axis,
+    /// the deep line through the release), the view still, the arithmetic the step means, every pointer
+    /// event spent and no drag held.
+    fn uitest_element_drag_check(&self, sc: Screen, ut: &UiTest) -> Check {
+        use fractadyne_core::optics::Shape;
+        let vp = &self.viewport;
+        let (_, (x1, y1)) = MASS_DRAG;
+        let release = (f64::from(x1) * vp.width_px, f64::from(y1) * vp.height_px);
+        let rel = vp.complex_at_pixel_f64(release.0, release.1);
+        let upp = vp.complex_at_pixel_f64(release.0 + 1.0, release.1);
+        let upp = (upp.0 - rel.0).hypot(upp.1 - rel.1);
+        let placed = element_drag_setup(sc, vp);
+        let now = self
+            .masses
+            .as_ref()
+            .and_then(|m| m.optics().list().first().copied());
+        let off = now.zip(placed.first().copied()).map(|(e, was)| {
+            let px = |p: (f64, f64)| vp.pixel_of_f64(p);
+            let d = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).hypot(a.1 - b.1);
+            match (sc, e.shape, was.shape) {
+                (Screen::ElementDrag, Shape::Line { ax, ay, bx, by }, _) => {
+                    d(px(((ax + bx) * 0.5, (ay + by) * 0.5)), release)
+                }
+                (
+                    Screen::ElementDragEnd,
+                    Shape::Line { ax, ay, bx, by },
+                    Shape::Line { bx: wx, by: wy, .. },
+                ) => d(px((ax, ay)), release).max(d(px((bx, by)), px((wx, wy)))),
+                (
+                    Screen::ElementDragShape,
+                    Shape::Lens {
+                        ax,
+                        ay,
+                        bx,
+                        by,
+                        focal,
+                    },
+                    _,
+                ) => {
+                    let (dx, dy) = (bx - ax, by - ay);
+                    let l = dx.hypot(dy);
+                    let n = (-dy / l, dx / l);
+                    let mid = ((ax + bx) * 0.5, (ay + by) * 0.5);
+                    let want = (rel.0 - mid.0) * n.0 + (rel.1 - mid.1) * n.1;
+                    (focal - want).abs() / upp
+                }
+                (Screen::ElementDragDeep, Shape::Line { ax, ay, bx, by }, _) => {
+                    // The release's distance from the (long) line, in pixels.
+                    let (dx, dy) = (bx - ax, by - ay);
+                    ((rel.0 - ax) * dy - (rel.1 - ay) * dx).abs() / dx.hypot(dy) / upp
+                }
+                _ => f64::INFINITY,
+            }
+        });
+        let still = ut.turned_before.as_ref().is_some_and(|b| {
+            b.center_x == vp.center_x
+                && b.center_y == vp.center_y
+                && b.units_per_pixel == vp.units_per_pixel
+                && b.rotation == vp.rotation
+        });
+        let deep = matches!(sc, Screen::ElementDragDeep);
+        let direct = self
+            .live_render_mode(self.fractal, false, vp.magnification())
+            .is_direct();
+        let left = self.harness.uitest_pointer.len();
+        let held = self.pointer.element_drag.is_some();
+        let what = match sc {
+            Screen::ElementDrag => "a mirror dragged by its body puts its middle under the release",
+            Screen::ElementDragEnd => "a mirror dragged by an end puts that end under the release, the other end kept",
+            Screen::ElementDragShape => "a lens dragged by its focal point's handle takes the release's distance as its focal length",
+            _ => "a mirror dragged past direct arithmetic lies through the release",
+        };
+        Check {
+            name: format!("{what}, the view still"),
+            verdict: if off.is_some_and(|o| o < 1.5) && still && direct != deep && left == 0 && !held {
+                Verdict::Pass
+            } else {
+                Verdict::Fail
+            },
+            detail: format!(
+                "{:.3e}x, {}: {} px off; the view stayed put: {still}; {left} pointer events left; a drag still held: {held}",
+                vp.magnification(),
+                if direct { "direct" } else { "perturbation" },
+                off.map_or_else(|| "none (no element)".to_string(), |o| format!("{o:.2}")),
+            ),
+        }
+    }
+
     /// The `mass-motion-*` steps' checks (design/masses.md §18).
     fn uitest_mass_motion_checks(&self, sc: Screen, ut: &UiTest, checks: &mut Vec<Check>) {
         use fractadyne_core::masses::motion::{Motion, Preset, Track};
@@ -5952,6 +6132,7 @@ impl FractadyneApp {
         // ...or masses (each `mass-marker-*` and `mass-motion-*` step sets its own), their motion
         // playing, or their distortion grid (`mass-grid`).
         self.masses = None;
+        self.pointer.element_drag = None;
         self.play_masses(false);
         self.mass_play.grid = false;
         self.blinken.size = crate::blinken::Size::Off;
@@ -6676,6 +6857,90 @@ impl FractadyneApp {
                 self.invalidate_refs();
                 self.pointer.settle_t = [-1.0e9, -1.0e9];
                 if !matches!(s, Screen::MassMarkerBase) {
+                    let mut q = std::collections::VecDeque::new();
+                    q.push_back(ViewMove(x0, y0));
+                    q.push_back(ViewPress(x0, y0));
+                    for k in 1..=15 {
+                        let f = k as f32 / 15.0;
+                        q.push_back(ViewMove(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
+                    }
+                    q.push_back(ViewRelease(x1, y1));
+                    self.harness.uitest_pointer = q;
+                }
+            }
+            // The mirrors and lenses (design/optics.md step 6): one of each kind and a mass for the
+            // panel, or one element where the drag starts, on the home view (1e9x for the deep step).
+            Screen::ElementPanel
+            | Screen::ElementDrag
+            | Screen::ElementDragEnd
+            | Screen::ElementDragShape
+            | Screen::ElementDragDeep => {
+                use crate::ui::optics_panel::new_element;
+                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
+                use fractadyne_core::masses::{Falloff, Mass, Masses};
+                use fractadyne_core::optics::{Element, Kind, Optics, Side};
+                let deep = matches!(s, Screen::ElementDragDeep);
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.render_cfg.aa = 1;
+                self.render_cfg.auto_iter = false;
+                self.render_cfg.max_iter = 2_000;
+                self.coloring.color_method = crate::ColorMethod::Smooth;
+                self.coloring.normalize_live = false;
+                self.effects.light = false;
+                self.dialogs.minimap = false;
+                self.click_zoom = false;
+                let (cx, cy, mag) = if deep {
+                    (
+                        -0.743_643_887_037_158_7,
+                        0.131_825_904_205_311_9,
+                        MASS_DRAG_DEEP_MAG,
+                    )
+                } else {
+                    (-0.5, 0.0, 1.0)
+                };
+                self.viewport.set_center_mag(
+                    fractadyne_core::BigFloat::from_f64(cx, 64),
+                    fractadyne_core::BigFloat::from_f64(cy, 64),
+                    mag,
+                );
+                self.viewport.rotation = 0.0;
+                let ((x0, y0), (x1, y1)) = MASS_DRAG;
+                let list = element_drag_setup(s, &self.viewport);
+                let list = if matches!(s, Screen::ElementPanel) {
+                    let mut l = Vec::new();
+                    for (k, side) in [
+                        (Kind::Line, Side::Front),
+                        (Kind::Arc, Side::Both),
+                        (Kind::Parabola, Side::Back),
+                        (Kind::Lens, Side::Both),
+                    ] {
+                        let e = new_element(k, &l);
+                        l.push(Element { side, ..e });
+                    }
+                    l
+                } else {
+                    list
+                };
+                let masses = if matches!(s, Screen::ElementPanel) {
+                    Masses::new(
+                        [Mass {
+                            x: 0.35,
+                            y: 0.0,
+                            ..Mass::NEW
+                        }],
+                        Falloff::Plane,
+                        0.0,
+                    )
+                } else {
+                    Masses::default()
+                };
+                self.masses = Some(masses.with_optics(Optics::new(list, 0.25)));
+                // The panel's section open at the elements' rows, for the eye.
+                self.dialogs.uitest_masses_scroll = matches!(s, Screen::ElementPanel);
+                self.invalidate_refs();
+                self.pointer.settle_t = [-1.0e9, -1.0e9];
+                if !matches!(s, Screen::ElementPanel) {
                     let mut q = std::collections::VecDeque::new();
                     q.push_back(ViewMove(x0, y0));
                     q.push_back(ViewPress(x0, y0));
@@ -9586,6 +9851,17 @@ impl FractadyneApp {
                     vp.height_px
                 ),
             });
+        }
+
+        // ---- the mirrors and lenses (design/optics.md step 6) ----
+        if let StepKind::Screen(
+            sc @ (Screen::ElementDrag
+            | Screen::ElementDragEnd
+            | Screen::ElementDragShape
+            | Screen::ElementDragDeep),
+        ) = step.kind
+        {
+            checks.push(self.uitest_element_drag_check(sc, ut));
         }
 
         // ---- the masses in orbit (design/masses.md §18) ----

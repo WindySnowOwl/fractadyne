@@ -1644,6 +1644,9 @@ help-fractals-deep = Obsługa głębokiego zoomu
 help-fractals-deep-text = Mandelbrot, Multibrot 3/4/5 i Tricorn obsługują perturbacyjny głęboki zoom na ekstremalnych głębokościach (floatexp). Burning Ship, Celtic i Buffalo są nieanalityczne (biorą wartości bezwzględne), więc używają perturbacji uwzględniającej znaki; działa ona teraz także w zakresie floatexp, sięgając daleko poza dawny limit df32 ~1e28× (rzadkie plamki w pobliżu zagięć abs czekają na korekcję glitchy z wieloma referencjami). Phoenix używa perturbacji dwuczłonowej i także obsługuje głęboki zoom w zakresie floatexp (bez SA/BLA, więc jest cięższy niż Mandelbrot). Wyższe potęgi obsługują głęboki zoom w ten sam sposób — perturbacja każdej potęgi podąża za własnym łańcuchem podnoszeń do kwadratu; Multibrot 3–8 obsługują też aproksymację szeregiem i BLA, tak jak Mandelbrot, a Tricorn, Burning Ship, Celtic i Buffalo w każdej potędze obsługują BLA (bez szeregu), które przenosi wnętrze głębokiego widoku zamiast iterować je krok po kroku. Tylko Newton używa ścieżki bezpośredniej, ostrej do ~1e6×; własne wzory obsługują głęboki zoom, chyba że poniższa sekcja Własne wzory mówi inaczej.
 help-masses-text = Dodaj masę w sekcji Masy w panelu Sterowanie. Pierścień w widoku oznacza każdą masę: plus to przyciąganie, minus to odpychanie, a łuk to wir. Przeciągnij pierścień, aby przesunąć masę. Cztery strzałki wokół niego pokazują, w którą stronę masa przesuwa orbity, i są dłuższe dla silniejszej masy. Masy działają ze zbiorem Mandelbrota, zbiorami Multibrot, Burning Ship i ich zbiorami Julii na każdej głębokości, choć głębokie widoki rysują się z nimi wolniej. Z masami nie ma estymacji odległości, więc kolorowania i efekty, które jej potrzebują, nic nie robią.
 help-masses-motion = Masy mogą też poruszać się, przyciągając się nawzajem. Wybierz gotowy układ w sekcji Ruch, na przykład Para podwójna albo Ósemka, i włącz odtwarzanie lub nadaj masie własną prędkość. Siatka zniekształceń wygina się tak, jak przyciągają masy, więc widać, gdzie działają i jak daleko sięgają.
+# Help ▸ Fractals, under the masses (design/optics.md step 6).
+help-optics-text = Dodaj go w sekcji Masy, lustra i soczewki w panelu Sterowanie: lustro, lustro wklęsłe lub paraboliczne albo soczewkę. Tam, gdzie krok orbity go przecina, reszta kroku zostaje odbita przez lustro lub załamana przez soczewkę, więc zbiór za nim jest odbity, złożony lub powiększony. Każdy jest rysowany w widoku: przeciągnij, aby go przesunąć, przeciągnij koniec, aby go rozciągnąć, i przeciągnij wypełniony uchwyt, aby go wygiąć, zogniskować lub poszerzyć. Lustro lub soczewka może działać tylko z jednej strony i przepuszczać orbity z drugiej, jak lustro weneckie; ta strona jest zakreskowana.
+help-optics-more = Działają ze zbiorem Mandelbrota, zbiorami Multibrot, Burning Ship i ich zbiorami Julii, na dowolnej głębokości, z masami lub bez nich (masy najpierw zginają każdy krok). Miękkość krawędzi chroni obraz przed szwami; przy 0 krawędzie są twarde. Pierwszy obraz z lustrem lub soczewką przygotowuje się kilka sekund dłużej, a część do głębokiego powiększenia jest przygotowywana w tle, około minuty po nowej instalacji. Głębokie widoki rysują się z nimi wolniej.
 help-fractals-custom = Własne wzory
 help-fractals-custom-text = Fraktal ▸ Własny wzór… przyjmuje krok wzoru w wyrażeniach w stylu Fractinta: z = z^3 - p1*z + c albo kilka instrukcji (t = sqr(z), potem z = t*t + c). z to iteracja, c piksel (stała Julii w trybie Julii), p1-p5 parametry; |z| to kwadrat modułu, jak we Fractincie, i dostępne są zwykłe funkcje (sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx oraz floor, ceil, trunc i round, które zaokrąglają każdą część). log to logarytm naturalny, jak we Fractincie i w analizie zespolonej: to, co wiele podręczników zapisuje jako ln (nie ma logarytmu dziesiętnego). Wzór zapisany z ln, cot, coth, Re lub Im nie zostanie odczytany; sprawdzanie składni wskazuje funkcję, której należy użyć, przycisk przepisuje wzór, a wpisanie ln podpowiada log. Każdy krok wzoru obsługuje głęboki zoom przez perturbację, z tą samą arytmetyką o rozszerzonym zakresie powyżej 1e28x co wbudowane fraktale, z wyjątkiem kroku z potęgą, której wykładnik zależy od z lub c (np. z^c): taki renderuje się ścieżką bezpośrednią, ostrą, dopóki jeden krok c w pojedynczej precyzji nie obejmie piksela, czyli do około 1e4x–1e5x, a z dala od początku układu płycej. Okno wzoru informuje, który przypadek zachodzi. log, sqrt i potęgi niecałkowite przyjmują wartości główne, które skaczą na ujemnej półosi rzeczywistej. Perturbacja dokładnie odtwarza ten skok, ale piksel, którego orbita przecina linię cięcia tam, gdzie orbita referencji jej nie przecina, jest od tego momentu liczony dalej z mniej więcej pojedynczą precyzją, więc głębokie widoki, których orbity leżą po obu stronach cięcia, pokazują tam szum (zmierzono: czysto przy 1e5x na osi rzeczywistej dla sqrt(z^4 + c), szum dla wzorów z log już przy 1e4x). Każdy krok jest iterowany w całości (bez aproksymacji szeregiem), więc głęboki widok z dużą liczbą iteracji renderuje się wolniej niż wbudowany fraktal. W pobliżu brzegu wzór z funkcjami ma chaotyczne orbity, a długą orbitę śledzi się tam w pojedynczej precyzji tylko z grubsza: przy 2000 iteracji jedna trzecia pikseli sin(z) + c różni się od dokładnej orbity, przy 60 prawie żaden. Widoki, sesje i eksportowane obrazy zachowują tekst wzoru.
 help-fractals-custom-sections = Sekcje Fractinta też działają. Instrukcje przed „:” to sekcja inicjalizacji, wykonywana raz na piksel; porównanie jako ostatnia instrukcja to własny test ucieczki wzoru — iteracja trwa, dopóki jest spełnione (|z| <= 100 && |z - 1| > 0.000001 zatrzymuje orbitę, która ucieka lub zbiega do 1); if (...), elseif (...), else i endif wybierają instrukcje; a zmienna odczytana w kroku przed jej ustawieniem ma wartość z poprzedniego kroku (z sekcji inicjalizacji lub 0). Porównania porównują części rzeczywiste i dają 1 lub 0, && i || je łączą, a przypisanie też jest wartością (a = b = pixel). pixel, p1-p5, pi i e można przypisywać — zachowują własną wartość, dopóki nie zostaną przypisane; maxit to liczba iteracji, a ismand ma wartość 1 (postać Mandelbrota wzoru). Wzór z którymkolwiek z tych elementów lub z zaokrąglaniem renderuje się ścieżką bezpośrednią, bez głębokiego zoomu. Biblioteka wzorów > Importuj odczytuje też pliki .frm Fractinta. Każdy wpis, który da się odczytać, staje się wzorem, a jego wiersz mówi, co odczyt zmienił: fn1-fn4 przyjmują domyślne funkcje Fractinta (sin, sqr, sinh, cosh); zmienna c Fractinta zostaje przemianowana na c_, bo tutaj c to piksel; nazwa, której nic nie ustawia, ma wartość 0, jak we Fractincie; spacje wewnątrz nazwy są pomijane (end if to endif), tak jak pomija je Fractint. Komunikat importu podaje liczbę wpisów, których nie da się odczytać, i najczęstszą przyczynę: zmienne ekranu i widoku (whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr i liczby losowe nie są obsługiwane. Klasyki Fractinta z Kolekcji (Magnet, Nova, Spider, Manowar i inne) są zapisane z użyciem tych sekcji.
@@ -3205,6 +3208,48 @@ masses-grid = Siatka zniekształceń
 masses-grid-hover = Rysuje w widoku siatkę wygiętą przyciąganiem mas: każdy jej punkt przesuwa się tak, jak przesuwa się tam jeden krok orbity, wzmocniony siłą poniżej. Ściąga się ku przyciąganiu, wybrzusza od odpychania, skręca wokół wiru i porusza się razem z masami.
 masses-grid-strength = Siła siatki
 masses-grid-strength-hover = Jak bardzo siatka wyolbrzymia przyciąganie, od 1 (przyciąganie jednego kroku) do 10. Blisko masy siatka jest powstrzymywana, aby nigdy się nie zawinęła.
+# The Masses section's title and hover once it holds the mirrors and lenses too (design/optics.md step 6).
+masses-section-all = Masy, lustra i soczewki
+masses-section-all-hover = Obiekty umieszczone na płaszczyźnie, które działają na każdą orbitę: masy przyciągają, odpychają lub zawirowują orbity jak grawitacja, lustra odbijają je tam, gdzie je przecinają, a soczewki je załamują. Do czterech każdego rodzaju.
+# The mirrors and lenses, in the same section (design/optics.md step 6).
+optics-heading = Lustra i soczewki
+optics-heading-hover = Każde z nich zmienia kierunek orbit, które je przecinają: tam, gdzie krok orbity na nie trafia, reszta kroku zostaje odbita przez lustro lub załamana przez soczewkę. Do czterech.
+optics-none = Brak luster i soczewek.
+optics-add = Dodaj lustro lub soczewkę
+optics-add-hover = Nowy element, poza brzegiem zbioru. Zmień go tutaj lub w widoku: przeciągnij, aby go przesunąć, przeciągnij koniec, aby go rozciągnąć, i przeciągnij wypełniony uchwyt, aby go wygiąć, zogniskować lub poszerzyć.
+optics-add-full = Najwyżej cztery lustra i soczewki.
+optics-kind-line = Lustro
+optics-kind-arc = Lustro wklęsłe
+optics-kind-parabola = Lustro paraboliczne
+optics-kind-lens = Soczewka
+# A row's title: $kind is one of the four kinds above, $letter the element's letter on the view (A to D).
+optics-element = { $kind } { $letter }
+optics-remove-hover = Usuń.
+optics-from-x = Od x
+optics-from-y = Od y
+optics-to-x = Do x
+optics-to-y = Do y
+optics-ends-hover = Gdzie leżą jego końce, we własnych współrzędnych widoku ogólnego.
+optics-vertex-x = Wierzchołek x
+optics-vertex-y = Wierzchołek y
+optics-focus-x = Ognisko x
+optics-focus-y = Ognisko y
+optics-parabola-hover = Jego wierzchołek i ognisko: otwiera się w stronę ogniska, a odległość między nimi to jego ogniskowa.
+optics-bulge = Wygięcie
+optics-bulge-hover = Jak bardzo jest wygięte: 1 to półokrąg, mniej jest bardziej płaskie, a ujemne wygięcie wygina się w drugą stronę.
+optics-focal = Ogniskowa
+optics-focal-hover = Gdzie zbiera orbity przecinające ją na wprost: krótsza jest silniejsza, a ujemna ogniskowa zamiast tego je rozprasza.
+optics-half = Połowa szerokości
+optics-half-hover = Jak daleko sięga na każdą stronę swojej osi.
+optics-strength = Siła
+optics-strength-hover = Jaką część zmiany kierunku daje: 0 żadnej, 1 całą.
+# The box beside each element's title that chooses which side it acts from.
+optics-side-hover = Z której strony działa. Element działający tylko z jednej strony przepuszcza na wprost orbity z drugiej strony, jak lustro weneckie, a ta strona jest w widoku zakreskowana. Przód lustra lub soczewki to jego lewa strona, patrząc od pierwszego końca do drugiego; przód lustra wklęsłego lub parabolicznego to jego wklęsła strona.
+optics-side-both = Obie strony
+optics-side-front = Tylko przód
+optics-side-back = Tylko tył
+optics-softness = Miękkość krawędzi
+optics-softness-hover = Jak łagodnie działają, dla wszystkich naraz: każda zmiana kierunku narasta, gdy krok orbity oddala się od ostatniej zmiany, i zanika ku końcom elementu, dzięki czemu obraz nie ma szwów. 0 daje twarde krawędzie, ostre, ale ze szwami.
 panel-method-no-statistics = { $family } nie zapisuje statystyk orbity, więc ta metoda koloruje cały widok jednym kolorem. Wybierz inną metodę.
 panel-stripe-density = Gęstość pasków
 panel-stripe-tail = Tylko ogon (głęboki zoom)
