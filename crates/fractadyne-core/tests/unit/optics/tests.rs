@@ -699,7 +699,7 @@ fn the_reference_takes_the_hop_and_records_its_meetings() {
     );
     assert!(len > 10, "the orbit escaped at once: {len}");
     let (mut zx, mut zy) = (zero.clone(), zero.clone());
-    let mut met = 0;
+    let (mut met, mut fixed) = (0, 0);
     for n in 0..(len as usize - 1) {
         let wx = zx
             .mul(&zx, p, RM)
@@ -714,6 +714,26 @@ fn the_reference_takes_the_hop_and_records_its_meetings() {
             .collect();
         assert_eq!(trace.step(n).0, &want[..], "step {n}");
         met += want.len();
+        // Its fixes too, in the step whose stages they come from (a stage past the first only in a
+        // step that met something).
+        let mut one = OpticsTrace::default();
+        one.push_step(&stages);
+        let (got, want_f) = (trace.step(n).1, one.step(0).1);
+        assert_eq!(got.len(), want_f.len(), "step {n}: its fixes");
+        for (a, b) in got.iter().zip(want_f) {
+            assert!(
+                (a.stage, a.elem, a.root, a.r) == (b.stage, b.elem, b.root, b.r)
+                    && a.disc.to_bits() == b.disc.to_bits(),
+                "step {n}: {a:?} against {b:?}"
+            );
+            assert!(
+                usize::from(a.stage) <= want.len(),
+                "step {n}: a fix at stage {} of {} meetings",
+                a.stage,
+                want.len()
+            );
+        }
+        fixed += got.len();
         let (sx, sy) = sample(&orbit, n + 1);
         let (ex, ey) = (crate::to_f64(&nx), crate::to_f64(&ny));
         assert!(
@@ -723,11 +743,21 @@ fn the_reference_takes_the_hop_and_records_its_meetings() {
         );
         (zx, zy) = (nx, ny);
     }
-    assert!(met > 3, "only {met} meetings: the test is idle");
+    assert!(
+        met > 3 && fixed > 3,
+        "only {met} meetings and {fixed} fixes: the test is idle"
+    );
     assert_eq!(
-        trace.start.len(),
-        len as usize,
-        "one start a step and one more"
+        (trace.start.len(), trace.fix_start.len()),
+        (len as usize, len as usize),
+        "one start a step and one more, for the meetings and the fixes"
+    );
+    assert_eq!(
+        trace.ends.len(),
+        (0..trace.steps())
+            .filter(|&n| !trace.step(n).0.is_empty())
+            .count(),
+        "an end for each step that met something"
     );
     // Strength 0: no element, the plain orbit bit for bit and no record.
     let weak = Masses::default().with_optics(Optics::new(
@@ -969,4 +999,154 @@ fn a_deep_orbit_by_differences_matches_the_high_precision_orbit() {
         agree >= 23,
         "{agree} of {total} pixels agree with their own orbits ({counts:?})"
     );
+}
+
+/// The clearance (`Optics::clearance`, what lets the card skip the difference step of a step whose
+/// reference met nothing): never more than the segment's distance from the element (brute force over
+/// points along both); a line's or lens's that distance (to within the sampling); and wherever it is
+/// above 0, the hop meets nothing.
+#[test]
+fn the_clearance_is_a_lower_bound_the_hop_agrees_with() {
+    let mut rng = Rng(0x5eed_c1ea);
+    for shape in [line(), lens(), arc(), bowl(), parabola()] {
+        let o = optics(&[shape], 0.0);
+        let g = o.geoms()[0];
+        let (a, u, n) = (g.a, g.u, (-g.u.1, g.u.0));
+        let along = |s: f64| match g.kind {
+            Kind::Line | Kind::Lens => (a.0 + u.0 * g.len * s, a.1 + u.1 * g.len * s),
+            Kind::Arc => {
+                let phi = (2.0 * s - 1.0) * 2.0 * g.extra.atan();
+                let (c, sn) = (phi.cos(), phi.sin());
+                (
+                    a.0 + g.len * (u.0 * c - u.1 * sn),
+                    a.1 + g.len * (u.0 * sn + u.1 * c),
+                )
+            }
+            Kind::Parabola => {
+                let x = (2.0 * s - 1.0) * g.extra;
+                let y = x * x / (4.0 * g.len);
+                (a.0 + u.0 * y + n.0 * x, a.1 + u.1 * y + n.1 * x)
+            }
+        };
+        let pts: Vec<(f64, f64)> = (0..=500).map(|k| along(f64::from(k) / 500.0)).collect();
+        let (mut clear, mut far) = (0, 0.0f64);
+        for _ in 0..400 {
+            let z = (rng.range(-2.2, 1.2), rng.range(-1.4, 1.4));
+            let r = 10f64.powf(rng.range(-4.0, 0.3));
+            let ang = rng.range(0.0, std::f64::consts::TAU);
+            let w = (z.0 + r * ang.cos(), z.1 + r * ang.sin());
+            let c = o.clearance(z, w);
+            let mut d = f64::INFINITY;
+            for i in 0..=100 {
+                let t = f64::from(i) / 100.0;
+                let q = (z.0 + (w.0 - z.0) * t, z.1 + (w.1 - z.1) * t);
+                for p in &pts {
+                    d = d.min(((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2)).sqrt());
+                }
+            }
+            assert!(
+                c <= d + 1e-12,
+                "{shape:?}: a clearance of {c} above the distance {d}"
+            );
+            if c > 0.0 {
+                clear += 1;
+                assert_eq!(
+                    o.hop(z, w),
+                    w,
+                    "{shape:?}: a clearance of {c} and the hop met it"
+                );
+                if matches!(g.kind, Kind::Line | Kind::Lens) {
+                    far = far.max(d - c);
+                }
+            }
+        }
+        assert!(clear > 100, "{shape:?}: only {clear} of 400 segments clear");
+        assert!(
+            far < 0.02,
+            "{shape:?}: a line's clearance {far} short of its distance"
+        );
+    }
+}
+
+/// An orbit that settles on its point (inside the main cardioid) with elements far off records nothing
+/// once settled: a ray of no length grazes no curve (it once kept two fixes a step for the arc and the
+/// parabola, and the card ran its whole step every step there); and every step's segment keeps clear.
+#[test]
+fn a_settled_orbit_records_nothing_for_elements_it_never_nears() {
+    let p = 256;
+    let far = |shape: Shape| el(shape);
+    let o = Optics::new(
+        [
+            far(Shape::Line {
+                ax: 3.0,
+                ay: 3.0,
+                bx: 4.0,
+                by: 3.0,
+            }),
+            far(Shape::Arc {
+                ax: -3.0,
+                ay: 3.0,
+                bx: -4.0,
+                by: 3.0,
+                bulge: 0.5,
+            }),
+            far(Shape::Parabola {
+                vx: 3.0,
+                vy: -3.0,
+                fx: 4.0,
+                fy: -3.0,
+                half: 0.5,
+            }),
+            far(Shape::Lens {
+                ax: -3.0,
+                ay: -3.0,
+                bx: -4.0,
+                by: -3.0,
+                focal: 0.5,
+            }),
+        ],
+        SOFTNESS_DEFAULT,
+    );
+    let m = Masses::default().with_optics(o.clone());
+    let zero = hp(0.0);
+    let (orbit, len, _, _, trace) = crate::reference_orbit_masses_ovt(
+        &zero,
+        &zero,
+        &hp(-0.1),
+        &hp(0.1),
+        crate::formula::MANDELBROT,
+        &m,
+        2000,
+        p,
+        false,
+    );
+    assert_eq!(len, 2001, "inside: it runs every step");
+    let settled = (0..trace.steps())
+        .filter(|&n| sample(&orbit, n) == sample(&orbit, n + 1))
+        .count();
+    assert!(settled > 1000, "the orbit settles ({settled} steps)");
+    // A hop of no length (an orbit settled at the build's bits exactly, as a 193-bit build of this one
+    // does from step 131): A = B = disc = 0 for each curve, which is no grazing.
+    for (x, y) in [(-0.0975, 0.0837), (0.0, 0.0), (-3.5, 3.0), (3.0, -3.0)] {
+        let (_, stages) = o.hop_hp(&hp(x), &hp(y), &hp(x), &hp(y), p);
+        let mut one = OpticsTrace::default();
+        one.push_step(&stages);
+        assert!(
+            one.step(0).1.iter().all(|f| f.root != 2),
+            "a hop of no length at ({x}, {y}) grazes"
+        );
+    }
+    for n in 0..trace.steps() {
+        let (ms, fs) = trace.step(n);
+        assert!(ms.is_empty(), "step {n}: a meeting");
+        assert!(
+            fs.iter().all(|f| f.root != 2),
+            "step {n}: a grazing fix for a ray of length {:?}",
+            (sample(&orbit, n), sample(&orbit, n + 1))
+        );
+        assert!(
+            o.clearance(sample(&orbit, n), sample(&orbit, n + 1)) > 1.0,
+            "step {n}: not clear"
+        );
+    }
 }

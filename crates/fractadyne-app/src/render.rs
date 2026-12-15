@@ -893,9 +893,12 @@ fn center_reference(inp: &RecomputeInputs) -> RecomputeResult {
     }
     let (rp, mut b) = best;
     // An explosive formula's escaping sample can be past what the GPU holds (`trim_reference`);
-    // the momentum's V samples keep one beside each that stays.
+    // the momentum's V samples keep one beside each that stays, and the mirrors' and lenses' record
+    // goes after them once the orbit is the length it will be (⛔cut with the V samples, it lost
+    // every step past the orbit's length: a frame read them as zeros, 2026-12-14).
     let len = fractadyne_gpu::custom::trim_reference(&mut b.o);
     b.v.truncate(b.o.len());
+    let v = after_orbit(&b.o, b.v, inp, &b.trace);
     finish_reference(
         rp,
         b.o,
@@ -907,7 +910,7 @@ fn center_reference(inp: &RecomputeInputs) -> RecomputeResult {
         inp,
         b.ref_ms,
         None,
-        b.v,
+        v,
     )
 }
 
@@ -1041,6 +1044,7 @@ fn pick_and_build(inp: &RecomputeInputs, overlap: bool) -> RecomputeResult {
                     cancel_sa.store(true, Ordering::Relaxed);
                 }
                 let sa_pre = sa.and_then(|h| h.join().ok()).filter(|_| sa_wanted);
+                let v = after_orbit(&b.o, b.v, inp, &b.trace);
                 let mut res = finish_reference(
                     rp,
                     b.o,
@@ -1052,7 +1056,7 @@ fn pick_and_build(inp: &RecomputeInputs, overlap: bool) -> RecomputeResult {
                     inp,
                     b.ref_ms,
                     sa_pre,
-                    b.v,
+                    v,
                 );
                 res.spec_build = "centre";
                 res.pick_centre_from_build = pick_diag.centre_from_build;
@@ -1621,6 +1625,7 @@ fn build_reference_from_point(
     inp: &RecomputeInputs,
 ) -> RecomputeResult {
     let b = build_orbit(&rp, orbit_iter, inp, false);
+    let v = after_orbit(&b.o, b.v, inp, &b.trace);
     finish_reference(
         rp,
         b.o,
@@ -1632,8 +1637,22 @@ fn build_reference_from_point(
         inp,
         b.ref_ms,
         None,
-        b.v,
+        v,
     )
+}
+
+/// What follows a built orbit in the reference buffer (`RecomputeResult::masses_v`): the momentum's V
+/// samples, and with mirrors or lenses their record after them ([`fractadyne_gpu::masses_after_orbit`]).
+fn after_orbit(
+    o: &[[f32; 4]],
+    v: Vec<[f32; 4]>,
+    inp: &RecomputeInputs,
+    trace: &fractadyne_core::optics::OpticsTrace,
+) -> Vec<[f32; 4]> {
+    match &inp.masses {
+        Some(m) => fractadyne_gpu::masses_after_orbit(o, v, m, trace),
+        None => v,
+    }
 }
 
 /// A fresh orbit build of one point: what `finish_reference` takes, plus its cost.
@@ -1641,6 +1660,8 @@ struct BuiltOrbit {
     o: Vec<[f32; 4]>,
     /// The masses' momentum's V samples, one beside each of `o`'s; empty without momentum.
     v: Vec<[f32; 4]>,
+    /// What each step's hop met, with mirrors or lenses (design/optics.md §13); empty without.
+    trace: fractadyne_core::optics::OpticsTrace,
     len: u32,
     tail: fractadyne_core::OrbitTail,
     orbit_prec: usize,
@@ -1688,6 +1709,7 @@ fn build_orbit(rp: &[fractadyne_core::BigFloat; 2], orbit_iter: u32, inp: &Recom
     let cap = build_cap(orbit_iter, inp);
     let mut fe = Vec::new();
     let mut v = Vec::new();
+    let mut trace = fractadyne_core::optics::OpticsTrace::default();
     let (o, len, tail) = match &inp.custom {
         // Only a formula with a perturbed step reaches here, and those evaluate in bignum (no
         // division or functions) with every parameter supplied.
@@ -1699,9 +1721,10 @@ fn build_orbit(rp: &[fractadyne_core::BigFloat; 2], orbit_iter: u32, inp: &Recom
         }
         None => match &inp.masses {
             // With masses: every step at full precision, no periodic stop (design/masses.md step 4),
-            // and with their momentum the velocity beside each sample (§17).
+            // with their momentum the velocity beside each sample (§17), and with mirrors or lenses
+            // what each step's hop met (design/optics.md §13), after them.
             Some(m) => {
-                let (o, len, tail, mv) = fc::reference_orbit_masses_vt(
+                let (o, len, tail, mv, tr) = fc::reference_orbit_masses_ovt(
                     &z0x,
                     &z0y,
                     &cx0,
@@ -1713,6 +1736,7 @@ fn build_orbit(rp: &[fractadyne_core::BigFloat; 2], orbit_iter: u32, inp: &Recom
                     inp.julia,
                 );
                 v = mv;
+                trace = tr;
                 (o, len, tail)
             }
             None => plain_orbit(
@@ -1731,6 +1755,7 @@ fn build_orbit(rp: &[fractadyne_core::BigFloat; 2], orbit_iter: u32, inp: &Recom
     BuiltOrbit {
         o,
         v,
+        trace,
         len,
         tail,
         orbit_prec,
@@ -4365,9 +4390,10 @@ impl FractadyneApp {
         // their momentum its velocity (§17).
         let (o, l, v) = match self.masses_now() {
             Some(m) => {
-                let (o, l, _, v) = fractadyne_core::reference_orbit_masses_vt(
+                let (o, l, _, v, trace) = fractadyne_core::reference_orbit_masses_ovt(
                     &z0x, &z0y, &cx0, &cy0, formula, &m, eff_iter, precision, julia,
                 );
+                let v = fractadyne_gpu::masses_after_orbit(&o, v, &m, &trace);
                 (o, l, v)
             }
             None => {
@@ -12224,8 +12250,8 @@ impl FractadyneApp {
         // those with their term.
         let walk = params.period_walk();
         let shape = params.shape_pipelines();
-        let masses = params.masses_pipelines();
-        if (tier != fractadyne_gpu::TrapTier::Base || walk || shape || masses)
+        let masses = params.mass_term();
+        if (tier != fractadyne_gpu::TrapTier::Base || walk || shape || masses.on())
             && fractal != FractalKind::Custom
         {
             if let Some(rs) = self.render_state.as_ref() {
@@ -12254,12 +12280,12 @@ impl FractadyneApp {
                     );
                 }
             }
-        } else if params.chunk_range.is_some() && masses {
+        } else if params.chunk_range.is_some() && masses.on() {
             // ...and a walk with masses but no trap, their term's own chunk pass (design/masses.md
             // §14), built the first time one walks.
             if let Some(rs) = self.render_state.as_ref() {
                 let t = std::time::Instant::now();
-                if fractadyne_gpu::prepare_masses_chunk_now(rs, params.mode == 2) {
+                if fractadyne_gpu::prepare_masses_chunk_now(rs, params.mode == 2, masses) {
                     let ms = t.elapsed().as_secs_f64() * 1000.0;
                     self.perf.ui_compile_ms += ms;
                     crate::diag::log_line(

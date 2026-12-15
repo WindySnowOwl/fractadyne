@@ -1054,11 +1054,6 @@ fn run_orbit_gen<B: RefBackend>(
     let optics = masses
         .filter(|(m, _)| m.optics().active())
         .map(|(m, p)| (m.optics(), p));
-    if let (Some(tr), Some(_)) = (trace.as_deref_mut(), optics) {
-        if tr.start.is_empty() {
-            tr.start.push(0);
-        }
-    }
     let escape2 = ref_escape2(formula);
     // THE MASSES' MOMENTUM (design/masses.md §17): v ← μ·v + Σ F(Z_n), Z_{n+1} = f(Z_n, c) + v, from
     // v₀ = 0. The velocity rides in Phoenix's previous-iterate slot (`zpx`, `zpy`, no formula with

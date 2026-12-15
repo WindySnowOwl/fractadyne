@@ -137,7 +137,7 @@ The rules the method needs:
 | 1    | ✅ The evidence in the prototype (2026-12-14, §2, §3, §10): arcs and parabolas at depth; df32 and 24 bits; the budget and the way flown; hard edges at depth; defaults; related work |
 | 2    | ✅ Core (2026-12-14, §11): the elements, the f64 CPU twin, the high-precision hop and its stages, the difference step; joining the reference orbit's build is step 4's               |
 | 3    | ✅ GPU direct mode (2026-12-14, §12): the hop in df32 in the masses' pipelines; frames without elements, and with masses only, bit for bit; the cost measured and priced             |
-| 4    | Deep: the difference step in df32 and floatexp; its speed measured; BLA only if it is needed                                                                                         |
+| 4    | ✅ Deep (2026-12-15, §13): the difference step in df32 and floatexp from the reference's record; right to the card's arithmetic's reach at 1e10x to 1e60x; priced; no BLA            |
 | 5    | Plumbing: view files, tours (places, strength, softness and focal length glide), the session, the command line, keys                                                                 |
 | 6    | The interface: one list with the masses, handles to drag (ends, middle, the curve's bulge), markers live and in tours, Help in 15 languages                                          |
 | 7    | The orbit overlay's corners                                                                                                                                                          |
@@ -308,3 +308,61 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
    orbit at 256 bits (15 different counts; with the hop's difference left out, 0 of 25). Sabotaged and caught:
    no fixes, the pixel's line root dropped, the rest as W − Q. Not caught: 1 − t carried wrongly across a
    step the reference takes alone (it needs both near the end of their hops in one stage).
+
+### Part b: the card (2026-12-15)
+
+1. **The record** (`fractadyne_gpu::optics_record`): row 0 the steps; a table, two steps a row, each step's entry
+   or, for a step that met nothing and came near no boundary, its CLEARANCE; then the entries: `(meetings, fixes)`,
+   the step's end before the hop where it met something, three rows a meeting (element and root; t, s; 1 − t,
+   1 − s, each df32), three a fix. Every whole number is an f32's exact value, split in 65536s where it may be
+   large: a u32's bits could be flushed as a denormal (the shader's own lesson, `info_iter`).
+2. **Where it goes:** after the orbit and the momentum's V samples, which `masses_after_orbit` makes exactly as
+   many as the orbit's samples; `optic_head.z` says where it starts. A frame with elements takes no BLA tree.
+   ⛔The reference build cut what follows the orbit to the orbit's length, a line written for the V samples:
+   it cut the record, and the card read zeros past its end, so every pixel lost its meetings from the step
+   the record outgrew the orbit (the lens views, whose records are long, failed at once; the line's, short,
+   did not). The record now goes on after the trim, and an export refuses one that is not whole
+   (`optics_record_whole`, `GpuError::OpticsRecordShort`).
+3. **⛔The fixes were stored one step early** (4a: the reference loop pushed the meetings' first start before
+   `push_step` could push both): harmless in f64, where the core's tests ran, fatal on the card, whose sums keep
+   one f32. The reference test now checks every step's fixes against its own stages.
+4. **⛔A ray of no length counted as grazing.** An orbit settled on its point at the build's bits has a hop of
+   no length: A = B = disc = 0 passed `|disc| <= 1e-4 B²`, so every settled step kept two fixes for each curve
+   and lost the card's skip (four elements far off cost six times one). Grazing now needs a ray (A > 0, B² in
+   f64's range); tested on hops of no length.
+5. **The shader** (`optics_delta`, `optics_delta_fe`): core `delta_hop_from` in df32, the reference's stages
+   rebuilt from Z_n, its end before the hop and the record; one pass over the elements a stage (one copy of the
+   roots' code), the reference's turn shared by the steps that need it, a loop bound the compiler cannot see.
+   Floatexp passes the differences scaled by their shared exponent: `op_up` and `op_down` keep every ldexp's
+   own exponent within ±120 (WGSL leaves more undefined) and saturate at 2^100; a step whose differences part
+   past that (a meeting only one has, mid-hop) stops there: such a pixel is a glitch at any precision. The
+   clearance skip: a pixel nearer the reference's segment than its clearance meets nothing (its segment lies
+   that near the reference's).
+6. **Its own module.** Behind a pipeline constant alone (`OPTICS`) the driver still inlined the deep step into
+   every frame's pipelines before dropping it: frames with no masses compiled 10% longer (11.0 to 12.2 s,
+   RTX 3080, cold). As the period's walk's: its calls (marked `@@OPTICS`) and its whole block of functions are
+   blanked in every module but `renderer_wgsl_optics`, built for a frame with an active element (`MassTerm`:
+   none, masses, masses with elements, in the pipeline slots and caches). Cold compiles of frames without
+   elements, with and without masses, now as main's within noise.
+7. **The cold compile with elements:** 155 s and 5.6 GB at first (the 17-trip loop unrolled, the roots twice,
+   the turn four times); 63 s (df32's chunk pipeline) and 17 s (floatexp's) on the RTX 3080 now. DX12's compiler
+   did not finish in 15 minutes; the app uses DX12 only when asked (`WGPU_BACKEND`). ⛔OPEN: the live window
+   compiles on the UI thread: a minute's wait the first time a frame with elements goes deep.
+8. **Checks** (`optruth`, scratch: every pixel's own orbit by core `hop_hp`; a pixel is STEADY when its count
+   stays put with the pixel moved 0.001 px four ways; 9x9 pixels a view): steady pixels right on the card —
+   1e10x: line 14/14, all four 11/11, parabola 30/30, lens 49/49; 1e20x: 15/17, 25/25, 49/50; 1e30x
+   (floatexp): 23/24, 9/9; 1e45x: 31/31, 45/45; 1e60x: all four 25/26 (the other views' grids there have two
+   counts and prove nothing). The misses are long inside orbits the card lets escape: an f32 copy of the
+   shader misses the same pixels (15/17, 49/50), the f64 method none (17/17, 50/50, 26/26; one at 1e30x even
+   f64 misses). So the card is right to its sums' reach, as direct mode was (§12 item 6). Two CPU models found
+   the faults above: the method in f64 (core `delta_hop_from` per pixel) and the shader ported line by line
+   (f64 and pure f32, reading the packed record); per-step comparison showed the port equal to the core, and
+   coded escapes in a diagnostic shader showed which branch the card took first.
+9. **Bit for bit:** frames without elements (21 shallow, 11 deep, 10 with masses) as main's build draws them;
+   direct frames with elements as step 3's; `--gputest`'s 131 verdict lines as main's.
+10. **The price** (RTX 3080): per executed step, elements no orbit nears 0.25 ns in df32 and 0.46 in floatexp
+    (plain 0.044 and 0.10: carrying the step's code costs most of it, the skip little); a line met nearly every
+    step 9.2 and 6.3 times that, four met 15.4 and 13.2: priced 55 to 92 plain steps (df32) and 30 to 62
+    (floatexp); one chain 22.6 to 55.5 us a step, priced four times; direct steps 500 to 1300.
+11. **Open:** the live window's first deep compile (item 7); elements far off still cost five times a plain
+    step (item 10); PLUTO's cards; the live view with elements at depth not yet looked at.

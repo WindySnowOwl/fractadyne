@@ -465,15 +465,23 @@ pub const FIX_MARGIN: f64 = 1e-4;
 /// `meetings[start[n]..start[n + 1]]` and `fixes[fix_start[n]..fix_start[n + 1]]`. All the deep
 /// difference step stores: the rest of each stage (its start, its end, every element's roots, the
 /// fade's state) it works out again from Z_n, the step's end before the hop and these (design §13).
+/// That end is Z_{n+1} where the step met nothing; `ends` holds it, in order, for each step that met
+/// something.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OpticsTrace {
     pub start: Vec<u32>,
     pub meetings: Vec<Meeting>,
     pub fix_start: Vec<u32>,
     pub fixes: Vec<Fix>,
+    pub ends: Vec<(f64, f64)>,
 }
 
 impl OpticsTrace {
+    /// How many steps it holds.
+    pub fn steps(&self) -> usize {
+        self.start.len().saturating_sub(1)
+    }
+
     /// Add one step's meetings and fixes, from its stages ([`Optics::hop_hp`]).
     pub fn push_step(&mut self, stages: &[Stage]) {
         if self.start.is_empty() {
@@ -482,6 +490,9 @@ impl OpticsTrace {
         }
         for h in stages.iter().filter_map(|s| s.hit) {
             self.meetings.push(Meeting::of(&h));
+        }
+        if let Some(first) = stages.first().filter(|s| s.hit.is_some()) {
+            self.ends.push(first.w);
         }
         for (k, st) in stages.iter().enumerate() {
             for (i, (rs, aux)) in st.roots.iter().enumerate() {
@@ -492,7 +503,13 @@ impl OpticsTrace {
                     r,
                     disc,
                 };
-                let grazing = aux.len() == 5 && aux[3].abs() <= FIX_MARGIN * aux[1] * aux[1];
+                // A ray of no length (an orbit settled on its point: A = B = disc = 0, or B² below
+                // f64's range) grazes nothing: `0 <= 0` once made every settled step keep two fixes
+                // and lose the card's skip (2026-12-15).
+                let grazing = aux.len() == 5
+                    && aux[0] > 0.0
+                    && aux[1] * aux[1] > 0.0
+                    && aux[3].abs() <= FIX_MARGIN * aux[1] * aux[1];
                 if grazing {
                     let zero = Root {
                         t: 0.0,
@@ -602,6 +619,18 @@ impl Optics {
             left -= used;
         }
         out
+    }
+
+    /// A lower bound on how far the segment from z to w keeps from every active element (0 where it
+    /// may touch one): a pixel whose start and end both lie nearer the reference's than this meets
+    /// nothing, as its whole segment lies that near the reference's (the card skips its difference
+    /// step there, design §13).
+    pub fn clearance(&self, z: (f64, f64), w: (f64, f64)) -> f64 {
+        let (z, w) = (v(z), v(w));
+        self.geoms()
+            .iter()
+            .map(|g| clearance(g, &z, &w))
+            .fold(f64::INFINITY, f64::min)
     }
 
     /// [`Optics::delta_hop`] from a reference hop's stored meetings and fixes ([`Optics::stages_of`]):
@@ -1361,6 +1390,76 @@ fn dturn(g: &Geom, q: &V, r: &V, dq: &V, dr: &V) -> V {
             let sc = c2.sqrt();
             let dsc = dc2 / ((c2 + dc2).sqrt() + sc);
             u.mulc(&P::new(ds * (sc + dsc) + s * dsc, sg * dsc))
+        }
+    }
+}
+
+/// How far p is from the segment a–b.
+fn point_seg(p: &V, a: &V, b: &V) -> f64 {
+    let ab = b.sub(a);
+    let l2 = ab.abs2();
+    let t = if l2 > 0.0 {
+        (p.sub(a).dot(&ab) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    p.sub(&a.add(&ab.scale(&t))).abs2().sqrt()
+}
+
+/// How far apart the segments p1–p2 and q1–q2 are: 0 where they cross or touch (or lie on one line).
+fn seg_seg(p1: &V, p2: &V, q1: &V, q2: &V) -> f64 {
+    let side = |a: &V, b: &V, c: &V| b.sub(a).cross(&c.sub(a));
+    let (o1, o2) = (side(p1, p2, q1), side(p1, p2, q2));
+    let (o3, o4) = (side(q1, q2, p1), side(q1, q2, p2));
+    if o1 * o2 <= 0.0 && o3 * o4 <= 0.0 {
+        return 0.0;
+    }
+    point_seg(p1, q1, q2)
+        .min(point_seg(p2, q1, q2))
+        .min(point_seg(q1, p1, p2))
+        .min(point_seg(q2, p1, p2))
+}
+
+/// A lower bound on how far the segment z–w keeps from one element: a line or lens exactly; an arc,
+/// from its whole circle; a parabola, from the box its arc fills (across ±half-width, along the axis
+/// to half-width²/4f).
+fn clearance(g: &Geom, z: &V, w: &V) -> f64 {
+    let a = v(g.a);
+    let u = v(g.u);
+    match g.kind {
+        Kind::Line | Kind::Lens => seg_seg(z, w, &a, &a.add(&u.scale(&g.len))),
+        Kind::Arc => {
+            let near = point_seg(&a, z, w);
+            let far = z.sub(&a).abs2().sqrt().max(w.sub(&a).abs2().sqrt());
+            if near > g.len {
+                near - g.len
+            } else if far < g.len {
+                g.len - far
+            } else {
+                0.0
+            }
+        }
+        Kind::Parabola => {
+            let n = P::new(-u.y, u.x);
+            let depth = g.extra * g.extra / (4.0 * g.len);
+            let inside = |p: &V| {
+                let q = p.sub(&a);
+                let (x, y) = (n.dot(&q), u.dot(&q));
+                x.abs() <= g.extra && (0.0..=depth).contains(&y)
+            };
+            if inside(z) || inside(w) {
+                return 0.0;
+            }
+            let c = |x: f64, y: f64| a.add(&n.scale(&x)).add(&u.scale(&y));
+            let k = [
+                c(-g.extra, 0.0),
+                c(g.extra, 0.0),
+                c(g.extra, depth),
+                c(-g.extra, depth),
+            ];
+            (0..4)
+                .map(|i| seg_seg(z, w, &k[i], &k[(i + 1) % 4]))
+                .fold(f64::INFINITY, f64::min)
         }
     }
 }

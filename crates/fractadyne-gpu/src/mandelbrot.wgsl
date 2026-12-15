@@ -1191,6 +1191,15 @@ struct IterU {
 // the fractal's own step: no series skip, BLA, renormalized step, df32 tail, critical orbit or
 // period walk (design step 4). Never in the chunk passes: a frame with masses runs whole.
 override MASSES: bool = false;
+// THE MIRRORS AND LENSES (design/optics.md): inside the masses' pipelines, compiled in only for a
+// frame with an active element (lib.rs `iter_constants`), so a frame with masses alone compiles and
+// runs as it did. The deep difference step is long: without it in their pipelines, the masses' cold
+// compile is what it was.
+// ⛔AND THEIR CALLS ARE IN THE MIRRORS' MODULE ALONE (lib.rs `renderer_wgsl_optics`), as the period's
+// walk's: every other module has their lines blanked (each ends `@@OPTICS`). Behind this constant
+// alone, the driver still inlined the deep step into every frame's pipelines before dropping it:
+// a frame with no masses compiled 10% longer (RTX 3080, 2026-12-15).
+override OPTICS: bool = false;
 
 // Σ F(z) in df32: core `Masses::force`'s arithmetic, each setting in df32 (`mass_rows`).
 fn masses_df(z: Cdf) -> Cdf {
@@ -1316,6 +1325,8 @@ fn masses_v_fe(v: Fe, f: Fe) -> Fe {
     return fe_add(fe_norm(cset(df_mul(v.m.re, mu), df_mul(v.m.im, mu)), v.e), f);
 }
 
+// ==OPTICS_BEGIN: from here to its end, the mirrors' and lenses' functions, blanked whole in every module
+// but theirs (lib.rs `renderer_wgsl_optics`): nothing else calls them.
 // THE MIRRORS AND LENSES (design/optics.md): the hop from z to w read as a straight ray; where it
 // first meets an element at q, the rest of the hop r = w − q is turned (a mirror: u²·conj(r), u its
 // tangent at q; a thin lens: the slope against its axis changed by −h/f, the length kept) by a share
@@ -1355,6 +1366,13 @@ struct OpRoots {
     t1: vec2<f32>,
     s1: vec2<f32>,
     n: u32,
+    // What the deep difference step needs (core `RootsN::aux`): a line's or lens's D in a0; a
+    // curve's A, B, G, disc and √disc (0 when disc ≤ 0) in a0..a4.
+    a0: vec2<f32>,
+    a1: vec2<f32>,
+    a2: vec2<f32>,
+    a3: vec2<f32>,
+    a4: vec2<f32>,
 };
 fn op_roots(k: u32, z: Cdf, d: Cdf) -> OpRoots {
     var o: OpRoots;
@@ -1364,6 +1382,7 @@ fn op_roots(k: u32, z: Cdf, d: Cdf) -> OpRoots {
     let le = iu.optic_rows[5u * k + 2u];
     if (kind == 0.0 || kind == 3.0) {
         let dn = cd_cross(d, u);
+        o.a0 = dn;
         if (dn.x == 0.0) { return o; }
         let p = c_sub(op_vec(iu.optic_rows[5u * k]), z);
         o.t0 = df_div(cd_cross(p, u), dn);
@@ -1390,8 +1409,13 @@ fn op_roots(k: u32, z: Cdf, d: Cdf) -> OpRoots {
         qg = df_sub(df_mul(pp.im, pp.im), df_mul(df_two(f2), pp.re));
     }
     let disc = df_sub(df_mul(qb, qb), df_mul(qa, qg));
+    o.a0 = qa;
+    o.a1 = qb;
+    o.a2 = qg;
+    o.a3 = disc;
     if (disc.x <= 0.0) { return o; }
     let sq = df_sqrt(disc);
+    o.a4 = sq;
     for (var j = 0u; j < 2u; j = j + 1u) {
         let sg = select(1.0, -1.0, j == 0u);
         // The form that adds two numbers of one sign: (±√disc − B)/A or G/(−B ∓ √disc).
@@ -1514,6 +1538,648 @@ fn optics_hop(z0: Cdf, w0: Cdf) -> Cdf {
     }
     return w;
 }
+// ---- THE MIRRORS AND LENSES AT DEPTH (design/optics.md §13 part b): core `Optics::delta_hop_from` ----
+//
+// The pixel's hop as a difference from the reference's, every difference worked out from differences.
+// The reference's hop is rebuilt here stage by stage from Z_n, its end before the hop (Z_{n+1} where it
+// met nothing, else stored) and its RECORD, which follows the orbit and the momentum's V samples
+// (lib.rs `optics_record`; its first row at `optic_head.z`): each meeting's root, and the FIXES, the
+// exact roots near a boundary and a grazing curve's discriminant. A root carries t, s, 1 − t and 1 − s
+// (`OpRoot`, each df32). A step whose reference met nothing and came near no boundary stores instead
+// how far its segment keeps from every element: a pixel nearer to it than that meets nothing either.
+//
+// The differences come scaled by 2^-e (`e` 0 in the df32 mode; the floatexp mode passes their shared
+// exponent): `op_up` takes one to its true size where it meets a value of order 1, `op_down` a true
+// value to the scale, at most 2^100 (`OP_BIG`). A second-order term below f32's range is 0, right to
+// the precision kept. Where a pixel's hop parts from the reference's by more than the scale holds (a
+// meeting only one of them has at a hop's end, or mid-hop), the step stops there: at a hop's end
+// nothing follows, and mid-hop such a pixel is a glitch at any precision (design §13).
+const OP_NONE: u32 = 0xFFFFFFFFu;
+const OP_BIG: f32 = 1.2676506e30; // 2^100
+
+struct OpRoot {
+    ts: vec4<f32>, // (t hi, t lo, s hi, s lo)
+    tcs: vec4<f32>, // 1 − t and 1 − s, the same way
+};
+fn op_root_of(t: vec2<f32>, s: vec2<f32>) -> OpRoot {
+    var r: OpRoot;
+    r.ts = vec4<f32>(t, s);
+    r.tcs = vec4<f32>(df_sub(dfc(1.0), t), df_sub(dfc(1.0), s));
+    return r;
+}
+
+// x·2^e and x·2^-e, every ldexp's own exponent kept within ±120 (WGSL leaves a larger one undefined).
+fn op_up(x: vec2<f32>, e: i32) -> vec2<f32> {
+    if (e == 0) { return x; }
+    if (e < -250) { return vec2<f32>(0.0, 0.0); }
+    let k = clamp(e, -120, 120);
+    let r = min(e, 240) - k;
+    return vec2<f32>(ldexp(ldexp(x.x, k), r), ldexp(ldexp(x.y, k), r));
+}
+fn op_down(x: vec2<f32>, e: i32) -> vec2<f32> {
+    if (e == 0 || x.x == 0.0) { return x; }
+    let k = clamp(-e, -240, 240);
+    if (k > 0 && abs(x.x) >= ldexp(1.0, max(100 - k, -126))) { return vec2<f32>(sign(x.x) * OP_BIG, 0.0); }
+    let k1 = clamp(k, -120, 120);
+    return vec2<f32>(ldexp(ldexp(x.x, k1), k - k1), ldexp(ldexp(x.y, k1), k - k1));
+}
+fn op_cup(a: Cdf, e: i32) -> Cdf { return cset(op_up(a.re, e), op_up(a.im, e)); }
+fn op_cdown(a: Cdf, e: i32) -> Cdf { return cset(op_down(a.re, e), op_down(a.im, e)); }
+fn df_neg(a: vec2<f32>) -> vec2<f32> { return vec2<f32>(-a.x, -a.y); }
+fn df_min(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> { return select(b, a, df_sub(a, b).x <= 0.0); }
+// |re| + |im| by the high words: at least |a| to f32's last bit, for the reach test.
+fn op_l1(a: Cdf) -> f32 { return abs(a.re.x) + abs(a.im.x); }
+
+// Whether s is nearer the element's start than its end, and how near the nearer end is.
+fn op_lower(s: vec2<f32>) -> bool { return df_sub(s, dfc(0.5)).x < 0.0; }
+fn op_near_end(s: vec2<f32>, sc: vec2<f32>) -> vec2<f32> { return select(sc, s, op_lower(s)); }
+// The share a meeting gives (core `fade`), with 1 − s kept apart.
+fn op_fade4(x: vec2<f32>, s: vec2<f32>, sc: vec2<f32>) -> vec2<f32> {
+    if (iu.optic_head.y == 1u) { return dfc(1.0); }
+    return df_mul(op_ramp(df_mul(x, iu.optic_soft.xy)), op_ramp(df_mul(op_near_end(s, sc), iu.optic_soft.zw)));
+}
+// ramp(x + dx) − ramp(x) (core `dramp`), dx and the result scaled.
+fn op_dramp(x: vec2<f32>, dx: vec2<f32>, e: i32) -> vec2<f32> {
+    let sdx = op_up(dx, e);
+    let y = df_add(x, sdx);
+    if (x.x > 0.0 && df_sub(x, dfc(1.0)).x < 0.0 && y.x > 0.0 && df_sub(y, dfc(1.0)).x < 0.0) {
+        let a = df_mul_f32(df_add(df_two(x), sdx), 3.0);
+        let b = df_mul_f32(df_add(df_add(df_mul_f32(df_mul(x, x), 3.0), df_mul_f32(df_mul(x, sdx), 3.0)), df_mul(sdx, sdx)), 2.0);
+        return df_mul(dx, df_sub(a, b));
+    }
+    return op_down(df_sub(op_ramp(y), op_ramp(x)), e);
+}
+
+// The record: rows from `optic_head.z`, every whole number an f32's exact value (a u32's bits could
+// be flushed as a denormal), split in 65536s where it may be large.
+fn op_rec(i: u32) -> vec4<f32> { return reference[iu.optic_head.z + i]; }
+// Step n's place in the record, or OP_NONE and how far the reference's segment keeps from every
+// element (0 where it may come near one, and past the record's end).
+struct OpEntry {
+    at: u32,
+    clear: f32,
+};
+fn op_entry(n: u32) -> OpEntry {
+    var o: OpEntry;
+    o.at = OP_NONE;
+    o.clear = 0.0;
+    let head = op_rec(0u);
+    if (n >= u32(head.x) * 65536u + u32(head.y)) { return o; }
+    let row = op_rec(1u + n / 2u);
+    var p = row.xy;
+    if ((n & 1u) == 1u) { p = row.zw; }
+    if (p.y < 0.0) {
+        o.clear = p.x;
+        return o;
+    }
+    o.at = u32(p.x) * 65536u + u32(p.y);
+    return o;
+}
+
+// One stage of the reference's hop as rebuilt (core `Stage`): its ray, the fade's state as it began,
+// and the meeting it takes; the step's record with it.
+struct OpStage {
+    z: Cdf,
+    w: Cdf,
+    d: Cdf,
+    left: vec2<f32>,
+    flown: vec2<f32>,
+    rest: vec2<f32>,
+    big: OpRoot, // its meeting's root
+    j: u32, // which stage of the hop
+    hit: u32, // its meeting: 2 × element + root, or 99
+    m: u32, // the step's meetings,
+    f: u32, // its fixes,
+    mrow: u32, // and where each starts in the record
+    frow: u32,
+};
+// The stage's meeting from the record (by value: no pointer into a nested struct).
+fn op_stage_meet(s: OpStage) -> OpStage {
+    var st = s;
+    st.hit = 99u;
+    if (st.j < st.m) {
+        let r = st.mrow + 3u * st.j;
+        let ids = op_rec(r);
+        st.hit = 2u * u32(ids.x) + u32(ids.y);
+        var b: OpRoot;
+        b.ts = op_rec(r + 1u);
+        b.tcs = op_rec(r + 2u);
+        st.big = b;
+    }
+    return st;
+}
+// On past the stage's meeting (core `stages_of`): q, its place, and ee, the turn there less the rest.
+// f, the meeting's share: the fade at (F + T R) / (F + R), which the step has already worked out (`wr`).
+fn op_stage_next(s: OpStage, q: Cdf, ee: Cdf, f: vec2<f32>) -> OpStage {
+    var st = s;
+    let k = st.hit / 2u;
+    let b = st.big;
+    st.flown = df_add(st.flown, df_mul(b.ts.xy, st.rest));
+    st.rest = df_mul(st.rest, b.tcs.xy);
+    st.flown = df_mul(st.flown, df_sub(dfc(1.0), f));
+    let used = df_min(f, st.left);
+    let kk = df_mul(used, iu.optic_rows[5u * k + 4u].yz);
+    st.w = c_add(st.w, cd_scale(ee, kk));
+    st.z = q;
+    st.d = c_sub(st.w, q);
+    st.left = df_sub(st.left, used);
+    st.j = st.j + 1u;
+    return op_stage_meet(st);
+}
+
+// The reference's roots at element k in a stage: worked out again, then the record's fixes (a grazing
+// curve's discriminant before its roots: the record keeps that order) and the stage's meeting put in.
+struct OpRef {
+    r0: OpRoot,
+    r1: OpRoot,
+    n: u32, // bit j: root j exists
+    a0: vec2<f32>, // `OpRoots`' a0..a4
+    a1: vec2<f32>,
+    a2: vec2<f32>,
+    a3: vec2<f32>,
+    a4: vec2<f32>,
+};
+fn op_ref(st: OpStage, k: u32) -> OpRef {
+    let r = op_roots(k, st.z, st.d);
+    var o: OpRef;
+    o.n = r.n;
+    o.r0 = op_root_of(r.t0, r.s0);
+    o.r1 = op_root_of(r.t1, r.s1);
+    o.a0 = r.a0;
+    o.a1 = r.a1;
+    o.a2 = r.a2;
+    o.a3 = r.a3;
+    o.a4 = r.a4;
+    for (var q = 0u; q < st.f; q = q + 1u) {
+        let row = st.frow + 3u * q;
+        let ids = op_rec(row);
+        if (u32(ids.x) != st.j || u32(ids.y) != k) { continue; }
+        if (ids.z == 2.0) {
+            let disc = op_rec(row + 1u).xy;
+            o.a3 = disc;
+            o.a4 = df_sqrt(disc);
+            o.n = 0u;
+        } else {
+            var fr: OpRoot;
+            fr.ts = op_rec(row + 1u);
+            fr.tcs = op_rec(row + 2u);
+            if (ids.z == 0.0) {
+                o.r0 = fr;
+                o.n = o.n | 1u;
+            } else {
+                o.r1 = fr;
+                o.n = o.n | 2u;
+            }
+        }
+    }
+    if (st.hit / 2u == k) {
+        if ((st.hit & 1u) == 0u) {
+            o.r0 = st.big;
+            o.n = o.n | 1u;
+        } else {
+            o.r1 = st.big;
+            o.n = o.n | 2u;
+        }
+    }
+    return o;
+}
+
+// A pixel's root (core `Px`): the root, and its differences from the reference's, scaled.
+struct OpPx {
+    r: OpRoot,
+    dt: vec2<f32>,
+    ds: vec2<f32>,
+    has: bool, // the reference has the root too
+    ok: bool, // the pixel has it
+};
+struct OpPx2 {
+    p0: OpPx,
+    p1: OpPx,
+};
+fn op_px_of(big: OpRoot, dt: vec2<f32>, ds: vec2<f32>, e: i32) -> OpPx {
+    var p: OpPx;
+    let sdt = op_up(dt, e);
+    let sds = op_up(ds, e);
+    p.r.ts = vec4<f32>(df_add(big.ts.xy, sdt), df_add(big.ts.zw, sds));
+    p.r.tcs = vec4<f32>(df_sub(big.tcs.xy, sdt), df_sub(big.tcs.zw, sds));
+    p.dt = dt;
+    p.ds = ds;
+    p.has = true;
+    p.ok = true;
+    return p;
+}
+fn op_px_own(t: vec2<f32>, s: vec2<f32>) -> OpPx {
+    var p: OpPx;
+    p.r = op_root_of(t, s);
+    p.has = false;
+    p.ok = true;
+    return p;
+}
+
+// Element k's roots for the pixel's ray: the stage's plus dz at its start and dd along it, both scaled
+// (core `droots`).
+fn op_droots(st: OpStage, k: u32, dz: Cdf, dd: Cdf, e: i32) -> OpPx2 {
+    var res: OpPx2;
+    let rr = op_ref(st, k);
+    let kind = iu.optic_rows[5u * k + 4u].x;
+    let a = op_vec(iu.optic_rows[5u * k]);
+    let u = op_vec(iu.optic_rows[5u * k + 1u]);
+    let le = iu.optic_rows[5u * k + 2u];
+    let z = st.z;
+    let d = st.d;
+    let full = c_add(d, op_cup(dd, e));
+    if (kind == 0.0 || kind == 3.0) {
+        if ((rr.n & 1u) == 0u) {
+            // The reference's ray has no root here (it runs along the element, or has no length:
+            // its hop ended ON it): the pixel's own.
+            let dn = cd_cross(full, u);
+            if (dn.x == 0.0) { return res; }
+            let p = c_sub(a, c_add(z, op_cup(dz, e)));
+            res.p0 = op_px_own(df_div(cd_cross(p, u), dn), df_div(cd_cross(p, full), df_mul(dn, le.xy)));
+            return res;
+        }
+        let ddn = cd_cross(dd, u);
+        let den = df_add(rr.a0, op_up(ddn, e));
+        if (den.x == 0.0) { return res; }
+        let dt = df_div(df_sub(df_neg(cd_cross(dz, u)), df_mul(rr.r0.ts.xy, ddn)), den);
+        let num = df_sub(cd_cross(c_sub(a, z), dd), cd_cross(dz, full));
+        let ds = df_div(df_sub(df_div(num, le.xy), df_mul(rr.r0.ts.zw, ddn)), den);
+        res.p0 = op_px_of(rr.r0, dt, ds, e);
+        return res;
+    }
+    // A curve: A t² + 2 B t + G = 0 and the differences of A, B and G.
+    let p = c_sub(z, a);
+    var da: vec2<f32>;
+    var db: vec2<f32>;
+    var dg: vec2<f32>;
+    if (kind == 1.0) {
+        da = cd_dot(dd, c_add(c_two(d), op_cup(dd, e)));
+        db = df_add(cd_dot(dz, full), cd_dot(p, dd));
+        dg = cd_dot(dz, c_add(c_two(p), op_cup(dz, e)));
+    } else {
+        let oc = c_conj(u);
+        let pp = c_mul(p, oc);
+        let nn = c_mul(d, oc);
+        let dp = c_mul(dz, oc);
+        let dn = c_mul(dd, oc);
+        let f2 = df_two(le.xy);
+        da = df_mul(dn.im, df_add(df_two(nn.im), op_up(dn.im, e)));
+        db = df_sub(df_add(df_mul(dp.im, df_add(nn.im, op_up(dn.im, e))), df_mul(pp.im, dn.im)), df_mul(f2, dn.re));
+        dg = df_sub(df_mul(dp.im, df_add(df_two(pp.im), op_up(dp.im, e))), df_mul(df_two(f2), dp.re));
+    }
+    let ddisc = df_sub(
+        df_mul(db, df_add(df_two(rr.a1), op_up(db, e))),
+        df_add(df_mul(da, df_add(rr.a2, op_up(dg, e))), df_mul(rr.a0, dg)),
+    );
+    let nd = df_add(rr.a3, op_up(ddisc, e));
+    if (nd.x <= 0.0) { return res; }
+    let nsq = df_sqrt(nd);
+    let nb = df_add(rr.a1, op_up(db, e));
+    let na = df_add(rr.a0, op_up(da, e));
+    let ng = df_add(rr.a2, op_up(dg, e));
+    let dsq = df_div(ddisc, df_add(nsq, rr.a4));
+    for (var j = 0u; j < 2u; j = j + 1u) {
+        let sg = select(1.0, -1.0, j == 0u);
+        // The PIXEL's form: the one that adds two numbers of one sign.
+        let first = (nb.x <= 0.0) == (sg > 0.0);
+        var den = na;
+        if (!first) { den = df_sub(df_neg(nb), df_mul_f32(nsq, sg)); }
+        if (den.x == 0.0) { continue; }
+        var px: OpPx;
+        if ((rr.n & (1u << j)) == 0u) {
+            var t: vec2<f32>;
+            if (first) { t = df_div(df_sub(df_mul_f32(nsq, sg), nb), na); } else { t = df_div(ng, den); }
+            px = op_px_own(t, op_along(k, c_add(c_add(z, op_cup(dz, e)), cd_scale(full, t))));
+        } else {
+            var big = rr.r0;
+            if (j == 1u) { big = rr.r1; }
+            let t = big.ts.xy;
+            var dt: vec2<f32>;
+            if (first != ((rr.a1.x <= 0.0) == (sg > 0.0))) {
+                // Not the reference's form: the pixel's root whole, less the reference's.
+                var tp: vec2<f32>;
+                if (first) { tp = df_div(df_sub(df_mul_f32(nsq, sg), nb), den); } else { tp = df_div(ng, den); }
+                dt = op_down(df_sub(tp, t), e);
+            } else if (first) {
+                dt = df_div(df_sub(df_sub(df_mul_f32(dsq, sg), db), df_mul(t, da)), den);
+            } else {
+                dt = df_div(df_add(dg, df_mul(t, df_add(db, df_mul_f32(dsq, sg)))), den);
+            }
+            let dq = c_add(c_add(dz, cd_scale(dd, t)), cd_scale(full, dt));
+            if (kind == 1.0) {
+                let vv = c_sub(c_add(z, cd_scale(d, t)), a);
+                let num = cd_cross(u, vv);
+                let den2 = df_add(le.xy, cd_dot(u, vv));
+                let dden = cd_dot(u, dq);
+                let sdden = op_up(dden, e);
+                if (den2.x <= 0.0 || df_add(den2, sdden).x <= 0.0 || abs(sdden.x) > 0.5 * den2.x) {
+                    // Far round the circle (or behind it): the pixel's own place, and 1 − s from it.
+                    let own = op_along(k, c_add(c_add(z, op_cup(dz, e)), cd_scale(full, df_add(t, op_up(dt, e)))));
+                    px = op_px_of(big, dt, op_down(df_sub(own, big.ts.zw), e), e);
+                    px.r.tcs = vec4<f32>(px.r.tcs.xy, df_sub(dfc(1.0), own));
+                } else {
+                    let dnum = cd_cross(u, dq);
+                    let ds = df_div(df_mul_f32(df_div(df_sub(dnum, df_mul(df_div(num, den2), dden)), df_add(den2, sdden)), 0.5), le.zw);
+                    px = op_px_of(big, dt, ds, e);
+                }
+            } else {
+                px = op_px_of(big, dt, df_div(df_mul_f32(cd_cross(u, dq), 0.5), le.zw), e);
+            }
+        }
+        if (j == 0u) { res.p0 = px; } else { res.p1 = px; }
+    }
+    return res;
+}
+
+// turn at (Q + dq, R + dr) less turn at (Q, R) (core `dturn`), dq, dr and the result scaled; tq the
+// turn at (Q, R), already worked out.
+fn op_dturn(k: u32, q: Cdf, r: Cdf, dq: Cdf, dr: Cdf, e: i32, tq: Cdf) -> Cdf {
+    let kind = iu.optic_rows[5u * k + 4u].x;
+    let a = op_vec(iu.optic_rows[5u * k]);
+    let u = op_vec(iu.optic_rows[5u * k + 1u]);
+    let le = iu.optic_rows[5u * k + 2u];
+    let rf = c_add(r, op_cup(dr, e));
+    if (kind == 0.0) {
+        return c_mul(c_sqr(u), c_conj(dr));
+    }
+    if (kind == 1.0) {
+        let i = df_div(dfc(1.0), le.xy);
+        let n = cd_scale(c_sub(q, a), i);
+        let dn = cd_scale(dq, i);
+        let s = c_add(c_mul(c_mul(dn, c_add(c_two(n), op_cup(dn, e))), c_conj(rf)), c_mul(c_sqr(n), c_conj(dr)));
+        return cset(df_neg(s.re), df_neg(s.im));
+    }
+    if (kind == 2.0) {
+        let f2 = df_two(le.xy);
+        let tau = df_div(cd_cross(u, c_sub(q, a)), f2);
+        let dtau = df_div(cd_cross(u, dq), f2);
+        let nt = df_add(tau, op_up(dtau, e));
+        // (n + i)/(n − i) − (τ + i)/(τ − i) = −2i·dτ / ((n − i)(τ − i)).
+        let m = cset(df_sub(df_mul(nt, tau), dfc(1.0)), df_neg(df_add(nt, tau)));
+        let kk = df_div(df_two(dtau), cd_dot(m, m));
+        let du = cset(df_neg(df_mul(kk, m.im)), df_neg(df_mul(kk, m.re)));
+        let t2 = df_mul(tau, tau);
+        let ii = df_div(dfc(1.0), df_add(t2, dfc(1.0)));
+        let u2 = c_mul(c_sqr(u), cset(df_mul(df_sub(t2, dfc(1.0)), ii), df_mul(df_two(tau), ii)));
+        return c_add(c_mul(c_mul(c_sqr(u), du), c_conj(rf)), c_mul(u2, c_conj(dr)));
+    }
+    // The lens.
+    let h = cd_dot(c_sub(q, op_vec(iu.optic_rows[5u * k + 3u])), u);
+    let dh = cd_dot(dq, u);
+    let rt = cd_dot(r, u);
+    let rn = cd_cross(u, r);
+    let drt = cd_dot(dr, u);
+    let drn = cd_cross(u, dr);
+    if (df_mul(rn, df_add(rn, op_up(drn, e))).x <= 0.0) {
+        return op_cdown(c_sub(op_turn(k, c_add(q, op_cup(dq, e)), rf), tq), e);
+    }
+    let sg = select(1.0, -1.0, rn.x < 0.0);
+    let an = df_mul_f32(rn, sg);
+    let dan = df_mul_f32(drn, sg);
+    let ra = df_div(rt, an);
+    let s = df_sub(ra, df_div(h, le.zw));
+    let ds = df_sub(df_div(df_sub(drt, df_mul(ra, dan)), df_add(an, op_up(dan, e))), df_div(dh, le.zw));
+    let l2 = cd_dot(r, r);
+    let dl2 = cd_dot(dr, c_add(c_two(r), op_cup(dr, e)));
+    let gm = df_add(df_mul(s, s), dfc(1.0));
+    let dgm = df_mul(ds, df_add(df_two(s), op_up(ds, e)));
+    let c2 = df_div(l2, gm);
+    let dc2 = df_div(df_sub(dl2, df_mul(c2, dgm)), df_add(gm, op_up(dgm, e)));
+    let scv = df_sqrt(c2);
+    let dscv = df_div(dc2, df_add(df_sqrt(df_add(c2, op_up(dc2, e))), scv));
+    return c_mul(u, cset(df_add(df_mul(ds, df_add(scv, op_up(dscv, e))), df_mul(s, dscv)), df_mul_f32(dscv, sg)));
+}
+
+// The pixel's hop less the reference's (core `delta_hop`, fed as `delta_hop_from` feeds it): Z = Z_n
+// and Zn1 = Z_{n+1} (the reference's step n), dz the pixel's difference at Z_n and dw at its step's
+// end before the hop, both scaled by 2^-e. Its difference at Z_{n+1}, scaled.
+fn optics_delta(Z: Cdf, Zn1: Cdf, n: u32, dz0: Cdf, dw0: Cdf, e: i32) -> Cdf {
+    let ent = op_entry(n);
+    if (ent.at == OP_NONE && max(op_l1(dz0), op_l1(dw0)) < op_down(vec2<f32>(ent.clear, 0.0), e).x) {
+        return dw0;
+    }
+    var dz = dz0;
+    var dw = dw0;
+    var st: OpStage;
+    st.z = Z;
+    st.w = Zn1;
+    if (ent.at != OP_NONE) {
+        let h = op_rec(ent.at);
+        st.m = u32(h.x);
+        st.f = u32(h.y);
+        var row = ent.at + 1u;
+        if (st.m > 0u) {
+            let wr = op_rec(row);
+            st.w = cset(vec2<f32>(wr.x, wr.z), vec2<f32>(wr.y, wr.w));
+            row = row + 1u;
+        }
+        st.mrow = row;
+        st.frow = row + 3u * st.m;
+    }
+    st.d = c_sub(st.w, st.z);
+    st.left = dfc(4.0);
+    st.flown = dfc(0.0);
+    st.rest = dfc(1.0);
+    st = op_stage_meet(st);
+    let ne = min(iu.optic_head.x, 4u);
+    var last = 99u;
+    var met = 0u;
+    var dleft = dfc(0.0);
+    var dflown = dfc(0.0);
+    var drest = dfc(0.0);
+    var tmin = dfc(0.0);
+    var own: OpRoot;
+    var own_k = 99u;
+    var fresh = true;
+    // `optic_head.w` is 0: a bound the compiler cannot see, so the loop is not unrolled (17 copies of
+    // its body made the cold compile take minutes).
+    for (var it = 0u; it < 17u + iu.optic_head.w; it = it + 1u) {
+        let dd = c_sub(dw, dz);
+        let hk = st.hit / 2u;
+        // One pass over the elements (one copy of the roots' code): what the pixel's ray meets first
+        // past tmin, decided once a ray (of the element it has just left, the root nearest tmin is
+        // that meeting itself); and the pixel's root at the reference's meeting.
+        let pick = fresh && df_add(st.left, op_up(dleft, e)).x > 0.0 && met < 8u;
+        if (fresh) { own_k = 99u; }
+        fresh = false;
+        var pj: OpPx;
+        var bt = dfc(0.0);
+        for (var k = 0u; k < ne; k = k + 1u) {
+            if (!pick && k != hk) { continue; }
+            let px = op_droots(st, k, dz, dd, e);
+            if (k == hk) {
+                pj = px.p0;
+                if ((st.hit & 1u) == 1u) { pj = px.p1; }
+            }
+            if (pick) {
+                    var skip = 9u;
+                    if (k == last) {
+                        if (px.p0.ok && px.p1.ok) {
+                            let g0 = abs(df_sub(px.p0.r.ts.xy, tmin).x);
+                            let g1 = abs(df_sub(px.p1.r.ts.xy, tmin).x);
+                            skip = select(1u, 0u, g0 <= g1);
+                        } else if (px.p0.ok) {
+                            skip = 0u;
+                        } else if (px.p1.ok) {
+                            skip = 1u;
+                        }
+                    }
+                    for (var j = 0u; j < 2u; j = j + 1u) {
+                        var p = px.p0;
+                        if (j == 1u) { p = px.p1; }
+                        if (!p.ok || j == skip) { continue; }
+                        let t = p.r.ts.xy;
+                        if (df_sub(t, tmin).x > 0.0 && p.r.tcs.x >= 0.0 && p.r.ts.z >= 0.0 && p.r.tcs.z >= 0.0
+                            && (own_k == 99u || df_sub(t, bt).x < 0.0)) {
+                            bt = t;
+                            own = p.r;
+                            own_k = 2u * k + j;
+                        }
+                    }
+            }
+        }
+        if (own_k == 99u && st.hit == 99u) { return dw; }
+        // Both meet the same root of the same element when the pixel's comes from the reference's.
+        let joint = own_k != 99u && own_k == st.hit && pj.ok && pj.has;
+        let flown = st.flown;
+        let rest = st.rest;
+        let left = st.left;
+        var wp = dfc(0.0);
+        var f1p = dfc(0.0);
+        if (own_k != 99u) {
+            let fp = df_add(flown, op_up(dflown, e));
+            let rp = df_add(rest, op_up(drest, e));
+            f1p = df_add(fp, df_mul(own.ts.xy, rp));
+            wp = op_fade4(df_div(f1p, df_add(fp, rp)), own.ts.zw, own.tcs.zw);
+        }
+        let big = st.big;
+        var wr = dfc(0.0);
+        var f1r = dfc(0.0);
+        var xr = dfc(0.0);
+        // The reference's meeting: its place, the rest of its hop as D (1 − T) (not W − Q: core
+        // `delta_hop`), and the turn there less that rest, shared by the step taken together, the
+        // reference's alone and its next stage (one copy of the turn's code).
+        var qr: Cdf;
+        var rr0: Cdf;
+        var er: Cdf;
+        if (st.hit != 99u) {
+            f1r = df_add(flown, df_mul(big.ts.xy, rest));
+            xr = df_div(f1r, df_add(flown, rest));
+            wr = op_fade4(xr, big.ts.zw, big.tcs.zw);
+            qr = c_add(st.z, cd_scale(st.d, big.ts.xy));
+            rr0 = cd_scale(st.d, big.tcs.xy);
+            er = c_sub(op_turn(hk, qr, rr0), rr0);
+        }
+        if (joint) {
+            let k = st.hit / 2u;
+            let dt = pj.dt;
+            let ds = pj.ds;
+            let tt = big.ts.xy;
+            let ss = big.ts.zw;
+            let full = c_add(st.d, op_cup(dd, e));
+            let dq = c_add(c_add(dz, cd_scale(dd, tt)), cd_scale(full, dt));
+            let dr = c_sub(dw, dq);
+            let df1 = df_add(df_add(dflown, df_mul(drest, tt)), df_mul(dt, df_add(rest, op_up(drest, e))));
+            var dfade = dfc(0.0);
+            if (iu.optic_head.y != 1u) {
+                let dmall = df_add(dflown, drest);
+                let dx = df_div(df_sub(df1, df_mul(xr, dmall)), df_add(df_add(flown, rest), op_up(dmall, e)));
+                let xa = df_mul(xr, iu.optic_soft.xy);
+                let ra = op_ramp(xa);
+                let da = op_dramp(xa, df_mul(dx, iu.optic_soft.xy), e);
+                let mm = op_near_end(ss, big.tcs.zw);
+                let sp = pj.r.ts.zw;
+                var dm: vec2<f32>;
+                if (op_lower(ss) == op_lower(sp)) {
+                    dm = select(df_neg(ds), ds, op_lower(ss));
+                } else {
+                    dm = op_down(df_sub(op_near_end(sp, pj.r.tcs.zw), mm), e);
+                }
+                let mb = df_mul(mm, iu.optic_soft.zw);
+                let rb = op_ramp(mb);
+                let db = op_dramp(mb, df_mul(dm, iu.optic_soft.zw), e);
+                dfade = df_add(df_mul(da, rb), df_mul(df_add(ra, op_up(da, e)), db));
+            }
+            let used = df_min(wr, left);
+            let nw = df_add(wr, op_up(dfade, e));
+            let nl = df_add(left, op_up(dleft, e));
+            var dused: vec2<f32>;
+            if (df_sub(wr, left).x <= 0.0 && df_sub(nw, nl).x <= 0.0) {
+                dused = dfade;
+            } else if (df_sub(wr, left).x > 0.0 && df_sub(nw, nl).x > 0.0) {
+                dused = dleft;
+            } else {
+                dused = op_down(df_sub(df_min(nw, nl), used), e);
+            }
+            let strength = iu.optic_rows[5u * k + 4u].yz;
+            let de = c_sub(op_dturn(k, qr, rr0, dq, dr, e, c_add(er, rr0)), dr);
+            dw = c_add(dw, c_add(cd_scale(de, df_mul(used, strength)), cd_scale(c_add(er, op_cup(de, e)), df_mul(dused, strength))));
+            dz = dq;
+            dflown = df_sub(df_mul(df1, df_sub(dfc(1.0), wr)), df_mul(dfade, df_add(f1r, op_up(df1, e))));
+            drest = df_sub(df_mul(drest, big.tcs.xy), df_mul(dt, df_add(rest, op_up(drest, e))));
+            dleft = df_sub(dleft, dused);
+            last = k;
+            tmin = dfc(0.0);
+            met = met + 1u;
+            fresh = true;
+            st = op_stage_next(st, qr, er, wr);
+        } else if (st.hit == 99u || (own_k != 99u && df_sub(wp, wr).x <= 0.0)) {
+            // The pixel meets alone: its bent ray becomes the straight one with the same end that
+            // passes the same meeting, its start moved t/(1 − t) of the bend.
+            let k = own_k / 2u;
+            let t = own.ts.xy;
+            let rest_t = own.tcs.xy;
+            let used = df_min(wp, df_add(left, op_up(dleft, e)));
+            if (rest_t.x > 0.0) {
+                let full = c_add(st.d, op_cup(dd, e));
+                let r = cd_scale(full, rest_t);
+                let qp = c_add(c_add(st.z, op_cup(dz, e)), cd_scale(full, t));
+                let ee = cd_scale(c_sub(op_turn(k, qp, r), r), df_mul(used, iu.optic_rows[5u * k + 4u].yz));
+                dw = c_add(dw, op_cdown(ee, e));
+                dz = c_sub(dz, op_cdown(cd_scale(ee, df_div(t, rest_t)), e));
+            }
+            dflown = df_sub(dflown, op_down(df_mul(wp, f1p), e));
+            dleft = df_sub(dleft, op_down(used, e));
+            last = k;
+            tmin = t;
+            met = met + 1u;
+            fresh = true;
+        } else {
+            // The reference meets alone: the pixel's start moves up its own ray by the reference's t.
+            let k = st.hit / 2u;
+            let tt = big.ts.xy;
+            let rest_t = big.tcs.xy;
+            let used = df_min(wr, left);
+            let ee = cd_scale(er, df_mul(used, iu.optic_rows[5u * k + 4u].yz));
+            dw = c_sub(dw, op_cdown(ee, e));
+            dz = c_add(dz, cd_scale(dd, tt));
+            dflown = df_add(df_add(dflown, df_mul(drest, tt)), op_down(df_mul(wr, f1r), e));
+            drest = df_mul(drest, rest_t);
+            dleft = df_add(dleft, op_down(used, e));
+            if (rest_t.x > 0.0) {
+                tmin = df_div(df_sub(tmin, tt), rest_t);
+                if (own_k != 99u) {
+                    // On the reference's ray from its meeting: t' = (t − T)/(1 − T), 1 − t' = (1 − t)/(1 − T).
+                    own.ts = vec4<f32>(df_div(df_sub(own.ts.xy, tt), rest_t), own.ts.zw);
+                    own.tcs = vec4<f32>(df_div(own.tcs.xy, rest_t), own.tcs.zw);
+                }
+            }
+            st = op_stage_next(st, qr, er, wr);
+        }
+        // Parted past the scale: stop here (see above).
+        if (e != 0 && max(max(op_l1(dz), op_l1(dw)), max(abs(dleft.x), abs(dflown.x))) >= OP_BIG) { return dw; }
+    }
+    return dw;
+}
+
+// The floatexp mode's step: both differences at their larger exponent, the step at that scale.
+fn optics_delta_fe(Z: Cdf, Zn1: Cdf, n: u32, dz: Fe, dw: Fe) -> Fe {
+    let e = max(dz.e, dw.e);
+    if (e == FE_ZERO_E) { return dw; }
+    return fe_norm(optics_delta(Z, Zn1, n, op_cup(dz.m, dz.e - e), op_cup(dw.m, dw.e - e), e), e);
+}
+
+// ==OPTICS_END
 // V_n, the reference's velocity at sample n (core `reference_orbit_masses_vt`), after the orbit:
 // (re hi, im hi, re lo, im lo), read directly, never as `orbit_cdf` reads a Z sample (a V with no real
 // part and an imaginary one past 2 would pass for its extended-range marker).
@@ -3441,7 +4107,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                     mv = masses_v_df(mv, masses_df(z));
                     zn = c_add(zn, mv);
                     // Then the mirrors and lenses turn the hop (design/optics.md).
-                    if (iu.optic_head.x != 0u) { zn = optics_hop(z, zn); }
+                    if (OPTICS && iu.optic_head.x != 0u) { zn = optics_hop(z, zn); } // @@OPTICS
                 }
                 // @@CUSTOM_STEP_END
                 zprev = z;
@@ -3968,6 +4634,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             if (MASSES) {
                 mdv = masses_v_fe(mdv, masses_delta_fe(Z, dz_n));
                 dz = fe_add(dz, mdv);
+                // Then the mirrors' and lenses' hop (design/optics.md §13).
+                if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta_fe(Z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz); } // @@OPTICS
             }
 
             ref_n = ref_n + 1u;
@@ -4226,6 +4894,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
             if (MASSES) {
                 mdv = masses_v_df(mdv, masses_delta_df(z, dz_n));
                 dz = c_add(dz, mdv);
+                // Then the mirrors' and lenses' hop (design/optics.md §13).
+                if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta(z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz, 0); } // @@OPTICS
             }
             // @@CUSTOM_PSTEP_END
             ref_n = ref_n + 1u;
@@ -4676,7 +5346,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             if (MASSES) {
                 dz = masses_v_df(dz, masses_df(z));
                 zn = c_add(zn, dz);
-                if (iu.optic_head.x != 0u) { zn = optics_hop(z, zn); }
+                if (OPTICS && iu.optic_head.x != 0u) { zn = optics_hop(z, zn); } // @@OPTICS
             }
             z = zn;
             // @@CUSTOM_CHUNK_STEP_END
@@ -4888,6 +5558,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             if (MASSES) {
                 D.m = masses_v_df(D.m, masses_delta_df(z, dz_n));
                 dz = c_add(dz, D.m);
+                if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta(z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz, 0); } // @@OPTICS
             }
             // @@CUSTOM_CHUNK_PSTEP_END
             ref_n = ref_n + 1u;
@@ -5517,6 +6188,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
         if (MASSES) {
             D = masses_v_fe(D, masses_delta_fe(Z, dz_n));
             dz = fe_add(dz, D);
+            if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta_fe(Z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz); } // @@OPTICS
         }
 
         ref_n = ref_n + 1u;
