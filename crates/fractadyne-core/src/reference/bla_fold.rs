@@ -321,6 +321,11 @@ pub fn build_bla_fold(
 /// The 2×2 tree of a frame with masses (design/masses.md §16; see [`masses_level0_node`]), for any
 /// formula with a tree (`FormulaCaps::bla`: the `z^d + c` families and the folds); laid out and packed
 /// as a fold's, so the GPU walks it as one ([`bla_fold_to_gpu`]).
+///
+/// ⛔None with mirrors or lenses acting (design/optics.md §19): a tree skips whole runs of steps as
+/// one linear map, and an element's turn is no part of it, so a skipped run passes straight through
+/// every element it crosses. The live view built one in floatexp and drew a deep boundary view
+/// wrong (7 of 63 steady pixels right at 1e30x; 63 of 63 without the tree).
 pub fn build_bla_masses(
     orbit: &[[f32; 4]],
     dc_max: FloatExp,
@@ -329,7 +334,7 @@ pub fn build_bla_masses(
     formula: u32,
     masses: &crate::masses::Masses,
 ) -> Vec<Vec<BlaFoldNode>> {
-    if !formula::caps(formula).bla {
+    if !formula::caps(formula).bla || masses.optics().active() {
         return Vec::new();
     }
     fold_levels(orbit, dc_max, &aux, |n| {

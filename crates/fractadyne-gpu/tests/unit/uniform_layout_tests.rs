@@ -210,8 +210,14 @@ fn wgsl_field_offset(fields: &[(String, String)], field: &str) -> usize {
 fn the_built_in_shader_validates() {
     use egui_wgpu::wgpu::naga;
     // As every pipeline builds it: the file with the coloring ids appended (`renderer_wgsl`), and the
-    // period's walk's module (`renderer_wgsl_walk`).
-    for src in [crate::renderer_wgsl(), crate::renderer_wgsl_walk()] {
+    // period's walk's module (`renderer_wgsl_walk`), the mirrors' (`renderer_wgsl_optics`) and their
+    // hop's (`renderer_wgsl_hop`).
+    for src in [
+        crate::renderer_wgsl(),
+        crate::renderer_wgsl_walk(),
+        crate::renderer_wgsl_optics(),
+        crate::renderer_wgsl_hop(),
+    ] {
         let module = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(src)));
         naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
             .validate(&module)
@@ -238,6 +244,172 @@ fn the_period_walk_calls_are_in_the_walk_module_alone() {
     }
     // The walk's functions stay in both (a pipeline without the calls names none of them).
     assert!(fixed.contains("fn period_walk_direct(") && fixed.contains("fn period_walk_pert("));
+}
+
+/// The mirrors' and lenses' calls (design/optics.md §13) are in their module alone, as the period's walk's:
+/// the direct hop's two and the deep step's four, each line ended by the mark, blanked byte for byte in the
+/// fixed module and the walk's (behind `OPTICS` alone the driver still inlined the deep step: every frame
+/// compiled 10% longer). The mirrors' module has the walk's calls too.
+#[test]
+fn the_optics_calls_are_in_the_optics_module_alone() {
+    let (fixed, walk, optics) = (
+        crate::renderer_wgsl(),
+        crate::renderer_wgsl_walk(),
+        crate::renderer_wgsl_optics(),
+    );
+    let calls = |s: &str| {
+        s.matches("zn = optics_hop(z, zn);").count()
+            + s.matches("dz = optics_delta(z,").count()
+            + s.matches("dz = optics_delta_fe(Z,").count()
+    };
+    assert_eq!(calls(optics), 6, "two direct, two df32 and two floatexp");
+    assert_eq!((calls(fixed), calls(walk)), (0, 0));
+    assert_eq!(
+        optics.matches(crate::OPTICS_MARK).count(),
+        6,
+        "each call's line, and nothing else, marked"
+    );
+    assert_eq!(
+        optics.matches(crate::WALK_MARK).count(),
+        4,
+        "and the walk's"
+    );
+    // Their functions too, every line from the block's opening to its close: none is called elsewhere.
+    assert_eq!(
+        (
+            optics.matches(crate::OPTICS_BEGIN).count(),
+            optics.matches(crate::OPTICS_END).count()
+        ),
+        (1, 1)
+    );
+    for (other, name) in [(fixed, "fixed"), (walk, "walk")] {
+        assert_eq!(other.matches(crate::OPTICS_MARK).count(), 0, "{name}");
+        assert!(
+            !other.contains("fn optics_delta(") && !other.contains("fn op_roots("),
+            "{name}"
+        );
+        assert_eq!(
+            (other.len(), other.lines().count()),
+            (optics.len(), optics.lines().count()),
+            "{name}"
+        );
+        let mut inside = false;
+        for (a, b) in other.lines().zip(optics.lines()) {
+            let opens = b.contains(crate::OPTICS_BEGIN);
+            let in_block = inside || opens;
+            inside = in_block && !b.contains(crate::OPTICS_END);
+            if a != b {
+                let blanked = a.trim().is_empty() && a.len() == b.len();
+                let marked =
+                    in_block || b.contains(crate::OPTICS_MARK) || b.contains(crate::WALK_MARK);
+                assert!(blanked && marked, "{name}: {b}");
+            } else {
+                assert!(
+                    !in_block || b.trim().is_empty(),
+                    "{name}: a line of the block kept: {b}"
+                );
+            }
+        }
+    }
+    assert!(optics.contains("fn optics_delta(") && optics.contains("fn optics_hop("));
+}
+
+/// A direct frame with elements builds from the hop's module (design/optics.md §15): the mirrors' with the
+/// deep step's four calls and its functions blanked byte for byte, the hop's two calls and functions kept.
+/// Only a direct frame takes it (`MassTerm::of`): its perturbation loops leave the elements out.
+#[test]
+fn the_hop_module_is_the_mirrors_without_the_deep_step() {
+    let (optics, hop) = (crate::renderer_wgsl_optics(), crate::renderer_wgsl_hop());
+    let deep = |s: &str| {
+        s.matches("dz = optics_delta(z,").count() + s.matches("dz = optics_delta_fe(Z,").count()
+    };
+    assert_eq!((deep(optics), deep(hop)), (4, 0));
+    assert_eq!(
+        optics.matches(crate::OPTICS_DEEP_MARK).count(),
+        4,
+        "each deep call's line marked"
+    );
+    assert_eq!(
+        (
+            hop.matches("zn = optics_hop(z, zn);").count(),
+            hop.matches(crate::OPTICS_MARK).count()
+        ),
+        (2, 2),
+        "the hop's calls kept"
+    );
+    assert!(hop.contains("fn optics_hop(") && hop.contains("fn op_acts("));
+    assert!(
+        !hop.contains("fn optics_delta(")
+            && !hop.contains("fn op_droots(")
+            && !hop.contains("fn op_line_rest(")
+    );
+    assert_eq!(
+        (hop.len(), hop.lines().count()),
+        (optics.len(), optics.lines().count())
+    );
+    let mut inside = false;
+    for (a, b) in hop.lines().zip(optics.lines()) {
+        let opens = b.contains(crate::OPTICS_DEEP_BEGIN);
+        let in_block = inside || opens;
+        inside = in_block && !b.contains(crate::OPTICS_DEEP_END);
+        if a != b {
+            assert!(
+                a.trim().is_empty()
+                    && a.len() == b.len()
+                    && (in_block || b.contains(crate::OPTICS_DEEP_MARK)),
+                "{b}"
+            );
+        } else {
+            assert!(
+                !in_block || b.trim().is_empty(),
+                "a line of the deep block kept: {b}"
+            );
+        }
+    }
+    // Which frames take it: a direct one with an active element; deep ones the whole mirrors' module.
+    use fractadyne_core::masses::Masses;
+    use fractadyne_core::optics::{Element, Optics, Shape, Side};
+    let line = Element {
+        shape: Shape::Line {
+            ax: 0.0,
+            ay: 0.0,
+            bx: 1.0,
+            by: 1.0,
+        },
+        strength: 1.0,
+        side: Side::Both,
+        bounce: 0.0,
+    };
+    let with = Masses::default().with_optics(Optics::new([line], 0.25));
+    let term = |mode| crate::MassTerm::of(Some(&with), false, mode);
+    assert_eq!(
+        [term(1), term(0), term(2)],
+        [
+            crate::MassTerm::HOP,
+            crate::MassTerm::OPTICS,
+            crate::MassTerm::OPTICS
+        ]
+    );
+    assert!(term(1).optics() && term(1).hop() && !term(0).hop());
+    assert_eq!(
+        crate::MassTerm::of(Some(&with), true, 1),
+        crate::MassTerm::OFF,
+        "a custom formula writes its own step"
+    );
+    assert_eq!(crate::renderer_wgsl_for(false, term(1)), hop);
+    assert_eq!(crate::renderer_wgsl_for(true, term(0)), optics);
+    // The live walk's masses chunk pass: a slot of its own for each term with masses, each precision.
+    let mut seen = std::collections::HashSet::new();
+    for t in [
+        crate::MassTerm::MASSES,
+        crate::MassTerm::OPTICS,
+        crate::MassTerm::HOP,
+    ] {
+        for fe in [false, true] {
+            let s = crate::masses_chunk_slot(fe, t);
+            assert!(s < 6 && seen.insert(s), "{t:?} {fe}: slot {s}");
+        }
+    }
 }
 
 /// The exponential-map strip module (`strip.rs`): all six of the built-in module's STRIP_* slots are
@@ -341,14 +513,20 @@ fn iter_uniform_matches_the_shader() {
 #[test]
 fn the_renderer_module_survives_its_pipeline_constants() {
     use egui_wgpu::wgpu::naga;
-    // The period's walk's module too, with its constant (`PERIOD_WALK`).
-    for src in [super::renderer_wgsl(), super::renderer_wgsl_walk()] {
+    // The period's walk's module too, with its constant (`PERIOD_WALK`), and the mirrors' and the hop's
+    // with theirs.
+    for src in [
+        super::renderer_wgsl(),
+        super::renderer_wgsl_walk(),
+        super::renderer_wgsl_optics(),
+        super::renderer_wgsl_hop(),
+    ] {
         let module = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(src)));
         let info = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
             .validate(&module)
             .unwrap_or_else(|e| panic!("{e:?}"));
         for on in [0.0, 1.0] {
-            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "TRAP_NODAL", "TRAP_CHLADNI", "TRAP_EDGE_WAVES", "TRAP_DRAWING", "PERIOD_WALK"]
+            let constants: naga::back::PipelineConstants = ["EFT_ADD_RESIDUALS", "PRODUCT_BARRIER", "RN_BLA", "TRAP_EXTRA", "TRAP_WAVES", "TRAP_NODAL", "TRAP_CHLADNI", "TRAP_EDGE_WAVES", "TRAP_DRAWING", "PERIOD_WALK", "MASSES", "OPTICS"]
                 .iter()
                 .map(|k| (k.to_string(), on))
                 .collect();
@@ -627,35 +805,43 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
 /// is checked whole, not one switch at a time.
 #[test]
 fn every_switch_combination_has_its_own_constants_and_slot() {
-    use super::TrapTier;
+    use super::{MassTerm, TrapTier};
+    // None, the masses, the masses with the mirrors and lenses (`MASSES`, `OPTICS`), and with their hop alone.
+    const TERMS: [MassTerm; 4] = [
+        MassTerm::OFF,
+        MassTerm::MASSES,
+        MassTerm::OPTICS,
+        MassTerm::HOP,
+    ];
     let mut iter_slots = std::collections::HashSet::new();
     let mut walk_slots = std::collections::HashSet::new();
     for tier in TrapTier::ALL {
         for fe in [false, true] {
-            for masses in [false, true] {
+            for masses in TERMS {
                 let s = super::trap_walk_slot(tier, fe, masses);
                 assert!(
-                    s < 4 * super::TIERS && walk_slots.insert(s),
-                    "trap walk {tier:?} {fe} {masses}: slot {s}"
+                    s < 8 * super::TIERS && walk_slots.insert(s),
+                    "trap walk {tier:?} {fe} {masses:?}: slot {s}"
                 );
             }
         }
-        for (masses, walk, shape) in [false, true].into_iter().flat_map(|m| {
+        for (masses, walk, shape) in TERMS.into_iter().flat_map(|m| {
             [false, true].into_iter().flat_map(move |w| [false, true].map(|s| (m, w, s)))
         }) {
             {
-                if tier != TrapTier::Base || walk || shape || masses {
+                if tier != TrapTier::Base || walk || shape || masses.on() {
                     let s = super::iter_slot(tier, walk, shape, masses);
                     assert!(
                         s < super::ITER_SLOTS && iter_slots.insert(s),
-                        "{tier:?} {walk} {shape} {masses}: slot {s}"
+                        "{tier:?} {walk} {shape} {masses:?}: slot {s}"
                     );
                 }
                 for rn_bla in [false, true] {
                     let mut want: Vec<&str> = Vec::new();
                     for (on, k) in [
                         (rn_bla, "RN_BLA"),
-                        (masses, "MASSES"),
+                        (masses.on(), "MASSES"),
+                        (masses.optics(), "OPTICS"),
                         (walk, "PERIOD_WALK"),
                         (shape, "SHAPE"),
                         (tier >= TrapTier::Extra, "TRAP_EXTRA"),
@@ -676,7 +862,9 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
                     };
                     let mut sorted: Vec<String> = want.iter().map(|k| k.to_string()).collect();
                     sorted.sort();
-                    let what = format!("{tier:?} rn_bla {rn_bla} walk {walk} shape {shape} masses {masses}");
+                    let what = format!(
+                        "{tier:?} rn_bla {rn_bla} walk {walk} shape {shape} masses {masses:?}"
+                    );
                     assert_eq!(
                         keys(super::iter_constants(rn_bla, tier, walk, shape, masses)),
                         sorted,
@@ -704,10 +892,11 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
             }
         }
     }
-    // Every slot filled, the masses' half included: none left over, none shared.
+    // Every slot filled, the masses', the mirrors' and the hop's quarters included: none left over,
+    // none shared.
     assert_eq!(
         (iter_slots.len(), walk_slots.len()),
-        (super::ITER_SLOTS, 4 * super::TIERS)
+        (super::ITER_SLOTS, 8 * super::TIERS)
     );
 }
 

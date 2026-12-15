@@ -60,6 +60,10 @@ pub enum GpuError {
     /// masses may hold: its chain is latency bound (`masses_serial_ms`), so no tile size bounds it.
     #[error("not run: with masses this view's {iters} iterations would run in one pass, which holds at most {most} here (the family has no passes that split its iterations)")]
     MassesTooLong { iters: u32, most: u32 },
+    /// A deep frame with mirrors or lenses whose reference came without its whole record after it
+    /// ([`crate::optics_record_whole`]): its pixels would read zeros for the steps past its end.
+    #[error("not run: the reference's record of what its orbit met is incomplete (an internal fault, please report it)")]
+    OpticsRecordShort,
 }
 
 /// Guard the reference-orbit storage binding against the GPU's max binding size. The orbit and its
@@ -471,6 +475,11 @@ impl ExportRequest {
         self.masses.as_ref().is_some_and(fractadyne_core::masses::Masses::active) && self.custom.is_none()
     }
 
+    /// Which of the masses' terms this request's pipelines compile in ([`crate::MassTerm`]).
+    pub fn mass_term(&self) -> crate::MassTerm {
+        crate::MassTerm::of(self.masses.as_ref(), self.custom.is_some(), self.mode)
+    }
+
     /// What one of this request's steps costs in the card's direct steps for its masses
     /// ([`masses_direct_steps`]): 1 without.
     pub fn masses_weight(&self) -> f64 {
@@ -670,6 +679,13 @@ impl ExportRequest {
         // The two-mode round drums' radial tables after the outline (coloring plan §12, step 8).
         let tables = crate::drum_tables(self.drum_table_modes());
         let after = self.after_orbit();
+        // ⛔A record cut short reads as zeros past its end: every pixel there loses its meetings.
+        if self.mode != 1
+            && self.mass_term().optics()
+            && !crate::optics_record_whole(after, self.orbit.len(), self.masses.as_ref())
+        {
+            return Err(GpuError::OpticsRecordShort);
+        }
         let tail = after.len() + rn_bla.len() + crit[1] as usize + outline.len() + tables.len();
         check_orbit_binding(device, self.orbit.len(), tail)?;
         let orbit_buf = make_orbit_buffer(device, (self.orbit.len() + tail).max(1) as u32);
@@ -1171,11 +1187,34 @@ pub fn trap_shape_steps(shape: fractadyne_core::coloring::TrapType, count: u32) 
 /// root). Priced a little above.
 pub fn masses_steps(masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
     use fractadyne_core::masses::Falloff;
-    let Some(m) = masses.filter(|m| m.active()) else { return 0.0 };
-    let k = m.list().len().clamp(1, 4) - 1;
-    match m.falloff {
-        Falloff::Plane => [0.25, 0.75, 1.25, 1.75][k],
-        Falloff::Space => [0.35, 1.0, 1.6, 2.2][k],
+    let pull = match masses.filter(|m| m.pulls()) {
+        None => 0.0,
+        Some(m) => {
+            let k = m.list().len().clamp(1, 4) - 1;
+            match m.falloff {
+                Falloff::Plane => [0.25, 0.75, 1.25, 1.75][k],
+                Falloff::Space => [0.35, 1.0, 1.6, 2.2][k],
+            }
+        }
+    };
+    pull + optics_steps(masses)
+}
+
+/// How many mirrors and lenses turn the orbits (0 to 4).
+fn optics_count(masses: Option<&fractadyne_core::masses::Masses>) -> usize {
+    masses.map_or(0, |m| m.optics().geoms().len())
+}
+
+/// ⭐What the mirrors and lenses add to a direct step, in the card's direct steps (design/optics.md
+/// step 3): 0 without an active element. Measured on the RTX 3080 (2026-12-14, `price_optics.sh`: direct
+/// renders of the all-inside view, 800x500 at 4,000 iterations, the exact-repeat check off, three rounds
+/// interleaved; plain 13.9 ms): an element no orbit reaches costs its tests, 1.2 to 1.4 plain steps a
+/// step for a line, arc or lens and 2.6 for a parabola, four 5.5; a line through the point the orbits
+/// spiral into, met nearly every step, 2.7; four such 12.1. Priced a little above the worst.
+pub fn optics_steps(masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
+    match optics_count(masses) {
+        0 => 0.0,
+        n => [4.0, 7.0, 10.0, 13.0][n.min(4) - 1],
     }
 }
 
@@ -1193,11 +1232,31 @@ pub fn masses_step_weight(mode: u32, masses: Option<&fractadyne_core::masses::Ma
     let Some(m) = masses.filter(|m| m.active()) else {
         return 1.0;
     };
+    if mode == 1 {
+        return trap_step_weight_of(1, masses_steps(Some(m)));
+    }
     let k = m.list().len().clamp(1, 4) - 1;
-    match mode {
-        1 => trap_step_weight_of(1, masses_steps(Some(m))),
+    let pull = match mode {
+        _ if !m.pulls() => 1.0,
         0 => [8.5, 13.5, 18.5, 23.5][k],
         _ => [4.25, 6.5, 8.75, 11.0][k],
+    };
+    pull + optics_deep_steps(mode, Some(m))
+}
+
+/// ⭐What the mirrors and lenses add to a step in the perturbation modes, in the mode's own plain
+/// steps (design/optics.md §13): 0 without an active element. Measured on the RTX 3080 (2026-12-15,
+/// `price4b2.sh`, as the masses' were: an all-inside Julia view at 1e10x and 1e40x, every pixel every
+/// step, per EXECUTED step; plain 0.044 ns in df32, 0.10 in floatexp): elements no orbit nears cost
+/// 0.25 and 0.46 ns (the clearance's skip, but a pipeline carrying the whole step: most of it is
+/// that); a line met nearly every step (`price4b.sh`'s line through the attracting point) 9.2 times
+/// the skip in df32 and 6.3 in floatexp, four 15.4 and 13.2: 53 and 88 plain steps in df32, 28 and
+/// 59 in floatexp. Priced at the met case, a little above.
+pub fn optics_deep_steps(mode: u32, masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
+    match optics_count(masses) {
+        0 => 0.0,
+        n if mode == 0 => [55.0, 68.0, 80.0, 92.0][n.min(4) - 1],
+        n => [30.0, 40.0, 50.0, 62.0][n.min(4) - 1],
     }
 }
 
@@ -1212,11 +1271,31 @@ pub fn masses_serial_ms(mode: u32, masses: Option<&fractadyne_core::masses::Mass
         return 0.0;
     };
     let k = m.list().len().clamp(1, 4) - 1;
-    match mode {
-        1 => [6.0e-3, 6.7e-3, 7.3e-3, 8.0e-3][k],
-        0 => [2.2e-2, 3.5e-2, 4.8e-2, 6.1e-2][k],
-        _ => [3.5e-2, 5.3e-2, 7.2e-2, 9.0e-2][k],
+    // The mirrors and lenses along one chain, direct (2026-12-14, `price2.sh`: a 16x16 render of the
+    // all-inside view at 200,000 iterations, per step): plain 0.13 us, a parabola no orbit reaches 1.0,
+    // a line met nearly every step 1.06, four met 7.0. Four times that, as the masses' are.
+    let optics = match mode {
+        1 => [5.0e-3, 1.2e-2, 2.0e-2, 2.8e-2][optics_count(Some(m)).clamp(1, 4) - 1],
+        // Deep (2026-12-15, a 16x16 render of the all-inside view at 50,000 iterations, per step): a line
+        // met nearly every step 22.6 us in df32 and 26.0 in floatexp, four met 41.8 and 55.5. Four
+        // times that.
+        0 => [9.0e-2, 1.2e-1, 1.45e-1, 1.7e-1][optics_count(Some(m)).clamp(1, 4) - 1],
+        _ => [1.05e-1, 1.45e-1, 1.85e-1, 2.25e-1][optics_count(Some(m)).clamp(1, 4) - 1],
+    };
+    let optics = if optics_count(Some(m)) == 0 {
+        0.0
+    } else {
+        optics
+    };
+    if !m.pulls() {
+        return optics;
     }
+    optics
+        + match mode {
+            1 => [6.0e-3, 6.7e-3, 7.3e-3, 8.0e-3][k],
+            0 => [2.2e-2, 3.5e-2, 4.8e-2, 6.1e-2][k],
+            _ => [3.5e-2, 5.3e-2, 7.2e-2, 9.0e-2][k],
+        }
 }
 
 /// ⭐What one step with `masses` costs in the card's DIRECT steps (`card_step_ms(1)`: the dispatch
@@ -1232,11 +1311,23 @@ pub fn masses_direct_steps(mode: u32, masses: Option<&fractadyne_core::masses::M
         return 1.0;
     };
     let k = m.list().len().clamp(1, 4) - 1;
-    match mode {
-        1 => [11.0, 11.5, 12.5, 13.0][k],
-        0 => [60.0, 95.0, 130.0, 165.0][k],
-        _ => [48.0, 75.0, 100.0, 125.0][k],
+    let optics = match (mode, optics_count(Some(m))) {
+        (_, 0) => 0.0,
+        (1, _) => optics_steps(Some(m)),
+        // Deep: the met case's cost per step above (2.3 and 3.9 ns in df32, 2.9 and 6.1 in floatexp, for
+        // one and four) in the unit the masses' prices imply (0.29 ns in df32 = 60 direct steps).
+        (0, n) => [500.0, 600.0, 700.0, 820.0][n.min(4) - 1],
+        (_, n) => [620.0, 840.0, 1060.0, 1300.0][n.min(4) - 1],
+    };
+    if !m.pulls() {
+        return 1.0 + optics;
     }
+    optics
+        + match mode {
+            1 => [11.0, 11.5, 12.5, 13.0][k],
+            0 => [60.0, 95.0, 130.0, 165.0][k],
+            _ => [48.0, 75.0, 100.0, 125.0][k],
+        }
 }
 
 /// [`trap_step_weight`] for traps that add `extra` of the card's direct steps to a step between them
@@ -1895,8 +1986,8 @@ struct ChunkKey {
     aux: Option<fractadyne_core::coloring::TrapTier>,
     /// The period's walk (`PERIOD_WALK`), in a period frame's four-target passes alone.
     walk: bool,
-    /// The masses' term (`MASSES`, design/masses.md step 4).
-    masses: bool,
+    /// The masses' term (`MASSES`, design/masses.md step 4), with the mirrors and lenses' (`OPTICS`).
+    masses: crate::MassTerm,
 }
 
 impl ChunkKey {
@@ -1982,6 +2073,11 @@ pub struct ExportCache {
     /// The fixed shader's module with the period's walk (`crate::walk_shader_module`), made by the
     /// first export of a frame whose inside is colored by the period.
     walk_shader: std::sync::OnceLock<wgpu::ShaderModule>,
+    /// The hop's module (`crate::hop_shader_module`), made by the first direct export with an element.
+    hop_shader: std::sync::OnceLock<wgpu::ShaderModule>,
+    /// The module with the mirrors and lenses (`crate::optics_shader_module`), made by the first export
+    /// of a frame with an active element.
+    optics_shader: std::sync::OnceLock<wgpu::ShaderModule>,
     /// The iterate pipelines by their constants (`iter_constants`: the u-space BLA, the trap tier and
     /// the period's walk).
     iters: std::sync::Mutex<Vec<(IterConsts, crate::iter_split::ModePipelines)>>,
@@ -2003,7 +2099,13 @@ type PackKey = (bool, Option<fractadyne_core::coloring::TrapTier>);
 
 /// A cached iterate pipeline's constants (`iter_constants`): the u-space BLA, the trap tier and the
 /// period's walk.
-type IterConsts = (bool, fractadyne_core::coloring::TrapTier, bool, bool, bool);
+type IterConsts = (
+    bool,
+    fractadyne_core::coloring::TrapTier,
+    bool,
+    bool,
+    crate::MassTerm,
+);
 
 /// The color hooks whose pipelines an [`ExportCache`] keeps: a hook is the user's own text, any number
 /// of them in a session.
@@ -2074,6 +2176,8 @@ impl ExportCache {
             found: std::sync::atomic::AtomicU32::new(0),
             base: std::sync::OnceLock::new(),
             walk_shader: std::sync::OnceLock::new(),
+            optics_shader: std::sync::OnceLock::new(),
+            hop_shader: std::sync::OnceLock::new(),
             iters: std::sync::Mutex::new(Vec::new()),
             colors: std::sync::Mutex::new(Vec::new()),
             pipes_built: std::sync::atomic::AtomicU32::new(0),
@@ -2094,6 +2198,19 @@ impl ExportCache {
         // As making the module says: the pipelines built next are the walk's.
         crate::pipeline_compile::set_source(crate::WALK_SOURCE);
         self.walk_shader.get_or_init(|| crate::walk_shader_module(&self.device)).clone()
+    }
+
+    /// The module with the mirrors and lenses ([`crate::optics_shader_module`]), or the hop's for
+    /// `masses` ([`crate::MassTerm::hop`]), made the first time.
+    fn optics_shader(&self, masses: crate::MassTerm) -> wgpu::ShaderModule {
+        crate::pipeline_compile::set_source(masses.source());
+        let cell = if masses.hop() {
+            &self.hop_shader
+        } else {
+            &self.optics_shader
+        };
+        cell.get_or_init(|| crate::optics_module_for(&self.device, masses))
+            .clone()
     }
 
     /// The chunker pipelines of `key`, built by `build` the first time; and whether they were found.
@@ -2126,7 +2243,7 @@ impl ExportCache {
         tier: fractadyne_core::coloring::TrapTier,
         walk: bool,
         shape: bool,
-        masses: bool,
+        masses: crate::MassTerm,
         build: impl FnOnce() -> crate::iter_split::ModePipelines,
     ) -> crate::iter_split::ModePipelines {
         kept_or_built(
@@ -2219,7 +2336,7 @@ pub fn warm_trap_chunks(device: &wgpu::Device) {
                 rn_bla: false,
                 aux: Some(tier),
                 walk,
-                masses: false,
+                masses: crate::MassTerm::OFF,
             },
         );
         let with = if walk { " (the period's walk)" } else { "" };
@@ -2257,12 +2374,12 @@ impl TileChunker {
         rn_bla: bool,
         aux: Option<fractadyne_core::coloring::TrapTier>,
         walk: bool,
-        masses: bool,
+        masses: crate::MassTerm,
         cache: Option<&ExportCache>,
     ) -> Self {
         let t = std::time::Instant::now();
         debug_assert!(
-            !(masses && steps),
+            !(masses.on() && steps),
             "a frame with masses takes no step-bounded tiles"
         );
         let key = ChunkKey {
@@ -2917,7 +3034,22 @@ impl<'a> TileRenderer<'a> {
         // (`renderer_wgsl`: the walk's calls cost every module that has them ~20% of a cold compile).
         let walk = req.period_walk();
         let chunk_walk = walk && plan.aux.is_some();
-        let walk_shader = walk.then(|| cache.map_or_else(|| crate::walk_shader_module(device), ExportCache::walk_shader));
+        // A frame with an active element, the mirrors' module (`renderer_wgsl_optics`), its chunk passes too.
+        let term = req.mass_term();
+        let optics = term.optics();
+        let walk_shader = if optics {
+            Some(cache.map_or_else(
+                || crate::optics_module_for(device, term),
+                |c| c.optics_shader(term),
+            ))
+        } else {
+            walk.then(|| {
+                cache.map_or_else(
+                    || crate::walk_shader_module(device),
+                    ExportCache::walk_shader,
+                )
+            })
+        };
         let iter_shader = walk_shader.as_ref().unwrap_or(&shader);
         // The u-space BLA is compiled into every iterate pipeline of a render whose request carries a
         // tree — the single-pass control included, so the two agree as they do without one.
@@ -2926,7 +3058,7 @@ impl<'a> TileRenderer<'a> {
             let split = match req.custom {
                 None => crate::iter_split::SplitModules::new(
                     device,
-                    crate::renderer_wgsl_for(walk),
+                    crate::renderer_wgsl_for(walk, term),
                     "export.shader",
                 ),
                 Some(_) => None,
@@ -2944,7 +3076,7 @@ impl<'a> TileRenderer<'a> {
                         req.trap_tier(),
                         req.period_walk(),
                         req.shape_pipelines(),
-                        req.masses_pipelines(),
+                        req.mass_term(),
                     ),
                 )
             })
@@ -2955,7 +3087,7 @@ impl<'a> TileRenderer<'a> {
                 req.trap_tier(),
                 req.period_walk(),
                 req.shape_pipelines(),
-                req.masses_pipelines(),
+                req.mass_term(),
                 build_iter,
             ),
             None => build_iter(),
@@ -2998,13 +3130,19 @@ impl<'a> TileRenderer<'a> {
         // sheet's and the second card's workers do). The corrector's loop (`render_iter_tiled`) keeps its lazy build for now — it calls
         // in up to 64 times per render, where that setup was measured at ~7 s (bench scene 04,
         // 14.3 s -> 21.7 s).
-        if chunk_walk {
+        if optics {
+            crate::pipeline_compile::set_source(term.source());
+        } else if chunk_walk {
             crate::pipeline_compile::set_source(crate::WALK_SOURCE);
         }
         let chunker: Option<TileChunker> = if plan.chunk_scope {
             Some(TileChunker::new(
                 device,
-                if chunk_walk { iter_shader } else { &shader },
+                if chunk_walk || optics {
+                    iter_shader
+                } else {
+                    &shader
+                },
                 &iter_bgl,
                 plan.fe,
                 plan.state_size,
@@ -3012,7 +3150,7 @@ impl<'a> TileRenderer<'a> {
                 plan.rn_bla,
                 plan.aux,
                 chunk_walk,
-                req.masses_pipelines(),
+                req.mass_term(),
                 cache,
             ))
         } else {
@@ -3293,6 +3431,9 @@ impl<'a> TileRenderer<'a> {
             .1,
             mass_head: crate::mass_rows(req.masses.as_ref()).0,
             mass_rows: crate::mass_rows(req.masses.as_ref()).1,
+            optic_head: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).0,
+            optic_soft: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).1,
+            optic_rows: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).2,
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4250,12 +4391,22 @@ impl IterScaffold {
         tier: fractadyne_core::coloring::TrapTier,
         walk: bool,
         shape: bool,
-        masses: bool,
+        masses: impl Into<crate::MassTerm>,
     ) -> Self {
         // Split on OpenGL (`iter_split`); a custom formula's module keeps its own, leaner mode 2. A
-        // period frame's, the walk's module (`renderer_wgsl_walk`).
-        let split = custom.is_none().then_some(crate::renderer_wgsl_for(walk));
-        let shader = if walk { crate::walk_shader_module(device) } else { crate::shader_module_for(device, custom) };
+        // period frame's, the walk's module (`renderer_wgsl_walk`); a frame with an element's, the
+        // mirrors' (`renderer_wgsl_optics`).
+        let masses: crate::MassTerm = masses.into();
+        let split = custom
+            .is_none()
+            .then_some(crate::renderer_wgsl_for(walk, masses));
+        let shader = if masses.optics() {
+            crate::optics_module_for(device, masses)
+        } else if walk {
+            crate::walk_shader_module(device)
+        } else {
+            crate::shader_module_for(device, custom)
+        };
         Self::from_shader(device, shader, split, tier, walk, shape, masses)
     }
 
@@ -4282,8 +4433,9 @@ impl IterScaffold {
         tier: fractadyne_core::coloring::TrapTier,
         walk: bool,
         shape: bool,
-        masses: bool,
+        masses: impl Into<crate::MassTerm>,
     ) -> Self {
+        let masses: crate::MassTerm = masses.into();
         let iter_bgl = iter_bind_group_layout(device);
         let iter_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("itertiled.layout"),
@@ -4530,7 +4682,7 @@ fn render_iter_tiled_impl(
                     req.trap_tier(),
                     req.period_walk(),
                     req.shape_pipelines(),
-                    req.masses_pipelines(),
+                    req.mass_term(),
                 )
             };
             &local_scaffold
@@ -4741,6 +4893,9 @@ fn render_iter_tiled_impl(
                 .1,
                 mass_head: crate::mass_rows(req.masses.as_ref()).0,
                 mass_rows: crate::mass_rows(req.masses.as_ref()).1,
+                optic_head: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).0,
+                optic_soft: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).1,
+                optic_rows: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).2,
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4794,7 +4949,7 @@ fn render_iter_tiled_impl(
                     occupancy && req.rn_bla_k() > 0,
                     None,
                     false,
-                    req.masses_pipelines(),
+                    req.mass_term(),
                     None,
                 ));
             }
@@ -5338,6 +5493,9 @@ impl GatherPass {
                 trap_in_wave: [0; 4],
                 mass_head: [0; 4],
                 mass_rows: [[0.0; 4]; 12],
+                optic_head: [0; 4],
+                optic_soft: [0.0; 4],
+                optic_rows: [[0.0; 4]; crate::OPTIC_ROWS],
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5648,7 +5806,9 @@ fn render_iter_passes(
         Some(l) => (&l.pipeline, l.iter_bgl.clone()),
         None => {
             // A period frame's with the walk's module (`renderer_wgsl_walk`).
-            let shader = if req.period_walk() {
+            let shader = if req.mass_term().optics() {
+                crate::optics_module_for(device, req.mass_term())
+            } else if req.period_walk() {
                 crate::walk_shader_module(device)
             } else {
                 crate::shader_module_for(device, req.custom.as_deref())
@@ -5661,7 +5821,11 @@ fn render_iter_passes(
             });
             // Split on OpenGL (`iter_split`); a custom formula's module keeps its own, leaner mode 2.
             let split = match req.custom {
-                None => crate::iter_split::SplitModules::new(device, crate::renderer_wgsl_for(req.period_walk()), "selftest.shader"),
+                None => crate::iter_split::SplitModules::new(
+                    device,
+                    crate::renderer_wgsl_for(req.period_walk(), req.mass_term()),
+                    "selftest.shader",
+                ),
                 Some(_) => None,
             };
             own = crate::iter_split::SplitModules::build(split.as_ref(), &shader, |m, half| {
@@ -5679,7 +5843,7 @@ fn render_iter_passes(
                             req.trap_tier(),
                             req.period_walk(),
                             req.shape_pipelines(),
-                            req.masses_pipelines(),
+                            req.mass_term(),
                         ),
                     )
                 } else {
@@ -5691,7 +5855,7 @@ fn render_iter_passes(
                             req.trap_tier(),
                             req.period_walk(),
                             req.shape_pipelines(),
-                            req.masses_pipelines(),
+                            req.mass_term(),
                         ),
                     )
                 }
@@ -5778,6 +5942,9 @@ fn render_iter_passes(
         // The masses, as its pipelines have their term (`masses_pipelines` above).
         mass_head: crate::mass_rows(req.masses.as_ref()).0,
         mass_rows: crate::mass_rows(req.masses.as_ref()).1,
+        optic_head: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).0,
+        optic_soft: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).1,
+        optic_rows: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).2,
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {

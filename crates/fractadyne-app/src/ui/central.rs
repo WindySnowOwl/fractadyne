@@ -442,11 +442,12 @@ impl FractadyneApp {
             .borrow()
             .as_ref()
             .filter(|e| e.key == key)
-            .map(|e| e.pts.clone());
-        let pts: Vec<(f64, f64)> = if let Some(p) = cached {
+            .map(|e| (e.pts.clone(), e.corners.clone()));
+        let (pts, corners): crate::orbit_marks::Path = if let Some(p) = cached {
             p
         } else {
-            let mut p: Vec<(f64, f64)> = if mag > 1.0e12 && self.fractal.supports_perturbation() {
+            let deep = mag > 1.0e12 && self.fractal.supports_perturbation();
+            let (mut p, mut corners): crate::orbit_marks::Path = if deep {
                 // Deep: iterate in bignum from the cursor's arbitrary-precision coord,
                 // running out toward escape so the divergent (cursor-sensitive) tail shows.
                 let (cbx, cby) = vp.pixel_to_complex(cursor_px.0, cursor_px.1);
@@ -469,24 +470,29 @@ impl FractadyneApp {
                     ),
                 };
                 let n = (len as usize).min(orbit.len());
-                orbit[..n]
-                    .iter()
-                    .map(|s| (s[0] as f64 + s[2] as f64, s[1] as f64 + s[3] as f64))
-                    .collect()
+                (
+                    orbit[..n]
+                        .iter()
+                        .map(|s| (s[0] as f64 + s[2] as f64, s[1] as f64 + s[3] as f64))
+                        .collect(),
+                    Vec::new(),
+                )
             } else {
                 let point = vp.complex_at_pixel_f64(cursor_px.0, cursor_px.1);
-                self.orbit_from(point, is_julia, masses.as_ref(), ORBIT_MAX, 1.0e8)
+                self.orbit_path_from(point, is_julia, masses.as_ref(), ORBIT_MAX, 1.0e8)
             };
             // Trim the final escape to infinity so the normalized fit / racing dot reflect
             // the real |z|≲4 trajectory rather than one huge blown-up iterate.
             if let Some(k) = p.iter().position(|q| q.0 * q.0 + q.1 * q.1 > 16.0) {
                 p.truncate(k + 1);
+                corners.truncate(k);
             }
             *self.orbit_cache.borrow_mut() = Some(OrbitCacheEntry {
                 key,
                 pts: p.clone(),
+                corners: corners.clone(),
             });
-            p
+            (p, corners)
         };
         if pts.len() < 2 {
             return;
@@ -523,34 +529,55 @@ impl FractadyneApp {
             let target = rect.shrink(28.0);
             let scale = (target.width() / bw as f32).min(target.height() / bh as f32);
             let center = rect.center();
+            let at = move |(x, y): (f64, f64)| {
+                egui::pos2(
+                    center.x + ((x - bcx) as f32) * scale,
+                    center.y - ((y - bcy) as f32) * scale, // flip y (screen +y down)
+                )
+            };
             pts.iter()
-                .map(|&(x, y)| {
-                    egui::pos2(
-                        center.x + ((x - bcx) as f32) * scale,
-                        center.y - ((y - bcy) as f32) * scale, // flip y (screen +y down)
-                    )
-                })
+                .map(|&p| at(p))
+                .chain(corners.iter().flatten().map(|&p| at(p)))
                 .collect()
         } else {
+            let at = |p: (f64, f64)| {
+                let (px, py) = vp.pixel_of_f64(p);
+                egui::pos2(
+                    rect.min.x + (px / ppp) as f32,
+                    rect.min.y + (py / ppp) as f32,
+                )
+            };
             pts.iter()
-                .map(|&p| {
-                    let (px, py) = vp.pixel_of_f64(p);
-                    egui::pos2(rect.min.x + (px / ppp) as f32, rect.min.y + (py / ppp) as f32)
-                })
+                .map(|&p| at(p))
+                .chain(corners.iter().flatten().map(|&p| at(p)))
                 .collect()
         };
+        // The orbit's points first, then every corner in order: each step's path runs from its point
+        // through its corners (design/optics.md step 7) to the next point.
+        let (screen, corner_px) = screen.split_at(pts.len());
+        let mut next_corner = 0;
+        let paths: Vec<Vec<egui::Pos2>> = (0..pts.len().saturating_sub(1))
+            .map(|i| {
+                let k = corners.get(i).map_or(0, Vec::len);
+                let mut l = vec![screen[i]];
+                l.extend_from_slice(&corner_px[next_corner..next_corner + k]);
+                next_corner += k;
+                l.push(screen[i + 1]);
+                l
+            })
+            .collect();
         let n = screen.len();
         // Per-segment polyline: thick & warm near z₀, tapering thinner and shifting
         // hue toward the tail so the direction of iteration reads at a glance.
         let start = egui::Color32::from_rgba_unmultiplied(0xFF, 0xF0, 0x60, 235); // warm yellow
         let end = egui::Color32::from_rgba_unmultiplied(0xFF, 0x30, 0x88, 120); // magenta, faded
-        for i in 0..n - 1 {
+        for (i, l) in paths.iter().enumerate() {
             let t = i as f32 / (n - 1).max(1) as f32;
             let w = 3.4 * (1.0 - t) + 0.6; // 4.0 → 0.6 px
-            painter.line_segment(
-                [screen[i], screen[i + 1]],
-                egui::Stroke::new(w, lerp_color(start, end, t)),
-            );
+            let stroke = egui::Stroke::new(w, lerp_color(start, end, t));
+            for s in l.windows(2) {
+                painter.line_segment([s[0], s[1]], stroke);
+            }
         }
         painter.circle_filled(screen[0], 3.5, egui::Color32::from_rgb(0x40, 0xE0, 0x60)); // z₀
         painter.circle_filled(screen[n - 1], 3.0, egui::Color32::from_rgb(0xFF, 0x50, 0x40)); // last
@@ -559,10 +586,21 @@ impl FractadyneApp {
         if self.anim.orbit_anim && n >= 2 {
             let segs = (n - 1) as f32;
             let phase = self.anim.orbit_phase % segs; // 0..segs, restarts at z₀
-            let k = phase.floor() as usize;
+            let k = (phase.floor() as usize).min(paths.len() - 1);
             let f = phase - k as f32;
-            let k2 = (k + 1).min(n - 1);
-            let pos = screen[k] + (screen[k2] - screen[k]) * f;
+            // `f` of the way along step k's path, through its corners.
+            let l = &paths[k];
+            let total: f32 = l.windows(2).map(|s| s[0].distance(s[1])).sum();
+            let mut left = total * f;
+            let mut pos = l[l.len() - 1];
+            for s in l.windows(2) {
+                let seg = s[0].distance(s[1]);
+                if left <= seg {
+                    pos = s[0] + (s[1] - s[0]) * if seg > 0.0 { left / seg } else { 0.0 };
+                    break;
+                }
+                left -= seg;
+            }
             let col = egui::Color32::from(egui::ecolor::Hsva::new(self.anim.orbit_hue, 0.85, 1.0, 1.0));
             let [r, g, b, _] = col.to_array();
             painter.circle_filled(pos, 8.0, egui::Color32::from_rgba_unmultiplied(r, g, b, 70));
@@ -1135,10 +1173,12 @@ impl FractadyneApp {
                         .complex_at_pixel_f64(l.x as f64 * ppp, l.y as f64 * ppp)
                 });
 
-                // A press on a mass's marker drags the mass, not the view (design/masses.md §4 point 2).
+                // A press on a mass's marker drags the mass, not the view (design/masses.md §4 point 2),
+                // and one on a mirror or lens drags it (design/optics.md step 6).
                 let mass_drag = !zoom_boxing
                     && !life_draw
-                    && self.mass_marker_drag(&response, rect, ppp, ctx, false);
+                    && (self.mass_marker_drag(&response, rect, ppp, ctx, false)
+                        || self.element_marker_drag(&response, rect, ppp, ctx, false));
 
                 // Pan with left-drag (unless dragging a zoom box, a mass, or drawing Life cells); with
                 // Ctrl, turn the view instead (design/view-rotation.md R4), the picture following the pointer.
@@ -1505,7 +1545,15 @@ impl FractadyneApp {
                     }
                 }
 
-                // The masses' markers, over the picture (design/masses.md §4 point 2).
+                // The mirrors and lenses, then the masses' markers, over the picture (design/masses.md §4
+                // point 2, design/optics.md step 6).
+                self.draw_element_markers(
+                    &ui.painter_at(rect),
+                    rect,
+                    ppp,
+                    response.hover_pos(),
+                    false,
+                );
                 self.draw_mass_markers(
                     &ui.painter_at(rect),
                     rect,

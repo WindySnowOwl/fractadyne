@@ -1,0 +1,409 @@
+# Fractadyne MIRRORS AND LENSES SHOWCASE: elements placed on the plane that turn the orbits crossing them
+# (design/optics.md §5 step 8; the user, 2026-12-14: "for the next round, let's look at adding reflectors
+# (line segments, parabolas, arcs, etc) and lenses which interact with orbits that cross them", then, 2026-12-15:
+# "have it so that you can set it so one side is reflective and the other side is transparent, like a 1 way
+# mirror", and "Add a parameter for the mirror that can adjust how much the point bounces").
+#
+#   Play in-app:  Tools -> Play script...
+#   Render movie: fractadyne --render-tour tours/optics-showcase.toml --out frames --mp4
+#   One chapter:  fractadyne --render-tour tours/optics-showcase.toml --segment deep
+#
+# Each step of an orbit, z to z² + c, is read as a straight ray; where the ray crosses an element, the rest
+# of it is turned (a mirror reflects it, a lens bends it toward its focus). Elements glide where two
+# keyframes have as many of the same kinds and sides (places, bulges, strengths, a lens's power, bounces);
+# a change of kind or side steps at its keyframe, under a dissolve here. A marker draws each element
+# throughout (`mass_markers`, shallower than about 1e13x): a one-way one hatched on the side it lets
+# through, a lens with arrowheads.
+#
+# Each caption stays up for its reading time at 12 characters a second plus its fade-in, at least 3 s.
+#
+# Timeline is 166 s; every `t` is absolute seconds from the start.
+format_version = 11
+name = "Mirrors and lenses showcase"
+
+[render]
+size = "1920x1080"
+fps = 30
+ss = 2
+
+[render.coloring]
+method = "smooth"
+interior = "solid"
+
+[playback]
+pace = "settled"
+settle_timeout = 20
+
+# ============================================================ named coordinates
+[[location]]
+id = "home"
+re = "-0.6"
+im = "0.0"
+
+[[location]]
+id = "orbit-view"
+re = "0.0"
+im = "0.33"
+note = "Over the main cardioid's top, where the orbit of 0.2819 + 0.4484i winds in to its fixed point as a star (the masses showcase's orbit)."
+
+[[location]]
+id = "julia"
+re = "0.0"
+im = "0.0"
+
+[[location]]
+id = "parabola-deep"
+re = "-1.25"
+im = "0.012237007914556732947254711047372248343689630604646516615202551756654410672631"
+note = "A point on the boundary of the set with the parabola acting from its back only (design/optics.md §14's view J, found by bisection on Re c = -1.25 to 300 steps): every steady pixel right against its own orbit at 1e10x (59 of 59) and 1e20x (58 of 58)."
+
+# ============================================================ chapters
+[[segment]]
+id = "mirrors"
+title = "1. Mirrors"
+t = 0
+
+[[segment]]
+id = "lens"
+title = "2. A lens"
+t = 50
+
+[[segment]]
+id = "settings"
+title = "3. One way, bounce and hard edges"
+t = 68
+
+[[segment]]
+id = "orbit"
+title = "4. One orbit"
+t = 106
+
+[[segment]]
+id = "julia"
+title = "5. A Julia set"
+t = 126
+
+[[segment]]
+id = "deep"
+title = "6. Deep"
+t = 138
+
+# ============================================================ 1. Mirrors
+# A line mirror above the set, turned up from nothing.
+[[keyframe]]
+id = "open"
+t = 0
+location = "home"
+zoom = 1.3
+max_iter = 1500
+palette = "aurora"
+elements = ["line,-1.05,0.55,-0.15,0.95,0"]
+elements_softness = 0.25
+mass_markers = true
+transition = "fade"
+transition_secs = 1.0
+hold = 4
+
+[[keyframe]]
+id = "line-on"
+t = 10
+elements = ["line,-1.05,0.55,-0.15,0.95,1"]
+ease = "linear"
+hold = 2
+
+# Swung down to a wall across the set's tail.
+[[keyframe]]
+id = "line-wall"
+t = 20
+elements = ["line,-1.0,0.9,-1.0,-0.9,1"]
+hold = 3
+
+# An arc between the same ends, its bulge growing.
+[[keyframe]]
+id = "arc"
+t = 24
+elements = ["arc,-1.0,0.9,-1.0,-0.9,0.1,1"]
+transition = "dissolve"
+transition_secs = 1.0
+hold = 1
+
+[[keyframe]]
+id = "arc-bent"
+t = 33
+elements = ["arc,-1.0,0.9,-1.0,-0.9,0.4,1"]
+hold = 2
+
+# A parabola opening to the right, its focus drawn in.
+[[keyframe]]
+id = "parabola"
+t = 36
+elements = ["parabola,-1.45,0,-0.95,0,0.9,1"]
+transition = "dissolve"
+transition_secs = 1.0
+hold = 1
+
+[[keyframe]]
+id = "parabola-focus"
+t = 46
+elements = ["parabola,-1.45,0,-1.25,0,0.9,1"]
+hold = 3
+
+# ============================================================ 2. A lens
+# A thin lens across the main cardioid, focal length 0.5; its power (1/focal length) glides through 0, no
+# lens at all, into a lens that spreads.
+[[keyframe]]
+id = "lens"
+t = 50
+elements = ["lens,-0.2,-0.75,-0.2,0.75,0.5,1"]
+transition = "dissolve"
+transition_secs = 1.0
+hold = 3
+
+[[keyframe]]
+id = "lens-spread"
+t = 64
+elements = ["lens,-0.2,-0.75,-0.2,0.75,-0.5,1"]
+ease = "linear"
+hold = 3
+
+# ============================================================ 3. One way, bounce and hard edges
+# The wall again, acting from both sides, then from its back only, then its front only.
+[[keyframe]]
+id = "both"
+t = 68
+elements = ["line,-1.0,0.9,-1.0,-0.9,1"]
+transition = "dissolve"
+transition_secs = 1.0
+hold = 5
+
+[[keyframe]]
+id = "back"
+t = 74
+elements = ["line,-1.0,0.9,-1.0,-0.9,1,back"]
+transition = "dissolve"
+transition_secs = 1.0
+hold = 5
+
+[[keyframe]]
+id = "front"
+t = 80
+elements = ["line,-1.0,0.9,-1.0,-0.9,1,front"]
+transition = "dissolve"
+transition_secs = 1.0
+hold = 4
+
+# The parabola's bounce: 0, up to 3 (orbits leave four times as fast), down to -1 (they slide along it).
+[[keyframe]]
+id = "bounce"
+t = 85
+elements = ["parabola,-1.45,0,-0.95,0,0.9,1,0"]
+transition = "dissolve"
+transition_secs = 1.0
+hold = 2
+
+[[keyframe]]
+id = "bounce-up"
+t = 91
+elements = ["parabola,-1.45,0,-0.95,0,0.9,1,3"]
+ease = "linear"
+hold = 1
+
+[[keyframe]]
+id = "bounce-down"
+t = 97
+elements = ["parabola,-1.45,0,-0.95,0,0.9,1,-1"]
+ease = "linear"
+hold = 1
+
+# Four elements together, softened, then hard: sharp, and seamed.
+[[keyframe]]
+id = "four"
+t = 98
+elements = ["line,-1.05,0.55,-0.15,0.95,1,back", "parabola,-1.45,0,-0.95,0,0.9,1,front", "lens,-0.7,-0.6,-0.7,0.6,0.5,1,front", "arc,-1.0894399988,-0.578508848718,-1.0894399988,0.578508848718,0.3639702343,1,back"]
+elements_softness = 0.25
+transition = "dissolve"
+transition_secs = 1.0
+hold = 2
+
+[[keyframe]]
+id = "hard"
+t = 104
+elements_softness = 0.0
+ease = "linear"
+hold = 2
+
+# ============================================================ 4. One orbit
+# One orbit from 0, drawn step by step: it bounces along a short mirror (gray: the same orbit without it),
+# then the mirror weakens to nothing and the orbit is the plain one again.
+[[keyframe]]
+id = "orbit"
+t = 106
+location = "orbit-view"
+zoom = 2.7
+elements = ["line,0.12,0.55,0.34,0.62,1"]
+elements_softness = 0.25
+orbits = true
+orbit_re = 0.2819055797451068
+orbit_im = 0.44836531692492354
+orbit_steps = 1
+orbit_unbent = true
+transition = "dissolve"
+transition_secs = 1.0
+hold = 1
+
+[[keyframe]]
+id = "orbit-drawn"
+t = 116
+orbit_steps = 40
+ease = "in"
+hold = 3
+
+[[keyframe]]
+id = "orbit-plain"
+t = 123
+elements = ["line,0.12,0.55,0.34,0.62,0"]
+ease = "linear"
+hold = 3
+
+# ============================================================ 5. A Julia set
+[[keyframe]]
+id = "julia"
+t = 126
+location = "julia"
+zoom = 1.6
+julia = true
+julia_re = -0.8
+julia_im = 0.156
+orbits = false
+elements = ["lens,0.15,-0.7,0.15,0.7,0.5,1"]
+transition = "dissolve"
+transition_secs = 1.0
+hold = 3
+
+[[keyframe]]
+id = "julia-lens"
+t = 135
+elements = ["lens,0.15,-0.7,0.15,0.7,0.25,1"]
+hold = 3
+
+# ============================================================ 6. Deep
+# The parabola from its back only, and a dive from the whole set to 1e20x on the boundary it makes: centered
+# on the target from the start (a pan with the zoom crossed the set's black inside mid-dive).
+[[keyframe]]
+id = "deep"
+t = 138
+location = "parabola-deep"
+zoom = 1.3
+julia = false
+max_iter = 3000
+elements = ["parabola,-1.45,0,-0.95,0,0.9,1,back"]
+transition = "dissolve"
+transition_secs = 1.0
+hold = 2
+
+[[keyframe]]
+id = "deep-in"
+t = 162
+location = "parabola-deep"
+zoom = 1e20
+fade_out_secs = 2.0
+hold = 4
+
+# ============================================================ narration
+[[annotation]]
+kind = "caption"
+text = "Mirrors and lenses"
+t = 0.6
+secs = 3.5
+pos = "center"
+size = 40
+
+[[annotation]]
+kind = "caption"
+text = "Each step of an orbit is a straight ray: a mirror turns every ray that crosses it"
+t = 4.6
+secs = 8
+
+[[annotation]]
+kind = "caption"
+text = "Move the mirror and every orbit's path changes with it"
+t = 13
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "An arc mirror, bending more and more"
+t = 24.8
+secs = 5
+
+[[annotation]]
+kind = "caption"
+text = "A parabolic mirror, its focus moving in"
+t = 36.8
+secs = 5
+
+[[annotation]]
+kind = "caption"
+text = "A lens bends each ray toward its focus"
+t = 50.8
+secs = 5
+
+[[annotation]]
+kind = "caption"
+text = "Its power passes through none, and the lens spreads the rays instead"
+t = 57
+secs = 7
+
+[[annotation]]
+kind = "caption"
+text = "One way: an element can act from one side only"
+t = 68.8
+secs = 5
+
+[[annotation]]
+kind = "caption"
+text = "From its back only: orbits from the front pass through"
+t = 74.8
+secs = 5.5
+
+[[annotation]]
+kind = "caption"
+text = "From its front only"
+t = 80.8
+secs = 3
+
+[[annotation]]
+kind = "caption"
+text = "Bounce: how hard an orbit leaves the mirror"
+t = 85.8
+secs = 5
+
+[[annotation]]
+kind = "caption"
+text = "Softness 0: hard edges, sharp and seamed"
+t = 100.5
+secs = 5
+
+[[annotation]]
+kind = "caption"
+text = "One orbit, step by step: it turns where it meets the mirror (gray: without it)"
+t = 106.8
+secs = 8
+
+[[annotation]]
+kind = "caption"
+text = "Weakened to nothing, the mirror gives back the plain orbit"
+t = 119.5
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "A Julia set through a lens"
+t = 126.8
+secs = 4
+
+[[annotation]]
+kind = "caption"
+text = "Close in on the set a parabola makes, to 1e20x"
+t = 140.5
+secs = 5.5

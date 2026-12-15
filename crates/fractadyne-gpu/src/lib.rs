@@ -170,12 +170,237 @@ pub(crate) struct IterUniforms {
     /// masses. Rows of their own after the standing waves', so no field moved.
     pub(crate) mass_head: [u32; 4],
     pub(crate) mass_rows: [[f32; 4]; 12],
+    /// THE MIRRORS AND LENSES (the shader's `optic_head`, `optic_soft` and `optic_rows`,
+    /// design/optics.md): how many and whether hard, the softness's reciprocals, then five rows an
+    /// element, every value in df32 ([`optic_rows`]); zeros without. Rows of their own after the
+    /// masses', so no field moved.
+    pub(crate) optic_head: [u32; 4],
+    pub(crate) optic_soft: [f32; 4],
+    pub(crate) optic_rows: [[f32; 4]; OPTIC_ROWS],
+}
+
+/// Five rows an element, four elements ([`optic_rows`]).
+pub(crate) const OPTIC_ROWS: usize = 5 * fractadyne_core::optics::ELEMENTS_MAX;
+
+/// The mirrors' and lenses' rows for the shader (`optic_head`, `optic_soft`, `optic_rows`):
+/// `(count, 1 when hard, where the record starts, 0)`; `(1/softness hi, lo, 2/softness hi, lo)`; then
+/// for each active element ([`fractadyne_core::optics::Geom`]) its anchor `a`, its unit vector `u`,
+/// `(len hi, lo, extra hi, lo)`, a lens's middle, and `(kind, strength hi, strength lo, 0)`, each value
+/// in df32 so the direct path follows the settings to df32's reach. Zeros without an active element:
+/// the shader's hop is skipped (a uniform branch inside the masses' pipelines). The record
+/// ([`optics_record`]) follows the orbit's `orbit_rows` samples and, with the masses' momentum, as many
+/// V samples ([`masses_after_orbit`]).
+pub(crate) fn optic_rows(
+    masses: Option<&fractadyne_core::masses::Masses>,
+    orbit_rows: usize,
+) -> ([u32; 4], [f32; 4], [[f32; 4]; OPTIC_ROWS]) {
+    use fractadyne_core::optics::Kind;
+    let mut rows = [[0.0f32; 4]; OPTIC_ROWS];
+    let Some(o) = masses.map(|m| m.optics()).filter(|o| o.active()) else {
+        return ([0; 4], [0.0; 4], rows);
+    };
+    let geoms = o.geoms();
+    let pair = |a: f64, b: f64| {
+        let (x, y) = (df32_of(a), df32_of(b));
+        [x[0], x[1], y[0], y[1]]
+    };
+    for (k, g) in geoms
+        .iter()
+        .enumerate()
+        .take(fractadyne_core::optics::ELEMENTS_MAX)
+    {
+        let kind = match g.kind {
+            Kind::Line => 0.0,
+            Kind::Arc => 1.0,
+            Kind::Parabola => 2.0,
+            Kind::Lens => 3.0,
+        };
+        let s = df32_of(g.strength);
+        rows[5 * k] = pair(g.a.0, g.a.1);
+        rows[5 * k + 1] = pair(g.u.0, g.u.1);
+        rows[5 * k + 2] = pair(g.len, g.extra);
+        rows[5 * k + 3] = pair(g.mid.0, g.mid.1);
+        rows[5 * k + 4] = [kind, s[0], s[1], f32::from(g.side.index())];
+    }
+    let soft = o.softness();
+    let hard = soft == 0.0;
+    let soft_row = if hard {
+        [0.0; 4]
+    } else {
+        pair(1.0 / soft, 2.0 / soft)
+    };
+    let momentum = masses.is_some_and(|m| m.momentum() != 0.0);
+    let record = orbit_rows * if momentum { 2 } else { 1 };
+    (
+        [
+            geoms.len().min(fractadyne_core::optics::ELEMENTS_MAX) as u32,
+            u32::from(hard),
+            u32::try_from(record).unwrap_or(u32::MAX),
+            0,
+        ],
+        soft_row,
+        rows,
+    )
 }
 
 /// An `f64` as df32, (hi, lo): hi the nearest f32, lo the nearest f32 to what is left.
 fn df32_of(v: f64) -> [f32; 2] {
     let hi = v as f32;
     [hi, (v - f64::from(hi)) as f32]
+}
+
+/// What follows a masses' orbit in the reference buffer (`masses_v`): the momentum's V samples, as
+/// many as the orbit's samples so that the mirrors' and lenses' record after them starts where
+/// [`optic_rows`] says, then the record ([`optics_record`]); the V samples alone without an active
+/// element. A frame with elements takes no BLA tree (the record goes where it would).
+pub fn masses_after_orbit(
+    orbit: &[[f32; 4]],
+    mut v: Vec<[f32; 4]>,
+    masses: &fractadyne_core::masses::Masses,
+    trace: &fractadyne_core::optics::OpticsTrace,
+) -> Vec<[f32; 4]> {
+    if !masses.optics().active() {
+        return v;
+    }
+    if masses.momentum() != 0.0 {
+        v.resize(orbit.len(), [0.0; 4]);
+    } else {
+        v.clear();
+    }
+    v.extend(optics_record(orbit, trace, masses.optics()));
+    v
+}
+
+/// Whether `after` (what follows an orbit of `orbit_rows` samples: the momentum's V samples, then the
+/// record) holds the mirrors' and lenses' whole record where [`optic_rows`] says it starts: its header,
+/// its table, and every entry the table points to, to its last row. ⛔A cut record (2026-12-14: the
+/// reference build cut `after` to the orbit's length, as it does the V samples) reads as zeros past
+/// its end, and every pixel there loses its meetings.
+pub fn optics_record_whole(
+    after: &[[f32; 4]],
+    orbit_rows: usize,
+    masses: Option<&fractadyne_core::masses::Masses>,
+) -> bool {
+    let start = if masses.is_some_and(|m| m.momentum() != 0.0) {
+        orbit_rows
+    } else {
+        0
+    };
+    let Some(rec) = after.get(start..) else {
+        return false;
+    };
+    let Some(head) = rec.first() else {
+        return false;
+    };
+    let steps = head[0] as usize * 65536 + head[1] as usize;
+    let table = steps.div_ceil(2);
+    if rec.len() < 1 + table {
+        return false;
+    }
+    (0..steps).all(|n| {
+        let row = rec[1 + n / 2];
+        let (a, b) = if n % 2 == 1 {
+            (row[2], row[3])
+        } else {
+            (row[0], row[1])
+        };
+        if b < 0.0 {
+            return true;
+        }
+        let at = a as usize * 65536 + b as usize;
+        let Some(h) = rec.get(at) else {
+            return false;
+        };
+        let (m, f) = (h[0] as usize, h[1] as usize);
+        at + 1 + usize::from(m > 0) + 3 * m + 3 * f <= rec.len()
+    })
+}
+
+/// ⭐THE MIRRORS' AND LENSES' RECORD for the deep difference step (the shader's `op_entry` and
+/// `optics_delta`, design/optics.md §13). Row 0: the steps, `(n div 65536, n mod 65536, 0, 0)`. Then a
+/// table, two steps a row, each `(at div 65536, at mod 65536)`, where its entry starts (rows from row
+/// 0); or `(clearance, −1)` for a step that met nothing and came near no boundary: how far its segment
+/// from Z_n to Z_{n+1} as the card holds them keeps from every element
+/// ([`fractadyne_core::optics::Optics::clearance`], halved, less 1e-13 for the elements' rounding to
+/// df32; 0 where that leaves nothing). Then the entries: `(meetings, fixes, 0, 0)`; with a meeting, the
+/// step's end before the hop as an orbit sample holds a value; three rows a meeting, `(element, root,
+/// 0, 0)` and its root's `(t, s)` and `(1 − t, 1 − s)` in df32; three a fix, `(stage, element, root,
+/// 0)` and the same two (a grazing curve's discriminant, root 2: `(disc, 0)` and zeros). Every whole
+/// number an f32's exact value: a u32's bits could be flushed as a denormal.
+pub fn optics_record(
+    orbit: &[[f32; 4]],
+    trace: &fractadyne_core::optics::OpticsTrace,
+    optics: &fractadyne_core::optics::Optics,
+) -> Vec<[f32; 4]> {
+    let steps = trace.steps();
+    let split = |n: usize| [(n / 65536) as f32, (n % 65536) as f32];
+    let pair = |a: f64, b: f64| {
+        let (x, y) = (df32_of(a), df32_of(b));
+        [x[0], x[1], y[0], y[1]]
+    };
+    // An orbit sample as the shader's `orbit_cdf` reads it: 0 at an extended-range dip.
+    let xy = |s: &[f32; 4]| {
+        if s[0] == 0.0 && s[2].abs() >= 2.0 {
+            (0.0, 0.0)
+        } else {
+            (
+                f64::from(s[0]) + f64::from(s[2]),
+                f64::from(s[1]) + f64::from(s[3]),
+            )
+        }
+    };
+    let mut table = vec![[0.0f32; 4]; steps.div_ceil(2)];
+    let base = 1 + table.len();
+    let mut data: Vec<[f32; 4]> = Vec::new();
+    let mut ends = trace.ends.iter();
+    for n in 0..steps {
+        let (ms, fs) = trace.step(n);
+        let slot = if ms.is_empty() && fs.is_empty() {
+            let c = match (orbit.get(n), orbit.get(n + 1)) {
+                (Some(a), Some(b)) => optics.clearance(xy(a), xy(b)) * 0.5 - 1e-13,
+                _ => 0.0,
+            };
+            [if c > 0.0 { c as f32 } else { 0.0 }, -1.0]
+        } else {
+            let at = base + data.len();
+            data.push([ms.len() as f32, fs.len() as f32, 0.0, 0.0]);
+            if !ms.is_empty() {
+                let (wx, wy) = ends.next().copied().unwrap_or_default();
+                let (x, y) = (df32_of(wx), df32_of(wy));
+                data.push([x[0], y[0], x[1], y[1]]);
+            }
+            for m in ms {
+                data.push([f32::from(m.elem), f32::from(m.root), 0.0, 0.0]);
+                data.push(pair(m.r.t, m.r.s));
+                data.push(pair(m.r.tc, m.r.sc));
+            }
+            for f in fs {
+                data.push([
+                    f32::from(f.stage),
+                    f32::from(f.elem),
+                    f32::from(f.root),
+                    0.0,
+                ]);
+                if f.root == 2 {
+                    data.push(pair(f.disc, 0.0));
+                    data.push([0.0; 4]);
+                } else {
+                    data.push(pair(f.r.t, f.r.s));
+                    data.push(pair(f.r.tc, f.r.sc));
+                }
+            }
+            split(at)
+        };
+        let row = &mut table[n / 2];
+        row[2 * (n % 2)] = slot[0];
+        row[2 * (n % 2) + 1] = slot[1];
+    }
+    let head = split(steps);
+    let mut out = Vec::with_capacity(base + data.len());
+    out.push([head[0], head[1], 0.0, 0.0]);
+    out.extend(table);
+    out.extend(data);
+    out
 }
 
 /// The masses' rows for the shader (`mass_head`, `mass_rows`): `(count, falloff power, 0, 0)`, then
@@ -186,7 +411,7 @@ fn df32_of(v: f64) -> [f32; 2] {
 /// ([`fractadyne_core::masses::Masses::active`]): such a frame takes the pipelines without the term.
 pub(crate) fn mass_rows(masses: Option<&fractadyne_core::masses::Masses>) -> ([u32; 4], [[f32; 4]; 12]) {
     let mut rows = [[0.0f32; 4]; 12];
-    let Some(m) = masses.filter(|m| m.active()) else {
+    let Some(m) = masses.filter(|m| m.pulls()) else {
         return ([0; 4], rows);
     };
     for (k, mass) in m.list().iter().enumerate().take(4) {
@@ -2616,6 +2841,8 @@ struct Renderer {
     iter_tiers: [std::sync::Arc<TrapShapePipelines>; ITER_SLOTS],
     /// [`warm_trap_outline`] has started its worker: it starts one once.
     outline_warming: std::sync::atomic::AtomicBool,
+    /// [`warm_optics`] has started its worker: it starts one once.
+    optics_warming: std::sync::atomic::AtomicBool,
     /// `fs_iterate`, whole or split by precision mode ([`iter_split`]).
     iter_pipeline: iter_split::ModePipelines,
     /// `fs_iterate` over a split refresh's tile geometry (`vs_split_tiles`; see
@@ -2663,12 +2890,12 @@ struct Renderer {
     /// term ([`trap_walk_slot`]): built by the start-up's worker ([`warm_trap_shapes`]), or the
     /// outline's sooner ([`warm_trap_outline`]), or when the app first needs one
     /// ([`prepare_trap_walk_now`]).
-    trap_walk: [std::sync::Arc<TrapWalkPipelines>; 4 * TIERS],
+    trap_walk: [std::sync::Arc<TrapWalkPipelines>; 8 * TIERS],
     /// The masses' chunk pass for a live walk without a trap (design/masses.md §14): `fs_iterate_chunk`
     /// with their term in df32 and direct, `fs_iterate_chunk_fe` in floatexp (indexed by `fe`). Its
     /// resolve is the plain one, as an export's is. Built when the app first needs one
     /// ([`prepare_masses_chunk_now`]).
-    masses_chunk: [std::sync::Arc<std::sync::OnceLock<wgpu::RenderPipeline>>; 2],
+    masses_chunk: [std::sync::Arc<std::sync::OnceLock<wgpu::RenderPipeline>>; 6],
     /// 4-byte u32::MAX source for seeding the escape-range MIN counter slot per frame.
     esc_min_seed: wgpu::Buffer,
     /// Progressive on-settle supersampling: the fold pass (`fs_accum` → `ITER_FORMAT` average) and
@@ -2795,9 +3022,55 @@ struct IterSrc {
     split: Option<iter_split::SplitModules>,
     layout: wgpu::PipelineLayout,
     walk: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
+    /// The mirrors' module and halves ([`optics_shader_module`]), made when a pair with an element is first
+    /// built.
+    optics: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
+    /// The hop's ([`hop_shader_module`]), made when a direct pair with an element is first built.
+    hop: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
 }
 
 impl IterSrc {
+    /// The mirrors' module and halves, or the hop's for `masses` ([`MassTerm::hop`]), made the first time.
+    fn optics_pair(
+        &self,
+        device: &wgpu::Device,
+        masses: MassTerm,
+    ) -> &(wgpu::ShaderModule, Option<iter_split::SplitModules>) {
+        if masses.hop() {
+            return self.hop.get_or_init(|| {
+                (
+                    hop_shader_module(device),
+                    iter_split::SplitModules::new(
+                        device,
+                        renderer_wgsl_hop(),
+                        "fractadyne.shader.hop",
+                    ),
+                )
+            });
+        }
+        self.optics.get_or_init(|| {
+            (
+                optics_shader_module(device),
+                iter_split::SplitModules::new(
+                    device,
+                    renderer_wgsl_optics(),
+                    "fractadyne.shader.optics",
+                ),
+            )
+        })
+    }
+
+    /// The module a chunk pass with the masses' term `masses` builds from: the mirrors' or the hop's with
+    /// an element.
+    fn chunk_module(&self, device: &wgpu::Device, masses: MassTerm) -> &wgpu::ShaderModule {
+        if masses.optics() {
+            pipeline_compile::set_source(masses.source());
+            &self.optics_pair(device, masses).0
+        } else {
+            &self.shader
+        }
+    }
+
     /// `fs_iterate` full-screen and over a split refresh's tiles, with the trap shapes of `tier` and
     /// below compiled in, the period's walk with `walk`, the orbit's shape with `shape` and the
     /// masses' term with `masses`.
@@ -2807,17 +3080,21 @@ impl IterSrc {
         tier: TrapTier,
         walk: bool,
         shape: bool,
-        masses: bool,
+        masses: impl Into<MassTerm>,
     ) -> (iter_split::ModePipelines, iter_split::ModePipelines) {
+        let masses: MassTerm = masses.into();
         let c = iter_constants(false, tier, walk, shape, masses);
         let tag = format!(
             "{}{}{}{}",
             tier_tag(tier),
             if walk { ".period" } else { "" },
             if shape { ".shape" } else { "" },
-            if masses { ".masses" } else { "" }
+            masses.tag()
         );
-        let (shader, split) = if walk {
+        let (shader, split) = if masses.optics() {
+            let o = self.optics_pair(device, masses);
+            (&o.0, o.1.as_ref())
+        } else if walk {
             let w = self.walk.get_or_init(|| {
                 (walk_shader_module(device), iter_split::SplitModules::new(device, renderer_wgsl_walk(), "fractadyne.shader.period"))
             });
@@ -2826,7 +3103,13 @@ impl IterSrc {
             (&self.shader, self.split.as_ref())
         };
         // Each module's pipelines under its own source (`pipeline_compile`), whichever thread builds them.
-        pipeline_compile::set_source(if walk { WALK_SOURCE } else { 0 });
+        pipeline_compile::set_source(if masses.optics() {
+            masses.source()
+        } else if walk {
+            WALK_SOURCE
+        } else {
+            0
+        });
         let iter = iter_split::SplitModules::build(split, shader, |m, half| {
             fullscreen_pipeline_c(
                 device, m, &self.layout, "fs_iterate", &[ITER_FORMAT, ITER_FORMAT],
@@ -2862,16 +3145,104 @@ fn tier_tag(tier: TrapTier) -> &'static str {
 /// How many trap tiers there are ([`TrapTier::ALL`]), the stride of the slots below.
 const TIERS: usize = TrapTier::ALL.len();
 
+/// Which of the masses' terms a pipeline compiles in ([`MandelbrotParams::mass_term`]): none, the
+/// masses' (`MASSES`), theirs with the mirrors' and lenses' (`OPTICS`), or with the mirrors' and lenses'
+/// hop alone (`HOP`). The mirrors' and lenses' deep step is long (design/optics.md §13): a frame with
+/// masses alone keeps pipelines without it, and so does a direct frame with elements (§15), whose
+/// iterate pipeline holds every precision mode but runs only the direct one: with the deep step in it,
+/// its first compile took 75 s on the RTX 3080 against 8.4 s without.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct MassTerm(u8);
+
+impl MassTerm {
+    pub const OFF: MassTerm = MassTerm(0);
+    pub const MASSES: MassTerm = MassTerm(1);
+    pub const OPTICS: MassTerm = MassTerm(2);
+    pub const HOP: MassTerm = MassTerm(3);
+
+    /// A frame's in precision mode `mode`: none without masses that move an orbit (or with a custom
+    /// formula, which writes its own step); with an active element the mirrors' and lenses', their hop
+    /// alone in direct mode (1), which never runs the deep step.
+    pub fn of(
+        masses: Option<&fractadyne_core::masses::Masses>,
+        custom: bool,
+        mode: u32,
+    ) -> MassTerm {
+        match masses.filter(|m| m.active() && !custom) {
+            None => MassTerm::OFF,
+            Some(m) if m.optics().active() && mode == 1 => MassTerm::HOP,
+            Some(m) if m.optics().active() => MassTerm::OPTICS,
+            Some(_) => MassTerm::MASSES,
+        }
+    }
+
+    /// Whether it compiles any term in (`MASSES`).
+    pub fn on(self) -> bool {
+        self.0 != 0
+    }
+
+    /// Whether it compiles the mirrors and lenses in (`OPTICS`), the deep step or the hop alone.
+    pub fn optics(self) -> bool {
+        self.0 >= 2
+    }
+
+    /// Whether it is the mirrors' and lenses' hop alone ([`renderer_wgsl_hop`]): a direct frame's.
+    pub fn hop(self) -> bool {
+        self.0 == 3
+    }
+
+    fn index(self) -> usize {
+        usize::from(self.0)
+    }
+
+    /// Its pipelines' label part.
+    fn tag(self) -> &'static str {
+        ["", ".masses", ".optics", ".hop"][self.index()]
+    }
+
+    /// What a log line says of it.
+    fn with(self) -> &'static str {
+        [
+            "",
+            " with the masses",
+            " with the masses and the mirrors and lenses",
+            " with the masses and the mirrors' and lenses' hop",
+        ][self.index()]
+    }
+
+    /// The source key of its module's pipelines ([`pipeline_compile::set_source`]): the mirrors' or the
+    /// hop's; 0 (the fixed module's) otherwise.
+    pub(crate) fn source(self) -> u64 {
+        match self.0 {
+            2 => OPTICS_SOURCE,
+            3 => HOP_SOURCE,
+            _ => 0,
+        }
+    }
+}
+
+impl From<bool> for MassTerm {
+    fn from(on: bool) -> MassTerm {
+        MassTerm(u8::from(on))
+    }
+}
+
 /// Where the live renderer keeps the pair of a tier, the period's walk, the orbit's shape and the
 /// masses in `iter_tiers`: the tiers above the base without any first, lowest first (the Extra pair
 /// at 0), then every tier with the walk, then every tier with the shape, then with both; then all of
-/// those again with the masses. Never the base without any, which is the renderer's own pair.
-fn iter_slot(tier: TrapTier, walk: bool, shape: bool, masses: bool) -> usize {
-    tier as usize + TIERS * usize::from(walk) + 2 * TIERS * usize::from(shape) + 4 * TIERS * usize::from(masses) - 1
+/// those again with the masses, again with the mirrors and lenses and again with their hop alone
+/// ([`MassTerm`]). Never the base
+/// without any, which is the renderer's own pair.
+fn iter_slot(tier: TrapTier, walk: bool, shape: bool, masses: impl Into<MassTerm>) -> usize {
+    tier as usize
+        + TIERS * usize::from(walk)
+        + 2 * TIERS * usize::from(shape)
+        + 4 * TIERS * masses.into().index()
+        - 1
 }
 
 /// How many pairs `iter_tiers` holds ([`iter_slot`]'s largest, plus one).
-const ITER_SLOTS: usize = 8 * TIERS - 1;
+const ITER_SLOTS: usize = 16 * TIERS - 1;
 
 /// A live trap walk's chunk pipeline and its resolve, once built.
 type TrapWalkPipelines = std::sync::OnceLock<(wgpu::RenderPipeline, wgpu::RenderPipeline)>;
@@ -2880,9 +3251,9 @@ type TrapWalkPipelines = std::sync::OnceLock<(wgpu::RenderPipeline, wgpu::Render
 static WALK_REFUSED_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Where the live renderer keeps a trap walk's pair in `trap_walk`: by tier, floatexp's after the rest,
-/// then all of those again with the masses' term.
-fn trap_walk_slot(tier: TrapTier, fe: bool, masses: bool) -> usize {
-    tier as usize + TIERS * usize::from(fe) + 2 * TIERS * usize::from(masses)
+/// then all of those again with each of the masses' terms ([`MassTerm`]).
+fn trap_walk_slot(tier: TrapTier, fe: bool, masses: impl Into<MassTerm>) -> usize {
+    tier as usize + TIERS * usize::from(fe) + 2 * TIERS * masses.into().index()
 }
 
 /// Build a live trap walk's pair: an export's trap windows' entry points and constants
@@ -2895,9 +3266,10 @@ fn build_trap_walk(
     layout: &wgpu::PipelineLayout,
     tier: TrapTier,
     fe: bool,
-    masses: bool,
+    masses: impl Into<MassTerm>,
     on: &str,
 ) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
+    let masses: MassTerm = masses.into();
     let t = std::time::Instant::now();
     pipeline_compile::set_source(0);
     let c = chunk_constants(false, tier, true, false, masses);
@@ -2905,7 +3277,7 @@ fn build_trap_walk(
         "{}{}{}",
         if fe { ".fe" } else { "" },
         tier_tag(tier),
-        if masses { ".masses" } else { "" }
+        masses.tag()
     );
     let chunk = fullscreen_pipeline_c(
         device,
@@ -2932,7 +3304,7 @@ fn build_trap_walk(
     eprintln!(
         "[fd-gpu] the live trap walk's {tier:?}{}{} pipelines built on {on} in {:.0} ms",
         if fe { " floatexp" } else { "" },
-        if masses { " with the masses" } else { "" },
+        masses.with(),
         t.elapsed().as_secs_f64() * 1000.0
     );
     (chunk, resolve)
@@ -2945,7 +3317,7 @@ pub fn prepare_trap_walk_now(
     render_state: &egui_wgpu::RenderState,
     tier: TrapTier,
     fe: bool,
-    masses: bool,
+    masses: MassTerm,
 ) -> bool {
     let (src, layout, pair) = {
         let guard = render_state.renderer.read();
@@ -2964,7 +3336,7 @@ pub fn prepare_trap_walk_now(
     pair.get_or_init(|| {
         build_trap_walk(
             &render_state.device,
-            &src.shader,
+            src.chunk_module(&render_state.device, masses),
             &layout,
             tier,
             fe,
@@ -2985,6 +3357,7 @@ fn build_masses_chunk(
     shader: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
     fe: bool,
+    masses: MassTerm,
     on: &str,
 ) -> wgpu::RenderPipeline {
     let t = std::time::Instant::now();
@@ -3000,16 +3373,17 @@ fn build_masses_chunk(
             "fs_iterate_chunk"
         },
         &[ITER_FORMAT; 4][..targets],
-        if fe {
-            "fractadyne.chunk_fe_pipeline.masses"
-        } else {
-            "fractadyne.chunk_pipeline.masses"
-        },
-        chunk_constants(false, TrapTier::Base, false, false, true),
+        &format!(
+            "fractadyne.chunk{}_pipeline{}",
+            if fe { "_fe" } else { "" },
+            masses.tag()
+        ),
+        chunk_constants(false, TrapTier::Base, false, false, masses),
     );
     eprintln!(
-        "[fd-gpu] the live walk's{} chunk pipeline with the masses built on {on} in {:.0} ms",
+        "[fd-gpu] the live walk's{} chunk pipeline{} built on {on} in {:.0} ms",
         if fe { " floatexp" } else { "" },
+        masses.with(),
         t.elapsed().as_secs_f64() * 1000.0
     );
     chunk
@@ -3019,7 +3393,11 @@ fn build_masses_chunk(
 /// frame that walks one reaches the paint callback ([`build_masses_chunk`]). `true` when it was not
 /// ready and the caller's thread waited; `false` too where the device has no state targets for it
 /// (the frame is then clamped, as any walk there is).
-pub fn prepare_masses_chunk_now(render_state: &egui_wgpu::RenderState, fe: bool) -> bool {
+pub fn prepare_masses_chunk_now(
+    render_state: &egui_wgpu::RenderState,
+    fe: bool,
+    masses: MassTerm,
+) -> bool {
     let (src, layout, chunk) = {
         let guard = render_state.renderer.read();
         let Some(r) = guard.callback_resources.get::<Renderer>() else {
@@ -3033,7 +3411,7 @@ pub fn prepare_masses_chunk_now(render_state: &egui_wgpu::RenderState, fe: bool)
         let Some(layout) = layout else {
             return false;
         };
-        let chunk = &r.masses_chunk[usize::from(fe)];
+        let chunk = &r.masses_chunk[masses_chunk_slot(fe, masses)];
         if chunk.get().is_some() {
             return false;
         }
@@ -3042,13 +3420,20 @@ pub fn prepare_masses_chunk_now(render_state: &egui_wgpu::RenderState, fe: bool)
     chunk.get_or_init(|| {
         build_masses_chunk(
             &render_state.device,
-            &src.shader,
+            src.chunk_module(&render_state.device, masses),
             &layout,
             fe,
+            masses,
             "the UI thread",
         )
     });
     true
+}
+
+/// Where the live renderer keeps the masses' chunk pass (`masses_chunk`): floatexp's after the other,
+/// both again with the mirrors and lenses, and again with their hop alone.
+fn masses_chunk_slot(fe: bool, masses: MassTerm) -> usize {
+    usize::from(fe) + 2 * masses.index().saturating_sub(1)
 }
 
 /// Build the live iterate pair with a tier's trap shapes compiled in, the period's walk with `walk`,
@@ -3061,8 +3446,9 @@ fn build_trap_shapes(
     tier: TrapTier,
     walk: bool,
     shape: bool,
-    masses: bool,
+    masses: impl Into<MassTerm>,
 ) -> (iter_split::ModePipelines, iter_split::ModePipelines) {
+    let masses: MassTerm = masses.into();
     let t = std::time::Instant::now();
     let p = src.build(device, tier, walk, shape, masses);
     let what = match tier {
@@ -3080,7 +3466,12 @@ fn build_trap_shapes(
         (false, true) => " with the orbit's shape",
         (false, false) => "",
     };
-    let masses = if masses { " and the masses" } else { "" };
+    let masses = [
+        "",
+        " and the masses",
+        " and the masses and the mirrors and lenses",
+        " and the masses and the mirrors' and lenses' hop",
+    ][masses.index()];
     eprintln!("[fd-gpu] {what} iterate pipelines{with}{masses} built on {on} in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
     p
 }
@@ -3252,6 +3643,75 @@ pub fn warm_trap_outline(render_state: &egui_wgpu::RenderState) {
         });
 }
 
+/// Build the live renderer's deep pipelines with the mirrors and lenses (design/optics.md §15) on a worker,
+/// once, while a frame with elements is shallow: its own pipelines carry their hop alone
+/// ([`MassTerm::HOP`], seconds cold), but the first deep frame needs the deep step's (`MassTerm::OPTICS`:
+/// the iterate pair for `tier`, `walk` and `shape`, and the walk's chunk passes in df32 and floatexp),
+/// over two minutes cold on the RTX 3080, which the window would wait for on the UI thread. A frame that
+/// needs them before this worker is done waits for it. After the first call this reads a flag. Not on
+/// OpenGL, for the reason [`warm_trap_shapes`] gives.
+pub fn warm_optics(render_state: &egui_wgpu::RenderState, tier: TrapTier, walk: bool, shape: bool) {
+    if render_state.adapter.get_info().backend == wgpu::Backend::Gl {
+        return;
+    }
+    let (src, pair, chunks) = {
+        let guard = render_state.renderer.read();
+        let Some(r) = guard.callback_resources.get::<Renderer>() else {
+            return;
+        };
+        if r.optics_warming
+            .swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        let pair = r.iter_tiers[iter_slot(tier, walk, shape, MassTerm::OPTICS)].clone();
+        let chunks: Vec<_> = [false, true]
+            .into_iter()
+            .filter_map(|fe| {
+                let layout = if fe {
+                    r.chunk_layout4.clone()
+                } else {
+                    r.chunk_layout3.clone()
+                }?;
+                Some((
+                    fe,
+                    layout,
+                    r.masses_chunk[masses_chunk_slot(fe, MassTerm::OPTICS)].clone(),
+                ))
+            })
+            .collect();
+        (r.iter_src.clone(), pair, chunks)
+    };
+    let device = render_state.device.clone();
+    let _ = std::thread::Builder::new()
+        .name("fd-optics".into())
+        .spawn(move || {
+            pair.get_or_init(|| {
+                build_trap_shapes(
+                    &device,
+                    &src,
+                    "a worker",
+                    tier,
+                    walk,
+                    shape,
+                    MassTerm::OPTICS,
+                )
+            });
+            for (fe, layout, chunk) in chunks {
+                chunk.get_or_init(|| {
+                    build_masses_chunk(
+                        &device,
+                        src.chunk_module(&device, MassTerm::OPTICS),
+                        &layout,
+                        fe,
+                        MassTerm::OPTICS,
+                        "a worker",
+                    )
+                });
+            }
+        });
+}
+
 /// Have the live renderer's pipelines for the trap shapes of `tier`, the period's walk with `walk`
 /// ([`MandelbrotParams::period_walk`]) and the orbit's shape with `shape`
 /// ([`MandelbrotParams::shape_pipelines`]), ready before a frame that draws one reaches the paint
@@ -3265,9 +3725,9 @@ pub fn prepare_trap_shapes_now(
     tier: TrapTier,
     walk: bool,
     shape: bool,
-    masses: bool,
+    masses: MassTerm,
 ) -> bool {
-    if tier == TrapTier::Base && !walk && !shape && !masses {
+    if tier == TrapTier::Base && !walk && !shape && !masses.on() {
         return false;
     }
     let (src, pair) = {
@@ -4218,24 +4678,28 @@ pub(crate) fn iter_constants(
     tier: TrapTier,
     walk: bool,
     shape: bool,
-    masses: bool,
+    masses: impl Into<MassTerm>,
 ) -> &'static std::collections::HashMap<String, f64> {
     use std::collections::HashMap;
     type Map = std::sync::OnceLock<HashMap<String, f64>>;
-    // The tier in bits 1 to 3 (seven tiers; eight at most).
-    static MAPS: [Map; 128] = [const { Map::new() }; 128];
+    let masses: MassTerm = masses.into();
+    // The tier in bits 1 to 3 (seven tiers; eight at most), the masses' term in bits 6 and 7.
+    static MAPS: [Map; 256] = [const { Map::new() }; 256];
     MAPS[usize::from(rn_bla)
         | (tier as usize) << 1
         | usize::from(walk) << 4
         | usize::from(shape) << 5
-        | usize::from(masses) << 6]
+        | masses.index() << 6]
         .get_or_init(|| {
             let mut m = HashMap::new();
             if rn_bla {
                 m.insert("RN_BLA".to_string(), 1.0);
             }
-            if masses {
+            if masses.on() {
                 m.insert("MASSES".to_string(), 1.0);
+            }
+            if masses.optics() {
+                m.insert("OPTICS".to_string(), 1.0);
             }
             if walk {
                 m.insert("PERIOD_WALK".to_string(), 1.0);
@@ -4275,11 +4739,12 @@ pub(crate) fn chunk_constants(
     tier: TrapTier,
     aux: bool,
     walk: bool,
-    masses: bool,
+    masses: impl Into<MassTerm>,
 ) -> &'static std::collections::HashMap<String, f64> {
     use std::collections::HashMap;
     type Map = std::sync::OnceLock<HashMap<String, f64>>;
-    static MAPS: [Map; 64] = [const { Map::new() }; 64];
+    let masses: MassTerm = masses.into();
+    static MAPS: [Map; 128] = [const { Map::new() }; 128];
     // Never the orbit's shape: a frame with it runs its tiles in one pass (`aux_chunks`).
     if !aux {
         return iter_constants(rn_bla, tier, walk, false, masses);
@@ -4287,7 +4752,7 @@ pub(crate) fn chunk_constants(
     MAPS[usize::from(rn_bla)
         | (tier as usize) << 1
         | usize::from(walk) << 4
-        | usize::from(masses) << 5]
+        | masses.index() << 5]
         .get_or_init(|| {
             let mut m = iter_constants(rn_bla, tier, walk, false, masses).clone();
             m.insert("CHUNK_AUX".to_string(), 1.0);
@@ -4425,6 +4890,27 @@ pub fn renderer_wgsl() -> &'static str {
     SRC.as_str()
 }
 
+/// What ends each of the mirrors' and lenses' calls in `mandelbrot.wgsl` ([`renderer_wgsl_optics`]).
+pub(crate) const OPTICS_MARK: &str = "// @@OPTICS";
+
+/// The lines that open and close the mirrors' and lenses' functions in `mandelbrot.wgsl`: blanked whole,
+/// these lines with them, outside their module ([`without_optics`]).
+pub(crate) const OPTICS_BEGIN: &str = "// ==OPTICS_BEGIN";
+pub(crate) const OPTICS_END: &str = "// ==OPTICS_END";
+
+/// [`pipeline_compile::set_source`]'s key for the mirrors' module ([`OPTICS_MARK`]).
+pub(crate) const OPTICS_SOURCE: u64 = 0x0d3_9e41_0d00_0002;
+
+/// What ends each of the deep step's calls (`optics_delta`, `optics_delta_fe`), and the lines that open and
+/// close its functions: blanked in the hop's module too ([`renderer_wgsl_hop`]). The calls' mark holds
+/// [`OPTICS_MARK`], so they go with the rest outside the mirrors' modules.
+pub(crate) const OPTICS_DEEP_MARK: &str = "// @@OPTICS_DEEP";
+pub(crate) const OPTICS_DEEP_BEGIN: &str = "// ==OPTICS_DEEP_BEGIN";
+pub(crate) const OPTICS_DEEP_END: &str = "// ==OPTICS_DEEP_END";
+
+/// [`pipeline_compile::set_source`]'s key for the hop's module ([`renderer_wgsl_hop`]).
+pub(crate) const HOP_SOURCE: u64 = 0x0d3_9e41_0d00_0003;
+
 /// What ends each of the period's walk calls in `mandelbrot.wgsl` ([`without_period_walk`]).
 pub(crate) const WALK_MARK: &str = "// @@PERIOD_WALK";
 
@@ -4435,9 +4921,45 @@ pub(crate) const WALK_SOURCE: u64 = 0x0d3_9e41_0d00_0001;
 /// `src` with every line that holds [`WALK_MARK`] blanked: spaces for its bytes, its line end kept,
 /// so a compiler message's line and the coloring hooks' byte offsets (`color_hook`) are unchanged.
 pub(crate) fn without_period_walk(src: &str) -> String {
+    without_marked(src, WALK_MARK)
+}
+
+/// `src` without the mirrors and lenses: their calls' lines blanked ([`OPTICS_MARK`]), and their functions,
+/// every line from [`OPTICS_BEGIN`] to [`OPTICS_END`]; spaces for each line's bytes, its end kept, as
+/// [`without_period_walk`].
+pub(crate) fn without_optics(src: &str) -> String {
+    without_block(src, OPTICS_MARK, OPTICS_BEGIN, OPTICS_END)
+}
+
+/// `src` without the mirrors' and lenses' deep step ([`OPTICS_DEEP_MARK`], from [`OPTICS_DEEP_BEGIN`] to
+/// [`OPTICS_DEEP_END`]), as [`without_optics`].
+pub(crate) fn without_optics_deep(src: &str) -> String {
+    without_block(src, OPTICS_DEEP_MARK, OPTICS_DEEP_BEGIN, OPTICS_DEEP_END)
+}
+
+/// `src` with every line that holds `mark` blanked, and every line from one that holds `begin` to one
+/// that holds `end`, as [`without_period_walk`].
+fn without_block(src: &str, mark: &str, begin: &str, end: &str) -> String {
+    let mut inside = false;
     src.split_inclusive('\n')
         .map(|line| {
-            if !line.contains(WALK_MARK) {
+            let opens = line.contains(begin);
+            let blank = inside || opens || line.contains(mark);
+            inside = (inside || opens) && !line.contains(end);
+            if !blank {
+                return line.to_string();
+            }
+            let body = line.trim_end_matches(['\r', '\n']);
+            format!("{}{}", " ".repeat(body.len()), &line[body.len()..])
+        })
+        .collect()
+}
+
+/// `src` with every line that holds `mark` blanked, as [`without_period_walk`].
+pub(crate) fn without_marked(src: &str, mark: &str) -> String {
+    src.split_inclusive('\n')
+        .map(|line| {
+            if !line.contains(mark) {
                 return line.to_string();
             }
             let body = line.trim_end_matches(['\r', '\n']);
@@ -4449,8 +4971,17 @@ pub(crate) fn without_period_walk(src: &str) -> String {
 /// The fixed module's WGSL with the period's walk calls (coloring plan D3): the text of
 /// [`walk_shader_module`], which a frame whose inside is colored by the period iterates with, its
 /// pipelines built with `PERIOD_WALK` ([`iter_constants`]). [`renderer_wgsl`] is this with them
-/// blanked.
+/// blanked. The mirrors' and lenses' calls blanked too ([`renderer_wgsl_optics`]).
 pub fn renderer_wgsl_walk() -> &'static str {
+    static SRC: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| without_optics(renderer_wgsl_optics()));
+    SRC.as_str()
+}
+
+/// The whole file: the mirrors' and lenses' calls (design/optics.md §13) and the period's walk's (behind
+/// `PERIOD_WALK`: a frame with elements compiles its code too, which beside the deep step's is little).
+/// The text of [`optics_shader_module`], which a frame with an active element iterates with.
+pub fn renderer_wgsl_optics() -> &'static str {
     static SRC: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         // The interior palette's place in the LUT buffer (B5) between the file and the table's
         // block, which stays last (`coloring_ids_tests`).
@@ -4464,9 +4995,23 @@ pub fn renderer_wgsl_walk() -> &'static str {
     SRC.as_str()
 }
 
-/// [`renderer_wgsl`], or with the period's walk ([`renderer_wgsl_walk`]) for `walk`.
-pub(crate) fn renderer_wgsl_for(walk: bool) -> &'static str {
-    if walk {
+/// The mirrors' module without their deep step ([`without_optics_deep`]): the hop alone, the text of
+/// [`hop_shader_module`], which a DIRECT frame with an active element iterates with ([`MassTerm::HOP`]).
+/// Its perturbation loops leave the elements out, and no frame that runs them builds from it.
+pub fn renderer_wgsl_hop() -> &'static str {
+    static SRC: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| without_optics_deep(renderer_wgsl_optics()));
+    SRC.as_str()
+}
+
+/// [`renderer_wgsl`], or with the period's walk ([`renderer_wgsl_walk`]) for `walk`, or with the mirrors and
+/// lenses ([`renderer_wgsl_optics`], or [`renderer_wgsl_hop`]) for the masses' term `masses`.
+pub(crate) fn renderer_wgsl_for(walk: bool, masses: MassTerm) -> &'static str {
+    if masses.hop() {
+        renderer_wgsl_hop()
+    } else if masses.optics() {
+        renderer_wgsl_optics()
+    } else if walk {
         renderer_wgsl_walk()
     } else {
         renderer_wgsl()
@@ -4481,6 +5026,35 @@ pub(crate) fn walk_shader_module(device: &wgpu::Device) -> wgpu::ShaderModule {
         label: Some("fractadyne.shader.period"),
         source: wgpu::ShaderSource::Wgsl(renderer_wgsl_walk().into()),
     })
+}
+
+/// [`shader_module`] with the mirrors and lenses ([`renderer_wgsl_optics`]): the module of a frame with an
+/// active element's iterate and chunk pipelines alone.
+pub(crate) fn optics_shader_module(device: &wgpu::Device) -> wgpu::ShaderModule {
+    pipeline_compile::set_source(OPTICS_SOURCE);
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("fractadyne.shader.optics"),
+        source: wgpu::ShaderSource::Wgsl(renderer_wgsl_optics().into()),
+    })
+}
+
+/// [`shader_module`] with the mirrors' and lenses' hop alone ([`renderer_wgsl_hop`]): a direct frame with an
+/// active element's.
+pub(crate) fn hop_shader_module(device: &wgpu::Device) -> wgpu::ShaderModule {
+    pipeline_compile::set_source(HOP_SOURCE);
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("fractadyne.shader.hop"),
+        source: wgpu::ShaderSource::Wgsl(renderer_wgsl_hop().into()),
+    })
+}
+
+/// The mirrors' module, or the hop's, for the masses' term `masses` (one that has elements).
+pub(crate) fn optics_module_for(device: &wgpu::Device, masses: MassTerm) -> wgpu::ShaderModule {
+    if masses.hop() {
+        hop_shader_module(device)
+    } else {
+        optics_shader_module(device)
+    }
 }
 
 /// [`shader_module`], or a custom formula's generated module ([`custom::build`]) when given. The
@@ -4890,6 +5464,8 @@ impl Renderer {
             split,
             layout: iter_layout.clone(),
             walk: std::sync::OnceLock::new(),
+            optics: std::sync::OnceLock::new(),
+            hop: std::sync::OnceLock::new(),
         });
         let (iter_pipeline, iter_split_pipeline) =
             iter_src.build(device, TrapTier::Base, false, false, false);
@@ -5012,6 +5588,7 @@ impl Renderer {
             // (`from_fn`: `Default` is only for arrays of 32 or fewer.)
             iter_tiers: std::array::from_fn(|_| Default::default()),
             outline_warming: Default::default(),
+            optics_warming: Default::default(),
             iter_pipeline,
             iter_split_pipeline,
             color,
@@ -5028,7 +5605,7 @@ impl Renderer {
             state_bgl4,
             chunk_layout4,
             chunk_layout3,
-            trap_walk: Default::default(),
+            trap_walk: std::array::from_fn(|_| Default::default()),
             masses_chunk: Default::default(),
             esc_min_seed,
             accum_pipeline,
@@ -6324,6 +6901,10 @@ impl MandelbrotParams {
     pub fn masses_pipelines(&self) -> bool {
         self.masses.as_ref().is_some_and(fractadyne_core::masses::Masses::active) && self.custom.is_none()
     }
+    /// Which of the masses' terms this frame's pipelines compile in ([`MassTerm`]).
+    pub fn mass_term(&self) -> MassTerm {
+        MassTerm::of(self.masses.as_ref(), self.custom.is_some(), self.mode)
+    }
     /// ⭐Whether a live chunked walk of this frame carries its trap between passes (the live half of
     /// the trap windows, 2026-12-08, local plan trap-windows-2026-12-03 stage 2): an export's rule
     /// ([`ExportRequest::trap_chunks`]: the trap the only statistic accumulated as the orbit runs, not
@@ -6442,13 +7023,14 @@ impl CallbackTrait for MandelbrotParams {
         let tier = self.trap_tier();
         let walk = self.period_walk();
         let shape = self.shape_pipelines();
-        // And one with masses, those with their term (design/masses.md).
-        let masses = self.masses_pipelines();
+        // And one with masses, those with their term (design/masses.md), and with the mirrors and
+        // lenses' too where it has an active element (design/optics.md §13).
+        let masses = self.mass_term();
         let (iter_pipeline, iter_split_pipeline) = match (self.custom.as_ref(), r.custom.as_ref()) {
             (Some(_), Some(p)) => p.iter_pair(device, tier, shape),
             // The half for this frame's mode, when split; the uniforms below carry the same `mode`.
             _ => {
-                let (a, b) = if tier != TrapTier::Base || walk || shape || masses {
+                let (a, b) = if tier != TrapTier::Base || walk || shape || masses.on() {
                     // Built before this callback by the app (`prepare_trap_shapes_now`), so this build
                     // is the fallback for a caller that did not ask.
                     let x = r.iter_tiers[iter_slot(tier, walk, shape, masses)].get_or_init(|| {
@@ -6487,7 +7069,7 @@ impl CallbackTrait for MandelbrotParams {
                 r.trap_walk[trap_walk_slot(tier, fe_walk, masses)].get_or_init(|| {
                     build_trap_walk(
                         device,
-                        &r.iter_src.shader,
+                        r.iter_src.chunk_module(device, masses),
                         l,
                         tier,
                         fe_walk,
@@ -6502,15 +7084,22 @@ impl CallbackTrait for MandelbrotParams {
         // ⭐…and a walk with masses but no trap, their term's own chunk pass (design/masses.md §14),
         // built by the app (`prepare_masses_chunk_now`) before this callback, so this build is the
         // fallback. Its resolve is the plain one.
-        let masses_chunk = if self.chunk_range.is_some() && !trap_walk && masses {
+        let masses_chunk = if self.chunk_range.is_some() && !trap_walk && masses.on() {
             let layout = if fe_walk {
                 r.chunk_layout4.as_ref()
             } else {
                 r.chunk_layout3.as_ref()
             };
             layout.map(|l| {
-                r.masses_chunk[usize::from(fe_walk)].get_or_init(|| {
-                    build_masses_chunk(device, &r.iter_src.shader, l, fe_walk, "the paint callback")
+                r.masses_chunk[masses_chunk_slot(fe_walk, masses)].get_or_init(|| {
+                    build_masses_chunk(
+                        device,
+                        r.iter_src.chunk_module(device, masses),
+                        l,
+                        fe_walk,
+                        masses,
+                        "the paint callback",
+                    )
                 })
             })
         } else {
@@ -6553,13 +7142,13 @@ impl CallbackTrait for MandelbrotParams {
                 }
                 // With masses: their chunk pass, or none (the dispatch clamped) where the device has
                 // no layout for it; never the plain pass, which would iterate without their term.
-                _ if masses && fe_walk => (
+                _ if masses.on() && fe_walk => (
                     masses_chunk,
                     r.resolve_fe_pipeline.as_ref(),
                     &r.state_bgl4,
                     4usize,
                 ),
-                _ if masses => (
+                _ if masses.on() => (
                     masses_chunk,
                     r.resolve_pipeline.as_ref(),
                     &r.state_bgl,
@@ -7194,6 +7783,9 @@ impl CallbackTrait for MandelbrotParams {
                 .1,
                 mass_head: mass_rows(self.masses.as_ref()).0,
                 mass_rows: mass_rows(self.masses.as_ref()).1,
+                optic_head: optic_rows(self.masses.as_ref(), self.orbit.len()).0,
+                optic_soft: optic_rows(self.masses.as_ref(), self.orbit.len()).1,
+                optic_rows: optic_rows(self.masses.as_ref(), self.orbit.len()).2,
             };
             // A split pass is a single full-frame pass by definition (`MandelbrotParams::split`).
             let split_on = self.split[0] > 1 && self.chunk_range.is_none() && self.tile.is_none();

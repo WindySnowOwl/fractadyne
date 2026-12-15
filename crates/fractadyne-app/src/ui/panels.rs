@@ -2035,11 +2035,11 @@ impl FractadyneApp {
                 });
 
                 });
-                // The masses (design/masses.md §4 point 1, §15), for a family that takes them; open from
-                // the start when the view has some.
+                // The masses (design/masses.md §4 point 1, §15) and the mirrors and lenses (design/optics.md
+                // step 6), for a family that takes them; open from the start when the view has some.
                 if self.fractal.takes_masses() {
                     let held = self.dialogs.uitest_masses_scroll.then_some(true);
-                    let r = egui::CollapsingHeader::new(tr!(masses_section))
+                    let r = egui::CollapsingHeader::new(tr!(masses_section_all))
                         .id_salt("fractadyne.panel.masses")
                         .default_open(self.masses.is_some())
                         .open(held)
@@ -2050,7 +2050,7 @@ impl FractadyneApp {
                             ui.scroll_to_rect(body.rect, Some(egui::Align::Max));
                         }
                     }
-                    r.header_response.on_hover_text(tr!(masses_section_hover));
+                    r.header_response.on_hover_text(tr!(masses_section_all_hover));
                 }
                 let effects = egui::CollapsingHeader::new(tr!(panel_section_effects))
                     .id_salt("fractadyne.panel.effects")

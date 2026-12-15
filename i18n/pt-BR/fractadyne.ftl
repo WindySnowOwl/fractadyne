@@ -1596,6 +1596,10 @@ help-fractals-deep = Suporte a zoom profundo
 help-fractals-deep-text = Mandelbrot, Multibrot 3/4/5 e Tricorn suportam zoom profundo por perturbação em profundidade extrema (floatexp). Burning Ship, Celtic e Buffalo não são analíticos (tomam valores absolutos), então usam uma perturbação que leva o sinal em conta; ela agora também roda na faixa floatexp, com zoom profundo muito além do antigo limite df32 de ~1e28× (uma granulação rara perto das dobras de abs aguarda a correção de glitches com várias referências). Phoenix usa uma perturbação de dois termos e também faz zoom profundo na faixa floatexp (sem SA/BLA, então é mais pesado que o Mandelbrot). As potências maiores fazem zoom profundo do mesmo jeito, com a perturbação de cada potência seguindo sua própria cadeia de quadrados; Multibrot 3–8 também aceitam aproximação por séries e BLA, como o Mandelbrot, e Tricorn, Burning Ship, Celtic e Buffalo em todas as potências aceitam BLA (sem séries), que atravessa o interior de uma vista profunda em vez de iterá-lo passo a passo. Só o Newton usa o caminho direto, nítido até ~1e6×; as fórmulas personalizadas fazem zoom profundo, a menos que a seção Fórmulas personalizadas abaixo diga o contrário.
 help-masses-text = Adicione uma em Massas, no painel Controles. Um anel na vista marca cada massa, com um mais para uma atração, um menos para uma repulsão e um arco para um redemoinho: arraste o anel para mover a massa. As quatro setas em volta dele mostram para onde a massa move as órbitas, e são mais longas para uma massa mais forte. As massas funcionam com o conjunto de Mandelbrot, os conjuntos Multibrot, Burning Ship e seus conjuntos de Julia, em qualquer profundidade, embora as vistas profundas sejam desenhadas mais devagar com elas. Com massas não há estimativa de distância, então as colorações e os efeitos que precisam dela não fazem nada.
 help-masses-motion = As massas também podem se mover atraindo umas às outras. Escolha uma predefinição em Movimento, como Par binário ou Oito, e inicie a reprodução, ou dê a uma massa sua própria velocidade. A grade de distorção se curva conforme as massas atraem, e assim você vê onde elas agem e até onde alcançam.
+# Help ▸ Fractals, under the masses (design/optics.md step 6).
+help-optics-text = Adicione um em Massas, espelhos e lentes no painel Controles: um espelho, um espelho curvo ou parabólico, ou uma lente. Onde um passo de uma órbita cruza um deles, o resto do passo é refletido por um espelho ou desviado por uma lente, de modo que o conjunto atrás dele fica espelhado, dobrado ou ampliado. Cada um é desenhado na vista: arraste-o para movê-lo, arraste uma ponta para esticá-lo e arraste sua alça preenchida para curvá-lo, focalizá-lo ou alargá-lo. Um espelho ou lente pode agir só de um lado e deixar passar as órbitas do outro, como um espelho falso; esse lado aparece hachurado.
+help-optics-more = Eles funcionam com o conjunto de Mandelbrot, os conjuntos Multibrot, Burning Ship e seus conjuntos de Julia, em qualquer profundidade, com ou sem massas (as massas desviam cada passo primeiro). A suavidade da borda mantém a imagem sem emendas; em 0 as bordas são duras. A primeira imagem com um espelho ou lente leva alguns segundos a mais para ser preparada, e a parte do zoom profundo é preparada em segundo plano, cerca de um minuto numa instalação nova. Vistas profundas são desenhadas mais devagar com eles.
+help-optics-bounce = O Ricochete de um espelho define com que força uma órbita o deixa: acima de 0 a órbita é lançada mais longe do espelho, abaixo de 0 menos longe, e em −1 ela desliza ao longo do espelho.
 help-fractals-custom = Fórmulas personalizadas
 help-fractals-custom-text = Fractal ▸ Fórmula personalizada… recebe o passo de uma fórmula em expressões no estilo do Fractint: z = z^3 - p1*z + c, ou várias instruções (t = sqr(z), depois z = t*t + c). z é o iterado, c o pixel (a constante de Julia no modo Julia), p1-p5 os parâmetros; |z| é o módulo ao quadrado, como no Fractint, e as funções usuais estão disponíveis (sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx, e floor, ceil, trunc e round, que arredondam cada parte). log é o logaritmo natural, como no Fractint e na análise complexa: o que muitos livros escrevem ln (não há logaritmo de base 10). Uma fórmula escrita com ln, cot, coth, Re ou Im não é lida; a verificação de sintaxe nomeia a função a usar, um botão a reescreve, e digitar ln oferece log. Todo passo faz zoom profundo por perturbação, com a mesma aritmética de faixa estendida além de 1e28x que os fractais integrados, exceto um com uma potência cujo expoente varia com z ou c (como z^c): esse é renderizado pelo caminho direto, nítido até que um passo de precisão simples de c abranja um pixel, por volta de 1e4x a 1e5x, e menos fundo longe da origem. A janela da fórmula diz qual caso se aplica. log, sqrt e as potências não inteiras tomam seus valores principais, que saltam através do semieixo real negativo. A perturbação segue o salto exatamente, mas um pixel cuja órbita cruza onde a da referência não cruza passa a ser calculado com precisão aproximadamente simples daí em diante, então vistas profundas cujas órbitas atravessam um corte mostram ruído ali (medido: limpo em 1e5x no eixo real para sqrt(z^4 + c), ruidoso para fórmulas com log já em 1e4x). Cada passo é iterado por completo (sem aproximação por séries), então uma vista profunda com contagem de iterações alta é renderizada mais devagar que a de um fractal integrado. Perto da borda, uma fórmula com funções tem órbitas caóticas, e uma órbita longa ali só é seguida de forma aproximada em precisão simples: com 2.000 iterações, um terço dos pixels de sin(z) + c difere da órbita exata; com 60, quase nenhum. Vistas, sessões e imagens exportadas guardam o texto da fórmula.
 help-fractals-custom-sections = As seções do Fractint também funcionam. As instruções antes de um ':' são a seção de inicialização, executada uma vez por pixel; uma comparação como última instrução é o próprio teste de escape da fórmula, que itera enquanto ela vale (|z| <= 100 && |z - 1| > 0.000001 para uma órbita que escapa ou se estabiliza em 1); if (...), elseif (...), else e endif escolhem instruções; e uma variável lida antes de ser definida num passo tem o valor do passo anterior (da seção de inicialização, ou 0). As comparações comparam partes reais e dão 1 ou 0, && e || as combinam, e uma atribuição também é um valor (a = b = pixel). pixel, p1-p5, pi e e podem receber atribuições, mantendo o próprio valor até que isso aconteça; maxit é a contagem de iterações e ismand é 1 (a forma Mandelbrot da fórmula). Uma fórmula com qualquer um destes, ou com arredondamento, é renderizada pelo caminho direto, sem zoom profundo. Biblioteca de fórmulas > Importar… também lê arquivos .frm do Fractint. Cada entrada que é lida vira uma fórmula, e sua linha diz o que a leitura mudou: fn1-fn4 recebem os padrões do Fractint (sin, sqr, sinh, cosh); a variável c do Fractint é renomeada para c_, já que c aqui é o pixel; um nome que nada define vale 0, como no Fractint; os espaços dentro de um nome são descartados (end if vira endif), como o Fractint faz. A mensagem da importação conta as entradas que não são lidas e dá o motivo mais comum: as variáveis de tela e de vista (whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr e números aleatórios não são suportados. Os clássicos do Fractint da Coleção (Magnet, Nova, Spider, Manowar e outros) são escritos com essas seções.
@@ -3109,6 +3113,51 @@ masses-grid = Grade de distorção
 masses-grid-hover = Desenha na vista uma grade curvada pela atração das massas: cada ponto dela se move como um passo de uma órbita se move ali, reforçado pela intensidade abaixo. Ela se contrai rumo a uma atração, se abaula longe de um empurrão, se torce em volta de um redemoinho e se move com as massas.
 masses-grid-strength = Intensidade da grade
 masses-grid-strength-hover = Quanto a grade exagera a atração, de 1 (a atração de um só passo) a 10. Perto de uma massa a grade é contida para nunca se dobrar sobre si mesma.
+# The Masses section's title and hover once it holds the mirrors and lenses too (design/optics.md step 6).
+masses-section-all = Massas, espelhos e lentes
+masses-section-all-hover = Objetos colocados no plano que agem sobre cada órbita: massas atraem, repelem ou fazem as órbitas girar como a gravidade, espelhos as refletem onde elas os cruzam e lentes as desviam. Até quatro de cada tipo.
+# The mirrors and lenses, in the same section (design/optics.md step 6).
+optics-heading = Espelhos e lentes
+optics-heading-hover = Cada um desvia as órbitas que o cruzam: onde um passo de uma órbita o encontra, o resto do passo é refletido por um espelho ou desviado por uma lente. Até quatro.
+optics-none = Nenhum espelho ou lente.
+optics-add = Adicionar espelho ou lente
+optics-add-hover = Um novo, fora da borda do conjunto. Altere-o aqui ou na vista: arraste-o para movê-lo, arraste uma ponta para esticá-lo e arraste sua alça preenchida para curvá-lo, focalizá-lo ou alargá-lo.
+optics-add-full = No máximo quatro espelhos e lentes.
+optics-kind-line = Espelho
+optics-kind-arc = Espelho curvo
+optics-kind-parabola = Espelho parabólico
+optics-kind-lens = Lente
+# A row's title: $kind is one of the four kinds above, $letter the element's letter on the view (A to D).
+optics-element = { $kind } { $letter }
+optics-remove-hover = Remover.
+optics-from-x = De x
+optics-from-y = De y
+optics-to-x = Até x
+optics-to-y = Até y
+optics-ends-hover = Onde ficam suas pontas, nas coordenadas próprias da visão geral.
+optics-vertex-x = Vértice x
+optics-vertex-y = Vértice y
+optics-focus-x = Foco x
+optics-focus-y = Foco y
+optics-parabola-hover = Seu vértice e seu foco: ele se abre para o foco, e a distância entre eles é sua distância focal.
+optics-bulge = Curvatura
+optics-bulge-hover = Quanto ele se curva: 1 é um semicírculo, menos é mais plano, e uma curvatura negativa se curva para o outro lado.
+optics-focal = Distância focal
+optics-focal-hover = Onde ela reúne as órbitas que a cruzam de frente: mais curta é mais forte, e uma distância focal negativa as espalha.
+optics-half = Meia largura
+optics-half-hover = Até onde ele se estende para cada lado do seu eixo.
+optics-strength = Intensidade
+optics-strength-hover = Quanto do seu desvio ele aplica: 0 nada, 1 tudo.
+# A mirror's bounce (the user, 2026-12-15); a lens has none.
+optics-bounce = Ricochete
+optics-bounce-hover = Com que força uma órbita deixa o espelho: 0 como o espelho a reflete, 1 duas vezes mais rápido, −1 deslizando ao longo do espelho. Só muda o seu movimento através do espelho, então uma órbita que mal o toca quase não é afetada.
+# The box beside each element's title that chooses which side it acts from.
+optics-side-hover = De que lado ele age. Um que age só de um lado deixa passar direto as órbitas do outro lado, como um espelho falso, e esse lado aparece hachurado na vista. A frente de um espelho ou lente é o seu lado esquerdo, olhando da primeira ponta para a segunda; a de um espelho curvo ou parabólico é o seu lado côncavo.
+optics-side-both = Ambos os lados
+optics-side-front = Só a frente
+optics-side-back = Só o verso
+optics-softness = Suavidade da borda
+optics-softness-hover = Com que suavidade eles agem, para todos de uma vez: cada desvio entra aos poucos à medida que o passo de uma órbita se afasta do seu último desvio e some em direção às pontas de um elemento, de modo que a imagem não tem emendas. 0 dá bordas duras, nítidas mas com emendas.
 panel-method-no-statistics = { $family } não registra estatísticas de órbita, então este método pinta a vista inteira de uma só cor. Escolha outro método.
 panel-stripe-density = Densidade de listras
 panel-stripe-tail = Só a cauda (zoom profundo)

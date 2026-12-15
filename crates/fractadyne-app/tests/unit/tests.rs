@@ -369,6 +369,8 @@ const SAMPLE_OPTIONAL_KEYS: &[&str] = &[
     // The masses, written only by a view with masses (format 9, design/masses.md §15), their
     // momentum (format 10, §17) and their motion's time (format 11, §18).
     "mass1", "mass2", "mass3", "mass4", "masses_falloff", "masses_momentum", "masses_time",
+    // The mirrors and lenses, written only by a view with elements (format 12, design/optics.md §14).
+    "element1", "element2", "element3", "element4", "elements_softness",
     "rule", "pattern", "pattern_origin", "pattern_generation", "generation", "pattern_name",
     // A Life view's coloring, written only when it is not State (design/automata.md §12).
     "life_coloring", "life_coloring_setting",

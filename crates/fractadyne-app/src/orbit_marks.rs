@@ -6,7 +6,8 @@
 //! got to, as the window's own overlay draws the orbit under the cursor. Dots mark only where each step
 //! lands: an orbit that circles for ever (a Siegel disk's) lands all along a closed curve, which lines
 //! between its steps would cover. Several orbits at once each have a color. Behind either, the same
-//! orbits without the masses can show faint and gray, so what the masses do to them can be seen.
+//! orbits without the masses can show faint and gray, so what the masses do to them can be seen. A step
+//! a mirror or lens turned bends where it met it (design/optics.md step 7).
 
 use crate::mass_markers::tour_scale;
 use crate::FractadyneApp;
@@ -15,6 +16,33 @@ use fractadyne_core::Viewport;
 
 /// An orbit's points, in the plane or in a viewport's pixels.
 pub(crate) type Points = Vec<(f64, f64)>;
+/// An orbit's points and each step's corners, where mirrors and lenses turned it (empty without them:
+/// `Masses::orbit_path`).
+pub(crate) type Path = (Points, Vec<Points>);
+
+/// The polyline `l` cut at `part` of its length (0 to 1): a line's own way, `a + (b − a)·part`, so a
+/// step with no corner is cut as it always was.
+fn cut(l: &mut Points, part: f64) {
+    if l.len() == 2 {
+        let (a, b) = (l[0], l[1]);
+        l[1] = (a.0 + (b.0 - a.0) * part, a.1 + (b.1 - a.1) * part);
+        return;
+    }
+    let len = |a: (f64, f64), b: (f64, f64)| (b.0 - a.0).hypot(b.1 - a.1);
+    let total: f64 = l.windows(2).map(|s| len(s[0], s[1])).sum();
+    let mut left = total * part;
+    for k in 0..l.len() - 1 {
+        let (a, b) = (l[k], l[k + 1]);
+        let seg = len(a, b);
+        if left <= seg {
+            let f = if seg > 0.0 { left / seg } else { 0.0 };
+            l.truncate(k + 1);
+            l.push((a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f));
+            return;
+        }
+        left -= seg;
+    }
+}
 /// A point's orbit, that many steps of it.
 type OrbitOf<'a> = &'a dyn Fn((f64, f64), usize) -> Points;
 
@@ -133,13 +161,14 @@ fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 
 /// What the orbits of `point` (and the points beside it, [`OrbitLook::count`]) are drawn with over `vp`,
 /// at `scale` of the viewport's pixels to one of the window's points. `orbit(point, steps)` gives an
-/// orbit as the picture has it, and `unbent`, where the masses bend it, as it is without them.
+/// orbit as the picture has it, with each step's corners, and `unbent`, where the masses bend it, as
+/// it is without them.
 pub(crate) fn orbit_marks(
     vp: &Viewport,
     point: (f64, f64),
     look: &OrbitLook,
     scale: f32,
-    orbit: impl Fn((f64, f64), usize) -> Points,
+    orbit: impl Fn((f64, f64), usize) -> Path,
     unbent: Option<OrbitOf>,
 ) -> OrbitMarks {
     let points = look.points(point);
@@ -177,22 +206,48 @@ pub(crate) fn orbit_marks(
         }
     }
     for (i, &p) in points.iter().enumerate() {
-        let at = on_picture(orbit(p, steps));
+        let (zs, corners) = orbit(p, steps);
+        // Each step's path on the picture, through its corners, the last one cut as the steps say.
+        let px = |z: &(f64, f64)| vp.pixel_of_f64(*z);
+        let mut paths: Vec<Points> = zs
+            .windows(2)
+            .enumerate()
+            .map(|(j, s)| {
+                let mut l = vec![px(&s[0])];
+                l.extend(corners.get(j).into_iter().flatten().map(px));
+                l.push(px(&s[1]));
+                l
+            })
+            .collect();
+        if part > 0.0 && zs.len() == steps + 1 {
+            if let Some(l) = paths.last_mut() {
+                cut(l, part);
+            }
+        }
+        // Where each step lands (the last where it is cut).
+        let at: Points = match paths.last() {
+            Some(last) => paths
+                .iter()
+                .map(|l| l[0])
+                .chain(last.last().copied())
+                .collect(),
+            None => zs.iter().map(px).collect(),
+        };
         let own = hue(i, points.len());
         if look.dots {
             out.dots.extend(at.iter().map(|&at| Dot { at, r: DOT_R * scale, rgb: own, alpha: 0.95 }));
             continue;
         }
         let last = (at.len().max(2) - 1) as f32;
-        for (j, s) in at.windows(2).enumerate() {
+        for (j, l) in paths.iter().enumerate() {
             let t = j as f32 / last;
-            out.strokes.push(Stroke {
+            out.strokes.extend(l.windows(2).map(|s| Stroke {
                 a: s[0],
                 b: s[1],
                 width: (PATH_WIDE + (PATH_THIN - PATH_WIDE) * t) * k,
                 rgb: if several { own } else { mix(START, END, t) },
                 alpha: 0.92 - 0.45 * t,
-            });
+            }));
         }
         for (j, &q) in at.iter().enumerate() {
             let t = j as f32 / last;
@@ -331,6 +386,19 @@ impl FractadyneApp {
         steps: usize,
         far2: f64,
     ) -> Vec<(f64, f64)> {
+        self.orbit_path_from(point, is_julia, masses, steps, far2).0
+    }
+
+    /// [`Self::orbit_from`] with each step's corners: where the mirrors and lenses turned it
+    /// (`Masses::orbit_path`; none without them).
+    pub(crate) fn orbit_path_from(
+        &self,
+        point: (f64, f64),
+        is_julia: bool,
+        masses: Option<&fractadyne_core::masses::Masses>,
+        steps: usize,
+        far2: f64,
+    ) -> Path {
         let formula = self.fractal.formula_id();
         let (z0, c) = if is_julia {
             (point, self.julia_c)
@@ -345,11 +413,18 @@ impl FractadyneApp {
             // the one the shader iterates, which a tilted start moves.
             let (start, params) = cf.at(c);
             let z0 = if is_julia { z0 } else { start };
-            return fractadyne_core::ir::orbit_points(&cf.formula, z0, c, &params, steps, far2).unwrap_or_default();
+            return (
+                fractadyne_core::ir::orbit_points(&cf.formula, z0, c, &params, steps, far2)
+                    .unwrap_or_default(),
+                Vec::new(),
+            );
         }
         match masses {
-            Some(m) => m.orbit_points(z0, c, formula, steps, far2),
-            None => fractadyne_core::orbit_points(z0, c, formula, steps, far2),
+            Some(m) => m.orbit_path(z0, c, formula, steps, far2),
+            None => (
+                fractadyne_core::orbit_points(z0, c, formula, steps, far2),
+                Vec::new(),
+            ),
         }
     }
 
@@ -363,7 +438,7 @@ impl FractadyneApp {
             point,
             look,
             tour_scale(lines),
-            |p, n| self.orbit_from(p, is_julia, masses.as_ref(), n, FAR2),
+            |p, n| self.orbit_path_from(p, is_julia, masses.as_ref(), n, FAR2),
             masses.as_ref().map(|_| plain),
         )
     }

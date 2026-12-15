@@ -1580,6 +1580,10 @@ help-fractals-deep = 딥 줌 지원
 help-fractals-deep-text = Mandelbrot, Multibrot 3/4/5, Tricorn은 극한 깊이(floatexp) 섭동 딥 줌을 지원합니다. Burning Ship, Celtic, Buffalo는 해석적이지 않으므로(절댓값을 취하므로) 부호를 고려하는 섭동을 사용합니다. 이것도 이제 floatexp 범위에서 실행되어, 예전의 ~1e28× df32 한계를 훨씬 넘어 딥 줌합니다(절댓값 접힘 근처의 드문 반점은 다중 기준점 글리치 보정을 기다리고 있습니다). Phoenix는 두 항 섭동을 사용하며 역시 floatexp 범위에서 딥 줌합니다(SA/BLA 없이, 그래서 Mandelbrot보다 무겁습니다). 고차 거듭제곱도 같은 방식으로 딥 줌하며, 각 거듭제곱의 섭동은 자신만의 제곱 연쇄를 따릅니다. Multibrot 3–8은 Mandelbrot처럼 급수 근사와 BLA도 사용하고, 모든 거듭제곱의 Tricorn, Burning Ship, Celtic, Buffalo는 BLA(급수 없음)를 사용하는데, BLA는 깊은 뷰의 내부를 한 단계씩 반복하는 대신 건너뛰어 처리합니다. 직접 경로를 쓰는 것은 Newton뿐이며 ~1e6×까지 선명합니다. 사용자 정의 수식은 아래의 사용자 정의 수식 절에서 따로 말하지 않는 한 딥 줌합니다.
 help-masses-text = 컨트롤 패널의 질량에서 추가합니다. 뷰의 고리가 각 질량을 표시하며, 인력은 더하기, 척력은 빼기, 소용돌이는 호로 나타냅니다. 고리를 끌면 질량이 움직입니다. 고리 둘레의 화살표 네 개는 질량이 궤도를 움직이는 방향을 보여 주며, 질량이 강할수록 길어집니다. 질량은 Mandelbrot 집합, Multibrot 집합, Burning Ship과 각각의 Julia 집합에서 어떤 깊이에서도 쓸 수 있지만, 깊은 뷰는 더 느리게 그려집니다. 질량이 있으면 거리 추정이 없으므로 이를 필요로 하는 채색과 효과는 작동하지 않습니다.
 help-masses-motion = 질량은 서로의 인력으로 움직일 수도 있습니다. 운동에서 쌍성이나 8자 같은 프리셋을 골라 재생하거나, 질량에 속도를 줍니다. 왜곡 격자는 질량이 당기는 대로 휘는 격자를 그려, 힘이 어디에 얼마나 멀리 미치는지 보여 줍니다.
+# Help ▸ Fractals, under the masses (design/optics.md step 6).
+help-optics-text = 컨트롤 패널의 질량, 거울, 렌즈에서 추가합니다: 거울, 곡면 또는 포물면 거울, 렌즈. 궤도의 한 단계가 지나는 곳에서 단계의 나머지가 거울에서는 반사되고 렌즈에서는 굴절되므로, 그 뒤의 집합이 비치거나 접히거나 확대됩니다. 각각 뷰에 그려집니다: 끌어서 옮기고, 끝을 끌어서 늘이고, 채워진 핸들을 끌어서 휘거나 초점을 맞추거나 넓힙니다. 거울이나 렌즈는 한쪽에서만 작용하여 단방향 거울처럼 반대쪽의 궤도를 통과시킬 수 있으며, 그쪽에는 빗금이 그려집니다.
+help-optics-more = Mandelbrot 집합, Multibrot 집합, Burning Ship과 각각의 Julia 집합에서, 어떤 깊이에서든, 질량이 있든 없든 작동합니다(질량이 있으면 질량이 먼저 각 단계를 휩니다). 가장자리 부드러움은 그림에 이음매가 생기지 않게 하며, 0이면 가장자리가 단단합니다. 거울이나 렌즈가 있는 첫 그림은 준비에 몇 초가 더 걸리고, 깊은 확대용 부분은 백그라운드에서 준비됩니다(새로 설치한 경우 약 1분). 깊은 뷰는 이들과 함께 더 느리게 그려집니다.
+help-optics-bounce = 거울의 튕김은 궤도가 거울을 떠나는 세기를 정합니다. 0보다 크면 궤도가 거울에서 더 멀리 튕겨 나가고, 0보다 작으면 덜 멀리 가며, −1이면 거울을 따라 미끄러집니다.
 help-fractals-custom = 사용자 정의 수식
 help-fractals-custom-text = 프랙털 ▸ 사용자 정의 수식…은 수식의 한 단계를 Fractint 방식의 식으로 받습니다: z = z^3 - p1*z + c, 또는 여러 문장(t = sqr(z), 그다음 z = t*t + c). z는 반복값, c는 픽셀(Julia 모드에서는 Julia 상수), p1-p5는 매개변수입니다. |z|는 Fractint에서처럼 절댓값의 제곱이며, 일반적인 함수를 쓸 수 있습니다(sqr, abs, conj, real, imag, cabs, flip, recip, ident, exp, log, sqrt, sin, cos, tan, cotan, sinh, cosh, tanh, cotanh, asin, acos, atan, asinh, acosh, atanh, cosxx, 그리고 각 부분을 반올림하는 floor, ceil, trunc, round). log는 Fractint와 복소해석학에서처럼 자연로그입니다: 많은 교과서가 ln으로 쓰는 것입니다(상용로그는 없습니다). ln, cot, coth, Re 또는 Im으로 쓴 수식은 해석되지 않습니다. 구문 검사가 써야 할 함수를 알려 주고, 버튼 하나가 고쳐 쓰며, ln을 입력하면 log를 제안합니다. 모든 단계는 섭동으로 딥 줌하며, 1e28x를 넘으면 내장 프랙털과 같은 확장 범위 산술을 사용합니다. 단, 지수가 z나 c에 따라 바뀌는 거듭제곱(예: z^c)이 있는 수식은 예외입니다: 그런 수식은 직접 경로에서 렌더링되며, c의 단정밀도 한 단계가 한 픽셀에 걸칠 때까지, 즉 약 1e4x에서 1e5x까지 선명하고, 원점에서 멀어질수록 덜 깊습니다. 수식 대화 상자가 어느 쪽인지 알려 줍니다. log, sqrt, 정수가 아닌 거듭제곱은 주값을 취하며, 주값은 음의 실수축을 가로지르며 불연속적으로 뜁니다. 섭동은 이 도약을 정확히 따르지만, 기준 궤도가 건너지 않는 곳에서 궤도가 건너는 픽셀은 그때부터 약 단정밀도로 계산되므로, 궤도가 분지 절단에 걸치는 깊은 뷰에는 그곳에 노이즈가 보입니다(측정: sqrt(z^4 + c)는 실수축에서 1e5x에서도 깨끗하고, log 수식은 1e4x에서도 노이즈가 있음). 모든 단계를 빠짐없이 반복하므로(급수 근사 없음), 반복 횟수가 높은 깊은 뷰는 내장 프랙털보다 느리게 렌더링됩니다. 경계 근처에서 함수가 들어간 수식의 궤도는 혼돈적이며, 그곳의 긴 궤도는 단정밀도로 느슨하게만 따라갈 수 있습니다: 2,000회 반복에서는 sin(z) + c 픽셀의 3분의 1이 정확한 궤도의 결과와 다르고, 60회에서는 거의 없습니다. 뷰, 세션, 내보낸 이미지는 수식의 텍스트를 보관합니다.
 help-fractals-custom-sections = Fractint의 섹션도 쓸 수 있습니다. ':' 앞의 문장은 초기화 섹션으로, 픽셀마다 한 번 실행됩니다. 마지막 문장이 비교식이면 수식 자체의 탈출 조건 검사가 되어, 그 조건이 참인 동안 반복합니다(|z| <= 100 && |z - 1| > 0.000001은 탈출하거나 1에 정착하는 궤도를 멈춥니다). if (...), elseif (...), else, endif로 문장을 고르며, 한 단계에서 값을 정하기 전에 읽은 변수는 이전 단계의 값을 가집니다(초기화 섹션의 값 또는 0). 비교식은 실수부를 비교해 1 또는 0을 내고, &&와 ||로 조합하며, 대입도 값이 됩니다(a = b = pixel). pixel, p1-p5, pi, e에는 대입할 수 있으며, 대입하기 전까지는 원래 값을 유지합니다. maxit는 반복 횟수이고 ismand는 1입니다(수식의 Mandelbrot 형태). 이런 것들이나 반올림이 들어간 수식은 딥 줌 없이 직접 경로에서 렌더링됩니다. 수식 라이브러리 > 가져오기는 Fractint .frm 파일도 읽습니다. 읽히는 항목은 각각 수식이 되고, 그 행에는 읽으면서 바뀐 내용이 표시됩니다: fn1-fn4는 Fractint의 기본값(sin, sqr, sinh, cosh)을 취합니다. 여기서는 c가 픽셀이므로 Fractint의 변수 c는 c_로 이름이 바뀝니다. Fractint에서처럼 아무것도 값을 정하지 않는 이름은 0입니다. Fractint처럼 이름 안의 공백은 제거됩니다(end if는 endif). 가져오기 메시지는 읽히지 않는 항목 수를 세고 가장 흔한 이유를 알려 줍니다: 화면과 뷰 변수(whitesq, scrnpix, scrnmax, center, magxmag, rotskew), lastsqr, 난수는 지원하지 않습니다. 컬렉션의 Fractint 고전 수식(Magnet, Nova, Spider, Manowar 등)은 이런 섹션으로 작성되어 있습니다.
@@ -3021,6 +3025,51 @@ masses-grid = 왜곡 격자
 masses-grid-hover = 질량의 인력으로 휜 격자를 뷰에 그립니다. 각 점은 그곳에서 궤도의 한 단계가 움직이는 것처럼 움직이며, 아래의 강도만큼 강조됩니다. 인력 쪽으로 오므라들고, 척력에서 부풀며, 소용돌이 주위로 비틀리고, 질량과 함께 움직입니다.
 masses-grid-strength = 격자 강도
 masses-grid-strength-hover = 격자가 인력을 얼마나 과장할지(1은 한 단계 자체의 인력, 최대 10). 질량 가까이에서는 격자가 겹쳐 접히지 않도록 억제됩니다.
+# The Masses section's title and hover once it holds the mirrors and lenses too (design/optics.md step 6).
+masses-section-all = 질량, 거울, 렌즈
+masses-section-all-hover = 평면에 놓여 모든 궤도에 작용하는 것들: 질량은 중력처럼 궤도를 끌어당기고 밀어내고 소용돌이치게 하며, 거울은 지나가는 궤도를 반사하고, 렌즈는 굴절시킵니다. 종류마다 최대 4개.
+# The mirrors and lenses, in the same section (design/optics.md step 6).
+optics-heading = 거울과 렌즈
+optics-heading-hover = 각각 자신을 지나는 궤도의 방향을 바꿉니다. 궤도의 한 단계가 부딪히는 곳에서 단계의 나머지가 거울에서는 반사되고 렌즈에서는 굴절됩니다. 최대 4개.
+optics-none = 거울이나 렌즈가 없습니다.
+optics-add = 거울 또는 렌즈 추가
+optics-add-hover = 집합의 가장자리 밖에 새로 놓습니다. 여기서나 뷰에서 바꿀 수 있습니다: 끌어서 옮기고, 끝을 끌어서 늘이고, 채워진 핸들을 끌어서 휘거나 초점을 맞추거나 넓힙니다.
+optics-add-full = 거울과 렌즈는 최대 4개입니다.
+optics-kind-line = 거울
+optics-kind-arc = 곡면 거울
+optics-kind-parabola = 포물면 거울
+optics-kind-lens = 렌즈
+# A row's title: $kind is one of the four kinds above, $letter the element's letter on the view (A to D).
+optics-element = { $kind } { $letter }
+optics-remove-hover = 제거합니다.
+optics-from-x = 시작 x
+optics-from-y = 시작 y
+optics-to-x = 끝 x
+optics-to-y = 끝 y
+optics-ends-hover = 양 끝의 위치(전체 보기 자체의 좌표).
+optics-vertex-x = 꼭짓점 x
+optics-vertex-y = 꼭짓점 y
+optics-focus-x = 초점 x
+optics-focus-y = 초점 y
+optics-parabola-hover = 꼭짓점과 초점: 초점 쪽으로 열리며, 둘 사이의 거리가 초점 거리입니다.
+optics-bulge = 휨
+optics-bulge-hover = 얼마나 휘는지: 1은 반원, 작을수록 평평하고, 음수이면 반대쪽으로 휩니다.
+optics-focal = 초점 거리
+optics-focal-hover = 정면으로 지나는 궤도를 모으는 곳: 짧을수록 강하고, 음수 초점 거리는 오히려 퍼뜨립니다.
+optics-half = 반폭
+optics-half-hover = 축의 양쪽으로 얼마나 뻗는지.
+optics-strength = 세기
+optics-strength-hover = 방향 변화를 얼마나 주는지: 0은 없음, 1은 전부.
+# A mirror's bounce (the user, 2026-12-15); a lens has none.
+optics-bounce = 튕김
+optics-bounce-hover = 궤도가 거울을 떠나는 세기: 0은 거울이 반사하는 그대로, 1은 두 배 빠르게, −1은 거울을 따라 미끄러집니다. 거울을 가로지르는 방향의 움직임만 바뀌므로, 거울을 스치기만 하는 궤도는 거의 영향을 받지 않습니다.
+# The box beside each element's title that chooses which side it acts from.
+optics-side-hover = 어느 쪽에서 작용하는지. 한쪽에서만 작용하는 것은 단방향 거울처럼 반대쪽에서 오는 궤도를 그대로 통과시키며, 그쪽은 뷰에서 빗금으로 표시됩니다. 거울이나 렌즈의 앞면은 첫 끝에서 둘째 끝을 바라볼 때 왼쪽이고, 곡면 거울과 포물면 거울의 앞면은 오목한 쪽입니다.
+optics-side-both = 양쪽
+optics-side-front = 앞면만
+optics-side-back = 뒷면만
+optics-softness = 가장자리 부드러움
+optics-softness-hover = 모든 요소에 공통인 작용의 부드러움: 방향 변화는 궤도의 단계가 마지막 변화에서 멀어질수록 서서히 나타나고 요소의 끝으로 갈수록 사라지므로 그림에 이음매가 생기지 않습니다. 0이면 가장자리가 단단해져 선명하지만 이음매가 생깁니다.
 panel-method-no-statistics = { $family }은(는) 궤도 통계값을 기록하지 않아, 이 방식은 뷰 전체를 한 가지 색으로 칠합니다. 다른 방식을 고르십시오.
 panel-stripe-density = 스트라이프 밀도
 panel-stripe-tail = 꼬리만(딥 줌)

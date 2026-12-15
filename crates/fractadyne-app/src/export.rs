@@ -254,7 +254,14 @@ pub(crate) fn stamp_watermark(pixels: &mut [f32], w: u32, h: u32, ov: &WmOverlay
 /// 11 — the masses' motion (design/masses.md §18): each `massN=` line's sixth to eighth numbers (the
 /// start velocity and the pin) and `masses_time=`. Written only by masses that move, for the reason
 /// of 2: an older build would draw them where they start.
-pub(crate) const VIEW_FORMAT_VERSION: u32 = 11;
+///
+/// 12 — `element1=` .. `element4=` and `elements_softness=` (design/optics.md step 5, `masses_text`):
+/// the mirrors and lenses, each in the command line's form with every number exact and its side when
+/// it acts from one side only. Written only by a view with elements, for the reason of 2: an older
+/// build would draw the picture without them.
+pub(crate) const VIEW_FORMAT_VERSION: u32 = 12;
+/// What a view with mirrors or lenses writes (format 12), whatever else it is.
+pub(crate) const VIEW_FORMAT_OPTICS: u32 = 12;
 /// What a view with masses writes (format 9), whatever else it is.
 pub(crate) const VIEW_FORMAT_MASSES: u32 = 9;
 /// What a view whose masses have momentum writes (format 10), whatever else it is.
@@ -402,6 +409,12 @@ pub(crate) const KNOWN_VIEW_KEYS: &[&str] = &[
     "masses_momentum",
     // Their motion's time (format 11, design/masses.md §18; the velocities ride on the mass lines).
     "masses_time",
+    // The mirrors and lenses (format 12, design/optics.md): one an element, and their softness.
+    "element1",
+    "element2",
+    "element3",
+    "element4",
+    "elements_softness",
     // A Life universe (format 3): the rule, the cells as one line of RLE runs at
     // `pattern_generation` (their top-left at `pattern_origin`), and the generation on screen —
     // reached again by running the difference, which Life's determinism makes exact.
@@ -1363,6 +1376,12 @@ impl FractadyneApp {
         } else {
             format.max(VIEW_FORMAT_MASSES)
         };
+        // The mirrors and lenses (format 12): an older build would draw the picture without them.
+        let format = if masses.contains(crate::masses_text::SOFTNESS_KEY) {
+            format.max(VIEW_FORMAT_OPTICS)
+        } else {
+            format
+        };
         format!(
             "app=Fractadyne\nversion={}\nformat_version={}\nsaved_unix={}\nsaved={}\n\
              notes={}\nfractal={}\njulia={}\n{julia_c}\
@@ -1461,10 +1480,10 @@ impl FractadyneApp {
         self.export_meta(&self.viewport, self.julia_mode, self.dual.then_some(&self.julia_viewport), self.export.dual_mode)
     }
 
-    /// The masses (`mass1=` .. and `masses_falloff=`, design/masses.md §15; their motion, §18) for a
-    /// family that takes them, whether or not one moves an orbit now: a view keeps the masses placed
-    /// in it. Empty otherwise, so a view without masses is byte-identical to what it was before the
-    /// keys existed.
+    /// The masses (`mass1=` .. and `masses_falloff=`, design/masses.md §15; their motion, §18) and the
+    /// mirrors and lenses (`element1=` .., design/optics.md) for a family that takes them, whether or
+    /// not one moves an orbit now: a view keeps what was placed in it. Empty otherwise, so a view
+    /// without either is byte-identical to what it was before the keys existed.
     pub(crate) fn masses_metadata(&self) -> String {
         match self.masses.as_ref().filter(|_| self.fractal.takes_masses()) {
             Some(m) => crate::masses_text::lines(m),
@@ -1724,11 +1743,15 @@ impl FractadyneApp {
         }
         self.julia_mode =
             get("julia").map(|s| s == "1").unwrap_or(false) && self.fractal.supports_julia();
-        // The masses (format 9, design/masses.md §15): the file's, or none. A view without them never
-        // opens with the ones on screen, and a family that takes none leaves the keys unread.
+        // The masses (format 9, design/masses.md §15) and the mirrors and lenses (format 12): the
+        // file's, or none. A view without them never opens with the ones on screen, and a family that
+        // takes none leaves the keys unread.
         let masses = crate::masses_text::read(get);
-        if !masses.repaired.is_empty() {
+        if masses.repaired.iter().any(|k| !k.starts_with("element")) {
             report.clamped.push("masses");
+        }
+        if masses.repaired.iter().any(|k| k.starts_with("element")) {
+            report.clamped.push("mirrors and lenses");
         }
         report.problems.extend(masses.problems);
         self.masses = masses.masses.filter(|_| self.fractal.takes_masses());

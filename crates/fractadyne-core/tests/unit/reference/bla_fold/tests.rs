@@ -666,3 +666,63 @@ fn masses_bla_lands_where_the_exact_steps_go() {
         );
     }
 }
+
+/// ⛔No tree with mirrors or lenses acting (design/optics.md §19): a skip passes straight through the
+/// elements it crosses. The same orbit and masses take a tree without them, none with one acting, and
+/// one again with an element at strength 0 (it acts on nothing).
+#[test]
+fn no_masses_tree_with_mirrors_or_lenses() {
+    use crate::masses::Falloff;
+    use crate::optics::{Element, Optics, Shape, Side};
+    let p = 96;
+    let masses = view_b_masses(Falloff::Space);
+    let c = masses_interior_point(formula::MANDELBROT, &masses).expect("an interior point");
+    let (orbit, _, _) = reference_orbit_masses_t(
+        &bf(0.0, p),
+        &bf(0.0, p),
+        &bf(c.0, p),
+        &bf(c.1, p),
+        formula::MANDELBROT,
+        &masses,
+        500,
+        p,
+        false,
+    );
+    let mirror = |strength| {
+        Optics::new(
+            [Element {
+                shape: Shape::Line {
+                    ax: -1.05,
+                    ay: 0.55,
+                    bx: -0.15,
+                    by: 0.95,
+                },
+                strength,
+                side: Side::Both,
+                bounce: 0.0,
+            }],
+            0.25,
+        )
+    };
+    let tree = |m: &crate::masses::Masses| {
+        build_bla_masses(
+            &orbit,
+            fe(1.2e-9),
+            1.0e-6,
+            AuxAggParams::default(),
+            formula::MANDELBROT,
+            m,
+        )
+        .len()
+    };
+    assert!(tree(&masses) > 0, "the masses alone take a tree");
+    assert_eq!(
+        tree(&masses.clone().with_optics(mirror(1.0))),
+        0,
+        "none with a mirror acting"
+    );
+    assert!(
+        tree(&masses.clone().with_optics(mirror(0.0))) > 0,
+        "a mirror at strength 0 acts on nothing"
+    );
+}

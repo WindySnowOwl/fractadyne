@@ -1581,6 +1581,10 @@ help-fractals-deep = 深度缩放支持
 help-fractals-deep-text = Mandelbrot、Multibrot 3/4/5 和 Tricorn 支持极深（floatexp）微扰深度缩放。Burning Ship、Celtic 和 Buffalo 是非解析的（它们要取绝对值），因此使用考虑符号的微扰；它现在也能在 floatexp 范围内运行，深度缩放远远超出旧的约 1e28× df32 上限（绝对值折叠附近偶尔出现的噪点，有待多参考点失真校正来解决）。Phoenix 使用双项微扰，也能在 floatexp 范围内深度缩放（不带 SA/BLA，因此比 Mandelbrot 更吃力）。高次幂以同样的方式深度缩放，每个幂次的微扰遵循它自己的平方链；Multibrot 3–8 也和 Mandelbrot 一样支持级数近似和 BLA，而各幂次的 Tricorn、Burning Ship、Celtic 和 Buffalo 支持 BLA（无级数近似），由 BLA 跨过深度视图的内部，而不是一步一步地迭代。只有 Newton 使用直接路径，清晰度可达约 1e6×；自定义公式可以深度缩放，除非下文“自定义公式”一节另有说明。
 help-masses-text = 在控制面板的“质量”下添加。视图上的圆环标记每个质量：加号表示吸引，减号表示推开，弧线表示漩涡；拖动圆环即可移动质量。圆环周围的四个箭头表示质量使轨道移动的方向，质量越强，箭头越长。质量适用于 Mandelbrot 集合、Multibrot 集合、Burning Ship 及其 Julia 集合，任何深度都可以，但较深的视图会绘制得更慢。有质量时没有距离估计，因此需要它的着色和效果不起作用。
 help-masses-motion = 质量也可以在彼此的引力下运动。在“运动”下选择一个预设，例如“双星”或“8 字形”，然后播放，或为某个质量设定自己的速度。“扭曲网格”会画出随质量的吸引而弯曲的网格，让你看到它们在哪里起作用、影响有多远。
+# Help ▸ Fractals, under the masses (design/optics.md step 6).
+help-optics-text = 在控制面板的“质量、镜子和透镜”中添加：镜子、曲面镜或抛物面镜，或透镜。轨道的一步穿过它的地方，这一步的剩余部分被镜子反射或被透镜偏折，因此它后面的集合被映出、折叠或放大。每个元件都画在视图中：拖动它来移动，拖动一端来拉伸，拖动实心手柄来弯曲、聚焦或加宽。镜子或透镜可以只从一侧起作用，像单向镜一样让另一侧的轨道穿过；那一侧画有斜线。
+help-optics-more = 它们适用于Mandelbrot 集合、Multibrot 集合、Burning Ship 及其 Julia 集合，在任何深度下都可使用，有无质量均可（有质量时，质量先使每一步弯曲）。边缘柔和度使画面没有接缝；为 0 时边缘是硬的。第一张带镜子或透镜的图像需要多花几秒钟准备，深度缩放所需的部分在后台准备，新安装时约需一分钟。有它们时，深度视图绘制得更慢。
+help-optics-bounce = 镜子的“弹性”决定轨道离开它的力度：大于 0 时轨道被弹得离镜子更远，小于 0 时更近，为 −1 时沿镜子滑动。
 help-fractals-custom = 自定义公式
 help-fractals-custom-text = “分形 ▸ 自定义公式…”接受以 Fractint 风格表达式写成的公式迭代步：z = z^3 - p1*z + c，或多条语句（t = sqr(z)，然后 z = t*t + c）。z 是迭代值，c 是像素（Julia 模式下为 Julia 常数），p1-p5 是参数；|z| 是模的平方，与 Fractint 中一样，并提供常用函数（sqr、abs、conj、real、imag、cabs、flip、recip、ident、exp、log、sqrt、sin、cos、tan、cotan、sinh、cosh、tanh、cotanh、asin、acos、atan、asinh、acosh、atanh、cosxx，以及对每一部分分别取整的 floor、ceil、trunc 和 round）。log 是自然对数，与 Fractint 和复分析中一样：即许多教科书写作 ln 的函数（没有以 10 为底的对数）。用 ln、cot、coth、Re 或 Im 写成的公式无法读取；语法检查会指出应使用的函数，一个按钮可以改写它，输入 ln 时会建议 log。每一步都通过微扰进行深度缩放，在 1e28x 之后使用与内置分形相同的扩展范围算术，但含有指数随 z 或 c 变化的幂（例如 z^c）的公式除外：它在直接路径上渲染，直到 c 的一个单精度步长跨越一个像素之前都是清晰的，大约为 1e4x 到 1e5x，在远离原点处则更浅。公式对话框会说明适用哪种情况。log、sqrt 和非整数次幂取其主值，主值在负实轴两侧会发生跳变。微扰会精确地跟随这种跳变，但如果某个像素的轨道在参考轨道没有跨越的地方跨越了割线，那么从此以后它只能以大约单精度继续计算，因此轨道跨越割线的深度视图会在那里出现噪点（实测：sqrt(z^4 + c) 在实轴上 1e5x 时是干净的，log 公式即使在 1e4x 时也有噪点）。每一步都完整迭代（不使用级数近似），因此迭代次数很高的深度视图，渲染速度比内置分形慢。在边界附近，含有函数的公式的轨道是混沌的，而那里的长轨道在单精度下只能被粗略地跟随：在 2,000 次迭代时，sin(z) + c 有三分之一的像素与精确轨道不同，在 60 次时几乎没有。视图、会话和导出的图像都会保存公式的文本。
 help-fractals-custom-sections = Fractint 的分段也同样可用。“:”之前的语句是初始化段，每个像素运行一次；作为最后一条语句的比较是公式自己的逃逸测试，条件成立时继续迭代（|z| <= 100 && |z - 1| > 0.000001 会让逃逸或收敛到 1 的轨道停止）；if (...)、elseif (...)、else 和 endif 用于选择语句；在一步中先于赋值被读取的变量，其值来自上一步（来自初始化段，或为 0）。比较运算比较的是实部，结果为 1 或 0，&& 和 || 用于组合它们，赋值本身也是一个值（a = b = pixel）。pixel、p1-p5、pi 和 e 可以被赋值，在被赋值之前保持各自的值；maxit 是迭代次数，ismand 为 1（公式的 Mandelbrot 形式）。使用了以上任何一项或取整函数的公式，在直接路径上渲染，不支持深度缩放。“公式库 > 导入”也能读取 Fractint 的 .frm 文件。每个能读取的条目都会成为一个公式，其所在行会说明读取时做了哪些改动：fn1-fn4 取 Fractint 的默认值（sin、sqr、sinh、cosh）；Fractint 的变量 c 被重命名为 c_，因为这里 c 表示像素；没有被任何语句设置的名称为 0，与 Fractint 中一样；名称内部的空白会被去掉（end if 即 endif），与 Fractint 的做法一样。导入消息会统计无法读取的条目数，并给出最常见的原因：不支持屏幕和视图变量（whitesq、scrnpix、scrnmax、center、magxmag、rotskew）、lastsqr 和随机数。“合集”中的 Fractint 经典公式（Magnet、Nova、Spider、Manowar 等）就是用这些分段写成的。
@@ -3022,6 +3026,51 @@ masses-grid = 扭曲网格
 masses-grid-hover = 在视图上绘制被质量吸引弯曲的网格：每个点按该处轨道一步的移动来移动，并由下方的强度放大。它向吸引收缩，从推开处鼓起，绕漩涡扭转，并随质量移动。
 masses-grid-strength = 网格强度
 masses-grid-strength-hover = 网格放大吸引的程度，从 1（一步本身的吸引）到 10。在质量附近网格会被收住，因此永不折叠。
+# The Masses section's title and hover once it holds the mirrors and lenses too (design/optics.md step 6).
+masses-section-all = 质量、镜子和透镜
+masses-section-all-hover = 放在平面上、作用于每条轨道的东西：质量像引力一样吸引、推开或旋转轨道，镜子在轨道穿过处反射它们，透镜则使它们偏折。每种最多四个。
+# The mirrors and lenses, in the same section (design/optics.md step 6).
+optics-heading = 镜子和透镜
+optics-heading-hover = 每个都会改变穿过它的轨道的方向：轨道的一步碰到它的地方，这一步的剩余部分被镜子反射，或被透镜偏折。最多四个。
+optics-none = 没有镜子或透镜。
+optics-add = 添加镜子或透镜
+optics-add-hover = 在集合边缘之外新放一个。可在这里或在视图中修改：拖动它来移动，拖动一端来拉伸，拖动实心手柄来弯曲、聚焦或加宽。
+optics-add-full = 最多四个镜子和透镜。
+optics-kind-line = 镜子
+optics-kind-arc = 曲面镜
+optics-kind-parabola = 抛物面镜
+optics-kind-lens = 透镜
+# A row's title: $kind is one of the four kinds above, $letter the element's letter on the view (A to D).
+optics-element = { $kind } { $letter }
+optics-remove-hover = 删除。
+optics-from-x = 起点 x
+optics-from-y = 起点 y
+optics-to-x = 终点 x
+optics-to-y = 终点 y
+optics-ends-hover = 两端的位置（概览本身的坐标）。
+optics-vertex-x = 顶点 x
+optics-vertex-y = 顶点 y
+optics-focus-x = 焦点 x
+optics-focus-y = 焦点 y
+optics-parabola-hover = 它的顶点和焦点：它朝焦点张开，两者之间的距离就是它的焦距。
+optics-bulge = 弯曲度
+optics-bulge-hover = 弯曲的程度：1 是半圆，越小越平，负值则向另一侧弯曲。
+optics-focal = 焦距
+optics-focal-hover = 它把正面穿过的轨道会聚到哪里：越短越强，负焦距则反过来使它们发散。
+optics-half = 半宽
+optics-half-hover = 它在轴的两侧各伸展多远。
+optics-strength = 强度
+optics-strength-hover = 它施加多少方向改变：0 为没有，1 为全部。
+# A mirror's bounce (the user, 2026-12-15); a lens has none.
+optics-bounce = 弹性
+optics-bounce-hover = 轨道离开镜子的力度：0 为镜子原本的反射，1 为两倍速度，−1 为沿镜子滑动。只改变它垂直于镜子方向的运动，因此只是擦过镜子的轨道几乎不受影响。
+# The box beside each element's title that chooses which side it acts from.
+optics-side-hover = 从哪一侧起作用。只从一侧起作用的元件会像单向镜一样让另一侧来的轨道径直穿过，那一侧在视图中画有斜线。镜子或透镜的正面是从第一端看向第二端时的左侧；曲面镜和抛物面镜的正面是其凹面。
+optics-side-both = 两侧
+optics-side-front = 仅正面
+optics-side-back = 仅背面
+optics-softness = 边缘柔和度
+optics-softness-hover = 所有元件共用的作用柔和程度：每次方向改变随着轨道的一步远离上一次改变而逐渐增强，并在接近元件两端时逐渐减弱，因此画面没有接缝。0 表示硬边缘，清晰但有接缝。
 panel-method-no-statistics = { $family } 不记录轨道统计量，因此这种方法会把整个视图涂成一种颜色。请选择其他方法。
 panel-stripe-density = 条纹密度
 panel-stripe-tail = 仅尾部（深度缩放）

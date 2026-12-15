@@ -283,3 +283,178 @@ fn the_momentum_reads_back_and_is_held() {
     assert_eq!(bad.masses.map(|m| m.momentum()), Some(0.0));
     assert_eq!(bad.repaired, vec![MOMENTUM_KEY]);
 }
+
+// ---- the mirrors and lenses (design/optics.md step 5) ----
+
+use fractadyne_core::optics::{Element, Optics, Shape, Side, LENGTH_MIN, SOFTNESS_DEFAULT};
+
+fn four_elements() -> Optics {
+    Optics::new(
+        [
+            Element {
+                shape: Shape::Line {
+                    ax: 0.1 + 0.2,
+                    ay: -0.0,
+                    bx: -1.0 / 3.0,
+                    by: 2.2250738585072014e-308,
+                },
+                strength: 0.30000000000000004,
+                side: Side::Front,
+                bounce: 0.30000000000000004,
+            },
+            Element {
+                shape: Shape::Lens {
+                    ax: -0.7,
+                    ay: -0.6,
+                    bx: -0.7,
+                    by: 0.6,
+                    focal: -1.0 / 7.0,
+                },
+                strength: 1.0,
+                side: Side::Both,
+                bounce: 0.0,
+            },
+            Element {
+                shape: Shape::Arc {
+                    ax: -0.9,
+                    ay: 0.0,
+                    bx: 0.45,
+                    by: 0.9 * 0.866_025_403_784_438_6,
+                    bulge: -0.577_350_269_189_625_8,
+                },
+                strength: 1e-17,
+                side: Side::Back,
+                bounce: 0.0,
+            },
+            Element {
+                shape: Shape::Parabola {
+                    vx: -1.45,
+                    vy: 0.0,
+                    fx: -0.95,
+                    fy: 1e-300,
+                    half: std::f64::consts::PI / 4.0,
+                },
+                strength: -0.5,
+                side: Side::Front,
+                bounce: -1.0,
+            },
+        ],
+        0.30000000000000004,
+    )
+}
+
+/// Every element's every bit comes back, its kind and its side, and the softness, with masses and
+/// without: elements alone ride on masses of an empty list.
+#[test]
+fn the_elements_read_back_bit_for_bit() {
+    let o = four_elements();
+    for masses in [
+        Masses::new([Mass::NEW], Falloff::Space, 0.0).with_optics(o.clone()),
+        Masses::default().with_optics(o.clone()),
+    ] {
+        let text = lines(&masses);
+        assert!(
+            text.contains("element4=parabola,") && text.contains(",front\n"),
+            "{text}"
+        );
+        let read = read(fields(&text));
+        assert!(
+            read.repaired.is_empty() && read.problems.is_empty(),
+            "{read:?}"
+        );
+        let back = read.masses.expect("the masses");
+        assert_eq!(back.list(), masses.list());
+        assert_eq!(back.optics().softness().to_bits(), o.softness().to_bits());
+        for (a, b) in o.list().iter().zip(back.optics().list()) {
+            assert_eq!(a, b, "{text}");
+            assert_eq!(element_text(a), element_text(b));
+        }
+        // -0.0 kept as written (== would pass a +0.0).
+        assert!(
+            text.contains("element1=line,0.30000000000000004,-0.0,"),
+            "{text}"
+        );
+    }
+    assert_eq!(lines(&Masses::default()), "", "neither: nothing");
+}
+
+/// The command line's short forms read as `--element` reads them: no strength is 1, no side both; the
+/// kind and side in any case.
+#[test]
+fn an_element_reads_as_the_command_line_does() {
+    let read = read(fields(
+        "element1=line,0,0,1,1\nelement2=LENS,0,0,0,1,0.5,0.3,Front\nelement3=arc,0,0,1,0,1,back\n",
+    ));
+    assert!(
+        read.repaired.is_empty() && read.problems.is_empty(),
+        "{read:?}"
+    );
+    let m = read.masses.expect("the elements");
+    let l = m.optics().list();
+    assert_eq!((l[0].strength, l[0].side), (1.0, Side::Both));
+    assert_eq!((l[1].strength, l[1].side), (0.3, Side::Front));
+    assert_eq!((l[2].strength, l[2].side), (1.0, Side::Back));
+    assert_eq!(m.optics().softness(), SOFTNESS_DEFAULT);
+}
+
+/// Repaired, not refused: a focal length below its floor, a strength that is not a number, a
+/// softness out of its reach; each said by its key.
+#[test]
+fn element_values_the_arithmetic_cannot_take_are_held_and_said() {
+    let read = read(fields(
+        "element1=lens,0,0,0,1,0\nelement2=line,0,0,1,1,NaN\nelements_softness=7\n",
+    ));
+    let m = read.masses.expect("the elements");
+    let l = m.optics().list();
+    assert!(matches!(l[0].shape, Shape::Lens { focal, .. } if focal == LENGTH_MIN));
+    assert_eq!(l[1].strength, 0.0);
+    assert_eq!(m.optics().softness(), 1.0);
+    assert_eq!(read.repaired, vec!["element1", "element2", SOFTNESS_KEY]);
+    assert!(read.problems.is_empty());
+}
+
+/// A kind it does not know, too few numbers, one that is not a number, a place that is not one, two
+/// points together: that element is left out and said; the others read.
+#[test]
+fn an_element_that_does_not_read_is_left_out_and_said() {
+    let read = read(fields(
+        "element1=spiral,1,2,3,4\nelement2=line,0,0,1\nelement3=line,a,0,1,1\nelement4=line,NaN,0,1,1\n",
+    ));
+    assert_eq!(read.problems.len(), 4, "{:?}", read.problems);
+    assert_eq!(read.masses, None, "nothing read");
+    let read = super::read(fields("element1=line,0,0,0,0\nelement2=line,0,0,1,1\n"));
+    assert_eq!(read.problems.len(), 1, "{:?}", read.problems);
+    assert_eq!(read.masses.expect("the second").optics().list().len(), 1);
+}
+
+/// A mirror's bounce (the user, 2026-12-15) after its strength: read back, a lens's refused as a form it
+/// does not have, one out of reach held and said.
+#[test]
+fn a_mirrors_bounce_reads_and_a_lens_has_none() {
+    let read = read(fields(
+        "element1=line,0,0,1,1,1,2.5
+element2=arc,0,0,1,0,1,1,9,front
+",
+    ));
+    let m = read.masses.expect("the elements");
+    let l = m.optics().list();
+    assert_eq!((l[0].bounce, l[0].side), (2.5, Side::Both));
+    assert_eq!(
+        (l[1].bounce, l[1].side),
+        (fractadyne_core::optics::BOUNCE_MAX, Side::Front)
+    );
+    assert_eq!(read.repaired, vec!["element2"]);
+    assert!(
+        element_text(&l[0]).ends_with(",1.0,2.5"),
+        "{}",
+        element_text(&l[0])
+    );
+    assert!(
+        parse_element("lens,0,0,0,1,0.5,1,2").is_err(),
+        "a lens has no bounce"
+    );
+    assert_eq!(
+        parse_element("lens,0,0,0,1,0.5,1").map(|e| e.bounce),
+        Ok(0.0)
+    );
+}

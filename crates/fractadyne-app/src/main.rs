@@ -662,6 +662,111 @@ pub(crate) fn exit(code: i32) -> ! {
 /// reason it was ever noticed is that somebody looked at the picture. Every option that steers a
 /// render or a comparison goes through here now, so an unreadable value is a message, not a
 /// plausible-looking result.
+/// The mirrors and lenses of the command line (design/optics.md): `--element KIND,...` up to four,
+/// `--element-softness S`. A value `Element::held` or `Optics::new` would repair is refused instead:
+/// a typed setting is never changed without a word.
+fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
+    use fractadyne_core::optics::{
+        Optics, Shape, BOUNCE_MAX, BOUNCE_MIN, BULGE_MAX, BULGE_MIN, ELEMENTS_MAX, LENGTH_MIN,
+        SOFTNESS_DEFAULT, SOFTNESS_MAX,
+    };
+    let given: Vec<&String> = args
+        .windows(2)
+        .filter(|w| w[0] == "--element")
+        .map(|w| &w[1])
+        .collect();
+    if given.len() > ELEMENTS_MAX {
+        eprintln!(
+            "fractadyne: --element: at most {ELEMENTS_MAX} mirrors and lenses, not {}.",
+            given.len()
+        );
+        crate::exit(2)
+    }
+    let mut list = Vec::new();
+    for a in &given {
+        // The view files' and tours' form too (`masses_text::parse_element`).
+        let e = match masses_text::parse_element(a) {
+            Ok(e) => e,
+            Err(why) => {
+                eprintln!("fractadyne: --element '{a}': {why}, separated by commas.");
+                crate::exit(2)
+            }
+        };
+        let (ax, ay, bx, by, extra) = match e.shape {
+            Shape::Line { ax, ay, bx, by } => (ax, ay, bx, by, 0.0),
+            Shape::Lens {
+                ax,
+                ay,
+                bx,
+                by,
+                focal,
+            } => (ax, ay, bx, by, focal),
+            Shape::Arc {
+                ax,
+                ay,
+                bx,
+                by,
+                bulge,
+            } => (ax, ay, bx, by, bulge),
+            Shape::Parabola {
+                vx,
+                vy,
+                fx,
+                fy,
+                half,
+            } => (vx, vy, fx, fy, half),
+        };
+        if let Some(x) = [ax, ay, bx, by, extra, e.strength, e.bounce]
+            .iter()
+            .find(|x| !x.is_finite())
+        {
+            eprintln!("fractadyne: --element '{a}': {x} is not a finite number.");
+            crate::exit(2)
+        }
+        if (bx - ax).hypot(by - ay) <= LENGTH_MIN {
+            eprintln!(
+                "fractadyne: --element '{a}': its two points must be more than {LENGTH_MIN} apart."
+            );
+            crate::exit(2)
+        }
+        let rule = match e.shape {
+            Shape::Lens { focal, .. } if focal.abs() < LENGTH_MIN => Some(format!(
+                "FOCAL must be at least {LENGTH_MIN} in size (negative spreads)"
+            )),
+            Shape::Arc { bulge, .. } if !(BULGE_MIN..=BULGE_MAX).contains(&bulge.abs()) => {
+                Some(format!("BULGE must be {BULGE_MIN} to {BULGE_MAX} in size (1 is a half circle; negative bulges the other way)"))
+            }
+            Shape::Parabola { half, .. } if half < LENGTH_MIN => {
+                Some(format!("HALF must be {LENGTH_MIN} or more"))
+            }
+            _ if !(BOUNCE_MIN..=BOUNCE_MAX).contains(&e.bounce) => Some(format!(
+                "BOUNCE must be {BOUNCE_MIN} to {BOUNCE_MAX} (0 the mirror's own bounce)"
+            )),
+            _ => None,
+        };
+        if let Some(rule) = rule {
+            eprintln!("fractadyne: --element '{a}': {rule}.");
+            crate::exit(2)
+        }
+        list.push(e);
+    }
+    let softness = match args
+        .windows(2)
+        .find(|w| w[0] == "--element-softness")
+        .map(|w| w[1].as_str())
+    {
+        None => SOFTNESS_DEFAULT,
+        Some(v) => match v.trim().parse::<f64>() {
+            Ok(s) if (0.0..=SOFTNESS_MAX).contains(&s) => s,
+            _ => {
+                eprintln!("fractadyne: --element-softness '{v}': a number from 0 (hard edges) to {SOFTNESS_MAX}.");
+                crate::exit(2)
+            }
+        },
+    };
+    Optics::new(list, softness)
+}
+
 fn arg_parse<T: std::str::FromStr>(name: &str, s: &str, expect: &str) -> T {
     match s.parse::<T>() {
         Ok(v) => v,
@@ -6142,6 +6247,9 @@ struct OrbitKey {
 struct OrbitCacheEntry {
     key: OrbitKey,
     pts: Vec<(f64, f64)>,
+    /// Each step's corners, where mirrors and lenses turned it (design/optics.md step 7; none without them,
+    /// and none for a deep orbit, which the arbitrary-precision reference gives without them).
+    corners: Vec<Vec<(f64, f64)>>,
 }
 
 /// State of the "Go to location" dialog (transient — not persisted). One of the field groups
@@ -7325,6 +7433,9 @@ struct PointerState {
     /// A mass whose marker is being dragged (design/masses.md §4 point 2; `ui::masses_panel`,
     /// `mass_marker_drag`).
     mass_drag: Option<ui::masses_panel::MassDrag>,
+    /// A mirror or lens being dragged (design/optics.md step 6; `ui::optics_panel`,
+    /// `element_marker_drag`).
+    element_drag: Option<ui::optics_panel::ElementDrag>,
 }
 
 /// How the fractal is *computed* (not colored): iteration budget + auto-scale, the perturbation
@@ -10269,11 +10380,15 @@ impl FractadyneApp {
         let momentum_arg = value_of("--mass-momentum");
         let time_arg = value_of("--mass-time");
         let preset_arg = value_of("--mass-preset");
+        let optics_args = args
+            .iter()
+            .any(|a| a == "--element" || a == "--element-softness");
         if mass_args.is_empty()
             && falloff_arg.is_none()
             && momentum_arg.is_none()
             && time_arg.is_none()
             && preset_arg.is_none()
+            && !optics_args
         {
             return;
         }
@@ -10282,7 +10397,12 @@ impl FractadyneApp {
             crate::exit(2)
         }
         if self.render_cli.run && !self.fractal.takes_masses() {
-            eprintln!("fractadyne: --mass: masses apply to the Mandelbrot set, the Multibrot sets and Burning Ship (and their Julia sets) only.");
+            let what = if mass_args.is_empty() {
+                "--element: mirrors and lenses"
+            } else {
+                "--mass: masses"
+            };
+            eprintln!("fractadyne: {what} apply to the Mandelbrot set, the Multibrot sets and Burning Ship (and their Julia sets) only.");
             crate::exit(2)
         }
         let preset = preset_arg.map(|name| match Preset::from_key(name.trim()) {
@@ -10384,6 +10504,7 @@ impl FractadyneApp {
             }
             None => Masses::new(list, falloff, momentum).with_motion(motion),
         };
+        let masses = masses.with_optics(cli_optics(args));
         self.masses = Some(masses);
         self.cli_masses = self.masses.clone();
         // With masses there is no distance estimate (`caps_now`): a distance coloring or effect asked
@@ -13431,7 +13552,9 @@ impl FractadyneApp {
         let turning = ctx.input(|i| i.modifiers.command) && self.fractal.is_escape_time();
         // A press on a mass's marker drags the mass, not the pane (design/masses.md §4 point 2): asked
         // before `vp` borrows the pane's viewport.
-        let mass_drag = !zoom_boxing && self.mass_marker_drag(&resp, rect, ppp, ctx, is_julia);
+        let mass_drag = !zoom_boxing
+            && (self.mass_marker_drag(&resp, rect, ppp, ctx, is_julia)
+                || self.element_marker_drag(&resp, rect, ppp, ctx, is_julia));
         let vp = if is_julia {
             &mut self.julia_viewport
         } else {
@@ -13717,7 +13840,9 @@ impl FractadyneApp {
             self.uitest_note_drawn(&params);
         }
         add_mandelbrot(ui.painter(), rect, params);
-        // The masses' markers, over the pane's picture (design/masses.md §4 point 2).
+        // The mirrors and lenses, then the masses' markers, over the pane's picture (design/masses.md
+        // §4 point 2, design/optics.md step 6).
+        self.draw_element_markers(&ui.painter_at(rect), rect, ppp, resp.hover_pos(), is_julia);
         self.draw_mass_markers(&ui.painter_at(rect), rect, ppp, resp.hover_pos(), is_julia);
         resp
     }

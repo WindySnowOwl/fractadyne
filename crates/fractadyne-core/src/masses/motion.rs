@@ -296,6 +296,7 @@ impl Track {
             }
         });
         Masses::new(list, self.start.falloff, self.start.momentum())
+            .with_optics(self.start.optics().clone())
     }
 }
 

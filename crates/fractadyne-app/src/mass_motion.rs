@@ -230,9 +230,14 @@ impl FractadyneApp {
     /// Put the preset's masses and motion in place of the masses, at time 0, playing.
     pub(crate) fn apply_mass_preset(&mut self, p: Preset) {
         let momentum = self.masses.as_ref().map_or(0.0, Masses::momentum);
+        let optics = self.optics_now();
         let m = p.setup();
         let motion = *m.motion();
-        self.masses = Some(Masses::new(m.list().to_vec(), m.falloff, momentum).with_motion(motion));
+        self.masses = Some(
+            Masses::new(m.list().to_vec(), m.falloff, momentum)
+                .with_motion(motion)
+                .with_optics(optics),
+        );
         self.play_masses(true);
     }
 

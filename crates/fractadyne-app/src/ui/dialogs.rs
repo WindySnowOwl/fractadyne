@@ -1526,12 +1526,17 @@ impl FractadyneApp {
         s.push_str("# render: fractadyne --render-tour <this file> --out frames --mp4.\n");
         // A sliced formula needs the format that has slices: an older build warns then.
         let sliced = self.fractal == crate::FractalKind::Custom && self.custom.as_ref().is_some_and(|c| c.slice.is_some());
-        // And masses the format that has them (design/masses.md §15).
-        let masses = self
-            .masses
-            .clone()
-            .filter(|m| !m.list().is_empty() && self.fractal.takes_masses());
+        // And masses the format that has them (design/masses.md §15), mirrors and lenses theirs
+        // (design/optics.md step 5).
+        let masses = self.masses.clone().filter(|m| {
+            (!m.list().is_empty() || !m.optics().list().is_empty()) && self.fractal.takes_masses()
+        });
         let format = if masses
+            .as_ref()
+            .is_some_and(|m| !m.optics().list().is_empty())
+        {
+            crate::scripting::OPTICS_FORMAT
+        } else if masses
             .as_ref()
             .is_some_and(fractadyne_core::masses::Masses::moving)
         {
@@ -1576,7 +1581,7 @@ impl FractadyneApp {
         }
         // The masses, each number exact (`{:?}`), held to the destination (inherited forward); with a
         // motion, each mass's start velocity and pin and the motion's time, held too.
-        if let Some(m) = &masses {
+        if let Some(m) = masses.as_ref().filter(|m| !m.list().is_empty()) {
             let moving = m.moving();
             let list: Vec<String> = m
                 .list()
@@ -1604,6 +1609,21 @@ impl FractadyneApp {
             if m.motion().t != 0.0 {
                 s.push_str(&format!("masses_time = {:?}\n", m.motion().t));
             }
+        }
+        // The mirrors and lenses, each in the command line's form with every number exact, and their
+        // softness: held to the destination too.
+        if let Some(o) = masses
+            .as_ref()
+            .map(|m| m.optics())
+            .filter(|o| !o.list().is_empty())
+        {
+            let list: Vec<String> = o
+                .list()
+                .iter()
+                .map(|e| toml::Value::String(crate::masses_text::element_text(e)).to_string())
+                .collect();
+            s.push_str(&format!("elements = [{}]\n", list.join(", ")));
+            s.push_str(&format!("elements_softness = {:?}\n", o.softness()));
         }
         if self.julia_mode {
             s.push_str("julia = true\n");

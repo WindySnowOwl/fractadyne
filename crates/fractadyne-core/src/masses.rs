@@ -98,8 +98,15 @@ impl Falloff {
     }
 }
 
+/// An orbit's points and each step's corners ([`Masses::orbit_path`]).
+pub type OrbitPath = (Vec<(f64, f64)>, Vec<Vec<(f64, f64)>>);
+
 /// A picture's masses: up to [`MASSES_MAX`], how their pull falls off, the momentum an orbit keeps
-/// (design §1; momentum's step is step 8's), and their motion in each other's fields (§9, step 9).
+/// (design §1; momentum's step is step 8's), and their motion in each other's fields (§9, step 9);
+/// and the mirrors and lenses ([`crate::optics::Optics`], design/optics.md), which travel with the
+/// masses (the user, 2026-12-14: one list, the masses bending a hop before the elements turn it):
+/// every path that carries the masses carries them, and a frame with either takes the masses'
+/// pipelines and paths.
 ///
 /// With a motion the list is where the masses START: a picture iterates with them where the motion
 /// has them at its time ([`Masses::moved`]), and only those (no motion of their own) ever reach a
@@ -110,6 +117,7 @@ pub struct Masses {
     pub falloff: Falloff,
     momentum: f64,
     motion: motion::Motion,
+    optics: crate::optics::Optics,
 }
 
 impl Masses {
@@ -132,7 +140,19 @@ impl Masses {
             falloff,
             momentum,
             motion: motion::Motion::default(),
+            optics: crate::optics::Optics::default(),
         }
+    }
+
+    /// The same masses with `optics`, the mirrors and lenses.
+    pub fn with_optics(mut self, optics: crate::optics::Optics) -> Masses {
+        self.optics = optics;
+        self
+    }
+
+    /// The mirrors and lenses.
+    pub fn optics(&self) -> &crate::optics::Optics {
+        &self.optics
     }
 
     /// The same masses with `motion` (held, [`motion::Motion::held`]; its bodies by their places in
@@ -178,16 +198,23 @@ impl Masses {
         }
     }
 
-    /// Whether any mass moves an orbit. Without one the step is the fractal's own, bit for bit: the
-    /// renderers leave the term out rather than add zeros.
+    /// Whether any mass moves an orbit, or any mirror or lens turns one. Without either the step is
+    /// the fractal's own, bit for bit: the renderers leave the terms out rather than add zeros.
     pub fn active(&self) -> bool {
+        self.pulls() || self.optics.active()
+    }
+
+    /// Whether any MASS moves an orbit (the mirrors and lenses aside).
+    pub fn pulls(&self) -> bool {
         self.list.iter().any(|m| !m.is_still())
     }
 
     /// A key for the picture's caches: every setting's exact bits (FNV-1a over them), and 0 when no
-    /// mass moves an orbit ([`Masses::active`]), the key of no masses at all. Two settings a bit
-    /// apart are two keys (design §10 item 3: at depth a bit changes the picture). A motion that says
-    /// anything is in it too (a renderer only ever sees masses [`Masses::moved`], which have none).
+    /// mass moves an orbit and no element turns one ([`Masses::active`]), the key of no masses at all.
+    /// Two settings a bit apart are two keys (design §10 item 3: at depth a bit changes the picture).
+    /// A motion that says anything is in it too (a renderer only ever sees masses [`Masses::moved`],
+    /// which have none), and the elements' key while one is active; masses without one keep the key
+    /// they had before the elements came (the self-test pins one).
     pub fn key(&self) -> u64 {
         if !self.active() {
             return 0;
@@ -214,6 +241,9 @@ impl Masses {
                 eat(u64::from(b.pinned));
             }
         }
+        if self.optics.active() {
+            eat(self.optics.key());
+        }
         h.max(1)
     }
 
@@ -236,8 +266,9 @@ impl Masses {
     /// A point's orbit with the masses, in `f64`, for the orbit overlay: `z₀, z₁, …` as
     /// [`crate::orbit_points`] gives them without masses (its `formula`, `max_points` and `bailout2`),
     /// each step the fractal's own and then the masses' (with momentum, the velocity they build up,
-    /// design §17). Masses that move no orbit give the plain orbit, bit for bit. The masses as they
-    /// stand: a motion's are [`Masses::moved`] first.
+    /// design §17), and then the mirrors and lenses' turn of that hop. Masses that move no orbit and
+    /// no element give the plain orbit, bit for bit. The masses as they stand: a motion's are
+    /// [`Masses::moved`] first.
     pub fn orbit_points(
         &self,
         z0: (f64, f64),
@@ -246,9 +277,28 @@ impl Masses {
         max_points: usize,
         bailout2: f64,
     ) -> Vec<(f64, f64)> {
+        self.orbit_path(z0, c, formula, max_points, bailout2).0
+    }
+
+    /// [`Masses::orbit_points`] and each step's corners: where the mirrors and lenses turned the step
+    /// from `pts[n]` to `pts[n + 1]`, in order (none for a step that met nothing, and none at all
+    /// without an active element). The orbit overlay draws each step through its corners (design/optics.md
+    /// step 7).
+    pub fn orbit_path(
+        &self,
+        z0: (f64, f64),
+        c: (f64, f64),
+        formula: u32,
+        max_points: usize,
+        bailout2: f64,
+    ) -> OrbitPath {
         if !self.active() {
-            return crate::orbit_points(z0, c, formula, max_points, bailout2);
+            return (
+                crate::orbit_points(z0, c, formula, max_points, bailout2),
+                Vec::new(),
+            );
         }
+        let mut corners = Vec::new();
         let mut pts = vec![z0];
         let (mut z, mut v) = (z0, (0.0, 0.0));
         for _ in 0..max_points {
@@ -258,13 +308,20 @@ impl Masses {
             let Some(s) = crate::fractal::trait_step(formula, &z.0, &z.1, &c.0, &c.1, ()) else {
                 break;
             };
-            z = (s.0 + v.0, s.1 + v.1);
+            let w = (s.0 + v.0, s.1 + v.1);
+            z = if self.optics.active() {
+                let (end, turned) = self.optics.hop_path(z, w);
+                corners.push(turned);
+                end
+            } else {
+                w
+            };
             pts.push(z);
             if z.0 * z.0 + z.1 * z.1 > bailout2 {
                 break;
             }
         }
-        pts
+        (pts, corners)
     }
 
     /// Σ F(z) in arbitrary precision at `p` bits (the deep reference orbit). Each setting enters
