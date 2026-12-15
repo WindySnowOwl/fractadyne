@@ -21,6 +21,7 @@ fn el(shape: Shape) -> Element {
     Element {
         shape,
         strength: 1.0,
+        side: Side::Both,
     }
 }
 
@@ -198,6 +199,7 @@ fn an_element_of_strength_0_or_none_leaves_the_hop_bit_for_bit() {
         [Element {
             shape: line(),
             strength: 0.0,
+            side: Side::Both,
         }],
         0.25,
     );
@@ -228,6 +230,7 @@ fn settings_are_held_to_what_the_arithmetic_takes() {
             by: 0.0,
         },
         strength: 1.0,
+        side: Side::Both,
     };
     assert_eq!(nan.held(), None);
     assert_eq!(
@@ -598,50 +601,60 @@ fn the_difference_step_matches_the_high_precision_hop() {
 
 /// Softness closes the seams (design §2): along random short paths of hops the end never jumps.
 /// A hard element does jump, which keeps the test honest.
-#[test]
-fn softness_closes_every_seam() {
-    let seams = |o: &Optics, rng: &mut Rng| {
-        let mut n = 0;
-        for _ in 0..40 {
-            let (z0, w0) = (
-                (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6)),
-                (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6)),
-            );
-            let (z1, w1) = (
-                (z0.0 + rng.range(-0.4, 0.4), z0.1 + rng.range(-0.4, 0.4)),
-                (w0.0 + rng.range(-0.4, 0.4), w0.1 + rng.range(-0.4, 0.4)),
-            );
-            let at = |s: f64| {
+/// How many places along a path of hops (`at(s)`, s from 0 to 1, in `steps` steps) its end jumps:
+/// each step that moves it by more than 0.05 is halved 40 times, and a seam keeps its size (more than
+/// 1e-3) where a steep place does not.
+fn seam_count(at: impl Fn(f64) -> (f64, f64), steps: u32) -> usize {
+    let mut n = 0;
+    let mut prev = at(0.0);
+    for k in 1..=steps {
+        let s1 = f64::from(k) / f64::from(steps);
+        let cur = at(s1);
+        if (cur.0 - prev.0).hypot(cur.1 - prev.1) > 5e-2 {
+            let (mut lo, mut hi, mut flo, mut fhi) = (s1 - 1.0 / f64::from(steps), s1, prev, cur);
+            for _ in 0..40 {
+                let mid = 0.5 * (lo + hi);
+                let fm = at(mid);
+                if (fm.0 - flo.0).hypot(fm.1 - flo.1) > (fhi.0 - fm.0).hypot(fhi.1 - fm.1) {
+                    (hi, fhi) = (mid, fm);
+                } else {
+                    (lo, flo) = (mid, fm);
+                }
+            }
+            n += usize::from((fhi.0 - flo.0).hypot(fhi.1 - flo.1) > 1e-3);
+        }
+        prev = cur;
+    }
+    n
+}
+
+/// The seams along 40 random short paths of hops (design §2).
+fn seams(o: &Optics, rng: &mut Rng) -> usize {
+    let mut n = 0;
+    for _ in 0..40 {
+        let (z0, w0) = (
+            (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6)),
+            (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6)),
+        );
+        let (z1, w1) = (
+            (z0.0 + rng.range(-0.4, 0.4), z0.1 + rng.range(-0.4, 0.4)),
+            (w0.0 + rng.range(-0.4, 0.4), w0.1 + rng.range(-0.4, 0.4)),
+        );
+        n += seam_count(
+            |s| {
                 o.hop(
                     (z0.0 + s * (z1.0 - z0.0), z0.1 + s * (z1.1 - z0.1)),
                     (w0.0 + s * (w1.0 - w0.0), w0.1 + s * (w1.1 - w0.1)),
                 )
-            };
-            let steps = 400;
-            let mut prev = at(0.0);
-            for k in 1..=steps {
-                let s1 = f64::from(k) / f64::from(steps);
-                let cur = at(s1);
-                if (cur.0 - prev.0).hypot(cur.1 - prev.1) > 5e-2 {
-                    // Halve the step 40 times: a seam keeps its size, a steep place does not.
-                    let (mut lo, mut hi, mut flo, mut fhi) =
-                        (s1 - 1.0 / f64::from(steps), s1, prev, cur);
-                    for _ in 0..40 {
-                        let mid = 0.5 * (lo + hi);
-                        let fm = at(mid);
-                        if (fm.0 - flo.0).hypot(fm.1 - flo.1) > (fhi.0 - fm.0).hypot(fhi.1 - fm.1) {
-                            (hi, fhi) = (mid, fm);
-                        } else {
-                            (lo, flo) = (mid, fm);
-                        }
-                    }
-                    n += usize::from((fhi.0 - flo.0).hypot(fhi.1 - flo.1) > 1e-3);
-                }
-                prev = cur;
-            }
-        }
-        n
-    };
+            },
+            400,
+        );
+    }
+    n
+}
+
+#[test]
+fn softness_closes_every_seam() {
     for shapes in [
         vec![line()],
         vec![arc()],
@@ -764,6 +777,7 @@ fn the_reference_takes_the_hop_and_records_its_meetings() {
         [Element {
             shape: parabola(),
             strength: 0.0,
+            side: Side::Both,
         }],
         0.25,
     ));
@@ -1148,5 +1162,303 @@ fn a_settled_orbit_records_nothing_for_elements_it_never_nears() {
             o.clearance(sample(&orbit, n), sample(&orbit, n + 1)) > 1.0,
             "step {n}: not clear"
         );
+    }
+}
+
+// ---- one-way elements (the user, 2026-12-15: "one side is reflective and the other side is
+// transparent, like a 1 way mirror") ----
+
+fn sided(list: &[(Shape, Side)], soft: f64) -> Optics {
+    Optics::new(
+        list.iter().map(|&(shape, side)| Element {
+            shape,
+            strength: 1.0,
+            side,
+        }),
+        soft,
+    )
+}
+
+/// A one-way element turns a ray from its acting side and lets one from the other through, hard: a
+/// line mirror and a lens (the front: the left of the way from a to b), a parabola and an arc (the
+/// front: the hollow). A ray let through still spends a meeting.
+#[test]
+fn a_one_way_element_turns_rays_from_one_side_only() {
+    // On the y axis from (0, -1) to (0, 1): the front is x < 0.
+    let wall = Shape::Line {
+        ax: 0.0,
+        ay: -1.0,
+        bx: 0.0,
+        by: 1.0,
+    };
+    let glass = Shape::Lens {
+        ax: 0.0,
+        ay: -1.0,
+        bx: 0.0,
+        by: 1.0,
+        focal: 0.5,
+    };
+    let across = [
+        (((-0.5, 0.1), (0.5, 0.3)), true),
+        (((0.5, 0.1), (-0.5, 0.3)), false),
+    ];
+    // Out of the hollow through the curve, and the same ray back in (it ends inside, so it meets the
+    // curve once): the parabola opens to +x, the bowl too.
+    let curve = [
+        (((-0.9, 0.2), (-2.2, 0.2)), true),
+        (((-2.2, 0.2), (-0.9, 0.2)), false),
+    ];
+    let mut passed = 0;
+    for (shape, rays, name) in [
+        (wall, across, "line"),
+        (glass, across, "lens"),
+        (parabola(), curve, "parabola"),
+        (bowl(), curve, "bowl"),
+    ] {
+        for ((z, w), front) in rays {
+            let both = sided(&[(shape, Side::Both)], 0.0).hop(z, w);
+            assert!(
+                (both.0 - w.0).hypot(both.1 - w.1) > 0.05,
+                "{name}: both sides turn it"
+            );
+            for side in [Side::Front, Side::Back] {
+                let o = sided(&[(shape, side)], 0.0);
+                let got = o.hop(z, w);
+                if front == (side == Side::Front) {
+                    assert_eq!(got, both, "{name} {side:?}, from the front: {front}");
+                } else {
+                    assert_eq!(got, w, "{name} {side:?}, from the front: {front}: through");
+                    // Still a meeting: the budget spent as by one that turns (hard: all of one).
+                    let (_, st) = hop_at(&o, z, (0.0, 0.0), w, (0.0, 0.0));
+                    assert!(st[0].hit.is_some() && st.len() == 2, "{name}: {st:?}");
+                    assert_eq!(st[1].left, BUDGET - 1.0, "{name}");
+                    passed += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(passed, 8);
+    // The side is in the key, and Both is the default.
+    let key = |side| sided(&[(line(), side)], 0.25).key();
+    assert!(key(Side::Both) != key(Side::Front) && key(Side::Front) != key(Side::Back));
+    assert_eq!(Side::default(), Side::Both);
+    for side in [Side::Both, Side::Front, Side::Back] {
+        assert_eq!(Side::from_word(&side.word().to_uppercase()), Some(side));
+    }
+}
+
+/// One-way elements leave no seam either. Random paths of hops, and a ray turned about a point on a
+/// one-way mirror through running along it (where its side flips) with a second mirror met just after:
+/// the second's share depends on the way flown since the first meeting, so a ray let through must spend
+/// its meeting as a turned one does, or the second's turn jumps there.
+#[test]
+fn one_way_elements_leave_no_seam() {
+    for list in [
+        vec![(line(), Side::Front)],
+        vec![(lens(), Side::Back)],
+        vec![(arc(), Side::Front)],
+        vec![(parabola(), Side::Back)],
+        vec![(line(), Side::Back), (lens(), Side::Front)],
+        vec![(bowl(), Side::Front), (line(), Side::Front)],
+    ] {
+        for soft in [0.1, 0.25, 0.5] {
+            assert_eq!(
+                seams(&sided(&list, soft), &mut Rng(31)),
+                0,
+                "{list:?} at softness {soft}"
+            );
+        }
+        assert!(
+            seams(&sided(&list, 0.0), &mut Rng(31)) > 0,
+            "{list:?} hard: no seam found, the test is idle"
+        );
+    }
+    let wall = Shape::Line {
+        ax: 0.0,
+        ay: -1.0,
+        bx: 0.0,
+        by: 1.0,
+    };
+    let lid = Shape::Line {
+        ax: -0.5,
+        ay: 0.25,
+        bx: 0.5,
+        by: 0.25,
+    };
+    for side in [Side::Both, Side::Front, Side::Back] {
+        for soft in [0.1, 0.25, 0.5] {
+            let o = sided(&[(wall, side), (lid, Side::Both)], soft);
+            // About (0, 0.2), from 80.3 to 100.3 degrees: through 90, along the wall.
+            let at = |s: f64| {
+                let th = (80.3 + 20.0 * s).to_radians();
+                let (c, n) = (th.cos(), th.sin());
+                o.hop((-0.3 * c, 0.2 - 0.3 * n), (0.7 * c, 0.2 + 0.7 * n))
+            };
+            assert_eq!(seam_count(at, 2000), 0, "{side:?} at softness {soft}");
+        }
+    }
+}
+
+/// A hop that crosses a line or lens halfway along it and nearly along it: its start ε to the side
+/// (f64), its end at P_HP bits so that d × u = −2 ((a − z) × u) exactly, so t = 1/2 and the side the
+/// ray comes from flips for differences of about ε.
+fn grazing(g: &Geom, rng: &mut Rng, eps: f64) -> ((f64, f64), (BigFloat, BigFloat)) {
+    let n = (-g.u.1, g.u.0);
+    let s0 = rng.range(0.25, 0.75) * g.len - 0.3;
+    let z = (
+        g.a.0 + g.u.0 * s0 + n.0 * eps,
+        g.a.1 + g.u.1 * s0 + n.1 * eps,
+    );
+    let m = |a: &BigFloat, b: &BigFloat| a.mul(b, P_HP, RM);
+    let (ax, ay, zx, zy) = (hp(g.a.0), hp(g.a.1), hp(z.0), hp(z.1));
+    let (ux, uy) = (hp(g.u.0), hp(g.u.1));
+    let (px, py) = (ax.sub(&zx, P_HP, RM), ay.sub(&zy, P_HP, RM));
+    let c0 = m(&px, &uy).sub(&m(&py, &ux), P_HP, RM);
+    let mu = m(&ux, &ux).add(&m(&uy, &uy), P_HP, RM);
+    let eta = c0.mul(&hp(-2.0), P_HP, RM).div(&mu, P_HP, RM);
+    let l = hp(0.6);
+    let wx = zx.add(&m(&ux, &l), P_HP, RM).sub(&m(&uy, &eta), P_HP, RM);
+    let wy = zy.add(&m(&uy, &l), P_HP, RM).add(&m(&ux, &eta), P_HP, RM);
+    (z, (wx, wy))
+}
+
+/// A hop along a curve's tangent near its middle, ε off it: it meets the curve twice close together,
+/// or misses it, and a difference of about ε flips which.
+fn tangent(g: &Geom, rng: &mut Rng, eps: f64) -> ((f64, f64), (f64, f64)) {
+    let (q, t) = if g.kind == Kind::Arc {
+        let phi: f64 = rng.range(-0.3, 0.3);
+        let (c, s) = (phi.cos(), phi.sin());
+        let r = (g.u.0 * c - g.u.1 * s, g.u.0 * s + g.u.1 * c);
+        ((g.a.0 + g.len * r.0, g.a.1 + g.len * r.1), (-r.1, r.0))
+    } else {
+        let y = rng.range(-0.6, 0.6) * g.extra;
+        let x = y * y / (4.0 * g.len);
+        let n = (-g.u.1, g.u.0);
+        let q = (g.a.0 + g.u.0 * x + n.0 * y, g.a.1 + g.u.1 * x + n.1 * y);
+        let (tx, ty) = (y / (2.0 * g.len), 1.0);
+        let l = tx.hypot(ty);
+        (
+            q,
+            ((g.u.0 * tx + n.0 * ty) / l, (g.u.1 * tx + n.1 * ty) / l),
+        )
+    };
+    let nrm = (-t.1, t.0);
+    (
+        (q.0 - 0.4 * t.0 + eps * nrm.0, q.1 - 0.4 * t.1 + eps * nrm.1),
+        (q.0 + 0.4 * t.0 + eps * nrm.0, q.1 + 0.4 * t.1 + eps * nrm.1),
+    )
+}
+
+/// The difference step with one-way elements against the hop at high precision, from full stages and
+/// from the record: random hops, hops aimed at an element's end, and (to 1e-6) hops that graze a line
+/// or lens (pixel and reference then cross it from different sides) or a curve (one meets it twice,
+/// the other not). Elements of both sides are the control.
+#[test]
+fn a_one_way_element_by_differences_matches_the_high_precision_hop() {
+    let cases: [(&str, Vec<(Shape, Side)>); 8] = [
+        ("line front", vec![(line(), Side::Front)]),
+        ("line back", vec![(line(), Side::Back)]),
+        ("lens front", vec![(lens(), Side::Front)]),
+        ("lens both", vec![(lens(), Side::Both)]),
+        ("bowl front", vec![(bowl(), Side::Front)]),
+        ("arc back", vec![(arc(), Side::Back)]),
+        ("parabola back", vec![(parabola(), Side::Back)]),
+        (
+            "line front, parabola front",
+            vec![(line(), Side::Front), (parabola(), Side::Front)],
+        ),
+    ];
+    for (name, list) in cases {
+        let o = sided(&list, SOFTNESS_DEFAULT);
+        let gs = o.geoms();
+        for size in [2.0f64, 0.1, 1e-3, 1e-6, 1e-12, 1e-40] {
+            let mut rng = Rng(37);
+            let (mut n, mut flips, mut through) = (0, 0, 0);
+            for trial in 0..300 {
+                let i = trial % gs.len();
+                let z0 = (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6));
+                let w0 = (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6));
+                let (z, w) = if trial >= 200 && size >= 1e-6 {
+                    let eps = rng.range(-0.5, 0.5) * size.min(0.05);
+                    if matches!(gs[i].kind, Kind::Line | Kind::Lens) {
+                        grazing(&gs[i], &mut rng, eps)
+                    } else {
+                        let (z, w) = tangent(&gs[i], &mut rng, eps);
+                        (z, (hp(w.0), hp(w.1)))
+                    }
+                } else if trial >= 100 {
+                    let [e0, e1] = ends(&gs[i]);
+                    let end = if trial / 2 % 2 == 0 { e0 } else { e1 };
+                    let k = hp(rng.range(1.05, 3.0));
+                    let aim = |z: f64, e: &BigFloat| {
+                        hp(z).add(&e.sub(&hp(z), P_HP, RM).mul(&k, P_HP, RM), P_HP, RM)
+                    };
+                    (z0, (aim(z0.0, &end.0), aim(z0.1, &end.1)))
+                } else {
+                    (z0, (hp(w0.0), hp(w0.1)))
+                };
+                let dz = (rng.range(-1.0, 1.0) * size, rng.range(-1.0, 1.0) * size);
+                let dw = (rng.range(-1.0, 1.0) * size, rng.range(-1.0, 1.0) * size);
+                let (a, ra) = hop_hp_at(&o, z, (0.0, 0.0), &w, (0.0, 0.0));
+                let (b, rb) = hop_hp_at(&o, z, dz, &w, dw);
+                if ra[0].hit.is_none() && rb[0].hit.is_none() {
+                    continue;
+                }
+                n += 1;
+                if let (Some(ha), Some(hb)) = (ra[0].hit, rb[0].hit) {
+                    let e = &gs[ha.elem];
+                    if (ha.elem, ha.root) == (hb.elem, hb.root)
+                        && matches!(e.kind, Kind::Line | Kind::Lens)
+                        && sgn(ra[0].roots[ha.elem].1[0]) != sgn(rb[0].roots[ha.elem].1[0])
+                    {
+                        flips += 1;
+                    }
+                }
+                through += ra
+                    .iter()
+                    .filter_map(|st| st.hit.map(|h| (st, h)))
+                    .filter(|(st, h)| !acts(&gs[h.elem], h.root, sgn(st.roots[h.elem].1[0])))
+                    .count();
+                let truth = (
+                    crate::to_f64(&b.0.sub(&a.0, P_HP, RM)),
+                    crate::to_f64(&b.1.sub(&a.1, P_HP, RM)),
+                );
+                let mut tr = OpticsTrace::default();
+                tr.push_step(&ra);
+                let wf = (crate::to_f64(&w.0), crate::to_f64(&w.1));
+                for (how, got) in [
+                    ("stages", o.delta_hop(&ra, dz, dw)),
+                    ("record", o.delta_hop_from(z, wf, tr.step(0), dz, dw)),
+                ] {
+                    let err =
+                        (got.0 - truth.0).hypot(got.1 - truth.1) / truth.0.hypot(truth.1).max(size);
+                    // A lens's slope against its axis is large where a ray nearly runs along it, and its
+                    // difference loses digits there, with both sides acting too: 1.1e-8 at 1e-6 measured.
+                    let bound = if trial >= 200 && gs[i].kind == Kind::Lens {
+                        1e-7
+                    } else {
+                        1e-8
+                    };
+                    assert!(
+                        err < bound,
+                        "{name}, size {size}, trial {trial} ({how}): {got:?} against {truth:?} ({err:e})"
+                    );
+                }
+            }
+            assert!(n > 50, "{name}, size {size}: only {n} hops met an element");
+            if !name.ends_with("both") {
+                assert!(
+                    through > 10,
+                    "{name}, size {size}: only {through} rays let through"
+                );
+            }
+            let lines = gs.iter().any(|g| matches!(g.kind, Kind::Line | Kind::Lens));
+            if lines && (1e-6..=1e-3).contains(&size) {
+                assert!(
+                    flips > 5,
+                    "{name}, size {size}: only {flips} hops crossed from the other side than the reference"
+                );
+            }
+        }
     }
 }

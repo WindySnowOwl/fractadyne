@@ -24,6 +24,7 @@
 use super::{frame, SelfCheck};
 use crate::{ColorMethod, ExportFormat, FractalKind, InteriorMode, TrapType};
 use fractadyne_core::masses::{Falloff, Mass, Masses};
+use fractadyne_core::optics::{Element, Optics, Shape, Side};
 use fractadyne_core::Viewport;
 
 /// The pictures' size: big enough to show every effect, small enough for 400 renders.
@@ -82,9 +83,38 @@ struct Drawing {
 }
 
 /// Two masses whose settings have no short decimal (a pull with a swirl, a push), under 1/r²: what the
-/// masses drawing places, and (other ones) what the scrambled session has.
+/// masses drawing places, and (other ones) what the scrambled session has. With them a one-way line
+/// mirror and a spreading lens (design/optics.md step 5) whose numbers have no short decimal either,
+/// at strength 0: every way must bring their lines back too, and the picture (the masses' alone) keeps
+/// the masses' pipelines.
 fn awkward_masses(other: bool) -> Masses {
     let k = if other { 1.5 } else { 1.0 };
+    let elements = Optics::new(
+        [
+            Element {
+                shape: Shape::Line {
+                    ax: -1.05 * k,
+                    ay: 0.1 + 0.2,
+                    bx: -0.15,
+                    by: 0.95 / k,
+                },
+                strength: 0.0,
+                side: if other { Side::Back } else { Side::Front },
+            },
+            Element {
+                shape: Shape::Lens {
+                    ax: -0.7,
+                    ay: -0.6,
+                    bx: -0.7,
+                    by: 0.6 * k,
+                    focal: -1.0 / 3.0,
+                },
+                strength: 0.0,
+                side: Side::Both,
+            },
+        ],
+        if other { 0.5 } else { 0.30000000000000004 },
+    );
     Masses::new(
         [
             Mass {
@@ -109,6 +139,7 @@ fn awkward_masses(other: bool) -> Masses {
         },
         0.0,
     )
+    .with_optics(elements)
 }
 
 /// A preset other than `ice` and `ember` (the kitchen sink's palettes), for the scrambled session.

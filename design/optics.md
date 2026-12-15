@@ -138,7 +138,7 @@ The rules the method needs:
 | 2    | ✅ Core (2026-12-14, §11): the elements, the f64 CPU twin, the high-precision hop and its stages, the difference step; joining the reference orbit's build is step 4's               |
 | 3    | ✅ GPU direct mode (2026-12-14, §12): the hop in df32 in the masses' pipelines; frames without elements, and with masses only, bit for bit; the cost measured and priced             |
 | 4    | ✅ Deep (2026-12-15, §13): the difference step in df32 and floatexp from the reference's record; right to the card's arithmetic's reach at 1e10x to 1e60x; priced; no BLA            |
-| 5    | Plumbing: view files, tours (places, strength, softness and focal length glide), the session, the command line, keys                                                                 |
+| 5    | ✅ Plumbing (2026-12-15, §14): view files, tours (places, strength, softness and a lens's power glide), the session, the command line, keys; and ONE-WAY elements (the user)         |
 | 6    | The interface: one list with the masses, handles to drag (ends, middle, the curve's bulge), markers live and in tours, Help in 15 languages                                          |
 | 7    | The orbit overlay's corners                                                                                                                                                          |
 | 8    | A showcase tour; the gate (self-test, both of PLUTO's cards, the walk)                                                                                                               |
@@ -365,4 +365,61 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
     step 9.2 and 6.3 times that, four met 15.4 and 13.2: priced 55 to 92 plain steps (df32) and 30 to 62
     (floatexp); one chain 22.6 to 55.5 us a step, priced four times; direct steps 500 to 1300.
 11. **Open:** the live window's first deep compile (item 7); elements far off still cost five times a plain
-    step (item 10); PLUTO's cards; the live view with elements at depth not yet looked at.
+    step (item 10); PLUTO's cards. Looked at after the commit: the live window with a lens at about 1e10x
+    (`--shot`) draws as the export does, after a 62 s compile on the UI thread (the watchdog's "possible hang").
+
+## 14. Step 5: one-way elements and the plumbing (2026-12-15; the user: "yes. also, for mirrors and lenses have it so that you can set it so one side is reflective and the other side is transparent, like a 1 way mirror.")
+
+### One-way elements
+
+1. **The setting** (`Side`: both, front, back; `Element::side`, in the key, the card's fifth row's w). The front
+   of a line mirror or a lens is the left of the way from its first end to its second; of an arc or a
+   parabola, its hollow (the side of the circle's center, of the focus). For a lens "transparent" reads as
+   "does not bend": it bends rays from its acting side only.
+2. **Which side a ray comes from:** a line's or lens's d × u > 0 is the front; a curve's root 1 (its quadratic,
+   negative in the hollow, rises through 0 there) leaves the hollow. So for a curve the side is the root's
+   index, which pixel and reference share whenever they meet the same root; for a line or lens the two differ
+   only where the reference's ray nearly runs along it.
+3. **⛔A ray let through still spends its meeting** (the budget and the way flown, as one that turns). Where a
+   ray grazes the element its side flips and the turn there is nothing on either side, so the hop stays
+   continuous; if only a turning meeting spent, the meetings after it in the hop would jump there. Tested: a
+   ray turned about a point on a one-way mirror through running along it, with a second mirror met just
+   after, at softness 0.1, 0.25 and 0.5: no seam; with a pass that spends nothing, the sweep finds seams
+   (random paths alone did not).
+4. **The difference step:** where pixel and reference meet the same root, the one whose ray turns adds its
+   whole turn (the reference's raw turn plus the difference), a line mirror's as −2i·u·(u × r) (no difference
+   of two full values where r nearly runs along it); where each meets alone, each turns only from its acting
+   side. Core `delta_hop` and the shader (`op_acts`, `op_line_rest`) alike.
+5. **Checks.** Core (20 optics tests): one-way rays by hand for each element (turned, or let through with a
+   meeting spent); seams; the difference step from full stages and from the record against 512-bit hops for
+   eight arrangements, sizes 2 to 1e-40, with hops aimed at ends and, to 1e-6, hops that graze a line or lens
+   (pixel and reference crossing from different sides) or a curve. Sabotaged and caught: a pass that spends
+   nothing; the pixel's side taken as the reference's; either side check left out of the lone meetings; the
+   rebuilt stages turning a ray that passed. ⚠Measured, not fixed: a lens's difference where a ray nearly runs
+   along it loses digits (1.1e-8 relative at 1e-6, the both-sides lens the same): its slope against the axis is
+   large there. Card (RTX 3080): every steady pixel right in five views found on their own boundaries (a line
+   front only, a line back only, a lens, a parabola, four mixed) at 1e10x, 1e20x and 1e30x; elements of both
+   sides draw as step 4b's build did, channel for channel (direct, df32 at 1e10x, floatexp at 1e30x).
+6. **What it looks like** (the overview): an element turns mostly the first hop, from 0, so the side 0 is on
+   decides: the line mirror's back and the parabola's hollow draw almost what both sides do, their other
+   sides almost the plain set.
+
+### The plumbing
+
+7. **One text form** (`masses_text::element_text`, `parse_element`): the command line's,
+   `KIND,N1,N2,N3,N4[,N5],STRENGTH[,front|back]`, every number exact (`{:?}`). `--element` reads through it.
+8. **View files (format 12):** `element1=` .. `element4=` and `elements_softness=`, written by a view with
+   elements, after the masses' lines; read as the masses are (repaired by `Element::held`, said as "mirrors and
+   lenses"; a line that does not read left out and said). Elements without masses ride on masses of an empty
+   list. Bookmarks, Share, `.fdn` and the images' embedded views carry them with the masses' text.
+9. **The session** keeps the same lines (`SessionState.masses`).
+10. **Tours (format 11):** a keyframe's `elements = ["line,...", ...]` and `elements_softness`, inherited
+    forward, refused rather than repaired; they glide where the next keyframe has as many of the same kinds
+    and sides (places, bulges, half-widths and strengths straight; a lens's POWER, 1/focal length, so a lens
+    can glide through none into a spreading one), else step at the keyframe; masses and elements glide each
+    on its own. A tour leaves you on its elements, as on its masses. "Tour from current view" writes them.
+11. **`Optics::default()`** is none at the default softness, as every reader builds it, so masses read back
+    equal to those written.
+12. **Checks:** unit (tours 4, the text 4; sabotaged and caught: the side not written, sides not compared in
+    a glide, the elements not put back on masses a keyframe changed); the self-test `round-trip`'s masses
+    drawing carries a one-way line and a lens (at strength 0, so its picture keeps the masses' pipelines).

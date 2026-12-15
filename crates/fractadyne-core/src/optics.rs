@@ -43,6 +43,54 @@ pub const BULGE_MAX: f64 = 20.0;
 /// A lens's focal length, a parabola's (vertex to focus) and its half-width are at least this.
 pub const LENGTH_MIN: f64 = 1e-3;
 
+/// Which side of an element acts (the user, 2026-12-15: "one side is reflective and the other side is
+/// transparent, like a 1 way mirror"). The FRONT of a line mirror or a lens is the left of the way from
+/// its first end to its second; of an arc or a parabola, its hollow (the side of the circle's center, of
+/// the focus). A ray from a side that does not act passes straight on, but it is still a meeting: it
+/// spends its share of the budget and of the way flown as one that turns would. Where a ray grazes the
+/// element its side flips, and the turn there is nothing on either side; if only a turning meeting
+/// spent the budget, the meetings after it in the hop would jump there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Side {
+    /// Both sides act (the default).
+    #[default]
+    Both,
+    /// Only a ray coming from the front is turned.
+    Front,
+    /// Only a ray coming from the back is turned.
+    Back,
+}
+
+impl Side {
+    /// 0, 1 and 2, for keys and the card's rows.
+    pub fn index(self) -> u8 {
+        match self {
+            Side::Both => 0,
+            Side::Front => 1,
+            Side::Back => 2,
+        }
+    }
+
+    /// Its word in text (view files, tours, the command line): `both`, `front` or `back`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Side::Both => "both",
+            Side::Front => "front",
+            Side::Back => "back",
+        }
+    }
+
+    /// The side a word names, in any case.
+    pub fn from_word(w: &str) -> Option<Side> {
+        match w.trim().to_ascii_lowercase().as_str() {
+            "both" => Some(Side::Both),
+            "front" => Some(Side::Front),
+            "back" => Some(Side::Back),
+            _ => None,
+        }
+    }
+}
+
 /// What an element is, and where.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shape {
@@ -82,6 +130,8 @@ pub struct Element {
     pub shape: Shape,
     /// How much of the turn it gives: 0 nothing, 1 the whole.
     pub strength: f64,
+    /// Which side turns a ray ([`Side`]): both, or one, the other letting rays through.
+    pub side: Side,
 }
 
 impl Element {
@@ -158,7 +208,11 @@ impl Element {
         } else {
             0.0
         };
-        Some(Element { shape, strength })
+        Some(Element {
+            shape,
+            strength,
+            side: self.side,
+        })
     }
 
     /// Its kind and every setting, in a fixed order (for keys).
@@ -208,6 +262,7 @@ impl Element {
                     extra: focal,
                     mid: ((ax + bx) * 0.5, (ay + by) * 0.5),
                     strength: k,
+                    side: self.side,
                 }
             }
             Shape::Arc {
@@ -239,6 +294,7 @@ impl Element {
                     extra: h,
                     mid: (0.0, 0.0),
                     strength: k,
+                    side: self.side,
                 }
             }
             Shape::Parabola {
@@ -258,6 +314,7 @@ impl Element {
                     extra: half,
                     mid: (0.0, 0.0),
                     strength: k,
+                    side: self.side,
                 }
             }
         }
@@ -291,13 +348,25 @@ pub struct Geom {
     /// A lens's middle.
     pub mid: (f64, f64),
     pub strength: f64,
+    pub side: Side,
 }
 
 /// A picture's elements: up to [`ELEMENTS_MAX`], and the softness of all of them.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Optics {
     list: Vec<Element>,
     softness: f64,
+}
+
+/// None, at the default softness: what every reader builds for a text without elements, so a
+/// picture's masses read back equal to what was written.
+impl Default for Optics {
+    fn default() -> Optics {
+        Optics {
+            list: Vec::new(),
+            softness: SOFTNESS_DEFAULT,
+        }
+    }
 }
 
 impl Optics {
@@ -350,6 +419,7 @@ impl Optics {
                 eat(x.to_bits());
             }
             eat(e.strength.to_bits());
+            eat(u64::from(e.side.index()));
         }
         h.max(1)
     }
@@ -614,7 +684,9 @@ impl Optics {
             let f = fade(&(flown / (flown + rest)), &h.r.s, &h.r.sc, soft);
             flown *= 1.0 - f;
             let used = f.min(left);
-            w = w.add(&turn(e, &q, &r).sub(&r).scale(&(used * e.strength)));
+            if acts(e, h.root, d.cross(&d.c(e.u)).sign()) {
+                w = w.add(&turn(e, &q, &r).sub(&r).scale(&(used * e.strength)));
+            }
             z = q;
             left -= used;
         }
@@ -1069,6 +1141,28 @@ fn turn<N: Arith>(g: &Geom, q: &P<N>, r: &P<N>) -> P<N> {
     })
 }
 
+/// Whether a meeting turns the ray ([`Side`]). From the front means, for a line or a lens, d × u > 0
+/// (`dn`'s sign: d the ray, u the element's direction a → b); for a curve, the root on which the ray
+/// leaves the hollow: root 1, where the curve's quadratic (negative in the hollow) rises through 0.
+fn acts(g: &Geom, root: usize, dn: i32) -> bool {
+    let front = match g.kind {
+        Kind::Line | Kind::Lens => dn > 0,
+        Kind::Arc | Kind::Parabola => root == 1,
+    };
+    match g.side {
+        Side::Both => true,
+        Side::Front => front,
+        Side::Back => !front,
+    }
+}
+
+/// turn(q, r) − r for a line mirror, as −2i·u·(u × r): no difference of two full values, so it stays
+/// exact where r nearly runs along the mirror (where a one-way mirror's side flips).
+fn line_rest(u: &V, r: &V) -> V {
+    let c = u.cross(r);
+    P::new(2.0 * c * u.y, -2.0 * c * u.x)
+}
+
 /// A meeting: its root, which element, which of its roots.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit<N> {
@@ -1190,7 +1284,9 @@ fn hop<N: Arith>(
             left.clone()
         };
         let k = used.mul(&used.of(e.strength));
-        w = w.add(&turn(e, &q, &r).sub(&r).scale(&k));
+        if acts(e, h.root, d.cross(&z.c(e.u)).sign()) {
+            w = w.add(&turn(e, &q, &r).sub(&r).scale(&k));
+        }
         z = q;
         last = Some(h.elem);
         left = left.sub(&used);
@@ -1204,6 +1300,11 @@ type V = P<f64>;
 
 fn v(p: (f64, f64)) -> V {
     P::new(p.0, p.1)
+}
+
+/// −1, 0 or 1 (a line's or lens's d × u, for [`acts`]).
+fn sgn(x: f64) -> i32 {
+    Arith::sign(&x)
 }
 
 /// A pixel's root, and its differences from the reference's (`dt` `None` where only the pixel has
@@ -1568,12 +1669,44 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
             } else {
                 nw.min(nl) - used
             };
-            let ee = turn(e, &q, &r).sub(&r);
-            let de = dturn(e, &q, &r, &dq, &dr).sub(&dr);
-            dw = dw.add(
-                &de.scale(&(used * e.strength))
-                    .add(&ee.add(&de).scale(&(dused * e.strength))),
-            );
+            // Which of them turns: the same for a curve (the same root), for a line or lens by the
+            // side each ray comes from, which differ only where the reference's nearly runs along it.
+            let line = matches!(e.kind, Kind::Line | Kind::Lens);
+            let dn_r = st.roots[i].1[0];
+            let g_r = acts(e, h.root, if line { sgn(dn_r) } else { 0 });
+            let g_p = if line {
+                acts(e, h.root, sgn(dn_r + dd.cross(&v(e.u))))
+            } else {
+                g_r
+            };
+            let k = e.strength;
+            match (g_r, g_p) {
+                (true, true) => {
+                    let ee = turn(e, &q, &r).sub(&r);
+                    let de = dturn(e, &q, &r, &dq, &dr).sub(&dr);
+                    dw = dw.add(&de.scale(&(used * k)).add(&ee.add(&de).scale(&(dused * k))));
+                }
+                (false, true) => {
+                    // The pixel's whole turn: the reference's ray passed.
+                    let rp = r.add(&dr);
+                    let ep = if e.kind == Kind::Line {
+                        line_rest(&v(e.u), &rp)
+                    } else {
+                        turn(e, &q.add(&dq), &rp).sub(&rp)
+                    };
+                    dw = dw.add(&ep.scale(&((used + dused) * k)));
+                }
+                (true, false) => {
+                    // The reference's whole turn, less: the pixel's ray passed.
+                    let er = if e.kind == Kind::Line {
+                        line_rest(&v(e.u), &r)
+                    } else {
+                        turn(e, &q, &r).sub(&r)
+                    };
+                    dw = dw.sub(&er.scale(&(used * k)));
+                }
+                (false, false) => {}
+            }
             dz = dq;
             dflown = df1 * (1.0 - wr) - dfade * (f1r + df1);
             drest = drest * big.tc - dt * (rest + drest);
@@ -1586,7 +1719,7 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
             let full = v(st.d).add(&dd);
             let rest_t = o.r.tc;
             let used = wp.unwrap().min(left + dleft);
-            if rest_t > 0.0 {
+            if rest_t > 0.0 && acts(e, o.root, sgn(full.cross(&v(e.u)))) {
                 let r = full.scale(&rest_t);
                 let ee = turn(e, &v(st.z).add(&dz).add(&full.scale(&t)), &r)
                     .sub(&r)
@@ -1605,11 +1738,13 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
             let used = wr.unwrap().min(left);
             let d = v(st.d);
             let r = d.scale(&rest_t);
-            dw = dw.sub(
-                &turn(e, &v(st.z).add(&d.scale(&big_t)), &r)
-                    .sub(&r)
-                    .scale(&(used * e.strength)),
-            );
+            if acts(e, h.root, sgn(st.roots[i].1[0])) {
+                dw = dw.sub(
+                    &turn(e, &v(st.z).add(&d.scale(&big_t)), &r)
+                        .sub(&r)
+                        .scale(&(used * e.strength)),
+                );
+            }
             dz = dz.add(&dd.scale(&big_t));
             dflown += drest * big_t + wr.unwrap() * f1r.unwrap();
             drest *= rest_t;

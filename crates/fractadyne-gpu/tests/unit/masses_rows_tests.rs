@@ -84,6 +84,7 @@ fn optics(soft: f64) -> Optics {
                     by: 0.95,
                 },
                 strength: 1.0,
+                side: fractadyne_core::optics::Side::Both,
             },
             Element {
                 shape: Shape::Arc {
@@ -94,6 +95,7 @@ fn optics(soft: f64) -> Optics {
                     bulge: 0.577,
                 },
                 strength: 0.0,
+                side: fractadyne_core::optics::Side::Both,
             },
             Element {
                 shape: Shape::Lens {
@@ -104,15 +106,16 @@ fn optics(soft: f64) -> Optics {
                     focal: -0.5,
                 },
                 strength: 0.3,
+                side: fractadyne_core::optics::Side::Back,
             },
         ],
         soft,
     )
 }
 
-/// Each active element's values go up as df32 pairs (sums within df32's reach of the f64), with its kind
-/// and strength; an element of strength 0 is left out; the header says how many and whether hard; the
-/// softness row carries 1/s and 2/s.
+/// Each active element's values go up as df32 pairs (sums within df32's reach of the f64), with its kind,
+/// strength and side (0 both, 2 the back alone); an element of strength 0 is left out; the header says
+/// how many and whether hard; the softness row carries 1/s and 2/s.
 #[test]
 fn the_optic_rows_carry_every_active_element_in_df32() {
     let m = Masses::default().with_optics(optics(0.25));
@@ -148,6 +151,7 @@ fn the_optic_rows_carry_every_active_element_in_df32() {
             Kind::Lens => 3.0,
         };
         assert_eq!(r[4][0], kind);
+        assert_eq!(r[4][3], [0.0, 2.0][k], "element {k}'s side");
     }
     assert!(
         rows[10..].iter().all(|r| *r == [0.0; 4]),
@@ -176,6 +180,7 @@ fn no_active_element_is_all_zeros() {
                 by: 0.0,
             },
             strength: 0.0,
+            side: fractadyne_core::optics::Side::Both,
         }],
         0.25,
     );
@@ -226,6 +231,7 @@ fn the_optics_price_is_at_or_above_what_was_measured() {
                     by: 0.08,
                 },
                 strength: 1.0,
+                side: fractadyne_core::optics::Side::Both,
             }),
             0.25,
         )
@@ -267,6 +273,7 @@ fn the_optics_record_reads_back_as_the_shader_reads_it() {
                     by: 0.4,
                 },
                 strength: 0.8,
+                side: fractadyne_core::optics::Side::Both,
             },
             Element {
                 shape: Shape::Parabola {
@@ -277,6 +284,7 @@ fn the_optics_record_reads_back_as_the_shader_reads_it() {
                     half: 0.15,
                 },
                 strength: 0.5,
+                side: fractadyne_core::optics::Side::Both,
             },
         ],
         0.25,

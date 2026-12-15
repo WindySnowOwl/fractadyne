@@ -44,7 +44,14 @@ use serde::Deserialize;
 /// 10 — how a keyframe's orbit is drawn (design/masses.md §20): `orbit_steps`, `orbit_count` and
 /// `orbit_to`, `orbit_style` and `orbit_unbent`. Bumped and refused in an older format: an older
 /// build draws the one orbit, and without the masses.
-pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 10;
+///
+/// 11 — a keyframe's `elements` and `elements_softness` (design/optics.md step 5): the mirrors and
+/// lenses, each in the command line's form, gliding to the next keyframe's where it has as many of the
+/// same kinds and sides. Bumped and refused in an older format: an older build plays the picture
+/// without them.
+pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 11;
+/// The first format whose keyframes may place mirrors and lenses.
+pub(crate) const OPTICS_FORMAT: u32 = 11;
 /// The first format whose keyframes may place masses.
 pub(crate) const MASSES_FORMAT: u32 = 7;
 /// The first format whose keyframes may give the masses momentum.
@@ -819,6 +826,17 @@ struct KeyframeFile {
     /// INTERPOLATED as the masses are; inherited forward from 0.
     #[serde(default)]
     masses_momentum: Option<f64>,
+    // --- the mirrors and lenses (design/optics.md step 5) ---
+    /// The mirrors and lenses here (format 11): each as `--element` takes it (`masses_text::parse_element`),
+    /// at most four; `[]` for none. INTERPOLATED along a glide to the next keyframe's when it has as
+    /// many of the same kinds and sides ([`optics_between`]), else stepped at the keyframe. Inherited
+    /// forward from none.
+    #[serde(default)]
+    elements: Option<Vec<String>>,
+    /// Their softness here (format 11), 0 (hard edges) to 1. INTERPOLATED as the elements are;
+    /// inherited forward from the default.
+    #[serde(default)]
+    elements_softness: Option<f64>,
 }
 
 /// A keyframe's masses (format 7, design/masses.md §15): each `[X, Y, PULL, SWIRL, SOFT]`, three to
@@ -906,10 +924,200 @@ fn tour_mass_numbers(m: &fractadyne_core::masses::Masses) -> Vec<Vec<f64>> {
         .collect()
 }
 
+/// A keyframe's mirrors and lenses (format 11), each as `--element` takes it, at most four. Refused
+/// rather than repaired, as a tour's other numbers are: a value `Element::held` would change (a number
+/// that is not finite, ends together, a bulge, focal length or half-width out of its reach) says so.
+fn tour_elements(
+    id: &str,
+    list: &[String],
+) -> Result<Vec<fractadyne_core::optics::Element>, String> {
+    use fractadyne_core::optics::ELEMENTS_MAX;
+    if list.len() > ELEMENTS_MAX {
+        return Err(format!(
+            "keyframe {id}: {} mirrors and lenses; a picture takes at most {ELEMENTS_MAX}",
+            list.len()
+        ));
+    }
+    list.iter()
+        .enumerate()
+        .map(|(n, text)| {
+            let e = crate::masses_text::parse_element(text)
+                .map_err(|why| format!("keyframe {id}: element {} (\"{text}\"): {why}", n + 1))?;
+            match e.held() {
+                Some(h) if h == e => Ok(e),
+                _ => Err(format!(
+                    "keyframe {id}: element {} (\"{text}\"): every number finite, its two points more than {} apart, a bulge {} to {} in size, a focal length or half-width at least {}",
+                    n + 1,
+                    fractadyne_core::optics::LENGTH_MIN,
+                    fractadyne_core::optics::BULGE_MIN,
+                    fractadyne_core::optics::BULGE_MAX,
+                    fractadyne_core::optics::LENGTH_MIN
+                )),
+            }
+        })
+        .collect()
+}
+
+/// The masses with `optics` on them: elements without masses ride on masses of an empty list
+/// (`Masses::with_optics`); with neither, none.
+fn with_elements(
+    m: Option<fractadyne_core::masses::Masses>,
+    optics: &fractadyne_core::optics::Optics,
+) -> Option<fractadyne_core::masses::Masses> {
+    let has = !optics.list().is_empty();
+    match m {
+        Some(m) if has || !m.list().is_empty() => Some(m.with_optics(optics.clone())),
+        _ if has => Some(fractadyne_core::masses::Masses::default().with_optics(optics.clone())),
+        _ => None,
+    }
+}
+
+/// The mirrors and lenses `ease` of the way from `a` to `b` (0 is `a`): every place, bulge and
+/// half-width and every strength interpolated, a lens's power (1/focal length, so a converging lens
+/// can glide through none into a spreading one), and the softness: `None` unless the two have as
+/// many elements of the same kinds and sides, in order (then a tour steps them at the keyframe).
+pub(crate) fn optics_between(
+    a: &fractadyne_core::optics::Optics,
+    b: &fractadyne_core::optics::Optics,
+    ease: f64,
+) -> Option<fractadyne_core::optics::Optics> {
+    use fractadyne_core::optics::{Element, Optics, Shape};
+    if a.list().len() != b.list().len() {
+        return None;
+    }
+    let l = |x: f64, y: f64| x + (y - x) * ease;
+    let mut list = Vec::with_capacity(a.list().len());
+    for (p, q) in a.list().iter().zip(b.list()) {
+        if p.side != q.side {
+            return None;
+        }
+        let shape = match (p.shape, q.shape) {
+            (
+                Shape::Line { ax, ay, bx, by },
+                Shape::Line {
+                    ax: ax2,
+                    ay: ay2,
+                    bx: bx2,
+                    by: by2,
+                },
+            ) => Shape::Line {
+                ax: l(ax, ax2),
+                ay: l(ay, ay2),
+                bx: l(bx, bx2),
+                by: l(by, by2),
+            },
+            (
+                Shape::Lens {
+                    ax,
+                    ay,
+                    bx,
+                    by,
+                    focal,
+                },
+                Shape::Lens {
+                    ax: ax2,
+                    ay: ay2,
+                    bx: bx2,
+                    by: by2,
+                    focal: f2,
+                },
+            ) => {
+                // The power glides; at a keyframe (and between equal ones) the focal length as given.
+                let power = l(1.0 / focal, 1.0 / f2);
+                let focal = if ease == 0.0 || focal == f2 {
+                    focal
+                } else if power == 0.0 {
+                    f64::MAX
+                } else {
+                    1.0 / power
+                };
+                Shape::Lens {
+                    ax: l(ax, ax2),
+                    ay: l(ay, ay2),
+                    bx: l(bx, bx2),
+                    by: l(by, by2),
+                    focal,
+                }
+            }
+            (
+                Shape::Arc {
+                    ax,
+                    ay,
+                    bx,
+                    by,
+                    bulge,
+                },
+                Shape::Arc {
+                    ax: ax2,
+                    ay: ay2,
+                    bx: bx2,
+                    by: by2,
+                    bulge: g2,
+                },
+            ) => Shape::Arc {
+                ax: l(ax, ax2),
+                ay: l(ay, ay2),
+                bx: l(bx, bx2),
+                by: l(by, by2),
+                bulge: l(bulge, g2),
+            },
+            (
+                Shape::Parabola {
+                    vx,
+                    vy,
+                    fx,
+                    fy,
+                    half,
+                },
+                Shape::Parabola {
+                    vx: vx2,
+                    vy: vy2,
+                    fx: fx2,
+                    fy: fy2,
+                    half: h2,
+                },
+            ) => Shape::Parabola {
+                vx: l(vx, vx2),
+                vy: l(vy, vy2),
+                fx: l(fx, fx2),
+                fy: l(fy, fy2),
+                half: l(half, h2),
+            },
+            _ => return None,
+        };
+        list.push(Element {
+            shape,
+            strength: l(p.strength, q.strength),
+            side: p.side,
+        });
+    }
+    Some(Optics::new(list, l(a.softness(), b.softness())))
+}
+
+/// The masses and their mirrors and lenses `ease` of the way from `a` to `b` (0 is `a`): each part
+/// that can glide glides ([`pulls_between`], [`optics_between`]), the other stays `a`'s to the
+/// keyframe; `None` when neither can (then a tour steps them at the keyframe).
+pub(crate) fn masses_between(
+    a: &fractadyne_core::masses::Masses,
+    b: &fractadyne_core::masses::Masses,
+    ease: f64,
+) -> Option<fractadyne_core::masses::Masses> {
+    let optics = optics_between(a.optics(), b.optics(), ease);
+    let pulls = pulls_between(a, b, ease);
+    if optics.is_none() && pulls.is_none() {
+        return None;
+    }
+    Some(
+        pulls
+            .unwrap_or_else(|| a.clone())
+            .with_optics(optics.unwrap_or_else(|| a.optics().clone())),
+    )
+}
+
 /// The masses `ease` of the way from `a` to `b` (0 is `a`), each setting interpolated, the momentum,
 /// the motion's start velocities and its time too: `None` unless the two have as many masses under
-/// the same falloff with the same pins (then a tour steps them at the keyframe).
-pub(crate) fn masses_between(
+/// the same falloff with the same pins (then a tour steps them at the keyframe). Without elements.
+fn pulls_between(
     a: &fractadyne_core::masses::Masses,
     b: &fractadyne_core::masses::Masses,
     ease: f64,
@@ -1037,7 +1245,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
         repeatable: false,
         summary: "Script-wide settings.",
         fields: &[
-            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 8 (7, 6, 5, 4, 3 and 2 still play: 7 may not set `masses_momentum`, before 7 they may not place `masses`, before 6 use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
+            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 11 (10 down to 2 still play: before 11 they may not place `elements`, before 10 say how the orbit is drawn, before 9 set the masses moving, before 8 set `masses_momentum`, before 7 place `masses`, before 6 use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
             SchemaField { name: "name", ty: "string", default: "\"\"", doc: "Display name (shown in render progress and the end-of-script toast)." },
             SchemaField { name: "loop", ty: "bool", default: "false", doc: "Loop the tour during live playback (Tools -> Play tour)." },
             SchemaField { name: "render", ty: "[render]", default: "{}", doc: "How the tour is meant to be rendered — see below." },
@@ -1161,6 +1369,8 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "masses_preset", ty: "string", default: "(none)", doc: "Masses already moving in each other's pull, in place of `masses` and `masses_falloff` (format 9): \"binary\" (two circling each other, back where they started after 17.9), \"planet\" (one circling a pinned sun, 20.0), \"rosette\" (the planet started slower: its orbit turns as it goes and never comes back), \"triangle\" (three turning as one, 18.9) or \"eight\" (three chasing each other round a figure eight, 22.7). A tour that plays one of those times from 0 can repeat without a jump." },
             SchemaField { name: "masses_falloff", ty: "1 or 2", default: "(inherit, else 1)", doc: "How the masses' pull falls off with distance (format 7): 1 as 1/r, 2 as 1/r² (sharper close in, shorter reaching)." },
             SchemaField { name: "masses_momentum", ty: "0 to 0.95", default: "(inherit, else 0)", doc: "How much of its last pull an orbit keeps (format 8): the pull builds up like a velocity, which spreads the masses' effect further and adds speckle. Glides as the masses do." },
+            SchemaField { name: "elements", ty: "array of strings", default: "(inherit, else none)", doc: "Mirrors and lenses here (format 11), up to four, each as `--element` takes it: \"line,AX,AY,BX,BY\" (a flat mirror between two points), \"arc,AX,AY,BX,BY,BULGE\" (a mirror on a circle's arc: BULGE 1 is a half circle, negative bulges the other way), \"parabola,VX,VY,FX,FY,HALF\" (a parabolic mirror by its vertex, its focus and its half-width) or \"lens,AX,AY,BX,BY,FOCAL\" (a thin lens; a negative focal length spreads), then STRENGTH if wanted (0 to 1, default 1) and `front` or `back` for one that acts from one side only, letting orbits from the other through (the front of a line or lens is the left of the way from its first point to its second; of an arc or parabola, its hollow), as `elements = [\"parabola,-1.45,0,-0.95,0,0.9\", \"line,-1.05,0.55,-0.15,0.95,0.5,front\"]`. A step of an orbit that crosses one is turned there: mirrored, or bent by the lens. `[]` removes them. They glide to the next keyframe's where it has as many of the same kinds and sides (a lens's power, 1/FOCAL, glides), so a tour can move one or fade it in by its strength; otherwise they change at the keyframe. With masses, the masses bend each step first. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only." },
+            SchemaField { name: "elements_softness", ty: "0 to 1", default: "(inherit, else 0.25)", doc: "How softly the mirrors and lenses act (format 11): each turn fades in over this share of the way an orbit's step has flown since its last turn, and out toward an element's ends, so the picture has no seams; 0 gives hard edges, sharp and seamed. Glides as the elements do." },
         ],
     },
     SchemaTable {
@@ -3186,6 +3396,10 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
     let mut palette_offset: Option<f64> = None;
     let mut coloring: Option<std::sync::Arc<Vec<(String, String)>>> = None;
     let mut masses: Option<fractadyne_core::masses::Masses> = None;
+    // The mirrors and lenses in force (format 11), put on the masses after each keyframe's
+    // (`with_elements`).
+    let mut optics =
+        fractadyne_core::optics::Optics::new([], fractadyne_core::optics::SOFTNESS_DEFAULT);
     for (i, k) in sf.keyframe.iter().enumerate() {
         let id = k.id.clone().unwrap_or_else(|| format!("#{}", i + 1));
         let at = match k.t {
@@ -3519,10 +3733,45 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             };
             masses = tour_masses(&id, &list, falloff, momentum, t)?;
         }
+        // The mirrors and lenses from here on (format 11): the list stated, or the ones in force under
+        // a new softness; `[]` for none. They ride on the masses (`with_elements`).
+        if k.elements.is_some() || k.elements_softness.is_some() {
+            if sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN) < OPTICS_FORMAT {
+                let key = if k.elements.is_some() {
+                    "elements"
+                } else {
+                    "elements_softness"
+                };
+                return Err(format!(
+                    "keyframe {id}: `{key}` needs format_version = {OPTICS_FORMAT}"
+                ));
+            }
+            let soft = match k.elements_softness {
+                Some(s) if (0.0..=fractadyne_core::optics::SOFTNESS_MAX).contains(&s) => s,
+                Some(s) => {
+                    return Err(format!(
+                        "keyframe {id}: elements_softness = {s} — from 0 (hard edges) to {}",
+                        fractadyne_core::optics::SOFTNESS_MAX
+                    ))
+                }
+                None => optics.softness(),
+            };
+            let list = match &k.elements {
+                Some(l) => tour_elements(&id, l)?,
+                None => optics.list().to_vec(),
+            };
+            optics = fractadyne_core::optics::Optics::new(list, soft);
+        }
+        masses = with_elements(masses, &optics);
         if masses.is_some() && !fractal.takes_masses() {
+            let (what, key) = if masses.as_ref().is_some_and(|m| m.list().is_empty()) {
+                ("mirrors and lenses", "elements")
+            } else {
+                ("masses", "masses")
+            };
             return Err(format!(
-                "keyframe {id}: masses apply to the Mandelbrot set, the Multibrot sets and Burning Ship \
-                 (and their Julia sets), not {}; write masses = [] before changing to it",
+                "keyframe {id}: {what} apply to the Mandelbrot set, the Multibrot sets and Burning Ship \
+                 (and their Julia sets), not {}; write {key} = [] before changing to it",
                 fractal.name()
             ));
         }
@@ -6321,3 +6570,7 @@ mod schema_tests;
 #[cfg(test)]
 #[path = "../tests/unit/scripting/masses_tests.rs"]
 mod masses_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/scripting/elements_tests.rs"]
+mod elements_tests;

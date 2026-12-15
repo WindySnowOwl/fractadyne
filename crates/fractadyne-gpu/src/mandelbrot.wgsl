@@ -1482,6 +1482,25 @@ fn op_fade(x: vec2<f32>, s: vec2<f32>) -> vec2<f32> {
     return df_mul(op_ramp(df_mul(x, iu.optic_soft.xy)), op_ramp(df_mul(ne, iu.optic_soft.zw)));
 }
 
+// Whether a meeting turns the ray (core `acts`): an element may act from one side only (its fifth row's
+// w: 0 both, 1 the front, 2 the back), a ray from the other passing straight on but still spending its
+// meeting. From the front: a line's or lens's d × u > 0 (`dn`), a curve's root 1 (out of its hollow).
+fn op_acts(k: u32, j: u32, dn: f32) -> bool {
+    let side = iu.optic_rows[5u * k + 4u].w;
+    if (side == 0.0) { return true; }
+    let kind = iu.optic_rows[5u * k + 4u].x;
+    var front = j == 1u;
+    if (kind == 0.0 || kind == 3.0) { front = dn > 0.0; }
+    return front == (side == 1.0);
+}
+// turn(q, r) − r for a line mirror, as −2i·u·(u × r) (core `line_rest`): exact where r nearly runs
+// along it.
+fn op_line_rest(k: u32, r: Cdf) -> Cdf {
+    let u = op_vec(iu.optic_rows[5u * k + 1u]);
+    let c = df_two(cd_cross(u, r));
+    return cset(df_mul(c, u.im), df_neg(df_mul(c, u.re)));
+}
+
 fn optics_hop(z0: Cdf, w0: Cdf) -> Cdf {
     var z = z0;
     var w = w0;
@@ -1496,6 +1515,7 @@ fn optics_hop(z0: Cdf, w0: Cdf) -> Cdf {
         var bt = dfc(2.0);
         var bs = dfc(0.0);
         var bk = 99u;
+        var bj = 0u;
         for (var k = 0u; k < n; k = k + 1u) {
             let r = op_roots(k, z, d);
             // The element just left has a root at 0 that is no meeting: the nearer of its roots.
@@ -1518,6 +1538,7 @@ fn optics_hop(z0: Cdf, w0: Cdf) -> Cdf {
                     bt = t;
                     bs = s;
                     bk = k;
+                    bj = j;
                 }
             }
         }
@@ -1531,7 +1552,9 @@ fn optics_hop(z0: Cdf, w0: Cdf) -> Cdf {
         var used = f;
         if (df_sub(f, left).x > 0.0) { used = left; }
         let kk = df_mul(used, iu.optic_rows[5u * bk + 4u].yz);
-        w = c_add(w, cd_scale(c_sub(op_turn(bk, q, r), r), kk));
+        if (op_acts(bk, bj, cd_cross(d, op_vec(iu.optic_rows[5u * bk + 1u])).x)) {
+            w = c_add(w, cd_scale(c_sub(op_turn(bk, q, r), r), kk));
+        }
         z = q;
         last = bk;
         left = df_sub(left, used);
@@ -2059,16 +2082,23 @@ fn optics_delta(Z: Cdf, Zn1: Cdf, n: u32, dz0: Cdf, dw0: Cdf, e: i32) -> Cdf {
         // The reference's meeting: its place, the rest of its hop as D (1 − T) (not W − Q: core
         // `delta_hop`), and the turn there less that rest, shared by the step taken together, the
         // reference's alone and its next stage (one copy of the turn's code).
+        // `er` is the turn as the reference takes it: nothing where its ray passes a one-way element
+        // from the side that does not act (`gr`); `eraw` the turn it would give.
         var qr: Cdf;
         var rr0: Cdf;
         var er: Cdf;
+        var eraw: Cdf;
+        var gr = true;
         if (st.hit != 99u) {
             f1r = df_add(flown, df_mul(big.ts.xy, rest));
             xr = df_div(f1r, df_add(flown, rest));
             wr = op_fade4(xr, big.ts.zw, big.tcs.zw);
             qr = c_add(st.z, cd_scale(st.d, big.ts.xy));
             rr0 = cd_scale(st.d, big.tcs.xy);
-            er = c_sub(op_turn(hk, qr, rr0), rr0);
+            eraw = c_sub(op_turn(hk, qr, rr0), rr0);
+            gr = op_acts(hk, st.hit & 1u, cd_cross(st.d, op_vec(iu.optic_rows[5u * hk + 1u])).x);
+            er = eraw;
+            if (!gr) { er = cset(dfc(0.0), dfc(0.0)); }
         }
         if (joint) {
             let k = st.hit / 2u;
@@ -2112,8 +2142,22 @@ fn optics_delta(Z: Cdf, Zn1: Cdf, n: u32, dz0: Cdf, dw0: Cdf, e: i32) -> Cdf {
                 dused = op_down(df_sub(df_min(nw, nl), used), e);
             }
             let strength = iu.optic_rows[5u * k + 4u].yz;
-            let de = c_sub(op_dturn(k, qr, rr0, dq, dr, e, c_add(er, rr0)), dr);
-            dw = c_add(dw, c_add(cd_scale(de, df_mul(used, strength)), cd_scale(c_add(er, op_cup(de, e)), df_mul(dused, strength))));
+            let de = c_sub(op_dturn(k, qr, rr0, dq, dr, e, c_add(eraw, rr0)), dr);
+            // Which of them turns: the same for a curve (the same root); for a line or lens by the side
+            // each ray comes from, which differ only where the reference's nearly runs along it. Where
+            // one alone turns, its whole turn: the pixel's is the reference's plus de.
+            let kind = iu.optic_rows[5u * k + 4u].x;
+            var gp = gr;
+            if (kind == 0.0 || kind == 3.0) { gp = op_acts(k, 0u, cd_cross(full, op_vec(iu.optic_rows[5u * k + 1u])).x); }
+            if (gp) {
+                dw = c_add(dw, c_add(cd_scale(de, df_mul(used, strength)), cd_scale(c_add(eraw, op_cup(de, e)), df_mul(dused, strength))));
+            }
+            if (gp != gr) {
+                var ex = eraw;
+                if (kind == 0.0) { ex = op_line_rest(k, rr0); }
+                let one = op_cdown(cd_scale(ex, df_mul(used, strength)), e);
+                if (gp) { dw = c_add(dw, one); } else { dw = c_sub(dw, one); }
+            }
             dz = dq;
             dflown = df_sub(df_mul(df1, df_sub(dfc(1.0), wr)), df_mul(dfade, df_add(f1r, op_up(df1, e))));
             drest = df_sub(df_mul(drest, big.tcs.xy), df_mul(dt, df_add(rest, op_up(drest, e))));
@@ -2130,8 +2174,8 @@ fn optics_delta(Z: Cdf, Zn1: Cdf, n: u32, dz0: Cdf, dw0: Cdf, e: i32) -> Cdf {
             let t = own.ts.xy;
             let rest_t = own.tcs.xy;
             let used = df_min(wp, df_add(left, op_up(dleft, e)));
-            if (rest_t.x > 0.0) {
-                let full = c_add(st.d, op_cup(dd, e));
+            let full = c_add(st.d, op_cup(dd, e));
+            if (rest_t.x > 0.0 && op_acts(k, own_k & 1u, cd_cross(full, op_vec(iu.optic_rows[5u * k + 1u])).x)) {
                 let r = cd_scale(full, rest_t);
                 let qp = c_add(c_add(st.z, op_cup(dz, e)), cd_scale(full, t));
                 let ee = cd_scale(c_sub(op_turn(k, qp, r), r), df_mul(used, iu.optic_rows[5u * k + 4u].yz));

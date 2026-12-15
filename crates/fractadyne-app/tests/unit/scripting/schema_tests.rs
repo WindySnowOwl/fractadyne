@@ -90,6 +90,9 @@ fn stopping_playback_restores_interaction() {
         // And at the masses' motion where it left them (§18), held there.
         "masses_time",
         "masses_preset",
+        // The mirrors and lenses ride on the masses (design/optics.md step 5): kept as they are.
+        "elements",
+        "elements_softness",
         // Read only while a tour plays: after it the window draws its own markers and grid again.
         "mass_markers",
         "mass_grid",

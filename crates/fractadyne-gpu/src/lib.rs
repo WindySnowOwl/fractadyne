@@ -220,7 +220,7 @@ pub(crate) fn optic_rows(
         rows[5 * k + 1] = pair(g.u.0, g.u.1);
         rows[5 * k + 2] = pair(g.len, g.extra);
         rows[5 * k + 3] = pair(g.mid.0, g.mid.1);
-        rows[5 * k + 4] = [kind, s[0], s[1], 0.0];
+        rows[5 * k + 4] = [kind, s[0], s[1], f32::from(g.side.index())];
     }
     let soft = o.softness();
     let hard = soft == 0.0;

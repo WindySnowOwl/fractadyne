@@ -667,7 +667,7 @@ pub(crate) fn exit(code: i32) -> ! {
 /// a typed setting is never changed without a word.
 fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
     use fractadyne_core::optics::{
-        Element, Optics, Shape, BULGE_MAX, BULGE_MIN, ELEMENTS_MAX, LENGTH_MIN, SOFTNESS_DEFAULT,
+        Optics, Shape, BULGE_MAX, BULGE_MIN, ELEMENTS_MAX, LENGTH_MIN, SOFTNESS_DEFAULT,
         SOFTNESS_MAX,
     };
     let given: Vec<&String> = args
@@ -682,72 +682,70 @@ fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
         );
         crate::exit(2)
     }
-    let shapes = "line,AX,AY,BX,BY or lens,AX,AY,BX,BY,FOCAL or arc,AX,AY,BX,BY,BULGE or parabola,VX,VY,FX,FY,HALF, then STRENGTH if wanted (default 1)";
     let mut list = Vec::new();
     for a in &given {
-        let parts: Vec<&str> = a.split(',').map(str::trim).collect();
-        let kind = parts[0].to_ascii_lowercase();
-        let need = if kind == "line" { 5 } else { 6 };
-        if !["line", "lens", "arc", "parabola"].contains(&kind.as_str())
-            || !(need..=need + 1).contains(&parts.len())
-        {
-            eprintln!("fractadyne: --element '{a}': give {shapes}, separated by commas.");
-            crate::exit(2)
-        }
-        let num = |k: usize| {
-            let v = arg_parse::<f64>("--element", parts[k], "a number");
-            if !v.is_finite() {
-                eprintln!(
-                    "fractadyne: --element '{a}': {} is not a finite number.",
-                    parts[k]
-                );
+        // The view files' and tours' form too (`masses_text::parse_element`).
+        let e = match masses_text::parse_element(a) {
+            Ok(e) => e,
+            Err(why) => {
+                eprintln!("fractadyne: --element '{a}': {why}, separated by commas.");
                 crate::exit(2)
             }
-            v
         };
-        let (ax, ay, bx, by) = (num(1), num(2), num(3), num(4));
+        let (ax, ay, bx, by, extra) = match e.shape {
+            Shape::Line { ax, ay, bx, by } => (ax, ay, bx, by, 0.0),
+            Shape::Lens {
+                ax,
+                ay,
+                bx,
+                by,
+                focal,
+            } => (ax, ay, bx, by, focal),
+            Shape::Arc {
+                ax,
+                ay,
+                bx,
+                by,
+                bulge,
+            } => (ax, ay, bx, by, bulge),
+            Shape::Parabola {
+                vx,
+                vy,
+                fx,
+                fy,
+                half,
+            } => (vx, vy, fx, fy, half),
+        };
+        if let Some(x) = [ax, ay, bx, by, extra, e.strength]
+            .iter()
+            .find(|x| !x.is_finite())
+        {
+            eprintln!("fractadyne: --element '{a}': {x} is not a finite number.");
+            crate::exit(2)
+        }
         if (bx - ax).hypot(by - ay) <= LENGTH_MIN {
             eprintln!(
                 "fractadyne: --element '{a}': its two points must be more than {LENGTH_MIN} apart."
             );
             crate::exit(2)
         }
-        let extra = if need == 6 { num(5) } else { 0.0 };
-        let shape = match kind.as_str() {
-            "line" => Shape::Line { ax, ay, bx, by },
-            "lens" if extra.abs() >= LENGTH_MIN => Shape::Lens {
-                ax,
-                ay,
-                bx,
-                by,
-                focal: extra,
-            },
-            "arc" if (BULGE_MIN..=BULGE_MAX).contains(&extra.abs()) => Shape::Arc {
-                ax,
-                ay,
-                bx,
-                by,
-                bulge: extra,
-            },
-            "parabola" if extra >= LENGTH_MIN => Shape::Parabola {
-                vx: ax,
-                vy: ay,
-                fx: bx,
-                fy: by,
-                half: extra,
-            },
-            _ => {
-                let rule = match kind.as_str() {
-                    "lens" => format!("FOCAL must be at least {LENGTH_MIN} in size (negative spreads)"),
-                    "arc" => format!("BULGE must be {BULGE_MIN} to {BULGE_MAX} in size (1 is a half circle; negative bulges the other way)"),
-                    _ => format!("HALF must be {LENGTH_MIN} or more"),
-                };
-                eprintln!("fractadyne: --element '{a}': {rule}.");
-                crate::exit(2)
+        let rule = match e.shape {
+            Shape::Lens { focal, .. } if focal.abs() < LENGTH_MIN => Some(format!(
+                "FOCAL must be at least {LENGTH_MIN} in size (negative spreads)"
+            )),
+            Shape::Arc { bulge, .. } if !(BULGE_MIN..=BULGE_MAX).contains(&bulge.abs()) => {
+                Some(format!("BULGE must be {BULGE_MIN} to {BULGE_MAX} in size (1 is a half circle; negative bulges the other way)"))
             }
+            Shape::Parabola { half, .. } if half < LENGTH_MIN => {
+                Some(format!("HALF must be {LENGTH_MIN} or more"))
+            }
+            _ => None,
         };
-        let strength = if parts.len() > need { num(need) } else { 1.0 };
-        list.push(Element { shape, strength });
+        if let Some(rule) = rule {
+            eprintln!("fractadyne: --element '{a}': {rule}.");
+            crate::exit(2)
+        }
+        list.push(e);
     }
     let softness = match args
         .windows(2)
