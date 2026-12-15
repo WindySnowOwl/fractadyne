@@ -1172,6 +1172,13 @@ struct IterU {
     // only under `MASSES`; zeros without masses.
     mass_head: vec4<u32>,
     mass_rows: array<vec4<f32>, 12>,
+    // THE MIRRORS AND LENSES (design/optics.md; lib.rs `optic_rows`, core `optics`): (how many, 1 when
+    // hard, 0, 0); (1/softness hi, lo, 2/softness hi, lo); then five rows an element, each value in
+    // df32: its anchor, its unit vector, (len, extra), a lens's middle, (kind, strength hi, lo, 0).
+    // Read only under `MASSES`; zeros without elements.
+    optic_head: vec4<u32>,
+    optic_soft: vec4<f32>,
+    optic_rows: array<vec4<f32>, 20>,
 };
 @group(0) @binding(0) var<uniform> iu: IterU;
 
@@ -1307,6 +1314,205 @@ fn masses_v_fe(v: Fe, f: Fe) -> Fe {
     if (!masses_momentum()) { return f; }
     let mu = iu.mass_rows[2].zw;
     return fe_add(fe_norm(cset(df_mul(v.m.re, mu), df_mul(v.m.im, mu)), v.e), f);
+}
+
+// THE MIRRORS AND LENSES (design/optics.md): the hop from z to w read as a straight ray; where it
+// first meets an element at q, the rest of the hop r = w − q is turned (a mirror: u²·conj(r), u its
+// tangent at q; a thin lens: the slope against its axis changed by −h/f, the length kept) by a share
+// that fades in with the way flown since the last meeting that counted and out toward an element's
+// ends, from a budget of four meetings spent by how much each counted, at most eight. Core
+// `optics::hop`'s arithmetic in df32, so the direct path follows the settings to df32's reach. Direct
+// mode only so far (design step 3), inside the masses' pipelines (`MASSES`: the same shortcuts are
+// off, as the hop is not holomorphic either), after the masses' pull; a uniform branch skips it when
+// `optic_head.x` is 0, so a frame with masses only runs their step as before.
+fn dfc(v: f32) -> vec2<f32> { return vec2<f32>(v, 0.0); }
+fn cd_dot(a: Cdf, b: Cdf) -> vec2<f32> { return df_add(df_mul(a.re, b.re), df_mul(a.im, b.im)); }
+fn cd_cross(a: Cdf, b: Cdf) -> vec2<f32> { return df_sub(df_mul(a.re, b.im), df_mul(a.im, b.re)); }
+fn cd_scale(a: Cdf, k: vec2<f32>) -> Cdf { return cset(df_mul(a.re, k), df_mul(a.im, k)); }
+fn op_vec(r: vec4<f32>) -> Cdf { return cset(r.xy, r.zw); }
+
+// Where along a curve the point q on it is, 0 to 1 between its ends (core `optics::along`): an arc's
+// tan(φ/2) from its middle, cross(m, v) / (ρ + m·v), over its bulge; a parabola's distance across its
+// axis over its half-width.
+fn op_along(k: u32, q: Cdf) -> vec2<f32> {
+    let v = c_sub(q, op_vec(iu.optic_rows[5u * k]));
+    let u = op_vec(iu.optic_rows[5u * k + 1u]);
+    let le = iu.optic_rows[5u * k + 2u];
+    let half = dfc(0.5);
+    if (iu.optic_rows[5u * k + 4u].x == 1.0) {
+        let den = df_add(le.xy, cd_dot(u, v));
+        if (den.x <= 0.0) { return dfc(1.0e30); }
+        return df_add(half, df_div(df_mul(half, df_div(cd_cross(u, v), den)), le.zw));
+    }
+    return df_add(half, df_div(df_mul(half, cd_cross(u, v)), le.zw));
+}
+
+// Where a ray from z along d meets element k: up to two roots (t along the ray, s along the element);
+// `n` has bit j set for a root j that exists (core `optics::roots`).
+struct OpRoots {
+    t0: vec2<f32>,
+    s0: vec2<f32>,
+    t1: vec2<f32>,
+    s1: vec2<f32>,
+    n: u32,
+};
+fn op_roots(k: u32, z: Cdf, d: Cdf) -> OpRoots {
+    var o: OpRoots;
+    o.n = 0u;
+    let kind = iu.optic_rows[5u * k + 4u].x;
+    let u = op_vec(iu.optic_rows[5u * k + 1u]);
+    let le = iu.optic_rows[5u * k + 2u];
+    if (kind == 0.0 || kind == 3.0) {
+        let dn = cd_cross(d, u);
+        if (dn.x == 0.0) { return o; }
+        let p = c_sub(op_vec(iu.optic_rows[5u * k]), z);
+        o.t0 = df_div(cd_cross(p, u), dn);
+        o.s0 = df_div(cd_cross(p, d), df_mul(dn, le.xy));
+        o.n = 1u;
+        return o;
+    }
+    // A curve: A t² + 2 B t + G = 0.
+    let p = c_sub(z, op_vec(iu.optic_rows[5u * k]));
+    var qa: vec2<f32>;
+    var qb: vec2<f32>;
+    var qg: vec2<f32>;
+    if (kind == 1.0) {
+        qa = cd_dot(d, d);
+        qb = cd_dot(p, d);
+        qg = df_sub(cd_dot(p, p), df_mul(le.xy, le.xy));
+    } else {
+        let oc = c_conj(u);
+        let pp = c_mul(p, oc);
+        let nn = c_mul(d, oc);
+        let f2 = df_two(le.xy);
+        qa = df_mul(nn.im, nn.im);
+        qb = df_sub(df_mul(pp.im, nn.im), df_mul(f2, nn.re));
+        qg = df_sub(df_mul(pp.im, pp.im), df_mul(df_two(f2), pp.re));
+    }
+    let disc = df_sub(df_mul(qb, qb), df_mul(qa, qg));
+    if (disc.x <= 0.0) { return o; }
+    let sq = df_sqrt(disc);
+    for (var j = 0u; j < 2u; j = j + 1u) {
+        let sg = select(1.0, -1.0, j == 0u);
+        // The form that adds two numbers of one sign: (±√disc − B)/A or G/(−B ∓ √disc).
+        let first = (qb.x <= 0.0) == (sg > 0.0);
+        var t: vec2<f32>;
+        if (first) {
+            if (qa.x == 0.0) { continue; }
+            t = df_div(df_sub(df_mul_f32(sq, sg), qb), qa);
+        } else {
+            let den = df_sub(vec2<f32>(-qb.x, -qb.y), df_mul_f32(sq, sg));
+            if (den.x == 0.0) { continue; }
+            t = df_div(qg, den);
+        }
+        let s = op_along(k, c_add(z, cd_scale(d, t)));
+        if (j == 0u) { o.t0 = t; o.s0 = s; } else { o.t1 = t; o.s1 = s; }
+        o.n = o.n | (1u << j);
+    }
+    return o;
+}
+
+// The rest of the hop r turned at q by element k (core `optics::turn`).
+fn op_turn(k: u32, q: Cdf, r: Cdf) -> Cdf {
+    let kind = iu.optic_rows[5u * k + 4u].x;
+    let a = op_vec(iu.optic_rows[5u * k]);
+    let u = op_vec(iu.optic_rows[5u * k + 1u]);
+    let le = iu.optic_rows[5u * k + 2u];
+    if (kind == 3.0) {
+        let h = cd_dot(c_sub(q, op_vec(iu.optic_rows[5u * k + 3u])), u);
+        let rt = cd_dot(r, u);
+        let rn = cd_cross(u, r);
+        if (rn.x == 0.0) { return r; }
+        let sg = select(1.0, -1.0, rn.x < 0.0);
+        let sl = df_sub(df_div(rt, df_mul_f32(rn, sg)), df_div(h, le.zw));
+        let sc = df_sqrt(df_div(cd_dot(r, r), df_add(df_mul(sl, sl), dfc(1.0))));
+        return c_mul(u, cset(df_mul(sl, sc), df_mul_f32(sc, sg)));
+    }
+    var u2: Cdf;
+    if (kind == 1.0) {
+        let n = cd_scale(c_sub(q, a), df_div(dfc(1.0), le.xy));
+        let n2 = c_sqr(n);
+        u2 = cset(vec2<f32>(-n2.re.x, -n2.re.y), vec2<f32>(-n2.im.x, -n2.im.y));
+    } else if (kind == 2.0) {
+        let tau = df_div(cd_cross(u, c_sub(q, a)), df_two(le.xy));
+        let t2 = df_mul(tau, tau);
+        let i = df_div(dfc(1.0), df_add(t2, dfc(1.0)));
+        u2 = c_mul(c_sqr(u), cset(df_mul(df_sub(t2, dfc(1.0)), i), df_mul(df_two(tau), i)));
+    } else {
+        u2 = c_sqr(u);
+    }
+    return c_mul(u2, c_conj(r));
+}
+
+fn op_ramp(x: vec2<f32>) -> vec2<f32> {
+    if (x.x <= 0.0) { return dfc(0.0); }
+    if (df_sub(x, dfc(1.0)).x >= 0.0) { return dfc(1.0); }
+    return df_mul(df_mul(x, x), df_sub(dfc(3.0), df_two(x)));
+}
+
+// The share a meeting gives at x (the way flown, F / (F + R)) and s (where along the element).
+fn op_fade(x: vec2<f32>, s: vec2<f32>) -> vec2<f32> {
+    if (iu.optic_head.y == 1u) { return dfc(1.0); }
+    var ne = s;
+    if (df_sub(s, dfc(0.5)).x >= 0.0) { ne = df_sub(dfc(1.0), s); }
+    return df_mul(op_ramp(df_mul(x, iu.optic_soft.xy)), op_ramp(df_mul(ne, iu.optic_soft.zw)));
+}
+
+fn optics_hop(z0: Cdf, w0: Cdf) -> Cdf {
+    var z = z0;
+    var w = w0;
+    var last = 99u;
+    var left = dfc(4.0);
+    var flown = dfc(0.0);
+    var rest = dfc(1.0);
+    let n = min(iu.optic_head.x, 4u);
+    for (var m = 0u; m < 8u; m = m + 1u) {
+        if (left.x <= 0.0) { break; }
+        let d = c_sub(w, z);
+        var bt = dfc(2.0);
+        var bs = dfc(0.0);
+        var bk = 99u;
+        for (var k = 0u; k < n; k = k + 1u) {
+            let r = op_roots(k, z, d);
+            // The element just left has a root at 0 that is no meeting: the nearer of its roots.
+            var skip = 9u;
+            if (k == last) {
+                if (r.n == 3u) {
+                    skip = select(1u, 0u, abs(r.t0.x) <= abs(r.t1.x));
+                } else if (r.n == 1u) {
+                    skip = 0u;
+                } else if (r.n == 2u) {
+                    skip = 1u;
+                }
+            }
+            for (var j = 0u; j < 2u; j = j + 1u) {
+                if ((r.n & (1u << j)) == 0u || j == skip) { continue; }
+                let t = select(r.t1, r.t0, j == 0u);
+                let s = select(r.s1, r.s0, j == 0u);
+                if (t.x > 0.0 && df_sub(t, dfc(1.0)).x <= 0.0 && s.x >= 0.0 && df_sub(s, dfc(1.0)).x <= 0.0
+                    && df_sub(t, bt).x < 0.0) {
+                    bt = t;
+                    bs = s;
+                    bk = k;
+                }
+            }
+        }
+        if (bk == 99u) { break; }
+        let q = c_add(z, cd_scale(d, bt));
+        let r = c_sub(w, q);
+        flown = df_add(flown, df_mul(bt, rest));
+        rest = df_mul(rest, df_sub(dfc(1.0), bt));
+        let f = op_fade(df_div(flown, df_add(flown, rest)), bs);
+        flown = df_mul(flown, df_sub(dfc(1.0), f));
+        var used = f;
+        if (df_sub(f, left).x > 0.0) { used = left; }
+        let kk = df_mul(used, iu.optic_rows[5u * bk + 4u].yz);
+        w = c_add(w, cd_scale(c_sub(op_turn(bk, q, r), r), kk));
+        z = q;
+        last = bk;
+        left = df_sub(left, used);
+    }
+    return w;
 }
 // V_n, the reference's velocity at sample n (core `reference_orbit_masses_vt`), after the orbit:
 // (re hi, im hi, re lo, im lo), read directly, never as `orbit_cdf` reads a Z sample (a V with no real
@@ -3234,6 +3440,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 if (MASSES) {
                     mv = masses_v_df(mv, masses_df(z));
                     zn = c_add(zn, mv);
+                    // Then the mirrors and lenses turn the hop (design/optics.md).
+                    if (iu.optic_head.x != 0u) { zn = optics_hop(z, zn); }
                 }
                 // @@CUSTOM_STEP_END
                 zprev = z;
@@ -4468,6 +4676,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             if (MASSES) {
                 dz = masses_v_df(dz, masses_df(z));
                 zn = c_add(zn, dz);
+                if (iu.optic_head.x != 0u) { zn = optics_hop(z, zn); }
             }
             z = zn;
             // @@CUSTOM_CHUNK_STEP_END
@@ -5611,7 +5820,7 @@ fn resolve_at(in: VsOut) -> FragOut {
     // Nor a frame with masses (design/masses.md §11): their passes carry no derivative, and this
     // pass, built without the iterate's constants, knows them by their uniform rows (`mass_rows`:
     // a count of 0 without masses).
-    if (iu.mass_head.x != 0u) {
+    if (iu.mass_head.x != 0u || iu.optic_head.x != 0u) {
         nrm = vec2<f32>(0.0, 0.0);
         de = 1.0e30;
     }

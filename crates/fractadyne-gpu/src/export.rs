@@ -60,6 +60,10 @@ pub enum GpuError {
     /// masses may hold: its chain is latency bound (`masses_serial_ms`), so no tile size bounds it.
     #[error("not run: with masses this view's {iters} iterations would run in one pass, which holds at most {most} here (the family has no passes that split its iterations)")]
     MassesTooLong { iters: u32, most: u32 },
+    /// A request with mirrors or lenses past direct arithmetic's reach: the perturbation modes do not
+    /// take them yet (design/optics.md step 4), and a picture without them is not what was asked.
+    #[error("not run: mirrors and lenses are drawn at shallow depths only so far, and this view needs deep arithmetic")]
+    OpticsTooDeep,
 }
 
 /// Guard the reference-orbit storage binding against the GPU's max binding size. The orbit and its
@@ -580,6 +584,9 @@ impl ExportRequest {
     /// every iteration): `Err` when one pixel's chain could pass [`CHUNK_HOT_MS`] at
     /// [`masses_serial_ms`], whatever the tile. Without masses, or chunked, nothing to guard.
     pub(crate) fn masses_whole_guard(&self, chunked: bool) -> Result<(), GpuError> {
+        if self.mode != 1 && self.masses.as_ref().is_some_and(|m| m.optics().active()) {
+            return Err(GpuError::OpticsTooDeep);
+        }
         let serial = self.masses_serial_ms();
         if chunked || serial <= 0.0 {
             return Ok(());
@@ -1171,11 +1178,34 @@ pub fn trap_shape_steps(shape: fractadyne_core::coloring::TrapType, count: u32) 
 /// root). Priced a little above.
 pub fn masses_steps(masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
     use fractadyne_core::masses::Falloff;
-    let Some(m) = masses.filter(|m| m.active()) else { return 0.0 };
-    let k = m.list().len().clamp(1, 4) - 1;
-    match m.falloff {
-        Falloff::Plane => [0.25, 0.75, 1.25, 1.75][k],
-        Falloff::Space => [0.35, 1.0, 1.6, 2.2][k],
+    let pull = match masses.filter(|m| m.pulls()) {
+        None => 0.0,
+        Some(m) => {
+            let k = m.list().len().clamp(1, 4) - 1;
+            match m.falloff {
+                Falloff::Plane => [0.25, 0.75, 1.25, 1.75][k],
+                Falloff::Space => [0.35, 1.0, 1.6, 2.2][k],
+            }
+        }
+    };
+    pull + optics_steps(masses)
+}
+
+/// How many mirrors and lenses turn the orbits (0 to 4).
+fn optics_count(masses: Option<&fractadyne_core::masses::Masses>) -> usize {
+    masses.map_or(0, |m| m.optics().geoms().len())
+}
+
+/// ⭐What the mirrors and lenses add to a direct step, in the card's direct steps (design/optics.md
+/// step 3): 0 without an active element. Measured on the RTX 3080 (2026-12-14, `price_optics.sh`: direct
+/// renders of the all-inside view, 800x500 at 4,000 iterations, the exact-repeat check off, three rounds
+/// interleaved; plain 13.9 ms): an element no orbit reaches costs its tests, 1.2 to 1.4 plain steps a
+/// step for a line, arc or lens and 2.6 for a parabola, four 5.5; a line through the point the orbits
+/// spiral into, met nearly every step, 2.7; four such 12.1. Priced a little above the worst.
+pub fn optics_steps(masses: Option<&fractadyne_core::masses::Masses>) -> f64 {
+    match optics_count(masses) {
+        0 => 0.0,
+        n => [4.0, 7.0, 10.0, 13.0][n.min(4) - 1],
     }
 }
 
@@ -1196,6 +1226,8 @@ pub fn masses_step_weight(mode: u32, masses: Option<&fractadyne_core::masses::Ma
     let k = m.list().len().clamp(1, 4) - 1;
     match mode {
         1 => trap_step_weight_of(1, masses_steps(Some(m))),
+        // The perturbation modes take no mirrors or lenses yet (design/optics.md step 4).
+        _ if !m.pulls() => 1.0,
         0 => [8.5, 13.5, 18.5, 23.5][k],
         _ => [4.25, 6.5, 8.75, 11.0][k],
     }
@@ -1212,11 +1244,28 @@ pub fn masses_serial_ms(mode: u32, masses: Option<&fractadyne_core::masses::Mass
         return 0.0;
     };
     let k = m.list().len().clamp(1, 4) - 1;
-    match mode {
-        1 => [6.0e-3, 6.7e-3, 7.3e-3, 8.0e-3][k],
-        0 => [2.2e-2, 3.5e-2, 4.8e-2, 6.1e-2][k],
-        _ => [3.5e-2, 5.3e-2, 7.2e-2, 9.0e-2][k],
+    // The mirrors and lenses along one chain, direct (2026-12-14, `price2.sh`: a 16x16 render of the
+    // all-inside view at 200,000 iterations, per step): plain 0.13 us, a parabola no orbit reaches 1.0,
+    // a line met nearly every step 1.06, four met 7.0. Four times that, as the masses' are.
+    let optics = if mode == 1 {
+        [5.0e-3, 1.2e-2, 2.0e-2, 2.8e-2][optics_count(Some(m)).clamp(1, 4) - 1]
+    } else {
+        0.0
+    };
+    let optics = if optics_count(Some(m)) == 0 {
+        0.0
+    } else {
+        optics
+    };
+    if !m.pulls() {
+        return optics;
     }
+    optics
+        + match mode {
+            1 => [6.0e-3, 6.7e-3, 7.3e-3, 8.0e-3][k],
+            0 => [2.2e-2, 3.5e-2, 4.8e-2, 6.1e-2][k],
+            _ => [3.5e-2, 5.3e-2, 7.2e-2, 9.0e-2][k],
+        }
 }
 
 /// ⭐What one step with `masses` costs in the card's DIRECT steps (`card_step_ms(1)`: the dispatch
@@ -1232,11 +1281,20 @@ pub fn masses_direct_steps(mode: u32, masses: Option<&fractadyne_core::masses::M
         return 1.0;
     };
     let k = m.list().len().clamp(1, 4) - 1;
-    match mode {
-        1 => [11.0, 11.5, 12.5, 13.0][k],
-        0 => [60.0, 95.0, 130.0, 165.0][k],
-        _ => [48.0, 75.0, 100.0, 125.0][k],
+    let optics = if mode == 1 {
+        optics_steps(Some(m))
+    } else {
+        0.0
+    };
+    if !m.pulls() {
+        return 1.0 + optics;
     }
+    optics
+        + match mode {
+            1 => [11.0, 11.5, 12.5, 13.0][k],
+            0 => [60.0, 95.0, 130.0, 165.0][k],
+            _ => [48.0, 75.0, 100.0, 125.0][k],
+        }
 }
 
 /// [`trap_step_weight`] for traps that add `extra` of the card's direct steps to a step between them
@@ -3293,6 +3351,9 @@ impl<'a> TileRenderer<'a> {
             .1,
             mass_head: crate::mass_rows(req.masses.as_ref()).0,
             mass_rows: crate::mass_rows(req.masses.as_ref()).1,
+            optic_head: crate::optic_rows(req.masses.as_ref()).0,
+            optic_soft: crate::optic_rows(req.masses.as_ref()).1,
+            optic_rows: crate::optic_rows(req.masses.as_ref()).2,
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -4741,6 +4802,9 @@ fn render_iter_tiled_impl(
                 .1,
                 mass_head: crate::mass_rows(req.masses.as_ref()).0,
                 mass_rows: crate::mass_rows(req.masses.as_ref()).1,
+                optic_head: crate::optic_rows(req.masses.as_ref()).0,
+                optic_soft: crate::optic_rows(req.masses.as_ref()).1,
+                optic_rows: crate::optic_rows(req.masses.as_ref()).2,
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5338,6 +5402,9 @@ impl GatherPass {
                 trap_in_wave: [0; 4],
                 mass_head: [0; 4],
                 mass_rows: [[0.0; 4]; 12],
+                optic_head: [0; 4],
+                optic_soft: [0.0; 4],
+                optic_rows: [[0.0; 4]; crate::OPTIC_ROWS],
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5778,6 +5845,9 @@ fn render_iter_passes(
         // The masses, as its pipelines have their term (`masses_pipelines` above).
         mass_head: crate::mass_rows(req.masses.as_ref()).0,
         mass_rows: crate::mass_rows(req.masses.as_ref()).1,
+        optic_head: crate::optic_rows(req.masses.as_ref()).0,
+        optic_soft: crate::optic_rows(req.masses.as_ref()).1,
+        optic_rows: crate::optic_rows(req.masses.as_ref()).2,
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {

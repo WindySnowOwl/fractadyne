@@ -136,7 +136,7 @@ The rules the method needs:
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1    | ✅ The evidence in the prototype (2026-12-14, §2, §3, §10): arcs and parabolas at depth; df32 and 24 bits; the budget and the way flown; hard edges at depth; defaults; related work |
 | 2    | ✅ Core (2026-12-14, §11): the elements, the f64 CPU twin, the high-precision hop and its stages, the difference step; joining the reference orbit's build is step 4's               |
-| 3    | GPU direct and df32 under their own switch; frames without elements bit for bit; the cost measured and priced                                                                        |
+| 3    | ✅ GPU direct mode (2026-12-14, §12): the hop in df32 in the masses' pipelines; frames without elements, and with masses only, bit for bit; the cost measured and priced             |
 | 4    | Deep: the difference step in df32 and floatexp; its speed measured; BLA only if it is needed                                                                                         |
 | 5    | Plumbing: view files, tours (places, strength, softness and focal length glide), the session, the command line, keys                                                                 |
 | 6    | The interface: one list with the masses, handles to drag (ends, middle, the curve's bulge), markers live and in tours, Help in 15 languages                                          |
@@ -231,3 +231,49 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
    reference; the way flown reset by every meeting (two tests); the reference's root form used for the pixel;
    the fade's difference left out; no budget; an arc that turns the wrong way (the difference test, and the
    axis test added for it).
+
+## 12. Step 3: direct mode on the card (2026-12-14, `feat/optics-gpu`)
+
+1. **Carried with the masses.** `Masses` holds the elements (`with_optics`, `optics`): every path that carries
+   the masses carries them (requests, keys, the live renderer, motion, later view files and tours), and
+   `Masses::active` is a mass that pulls OR an active element (`Masses::pulls` the first alone). The key is
+   unchanged for masses without an element (the self-test pins one): the elements' key is mixed in only while
+   one is active. The orbit overlay's CPU orbit (`Masses::orbit_points`) takes the hop.
+2. **The shader.** No pipeline constant of its own: a frame with elements takes the masses' pipelines
+   (`MASSES`), which already leave out every shortcut that assumes the fractal's own step and write no
+   distance estimate, as the hop needs. `optics_hop` (core `optics::hop` in df32) runs after the masses'
+   pull in the direct loop and its chunk twin, behind a uniform branch on `optic_head.x`, so a frame with
+   masses only runs as before. Settings in df32 (`optic_rows`: five rows an element, a header and the
+   softness's reciprocals, after the masses' rows). The resolve pass drops the distance estimate when
+   `optic_head.x` is set, as for masses.
+3. **Direct mode only.** An export past direct arithmetic's reach is refused (`GpuError::OpticsTooDeep`, in
+   `masses_whole_guard`, which every export path calls); the window's deeper frames run without the
+   elements (the perturbation loops have no hop yet). Step 4 brings both.
+4. **The command line.** `--element line,AX,AY,BX,BY | lens,...,FOCAL | arc,...,BULGE | parabola,VX,VY,FX,FY,HALF`
+   with an optional STRENGTH (up to four), `--element-softness S` (0 to 1); a value `held` would repair is
+   refused, and so is a family the masses do not take.
+5. **Bit for bit.** Against main's build (8514 `g8b36d8c`, the same code as main): the 21 shallow and 11 deep
+   gate renders without masses, and 10 renders WITH masses and no element (direct, df32 1e10x and floatexp
+   1e30x, both falloffs, momentum, a Julia set, a motion preset, a trap, Burning Ship): all identical. `--gputest`: its 131 verdict
+   lines word for word main's. Masses only, the frame time against main's (three interleaved rounds, the
+   user's app open): one mass 27.0 against 25.7 ms, four 44.1 against 48.0, within the noise.
+6. **Against the float64 twin** (`twin_optics.py`, core `optics::hop` ported line by line, every pixel of
+   400x300 direct renders): 0.07 to 1% of pixels off by more than 1.5 counts on the overview with each element,
+   4.5% with all four and with the parabola at 12x, 24% inside/outside at a line through the set at 1e4x. Not
+   the hop: the direct loop's df32 additions keep no error term (`EFT_ADD_RESIDUALS` off outside
+   `--gputest`), so it adds at about f32's precision, and the twin given a relative error of 1e-7 at every step
+   disagrees with itself as much: 0.93 against 1.02% (line), 4.8 against 4.6% (all four), 4.76 against 4.46%
+   (parabola 12x), 0.07 against 0.06% (no element); the 1e4x view moves 22% for a move of 1e-14. ⛔A single
+   move of c (or noise of 1e-14) read 13 to 20 times under: chaotic regions feel per-step error far more than
+   a moved c. At 48 bits every operation, 22 of 24 mismatched pixels came out as the twin's count, none as
+   the app's: so it is the card's f32 additions, not 48 bits.
+7. **The price** (RTX 3080, `price_optics.sh`: the all-inside view, 800x500 at 4,000 iterations, the
+   exact-repeat check off; plain 13.9 ms): an element no orbit reaches costs its tests, 1.2 to 1.4 plain steps
+   a step (line, arc, lens) and 2.6 (parabola); four 5.5; a line met nearly every step (through the point the
+   orbits spiral into) 2.7, four met 12.1. Priced 4, 7, 10 and 13 extra direct steps for 1 to 4 (`optics_steps`).
+   One chain (16x16 at 200,000 iterations): 1.0 to 1.06 us a step for one element, 7.0 for four met, priced at
+   four times (`masses_serial_ms`). The perturbation modes' prices leave elements out until step 4.
+8. **Looked at:** the overview with a parabola, a Julia set with a lens, a mass with a lens (renders), and the
+   live window with a parabola (`--shot`, both panes). The Masses panel does not know the elements yet (step 6).
+9. **Open:** an element no orbit reaches costs as much as one met now and then: a test of the hop's bounding
+   box against the element's would make it nearly free. Not on PLUTO's cards yet.

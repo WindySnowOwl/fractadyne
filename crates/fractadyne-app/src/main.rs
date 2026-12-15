@@ -662,6 +662,110 @@ pub(crate) fn exit(code: i32) -> ! {
 /// reason it was ever noticed is that somebody looked at the picture. Every option that steers a
 /// render or a comparison goes through here now, so an unreadable value is a message, not a
 /// plausible-looking result.
+/// The mirrors and lenses of the command line (design/optics.md): `--element KIND,...` up to four,
+/// `--element-softness S`. A value `Element::held` or `Optics::new` would repair is refused instead:
+/// a typed setting is never changed without a word.
+fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
+    use fractadyne_core::optics::{
+        Element, Optics, Shape, BULGE_MAX, BULGE_MIN, ELEMENTS_MAX, LENGTH_MIN, SOFTNESS_DEFAULT,
+        SOFTNESS_MAX,
+    };
+    let given: Vec<&String> = args
+        .windows(2)
+        .filter(|w| w[0] == "--element")
+        .map(|w| &w[1])
+        .collect();
+    if given.len() > ELEMENTS_MAX {
+        eprintln!(
+            "fractadyne: --element: at most {ELEMENTS_MAX} mirrors and lenses, not {}.",
+            given.len()
+        );
+        crate::exit(2)
+    }
+    let shapes = "line,AX,AY,BX,BY or lens,AX,AY,BX,BY,FOCAL or arc,AX,AY,BX,BY,BULGE or parabola,VX,VY,FX,FY,HALF, then STRENGTH if wanted (default 1)";
+    let mut list = Vec::new();
+    for a in &given {
+        let parts: Vec<&str> = a.split(',').map(str::trim).collect();
+        let kind = parts[0].to_ascii_lowercase();
+        let need = if kind == "line" { 5 } else { 6 };
+        if !["line", "lens", "arc", "parabola"].contains(&kind.as_str())
+            || !(need..=need + 1).contains(&parts.len())
+        {
+            eprintln!("fractadyne: --element '{a}': give {shapes}, separated by commas.");
+            crate::exit(2)
+        }
+        let num = |k: usize| {
+            let v = arg_parse::<f64>("--element", parts[k], "a number");
+            if !v.is_finite() {
+                eprintln!(
+                    "fractadyne: --element '{a}': {} is not a finite number.",
+                    parts[k]
+                );
+                crate::exit(2)
+            }
+            v
+        };
+        let (ax, ay, bx, by) = (num(1), num(2), num(3), num(4));
+        if (bx - ax).hypot(by - ay) <= LENGTH_MIN {
+            eprintln!(
+                "fractadyne: --element '{a}': its two points must be more than {LENGTH_MIN} apart."
+            );
+            crate::exit(2)
+        }
+        let extra = if need == 6 { num(5) } else { 0.0 };
+        let shape = match kind.as_str() {
+            "line" => Shape::Line { ax, ay, bx, by },
+            "lens" if extra.abs() >= LENGTH_MIN => Shape::Lens {
+                ax,
+                ay,
+                bx,
+                by,
+                focal: extra,
+            },
+            "arc" if (BULGE_MIN..=BULGE_MAX).contains(&extra.abs()) => Shape::Arc {
+                ax,
+                ay,
+                bx,
+                by,
+                bulge: extra,
+            },
+            "parabola" if extra >= LENGTH_MIN => Shape::Parabola {
+                vx: ax,
+                vy: ay,
+                fx: bx,
+                fy: by,
+                half: extra,
+            },
+            _ => {
+                let rule = match kind.as_str() {
+                    "lens" => format!("FOCAL must be at least {LENGTH_MIN} in size (negative spreads)"),
+                    "arc" => format!("BULGE must be {BULGE_MIN} to {BULGE_MAX} in size (1 is a half circle; negative bulges the other way)"),
+                    _ => format!("HALF must be {LENGTH_MIN} or more"),
+                };
+                eprintln!("fractadyne: --element '{a}': {rule}.");
+                crate::exit(2)
+            }
+        };
+        let strength = if parts.len() > need { num(need) } else { 1.0 };
+        list.push(Element { shape, strength });
+    }
+    let softness = match args
+        .windows(2)
+        .find(|w| w[0] == "--element-softness")
+        .map(|w| w[1].as_str())
+    {
+        None => SOFTNESS_DEFAULT,
+        Some(v) => match v.trim().parse::<f64>() {
+            Ok(s) if (0.0..=SOFTNESS_MAX).contains(&s) => s,
+            _ => {
+                eprintln!("fractadyne: --element-softness '{v}': a number from 0 (hard edges) to {SOFTNESS_MAX}.");
+                crate::exit(2)
+            }
+        },
+    };
+    Optics::new(list, softness)
+}
+
 fn arg_parse<T: std::str::FromStr>(name: &str, s: &str, expect: &str) -> T {
     match s.parse::<T>() {
         Ok(v) => v,
@@ -10269,11 +10373,15 @@ impl FractadyneApp {
         let momentum_arg = value_of("--mass-momentum");
         let time_arg = value_of("--mass-time");
         let preset_arg = value_of("--mass-preset");
+        let optics_args = args
+            .iter()
+            .any(|a| a == "--element" || a == "--element-softness");
         if mass_args.is_empty()
             && falloff_arg.is_none()
             && momentum_arg.is_none()
             && time_arg.is_none()
             && preset_arg.is_none()
+            && !optics_args
         {
             return;
         }
@@ -10282,7 +10390,12 @@ impl FractadyneApp {
             crate::exit(2)
         }
         if self.render_cli.run && !self.fractal.takes_masses() {
-            eprintln!("fractadyne: --mass: masses apply to the Mandelbrot set, the Multibrot sets and Burning Ship (and their Julia sets) only.");
+            let what = if mass_args.is_empty() {
+                "--element: mirrors and lenses"
+            } else {
+                "--mass: masses"
+            };
+            eprintln!("fractadyne: {what} apply to the Mandelbrot set, the Multibrot sets and Burning Ship (and their Julia sets) only.");
             crate::exit(2)
         }
         let preset = preset_arg.map(|name| match Preset::from_key(name.trim()) {
@@ -10384,6 +10497,7 @@ impl FractadyneApp {
             }
             None => Masses::new(list, falloff, momentum).with_motion(motion),
         };
+        let masses = masses.with_optics(cli_optics(args));
         self.masses = Some(masses);
         self.cli_masses = self.masses.clone();
         // With masses there is no distance estimate (`caps_now`): a distance coloring or effect asked

@@ -170,6 +170,72 @@ pub(crate) struct IterUniforms {
     /// masses. Rows of their own after the standing waves', so no field moved.
     pub(crate) mass_head: [u32; 4],
     pub(crate) mass_rows: [[f32; 4]; 12],
+    /// THE MIRRORS AND LENSES (the shader's `optic_head`, `optic_soft` and `optic_rows`,
+    /// design/optics.md): how many and whether hard, the softness's reciprocals, then five rows an
+    /// element, every value in df32 ([`optic_rows`]); zeros without. Rows of their own after the
+    /// masses', so no field moved.
+    pub(crate) optic_head: [u32; 4],
+    pub(crate) optic_soft: [f32; 4],
+    pub(crate) optic_rows: [[f32; 4]; OPTIC_ROWS],
+}
+
+/// Five rows an element, four elements ([`optic_rows`]).
+pub(crate) const OPTIC_ROWS: usize = 5 * fractadyne_core::optics::ELEMENTS_MAX;
+
+/// The mirrors' and lenses' rows for the shader (`optic_head`, `optic_soft`, `optic_rows`):
+/// `(count, 1 when hard, 0, 0)`; `(1/softness hi, lo, 2/softness hi, lo)`; then for each active
+/// element ([`fractadyne_core::optics::Geom`]) its anchor `a`, its unit vector `u`, `(len hi, lo,
+/// extra hi, lo)`, a lens's middle, and `(kind, strength hi, strength lo, 0)`, each value in df32 so
+/// the direct path follows the settings to df32's reach. Zeros without an active element: the
+/// shader's hop is skipped (a uniform branch inside the masses' pipelines).
+pub(crate) fn optic_rows(
+    masses: Option<&fractadyne_core::masses::Masses>,
+) -> ([u32; 4], [f32; 4], [[f32; 4]; OPTIC_ROWS]) {
+    use fractadyne_core::optics::Kind;
+    let mut rows = [[0.0f32; 4]; OPTIC_ROWS];
+    let Some(o) = masses.map(|m| m.optics()).filter(|o| o.active()) else {
+        return ([0; 4], [0.0; 4], rows);
+    };
+    let geoms = o.geoms();
+    let pair = |a: f64, b: f64| {
+        let (x, y) = (df32_of(a), df32_of(b));
+        [x[0], x[1], y[0], y[1]]
+    };
+    for (k, g) in geoms
+        .iter()
+        .enumerate()
+        .take(fractadyne_core::optics::ELEMENTS_MAX)
+    {
+        let kind = match g.kind {
+            Kind::Line => 0.0,
+            Kind::Arc => 1.0,
+            Kind::Parabola => 2.0,
+            Kind::Lens => 3.0,
+        };
+        let s = df32_of(g.strength);
+        rows[5 * k] = pair(g.a.0, g.a.1);
+        rows[5 * k + 1] = pair(g.u.0, g.u.1);
+        rows[5 * k + 2] = pair(g.len, g.extra);
+        rows[5 * k + 3] = pair(g.mid.0, g.mid.1);
+        rows[5 * k + 4] = [kind, s[0], s[1], 0.0];
+    }
+    let soft = o.softness();
+    let hard = soft == 0.0;
+    let soft_row = if hard {
+        [0.0; 4]
+    } else {
+        pair(1.0 / soft, 2.0 / soft)
+    };
+    (
+        [
+            geoms.len().min(fractadyne_core::optics::ELEMENTS_MAX) as u32,
+            u32::from(hard),
+            0,
+            0,
+        ],
+        soft_row,
+        rows,
+    )
 }
 
 /// An `f64` as df32, (hi, lo): hi the nearest f32, lo the nearest f32 to what is left.
@@ -186,7 +252,7 @@ fn df32_of(v: f64) -> [f32; 2] {
 /// ([`fractadyne_core::masses::Masses::active`]): such a frame takes the pipelines without the term.
 pub(crate) fn mass_rows(masses: Option<&fractadyne_core::masses::Masses>) -> ([u32; 4], [[f32; 4]; 12]) {
     let mut rows = [[0.0f32; 4]; 12];
-    let Some(m) = masses.filter(|m| m.active()) else {
+    let Some(m) = masses.filter(|m| m.pulls()) else {
         return ([0; 4], rows);
     };
     for (k, mass) in m.list().iter().enumerate().take(4) {
@@ -7194,6 +7260,9 @@ impl CallbackTrait for MandelbrotParams {
                 .1,
                 mass_head: mass_rows(self.masses.as_ref()).0,
                 mass_rows: mass_rows(self.masses.as_ref()).1,
+                optic_head: optic_rows(self.masses.as_ref()).0,
+                optic_soft: optic_rows(self.masses.as_ref()).1,
+                optic_rows: optic_rows(self.masses.as_ref()).2,
             };
             // A split pass is a single full-frame pass by definition (`MandelbrotParams::split`).
             let split_on = self.split[0] > 1 && self.chunk_range.is_none() && self.tile.is_none();

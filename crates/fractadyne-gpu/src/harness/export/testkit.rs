@@ -265,6 +265,9 @@ pub fn render_iter_chunked_timed(
         trap_in_wave: [0; 4],
         mass_head: crate::mass_rows(req.masses.as_ref()).0,
         mass_rows: crate::mass_rows(req.masses.as_ref()).1,
+        optic_head: crate::optic_rows(req.masses.as_ref()).0,
+        optic_soft: crate::optic_rows(req.masses.as_ref()).1,
+        optic_rows: crate::optic_rows(req.masses.as_ref()).2,
     };
 
     // One bounded submission per iteration range; poll-wait between them so each stays a short,
