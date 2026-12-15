@@ -854,6 +854,7 @@ fn run_orbit(
     julia: bool,
     masses: Option<&crate::masses::Masses>,
     v_out: Option<&mut Vec<[f32; 4]>>,
+    trace: Option<&mut crate::optics::OpticsTrace>,
 ) -> OrbitTail {
     // No schedule with masses: it reckons the derivative of the fractal's own step, which the
     // masses' pull changes (design/masses.md §11).
@@ -864,7 +865,7 @@ fn run_orbit(
     };
     dispatch_orbit(
         bit, out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, masses,
-        v_out,
+        v_out, trace,
     )
     .expect("a BackendChoice variant only exists when its backend is compiled in")
 }
@@ -895,16 +896,19 @@ fn dispatch_orbit(
     fe: Option<&mut Vec<CFloatExp>>,
     masses: Option<&crate::masses::Masses>,
     v_out: Option<&mut Vec<[f32; 4]>>,
+    trace: Option<&mut crate::optics::OpticsTrace>,
 ) -> Option<OrbitTail> {
     match bit {
         0 => Some(run_orbit_carrier::<BigFloat>(
-            out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, masses, v_out,
+            out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, masses,
+            v_out, trace,
         )),
         // The masses' pull is computed in the carrier (`Masses::force_bf`): the generic loop, never
         // the backend's in-place one, which has no term for it.
         #[cfg(feature = "rug")]
         1 if masses.is_some() => Some(run_orbit_carrier::<rug::Float>(
-            out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, masses, v_out,
+            out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, masses,
+            v_out, trace,
         )),
         #[cfg(feature = "rug")]
         1 => {
@@ -938,7 +942,7 @@ fn dispatch_orbit(
                 }
                 None => Some(run_orbit_carrier::<rug::Float>(
                     out, zx, zy, zpx, zpy, cx, cy, formula, n, max_iter, p, probe, sched, fe, None,
-                    None,
+                    None, None,
                 )),
             }
         }
@@ -971,6 +975,7 @@ fn run_orbit_carrier<B: RefBackend>(
     fe: Option<&mut Vec<CFloatExp>>,
     masses: Option<&crate::masses::Masses>,
     v_out: Option<&mut Vec<[f32; 4]>>,
+    trace: Option<&mut crate::optics::OpticsTrace>,
 ) -> OrbitTail {
     let ctx = B::ctx_for(p);
     let (bzx, bzy) = (B::from_carrier(&zx, ctx), B::from_carrier(&zy, ctx));
@@ -995,6 +1000,7 @@ fn run_orbit_carrier<B: RefBackend>(
         fe,
         pull,
         v_out,
+        trace,
     );
     // Stamp AFTER the work, not before: `crate::backend::status_line` is quoted by the startup
     // log, crash reports and every gate, and must report what ran rather than what was asked for.
@@ -1039,8 +1045,20 @@ fn run_orbit_gen<B: RefBackend>(
     mut fe: Option<&mut Vec<CFloatExp>>,
     masses: Option<(&crate::masses::Masses, usize)>,
     mut v_out: Option<&mut Vec<[f32; 4]>>,
+    mut trace: Option<&mut crate::optics::OpticsTrace>,
 ) -> (B, B, B, B, bool) {
     let mut escaped = false;
+    // THE MIRRORS AND LENSES (design/optics.md step 4): the hop from Z_n to the step's end, after the
+    // masses' pull, at the build's precision; `trace` takes each step's meetings (t and s exact, which
+    // element and root) for the GPU's difference step, which works out everything else again.
+    let optics = masses
+        .filter(|(m, _)| m.optics().active())
+        .map(|(m, p)| (m.optics(), p));
+    if let (Some(tr), Some(_)) = (trace.as_deref_mut(), optics) {
+        if tr.start.is_empty() {
+            tr.start.push(0);
+        }
+    }
     let escape2 = ref_escape2(formula);
     // THE MASSES' MOMENTUM (design/masses.md §17): v ← μ·v + Σ F(Z_n), Z_{n+1} = f(Z_n, c) + v, from
     // v₀ = 0. The velocity rides in Phoenix's previous-iterate slot (`zpx`, `zpy`, no formula with
@@ -1084,6 +1102,20 @@ fn run_orbit_gen<B: RefBackend>(
                     nzx = nzx.fadd(&fx, ctx);
                     nzy = nzy.fadd(&fy, ctx);
                 }
+            }
+        }
+        if let Some((o, p)) = optics {
+            let ((wx, wy), stages) = o.hop_hp(
+                &zx.to_carrier(ctx),
+                &zy.to_carrier(ctx),
+                &nzx.to_carrier(ctx),
+                &nzy.to_carrier(ctx),
+                p,
+            );
+            nzx = B::from_carrier(&wx, ctx);
+            nzy = B::from_carrier(&wy, ctx);
+            if let Some(tr) = trace.as_deref_mut() {
+                tr.push_step(&stages);
             }
         }
         if formula == formula::PHOENIX {
@@ -1153,7 +1185,7 @@ pub fn reference_orbit_t_in(
     p: usize,
 ) -> (Vec<[f32; 4]>, u32, OrbitTail) {
     reference_orbit_t_rec(
-        backend, z0x, z0y, cx, cy, formula, max_iter, p, None, false, None, None,
+        backend, z0x, z0y, cx, cy, formula, max_iter, p, None, false, None, None, None,
     )
 }
 
@@ -1187,7 +1219,7 @@ pub fn reference_orbit_julia_t_in(
     p: usize,
 ) -> (Vec<[f32; 4]>, u32, OrbitTail) {
     reference_orbit_t_rec(
-        backend, z0x, z0y, cx, cy, formula, max_iter, p, None, true, None, None,
+        backend, z0x, z0y, cx, cy, formula, max_iter, p, None, true, None, None, None,
     )
 }
 
@@ -1229,6 +1261,31 @@ pub fn reference_orbit_masses_vt(
     p: usize,
     julia: bool,
 ) -> (Vec<[f32; 4]>, u32, OrbitTail, Vec<[f32; 4]>) {
+    let (orbit, len, tail, v, _) =
+        reference_orbit_masses_ovt(z0x, z0y, cx, cy, formula, masses, max_iter, p, julia);
+    (orbit, len, tail, v)
+}
+
+/// [`reference_orbit_masses_vt`] and, with mirrors or lenses (design/optics.md step 4), what each step's
+/// hop met ([`crate::optics::OpticsTrace`]: `start` one longer than the steps); empty without.
+#[allow(clippy::too_many_arguments)]
+pub fn reference_orbit_masses_ovt(
+    z0x: &BigFloat,
+    z0y: &BigFloat,
+    cx: &BigFloat,
+    cy: &BigFloat,
+    formula: u32,
+    masses: &crate::masses::Masses,
+    max_iter: u32,
+    p: usize,
+    julia: bool,
+) -> (
+    Vec<[f32; 4]>,
+    u32,
+    OrbitTail,
+    Vec<[f32; 4]>,
+    crate::optics::OpticsTrace,
+) {
     let masses = Some(masses).filter(|m| m.active());
     let mut v = Vec::new();
     let sink = masses.filter(|m| m.momentum() != 0.0).map(|_| {
@@ -1236,6 +1293,8 @@ pub fn reference_orbit_masses_vt(
         v.push([0.0; 4]); // V_0
         &mut v
     });
+    let mut trace = crate::optics::OpticsTrace::default();
+    let trace_sink = masses.filter(|m| m.optics().active()).map(|_| &mut trace);
     let (orbit, len, tail) = reference_orbit_t_rec(
         crate::backend::selected(),
         z0x,
@@ -1249,8 +1308,9 @@ pub fn reference_orbit_masses_vt(
         julia,
         masses,
         sink,
+        trace_sink,
     );
-    (orbit, len, tail, v)
+    (orbit, len, tail, v, trace)
 }
 
 /// [`reference_orbit_t_in`] that can also record the orbit extended-range into `fe`
@@ -1270,6 +1330,7 @@ fn reference_orbit_t_rec(
     julia: bool,
     masses: Option<&crate::masses::Masses>,
     v_out: Option<&mut Vec<[f32; 4]>>,
+    trace: Option<&mut crate::optics::OpticsTrace>,
 ) -> (Vec<[f32; 4]>, u32, OrbitTail) {
     let bit = backend.bit();
     let mut out = Vec::with_capacity(max_iter as usize + 1);
@@ -1286,7 +1347,7 @@ fn reference_orbit_t_rec(
     }
     let tail = run_orbit(
         &mut out, bit, zx, zy, zpx, zpy, cx, cy, formula, 0, max_iter, p, None, fe, julia, masses,
-        v_out,
+        v_out, trace,
     );
     let len = out.len() as u32;
     (out, len, tail)
@@ -1369,7 +1430,7 @@ fn reference_orbit_periodic_until_in(
 ) -> (Vec<[f32; 4]>, u32, OrbitTail) {
     if formula != formula::MANDELBROT || !z0x.is_zero() || !z0y.is_zero() {
         return reference_orbit_t_rec(
-            backend, z0x, z0y, cx, cy, formula, max_iter, p, fe, false, None, None,
+            backend, z0x, z0y, cx, cy, formula, max_iter, p, fe, false, None, None, None,
         );
     }
     let mut probe = PeriodProbe::new(log2_span);
@@ -1396,6 +1457,7 @@ fn reference_orbit_periodic_until_in(
         Some(&mut probe),
         fe,
         false,
+        None,
         None,
         None,
     );
@@ -1448,6 +1510,7 @@ pub fn extend_reference_orbit(
         tail.sched,
         None,
         tail.masses.as_ref(),
+        None,
         None,
     );
     let Some(new_tail) = extended else {

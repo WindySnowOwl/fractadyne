@@ -422,6 +422,202 @@ impl Optics {
     }
 }
 
+// ---- what a reference orbit's hops met (design step 4) -----------------------------------------
+
+/// One meeting of a reference hop: its root (exact, from the hop at the build's precision), which
+/// element (of [`Optics::geoms`]) and which of its roots.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Meeting {
+    pub r: Root<f64>,
+    pub elem: u8,
+    pub root: u8,
+}
+
+impl Meeting {
+    pub fn of(h: &Hit<f64>) -> Meeting {
+        Meeting {
+            r: h.r,
+            elem: h.elem as u8,
+            root: h.root as u8,
+        }
+    }
+}
+
+/// A root of the reference's that is close to a boundary (t near 0 or 1, s near 0 or 1: within
+/// [`FIX_MARGIN`]), or a curve the reference's ray only just grazes, as the build found it exactly:
+/// worked out again from rounded values it could fall on the wrong side, and a pixel beside it would
+/// then meet the element when its own orbit does not, or not when it does (design §13). `root` 2 is a
+/// grazing curve's discriminant, `disc` (its roots, if any, follow as fixes of their own).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fix {
+    pub stage: u8,
+    pub elem: u8,
+    pub root: u8,
+    pub r: Root<f64>,
+    pub disc: f64,
+}
+
+/// How close to a boundary a reference root must be for its exact value to be kept ([`Fix`]): far
+/// above the card's error in working it out again (its additions keep no error term, design §12 item 6).
+pub const FIX_MARGIN: f64 = 1e-4;
+
+/// What each step of a reference orbit met: step n (from Z_n to Z_{n+1}) holds
+/// `meetings[start[n]..start[n + 1]]` and `fixes[fix_start[n]..fix_start[n + 1]]`. All the deep
+/// difference step stores: the rest of each stage (its start, its end, every element's roots, the
+/// fade's state) it works out again from Z_n, the step's end before the hop and these (design §13).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OpticsTrace {
+    pub start: Vec<u32>,
+    pub meetings: Vec<Meeting>,
+    pub fix_start: Vec<u32>,
+    pub fixes: Vec<Fix>,
+}
+
+impl OpticsTrace {
+    /// Add one step's meetings and fixes, from its stages ([`Optics::hop_hp`]).
+    pub fn push_step(&mut self, stages: &[Stage]) {
+        if self.start.is_empty() {
+            self.start.push(0);
+            self.fix_start.push(0);
+        }
+        for h in stages.iter().filter_map(|s| s.hit) {
+            self.meetings.push(Meeting::of(&h));
+        }
+        for (k, st) in stages.iter().enumerate() {
+            for (i, (rs, aux)) in st.roots.iter().enumerate() {
+                let fix = |root: u8, r: Root<f64>, disc: f64| Fix {
+                    stage: k as u8,
+                    elem: i as u8,
+                    root,
+                    r,
+                    disc,
+                };
+                let grazing = aux.len() == 5 && aux[3].abs() <= FIX_MARGIN * aux[1] * aux[1];
+                if grazing {
+                    let zero = Root {
+                        t: 0.0,
+                        s: 0.0,
+                        tc: 0.0,
+                        sc: 0.0,
+                    };
+                    self.fixes.push(fix(2, zero, aux[3]));
+                }
+                for (j, r) in rs.iter().enumerate() {
+                    if let Some(r) = r {
+                        if grazing || r.margin() < FIX_MARGIN {
+                            self.fixes.push(fix(j as u8, *r, f64::NAN));
+                        }
+                    }
+                }
+            }
+        }
+        self.start.push(self.meetings.len() as u32);
+        self.fix_start.push(self.fixes.len() as u32);
+    }
+
+    /// Step n's meetings and fixes (none past the end).
+    pub fn step(&self, n: usize) -> (&[Meeting], &[Fix]) {
+        let span = |s: &[u32]| match (s.get(n), s.get(n + 1)) {
+            (Some(&a), Some(&b)) => Some((a as usize, b as usize)),
+            _ => None,
+        };
+        (
+            span(&self.start).map_or(&[][..], |(a, b)| &self.meetings[a..b]),
+            span(&self.fix_start).map_or(&[][..], |(a, b)| &self.fixes[a..b]),
+        )
+    }
+}
+
+impl Optics {
+    /// The stages of a reference hop from z to w (both `f64`, as the card holds them), rebuilt from its
+    /// `meetings` and `fixes`: each stage's roots worked out again, then the fixes' exact ones put in
+    /// (a grazing curve's discriminant first, its roots then only as fixed), and the meeting's own; the
+    /// fade's state stepped on as the hop does.
+    pub fn stages_of(
+        &self,
+        z: (f64, f64),
+        w: (f64, f64),
+        meetings: &[Meeting],
+        fixes: &[Fix],
+    ) -> Vec<Stage> {
+        let g = self.geoms();
+        let soft = self.softness;
+        let (mut z, mut w) = (P::new(z.0, z.1), P::new(w.0, w.1));
+        let (mut left, mut flown, mut rest) = (BUDGET, 0.0, 1.0);
+        let mut out = Vec::with_capacity(meetings.len() + 1);
+        for k in 0..=meetings.len() {
+            let d = w.sub(&z);
+            let mut roots: Vec<StageRoots> = g
+                .iter()
+                .map(|e| {
+                    let r = roots(e, &z, &d);
+                    (r.r, r.aux)
+                })
+                .collect();
+            let here = fixes.iter().filter(|f| usize::from(f.stage) == k);
+            for f in here.clone().filter(|f| f.root == 2) {
+                if let Some(rs) = roots.get_mut(usize::from(f.elem)) {
+                    rs.1[3] = f.disc;
+                    rs.1[4] = f.disc.max(0.0).sqrt();
+                    rs.0 = [None, None];
+                }
+            }
+            for f in here.filter(|f| f.root < 2) {
+                if let Some(rs) = roots.get_mut(usize::from(f.elem)) {
+                    rs.0[usize::from(f.root)] = Some(f.r);
+                }
+            }
+            let hit = meetings.get(k).map(|m| {
+                let (i, j) = (usize::from(m.elem), usize::from(m.root));
+                if let Some(rs) = roots.get_mut(i) {
+                    rs.0[j] = Some(m.r);
+                }
+                Hit {
+                    r: m.r,
+                    elem: i,
+                    root: j,
+                }
+            });
+            out.push(Stage {
+                z: z.f64(),
+                w: w.f64(),
+                d: d.f64(),
+                roots,
+                hit,
+                left,
+                flown,
+                rest,
+            });
+            let Some(h) = hit else { break };
+            let e = &g[h.elem];
+            let q = z.add(&d.scale(&h.r.t));
+            let r = d.scale(&h.r.tc);
+            flown += h.r.t * rest;
+            rest *= h.r.tc;
+            let f = fade(&(flown / (flown + rest)), &h.r.s, &h.r.sc, soft);
+            flown *= 1.0 - f;
+            let used = f.min(left);
+            w = w.add(&turn(e, &q, &r).sub(&r).scale(&(used * e.strength)));
+            z = q;
+            left -= used;
+        }
+        out
+    }
+
+    /// [`Optics::delta_hop`] from a reference hop's stored meetings and fixes ([`Optics::stages_of`]):
+    /// what the card's deep difference step computes, in `f64`.
+    pub fn delta_hop_from(
+        &self,
+        z: (f64, f64),
+        w: (f64, f64),
+        (meetings, fixes): (&[Meeting], &[Fix]),
+        dz: (f64, f64),
+        dw: (f64, f64),
+    ) -> (f64, f64) {
+        self.delta_hop(&self.stages_of(z, w, meetings, fixes), dz, dw)
+    }
+}
+
 // ---- the arithmetic ------------------------------------------------------------------------------
 
 /// The arithmetic a hop is worked in: `f64` or [`Hp`].
@@ -621,21 +817,69 @@ fn dramp(x: f64, dx: f64) -> f64 {
     }
 }
 
-fn near_end<N: Arith>(s: &N) -> N {
+/// How near the nearer end the place `s` along an element is (`sc` = 1 − s, kept apart).
+fn near_end<N: Arith>(s: &N, sc: &N) -> N {
     if s.sub(&s.of(0.5)).sign() < 0 {
         s.clone()
     } else {
-        s.of(1.0).sub(s)
+        sc.clone()
     }
 }
 
 /// The share of the turn a meeting gives at `x` (the way flown, F / (F + R)) and `s` (where along
-/// the element), before its strength.
-fn fade<N: Arith>(x: &N, s: &N, soft: f64) -> N {
+/// the element, `sc` = 1 − s), before its strength.
+fn fade<N: Arith>(x: &N, s: &N, sc: &N, soft: f64) -> N {
     if soft == 0.0 {
         return x.of(1.0);
     }
-    ramp(&x.div(&x.of(soft))).mul(&ramp(&near_end(s).mul(&s.of(2.0 / soft))))
+    ramp(&x.div(&x.of(soft))).mul(&ramp(&near_end(s, sc).mul(&s.of(2.0 / soft))))
+}
+
+/// A root: where along the ray (t) and along the element (s), with their distances to 1 (tc = 1 − t,
+/// sc = 1 − s) kept apart, so a root a hair short of an end, or a hop that ends a hair short of an
+/// element, keeps every digit there (design §13: an end decided wrong by 1e-16 is an error of 1e-32
+/// at any depth).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Root<N> {
+    pub t: N,
+    pub s: N,
+    pub tc: N,
+    pub sc: N,
+}
+
+impl<N: Arith> Root<N> {
+    fn of(t: N, s: N) -> Root<N> {
+        let (tc, sc) = (t.of(1.0).sub(&t), s.of(1.0).sub(&s));
+        Root { t, s, tc, sc }
+    }
+
+    fn f64(&self) -> Root<f64> {
+        Root {
+            t: self.t.f64(),
+            s: self.s.f64(),
+            tc: self.tc.f64(),
+            sc: self.sc.f64(),
+        }
+    }
+
+    /// Whether it is a meeting past `tmin`: 0 < t − tmin, t ≤ 1, 0 ≤ s ≤ 1.
+    fn inside(&self, tmin: &N) -> bool {
+        self.t.sub(tmin).sign() > 0
+            && self.tc.sign() >= 0
+            && self.s.sign() >= 0
+            && self.sc.sign() >= 0
+    }
+}
+
+impl Root<f64> {
+    /// How close to a boundary it is: the least of t, 1 − t, s and 1 − s in size.
+    fn margin(&self) -> f64 {
+        self.t
+            .abs()
+            .min(self.tc.abs())
+            .min(self.s.abs())
+            .min(self.sc.abs())
+    }
 }
 
 // ---- one element ---------------------------------------------------------------------------------
@@ -644,7 +888,7 @@ fn fade<N: Arith>(x: &N, s: &N, soft: f64) -> N {
 /// element), and what the difference step needs.
 #[derive(Clone, Debug)]
 struct RootsN<N> {
-    r: [Option<(N, N)>; 2],
+    r: [Option<Root<N>>; 2],
     /// Line and lens: `[D]`; curves: `[A, B, G, disc, √disc]` (√disc 0 when disc ≤ 0).
     aux: Vec<N>,
 }
@@ -704,7 +948,7 @@ fn roots<N: Arith>(g: &Geom, z: &P<N>, d: &P<N>) -> RootsN<N> {
         let t = p.cross(&u).div(&dn);
         let s = p.cross(d).div(&dn.mul(&z.x.of(g.len)));
         return RootsN {
-            r: [Some((t, s)), None],
+            r: [Some(Root::of(t, s)), None],
             aux: vec![dn],
         };
     }
@@ -733,7 +977,7 @@ fn roots<N: Arith>(g: &Geom, z: &P<N>, d: &P<N>) -> RootsN<N> {
             gg.div(&den)
         };
         let s = along(g, &z.add(&d.scale(&t)));
-        r[j] = Some((t, s));
+        r[j] = Some(Root::of(t, s));
     }
     RootsN {
         r,
@@ -796,43 +1040,36 @@ fn turn<N: Arith>(g: &Geom, q: &P<N>, r: &P<N>) -> P<N> {
     })
 }
 
-/// A meeting: where along the ray and the element, which element, which of its roots.
-#[derive(Clone, Debug)]
-struct HitN<N> {
-    t: N,
-    s: N,
-    elem: usize,
-    root: usize,
+/// A meeting: its root, which element, which of its roots.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit<N> {
+    pub r: Root<N>,
+    pub elem: usize,
+    pub root: usize,
 }
 
 /// The first meeting past `tmin`. The element the ray has just left (`last`) has a root at tmin
 /// that is no meeting: the one of its roots nearest tmin is passed over.
-fn pick<N: Arith>(cands: &[[Option<(N, N)>; 2]], last: Option<usize>, tmin: &N) -> Option<HitN<N>> {
-    let mut best: Option<HitN<N>> = None;
+fn pick<N: Arith>(cands: &[[Option<Root<N>>; 2]], last: Option<usize>, tmin: &N) -> Option<Hit<N>> {
+    let mut best: Option<Hit<N>> = None;
     for (i, rs) in cands.iter().enumerate() {
         let skip = if last == Some(i) {
             rs.iter()
                 .enumerate()
-                .filter_map(|(j, r)| r.as_ref().map(|(t, _)| ((t.f64() - tmin.f64()).abs(), j)))
+                .filter_map(|(j, r)| r.as_ref().map(|r| ((r.t.f64() - tmin.f64()).abs(), j)))
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .map(|(_, j)| j)
         } else {
             None
         };
         for (j, r) in rs.iter().enumerate() {
-            let Some((t, s)) = r else { continue };
+            let Some(r) = r else { continue };
             if Some(j) == skip {
                 continue;
             }
-            let one = t.of(1.0);
-            let inside = t.sub(tmin).sign() > 0
-                && t.sub(&one).sign() <= 0
-                && s.sign() >= 0
-                && s.sub(&one).sign() <= 0;
-            if inside && best.as_ref().is_none_or(|b| t.sub(&b.t).sign() < 0) {
-                best = Some(HitN {
-                    t: t.clone(),
-                    s: s.clone(),
+            if r.inside(tmin) && best.as_ref().is_none_or(|b| r.t.sub(&b.r.t).sign() < 0) {
+                best = Some(Hit {
+                    r: r.clone(),
                     elem: i,
                     root: j,
                 });
@@ -844,8 +1081,8 @@ fn pick<N: Arith>(cands: &[[Option<(N, N)>; 2]], last: Option<usize>, tmin: &N) 
 
 // ---- the hop ---------------------------------------------------------------------------------
 
-/// One element's roots in a [`Stage`]: up to two (t, s), and its `aux` ([`RootsN`]).
-pub type StageRoots = ([Option<(f64, f64)>; 2], Vec<f64>);
+/// One element's roots in a [`Stage`]: up to two, and its `aux` ([`RootsN`]).
+pub type StageRoots = ([Option<Root<f64>>; 2], Vec<f64>);
 
 /// One stage of a reference hop: the ray as it stood, what every element made of it, and the
 /// meeting it took (none on the last stage), in `f64` for the difference step.
@@ -856,8 +1093,8 @@ pub struct Stage {
     pub d: (f64, f64),
     /// Per element.
     pub roots: Vec<StageRoots>,
-    /// The meeting taken: (t, s, element, root).
-    pub hit: Option<(f64, f64, usize, usize)>,
+    /// The meeting taken.
+    pub hit: Option<Hit<f64>>,
     /// The budget left, the way flown F and what was left of the hop R, as the stage began.
     pub left: f64,
     pub flown: f64,
@@ -895,12 +1132,16 @@ fn hop<N: Arith>(
                     .iter()
                     .map(|r| {
                         (
-                            r.r.clone().map(|o| o.map(|(t, s)| (t.f64(), s.f64()))),
+                            r.r.clone().map(|o| o.map(|r| r.f64())),
                             r.aux.iter().map(Arith::f64).collect(),
                         )
                     })
                     .collect(),
-                hit: hit.as_ref().map(|h| (h.t.f64(), h.s.f64(), h.elem, h.root)),
+                hit: hit.as_ref().map(|h| Hit {
+                    r: h.r.f64(),
+                    elem: h.elem,
+                    root: h.root,
+                }),
                 left: left.f64(),
                 flown: flown.f64(),
                 rest: rest.f64(),
@@ -908,11 +1149,11 @@ fn hop<N: Arith>(
         }
         let Some(h) = hit else { return w };
         let e = &g[h.elem];
-        let q = z.add(&d.scale(&h.t));
+        let q = z.add(&d.scale(&h.r.t));
         let r = w.sub(&q);
-        flown = flown.add(&h.t.mul(&rest));
-        rest = rest.mul(&h.t.of(1.0).sub(&h.t));
-        let f = fade(&flown.div(&flown.add(&rest)), &h.s, soft);
+        flown = flown.add(&h.r.t.mul(&rest));
+        rest = rest.mul(&h.r.tc);
+        let f = fade(&flown.div(&flown.add(&rest)), &h.r.s, &h.r.sc, soft);
         flown = flown.mul(&f.of(1.0).sub(&f));
         let used = if f.sub(&left).sign() <= 0 {
             f
@@ -936,8 +1177,29 @@ fn v(p: (f64, f64)) -> V {
     P::new(p.0, p.1)
 }
 
-/// A pixel's root: (t, s, dt, ds) with dt and ds `None` where only the pixel has the root.
-type PxRoot = Option<(f64, f64, Option<f64>, f64)>;
+/// A pixel's root, and its differences from the reference's (`dt` `None` where only the pixel has
+/// the root).
+#[derive(Clone, Copy, Debug)]
+struct Px {
+    r: Root<f64>,
+    dt: Option<f64>,
+    ds: f64,
+}
+type PxRoot = Option<Px>;
+
+/// The pixel's root from the reference's and the differences: t + dt, 1 − t − dt, s + ds, 1 − s − ds.
+fn px_of(big: &Root<f64>, dt: f64, ds: f64) -> Px {
+    Px {
+        r: Root {
+            t: big.t + dt,
+            s: big.s + ds,
+            tc: big.tc - dt,
+            sc: big.sc - ds,
+        },
+        dt: Some(dt),
+        ds,
+    }
+}
 
 /// Every root of the pixel's ray (the stage's plus `dz` at its start, `dd` along it) at one element.
 fn droots(g: &Geom, st: &Stage, i: usize, dz: &V, dd: &V) -> [PxRoot; 2] {
@@ -945,18 +1207,34 @@ fn droots(g: &Geom, st: &Stage, i: usize, dz: &V, dd: &V) -> [PxRoot; 2] {
     let (z, d) = (v(st.z), v(st.d));
     let full = d.add(dd);
     if matches!(g.kind, Kind::Line | Kind::Lens) {
-        let Some((t, s)) = rs[0] else {
-            return [None, None];
-        };
         let u = v(g.u);
+        let Some(big) = rs[0] else {
+            // The reference's ray has no root here (it runs along the element, or has no length: its
+            // hop ended ON the element). The pixel's own ray may still meet it: its root directly.
+            let zp = z.add(dz);
+            let dn = full.cross(&u);
+            if dn == 0.0 {
+                return [None, None];
+            }
+            let p = v(g.a).sub(&zp);
+            let r = Root::of(p.cross(&u) / dn, p.cross(&full) / (dn * g.len));
+            return [
+                Some(Px {
+                    r,
+                    dt: None,
+                    ds: 0.0,
+                }),
+                None,
+            ];
+        };
         let dd_n = dd.cross(&u);
         let den = aux[0] + dd_n;
         if den == 0.0 {
             return [None, None];
         }
-        let dt = (-dz.cross(&u) - t * dd_n) / den;
-        let ds = ((v(g.a).sub(&z).cross(dd) - dz.cross(&full)) / g.len - s * dd_n) / den;
-        return [Some((t + dt, s + ds, Some(dt), ds)), None];
+        let dt = (-dz.cross(&u) - big.t * dd_n) / den;
+        let ds = ((v(g.a).sub(&z).cross(dd) - dz.cross(&full)) / g.len - big.s * dd_n) / den;
+        return [Some(px_of(&big, dt, ds)), None];
     }
     let (a, b, gg, disc, sq) = (aux[0], aux[1], aux[2], aux[3], aux[4]);
     let p = z.sub(&v(g.a));
@@ -991,20 +1269,21 @@ fn droots(g: &Geom, st: &Stage, i: usize, dz: &V, dd: &V) -> [PxRoot; 2] {
         if den == 0.0 {
             continue;
         }
-        let Some((t, s)) = rs[j] else {
+        let Some(big) = rs[j] else {
             let t = if first {
                 (sgf * n_sq - nb) / na
             } else {
                 ng / den
             };
-            out[j] = Some((
-                t,
-                along(g, &v(st.z).add(dz).add(&full.scale(&t))),
-                None,
-                0.0,
-            ));
+            let s = along(g, &v(st.z).add(dz).add(&full.scale(&t)));
+            out[j] = Some(Px {
+                r: Root::of(t, s),
+                dt: None,
+                ds: 0.0,
+            });
             continue;
         };
+        let (t, s) = (big.t, big.s);
         let d_sq = ddisc / (n_sq + sq);
         let dt = if first != first_form(b.sign(), sg) {
             (if first { sgf * n_sq - nb } else { ng }) / den - t
@@ -1020,15 +1299,19 @@ fn droots(g: &Geom, st: &Stage, i: usize, dz: &V, dd: &V) -> [PxRoot; 2] {
             let (num, den2) = (m.cross(&vv), g.len + m.dot(&vv));
             let (dnum, dden) = (m.cross(&dq), m.dot(&dq));
             if den2 <= 0.0 || den2 + dden <= 0.0 || dden.abs() > 0.5 * den2 {
-                // Far round the circle (or behind it): the pixel's own place.
-                along(g, &z.add(dz).add(&full.scale(&(t + dt)))) - s
+                // Far round the circle (or behind it): the pixel's own place, and 1 − s from it.
+                let own = along(g, &z.add(dz).add(&full.scale(&(t + dt))));
+                let mut p = px_of(&big, dt, own - s);
+                p.r.sc = 1.0 - own;
+                out[j] = Some(p);
+                continue;
             } else {
                 0.5 * ((dnum - num / den2 * dden) / (den2 + dden)) / g.extra
             }
         } else {
             0.5 * v(g.u).cross(&dq) / g.extra
         };
-        out[j] = Some((t + dt, s + ds, Some(dt), ds));
+        out[j] = Some(px_of(&big, dt, ds));
     }
     out
 }
@@ -1090,7 +1373,7 @@ fn dturn(g: &Geom, q: &V, r: &V, dq: &V, dr: &V) -> V {
 fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V {
     let (mut j, mut last, mut met) = (0usize, None, 0usize);
     let (mut dleft, mut dflown, mut drest, mut tmin) = (0.0, 0.0, 0.0, 0.0);
-    let mut own: Option<(f64, f64, usize, usize)> = None;
+    let mut own: Option<Hit<f64>> = None;
     let mut fresh = true;
     for _ in 0..2 * MEETINGS_MAX + 1 {
         let st = &stages[j.min(stages.len() - 1)];
@@ -1102,11 +1385,9 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
             .collect();
         if fresh {
             own = if st.left + dleft > 0.0 && met < MEETINGS_MAX {
-                let cands: Vec<[Option<(f64, f64)>; 2]> = px
-                    .iter()
-                    .map(|rs| rs.map(|r| r.map(|(t, s, _, _)| (t, s))))
-                    .collect();
-                pick(&cands, last, &tmin).map(|h| (h.t, h.s, h.elem, h.root))
+                let cands: Vec<[Option<Root<f64>>; 2]> =
+                    px.iter().map(|rs| rs.map(|p| p.map(|p| p.r))).collect();
+                pick(&cands, last, &tmin)
             } else {
                 None
             };
@@ -1116,34 +1397,47 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
         if own.is_none() && st.hit.is_none() {
             return dw;
         }
-        let f1p = own.map(|o| flown + dflown + o.0 * (rest + drest));
+        let f1p = own.map(|o| flown + dflown + o.r.t * (rest + drest));
         let wp = own.map(|o| {
             fade(
                 &(f1p.unwrap() / (flown + dflown + rest + drest)),
-                &o.1,
+                &o.r.s,
+                &o.r.sc,
                 soft,
             )
         });
-        let f1r = st.hit.map(|h| flown + h.0 * rest);
+        let f1r = st.hit.map(|h| flown + h.r.t * rest);
         let xr = f1r.map(|f| f / (flown + rest));
-        let wr = st.hit.map(|h| fade(&xr.unwrap(), &h.1, soft));
+        let wr = st.hit.map(|h| fade(&xr.unwrap(), &h.r.s, &h.r.sc, soft));
         let joint = match (own, st.hit) {
             (Some(o), Some(h)) => {
-                o.2 == h.2 && o.3 == h.3 && matches!(px[o.2][o.3], Some((_, _, Some(_), _)))
+                o.elem == h.elem
+                    && o.root == h.root
+                    && matches!(px[o.elem][o.root], Some(Px { dt: Some(_), .. }))
             }
             _ => false,
         };
         if joint {
-            let (big_t, big_s, i, root) = st.hit.unwrap();
-            let Some((_, s, Some(dt), ds)) = px[i][root] else {
+            let h = st.hit.unwrap();
+            let (big, i) = (h.r, h.elem);
+            let (big_t, big_s) = (big.t, big.s);
+            let Some(Px {
+                r: p,
+                dt: Some(dt),
+                ds,
+            }) = px[i][h.root]
+            else {
                 unreachable!()
             };
+            let s = p.s;
             let e = &g[i];
-            let (z, d, w) = (v(st.z), v(st.d), v(st.w));
+            let (z, d) = (v(st.z), v(st.d));
             let full = d.add(&dd);
             let q = z.add(&d.scale(&big_t));
             let dq = dz.add(&dd.scale(&big_t)).add(&full.scale(&dt));
-            let (r, dr) = (w.sub(&q), dw.sub(&dq));
+            // The rest of the reference's hop as D (1 − T), not W − Q: exactly 0 where its hop ends on
+            // the element, where W − Q would be rounding noise against the pixel's own small rest.
+            let (r, dr) = (d.scale(&big.tc), dw.sub(&dq));
             let df1 = dflown + drest * big_t + dt * (rest + drest);
             let (wr, xr, f1r) = (wr.unwrap(), xr.unwrap(), f1r.unwrap());
             let dfade = if soft == 0.0 {
@@ -1153,7 +1447,7 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
                 let dx = (df1 - xr * dm_all) / (flown + rest + dm_all);
                 let (a, da) = (ramp(&(xr / soft)), dramp(xr / soft, dx / soft));
                 let hh = 2.0 / soft;
-                let m = near_end(&big_s);
+                let m = near_end(&big_s, &big.sc);
                 let dm = if (big_s < 0.5) == (s < 0.5) {
                     if big_s < 0.5 {
                         ds
@@ -1161,7 +1455,7 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
                         -ds
                     }
                 } else {
-                    near_end(&s) - m
+                    near_end(&s, &p.sc) - m
                 };
                 let (b, db) = (ramp(&(m * hh)), dramp(m * hh, dm * hh));
                 da * b + (a + da) * db
@@ -1183,14 +1477,15 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
             );
             dz = dq;
             dflown = df1 * (1.0 - wr) - dfade * (f1r + df1);
-            drest = drest * (1.0 - big_t) - dt * (rest + drest);
+            drest = drest * big.tc - dt * (rest + drest);
             (last, j, fresh, tmin, met) = (Some(i), j + 1, true, 0.0, met + 1);
             dleft -= dused;
         } else if st.hit.is_none() || (own.is_some() && wp.unwrap() <= wr.unwrap()) {
-            let (t, _, i, _) = own.unwrap();
+            let o = own.unwrap();
+            let (t, i) = (o.r.t, o.elem);
             let e = &g[i];
             let full = v(st.d).add(&dd);
-            let rest_t = 1.0 - t;
+            let rest_t = o.r.tc;
             let used = wp.unwrap().min(left + dleft);
             if rest_t > 0.0 {
                 let r = full.scale(&rest_t);
@@ -1204,9 +1499,10 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
             (last, fresh, tmin, met) = (Some(i), true, t, met + 1);
             dleft -= used;
         } else {
-            let (big_t, _, i, _) = st.hit.unwrap();
+            let h = st.hit.unwrap();
+            let (big_t, i) = (h.r.t, h.elem);
             let e = &g[i];
-            let rest_t = 1.0 - big_t;
+            let rest_t = h.r.tc;
             let used = wr.unwrap().min(left);
             let d = v(st.d);
             let r = d.scale(&rest_t);
@@ -1222,7 +1518,12 @@ fn delta_hop(g: &[Geom], soft: f64, stages: &[Stage], mut dz: V, mut dw: V) -> V
             dleft += used;
             if rest_t > 0.0 {
                 tmin = (tmin - big_t) / rest_t;
-                own = own.map(|o| ((o.0 - big_t) / rest_t, o.1, o.2, o.3));
+                // On the reference's ray from its meeting: t' = (t − T)/(1 − T), so 1 − t' = (1 − t)/(1 − T).
+                own = own.map(|mut o| {
+                    o.r.t = (o.r.t - big_t) / rest_t;
+                    o.r.tc /= rest_t;
+                    o
+                });
             }
         }
     }

@@ -426,7 +426,7 @@ fn a_parabola_sends_rays_along_its_axis_through_its_focus() {
             &P::new(q.x - 0.1, y),
             Some(&mut rec),
         );
-        assert_eq!(rec[0].hit.map(|h| h.2), Some(0));
+        assert_eq!(rec[0].hit.map(|h| h.elem), Some(0));
     }
 }
 
@@ -567,7 +567,7 @@ fn the_difference_step_matches_the_high_precision_hop() {
                 n += 1;
                 let met = |r: &[Stage]| {
                     r.iter()
-                        .filter_map(|s| s.hit.map(|h| (h.2, h.3)))
+                        .filter_map(|s| s.hit.map(|h| (h.elem, h.root)))
                         .collect::<Vec<_>>()
                 };
                 other += usize::from(met(&ra) != met(&rb));
@@ -661,4 +661,312 @@ fn softness_closes_every_seam() {
             "{shapes:?} hard: no seam found, the test is idle"
         );
     }
+}
+
+// ---- step 4: the deep reference and the difference step from its record (design §13) ----
+
+use crate::masses::Masses;
+
+/// The orbit with the elements, sample n as f64 (the samples are df32: hi then lo).
+fn sample(orbit: &[[f32; 4]], n: usize) -> (f64, f64) {
+    let s = orbit[n];
+    (
+        f64::from(s[0]) + f64::from(s[2]),
+        f64::from(s[1]) + f64::from(s[3]),
+    )
+}
+
+/// The reference with mirrors and lenses follows the orbit iterated by hand, z ← hop(z, z² + c) at the
+/// build's bits, and its record holds each step's meetings as the hop met them; elements of strength
+/// 0 build the plain orbit bit for bit.
+#[test]
+fn the_reference_takes_the_hop_and_records_its_meetings() {
+    let p = 256;
+    let o = optics(&[parabola(), lens()], SOFTNESS_DEFAULT);
+    let m = Masses::default().with_optics(o.clone());
+    let (cx, cy) = (hp(-1.15), hp(0.45));
+    let zero = hp(0.0);
+    let (orbit, len, _, _, trace) = crate::reference_orbit_masses_ovt(
+        &zero,
+        &zero,
+        &cx,
+        &cy,
+        crate::formula::MANDELBROT,
+        &m,
+        200,
+        p,
+        false,
+    );
+    assert!(len > 10, "the orbit escaped at once: {len}");
+    let (mut zx, mut zy) = (zero.clone(), zero.clone());
+    let mut met = 0;
+    for n in 0..(len as usize - 1) {
+        let wx = zx
+            .mul(&zx, p, RM)
+            .sub(&zy.mul(&zy, p, RM), p, RM)
+            .add(&cx, p, RM);
+        let wy = zx.mul(&zy, p, RM).mul(&hp(2.0), p, RM).add(&cy, p, RM);
+        let ((nx, ny), stages) = o.hop_hp(&zx, &zy, &wx, &wy, p);
+        let want: Vec<Meeting> = stages
+            .iter()
+            .filter_map(|s| s.hit)
+            .map(|h| Meeting::of(&h))
+            .collect();
+        assert_eq!(trace.step(n).0, &want[..], "step {n}");
+        met += want.len();
+        let (sx, sy) = sample(&orbit, n + 1);
+        let (ex, ey) = (crate::to_f64(&nx), crate::to_f64(&ny));
+        assert!(
+            (sx - ex).abs() <= 1e-13 * ex.abs().max(1.0)
+                && (sy - ey).abs() <= 1e-13 * ey.abs().max(1.0),
+            "step {n}: {sx} {sy} against {ex} {ey}"
+        );
+        (zx, zy) = (nx, ny);
+    }
+    assert!(met > 3, "only {met} meetings: the test is idle");
+    assert_eq!(
+        trace.start.len(),
+        len as usize,
+        "one start a step and one more"
+    );
+    // Strength 0: no element, the plain orbit bit for bit and no record.
+    let weak = Masses::default().with_optics(Optics::new(
+        [Element {
+            shape: parabola(),
+            strength: 0.0,
+        }],
+        0.25,
+    ));
+    let plain =
+        crate::reference_orbit_t(&zero, &zero, &cx, &cy, crate::formula::MANDELBROT, 200, p);
+    let (o2, l2, _, _, t2) = crate::reference_orbit_masses_ovt(
+        &zero,
+        &zero,
+        &cx,
+        &cy,
+        crate::formula::MANDELBROT,
+        &weak,
+        200,
+        p,
+        false,
+    );
+    assert_eq!((o2, l2), (plain.0, plain.1));
+    assert_eq!(t2, OpticsTrace::default());
+}
+
+/// The difference step from the stored record alone (`delta_hop_from`, what the card does) against the
+/// hop at high precision, as `the_difference_step_matches_the_high_precision_hop` holds `delta_hop` from
+/// full stages: the reference's start and end rounded to f64, everything but the meetings and the fixes
+/// (the exact roots near a boundary) worked out again. Without the fixes, a hop aimed at an arc's end at
+/// 1e-40 came out 1.8e-30 off (the end decided on a rounded place).
+#[test]
+fn the_difference_step_from_the_record_matches_the_high_precision_hop() {
+    for (name, shapes) in [
+        ("line", vec![line()]),
+        ("arc", vec![arc()]),
+        ("bowl", vec![bowl()]),
+        ("parabola", vec![parabola()]),
+        (
+            "lens and parabola",
+            vec![
+                Shape::Lens {
+                    ax: -0.7,
+                    ay: -0.6,
+                    bx: -0.7,
+                    by: 0.6,
+                    focal: 0.6,
+                },
+                parabola(),
+            ],
+        ),
+    ] {
+        let o = optics(&shapes, SOFTNESS_DEFAULT);
+        let gs = o.geoms();
+        for size in [2.0, 1e-3, 1e-12, 1e-40] {
+            let mut rng = Rng(29);
+            let (mut n, mut other) = (0, 0);
+            for trial in 0..300 {
+                let z = (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6));
+                let w0 = (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6));
+                let mut w = (hp(w0.0), hp(w0.1));
+                if trial >= 200 {
+                    // The hop ENDS on a line or lens (t = 1 exactly), at a place along it, at P_HP bits:
+                    // where 1 - t decides whether the pixel meets it.
+                    let i = trial % shapes.len();
+                    if matches!(gs[i].kind, Kind::Line | Kind::Lens) {
+                        let s0 = hp(rng.range(0.1, 0.9)).mul(&hp(gs[i].len), P_HP, RM);
+                        w = (
+                            hp(gs[i].a.0).add(&hp(gs[i].u.0).mul(&s0, P_HP, RM), P_HP, RM),
+                            hp(gs[i].a.1).add(&hp(gs[i].u.1).mul(&s0, P_HP, RM), P_HP, RM),
+                        );
+                    }
+                } else if trial >= 100 {
+                    let i = trial % shapes.len();
+                    let [e0, e1] = ends(&gs[i]);
+                    let end = if trial / 2 % 2 == 0 { e0 } else { e1 };
+                    let k = hp(rng.range(1.05, 3.0));
+                    let aim = |z: f64, e: &BigFloat| {
+                        hp(z).add(&e.sub(&hp(z), P_HP, RM).mul(&k, P_HP, RM), P_HP, RM)
+                    };
+                    w = (aim(z.0, &end.0), aim(z.1, &end.1));
+                }
+                let dz = (rng.range(-1.0, 1.0) * size, rng.range(-1.0, 1.0) * size);
+                let dw = (rng.range(-1.0, 1.0) * size, rng.range(-1.0, 1.0) * size);
+                let (a, ra) = hop_hp_at(&o, z, (0.0, 0.0), &w, (0.0, 0.0));
+                let (b, rb) = hop_hp_at(&o, z, dz, &w, dw);
+                if ra[0].hit.is_none() && rb[0].hit.is_none() {
+                    continue;
+                }
+                n += 1;
+                let met = |r: &[Stage]| {
+                    r.iter()
+                        .filter_map(|s| s.hit.map(|h| (h.elem, h.root)))
+                        .collect::<Vec<_>>()
+                };
+                other += usize::from(met(&ra) != met(&rb));
+                let mut tr = OpticsTrace::default();
+                tr.push_step(&ra);
+                let wf = (crate::to_f64(&w.0), crate::to_f64(&w.1));
+                let truth = (
+                    crate::to_f64(&b.0.sub(&a.0, P_HP, RM)),
+                    crate::to_f64(&b.1.sub(&a.1, P_HP, RM)),
+                );
+                let got = o.delta_hop_from(z, wf, tr.step(0), dz, dw);
+                let err =
+                    (got.0 - truth.0).hypot(got.1 - truth.1) / truth.0.hypot(truth.1).max(size);
+                assert!(
+                    err < 1e-8,
+                    "{name}, size {size}, trial {trial}: {got:?} against {truth:?} ({err:e})"
+                );
+            }
+            assert!(n > 50, "{name}, size {size}: only {n} hops met an element");
+            if size <= 1e-3 {
+                assert!(
+                    other > 10,
+                    "{name}, size {size}: only {other} hops met other elements than the reference"
+                );
+            }
+        }
+    }
+}
+
+/// A whole deep orbit: pixels at 1e20x across the edge of a parabola's shadow, each as an f64 difference
+/// from one reference (the plain step's difference, then `delta_hop_from`), against its own orbit at
+/// high precision. The view's center is found by halving between two places whose counts differ, so the
+/// pixels' counts spread.
+#[test]
+fn a_deep_orbit_by_differences_matches_the_high_precision_orbit() {
+    let p = 256;
+    let o = optics(&[parabola()], SOFTNESS_DEFAULT);
+    let m = Masses::default().with_optics(o.clone());
+    let iters = 400;
+    // The escape count of c at high precision.
+    let count = |cx: &BigFloat, cy: &BigFloat| -> u32 {
+        let (mut zx, mut zy) = (hp(0.0), hp(0.0));
+        for n in 1..=iters {
+            let wx = zx
+                .mul(&zx, p, RM)
+                .sub(&zy.mul(&zy, p, RM), p, RM)
+                .add(cx, p, RM);
+            let wy = zx.mul(&zy, p, RM).mul(&hp(2.0), p, RM).add(cy, p, RM);
+            let ((nx, ny), _) = o.hop_hp(&zx, &zy, &wx, &wy, p);
+            let (fx, fy) = (crate::to_f64(&nx), crate::to_f64(&ny));
+            if fx * fx + fy * fy > 65536.0 {
+                return n;
+            }
+            (zx, zy) = (nx, ny);
+        }
+        iters + 1
+    };
+    let at = |v: f64| BigFloat::from_f64(v, p);
+    // The lowest and the highest count among points near the parabola's shadow, then halved toward
+    // whichever half differs more: a point on the edge of the set as the hops shape it.
+    let mut rng = Rng(41);
+    let pts: Vec<(f64, f64)> = (0..24)
+        .map(|_| {
+            (
+                -1.15 + rng.range(-0.06, 0.06),
+                0.45 + rng.range(-0.06, 0.06),
+            )
+        })
+        .collect();
+    let cs: Vec<u32> = pts.iter().map(|&(x, y)| count(&at(x), &at(y))).collect();
+    let lo = (0..pts.len()).min_by_key(|&i| cs[i]).unwrap();
+    let hi = (0..pts.len()).max_by_key(|&i| cs[i]).unwrap();
+    let (mut ax, mut ay, mut bx, mut by) =
+        (at(pts[lo].0), at(pts[lo].1), at(pts[hi].0), at(pts[hi].1));
+    let (mut na, mut nb) = (cs[lo], cs[hi]);
+    let half = at(0.5);
+    for _ in 0..70 {
+        let mx = ax.add(&bx, p, RM).mul(&half, p, RM);
+        let my = ay.add(&by, p, RM).mul(&half, p, RM);
+        let nm = count(&mx, &my);
+        if nm.abs_diff(na) >= nb.abs_diff(nm) {
+            (bx, by, nb) = (mx, my, nm);
+        } else {
+            (ax, ay, na) = (mx, my, nm);
+        }
+    }
+    let (cx, cy) = (ax, ay);
+    let zero = hp(0.0);
+    let (orbit, len, _, _, trace) = crate::reference_orbit_masses_ovt(
+        &zero,
+        &zero,
+        &cx,
+        &cy,
+        crate::formula::MANDELBROT,
+        &m,
+        iters,
+        p,
+        false,
+    );
+    let len = len as usize;
+    let r = 1e-20;
+    let (mut agree, mut total, mut counts) = (0, 0, std::collections::BTreeSet::new());
+    for k in 0..25 {
+        let (ox, oy) = (f64::from(k % 5) - 2.0 + 0.31, f64::from(k / 5) - 2.0 + 0.17);
+        let dc = (ox * r, oy * r);
+        let truth = count(&cx.add(&at(dc.0), p, RM), &cy.add(&at(dc.1), p, RM));
+        // The perturbed orbit: dz' = hop difference of (2 Z dz + dz² + dc), rebased where |Z + dz| < |dz|.
+        let (mut dz, mut n, mut got) = ((0.0f64, 0.0f64), 0usize, iters + 1);
+        for step in 1..=iters {
+            if n + 1 >= len {
+                let z = sample(&orbit, n);
+                dz = (z.0 + dz.0, z.1 + dz.1);
+                n = 0;
+            }
+            let z = sample(&orbit, n);
+            let wref = (
+                z.0 * z.0 - z.1 * z.1 + crate::to_f64(&cx),
+                2.0 * z.0 * z.1 + crate::to_f64(&cy),
+            );
+            let dw = (
+                2.0 * (z.0 * dz.0 - z.1 * dz.1) + dz.0 * dz.0 - dz.1 * dz.1 + dc.0,
+                2.0 * (z.0 * dz.1 + z.1 * dz.0) + 2.0 * dz.0 * dz.1 + dc.1,
+            );
+            dz = o.delta_hop_from(z, wref, trace.step(n), dz, dw);
+            n += 1;
+            let zn = sample(&orbit, n);
+            let full = (zn.0 + dz.0, zn.1 + dz.1);
+            if full.0 * full.0 + full.1 * full.1 > 65536.0 {
+                got = step;
+                break;
+            }
+            if full.0.hypot(full.1) < dz.0.hypot(dz.1) {
+                dz = full;
+                n = 0;
+            }
+        }
+        total += 1;
+        agree += usize::from(got == truth);
+        counts.insert(truth);
+    }
+    assert!(
+        counts.len() >= 4,
+        "the pixels' counts barely spread ({counts:?}): the view proves little"
+    );
+    assert!(
+        agree >= 23,
+        "{agree} of {total} pixels agree with their own orbits ({counts:?})"
+    );
 }

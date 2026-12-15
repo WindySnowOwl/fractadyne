@@ -277,3 +277,34 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
    live window with a parabola (`--shot`, both panes). The Masses panel does not know the elements yet (step 6).
 9. **Open:** an element no orbit reaches costs as much as one met now and then: a test of the hop's bounding
    box against the element's would make it nearly free. Not on PLUTO's cards yet.
+
+## 13. Step 4: deep zoom (2026-12-14, `feat/optics-deep`; the user: "continue with the mirror and lens work")
+
+### Part a: the reference and the record (core)
+
+1. **The reference.** `run_orbit_gen` takes the hop after the masses' pull at the build's bits
+   (`Optics::hop_hp` on the carrier), and `reference_orbit_masses_ovt` returns what each step met
+   (`OpticsTrace`). A frame with elements takes the masses' reference path (no schedule, series, BLA or
+   periodic stop), as their step is not the fractal's own.
+2. **The record is small.** Per step, each meeting's root (exact) with its element and root, and FIXES: the
+   exact root of any element whose root lies within `FIX_MARGIN` (1e-4) of a boundary (t or s near 0 or 1),
+   and a curve's discriminant where the ray only just grazes it (with its roots). Everything else the
+   difference step works out again from Z_n and the step's end before the hop (`Optics::stages_of`). Without
+   the fixes a hop aimed at an arc's end at 1e-40 came out 1.8e-30 off: a rounded place decides the end,
+   and the soft fade turns an error e there into e². That is exactly what a deep view across the EDGE of a
+   shadow is: the reference's first hop passes within the view's size of the element's end.
+3. **Every root carries 1 − t and 1 − s** (`Root`): a root a hair short of an end, or a hop that ends a hair
+   short of an element, keeps its digits (1 − 1e-30 is 1.0 in f64). The decisions (t ≤ 1, s ≤ 1), the fade's
+   nearer end and the way left (R (1 − t)) read them.
+4. **Two faults the tests found** (hops ENDING exactly on a line or lens, t = 1): the pixel's own root was
+   dropped where the reference's ray had none (a zero-length ray after such a meeting), and the rest of the
+   reference's hop was taken as W − Q, rounding noise of 1e-16 against a pixel's rest of 1e-12; now its own
+   root, and D (1 − T).
+5. **Tests** (15 in all now): the reference follows the hop iterated by hand at 256 bits and records each
+   step's meetings, and strength 0 builds the plain orbit bit for bit; the difference step from the record
+   alone against the 512-bit hop for five arrangements at 2 to 1e-40, a third of the hops aimed at an
+   element's end, a third ending exactly on a line or lens; and a whole deep orbit: 25 pixels at 1e20x on the
+   edge of a parabola's shadow, each an f64 difference from one reference, all 25 the count of its own
+   orbit at 256 bits (15 different counts; with the hop's difference left out, 0 of 25). Sabotaged and caught:
+   no fixes, the pixel's line root dropped, the rest as W − Q. Not caught: 1 − t carried wrongly across a
+   step the reference takes alone (it needs both near the end of their hops in one stage).
