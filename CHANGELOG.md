@@ -12,6 +12,26 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Mirrors and lenses.** Up to four can be placed on the plane beside the masses, under Masses,
+  mirrors and lenses in the Controls panel: a flat mirror, a curved mirror on a circle's arc, a
+  parabolic mirror and a thin lens. Where a step of an orbit crosses one, the rest of the step is
+  reflected by a mirror or bent by a lens, so the set is mirrored, folded or magnified behind it.
+  Each has a strength, to fade it in, and a mirror has a bounce: above 0 an orbit leaves it faster,
+  below 0 slower, down to sliding along it. A mirror or lens can act from one side only and let
+  orbits from the other side straight through, like a one-way mirror. They take hold softly by
+  default (Edge softness), so the picture has no cut where an orbit only just meets or misses one;
+  at 0 the edges are hard. On the view each is drawn where it is: drag it to move it, an end to
+  stretch it, and its filled handle to curve it, focus it or widen it. The orbit overlay turns where
+  its orbit meets them. They work at depth (checked against high-precision orbits to 1e60x) with the
+  Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets; with masses, the masses
+  pull first. Also `--element` and `--element-softness`, and the same in view files (format 12),
+  tours (format 11, where they glide from keyframe to keyframe) and the session.
+- **A showcase tour for the mirrors and lenses** (`tours/optics-showcase.toml`, 2 min 46 s): each
+  kind of mirror, a lens passing through zero power, one-way mirrors, bounce, an orbit bouncing along
+  a mirror, a Julia set through a lens, and a dive to 1e20x beside a parabolic mirror.
+- **The self-test checks the mirrors and lenses.** A new group, `optics`, checks deep pictures with
+  them against orbits computed at high precision, in the window and in exports, and the fast
+  shallow mode against a double-precision copy of the same arithmetic.
 - **The orbit overlay follows the masses.** Show orbits drew the path a point has without them
   (0.4.0-beta.2), so with a mass placed the line and the picture did not belong together. It now
   draws the orbit the picture is made from, with the masses' pull, falloff and momentum, at any
