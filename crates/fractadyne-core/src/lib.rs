@@ -66,6 +66,9 @@ pub mod masses;
 /// A custom orbit-trap outline and its exact distance (coloring plan F4, part 4).
 pub mod outline;
 
+/// Mirrors and lenses that turn the orbits crossing them (design/optics.md).
+pub mod optics;
+
 /// The formula intermediate representation and its interpreters (design/custom-formulas.md).
 pub mod ir;
 

@@ -135,7 +135,7 @@ The rules the method needs:
 | Step | What                                                                                                                                                                                 |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1    | ✅ The evidence in the prototype (2026-12-14, §2, §3, §10): arcs and parabolas at depth; df32 and 24 bits; the budget and the way flown; hard edges at depth; defaults; related work |
-| 2    | Core: the elements, the f64 CPU twin, the high-precision reference step, the difference step                                                                                         |
+| 2    | ✅ Core (2026-12-14, §11): the elements, the f64 CPU twin, the high-precision hop and its stages, the difference step; joining the reference orbit's build is step 4's               |
 | 3    | GPU direct and df32 under their own switch; frames without elements bit for bit; the cost measured and priced                                                                        |
 | 4    | Deep: the difference step in df32 and floatexp; its speed measured; BLA only if it is needed                                                                                         |
 | 5    | Plumbing: view files, tours (places, strength, softness and focal length glide), the session, the command line, keys                                                                 |
@@ -202,3 +202,32 @@ So it may be new, but a few searches do not show that: nothing public should cal
    behind it; the strongest pictures are Julia sets with a parabola or a lens. Defaults to start from: strength 1,
    softness 0.25, a lens's focal length 0.5, a parabola's 0.4 to 0.5, and a new element placed off the set's edge,
    not round 0 (an arc round 0 traps most orbits and the picture goes black).
+
+## 11. Step 2: the core (2026-12-14, `feat/optics-core`)
+
+`crates/fractadyne-core/src/optics.rs`, unit tests in `tests/unit/optics/tests.rs`. Not yet called by anything:
+the reference orbit's build takes the elements in step 4, with the GPU's difference step.
+
+1. **Settings** ([`Shape`], [`Element`], [`Optics`]): a line mirror and a lens by their ends (the lens with a
+   focal length, negative to spread); an arc by its ends and a BULGE, tan(θ/4) of the angle θ it spans (positive
+   to the left of the way from one end to the other; 1 a half circle), so its handles are its ends and its middle;
+   a parabola by its vertex, its focus and its half-width. Up to four, one softness for all (default 0.25). Every
+   derived value (`Geom`: a center, a radius, unit vectors) comes from + − × ÷ and √ only, the same on every
+   machine, and enters arbitrary precision exactly. An arc's place along it is tan(φ/2) of the angle from its
+   middle, cross(m, v) / (ρ + m·v): no angle function anywhere.
+2. **One hop, written once** over the arithmetic (`Arith`: `f64` for the CPU twin, `Hp` for the reference),
+   with the way flown, the budget and the eight-meeting stop; the reference's hop records each stage (`Stage`:
+   the ray, every element's roots and what the difference step needs, the meeting taken, F, R and the budget).
+3. **The difference step** (`Optics::delta_hop`), `f64`, ported from the prototype with its rules (§3).
+4. **Tests** (12): a hard mirror by hand; strength 0 bit for bit; settings held; the key; an arc from its ends and
+   bulge; a mirror twice gives the hop back; an arc sends a ray along its axis straight back; a parabola's axis
+   rays through its focus; a thin lens's through its focal point; the hop at 512 bits against `f64`; the
+   difference step against the 512-bit hop for six arrangements and differences 2 to 1e-40, half the hops aimed
+   at an element's end (more than 20 in each case meeting other elements than the reference); no seam at
+   softness 0.1, 0.25 and 0.5 for five arrangements, and seams when hard. ⛔The aimed hops aim at the ends as the
+   arithmetic has them, solved at 512 bits: its unit vectors are `f64`, so the ends lie 1e-16 from the places
+   the element was set with, and a hop aimed at those never disagrees with the reference at 1e-40.
+5. **Sabotaged, each caught:** the pixel jumping to its meeting instead of keeping a straight ray beside the
+   reference; the way flown reset by every meeting (two tests); the reference's root form used for the pixel;
+   the fade's difference left out; no budget; an arc that turns the wrong way (the difference test, and the
+   axis test added for it).
