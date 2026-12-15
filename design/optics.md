@@ -4,13 +4,16 @@ The user (2026-12-14): "for the next round, let's look at adding reflectors (lin
 etc) and lenses which interact with orbits that cross them." After a CPU prototype
 (`local/research_notes/Fractal coloring methods/prototype/optics/`: `optics.py`, `sheet1.png` to `sheet3.png`,
 `seams.py`, `deep.py`), "yes to all" of the three proposals in §8. For the round after 0.4.0-beta.3. The sibling of
-the masses (`design/masses.md`): both are things placed on the plane that act on every orbit.
+the masses (`design/masses.md`): both are things placed on the plane that act on every orbit. Step 1 (the evidence,
+§10) done 2026-12-14 in the same folder: `elements.py` (the settled rules in doubles: seams, cost, `sheet4.png`),
+`deep2.py` (every element at depth, three arithmetics), `stage.py` (one hop's difference against the truth).
 
 ## 1. What it is
 
 Each step takes z to w = f(z, c), with the masses' pull in it if there are any. Read that hop as a straight ray
 from z to w. Where it first meets an element, at q, the rest of the hop, r = w − q, is turned, and the hop goes on
-from q. It can meet several elements, or one twice, up to four meetings a hop.
+from q. It can meet several elements, or one twice. A hop has a budget of four meetings, spent by how much each
+counted (§2), and stops after eight in any case.
 
 | Element     | What it does to r                                                                                                      | In the prototype                                              |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -19,7 +22,7 @@ from q. It can meet several elements, or one twice, up to four meetings a hop.
 | Parabola    | the same, u the parabola's tangent at q                                                                                | the best of the mirrors: long bands, symmetric about its axis |
 | Thin lens   | the ray's slope against the lens's axis changes by −h/f, h how far from the middle it passed; the hop keeps its length | bulbs swell or stretch behind it; striking in Julia sets      |
 | Strength k  | r + k (r' − r): 0 is no element, 1 the whole                                                                           | 0.3 already shows clearly                                     |
-| Softness σ  | k fades in over the first σ of the hop before the meeting, and out over σ/2 of the element's length at each end        | σ = 0.25 closes the seams and keeps the detail                |
+| Softness σ  | k fades in over the first σ of the way flown before the meeting, and out over σ/2 of the element's length at each end  | σ = 0.25 closes the seams and keeps the detail                |
 
 **The shadow.** The Mandelbrot picture's first hop goes from 0 to c, so an element changes everything behind it as
 seen from 0, a wedge with its point at 0. Later hops add smaller, curved copies of that wedge.
@@ -31,54 +34,84 @@ That is a fold, as Burning Ship's absolute values are. It has no notion of cross
 
 A hard element cuts the plane twice: a hop that starts just past it and one that starts just before it end far
 apart, and so do hops just inside and just outside one of its ends. Every later step spreads those cuts. The fade
-closes both, because at a cut the effect is now zero on both sides.
+closes both, because at a cut the effect is now zero on both sides. Two more rules keep them closed:
 
-Measured (`seams.py`: 200 random short paths of hops a case, every jump halved 36 times to tell a jump from a steep
-place):
+1. **The way flown.** The fade reads F / (F + R): F how far the orbit has flown since a meeting counted, R what is
+   left of the hop. A meeting resets F only as far as it counted, F → F (1 − fade). Measured from the last meeting
+   of any weight, a meeting at an element's very end (no effect) still moved the next one's fade: seams at σ = 0.5.
+2. **The budget.** A hop may spend four meetings, each costing its fade: the last meeting takes what is left. A
+   count of meetings cut where a weightless meeting took the last place.
 
-| Case                      | Hard     | σ = 0.25, up to 4 meetings | σ = 0.5, up to 4 meetings | σ = 0.25, 1 meeting |
-| ------------------------- | -------- | -------------------------- | ------------------------- | ------------------- |
-| Line mirror               | 27 seams | 0                          | 0                         | 0                   |
-| Parabola                  | 34       | 0                          | 0                         | 1                   |
-| Arc                       | 36       | 0                          | 1                         | 5                   |
-| Lens                      | 28       | 0                          | 0                         | 0                   |
-| Two parallel line mirrors | 60       | 0                          | 0                         | 8                   |
-| Lens and line mirror      | 38       | 0                          | 1                         | 4                   |
+Measured (`elements.py seams`: 200 random short paths of hops a case, every jump halved 40 times to tell a jump from
+a steep place), with both rules:
 
-The last column says the cap on meetings is a cut of its own: the last allowed meeting has to fade too (step 1).
+| Case                      | Hard     | σ = 0.1, 0.25 and 0.5, budget 1, 2 and 4 |
+| ------------------------- | -------- | ---------------------------------------- |
+| Line mirror               | 27 seams | 0 in all nine                            |
+| Parabola                  | 34       | 0                                        |
+| Arc                       | 36       | 0                                        |
+| Lens                      | 28       | 0                                        |
+| Two parallel line mirrors | 60       | 0                                        |
+| Lens and line mirror      | 38       | 0                                        |
+| A cup (an arc of 280°)    | 49       | 0                                        |
+
+Before the two rules, σ = 0.5 left 1 to 3 seams in three cases and a count of one meeting 4 to 8.
 
 ## 3. Deep zoom
 
-`deep.py` runs one reference orbit in 70-digit arithmetic and every other pixel as a double-precision difference
-from it, and compares each with its own 70-digit orbit. 81 pixels a view, σ = 0.5:
+`deep2.py` runs one reference orbit in 70-digit arithmetic and every other pixel as a difference from it, and
+compares each with its own 70-digit orbit. 81 pixels a view on the set's edge, σ = 0.25, chosen so their counts
+spread (a view with one count for all proves nothing). Three arithmetics for the differences: double; df32's 48
+bits; and 24 bits with an unlimited exponent, floatexp's. A pixel is STEADY when its 70-digit count stays put with
+the pixel moved by that arithmetic's last digit three ways; a steady pixel the method gets wrong is the method's
+fault:
 
-| View                                             | Depth                  | Agree (count within 0.01)                                             |
-| ------------------------------------------------ | ---------------------- | --------------------------------------------------------------------- |
-| Line mirror, on the set's edge                   | 1e10, 1e20, 1e30, 1e45 | 77, 71, 77 and 70 of 81                                               |
-| The same: the pixels that disagree               |                        | all of them change in the truth too when moved by 1e-13 of the view   |
-| Lens, on the set's edge                          | 1e10, 1e20             | 81 of 81, twice                                                       |
-| Lens 1e30 and 1e45, lens + mirror, the soft seam |                        | 81 of 81, but every pixel had one count: no evidence                  |
-| Hard line mirror, on its seam                    | 1e10, 1e20, 1e30       | 81 of 81, with both sides smooth: no evidence about detail across one |
+| Element                     | 1e8x            | 1e15x            | 1e25x            | 1e40x            |
+| --------------------------- | --------------- | ---------------- | ---------------- | ---------------- |
+| Line mirror                 | 0 / 0 / 9 of 60 | 0 / 0 / 5 of 74  | 0 / 0 / 4 of 57  | 0 / 0 / 16 of 61 |
+| Arc (a bowl of 80°)         | 0 / 0 / 4 of 80 | 0 / 0 / 7 of 64  | 0 / 0 / 13 of 60 | 0 / 0 / 9 of 63  |
+| Parabola                    | 0 / 0 / 7 of 68 | 0 / 0 / 7 of 76  | 0 / 0 / 5 of 70  | 0 / 0 / 4 of 77  |
+| Lens                        | 0 / 0 / 7 of 69 | 0 / 0 / 2 of 79  | 0 / 0 / 1 of 81  | (no view found)  |
+| Lens and parabola           | 0 / 0 / 2 of 81 | 0 / 0 / 11 of 72 | 0 / 0 / 15 of 70 | 0 / 0 / 4 of 76  |
+| No element near (a control) | 0 / 0 / 2 of 76 | 0 / 0 / 5 of 72  | 0 / 0 / 0 of 80  | (no view found)  |
 
-So the method works for line elements. The rules it needs:
+Steady pixels wrong in double / df32 / floatexp's 24 bits, with the reference's t and s stored at each meeting.
+Worked out again from the rounded orbit instead, df32 got 2 wrong (line, 1e40x) and 1 (parabola, 1e8x), and the
+24-bit counts rose a little: **store them**. An arc of 120° round 0 traps most orbits and only 9 to 51 of its 81
+pixels were steady; of those, double got 2 wrong over four depths and df32 1.
+
+So in double and df32 the method is right. With 24 bits it is wrong about twice as often as the plain set is
+(5 to 20% of the steady pixels against 0 to 7%): where floatexp draws a view with elements, it will speckle more
+than the same view without them. Step 4 measures it on the cards and decides between living with it and a wider
+mantissa for frames with elements.
+
+**Hard edges** (`deep2.py`'s shadow test: a view across the edge of a line mirror's shadow, the reference on the
+side that meets the mirror): at 1e6x to 1e13x both sides are right; at 1e20x and 1e30x the far side is wrong in
+16 of its 28 pixels. With σ = 0.25 the same views are right on both sides at every depth (one pixel in 81 off once).
+So a hard edge loses the far side's detail past about 1e15x, as expected: the slider should say so there.
+
+The rules the method needs:
 
 1. **Nothing is worked out as a difference of two full values.** With D = d × u, the place along the hop is
    t = ((a − z) × u) / D and its difference dt = (dN − t dD) / (D + dD); the same for the place along the element,
    and the fade's difference is factored.
-2. **What a pixel's ray meets is decided once a ray.** Decided again after the reference alone has moved, its
-   differences are of order 1 and a near miss blurs: 43 of 81 pixels until this was fixed.
-3. **When the pixel and the reference meet different elements,** the one whose meeting weighs least takes it alone.
-   With softness that weight is tiny there, so the difference stays small. With a hard edge it does not: the
-   difference becomes as large as the hop, and what distinguished the pixels on that side is below the last digit
-   kept. So hard edges are expected to lose detail past about 1e13x where a seam crosses the view (§8).
-4. **The series approximation is off,** as with the masses. **BLA:** first none, and the speed measured. If it is
+2. **What a pixel's ray meets is decided once a ray**, not again after the reference alone has moved.
+3. **When the pixel and the reference meet different elements,** the one whose meeting weighs least takes it alone,
+   and the other's ray is moved beside it without a jump. The pixel's bent ray is replaced by the straight one with
+   the same end that passes the same meeting: its start moves by t/(1 − t) of the bend, and only meetings past t
+   count. A pixel the reference alone leaves behind moves its start up its own ray by the reference's t. The
+   differences then stay of the order of the bend, which softness makes small wherever the two disagree. (Moving
+   the starts to the meetings themselves made differences of order 1, and the curves' tests failed.)
+4. **A curve's two meetings** come from a square root: t = (±√disc − B)/A or G/(−B ∓ √disc), whichever adds two
+   numbers of one sign, and that choice is the PIXEL's (the reference's is 0/0 for a pixel whose B has the other
+   sign). The root's difference is ddisc / (√(disc + ddisc) + √disc). An arc's place along it is an angle: past a
+   turn of one radian from the reference's, the pixel's own (an added difference would not wrap).
+5. **One hop by itself** (`stage.py`, 1,600 hops an element and size, half of them aimed at an element's end so
+   that pixel and reference disagree): every element, every size of difference from 8 to 1e-50, worst error 1e-12
+   relative, with 34 to 98% of the hops meeting other elements than the reference.
+6. **The series approximation is off,** as with the masses. **BLA:** first none, and the speed measured. If it is
    needed: a skipped run of steps is valid only while the pixel's ray meets what the reference's meets, which
    bounds its radius by the reference's clearance from every element and end.
-
-Open, and first in §5: arcs and parabolas (their t comes from a square root, whose difference is
-dx / (√(x + dx) + √x)); df32 and floatexp instead of double; and whether t and s of the reference must be stored at
-every step, or can be worked out again from the rounded orbit. With softness an error e in t near a cut changes the
-result by about e², so they may not have to be.
 
 ## 4. Rules shared with the masses
 
@@ -99,16 +132,16 @@ result by about e², so they may not have to be.
 
 ## 5. The order
 
-| Step | What                                                                                                                                                                                   |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Finish the evidence in the prototype: arcs and parabolas at depth; df32; the last meeting's fade; a hard seam with detail on both sides; ranges and defaults; which views show it best |
-| 2    | Core: the elements, the f64 CPU twin, the high-precision reference step, the difference step                                                                                           |
-| 3    | GPU direct and df32 under their own switch; frames without elements bit for bit; the cost measured and priced                                                                          |
-| 4    | Deep: the difference step in df32 and floatexp; its speed measured; BLA only if it is needed                                                                                           |
-| 5    | Plumbing: view files, tours (places, strength, softness and focal length glide), the session, the command line, keys                                                                   |
-| 6    | The interface: one list with the masses, handles to drag (ends, middle, the curve's bulge), markers live and in tours, Help in 15 languages                                            |
-| 7    | The orbit overlay's corners                                                                                                                                                            |
-| 8    | A showcase tour; the gate (self-test, both of PLUTO's cards, the walk)                                                                                                                 |
+| Step | What                                                                                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | ✅ The evidence in the prototype (2026-12-14, §2, §3, §10): arcs and parabolas at depth; df32 and 24 bits; the budget and the way flown; hard edges at depth; defaults; related work |
+| 2    | Core: the elements, the f64 CPU twin, the high-precision reference step, the difference step                                                                                         |
+| 3    | GPU direct and df32 under their own switch; frames without elements bit for bit; the cost measured and priced                                                                        |
+| 4    | Deep: the difference step in df32 and floatexp; its speed measured; BLA only if it is needed                                                                                         |
+| 5    | Plumbing: view files, tours (places, strength, softness and focal length glide), the session, the command line, keys                                                                 |
+| 6    | The interface: one list with the masses, handles to drag (ends, middle, the curve's bulge), markers live and in tours, Help in 15 languages                                          |
+| 7    | The orbit overlay's corners                                                                                                                                                          |
+| 8    | A showcase tour; the gate (self-test, both of PLUTO's cards, the walk)                                                                                                               |
 
 Each step is merged on the user's word, as the masses' were.
 
@@ -124,9 +157,13 @@ Each step is merged on the user's word, as the masses' were.
 
 ## 7. Risks
 
-1. **Speed.** Up to four meetings with every element tested each time, in every step of every pixel.
-2. **Speckle.** Between 5% and 14% of the mirror views' pixels in §3 were chaotic: their exact value changes with
-   a move of 1e-13 of the view. That is the picture, not an error; supersampling averages it.
+1. **Speed.** Every element is tested at every step of every pixel, and again after each meeting. On the
+   processor (`elements.py cost`, the overview, 2,000 iterations): a step with one line mirror costs 17 times a
+   plain one, a lens or parabola 23, an arc 39 (it takes an angle), four line mirrors 42; a mirror no orbit
+   reaches still costs 18. Whether a graphics card fares better is step 3's first measurement; a cheap test that
+   rules an element out before the exact one (a bounding box against the hop's) is the first thing to try.
+2. **Speckle.** Between 5% and 14% of the mirror views' pixels were chaotic: their exact value changes with a move
+   of 1e-13 of the view. That is the picture, not an error; supersampling averages it. Floatexp adds more (§3).
 3. **Trapped orbits.** Mirrors that enclose 0 turn most of the picture black and make it dear, as every pixel runs to
    the limit. The defaults stay open, and the panel can say so.
 
@@ -140,6 +177,28 @@ Each step is merged on the user's word, as the masses' were.
 
 ## 9. Related work
 
-From general knowledge, not looked up: folding the plane at lines is how Burning Ship and the Mandelbox are made,
-and both look only at where a point lands (§1's other reading). No search has been made yet for maps that act on a
-hop's path; one belongs in step 1, before anything is said in public about the idea's novelty.
+Searched 2026-12-14 (a handful of web searches, not a literature review): nothing found that turns an escape-time
+orbit along the path of a hop. The nearest:
+
+1. **Folds,** which look only at where a point lands (§1's other reading): Burning Ship's absolute values, and the
+   Mandelbox's box fold, which reflects each coordinate outside [−1, 1] across the nearest face (Tom Lowe, 2010).
+2. **Twisted tent maps,** piecewise linear maps of the plane that scale and then fold about a line; their filled
+   Julia sets can be polygons, fractals or Cantor sets (arXiv 1204.6311).
+3. **Schwarz reflections:** anti-holomorphic maps from reflecting in a domain's boundary, whose connectedness locus
+   relates to the Tricorn (Lee, Lyubich, Makarov, Mukherjee).
+4. **Billiards,** where an orbit is a ray reflected at walls, without a fractal's step between reflections.
+
+So it may be new, but a few searches do not show that: nothing public should call it new or first.
+
+## 10. Step 1's results in short (2026-12-14)
+
+1. **Softness closes every seam** with the way flown and the budget (§2): 0 seams in 63 soft cases, 27 to 60 hard.
+2. **Deep zoom works** for every element in double and df32, at 1e8x to 1e40x (§3), with the reference's t and s
+   stored at each meeting. Floatexp's 24 bits are wrong about twice as often as the plain set's.
+3. **Hard edges** lose the far side's detail past about 1e15x where a seam crosses the view.
+4. **Speed** is the open question (§7 item 1).
+5. **The pictures** (`sheet4.png`, σ = 0.25): a parabola's bands thicken with strength from 0.25 to 1; a lens's
+   focal length from 0.25 to 2 goes from a swallowed set to a light touch, and a diverging one thins the set
+   behind it; the strongest pictures are Julia sets with a parabola or a lens. Defaults to start from: strength 1,
+   softness 0.25, a lens's focal length 0.5, a parabola's 0.4 to 0.5, and a new element placed off the set's edge,
+   not round 0 (an arc round 0 traps most orbits and the picture goes black).
