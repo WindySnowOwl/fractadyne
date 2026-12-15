@@ -210,8 +210,14 @@ fn wgsl_field_offset(fields: &[(String, String)], field: &str) -> usize {
 fn the_built_in_shader_validates() {
     use egui_wgpu::wgpu::naga;
     // As every pipeline builds it: the file with the coloring ids appended (`renderer_wgsl`), and the
-    // period's walk's module (`renderer_wgsl_walk`), and the mirrors' (`renderer_wgsl_optics`).
-    for src in [crate::renderer_wgsl(), crate::renderer_wgsl_walk(), crate::renderer_wgsl_optics()] {
+    // period's walk's module (`renderer_wgsl_walk`), the mirrors' (`renderer_wgsl_optics`) and their
+    // hop's (`renderer_wgsl_hop`).
+    for src in [
+        crate::renderer_wgsl(),
+        crate::renderer_wgsl_walk(),
+        crate::renderer_wgsl_optics(),
+        crate::renderer_wgsl_hop(),
+    ] {
         let module = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(src)));
         naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
             .validate(&module)
@@ -306,6 +312,103 @@ fn the_optics_calls_are_in_the_optics_module_alone() {
         }
     }
     assert!(optics.contains("fn optics_delta(") && optics.contains("fn optics_hop("));
+}
+
+/// A direct frame with elements builds from the hop's module (design/optics.md §15): the mirrors' with the
+/// deep step's four calls and its functions blanked byte for byte, the hop's two calls and functions kept.
+/// Only a direct frame takes it (`MassTerm::of`): its perturbation loops leave the elements out.
+#[test]
+fn the_hop_module_is_the_mirrors_without_the_deep_step() {
+    let (optics, hop) = (crate::renderer_wgsl_optics(), crate::renderer_wgsl_hop());
+    let deep = |s: &str| {
+        s.matches("dz = optics_delta(z,").count() + s.matches("dz = optics_delta_fe(Z,").count()
+    };
+    assert_eq!((deep(optics), deep(hop)), (4, 0));
+    assert_eq!(
+        optics.matches(crate::OPTICS_DEEP_MARK).count(),
+        4,
+        "each deep call's line marked"
+    );
+    assert_eq!(
+        (
+            hop.matches("zn = optics_hop(z, zn);").count(),
+            hop.matches(crate::OPTICS_MARK).count()
+        ),
+        (2, 2),
+        "the hop's calls kept"
+    );
+    assert!(hop.contains("fn optics_hop(") && hop.contains("fn op_acts("));
+    assert!(
+        !hop.contains("fn optics_delta(")
+            && !hop.contains("fn op_droots(")
+            && !hop.contains("fn op_line_rest(")
+    );
+    assert_eq!(
+        (hop.len(), hop.lines().count()),
+        (optics.len(), optics.lines().count())
+    );
+    let mut inside = false;
+    for (a, b) in hop.lines().zip(optics.lines()) {
+        let opens = b.contains(crate::OPTICS_DEEP_BEGIN);
+        let in_block = inside || opens;
+        inside = in_block && !b.contains(crate::OPTICS_DEEP_END);
+        if a != b {
+            assert!(
+                a.trim().is_empty()
+                    && a.len() == b.len()
+                    && (in_block || b.contains(crate::OPTICS_DEEP_MARK)),
+                "{b}"
+            );
+        } else {
+            assert!(
+                !in_block || b.trim().is_empty(),
+                "a line of the deep block kept: {b}"
+            );
+        }
+    }
+    // Which frames take it: a direct one with an active element; deep ones the whole mirrors' module.
+    use fractadyne_core::masses::Masses;
+    use fractadyne_core::optics::{Element, Optics, Shape, Side};
+    let line = Element {
+        shape: Shape::Line {
+            ax: 0.0,
+            ay: 0.0,
+            bx: 1.0,
+            by: 1.0,
+        },
+        strength: 1.0,
+        side: Side::Both,
+    };
+    let with = Masses::default().with_optics(Optics::new([line], 0.25));
+    let term = |mode| crate::MassTerm::of(Some(&with), false, mode);
+    assert_eq!(
+        [term(1), term(0), term(2)],
+        [
+            crate::MassTerm::HOP,
+            crate::MassTerm::OPTICS,
+            crate::MassTerm::OPTICS
+        ]
+    );
+    assert!(term(1).optics() && term(1).hop() && !term(0).hop());
+    assert_eq!(
+        crate::MassTerm::of(Some(&with), true, 1),
+        crate::MassTerm::OFF,
+        "a custom formula writes its own step"
+    );
+    assert_eq!(crate::renderer_wgsl_for(false, term(1)), hop);
+    assert_eq!(crate::renderer_wgsl_for(true, term(0)), optics);
+    // The live walk's masses chunk pass: a slot of its own for each term with masses, each precision.
+    let mut seen = std::collections::HashSet::new();
+    for t in [
+        crate::MassTerm::MASSES,
+        crate::MassTerm::OPTICS,
+        crate::MassTerm::HOP,
+    ] {
+        for fe in [false, true] {
+            let s = crate::masses_chunk_slot(fe, t);
+            assert!(s < 6 && seen.insert(s), "{t:?} {fe}: slot {s}");
+        }
+    }
 }
 
 /// The exponential-map strip module (`strip.rs`): all six of the built-in module's STRIP_* slots are
@@ -409,8 +512,14 @@ fn iter_uniform_matches_the_shader() {
 #[test]
 fn the_renderer_module_survives_its_pipeline_constants() {
     use egui_wgpu::wgpu::naga;
-    // The period's walk's module too, with its constant (`PERIOD_WALK`), and the mirrors' with theirs.
-    for src in [super::renderer_wgsl(), super::renderer_wgsl_walk(), super::renderer_wgsl_optics()] {
+    // The period's walk's module too, with its constant (`PERIOD_WALK`), and the mirrors' and the hop's
+    // with theirs.
+    for src in [
+        super::renderer_wgsl(),
+        super::renderer_wgsl_walk(),
+        super::renderer_wgsl_optics(),
+        super::renderer_wgsl_hop(),
+    ] {
         let module = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(src)));
         let info = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
             .validate(&module)
@@ -696,8 +805,13 @@ fn a_frame_needs_the_gated_shapes_exactly_when_it_draws_one() {
 #[test]
 fn every_switch_combination_has_its_own_constants_and_slot() {
     use super::{MassTerm, TrapTier};
-    // None, the masses, the masses with the mirrors and lenses (`MASSES`, `OPTICS`).
-    const TERMS: [MassTerm; 3] = [MassTerm::OFF, MassTerm::MASSES, MassTerm::OPTICS];
+    // None, the masses, the masses with the mirrors and lenses (`MASSES`, `OPTICS`), and with their hop alone.
+    const TERMS: [MassTerm; 4] = [
+        MassTerm::OFF,
+        MassTerm::MASSES,
+        MassTerm::OPTICS,
+        MassTerm::HOP,
+    ];
     let mut iter_slots = std::collections::HashSet::new();
     let mut walk_slots = std::collections::HashSet::new();
     for tier in TrapTier::ALL {
@@ -705,7 +819,7 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
             for masses in TERMS {
                 let s = super::trap_walk_slot(tier, fe, masses);
                 assert!(
-                    s < 6 * super::TIERS && walk_slots.insert(s),
+                    s < 8 * super::TIERS && walk_slots.insert(s),
                     "trap walk {tier:?} {fe} {masses:?}: slot {s}"
                 );
             }
@@ -777,10 +891,11 @@ fn every_switch_combination_has_its_own_constants_and_slot() {
             }
         }
     }
-    // Every slot filled, the masses' and the mirrors' thirds included: none left over, none shared.
+    // Every slot filled, the masses', the mirrors' and the hop's quarters included: none left over,
+    // none shared.
     assert_eq!(
         (iter_slots.len(), walk_slots.len()),
-        (super::ITER_SLOTS, 6 * super::TIERS)
+        (super::ITER_SLOTS, 8 * super::TIERS)
     );
 }
 

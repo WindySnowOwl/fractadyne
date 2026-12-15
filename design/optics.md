@@ -423,3 +423,35 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
 12. **Checks:** unit (tours 4, the text 4; sabotaged and caught: the side not written, sides not compared in
     a glide, the elements not put back on masses a keyframe changed); the self-test `round-trip`'s masses
     drawing carries a one-way line and a lens (at strength 0, so its picture keeps the masses' pipelines).
+
+## 15. The first compile with elements (2026-12-15; the user: "fix")
+
+1. **What step 4b did.** On a fresh exe path (an empty driver cache), the first frame with one line mirror,
+   at the overview, compiled for 75 s on the RTX 3080 (step 3's build: 8.4 s). The iterate pipeline holds
+   every precision mode, so a shallow frame compiled the deep step with the rest, and the live window does
+   that on its UI thread.
+2. **The hop's module** (`renderer_wgsl_hop`, `MassTerm::HOP`): the mirrors' module with the deep step's
+   four calls (`@@OPTICS_DEEP`) and its functions (`==OPTICS_DEEP_BEGIN` to `==OPTICS_DEEP_END`) blanked,
+   as the rest is outside the mirrors' modules. A frame with an active element in direct mode (1) builds
+   from it; a deep one from the whole mirrors' module. Its perturbation loops leave the elements out, so
+   only `MassTerm::of(.., mode)` chooses it. Its own pipeline slots, chunk slots and constants (four terms).
+3. **The deep pipelines on a worker** (`warm_optics`): once a shallow frame with elements is drawn, a
+   worker builds the deep iterate pair for its trap tier, walk and shape and the live walk's chunk passes
+   in df32 and floatexp; a deep frame that needs them sooner waits for it. Not on OpenGL.
+4. **Measured** (RTX 3080, fresh exe paths): the first shallow frame with a line 8.9 s and 9.2 s (75 s and
+   78 s before); then df32 at 1e10x 64.0 s and floatexp at 1e30x 17.9 s, as before. Frames with elements
+   channel for channel as the build before drew them (shallow with one-way elements, df32 at 1e10x with
+   four, floatexp at 1e30x); frames without, as main's (the gates: 41 renders, all identical; the gate's
+   Burning Ship render is refused by main's build too, its family name). The live window (`--zoomtest`,
+   a line mirror, three minutes at 1x, then 40 octaves): the hop's pipelines 4.6 s and 1.3 s on the UI
+   thread, the deep ones 54 s, 7.0 s and 15.5 s on the worker, and the zoom to 1e12x built nothing on the
+   UI thread: frames 17.7 ms mean, 28.8 ms the longest, none over 33 ms; the log check passes. The same run on
+   the build before: 62.1 s and 7.8 s on the UI thread at the start (the watchdog's possible hang: the log
+   check fails), and the zoom 19.3 ms mean, 46.0 ms the longest, 136 frames over 33 ms (its shallow frames
+   carried the deep step's pipeline too; one run each).
+5. **⛔Caught by reading, before a run:** the log line of `build_trap_shapes` named the terms from an
+   array of three; the fourth panicked the live window at start-up (index out of bounds). The build made
+   while it was being fixed carried it: its run crashed, as expected, and was set aside.
+6. **Unit:** the hop's module is the mirrors' with the deep block and calls blanked byte for byte and the
+   hop kept; only a direct frame takes it; four terms, each with its own slots and constants. Sabotaged and
+   caught: the hop's module as the whole mirrors' module; a direct frame given the whole module.

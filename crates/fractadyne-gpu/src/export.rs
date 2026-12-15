@@ -477,7 +477,7 @@ impl ExportRequest {
 
     /// Which of the masses' terms this request's pipelines compile in ([`crate::MassTerm`]).
     pub fn mass_term(&self) -> crate::MassTerm {
-        crate::MassTerm::of(self.masses.as_ref(), self.custom.is_some())
+        crate::MassTerm::of(self.masses.as_ref(), self.custom.is_some(), self.mode)
     }
 
     /// What one of this request's steps costs in the card's direct steps for its masses
@@ -681,7 +681,7 @@ impl ExportRequest {
         let after = self.after_orbit();
         // ⛔A record cut short reads as zeros past its end: every pixel there loses its meetings.
         if self.mode != 1
-            && crate::MassTerm::of(self.masses.as_ref(), self.custom.is_some()).optics()
+            && self.mass_term().optics()
             && !crate::optics_record_whole(after, self.orbit.len(), self.masses.as_ref())
         {
             return Err(GpuError::OpticsRecordShort);
@@ -2073,6 +2073,8 @@ pub struct ExportCache {
     /// The fixed shader's module with the period's walk (`crate::walk_shader_module`), made by the
     /// first export of a frame whose inside is colored by the period.
     walk_shader: std::sync::OnceLock<wgpu::ShaderModule>,
+    /// The hop's module (`crate::hop_shader_module`), made by the first direct export with an element.
+    hop_shader: std::sync::OnceLock<wgpu::ShaderModule>,
     /// The module with the mirrors and lenses (`crate::optics_shader_module`), made by the first export
     /// of a frame with an active element.
     optics_shader: std::sync::OnceLock<wgpu::ShaderModule>,
@@ -2175,6 +2177,7 @@ impl ExportCache {
             base: std::sync::OnceLock::new(),
             walk_shader: std::sync::OnceLock::new(),
             optics_shader: std::sync::OnceLock::new(),
+            hop_shader: std::sync::OnceLock::new(),
             iters: std::sync::Mutex::new(Vec::new()),
             colors: std::sync::Mutex::new(Vec::new()),
             pipes_built: std::sync::atomic::AtomicU32::new(0),
@@ -2197,11 +2200,16 @@ impl ExportCache {
         self.walk_shader.get_or_init(|| crate::walk_shader_module(&self.device)).clone()
     }
 
-    /// The module with the mirrors and lenses ([`crate::optics_shader_module`]), made the first time.
-    fn optics_shader(&self) -> wgpu::ShaderModule {
-        crate::pipeline_compile::set_source(crate::OPTICS_SOURCE);
-        self.optics_shader
-            .get_or_init(|| crate::optics_shader_module(&self.device))
+    /// The module with the mirrors and lenses ([`crate::optics_shader_module`]), or the hop's for
+    /// `masses` ([`crate::MassTerm::hop`]), made the first time.
+    fn optics_shader(&self, masses: crate::MassTerm) -> wgpu::ShaderModule {
+        crate::pipeline_compile::set_source(masses.source());
+        let cell = if masses.hop() {
+            &self.hop_shader
+        } else {
+            &self.optics_shader
+        };
+        cell.get_or_init(|| crate::optics_module_for(&self.device, masses))
             .clone()
     }
 
@@ -3027,11 +3035,12 @@ impl<'a> TileRenderer<'a> {
         let walk = req.period_walk();
         let chunk_walk = walk && plan.aux.is_some();
         // A frame with an active element, the mirrors' module (`renderer_wgsl_optics`), its chunk passes too.
-        let optics = req.mass_term().optics();
+        let term = req.mass_term();
+        let optics = term.optics();
         let walk_shader = if optics {
             Some(cache.map_or_else(
-                || crate::optics_shader_module(device),
-                ExportCache::optics_shader,
+                || crate::optics_module_for(device, term),
+                |c| c.optics_shader(term),
             ))
         } else {
             walk.then(|| {
@@ -3049,7 +3058,7 @@ impl<'a> TileRenderer<'a> {
             let split = match req.custom {
                 None => crate::iter_split::SplitModules::new(
                     device,
-                    crate::renderer_wgsl_for(walk, optics),
+                    crate::renderer_wgsl_for(walk, term),
                     "export.shader",
                 ),
                 Some(_) => None,
@@ -3122,7 +3131,7 @@ impl<'a> TileRenderer<'a> {
         // in up to 64 times per render, where that setup was measured at ~7 s (bench scene 04,
         // 14.3 s -> 21.7 s).
         if optics {
-            crate::pipeline_compile::set_source(crate::OPTICS_SOURCE);
+            crate::pipeline_compile::set_source(term.source());
         } else if chunk_walk {
             crate::pipeline_compile::set_source(crate::WALK_SOURCE);
         }
@@ -4390,9 +4399,9 @@ impl IterScaffold {
         let masses: crate::MassTerm = masses.into();
         let split = custom
             .is_none()
-            .then_some(crate::renderer_wgsl_for(walk, masses.optics()));
+            .then_some(crate::renderer_wgsl_for(walk, masses));
         let shader = if masses.optics() {
-            crate::optics_shader_module(device)
+            crate::optics_module_for(device, masses)
         } else if walk {
             crate::walk_shader_module(device)
         } else {
@@ -5798,7 +5807,7 @@ fn render_iter_passes(
         None => {
             // A period frame's with the walk's module (`renderer_wgsl_walk`).
             let shader = if req.mass_term().optics() {
-                crate::optics_shader_module(device)
+                crate::optics_module_for(device, req.mass_term())
             } else if req.period_walk() {
                 crate::walk_shader_module(device)
             } else {
@@ -5814,7 +5823,7 @@ fn render_iter_passes(
             let split = match req.custom {
                 None => crate::iter_split::SplitModules::new(
                     device,
-                    crate::renderer_wgsl_for(req.period_walk(), req.mass_term().optics()),
+                    crate::renderer_wgsl_for(req.period_walk(), req.mass_term()),
                     "selftest.shader",
                 ),
                 Some(_) => None,

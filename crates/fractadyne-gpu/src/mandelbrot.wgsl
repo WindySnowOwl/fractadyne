@@ -1493,13 +1493,6 @@ fn op_acts(k: u32, j: u32, dn: f32) -> bool {
     if (kind == 0.0 || kind == 3.0) { front = dn > 0.0; }
     return front == (side == 1.0);
 }
-// turn(q, r) − r for a line mirror, as −2i·u·(u × r) (core `line_rest`): exact where r nearly runs
-// along it.
-fn op_line_rest(k: u32, r: Cdf) -> Cdf {
-    let u = op_vec(iu.optic_rows[5u * k + 1u]);
-    let c = df_two(cd_cross(u, r));
-    return cset(df_mul(c, u.im), df_neg(df_mul(c, u.re)));
-}
 
 fn optics_hop(z0: Cdf, w0: Cdf) -> Cdf {
     var z = z0;
@@ -1561,6 +1554,8 @@ fn optics_hop(z0: Cdf, w0: Cdf) -> Cdf {
     }
     return w;
 }
+// ==OPTICS_DEEP_BEGIN: from here to its end, the deep step, blanked in the hop's module too (lib.rs
+// `renderer_wgsl_hop`): a direct frame's pipelines carry the hop alone, its calls (`@@OPTICS_DEEP`) gone.
 // ---- THE MIRRORS AND LENSES AT DEPTH (design/optics.md §13 part b): core `Optics::delta_hop_from` ----
 //
 // The pixel's hop as a difference from the reference's, every difference worked out from differences.
@@ -1612,6 +1607,13 @@ fn df_neg(a: vec2<f32>) -> vec2<f32> { return vec2<f32>(-a.x, -a.y); }
 fn df_min(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> { return select(b, a, df_sub(a, b).x <= 0.0); }
 // |re| + |im| by the high words: at least |a| to f32's last bit, for the reach test.
 fn op_l1(a: Cdf) -> f32 { return abs(a.re.x) + abs(a.im.x); }
+// turn(q, r) − r for a line mirror, as −2i·u·(u × r) (core `line_rest`): exact where r nearly runs
+// along it.
+fn op_line_rest(k: u32, r: Cdf) -> Cdf {
+    let u = op_vec(iu.optic_rows[5u * k + 1u]);
+    let c = df_two(cd_cross(u, r));
+    return cset(df_mul(c, u.im), df_neg(df_mul(c, u.re)));
+}
 
 // Whether s is nearer the element's start than its end, and how near the nearer end is.
 fn op_lower(s: vec2<f32>) -> bool { return df_sub(s, dfc(0.5)).x < 0.0; }
@@ -2223,6 +2225,7 @@ fn optics_delta_fe(Z: Cdf, Zn1: Cdf, n: u32, dz: Fe, dw: Fe) -> Fe {
     return fe_norm(optics_delta(Z, Zn1, n, op_cup(dz.m, dz.e - e), op_cup(dw.m, dw.e - e), e), e);
 }
 
+// ==OPTICS_DEEP_END
 // ==OPTICS_END
 // V_n, the reference's velocity at sample n (core `reference_orbit_masses_vt`), after the orbit:
 // (re hi, im hi, re lo, im lo), read directly, never as `orbit_cdf` reads a Z sample (a V with no real
@@ -4679,7 +4682,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 mdv = masses_v_fe(mdv, masses_delta_fe(Z, dz_n));
                 dz = fe_add(dz, mdv);
                 // Then the mirrors' and lenses' hop (design/optics.md §13).
-                if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta_fe(Z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz); } // @@OPTICS
+                if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta_fe(Z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz); } // @@OPTICS_DEEP
             }
 
             ref_n = ref_n + 1u;
@@ -4939,7 +4942,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 mdv = masses_v_df(mdv, masses_delta_df(z, dz_n));
                 dz = c_add(dz, mdv);
                 // Then the mirrors' and lenses' hop (design/optics.md §13).
-                if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta(z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz, 0); } // @@OPTICS
+                if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta(z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz, 0); } // @@OPTICS_DEEP
             }
             // @@CUSTOM_PSTEP_END
             ref_n = ref_n + 1u;
@@ -5602,7 +5605,7 @@ fn chunk_at(in: VsOut, se: vec4<f32>) -> ChunkOut4 {
             if (MASSES) {
                 D.m = masses_v_df(D.m, masses_delta_df(z, dz_n));
                 dz = c_add(dz, D.m);
-                if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta(z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz, 0); } // @@OPTICS
+                if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta(z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz, 0); } // @@OPTICS_DEEP
             }
             // @@CUSTOM_CHUNK_PSTEP_END
             ref_n = ref_n + 1u;
@@ -6232,7 +6235,7 @@ fn chunk_fe_at(pos: vec2<f32>, p: vec2<i32>) -> ChunkOut4 {
         if (MASSES) {
             D = masses_v_fe(D, masses_delta_fe(Z, dz_n));
             dz = fe_add(dz, D);
-            if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta_fe(Z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz); } // @@OPTICS
+            if (OPTICS && iu.optic_head.x != 0u) { dz = optics_delta_fe(Z, orbit_cdf(reference[ref_n + 1u]), ref_n, dz_n, dz); } // @@OPTICS_DEEP
         }
 
         ref_n = ref_n + 1u;

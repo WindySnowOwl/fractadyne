@@ -12264,6 +12264,11 @@ impl FractadyneApp {
                         &format!("the trap shapes' or the period's pipelines ready on the UI thread after {ms:.0} ms (not priced as GPU work)"),
                     );
                 }
+                // A shallow frame with mirrors or lenses builds with their hop alone; their deep step's
+                // pipelines, long to build, are built meanwhile on a worker (design/optics.md §15).
+                if masses.hop() {
+                    fractadyne_gpu::warm_optics(rs, tier, walk, shape);
+                }
             }
         }
         // ...and so does a trap frame's walk, its passes' own pipelines (the live half of the trap
