@@ -545,3 +545,50 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
    (59 of 59) and 1e20x (43 of 43); a line at bounce 2, 12 of 12 and 52 of 52; their 1e30x grids came out
    uniform, so they say nothing. The UI walk's `element-*` steps 6 of 6. Looked at: a parabola at bounce
    −1, 0, 1 and 3 (the picture changes smoothly with it) and the panel's rows.
+
+## 19. Step 8: the self-test, a fix it found, and the showcase tour (2026-12-15; the user: "yes")
+
+1. **The self-test `optics`** (`harness/selftest/optics.rs`, 13 checks, in every full run):
+   - **Deep pixels are their own orbits:** views on the boundary of the set with their elements (§14's G
+     and H, §18's K), drawn by the export's path in df32 at 1e10x and floatexp at 1e30x; a 10×10 grid of
+     pixels against each pixel's own orbit at 193 or 259 bits (`Optics::escape_hp`, core, the deep
+     reference's own step). Only steady pixels count (the count stays put moved 0.001 px four ways), the
+     counts must spread (8 or more distinct), the mode is named and no BLA tree walked; the frame drawn
+     without the elements misses some truths. RTX 3080: 38 of 38, 67 of 67, 62 of 62, 25 of 25.
+   - **A live chunked walk with mirrors and lenses is its one pass, bit for bit:** the live view's own
+     params on the reference it built (df32 1e10x, four one-way elements; floatexp 1e30x, a line back
+     only), cut in iteration windows at the one pass's count quintiles and walked by the worker's
+     step-bounded passes; and the live one pass against its pixels' own orbits as above (33 of 33, 63
+     of 63).
+   - **Direct mode is the f64 twin:** each kind, one-way front and back, and a parabola bouncing at 1, at
+     0.9x (the hop's own module, §15): every second pixel each way against `Optics::hop` in f64, steady
+     pixels only; 99.8% must agree (the RTX 3080: all, 3754 to 3972 a kind), and the element must change
+     10 or more.
+2. **⛔Found: the live view drew deep frames with elements WRONG past the df32 band.** In floatexp the live
+   reference took the masses' BLA tree (`bla_tree_masses_gpu`), whose skips pass straight through every
+   element they cross: at 1e30x 7 of 63 steady pixels right, the frame nearly one count. The export's
+   frames of the same views were right before the fix too (62 of 62; whether they carried a tree then
+   was not recorded), so step 5's card checks (`--render-iter`) could not see it. Fixed where
+   every path builds the tree: `build_bla_masses` (core) builds none while an element acts (a unit test:
+   a tree for the masses alone, none with a mirror, one again with the mirror at strength 0; sabotaged
+   and caught). The live frame then 63 of 63. The series approximation and the renormalized step were
+   already off (none with masses).
+3. **⛔A trap in the walk check itself:** windows cut from the live params carried the live dispatch's
+   step cap (from this frame's price: up to 93 plain steps a step with the elements, caps of 91 and
+   186), so floatexp pixels paused short of a window's end and the next window, starting past them,
+   left them as stale: every pixel then read as inside. The live view's floatexp walk is step-bounded
+   and never cut in windows as well; the check clears the cap for its windows (the worker's walk keeps
+   its own). The masses' walk check does not clear it: its view's cap is 0 today.
+4. **⛔`parse_bf` reads a short decimal at 64 bits:** "-0.1" is 1e-20 off the decimal at that precision,
+   another place at 1e30x (the masses' check says so too). Every center here reads at 320 bits.
+5. **The showcase tour** (`tours/optics-showcase.toml`, format 11, 166 s, six chapters): a line mirror
+   turned up from nothing and swung into a wall; an arc bending; a parabola, its focus drawn in; a lens
+   whose power glides through none into a spreading one; the wall from both sides, its back, its front;
+   the parabola's bounce from 0 to 3 to −1; four one-way elements softened, then hard; one orbit drawn
+   step by step bouncing along a short mirror (the plain orbit in gray), the mirror then weakened to
+   nothing; a Julia set through a lens; a dive to 1e20x on the boundary the parabola makes from its back
+   (§14's view J, right against the truth at 1e10x and 1e20x). Markers throughout. Looked at in two
+   previews (480×270, 2 frames a second). ⛔Found by looking: a dive into §14's view H was streaks and
+   noise (most of its pixels are chaos: 23 to 38 of 100 steady), and a dive that panned from the overview
+   while zooming crossed the set's black inside for 12 s; the dive is centered on its target from the
+   start. The full-size render waits for the user.

@@ -520,6 +520,35 @@ impl Optics {
         ((e.x.v, e.y.v), rec)
     }
 
+    /// The Mandelbrot set's orbit of `c` with these elements at `p` bits, z ← hop(z, z² + c) from
+    /// 0: the first n with |z_n| > `radius`, None within `n_max`. Every pixel its own orbit, the
+    /// deep reference's own step: the self-test's truth for deep pixels.
+    pub fn escape_hp(
+        &self,
+        cx: &BigFloat,
+        cy: &BigFloat,
+        n_max: u32,
+        radius: f64,
+        p: usize,
+    ) -> Option<u32> {
+        let p = p.max(64);
+        let (mut zx, mut zy) = (BigFloat::from_f64(0.0, p), BigFloat::from_f64(0.0, p));
+        for n in 1..=n_max {
+            let xy = zx.mul(&zy, p, RM);
+            let wx = zx
+                .mul(&zx, p, RM)
+                .sub(&zy.mul(&zy, p, RM), p, RM)
+                .add(cx, p, RM);
+            let wy = xy.add(&xy, p, RM).add(cy, p, RM);
+            ((zx, zy), _) = self.hop_hp(&zx, &zy, &wx, &wy, p);
+            let (fx, fy) = (crate::to_f64(&zx), crate::to_f64(&zy));
+            if fx.hypot(fy) > radius {
+                return Some(n);
+            }
+        }
+        None
+    }
+
     /// The pixel's hop less the reference's, in `f64`: the pixel's ray is the reference's (`stages`,
     /// from [`Optics::hop_hp`]) plus `dz` at its start and `dw` at its end. Every difference is
     /// worked out from the differences, never as a difference of two full values (design §3).

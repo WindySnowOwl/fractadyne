@@ -1736,3 +1736,76 @@ fn bouncing_mirrors_by_differences_match_the_high_precision_hop() {
         }
     }
 }
+
+/// The self-test's truth (`escape_hp`): at shallow places the high-precision orbit escapes at the
+/// step the f64 twin's does, wherever the twin's count stays put with c moved by 1e-9 (a chaotic c's
+/// count is not one number); with no elements, the plain set's count.
+#[test]
+fn the_high_precision_orbit_escapes_where_the_twin_does() {
+    let twin = |o: &Optics, c: (f64, f64)| -> Option<u32> {
+        let mut z = (0.0, 0.0);
+        for n in 1..=300 {
+            let w = (z.0 * z.0 - z.1 * z.1 + c.0, 2.0 * z.0 * z.1 + c.1);
+            z = o.hop(z, w);
+            if z.0.hypot(z.1) > 256.0 {
+                return Some(n);
+            }
+        }
+        None
+    };
+    let mixed = Optics::new(
+        [
+            (line(), Side::Back, 0.0),
+            (parabola(), Side::Front, 1.0),
+            (lens(), Side::Both, 0.0),
+            (arc(), Side::Both, -0.5),
+        ]
+        .map(|(shape, side, bounce)| Element {
+            shape,
+            strength: 1.0,
+            side,
+            bounce,
+        }),
+        SOFTNESS_DEFAULT,
+    );
+    for (name, o) in [("none", Optics::default()), ("four", mixed)] {
+        let (mut steady, mut escaped, mut met) = (0, 0, 0);
+        for j in 0..9 {
+            for i in 0..12 {
+                let c = (
+                    -2.1 + 2.8 * (f64::from(i) + 0.5) / 12.0,
+                    -1.3 + 2.6 * (f64::from(j) + 0.5) / 9.0,
+                );
+                let n = twin(&o, c);
+                if [(1e-9, 0.0), (-1e-9, 0.0), (0.0, 1e-9), (0.0, -1e-9)]
+                    .iter()
+                    .any(|d| twin(&o, (c.0 + d.0, c.1 + d.1)) != n)
+                {
+                    continue;
+                }
+                steady += 1;
+                escaped += usize::from(n.is_some());
+                let truth = o.escape_hp(&hp(c.0), &hp(c.1), 300, 256.0, 128);
+                assert_eq!(truth, n, "{name} at {c:?}");
+                if name == "none" {
+                    let mut z = (0.0f64, 0.0f64);
+                    let plain = (1..=300).find(|_| {
+                        z = (z.0 * z.0 - z.1 * z.1 + c.0, 2.0 * z.0 * z.1 + c.1);
+                        z.0.hypot(z.1) > 256.0
+                    });
+                    assert_eq!(truth, plain, "the plain set at {c:?}");
+                } else if twin(&Optics::default(), c) != n {
+                    met += 1;
+                }
+            }
+        }
+        assert!(
+            steady > 80 && escaped > 30,
+            "{name}: {steady} steady, {escaped} escaped"
+        );
+        assert!(
+            name == "none" || met > 10,
+            "the elements changed {met} counts"
+        );
+    }
+}
