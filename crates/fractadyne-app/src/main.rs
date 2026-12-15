@@ -6244,6 +6244,9 @@ struct OrbitKey {
 struct OrbitCacheEntry {
     key: OrbitKey,
     pts: Vec<(f64, f64)>,
+    /// Each step's corners, where mirrors and lenses turned it (design/optics.md step 7; none without them,
+    /// and none for a deep orbit, which the arbitrary-precision reference gives without them).
+    corners: Vec<Vec<(f64, f64)>>,
 }
 
 /// State of the "Go to location" dialog (transient — not persisted). One of the field groups

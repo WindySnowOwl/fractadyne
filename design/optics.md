@@ -140,7 +140,7 @@ The rules the method needs:
 | 4    | ✅ Deep (2026-12-15, §13): the difference step in df32 and floatexp from the reference's record; right to the card's arithmetic's reach at 1e10x to 1e60x; priced; no BLA            |
 | 5    | ✅ Plumbing (2026-12-15, §14): view files, tours (places, strength, softness and a lens's power glide), the session, the command line, keys; and ONE-WAY elements (the user)         |
 | 6    | ✅ The interface (2026-12-15, §16): one list with the masses, handles to drag (ends, middle, the curve's bulge), markers live and in tours, Help in 15 languages                     |
-| 7    | The orbit overlay's corners                                                                                                                                                          |
+| 7    | ✅ The orbit overlay's corners (2026-12-15, §17)                                                                                                                                     |
 | 8    | A showcase tour; the gate (self-test, both of PLUTO's cards, the walk)                                                                                                               |
 
 Each step is merged on the user's word, as the masses' were.
@@ -494,3 +494,23 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
    frame waits for the worker that builds them (its cap is 150 s); a first 1-unit mirror through the
    seahorse valley trapped every orbit there (the truth agrees: all inside), so the step's mirror is a
    thousandth long. Looked at: the walk's panel and markers, and a tour frame rendered with its markers.
+
+## 17. Step 7: the orbit overlay's corners (2026-12-15; the user: "Yes")
+
+1. **The path.** `Optics::hop_path` gives a hop's end and its corners, each place a meeting turned it, in
+   order (a one-way element that let it through is no corner: the path runs straight on there);
+   `Masses::orbit_path` the orbit with each step's corners. The orbit under the pointer
+   (`draw_orbit`, normalized too) and a tour's orbits (`orbit_marks`, live and in rendered frames) draw
+   each step through its corners, every piece as wide and colored as its step, the dots only where the
+   steps land; a part of a step (a tour's gliding count) is that part of its path's length, a step
+   without a corner cut as it always was. The racing dot runs along the path. A deep orbit under the
+   pointer (past 1e12x, from the arbitrary-precision reference) is drawn without corners.
+2. **Checked.** Core (2: a hard mirror's corner on it, two parallel mirrors' in order, a let-through none;
+   the orbit's corners step by step against `hop_path`). Unit (the tour's path through its corner, half
+   a step past it; sabotaged and caught: the corners left out). The UI walk's `element-orbit-cursor`
+   (a short hard mirror across the first step of the pointer's orbit): lit at 65 of 65 places along the
+   path through the corner and at 0 of 27 along the straight line it replaced; with the window's
+   overlay drawing straight lines again (sabotage), 27 of 27 straight places lit: caught. ⛔A long mirror
+   kept the orbit bouncing under it, a fan too thick to tell one path from the other; and a walk step run
+   first is set up before the window has its size (the pointer lands elsewhere), so the step runs after
+   the others.

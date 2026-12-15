@@ -445,8 +445,29 @@ impl Optics {
             &P::new(z.0, z.1),
             &P::new(w.0, w.1),
             None,
+            None,
         );
         (e.x, e.y)
+    }
+
+    /// [`Optics::hop`] and the corners of its path: where it met an element that turned it, in order
+    /// (the orbit overlay draws a step through them, design step 7). A meeting a one-way element lets
+    /// through is no corner: the path runs straight on there.
+    pub fn hop_path(&self, z: (f64, f64), w: (f64, f64)) -> ((f64, f64), Vec<(f64, f64)>) {
+        let g = self.geoms();
+        let mut corners = Vec::new();
+        if g.is_empty() {
+            return (w, corners);
+        }
+        let e = hop(
+            &g,
+            self.softness,
+            &P::new(z.0, z.1),
+            &P::new(w.0, w.1),
+            None,
+            Some(&mut corners),
+        );
+        ((e.x, e.y), corners)
     }
 
     /// The hop from z to w at `p` bits (the deep reference), and each stage of it for
@@ -469,6 +490,7 @@ impl Optics {
             &P { x: h(zx), y: h(zy) },
             &P { x: h(wx), y: h(wy) },
             Some(&mut rec),
+            None,
         );
         ((e.x.v, e.y.v), rec)
     }
@@ -1224,13 +1246,15 @@ pub struct Stage {
     pub rest: f64,
 }
 
-/// The hop from z to w: where it ends; with `rec`, each stage of it.
+/// The hop from z to w: where it ends; with `rec`, each stage of it; with `corners`, each place a
+/// meeting turned it.
 fn hop<N: Arith>(
     g: &[Geom],
     soft: f64,
     z: &P<N>,
     w: &P<N>,
     mut rec: Option<&mut Vec<Stage>>,
+    mut corners: Option<&mut Vec<(f64, f64)>>,
 ) -> P<N> {
     let (mut z, mut w) = (z.clone(), w.clone());
     let mut last = None;
@@ -1286,6 +1310,9 @@ fn hop<N: Arith>(
         let k = used.mul(&used.of(e.strength));
         if acts(e, h.root, d.cross(&z.c(e.u)).sign()) {
             w = w.add(&turn(e, &q, &r).sub(&r).scale(&k));
+            if let Some(c) = corners.as_deref_mut() {
+                c.push(q.f64());
+            }
         }
         z = q;
         last = Some(h.elem);

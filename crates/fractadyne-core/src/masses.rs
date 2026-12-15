@@ -98,6 +98,9 @@ impl Falloff {
     }
 }
 
+/// An orbit's points and each step's corners ([`Masses::orbit_path`]).
+pub type OrbitPath = (Vec<(f64, f64)>, Vec<Vec<(f64, f64)>>);
+
 /// A picture's masses: up to [`MASSES_MAX`], how their pull falls off, the momentum an orbit keeps
 /// (design §1; momentum's step is step 8's), and their motion in each other's fields (§9, step 9);
 /// and the mirrors and lenses ([`crate::optics::Optics`], design/optics.md), which travel with the
@@ -274,9 +277,28 @@ impl Masses {
         max_points: usize,
         bailout2: f64,
     ) -> Vec<(f64, f64)> {
+        self.orbit_path(z0, c, formula, max_points, bailout2).0
+    }
+
+    /// [`Masses::orbit_points`] and each step's corners: where the mirrors and lenses turned the step
+    /// from `pts[n]` to `pts[n + 1]`, in order (none for a step that met nothing, and none at all
+    /// without an active element). The orbit overlay draws each step through its corners (design/optics.md
+    /// step 7).
+    pub fn orbit_path(
+        &self,
+        z0: (f64, f64),
+        c: (f64, f64),
+        formula: u32,
+        max_points: usize,
+        bailout2: f64,
+    ) -> OrbitPath {
         if !self.active() {
-            return crate::orbit_points(z0, c, formula, max_points, bailout2);
+            return (
+                crate::orbit_points(z0, c, formula, max_points, bailout2),
+                Vec::new(),
+            );
         }
+        let mut corners = Vec::new();
         let mut pts = vec![z0];
         let (mut z, mut v) = (z0, (0.0, 0.0));
         for _ in 0..max_points {
@@ -288,7 +310,9 @@ impl Masses {
             };
             let w = (s.0 + v.0, s.1 + v.1);
             z = if self.optics.active() {
-                self.optics.hop(z, w)
+                let (end, turned) = self.optics.hop_path(z, w);
+                corners.push(turned);
+                end
             } else {
                 w
             };
@@ -297,7 +321,7 @@ impl Masses {
                 break;
             }
         }
-        pts
+        (pts, corners)
     }
 
     /// Σ F(z) in arbitrary precision at `p` bits (the deep reference orbit). Each setting enters

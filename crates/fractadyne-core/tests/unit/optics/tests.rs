@@ -428,6 +428,7 @@ fn a_parabola_sends_rays_along_its_axis_through_its_focus() {
             &P::new(q.x + 0.5, y),
             &P::new(q.x - 0.1, y),
             Some(&mut rec),
+            None,
         );
         assert_eq!(rec[0].hit.map(|h| h.elem), Some(0));
     }
@@ -1461,4 +1462,83 @@ fn a_one_way_element_by_differences_matches_the_high_precision_hop() {
             }
         }
     }
+}
+
+// ---- step 7: the orbit overlay's corners ----
+
+/// The hop's path turns where it met an element that turned it: a hard mirror's corner on the mirror,
+/// its end the hop's; none where it met nothing, nor where a one-way mirror let it through.
+#[test]
+fn the_hop_path_turns_at_its_meetings() {
+    let wall = Shape::Line {
+        ax: 0.0,
+        ay: -1.0,
+        bx: 0.0,
+        by: 1.0,
+    };
+    let (z, w) = ((-0.5, 0.1), (0.5, 0.3));
+    let o = sided(&[(wall, Side::Both)], 0.0);
+    let (end, corners) = o.hop_path(z, w);
+    assert_eq!(end, o.hop(z, w));
+    assert_eq!(corners.len(), 1);
+    assert!(
+        corners[0].0.abs() < 1e-15 && (corners[0].1 - 0.2).abs() < 1e-15,
+        "{corners:?}"
+    );
+    let (end, corners) = o.hop_path((-0.5, 2.1), (0.5, 2.3));
+    assert_eq!((end, corners.len()), ((0.5, 2.3), 0), "past its end");
+    let through = sided(&[(wall, Side::Back)], 0.0);
+    assert_eq!(
+        through.hop_path(z, w),
+        (w, Vec::new()),
+        "let through: straight on"
+    );
+    // Two parallel mirrors: two corners, in order along the path.
+    let o2 = sided(
+        &[
+            (wall, Side::Both),
+            (
+                Shape::Line {
+                    ax: -1.0,
+                    ay: -1.0,
+                    bx: -1.0,
+                    by: 1.0,
+                },
+                Side::Both,
+            ),
+        ],
+        0.0,
+    );
+    let (_, c2) = o2.hop_path((-0.5, 0.0), (1.0, 0.3));
+    assert_eq!(c2.len(), 2, "{c2:?}");
+    assert!(
+        c2[0].0.abs() < 1e-15 && (c2[1].0 + 1.0).abs() < 1e-15,
+        "{c2:?}"
+    );
+}
+
+/// The masses' orbit with its corners: one list a step, each corner on its step's path, and the plain
+/// points as `orbit_points` gives them; none without an element.
+#[test]
+fn the_orbit_path_carries_each_steps_corners() {
+    let o = optics(&[parabola(), lens()], SOFTNESS_DEFAULT);
+    let m = Masses::default().with_optics(o.clone());
+    let c = (-1.15, 0.45);
+    let (pts, corners) = m.orbit_path((0.0, 0.0), c, crate::formula::MANDELBROT, 200, 256.0);
+    assert_eq!(
+        pts,
+        m.orbit_points((0.0, 0.0), c, crate::formula::MANDELBROT, 200, 256.0)
+    );
+    assert_eq!(corners.len(), pts.len() - 1);
+    let turned: usize = corners.iter().map(Vec::len).sum();
+    assert!(turned > 3, "only {turned} corners: the test is idle");
+    for (n, cs) in corners.iter().enumerate() {
+        let w = (
+            pts[n].0 * pts[n].0 - pts[n].1 * pts[n].1 + c.0,
+            2.0 * pts[n].0 * pts[n].1 + c.1,
+        );
+        assert_eq!(o.hop_path(pts[n], w), (pts[n + 1], cs.clone()), "step {n}");
+    }
+    let plain = Masses::default().orbit_path((0.0, 0.0), c, crate::formula::MANDELBROT, 50, 256.0);
+    assert!(plain.1.is_empty());
 }

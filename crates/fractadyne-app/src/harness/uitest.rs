@@ -410,6 +410,10 @@ enum Screen {
     /// ...and the window's own overlay of the orbit under the pointer, a path. Each shows where the
     /// orbit with the mass goes, and nothing where it would go without.
     MassOrbitCursor,
+    /// The same orbit under the pointer with a hard mirror across its first steps (design/optics.md step
+    /// 7): its path bends where the mirror turned it, so it shows along the path through the corners
+    /// and nothing along the straight lines between the same steps.
+    ElementOrbitCursor,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -1336,6 +1340,26 @@ const MASS_CURSOR_AT: (f64, f64) = (0.2, 0.4);
 const MASS_CURSOR_MASS: [f64; 3] = [0.3, 0.15, 0.03];
 
 /// A standing mass that only pulls.
+/// The `element-orbit-cursor` step's elements: a short hard line mirror across the first step of the
+/// orbit of [`MASS_CURSOR_AT`] (a long one kept it bouncing under it, a fan too thick to tell a bent
+/// path from a straight one).
+fn element_cursor_masses() -> fractadyne_core::masses::Masses {
+    use fractadyne_core::optics::{Element, Optics, Shape, Side};
+    fractadyne_core::masses::Masses::default().with_optics(Optics::new(
+        [Element {
+            shape: Shape::Line {
+                ax: 0.0,
+                ay: 0.2,
+                bx: 0.15,
+                by: 0.2,
+            },
+            strength: 1.0,
+            side: Side::Both,
+        }],
+        0.0,
+    ))
+}
+
 fn puller([x, y, pull]: [f64; 3]) -> fractadyne_core::masses::Masses {
     use fractadyne_core::masses::{Falloff, Mass, Masses};
     Masses::new([Mass { x, y, pull, swirl: 0.0, soft: 0.05 }], Falloff::Plane, 0.0)
@@ -2517,6 +2541,7 @@ fn build_steps() -> Vec<Step> {
         screen("element-drag-end", Screen::ElementDragEnd),
         screen("element-drag-shape", Screen::ElementDragShape),
         screen("element-drag-deep", Screen::ElementDragDeep),
+        screen("element-orbit-cursor", Screen::ElementOrbitCursor),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2685,7 +2710,8 @@ impl FractadyneApp {
                         | Screen::MassTourMarkers
                         | Screen::MassTourDual
                         | Screen::MassTourOrbits
-                        | Screen::MassOrbitCursor,
+                        | Screen::MassOrbitCursor
+                        | Screen::ElementOrbitCursor,
                     ) => (2_000u64, 2_000u64),
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
@@ -5083,8 +5109,11 @@ impl FractadyneApp {
     ) -> Check {
         use crate::mass_markers::{marker_reach, tour_scale};
         let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(f64::from);
-        let mass = masses.list()[0];
-        let mark = self.viewport.pixel_of_f64((mass.x, mass.y));
+        // Away from the mass's marker, where there is one (the mirrors' step has none).
+        let mark = masses
+            .list()
+            .first()
+            .map(|m| (self.viewport.pixel_of_f64((m.x, m.y)), *m));
         // The marker's size in the screenshot: a tour's goes by the view's height, the window's by the
         // pixels to a point.
         let scale = if self.tour_playing() {
@@ -5093,11 +5122,13 @@ impl FractadyneApp {
             let points = self.perf.layout.window.map_or(0.0, |w| w.width());
             image.size[0] as f32 / points.max(1.0)
         };
-        let clear = f64::from(marker_reach(&mass) * scale) + 4.0;
+        let clear = mark.map_or(0.0, |(_, m)| f64::from(marker_reach(&m) * scale) + 4.0);
         let far = |a: (f64, f64), b: (f64, f64), d: f64| (a.0 - b.0).hypot(a.1 - b.1) > d;
         let counts = |p: &(f64, f64)| {
             let inside = p.0 > 10.0 && p.1 > ch * 0.15 && p.0 < cw - 10.0 && p.1 < ch - 60.0;
-            inside && far(*p, mark, clear) && at_inside(self.viewport.complex_at_pixel_f64(p.0, p.1))
+            inside
+                && mark.is_none_or(|(at, _)| far(*p, at, clear))
+                && at_inside(self.viewport.complex_at_pixel_f64(p.0, p.1))
         };
         // The brightest channel near a place, the most of the nine pixels round it.
         let light = |p: &(f64, f64)| -> u8 {
@@ -5183,6 +5214,86 @@ impl FractadyneApp {
             &m,
             stays,
         )
+    }
+
+    /// The `element-orbit-cursor` step's check ([`Self::uitest_orbits_check`]): places along each of the
+    /// first dozen steps' paths through their corners against places along the straight line of each
+    /// step that turned, which the overlay drew before step 7.
+    fn uitest_element_orbit_check(&self, image: &egui::ColorImage) -> Check {
+        use fractadyne_core::formula::MANDELBROT;
+        let px = |z: &(f64, f64)| self.viewport.pixel_of_f64(*z);
+        let m = element_cursor_masses();
+        let (pts, corners) = m.orbit_path((0.0, 0.0), MASS_CURSOR_AT, MANDELBROT, 12, 16.0);
+        let places = |l: &[(f64, f64)]| -> Vec<(f64, f64)> {
+            l.windows(2)
+                .flat_map(|s| {
+                    let (a, b) = (px(&s[0]), px(&s[1]));
+                    [0.2, 0.35, 0.5, 0.65, 0.8]
+                        .map(|t| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+                })
+                .collect()
+        };
+        let bent: Vec<(f64, f64)> = pts
+            .windows(2)
+            .enumerate()
+            .flat_map(|(n, s)| {
+                let mut l = vec![s[0]];
+                l.extend(corners.get(n).into_iter().flatten());
+                l.push(s[1]);
+                places(&l)
+            })
+            .collect();
+        let turned = corners.iter().filter(|c| !c.is_empty()).count();
+        // The straight line of each step that turned, finely: where the overlay drew before step 7.
+        let straight: Vec<(f64, f64)> = pts
+            .windows(2)
+            .enumerate()
+            .filter(|(n, _)| corners.get(*n).is_some_and(|c| !c.is_empty()))
+            .flat_map(|(_, s)| {
+                let (a, b) = (px(&s[0]), px(&s[1]));
+                (1..40).map(move |k| {
+                    let t = f64::from(k) / 40.0;
+                    (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+                })
+            })
+            .collect();
+        // Away from what is drawn: the bent paths themselves (not only their sampled places) and the
+        // mirror's own marker.
+        let mut drawn: Vec<((f64, f64), (f64, f64))> = Vec::new();
+        for (n, s) in pts.windows(2).enumerate() {
+            let mut l = vec![px(&s[0])];
+            l.extend(corners.get(n).into_iter().flatten().map(px));
+            l.push(px(&s[1]));
+            drawn.extend(l.windows(2).map(|w| (w[0], w[1])));
+        }
+        for e in m.optics().list() {
+            if let fractadyne_core::optics::Shape::Line { ax, ay, bx, by } = e.shape {
+                drawn.push((px(&(ax, ay)), px(&(bx, by))));
+            }
+        }
+        let to_segment = |p: (f64, f64), (a, b): ((f64, f64), (f64, f64))| {
+            let (ab, ap) = ((b.0 - a.0, b.1 - a.1), (p.0 - a.0, p.1 - a.1));
+            let t = ((ap.0 * ab.0 + ap.1 * ab.1) / (ab.0 * ab.0 + ab.1 * ab.1).max(1e-12))
+                .clamp(0.0, 1.0);
+            (ap.0 - ab.0 * t).hypot(ap.1 - ab.1 * t)
+        };
+        let straight: Vec<(f64, f64)> = straight
+            .into_iter()
+            .filter(|&p| drawn.iter().all(|&seg| to_segment(p, seg) > 8.0))
+            .collect();
+        let stays = |c| m.orbit_points((0.0, 0.0), c, MANDELBROT, 500, 16.0).len() == 501;
+        let mut check = self.uitest_orbits_check(
+            image,
+            "the orbit under the pointer bends where a mirror turned it",
+            (bent, straight),
+            &m,
+            stays,
+        );
+        if turned < 1 {
+            check.verdict = Verdict::Fail;
+        }
+        check.detail += &format!("; {turned} of its first steps turned");
+        check
     }
 
     fn uitest_palette_adjust_checks(&self, ut: &UiTest, view: Option<&(Vec<u8>, [u32; 2])>, ran_why: [u64; 7], checks: &mut Vec<Check>) {
@@ -7042,7 +7153,7 @@ impl FractadyneApp {
                 }
             }
             // The window's own orbit overlay, the pointer on a point whose orbit a mass bends.
-            Screen::MassOrbitCursor => {
+            Screen::MassOrbitCursor | Screen::ElementOrbitCursor => {
                 self.set_show_mode(crate::ShowMode::Set);
                 self.set_fractal(crate::FractalKind::Mandelbrot);
                 self.julia_mode = false;
@@ -7060,7 +7171,11 @@ impl FractadyneApp {
                     1.6,
                 );
                 self.viewport.rotation = 0.0;
-                self.masses = Some(puller(MASS_CURSOR_MASS));
+                self.masses = Some(if matches!(s, Screen::ElementOrbitCursor) {
+                    element_cursor_masses()
+                } else {
+                    puller(MASS_CURSOR_MASS)
+                });
                 (self.anim.show_orbits, self.anim.orbit_normalize, self.anim.orbit_anim) = (true, false, false);
                 let (x, y) = self.viewport.pixel_of_f64(MASS_CURSOR_AT);
                 let at = ((x / self.viewport.width_px) as f32, (y / self.viewport.height_px) as f32);
@@ -9878,6 +9993,9 @@ impl FractadyneApp {
         }
         if let StepKind::Screen(sc @ (Screen::MassTourOrbits | Screen::MassOrbitCursor)) = step.kind {
             checks.push(self.uitest_mass_orbit_checks(sc, image));
+        }
+        if let StepKind::Screen(Screen::ElementOrbitCursor) = step.kind {
+            checks.push(self.uitest_element_orbit_check(image));
         }
         if let StepKind::Screen(Screen::MassTourDual) = step.kind {
             let panes = self.perf.layout.dual_panes.zip(self.perf.layout.window);
