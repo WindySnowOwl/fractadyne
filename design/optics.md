@@ -141,7 +141,7 @@ The rules the method needs:
 | 5    | ✅ Plumbing (2026-12-15, §14): view files, tours (places, strength, softness and a lens's power glide), the session, the command line, keys; and ONE-WAY elements (the user)         |
 | 6    | ✅ The interface (2026-12-15, §16): one list with the masses, handles to drag (ends, middle, the curve's bulge), markers live and in tours, Help in 15 languages                     |
 | 7    | ✅ The orbit overlay's corners (2026-12-15, §17)                                                                                                                                     |
-| 8    | A showcase tour; the gate (self-test, both of PLUTO's cards, the walk)                                                                                                               |
+| 8    | ✅ A showcase tour; the gate (2026-12-15, §19): the self-test `optics`, both of PLUTO's cards, the walk                                                                              |
 
 Each step is merged on the user's word, as the masses' were.
 
@@ -592,3 +592,15 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
    noise (most of its pixels are chaos: 23 to 38 of 100 steady), and a dive that panned from the overview
    while zooming crossed the set's black inside for 12 s; the dive is centered on its target from the
    start. The full-size render waits for the user.
+6. **The gate** (at `1902ae23`): the full self-test 923 of 923 (the 13 new among them) and the goldens
+   37 of 37 on the RTX 3080; the full UI walk 299 steps, 294 pass, the 5 standing warnings, 0 fail, on the
+   RTX 3080 and on the RTX 3070; the 41 gate renders without elements as main draws them; `--gputest`
+   exactly the 3080's 52 declared lines (main's beta.3 shows the 3 drifted `rebase_df32` lines on
+   record); unit tests 2970. PLUTO (dev.82): the RTX 3070 the group 13 of 13 four times and the walk's
+   `element` steps 6 of 6 twice; the RX 6800 XT 13 of 13 twice (the same counts: its floatexp frame
+   escapes a few pixels differently, 22554 against 22540, and still walks bit for bit) and 6 of 6.
+   ⛔Cold first runs: the self-test's first run here flagged one possible hang (a 63 s compile on the
+   frame loop's thread) and the 3070's first walk failed the `method-sheet` pair (no cell calculated
+   during a 60 s compile: the flake on record for a first walk on new shader text,
+   `local/uitest-flakes/2026-11-24-method-sheet-first-walk-on-new-shader`); both reruns warm passed, log
+   checks too. PLUTO's 3070 likewise (an 83 s compile) on its first run only.
