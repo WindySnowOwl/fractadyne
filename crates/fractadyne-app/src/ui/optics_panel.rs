@@ -11,7 +11,8 @@ use super::masses_panel::{value_row, MARKER_LOG2_MAG_MAX};
 use crate::theme::BRAND_ACCENT;
 use crate::FractadyneApp;
 use fractadyne_core::optics::{
-    Element, Kind, Optics, Shape, Side, ELEMENTS_MAX, SOFTNESS_DEFAULT, SOFTNESS_MAX,
+    Element, Kind, Optics, Shape, Side, BOUNCE_MAX, BOUNCE_MIN, ELEMENTS_MAX, SOFTNESS_DEFAULT,
+    SOFTNESS_MAX,
 };
 
 /// How near a press must land to an element or one of its handles, in points, to drag it instead of
@@ -138,6 +139,7 @@ pub(crate) fn new_element(kind: Kind, list: &[Element]) -> Element {
         shape,
         strength: 1.0,
         side: Side::Both,
+        bounce: 0.0,
     }
 }
 
@@ -659,6 +661,19 @@ impl FractadyneApp {
                 1.0,
                 false,
             );
+            // A mirror's bounce (the user, 2026-12-15); a lens has none.
+            if kind != Kind::Lens {
+                e.bounce = value_row(
+                    ui,
+                    &tr!(optics_bounce),
+                    &tr!(optics_bounce_hover),
+                    id("bounce"),
+                    e.bounce,
+                    BOUNCE_MIN..=BOUNCE_MAX,
+                    0.0,
+                    false,
+                );
+            }
         }
         if let Some(i) = remove {
             list.remove(i);
@@ -701,7 +716,15 @@ impl FractadyneApp {
                 .iter()
                 .flat_map(|e| {
                     let ((a0, a1), (b0, b1)) = points(e);
-                    [a0, a1, b0, b1, extra(e).unwrap_or(0.0), e.strength]
+                    [
+                        a0,
+                        a1,
+                        b0,
+                        b1,
+                        extra(e).unwrap_or(0.0),
+                        e.strength,
+                        e.bounce,
+                    ]
                 })
                 .map(f64::to_bits)
                 .collect();

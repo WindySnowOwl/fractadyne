@@ -514,3 +514,34 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
    kept the orbit bouncing under it, a fan too thick to tell one path from the other; and a walk step run
    first is set up before the window has its size (the pointer lands elsewhere), so the step runs after
    the others.
+
+## 18. A mirror's bounce (2026-12-15; the user: "Add a parameter for the mirror that can adjust how much the point bounces positive makes the point travel farther, negative less, neutral behaves as it does now")
+
+1. **What it is** (`Element::bounce`, −1 to 3, 0 by default): how hard the rest of a hop leaves a mirror.
+   The part of the reflected rest across the mirror comes back 1 + bounce times as fast; the part along
+   it is kept. So 1 leaves twice as fast, −1 slides along the mirror, 0 is the mirror as before. A lens
+   has none (a lens bends, it does not bounce).
+2. **The arithmetic.** With u the mirror's way at the meeting and r the rest, the plain reflection is
+   u²·conj(r), whose turn is r' − r = −2i·u·(u × r); the bounce gives u²·conj(r) − i·b·(u × r)·u, which
+   is the turn times 1 + b/2. A meeting's turn is already scaled by its share (fade × strength), so the
+   bounce folds into the strength the hop reads (`Geom::strength` = strength × (1 + b/2) for a mirror):
+   the hop, its stages, the difference step and both shaders carry it with no change, and a bounce of 0
+   leaves the strength untouched, bit for bit.
+3. **⛔Why only the part across.** Where a ray grazes a mirror, the part across is nothing, so the bounce
+   changes nothing there and the hop stays continuous where a curve's meeting comes and goes or a one-way
+   mirror's side flips. Scaling the whole reflected rest instead (the first idea: "travel farther") jumps
+   there: sabotaged, the seam sweep finds 3 seams on the arc at softness 0.1.
+4. **The text form:** `KIND,N1..N4[,N5],STRENGTH[,BOUNCE][,front|back]`, the bounce written only when it is
+   not 0, so a view, tour or session without one reads and writes as before (view format 12, tour format
+   11, neither released yet). A lens's line takes no bounce. `--element` says the range; a tour refuses one
+   out of it; a view's is held to it. Tours glide it with the strength.
+5. **The interface:** a Bounce row under each mirror's Strength (none under a lens), and the help.
+6. **Checks.** Core (3): a line mirror's rest by hand at bounce 0, 1, −0.5, −1 and 3, bounce 0 bit for bit
+   as before, a ray along the bowl's axis back twice as far at 1, held values, the key; no seams for four
+   arrangements at softness 0.1, 0.25 and 0.5, nor for a one-way mirror with bounce 2 swept through
+   grazing; the difference step from stages and from the record against 512-bit hops for three
+   arrangements, sizes 2 to 1e-40, hops aimed at ends. Unit: the text form both ways (a lens's has none),
+   a tour gliding it. Card (RTX 3080, `--optruth`): a parabola at bounce 1, every steady pixel right at 1e10x
+   (59 of 59) and 1e20x (43 of 43); a line at bounce 2, 12 of 12 and 52 of 52; their 1e30x grids came out
+   uniform, so they say nothing. The UI walk's `element-*` steps 6 of 6. Looked at: a parabola at bounce
+   −1, 0, 1 and 3 (the picture changes smoothly with it) and the panel's rows.

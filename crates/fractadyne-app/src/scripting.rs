@@ -946,12 +946,14 @@ fn tour_elements(
             match e.held() {
                 Some(h) if h == e => Ok(e),
                 _ => Err(format!(
-                    "keyframe {id}: element {} (\"{text}\"): every number finite, its two points more than {} apart, a bulge {} to {} in size, a focal length or half-width at least {}",
+                    "keyframe {id}: element {} (\"{text}\"): every number finite, its two points more than {} apart, a bulge {} to {} in size, a focal length or half-width at least {}, a bounce from {} to {}",
                     n + 1,
                     fractadyne_core::optics::LENGTH_MIN,
                     fractadyne_core::optics::BULGE_MIN,
                     fractadyne_core::optics::BULGE_MAX,
-                    fractadyne_core::optics::LENGTH_MIN
+                    fractadyne_core::optics::LENGTH_MIN,
+                    fractadyne_core::optics::BOUNCE_MIN,
+                    fractadyne_core::optics::BOUNCE_MAX
                 )),
             }
         })
@@ -959,7 +961,7 @@ fn tour_elements(
 }
 
 /// The mirrors and lenses `ease` of the way from `a` to `b` (0 is `a`): every place, bulge and
-/// half-width and every strength interpolated, a lens's power (1/focal length, so a converging lens
+/// half-width, every strength and every mirror's bounce interpolated, a lens's power (1/focal length, so a converging lens
 /// can glide through none into a spreading one), and the softness: `None` unless the two have as
 /// many elements of the same kinds and sides, in order (then a tour steps them at the keyframe).
 pub(crate) fn optics_between(
@@ -1075,6 +1077,7 @@ pub(crate) fn optics_between(
             shape,
             strength: l(p.strength, q.strength),
             side: p.side,
+            bounce: l(p.bounce, q.bounce),
         });
     }
     Some(Optics::new(list, l(a.softness(), b.softness())))
@@ -1355,7 +1358,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "masses_preset", ty: "string", default: "(none)", doc: "Masses already moving in each other's pull, in place of `masses` and `masses_falloff` (format 9): \"binary\" (two circling each other, back where they started after 17.9), \"planet\" (one circling a pinned sun, 20.0), \"rosette\" (the planet started slower: its orbit turns as it goes and never comes back), \"triangle\" (three turning as one, 18.9) or \"eight\" (three chasing each other round a figure eight, 22.7). A tour that plays one of those times from 0 can repeat without a jump." },
             SchemaField { name: "masses_falloff", ty: "1 or 2", default: "(inherit, else 1)", doc: "How the masses' pull falls off with distance (format 7): 1 as 1/r, 2 as 1/r² (sharper close in, shorter reaching)." },
             SchemaField { name: "masses_momentum", ty: "0 to 0.95", default: "(inherit, else 0)", doc: "How much of its last pull an orbit keeps (format 8): the pull builds up like a velocity, which spreads the masses' effect further and adds speckle. Glides as the masses do." },
-            SchemaField { name: "elements", ty: "array of strings", default: "(inherit, else none)", doc: "Mirrors and lenses here (format 11), up to four, each as `--element` takes it: \"line,AX,AY,BX,BY\" (a flat mirror between two points), \"arc,AX,AY,BX,BY,BULGE\" (a mirror on a circle's arc: BULGE 1 is a half circle, negative bulges the other way), \"parabola,VX,VY,FX,FY,HALF\" (a parabolic mirror by its vertex, its focus and its half-width) or \"lens,AX,AY,BX,BY,FOCAL\" (a thin lens; a negative focal length spreads), then STRENGTH if wanted (0 to 1, default 1) and `front` or `back` for one that acts from one side only, letting orbits from the other through (the front of a line or lens is the left of the way from its first point to its second; of an arc or parabola, its hollow), as `elements = [\"parabola,-1.45,0,-0.95,0,0.9\", \"line,-1.05,0.55,-0.15,0.95,0.5,front\"]`. A step of an orbit that crosses one is turned there: mirrored, or bent by the lens. `[]` removes them. They glide to the next keyframe's where it has as many of the same kinds and sides (a lens's power, 1/FOCAL, glides), so a tour can move one or fade it in by its strength; otherwise they change at the keyframe. With masses, the masses bend each step first. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only." },
+            SchemaField { name: "elements", ty: "array of strings", default: "(inherit, else none)", doc: "Mirrors and lenses here (format 11), up to four, each as `--element` takes it: \"line,AX,AY,BX,BY\" (a flat mirror between two points), \"arc,AX,AY,BX,BY,BULGE\" (a mirror on a circle's arc: BULGE 1 is a half circle, negative bulges the other way), \"parabola,VX,VY,FX,FY,HALF\" (a parabolic mirror by its vertex, its focus and its half-width) or \"lens,AX,AY,BX,BY,FOCAL\" (a thin lens; a negative focal length spreads), then STRENGTH if wanted (0 to 1, default 1), for a mirror BOUNCE after it if wanted (-1 to 3, default 0: how hard an orbit leaves the mirror, 1 twice as fast, -1 sliding along it) and `front` or `back` for one that acts from one side only, letting orbits from the other through (the front of a line or lens is the left of the way from its first point to its second; of an arc or parabola, its hollow), as `elements = [\"parabola,-1.45,0,-0.95,0,0.9\", \"line,-1.05,0.55,-0.15,0.95,0.5,front\"]`. A step of an orbit that crosses one is turned there: mirrored, or bent by the lens. `[]` removes them. They glide to the next keyframe's where it has as many of the same kinds and sides (a lens's power, 1/FOCAL, glides), so a tour can move one or fade it in by its strength; otherwise they change at the keyframe. With masses, the masses bend each step first. The Mandelbrot set, the Multibrot sets, Burning Ship and their Julia sets only." },
             SchemaField { name: "elements_softness", ty: "0 to 1", default: "(inherit, else 0.25)", doc: "How softly the mirrors and lenses act (format 11): each turn fades in over this share of the way an orbit's step has flown since its last turn, and out toward an element's ends, so the picture has no seams; 0 gives hard edges, sharp and seamed. Glides as the elements do." },
         ],
     },

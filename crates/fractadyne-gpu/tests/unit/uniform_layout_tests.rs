@@ -378,6 +378,7 @@ fn the_hop_module_is_the_mirrors_without_the_deep_step() {
         },
         strength: 1.0,
         side: Side::Both,
+        bounce: 0.0,
     };
     let with = Masses::default().with_optics(Optics::new([line], 0.25));
     let term = |mode| crate::MassTerm::of(Some(&with), false, mode);

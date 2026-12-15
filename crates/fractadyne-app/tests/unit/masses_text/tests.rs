@@ -300,6 +300,7 @@ fn four_elements() -> Optics {
                 },
                 strength: 0.30000000000000004,
                 side: Side::Front,
+                bounce: 0.30000000000000004,
             },
             Element {
                 shape: Shape::Lens {
@@ -311,6 +312,7 @@ fn four_elements() -> Optics {
                 },
                 strength: 1.0,
                 side: Side::Both,
+                bounce: 0.0,
             },
             Element {
                 shape: Shape::Arc {
@@ -322,6 +324,7 @@ fn four_elements() -> Optics {
                 },
                 strength: 1e-17,
                 side: Side::Back,
+                bounce: 0.0,
             },
             Element {
                 shape: Shape::Parabola {
@@ -333,6 +336,7 @@ fn four_elements() -> Optics {
                 },
                 strength: -0.5,
                 side: Side::Front,
+                bounce: -1.0,
             },
         ],
         0.30000000000000004,
@@ -421,4 +425,36 @@ fn an_element_that_does_not_read_is_left_out_and_said() {
     let read = super::read(fields("element1=line,0,0,0,0\nelement2=line,0,0,1,1\n"));
     assert_eq!(read.problems.len(), 1, "{:?}", read.problems);
     assert_eq!(read.masses.expect("the second").optics().list().len(), 1);
+}
+
+/// A mirror's bounce (the user, 2026-12-15) after its strength: read back, a lens's refused as a form it
+/// does not have, one out of reach held and said.
+#[test]
+fn a_mirrors_bounce_reads_and_a_lens_has_none() {
+    let read = read(fields(
+        "element1=line,0,0,1,1,1,2.5
+element2=arc,0,0,1,0,1,1,9,front
+",
+    ));
+    let m = read.masses.expect("the elements");
+    let l = m.optics().list();
+    assert_eq!((l[0].bounce, l[0].side), (2.5, Side::Both));
+    assert_eq!(
+        (l[1].bounce, l[1].side),
+        (fractadyne_core::optics::BOUNCE_MAX, Side::Front)
+    );
+    assert_eq!(read.repaired, vec!["element2"]);
+    assert!(
+        element_text(&l[0]).ends_with(",1.0,2.5"),
+        "{}",
+        element_text(&l[0])
+    );
+    assert!(
+        parse_element("lens,0,0,0,1,0.5,1,2").is_err(),
+        "a lens has no bounce"
+    );
+    assert_eq!(
+        parse_element("lens,0,0,0,1,0.5,1").map(|e| e.bounce),
+        Ok(0.0)
+    );
 }

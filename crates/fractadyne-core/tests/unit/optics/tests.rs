@@ -22,6 +22,7 @@ fn el(shape: Shape) -> Element {
         shape,
         strength: 1.0,
         side: Side::Both,
+        bounce: 0.0,
     }
 }
 
@@ -200,6 +201,7 @@ fn an_element_of_strength_0_or_none_leaves_the_hop_bit_for_bit() {
             shape: line(),
             strength: 0.0,
             side: Side::Both,
+            bounce: 0.0,
         }],
         0.25,
     );
@@ -231,6 +233,7 @@ fn settings_are_held_to_what_the_arithmetic_takes() {
         },
         strength: 1.0,
         side: Side::Both,
+        bounce: 0.0,
     };
     assert_eq!(nan.held(), None);
     assert_eq!(
@@ -779,6 +782,7 @@ fn the_reference_takes_the_hop_and_records_its_meetings() {
             shape: parabola(),
             strength: 0.0,
             side: Side::Both,
+            bounce: 0.0,
         }],
         0.25,
     ));
@@ -1175,6 +1179,7 @@ fn sided(list: &[(Shape, Side)], soft: f64) -> Optics {
             shape,
             strength: 1.0,
             side,
+            bounce: 0.0,
         }),
         soft,
     )
@@ -1541,4 +1546,193 @@ fn the_orbit_path_carries_each_steps_corners() {
     }
     let plain = Masses::default().orbit_path((0.0, 0.0), c, crate::formula::MANDELBROT, 50, 256.0);
     assert!(plain.1.is_empty());
+}
+
+// ---- a mirror's bounce (the user, 2026-12-15) ----
+
+fn bouncy(list: &[(Shape, f64)], soft: f64) -> Optics {
+    Optics::new(
+        list.iter().map(|&(shape, bounce)| Element {
+            shape,
+            strength: 1.0,
+            side: Side::Both,
+            bounce,
+        }),
+        soft,
+    )
+}
+
+/// The bounce scales how hard the rest of a hop leaves a mirror: its part across the mirror comes back
+/// 1 + bounce times as fast, its part along the mirror is kept (−1 slides along it); 0 is the mirror's
+/// own reflection, bit for bit. A lens has none; a bounce out of reach is held; the key has it.
+#[test]
+fn a_mirrors_bounce_scales_how_hard_it_leaves() {
+    let wall = Shape::Line {
+        ax: 0.0,
+        ay: -1.0,
+        bx: 0.0,
+        by: 1.0,
+    };
+    let (z, w) = ((-0.5, 0.1), (0.5, 0.3));
+    // Met at (0, 0.2); the rest (0.5, 0.1) reflects to (-0.5, 0.1).
+    for b in [0.0, 1.0, -0.5, -1.0, 3.0] {
+        let end = bouncy(&[(wall, b)], 0.0).hop(z, w);
+        let want = (-0.5 * (1.0 + b), 0.3);
+        assert!(
+            (end.0 - want.0).abs() < 1e-15 && (end.1 - want.1).abs() < 1e-15,
+            "bounce {b}: {end:?} against {want:?}"
+        );
+    }
+    assert_eq!(
+        bouncy(&[(wall, 0.0)], 0.25).hop(z, w),
+        sided(&[(wall, Side::Both)], 0.25).hop(z, w),
+        "bounce 0: as before, bit for bit"
+    );
+    // Straight into the bowl's middle along its axis: back along it, 1 + bounce times as far.
+    let g = bouncy(&[(bowl(), 0.0)], 0.0).geoms()[0];
+    let mid = (g.a.0 + g.len * g.u.0, g.a.1 + g.len * g.u.1);
+    let (z, w) = ((mid.0 - 0.3 * g.u.0, mid.1), (mid.0 + 0.2 * g.u.0, mid.1));
+    let plain = bouncy(&[(bowl(), 0.0)], 0.0).hop(z, w);
+    let more = bouncy(&[(bowl(), 1.0)], 0.0).hop(z, w);
+    let (dp, dm) = ((plain.0 - mid.0).abs(), (more.0 - mid.0).abs());
+    assert!((dm - 2.0 * dp).abs() < 1e-12, "{dp} {dm}");
+    // Held: a lens has none, a bounce out of reach is kept at its end, one not a number is 0.
+    let held = |shape, bounce| {
+        Element {
+            shape,
+            strength: 1.0,
+            side: Side::Both,
+            bounce,
+        }
+        .held()
+        .unwrap()
+        .bounce
+    };
+    assert_eq!(held(lens(), 1.0), 0.0);
+    assert_eq!(held(wall, 9.0), BOUNCE_MAX);
+    assert_eq!(held(wall, -9.0), BOUNCE_MIN);
+    assert_eq!(held(wall, f64::NAN), 0.0);
+    let key = |b| bouncy(&[(wall, b)], 0.25).key();
+    assert!(key(0.0) != key(0.5) && key(0.5) != key(-0.5));
+}
+
+/// A bouncing mirror leaves no seam: only the part across the mirror changes, which is nothing where a
+/// ray grazes it (where a curve's meeting comes and goes, or a one-way mirror's side flips).
+#[test]
+fn a_bouncing_mirror_leaves_no_seam() {
+    for list in [
+        vec![(line(), 1.0)],
+        vec![(arc(), 2.0)],
+        vec![(parabola(), -0.6)],
+        vec![(bowl(), 1.5), (line(), -1.0)],
+    ] {
+        for soft in [0.1, 0.25, 0.5] {
+            assert_eq!(
+                seams(&bouncy(&list, soft), &mut Rng(31)),
+                0,
+                "{list:?} at softness {soft}"
+            );
+        }
+    }
+    // One-way and bouncing: the side flips where the ray grazes, and the bounce adds nothing there.
+    let wall = Shape::Line {
+        ax: 0.0,
+        ay: -1.0,
+        bx: 0.0,
+        by: 1.0,
+    };
+    let lid = Shape::Line {
+        ax: -0.5,
+        ay: 0.25,
+        bx: 0.5,
+        by: 0.25,
+    };
+    for soft in [0.1, 0.25] {
+        let o = Optics::new(
+            [
+                Element {
+                    shape: wall,
+                    strength: 1.0,
+                    side: Side::Front,
+                    bounce: 2.0,
+                },
+                Element {
+                    shape: lid,
+                    strength: 1.0,
+                    side: Side::Both,
+                    bounce: 0.0,
+                },
+            ],
+            soft,
+        );
+        let at = |s: f64| {
+            let th = (80.3 + 20.0 * s).to_radians();
+            let (c, n) = (th.cos(), th.sin());
+            o.hop((-0.3 * c, 0.2 - 0.3 * n), (0.7 * c, 0.2 + 0.7 * n))
+        };
+        assert_eq!(seam_count(at, 2000), 0, "softness {soft}");
+    }
+}
+
+/// The difference step with bouncing mirrors against the hop at high precision, from full stages and
+/// from the record: the bounce rides in the turn's share, which every difference already carries.
+#[test]
+fn bouncing_mirrors_by_differences_match_the_high_precision_hop() {
+    for (name, list) in [
+        ("line 1.5", vec![(line(), 1.5)]),
+        ("bowl -0.5", vec![(bowl(), -0.5)]),
+        (
+            "parabola 3, line -1",
+            vec![(parabola(), 3.0), (line(), -1.0)],
+        ),
+    ] {
+        let o = bouncy(&list, SOFTNESS_DEFAULT);
+        let gs = o.geoms();
+        for size in [2.0f64, 1e-3, 1e-12, 1e-40] {
+            let mut rng = Rng(41);
+            let mut n = 0;
+            for trial in 0..200 {
+                let z = (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6));
+                let w0 = (rng.range(-1.6, 1.6), rng.range(-1.6, 1.6));
+                let w = if trial >= 100 {
+                    let [e0, e1] = ends(&gs[trial % gs.len()]);
+                    let end = if trial / 2 % 2 == 0 { e0 } else { e1 };
+                    let k = hp(rng.range(1.05, 3.0));
+                    let aim = |z: f64, e: &BigFloat| {
+                        hp(z).add(&e.sub(&hp(z), P_HP, RM).mul(&k, P_HP, RM), P_HP, RM)
+                    };
+                    (aim(z.0, &end.0), aim(z.1, &end.1))
+                } else {
+                    (hp(w0.0), hp(w0.1))
+                };
+                let dz = (rng.range(-1.0, 1.0) * size, rng.range(-1.0, 1.0) * size);
+                let dw = (rng.range(-1.0, 1.0) * size, rng.range(-1.0, 1.0) * size);
+                let (a, ra) = hop_hp_at(&o, z, (0.0, 0.0), &w, (0.0, 0.0));
+                let (b, rb) = hop_hp_at(&o, z, dz, &w, dw);
+                if ra[0].hit.is_none() && rb[0].hit.is_none() {
+                    continue;
+                }
+                n += 1;
+                let truth = (
+                    crate::to_f64(&b.0.sub(&a.0, P_HP, RM)),
+                    crate::to_f64(&b.1.sub(&a.1, P_HP, RM)),
+                );
+                let mut tr = OpticsTrace::default();
+                tr.push_step(&ra);
+                let wf = (crate::to_f64(&w.0), crate::to_f64(&w.1));
+                for (how, got) in [
+                    ("stages", o.delta_hop(&ra, dz, dw)),
+                    ("record", o.delta_hop_from(z, wf, tr.step(0), dz, dw)),
+                ] {
+                    let err =
+                        (got.0 - truth.0).hypot(got.1 - truth.1) / truth.0.hypot(truth.1).max(size);
+                    assert!(
+                        err < 1e-8,
+                        "{name}, size {size}, trial {trial} ({how}): {got:?} against {truth:?} ({err:e})"
+                    );
+                }
+            }
+            assert!(n > 40, "{name}, size {size}: only {n} hops met an element");
+        }
+    }
 }

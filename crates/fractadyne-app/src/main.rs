@@ -667,8 +667,8 @@ pub(crate) fn exit(code: i32) -> ! {
 /// a typed setting is never changed without a word.
 fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
     use fractadyne_core::optics::{
-        Optics, Shape, BULGE_MAX, BULGE_MIN, ELEMENTS_MAX, LENGTH_MIN, SOFTNESS_DEFAULT,
-        SOFTNESS_MAX,
+        Optics, Shape, BOUNCE_MAX, BOUNCE_MIN, BULGE_MAX, BULGE_MIN, ELEMENTS_MAX, LENGTH_MIN,
+        SOFTNESS_DEFAULT, SOFTNESS_MAX,
     };
     let given: Vec<&String> = args
         .windows(2)
@@ -716,7 +716,7 @@ fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
                 half,
             } => (vx, vy, fx, fy, half),
         };
-        if let Some(x) = [ax, ay, bx, by, extra, e.strength]
+        if let Some(x) = [ax, ay, bx, by, extra, e.strength, e.bounce]
             .iter()
             .find(|x| !x.is_finite())
         {
@@ -739,6 +739,9 @@ fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
             Shape::Parabola { half, .. } if half < LENGTH_MIN => {
                 Some(format!("HALF must be {LENGTH_MIN} or more"))
             }
+            _ if !(BOUNCE_MIN..=BOUNCE_MAX).contains(&e.bounce) => Some(format!(
+                "BOUNCE must be {BOUNCE_MIN} to {BOUNCE_MAX} (0 the mirror's own bounce)"
+            )),
             _ => None,
         };
         if let Some(rule) = rule {

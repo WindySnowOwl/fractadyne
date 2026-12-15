@@ -42,6 +42,10 @@ pub const BULGE_MIN: f64 = 0.01;
 pub const BULGE_MAX: f64 = 20.0;
 /// A lens's focal length, a parabola's (vertex to focus) and its half-width are at least this.
 pub const LENGTH_MIN: f64 = 1e-3;
+/// A mirror's bounce ([`Element::bounce`]) is kept between these: −1 slides along the mirror, 3 leaves
+/// it four times as fast as it came.
+pub const BOUNCE_MIN: f64 = -1.0;
+pub const BOUNCE_MAX: f64 = 3.0;
 
 /// Which side of an element acts (the user, 2026-12-15: "one side is reflective and the other side is
 /// transparent, like a 1 way mirror"). The FRONT of a line mirror or a lens is the left of the way from
@@ -132,6 +136,14 @@ pub struct Element {
     pub strength: f64,
     /// Which side turns a ray ([`Side`]): both, or one, the other letting rays through.
     pub side: Side,
+    /// A mirror's bounce (the user, 2026-12-15: "positive makes the point travel farther, negative
+    /// less, neutral behaves as it does now"): how hard the rest of a hop leaves the mirror. The part of
+    /// it across the mirror comes back 1 + bounce times as fast, the part along the mirror is kept: 0 is
+    /// the mirror's own reflection, −1 slides along it, 1 leaves twice as fast. Only that part changes,
+    /// so a ray that grazes the mirror (where a curve's meeting comes and goes) is barely touched and
+    /// the hop stays continuous. The reflection less the rest is all across the mirror, so the bounce
+    /// scales the turn by 1 + bounce/2 ([`Element::geom`]'s strength). A lens has none (0).
+    pub bounce: f64,
 }
 
 impl Element {
@@ -208,10 +220,16 @@ impl Element {
         } else {
             0.0
         };
+        let bounce = match shape {
+            Shape::Lens { .. } => 0.0,
+            _ if self.bounce.is_finite() => self.bounce.clamp(BOUNCE_MIN, BOUNCE_MAX),
+            _ => 0.0,
+        };
         Some(Element {
             shape,
             strength,
             side: self.side,
+            bounce,
         })
     }
 
@@ -243,9 +261,15 @@ impl Element {
         }
     }
 
-    /// What the arithmetic needs, worked out once ([`Geom`]).
+    /// What the arithmetic needs, worked out once ([`Geom`]). A mirror's strength there carries its
+    /// bounce: the turn's share 1 + bounce/2 of what it was (the reflection less the rest lies across
+    /// the mirror, and the bounce scales that part), exactly the strength itself at bounce 0.
     pub fn geom(&self) -> Geom {
-        let k = self.strength;
+        let k = match self.shape {
+            Shape::Lens { .. } => self.strength,
+            _ if self.bounce == 0.0 => self.strength,
+            _ => self.strength * (1.0 + 0.5 * self.bounce),
+        };
         match self.shape {
             Shape::Line { ax, ay, bx, by } | Shape::Lens { ax, ay, bx, by, .. } => {
                 let (dx, dy) = (bx - ax, by - ay);
@@ -420,6 +444,7 @@ impl Optics {
             }
             eat(e.strength.to_bits());
             eat(u64::from(e.side.index()));
+            eat(e.bounce.to_bits());
         }
         h.max(1)
     }

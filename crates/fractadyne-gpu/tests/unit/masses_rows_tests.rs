@@ -85,6 +85,7 @@ fn optics(soft: f64) -> Optics {
                 },
                 strength: 1.0,
                 side: fractadyne_core::optics::Side::Both,
+                bounce: 0.0,
             },
             Element {
                 shape: Shape::Arc {
@@ -96,6 +97,7 @@ fn optics(soft: f64) -> Optics {
                 },
                 strength: 0.0,
                 side: fractadyne_core::optics::Side::Both,
+                bounce: 0.0,
             },
             Element {
                 shape: Shape::Lens {
@@ -107,6 +109,7 @@ fn optics(soft: f64) -> Optics {
                 },
                 strength: 0.3,
                 side: fractadyne_core::optics::Side::Back,
+                bounce: 0.0,
             },
         ],
         soft,
@@ -181,6 +184,7 @@ fn no_active_element_is_all_zeros() {
             },
             strength: 0.0,
             side: fractadyne_core::optics::Side::Both,
+            bounce: 0.0,
         }],
         0.25,
     );
@@ -232,6 +236,7 @@ fn the_optics_price_is_at_or_above_what_was_measured() {
                 },
                 strength: 1.0,
                 side: fractadyne_core::optics::Side::Both,
+                bounce: 0.0,
             }),
             0.25,
         )
@@ -274,6 +279,7 @@ fn the_optics_record_reads_back_as_the_shader_reads_it() {
                 },
                 strength: 0.8,
                 side: fractadyne_core::optics::Side::Both,
+                bounce: 0.0,
             },
             Element {
                 shape: Shape::Parabola {
@@ -285,6 +291,7 @@ fn the_optics_record_reads_back_as_the_shader_reads_it() {
                 },
                 strength: 0.5,
                 side: fractadyne_core::optics::Side::Both,
+                bounce: 0.0,
             },
         ],
         0.25,

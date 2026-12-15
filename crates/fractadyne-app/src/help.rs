@@ -217,6 +217,7 @@ pub(crate) fn help_fractals(ui: &mut egui::Ui) {
     help_p(ui, &tr!(optics_heading_hover));
     help_p(ui, &tr!(help_optics_text));
     help_p(ui, &tr!(help_optics_more));
+    help_p(ui, &tr!(help_optics_bounce));
 }
 
 pub(crate) fn help_methodology(ui: &mut egui::Ui) {
@@ -347,7 +348,7 @@ pub(crate) const CLI_REFERENCE: &[CliRef] = {
         Flag("--mass-time T", "How far along the masses' motion the picture is, from 0 (where they start, the default) to 1000. The same time puts the masses in the same places on every machine."),
         Flag("--mass-falloff 1|2", "How the masses' pull falls off with distance: 1, as 1/r (the default), or 2, as 1/r^2 (sharper close in, shorter reaching)."),
         Flag("--mass-momentum M", "How much of its last pull an orbit keeps, from 0 (none, the default) to 0.95: the pull builds up like a velocity, which spreads the masses' effect further and adds speckle. Deep views with momentum skip no steps, so they render more slowly."),
-        Flag("--element KIND,...", "A mirror or lens that turns every orbit crossing it: line,AX,AY,BX,BY (a flat mirror from A to B), arc,AX,AY,BX,BY,BULGE (a curved one from A to B; BULGE 1 is a half circle, smaller is flatter, negative bulges the other way), parabola,VX,VY,FX,FY,HALF (vertex, focus and half its width) or lens,AX,AY,BX,BY,FOCAL (a thin lens from A to B; a negative FOCAL spreads), each with a STRENGTH at the end if wanted (1, the default, turns fully), then front or back for one that turns orbits from that side only and lets the others through (the front of a line or lens is the left of the way from A to B; of an arc or parabola, its hollow). Repeat for up to four; with masses, the masses pull first. View files, tours and the session keep them in this same form."),
+        Flag("--element KIND,...", "A mirror or lens that turns every orbit crossing it: line,AX,AY,BX,BY (a flat mirror from A to B), arc,AX,AY,BX,BY,BULGE (a curved one from A to B; BULGE 1 is a half circle, smaller is flatter, negative bulges the other way), parabola,VX,VY,FX,FY,HALF (vertex, focus and half its width) or lens,AX,AY,BX,BY,FOCAL (a thin lens from A to B; a negative FOCAL spreads), each with a STRENGTH at the end if wanted (1, the default, turns fully), a mirror's BOUNCE after it if wanted (-1 to 3; 0, the default, is the mirror's own bounce, 1 leaves it twice as fast, -1 slides along it), then front or back for one that turns orbits from that side only and lets the others through (the front of a line or lens is the left of the way from A to B; of an arc or parabola, its hollow). Repeat for up to four; with masses, the masses pull first. View files, tours and the session keep them in this same form."),
         Flag("--element-softness S", "How softly the mirrors and lenses take hold, from 0 (hard edges, which cut the picture) to 1; 0.25 by default. Their effect fades in with how far the orbit has come and out at each element's ends."),
         Section("Image & color (with --render)"),
         Flag("--size W | WxH", "Image size: bare width (height from aspect) or WIDTHxHEIGHT."),

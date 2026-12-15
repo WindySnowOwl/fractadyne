@@ -34,10 +34,11 @@ pub(crate) const ELEMENT_KEYS: [&str; ELEMENTS_MAX] =
 /// Their softness, one for all; absent, the default.
 pub(crate) const SOFTNESS_KEY: &str = "elements_softness";
 /// The form an element is written in, said where one does not read.
-pub(crate) const ELEMENT_FORM: &str = "line,AX,AY,BX,BY or lens,AX,AY,BX,BY,FOCAL or arc,AX,AY,BX,BY,BULGE or parabola,VX,VY,FX,FY,HALF, then STRENGTH if wanted (default 1) and front or back for a one-way element (default both)";
+pub(crate) const ELEMENT_FORM: &str = "line,AX,AY,BX,BY or lens,AX,AY,BX,BY,FOCAL or arc,AX,AY,BX,BY,BULGE or parabola,VX,VY,FX,FY,HALF, then STRENGTH if wanted (default 1), a mirror's BOUNCE after it if wanted (default 0), and front or back for a one-way element (default both)";
 
-/// An element in the command line's form (`--element`): its kind, its four or five numbers, its strength
-/// and, for one that acts from one side only, `front` or `back`; every number exact (`{:?}`).
+/// An element in the command line's form (`--element`): its kind, its four or five numbers, its strength,
+/// a mirror's bounce where it has one and, for one that acts from one side only, `front` or `back`;
+/// every number exact (`{:?}`).
 pub(crate) fn element_text(e: &Element) -> String {
     let (kind, v) = match e.shape {
         Shape::Line { ax, ay, bx, by } => ("line", vec![ax, ay, bx, by]),
@@ -67,6 +68,9 @@ pub(crate) fn element_text(e: &Element) -> String {
     for x in v.iter().chain([&e.strength]) {
         s.push_str(&format!(",{x:?}"));
     }
+    if e.bounce != 0.0 {
+        s.push_str(&format!(",{:?}", e.bounce));
+    }
     if e.side != Side::Both {
         s.push(',');
         s.push_str(e.side.word());
@@ -75,7 +79,7 @@ pub(crate) fn element_text(e: &Element) -> String {
 }
 
 /// An element in [`element_text`]'s form, as typed: its kind (any case), its numbers, then a STRENGTH
-/// (default 1) and a side (default both) where given. Values are not held here ([`Element::held`]);
+/// (default 1), a mirror's BOUNCE (default 0) and a side (default both) where given. Values are not held here ([`Element::held`]);
 /// `Err` says what is wrong with the form.
 pub(crate) fn parse_element(text: &str) -> Result<Element, String> {
     let mut parts: Vec<&str> = text.split(',').map(str::trim).collect();
@@ -92,7 +96,9 @@ pub(crate) fn parse_element(text: &str) -> Result<Element, String> {
         "lens" | "arc" | "parabola" => 6,
         _ => return Err(format!("give {ELEMENT_FORM}")),
     };
-    if !(need..=need + 1).contains(&parts.len()) {
+    // A lens has no bounce.
+    let most = if kind == "lens" { need + 1 } else { need + 2 };
+    if !(need..=most).contains(&parts.len()) {
         return Err(format!("give {ELEMENT_FORM}"));
     }
     let mut v = Vec::with_capacity(6);
@@ -131,6 +137,7 @@ pub(crate) fn parse_element(text: &str) -> Result<Element, String> {
         shape,
         strength: v.get(need - 1).copied().unwrap_or(1.0),
         side,
+        bounce: v.get(need).copied().unwrap_or(0.0),
     })
 }
 

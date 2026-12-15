@@ -100,6 +100,7 @@ fn awkward_masses(other: bool) -> Masses {
                 },
                 strength: 0.0,
                 side: if other { Side::Back } else { Side::Front },
+                bounce: 0.0,
             },
             Element {
                 shape: Shape::Lens {
@@ -111,6 +112,7 @@ fn awkward_masses(other: bool) -> Masses {
                 },
                 strength: 0.0,
                 side: Side::Both,
+                bounce: 0.0,
             },
         ],
         if other { 0.5 } else { 0.30000000000000004 },

@@ -207,6 +207,7 @@ fn a_turned_step_bends_at_its_corner() {
             },
             strength: 1.0,
             side: Side::Both,
+            bounce: 0.0,
         }],
         0.0,
     ));

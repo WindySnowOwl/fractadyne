@@ -1277,6 +1277,7 @@ fn element_drag_setup(
         shape,
         strength: 1.0,
         side: Side::Both,
+        bounce: 0.0,
     };
     let line = |a: (f64, f64), b: (f64, f64)| {
         element(Shape::Line {
@@ -1355,6 +1356,7 @@ fn element_cursor_masses() -> fractadyne_core::masses::Masses {
             },
             strength: 1.0,
             side: Side::Both,
+            bounce: 0.0,
         }],
         0.0,
     ))

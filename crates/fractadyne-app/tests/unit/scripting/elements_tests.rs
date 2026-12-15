@@ -29,7 +29,7 @@ fn elements_glide_and_are_inherited() {
         "[[keyframe]]\nt = 0.0\nre = \"-0.75\"\nim = \"0.1\"\nzoom = 4\n\
          elements = [\"line,-1,0.5,0,0.9\", \"lens,-0.7,-0.6,-0.7,0.6,0.5,1,front\"]\nhold = 1.0\n\
          [[keyframe]]\nt = 5.0\n\
-         elements = [\"line,-0.6,0.5,0.4,0.9,0.5\", \"LENS,-0.7,-0.6,-0.7,0.6,2,1,Front\"]\n\
+         elements = [\"line,-0.6,0.5,0.4,0.9,0.5,2\", \"LENS,-0.7,-0.6,-0.7,0.6,2,1,Front\"]\n\
          elements_softness = 0.5\nease = \"linear\"\nhold = 1.0\n\
          [[keyframe]]\nt = 7.0\nzoom = 8\n",
     )
@@ -46,7 +46,8 @@ fn elements_glide_and_are_inherited() {
                 by: 0.9
             },
             strength: 1.0,
-            side: Side::Both
+            side: Side::Both,
+            bounce: 0.0,
         }
     );
     assert_eq!(first[1].side, Side::Front);
@@ -56,7 +57,7 @@ fn elements_glide_and_are_inherited() {
         Some(0),
         "elements without masses ride on masses of an empty list"
     );
-    // A quarter of the way along the 4 s glide: the places and the strength straight, the lens's
+    // A quarter of the way along the 4 s glide: the places, the strength and the bounce straight, the lens's
     // power (2 to 0.5) straight, so its focal length is 1/1.625.
     let mid = elements(&p, 2.0);
     let Shape::Line { ax, bx, .. } = mid[0].shape else {
@@ -69,6 +70,7 @@ fn elements_glide_and_are_inherited() {
         (ax, -0.9),
         (bx, 0.1),
         (mid[0].strength, 0.875),
+        (mid[0].bounce, 0.5),
         (focal, 1.0 / 1.625),
         (softness(&p, 2.0).unwrap(), 0.3125),
     ] {
@@ -85,7 +87,8 @@ fn elements_glide_and_are_inherited() {
                 by: 0.9
             },
             strength: 0.5,
-            side: Side::Both
+            side: Side::Both,
+            bounce: 2.0,
         },
         "the second hold, exactly its keyframe's"
     );
