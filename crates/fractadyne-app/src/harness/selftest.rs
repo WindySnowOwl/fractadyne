@@ -84,7 +84,8 @@ pub(crate) const GROUPS: &[&str] = &[
     "colour-box", "cycle-check", "export-contain", "honest-step", "julia-critical", "palette-fade", "retreat", "view-thumb",
     "width-independence", "coloring-matrix-quick", "color-sig", "coloring-reset", "julia-link", "fringe", "round-trip",
     "lanes", "hook", "transfer", "edges", "equipotentials", "relief", "equalize", "palette-oklab",
-    "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "trap-tail", "band-texture",
+    "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "tour-frame-view", "trap-tail",
+    "band-texture",
     "stat-layer", "stat-layer-fit", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
     "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
     "trap-tail-repeat", "formula-params", "tour-formula-values", "formula-slice", "value-stop", "value-drawn",
@@ -15666,6 +15667,14 @@ zoom = \"1e94\"
             }
         }
 
+        // ---- A tour frame's PNG carries the frame's own view (2026-12-16) ----
+        // The dual split and the Julia pane the script framed, not the session's: `tour_frame_view`.
+        if want("tour-frame-view") {
+            for c in self.tour_frame_view_checks(device, queue) {
+                push_check(&mut checks, &mut last_check_t, c);
+            }
+        }
+
         // ---- Equalize colors for the orbit trap (coloring plan C6c) ----
         // One render of a trap view gives the trap lane and the GPU's own histogram of it (the one
         // the live view reads, on its 4x4 grid). Its distribution (`trap_quantiles`) against every
@@ -18795,6 +18804,7 @@ mod speed_rounds;
 mod stat_layer_fit;
 mod tour_coloring;
 mod tour_formula_values;
+mod tour_frame_view;
 mod tour_trap_fit;
 mod trap_fit_view;
 mod trap_tail_repeat;

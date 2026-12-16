@@ -1265,12 +1265,19 @@ impl FractadyneApp {
     /// name the complex plane's real/imaginary axes (the domain convention, matching Fraktaler-3
     /// and Kalles Fraktaler); they hold the viewport's geometric `center_x`/`center_y`.
     pub(crate) fn view_metadata(&self) -> String {
-        self.view_metadata_of(&self.viewport, self.julia_mode, self.dual.then_some(&self.julia_viewport), true)
+        self.view_metadata_of(
+            &self.viewport,
+            self.julia_mode,
+            self.dual.then_some((&self.julia_viewport, self.dual_split)),
+            true,
+        )
     }
 
     /// The view text for the picture at `vp` (in Julia mode when `julia_mode`), with this session's
-    /// fractal, coloring and Julia constant; `dual_pane` = the Julia pane's camera when the picture is
-    /// the dual view, so a reload restores both panes. `main_view` is false for the Julia pane of a
+    /// fractal, coloring and Julia constant; `dual_pane` = the Julia pane's camera and the split
+    /// (the left pane's share of the width) when the picture is the dual view, so a reload restores
+    /// both panes. They are the picture's own, not read from the session: a tour frame's split and
+    /// Julia pane are the script's (`render_tour_to_dir`). `main_view` is false for the Julia pane of a
     /// dual view written as a picture of its own (a Separate export's `_julia` file), which the
     /// center's expression does not describe.
     ///
@@ -1282,7 +1289,7 @@ impl FractadyneApp {
         &self,
         vp: &crate::Viewport,
         julia_mode: bool,
-        dual_pane: Option<&crate::Viewport>,
+        dual_pane: Option<(&crate::Viewport, f32)>,
         main_view: bool,
     ) -> String {
         let (jcx, jcy) = self.julia_c;
@@ -1323,9 +1330,9 @@ impl FractadyneApp {
         };
         // The dual view (finding 8): the layout and the Julia pane's own camera.
         let dual = match dual_pane.filter(|_| self.fractal.supports_julia()) {
-            Some(j) if j.units_per_pixel.log2().is_finite() => format!(
+            Some((j, split)) if j.units_per_pixel.log2().is_finite() => format!(
                 "dual=1\ndual_split={}\njulia_view_center_re={}\njulia_view_center_im={}\njulia_view_upp_log2={:.17e}\n{}",
-                self.dual_split,
+                split,
                 fractadyne_core::to_decimal_string(&j.center_x),
                 fractadyne_core::to_decimal_string(&j.center_y),
                 j.units_per_pixel.log2(),
@@ -1469,7 +1476,7 @@ impl FractadyneApp {
                 ExportMeta { main: self.view_metadata_of(map_vp, false, None, true), julia: None }
             }
             Some(j) => ExportMeta {
-                main: self.view_metadata_of(map_vp, false, Some(j), true),
+                main: self.view_metadata_of(map_vp, false, Some((j, self.dual_split)), true),
                 julia: (dual_mode == DualExport::Separate).then(|| self.view_metadata_of(j, true, None, false)),
             },
         }

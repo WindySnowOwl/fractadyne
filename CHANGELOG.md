@@ -12,6 +12,12 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Fixed: a frame of a dual-view tour reopened with the wrong split and Julia pane.** A rendered
+  frame carries its view, so opening it in the app goes to the same place. A dual-view frame
+  carried the divider and the Julia pane of the session the tour was rendered from, not the ones
+  the tour sets (`dual_split`, `julia_view_*`): a frame of the three-body film reopened with the
+  session's divider and its Julia pane elsewhere, unturned. Now the frame's own go in. The self-test
+  checks it (`tour-frame-view`).
 - **Fixed: a render farm left a held shot to whichever card reached it first.** A still must come
   from one kind of graphics card, and in a four-card render of the optics showcase its closing still
   went to the slowest card for those frames: the other three stood idle for 92 minutes while a card
