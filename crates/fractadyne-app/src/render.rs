@@ -2770,8 +2770,9 @@ impl FractadyneApp {
     /// user's scene at 975x735, 2026-11-26), its own size 1.2% (19.31), from as many values as the
     /// screen's; and a denser count steadies a tour's windows from frame to frame. The pre-pass
     /// costs about a quarter of a frame supersampled 2x2. `None` when it could not be drawn or
-    /// measured; the request is then left at the fixed rate. Single views only (a dual frame and
-    /// the normalized path color as before).
+    /// measured; the request is then left at the fixed rate. A dual frame's panes each to its own
+    /// values (`req.julia` says which pane's readings it stands in for), as the live view fits
+    /// each pane's; the normalized path colors as before.
     pub(crate) fn fit_trap_to_frame(
         &mut self,
         device: &eframe::wgpu::Device,

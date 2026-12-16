@@ -49,9 +49,16 @@ use serde::Deserialize;
 /// lenses, each in the command line's form, gliding to the next keyframe's where it has as many of the
 /// same kinds and sides. Bumped and refused in an older format: an older build plays the picture
 /// without them.
-pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 11;
+///
+/// 12 — the dual view's Julia pane framed by a keyframe (`julia_view_re`, `julia_view_im`,
+/// `julia_view_zoom`, `julia_view_rotate`), and the masses' trails (`mass_trails`, `mass_trail_colors`,
+/// `mass_trail_fade`, `mass_trail_width`, `mass_trail_comet`; design/masses.md §21). Bumped and refused in
+/// an older format: an older build frames the Julia pane its own way and draws no trails.
+pub(crate) const SCRIPT_FORMAT_VERSION: u32 = 12;
 /// The first format whose keyframes may place mirrors and lenses.
 pub(crate) const OPTICS_FORMAT: u32 = 11;
+/// The first format whose keyframes may frame the Julia pane and draw the masses' trails.
+pub(crate) const FRAMING_FORMAT: u32 = 12;
 /// The first format whose keyframes may place masses.
 pub(crate) const MASSES_FORMAT: u32 = 7;
 /// The first format whose keyframes may give the masses momentum.
@@ -730,6 +737,19 @@ struct KeyframeFile {
     julia_re: Option<f64>,
     #[serde(default)]
     julia_im: Option<f64>,
+    /// The dual view's Julia pane framed (format 12): its center, as `re`/`im` are written, its
+    /// magnification as `zoom` is (1: four units tall, as the window's pane starts), and its rotation in
+    /// degrees. INTERPOLATED along a glide as the camera is; inherited forward. Unstated, a rendered
+    /// tour frames the pane as before (centered on 0, 3.2 units tall) and live playback leaves the
+    /// window's pane where it is.
+    #[serde(default)]
+    julia_view_re: Option<String>,
+    #[serde(default)]
+    julia_view_im: Option<String>,
+    #[serde(default)]
+    julia_view_zoom: Option<NumOrStr>,
+    #[serde(default)]
+    julia_view_rotate: Option<f64>,
     /// Overlay the escape-time orbit (the path of z under iteration).
     #[serde(default)]
     orbits: Option<bool>,
@@ -815,6 +835,19 @@ struct KeyframeFile {
     /// The distortion grid's strength here (format 9), 0 for none, gliding.
     #[serde(default)]
     mass_grid: Option<f64>,
+    /// Whether the masses' trails show (format 12, design/masses.md §21), from here on; and how: their
+    /// colors (`"white"`, `"picture"` or a palette), their fade toward the tail and their width (both
+    /// gliding), and whether they thin like a comet. Each inherited forward.
+    #[serde(default)]
+    mass_trails: Option<bool>,
+    #[serde(default)]
+    mass_trail_colors: Option<String>,
+    #[serde(default)]
+    mass_trail_fade: Option<f64>,
+    #[serde(default)]
+    mass_trail_width: Option<f64>,
+    #[serde(default)]
+    mass_trail_comet: Option<bool>,
     /// A ready-made motion's masses here (format 9): `binary`, `planet`, `rosette`, `triangle` or
     /// `eight`, in place of `masses` and `masses_falloff`.
     #[serde(default)]
@@ -1234,7 +1267,7 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
         repeatable: false,
         summary: "Script-wide settings.",
         fields: &[
-            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 11 (10 down to 2 still play: before 11 they may not place `elements`, before 10 say how the orbit is drawn, before 9 set the masses moving, before 8 set `masses_momentum`, before 7 place `masses`, before 6 use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
+            SchemaField { name: "format_version", ty: "int", default: "(required)", doc: "Schema version the script targets: 12 (11 down to 2 still play: before 12 they may not frame the Julia pane (`julia_view_*`) or draw the masses' trails (`mass_trail*`), before 11 place `elements`, before 10 say how the orbit is drawn, before 9 set the masses moving, before 8 set `masses_momentum`, before 7 place `masses`, before 6 use a keyframe's `coloring`, before 5 `formula_slice`, 3's and 2's `formula_params` step at each keyframe instead of gliding, and 2's `[render.coloring] light_angle` is read in radians). v1 scripts (cumulative `secs`, `mag`, separate caption/callout/spotlight arrays) are rejected with a migration message rather than mis-played. A version newer than this build warns that some annotations may not render." },
             SchemaField { name: "name", ty: "string", default: "\"\"", doc: "Display name (shown in render progress and the end-of-script toast)." },
             SchemaField { name: "loop", ty: "bool", default: "false", doc: "Loop the tour during live playback (Tools -> Play tour)." },
             SchemaField { name: "render", ty: "[render]", default: "{}", doc: "How the tour is meant to be rendered — see below." },
@@ -1333,6 +1366,10 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "dual_split", ty: "float", default: "(inherit)", doc: "Fraction of the width given to the LEFT (Mandelbrot) panel of the dual view, 0.15..0.85 — what dragging the divider sets. Interpolated between keyframes; the viewer's own split is restored when the tour ends." },
             SchemaField { name: "julia_re", ty: "float", default: "(inherit)", doc: "Pin the Julia parameter c (real part). Both julia_re and julia_im are required; interpolated between keyframes." },
             SchemaField { name: "julia_im", ty: "float", default: "(inherit)", doc: "Julia parameter c (imaginary part)." },
+            SchemaField { name: "julia_view_re", ty: "string", default: "(inherit, else 0)", doc: "The dual view's Julia pane: its center's real part (format 12), written as `re` is. With `julia_view_im`, `julia_view_zoom` and `julia_view_rotate`, the Julia pane is framed as the window's pane is when you pan, zoom and turn it, played live and in rendered frames, and it glides between keyframes as the camera does. A tour that never states any of them leaves the window's pane where it is and renders the pane centered on 0, 3.2 units tall." },
+            SchemaField { name: "julia_view_im", ty: "string", default: "(inherit, else 0)", doc: "The Julia pane's center, imaginary part (format 12)." },
+            SchemaField { name: "julia_view_zoom", ty: "float | string", default: "(inherit, else 1)", doc: "The Julia pane's magnification (format 12), as `zoom` is written: 1 is four units tall, the window's pane at its start. Glides in log space, as `zoom` does." },
+            SchemaField { name: "julia_view_rotate", ty: "float, degrees", default: "(inherit, else 0)", doc: "The Julia pane's rotation (format 12), degrees, positive turning it counterclockwise. Glides unwrapped, as `rotate` does." },
             SchemaField { name: "orbits", ty: "bool", default: "(inherit)", doc: "Overlay the escape-time orbit (the path of z under iteration)." },
             SchemaField { name: "minimap", ty: "bool", default: "(inherit)", doc: "Show the minimap overview overlay (live playback only; offline renders ignore it). The viewer's own setting is restored when the tour ends." },
             SchemaField { name: "orbit_re", ty: "float", default: "(inherit)", doc: "The point whose orbit to draw, real part (both components required; interpolated)." },
@@ -1355,6 +1392,11 @@ const TOUR_SCHEMA: &[SchemaTable] = &[
             SchemaField { name: "masses_time", ty: "0 to 1000", default: "(inherit, else 0)", doc: "How far along the masses' motion the picture is (format 9): 0 where they start. Glides as the masses do, so two keyframes play the motion between their times; with `ease = \"linear\"` at a steady speed. The same time puts the masses in the same places on every machine." },
             SchemaField { name: "mass_markers", ty: "bool", default: "(inherit, else false)", doc: "Show a marker where each mass is (format 9), following it as it moves, played live and in rendered frames: a ring with a plus for a pull or a minus for a push, an arc round it that turns the way a swirl does, and four arrows that point the way the mass moves the orbits (in for a pull, out for a push, round for a swirl), twice as long at four times the strength. A marker weaker than 0.002 is fainter and a mass that does nothing has none, so one whose pull glides up from 0 fades in. Mirrors and lenses show too, each drawn as the window draws it (a one-way one hatched on the side it lets through, a lens with arrowheads), fainter when weaker. Shown shallower than about 1e13x." },
             SchemaField { name: "mass_grid", ty: "0 to 10", default: "(inherit, else 0)", doc: "Draw a grid bent the way the masses pull the plane, as Masses > Distortion grid does in the window, at this strength (format 9; 3 is the window's own; 0: none), played live and in rendered frames: it pinches in toward a pull, bulges away from a push and twists round a swirl. Glides, so from 0 to 3 it fades in flat and then bends. Its lines stay in their places in the plane, and as the camera moves in the ones between fade in. Shown shallower than about 1e13x." },
+            SchemaField { name: "mass_trails", ty: "bool", default: "(inherit, else false)", doc: "Draw the path each mass took over its last 30 units of time (format 12), as Masses > Trails does in the window, played live and in rendered frames, under the markers. How they look: `mass_trail_colors`, `mass_trail_fade`, `mass_trail_width` and `mass_trail_comet`. Shown shallower than about 1e13x." },
+            SchemaField { name: "mass_trail_colors", ty: "string", default: "(inherit, else \"white\")", doc: "What colors the trails (format 12): \"white\" (as the window's, three fifths covering the picture), \"picture\" (the picture's own palette) or a palette by id or name (`ice`, \"Ember\"). A palette runs along each trail from its start at the tail to its brightest color at the mass (the palettes are made to cycle, and most end where they start, dark), and covers the picture in full." },
+            SchemaField { name: "mass_trail_fade", ty: "0 to 1", default: "(inherit, else 0)", doc: "How much each trail fades toward its tail (format 12): 0, not at all; 1, to nothing. Glides." },
+            SchemaField { name: "mass_trail_width", ty: "0.5 to 16", default: "(inherit, else 1)", doc: "How wide the trails are (format 12), in the window's points; a rendered frame draws them at the markers' scale, twice that at 1080 lines. Glides." },
+            SchemaField { name: "mass_trail_comet", ty: "bool", default: "(inherit, else false)", doc: "Draw each trail like a comet (format 12): `mass_trail_width` wide at the mass, thinning to nothing at its tail." },
             SchemaField { name: "masses_preset", ty: "string", default: "(none)", doc: "Masses already moving in each other's pull, in place of `masses` and `masses_falloff` (format 9): \"binary\" (two circling each other, back where they started after 17.9), \"planet\" (one circling a pinned sun, 20.0), \"rosette\" (the planet started slower: its orbit turns as it goes and never comes back), \"triangle\" (three turning as one, 18.9) or \"eight\" (three chasing each other round a figure eight, 22.7). A tour that plays one of those times from 0 can repeat without a jump." },
             SchemaField { name: "masses_falloff", ty: "1 or 2", default: "(inherit, else 1)", doc: "How the masses' pull falls off with distance (format 7): 1 as 1/r, 2 as 1/r² (sharper close in, shorter reaching)." },
             SchemaField { name: "masses_momentum", ty: "0 to 0.95", default: "(inherit, else 0)", doc: "How much of its last pull an orbit keeps (format 8): the pull builds up like a velocity, which spreads the masses' effect further and adds speckle. Glides as the masses do." },
@@ -2164,6 +2206,55 @@ struct Kf {
     /// The masses here (format 7; `None` until a keyframe places some), glided where the next
     /// keyframe's can be ([`masses_between`]).
     masses: Option<fractadyne_core::masses::Masses>,
+    /// The dual view's Julia pane framed here (format 12; `None` until a keyframe frames it), glided.
+    julia_view: Option<JuliaView>,
+    /// The masses' trails here and how they look (format 12; `None`: none), the fade and width glided.
+    mass_trails: Option<crate::mass_motion::TrailLook>,
+}
+
+/// The dual view's Julia pane as a keyframe frames it (format 12): its center, its magnification
+/// (natural log, as the camera's `logmag`) and its rotation in degrees, unwrapped.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct JuliaView {
+    pub(crate) cx: fractadyne_core::BigFloat,
+    pub(crate) cy: fractadyne_core::BigFloat,
+    pub(crate) logmag: f64,
+    pub(crate) rotate: f64,
+}
+
+impl JuliaView {
+    /// The framing `ease` of the way to `b`: the zoom in log space and the turn unwrapped, as the
+    /// camera's glide; the center at the depth's precision, and exactly itself where it does not move
+    /// (a rounded center is another point: see [`Playback::sample`]).
+    pub(crate) fn toward(&self, b: &JuliaView, ease: f64) -> JuliaView {
+        let logmag = self.logmag + (b.logmag - self.logmag) * ease;
+        let (cx, cy) = if self.cx == b.cx && self.cy == b.cy {
+            (self.cx.clone(), self.cy.clone())
+        } else {
+            let octaves = (logmag / std::f64::consts::LN_2).max(0.0).ceil() as u64;
+            let p = fractadyne_core::precision_for_octaves(octaves);
+            (
+                fractadyne_core::lerp_bf(&self.cx, &b.cx, ease, p),
+                fractadyne_core::lerp_bf(&self.cy, &b.cy, ease, p),
+            )
+        };
+        JuliaView {
+            cx,
+            cy,
+            logmag,
+            rotate: self.rotate + (b.rotate - self.rotate) * ease,
+        }
+    }
+
+    /// Frame `vp`, the Julia pane at its own size, this way.
+    pub(crate) fn frame(&self, vp: &mut fractadyne_core::Viewport) {
+        vp.rotation = fractadyne_core::wrap_rotation(self.rotate);
+        vp.set_center_log2mag(
+            self.cx.clone(),
+            self.cy.clone(),
+            self.logmag / std::f64::consts::LN_2,
+        );
+    }
 }
 
 /// The fully-resolved tour state at a moment in time: interpolated camera + the active keyframe's
@@ -2369,6 +2460,10 @@ pub(crate) struct Sampled {
     pub(crate) coloring: Option<std::sync::Arc<Vec<(String, String)>>>,
     /// The masses this frame (format 7; `None`: none), glided between keyframes where they can be.
     pub(crate) masses: Option<fractadyne_core::masses::Masses>,
+    /// The Julia pane's framing this frame, where the script states one (format 12).
+    pub(crate) julia_view: Option<JuliaView>,
+    /// The masses' trails this frame and how they look (format 12; `None`: none).
+    pub(crate) mass_trails: Option<crate::mass_motion::TrailLook>,
 }
 
 impl Sampled {
@@ -2594,7 +2689,9 @@ impl Playback {
                   palette_offset,
                   masses,
                   mass_grid,
-                  orbit_look| Sampled {
+                  orbit_look,
+                  julia_view,
+                  mass_trails| Sampled {
             cx,
             cy,
             logmag: lm,
@@ -2620,6 +2717,8 @@ impl Playback {
             // Stepped at the keyframe, as the fractal is.
             coloring: a.coloring.clone(),
             masses,
+            julia_view,
+            mass_trails,
         };
         // Holding at `a` (or past the final keyframe): return its state unchanged.
         if e <= a.at + a.hold || i + 1 >= n {
@@ -2644,6 +2743,8 @@ impl Playback {
                 a.masses.clone(),
                 a.mass_grid,
                 a.orbit_look,
+                a.julia_view.clone(),
+                a.mass_trails,
             );
         }
         // Gliding a → b over its move window, with b's easing.
@@ -2757,6 +2858,16 @@ impl Playback {
             (Some(ma), Some(mb)) => masses_between(ma, mb, ease).or_else(|| a.masses.clone()),
             (x, _) => x.clone(),
         };
+        // The Julia pane glides as the camera does (format 12); the trails' fade and width glide, their
+        // colors and comet step at the keyframe.
+        let julia_view = match (&a.julia_view, &b.julia_view) {
+            (Some(x), Some(y)) => Some(x.toward(y, ease)),
+            (x, _) => x.clone(),
+        };
+        let mass_trails = match (a.mass_trails, b.mass_trails) {
+            (Some(x), Some(y)) => Some(x.toward(&y, ease)),
+            (x, _) => x,
+        };
         mk(
             cx,
             cy,
@@ -2774,6 +2885,8 @@ impl Playback {
             masses,
             a.mass_grid + (b.mass_grid - a.mass_grid) * ease,
             a.orbit_look.toward(&b.orbit_look, ease),
+            julia_view,
+            mass_trails,
         )
     }
 
@@ -3201,6 +3314,134 @@ fn stamp_callout(
     ctx.fonts(|f| blit_galley(&f.image(), px, w, h, &galley, bx, by, ppp, [1.0, 1.0, 1.0], alpha));
 }
 
+/// The farthest out a tour may frame the Julia pane: a millionth of its start (the zoom's log10).
+const JULIA_VIEW_LOG10_MIN: f64 = -6.0;
+
+/// The Julia pane's framing at keyframe `k` (format 12): what it states over what the keyframes before
+/// it framed (`text`: center, zoom and turn as written, `None` until one frames it), parsed at the
+/// camera's precision or the pane's own depth's, whichever is finer. `None` while none has.
+fn tour_julia_view(
+    id: &str,
+    k: &KeyframeFile,
+    text: &mut Option<(String, String, String, f64)>,
+    prec: usize,
+    version: u32,
+) -> Result<Option<JuliaView>, String> {
+    let named = [
+        ("julia_view_re", k.julia_view_re.is_some()),
+        ("julia_view_im", k.julia_view_im.is_some()),
+        ("julia_view_zoom", k.julia_view_zoom.is_some()),
+        ("julia_view_rotate", k.julia_view_rotate.is_some()),
+    ];
+    if let Some((key, _)) = named.iter().find(|(_, on)| *on) {
+        if version < FRAMING_FORMAT {
+            return Err(format!(
+                "keyframe {id}: `{key}` needs format_version = {FRAMING_FORMAT}"
+            ));
+        }
+        let (mut re, mut im, mut zoom, mut turn) = text
+            .take()
+            .unwrap_or_else(|| ("0".into(), "0".into(), "1".into(), 0.0));
+        match (&k.julia_view_re, &k.julia_view_im) {
+            (Some(r), Some(i)) => (re, im) = (r.clone(), i.clone()),
+            (None, None) => {}
+            _ => {
+                return Err(format!(
+                    "keyframe {id}: `julia_view_re` and `julia_view_im` must be given together"
+                ))
+            }
+        }
+        if let Some(z) = &k.julia_view_zoom {
+            zoom = z.as_string();
+        }
+        if let Some(r) = k.julia_view_rotate {
+            if !r.is_finite() {
+                return Err(format!(
+                    "keyframe {id}: julia_view_rotate = {r} is not an angle"
+                ));
+            }
+            turn = r;
+        }
+        *text = Some((re, im, zoom, turn));
+    }
+    let Some((re, im, zoom, turn)) = text.as_ref() else {
+        return Ok(None);
+    };
+    let l10 = parse_zoom_log10(zoom).map_err(|e| format!("keyframe {id}: julia_view_{e}"))?;
+    if l10 < JULIA_VIEW_LOG10_MIN {
+        return Err(format!(
+            "keyframe {id}: julia_view_zoom = {zoom} is farther out than 1e{JULIA_VIEW_LOG10_MIN}"
+        ));
+    }
+    let logmag = l10 * std::f64::consts::LN_10;
+    let own = fractadyne_core::precision_for_octaves(
+        (logmag / std::f64::consts::LN_2).max(0.0).ceil() as u64,
+    );
+    let p = prec.max(own);
+    let cx = fractadyne_core::parse_real_expr(re, p)
+        .map_err(|e| format!("keyframe {id}: invalid coordinate julia_view_re = \"{re}\": {e}"))?;
+    let cy = fractadyne_core::parse_real_expr(im, p)
+        .map_err(|e| format!("keyframe {id}: invalid coordinate julia_view_im = \"{im}\": {e}"))?;
+    Ok(Some(JuliaView {
+        cx,
+        cy,
+        logmag,
+        rotate: *turn,
+    }))
+}
+
+/// The masses' trails at keyframe `k` (format 12, design/masses.md §21): whether they show and how,
+/// what it states over what the keyframes before it said.
+fn tour_trails(
+    id: &str,
+    k: &KeyframeFile,
+    on: &mut bool,
+    look: &mut crate::mass_motion::TrailLook,
+    version: u32,
+) -> Result<(), String> {
+    use crate::mass_motion::{trail_colors_of, TRAIL_WIDTH_MAX, TRAIL_WIDTH_MIN};
+    let named = [
+        ("mass_trails", k.mass_trails.is_some()),
+        ("mass_trail_colors", k.mass_trail_colors.is_some()),
+        ("mass_trail_fade", k.mass_trail_fade.is_some()),
+        ("mass_trail_width", k.mass_trail_width.is_some()),
+        ("mass_trail_comet", k.mass_trail_comet.is_some()),
+    ];
+    if let Some((key, _)) = named.iter().find(|(_, stated)| *stated) {
+        if version < FRAMING_FORMAT {
+            return Err(format!(
+                "keyframe {id}: `{key}` needs format_version = {FRAMING_FORMAT}"
+            ));
+        }
+    }
+    if let Some(v) = k.mass_trails {
+        *on = v;
+    }
+    if let Some(c) = &k.mass_trail_colors {
+        look.colors = trail_colors_of(c).ok_or_else(|| {
+            format!("keyframe {id}: mass_trail_colors = \"{c}\" — \"white\", \"picture\" or a palette's id or name")
+        })?;
+    }
+    if let Some(f) = k.mass_trail_fade {
+        if !(0.0..=1.0).contains(&f) {
+            return Err(format!(
+                "keyframe {id}: mass_trail_fade = {f} — from 0 (none) to 1 (to nothing)"
+            ));
+        }
+        look.fade = f;
+    }
+    if let Some(w) = k.mass_trail_width {
+        if !(TRAIL_WIDTH_MIN..=TRAIL_WIDTH_MAX).contains(&w) {
+            return Err(format!("keyframe {id}: mass_trail_width = {w} — from {TRAIL_WIDTH_MIN} to {TRAIL_WIDTH_MAX}"));
+        }
+        look.width = w;
+    }
+    if let Some(c) = k.mass_trail_comet {
+        look.comet = c;
+    }
+    Ok(())
+}
+
 /// How a keyframe says its orbit is drawn (format 10), over `look`, what the keyframes before it said.
 fn tour_orbit_look(id: &str, k: &KeyframeFile, look: OrbitLook, version: u32) -> Result<OrbitLook, String> {
     let mut look = look;
@@ -3377,6 +3618,11 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
     let mut minimap = false;
     let mut mass_markers = false;
     let mut mass_grid = 0.0f64;
+    // The Julia pane's framing as written (format 12): its center, zoom and turn, `None` until a
+    // keyframe frames it; and the trails, whether shown and how.
+    let mut julia_view_text: Option<(String, String, String, f64)> = None;
+    let mut trails_on = false;
+    let mut trail_look = crate::mass_motion::TrailLook::default();
     let mut orbit_look = OrbitLook::default();
     let (mut max_iter, mut palette): (Option<u32>, Option<usize>) = (None, None);
     let mut ls = LsTour::default();
@@ -3803,6 +4049,10 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             }
             mass_grid = g;
         }
+        let framing_version = sf.format_version.unwrap_or(SCRIPT_FORMAT_MIN);
+        let julia_view =
+            tour_julia_view(&id, k, &mut julia_view_text, center_prec, framing_version)?;
+        tour_trails(&id, k, &mut trails_on, &mut trail_look, framing_version)?;
         if let (Some(r), Some(i)) = (k.orbit_re, k.orbit_im) {
             orbit = Some((r, i));
         }
@@ -3863,6 +4113,8 @@ fn resolve_script(sf: ScriptFile, bench: Option<Bench>) -> Result<Playback, Stri
             palette_offset,
             coloring: coloring.clone(),
             masses: masses.clone(),
+            julia_view,
+            mass_trails: trails_on.then_some(trail_look),
         });
     }
     let total = kfs.last().map(|k| k.at + k.hold).unwrap_or(0.0);
@@ -4153,18 +4405,18 @@ impl FractadyneApp {
         self.playback.as_ref().is_some_and(|p| !p.finished)
     }
 
-    /// The masses' markers (`mass_markers`) and the distortion grid (`mass_grid`) on a tour frame's pane
-    /// showing `vp`, for the masses where they are at the frame's time: on the families that take
+    /// The masses' markers (`mass_markers`), the distortion grid (`mass_grid`) and the trails (`mass_trails`)
+    /// on a tour frame's pane showing `vp`, for the masses where they are at the frame's time: on the families that take
     /// masses, as deep as the window shows them.
     fn stamp_tour_masses(
         &self,
-        (markers, grid): (bool, f64),
+        (markers, grid, trails): (bool, f64, Option<crate::mass_motion::TrailLook>),
         px: &mut [f32],
         w: u32,
         h: u32,
         vp: &fractadyne_core::Viewport,
     ) {
-        if !(markers || grid > 0.0)
+        if !(markers || grid > 0.0 || trails.is_some())
             || !self.fractal.takes_masses()
             || vp.log2_magnification() >= crate::ui::masses_panel::MARKER_LOG2_MAG_MAX
         {
@@ -4174,6 +4426,22 @@ impl FractadyneApp {
             return;
         };
         crate::mass_markers::stamp_mass_grid(px, w, h, vp, &m, grid);
+        // The trails over the grid and under the markers, as the window draws them (design/masses.md §21).
+        if let Some(look) = trails {
+            if let Some(trail) = self.mass_trail() {
+                let pal = self.trail_lut(look.colors);
+                crate::mass_markers::stamp_mass_trails(
+                    px,
+                    w,
+                    h,
+                    vp,
+                    &trail,
+                    m.list().len(),
+                    &look,
+                    pal.as_ref(),
+                );
+            }
+        }
         if markers {
             // The mirrors and lenses under the masses (design/optics.md step 6), as the live window has them.
             crate::mass_markers::stamp_element_markers(px, w, h, vp, m.optics());
@@ -5288,7 +5556,16 @@ impl FractadyneApp {
             crate::diag::breadcrumb(format!("tour frame {}/{frames}", fi + 1));
             let progress = std::sync::atomic::AtomicU32::new(0);
             let cancel = std::sync::atomic::AtomicBool::new(false);
-            let render = |app: &Self, vp: &fractadyne_core::Viewport, julia: bool, w: u32, vg| -> Result<fractadyne_gpu::ExportResult, String> {
+            // A dual frame's pane, its trap palettes and statistics layer fitted to its own values as a
+            // single frame's are below: the live view fits each pane to its own, and without this a
+            // dual tour drew the inside's trap at the fixed rate, flat where the window shades it (the
+            // user's three-body session, 2026-12-14). Also the trap fit's reading, for the log.
+            let render = |app: &mut Self,
+                          vp: &fractadyne_core::Viewport,
+                          julia: bool,
+                          w: u32,
+                          vg|
+             -> Result<(fractadyne_gpu::ExportResult, Option<crate::render::TrapFrameFit>), String> {
                 let mut req = app.current_export_request_for(vp, julia);
                 req.width = w;
                 req.height = height;
@@ -5296,7 +5573,14 @@ impl FractadyneApp {
                 req.max_iter = req.max_iter.max(200);
                 req.vignette = vg;
                 req.work_budget = Some(TOUR_WORK_BUDGET); // bound each tile's dispatch (TDR-safe)
+                let fit = if app.trap_fit_wanted() {
+                    app.fit_trap_to_frame(device, queue, &mut req, &cancel)
+                } else {
+                    None
+                };
+                app.fit_layer_to_frame(device, queue, &mut req);
                 fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &export_cache)
+                    .map(|r| (r, fit))
                     .map_err(|e| format!("frame {fi}: {e}"))
             };
             let (mut px, rw, rh) = if s.fractal == FractalKind::LSystem {
@@ -5320,14 +5604,33 @@ impl FractadyneApp {
                 self.viewport = fractadyne_core::Viewport::new(lw as f64, height as f64);
                 s.turn(&mut self.viewport);
                 self.viewport.set_center_log2mag(s.cx, s.cy, s.logmag / std::f64::consts::LN_2);
+                // The Julia pane as the script frames it (format 12), else as it always was: centered on
+                // 0, 3.2 units tall.
                 let mut jvp = fractadyne_core::Viewport::new(rw_panel as f64, height as f64);
-                jvp.center_x = fractadyne_core::BigFloat::from_f64(0.0, 64);
-                jvp.center_y = fractadyne_core::BigFloat::from_f64(0.0, 64);
-                jvp.units_per_pixel = fractadyne_core::FloatExp::from_f64(3.2 / height as f64);
-                jvp.precision = 64;
-                let mut mr = render(self, &self.viewport, false, lw, fractadyne_gpu::Vignette::default())?;
-                let mut jr = render(self, &jvp, true, rw_panel, fractadyne_gpu::Vignette::default())?;
-                let show = (s.mass_markers, s.mass_grid);
+                if let Some(v) = &s.julia_view {
+                    v.frame(&mut jvp);
+                } else {
+                    jvp.center_x = fractadyne_core::BigFloat::from_f64(0.0, 64);
+                    jvp.center_y = fractadyne_core::BigFloat::from_f64(0.0, 64);
+                    jvp.units_per_pixel = fractadyne_core::FloatExp::from_f64(3.2 / height as f64);
+                    jvp.precision = 64;
+                }
+                let mvp = self.viewport.clone();
+                let (mut mr, mfit) = render(self, &mvp, false, lw, fractadyne_gpu::Vignette::default())?;
+                let (mut jr, jfit) = render(self, &jvp, true, rw_panel, fractadyne_gpu::Vignette::default())?;
+                if self.trap_fit_wanted() && !trap_fit_told {
+                    let said = |f: Option<crate::render::TrapFrameFit>| match f {
+                        Some(f) => format!("window {:?}, inside {:?}, {} values", f.window, f.inside, f.samples),
+                        None => "not measured; the fixed rate".into(),
+                    };
+                    say(&format!(
+                        "the orbit trap's palettes are fitted to each pane's own values, as the live view fits them (first frame: the set {}; the Julia set {})",
+                        said(mfit),
+                        said(jfit)
+                    ));
+                    trap_fit_told = true;
+                }
+                let show = (s.mass_markers, s.mass_grid, s.mass_trails);
                 let orbits = (s.orbit.filter(|_| s.orbits), s.orbit_look);
                 self.stamp_tour_orbits(orbits, &mut mr.pixels, mr.width, mr.height, &self.viewport, false);
                 self.stamp_tour_masses(show, &mut mr.pixels, mr.width, mr.height, &self.viewport);
@@ -5418,7 +5721,7 @@ impl FractadyneApp {
             if !self.dual {
                 let orbits = (s.orbit.filter(|_| s.orbits), s.orbit_look);
                 self.stamp_tour_orbits(orbits, &mut px, rw, rh, &self.viewport, self.julia_mode);
-                let show = (s.mass_markers, s.mass_grid);
+                let show = (s.mass_markers, s.mass_grid, s.mass_trails);
                 self.stamp_tour_masses(show, &mut px, rw, rh, &self.viewport);
             }
             self.apply_watermark(&mut px, rw, rh);
@@ -5757,6 +6060,12 @@ impl FractadyneApp {
         self.dialogs.minimap = s.minimap;
         self.mass_play.tour_markers = s.mass_markers;
         self.mass_play.tour_grid = s.mass_grid;
+        self.mass_play.tour_trails = s.mass_trails;
+        // The Julia pane framed as the script says (format 12): moved as a pan or a zoom of it moves it,
+        // the dual view's own pane at its own size. Unstated, the viewer's framing stays.
+        if let Some(v) = &s.julia_view {
+            v.frame(&mut self.julia_viewport);
+        }
         // Per-keyframe iteration budget + palette (restored when the tour ends).
         self.apply_sampled_settings(&s);
         // log2 path so playback stays exact past f64's 1e308× ceiling.
@@ -6565,3 +6874,7 @@ mod masses_tests;
 #[cfg(test)]
 #[path = "../tests/unit/scripting/elements_tests.rs"]
 mod elements_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/scripting/framing_tests.rs"]
+mod framing_tests;

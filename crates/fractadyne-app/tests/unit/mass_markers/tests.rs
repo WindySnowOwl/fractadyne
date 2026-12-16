@@ -366,3 +366,139 @@ fn the_stamp_lights_the_lines() {
     assert!(lit(0.0, &masses).iter().all(|&v| v == BASE));
     assert!(lit(3.0, &Masses::default()).iter().all(|&v| v == BASE));
 }
+
+/// A trail of the first mass along the plane's real axis from -1.5 (its tail) to 0.5 (the mass), as
+/// `mass_trail` gives one: oldest first.
+fn straight_trail() -> Vec<[(f64, f64); fractadyne_core::masses::MASSES_MAX]> {
+    (0..=200)
+        .map(|i| {
+            let mut p = [(0.0, 0.0); fractadyne_core::masses::MASSES_MAX];
+            p[0] = (-1.5 + 2.0 * f64::from(i) / 200.0, 0.0);
+            p
+        })
+        .collect()
+}
+
+fn trail_stamped(look: &TrailLook, pal: Option<&TrailPalette>) -> Vec<f32> {
+    let mut px = vec![BASE; (W * H * 4) as usize];
+    stamp_mass_trails(&mut px, W, H, &view(), &straight_trail(), 1, look, pal);
+    px
+}
+
+/// How many pixels of column `x` a stamp changed, and the most it changed one by.
+fn column(px: &[f32], x: i64) -> (usize, f32) {
+    (0..i64::from(H)).fold((0, 0.0f32), |(n, most), y| {
+        let d = (red(px, x, y) - BASE).abs();
+        (n + usize::from(d > 0.0), most.max(d))
+    })
+}
+
+/// The pixel column of a point on the real axis.
+fn column_of(re: f64) -> i64 {
+    view().pixel_of_f64((re, 0.0)).0.floor() as i64
+}
+
+/// A white trail lies along its path and nowhere else, the window's white over the picture, as wide as
+/// its width at the markers' scale (two pixels a point at 1080 lines); only the masses counted are drawn.
+#[test]
+fn a_trail_lies_along_its_path() {
+    let look = TrailLook {
+        width: 4.0,
+        ..TrailLook::default()
+    };
+    let px = trail_stamped(&look, None);
+    let (n, most) = column(&px, column_of(-0.5));
+    let want = (1.0 - BASE) * crate::mass_motion::TRAIL_WHITE_ALPHA;
+    assert!((most - want).abs() < 1.0e-4, "{most} for {want}");
+    assert!(
+        (7..=10).contains(&n),
+        "4 points at the markers' scale is 8 pixels: {n}"
+    );
+    assert_eq!(column(&px, column_of(-1.65)).0, 0, "nothing past the tail");
+    assert_eq!(column(&px, column_of(0.65)).0, 0, "nothing past the mass");
+    let mut none = vec![BASE; (W * H * 4) as usize];
+    stamp_mass_trails(&mut none, W, H, &view(), &straight_trail(), 0, &look, None);
+    assert!(
+        none.iter().all(|&v| v == BASE),
+        "no masses counted, no trail"
+    );
+}
+
+/// A comet is its full width at the mass and thins toward the tail; a fade leaves the tail fainter than
+/// the mass, and with none the trail is as bright all along.
+#[test]
+fn a_comet_thins_and_a_fade_fades_toward_the_tail() {
+    let comet = TrailLook {
+        width: 8.0,
+        comet: true,
+        ..TrailLook::default()
+    };
+    let px = trail_stamped(&comet, None);
+    let (near, far) = (
+        column(&px, column_of(0.4)).0,
+        column(&px, column_of(-1.3)).0,
+    );
+    assert!(
+        near >= 14 && far < near / 2,
+        "at the mass {near} pixels, near the tail {far}"
+    );
+    let faded = trail_stamped(
+        &TrailLook {
+            fade: 1.0,
+            ..TrailLook::default()
+        },
+        None,
+    );
+    let (head, tail) = (
+        column(&faded, column_of(0.4)).1,
+        column(&faded, column_of(-1.3)).1,
+    );
+    assert!(
+        tail < head * 0.25,
+        "faded to {tail} near the tail from {head}"
+    );
+    let even = trail_stamped(&TrailLook::default(), None);
+    let (head, tail) = (
+        column(&even, column_of(0.4)).1,
+        column(&even, column_of(-1.3)).1,
+    );
+    assert!((head - tail).abs() < 1.0e-4, "unfaded: {head} and {tail}");
+}
+
+/// A palette runs along the trail from its start at the tail to its brightest color at the mass, in full:
+/// here dark red at the tail and white at the mass, where the palette is brightest (0.6 of the way),
+/// not the dark color it ends on.
+#[test]
+fn a_palette_runs_from_the_tail_to_its_brightest_at_the_mass() {
+    let stops = [
+        (0.0, [0.3, 0.0, 0.0]),
+        (0.6, [1.0, 1.0, 1.0]),
+        (1.0, [0.0, 0.0, 0.0]),
+    ];
+    let pal = TrailPalette::new(
+        fractadyne_color::segment::Gradient::from_stops("t", &stops)
+            .bake(fractadyne_color::segment::LUT_SIZE),
+    );
+    assert!(
+        (pal.head - 0.6).abs() < 0.01,
+        "the brightest at {}",
+        pal.head
+    );
+    let look = TrailLook {
+        colors: crate::mass_motion::TrailColors::Picture,
+        width: 4.0,
+        ..TrailLook::default()
+    };
+    let px = trail_stamped(&look, Some(&pal));
+    let y = view().pixel_of_f64((0.0, 0.0)).1.floor() as i64;
+    let at = |re: f64| {
+        let i = (y * i64::from(W) + column_of(re)) as usize * 4;
+        [px[i], px[i + 1], px[i + 2]]
+    };
+    let (tail, head) = (at(-1.45), at(0.45));
+    assert!(
+        tail[0] < 0.45 && tail[1] < 0.1 && tail[2] < 0.1,
+        "dark red at the tail: {tail:?}"
+    );
+    assert!(head.iter().all(|&c| c > 0.9), "white at the mass: {head:?}");
+}

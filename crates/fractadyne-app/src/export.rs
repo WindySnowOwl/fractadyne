@@ -2588,13 +2588,27 @@ impl FractadyneApp {
         // headless run has no live window to take it from, and the fixed rate it fell back to drew
         // the orbit's shape nearly one color. The statistics the layer, the bump and the gloss draw
         // are fitted to it likewise (`layer_fit`).
+        // A dual view's two panes each to its own values, as the live view fits each pane's.
+        let fit = |app: &mut Self, req: &mut fractadyne_gpu::ExportRequest| {
+            if app.trap_fit_wanted() {
+                app.fit_trap_to_frame(device, queue, req, &AtomicBool::new(false));
+            }
+            app.fit_layer_to_frame(device, queue, req);
+        };
         let job = match self.build_export_job() {
             ExportJob::Single(mut req) if self.fractal != FractalKind::LSystem => {
-                if self.trap_fit_wanted() {
-                    self.fit_trap_to_frame(device, queue, &mut req, &AtomicBool::new(false));
-                }
-                self.fit_layer_to_frame(device, queue, &mut req);
+                fit(self, &mut req);
                 ExportJob::Single(req)
+            }
+            ExportJob::SideBySide(mut a, mut b) => {
+                fit(self, &mut a);
+                fit(self, &mut b);
+                ExportJob::SideBySide(a, b)
+            }
+            ExportJob::Separate(mut a, mut b) => {
+                fit(self, &mut a);
+                fit(self, &mut b);
+                ExportJob::Separate(a, b)
             }
             j => j,
         };

@@ -32,6 +32,130 @@ const TRAIL_POINTS: usize = 240;
 /// Each mass's places along a trail, oldest first.
 pub(crate) type Trail = Vec<[(f64, f64); MASSES_MAX]>;
 
+/// What colors a trail (design/masses.md §21): white, as the window always drew it; the picture's own
+/// palette; or a palette of the list (its index in `fractadyne_color::PRESETS`). A palette runs along
+/// the trail, its start at the tail and its brightest color at the mass ([`TrailPalette`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrailColors {
+    White,
+    Picture,
+    Preset(usize),
+}
+
+/// A trail's width at most and at least, in points, and its default: the window's line.
+pub(crate) const TRAIL_WIDTH_MIN: f64 = 0.5;
+pub(crate) const TRAIL_WIDTH_MAX: f64 = 16.0;
+pub(crate) const TRAIL_WIDTH_DEFAULT: f64 = 1.0;
+/// How much of a white trail covers the picture (the window's white line, 150 of 255); a palette's
+/// colors cover it in full.
+pub(crate) const TRAIL_WHITE_ALPHA: f32 = 150.0 / 255.0;
+/// A comet's width along its trail is the width times this power of the way along (0 at the tail, 1
+/// at the mass): fuller near the mass than a straight taper, so it reads as a comet's head.
+const COMET_POWER: f64 = 0.5;
+
+/// How the trails are drawn (design/masses.md §21; the user, 2026-12-14: "have the option to make the
+/// trails have a palette and that can fade. For the trails, have an option to make them like comets
+/// where they are wider near the mass and thin down towards the tail"): their colors, how much they
+/// fade toward the tail (0: not at all, 1: to nothing), their width in points, and whether they thin
+/// from that width at the mass to nothing at the tail.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TrailLook {
+    pub(crate) colors: TrailColors,
+    pub(crate) fade: f64,
+    pub(crate) width: f64,
+    pub(crate) comet: bool,
+}
+
+impl Default for TrailLook {
+    fn default() -> Self {
+        TrailLook {
+            colors: TrailColors::White,
+            fade: 0.0,
+            width: TRAIL_WIDTH_DEFAULT,
+            comet: false,
+        }
+    }
+}
+
+impl TrailLook {
+    /// The width at `u` along the trail (0 at the tail, 1 at the mass), in points.
+    pub(crate) fn width_at(&self, u: f64) -> f64 {
+        if self.comet {
+            self.width * u.clamp(0.0, 1.0).powf(COMET_POWER)
+        } else {
+            self.width
+        }
+    }
+
+    /// How much of the trail shows at `u`, 0 to 1: its colors' cover, less toward the tail by the fade.
+    pub(crate) fn alpha_at(&self, u: f64) -> f32 {
+        let base = if self.colors == TrailColors::White {
+            TRAIL_WHITE_ALPHA
+        } else {
+            1.0
+        };
+        base * (1.0 - self.fade.clamp(0.0, 1.0) * (1.0 - u.clamp(0.0, 1.0))) as f32
+    }
+
+    /// The look a tour glides to `b` by `ease`: the fade and the width; the colors and the comet step at
+    /// the keyframe.
+    pub(crate) fn toward(&self, b: &TrailLook, ease: f64) -> TrailLook {
+        TrailLook {
+            fade: self.fade + (b.fade - self.fade) * ease,
+            width: self.width + (b.width - self.width) * ease,
+            ..*self
+        }
+    }
+}
+
+/// A trail's palette (§21): its table, and how far along it the trail's mass reads its color, the
+/// palette's brightest. The palettes are made to cycle, most starting and ending dark, so run whole
+/// along a trail they put a dark color at the mass; a comet's head is its brightest part.
+pub(crate) struct TrailPalette {
+    pub(crate) lut: fractadyne_color::segment::Lut,
+    pub(crate) head: f32,
+}
+
+/// The least of a palette a trail runs over: a palette brightest at its start still shades the trail.
+const TRAIL_HEAD_MIN: f32 = 0.05;
+
+impl TrailPalette {
+    pub(crate) fn new(lut: fractadyne_color::segment::Lut) -> Self {
+        let n = lut.entries.len().max(1);
+        let lum = |c: &[f32; 4]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        let brightest = lut
+            .entries
+            .iter()
+            .enumerate()
+            .fold((0, f32::MIN), |(bi, bl), (i, c)| {
+                if lum(c) > bl {
+                    (i, lum(c))
+                } else {
+                    (bi, bl)
+                }
+            })
+            .0;
+        let head = ((brightest as f32 + 0.5) / n as f32).clamp(TRAIL_HEAD_MIN, 0.999);
+        TrailPalette { lut, head }
+    }
+
+    /// The color at `u` along the trail, 0 at the tail and 1 at the mass, as displayed.
+    pub(crate) fn at(&self, u: f64) -> [f32; 3] {
+        let s = self.lut.sample(u.clamp(0.0, 1.0) as f32 * self.head);
+        [s[0], s[1], s[2]]
+    }
+}
+
+/// The colors a tour names (`mass_trail_colors`): `white`, `picture`, or a palette by id, name or an
+/// older build's number (`fractadyne_color::preset_by_spec`), ASCII case ignored.
+pub(crate) fn trail_colors_of(spec: &str) -> Option<TrailColors> {
+    match spec.trim().to_ascii_lowercase().as_str() {
+        "white" => Some(TrailColors::White),
+        "picture" => Some(TrailColors::Picture),
+        _ => fractadyne_color::preset_by_spec(spec).map(TrailColors::Preset),
+    }
+}
+
 /// A motion's track, and the masses and their state at the time last asked; the trail behind them at
 /// the time it was last drawn.
 pub(crate) struct MassTrackEntry {
@@ -106,6 +230,8 @@ pub(crate) struct MassPlay {
     pub(crate) playing: bool,
     pub(crate) speed: f64,
     pub(crate) trails: bool,
+    /// How the window draws them (§21).
+    pub(crate) trail_look: TrailLook,
     pub(crate) grid: bool,
     pub(crate) grid_strength: f64,
     /// The playing tour shows the masses' markers here (its keyframes' `mass_markers`); read only
@@ -113,6 +239,8 @@ pub(crate) struct MassPlay {
     pub(crate) tour_markers: bool,
     /// ...and the distortion grid's strength (`mass_grid`; 0: none).
     pub(crate) tour_grid: f64,
+    /// ...and its trails, how they are drawn (`mass_trails` and the rest; `None`: none).
+    pub(crate) tour_trails: Option<TrailLook>,
     last: Option<Instant>,
     moved_at: Option<Instant>,
     seen_busy: bool,
@@ -124,10 +252,12 @@ impl Default for MassPlay {
             playing: false,
             speed: SPEED_DEFAULT,
             trails: true,
+            trail_look: TrailLook::default(),
             grid: false,
             grid_strength: GRID_STRENGTH_DEFAULT,
             tour_markers: false,
             tour_grid: 0.0,
+            tour_trails: None,
             last: None,
             moved_at: None,
             seen_busy: false,
@@ -204,6 +334,19 @@ impl FractadyneApp {
             e.trail = Some((t.to_bits(), points.clone()));
             points
         }))
+    }
+
+    /// A trail's palette (§21), baked as the picture's is: `None` for white.
+    pub(crate) fn trail_lut(&self, colors: TrailColors) -> Option<TrailPalette> {
+        let g = match colors {
+            TrailColors::White => return None,
+            TrailColors::Picture => self.active_gradient(),
+            TrailColors::Preset(i) => {
+                let p = fractadyne_color::PRESETS.get(i)?;
+                fractadyne_color::segment::Gradient::from_stops(p.name, p.stops)
+            }
+        };
+        Some(TrailPalette::new(self.bake_palette(&g)))
     }
 
     /// The masses' motion as set (none without masses).

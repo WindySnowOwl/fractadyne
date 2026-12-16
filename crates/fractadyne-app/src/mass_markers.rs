@@ -9,7 +9,7 @@
 //! (the velocity arrows, the numbers and the trails are for working with the masses), and the grid at
 //! a keyframe's `mass_grid` strength.
 
-use crate::mass_motion::grid_point;
+use crate::mass_motion::{grid_point, TrailLook, TrailPalette};
 use eframe::egui;
 use fractadyne_core::masses::{Mass, Masses, PULL_MAX};
 use fractadyne_core::Viewport;
@@ -308,6 +308,95 @@ fn to_line(p: egui::Vec2, a: egui::Vec2, b: egui::Vec2) -> f32 {
     let (ap, ab) = (p - a, b - a);
     let t = (ap.dot(ab) / ab.length_sq().max(1.0e-12)).clamp(0.0, 1.0);
     (ap - ab * t).length()
+}
+
+/// A trail's color at `u` along it (0 at the tail, 1 at the mass), as displayed, and how much of it
+/// covers the picture (design/masses.md §21): white, or the palette's color there.
+pub(crate) fn trail_color(look: &TrailLook, pal: Option<&TrailPalette>, u: f64) -> ([f32; 3], f32) {
+    (pal.map_or([1.0; 3], |p| p.at(u)), look.alpha_at(u))
+}
+
+/// Draw the masses' trails into a rendered pane as [`stamp_mass_markers`] draws the markers: each of the
+/// first `count` masses' places along `trail` (oldest first, in the plane), drawn `look`'s way, its
+/// width in the window's points at the pane's tour scale ([`tour_scale`]). Smooth-edged; a trail
+/// thinner than a pixel is a pixel wide and fainter, so a comet's tail thins away rather than breaking
+/// up. Where trails or a trail's pieces overlap, the one that covers more counts, not both: a trail
+/// that crosses itself is no brighter there.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn stamp_mass_trails(
+    px: &mut [f32],
+    w: u32,
+    h: u32,
+    vp: &Viewport,
+    trail: &[[(f64, f64); fractadyne_core::masses::MASSES_MAX]],
+    count: usize,
+    look: &TrailLook,
+    pal: Option<&TrailPalette>,
+) {
+    let n = trail.len();
+    if n < 2 || count == 0 {
+        return;
+    }
+    let k = f64::from(tour_scale(h as f32));
+    let reach = 0.5 * look.width * k + 1.5;
+    let (mut cover, mut color) = (
+        vec![0.0f32; w as usize * h as usize],
+        vec![[0.0f32; 3]; w as usize * h as usize],
+    );
+    let (mut lo, mut hi) = ((u32::MAX, u32::MAX), (0u32, 0u32));
+    let span = |a: f64, b: f64, n: u32| {
+        let lo = (a.min(b) - reach).floor().max(0.0) as u32;
+        let hi = (a.max(b) + reach).ceil().max(0.0) as u32;
+        lo..hi.min(n)
+    };
+    for j in 0..count.min(fractadyne_core::masses::MASSES_MAX) {
+        let pts: Vec<(f64, f64)> = trail.iter().map(|p| vp.pixel_of_f64(p[j])).collect();
+        for (s, seg) in pts.windows(2).enumerate() {
+            let (a, b) = (seg[0], seg[1]);
+            if !(a.0.is_finite() && a.1.is_finite() && b.0.is_finite() && b.1.is_finite()) {
+                continue;
+            }
+            let (u0, u1) = (s as f64 / (n - 1) as f64, (s + 1) as f64 / (n - 1) as f64);
+            let (abx, aby) = (b.0 - a.0, b.1 - a.1);
+            let len2 = (abx * abx + aby * aby).max(1.0e-12);
+            for y in span(a.1, b.1, h) {
+                for x in span(a.0, b.0, w) {
+                    let (apx, apy) = (f64::from(x) + 0.5 - a.0, f64::from(y) + 0.5 - a.1);
+                    let t = ((apx * abx + apy * aby) / len2).clamp(0.0, 1.0);
+                    let d = (apx - abx * t).hypot(apy - aby * t);
+                    let u = u0 + (u1 - u0) * t;
+                    let half = 0.5 * look.width_at(u) * k;
+                    let (r, thin) = if half < 0.5 {
+                        (0.5, 2.0 * half)
+                    } else {
+                        (half, 1.0)
+                    };
+                    let (rgb, alpha) = trail_color(look, pal, u);
+                    let on = ((r - d + 0.5).clamp(0.0, 1.0) * thin) as f32 * alpha;
+                    let i = y as usize * w as usize + x as usize;
+                    if on > cover[i] {
+                        cover[i] = on;
+                        color[i] = rgb;
+                        (lo, hi) = ((lo.0.min(x), lo.1.min(y)), (hi.0.max(x), hi.1.max(y)));
+                    }
+                }
+            }
+        }
+    }
+    if lo.0 > hi.0 {
+        return;
+    }
+    for y in lo.1..=hi.1 {
+        for x in lo.0..=hi.0 {
+            let i = y as usize * w as usize + x as usize;
+            let c = cover[i];
+            if c > 0.0 {
+                for (v, &t) in px[i * 4..i * 4 + 3].iter_mut().zip(&color[i]) {
+                    *v += (t - *v) * c;
+                }
+            }
+        }
+    }
 }
 
 /// Draw the markers of `masses` (where they are now, `Masses::moved`) into a rendered pane: RGBA as it
