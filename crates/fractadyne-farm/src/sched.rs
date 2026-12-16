@@ -31,14 +31,34 @@
 //!   is cut after it, and a run that must begin inside one (a re-queued frame) leads in from the
 //!   frame the dissolve rises through.
 //! - **Held shots** go to one GPU class: machines whose GPUs draw differently would make a still
-//!   picture jump. The first class to take a frame of a hold keeps it while a machine of that class
-//!   is there to.
+//!   picture jump. A hold goes to the class that would render it soonest — its machines' pace on
+//!   the frames nearest the hold, over how many of them there are — and only while no class has a
+//!   pace there yet to the first that takes a frame of it. The owner keeps it while a machine of
+//!   its class is there, unless another class would finish it in half the time or less, counting
+//!   the frames the owner already rendered, which are then rendered again (`Command::Redo`) so the
+//!   still comes from one class; a hold moves once. A machine with nothing left to do whose class
+//!   has no pace near a hold that will keep its owner busy renders one frame of it to measure it (a
+//!   probe; kept if the hold moves to its class, else rendered again by the owner). ⚠The first-come rule alone gave the optics
+//!   showcase's closing still (121 frames, 44 s each on an RTX 3070) to the slowest card while the
+//!   RX 6800 XT did those frames in 9 s: the other three cards stood idle for its last 92 minutes
+//!   (the user's four-card test, 2026-12-15).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 pub type ClientId = u32;
 pub type RunId = u64;
+
+/// How many of a class's frames beside a held shot its pace there is judged by.
+const PACE_NEAR: usize = 8;
+
+fn median(mut v: Vec<f64>) -> Option<f64> {
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_by(f64::total_cmp);
+    Some(v[v.len() / 2])
+}
 
 pub use crate::proto::CancelReason;
 
@@ -66,6 +86,11 @@ pub struct Config {
     pub no_start: Vec<bool>,
     /// Held shots, as frame ranges `[first, end)`, kept to one GPU class.
     pub holds: Vec<(u64, u64)>,
+    /// A held shot moves to another GPU class when that class would finish it (its frames still to
+    /// do, and the owner's to do again) in this fraction of the owner's time or less…
+    pub hold_move_ratio: f64,
+    /// …and saving at least this much.
+    pub hold_move_saving: Duration,
     /// A run's unrendered tail is stolen only when at least this many frames would remain after the
     /// frame being rendered.
     pub steal_min: u64,
@@ -99,6 +124,8 @@ impl Config {
             crash_window: Duration::from_secs(600),
             no_start: Vec::new(),
             holds: Vec::new(),
+            hold_move_ratio: 0.5,
+            hold_move_saving: Duration::from_secs(120),
             steal_min: 4,
             priority: Vec::new(),
         }
@@ -163,6 +190,9 @@ pub enum Command {
     Accept { index: u64 },
     /// Delete it: the frame was already done.
     Discard { index: u64 },
+    /// A finished frame is to be rendered again: its held shot moved to another GPU class, and the
+    /// still must come from one. Its next accepted copy replaces the one on disk.
+    Redo { index: u64 },
     /// Close this client's connection, telling it why; for a removal, write a diagnostics bundle.
     Remove { client: ClientId, reason: String, strikes: u32 },
     /// Close this client's connection: it was declared unreachable. If it is in fact alive it
@@ -271,6 +301,20 @@ pub struct Scheduler {
     frame_ms: Vec<u64>,
     /// Which GPU class holds each held shot (by index into `cfg.holds`).
     hold_owner: HashMap<usize, String>,
+    /// Per held shot nobody holds yet: the class it is kept for (the soonest to finish it, by the
+    /// pace measured near it), refreshed before work is handed out; `None` while no class has a pace there.
+    hold_pref: Vec<Option<String>>,
+    /// Held shots that have moved to another class, and the class they moved from (a hold moves once;
+    /// copies of its frames still arriving from the class it left are discarded).
+    hold_moved: HashMap<usize, String>,
+    /// Per frame, the GPU class (an index into `class_names`) and render time of its accepted copy.
+    done_by: Vec<Option<(usize, u64)>>,
+    class_names: Vec<String>,
+    /// Held shots each class has measured with one frame (a probe; once per shot and class), and
+    /// the probe frames not yet judged: kept when the shot moves to the class that rendered one,
+    /// else rendered again by the owner.
+    probed: HashSet<(usize, String)>,
+    probe_frames: HashMap<u64, usize>,
     /// Classes given before their client joined.
     early_class: HashMap<ClientId, Option<String>>,
     /// The time of the event being processed.
@@ -286,6 +330,7 @@ impl Scheduler {
                 *f = FrameState::Done;
             }
         }
+        let (n, holds) = (cfg.frames as usize, cfg.holds.len());
         Self {
             cfg,
             frames,
@@ -302,6 +347,12 @@ impl Scheduler {
             finished: false,
             frame_ms: Vec::new(),
             hold_owner: HashMap::new(),
+            hold_pref: vec![None; holds],
+            hold_moved: HashMap::new(),
+            done_by: vec![None; n],
+            class_names: Vec::new(),
+            probed: HashSet::new(),
+            probe_frames: HashMap::new(),
             early_class: HashMap::new(),
             now: Instant::now(),
         }
@@ -425,10 +476,17 @@ impl Scheduler {
                     if !self.runs.get(&run).is_some_and(|r| (r.lead..r.start).contains(&index)) {
                         out.push(Command::Note(format!("frame {index}: a late copy arrived and was discarded")));
                     }
+                } else if self.sent_by_class_moved_off(index, client, run) {
+                    // Its held shot moved to a faster class while this copy was on its way: the still
+                    // must come from one class, so the new owner renders it.
+                    out.push(Command::Discard { index });
+                    out.push(Command::Note(format!("frame {index}: a copy from the class its held shot moved away from was discarded")));
                 } else {
                     self.frames[index as usize] = FrameState::Done;
                     out.push(Command::Accept { index });
                     self.frame_ms.push(render_ms);
+                    let class = self.clients.get(&client).and_then(|c| c.class.clone());
+                    self.done_by[index as usize] = class.map(|k| (self.class_index(&k), render_ms));
                     if let Some(r) = self.runs.get_mut(&run) {
                         r.last_progress = now;
                     }
@@ -699,16 +757,303 @@ impl Scheduler {
     }
 
     /// May client `id` take frame `i` (whatever its state now)? Not if it sent a bad copy of it, nor
-    /// if it is in a held shot another GPU class holds while a machine of that class is there.
+    /// if it is in a held shot kept for another GPU class — the class that holds it, or for one nobody
+    /// holds yet the class that would finish it soonest — while a machine of that class is there.
     fn may_take(&self, i: u64, id: ClientId) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
         if self.excluded.get(&i).is_some_and(|v| v.iter().any(|n| *n == c.name)) {
             return false;
         }
-        let Some(h) = self.cfg.holds.iter().position(|&(a, e)| a <= i && i < e) else { return true };
-        let Some(owner) = self.hold_owner.get(&h) else { return true };
-        c.class.as_deref() == Some(owner.as_str())
-            || !self.clients.values().any(|o| o.state == ClientState::Active && o.class.as_deref() == Some(owner.as_str()))
+        let Some(h) = self.hold_of(i) else {
+            return true;
+        };
+        let Some(kept) = self
+            .hold_owner
+            .get(&h)
+            .or(self.hold_pref.get(h).and_then(|p| p.as_ref()))
+        else {
+            return true;
+        };
+        c.class.as_deref() == Some(kept.as_str()) || self.machines_of(kept) == 0
+    }
+
+    /// The held shot frame `i` is in.
+    fn hold_of(&self, i: u64) -> Option<usize> {
+        self.cfg.holds.iter().position(|&(a, e)| a <= i && i < e)
+    }
+
+    /// Active machines of GPU class `class`.
+    fn machines_of(&self, class: &str) -> usize {
+        self.clients
+            .values()
+            .filter(|c| c.state == ClientState::Active && c.class.as_deref() == Some(class))
+            .count()
+    }
+
+    /// Their names, for a note.
+    fn names_of(&self, class: &str) -> String {
+        let mut v: Vec<&str> = self
+            .clients
+            .values()
+            .filter(|c| c.class.as_deref() == Some(class) && c.state == ClientState::Active)
+            .map(|c| c.name.as_str())
+            .collect();
+        v.sort_unstable();
+        if v.is_empty() {
+            "a machine that left".into()
+        } else {
+            v.join(" and ")
+        }
+    }
+
+    fn class_index(&mut self, class: &str) -> usize {
+        match self.class_names.iter().position(|k| k == class) {
+            Some(k) => k,
+            None => {
+                self.class_names.push(class.to_string());
+                self.class_names.len() - 1
+            }
+        }
+    }
+
+    /// Class `class`'s pace (ms a frame) on the frames of `[a, e)` it rendered: their median.
+    fn pace_in(&self, a: u64, e: u64, class: &str) -> Option<f64> {
+        let k = self.class_names.iter().position(|n| n == class)?;
+        median(
+            (a..e)
+                .filter_map(|i| {
+                    self.done_by[i as usize]
+                        .filter(|d| d.0 == k)
+                        .map(|d| d.1 as f64)
+                })
+                .collect(),
+        )
+    }
+
+    /// Class `class`'s pace beside `[a, e)`: the median of its [`PACE_NEAR`] frames nearest the
+    /// shot (outside it, within the shot's length or 60 frames of it, whichever is more). A tour's
+    /// frames are continuous, so the frames leading into a held shot cost what its own do — near it:
+    /// ⛔farther out a dive's frames are shallower and cheaper, and the RX 6800 XT is the slowest of
+    /// the four cards on shallow frames and the fastest on deep ones, so a far frame can rank the
+    /// classes backward. A class with nothing near has no pace here (`probe_hold` measures it).
+    fn pace_near(&self, a: u64, e: u64, class: &str) -> Option<f64> {
+        let k = self.class_names.iter().position(|n| n == class)?;
+        let reach = (e - a).max(60);
+        let mut v = Vec::new();
+        for d in 0..reach {
+            for i in [
+                a.checked_sub(d + 1),
+                Some(e + d).filter(|&i| i < self.cfg.frames),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let Some((kk, ms)) = self.done_by[i as usize] {
+                    if kk == k {
+                        v.push(ms as f64);
+                    }
+                }
+            }
+            if v.len() >= PACE_NEAR {
+                break;
+            }
+        }
+        median(v)
+    }
+
+    /// The classes there now, each with the time it would take on held shot `[a, e)` to render
+    /// `frames` of it (ms, over its machines): by its pace inside the shot, else beside it — scaled,
+    /// when `scale` gives a class's pace inside and beside, by how the shot's frames compare with
+    /// the frames beside them on that class.
+    fn hold_times(
+        &self,
+        a: u64,
+        e: u64,
+        frames: u64,
+        scale: Option<(f64, f64)>,
+    ) -> Vec<(String, f64)> {
+        let mut classes: Vec<String> = self
+            .clients
+            .values()
+            .filter(|c| c.state == ClientState::Active)
+            .filter_map(|c| c.class.clone())
+            .collect();
+        classes.sort_unstable();
+        classes.dedup();
+        classes
+            .into_iter()
+            .filter_map(|k| {
+                let pace = self.pace_in(a, e, &k).or_else(|| {
+                    let near = self.pace_near(a, e, &k)?;
+                    Some(scale.map_or(near, |(inside, beside)| near * inside / beside))
+                })?;
+                let n = self.machines_of(&k) as f64;
+                Some((k, frames as f64 * pace / n))
+            })
+            .collect()
+    }
+
+    /// Before work is handed out: each held shot nobody holds yet is kept for the class that would
+    /// finish it soonest; each one held is moved when another class would finish it much sooner.
+    fn refresh_holds(&mut self, out: &mut Vec<Command>) {
+        for h in 0..self.cfg.holds.len() {
+            let (a, e) = self.cfg.holds[h];
+            match self.hold_owner.get(&h).cloned() {
+                None => {
+                    let best = self
+                        .hold_times(a, e, e - a, None)
+                        .into_iter()
+                        .min_by(|x, y| x.1.total_cmp(&y.1).then_with(|| x.0.cmp(&y.0)));
+                    self.hold_pref[h] = best.map(|b| b.0);
+                }
+                Some(owner) if !self.hold_moved.contains_key(&h) => {
+                    self.consider_moving(h, a, e, owner, out)
+                }
+                Some(_) => {}
+            }
+            // Probe frames that came back: one from the class the shot is with now stays; any other
+            // is rendered again by it, so the still comes from one class.
+            let judged: Vec<u64> = self
+                .probe_frames
+                .iter()
+                .filter(|&(&i, &ph)| ph == h && self.frames[i as usize] == FrameState::Done)
+                .map(|(&i, _)| i)
+                .collect();
+            let owner_k = self
+                .hold_owner
+                .get(&h)
+                .and_then(|o| self.class_names.iter().position(|n| n == o));
+            for i in judged {
+                self.probe_frames.remove(&i);
+                if self.done_by[i as usize].map(|d| d.0) != owner_k {
+                    self.frames[i as usize] = FrameState::Pending;
+                    self.done_by[i as usize] = None;
+                    out.push(Command::Redo { index: i });
+                }
+            }
+        }
+    }
+
+    /// Move held shot `h` = `[a, e)` from class `owner` to the class that would finish it in
+    /// `hold_move_ratio` of the owner's time or less (saving at least `hold_move_saving`), counting
+    /// the frames the owner rendered, which it renders again: the still comes from one class.
+    fn consider_moving(&mut self, h: usize, a: u64, e: u64, owner: String, out: &mut Vec<Command>) {
+        let n_owner = self.machines_of(&owner);
+        let left = (a..e)
+            .filter(|&i| self.frames[i as usize] != FrameState::Done)
+            .count() as u64;
+        if n_owner == 0 || left == 0 {
+            return;
+        }
+        let (inside, beside) = (self.pace_in(a, e, &owner), self.pace_near(a, e, &owner));
+        let Some(pace) = inside.or(beside) else {
+            return;
+        };
+        let t_owner = left as f64 * pace / n_owner as f64;
+        let scale = inside.zip(beside);
+        let mut best: Option<(String, f64, u64)> = None;
+        for (k, per_frame) in self.hold_times(a, e, 1, scale) {
+            if k == owner {
+                continue;
+            }
+            // Its own frames in the shot stay; every other finished one it renders again.
+            let kk = self.class_names.iter().position(|n| *n == k);
+            let again = (a..e)
+                .filter(|&i| {
+                    self.frames[i as usize] == FrameState::Done
+                        && self.done_by[i as usize].map(|d| d.0) != kk
+                })
+                .count() as u64;
+            let t = (left + again) as f64 * per_frame;
+            if best.as_ref().is_none_or(|b| t < b.1) {
+                best = Some((k, t, again));
+            }
+        }
+        let Some((to, t_to, again)) = best else {
+            return;
+        };
+        if t_to > self.cfg.hold_move_ratio * t_owner
+            || t_owner - t_to < self.cfg.hold_move_saving.as_millis() as f64
+        {
+            return;
+        }
+        // The owner's runs in the shot: one that starts before it is cut at its first frame (unless
+        // that is mid-dissolve), any other is canceled; their frames go back to the queue.
+        let mut runs: Vec<(RunId, ClientId, u64, u64)> = self
+            .runs
+            .iter()
+            .filter(|(_, r)| {
+                r.start < e
+                    && a < r.end
+                    && self
+                        .clients
+                        .get(&r.client)
+                        .is_some_and(|c| c.class.as_deref() == Some(owner.as_str()))
+            })
+            .map(|(&run, r)| (run, r.client, r.start, r.end))
+            .collect();
+        runs.sort_unstable();
+        for (run, client, start, end) in runs {
+            if start < a && !self.no_start(a) {
+                for i in a..end {
+                    if self.frames[i as usize] == (FrameState::Assigned { client, run }) {
+                        self.frames[i as usize] = FrameState::Pending;
+                    }
+                }
+                if let Some(r) = self.runs.get_mut(&run) {
+                    r.end = a;
+                }
+                out.push(Command::Trim {
+                    client,
+                    run,
+                    from: a,
+                });
+            } else {
+                out.push(Command::Cancel {
+                    client,
+                    run: Some(run),
+                    reason: CancelReason::Reassigned,
+                });
+                self.drop_run(run);
+            }
+        }
+        let to_k = self.class_names.iter().position(|n| *n == to);
+        for i in a..e {
+            if self.frames[i as usize] == FrameState::Done
+                && self.done_by[i as usize].map(|d| d.0) != to_k
+            {
+                self.frames[i as usize] = FrameState::Pending;
+                self.done_by[i as usize] = None;
+                out.push(Command::Redo { index: i });
+            }
+        }
+        out.push(Command::Note(format!(
+            "held shot (frames {a}-{}) moved from {} to {}: about {:.0} min there against {:.0} min left where it was{}",
+            e - 1,
+            self.names_of(&owner),
+            self.names_of(&to),
+            t_to / 60_000.0,
+            t_owner / 60_000.0,
+            if again > 0 { format!("; {again} frame(s) already rendered are rendered again, so the still comes from one GPU class") } else { String::new() }
+        )));
+        self.hold_owner.insert(h, to);
+        self.hold_moved.insert(h, owner);
+    }
+
+    /// Whether a copy of frame `index` from `client`'s run `run` comes from the class its held shot
+    /// moved away from (and the frame is not this run's own again: with the new class gone, the old
+    /// one may take the shot back).
+    fn sent_by_class_moved_off(&self, index: u64, client: ClientId, run: RunId) -> bool {
+        let Some(h) = self.hold_of(index) else {
+            return false;
+        };
+        let Some(from) = self.hold_moved.get(&h) else {
+            return false;
+        };
+        self.clients
+            .get(&client)
+            .is_some_and(|c| c.class.as_deref() == Some(from.as_str()))
+            && self.frames[index as usize] != (FrameState::Assigned { client, run })
     }
 
     fn assignable(&self, i: u64, id: ClientId) -> bool {
@@ -723,12 +1068,16 @@ impl Scheduler {
         if self.paused || self.stopped || self.storage_low {
             return;
         }
+        self.refresh_holds(out);
         let mut ids: Vec<ClientId> = self.clients.iter().filter(|(_, c)| c.state == ClientState::Active).map(|(&id, _)| id).collect();
         ids.sort_unstable();
         loop {
             let mut progressed = false;
             for &id in &ids {
-                if self.clients[&id].runs.len() < self.cfg.runs_per_client && self.assign_one(id, ids.len(), now, out, None) {
+                if self.clients[&id].runs.len() < self.cfg.runs_per_client
+                    && (self.probe_hold(id, now, out)
+                        || self.assign_one(id, ids.len(), now, out, None))
+                {
                     progressed = true;
                 }
             }
@@ -744,6 +1093,67 @@ impl Scheduler {
                 }
             }
         }
+    }
+
+    /// Client `id` is due its next run: if its class has no pace on or beside a held shot another
+    /// class holds and will be busy with a while yet, that run is one frame of the shot, to measure
+    /// it — the move rule (`consider_moving`) then judges with that frame's time, early, while the
+    /// owner has rendered little that a move would render again. ⭐The case it is for: the optics
+    /// showcase's still, where three cards stood idle beside the slowest one. (Simulated at full
+    /// scale, a probe only once a card was idle moved the still after the slow card had rendered 46
+    /// of its frames.)
+    fn probe_hold(&mut self, id: ClientId, now: Instant, out: &mut Vec<Command>) -> bool {
+        let Some(class) = self.clients[&id].class.clone() else {
+            return false;
+        };
+        for h in 0..self.cfg.holds.len() {
+            let (a, e) = self.cfg.holds[h];
+            let Some(owner) = self.hold_owner.get(&h).cloned() else {
+                continue;
+            };
+            let n_owner = self.machines_of(&owner);
+            if owner == class
+                || n_owner == 0
+                || self.hold_moved.contains_key(&h)
+                || self.probed.contains(&(h, class.clone()))
+            {
+                continue;
+            }
+            if self.pace_in(a, e, &class).is_some() || self.pace_near(a, e, &class).is_some() {
+                continue; // known: the move rule judges with it already
+            }
+            let left = (a..e)
+                .filter(|&i| self.frames[i as usize] != FrameState::Done)
+                .count() as u64;
+            let Some(pace) = self
+                .pace_in(a, e, &owner)
+                .or_else(|| self.pace_near(a, e, &owner))
+            else {
+                continue;
+            };
+            let t_owner = left as f64 * pace / n_owner as f64;
+            if t_owner < 2.0 * self.cfg.hold_move_saving.as_millis() as f64 {
+                continue;
+            }
+            // The shot's last free frame (its owner works up from the first), not mid-dissolve.
+            let Some(i) = (a..e)
+                .rev()
+                .find(|&i| self.frames[i as usize] == FrameState::Pending && !self.no_start(i))
+            else {
+                continue;
+            };
+            self.probed.insert((h, class.clone()));
+            self.probe_frames.insert(i, h);
+            let name = self.clients[&id].name.clone();
+            out.push(Command::Note(format!(
+                "{name} renders frame {i} of the held shot (frames {a}-{}) to measure it: {} would take about {:.0} min more",
+                e - 1,
+                self.names_of(&owner),
+                t_owner / 60_000.0
+            )));
+            return self.commit_run(id, i, i, i + 1, now, out);
+        }
+        false
     }
 
     /// Give client `id` its next run, if there is one it may take — at `at` when that is free.
@@ -819,7 +1229,8 @@ impl Scheduler {
         for i in first..end {
             self.frames[i as usize] = FrameState::Assigned { client: id, run };
         }
-        // A held shot belongs to the first GPU class that takes a frame of it.
+        // A held shot belongs to the class that takes a frame of it: the one it is kept for
+        // (`hold_pref`, the soonest to finish it), or with no pace measured near it yet, the first.
         if let Some(class) = self.clients[&id].class.clone() {
             for (h, &(a, e)) in self.cfg.holds.iter().enumerate() {
                 if a < end && first < e {

@@ -1720,6 +1720,14 @@ impl Controller<'_> {
                     }
                 }
                 Command::Accept { .. } | Command::Discard { .. } => {}
+                // Its held shot moved to a faster GPU class, which renders it again: the file goes
+                // now, so a resume after a crash renders it too rather than keep the old class's copy
+                // in a still that must come from one (`done.jsonl` records the new copy when it comes).
+                Command::Redo { index } => {
+                    if let Some(j) = &self.job {
+                        let _ = std::fs::remove_file(j.manifest.frame_path(index));
+                    }
+                }
                 Command::Remove { client, reason, strikes } => {
                     if let Some(c) = self.conns.get_mut(&client) {
                         let name = c.name.clone();
