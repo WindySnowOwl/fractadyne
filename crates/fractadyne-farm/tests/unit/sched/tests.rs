@@ -446,6 +446,11 @@ fn chaos(seed: u64, mode: Priority) {
         let a = rand(frames);
         cfg.holds.push((a, (a + 2 + rand(20)).min(frames)));
     }
+    // Every other seed moves held shots at the slightest saving, so moves, probes and the frames
+    // they render again are in the chaos too (the default's two minutes never come in a short job).
+    if seed.is_multiple_of(2) {
+        cfg.hold_move_saving = Duration::ZERO;
+    }
     let mut s = Scheduler::new(cfg, &[]);
     let base = t0();
     let mut t = 0u64;
@@ -492,6 +497,15 @@ fn chaos(seed: u64, mode: Priority) {
                     let n = accepted.entry(index).or_insert(0);
                     *n += 1;
                     assert_eq!(*n, 1, "seed {seed}: frame {index} accepted twice");
+                }
+                // A held shot moved to another class: a finished frame of it is to be rendered again.
+                Command::Redo { index } => {
+                    let n = accepted.entry(index).or_insert(0);
+                    assert_eq!(
+                        *n, 1,
+                        "seed {seed}: frame {index} redone without having been accepted"
+                    );
+                    *n = 0;
                 }
                 Command::Done { failed: f } => {
                     *failed = f;
@@ -747,4 +761,501 @@ fn a_held_shot_stays_with_one_gpu_class_while_one_is_there() {
     s.step(b, Event::Left { client: 1, why: LeaveKind::Left });
     let out = s.step(b, Event::Left { client: 3, why: LeaveKind::Left });
     assert!(!assigns(&out).is_empty(), "the job stalled waiting for a class that left: {out:?}");
+}
+
+/// A job run to its end in simulated time: each client renders its runs in order, frame `i` on
+/// class `k` taking `ms(i, k)`. A canceled or cut run loses the frame being rendered, as a real
+/// client's render process does.
+struct Sim {
+    finish_ms: u64,
+    /// The class of each frame's accepted copy.
+    by: HashMap<u64, String>,
+    redo: Vec<u64>,
+    notes: Vec<String>,
+}
+
+fn finish(
+    s: &mut Scheduler,
+    base: Instant,
+    mut t_ms: u64,
+    classes: &HashMap<ClientId, String>,
+    mut queues: HashMap<ClientId, VecDeque<(RunId, u64, u64)>>,
+    ms: &dyn Fn(u64, &str) -> u64,
+) -> Sim {
+    let mut sim = Sim {
+        finish_ms: 0,
+        by: HashMap::new(),
+        redo: Vec::new(),
+        notes: Vec::new(),
+    };
+    // Per client, the frame being rendered: (run, frame, done at).
+    let mut current: HashMap<ClientId, (RunId, u64, u64)> = HashMap::new();
+    let at = |t: u64| base + Duration::from_millis(t);
+    for _ in 0..1_000_000 {
+        for (&id, q) in queues.iter_mut() {
+            if current.contains_key(&id) {
+                continue;
+            }
+            if let Some(front) = q.front_mut() {
+                let (run, f) = (front.0, front.1);
+                front.1 += 1;
+                if front.1 >= front.2 {
+                    q.pop_front();
+                }
+                current.insert(id, (run, f, t_ms + ms(f, &classes[&id])));
+            }
+        }
+        let Some((&id, &(run, f, done))) = current.iter().min_by_key(|(&id, c)| (c.2, id)) else {
+            break;
+        };
+        current.remove(&id);
+        t_ms = done;
+        let out = s.step(
+            at(t_ms),
+            Event::FrameVerified {
+                client: id,
+                run,
+                index: f,
+                render_ms: ms(f, &classes[&id]),
+            },
+        );
+        for c in out {
+            match c {
+                Command::Assign {
+                    client,
+                    run,
+                    start,
+                    end,
+                } => queues
+                    .entry(client)
+                    .or_default()
+                    .push_back((run, start, end)),
+                Command::Trim { client, run, from } => {
+                    let q = queues.entry(client).or_default();
+                    for x in q.iter_mut().filter(|x| x.0 == run) {
+                        x.2 = x.2.min(from);
+                    }
+                    q.retain(|x| x.1 < x.2);
+                    if current
+                        .get(&client)
+                        .is_some_and(|c| c.0 == run && c.1 >= from)
+                    {
+                        current.remove(&client);
+                    }
+                }
+                Command::Cancel { client, run, .. } => {
+                    let q = queues.entry(client).or_default();
+                    q.retain(|x| run.is_some_and(|r| x.0 != r));
+                    if current
+                        .get(&client)
+                        .is_some_and(|c| run.is_none_or(|r| c.0 == r))
+                    {
+                        current.remove(&client);
+                    }
+                }
+                Command::Accept { index } => {
+                    sim.by.insert(index, classes[&id].clone());
+                }
+                Command::Redo { index } => {
+                    sim.by.remove(&index);
+                    sim.redo.push(index);
+                }
+                Command::Note(n) => sim.notes.push(n),
+                Command::Done { failed } => {
+                    assert!(failed.is_empty(), "frames given up: {failed:?}");
+                    sim.finish_ms = t_ms;
+                    return sim;
+                }
+                _ => {}
+            }
+        }
+    }
+    panic!("the job never finished: {:?}", s.snapshot());
+}
+
+/// A config for the simulations: no heartbeats needed, no stall in the way of a slow frame.
+fn sim_config(frames: u64) -> Config {
+    let mut cfg = Config::new(frames);
+    cfg.heartbeat_timeout = Duration::from_secs(1_000_000);
+    cfg.stall_floor = Duration::from_secs(1_000_000);
+    cfg
+}
+
+/// The optics showcase's frame times on the four cards (the user's four-card test, 2026-12-15):
+/// shallow frames about 1 s on the RTX 3080, a little more on the two RTX 3070s, 1.9 s on the
+/// RX 6800 XT; deep frames (and the closing still) 29 s, 43 s, 42 s and 8.7 s.
+fn optics_ms(i: u64, class: &str, deep_from: u64) -> u64 {
+    let deep = i >= deep_from;
+    match (class, deep) {
+        ("3080", false) => 1000,
+        ("3070-a", false) => 1100,
+        ("3070-b", false) => 1140,
+        ("6800xt", false) => 1870,
+        ("3080", true) => 29_000,
+        ("3070-a", true) => 43_000,
+        ("3070-b", true) => 42_000,
+        ("6800xt", true) => 8_700,
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn a_held_shot_is_kept_for_the_class_that_would_finish_it_soonest() {
+    // Everything before the closing still is done, each card's frames at its own pace; the still is
+    // the only work left, so every card asks for it at once. The slowest card asks first.
+    let b = t0();
+    let mut cfg = sim_config(100);
+    cfg.holds = vec![(80, 100)];
+    cfg.runs_per_client = 0; // no work while the frames before the still are fed in
+    let mut s = Scheduler::new(cfg, &[]);
+    let cards = [
+        (1, "3070-a"),
+        (2, "3080"),
+        (3, "3070-b"),
+        (4, "6800xt"),
+    ];
+    for (id, class) in cards {
+        s.set_class(id, Some(class.into()));
+        s.step(
+            b,
+            Event::Joined {
+                client: id,
+                name: format!("card {id}"),
+            },
+        );
+    }
+    for i in 0..80u64 {
+        let (id, class) = cards[(i % 4) as usize];
+        s.step(
+            b,
+            Event::FrameVerified {
+                client: id,
+                run: 999,
+                index: i,
+                render_ms: optics_ms(i, class, 60),
+            },
+        );
+    }
+    s.cfg.runs_per_client = 1;
+    let out = s.step(b, Event::Tick);
+    let a = assigns(&out);
+    assert!(!a.is_empty(), "nobody was given the still: {out:?}");
+    assert!(
+        a.iter().all(|&(id, ..)| id == 4),
+        "the still went to a card other than the RX 6800 XT: {a:?}"
+    );
+    assert_eq!(s.hold_owner.get(&0).map(String::as_str), Some("6800xt"));
+    // The other cards may not take it while the RX 6800 XT is there…
+    assert!(!s.may_take(90, 1) && !s.may_take(90, 2) && s.may_take(90, 4));
+    // …and may once it has gone.
+    let out = s.step(
+        b,
+        Event::Left {
+            client: 4,
+            why: LeaveKind::Left,
+        },
+    );
+    assert!(
+        !assigns(&out).is_empty(),
+        "the still waited for a card that left: {out:?}"
+    );
+}
+
+#[test]
+fn the_optics_showcases_closing_still_no_longer_waits_on_the_slowest_card() {
+    // The user's four-card run frame for frame (2026-12-15): 4981 frames, deep from frame 4389, the
+    // closing still frames 4860-4980, each card at its measured pace. ⚠With the first-come rule the
+    // still went to the card that reached it first — here the second RTX 3070, at 42 s a frame — and
+    // this simulation ends at 108 minutes (on the user's run, the other RTX 3070: 153 minutes, the
+    // other three cards idle for the last 92). With pace and probes it ends at 74, the still all the
+    // RX 6800 XT's. (A scaled-down version of this test passed under the first-come rule too: there
+    // the RX 6800 XT happened to reach the still first.)
+    let b = t0();
+    let mut cfg = sim_config(4981);
+    cfg.holds = vec![(4860, 4981)];
+    let mut s = Scheduler::new(cfg, &[]);
+    let cards = [
+        (1, "3070-a"),
+        (2, "3080"),
+        (3, "3070-b"),
+        (4, "6800xt"),
+    ];
+    let classes: HashMap<ClientId, String> =
+        cards.iter().map(|&(id, k)| (id, k.to_string())).collect();
+    let mut queues: HashMap<ClientId, VecDeque<(RunId, u64, u64)>> = HashMap::new();
+    for (id, class) in cards {
+        s.set_class(id, Some(class.into()));
+        for (c, run, start, end) in assigns(&s.step(
+            b,
+            Event::Joined {
+                client: id,
+                name: format!("card {id}"),
+            },
+        )) {
+            queues.entry(c).or_default().push_back((run, start, end));
+        }
+    }
+    let sim = finish(&mut s, b, 0, &classes, queues, &|i, k| {
+        optics_ms(i, k, 4389)
+    });
+    let still: Vec<&str> = (4860..4981).map(|i| sim.by[&i].as_str()).collect();
+    assert!(
+        still.iter().all(|&k| k == "6800xt"),
+        "the still came from {still:?}"
+    );
+    let min = sim.finish_ms as f64 / 60_000.0;
+    assert!(
+        min < 85.0,
+        "the job took {min:.1} min (108 under the first-come rule)"
+    );
+}
+
+#[test]
+fn a_probe_that_does_not_move_the_still_is_rendered_again_by_its_owner() {
+    // Only the still is left; the second card has no pace near it, so it measures one frame. At
+    // 25 s against the owner's 30 s the still stays, and the owner renders that frame again.
+    let b = t0();
+    let mut cfg = sim_config(100);
+    cfg.holds = vec![(40, 60)];
+    cfg.runs_per_client = 1;
+    let done: Vec<u64> = (0..40).chain(60..100).collect();
+    let mut s = Scheduler::new(cfg, &done);
+    s.set_class(1, Some("A".into()));
+    assert_eq!(
+        assigns(&s.step(
+            b,
+            Event::Joined {
+                client: 1,
+                name: "A1".into()
+            }
+        )),
+        vec![(1, 1, 40, 48)]
+    );
+    s.set_class(2, Some("B".into()));
+    assert!(
+        assigns(&s.step(
+            b,
+            Event::Joined {
+                client: 2,
+                name: "B1".into()
+            }
+        ))
+        .is_empty(),
+        "no pace of the owner yet: nothing to weigh a probe against"
+    );
+    let out = s.step(
+        b,
+        Event::FrameVerified {
+            client: 1,
+            run: 1,
+            index: 40,
+            render_ms: 30_000,
+        },
+    );
+    let probe = assigns(&out);
+    assert_eq!(probe.len(), 1, "{out:?}");
+    let (id, run, start, end) = probe[0];
+    assert!(
+        id == 2 && end == start + 1 && (40..60).contains(&start),
+        "not a one-frame probe of the still: {probe:?}"
+    );
+    let out = s.step(
+        b,
+        Event::FrameVerified {
+            client: 2,
+            run,
+            index: start,
+            render_ms: 25_000,
+        },
+    );
+    assert!(
+        out.contains(&Command::Accept { index: start })
+            && out.contains(&Command::Redo { index: start }),
+        "{out:?}"
+    );
+    assert_eq!(s.hold_owner.get(&0).map(String::as_str), Some("A"));
+    assert!(
+        !s.may_take(start, 2) && s.may_take(start, 1),
+        "the probe frame is the owner's to render again"
+    );
+}
+
+#[test]
+fn a_held_shot_moves_to_a_much_faster_class_and_its_finished_frames_are_rendered_again() {
+    // No pace is known near the still when the slow card takes it (the frames before it were
+    // rendered earlier: a resume); the fast card's pace beside it shows it would take a fifth.
+    let b = t0();
+    let mut cfg = sim_config(100);
+    cfg.holds = vec![(40, 60)];
+    cfg.runs_per_client = 1;
+    let done: Vec<u64> = (0..40).collect();
+    let mut s = Scheduler::new(cfg, &done);
+    s.set_class(1, Some("slow".into()));
+    let a1 = assigns(&s.step(
+        b,
+        Event::Joined {
+            client: 1,
+            name: "slow card".into(),
+        },
+    ));
+    assert_eq!(
+        a1,
+        vec![(1, 1, 40, 48)],
+        "the slow card takes the still: nobody's pace is known there"
+    );
+    s.set_class(2, Some("fast".into()));
+    let a2 = assigns(&s.step(
+        b,
+        Event::Joined {
+            client: 2,
+            name: "fast card".into(),
+        },
+    ));
+    assert_eq!(a2.len(), 1);
+    assert!(
+        a2[0].2 >= 60,
+        "the fast card took a frame of the slow card's still: {a2:?}"
+    );
+    // The fast card renders five frames beside the still at 8 s; the slow card one of the still at 40 s.
+    let (run2, start2) = (a2[0].1, a2[0].2);
+    for i in start2..start2 + 5 {
+        s.step(
+            b,
+            Event::FrameVerified {
+                client: 2,
+                run: run2,
+                index: i,
+                render_ms: 8_000,
+            },
+        );
+    }
+    let out = s.step(
+        b,
+        Event::FrameVerified {
+            client: 1,
+            run: 1,
+            index: 40,
+            render_ms: 40_000,
+        },
+    );
+    assert!(
+        out.contains(&Command::Redo { index: 40 }),
+        "the slow card's frame of the still is not rendered again: {out:?}"
+    );
+    assert!(
+        out.iter().any(|c| matches!(
+            c,
+            Command::Cancel {
+                client: 1,
+                run: Some(1),
+                ..
+            }
+        )),
+        "the slow card still renders the still: {out:?}"
+    );
+    assert!(
+        out.iter().any(
+            |c| matches!(c, Command::Note(n) if n.contains("moved from slow card to fast card"))
+        ),
+        "{out:?}"
+    );
+    // A copy the slow card finished as the still moved is discarded, not mixed into the still.
+    let late = s.step(
+        b,
+        Event::FrameVerified {
+            client: 1,
+            run: 1,
+            index: 41,
+            render_ms: 40_000,
+        },
+    );
+    assert!(
+        late.contains(&Command::Discard { index: 41 })
+            && !late.contains(&Command::Accept { index: 41 }),
+        "{late:?}"
+    );
+    // To the end: every frame of the still comes from the fast card, the moved frame included.
+    let classes: HashMap<ClientId, String> =
+        [(1, "slow".to_string()), (2, "fast".to_string())].into();
+    let mut queues: HashMap<ClientId, VecDeque<(RunId, u64, u64)>> = HashMap::new();
+    queues
+        .entry(2)
+        .or_default()
+        .push_back((run2, start2 + 5, a2[0].3));
+    for (c, run, start, end) in assigns(&out).into_iter().chain(assigns(&late)) {
+        queues.entry(c).or_default().push_back((run, start, end));
+    }
+    let sim = finish(&mut s, b, 0, &classes, queues, &|_, k| {
+        if k == "slow" {
+            40_000
+        } else {
+            8_000
+        }
+    });
+    let still: Vec<&str> = (40..60)
+        .map(|i| sim.by.get(&i).map_or("?", String::as_str))
+        .collect();
+    assert!(
+        still.iter().all(|&k| k == "fast"),
+        "the still came from {still:?}"
+    );
+    // It moves once: no second note, no second redo.
+    assert!(
+        sim.redo.is_empty() && !sim.notes.iter().any(|n| n.contains("moved from")),
+        "{:?} {:?}",
+        sim.redo,
+        sim.notes
+    );
+}
+
+#[test]
+fn a_held_shot_stays_when_the_other_class_is_not_much_faster() {
+    // 30 s against 25 s a frame: not half the time, so the still stays where it is.
+    let b = t0();
+    let mut cfg = sim_config(100);
+    cfg.holds = vec![(40, 60)];
+    let done: Vec<u64> = (0..40).collect();
+    let mut s = Scheduler::new(cfg, &done);
+    s.set_class(1, Some("A".into()));
+    s.step(
+        b,
+        Event::Joined {
+            client: 1,
+            name: "A1".into(),
+        },
+    );
+    s.set_class(2, Some("B".into()));
+    let a2 = assigns(&s.step(
+        b,
+        Event::Joined {
+            client: 2,
+            name: "B1".into(),
+        },
+    ));
+    for i in a2[0].2..a2[0].2 + 5 {
+        s.step(
+            b,
+            Event::FrameVerified {
+                client: 2,
+                run: a2[0].1,
+                index: i,
+                render_ms: 25_000,
+            },
+        );
+    }
+    let out = s.step(
+        b,
+        Event::FrameVerified {
+            client: 1,
+            run: 1,
+            index: 40,
+            render_ms: 30_000,
+        },
+    );
+    assert!(
+        !out.iter()
+            .any(|c| matches!(c, Command::Redo { .. } | Command::Cancel { .. })),
+        "{out:?}"
+    );
+    assert_eq!(s.hold_owner.get(&0).map(String::as_str), Some("A"));
 }

@@ -12,6 +12,18 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Fixed: a render farm left a held shot to whichever card reached it first.** A still must come
+  from one kind of graphics card, and in a four-card render of the optics showcase its closing still
+  went to the slowest card for those frames: the other three stood idle for 92 minutes while a card
+  four times faster waited. A held shot now goes to the cards that would finish it soonest, measured
+  on the frames beside it; a card with no measurement there renders one frame of it to find out; and
+  a shot already started moves, once, when another card would finish it in half the time, rendering
+  again the frames the slower card did. In a simulation of that render, it now ends in 74 minutes
+  instead of 108.
+- **Fixed: a tour render whose frames take longer than 10 seconds reported failure.** Each deep
+  frame logged "possible hang" while it rendered, and the run's log check turned a finished render's
+  success into failure (a render farm counted such runs complete anyway). A tour render now shows the
+  watchdog that its frames are working, and a frame that truly stops is still reported.
 - **Trails can have a palette, fade, and look like comets, and tours draw them.** Under Masses >
   Trails: Colors (white as before, the picture's own palette, or a palette from the list, running
   along each trail from its tail to the mass), Fade toward the tail, Width, and Comet, which draws a

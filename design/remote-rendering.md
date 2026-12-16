@@ -317,6 +317,32 @@ dissolves and holds. (A run's child renders its frames in order: the reference C
 `--order deepest` uses, `scripting::RefChain`, is not used inside a farm run, whose frames already
 share the deepest keyframe's reference through the pre-build and the orbit cache.)
 
+**Held shots go to the class that would finish them soonest** (2026-12-16; §9 is why a hold stays on
+one GPU class at all). The first rule gave a hold to the first class that took a frame of it: in the
+user's four-card run of the optics showcase (2026-12-15) the closing still, 121 deep frames, went to
+an RTX 3070 at 44 s a frame while the RX 6800 XT rendered such frames in 9 s, and the other three
+cards stood idle for its last 92 minutes. Now (`sched.rs`):
+
+- An unclaimed hold is kept for the class with the shortest time on it: each class's pace on the
+  frames beside it (the median of its 8 nearest, within the hold's length or 60 frames, whichever is
+  more), over how many of its machines are there. Nearer than that only: a dive's farther frames are
+  shallower, and the RX 6800 XT is the slowest card on shallow frames and the fastest on deep ones.
+  With no class's pace there yet, the first class to take a frame claims it, as before.
+- A class with no pace near a hold another class holds gets one frame of it as its next run (a
+  probe), when the owner has at least twice `hold_move_saving` of it left.
+- A hold moves, once, to the class that would finish it in `hold_move_ratio` (0.5) of the owner's
+  time or less, saving at least `hold_move_saving` (2 min), counting the frames the owner finished,
+  which the new class renders again (`Command::Redo`; the controller deletes the file, so a resume
+  after a crash renders it too). A probe frame stays when the hold moves to its class, else the owner
+  renders it again. Copies of a moved hold's frames still arriving from the class it left are
+  discarded.
+
+Simulated with the user's run's frame times (4981 frames, deep from 4389, the still 4860-4980;
+`the_optics_showcases_closing_still_no_longer_waits_on_the_slowest_card`): 108 minutes under the
+first-come rule, 74 with these rules, the whole still from the RX 6800 XT (an RTX 3070 claimed it
+with no pace known, the RX 6800 XT's probe moved it after 16 frames). The simulation has no process
+starts or reference builds, so its minutes are not the real run's 153.
+
 **Depth-1 prefetch.** The next run is assigned while the current one renders, so a client never
 idles on the round trip; at most two runs are ever outstanding per client.
 
@@ -838,7 +864,7 @@ with nothing to do takes another's queued run whole, or else the second half of 
 (`Command::Trim`; the client stops its render at the cut, protocol 4 `Cancel.from`; a run with
 fewer than `steal_min` = 4 frames left after the one in progress is not cut); no run starts or is
 cut inside a dissolve (`no_start` frames: a start steps back to the frame the dissolve rises from,
-a cut steps forward past it); a held shot stays on one GPU class (`hold_owner`; the class can be known before the machine joins). An
+a cut steps forward past it); a held shot stays on one GPU class (`hold_owner`; the class can be known before the machine joins; since 2026-12-16 the class that would finish it soonest, §5). An
 unstable machine is given work again after a crash window without a crash. *3b — share mode*
 (`9ab8445`): with a shared drive, a client writes each frame to
 `<root>/fractadyne-farm/<job_id>/<machine>/` (`names::share_dir` — no path crosses the wire,

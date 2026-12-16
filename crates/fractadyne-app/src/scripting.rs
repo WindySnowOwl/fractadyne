@@ -5403,6 +5403,9 @@ impl FractadyneApp {
         // The last frame that is not itself mid-dissolve: what a dissolve rises through.
         let mut frozen_frame: Option<(u32, u32, Vec<f32>)> = None;
         let started = std::time::Instant::now();
+        // A deep frame renders for a minute with no line of its own: its passes are the sign of life
+        // the hang watchdog needs (`diag::liveness_pump`; until the render returns).
+        let _liveness = crate::diag::liveness_pump();
         for (pos, &fi) in order.iter().enumerate() {
             let t = if pb.total <= 0.0 { 0.0 } else { (fi as f64 / fps).min(pb.total) };
             let s = pb.sample(t);

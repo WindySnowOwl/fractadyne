@@ -2230,9 +2230,60 @@ impl Drop for ProgressPump {
     }
 }
 
+/// A tour render's sign of life between its frames' lines: stamps liveness whenever a GPU pass or
+/// a reference build's step finishes, and prints nothing (a tour says which frame it is on; a
+/// progress line per frame would be 30,000 lines in a film). ⚠Without it every deep frame that took
+/// longer than the watchdog's 10 s — 30-45 s each at the optics showcase's end (2026-12-15) — logged
+/// `possible hang`, and the run's log check turned a finished render's exit 0 into 1: 20 lines in a
+/// plain `--render-tour` on the RTX 3080, 278 in one farm card's child. A deep frame is many bounded
+/// passes (`TOUR_WORK_BUDGET`), each counted as it is read back, so a frame that is working moves the
+/// count; a wedged dispatch freezes it, and the watchdog still sees that.
+pub(crate) fn liveness_pump() -> ProgressPump {
+    liveness_pump_with(
+        || fractadyne_gpu::pass_sink::passes().wrapping_add(fractadyne_core::reference_steps()),
+        alive,
+        Duration::from_secs(1),
+    )
+}
+
+/// [`liveness_pump`] with its counter, its stamp and its cadence given (`count` only ever rises:
+/// a change is work done).
+pub(crate) fn liveness_pump_with(
+    count: impl Fn() -> u64 + Send + 'static,
+    stamp: impl Fn() + Send + 'static,
+    every: Duration,
+) -> ProgressPump {
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let stop2 = stop.clone();
+    let thread = std::thread::Builder::new()
+        .name("fd-liveness".into())
+        .spawn(move || {
+            let mut last = count();
+            let mut next = std::time::Instant::now() + every;
+            while !stop2.load(Ordering::Relaxed) {
+                // Check `stop` often, so dropping the pump never waits a whole period.
+                std::thread::sleep(Duration::from_millis(20).min(every));
+                if std::time::Instant::now() < next {
+                    continue;
+                }
+                next += every;
+                let n = count();
+                if n != last {
+                    stamp();
+                    last = n;
+                }
+            }
+        })
+        .ok();
+    ProgressPump { stop, thread }
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/diag/crash_dialog_tests.rs"]
 mod crash_dialog_tests;
+#[cfg(test)]
+#[path = "../tests/unit/diag/liveness_pump_tests.rs"]
+mod liveness_pump_tests;
 #[cfg(test)]
 #[path = "../tests/unit/diag/closed_pipe_tests.rs"]
 mod closed_pipe_tests;
