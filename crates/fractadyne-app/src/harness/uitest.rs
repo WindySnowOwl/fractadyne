@@ -371,6 +371,10 @@ enum Screen {
     /// markers, their velocity arrows and trails, for the eye; the window's masses are the core's at
     /// that time, bit for bit...
     MassMotionEight,
+    /// The same, its trails drawn like comets in the Ice palette and fading (design/masses.md §21): read
+    /// from the screenshot, each trail is the palette's color over the picture at each point, and wider
+    /// at the mass than toward the tail.
+    MassTrailComet,
     /// ...then playing for two seconds at speed 1: the time moves on with the wall clock...
     MassMotionPlay,
     /// ...and at time 5, paused, mass 1's marker dragged through egui's input: the drag picks the mass
@@ -1325,6 +1329,9 @@ const MASS_DRAG_DEEP_MAG: f64 = 1.0e9;
 const MASS_TURN: f64 = 30.0;
 /// The `mass-motion-eight` step's time (no short decimal), and the `mass-motion-drag` step's.
 const MASS_MOTION_T: f64 = 0.3 + 7.0;
+/// The `mass-trail-comet` step's trails: their fade and width (points).
+const MASS_TRAIL_FADE: f64 = 0.6;
+const MASS_TRAIL_WIDTH: f64 = 12.0;
 const MASS_MOTION_DRAG_T: f64 = 5.0;
 /// The `mass-motion-drag` step's release, from mass 1's place, as fractions of the view's rect.
 const MASS_MOTION_DRAG_BY: (f32, f32) = (0.08, 0.06);
@@ -2533,6 +2540,7 @@ fn build_steps() -> Vec<Step> {
         screen("mass-motion-eight", Screen::MassMotionEight),
         screen("mass-motion-play", Screen::MassMotionPlay),
         screen("mass-motion-drag", Screen::MassMotionDrag),
+        screen("mass-trail-comet", Screen::MassTrailComet),
         screen("mass-grid", Screen::MassGrid),
         screen("mass-tour-markers", Screen::MassTourMarkers),
         screen("mass-tour-dual", Screen::MassTourDual),
@@ -2690,6 +2698,7 @@ impl FractadyneApp {
                         | Screen::MassMarkerDragTurned
                         | Screen::MassMarkerDragDeep
                         | Screen::MassMotionEight
+                        | Screen::MassTrailComet
                         | Screen::MassMotionDrag
                         | Screen::MassGrid
                         | Screen::ElementPanel
@@ -4980,6 +4989,122 @@ impl FractadyneApp {
 
     /// The `mass-tour-markers` step's grid, in the screenshot: on the plain outside (its darkest channel
     /// near 0) the grid's lines are grayer than the picture a third of a cell beside them.
+    /// The `mass-trail-comet` step's check (design/masses.md §21), from the screenshot: along each mass's
+    /// trail, clear of the markers and where the picture on both sides of the trail is plain, the trail's
+    /// middle is the palette's color at that point laid over the picture at the fade's cover, and the
+    /// trail is as wide there as the comet is at that point (to 2.5 pixels or 30%) at three of four points
+    /// (one crossing another trail is wider), over a span of widths: a trail of one width, or none, fails.
+    fn uitest_mass_trail_check(&self, image: &egui::ColorImage) -> Check {
+        use crate::mass_markers::{marker_reach, trail_color};
+        let fail = |detail: String| Check {
+            name: "the window draws the trails in their palette, fading and like comets".into(),
+            verdict: Verdict::Fail,
+            detail,
+        };
+        let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(f64::from);
+        let ppp = image.size[0] as f64
+            / f64::from(self.perf.layout.window.map_or(0.0, |w| w.width()).max(1.0));
+        let look = self.mass_play.trail_look;
+        let pal = self.trail_lut(look.colors);
+        let (Some(trail), Some(masses)) = (self.mass_trail(), self.masses_moved()) else {
+            return fail("no trail or no masses".into());
+        };
+        let rgb = |x: f64, y: f64| -> Option<[f64; 3]> {
+            if !(x > 4.0 && y > 4.0 && x < cw - 4.0 && y < ch - 4.0) {
+                return None;
+            }
+            let p = image
+                .pixels
+                .get((cy + y) as usize * image.size[0] + (cx + x) as usize)?;
+            Some([p.r(), p.g(), p.b()].map(f64::from))
+        };
+        let clear = |x: f64, y: f64| {
+            masses.list().iter().all(|o| {
+                let (ox, oy) = self.viewport.pixel_of_f64((o.x, o.y));
+                (ox - x).hypot(oy - y) > (f64::from(marker_reach(o)) + 12.0) * ppp
+            })
+        };
+        let n = trail.len();
+        let (mut tried, mut matched, mut worst) = (0usize, 0usize, 0.0f64);
+        let mut widths: Vec<(f64, f64, f64)> = Vec::new();
+        for j in 0..masses.list().len() {
+            let path: Vec<(f64, f64)> = trail.iter().map(|p| self.viewport.pixel_of_f64(p[j])).collect();
+            for k in (2..n.saturating_sub(2)).step_by(2) {
+                let u = k as f64 / (n - 1) as f64;
+                let ((x0, y0), (x, y), (x2, y2)) = (path[k - 1], path[k], path[k + 1]);
+                let l = (x2 - x0).hypot(y2 - y0);
+                if l < 1.0e-6 || !clear(x, y) {
+                    continue;
+                }
+                let (nx, ny) = (-(y2 - y0) / l, (x2 - x0) / l);
+                let off = 0.5 * look.width_at(u) * ppp + 6.0;
+                let (Some(c), Some(a), Some(b)) = (
+                    rgb(x, y),
+                    rgb(x + nx * off, y + ny * off),
+                    rgb(x - nx * off, y - ny * off),
+                ) else {
+                    continue;
+                };
+                if (0..3).any(|i| (a[i] - b[i]).abs() > 8.0) {
+                    continue;
+                }
+                let bg = [0, 1, 2].map(|i| 0.5 * (a[i] + b[i]));
+                let (col, alpha) = trail_color(&look, pal.as_ref(), u);
+                let miss = (0..3)
+                    .map(|i| {
+                        (c[i]
+                            - (bg[i] * (1.0 - f64::from(alpha))
+                                + 255.0 * f64::from(col[i] * alpha)))
+                        .abs()
+                    })
+                    .fold(0.0, f64::max);
+                tried += 1;
+                matched += usize::from(miss <= 40.0);
+                worst = worst.max(miss);
+                let lit = (-80..=80)
+                    .filter(|&t| {
+                        let t = f64::from(t) * 0.25;
+                        t.abs() < off
+                            && rgb(x + nx * t, y + ny * t)
+                                .is_some_and(|p| (0..3).any(|i| (p[i] - bg[i]).abs() > 24.0))
+                    })
+                    .count() as f64
+                    * 0.25;
+                widths.push((look.width_at(u) * ppp, lit, u));
+            }
+        }
+        let fit = |want: f64, got: f64| (got - want).abs() <= 2.5f64.max(0.3 * want);
+        let fits = widths
+            .iter()
+            .filter(|&&(want, got, _)| fit(want, got))
+            .count();
+        let misses: Vec<String> = widths
+            .iter()
+            .filter(|&&(want, got, _)| !fit(want, got))
+            .map(|(want, got, u)| format!("{got:.1} for {want:.1} at {u:.2}"))
+            .collect();
+        let (lo, hi) = widths
+            .iter()
+            .fold((f64::MAX, 0.0f64), |(lo, hi), &(w, _, _)| {
+                (lo.min(w), hi.max(w))
+            });
+        let ok = tried >= 30
+            && matched * 100 >= tried * 85
+            && fits * 100 >= widths.len() * 75
+            && hi - lo >= 2.0;
+        Check {
+            name: "the window draws the trails in their palette, fading and like comets".into(),
+            verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "{matched} of {tried} points along the trails the palette's color over the picture (the worst {worst:.0} of 255 off); \
+                 {fits} of {} as wide as the comet there, which runs from {lo:.1} to {hi:.1} px across them (off: {}); {:?}",
+                widths.len(),
+                misses.join(", "),
+                look
+            ),
+        }
+    }
+
     fn uitest_mass_tour_grid_check(&self, image: &egui::ColorImage) -> Check {
         use crate::mass_markers::{tour_grid_lines, tour_scale};
         let [cx, cy, cw, ch] = self.uitest_view_rect_px().map(f64::from);
@@ -7187,7 +7312,10 @@ impl FractadyneApp {
             }
             // The masses in orbit (design/masses.md §18): the figure eight on the home view, at a time,
             // trails on; playing from it; or at time 5 with mass 1's marker dragged.
-            Screen::MassMotionEight | Screen::MassMotionPlay | Screen::MassMotionDrag => {
+            Screen::MassMotionEight
+            | Screen::MassMotionPlay
+            | Screen::MassMotionDrag
+            | Screen::MassTrailComet => {
                 use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
                 use fractadyne_core::masses::motion::{Motion, Preset};
                 self.set_show_mode(crate::ShowMode::Set);
@@ -7219,6 +7347,19 @@ impl FractadyneApp {
                 self.masses = Some(eight.with_motion(motion));
                 self.mass_play.speed = crate::mass_motion::SPEED_DEFAULT;
                 self.mass_play.trails = true;
+                // The comet in Ice, fading; the other steps the window's plain line.
+                self.mass_play.trail_look = if matches!(s, Screen::MassTrailComet) {
+                    crate::mass_motion::TrailLook {
+                        colors: crate::mass_motion::TrailColors::Preset(
+                            fractadyne_color::preset_by_spec("ice").unwrap_or(0),
+                        ),
+                        fade: MASS_TRAIL_FADE,
+                        width: MASS_TRAIL_WIDTH,
+                        comet: true,
+                    }
+                } else {
+                    crate::mass_motion::TrailLook::default()
+                };
                 self.play_masses(matches!(s, Screen::MassMotionPlay));
                 // The panel's Masses section open at its Motion rows, for the eye.
                 self.dialogs.uitest_masses_scroll = matches!(s, Screen::MassMotionEight);
@@ -9987,6 +10128,9 @@ impl FractadyneApp {
         ) = step.kind
         {
             self.uitest_mass_motion_checks(sc, ut, &mut checks);
+        }
+        if let StepKind::Screen(Screen::MassTrailComet) = step.kind {
+            checks.push(self.uitest_mass_trail_check(image));
         }
         if let StepKind::Screen(Screen::MassTourMarkers) = step.kind {
             let rect = self.uitest_view_rect_px().map(f64::from);

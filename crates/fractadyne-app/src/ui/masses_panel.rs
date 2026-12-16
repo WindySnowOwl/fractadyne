@@ -18,8 +18,8 @@ use crate::mass_markers::{
     MARKER_LINE, MARKER_R, TOUR_GRID_ALPHA, TOUR_GRID_LINE,
 };
 use crate::mass_motion::{
-    GRID_STRENGTH_DEFAULT, GRID_STRENGTH_MAX, GRID_STRENGTH_MIN, SPEED_DEFAULT, SPEED_MAX,
-    SPEED_MIN,
+    TrailColors, TrailLook, GRID_STRENGTH_DEFAULT, GRID_STRENGTH_MAX, GRID_STRENGTH_MIN,
+    SPEED_DEFAULT, SPEED_MAX, SPEED_MIN, TRAIL_WIDTH_DEFAULT, TRAIL_WIDTH_MAX, TRAIL_WIDTH_MIN,
 };
 use crate::theme::BRAND_ACCENT;
 use crate::FractadyneApp;
@@ -85,6 +85,101 @@ fn preset_label(p: Preset) -> String {
         Preset::Triangle => tr!(masses_preset_triangle),
         Preset::Eight => tr!(masses_preset_eight),
     }
+}
+
+/// The trails' colors in the panel: white, the picture's palette, or a palette of the list by name.
+fn trail_colors_label(c: TrailColors) -> String {
+    match c {
+        TrailColors::White => tr!(masses_trail_white),
+        TrailColors::Picture => tr!(masses_trail_picture),
+        TrailColors::Preset(i) => fractadyne_color::PRESETS
+            .get(i)
+            .map_or_else(|| tr!(masses_trail_white), |p| p.name.to_string()),
+    }
+}
+
+/// How many pieces a trail's round end at the mass is drawn with.
+const TRAIL_CAP_PIECES: usize = 10;
+
+/// A trail as a mesh (design/masses.md §21): its points on the screen (oldest first), `look`'s width
+/// times `scale`, its colors and cover along it, smooth-edged over `feather` points as egui draws its
+/// own lines, with a round end at the mass. Where it is thinner than the feather it is the feather
+/// wide and fainter, so a comet's tail thins away.
+fn trail_mesh(
+    pts: &[egui::Pos2],
+    look: &TrailLook,
+    pal: Option<&crate::mass_motion::TrailPalette>,
+    scale: f32,
+    feather: f32,
+) -> egui::Mesh {
+    let mut mesh = egui::Mesh::default();
+    let n = pts.len();
+    if n < 2 || pts.iter().any(|p| !p.is_finite()) {
+        return mesh;
+    }
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    // The core's half width and its color at `u` along the trail.
+    let at = |u: f64| {
+        let half = 0.5 * look.width_at(u) as f32 * scale;
+        let (core, thin) = if 2.0 * half < feather {
+            (0.0, 2.0 * half / feather)
+        } else {
+            (half - 0.5 * feather, 1.0)
+        };
+        let (rgb, alpha) = crate::mass_markers::trail_color(look, pal, u);
+        let c = egui::Color32::from_rgba_unmultiplied(
+            byte(rgb[0]),
+            byte(rgb[1]),
+            byte(rgb[2]),
+            byte(alpha * thin),
+        );
+        (core, c)
+    };
+    let clear = egui::Color32::TRANSPARENT;
+    let mut normal = egui::vec2(0.0, 1.0);
+    let mut tangent = egui::vec2(1.0, 0.0);
+    for i in 0..n {
+        let along = pts[(i + 1).min(n - 1)] - pts[i.saturating_sub(1)];
+        if along.length_sq() > 1.0e-12 {
+            tangent = along.normalized();
+            normal = tangent.rot90();
+        }
+        let (core, c) = at(i as f64 / (n - 1) as f64);
+        let p = pts[i];
+        for (q, col) in [
+            (p + normal * (core + feather), clear),
+            (p + normal * core, c),
+            (p - normal * core, c),
+            (p - normal * (core + feather), clear),
+        ] {
+            mesh.colored_vertex(q, col);
+        }
+        if i > 0 {
+            let (a, b) = (4 * (i as u32 - 1), 4 * i as u32);
+            for s in 0..3 {
+                mesh.add_triangle(a + s, a + s + 1, b + s + 1);
+                mesh.add_triangle(a + s, b + s + 1, b + s);
+            }
+        }
+    }
+    // The round end at the mass: a half disc ahead of the last point, its edge feathered.
+    let (core, c) = at(1.0);
+    let head = pts[n - 1];
+    let middle = mesh.vertices.len() as u32;
+    mesh.colored_vertex(head, c);
+    for k in 0..=TRAIL_CAP_PIECES {
+        let a = std::f32::consts::PI * k as f32 / TRAIL_CAP_PIECES as f32;
+        let dir = normal * a.cos() + tangent * a.sin();
+        mesh.colored_vertex(head + dir * core, c);
+        mesh.colored_vertex(head + dir * (core + feather), clear);
+        if k > 0 {
+            let (p, q) = (middle + 1 + 2 * (k as u32 - 1), middle + 1 + 2 * k as u32);
+            mesh.add_triangle(middle, p, q);
+            mesh.add_triangle(p, p + 1, q + 1);
+            mesh.add_triangle(p, q + 1, q);
+        }
+    }
+    mesh
 }
 
 /// One number of a mass: a slider over `range` (never clamping a value outside it; a double-click puts
@@ -423,6 +518,60 @@ impl FractadyneApp {
         }
         ui.checkbox(&mut self.mass_play.trails, tr!(masses_trails))
             .on_hover_text(tr!(masses_trails_hover));
+        if self.mass_play.trails {
+            self.trail_rows(ui);
+        }
+    }
+
+    /// How the trails are drawn (§21), under their checkbox: their colors, the fade toward the tail,
+    /// the width and the comet.
+    fn trail_rows(&mut self, ui: &mut egui::Ui) {
+        let mut look = self.mass_play.trail_look;
+        super::labelled(ui, &tr!(masses_trail_colors), |ui| {
+            egui::ComboBox::from_id_salt("panel_masses_trail_colors")
+                .selected_text(trail_colors_label(look.colors))
+                .height(360.0)
+                .show_ui(ui, |ui| {
+                    for c in [TrailColors::White, TrailColors::Picture] {
+                        ui.selectable_value(&mut look.colors, c, trail_colors_label(c));
+                    }
+                    ui.separator();
+                    for (i, p) in fractadyne_color::PRESETS.iter().enumerate() {
+                        ui.selectable_value(&mut look.colors, TrailColors::Preset(i), p.name);
+                    }
+                })
+                .response
+                .on_hover_text(tr!(masses_trail_colors_hover));
+        });
+        let fade = value_row(
+            ui,
+            &tr!(masses_trail_fade),
+            &tr!(masses_trail_fade_hover),
+            egui::Id::new("mass_trail_fade"),
+            look.fade,
+            0.0..=1.0,
+            0.0,
+            false,
+        );
+        if fade.is_finite() {
+            look.fade = fade.clamp(0.0, 1.0);
+        }
+        let width = value_row(
+            ui,
+            &tr!(masses_trail_width),
+            &tr!(masses_trail_width_hover),
+            egui::Id::new("mass_trail_width"),
+            look.width,
+            TRAIL_WIDTH_MIN..=TRAIL_WIDTH_MAX,
+            TRAIL_WIDTH_DEFAULT,
+            true,
+        );
+        if width.is_finite() {
+            look.width = width.clamp(TRAIL_WIDTH_MIN, TRAIL_WIDTH_MAX);
+        }
+        ui.checkbox(&mut look.comet, tr!(masses_trail_comet))
+            .on_hover_text(tr!(masses_trail_comet_hover));
+        self.mass_play.trail_look = look;
     }
 
     /// The viewport of the pane the markers are drawn in: the dual view's Julia pane with `julia_pane`,
@@ -782,6 +931,32 @@ impl FractadyneApp {
         }
     }
 
+    /// Draw the masses' trails on a pane `look`'s way (§21), each `scale` times its width in points: one
+    /// mesh per mass, its width, color and cover along it.
+    fn draw_mass_trails(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        ppp: f64,
+        julia_pane: bool,
+        look: &TrailLook,
+        scale: f32,
+    ) {
+        let Some(trail) = self.mass_trail() else {
+            return;
+        };
+        let n = self.masses.as_ref().map_or(0, |m| m.list().len());
+        let pal = self.trail_lut(look.colors);
+        let feather = 1.0 / ppp.max(0.25) as f32;
+        for j in 0..n {
+            let pts: Vec<egui::Pos2> = trail
+                .iter()
+                .map(|p| self.marker_screen(rect, ppp, julia_pane, p[j]))
+                .collect();
+            painter.add(trail_mesh(&pts, look, pal.as_ref(), scale, feather));
+        }
+    }
+
     /// Draw the masses' markers on `painter` (a pane's `rect`), after the picture: the distortion grid
     /// and the trails behind them (§18), then a ring at each mass with a plus for a pull or a minus for
     /// a push, a turning arc for a swirl, the arrows of its force, its velocity arrow, and its number;
@@ -800,6 +975,11 @@ impl FractadyneApp {
                     let strength = Some(self.mass_play.tour_grid);
                     self.draw_mass_grid(painter, rect, ppp, julia_pane, strength);
                 }
+                // A tour's trails at its scale, as its frames draw them (`stamp_mass_trails`).
+                if let Some(look) = self.mass_play.tour_trails {
+                    let k = tour_scale(rect.height());
+                    self.draw_mass_trails(painter, rect, ppp, julia_pane, &look, k);
+                }
                 if self.mass_play.tour_markers {
                     self.draw_tour_mass_markers(painter, rect, ppp, julia_pane);
                 }
@@ -810,17 +990,8 @@ impl FractadyneApp {
             self.draw_mass_grid(painter, rect, ppp, julia_pane, None);
         }
         if self.mass_play.trails {
-            if let Some(trail) = self.mass_trail() {
-                let n = self.masses.as_ref().map_or(0, |m| m.list().len());
-                let stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_white_alpha(150));
-                for j in 0..n {
-                    let pts: Vec<egui::Pos2> = trail
-                        .iter()
-                        .map(|p| self.marker_screen(rect, ppp, julia_pane, p[j]))
-                        .collect();
-                    painter.add(egui::Shape::line(pts, stroke));
-                }
-            }
+            let look = self.mass_play.trail_look;
+            self.draw_mass_trails(painter, rect, ppp, julia_pane, &look, 1.0);
         }
         let hot = self.pointer.mass_drag.map(|d| d.index).or_else(|| {
             hover

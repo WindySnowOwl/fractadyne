@@ -929,3 +929,42 @@ masses' step exactly (v is that step's pull). The plan foresaw a fifth state tar
    standing warnings, 0 failures; on PLUTO's RTX 3070 and RX 6800 XT (dev.81) the masses' 12 steps pass. The
    showcase rendered at 720p and looked at. Not checked: the orbit overlay with masses past 1e12x in the
    window (the core tests hold the bignum reference it draws from; the drawing itself was not run).
+
+## 21. The three-body film: the dual view rendered as the window shows it, and trails (2026-12-15, `feat/three-body-film`; the user, 2026-12-14)
+
+The user, with a screenshot of the window (dual view, three masses at the figure eight's start under 1/r,
+their trails, the inside shaded blue by a drum trap): "consider rendering a 1000s second video with the
+dual mandelbrot and julia view as shown in this screen shot", then "fix the issues. also, have the option
+to make the trails have a palette and that can fade. For the trails, have an option to make them like
+comets where they are wider near the mass and thin down towards the tail." A test render from a copy of
+the session showed three differences from the window.
+
+1. **The inside was flat in a dual frame.** A tour's single frame fits the orbit trap's palettes, the
+   inside's with them, to its own values (`fit_trap_to_frame`, as the live view fits them to the
+   screen's), and the statistics layer likewise (`fit_layer_to_frame`); the dual branch drew both panes
+   without either, so an inside colored by the trap with its fit (`interior_fit`) came out at the fixed
+   rate, one flat color where the window spreads the palette. Each pane is now fitted to its own values,
+   as the window fits each pane's (`perf.*[1]` for the Julia pane: `req.julia` says which). The command
+   line's dual still (`--render` of a dual session, side by side or two files) had the same gap and is
+   fitted the same way.
+2. **A tour could not frame the Julia pane.** The renderer put it at 0, 3.2 units tall, unturned, whatever
+   the window showed. Format 12 adds `julia_view_re`, `julia_view_im`, `julia_view_zoom` (1: four units
+   tall, the window pane's start) and `julia_view_rotate`, inherited forward and gliding as the camera
+   does (`JuliaView::toward`: the zoom in log space, the turn unwrapped, an unmoved center exact). Live
+   playback frames the window's pane with them. A tour that states none renders and plays as before.
+3. **Trails in rendered frames, and how they look.** The window drew each mass's last 30 units of time as
+   a white line, 1 point, 150 of 255 over the picture, and a tour drew none. `TrailLook` (`mass_motion.rs`)
+   is now how both draw them: the colors (white as before, the picture's own palette, or a palette of the
+   list, which runs along the trail from its start at the tail to its brightest color at the mass and
+   covers the picture in full: the palettes are made to cycle, most starting and ending dark, so run
+   whole they put a dark color at the mass, as the first test frame showed with Ember), a fade toward the tail (the cover times 1 − fade·(1 − u), u from 0 at the tail to 1 at
+   the mass), a width (0.5 to 16 points), and a comet: the width times u^0.5, full at the mass and nothing
+   at the tail, fuller near the head than a straight taper. The window draws a trail as one mesh with its
+   width and color at every point and a round end at the mass, feathered as egui feathers its lines
+   (`ui/masses_panel.rs::trail_mesh`); a tour's frame stamps it (`mass_markers.rs::stamp_mass_trails`),
+   the pixel nearest each piece covered by its distance, the one that covers more counting where trails
+   overlap, under the markers and over the grid, at the markers' scale. Thinner than a pixel (a feather
+   in the window), a trail is that wide and fainter, so a comet's tail thins away rather than breaking
+   up. Masses > Trails has the four controls; a tour has `mass_trails`, `mass_trail_colors`,
+   `mass_trail_fade` and `mass_trail_width` (both glide) and `mass_trail_comet` (format 12). The look is
+   not saved with the session, as the grid is not.

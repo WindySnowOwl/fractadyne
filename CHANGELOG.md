@@ -12,6 +12,20 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Trails can have a palette, fade, and look like comets, and tours draw them.** Under Masses >
+  Trails: Colors (white as before, the picture's own palette, or a palette from the list, running
+  along each trail from its tail to the mass), Fade toward the tail, Width, and Comet, which draws a
+  trail at full width at the mass and thinning to nothing at its tail. A tour draws the trails in its
+  frames and in live playback from a keyframe's `mass_trails` on, with `mass_trail_colors`,
+  `mass_trail_fade`, `mass_trail_width` and `mass_trail_comet` (tours format 12; the fade and the width
+  glide).
+- **A tour can frame the dual view's Julia pane**: `julia_view_re`, `julia_view_im`,
+  `julia_view_zoom` and `julia_view_rotate` (format 12) center, zoom and turn it, gliding between
+  keyframes as the camera does. Before, a rendered tour always showed the Julia set centered on 0 and
+  unzoomed, whatever the window showed.
+- **Fixed: a rendered dual-view tour drew the inside flat** where it was colored by the orbit trap
+  with its fit, and the window spread the palette over it. Each pane is now fitted to its own values,
+  as the window fits them; the same for a dual view rendered with `--render`.
 - **Mirrors and lenses.** Up to four can be placed on the plane beside the masses, under Masses,
   mirrors and lenses in the Controls panel: a flat mirror, a curved mirror on a circle's arc, a
   parabolic mirror and a thin lens. Where a step of an orbit crosses one, the rest of the step is

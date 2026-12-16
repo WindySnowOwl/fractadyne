@@ -96,8 +96,19 @@ fn stopping_playback_restores_interaction() {
         // Read only while a tour plays: after it the window draws its own markers and grid again.
         "mass_markers",
         "mass_grid",
+        // ...and the trails' look (design/masses.md §21): the window's own Trails settings are untouched.
+        "mass_trails",
+        "mass_trail_colors",
+        "mass_trail_fade",
+        "mass_trail_width",
+        "mass_trail_comet",
         // Where the tour left the view, turned as it was there: the view you keep exploring from.
         "rotate",
+        // The Julia pane where the tour framed it, as the camera is left where it went.
+        "julia_view_re",
+        "julia_view_im",
+        "julia_view_zoom",
+        "julia_view_rotate",
     ];
     let fields = keyframe_field_names();
     for f in &fields {
