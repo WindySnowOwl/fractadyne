@@ -2076,8 +2076,12 @@ pub(crate) fn start_watchdog() {
             // A pipeline compile is one blocking driver call with no progress inside it: with the
             // driver's shader cache cold or full, 5-10 s each (`fractadyne_gpu::pipeline_compile`).
             // One that FINISHED is work, as a reference build's steps are; one still running is not
-            // a hang until it has run this long, far past any measured.
-            const COMPILE_GRACE_S: u64 = 60;
+            // a hang until it has run this long, far past any measured. ⚠It was 60 s, and the four-card
+            // check of the farm fixes (2026-12-16, a new build, the driver's cache cold) measured the
+            // optics showcase's deep pipeline at about 83 s on the RTX 3080 and 88 s on the RTX 3070,
+            // compiling side by side: each first deep frame logged `possible hang` and one run's log
+            // check failed a render that was fine. A compile stuck past this is still reported.
+            const COMPILE_GRACE_S: u64 = 300;
             let mut last_warn_ms: Option<u64> = None;
             let mut compiles_seen = fractadyne_gpu::pipeline_compile::compiles_done();
             loop {

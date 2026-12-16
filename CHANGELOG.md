@@ -23,7 +23,9 @@ detail is in the git history.
 - **Fixed: a tour render whose frames take longer than 10 seconds reported failure.** Each deep
   frame logged "possible hang" while it rendered, and the run's log check turned a finished render's
   success into failure (a render farm counted such runs complete anyway). A tour render now shows the
-  watchdog that its frames are working, and a frame that truly stops is still reported.
+  watchdog that its frames are working, and a frame that truly stops is still reported. The same for
+  the first deep frame after an update, while the graphics driver compiles its shaders again: that
+  can take a minute and a half, and the watchdog now allows five minutes for a compile.
 - **Trails can have a palette, fade, and look like comets, and tours draw them.** Under Masses >
   Trails: Colors (white as before, the picture's own palette, or a palette from the list, running
   along each trail from its tail to the mass), Fade toward the tail, Width, and Comet, which draws a
