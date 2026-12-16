@@ -5586,6 +5586,10 @@ impl FractadyneApp {
                     .map(|r| (r, fit))
                     .map_err(|e| format!("frame {fi}: {e}"))
             };
+            // A dual frame's Julia pane and split, as drawn, for the view embedded in its PNG below: the
+            // frame draws them from the script, not from the session's own, which the view text used to
+            // read (a three-body film frame reopened with the session's split and Julia pane, 2026-12-16).
+            let mut frame_dual: Option<(fractadyne_core::Viewport, f32)> = None;
             let (mut px, rw, rh) = if s.fractal == FractalKind::LSystem {
                 // An L-system: walked and drawn by its segment pass (`lsystem_view::export`).
                 self.viewport = fractadyne_core::Viewport::new(width as f64, height as f64);
@@ -5603,7 +5607,8 @@ impl FractadyneApp {
                 // match the playback it was rendering. The two panel widths must SUM to `width`
                 // (derive the right from the left, never round both) or an odd width silently
                 // loses or gains a column against the requested frame size.
-                let (lw, rw_panel) = crate::dual_panel_widths(width, s.dual_split.unwrap_or(0.5));
+                let split = s.dual_split.unwrap_or(0.5);
+                let (lw, rw_panel) = crate::dual_panel_widths(width, split);
                 self.viewport = fractadyne_core::Viewport::new(lw as f64, height as f64);
                 s.turn(&mut self.viewport);
                 self.viewport.set_center_log2mag(s.cx, s.cy, s.logmag / std::f64::consts::LN_2);
@@ -5618,6 +5623,7 @@ impl FractadyneApp {
                     jvp.units_per_pixel = fractadyne_core::FloatExp::from_f64(3.2 / height as f64);
                     jvp.precision = 64;
                 }
+                frame_dual = Some((jvp.clone(), split));
                 let mvp = self.viewport.clone();
                 let (mut mr, mfit) = render(self, &mvp, false, lw, fractadyne_gpu::Vignette::default())?;
                 let (mut jr, jfit) = render(self, &jvp, true, rw_panel, fractadyne_gpu::Vignette::default())?;
@@ -5805,7 +5811,10 @@ impl FractadyneApp {
             // THIS frame's view, embedded in its PNG. It used to be captured once before the loop,
             // after the viewport was reset to the home view — so every frame of every tour carried
             // the home view's metadata, and dropping a frame into the app opened the wrong place.
-            let meta = self.view_metadata();
+            let meta = match &frame_dual {
+                Some((jvp, split)) => self.view_metadata_of(&self.viewport, false, Some((jvp, *split)), true),
+                None => self.view_metadata(),
+            };
             // Hand the finished frame to the encoder pool; blocks if the queue is full (backpressure).
             let render_ms = frame_t0.elapsed().as_millis() as u64;
             let ref_src = match self.ref_source.swap(0, std::sync::atomic::Ordering::Relaxed) {
