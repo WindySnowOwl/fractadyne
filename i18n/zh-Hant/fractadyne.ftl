@@ -4380,3 +4380,35 @@ color-hook-panel = 自訂著色：{ $name }
 color-hook-panel-unnamed = 來自視圖
 color-hook-panel-hover = 自訂著色正在取代著色方法為此視圖著色。點擊開啟它的視窗。
 color-hook-panel-error = 最近一次儲存無法編譯。
+
+## The command palette (Ctrl+P, Help ▸ Find a command…, the toolbar's search button): one field that finds the menus' commands, the fractals, the coloring methods, the palettes, the places and the help topics by name.
+
+# The field's placeholder, before anything is typed.
+cmd-palette-hint = 尋找指令、碎形、著色、調色盤、位置或說明主題
+# Shown when nothing matches. $query: what was typed.
+cmd-palette-none = 沒有符合「{ $query }」的項目。
+# A heading over the recently used entries, shown before anything is typed.
+cmd-palette-recent = 最近使用
+# A heading over the list of every command, shown before anything is typed.
+cmd-palette-all = 所有指令
+# The line at the palette's foot: the keys it takes. Ctrl+Enter runs an on/off command and leaves the palette open.
+cmd-palette-keys = ↑ ↓ 選擇 · Enter 執行 · Ctrl+Enter 切換開關且不關閉 · Esc 關閉
+# Where a command lives when it is on the toolbar only (the others name their menu).
+cmd-palette-place-toolbar = 工具列
+# The kind of each entry, shown small beside its name.
+cmd-palette-kind-command = 指令
+cmd-palette-kind-fractal = 碎形
+cmd-palette-kind-method = 著色方法
+cmd-palette-kind-palette = 調色盤
+cmd-palette-kind-place = 位置
+cmd-palette-kind-bookmark = 書籤
+cmd-palette-kind-help = 說明主題
+# Why an entry cannot run now, when its own menu item gives no reason.
+cmd-palette-unavailable = 目前無法使用
+# Help ▸ Find a command… (followed by its shortcut, Ctrl+P), and its hover text.
+menu-help-find = 尋找指令…
+menu-help-find-hover = 依名稱（中文或英文）搜尋選單指令、碎形、著色方法、調色盤、位置和說明主題。
+# The toolbar's search button, when hovered.
+menu-toolbar-find-hover = 尋找指令（Ctrl+P）
+# Help ▸ Shortcuts: what Ctrl+P does.
+help-shortcuts-palette = 依名稱尋找指令、碎形、著色、調色盤、位置或說明主題

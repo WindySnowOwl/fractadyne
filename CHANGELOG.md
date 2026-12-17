@@ -12,6 +12,16 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Find a command (Ctrl+P).** A field over the window finds, by name, every command of the menus
+  and the toolbar, the fractals, the three ways to show one (the set, its Julia set, both), the
+  coloring methods, the palettes, the Navigate menu's places, your bookmarks and the Help topics.
+  Enter runs the one chosen exactly as its menu item does; Ctrl+Enter switches an on/off command and
+  leaves the field open. Each row says where the command lives in the menus, its shortcut, whether it
+  is on, and why it cannot run now when it cannot (auto-zoom in the dual view, for one). It finds
+  names in the language in use and in English, ignoring accents. Before anything is typed it lists
+  the commands used most recently, kept on this machine only. Also on the toolbar (the magnifier
+  after the menus) and in Help ▸ Find a command…. The first stage of `design/command-palette.md`;
+  the control panel's settings come next.
 - **Fixed: a mirror or lens added while the masses had moved did nothing.** Once the masses' motion
   had a time past 0, the picture took the masses from the motion as it was first worked out, and with
   them the mirrors, lenses and orbit momentum they had then. A mirror added afterwards showed its

@@ -4388,3 +4388,35 @@ color-hook-panel = カスタム着色：{ $name }
 color-hook-panel-unnamed = ビューから
 color-hook-panel-hover = カスタム着色が着色方法の代わりにこのビューを着色しています。クリックでウィンドウを開きます。
 color-hook-panel-error = 最後の保存はコンパイルできません。
+
+## The command palette (Ctrl+P, Help ▸ Find a command…, the toolbar's search button): one field that finds the menus' commands, the fractals, the coloring methods, the palettes, the places and the help topics by name.
+
+# The field's placeholder, before anything is typed.
+cmd-palette-hint = コマンド、フラクタル、着色、パレット、場所、ヘルプの項目を検索
+# Shown when nothing matches. $query: what was typed.
+cmd-palette-none = 「{ $query }」に一致するものはありません。
+# A heading over the recently used entries, shown before anything is typed.
+cmd-palette-recent = 最近使ったもの
+# A heading over the list of every command, shown before anything is typed.
+cmd-palette-all = すべてのコマンド
+# The line at the palette's foot: the keys it takes. Ctrl+Enter runs an on/off command and leaves the palette open.
+cmd-palette-keys = ↑ ↓ 選択 · Enter 実行 · Ctrl+Enter 閉じずにオン／オフ · Esc 閉じる
+# Where a command lives when it is on the toolbar only (the others name their menu).
+cmd-palette-place-toolbar = ツールバー
+# The kind of each entry, shown small beside its name.
+cmd-palette-kind-command = コマンド
+cmd-palette-kind-fractal = フラクタル
+cmd-palette-kind-method = 着色方法
+cmd-palette-kind-palette = パレット
+cmd-palette-kind-place = 場所
+cmd-palette-kind-bookmark = ブックマーク
+cmd-palette-kind-help = ヘルプの項目
+# Why an entry cannot run now, when its own menu item gives no reason.
+cmd-palette-unavailable = 現在は使用できません
+# Help ▸ Find a command… (followed by its shortcut, Ctrl+P), and its hover text.
+menu-help-find = コマンドを検索…
+menu-help-find-hover = メニューのコマンド、フラクタル、着色方法、パレット、場所、ヘルプの項目を、日本語または英語の名前で検索します。
+# The toolbar's search button, when hovered.
+menu-toolbar-find-hover = コマンドを検索（Ctrl+P）
+# Help ▸ Shortcuts: what Ctrl+P does.
+help-shortcuts-palette = コマンド、フラクタル、着色、パレット、場所、ヘルプの項目を名前で検索

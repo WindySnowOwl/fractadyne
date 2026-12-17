@@ -606,6 +606,7 @@ pub(crate) fn help_shortcuts(ui: &mut egui::Ui) {
     help_kv(ui, "Esc", &tr!(help_shortcuts_esc));
     help_kv(ui, "Ctrl+S", &tr!(help_shortcuts_snapshot));
     help_kv(ui, "F1 / ?", &tr!(help_shortcuts_help));
+    help_kv(ui, "Ctrl+P", &tr!(help_shortcuts_palette));
     help_sub(ui, &tr!(help_shortcuts_life));
     help_kv(ui, "Enter", &tr!(help_shortcuts_life_run));
     help_kv(ui, "N / Shift+N", &tr!(help_shortcuts_life_step));

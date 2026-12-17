@@ -48,6 +48,16 @@ enum Screen {
     HelpMasses,
     /// Help opened at the credits, scrolled to their end (the newest ones).
     HelpAcknowledgments,
+    /// The command palette (design/command-palette.md §6), through egui's own key and text input:
+    /// Ctrl+P opens it with the recent entries first; a word finds its command; Enter runs one; an
+    /// entry that cannot run says why and Enter does nothing; a German word finds the German name,
+    /// and an English word the same entry while the interface is German.
+    PaletteOpen,
+    PaletteFind,
+    PaletteRun,
+    PaletteUnavailable,
+    PaletteLanguage,
+    PaletteEnglish,
     Welcome,
     /// The offer to turn off the second graphics device after a session it was in use for ended
     /// unexpectedly (seeded: the walk ends no session).
@@ -2276,6 +2286,17 @@ fn build_steps() -> Vec<Step> {
         screen("palette-dropdown-collections", Screen::PaletteDropdownCollections),
         screen("palette-browser", Screen::PaletteBrowser),
         screen("palette-browser-tags", Screen::PaletteBrowserTags),
+        // The command palette (design/command-palette.md §6). ⚠After the fractal and palette
+        // dropdowns: its list hands out every fractal's name, and the text check counts a painted
+        // text as the interface's own once it holds a text handed out earlier in the walk, so before
+        // them it turned the formula library's descriptions (data, cut on purpose) into interface
+        // text cut to fit.
+        screen("palette-open", Screen::PaletteOpen),
+        screen("palette-find", Screen::PaletteFind),
+        screen("palette-run", Screen::PaletteRun),
+        screen("palette-unavailable", Screen::PaletteUnavailable),
+        screen("palette-language", Screen::PaletteLanguage),
+        screen("palette-english", Screen::PaletteEnglish),
         screen("life-draw", Screen::LifeDraw),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
@@ -2672,6 +2693,14 @@ impl FractadyneApp {
                     let other = if crate::i18n::active().script == "Jpan" { "en" } else { "ja" };
                     self.language.choose(other);
                 }
+                // The command palette in German: a German word, then an English one.
+                if matches!(
+                    step.kind,
+                    StepKind::Screen(Screen::PaletteLanguage | Screen::PaletteEnglish)
+                ) {
+                    ut.restore_language = Some(self.language.tag.clone());
+                    self.language.choose("de");
+                }
                 // Screens settle fast; a live view must build its reference + settle its tiles; a
                 // window resize needs a few frames for winit to apply the new size and egui to
                 // re-lay-out. Hard caps keep a wedged build from ever hanging the harness.
@@ -2951,6 +2980,7 @@ impl FractadyneApp {
                     || self.misi_jump_busy()
                     || self.formula_dialog.pending.is_some()
                     || !self.harness.uitest_pointer.is_empty()
+                    || !self.harness.uitest_keys.is_empty()
                     // An L-system walk still on its thread: the picture is the last walk's.
                     || (self.fractal == crate::FractalKind::LSystem && self.lsystem.busy())
                     // The method sheet's cells that calculate by themselves (B7 step 4), but in the
@@ -6488,6 +6518,14 @@ impl FractadyneApp {
         self.life.tool = crate::life_view::LifeTool::Pan;
         self.harness.uitest_pointer.clear();
         self.anim.show_orbits = false;
+        // The command palette's steps: their keys, the palette, and the dual view the
+        // `palette-unavailable` step showed it over.
+        self.harness.uitest_keys.clear();
+        if self.cmd_palette.open && self.dual {
+            self.set_show_mode(crate::ShowMode::Set);
+        }
+        self.cmd_palette.open = false;
+        self.cmd_palette.query.clear();
     }
 
     /// Scroll the Controls panel to its bottom. Nothing to scroll before its first frame, so a walk of
@@ -6568,6 +6606,53 @@ impl FractadyneApp {
                 }
             }
             Screen::Help => self.dialogs.help_open = true,
+            // The command palette, driven by its keys (design/command-palette.md §6): Ctrl+P, a
+            // frame for the field to take the focus, then what is typed, then Enter where the step
+            // runs one. Empty batches keep the window counted as focused between them.
+            Screen::PaletteOpen
+            | Screen::PaletteFind
+            | Screen::PaletteRun
+            | Screen::PaletteUnavailable
+            | Screen::PaletteLanguage
+            | Screen::PaletteEnglish => {
+                let key = |k: egui::Key, modifiers: egui::Modifiers| egui::Event::Key {
+                    key: k,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                };
+                let typed = match s {
+                    Screen::PaletteFind => "minibrot",
+                    Screen::PaletteRun => "export im",
+                    Screen::PaletteUnavailable => "auto-zoom",
+                    Screen::PaletteLanguage => "galerie",
+                    Screen::PaletteEnglish => "gallery",
+                    _ => "",
+                };
+                if matches!(s, Screen::PaletteOpen) {
+                    // Two recent entries, so the screen shows the list an empty field opens on.
+                    self.cmd_palette.recent =
+                        vec!["file.export".into(), "tools.find-minibrot".into()];
+                }
+                if matches!(s, Screen::PaletteUnavailable) {
+                    // Auto-zoom steers one view: in the dual view it cannot run, and says why.
+                    self.set_show_mode(crate::ShowMode::Both);
+                }
+                let q = &mut self.harness.uitest_keys;
+                q.push_back(vec![key(egui::Key::P, egui::Modifiers::COMMAND)]);
+                q.push_back(Vec::new());
+                q.push_back(Vec::new());
+                if !typed.is_empty() {
+                    q.push_back(vec![egui::Event::Text(typed.into())]);
+                    q.push_back(Vec::new());
+                }
+                if matches!(s, Screen::PaletteRun | Screen::PaletteUnavailable) {
+                    q.push_back(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+                    q.push_back(Vec::new());
+                }
+                q.push_back(Vec::new());
+            }
             Screen::HelpExpressions => {
                 self.dialogs.help_section =
                     crate::help::section_index(crate::help::EXPRESSIONS_SECTION);
@@ -10435,6 +10520,94 @@ impl FractadyneApp {
         // ---- the relief's surface and highlight (coloring plan C5) ----
         if let StepKind::Screen(Screen::ReliefSteep) = step.kind {
             self.uitest_relief_checks(ut, inside_view.as_ref(), ran_why, &mut checks);
+        }
+
+        // ---- the command palette (design/command-palette.md §6) ----
+        // Each step's keys went through egui's own input; what the palette listed and did is read
+        // from the app.
+        if let StepKind::Screen(
+            sc @ (Screen::PaletteOpen
+            | Screen::PaletteFind
+            | Screen::PaletteRun
+            | Screen::PaletteUnavailable
+            | Screen::PaletteLanguage
+            | Screen::PaletteEnglish),
+        ) = step.kind
+        {
+            let p = &self.cmd_palette;
+            let first = p.shown.first().map(String::as_str);
+            let left = self.harness.uitest_keys.len();
+            let seen = format!(
+                "open {}, field focused {}, query {:?}, listed {} (first {:?}), recent {:?}, {left} key frames left",
+                p.open,
+                p.field_focused,
+                p.query,
+                p.shown.len(),
+                &p.shown[..p.shown.len().min(3)],
+                &p.recent[..p.recent.len().min(3)],
+            );
+            let (name, ok) = match sc {
+                // An empty field: the recent entries first, then every command.
+                Screen::PaletteOpen => (
+                    "ctrl-p-opens-the-palette-with-the-recent-first",
+                    // `shown` keeps the first 40.
+                    p.open
+                        && p.field_focused
+                        && p.shown.len() == 40
+                        && p.shown.get(..2)
+                            == Some(
+                                &["file.export".to_string(), "tools.find-minibrot".to_string()][..],
+                            ),
+                ),
+                Screen::PaletteFind => (
+                    "a-word-finds-its-command-first",
+                    p.open && p.query == "minibrot" && first == Some("tools.find-minibrot"),
+                ),
+                // Enter ran Export image… exactly as File ▸ Export image… does, closed the palette
+                // and noted it as used.
+                Screen::PaletteRun => (
+                    "enter-runs-the-command-and-closes",
+                    !p.open
+                        && self.export.open
+                        && p.recent.first().map(String::as_str) == Some("file.export"),
+                ),
+                // Listed, grayed with the menu's own reason; Enter left the autopilot off and the
+                // palette open.
+                Screen::PaletteUnavailable => {
+                    let why = p
+                        .shown_unavailable
+                        .iter()
+                        .find(|(i, _)| i == "tools.auto-zoom")
+                        .map(|(_, w)| w.clone());
+                    (
+                        "an-entry-that-cannot-run-says-why-and-does-not-run",
+                        p.open
+                            && self.dual
+                            && !self.autopilot.active
+                            && first == Some("tools.auto-zoom")
+                            && why == Some(tr!(menu_autopilot_dual_hover)),
+                    )
+                }
+                Screen::PaletteLanguage => (
+                    "a-word-in-the-language-in-use-finds-its-entry",
+                    p.open
+                        && crate::i18n::active().tag == "de"
+                        && p.query == "galerie"
+                        && first == Some("file.gallery"),
+                ),
+                _ => (
+                    "an-english-word-finds-it-in-another-language",
+                    p.open
+                        && crate::i18n::active().tag == "de"
+                        && p.query == "gallery"
+                        && first == Some("file.gallery"),
+                ),
+            };
+            checks.push(Check {
+                name: name.into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: seen,
+            });
         }
 
         // ---- custom coloring (coloring plan B10) ----

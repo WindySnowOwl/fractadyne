@@ -8648,6 +8648,8 @@ struct FractadyneApp {
     startup_gpu: startup_shaders::StartupGpu,
     /// Color ▸ Browse palettes… (`ui::palette_browser`).
     palette_browser: crate::ui::palette_browser::PaletteBrowser,
+    /// The command palette: Ctrl+P (`ui::command_palette`, design/command-palette.md).
+    cmd_palette: crate::ui::command_palette::CommandPalette,
     /// Color ▸ Preview methods… (`ui::method_sheet`, coloring plan B7).
     method_sheet: crate::ui::method_sheet::MethodSheet,
     /// "Fit to view", beside the orbit trap's Tail only.
@@ -9819,6 +9821,7 @@ impl FractadyneApp {
                 uitest_held_aa: None,
                 uitest_async_key: None,
                 uitest_pointer: Default::default(),
+                uitest_keys: Default::default(),
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,
@@ -9957,6 +9960,15 @@ impl FractadyneApp {
             hook_prepared: 0,
             startup_gpu: startup_shaders::StartupGpu::Ready,
             palette_browser: Default::default(),
+            cmd_palette: crate::ui::command_palette::CommandPalette {
+                recent: s
+                    .palette_recent
+                    .iter()
+                    .take(crate::ui::command_palette::RECENT_MAX)
+                    .cloned()
+                    .collect(),
+                ..Default::default()
+            },
             method_sheet: Default::default(),
             trap_fit: Default::default(),
             color_hook_dialog: Default::default(),
@@ -12032,6 +12044,7 @@ impl FractadyneApp {
             minimap: self.dialogs.minimap,
             right_panel_open: self.dialogs.right_panel_open,
             perf_panel: self.perf.enabled,
+            palette_recent: self.cmd_palette.recent.clone(),
             fractal: self.fractal.name().to_string(),
             custom_formula: self.custom.as_ref().map(|c| c.source.clone()).unwrap_or_default(),
             custom_params: self
@@ -20909,6 +20922,19 @@ impl eframe::App for FractadyneApp {
         if self.harness.uitest_modifiers != egui::Modifiers::NONE {
             raw_input.modifiers = self.harness.uitest_modifiers;
         }
+        // The `palette-*` steps' keys and text, one batch a frame (an empty batch keeps the window
+        // counted as focused for that frame). A key's own modifiers are held for its frame too:
+        // `key_pressed` reads the held state, `consume_key` the event's.
+        if let Some(batch) = self.harness.uitest_keys.pop_front() {
+            raw_input.focused = true;
+            for e in &batch {
+                if let egui::Event::Key { modifiers, .. } = e {
+                    raw_input.modifiers = *modifiers;
+                }
+            }
+            raw_input.events.extend(batch);
+            ctx.request_repaint();
+        }
         // ⚠An event aimed at the light dial waits until the dial has stayed put a frame: the step
         // opens the Effects section and scrolls it into view, both animated, and an event placed
         // by the last frame's rect landed where the dial had been (the full walk, 2026-11-22: a
@@ -21695,8 +21721,18 @@ impl eframe::App for FractadyneApp {
             self.snapshot(ctx);
         }
 
-        // Esc: stop the autopilot / a playing tour first, otherwise leave fullscreen.
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        // Ctrl+P: the command palette (design/command-palette.md), open or closed again.
+        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::P)) {
+            if self.cmd_palette.open {
+                self.cmd_palette.open = false;
+            } else {
+                self.open_command_palette();
+            }
+        }
+
+        // Esc: stop the autopilot / a playing tour first, otherwise leave fullscreen. Not while the
+        // command palette is open: there Esc closes the palette and nothing else.
+        if !self.cmd_palette.open && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             if self.autopilot.active {
                 self.autopilot.active = false;
                 self.autopilot.stepping = false;
@@ -22071,6 +22107,10 @@ impl eframe::App for FractadyneApp {
         self.draw_central(ctx);
 
         self.draw_toast(ctx);
+        // The command palette over everything, then what it chose, once this frame's UI is done
+        // (design/command-palette.md §3.7).
+        self.draw_command_palette(ctx);
+        self.run_palette_pending(ctx);
         // Update check: fire the silent launch check once (if enabled), then poll any in-flight one.
         if !self.update_launch_checked {
             self.update_launch_checked = true;

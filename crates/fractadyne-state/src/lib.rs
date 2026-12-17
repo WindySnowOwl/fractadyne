@@ -763,6 +763,11 @@ pub struct SessionState {
     /// by the app because turning the panel off and having it come back is the specific complaint.
     #[serde(default)]
     pub perf_panel: bool,
+    /// The command palette's recently used entries (Ctrl+P; design/command-palette.md §3.5), newest
+    /// first, by their stable ids. Kept on this machine only; an id a later version no longer has is
+    /// simply not listed.
+    #[serde(default)]
+    pub palette_recent: Vec<String>,
     /// Active fractal family (name, e.g. "Mandelbrot", "Burning Ship") — so the view you
     /// left is fully restored (the center/zoom already are).
     #[serde(default = "default_fractal")]
@@ -1450,6 +1455,7 @@ impl Default for SessionState {
             minimap: false,
             right_panel_open: true,
             perf_panel: false,
+            palette_recent: Vec::new(),
             fractal: default_fractal(),
             custom_formula: String::new(),
             custom_params: Vec::new(),

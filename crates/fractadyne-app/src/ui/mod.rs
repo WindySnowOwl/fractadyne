@@ -6,6 +6,7 @@
 //! files is a plain Rust capability; the moves are verbatim.
 
 pub(crate) mod central;
+pub(crate) mod command_palette;
 mod dialogs;
 pub(crate) mod formula_dialog;
 pub(crate) mod formula_editor;

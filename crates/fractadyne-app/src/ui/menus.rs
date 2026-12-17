@@ -1002,6 +1002,20 @@ impl FractadyneApp {
                             self.dialogs.help_open = true;
                             ui.close_menu();
                         }
+                        // The command palette (design/command-palette.md): where to look for anything
+                        // the menus hold, so it is offered where someone stuck goes first.
+                        if ui
+                            .button(format!(
+                                "{}  {}  (Ctrl+P)",
+                                crate::icons::SEARCH,
+                                tr!(menu_help_find)
+                            ))
+                            .on_hover_text(tr!(menu_help_find_hover))
+                            .clicked()
+                        {
+                            self.open_command_palette();
+                            ui.close_menu();
+                        }
                         if ui
                             .button(tr!(menu_help_welcome))
                             .on_hover_text(tr!(menu_help_welcome_hover))
@@ -1084,6 +1098,15 @@ impl FractadyneApp {
                             "https://github.com/WindySnowOwl/fractadyne",
                         );
                     });
+                    // The command palette's button (design/command-palette.md §3.1), right after the
+                    // menus: it finds anything they hold.
+                    if ui
+                        .button(crate::icons::SEARCH)
+                        .on_hover_text(tr!(menu_toolbar_find_hover))
+                        .clicked()
+                    {
+                        self.open_command_palette();
+                    }
 
                 ui.separator();
 

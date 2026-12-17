@@ -4382,3 +4382,35 @@ color-hook-panel = Pewarnaan sendiri: { $name }
 color-hook-panel-unnamed = dari tampilan
 color-hook-panel-hover = Pewarnaan sendiri mewarnai tampilan ini menggantikan metodenya. Klik untuk membuka jendelanya.
 color-hook-panel-error = Simpanan terakhir tidak dapat dikompilasi.
+
+## The command palette (Ctrl+P, Help ▸ Find a command…, the toolbar's search button): one field that finds the menus' commands, the fractals, the coloring methods, the palettes, the places and the help topics by name.
+
+# The field's placeholder, before anything is typed.
+cmd-palette-hint = Cari perintah, fraktal, pewarnaan, palet, tempat, atau topik bantuan
+# Shown when nothing matches. $query: what was typed.
+cmd-palette-none = Tidak ada yang cocok dengan “{ $query }”.
+# A heading over the recently used entries, shown before anything is typed.
+cmd-palette-recent = Terbaru
+# A heading over the list of every command, shown before anything is typed.
+cmd-palette-all = Semua perintah
+# The line at the palette's foot: the keys it takes. Ctrl+Enter runs an on/off command and leaves the palette open.
+cmd-palette-keys = ↑ ↓ pilih · Enter jalankan · Ctrl+Enter nyalakan atau matikan tanpa menutup · Esc tutup
+# Where a command lives when it is on the toolbar only (the others name their menu).
+cmd-palette-place-toolbar = Bilah alat
+# The kind of each entry, shown small beside its name.
+cmd-palette-kind-command = Perintah
+cmd-palette-kind-fractal = Fraktal
+cmd-palette-kind-method = Metode pewarnaan
+cmd-palette-kind-palette = Palet
+cmd-palette-kind-place = Tempat
+cmd-palette-kind-bookmark = Markah
+cmd-palette-kind-help = Topik bantuan
+# Why an entry cannot run now, when its own menu item gives no reason.
+cmd-palette-unavailable = Tidak tersedia saat ini
+# Help ▸ Find a command… (followed by its shortcut, Ctrl+P), and its hover text.
+menu-help-find = Cari perintah…
+menu-help-find-hover = Mencari perintah menu, fraktal, metode pewarnaan, palet, tempat, dan topik bantuan menurut namanya, dalam bahasa Indonesia atau bahasa Inggris.
+# The toolbar's search button, when hovered.
+menu-toolbar-find-hover = Cari perintah (Ctrl+P)
+# Help ▸ Shortcuts: what Ctrl+P does.
+help-shortcuts-palette = Cari perintah, fraktal, pewarnaan, palet, tempat, atau topik bantuan menurut namanya
