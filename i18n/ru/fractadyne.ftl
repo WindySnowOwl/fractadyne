@@ -367,16 +367,10 @@ menu-tools-no-nucleus = В Fractadyne нет решателя миниброто
 menu-tools-autopilot = Автоприближение (автопилот)
 menu-tools-autopilot-stop = Остановить автопилот
 menu-tools-autopilot-hover = Непрерывное глубокое приближение без участия рук: погружается к самой богатой деталями области, корректируя курс по ходу. Любое действие навигации останавливает его.
-menu-tools-priority = Приоритет:
 menu-tools-priority-speed = Скорость
-menu-tools-priority-speed-hover = Приближаться с заданной скоростью; обновлять экран первым же кадром, в котором есть детали.
 menu-tools-priority-quality = Качество
-menu-tools-priority-quality-hover = Только полностью проработанные кадры; приближение их дожидается.
-menu-tools-target = Цель:
 menu-tools-target-detail = Детали
-menu-tools-target-detail-hover = Самый богатый край в поле зрения, выбираемый заново по ходу погружения.
 menu-tools-target-misiurewicz = Точка Мисюревича
-menu-tools-target-misiurewicz-hover = Ближайшая точка Мисюревича, вычисленная один раз, с точным погружением в неё (только Mandelbrot).
 menu-tools-orbits = Наложение орбиты
 menu-tools-orbits-hover = Рисовать путь итераций точки под курсором. Параметры анимации: панель «Управление» ▸ Наложения.
 menu-tools-orbits-normalize = Нормализовать (вписать в вид)
@@ -4648,3 +4642,5 @@ cmd-palette-needs-method = Показывается при методе раск
 cmd-palette-not-for-family = Не показывается для { $family }.
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = Показывается в двойном виде: { $path }.
+# The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+panel-autozoom-group = Автоприближение

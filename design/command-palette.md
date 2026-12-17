@@ -496,3 +496,41 @@ and walk steps `palette-reveal`, `-reveal-instead`, `-flip`, `panel-sections-kep
 once, one break per check: a reveal not opening its section, a hidden setting not showing the Method
 row, Ctrl+Enter not flipping, the kept sections not applied, Cycle's mark removed: each failed its
 check, and only its check.
+
+## 12. Built: stages B6 and B2+B3 (2026-12-17, `feat/regroup-quality-autozoom`)
+
+B6 (§4.6): Quality is drawn after Navigate and before Coloring, and, as before, only for an
+escape-time fractal (a Life universe has none of its rows). At 1280x800 with the sections as they
+first open, the Iterations row's top is at y 377 of 800.
+
+B2 (§4.2) and B3's auto-zoom items (§4.3): the group Auto-zoom closes the Navigate section under a
+separator and a small heading (`panel-autozoom-group`, new in all 15 languages): dive limit,
+priority, target (moved from Advanced) and Show auto-zoom target (from the View menu). The Tools menu
+keeps Auto-zoom (start/stop) and loses its Priority and Target rows; six messages only they used went
+from all 15 language files. In the palette, Show auto-zoom target is now a setting in Navigate
+(Ctrl+Enter switches it) instead of a View command, and the three moved rows' settings say Navigate.
+B3's other items wait for their stages: the live render panel's opacity slider (B4) and drawing the
+menus' on/off items from the table (A3).
+
+Not changed: the moved rows keep their labels ("Auto-zoom dive limit" under the Auto-zoom heading),
+so a palette search for "auto-zoom" still finds all four; the dive limit's row is wider than its
+neighbors, as it was in Advanced.
+
+Checks: a unit test that every setting's row is drawn inside the section its entry names, following
+helper functions (and `method_list.rs`, `second_gpu.rs`) back to `draw_right_panel`, so a regrouping
+stage that moves a row cannot leave the palette opening the old section. Walk: `right-panel` checks
+that Iterations is wholly on screen, and `palette-reveal-autozoom` finds "dive limit" with Navigate
+and Advanced closed and expects Navigate opened, the row ringed in view, Advanced left closed.
+Sabotaged: Quality back below Coloring and the dive limit's entry left on Advanced, together: both walk
+checks failed, each on its own break, and the unit test named the dive limit; the Inside row's entry
+on Effects, alone (the unit test stops at its first wrong setting): the unit test named it, at its
+`method_list.rs` row's caller in Coloring.
+
+Found by the full walk: four standing-wave steps (`trap-polygon-wave`, `trap-drum` and its two
+forms) compared pictures of two sizes and failed, twice. The walk reads the view at 320 wide and the
+view's aspect in rows; the Auto-zoom rows made the panel 2 px wider, the view 942 px, which is 242.5
+rows, and a third of a pixel more or less of panel (942.31 against 942.0, measured) gave 242 or 243.
+`uitest_inside_size` now keeps the last such step's height while it is within a row of the view's;
+the check prints both sizes and the view's when it fails. Rounding to 16 rows was tried first and
+undone: an export at the size is framed by its own aspect while the view's read is stretched to it,
+and at 240 rows (1% off) `basin-export-is-the-view` measured 3.23 against its 3.0 limit (1.67 before).

@@ -12,6 +12,17 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The control panel: Quality above Coloring, and auto-zoom's settings in one place.** Quality now
+  comes right after Navigate, so Iterations is on screen without scrolling past the coloring's rows.
+  Auto-zoom's settings are one group, Auto-zoom, at the end of Navigate. What moved:
+  - Controls ▸ Advanced ▸ Auto-zoom dive limit, Auto-zoom priority and Auto-zoom target: now in
+    Controls ▸ Navigate ▸ Auto-zoom.
+  - View ▸ Show auto-zoom target: now in Controls ▸ Navigate ▸ Auto-zoom.
+  - Tools ▸ Priority (Speed, Quality) and Target (Detail, Misiurewicz point): removed, as they were
+    copies of the panel's rows.
+
+  Ctrl+P finds each of them in its new place. Tools ▸ Auto-zoom, the A key and the toolbar's helm
+  still start and stop it.
 - **Find a setting (Ctrl+P), shown where it lives.** The command palette now also finds the control
   panel's settings, 74 of them, by their label in the language in use or in English. Enter opens
   the panel and the setting's section, scrolls to its row and rings it for a moment; Ctrl+Enter

@@ -5937,6 +5937,10 @@ pub(crate) struct LayoutRects {
     /// The Coloring section's Cycle slider (its track and number), when it drew wholly inside the
     /// panel's visible area: `--uitest`'s `slider-*` steps click and double-click its track.
     pub(crate) cycle_slider: Option<egui::Rect>,
+    /// The Quality section's Iterations row, when it drew wholly inside the panel's visible area:
+    /// `--uitest`'s right-panel check expects it on screen without scrolling, the reason Quality
+    /// sits above Coloring (design/command-palette.md §4.6).
+    pub(crate) iterations_row: Option<egui::Rect>,
     /// The track of the first of a custom formula's sliders, likewise: `--uitest`'s
     /// `formula-slider*` steps drag it.
     pub(crate) formula_track: Option<egui::Rect>,
