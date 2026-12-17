@@ -1,8 +1,9 @@
 //! The self-test `mass-motion` (design/masses.md §18): the masses' motion in the window. The masses at
 //! a time are the same bytes however the window reaches it (fresh, playing on, scrubbing back) and the
 //! core's (`Masses::moved`); a frame at a time draws the masses where the motion has them, bit for bit
-//! as a frame drawn with them standing there; the picture moves with the time; and a looping preset's
-//! picture comes back after its period.
+//! as a frame drawn with them standing there; a mirror added or the momentum changed at a time past 0
+//! acts at once; the picture moves with the time; and a looping preset's picture comes back after its
+//! period.
 
 use super::SelfCheck;
 use fractadyne_core::masses::motion::{Motion, Preset};
@@ -136,6 +137,103 @@ impl crate::FractadyneApp {
             threshold: "every value, bit for bit",
             pass,
         });
+
+        // A mirror added, then the momentum changed, while the masses stand at a time past 0 act at once
+        // (the user, 2026-12-16: a parabola added to moving masses never acted). A frame at 7 fills the
+        // track; the panel's own path (`set_optics`) adds a short hard mirror, a frame; the momentum
+        // changes, a frame. Each frame is the one drawn with the settings set from the start, bit for
+        // bit, and not the frame before the change.
+        let mirror = fractadyne_core::optics::Optics::new(
+            [fractadyne_core::optics::Element {
+                shape: fractadyne_core::optics::Shape::Line {
+                    ax: -0.9,
+                    ay: 0.35,
+                    bx: -0.1,
+                    by: 0.35,
+                },
+                strength: 1.0,
+                side: fractadyne_core::optics::Side::Both,
+                bounce: 0.0,
+            }],
+            0.0,
+        );
+        let with = |m: &Masses, momentum: f64, optics: &fractadyne_core::optics::Optics| {
+            Masses::new(m.list().to_vec(), m.falloff, momentum)
+                .with_motion(*m.motion())
+                .with_optics(optics.clone())
+        };
+        // The frame of the masses as they are set, the track kept.
+        let drawn = |app: &mut Self| {
+            let mut r = Box::new(app.lanes_request_for(&vp, false, None));
+            (r.width, r.height, r.ss) = (W, H, 1);
+            fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET)
+                .ok()
+                .map(|o| o.pixels)
+        };
+        let seven = at(&eight, 7.0);
+        *self.mass_track.borrow_mut() = None;
+        let plain = frame(self, seven.clone());
+        self.set_optics(mirror.clone());
+        let (now_mirror, mirrored) = (self.masses_now(), drawn(self));
+        if let Some(m) = self.masses.take() {
+            self.masses = Some(with(&m, 0.3, m.optics()));
+        }
+        let (now_momentum, pushed) = (self.masses_now(), drawn(self));
+        let stages = [
+            (
+                "a mirror added",
+                "a hard line mirror",
+                0.0,
+                now_mirror,
+                &plain,
+                mirrored.clone(),
+            ),
+            (
+                "the momentum changed",
+                "then momentum 0.3",
+                0.3,
+                now_momentum,
+                &mirrored,
+                pushed,
+            ),
+        ];
+        for (what, set, momentum, now, before, after) in stages {
+            let start = with(&seven, momentum, &mirror);
+            let want_masses = start.moved();
+            *self.mass_track.borrow_mut() = None;
+            let want = frame(self, start);
+            let (pass, result) = match (before, &after, &want) {
+                (Some(b), Some(a), Some(w))
+                    if a.len() == w.len() && a.len() == b.len() && !a.is_empty() =>
+                {
+                    let same = a
+                        .iter()
+                        .zip(w)
+                        .filter(|(x, y)| x.to_bits() == y.to_bits())
+                        .count();
+                    let changed = apart(b, a, 1e-3);
+                    let right = now.as_ref() == Some(&want_masses);
+                    (
+                        same == a.len() && changed > 0.01 && right,
+                        format!(
+                            "{same} of {} values as drawn with it from the start; {:.1}% of pixels changed by it; the masses iterated with {}",
+                            a.len(),
+                            changed * 100.0,
+                            if right { "the core's, every setting" } else { "NOT the core's" }
+                        ),
+                    )
+                }
+                _ => (false, "a render failed".into()),
+            };
+            checks.push(SelfCheck {
+                category: "consistency",
+                name: format!("{what} while the masses stand past time 0 acts at once"),
+                params: format!("the figure eight at 7, drawn; {set} set; {W}x{H}"),
+                result,
+                threshold: "every value, over 1% of pixels changed, the core's masses",
+                pass,
+            });
+        }
 
         // The picture moves with the time: the binary pair a quarter turn on.
         let binary = Preset::Binary.setup();
