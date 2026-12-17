@@ -1,0 +1,364 @@
+# Command palette and control regrouping
+
+The user, 2026-12-17: "let's evaluate the UI. It's gotten quite a few controls. Do a deep analysis of
+the UI controls, how they are organized, what are most used, are related controls close to each other.
+Would it make sense to have a search box or command dialog where you can type in a command to find it
+in the UI?" After the review (§1), the user asked for this design before any code.
+
+Two parts: **A**, a command palette that finds any command or setting and shows where it lives;
+**B**, regrouping so that related controls sit together and each setting has one home. Search finds
+things; it does not put related things together, so neither part replaces the other.
+
+Inventory: the UI source on main `920eb578` and a full `--uitest` walk on build 8554 (1280x800, 277
+steps). Points marked ⚑ are the user's to decide (§9).
+
+## 1. What the review found
+
+| Surface        | Size                                                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| Menu bar       | 7 menus, 6 submenus, 73 fixed items plus lists (fractals, methods, palettes, landmarks, bookmarks)        |
+| Toolbar        | 20 items, 16 of them icon-only                                                                            |
+| Control panel  | up to 11 sections, about 200 controls; Coloring alone is 25 rows at Smooth and over 45 with an orbit trap |
+| Windows        | about 45                                                                                                  |
+| Keyboard       | about 14 shortcuts                                                                                        |
+| Session        | 255 saved settings                                                                                        |
+| Interface text | 2,938 messages in 15 languages, 532 of them hover descriptions                                            |
+
+What works: inside a section, related rows are together (each effect's rows sit under its checkbox;
+Coloring's method, palette and mapping groups are split by separators); a grayed control says why on
+hover; a fractal's own section appears only for that fractal; menus and dialogs follow written
+standards (`UI-DESIGN.md` §8.1-8.3).
+
+What does not:
+
+1. **Six settings have a control in two places**, bound to the same value: orbit overlay (Tools menu,
+   Overlays), auto-zoom priority and target (Tools menu as radio buttons, Advanced as selectable
+   labels), minimap (View menu, Overlays), glitch correction (Export window, Advanced), update track
+   (Welcome, File ▸ Settings). The Color menu repeats the panel's method, palette, fit range, scale and
+   equalize. The copies drift: the orbit overlay has a different hover text in each place.
+2. **Features are split across surfaces.** Auto-zoom is in four places (toolbar and A, Tools, View, and
+   the panel's Advanced section, where its dive limit is the only copy). One Speed slider in Coloring
+   drives the palette animation, the light's rotation, the glow's flow and the trap's phase, in three
+   sections; with a drum trap the slider is 25 rows below the trap's own checkbox. The Overlays section
+   has 2 of the 7 overlays. The Navigate menu and the Navigate section hold different things, and Find
+   minibrot (M) is under Tools (on purpose since beta.85: §4.3).
+3. **App preferences live in the picture panel.** Sound, prefer detail while zooming, live render
+   budget, minimum motion resolution, second graphics card and the accelerators are in Advanced; frame
+   rate, UI scale, theme, updates, snapshot and the reference cache are in File ▸ Settings; watermark,
+   live render panel and timestamp in View; theme, watermark and updates in the Welcome window too;
+   language on the toolbar.
+4. **Iterations is off screen** at 1280x800: Quality sits below the 25-row Coloring section.
+5. **Sections forget being open.** eframe is built without `persistence`, so Effects, Overlays and
+   Advanced start closed every launch, even with an effect on.
+6. **The masses section grows to about 70 rows** with three masses and four mirrors or lenses (7 rows a
+   mass, 7-9 an element), more than three screens, though each one can already be dragged on the
+   picture.
+
+Most used: the app records no usage, and this design adds none. Inferred from the workflows: every
+session uses pan and zoom, the fractal, palette and method, iterations, home or undo, snapshot or export
+and bookmarks; these are well placed except iterations. Frequent but buried: relief lighting (Effects,
+closed at start), the auto-zoom settings (Advanced), masses and mirrors (long).
+
+The palette was planned from the start: `UI-DESIGN.md` §3, §6, §8 and §11 make a Ctrl+P command palette
+"the primary way advanced features stay discoverable", and the mockups have one (`design/mockups/`
+screen 08, `design/Fractadyne.dc.html`). It was never built.
+
+## 2. Principles
+
+1. **One home per setting.** A setting's control, with its options, lives in one place. A menu may
+   carry the same on/off as a shortcut only when both are drawn from one definition (same label, same
+   hover text), so they cannot drift; sliders and lists never get a second copy.
+2. **The control panel holds what changes the picture; a Settings window holds how the app behaves.**
+3. **Things that work together sit together**: an animation's speed under the animation, a feature's
+   settings beside the button that starts it.
+4. **Nothing to relearn for someone who never presses Ctrl+P.** Every move is listed in the CHANGELOG,
+   and searching an old name finds the new place.
+
+## 3. Part A: the command palette
+
+### 3.1 Opening and closing
+
+- Ctrl+P (⚑ §9.1), a search button on the toolbar right after the Help menu (⚑ §9.2), and Help ▸ Find a
+  command… with the shortcut beside it. The search glyph is Lucide `search`, added through
+  `scripts/subset_lucide.py` (never by hand in `icons.rs`).
+- An `egui::Modal` (egui 0.31.1 has it) at the top center, below the top bar, about 560 pt wide: a text
+  field and up to 12 result rows in a `ScrollArea` capped against `ctx.screen_rect()`, never a constant.
+- Esc, a click outside, or running an entry closes it. Reopening starts empty.
+- The single-key shortcuts (A, M, B, [, ], Space) already stand down while a text field has focus
+  (`ctx.wants_keyboard_input()`), so typing in the field triggers none of them.
+
+### 3.2 What it finds
+
+| Kind    | Entries                                                                           | Enter                    |
+| ------- | --------------------------------------------------------------------------------- | ------------------------ |
+| Command | every menu and toolbar action, about 80 (Export image…, Find minibrot, Undo view) | runs it                  |
+| Setting | every control panel row, about 200                                                | shows it (§3.6)          |
+| Fractal | the families, custom formulas, the formula library's entries                      | switches to it           |
+| Method  | the coloring methods                                                              | switches to it           |
+| Palette | presets, collections, custom gradients                                            | switches to it           |
+| Place   | landmarks (Navigate menu) and bookmarks                                           | goes there               |
+| Help    | the Help window's topics                                                          | opens Help at that topic |
+
+Lists are read when the palette opens, so a new bookmark or palette is found at once.
+
+### 3.3 A result row
+
+The name in the language in use; a small tag for its kind; where it lives (Controls ▸ Effects, Tools
+menu, toolbar); its shortcut; its state for a setting (on, off, or the value); and the first line of its
+hover text, dimmed. An entry that is not available now is grayed with its reason: the same text its
+control shows on hover (`menu_autopilot_dual_hover`, `masses_no_solver`, `no_derivative_reason`), so
+there is one reason per condition.
+
+### 3.4 Matching
+
+- Folded for comparison: lowercase, and Latin accents removed by a small table (é → e, ł → l, ß → ss);
+  no new dependency (`unicode-normalization` is not in the tree, and the app's languages need only
+  this).
+- Score, best first: the query starts a word of the name; the query is inside the name; the query's
+  letters appear in order in the name, at least two; the query is inside the hover text. Ties: recently
+  used first, then shorter names.
+- The English name is searched too when the language is not English, so a name read on a forum or in
+  the CHANGELOG is found.
+- Japanese, Korean and Chinese names have no word spaces: substring only there.
+- About 400 entries plus bookmarks: a linear scan per keystroke, well under a millisecond.
+
+### 3.5 Recent entries
+
+An empty field lists up to eight recently used entries, newest first, kept by their stable ids in
+`SessionState::palette_recent`. They stay on this machine; nothing about use is ever sent. An id a later
+version no longer has is dropped on load.
+
+### 3.6 Showing a setting where it lives
+
+Enter on a setting closes the palette, opens the control panel if it is hidden, opens the setting's
+section, scrolls the row to the middle of the panel and draws a ring around it that fades over 1.5 s.
+
+- The section opens the way the UI walk opens Effects today (`CollapsingHeader::open(Some(true))` on
+  one frame), and stays open (§4.7).
+- Each row that can be shown calls `reveal_mark(ui, id::<label>, &response)` after drawing: one line per
+  row. When the mark matches the pending target it scrolls to the response's rect and paints the ring.
+- ⛔The ring is painted on the decoration layer and adds no layout: a line that appears above a slider
+  in mid-drag ends the drag (2026-12-09), and a highlight that took space would move the rows.
+- A setting that its context hides (the trap's rows with another method; Effects without a distance
+  estimate; the Julia color link outside the dual view) is listed grayed with its reason. Enter shows
+  the control that turns it on (the Method row) rather than switching it (⚑ §9.4).
+- A simple on/off can be flipped from the list with Ctrl+Enter, without leaving (⚑ §9.3).
+
+### 3.7 Running an entry
+
+The palette never runs anything while it lays out. Enter stores the entry's id as a target, and
+`update()` runs it once after the UI pass. ⛔egui may lay out a frame twice and paint it once, so a
+request consumed during layout can be lost in the discarded pass (the Life step lesson). A command does
+exactly what its menu item does: the table calls the same functions and sets the same flags
+(`self.export.open = true`, `self.find_minibrot(ctx)`, `self.toggle_autopilot(ctx)`).
+
+### 3.8 The command table
+
+`crates/fractadyne-app/src/ui/commands.rs`:
+
+```rust
+pub(crate) struct Entry {
+    /// Stable, kept in `palette_recent`: "file.export", "effects.relief", "navigate.autozoom".
+    pub id: &'static str,
+    /// The label its menu item or panel row shows, so both say the same thing in every language.
+    pub name: Msg,
+    /// Its hover text.
+    pub hint: Option<Msg>,
+    pub place: Place,             // Menu(&[Msg]), Toolbar, Panel(Section)
+    pub keys: Option<&'static str>, // "Ctrl+S", "M"
+    pub kind: Kind,
+}
+
+pub(crate) enum Kind {
+    Run(fn(&mut FractadyneApp, &egui::Context)),
+    Setting { section: Section, flip: Option<fn(&mut FractadyneApp) -> &mut bool> },
+}
+
+/// Ok, or why not, in the words the control itself uses on hover.
+pub(crate) fn available(app: &FractadyneApp, e: &Entry) -> Result<(), String>;
+```
+
+The menus and the toolbar keep drawing themselves in stage A1. Stage A3 (⚑ §9.9) has them draw their
+items from this table, which makes §2's "one definition" true by construction.
+
+**Drift guard**: a unit test reads the panel and menu sources (`ui/panels.rs`, `ui/menus.rs`,
+`ui/masses_panel.rs`, `ui/optics_panel.rs`), collects each message id used as the label of a button,
+checkbox, labeled row or menu item, and requires it to be in the table or in a short `NOT_LISTED` list
+with a reason (a dialog's Cancel, a section heading). A control added without an entry fails the test.
+
+## 4. Part B: regrouping
+
+### 4.1 B1: a Settings window
+
+File ▸ Settings… opens a window in place of today's submenu. Its groups and what moves into them:
+
+| Group     | Settings                                                                                                                    | From                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Display   | theme, UI scale, frame-rate cap, language, the "Fd" watermark                                                               | File ▸ Settings, View, toolbar |
+| Rendering | live render budget, minimum motion resolution, prefer detail while zooming, second graphics card, BLA, series approximation | Advanced                       |
+| Files     | snapshot behavior, sound when a render finishes, reference cache…                                                           | File ▸ Settings, Advanced      |
+| Updates   | stable or beta, check on launch (Help ▸ Check for updates stays)                                                            | File ▸ Settings                |
+| Reset     | Reset application state… (red, last, its own confirmation unchanged)                                                        | File ▸ Settings                |
+
+The language stays on the toolbar too (a person who cannot read the current language must find it
+without reading); the Welcome window keeps its first-run choices as one definition each with this
+window. Glitch correction moves to the Export window alone: it is an export option. The panel's
+Advanced section is then empty and goes away (its auto-zoom rows move by §4.2).
+
+### 4.2 B2: auto-zoom in one place
+
+A group "Auto-zoom" at the end of the panel's Navigate section: dive limit, priority, target, and show
+the target. The toolbar button and A start and stop it; the Tools menu keeps Start/Stop only (its radio
+copies go). ⛔No slider goes into a menu: beta.85's review (2026-08-13) objected to a slider in a dropdown,
+which is why the orbit overlay's speed stayed in the panel.
+
+### 4.3 B3: the menus keep beta.85's structure (⚑ §9.6)
+
+The menus were reorganized in beta.85 from an external review (CHANGELOG, "Menu reorganization"):
+Navigate answers "where can I go?"; Color exists because coloring is what people do most; Tools leads with
+the mathematical differentiators (Find minibrot, the Newton and Misiurewicz solver); the Fractal menu
+holds the set, Julia or both, since that selects what renders; View holds view and panel concerns. That
+reasoning still holds, and with the palette nobody has to guess a menu to find an item. So B3 changes
+only what the principles require:
+
+- Tools loses the auto-zoom priority and target radio buttons (§4.2).
+- View loses the live render panel's opacity slider, a slider in a menu (§4.4).
+- Show the auto-zoom target moves from View to the Auto-zoom group (§4.2).
+- The on/off items the menus share with the panel (orbit overlay and Normalize in Tools; minimap in
+  View) are drawn from the same table entries as the panel's rows (§2.1).
+
+Considered and not recommended: one Navigate menu for everything that moves the view (adding home,
+reset, undo and redo from View, and Find minibrot, the solver and auto-zoom from Tools). It is tidier,
+but it undoes beta.85's choice to lead Tools with the solvers and moves the items people already know.
+
+### 4.4 B4: one home for the overlays
+
+The Overlays section holds every overlay and its options: orbit (normalize, racing dot, its speed),
+minimap, timestamp, and the live render panel's mode and opacity (its opacity is a slider inside the View
+menu today, against §4.2's rule). Showing the auto-zoom target stays with auto-zoom (§4.2). The View and
+Tools menus keep their show and hide items, drawn from the same table entries (§2.1). The masses'
+distortion grid and trails stay with the masses: they belong to them.
+
+### 4.5 B5: each animation's speed under it (⚑ §9.5)
+
+Rotate light, Animate glow and Animate the phase each get a Speed row under their own checkbox; the
+palette animation keeps today's. New session keys `light_spin_speed`, `glow_flow_speed`,
+`trap_phase_speed`, each defaulting to the stored `palette_anim_speed` when absent, so an old session
+animates exactly as before. Tours and saved views carry no animation speed (checked: the view text and
+the tour keys have none), so no format changes.
+
+### 4.6 B6: Quality above Coloring
+
+Order: Navigate, Quality, Coloring, Masses, Effects, Overlays, About, Performance. Quality is three rows,
+so Iterations sits near the top, on screen at 1280x800 with the panel's default sections open.
+
+### 4.7 B7: sections remember being open
+
+`SessionState::panel_sections: BTreeMap<String, bool>`, keyed by each section's `id_salt`
+(`fractadyne.panel.effects`). A section never stored opens when it is in use (Effects with any effect
+on, Overlays with any overlay on, Masses with masses, as Masses already does) and otherwise as today.
+App-owned state is the established way here (`right_panel_open`, `perf_panel`): ⛔eframe's
+`persistence` feature is off, so egui keeps nothing across launches.
+
+### 4.8 B8: one open mass or element at a time (⚑ §9.8)
+
+Each mass and each mirror or lens shows one header row (its name, Pinned, delete, a one-line summary);
+the selected one shows its rows. Selecting is a click on its header, or a press without a drag on its
+marker in the picture. New state `masses_selected: Option<Pick>` (not saved). Motion, trails and the
+mirrors' softness keep their rows.
+
+### 4.9 B9: the remaining duplicates
+
+| Setting                    | Today                                  | After                                                                |
+| -------------------------- | -------------------------------------- | -------------------------------------------------------------------- |
+| Orbit overlay              | Tools menu, Overlays (two hover texts) | Tools menu and Overlays, one definition                              |
+| Auto-zoom priority, target | Tools (radio), Advanced (labels)       | Navigate ▸ Auto-zoom                                                 |
+| Minimap                    | View menu, Overlays                    | View menu and Overlays, one definition                               |
+| Glitch correction          | Export window, Advanced                | Export window                                                        |
+| Update track               | Welcome, File ▸ Settings               | Welcome and the Settings window, one definition                      |
+| Fit range, scale, equalize | Color menu, Coloring                   | Coloring (⚑ §9.7); the Color menu keeps the method and palette lists |
+
+## 5. Stages
+
+| Stage | Contents                                                                                                           |
+| ----- | ------------------------------------------------------------------------------------------------------------------ |
+| A1    | The table and the palette for commands, fractals, methods, palettes, places and help topics; Ctrl+P and the button |
+| A2    | Settings in the table, `reveal_mark` in the panel rows, B7 (remembered sections, which A2's reveal needs)          |
+| B6    | Quality above Coloring                                                                                             |
+| B2+B3 | Auto-zoom group; the menu changes of §4.3                                                                          |
+| B1    | The Settings window                                                                                                |
+| B4    | Overlays                                                                                                           |
+| B5    | Animation speeds                                                                                                   |
+| B8    | Masses and elements one at a time                                                                                  |
+| B9    | The rest of the duplicates                                                                                         |
+| A3    | (⚑ §9.9) Menus and toolbar drawn from the table                                                                    |
+
+Each stage is its own commit with its CHANGELOG entry and the moved items listed. The palette's paths
+come from the table's sections, so the regrouping stages update them with no extra work.
+
+## 6. Tests
+
+Unit (`crates/fractadyne-app/tests/unit/ui/commands/`):
+
+- Matching: a word start beats a substring, which beats letters in order, which beats the hover text;
+  accents fold (`lumiere` finds Lumière); a Japanese substring; the English name found under another
+  language; ties go to recent then shorter.
+- The table: ids unique; every name and hint resolves in the English catalog; every setting's mark has
+  exactly one `reveal_mark` call in the panel sources.
+- The drift guard (§3.8).
+- `palette_recent`: capped at eight, newest first, unknown ids dropped.
+- Session round trip of the new keys; a session without them loads with today's behavior (the speeds take
+  `palette_anim_speed`, sections take today's defaults).
+- Keys, driven through a headless `egui::Context` with `RawInput` events as the formula editor's tests
+  are: Tab and Esc held by the field (`set_focus_lock_filter` after the `TextEdit`), Up and Down move the
+  selection, Enter taken on press; and with the window unfocused, since `Response::has_focus()` is false
+  then (read `memory.has_focus`).
+
+UI walk (`--uitest`), each sabotage-checked against a build that breaks what it measures:
+
+| Step                  | Checks                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `palette-open`        | the field has focus; the empty list shows recent entries                                                                                    |
+| `palette-find`        | "relief" lists the Effects row first                                                                                                        |
+| `palette-reveal`      | after Enter: the section is open, the row's rect is inside the panel's visible area, the ring is drawn (sabotage: skip opening the section) |
+| `palette-run`         | "export" + Enter opens the Export window                                                                                                    |
+| `palette-unavailable` | auto-zoom in the dual view is grayed with its reason                                                                                        |
+| `palette-language`    | a query in another language finds its row                                                                                                   |
+| `panel-sections-kept` | a section closed, the app restarted (state reloaded): still closed                                                                          |
+
+Every regrouping stage re-shoots the panel and menu screens; they are looked at, at 1280x800, before the
+stage is called done.
+
+## 7. Risks
+
+- **Focus**: egui acts on Tab and Esc before any widget, and drops focus on a press elsewhere; the
+  formula editor's fixes (§6) apply as they are.
+- **A request lost to a discarded layout pass**: §3.7.
+- **The table falling behind the panel**: the drift guard.
+- **Rows that move under the pointer**: the ring adds no layout (§3.6).
+- **Translation**: about 40 new messages (the palette's texts, tags, the Settings window's group names),
+  drafted in all 15 languages as for earlier features; moved controls keep their messages.
+- **Muscle memory**: menu items move (B3). The CHANGELOG lists each move, and the palette finds an item by
+  its name wherever it went.
+- **Old sessions**: every new key is optional with today's behavior as its default; `palette_anim_speed`
+  stays.
+
+## 8. Not in this design
+
+Usage counting beyond the local recent list; macros or command chaining; a search inside the Help text
+(its topics are indexed, not its paragraphs); dockable panels (`egui_dock`, `UI-DESIGN.md` §1.2).
+
+## 9. Decisions
+
+| #    | Question                                                                              | Recommended                                              |
+| ---- | ------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 9.1  | The shortcut: Ctrl+P (as `UI-DESIGN.md` planned), Ctrl+K, or both                     | Ctrl+P                                                   |
+| 9.2  | The search button: after the Help menu, or in the control panel's header              | after the Help menu                                      |
+| 9.3  | Ctrl+Enter flips a simple on/off from the list                                        | yes                                                      |
+| 9.4  | A setting its context hides: show the control that turns it on, or turn it on         | show the control; never change the picture from a search |
+| 9.5  | Animation speeds: one per animation, or the shared Speed shown under each animation   | one per animation                                        |
+| 9.6  | Keep beta.85's menus with §4.3's small changes, or one Navigate menu for all movement | keep beta.85's menus                                     |
+| 9.7  | Drop fit range, scale and equalize from the Color menu                                | yes                                                      |
+| 9.8  | Masses and elements one open at a time, picked on the picture                         | yes                                                      |
+| 9.9  | Menus and toolbar drawn from the table (A3)                                           | yes, after B9                                            |
+| 9.10 | Order: the palette first (A1, A2), then the regrouping                                | palette first                                            |
