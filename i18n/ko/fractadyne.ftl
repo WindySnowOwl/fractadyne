@@ -4413,3 +4413,11 @@ menu-help-find-hover = 메뉴의 명령, 프랙털, 채색 방식, 팔레트, �
 menu-toolbar-find-hover = 명령 찾기(Ctrl+P)
 # Help ▸ Shortcuts: what Ctrl+P does.
 help-shortcuts-palette = 명령, 프랙털, 채색, 팔레트, 장소, 도움말 항목을 이름으로 찾기
+# The kind of an entry that is a control panel setting, shown small beside its name.
+cmd-palette-kind-setting = 설정
+# Why a setting is not shown: its row appears only with one coloring method. $method: the method's name. Enter shows the Method row.
+cmd-palette-needs-method = 채색 방식 { $method }에서 표시됩니다. Enter를 누르면 선택하는 곳을 보여 줍니다.
+# Why a setting is not shown: the fractal on screen has no such row. $family: the fractal's name.
+cmd-palette-not-for-family = { $family }에서는 표시되지 않습니다.
+# Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
+cmd-palette-needs-dual = 이중 보기에서 표시됩니다: { $path }.

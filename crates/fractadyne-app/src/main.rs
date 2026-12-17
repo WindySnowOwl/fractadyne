@@ -8650,6 +8650,9 @@ struct FractadyneApp {
     palette_browser: crate::ui::palette_browser::PaletteBrowser,
     /// The command palette: Ctrl+P (`ui::command_palette`, design/command-palette.md).
     cmd_palette: crate::ui::command_palette::CommandPalette,
+    /// The control panel's sections, open or closed, kept in the session (design/command-palette.md
+    /// §4.7).
+    panel_sections: crate::ui::command_palette::PanelSections,
     /// Color ▸ Preview methods… (`ui::method_sheet`, coloring plan B7).
     method_sheet: crate::ui::method_sheet::MethodSheet,
     /// "Fit to view", beside the orbit trap's Tail only.
@@ -9822,6 +9825,8 @@ impl FractadyneApp {
                 uitest_async_key: None,
                 uitest_pointer: Default::default(),
                 uitest_keys: Default::default(),
+                uitest_sections: None,
+                uitest_finish_sound: None,
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,
@@ -9968,6 +9973,10 @@ impl FractadyneApp {
                     .cloned()
                     .collect(),
                 ..Default::default()
+            },
+            panel_sections: crate::ui::command_palette::PanelSections {
+                open: s.panel_sections.clone(),
+                applied: false,
             },
             method_sheet: Default::default(),
             trap_fit: Default::default(),
@@ -12045,6 +12054,7 @@ impl FractadyneApp {
             right_panel_open: self.dialogs.right_panel_open,
             perf_panel: self.perf.enabled,
             palette_recent: self.cmd_palette.recent.clone(),
+            panel_sections: self.panel_sections.open.clone(),
             fractal: self.fractal.name().to_string(),
             custom_formula: self.custom.as_ref().map(|c| c.source.clone()).unwrap_or_default(),
             custom_params: self

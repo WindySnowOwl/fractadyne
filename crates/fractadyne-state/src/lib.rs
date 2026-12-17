@@ -768,6 +768,11 @@ pub struct SessionState {
     /// simply not listed.
     #[serde(default)]
     pub palette_recent: Vec<String>,
+    /// The control panel's sections, open (`true`) or closed, by their key
+    /// (`fractadyne.panel.effects`; design/command-palette.md §4.7). eframe keeps no state across
+    /// launches, so the app keeps this one; a section not in it opens as the app chooses.
+    #[serde(default)]
+    pub panel_sections: std::collections::BTreeMap<String, bool>,
     /// Active fractal family (name, e.g. "Mandelbrot", "Burning Ship") — so the view you
     /// left is fully restored (the center/zoom already are).
     #[serde(default = "default_fractal")]
@@ -1456,6 +1461,7 @@ impl Default for SessionState {
             right_panel_open: true,
             perf_panel: false,
             palette_recent: Vec::new(),
+            panel_sections: std::collections::BTreeMap::new(),
             fractal: default_fractal(),
             custom_formula: String::new(),
             custom_params: Vec::new(),

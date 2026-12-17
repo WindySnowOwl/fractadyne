@@ -523,6 +523,12 @@ fn every_session_field_survives_save_and_reload() {
         right_panel_open: false,
         perf_panel: true,
         palette_recent: vec!["file.export".into(), "fractal.Burning Ship".into()],
+        panel_sections: [
+            ("fractadyne.panel.effects".to_string(), true),
+            ("fractadyne.panel.navigate".to_string(), false),
+        ]
+        .into_iter()
+        .collect(),
         fractal: "Burning Ship".into(),
         custom_formula: "z = z^2 + c\n; a comment".into(),
         custom_params: vec![[0.5, -0.25]],
@@ -855,6 +861,29 @@ fn a_session_from_before_the_performance_field_still_loads() {
     assert!(!older.contains("perf_panel"), "the guard: the field must really be absent");
     let back: SessionState = toml::from_str(&older).expect("an older session must still parse");
     assert!(!back.perf_panel);
+}
+
+/// The control panel's sections, open or closed (design/command-palette.md §4.7): kept, and a
+/// session written before them loads with none (each section then opens as the app chooses).
+#[test]
+fn the_panels_section_states_survive_and_an_older_session_has_none() {
+    let kept = SessionState {
+        panel_sections: [
+            ("fractadyne.panel.effects".to_string(), true),
+            ("fractadyne.panel.navigate".to_string(), false),
+        ]
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    };
+    assert_eq!(roundtrip(&kept).panel_sections, kept.panel_sections);
+    let text = toml::to_string_pretty(&SessionState::default()).expect("serialize");
+    assert!(
+        !text.contains("fractadyne.panel."),
+        "a new session keeps no section's state"
+    );
+    let back: SessionState = toml::from_str(&text).expect("parse");
+    assert!(back.panel_sections.is_empty());
 }
 
 /// The command palette's recent entries (design/command-palette.md §3.5): kept in their order, and

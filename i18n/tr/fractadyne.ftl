@@ -4534,3 +4534,11 @@ menu-help-find-hover = Menülerdeki komutları, fraktalları, renklendirme yönt
 menu-toolbar-find-hover = Komut bul (Ctrl+P)
 # Help ▸ Shortcuts: what Ctrl+P does.
 help-shortcuts-palette = Bir komutu, fraktalı, renklendirmeyi, paleti, yeri veya yardım konusunu adıyla bul
+# The kind of an entry that is a control panel setting, shown small beside its name.
+cmd-palette-kind-setting = Ayar
+# Why a setting is not shown: its row appears only with one coloring method. $method: the method's name. Enter shows the Method row.
+cmd-palette-needs-method = { $method } renklendirme yöntemiyle gösterilir. Enter, nerede seçileceğini gösterir.
+# Why a setting is not shown: the fractal on screen has no such row. $family: the fractal's name.
+cmd-palette-not-for-family = { $family } için gösterilmez.
+# Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
+cmd-palette-needs-dual = Çift görünümde gösterilir: { $path }.

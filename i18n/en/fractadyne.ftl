@@ -4674,3 +4674,11 @@ menu-help-find-hover = Search the menus' commands, the fractals, the coloring me
 menu-toolbar-find-hover = Find a command (Ctrl+P)
 # Help ▸ Shortcuts: what Ctrl+P does.
 help-shortcuts-palette = Find a command, fractal, coloring, palette, place or help topic by name
+# The kind of an entry that is a control panel setting, shown small beside its name.
+cmd-palette-kind-setting = Setting
+# Why a setting is not shown: its row appears only with one coloring method. $method: the method's name. Enter shows the Method row.
+cmd-palette-needs-method = Shown with the { $method } coloring method. Enter shows where to choose it.
+# Why a setting is not shown: the fractal on screen has no such row. $family: the fractal's name.
+cmd-palette-not-for-family = Not shown for { $family }.
+# Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
+cmd-palette-needs-dual = Shown in the dual view: { $path }.

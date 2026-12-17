@@ -58,6 +58,14 @@ enum Screen {
     PaletteUnavailable,
     PaletteLanguage,
     PaletteEnglish,
+    /// Stage A2 (design/command-palette.md §3.6, §4.7): a setting in a closed section shown where it
+    /// lives; a setting the coloring method hides showing the Method row instead; Ctrl+Enter
+    /// switching a setting with the palette left open; a section kept closed in the session staying
+    /// closed when the panel first draws.
+    PaletteReveal,
+    PaletteRevealInstead,
+    PaletteFlip,
+    PanelSectionsKept,
     Welcome,
     /// The offer to turn off the second graphics device after a session it was in use for ended
     /// unexpectedly (seeded: the walk ends no session).
@@ -2297,6 +2305,10 @@ fn build_steps() -> Vec<Step> {
         screen("palette-unavailable", Screen::PaletteUnavailable),
         screen("palette-language", Screen::PaletteLanguage),
         screen("palette-english", Screen::PaletteEnglish),
+        screen("palette-reveal", Screen::PaletteReveal),
+        screen("palette-reveal-instead", Screen::PaletteRevealInstead),
+        screen("palette-flip", Screen::PaletteFlip),
+        screen("panel-sections-kept", Screen::PanelSectionsKept),
         screen("life-draw", Screen::LifeDraw),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
@@ -6526,6 +6538,16 @@ impl FractadyneApp {
         }
         self.cmd_palette.open = false;
         self.cmd_palette.query.clear();
+        // ...the reveal, and what the stage A2 steps changed: the sections as they were (applied
+        // again on the panel's next drawing) and the switch `palette-flip` turned.
+        self.cmd_palette.reveal = None;
+        if let Some(sections) = self.harness.uitest_sections.take() {
+            self.panel_sections.open = sections;
+            self.panel_sections.applied = false;
+        }
+        if let Some(v) = self.harness.uitest_finish_sound.take() {
+            self.render_cfg.finish_sound = v;
+        }
     }
 
     /// Scroll the Controls panel to its bottom. Nothing to scroll before its first frame, so a walk of
@@ -6614,7 +6636,10 @@ impl FractadyneApp {
             | Screen::PaletteRun
             | Screen::PaletteUnavailable
             | Screen::PaletteLanguage
-            | Screen::PaletteEnglish => {
+            | Screen::PaletteEnglish
+            | Screen::PaletteReveal
+            | Screen::PaletteRevealInstead
+            | Screen::PaletteFlip => {
                 let key = |k: egui::Key, modifiers: egui::Modifiers| egui::Event::Key {
                     key: k,
                     physical_key: None,
@@ -6628,8 +6653,19 @@ impl FractadyneApp {
                     Screen::PaletteUnavailable => "auto-zoom",
                     Screen::PaletteLanguage => "galerie",
                     Screen::PaletteEnglish => "gallery",
+                    Screen::PaletteReveal => "relief lighting",
+                    Screen::PaletteRevealInstead => "trap shape",
+                    Screen::PaletteFlip => "sound when",
                     _ => "",
                 };
+                if matches!(s, Screen::PaletteReveal | Screen::PaletteRevealInstead) {
+                    // The sections as they are, put back once the step is done (`uitest_close_all`).
+                    self.harness.uitest_sections = Some(self.panel_sections.open.clone());
+                    self.dialogs.right_panel_open = true;
+                }
+                if matches!(s, Screen::PaletteFlip) {
+                    self.harness.uitest_finish_sound = Some(self.render_cfg.finish_sound);
+                }
                 if matches!(s, Screen::PaletteOpen) {
                     // Two recent entries, so the screen shows the list an empty field opens on.
                     self.cmd_palette.recent =
@@ -6647,11 +6683,34 @@ impl FractadyneApp {
                     q.push_back(vec![egui::Event::Text(typed.into())]);
                     q.push_back(Vec::new());
                 }
-                if matches!(s, Screen::PaletteRun | Screen::PaletteUnavailable) {
+                if matches!(
+                    s,
+                    Screen::PaletteRun
+                        | Screen::PaletteUnavailable
+                        | Screen::PaletteReveal
+                        | Screen::PaletteRevealInstead
+                ) {
                     q.push_back(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
                     q.push_back(Vec::new());
                 }
+                if matches!(s, Screen::PaletteFlip) {
+                    q.push_back(vec![key(egui::Key::Enter, egui::Modifiers::COMMAND)]);
+                    q.push_back(Vec::new());
+                }
                 q.push_back(Vec::new());
+            }
+            // A section the session kept closed: as at start-up, the panel's first drawing applies
+            // it (design/command-palette.md §4.7). Navigate is open before the step.
+            Screen::PanelSectionsKept => {
+                self.harness.uitest_sections = Some(self.panel_sections.open.clone());
+                self.dialogs.right_panel_open = true;
+                self.panel_sections.open.insert(
+                    crate::ui::command_palette::Section::Navigate
+                        .key()
+                        .to_string(),
+                    false,
+                );
+                self.panel_sections.applied = false;
             }
             Screen::HelpExpressions => {
                 self.dialogs.help_section =
@@ -10531,7 +10590,11 @@ impl FractadyneApp {
             | Screen::PaletteRun
             | Screen::PaletteUnavailable
             | Screen::PaletteLanguage
-            | Screen::PaletteEnglish),
+            | Screen::PaletteEnglish
+            | Screen::PaletteReveal
+            | Screen::PaletteRevealInstead
+            | Screen::PaletteFlip
+            | Screen::PanelSectionsKept),
         ) = step.kind
         {
             let p = &self.cmd_palette;
@@ -10595,13 +10658,59 @@ impl FractadyneApp {
                         && p.query == "galerie"
                         && first == Some("file.gallery"),
                 ),
-                _ => (
+                Screen::PaletteEnglish => (
                     "an-english-word-finds-it-in-another-language",
                     p.open
                         && crate::i18n::active().tag == "de"
                         && p.query == "gallery"
                         && first == Some("file.gallery"),
                 ),
+                // The setting's section (closed before) open, its row ringed and wholly in the
+                // panel's view, the palette closed.
+                Screen::PaletteReveal => {
+                    let effects = crate::ui::command_palette::Section::Effects.key();
+                    (
+                        "enter-shows-a-setting-where-it-lives",
+                        !p.open
+                            && self.panel_sections.open.get(effects) == Some(&true)
+                            && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::panel_relief_lighting),
+                    )
+                }
+                // Hidden by Smooth: listed with the reason, and Enter rings the Method row.
+                Screen::PaletteRevealInstead => {
+                    let why = tr!(
+                        cmd_palette_needs_method,
+                        method = crate::ColoringLabel::label(crate::ColorMethod::OrbitTrap)
+                    );
+                    (
+                        "a-hidden-setting-shows-the-row-that-brings-it-back",
+                        !p.open
+                            && p.shown_unavailable
+                                .iter()
+                                .any(|(i, w)| i == "setting.trap-shape" && *w == why)
+                            && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::panel_method),
+                    )
+                }
+                // Ctrl+Enter switched it and left the palette open on it.
+                Screen::PaletteFlip => (
+                    "ctrl-enter-switches-a-setting-and-stays",
+                    p.open
+                        && first == Some("setting.finish-sound")
+                        && self
+                            .harness
+                            .uitest_finish_sound
+                            .is_some_and(|before| self.render_cfg.finish_sound != before),
+                ),
+                // The kept state applied at the panel's first drawing: the header's own openness, which
+                // `note_section` reads back every frame, says closed.
+                _ => {
+                    let navigate = crate::ui::command_palette::Section::Navigate.key();
+                    (
+                        "a-section-kept-closed-stays-closed",
+                        self.panel_sections.applied
+                            && self.panel_sections.open.get(navigate) == Some(&false),
+                    )
+                }
             };
             checks.push(Check {
                 name: name.into(),

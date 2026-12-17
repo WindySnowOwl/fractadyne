@@ -269,8 +269,8 @@ impl FractadyneApp {
     pub(crate) fn inside_rows(&mut self, ui: &mut egui::Ui) {
         use crate::InteriorMode;
         let inside = self.coloring.interior_of(self.coloring.color_method);
-        super::panels::labelled(ui, &tr!(panel_inside), |ui| {
-            egui::ComboBox::from_id_salt("panel_inside")
+        let row = super::panels::labelled(ui, &tr!(panel_inside), |ui| {
+            let combo = egui::ComboBox::from_id_salt("panel_inside")
                 .selected_text(inside_label(inside))
                 .show_ui(ui, |ui| {
                     for m in InteriorMode::ALL {
@@ -296,7 +296,10 @@ impl FractadyneApp {
                     self.coloring.interior_color = c;
                 }
             }
+            combo
         });
+        // The command palette's mark (design/command-palette.md §3.6).
+        self.reveal_mark(ui, crate::i18n::id::panel_inside, &row);
     }
 
     /// While the trap colors the inside: the inside's own palette and its fit (B5, C4). ⭐UNDER the

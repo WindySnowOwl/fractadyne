@@ -73,6 +73,11 @@ pub(crate) struct HarnessModes {
     /// input (design/command-palette.md §6). While any are queued the window counts as focused: the
     /// walk's window never has the OS focus, and egui's text field takes no keys without it.
     pub(crate) uitest_keys: std::collections::VecDeque<Vec<egui::Event>>,
+    /// The control panel's section states before a `palette-reveal*` or `panel-sections-kept` step
+    /// changed them, put back between steps so the walk's later screens find the panel as before.
+    pub(crate) uitest_sections: Option<std::collections::BTreeMap<String, bool>>,
+    /// "Sound when a render finishes" before the `palette-flip` step switched it, put back after.
+    pub(crate) uitest_finish_sound: Option<bool>,
     /// `--uitest`'s `slider-*` steps: each press (`true`) and release on the Cycle slider's track as
     /// fed, with the input time of its frame (egui times a double-click between frames).
     pub(crate) uitest_slider_times: Vec<(bool, f64)>,

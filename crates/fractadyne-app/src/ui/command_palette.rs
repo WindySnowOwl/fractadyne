@@ -40,6 +40,12 @@ pub(crate) struct CommandPalette {
     pub(crate) shown_unavailable: Vec<(String, String)>,
     /// Whether the field had the keys on the last frame: what `--uitest` reads.
     pub(crate) field_focused: bool,
+    /// The setting being shown in the control panel (design §3.6): its section opened, its row
+    /// scrolled to and ringed, for [`REVEAL_S`].
+    pub(crate) reveal: Option<Reveal>,
+    /// The row the last reveal ringed, and whether it was wholly in the panel's view: what
+    /// `--uitest` reads.
+    pub(crate) revealed: Option<(Msg, egui::Rect, bool)>,
 }
 
 impl CommandPalette {
@@ -63,6 +69,8 @@ impl CommandPalette {
 pub(crate) struct Pending {
     pub(crate) id: String,
     pub(crate) action: Action,
+    /// Chosen with Ctrl+Enter: a setting's switch is flipped rather than shown.
+    pub(crate) ctrl: bool,
 }
 
 /// What kind of thing an entry is: the small tag beside its name.
@@ -75,6 +83,7 @@ pub(crate) enum Kind {
     Place,
     Bookmark,
     Help,
+    Setting,
 }
 
 impl Kind {
@@ -87,6 +96,7 @@ impl Kind {
             Kind::Place => tr!(cmd_palette_kind_place),
             Kind::Bookmark => tr!(cmd_palette_kind_bookmark),
             Kind::Help => tr!(cmd_palette_kind_help),
+            Kind::Setting => tr!(cmd_palette_kind_setting),
         }
     }
 }
@@ -130,6 +140,8 @@ pub(crate) enum Action {
     Exact(usize),
     Bookmark(usize),
     Help(usize),
+    /// A control panel setting: an index into [`SETTINGS`].
+    Setting(usize),
 }
 
 /// The menus' and the toolbar's commands, in the menus' order.
@@ -706,8 +718,19 @@ pub(crate) fn score_entry(q: &str, e: &Entry) -> u32 {
     name.max(english).max(hint)
 }
 
+/// Which of two equal matches comes first: a command, then what the pickers list, then a control
+/// panel setting ("auto-zoom" is the command before it is the panel's Auto-zoom target).
+fn kind_rank(k: Kind) -> u8 {
+    match k {
+        Kind::Command => 0,
+        Kind::Setting => 2,
+        _ => 1,
+    }
+}
+
 /// The entries to list for `query`, best first. Empty: the recent ones, newest first, then every
-/// command in the menus' order. Ties go to the more recently used, then to the shorter name.
+/// command in the menus' order. Ties go to the more recently used, then to a command over a pick
+/// over a setting, then to the shorter name.
 pub(crate) fn rank(entries: &[Entry], query: &str, recent: &[String]) -> Vec<usize> {
     let recent_pos = |e: &Entry| recent.iter().position(|r| *r == e.id).unwrap_or(usize::MAX);
     let q = fold(query.trim());
@@ -723,12 +746,20 @@ pub(crate) fn rank(entries: &[Entry], query: &str, recent: &[String]) -> Vec<usi
         }
         return out;
     }
-    let mut scored: Vec<(u32, usize, usize, usize)> = entries
+    let mut scored: Vec<(u32, usize, u8, usize, usize)> = entries
         .iter()
         .enumerate()
         .filter_map(|(i, e)| {
             let s = score_entry(&q, e);
-            (s > 0).then(|| (s, recent_pos(e), e.name.chars().count(), i))
+            (s > 0).then(|| {
+                (
+                    s,
+                    recent_pos(e),
+                    kind_rank(e.kind),
+                    e.name.chars().count(),
+                    i,
+                )
+            })
         })
         .collect();
     scored.sort_by(|a, b| {
@@ -736,8 +767,9 @@ pub(crate) fn rank(entries: &[Entry], query: &str, recent: &[String]) -> Vec<usi
             .then(a.1.cmp(&b.1))
             .then(a.2.cmp(&b.2))
             .then(a.3.cmp(&b.3))
+            .then(a.4.cmp(&b.4))
     });
-    scored.into_iter().map(|t| t.3).collect()
+    scored.into_iter().map(|t| t.4).collect()
 }
 
 /// How many of `order`'s first entries are recent ones (the empty query's first group).
@@ -1228,6 +1260,8 @@ impl FractadyneApp {
                 action: Action::Help(i),
             });
         }
+        // The control panel's settings (stage A2).
+        v.extend(self.setting_entries());
         v
     }
 
@@ -1407,9 +1441,14 @@ impl FractadyneApp {
         }
     }
 
-    /// Runs an entry's action, as its menu does.
-    fn run_palette_action(&mut self, ctx: &egui::Context, a: Action) {
+    /// Runs an entry's action, as its menu does. A setting is shown where it lives, or, chosen with
+    /// Ctrl+Enter and on/off, switched as its checkbox does.
+    fn run_palette_action(&mut self, ctx: &egui::Context, a: Action, ctrl: bool) {
         match a {
+            Action::Setting(i) => match SETTINGS[i].flip {
+                Some(f) if ctrl => self.flip_setting(f),
+                _ => self.reveal_setting(ctx, i),
+            },
             Action::Cmd(c) => self.run_cmd(ctx, c),
             Action::Fractal(k) => self.set_fractal(k),
             Action::Show(m) => self.set_show_mode(m),
@@ -1491,10 +1530,20 @@ impl FractadyneApp {
             .collect();
         if let Some((i, ctrl)) = out.run {
             let e = &entries[i];
-            if e.unavailable.is_none() {
+            // A setting its context hides still goes somewhere on Enter when a panel row brings it
+            // back: that row is shown (design §3.6, decision 9.4: never change the picture from a
+            // search).
+            let shows_instead = match e.action {
+                Action::Setting(s) if !ctrl => self
+                    .setting_hidden(&SETTINGS[s])
+                    .is_some_and(|(_, row)| row.is_some()),
+                _ => false,
+            };
+            if e.unavailable.is_none() || shows_instead {
                 self.cmd_palette.pending = Some(Pending {
                     id: e.id.clone(),
                     action: e.action,
+                    ctrl,
                 });
                 // Ctrl+Enter keeps the palette open on a switch, so several can be set in a row.
                 if !(ctrl && e.state.is_some()) {
@@ -1513,8 +1562,1004 @@ impl FractadyneApp {
     pub(crate) fn run_palette_pending(&mut self, ctx: &egui::Context) {
         if let Some(p) = self.cmd_palette.pending.take() {
             self.cmd_palette.note_used(&p.id);
-            self.run_palette_action(ctx, p.action);
+            self.run_palette_action(ctx, p.action, p.ctrl);
             ctx.request_repaint();
+        }
+    }
+}
+
+// ---- the control panel's settings (stage A2, design §3.6, §4.7) ---------------------------------
+
+/// How long a revealed row's section is held open and the row scrolled to, in seconds: long enough
+/// for the section's opening animation, after which the row stays where the scroll left it.
+pub(crate) const REVEAL_SCROLL_S: f64 = 0.4;
+/// How long the ring around a revealed row lasts, fading, in seconds.
+pub(crate) const REVEAL_S: f64 = 1.6;
+
+/// A setting being shown: the section to open, the row to ring, and when it started.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Reveal {
+    pub(crate) section: Section,
+    pub(crate) mark: Msg,
+    pub(crate) since: f64,
+}
+
+/// The control panel's sections, open or closed (design §4.7). eframe keeps no state across
+/// launches (its `persistence` feature is off), so the app keeps this in the session; it is applied
+/// once, when the panel first draws.
+#[derive(Default)]
+pub(crate) struct PanelSections {
+    pub(crate) open: std::collections::BTreeMap<String, bool>,
+    pub(crate) applied: bool,
+}
+
+/// A section of the control panel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Section {
+    Navigate,
+    Coloring,
+    Quality,
+    Masses,
+    Effects,
+    Overlays,
+    Advanced,
+}
+
+impl Section {
+    /// The key its open state is kept under: its header's `id_salt`.
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Section::Navigate => "fractadyne.panel.navigate",
+            Section::Coloring => "fractadyne.panel.coloring",
+            Section::Quality => "fractadyne.panel.quality",
+            Section::Masses => "fractadyne.panel.masses",
+            Section::Effects => "fractadyne.panel.effects",
+            Section::Overlays => "fractadyne.panel.overlays",
+            Section::Advanced => "fractadyne.panel.advanced",
+        }
+    }
+
+    /// Its header's message: the reveal mark of the header itself.
+    pub(crate) fn name_id(self) -> Msg {
+        match self {
+            Section::Navigate => id::panel_section_navigate,
+            Section::Coloring => id::panel_section_coloring,
+            Section::Quality => id::panel_section_quality,
+            Section::Masses => id::masses_section_all,
+            Section::Effects => id::panel_section_effects,
+            Section::Overlays => id::panel_section_overlays,
+            Section::Advanced => id::panel_section_advanced,
+        }
+    }
+}
+
+/// When a setting's row is drawn: the panel's own condition for it, which the panel itself calls
+/// (`*_shown` in `ui/panels.rs`), so the two cannot disagree.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Shown {
+    Always,
+    /// An escape-time family (not Life or an L-system).
+    EscapeTime,
+    /// Not a Life universe (it colors its cells its own way).
+    NotLife,
+    /// The Smooth method's band texture, layer, bump and gloss.
+    BandRows,
+    /// The stripe average's density and tail.
+    StripeRows,
+    /// The orbit's shape.
+    OrbitShape,
+    /// The orbit trap's shape.
+    Trap,
+    /// The angle colorings.
+    AngleRows,
+    /// The dual view's Julia pane.
+    Dual,
+    /// A family that takes masses.
+    Masses,
+}
+
+/// An on/off setting Ctrl+Enter flips from the palette, as its checkbox does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Flip {
+    SnapZoom,
+    ClickZoomSnap,
+    StripeTail,
+    BinaryDecomposition,
+    PaletteAa,
+    Oklab,
+    Normalize,
+    FitRange,
+    JuliaLinked,
+    AutoIter,
+    Light,
+    LightSteep,
+    RotateLight,
+    Glow,
+    AnimateGlow,
+    Edge,
+    EdgeInside,
+    Equipotentials,
+    Rays,
+    OrbitAnim,
+    Bla,
+    SeriesApprox,
+    GlitchCorrect,
+    FinishSound,
+    PreferDetail,
+}
+
+/// A control panel row the palette finds. `name` is the row's own label, and also its reveal mark:
+/// the row calls `reveal_mark` with it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Setting {
+    /// Stable: `setting.<id>` is what the recent list keeps.
+    pub(crate) id: &'static str,
+    pub(crate) name: Msg,
+    pub(crate) hint: Option<Msg>,
+    pub(crate) section: Section,
+    pub(crate) shown: Shown,
+    pub(crate) flip: Option<Flip>,
+}
+
+const fn s(
+    id: &'static str,
+    name: Msg,
+    hint: Option<Msg>,
+    section: Section,
+    shown: Shown,
+    flip: Option<Flip>,
+) -> Setting {
+    Setting {
+        id,
+        name,
+        hint,
+        section,
+        shown,
+        flip,
+    }
+}
+
+use Section::{Advanced, Coloring, Effects, Masses as MassesSection, Navigate, Overlays, Quality};
+
+/// The control panel's settings, in the panel's order. A row whose own controls change with a
+/// choice above it (a trap shape's parameters, a texture's strength, one mass's position) is found
+/// through that choice: the unit tests list each such label with why.
+pub(crate) const SETTINGS: &[Setting] = &[
+    s(
+        "zoom-speed",
+        id::panel_zoom_speed,
+        Some(id::panel_zoom_speed_hover),
+        Navigate,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "snap-zoom",
+        id::panel_snap_zoom,
+        Some(id::panel_snap_zoom_hover),
+        Navigate,
+        Shown::Always,
+        Some(Flip::SnapZoom),
+    ),
+    s(
+        "view-rotation",
+        id::panel_view_rotation,
+        Some(id::panel_view_rotation_hover),
+        Navigate,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "click-zoom-snap",
+        id::panel_click_zoom_snap,
+        Some(id::panel_click_zoom_snap_hover),
+        Navigate,
+        Shown::Always,
+        Some(Flip::ClickZoomSnap),
+    ),
+    s(
+        "method",
+        id::panel_method,
+        Some(id::panel_method_hover),
+        Coloring,
+        Shown::NotLife,
+        None,
+    ),
+    s(
+        "band-texture",
+        id::panel_band_texture,
+        Some(id::panel_band_texture_hover),
+        Coloring,
+        Shown::BandRows,
+        None,
+    ),
+    s(
+        "layer",
+        id::panel_stat_layer,
+        Some(id::panel_stat_layer_hover),
+        Coloring,
+        Shown::BandRows,
+        None,
+    ),
+    s(
+        "bump",
+        id::panel_stat_bump,
+        Some(id::panel_stat_bump_hover),
+        Coloring,
+        Shown::BandRows,
+        None,
+    ),
+    s(
+        "gloss",
+        id::panel_stat_gloss,
+        Some(id::panel_stat_gloss_hover),
+        Coloring,
+        Shown::BandRows,
+        None,
+    ),
+    s(
+        "stripe-density",
+        id::panel_stripe_density,
+        None,
+        Coloring,
+        Shown::StripeRows,
+        None,
+    ),
+    s(
+        "stripe-tail",
+        id::panel_stripe_tail,
+        Some(id::panel_stripe_tail_hover),
+        Coloring,
+        Shown::StripeRows,
+        Some(Flip::StripeTail),
+    ),
+    s(
+        "orbit-shape",
+        id::panel_orbit_shape,
+        Some(id::panel_orbit_shape_hover),
+        Coloring,
+        Shown::OrbitShape,
+        None,
+    ),
+    s(
+        "trap-shape",
+        id::panel_trap_shape,
+        None,
+        Coloring,
+        Shown::Trap,
+        None,
+    ),
+    s(
+        "angle-phase",
+        id::panel_angle_phase,
+        Some(id::panel_angle_phase_hover),
+        Coloring,
+        Shown::AngleRows,
+        None,
+    ),
+    s(
+        "binary-decomposition",
+        id::panel_binary_decomposition,
+        Some(id::panel_binary_decomposition_hover),
+        Coloring,
+        Shown::AngleRows,
+        Some(Flip::BinaryDecomposition),
+    ),
+    s(
+        "palette",
+        id::panel_palette,
+        None,
+        Coloring,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "palette-brightness",
+        id::panel_palette_brightness,
+        Some(id::panel_palette_brightness_hover),
+        Coloring,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "palette-contrast",
+        id::panel_palette_contrast,
+        Some(id::panel_palette_contrast_hover),
+        Coloring,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "palette-saturation",
+        id::panel_palette_saturation,
+        Some(id::panel_palette_saturation_hover),
+        Coloring,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "palette-aa",
+        id::panel_palette_aa,
+        Some(id::panel_palette_aa_hover),
+        Coloring,
+        Shown::Always,
+        Some(Flip::PaletteAa),
+    ),
+    s(
+        "palette-oklab",
+        id::panel_palette_oklab,
+        Some(id::panel_palette_oklab_hover),
+        Coloring,
+        Shown::Always,
+        Some(Flip::Oklab),
+    ),
+    s(
+        "cycle",
+        id::panel_cycle,
+        None,
+        Coloring,
+        Shown::NotLife,
+        None,
+    ),
+    s(
+        "divide-iterations",
+        id::panel_iter_div,
+        None,
+        Coloring,
+        Shown::NotLife,
+        None,
+    ),
+    s(
+        "offset",
+        id::panel_offset,
+        None,
+        Coloring,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "wrap",
+        id::panel_wrap,
+        Some(id::panel_wrap_hover),
+        Coloring,
+        Shown::NotLife,
+        None,
+    ),
+    s(
+        "steps",
+        id::panel_steps,
+        Some(id::panel_steps_hover),
+        Coloring,
+        Shown::NotLife,
+        None,
+    ),
+    s(
+        "normalize",
+        id::menu_color_normalize,
+        Some(id::panel_normalize_hover),
+        Coloring,
+        Shown::NotLife,
+        Some(Flip::Normalize),
+    ),
+    s(
+        "fit-range",
+        id::panel_fit_range,
+        Some(id::panel_fit_range_hover),
+        Coloring,
+        Shown::NotLife,
+        Some(Flip::FitRange),
+    ),
+    s(
+        "julia-linked",
+        id::panel_julia_linked,
+        Some(id::panel_julia_linked_hover),
+        Coloring,
+        Shown::Dual,
+        Some(Flip::JuliaLinked),
+    ),
+    s(
+        "animate",
+        id::panel_animate,
+        None,
+        Coloring,
+        Shown::NotLife,
+        None,
+    ),
+    s(
+        "animation-speed",
+        id::panel_anim_speed,
+        Some(id::panel_anim_speed_hover),
+        Coloring,
+        Shown::NotLife,
+        None,
+    ),
+    s(
+        "inside",
+        id::panel_inside,
+        Some(id::panel_inside_hover),
+        Coloring,
+        Shown::NotLife,
+        None,
+    ),
+    s(
+        "auto-iterations",
+        id::panel_auto_iter,
+        None,
+        Quality,
+        Shown::EscapeTime,
+        Some(Flip::AutoIter),
+    ),
+    s(
+        "iterations",
+        id::panel_iterations,
+        Some(id::panel_iterations_hover),
+        Quality,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "anti-alias",
+        id::panel_anti_alias,
+        Some(id::panel_anti_alias_hover),
+        Quality,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "masses",
+        id::masses_section_all,
+        Some(id::masses_section_all_hover),
+        MassesSection,
+        Shown::Masses,
+        None,
+    ),
+    s(
+        "relief",
+        id::panel_relief_lighting,
+        Some(id::panel_relief_lighting_hover),
+        Effects,
+        Shown::EscapeTime,
+        Some(Flip::Light),
+    ),
+    s(
+        "light-angle",
+        id::panel_light_angle,
+        None,
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "relief-height",
+        id::panel_relief,
+        Some(id::panel_relief_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "relief-steep",
+        id::panel_relief_steep,
+        Some(id::panel_relief_steep_hover),
+        Effects,
+        Shown::EscapeTime,
+        Some(Flip::LightSteep),
+    ),
+    s(
+        "relief-steep-px",
+        id::panel_relief_steep_px,
+        Some(id::panel_relief_steep_px_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "relief-highlight",
+        id::panel_relief_highlight,
+        Some(id::panel_relief_highlight_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "relief-shininess",
+        id::panel_relief_shininess,
+        Some(id::panel_relief_shininess_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "relief-highlight-color",
+        id::panel_relief_highlight_color,
+        Some(id::panel_relief_highlight_color_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "rotate-light",
+        id::panel_rotate_light,
+        Some(id::panel_rotate_light_hover),
+        Effects,
+        Shown::EscapeTime,
+        Some(Flip::RotateLight),
+    ),
+    s(
+        "glow",
+        id::panel_distance_glow,
+        Some(id::panel_distance_glow_hover),
+        Effects,
+        Shown::EscapeTime,
+        Some(Flip::Glow),
+    ),
+    s(
+        "glow-strength",
+        id::panel_glow,
+        None,
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "glow-band-width",
+        id::panel_band_width,
+        Some(id::panel_band_width_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "animate-glow",
+        id::panel_animate_glow,
+        Some(id::panel_animate_glow_hover),
+        Effects,
+        Shown::EscapeTime,
+        Some(Flip::AnimateGlow),
+    ),
+    s(
+        "edge",
+        id::panel_edge_shading,
+        Some(id::panel_edge_shading_hover),
+        Effects,
+        Shown::EscapeTime,
+        Some(Flip::Edge),
+    ),
+    s(
+        "edge-width",
+        id::panel_edge_width,
+        Some(id::panel_edge_width_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "edge-strength",
+        id::panel_edge_strength,
+        None,
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "edge-curve",
+        id::panel_edge_curve,
+        Some(id::panel_edge_curve_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "edge-color",
+        id::panel_edge_color,
+        Some(id::panel_edge_color_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "edge-inside",
+        id::panel_edge_inside,
+        Some(id::panel_edge_inside_hover),
+        Effects,
+        Shown::EscapeTime,
+        Some(Flip::EdgeInside),
+    ),
+    s(
+        "equipotentials",
+        id::panel_equipotentials,
+        Some(id::panel_equipotentials_hover),
+        Effects,
+        Shown::EscapeTime,
+        Some(Flip::Equipotentials),
+    ),
+    s(
+        "rays",
+        id::panel_equipotential_rays,
+        Some(id::panel_equipotential_rays_hover),
+        Effects,
+        Shown::EscapeTime,
+        Some(Flip::Rays),
+    ),
+    s(
+        "line-spacing",
+        id::panel_equipotential_spacing,
+        Some(id::panel_equipotential_spacing_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "line-width",
+        id::panel_equipotential_width,
+        Some(id::panel_equipotential_width_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "line-strength",
+        id::panel_equipotential_strength,
+        None,
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "line-color",
+        id::panel_equipotential_color,
+        Some(id::panel_equipotential_color_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    ),
+    s(
+        "orbit-animation",
+        id::panel_orbit_anim,
+        Some(id::panel_orbit_anim_hover),
+        Overlays,
+        Shown::Always,
+        Some(Flip::OrbitAnim),
+    ),
+    s(
+        "orbit-speed",
+        id::panel_orbit_speed,
+        None,
+        Overlays,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "bla",
+        id::panel_bla,
+        Some(id::panel_bla_hover),
+        Advanced,
+        Shown::Always,
+        Some(Flip::Bla),
+    ),
+    s(
+        "series-approximation",
+        id::panel_series_approx,
+        Some(id::panel_series_approx_hover),
+        Advanced,
+        Shown::Always,
+        Some(Flip::SeriesApprox),
+    ),
+    s(
+        "glitch-correction",
+        id::panel_glitch_correct,
+        Some(id::panel_glitch_correct_hover),
+        Advanced,
+        Shown::Always,
+        Some(Flip::GlitchCorrect),
+    ),
+    s(
+        "dive-limit",
+        id::panel_dive_limit,
+        Some(id::panel_dive_limit_hover),
+        Advanced,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "auto-zoom-priority",
+        id::panel_autopilot_priority,
+        None,
+        Advanced,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "auto-zoom-target",
+        id::panel_autopilot_target,
+        None,
+        Advanced,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "live-budget",
+        id::panel_work_budget,
+        Some(id::panel_work_budget_hover),
+        Advanced,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "min-motion-resolution",
+        id::panel_min_motion_res,
+        Some(id::panel_min_motion_res_hover),
+        Advanced,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "second-card",
+        id::gpu2_label,
+        None,
+        Advanced,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "finish-sound",
+        id::panel_finish_sound,
+        Some(id::panel_finish_sound_hover),
+        Advanced,
+        Shown::Always,
+        Some(Flip::FinishSound),
+    ),
+    s(
+        "prefer-detail",
+        id::panel_prefer_detail,
+        Some(id::panel_prefer_detail_hover),
+        Advanced,
+        Shown::Always,
+        Some(Flip::PreferDetail),
+    ),
+];
+
+impl FractadyneApp {
+    /// Why a setting's row is not drawn now, and the row that would bring it back (`None` when
+    /// nothing in the panel does: another family, the dual view). `None` when it is drawn, perhaps
+    /// grayed, which the panel itself explains.
+    pub(crate) fn setting_hidden(&self, st: &Setting) -> Option<(String, Option<Msg>)> {
+        let family = self.fractal.display_name();
+        let not_for = || {
+            Some((
+                tr!(cmd_palette_not_for_family, family = family.as_str()),
+                None,
+            ))
+        };
+        let life = self.fractal == FractalKind::Life;
+        let needs = |m: ColorMethod| {
+            Some((
+                tr!(cmd_palette_needs_method, method = m.label()),
+                Some(id::panel_method),
+            ))
+        };
+        match st.shown {
+            Shown::Always => None,
+            Shown::EscapeTime if !self.fractal.is_escape_time() => not_for(),
+            Shown::NotLife if life => not_for(),
+            Shown::BandRows
+            | Shown::StripeRows
+            | Shown::OrbitShape
+            | Shown::Trap
+            | Shown::AngleRows
+                if life =>
+            {
+                not_for()
+            }
+            Shown::BandRows if !self.band_rows_shown() => {
+                if self.coloring.color_method != ColorMethod::Smooth {
+                    needs(ColorMethod::Smooth)
+                } else {
+                    Some((
+                        tr!(coloring_needs_statistics, family = family.as_str()),
+                        None,
+                    ))
+                }
+            }
+            Shown::StripeRows if !self.stripe_rows_shown() => needs(ColorMethod::Stripe),
+            Shown::OrbitShape if !self.orbit_shape_rows_shown() => needs(ColorMethod::OrbitShape),
+            Shown::Trap if !self.trap_row_shown() => needs(ColorMethod::OrbitTrap),
+            Shown::AngleRows if !self.angle_rows_shown() => Some((
+                tr!(coloring_needs_statistics, family = family.as_str()),
+                None,
+            )),
+            Shown::Dual if !self.dual => {
+                let path = format!(
+                    "{} ▸ {} ▸ {}",
+                    tr!(menu_fractal),
+                    tr!(menu_show),
+                    tr!(menu_show_both)
+                );
+                Some((tr!(cmd_palette_needs_dual, path = path), None))
+            }
+            Shown::Masses if !self.fractal.takes_masses() => not_for(),
+            _ => None,
+        }
+    }
+
+    /// An on/off setting's state.
+    pub(crate) fn flip_state(&self, f: Flip) -> bool {
+        match f {
+            Flip::SnapZoom => self.render_cfg.snap_zoom,
+            Flip::ClickZoomSnap => self.click_zoom_snap,
+            Flip::StripeTail => self.coloring.stripe_tail,
+            Flip::BinaryDecomposition => self.coloring.binary_decomposition,
+            Flip::PaletteAa => self.coloring.palette_aa,
+            Flip::Oklab => self.coloring.palette_oklab,
+            Flip::Normalize => self.coloring.normalize_live,
+            Flip::FitRange => self.coloring.normalize_fit,
+            Flip::JuliaLinked => self.coloring.julia_linked,
+            Flip::AutoIter => self.render_cfg.auto_iter,
+            Flip::Light => self.effects.light,
+            Flip::LightSteep => self.effects.light_steep,
+            Flip::RotateLight => self.effects.light_anim,
+            Flip::Glow => self.effects.de,
+            Flip::AnimateGlow => self.effects.de_anim,
+            Flip::Edge => self.effects.edge,
+            Flip::EdgeInside => self.effects.edge_inside,
+            Flip::Equipotentials => self.effects.grid,
+            Flip::Rays => self.coloring.rays,
+            Flip::OrbitAnim => self.anim.orbit_anim,
+            Flip::Bla => self.render_cfg.use_bla,
+            Flip::SeriesApprox => self.render_cfg.series_approx,
+            Flip::GlitchCorrect => self.render_cfg.glitch_correct,
+            Flip::FinishSound => self.render_cfg.finish_sound,
+            Flip::PreferDetail => self.render_cfg.prefer_detail,
+        }
+    }
+
+    /// The field an on/off setting's checkbox writes.
+    fn flip_field(&mut self, f: Flip) -> &mut bool {
+        match f {
+            Flip::SnapZoom => &mut self.render_cfg.snap_zoom,
+            Flip::ClickZoomSnap => &mut self.click_zoom_snap,
+            Flip::StripeTail => &mut self.coloring.stripe_tail,
+            Flip::BinaryDecomposition => &mut self.coloring.binary_decomposition,
+            Flip::PaletteAa => &mut self.coloring.palette_aa,
+            Flip::Oklab => &mut self.coloring.palette_oklab,
+            Flip::Normalize => &mut self.coloring.normalize_live,
+            Flip::FitRange => &mut self.coloring.normalize_fit,
+            Flip::JuliaLinked => &mut self.coloring.julia_linked,
+            Flip::AutoIter => &mut self.render_cfg.auto_iter,
+            Flip::Light => &mut self.effects.light,
+            Flip::LightSteep => &mut self.effects.light_steep,
+            Flip::RotateLight => &mut self.effects.light_anim,
+            Flip::Glow => &mut self.effects.de,
+            Flip::AnimateGlow => &mut self.effects.de_anim,
+            Flip::Edge => &mut self.effects.edge,
+            Flip::EdgeInside => &mut self.effects.edge_inside,
+            Flip::Equipotentials => &mut self.effects.grid,
+            Flip::Rays => &mut self.coloring.rays,
+            Flip::OrbitAnim => &mut self.anim.orbit_anim,
+            Flip::Bla => &mut self.render_cfg.use_bla,
+            Flip::SeriesApprox => &mut self.render_cfg.series_approx,
+            Flip::GlitchCorrect => &mut self.render_cfg.glitch_correct,
+            Flip::FinishSound => &mut self.render_cfg.finish_sound,
+            Flip::PreferDetail => &mut self.render_cfg.prefer_detail,
+        }
+    }
+
+    /// The palette's entries for the settings.
+    pub(crate) fn setting_entries(&self) -> Vec<Entry> {
+        let controls = tr!(panel_title);
+        SETTINGS
+            .iter()
+            .enumerate()
+            .map(|(i, st)| Entry {
+                id: format!("setting.{}", st.id),
+                kind: Kind::Setting,
+                name: crate::i18n::text(st.name),
+                english: english_of(st.name),
+                hint: st.hint.map(crate::i18n::text).unwrap_or_default(),
+                place: format!("{controls} ▸ {}", crate::i18n::text(st.section.name_id())),
+                keys: "",
+                state: st.flip.map(|f| self.flip_state(f)),
+                unavailable: self.setting_hidden(st).map(|(why, _)| why),
+                action: Action::Setting(i),
+            })
+            .collect()
+    }
+
+    /// Shows a setting where it lives: the panel opened, its section opened, its row scrolled to and
+    /// ringed. A setting its context hides shows the row that brings it back, if the panel has one.
+    pub(crate) fn reveal_setting(&mut self, ctx: &egui::Context, i: usize) {
+        let st = SETTINGS[i];
+        let (section, mark) = match self.setting_hidden(&st) {
+            None => (st.section, st.name),
+            Some((_, Some(instead))) => (Section::Coloring, instead),
+            Some((_, None)) => return,
+        };
+        self.dialogs.right_panel_open = true;
+        self.cmd_palette.reveal = Some(Reveal {
+            section,
+            mark,
+            since: ctx.input(|i| i.time),
+        });
+        self.cmd_palette.revealed = None;
+        ctx.request_repaint();
+    }
+
+    /// Flips an on/off setting, as its checkbox does.
+    pub(crate) fn flip_setting(&mut self, f: Flip) {
+        let v = self.flip_field(f);
+        *v = !*v;
+    }
+
+    /// A section header's `open` this frame: a reveal aimed at it first, then the walk's own, then,
+    /// once when the panel first draws, the state the session kept.
+    pub(crate) fn section_open(
+        &self,
+        ui: &egui::Ui,
+        s: Section,
+        walk: Option<bool>,
+    ) -> Option<bool> {
+        if let Some(r) = self.cmd_palette.reveal {
+            if r.section == s && ui.ctx().input(|i| i.time) - r.since < REVEAL_SCROLL_S {
+                return Some(true);
+            }
+        }
+        if walk.is_some() {
+            return walk;
+        }
+        if !self.panel_sections.applied {
+            return self.panel_sections.open.get(s.key()).copied();
+        }
+        None
+    }
+
+    /// Keeps a section's open state for the session, and lets a reveal ring its header.
+    pub(crate) fn note_section<R>(
+        &mut self,
+        ui: &egui::Ui,
+        s: Section,
+        r: &egui::CollapsingResponse<R>,
+    ) {
+        self.panel_sections
+            .open
+            .insert(s.key().to_string(), r.openness > 0.5);
+        self.reveal_mark(ui, s.name_id(), &r.header_response);
+    }
+
+    /// Rings a control panel row when it is the one being revealed (design §3.6), and scrolls to
+    /// it while its section opens. Each row a setting names calls this once with its label's
+    /// message. ⛔Paints only: a ring that took room would move the rows under the pointer.
+    pub(crate) fn reveal_mark(&mut self, ui: &egui::Ui, mark: Msg, resp: &egui::Response) {
+        let Some(r) = self.cmd_palette.reveal else {
+            return;
+        };
+        if r.mark != mark {
+            return;
+        }
+        let now = ui.ctx().input(|i| i.time);
+        let left = ui.max_rect().left().min(resp.rect.left());
+        let row =
+            egui::Rect::from_x_y_ranges(left..=resp.rect.right(), resp.rect.y_range()).expand(2.0);
+        if now - r.since < REVEAL_SCROLL_S {
+            ui.scroll_to_rect(row, Some(egui::Align::Center));
+        }
+        let fade = (1.0 - ((now - r.since) / REVEAL_S).clamp(0.0, 1.0)) as f32;
+        let color = ui.visuals().selection.stroke.color.gamma_multiply(fade);
+        ui.painter().rect_stroke(
+            row,
+            4.0,
+            egui::Stroke::new(2.0_f32, color),
+            egui::StrokeKind::Outside,
+        );
+        self.cmd_palette.revealed = Some((mark, row, ui.clip_rect().contains_rect(row)));
+        ui.ctx().request_repaint();
+    }
+
+    /// Ends a reveal once its ring has faded.
+    pub(crate) fn reveal_tick(&mut self, ctx: &egui::Context) {
+        if let Some(r) = self.cmd_palette.reveal {
+            if ctx.input(|i| i.time) - r.since > REVEAL_S {
+                self.cmd_palette.reveal = None;
+            }
         }
     }
 }

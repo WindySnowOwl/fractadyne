@@ -97,6 +97,32 @@ fn ties_go_to_the_recently_used_then_to_the_shorter_name() {
 }
 
 #[test]
+fn an_equal_match_puts_a_command_before_a_setting() {
+    // "auto-zoom" starts both names; the setting's is shorter, and the command still comes first.
+    let es = vec![
+        entry(
+            "setting.auto-zoom-target",
+            "Auto-zoom target",
+            Kind::Setting,
+        ),
+        entry("tools.auto-zoom", "Auto-zoom (autopilot)", Kind::Command),
+        entry("fractal.x", "Auto-zoomable", Kind::Fractal),
+    ];
+    assert_eq!(
+        ids(&es, &rank(&es, "auto-zoom", &[])),
+        ["tools.auto-zoom", "fractal.x", "setting.auto-zoom-target"]
+    );
+    // Recent use still wins over the kind.
+    assert_eq!(
+        ids(
+            &es,
+            &rank(&es, "auto-zoom", &["setting.auto-zoom-target".into()])
+        )[0],
+        "setting.auto-zoom-target"
+    );
+}
+
+#[test]
 fn an_empty_query_lists_the_recent_ones_then_every_command() {
     let es = vec![
         entry("cmd.a", "A", Kind::Command),
@@ -506,4 +532,250 @@ fn nothing_matching_lists_nothing_and_enter_runs_nothing() {
     );
     assert!(out.order.is_empty());
     assert_eq!(out.run, None);
+}
+
+// ---- the control panel's settings (stage A2) ----------------------------------------------------
+
+/// The sources that draw the control panel's rows.
+const PANEL_SOURCES: [&str; 3] = [
+    include_str!("../../../../src/ui/panels.rs"),
+    include_str!("../../../../src/ui/method_list.rs"),
+    include_str!("../../../../src/ui/second_gpu.rs"),
+];
+
+fn msg_name(m: Msg) -> &'static str {
+    id::NAMES[m.0 as usize]
+}
+
+/// Whether a panel source rings `name`'s row: a `reveal_mark` with it, or the brightness rows'
+/// list of marks, rung after their loop.
+fn marked(name: &str) -> bool {
+    let ident = name.replace('-', "_");
+    let call = format!("id::{ident},");
+    // The brightness rows' marks, each its tuple's first element, on a line of its own.
+    PANEL_SOURCES.iter().flat_map(|s| s.lines()).any(|l| {
+        let t = l.trim_start();
+        (l.contains("reveal_mark(") && l.contains(&call))
+            || t.starts_with(&format!("({call}"))
+            || t == call
+    })
+}
+
+#[test]
+fn every_setting_has_its_own_id_an_english_name_and_a_marked_row() {
+    let english = crate::i18n::english();
+    let mut ids = HashSet::new();
+    let mut names = HashSet::new();
+    for st in SETTINGS {
+        assert!(ids.insert(st.id), "{}: the id is taken", st.id);
+        assert!(
+            names.insert(st.name.0),
+            "{}: another setting has its name (and so its mark)",
+            st.id
+        );
+        assert!(
+            !english.text(st.name).trim().is_empty(),
+            "{}: no English name",
+            st.id
+        );
+        if let Some(h) = st.hint {
+            assert!(
+                !english.text(h).trim().is_empty(),
+                "{}: an empty hover text",
+                st.id
+            );
+        }
+        assert!(
+            st.id.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
+            "{}",
+            st.id
+        );
+        // A section's own entry rings its header (`note_section`); every other row calls
+        // `reveal_mark` with its label.
+        let name = msg_name(st.name);
+        assert!(
+            st.name == st.section.name_id() || marked(name),
+            "{}: no `reveal_mark(ui, id::{}, ..)` in the panel's sources, so Enter cannot show it",
+            st.id,
+            name.replace('-', "_")
+        );
+    }
+}
+
+/// Panel labels the palette does not list as settings, each with why: each is found through the
+/// choice that shows it.
+const PANEL_NOT_LISTED: &[(&str, &str)] = &[
+    ("panel-tail-length", "a tail's length: under its Tail only"),
+    (
+        "panel-band-texture-amount",
+        "the band texture's own sliders: through Band texture",
+    ),
+    (
+        "panel-band-texture-near",
+        "the band texture's own sliders: through Band texture",
+    ),
+    (
+        "panel-stat-layer-blend",
+        "the layer's own rows: through Layer",
+    ),
+    (
+        "panel-stat-layer-contrast",
+        "the layer's own rows: through Layer",
+    ),
+    (
+        "panel-stat-layer-opacity",
+        "the layer's own rows: through Layer",
+    ),
+    ("panel-stat-bump-height", "the bump's height: through Bump"),
+    (
+        "panel-stat-gloss-amount",
+        "the gloss's amount: through Gloss",
+    ),
+    (
+        "panel-binary-decomposition-strength",
+        "its strength: through Binary decomposition",
+    ),
+    ("panel-trap-tail", "the trap's own rows: through Trap shape"),
+    ("panel-inside-trap", "the inside's trap: through Inside"),
+    (
+        "panel-trap-rotation",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-size",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-harmonics",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-rings",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-wave",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-lobes",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-amplitude",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-sides",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-edge-mode",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-edges",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-phase",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-phase-animate",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-drum-shape",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
+        "panel-trap-mode2",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    ("life-coloring", "a Life universe's own colorings"),
+    (
+        "panel-inside-palette",
+        "the inside's own rows: through Inside",
+    ),
+    ("panel-inside-fit", "the inside's own rows: through Inside"),
+    (
+        "panel-inside-period-shade",
+        "the inside's own rows: through Inside",
+    ),
+    (
+        "panel-inside-period-strength",
+        "the inside's own rows: through Inside",
+    ),
+];
+
+#[test]
+fn every_panel_row_is_a_setting_or_listed_as_not() {
+    let listed: HashSet<&str> = SETTINGS
+        .iter()
+        .flat_map(|st| [Some(st.name), st.hint])
+        .flatten()
+        .chain(
+            Cmd::ALL
+                .iter()
+                .flat_map(|c| [Some(c.name_id()), c.hint_id()])
+                .flatten(),
+        )
+        .map(msg_name)
+        .collect();
+    let rows = ["labelled(ui, &tr!(", "checkbox(", "Checkbox::new("];
+    let mut missing = Vec::new();
+    let mut found = 0;
+    for line in PANEL_SOURCES.iter().flat_map(|s| s.lines()) {
+        if line.trim_start().starts_with("//") || !rows.iter().any(|p| line.contains(p)) {
+            continue;
+        }
+        // The row's label is the first message on its line; a hover text may follow it there.
+        for name in tr_ids(line).into_iter().take(1) {
+            found += 1;
+            if !listed.contains(name.as_str()) && !PANEL_NOT_LISTED.iter().any(|(n, _)| *n == name)
+            {
+                missing.push(name);
+            }
+        }
+    }
+    assert!(
+        found > 60,
+        "only {found} rows found: the scan no longer reads the panel"
+    );
+    assert!(missing.is_empty(), "panel rows the palette does not know (a `Setting`, or PANEL_NOT_LISTED with why): {missing:?}");
+}
+
+#[test]
+fn panel_not_listed_names_only_labels_that_exist() {
+    for (name, _) in PANEL_NOT_LISTED {
+        assert!(
+            id::NAMES.contains(name),
+            "PANEL_NOT_LISTED names {name}, which the English file no longer has"
+        );
+    }
+}
+
+#[test]
+fn every_section_key_is_its_headers_id_salt() {
+    let panel = PANEL_SOURCES[0];
+    for s in [
+        Section::Navigate,
+        Section::Coloring,
+        Section::Quality,
+        Section::Masses,
+        Section::Effects,
+        Section::Overlays,
+        Section::Advanced,
+    ] {
+        assert!(
+            panel.contains(&format!("id_salt(\"{}\")", s.key())),
+            "{s:?}: no header keeps its state under {}",
+            s.key()
+        );
+        assert!(
+            panel.contains(&format!("Section::{s:?}, &")),
+            "{s:?}: its header does not note its state"
+        );
+    }
 }

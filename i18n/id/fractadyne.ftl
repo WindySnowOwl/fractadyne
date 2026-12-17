@@ -4414,3 +4414,11 @@ menu-help-find-hover = Mencari perintah menu, fraktal, metode pewarnaan, palet, 
 menu-toolbar-find-hover = Cari perintah (Ctrl+P)
 # Help ▸ Shortcuts: what Ctrl+P does.
 help-shortcuts-palette = Cari perintah, fraktal, pewarnaan, palet, tempat, atau topik bantuan menurut namanya
+# The kind of an entry that is a control panel setting, shown small beside its name.
+cmd-palette-kind-setting = Pengaturan
+# Why a setting is not shown: its row appears only with one coloring method. $method: the method's name. Enter shows the Method row.
+cmd-palette-needs-method = Ditampilkan dengan metode pewarnaan { $method }. Enter menunjukkan tempat memilihnya.
+# Why a setting is not shown: the fractal on screen has no such row. $family: the fractal's name.
+cmd-palette-not-for-family = Tidak ditampilkan untuk { $family }.
+# Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
+cmd-palette-needs-dual = Ditampilkan dalam tampilan ganda: { $path }.

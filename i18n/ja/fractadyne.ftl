@@ -4420,3 +4420,11 @@ menu-help-find-hover = メニューのコマンド、フラクタル、着色方
 menu-toolbar-find-hover = コマンドを検索（Ctrl+P）
 # Help ▸ Shortcuts: what Ctrl+P does.
 help-shortcuts-palette = コマンド、フラクタル、着色、パレット、場所、ヘルプの項目を名前で検索
+# The kind of an entry that is a control panel setting, shown small beside its name.
+cmd-palette-kind-setting = 設定
+# Why a setting is not shown: its row appears only with one coloring method. $method: the method's name. Enter shows the Method row.
+cmd-palette-needs-method = 着色方法「{ $method }」のときに表示されます。Enter で選ぶ場所を示します。
+# Why a setting is not shown: the fractal on screen has no such row. $family: the fractal's name.
+cmd-palette-not-for-family = { $family } では表示されません。
+# Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
+cmd-palette-needs-dual = デュアルビューで表示されます：{ $path }。

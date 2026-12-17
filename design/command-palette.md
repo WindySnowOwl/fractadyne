@@ -464,3 +464,35 @@ crate's round trip of `palette_recent`. UI walk: `palette-open`, `-find`, `-run`
 `-language`, `-english`. Sabotaged: Enter not taken, English names not searched, a menu item
 without an entry: the matching unit tests and walk steps failed; running an entry that cannot run, on
 its own (Enter's break had hidden it): `palette-unavailable` failed.
+
+## 11. Built: stage A2 (2026-12-17, `feat/palette-settings`)
+
+`SETTINGS` in `ui/command_palette.rs`: 74 control panel rows, each with its section, when it is drawn
+(`Shown`) and, for 25 of them, the on/off field Ctrl+Enter flips (`Flip`). Each row calls
+`reveal_mark(ui, id::<its label>, &response)` once; a section's own entry (the masses) rings its
+header through `note_section`. `SessionState::panel_sections` keeps each section open or closed
+(B7, §4.7), applied at the panel's first drawing; Effects and Overlays open at start when something
+in them is on, unless the session kept them closed. 4 new messages in all 15 languages.
+
+Where it differs from §3.6 and §4.7:
+
+- **The conditions are the panel's own.** `band_rows_shown`, `stripe_rows_shown`,
+  `orbit_shape_rows_shown`, `trap_row_shown`, `angle_rows_shown` (`ui/panels.rs`) replaced the
+  inline tests the panel had, and the palette calls the same functions, so it cannot list as shown
+  a row the panel hides.
+- **Only hidden rows are unavailable.** A row the panel draws grayed (Effects without a distance
+  estimate, Speed while nothing animates) is shown as any other: the panel's own hover says why.
+- **Not every row is a setting.** A choice's own rows (a trap shape's parameters, a texture's
+  strength, a tail's length, the inside's palette) are found through the choice; the unit test lists
+  each such label with why (`PANEL_NOT_LISTED`, 30), and fails on a new panel row in neither list.
+- **Ties put a command first** (`kind_rank`): with settings indexed, "auto-zoom" matched the shorter
+  "Auto-zoom target" before the Tools command, and `palette-unavailable` failed until it did.
+- **Not indexed yet**: the masses' and the mirrors' own rows (one set per mass or element), and the
+  formula library's entries (applying one is not a single call yet).
+
+Checks: unit tests (every setting's id, name and mark; the panel's rows against the table; each
+section's key; command before setting on a tie), the state crate's round trip of `panel_sections`,
+and walk steps `palette-reveal`, `-reveal-instead`, `-flip`, `panel-sections-kept`. Sabotaged at
+once, one break per check: a reveal not opening its section, a hidden setting not showing the Method
+row, Ctrl+Enter not flipping, the kept sections not applied, Cycle's mark removed: each failed its
+check, and only its check.

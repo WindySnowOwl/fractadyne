@@ -4754,3 +4754,11 @@ menu-help-find-hover = Шукає за назвою команди меню, ф�
 menu-toolbar-find-hover = Знайти команду (Ctrl+P)
 # Help ▸ Shortcuts: what Ctrl+P does.
 help-shortcuts-palette = Знайти за назвою команду, фрактал, розфарбування, палітру, місце чи розділ довідки
+# The kind of an entry that is a control panel setting, shown small beside its name.
+cmd-palette-kind-setting = Налаштування
+# Why a setting is not shown: its row appears only with one coloring method. $method: the method's name. Enter shows the Method row.
+cmd-palette-needs-method = Показується з методом розфарбування «{ $method }». Enter показує, де його вибрати.
+# Why a setting is not shown: the fractal on screen has no such row. $family: the fractal's name.
+cmd-palette-not-for-family = Не показується для { $family }.
+# Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
+cmd-palette-needs-dual = Показується в подвійному вигляді: { $path }.
