@@ -12,6 +12,11 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The mirrors and lenses showcase has a chapter of orbits through a lens** (`tours/optics-showcase.toml`,
+  now 3 min 40 s). Every orbit starts at 0, so the first steps of nine orbits are rays from one point:
+  as a lens across them gains power they leave it parallel, meet at a point beyond it, and then
+  spread. The star-shaped orbit of the mirror's example is drawn in by a converging lens and thrown
+  out by a spreading one, and a parabolic mirror sends the rays from its focus back parallel.
 - **Fixed: a frame of a dual-view tour reopened with the wrong split and Julia pane.** A rendered
   frame carries its view, so opening it in the app goes to the same place. A dual-view frame
   carried the divider and the Julia pane of the session the tour was rendered from, not the ones
