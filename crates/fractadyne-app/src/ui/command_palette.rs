@@ -111,6 +111,10 @@ pub(crate) struct Entry {
     pub(crate) name: String,
     /// The same name in English, searched too ("" when it is the same or has no message).
     pub(crate) english: String,
+    /// Searched as its name is, not shown: a row under a heading inside its section is found by
+    /// the heading and its label together ("Auto-zoom priority" finds Priority under Auto-zoom).
+    /// "" for most.
+    pub(crate) alias: String,
     /// Its hover text: the first line is shown, all of it is searched.
     pub(crate) hint: String,
     /// Where it lives: a menu, "File ▸ Settings", the toolbar.
@@ -606,6 +610,18 @@ fn english_of(m: Msg) -> String {
     }
 }
 
+/// A heading and a label as one phrase, as a one-line label would say it: with a space between,
+/// or none in a script written without spaces between words (`Jpan`, `Hans`, `Hant`: 自动缩放 and
+/// 优先级 make 自动缩放优先级). `script` is the language's ISO 15924 code.
+pub(crate) fn heading_and_label(script: &str, heading: &str, label: &str) -> String {
+    let sep = if matches!(script, "Jpan" | "Hans" | "Hant" | "Thai" | "Khmr") {
+        ""
+    } else {
+        " "
+    };
+    format!("{heading}{sep}{label}")
+}
+
 // ---- matching (design §3.4) -------------------------------------------------------------------
 
 /// `s` folded for comparing: lowercase, Latin accents and combining marks dropped, so "lumiere"
@@ -703,10 +719,10 @@ pub(crate) fn score_text(q: &str, text: &str) -> u32 {
     0
 }
 
-/// One entry's score for folded `q`: its name first, then its English name a little below, then its
-/// hover text far below either.
+/// One entry's score for folded `q`: its name (or its alias) first, then its English name a little
+/// below, then its hover text far below either.
 pub(crate) fn score_entry(q: &str, e: &Entry) -> u32 {
-    let name = score_text(q, &fold(&e.name));
+    let name = score_text(q, &fold(&e.name)).max(score_text(q, &fold(&e.alias)));
     let english = score_text(q, &fold(&e.english)).saturating_sub(100);
     let hint = if fold(&e.hint).contains(q) { 100 } else { 0 };
     name.max(english).max(hint)
@@ -1061,6 +1077,7 @@ impl FractadyneApp {
                 kind: Kind::Command,
                 name,
                 english,
+                alias: String::new(),
                 hint,
                 place: Home::Fractal.label(),
                 keys: "",
@@ -1088,6 +1105,7 @@ impl FractadyneApp {
                 kind: Kind::Fractal,
                 name: k.display_name(),
                 english: String::new(),
+                alias: String::new(),
                 hint: k.menu_hint(),
                 place: Home::Fractal.label(),
                 keys: "",
@@ -1112,6 +1130,7 @@ impl FractadyneApp {
                 kind: Kind::Method,
                 name: m.label(),
                 english: english_of(method_msg(m)),
+                alias: String::new(),
                 hint: crate::ui::method_list::group_label(m.group()),
                 place: format!("{} ▸ {}", tr!(menu_color), tr!(menu_color_method)),
                 keys: "",
@@ -1128,6 +1147,7 @@ impl FractadyneApp {
                 kind: Kind::Palette,
                 name: p.name.to_string(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: palette_place.clone(),
                 keys: "",
@@ -1142,6 +1162,7 @@ impl FractadyneApp {
                 kind: Kind::Palette,
                 name: sg.name.clone(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: palette_place.clone(),
                 keys: "",
@@ -1175,6 +1196,7 @@ impl FractadyneApp {
                 kind: Kind::Palette,
                 name,
                 english: english_of(msg),
+                alias: String::new(),
                 hint: if action == Action::Binary {
                     tr!(menu_color_binary_hover)
                 } else {
@@ -1194,6 +1216,7 @@ impl FractadyneApp {
                 kind: Kind::Place,
                 name: name.to_string(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: Home::Navigate.label(),
                 keys: "",
@@ -1209,6 +1232,7 @@ impl FractadyneApp {
                 kind: Kind::Place,
                 name: name.to_string(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: exact_place.clone(),
                 keys: "",
@@ -1223,6 +1247,7 @@ impl FractadyneApp {
                 kind: Kind::Bookmark,
                 name: b.name.clone(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: Home::NavigateBookmarks.label(),
                 keys: "",
@@ -1245,6 +1270,7 @@ impl FractadyneApp {
                 } else {
                     english.to_string()
                 },
+                alias: String::new(),
                 name,
                 hint: String::new(),
                 place: tr!(app_help_title),
@@ -1294,6 +1320,7 @@ impl FractadyneApp {
             kind: Kind::Command,
             name,
             english,
+            alias: String::new(),
             hint,
             place: c.home().label(),
             keys: c.keys(),
@@ -1690,8 +1717,21 @@ pub(crate) struct Setting {
     pub(crate) name: Msg,
     pub(crate) hint: Option<Msg>,
     pub(crate) section: Section,
+    /// The small heading its row is under inside its section, if any (Navigate's Auto-zoom): the
+    /// row's label leaves it out, so the palette shows it in the row's place and searches it too.
+    pub(crate) group: Option<Msg>,
     pub(crate) shown: Shown,
     pub(crate) flip: Option<Flip>,
+}
+
+impl Setting {
+    /// The same setting, its row under `heading` inside its section.
+    const fn under(self, heading: Msg) -> Setting {
+        Setting {
+            group: Some(heading),
+            ..self
+        }
+    }
 }
 
 const fn s(
@@ -1707,6 +1747,7 @@ const fn s(
         name,
         hint,
         section,
+        group: None,
         shown,
         flip,
     }
@@ -1750,7 +1791,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Shown::Always,
         Some(Flip::ClickZoomSnap),
     ),
-    // Auto-zoom's group, at the end of Navigate (stage B2).
+    // Auto-zoom's group, at the end of Navigate (stage B2): its rows' labels leave out "Auto-zoom".
     s(
         "dive-limit",
         id::panel_dive_limit,
@@ -1758,7 +1799,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Navigate,
         Shown::Always,
         None,
-    ),
+    )
+    .under(id::panel_autozoom_group),
     s(
         "auto-zoom-priority",
         id::panel_autopilot_priority,
@@ -1766,7 +1808,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Navigate,
         Shown::Always,
         None,
-    ),
+    )
+    .under(id::panel_autozoom_group),
     s(
         "auto-zoom-target",
         id::panel_autopilot_target,
@@ -1774,7 +1817,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Navigate,
         Shown::Always,
         None,
-    ),
+    )
+    .under(id::panel_autozoom_group),
     s(
         "show-auto-zoom-target",
         id::menu_view_zoom_target,
@@ -1782,7 +1826,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Navigate,
         Shown::Always,
         Some(Flip::ZoomTarget),
-    ),
+    )
+    .under(id::panel_autozoom_group),
     s(
         "method",
         id::panel_method,
@@ -2448,23 +2493,50 @@ impl FractadyneApp {
         }
     }
 
-    /// The palette's entries for the settings.
+    /// The palette's entries for the settings. A row under a heading inside its section shows the
+    /// heading in its place, and is found by the heading and its label together too.
     pub(crate) fn setting_entries(&self) -> Vec<Entry> {
         let controls = tr!(panel_title);
+        let script = crate::i18n::active().script.clone();
         SETTINGS
             .iter()
             .enumerate()
-            .map(|(i, st)| Entry {
-                id: format!("setting.{}", st.id),
-                kind: Kind::Setting,
-                name: crate::i18n::text(st.name),
-                english: english_of(st.name),
-                hint: st.hint.map(crate::i18n::text).unwrap_or_default(),
-                place: format!("{controls} ▸ {}", crate::i18n::text(st.section.name_id())),
-                keys: "",
-                state: st.flip.map(|f| self.flip_state(f)),
-                unavailable: self.setting_hidden(st).map(|(why, _)| why),
-                action: Action::Setting(i),
+            .map(|(i, st)| {
+                let name = crate::i18n::text(st.name);
+                let section = crate::i18n::text(st.section.name_id());
+                let (place, alias, english) = match st.group {
+                    None => (
+                        format!("{controls} ▸ {section}"),
+                        String::new(),
+                        english_of(st.name),
+                    ),
+                    Some(g) => {
+                        let heading = crate::i18n::text(g);
+                        let english = english_of(st.name);
+                        (
+                            format!("{controls} ▸ {section} ▸ {heading}"),
+                            heading_and_label(&script, &heading, &name),
+                            if english.is_empty() {
+                                english
+                            } else {
+                                heading_and_label("Latn", &english_of(g), &english)
+                            },
+                        )
+                    }
+                };
+                Entry {
+                    id: format!("setting.{}", st.id),
+                    kind: Kind::Setting,
+                    name,
+                    english,
+                    alias,
+                    hint: st.hint.map(crate::i18n::text).unwrap_or_default(),
+                    place,
+                    keys: "",
+                    state: st.flip.map(|f| self.flip_state(f)),
+                    unavailable: self.setting_hidden(st).map(|(why, _)| why),
+                    action: Action::Setting(i),
+                }
             })
             .collect()
     }

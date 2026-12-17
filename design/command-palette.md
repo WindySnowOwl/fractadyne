@@ -512,9 +512,17 @@ from all 15 language files. In the palette, Show auto-zoom target is now a setti
 B3's other items wait for their stages: the live render panel's opacity slider (B4) and drawing the
 menus' on/off items from the table (A3).
 
-Not changed: the moved rows keep their labels ("Auto-zoom dive limit" under the Auto-zoom heading),
-so a palette search for "auto-zoom" still finds all four; the dive limit's row is wider than its
-neighbors, as it was in Advanced.
+The moved rows first kept their labels ("Auto-zoom dive limit" under the Auto-zoom heading). The
+user, 2026-12-17: "Trim auto zoom prefix": they read Dive limit, Priority, Target and Show target in
+all 15 languages. A setting now has a `group` (`Setting::under`): the palette shows the heading in
+its place (Controls ▸ Navigate ▸ Auto-zoom) and searches the heading and the label together
+(`Entry::alias`, joined without a space in Japanese and Chinese, `heading_and_label`), so "auto-zoom
+priority" still finds Priority, and the English alias does the same in another language. The Help
+topic on auto-zoom said priority was "in the right panel (or under Tools)", stale since B2: it now
+says where the group is, in all 15 languages. Unit tests: a grouped row found by the heading and
+label; the join; every grouped setting drawn under its heading and the rest of its section above it.
+Sabotaged: the alias not searched, and Show target's group dropped: each failed its own test, and
+only that one.
 
 Checks: a unit test that every setting's row is drawn inside the section its entry names, following
 helper functions (and `method_list.rs`, `second_gpu.rs`) back to `draw_right_panel`, so a regrouping

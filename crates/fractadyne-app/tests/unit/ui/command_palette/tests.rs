@@ -11,6 +11,7 @@ fn entry(id: &str, name: &str, kind: Kind) -> Entry {
         kind,
         name: name.into(),
         english: String::new(),
+        alias: String::new(),
         hint: String::new(),
         place: String::new(),
         keys: "",
@@ -81,6 +82,51 @@ fn the_name_beats_the_english_name_which_beats_the_hover_text() {
     assert_eq!(ids(&es, &rank(&es, "gallery", &[])), ["c", "a", "b"]);
     // Accents and case do not matter.
     assert_eq!(ids(&es, &rank(&es, "GALERIE", &[])), ["a"]);
+}
+
+#[test]
+fn a_row_under_a_heading_is_found_by_the_heading_and_its_label() {
+    // Priority under the Auto-zoom heading: its label alone, and the two together as the old
+    // one-line label said it, both find it; the alias is searched, not shown.
+    let mut p = entry("setting.auto-zoom-priority", "Priority", Kind::Setting);
+    p.alias = heading_and_label("Latn", "Auto-zoom", "Priority");
+    let es = vec![
+        entry("tools.auto-zoom", "Auto-zoom (autopilot)", Kind::Command),
+        p,
+        entry("setting.other", "Palette priority", Kind::Setting),
+    ];
+    assert_eq!(
+        ids(&es, &rank(&es, "auto-zoom priority", &[]))[0],
+        "setting.auto-zoom-priority"
+    );
+    assert_eq!(
+        ids(&es, &rank(&es, "priority", &[]))[0],
+        "setting.auto-zoom-priority"
+    );
+    // "auto-zoom" alone still puts the command first.
+    assert_eq!(
+        ids(&es, &rank(&es, "auto-zoom", &[])),
+        ["tools.auto-zoom", "setting.auto-zoom-priority"]
+    );
+}
+
+#[test]
+fn a_heading_and_a_label_join_as_their_script_writes_them() {
+    assert_eq!(
+        heading_and_label("Latn", "Auto-zoom", "Dive limit"),
+        "Auto-zoom Dive limit"
+    );
+    assert_eq!(heading_and_label("Kore", "자동 줌", "목표"), "자동 줌 목표");
+    // No space where words are not spaced: the old label, 自动缩放优先级, is found whole.
+    assert_eq!(
+        heading_and_label("Hans", "自动缩放", "优先级"),
+        "自动缩放优先级"
+    );
+    assert_eq!(
+        heading_and_label("Jpan", "自動ズーム", "目標"),
+        "自動ズーム目標"
+    );
+    assert_eq!(score_text("自动缩放优先级", "自动缩放优先级"), 1000);
 }
 
 #[test]
@@ -856,6 +902,69 @@ fn every_setting_is_drawn_inside_its_section() {
     assert!(
         checked > 60,
         "only {checked} settings checked: the scan no longer reads the panel"
+    );
+}
+
+/// A setting with a `group` is drawn under that heading, and the rest of its section above it: the
+/// palette shows the heading in the row's place and the row's label leaves it out, so a row on the
+/// wrong side of the heading reads as something else. A heading's group runs to its section's end.
+#[test]
+fn every_grouped_setting_is_drawn_under_its_heading() {
+    let panel = PANEL_SOURCES[0];
+    let line_of = |p: &str| {
+        let at: Vec<usize> = panel
+            .lines()
+            .enumerate()
+            .filter(|(_, l)| l.contains(p) && !l.trim_start().starts_with("//"))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(at.len(), 1, "`{p}` is on {} lines of panels.rs", at.len());
+        at[0]
+    };
+    let mut groups: Vec<Msg> = SETTINGS.iter().filter_map(|s| s.group).collect();
+    groups.dedup();
+    let mut grouped = 0;
+    let mut outside = 0;
+    for g in groups {
+        let heading = line_of(&format!("tr!({})", msg_name(g).replace('-', "_")));
+        for st in SETTINGS {
+            if st.name == st.section.name_id() {
+                continue;
+            }
+            let end = line_of(&format!("note_section(ui, Section::{:?}, &", st.section));
+            let start = line_of(&format!("id_salt(\"{}\")", st.section.key()));
+            if !(start..end).contains(&heading) {
+                continue;
+            }
+            for (src, line) in mark_lines(msg_name(st.name)) {
+                let mut at = Vec::new();
+                drawn_at(src, line, 0, &mut at);
+                for l in at {
+                    let under = heading < l && l < end;
+                    let (l, h) = (l + 1, heading + 1);
+                    if st.group == Some(g) {
+                        assert!(
+                            under,
+                            "{}: drawn at line {l}, not under its heading (line {h})",
+                            st.id
+                        );
+                        grouped += 1;
+                    } else {
+                        assert!(
+                            !under,
+                            "{}: drawn at line {l}, under line {h}'s heading: no `group`",
+                            st.id
+                        );
+                        outside += 1;
+                    }
+                }
+            }
+        }
+    }
+    // Anti-vacuity: Auto-zoom's four rows, and Navigate's rows above them.
+    assert!(
+        grouped >= 4 && outside >= 3,
+        "{grouped} grouped and {outside} other rows checked"
     );
 }
 

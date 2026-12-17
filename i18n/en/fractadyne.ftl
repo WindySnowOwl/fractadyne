@@ -228,7 +228,7 @@ menu-view-minimap-hover = Show a small home-view overview with a "you are here" 
 menu-view-perf-panel = Performance panel
 menu-view-timestamp = Show timestamp
 menu-view-timestamp-hover = Draw a large elapsed-time clock over the view. It reads the same "+12.345s" the log stamps every line with, so a screen recording of a problem that only shows itself in motion can be lined up against the log frame by frame. Off by default.
-menu-view-zoom-target = Show auto-zoom target
+menu-view-zoom-target = Show target
 menu-view-zoom-target-hover = While the auto-zoom runs, outline the region of the view it is zooming into — the part that will fill the screen after a few more magnifications — with lines from its corners to the corners of the screen, and a ring on the point it is steering toward. Off by default.
 menu-view-live-panel = Live render panel
 menu-view-live-panel-hover = A front panel over the view that shows the live renderer at work: what each frame dispatched, how old the picture on screen is, the walk through the iteration bands, the reference builders, and the machine underneath. B cycles it, and the × in its corner closes it; drag it to any corner; hover an instrument for what it means and what healthy and troubled look like.
@@ -1533,7 +1533,7 @@ help-key-hold-shift-space = Hold Shift+Space
 help-nav-hold-shift-space = Smoothly zoom out.
 help-nav-continuous-text = The Zoom-home button animates a gentle fly-back to the full view. "Zoom speed" in the right panel sets the continuous-zoom rate.
 help-nav-autopilot = Autopilot
-help-nav-autopilot-text = Press A (or Tools → "Auto-zoom (autopilot)") for a hands-free dive: it picks a point on the fractal's edge where the detail is densest, preferring the middle of the view, and glides into it while easing it to the center of the screen. It keeps that target while it stays interesting and turns smoothly toward richer structure when some appears. Any navigation input — or Esc — stops it. "Auto-zoom priority" in the right panel (or under Tools) chooses what it puts first: Speed zooms at the set rate and refreshes the screen as soon as a frame with detail is ready; Quality shows only fully resolved full-resolution frames and slows the zoom as needed so the picture never magnifies far before the next one lands. Either way the screen never shows a blank or single-color frame: a refresh that has not yet resolved any detail stays hidden behind the last one. "Auto-zoom target" chooses what it aims at: Detail (the richest edge in view, re-chosen as it goes) or Misiurewicz point — it finds the nearest Misiurewicz point, solves it to the dive limit's depth while holding still, then dives exactly into it; the structure around such a point repeats every few octaves forever, so that dive never dead-ends (Mandelbrot set only).
+help-nav-autopilot-text = Press A (or Tools → "Auto-zoom (autopilot)") for a hands-free dive: it picks a point on the fractal's edge where the detail is densest, preferring the middle of the view, and glides into it while easing it to the center of the screen. It keeps that target while it stays interesting and turns smoothly toward richer structure when some appears. Any navigation input — or Esc — stops it. Its settings are at the end of the right panel's Navigate section, under Auto-zoom. "Priority" chooses what it puts first: Speed zooms at the set rate and refreshes the screen as soon as a frame with detail is ready; Quality shows only fully resolved full-resolution frames and slows the zoom as needed so the picture never magnifies far before the next one lands. Either way the screen never shows a blank or single-color frame: a refresh that has not yet resolved any detail stays hidden behind the last one. "Target" chooses what it aims at: Detail (the richest edge in view, re-chosen as it goes) or Misiurewicz point — it finds the nearest Misiurewicz point, solves it to the dive limit's depth while holding still, then dives exactly into it; the structure around such a point repeats every few octaves forever, so that dive never dead-ends (Mandelbrot set only).
 help-nav-history = History & precise moves
 help-nav-undo = Undo the previous view.
 help-nav-redo = Redo.
@@ -3651,14 +3651,14 @@ panel-series-approx = Series approximation
 panel-series-approx-hover = Seed the perturbation from a polynomial to skip early iterations, where BLA isn't active (df32 depths, Multibrot, BLA off). Identical output; turn off to compare.
 panel-glitch-correct = Glitch correction (export)
 panel-glitch-correct-hover = Multi-reference glitch correction for exported images: detects perturbation glitches and re-renders those pixels against extra references until clean. On by default. Exports up to ~32 MP (non-aux coloring); larger images and the live view use the plain path. Never used for Mandelbrot or Multibrot views (outside Julia mode): checked against an exact calculation, it fixed nothing there and cost up to 5x the export time.
-panel-dive-limit = Auto-zoom dive limit
+panel-dive-limit = Dive limit
 panel-dive-limit-hover = Depth where auto-zoom (A key) stops. Up to ~1e271× it glides smoothly; deeper, it switches to a choppy stepped dive to reach extreme depth quickly.
 # Followed by two choices, Speed and Quality.
-panel-autopilot-priority = Auto-zoom priority
+panel-autopilot-priority = Priority
 panel-priority-speed-hover = Zoom at the set speed. The screen refreshes as soon as a frame with detail is ready, at whatever resolution keeps refreshes coming (below the Min motion resolution floor if the zoom outruns the render); between refreshes the last frame follows the zoom and softens.
 panel-priority-quality-hover = Every refresh is a fully resolved full-resolution frame, and the zoom slows down as needed so the frame on screen never magnifies far before the next one lands. A slower dive that is crisp at every moment.
 # Followed by two choices, Detail and Misiurewicz point.
-panel-autopilot-target = Auto-zoom target
+panel-autopilot-target = Target
 panel-target-detail-hover = Dive toward the richest structure on the fractal's edge in view, re-choosing the target as the dive goes.
 panel-target-misiurewicz-hover = Find the nearest Misiurewicz point (a spiral center whose structure repeats forever) and dive exactly into it. The dive first holds still while the point is solved to the dive limit's depth — a moment at ordinary depths, longer past 1e1000×. Mandelbrot set only.
 panel-work-budget = Live render budget
@@ -4677,4 +4677,5 @@ cmd-palette-not-for-family = Not shown for { $family }.
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = Shown in the dual view: { $path }.
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+# The four rows under it leave "auto-zoom" out of their labels (panel-dive-limit, panel-autopilot-priority, panel-autopilot-target, menu-view-zoom-target): the heading says it.
 panel-autozoom-group = Auto-zoom

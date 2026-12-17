@@ -208,7 +208,7 @@ and growing gently when real frames run cheap, floored at the user's `min_motion
   56×56 iteration field, steers toward the boundary/gradient-richest cell, and dives. Smooth glide up
   to a "smooth regime" (log₂ 900 ≈ 1e271×); past that it switches to a **stepped dive** (jump ×4 →
   render a real frame → hold it while the next computes) with adaptive re-evaluation, so it reaches
-  extreme depth without blanking. A user **dive limit** (Navigation slider, persisted, 1e30×–1e5000×)
+  extreme depth without blanking. A user **dive limit** (Navigate ▸ Auto-zoom slider, persisted, 1e30×–1e5000×)
   sets where it stops; A / 🛸 toolbar button / Esc control it.
 
 ---
