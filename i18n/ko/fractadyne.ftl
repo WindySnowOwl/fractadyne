@@ -361,16 +361,10 @@ menu-tools-no-nucleus = Fractadyne에는 { $name }용 미니브로트 솔버가 
 menu-tools-autopilot = 자동 줌(자동 조종)
 menu-tools-autopilot-stop = 자동 조종 중지
 menu-tools-autopilot-hover = 손을 쓰지 않는 연속 딥 줌: 디테일이 가장 풍부한 영역을 향해 다이브하며, 진행하면서 방향을 다시 잡습니다. 탐색 입력이 하나라도 있으면 멈춥니다.
-menu-tools-priority = 우선순위:
 menu-tools-priority-speed = 속도
-menu-tools-priority-speed-hover = 설정한 속도로 줌하고, 디테일이 있는 첫 프레임으로 갱신합니다.
 menu-tools-priority-quality = 품질
-menu-tools-priority-quality-hover = 완전히 렌더링된 프레임만 표시하며, 줌이 그 프레임을 기다립니다.
-menu-tools-target = 목표:
 menu-tools-target-detail = 디테일
-menu-tools-target-detail-hover = 뷰에서 가장 풍부한 경계로, 다이브하는 동안 다시 고릅니다.
 menu-tools-target-misiurewicz = Misiurewicz 점
-menu-tools-target-misiurewicz-hover = 가장 가까운 Misiurewicz 점을 한 번 구한 뒤 정확히 그 점으로 다이브합니다(Mandelbrot만).
 menu-tools-orbits = 궤도 오버레이
 menu-tools-orbits-hover = 커서 아래 점의 반복 경로를 그립니다. 애니메이션 옵션: 컨트롤 패널 ▸ 오버레이.
 menu-tools-orbits-normalize = 정규화(뷰에 맞춤)
@@ -4421,3 +4415,5 @@ cmd-palette-needs-method = 채색 방식 { $method }에서 표시됩니다. Ente
 cmd-palette-not-for-family = { $family }에서는 표시되지 않습니다.
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = 이중 보기에서 표시됩니다: { $path }.
+# The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+panel-autozoom-group = 자동 줌

@@ -171,7 +171,6 @@ pub(crate) enum Cmd {
     Minimap,
     PerfPanel,
     Timestamp,
-    ZoomTarget,
     LivePanel,
     Watermark,
     PreviewMethods,
@@ -247,7 +246,7 @@ impl Home {
 }
 
 impl Cmd {
-    pub(crate) const ALL: [Cmd; 64] = [
+    pub(crate) const ALL: [Cmd; 63] = [
         Cmd::OpenView,
         Cmd::Gallery,
         Cmd::Export,
@@ -272,7 +271,6 @@ impl Cmd {
         Cmd::Minimap,
         Cmd::PerfPanel,
         Cmd::Timestamp,
-        Cmd::ZoomTarget,
         Cmd::LivePanel,
         Cmd::Watermark,
         Cmd::PreviewMethods,
@@ -341,7 +339,6 @@ impl Cmd {
             Cmd::Minimap => "view.minimap",
             Cmd::PerfPanel => "view.performance",
             Cmd::Timestamp => "view.timestamp",
-            Cmd::ZoomTarget => "view.auto-zoom-target",
             Cmd::LivePanel => "view.live-panel",
             Cmd::Watermark => "view.watermark",
             Cmd::PreviewMethods => "color.preview-methods",
@@ -411,7 +408,6 @@ impl Cmd {
             Cmd::Minimap => id::menu_view_minimap,
             Cmd::PerfPanel => id::menu_view_perf_panel,
             Cmd::Timestamp => id::menu_view_timestamp,
-            Cmd::ZoomTarget => id::menu_view_zoom_target,
             Cmd::LivePanel => id::menu_view_live_panel,
             Cmd::Watermark => id::menu_view_watermark,
             Cmd::PreviewMethods => id::method_sheet_open,
@@ -473,7 +469,6 @@ impl Cmd {
             Cmd::ControlPanel => id::menu_view_control_panel_hover,
             Cmd::Minimap => id::menu_view_minimap_hover,
             Cmd::Timestamp => id::menu_view_timestamp_hover,
-            Cmd::ZoomTarget => id::menu_view_zoom_target_hover,
             Cmd::LivePanel => id::menu_view_live_panel_hover,
             Cmd::Watermark => id::menu_view_watermark_hover,
             Cmd::PreviewMethods => id::method_sheet_open_hover,
@@ -532,7 +527,6 @@ impl Cmd {
             | Cmd::Minimap
             | Cmd::PerfPanel
             | Cmd::Timestamp
-            | Cmd::ZoomTarget
             | Cmd::LivePanel
             | Cmd::Watermark => Home::View,
             Cmd::PreviewMethods
@@ -1316,7 +1310,6 @@ impl FractadyneApp {
             Cmd::Minimap => self.dialogs.minimap,
             Cmd::PerfPanel => self.perf.enabled,
             Cmd::Timestamp => self.render_cfg.show_timestamp,
-            Cmd::ZoomTarget => self.render_cfg.show_zoom_target,
             Cmd::Watermark => self.watermark,
             Cmd::AutoZoom => self.autopilot.active,
             Cmd::OrbitOverlay => self.anim.show_orbits,
@@ -1390,7 +1383,6 @@ impl FractadyneApp {
             Cmd::Minimap => self.dialogs.minimap = !self.dialogs.minimap,
             Cmd::PerfPanel => self.perf.enabled = !self.perf.enabled,
             Cmd::Timestamp => self.render_cfg.show_timestamp = !self.render_cfg.show_timestamp,
-            Cmd::ZoomTarget => self.render_cfg.show_zoom_target = !self.render_cfg.show_zoom_target,
             Cmd::LivePanel => self.blinken.cycle(),
             Cmd::Watermark => self.watermark = !self.watermark,
             Cmd::PreviewMethods => self.method_sheet.open = true,
@@ -1663,6 +1655,7 @@ pub(crate) enum Shown {
 pub(crate) enum Flip {
     SnapZoom,
     ClickZoomSnap,
+    ZoomTarget,
     StripeTail,
     BinaryDecomposition,
     PaletteAa,
@@ -1756,6 +1749,39 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Navigate,
         Shown::Always,
         Some(Flip::ClickZoomSnap),
+    ),
+    // Auto-zoom's group, at the end of Navigate (stage B2).
+    s(
+        "dive-limit",
+        id::panel_dive_limit,
+        Some(id::panel_dive_limit_hover),
+        Navigate,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "auto-zoom-priority",
+        id::panel_autopilot_priority,
+        None,
+        Navigate,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "auto-zoom-target",
+        id::panel_autopilot_target,
+        None,
+        Navigate,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "show-auto-zoom-target",
+        id::menu_view_zoom_target,
+        Some(id::menu_view_zoom_target_hover),
+        Navigate,
+        Shown::Always,
+        Some(Flip::ZoomTarget),
     ),
     s(
         "method",
@@ -2254,30 +2280,6 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Some(Flip::GlitchCorrect),
     ),
     s(
-        "dive-limit",
-        id::panel_dive_limit,
-        Some(id::panel_dive_limit_hover),
-        Advanced,
-        Shown::Always,
-        None,
-    ),
-    s(
-        "auto-zoom-priority",
-        id::panel_autopilot_priority,
-        None,
-        Advanced,
-        Shown::Always,
-        None,
-    ),
-    s(
-        "auto-zoom-target",
-        id::panel_autopilot_target,
-        None,
-        Advanced,
-        Shown::Always,
-        None,
-    ),
-    s(
         "live-budget",
         id::panel_work_budget,
         Some(id::panel_work_budget_hover),
@@ -2387,6 +2389,7 @@ impl FractadyneApp {
         match f {
             Flip::SnapZoom => self.render_cfg.snap_zoom,
             Flip::ClickZoomSnap => self.click_zoom_snap,
+            Flip::ZoomTarget => self.render_cfg.show_zoom_target,
             Flip::StripeTail => self.coloring.stripe_tail,
             Flip::BinaryDecomposition => self.coloring.binary_decomposition,
             Flip::PaletteAa => self.coloring.palette_aa,
@@ -2418,6 +2421,7 @@ impl FractadyneApp {
         match f {
             Flip::SnapZoom => &mut self.render_cfg.snap_zoom,
             Flip::ClickZoomSnap => &mut self.click_zoom_snap,
+            Flip::ZoomTarget => &mut self.render_cfg.show_zoom_target,
             Flip::StripeTail => &mut self.coloring.stripe_tail,
             Flip::BinaryDecomposition => &mut self.coloring.binary_decomposition,
             Flip::PaletteAa => &mut self.coloring.palette_aa,

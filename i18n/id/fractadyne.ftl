@@ -361,16 +361,10 @@ menu-tools-no-nucleus = Fractadyne tidak memiliki pemecah minibrot untuk { $name
 menu-tools-autopilot = Zoom otomatis (autopilot)
 menu-tools-autopilot-stop = Hentikan autopilot
 menu-tools-autopilot-hover = Zoom dalam berkelanjutan tanpa campur tangan: menyelam ke wilayah yang paling kaya detail, sambil terus mengoreksi arah. Masukan navigasi apa pun akan menghentikannya.
-menu-tools-priority = Prioritas:
 menu-tools-priority-speed = Kecepatan
-menu-tools-priority-speed-hover = Zoom pada kecepatan yang diatur; segarkan dengan bingkai pertama yang memiliki detail.
 menu-tools-priority-quality = Kualitas
-menu-tools-priority-quality-hover = Hanya bingkai yang terselesaikan penuh; zoom menunggu bingkai itu.
-menu-tools-target = Target:
 menu-tools-target-detail = Detail
-menu-tools-target-detail-hover = Tepi yang paling kaya dalam tampilan, dipilih ulang seiring penyelaman berlangsung.
 menu-tools-target-misiurewicz = Titik Misiurewicz
-menu-tools-target-misiurewicz-hover = Titik Misiurewicz terdekat, dihitung sekali lalu diselami secara persis (hanya Mandelbrot).
 menu-tools-orbits = Lapisan orbit
 menu-tools-orbits-hover = Gambar jalur iterasi titik di bawah kursor. Opsi animasi: panel Kontrol ▸ Lapisan.
 menu-tools-orbits-normalize = Normalkan (sesuaikan dengan tampilan)
@@ -4422,3 +4416,5 @@ cmd-palette-needs-method = Ditampilkan dengan metode pewarnaan { $method }. Ente
 cmd-palette-not-for-family = Tidak ditampilkan untuk { $family }.
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = Ditampilkan dalam tampilan ganda: { $path }.
+# The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+panel-autozoom-group = Zoom otomatis

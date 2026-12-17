@@ -361,16 +361,10 @@ menu-tools-no-nucleus = Fractadyneには{ $name }用のミニブロットのソ�
 menu-tools-autopilot = 自動ズーム（オートパイロット）
 menu-tools-autopilot-stop = オートパイロットを停止
 menu-tools-autopilot-hover = 操作不要の連続ディープズーム：最も細部の豊かな領域に向かってダイブし、進みながら進路を修正します。ナビゲーション操作をすると停止します。
-menu-tools-priority = 優先：
 menu-tools-priority-speed = 速度
-menu-tools-priority-speed-hover = 設定した速度でズームし、細部のある最初のフレームで画面を更新します。
 menu-tools-priority-quality = 品質
-menu-tools-priority-quality-hover = 完全に解像したフレームのみを表示します。ズームはそのフレームを待ちます。
-menu-tools-target = 目標：
 menu-tools-target-detail = 細部
-menu-tools-target-detail-hover = ビュー内で最も豊かな境界。ダイブの進行に合わせて選び直します。
 menu-tools-target-misiurewicz = Misiurewicz点
-menu-tools-target-misiurewicz-hover = 最寄りのMisiurewicz点を1回だけ求め、そこへ正確にダイブします（Mandelbrotのみ）。
 menu-tools-orbits = 軌道オーバーレイ
 menu-tools-orbits-hover = カーソルの下の点の反復経路を描きます。アニメーションのオプション：コントロールパネル ▸ オーバーレイ。
 menu-tools-orbits-normalize = 正規化（ビューに合わせる）
@@ -4428,3 +4422,5 @@ cmd-palette-needs-method = 着色方法「{ $method }」のときに表示され
 cmd-palette-not-for-family = { $family } では表示されません。
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = デュアルビューで表示されます：{ $path }。
+# The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+panel-autozoom-group = 自動ズーム

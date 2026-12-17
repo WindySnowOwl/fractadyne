@@ -365,16 +365,10 @@ menu-tools-no-nucleus = Fractadyne non ha un risolutore di minibrot per { $name 
 menu-tools-autopilot = Auto-zoom (pilota automatico)
 menu-tools-autopilot-stop = Ferma pilota automatico
 menu-tools-autopilot-hover = Zoom profondo continuo a mani libere: si tuffa verso la regione più ricca di dettagli, correggendo la rotta strada facendo. Qualsiasi comando di navigazione lo ferma.
-menu-tools-priority = Priorità:
 menu-tools-priority-speed = Velocità
-menu-tools-priority-speed-hover = Zoomare alla velocità impostata; aggiornare con il primo fotogramma che ha dettagli.
 menu-tools-priority-quality = Qualità
-menu-tools-priority-quality-hover = Solo fotogrammi completamente risolti; lo zoom li aspetta.
-menu-tools-target = Bersaglio:
 menu-tools-target-detail = Dettaglio
-menu-tools-target-detail-hover = Il bordo più ricco nella vista, scelto di nuovo man mano che il tuffo procede.
 menu-tools-target-misiurewicz = Punto di Misiurewicz
-menu-tools-target-misiurewicz-hover = Il punto di Misiurewicz più vicino, calcolato una volta e raggiunto esattamente (solo Mandelbrot).
 menu-tools-orbits = Sovrapposizione orbita
 menu-tools-orbits-hover = Disegnare il percorso delle iterazioni del punto sotto il cursore. Opzioni di animazione: pannello Controlli ▸ Sovrapposizioni.
 menu-tools-orbits-normalize = Normalizza (adatta alla vista)
@@ -4547,3 +4541,5 @@ cmd-palette-needs-method = Mostrato con il metodo di colorazione { $method }. In
 cmd-palette-not-for-family = Non mostrato per { $family }.
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = Mostrato nella vista doppia: { $path }.
+# The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+panel-autozoom-group = Auto-zoom

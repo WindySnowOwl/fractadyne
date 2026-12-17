@@ -66,6 +66,9 @@ enum Screen {
     PaletteRevealInstead,
     PaletteFlip,
     PanelSectionsKept,
+    /// Stage B2 (design/command-palette.md §4.2): a dive limit found from the palette shown in
+    /// Navigate's Auto-zoom group, with Advanced left closed.
+    PaletteRevealAutozoom,
     Welcome,
     /// The offer to turn off the second graphics device after a session it was in use for ended
     /// unexpectedly (seeded: the walk ends no session).
@@ -2309,6 +2312,7 @@ fn build_steps() -> Vec<Step> {
         screen("palette-reveal-instead", Screen::PaletteRevealInstead),
         screen("palette-flip", Screen::PaletteFlip),
         screen("panel-sections-kept", Screen::PanelSectionsKept),
+        screen("palette-reveal-autozoom", Screen::PaletteRevealAutozoom),
         screen("life-draw", Screen::LifeDraw),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
@@ -3278,9 +3282,26 @@ impl FractadyneApp {
         cell
     }
 
-    fn uitest_inside_size(&self) -> [u32; 2] {
+    /// The size the steps that compare pictures read the view at: 320 wide and the view's aspect in
+    /// rows, keeping the last such step's height while it is within a row of the view's. Rounded
+    /// afresh each step, it flipped at a view near 942 wide: 942.3125 gave 242 rows and 942.0 gave
+    /// 243, when a step's panel rows changed the panel's width by a third of a pixel, and every
+    /// comparison with an earlier step then found two sizes (stage B2's walk, 2026-12-17: four
+    /// standing-wave steps, twice). Coarser rows do not do: an export at the size is framed by its
+    /// own aspect and the view's read is stretched to it, so `basin-export-is-the-view` went from
+    /// 1.67 to 3.23 (of 3.0 allowed) at 240 rows, 1% off; within a row it is 0.4% at most.
+    fn uitest_inside_size(&self, ut: &UiTest) -> [u32; 2] {
         let aspect = (self.viewport.height_px / self.viewport.width_px.max(1.0)).clamp(0.2, 5.0);
-        [320, (320.0 * aspect).round().max(8.0) as u32]
+        let rows = 320.0 * aspect;
+        let last = ut
+            .results
+            .iter()
+            .rev()
+            .find_map(|r| r.inside_view.as_ref().map(|v| v.1));
+        match last {
+            Some(s) if s[0] == 320 && (s[1] as f64 - rows).abs() < 1.0 => s,
+            _ => [320, rows.round().max(8.0) as u32],
+        }
     }
 
     /// An export of the view at `size`, one sample a pixel, on the window's device (as the
@@ -4299,6 +4320,11 @@ impl FractadyneApp {
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
             Some(s / (3 * (px.len() / 4)).max(1) as f64)
         });
+        // Why `d` is None, when it is: the two pictures' sizes.
+        let sizes = (
+            view.map(|v| v.1),
+            b.and_then(|b| b.inside_view.as_ref().map(|v| v.1)),
+        );
         let t = self.coloring.trap();
         let form = match kind {
             WaveShapeKind::Plain => true,
@@ -4308,7 +4334,7 @@ impl FractadyneApp {
         checks.push(Check {
             name: "trap-wave-shape-drawn-live".into(),
             verdict: if d.is_some_and(|d| d >= 3.0) && t.shape == shape && form { Verdict::Pass } else { Verdict::Fail },
-            detail: format!("{shape:?} {kind:?} against {before}, the mean difference in levels: {d:?}; the trap {:?}, its form held: {form}", t.shape),
+            detail: format!("{shape:?} {kind:?} against {before}, the mean difference in levels: {d:?} (sizes, this step's and {before}'s: {sizes:?}; the view {}x{}); the trap {:?}, its form held: {form}", self.viewport.width_px, self.viewport.height_px, t.shape),
         });
     }
 
@@ -6639,7 +6665,8 @@ impl FractadyneApp {
             | Screen::PaletteEnglish
             | Screen::PaletteReveal
             | Screen::PaletteRevealInstead
-            | Screen::PaletteFlip => {
+            | Screen::PaletteFlip
+            | Screen::PaletteRevealAutozoom => {
                 let key = |k: egui::Key, modifiers: egui::Modifiers| egui::Event::Key {
                     key: k,
                     physical_key: None,
@@ -6656,12 +6683,29 @@ impl FractadyneApp {
                     Screen::PaletteReveal => "relief lighting",
                     Screen::PaletteRevealInstead => "trap shape",
                     Screen::PaletteFlip => "sound when",
+                    Screen::PaletteRevealAutozoom => "dive limit",
                     _ => "",
                 };
-                if matches!(s, Screen::PaletteReveal | Screen::PaletteRevealInstead) {
+                if matches!(
+                    s,
+                    Screen::PaletteReveal
+                        | Screen::PaletteRevealInstead
+                        | Screen::PaletteRevealAutozoom
+                ) {
                     // The sections as they are, put back once the step is done (`uitest_close_all`).
                     self.harness.uitest_sections = Some(self.panel_sections.open.clone());
                     self.dialogs.right_panel_open = true;
+                }
+                if matches!(s, Screen::PaletteRevealAutozoom) {
+                    // Navigate and Advanced both closed, applied at the panel's next drawing, so the
+                    // reveal has to open the section the row now lives in, and only that one.
+                    use crate::ui::command_palette::Section;
+                    for sec in [Section::Navigate, Section::Advanced] {
+                        self.panel_sections
+                            .open
+                            .insert(sec.key().to_string(), false);
+                    }
+                    self.panel_sections.applied = false;
                 }
                 if matches!(s, Screen::PaletteFlip) {
                     self.harness.uitest_finish_sound = Some(self.render_cfg.finish_sound);
@@ -6689,6 +6733,7 @@ impl FractadyneApp {
                         | Screen::PaletteUnavailable
                         | Screen::PaletteReveal
                         | Screen::PaletteRevealInstead
+                        | Screen::PaletteRevealAutozoom
                 ) {
                     q.push_back(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
                     q.push_back(Vec::new());
@@ -9208,7 +9253,7 @@ impl FractadyneApp {
                     | Screen::WalkBackAgain
             )
         );
-        let inside_view = inside_step.then(|| self.uitest_inside_size()).and_then(|s| {
+        let inside_view = inside_step.then(|| self.uitest_inside_size(ut)).and_then(|s| {
             self.uitest_atlas_read(&[None], s).and_then(|mut v| v.pop()).map(|b| (b, s))
         });
         let inside_trap_cost = inside_step.then(|| self.inside_switch_cost(crate::InteriorMode::Trap));
@@ -10581,6 +10626,24 @@ impl FractadyneApp {
             self.uitest_relief_checks(ut, inside_view.as_ref(), ran_why, &mut checks);
         }
 
+        // Quality above Coloring (design/command-palette.md §4.6): with the panel's sections as they
+        // first open, Iterations is wholly on screen at the walk's 1280x800 without scrolling.
+        if let StepKind::Screen(Screen::RightPanel) = step.kind {
+            let row = self.perf.layout.iterations_row;
+            checks.push(Check {
+                name: "iterations-on-screen-without-scrolling".into(),
+                verdict: if row.is_some() {
+                    Verdict::Pass
+                } else {
+                    Verdict::Fail
+                },
+                detail: format!(
+                    "iterations row {row:?}, panel {:?}",
+                    self.perf.layout.right_panel
+                ),
+            });
+        }
+
         // ---- the command palette (design/command-palette.md §6) ----
         // Each step's keys went through egui's own input; what the palette listed and did is read
         // from the app.
@@ -10594,7 +10657,8 @@ impl FractadyneApp {
             | Screen::PaletteReveal
             | Screen::PaletteRevealInstead
             | Screen::PaletteFlip
-            | Screen::PanelSectionsKept),
+            | Screen::PanelSectionsKept
+            | Screen::PaletteRevealAutozoom),
         ) = step.kind
         {
             let p = &self.cmd_palette;
@@ -10701,6 +10765,19 @@ impl FractadyneApp {
                             .uitest_finish_sound
                             .is_some_and(|before| self.render_cfg.finish_sound != before),
                 ),
+                // Auto-zoom's dive limit lives in Navigate now (stage B2): Navigate opened, its row
+                // ringed and wholly in view, and Advanced, where it used to be, left closed.
+                Screen::PaletteRevealAutozoom => {
+                    use crate::ui::command_palette::Section;
+                    let open = |s: Section| self.panel_sections.open.get(s.key()).copied();
+                    (
+                        "a-dive-limit-is-shown-in-navigate",
+                        !p.open
+                            && open(Section::Navigate) == Some(true)
+                            && open(Section::Advanced) == Some(false)
+                            && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::panel_dive_limit),
+                    )
+                }
                 // The kept state applied at the panel's first drawing: the header's own openness, which
                 // `note_section` reads back every frame, says closed.
                 _ => {

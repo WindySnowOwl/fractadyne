@@ -1496,6 +1496,7 @@ impl FractadyneApp {
         self.reveal_tick(ctx);
         // Set again below where the Cycle slider and the light's dial draw this frame.
         self.perf.layout.cycle_slider = None;
+        self.perf.layout.iterations_row = None;
         self.perf.layout.formula_track = None;
         self.perf.layout.light_dial = None;
         self.perf.layout.phase_note = None;
@@ -1614,10 +1615,133 @@ impl FractadyneApp {
                     });
                     self.reveal_mark(ui, id::panel_click_zoom_snap, &r.inner);
                 });
-
-
+                // Auto-zoom's settings, in their one home (design/command-palette.md §4.2): how deep it
+                // dives, what it puts first, what it aims at, and its outline. It is started and stopped
+                // by A, the toolbar's helm and Tools ▸ Auto-zoom.
+                ui.separator();
+                ui.label(egui::RichText::new(tr!(panel_autozoom_group)).weak().small());
+                // Auto-zoom (autopilot) dive limit, edited in decimal orders (1eN×) but stored as log2.
+                let mut dive_log10 = self.autopilot.dive_log2 / std::f64::consts::LOG2_10;
+                let r = labelled(ui, &tr!(panel_dive_limit), |ui| {
+                    ui.add(
+                        egui::Slider::new(&mut dive_log10, 30.0..=5000.0)
+                            .logarithmic(true)
+                            .custom_formatter(|n, _| format!("1e{n:.0}×")),
+                    )
+                })
+                .on_hover_text(tr!(panel_dive_limit_hover));
+                self.reveal_mark(ui, id::panel_dive_limit, &r);
+                if r.changed() {
+                    self.autopilot.dive_log2 = dive_log10 * std::f64::consts::LOG2_10;
+                }
+                // What the auto-zoom puts first. Either way the screen never shows a frame that
+                // has not been proven to hold a picture (design/verified-present.md).
+                let r = labelled(ui, &tr!(panel_autopilot_priority), |ui| {
+                    use crate::autopilot::AutopilotPriority as P;
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.autopilot.priority, P::Speed, tr!(menu_tools_priority_speed))
+                            .on_hover_text(tr!(panel_priority_speed_hover));
+                        ui.selectable_value(&mut self.autopilot.priority, P::Quality, tr!(menu_tools_priority_quality))
+                            .on_hover_text(tr!(panel_priority_quality_hover));
+                    })
+                    .response
+                });
+                self.reveal_mark(ui, id::panel_autopilot_priority, &r);
+                // What the auto-zoom aims at.
+                let r = labelled(ui, &tr!(panel_autopilot_target), |ui| {
+                    use crate::autopilot::AutopilotTarget as T;
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.autopilot.target, T::Detail, tr!(menu_tools_target_detail))
+                            .on_hover_text(tr!(panel_target_detail_hover));
+                        ui.selectable_value(&mut self.autopilot.target, T::Misiurewicz, tr!(menu_tools_target_misiurewicz))
+                            .on_hover_text(tr!(panel_target_misiurewicz_hover));
+                    })
+                    .response
+                });
+                self.reveal_mark(ui, id::panel_autopilot_target, &r);
+                let r = ui
+                    .checkbox(&mut self.render_cfg.show_zoom_target, tr!(menu_view_zoom_target))
+                    .on_hover_text(tr!(menu_view_zoom_target_hover));
+                self.reveal_mark(ui, id::menu_view_zoom_target, &r);
                 });
                 self.note_section(ui, Section::Navigate, &section);
+                // Quality above Coloring (design/command-palette.md §4.6): three rows, so Iterations is on
+                // screen without scrolling past the coloring's. Escape-time settings: a Life universe has
+                // none.
+                if self.fractal.is_escape_time() {
+                let open = self.section_open(ui, Section::Quality, None);
+                let section = egui::CollapsingHeader::new(tr!(panel_section_quality)).id_salt("fractadyne.panel.quality").default_open(true).open(open).show(ui, |ui| {
+                let r = ui.checkbox(&mut self.render_cfg.auto_iter, tr!(panel_auto_iter));
+                self.reveal_mark(ui, id::panel_auto_iter, &r);
+                let label = if self.render_cfg.auto_iter { tr!(panel_iterations_base) } else { tr!(panel_iterations) };
+                let r = labelled(ui, &label, |ui| {
+                    ui.add(
+                        egui::Slider::new(
+                            &mut self.render_cfg.max_iter,
+                            64..=crate::MAX_ITER_LIMIT,
+                        )
+                        .logarithmic(true)
+                        // Comma-grouped (`10,000,000`) — a seven-digit count is easy to misread by
+                        // a factor of ten, which is exactly the setting that can stall the app.
+                        .custom_formatter(|n, _| crate::grouped_count(n))
+                        .custom_parser(crate::parse_grouped_number),
+                    )
+                })
+                .on_hover_text(tr!(panel_iterations_hover));
+                self.reveal_mark(ui, id::panel_iterations, &r);
+                self.perf.layout.iterations_row = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
+                // Detail note: the coarse count only applies while moving. If the view is
+                // settled and still resolution-limited (huge window at extreme depth), an
+                // export renders at full resolution — otherwise the settled preview already
+                // matches it. Show the current effective (settled) count so the user knows
+                // the true detail level once motion stops.
+                let log2mag = self.viewport.log2_magnification();
+                let want_iter = if self.render_cfg.auto_iter {
+                    self.viewport.recommended_max_iter(self.render_cfg.max_iter)
+                } else {
+                    self.render_cfg.max_iter
+                };
+                let settled_iter =
+                    want_iter.min(crate::MAX_ITER_LIMIT).min(zoom_iter_cap(log2mag).max(256));
+                let px = (self.viewport.width_px * self.viewport.height_px).max(1.0) as u64;
+                let res_limited = px.saturating_mul(settled_iter.max(1) as u64)
+                    > self.effective_work_budget().saturating_mul(6);
+                if res_limited {
+                    let accent = theme::ui_accent(ui.ctx());
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "⚠ {}",
+                            tr!(panel_res_limited, count = settled_iter),
+                        ))
+                        .small()
+                        .color(accent),
+                    );
+                }
+                ui.separator();
+                let r = labelled(ui, &tr!(panel_anti_alias), |ui| {
+                    egui::ComboBox::from_id_salt("panel_anti_alias")
+                        .selected_text(match self.render_cfg.aa {
+                            1 => tr!(panel_anti_alias_off),
+                            2 => "2×".to_string(),
+                            3 => "3×".to_string(),
+                            4 => "4×".to_string(),
+                            _ => "8×".to_string(),
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.render_cfg.aa, 1, tr!(panel_anti_alias_off));
+                            ui.selectable_value(&mut self.render_cfg.aa, 2, "2×");
+                            ui.selectable_value(&mut self.render_cfg.aa, 3, "3×");
+                            ui.selectable_value(&mut self.render_cfg.aa, 4, "4×");
+                            ui.selectable_value(&mut self.render_cfg.aa, 8, "8×");
+                        })
+                        .response
+                        .on_hover_text(tr!(panel_anti_alias_hover))
+                });
+                self.reveal_mark(ui, id::panel_anti_alias, &r);
+
+                });
+                self.note_section(ui, Section::Quality, &section);
+                }
                 let open = self.section_open(ui, Section::Coloring, None);
                 let section = egui::CollapsingHeader::new(tr!(panel_section_coloring)).id_salt("fractadyne.panel.coloring").default_open(true).open(open).show(ui, |ui| {
                 // ⭐A family without a derivative has no distance estimate
@@ -2084,80 +2208,8 @@ impl FractadyneApp {
                 }
                 });
                 self.note_section(ui, Section::Coloring, &section);
-                // Iterations, supersampling, relief and glow are escape-time settings: a Life
-                // universe has none of them.
+                // Relief and glow are escape-time settings, as Quality's: a Life universe has none.
                 if self.fractal.is_escape_time() {
-                let open = self.section_open(ui, Section::Quality, None);
-                let section = egui::CollapsingHeader::new(tr!(panel_section_quality)).id_salt("fractadyne.panel.quality").default_open(true).open(open).show(ui, |ui| {
-                let r = ui.checkbox(&mut self.render_cfg.auto_iter, tr!(panel_auto_iter));
-                self.reveal_mark(ui, id::panel_auto_iter, &r);
-                let label = if self.render_cfg.auto_iter { tr!(panel_iterations_base) } else { tr!(panel_iterations) };
-                let r = labelled(ui, &label, |ui| {
-                    ui.add(
-                        egui::Slider::new(
-                            &mut self.render_cfg.max_iter,
-                            64..=crate::MAX_ITER_LIMIT,
-                        )
-                        .logarithmic(true)
-                        // Comma-grouped (`10,000,000`) — a seven-digit count is easy to misread by
-                        // a factor of ten, which is exactly the setting that can stall the app.
-                        .custom_formatter(|n, _| crate::grouped_count(n))
-                        .custom_parser(crate::parse_grouped_number),
-                    )
-                })
-                .on_hover_text(tr!(panel_iterations_hover));
-                self.reveal_mark(ui, id::panel_iterations, &r);
-                // Detail note: the coarse count only applies while moving. If the view is
-                // settled and still resolution-limited (huge window at extreme depth), an
-                // export renders at full resolution — otherwise the settled preview already
-                // matches it. Show the current effective (settled) count so the user knows
-                // the true detail level once motion stops.
-                let log2mag = self.viewport.log2_magnification();
-                let want_iter = if self.render_cfg.auto_iter {
-                    self.viewport.recommended_max_iter(self.render_cfg.max_iter)
-                } else {
-                    self.render_cfg.max_iter
-                };
-                let settled_iter =
-                    want_iter.min(crate::MAX_ITER_LIMIT).min(zoom_iter_cap(log2mag).max(256));
-                let px = (self.viewport.width_px * self.viewport.height_px).max(1.0) as u64;
-                let res_limited = px.saturating_mul(settled_iter.max(1) as u64)
-                    > self.effective_work_budget().saturating_mul(6);
-                if res_limited {
-                    let accent = theme::ui_accent(ui.ctx());
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "⚠ {}",
-                            tr!(panel_res_limited, count = settled_iter),
-                        ))
-                        .small()
-                        .color(accent),
-                    );
-                }
-                ui.separator();
-                let r = labelled(ui, &tr!(panel_anti_alias), |ui| {
-                    egui::ComboBox::from_id_salt("panel_anti_alias")
-                        .selected_text(match self.render_cfg.aa {
-                            1 => tr!(panel_anti_alias_off),
-                            2 => "2×".to_string(),
-                            3 => "3×".to_string(),
-                            4 => "4×".to_string(),
-                            _ => "8×".to_string(),
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.render_cfg.aa, 1, tr!(panel_anti_alias_off));
-                            ui.selectable_value(&mut self.render_cfg.aa, 2, "2×");
-                            ui.selectable_value(&mut self.render_cfg.aa, 3, "3×");
-                            ui.selectable_value(&mut self.render_cfg.aa, 4, "4×");
-                            ui.selectable_value(&mut self.render_cfg.aa, 8, "8×");
-                        })
-                        .response
-                        .on_hover_text(tr!(panel_anti_alias_hover))
-                });
-                self.reveal_mark(ui, id::panel_anti_alias, &r);
-
-                });
-                self.note_section(ui, Section::Quality, &section);
                 // The masses (design/masses.md §4 point 1, §15) and the mirrors and lenses (design/optics.md
                 // step 6), for a family that takes them; open from the start when the view has some.
                 if self.fractal.takes_masses() {
@@ -2509,46 +2561,6 @@ impl FractadyneApp {
                 self.reveal_mark(ui, id::panel_glitch_correct, &r);
                 ui.separator();
                 ui.label(egui::RichText::new(tr!(panel_performance_tuning)).weak().small());
-                // Auto-zoom (autopilot) dive limit, edited in decimal orders (1eN×) but stored as log2.
-                let mut dive_log10 = self.autopilot.dive_log2 / std::f64::consts::LOG2_10;
-                let r = labelled(ui, &tr!(panel_dive_limit), |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut dive_log10, 30.0..=5000.0)
-                            .logarithmic(true)
-                            .custom_formatter(|n, _| format!("1e{n:.0}×")),
-                    )
-                })
-                .on_hover_text(tr!(panel_dive_limit_hover));
-                self.reveal_mark(ui, id::panel_dive_limit, &r);
-                if r.changed() {
-                    self.autopilot.dive_log2 = dive_log10 * std::f64::consts::LOG2_10;
-                }
-                // What the auto-zoom puts first. Either way the screen never shows a frame that
-                // has not been proven to hold a picture (design/verified-present.md).
-                let r = labelled(ui, &tr!(panel_autopilot_priority), |ui| {
-                    use crate::autopilot::AutopilotPriority as P;
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.autopilot.priority, P::Speed, tr!(menu_tools_priority_speed))
-                            .on_hover_text(tr!(panel_priority_speed_hover));
-                        ui.selectable_value(&mut self.autopilot.priority, P::Quality, tr!(menu_tools_priority_quality))
-                            .on_hover_text(tr!(panel_priority_quality_hover));
-                    })
-                    .response
-                });
-                self.reveal_mark(ui, id::panel_autopilot_priority, &r);
-                // What the auto-zoom aims at.
-                let r = labelled(ui, &tr!(panel_autopilot_target), |ui| {
-                    use crate::autopilot::AutopilotTarget as T;
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.autopilot.target, T::Detail, tr!(menu_tools_target_detail))
-                            .on_hover_text(tr!(panel_target_detail_hover));
-                        ui.selectable_value(&mut self.autopilot.target, T::Misiurewicz, tr!(menu_tools_target_misiurewicz))
-                            .on_hover_text(tr!(panel_target_misiurewicz_hover));
-                    })
-                    .response
-                });
-                self.reveal_mark(ui, id::panel_autopilot_target, &r);
-
                 // Live-render work budget: detail-vs-speed for the deep-zoom preview.
                 let r = labelled(ui, &tr!(panel_work_budget), |ui| {
                     ui.add(

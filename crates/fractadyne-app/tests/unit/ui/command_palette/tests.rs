@@ -275,22 +275,6 @@ const NOT_LISTED: &[(&str, &str)] = &[
         "the tour's speed while one plays: a setting, not a command",
     ),
     (
-        "menu-tools-priority-speed",
-        "auto-zoom's settings: stage B2 gives them one home in the panel",
-    ),
-    (
-        "menu-tools-priority-quality",
-        "auto-zoom's settings: stage B2 gives them one home in the panel",
-    ),
-    (
-        "menu-tools-target-detail",
-        "auto-zoom's settings: stage B2 gives them one home in the panel",
-    ),
-    (
-        "menu-tools-target-misiurewicz",
-        "auto-zoom's settings: stage B2 gives them one home in the panel",
-    ),
-    (
         "menu-settings-updates-stable-hover",
         "File ▸ Settings: the settings come with stage A2",
     ),
@@ -754,6 +738,125 @@ fn panel_not_listed_names_only_labels_that_exist() {
             "PANEL_NOT_LISTED names {name}, which the English file no longer has"
         );
     }
+}
+
+/// The functions `src` defines: each one's line and name.
+fn fns(src: &str) -> Vec<(usize, String)> {
+    src.lines()
+        .enumerate()
+        .filter_map(|(i, l)| {
+            let t = l.trim_start();
+            let at = t.find("fn ")?;
+            // Only qualifiers before `fn`: not a comment, a call or a type that mentions one.
+            if !t[..at]
+                .split_whitespace()
+                .all(|w| w.starts_with("pub") || w == "const")
+            {
+                return None;
+            }
+            let name: String = t[at + 3..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            (!name.is_empty()).then_some((i, name))
+        })
+        .collect()
+}
+
+/// The lines of `draw_right_panel` (in `PANEL_SOURCES[0]`) that draw the row on line `line` of
+/// `PANEL_SOURCES[src]`: that line itself when it is in `draw_right_panel`, else each line there
+/// that calls the function holding it, followed through the helpers between.
+fn drawn_at(src: usize, line: usize, depth: u32, out: &mut Vec<usize>) {
+    let panel = PANEL_SOURCES[0];
+    let holder = fns(PANEL_SOURCES[src])
+        .into_iter()
+        .take_while(|(i, _)| *i <= line)
+        .last()
+        .map(|(_, n)| n)
+        .expect("a row outside any function");
+    if src == 0 && holder == "draw_right_panel" {
+        out.push(line);
+        return;
+    }
+    assert!(depth < 6, "{holder}: helpers nested too deep to follow");
+    let call = format!(".{holder}(");
+    let mut callers = 0;
+    for (i, l) in panel.lines().enumerate() {
+        if l.contains(&call) && !l.trim_start().starts_with("//") {
+            callers += 1;
+            drawn_at(0, i, depth + 1, out);
+        }
+    }
+    assert!(callers > 0, "{holder}: nothing in panels.rs draws it");
+}
+
+/// Where each panel source rings `name`'s row: the source's index and the line, as `marked` finds it.
+fn mark_lines(name: &str) -> Vec<(usize, usize)> {
+    let call = format!("id::{},", name.replace('-', "_"));
+    let mut out = Vec::new();
+    for (s, src) in PANEL_SOURCES.iter().enumerate() {
+        for (i, l) in src.lines().enumerate() {
+            let t = l.trim_start();
+            if (l.contains("reveal_mark(") && l.contains(&call))
+                || t.starts_with(&format!("({call}"))
+                || t == call
+            {
+                out.push((s, i));
+            }
+        }
+    }
+    out
+}
+
+/// A row moved to another section (the regrouping stages, design/command-palette.md §4) takes its
+/// setting's `section` with it: Enter opens that section to show the row, so a stale one opens the
+/// wrong section and shows nothing.
+#[test]
+fn every_setting_is_drawn_inside_its_section() {
+    let panel = PANEL_SOURCES[0];
+    let span = |s: Section| {
+        let find = |p: String| {
+            panel
+                .lines()
+                .position(|l| l.contains(&p))
+                .unwrap_or_else(|| panic!("{s:?}: no `{p}` in panels.rs"))
+        };
+        let start = find(format!("id_salt(\"{}\")", s.key()));
+        let end = find(format!("note_section(ui, Section::{s:?}, &"));
+        assert!(start < end, "{s:?}: its state is noted before its header");
+        start..end
+    };
+    let mut checked = 0;
+    for st in SETTINGS {
+        // A section's own entry is its header.
+        if st.name == st.section.name_id() {
+            continue;
+        }
+        let within = span(st.section);
+        let marks = mark_lines(msg_name(st.name));
+        assert!(!marks.is_empty(), "{}: no mark", st.id);
+        for (src, line) in marks {
+            let mut at = Vec::new();
+            drawn_at(src, line, 0, &mut at);
+            for l in at {
+                assert!(
+                    within.contains(&l),
+                    "{}: its row is drawn at panels.rs line {}, outside {:?} (lines {}-{}): move the setting's `section` with its row",
+                    st.id,
+                    l + 1,
+                    st.section,
+                    within.start + 1,
+                    within.end + 1
+                );
+            }
+        }
+        checked += 1;
+    }
+    // Anti-vacuity: nearly every setting is a row in some section.
+    assert!(
+        checked > 60,
+        "only {checked} settings checked: the scan no longer reads the panel"
+    );
 }
 
 #[test]

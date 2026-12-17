@@ -563,8 +563,6 @@ impl FractadyneApp {
                         ui.checkbox(&mut self.perf.enabled, tr!(menu_view_perf_panel));
                         ui.checkbox(&mut self.render_cfg.show_timestamp, tr!(menu_view_timestamp))
                             .on_hover_text(tr!(menu_view_timestamp_hover));
-                        ui.checkbox(&mut self.render_cfg.show_zoom_target, tr!(menu_view_zoom_target))
-                            .on_hover_text(tr!(menu_view_zoom_target_hover));
                         ui.menu_button(tr!(menu_view_live_panel), |ui| {
                             use crate::blinken::Size;
                             for (size, label, tip) in [
@@ -796,28 +794,9 @@ impl FractadyneApp {
                                 self.toggle_autopilot(&ctx);
                                 ui.close_menu();
                             }
-                            ui.horizontal(|ui| {
-                                use crate::autopilot::AutopilotPriority as P;
-                                ui.add_space(12.0);
-                                ui.label(tr!(menu_tools_priority));
-                                ui.radio_value(&mut self.autopilot.priority, P::Speed, tr!(menu_tools_priority_speed))
-                                    .on_hover_text(tr!(menu_tools_priority_speed_hover))
-                                    .on_disabled_hover_text(tr!(menu_autopilot_dual_hover));
-                                ui.radio_value(&mut self.autopilot.priority, P::Quality, tr!(menu_tools_priority_quality))
-                                    .on_hover_text(tr!(menu_tools_priority_quality_hover))
-                                    .on_disabled_hover_text(tr!(menu_autopilot_dual_hover));
-                            });
-                            ui.horizontal(|ui| {
-                                use crate::autopilot::AutopilotTarget as T;
-                                ui.add_space(12.0);
-                                ui.label(tr!(menu_tools_target));
-                                ui.radio_value(&mut self.autopilot.target, T::Detail, tr!(menu_tools_target_detail))
-                                    .on_hover_text(tr!(menu_tools_target_detail_hover))
-                                    .on_disabled_hover_text(tr!(menu_autopilot_dual_hover));
-                                ui.radio_value(&mut self.autopilot.target, T::Misiurewicz, tr!(menu_tools_target_misiurewicz))
-                                    .on_hover_text(tr!(menu_tools_target_misiurewicz_hover))
-                                    .on_disabled_hover_text(tr!(menu_autopilot_dual_hover));
-                            });
+                            // Its settings (dive limit, priority, target, its outline) are one group
+                            // at the end of the panel's Navigate section, their only home
+                            // (design/command-palette.md §4.2); radio copies of two of them sat here.
                         });
                         ui.checkbox(&mut self.anim.show_orbits, tr!(menu_tools_orbits))
                             .on_hover_text(tr!(menu_tools_orbits_hover));

@@ -370,16 +370,10 @@ menu-tools-no-nucleus = Fractadyne has no minibrot solver for { $name }.
 menu-tools-autopilot = Auto-zoom (autopilot)
 menu-tools-autopilot-stop = Stop autopilot
 menu-tools-autopilot-hover = Hands-free continuous deep zoom: dives toward the detail-richest region, re-steering as it goes. Any navigation input stops it.
-menu-tools-priority = Priority:
 menu-tools-priority-speed = Speed
-menu-tools-priority-speed-hover = Zoom at the set speed; refresh with the first frame that has detail.
 menu-tools-priority-quality = Quality
-menu-tools-priority-quality-hover = Fully resolved frames only; the zoom waits for them.
-menu-tools-target = Target:
 menu-tools-target-detail = Detail
-menu-tools-target-detail-hover = The richest edge in view, re-chosen as the dive goes.
 menu-tools-target-misiurewicz = Misiurewicz point
-menu-tools-target-misiurewicz-hover = The nearest Misiurewicz point, solved once and dived into exactly (Mandelbrot only).
 menu-tools-orbits = Orbit overlay
 menu-tools-orbits-hover = Draw the iteration path of the point under the cursor. Animation options: Controls panel ▸ Overlays.
 menu-tools-orbits-normalize = Normalize (fit to view)
@@ -4682,3 +4676,5 @@ cmd-palette-needs-method = Shown with the { $method } coloring method. Enter sho
 cmd-palette-not-for-family = Not shown for { $family }.
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = Shown in the dual view: { $path }.
+# The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+panel-autozoom-group = Auto-zoom

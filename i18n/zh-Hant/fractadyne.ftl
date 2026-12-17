@@ -361,16 +361,10 @@ menu-tools-no-nucleus = Fractadyne 沒有適用於 { $name } 的迷你 Mandelbro
 menu-tools-autopilot = 自動縮放（自動駕駛）
 menu-tools-autopilot-stop = 停止自動駕駛
 menu-tools-autopilot-hover = 免動手的連續深度縮放：朝細節最豐富的區域下潛，並一路重新調整方向。任何瀏覽操作都會讓它停止。
-menu-tools-priority = 優先：
 menu-tools-priority-speed = 速度
-menu-tools-priority-speed-hover = 以設定的速度縮放；一有含細節的影格就更新畫面。
 menu-tools-priority-quality = 品質
-menu-tools-priority-quality-hover = 只顯示完全解析的影格；縮放會等待這些影格。
-menu-tools-target = 目標：
 menu-tools-target-detail = 細節
-menu-tools-target-detail-hover = 畫面中最豐富的邊緣，隨著下潛重新選擇。
 menu-tools-target-misiurewicz = Misiurewicz 點
-menu-tools-target-misiurewicz-hover = 最近的 Misiurewicz 點，求解一次後精確地下潛進去（僅限 Mandelbrot）。
 menu-tools-orbits = 軌道疊加
 menu-tools-orbits-hover = 繪製游標下那一點的疊代路徑。動畫選項：控制面板 ▸ 疊加顯示。
 menu-tools-orbits-normalize = 正規化（貼合畫面）
@@ -4420,3 +4414,5 @@ cmd-palette-needs-method = 使用「{ $method }」著色方法時顯示。按 En
 cmd-palette-not-for-family = { $family } 不顯示此項。
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = 在雙視圖中顯示：{ $path }。
+# The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+panel-autozoom-group = 自動縮放

@@ -365,16 +365,10 @@ menu-tools-no-nucleus = Fractadyne'de { $name } için minibrot çözücü yok.
 menu-tools-autopilot = Otomatik yakınlaştırma (otopilot)
 menu-tools-autopilot-stop = Otopilotu durdur
 menu-tools-autopilot-hover = Elinizi sürmeden sürekli derin yakınlaştırma: ayrıntının en zengin olduğu bölgeye doğru dalar, ilerledikçe yönünü yeniden belirler. Herhangi bir gezinme girdisi onu durdurur.
-menu-tools-priority = Öncelik:
 menu-tools-priority-speed = Hız
-menu-tools-priority-speed-hover = Ayarlanan hızda yakınlaştırır; ekranı ayrıntı içeren ilk kareyle yeniler.
 menu-tools-priority-quality = Kalite
-menu-tools-priority-quality-hover = Yalnızca tamamen çözümlenmiş kareler; yakınlaştırma onları bekler.
-menu-tools-target = Hedef:
 menu-tools-target-detail = Ayrıntı
-menu-tools-target-detail-hover = Görünümdeki en zengin kenar; dalış ilerledikçe yeniden seçilir.
 menu-tools-target-misiurewicz = Misiurewicz noktası
-menu-tools-target-misiurewicz-hover = En yakın Misiurewicz noktası; bir kez çözülür ve tam içine dalınır (yalnızca Mandelbrot).
 menu-tools-orbits = Yörünge kaplaması
 menu-tools-orbits-hover = İmlecin altındaki noktanın yineleme yolunu çizer. Animasyon seçenekleri: Denetimler paneli ▸ Kaplamalar.
 menu-tools-orbits-normalize = Normalleştir (görünüme sığdır)
@@ -4542,3 +4536,5 @@ cmd-palette-needs-method = { $method } renklendirme yöntemiyle gösterilir. Ent
 cmd-palette-not-for-family = { $family } için gösterilmez.
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = Çift görünümde gösterilir: { $path }.
+# The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+panel-autozoom-group = Otomatik yakınlaştırma
