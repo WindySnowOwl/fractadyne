@@ -17,7 +17,7 @@
 #
 # Each caption stays up for its reading time at 12 characters a second plus its fade-in, at least 3 s.
 #
-# Timeline is 166 s; every `t` is absolute seconds from the start.
+# Timeline is 220 s; every `t` is absolute seconds from the start.
 format_version = 11
 name = "Mirrors and lenses showcase"
 
@@ -52,6 +52,18 @@ re = "0.0"
 im = "0.0"
 
 [[location]]
+id = "fan"
+re = "-0.55"
+im = "0.0"
+note = "The first steps of nine orbits, from 0 to c for c on a segment at Re c = -1.1, crossing a lens at Re = -0.4."
+
+[[location]]
+id = "dish"
+re = "0.1"
+im = "0.0"
+note = "A parabolic mirror with its focus at 0, opening toward it."
+
+[[location]]
 id = "parabola-deep"
 re = "-1.25"
 im = "0.012237007914556732947254711047372248343689630604646516615202551756654410672631"
@@ -79,14 +91,19 @@ title = "4. One orbit"
 t = 106
 
 [[segment]]
-id = "julia"
-title = "5. A Julia set"
+id = "lens-orbits"
+title = "5. Orbits through a lens"
 t = 126
 
 [[segment]]
+id = "julia"
+title = "6. A Julia set"
+t = 180
+
+[[segment]]
 id = "deep"
-title = "6. Deep"
-t = 138
+title = "7. Deep"
+t = 192
 
 # ============================================================ 1. Mirrors
 # A line mirror above the set, turned up from nothing.
@@ -265,10 +282,107 @@ elements = ["line,0.12,0.55,0.34,0.62,0"]
 ease = "linear"
 hold = 3
 
-# ============================================================ 5. A Julia set
+# ============================================================ 5. Orbits through a lens
+# Every orbit's first step starts at 0, so the first steps of nine orbits are nine rays from one point (gray: the
+# same without the lens). The lens stands 0.4 from 0: faded in at focal length 0.4 it sends them out parallel;
+# its power (1/focal length) glides up to focal length 0.2, where they meet at a point two focal lengths beyond
+# it, then down through no power at all to -0.4, spreading them.
+[[keyframe]]
+id = "rays"
+t = 126
+location = "fan"
+zoom = 2.5
+elements = ["lens,-0.4,-0.6,-0.4,0.6,0.4,0"]
+elements_softness = 0.25
+orbits = true
+orbit_re = -1.1
+orbit_im = -0.45
+orbit_to = [-1.1, 0.45]
+orbit_count = 9
+orbit_steps = 1
+orbit_unbent = true
+transition = "dissolve"
+transition_secs = 1.0
+hold = 4
+
+[[keyframe]]
+id = "rays-parallel"
+t = 134
+elements = ["lens,-0.4,-0.6,-0.4,0.6,0.4,1"]
+ease = "in_out"
+hold = 3
+
+[[keyframe]]
+id = "rays-point"
+t = 141
+elements = ["lens,-0.4,-0.6,-0.4,0.6,0.2,1"]
+ease = "in_out"
+hold = 3
+
+[[keyframe]]
+id = "rays-spread"
+t = 151
+elements = ["lens,-0.4,-0.6,-0.4,0.6,-0.4,1"]
+ease = "in_out"
+hold = 3
+
+# The star orbit of the mirror's example through a lens across its spiral: faded in converging, it draws the
+# orbit in; its power glides through none to spreading, and the orbit is thrown out.
+[[keyframe]]
+id = "star"
+t = 154
+location = "orbit-view"
+zoom = 2.7
+elements = ["lens,0.12,0.15,0.12,0.75,0.4,0"]
+orbit_re = 0.2819055797451068
+orbit_im = 0.44836531692492354
+orbit_count = 1
+orbit_steps = 60
+transition = "dissolve"
+transition_secs = 1.0
+hold = 2
+
+[[keyframe]]
+id = "star-in"
+t = 161
+elements = ["lens,0.12,0.15,0.12,0.75,0.4,1"]
+ease = "in_out"
+hold = 2
+
+[[keyframe]]
+id = "star-out"
+t = 169
+elements = ["lens,0.12,0.15,0.12,0.75,-0.4,1"]
+ease = "in_out"
+hold = 3
+
+# A parabolic mirror with its focus at 0: faded in, it sends the rays from its focus back parallel.
+[[keyframe]]
+id = "dish"
+t = 172
+location = "dish"
+zoom = 2.5
+elements = ["parabola,0.35,0,0,0,0.6,0"]
+orbit_re = 0.75
+orbit_im = -0.55
+orbit_to = [0.75, 0.55]
+orbit_count = 9
+orbit_steps = 1
+transition = "dissolve"
+transition_secs = 1.0
+hold = 1
+
+[[keyframe]]
+id = "dish-parallel"
+t = 177
+elements = ["parabola,0.35,0,0,0,0.6,1"]
+ease = "in_out"
+hold = 3
+
+# ============================================================ 6. A Julia set
 [[keyframe]]
 id = "julia"
-t = 126
+t = 180
 location = "julia"
 zoom = 1.6
 julia = true
@@ -282,16 +396,16 @@ hold = 3
 
 [[keyframe]]
 id = "julia-lens"
-t = 135
+t = 189
 elements = ["lens,0.15,-0.7,0.15,0.7,0.25,1"]
 hold = 3
 
-# ============================================================ 6. Deep
+# ============================================================ 7. Deep
 # The parabola from its back only, and a dive from the whole set to 1e20x on the boundary it makes: centered
 # on the target from the start (a pan with the zoom crossed the set's black inside mid-dive).
 [[keyframe]]
 id = "deep"
-t = 138
+t = 192
 location = "parabola-deep"
 zoom = 1.3
 julia = false
@@ -303,7 +417,7 @@ hold = 2
 
 [[keyframe]]
 id = "deep-in"
-t = 162
+t = 216
 location = "parabola-deep"
 zoom = 1e20
 fade_out_secs = 2.0
@@ -398,12 +512,54 @@ secs = 6
 
 [[annotation]]
 kind = "caption"
-text = "A Julia set through a lens"
+text = "Every orbit starts at 0: nine first steps are rays from one point"
 t = 126.8
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "A lens as far from 0 as its focal length sends them out parallel"
+t = 133
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "A stronger lens brings them to a point"
+t = 139.3
+secs = 4.5
+
+[[annotation]]
+kind = "caption"
+text = "Through no power at all, the lens turns to spreading them"
+t = 145.5
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "One orbit through a lens: each step that crosses it bends (gray: without it)"
+t = 154.8
+secs = 7
+
+[[annotation]]
+kind = "caption"
+text = "Converging, it draws the orbit in; spreading, it throws it out"
+t = 162.5
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "A parabolic mirror sends rays from its focus back parallel"
+t = 172.8
+secs = 6
+
+[[annotation]]
+kind = "caption"
+text = "A Julia set through a lens"
+t = 180.8
 secs = 4
 
 [[annotation]]
 kind = "caption"
 text = "Close in on the set a parabola makes, to 1e20x"
-t = 140.5
+t = 194.5
 secs = 5.5
