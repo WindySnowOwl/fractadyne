@@ -7360,6 +7360,25 @@ impl FractadyneApp {
                 } else {
                     crate::mass_motion::TrailLook::default()
                 };
+                // The comet's check reads the picture on both sides of each trail, so the step sets the
+                // coloring it was measured on: the session's default map, in Ember. In a full walk the
+                // julia-linked steps leave a cycle of 1.0 (a whole palette in 16 iterations), and the
+                // trails then cross bands too busy to read: 8 points of the 30 the check needs, 0 straight
+                // after those steps, 33 with the step alone (2026-12-16).
+                if matches!(s, Screen::MassTrailComet) {
+                    let d = fractadyne_state::ColoringSpec::default();
+                    self.coloring.use_custom_palette = false;
+                    self.coloring.use_duotone = false;
+                    self.coloring.use_binary = false;
+                    self.coloring.palette_idx =
+                        fractadyne_color::preset_by_id("ember").unwrap_or(0);
+                    self.coloring.cycle = d.cycle;
+                    self.coloring.iter_div = d.iter_div;
+                    self.coloring.offset = d.offset;
+                    self.coloring.normalize_fit = d.normalize_fit;
+                    self.coloring.palette_aa = d.palette_aa;
+                    self.anim.palette_anim = crate::PaletteAnim::Off;
+                }
                 self.play_masses(matches!(s, Screen::MassMotionPlay));
                 // The panel's Masses section open at its Motion rows, for the eye.
                 self.dialogs.uitest_masses_scroll = matches!(s, Screen::MassMotionEight);
