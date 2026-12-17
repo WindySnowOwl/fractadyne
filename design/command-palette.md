@@ -278,6 +278,55 @@ mirrors' softness keep their rows.
 | Update track               | Welcome, File ▸ Settings               | Welcome and the Settings window, one definition                      |
 | Fit range, scale, equalize | Color menu, Coloring                   | Coloring (⚑ §9.7); the Color menu keeps the method and palette lists |
 
+### 4.10 B10: one place to see and pause what is moving
+
+The user, 2026-12-17: "should the play/start all be grouped together somewhere?" Seven things animate
+the picture on their own, from four sections: the palette's colors (Coloring ▸ Animate), the light's
+turn (Effects), the glow's bands (Effects), a wave trap's phase (Coloring), the orbit's racing dot
+(Overlays), the masses' motion (Masses ▸ Motion) and a Life universe running (the Life section). Each
+start control stays beside the feature it animates, as §4.5 has it: the light's turn belongs beside the
+light's angle. What is added is one place that shows them all:
+
+- **A status-bar item, "Animating"**, there only while one of the seven is on. A click opens a list of
+  the ones that are on, each with its own switch (drawn from the same table entries as its panel row,
+  §2.1), and **Pause all** or **Resume**.
+- **Pause all freezes; it turns nothing off.** Each animation holds where it is (the palette's offset,
+  the light's angle, the phase, the masses' time, the generation), and Resume goes on from there. While
+  paused the app stops asking for frames for them, so the graphics card goes idle: the point of it at
+  depth, where the trap's phase recalculates the whole picture at every step.
+- **P** pauses and resumes (no other key uses it; Ctrl+P opens the palette), and the palette has both.
+- The pause is not saved: a new launch starts with the animations as they were set.
+- Tours and auto-zoom move the camera and keep their own controls (the tour's transport bar, A, Esc).
+
+### 4.11 B11: turn off the extras
+
+The user, 2026-12-17: "Is there an option to reset / turn off all extras (colorings, animations,
+etc.)?" Today there is Color ▸ Reset coloring settings (the tuned numbers and the palette's animation
+back to defaults; the method, palette, inside, trap and Effects kept), a double-click on a slider (that
+slider), the view resets, and File ▸ Reset application state, which deletes everything, bookmarks
+included. Nothing switches the extras off at once.
+
+**Color ▸ Turn off extras** (and in the palette) switches off:
+
+| Group      | Switched off                                                            |
+| ---------- | ----------------------------------------------------------------------- |
+| Layers     | band texture, layer, bump, gloss, binary decomposition                  |
+| Effects    | relief lighting, distance glow, edge shading, equipotential lines, rays |
+| Animations | all seven of §4.10                                                      |
+| On top     | the orbit overlay, the masses' distortion grid and trails               |
+
+It keeps the fractal, the view, the method, the palette, the inside, iterations and quality, the masses
+and the mirrors and lenses themselves (they are the picture's subject, not an extra), and the instruments
+(minimap, performance panel, timestamp).
+
+- **The tuned values stay.** Switching a checkbox off does not reset its sliders, so turning one effect
+  back on brings back its look exactly.
+- **One click undoes it.** The item then reads **Turn extras back on**, which switches on exactly the ones
+  that were on. It goes back to Turn off extras once any of them is switched by hand, the fractal changes,
+  or a view is opened. Kept in memory only, not saved.
+- A layer that is a choice in a list (band texture, layer, bump, gloss) is set to None and its choice is
+  what the undo restores.
+
 ## 5. Stages
 
 | Stage | Contents                                                                                                           |
@@ -289,6 +338,8 @@ mirrors' softness keep their rows.
 | B1    | The Settings window                                                                                                |
 | B4    | Overlays                                                                                                           |
 | B5    | Animation speeds                                                                                                   |
+| B10   | The Animating item, Pause all, P                                                                                   |
+| B11   | Turn off extras and its undo                                                                                       |
 | B8    | Masses and elements one at a time                                                                                  |
 | B9    | The rest of the duplicates                                                                                         |
 | A3    | (⚑ §9.9) Menus and toolbar drawn from the table                                                                    |
@@ -307,6 +358,11 @@ Unit (`crates/fractadyne-app/tests/unit/ui/commands/`):
   exactly one `reveal_mark` call in the panel sources.
 - The drift guard (§3.8).
 - `palette_recent`: capped at eight, newest first, unknown ids dropped.
+- Pause all (B10): every animation's clock holds while paused and goes on from the same value; nothing
+  that was on is off after Resume.
+- Turn off extras (B11): everything in §4.11's table is off, everything kept is unchanged, the sliders'
+  values are untouched; the undo restores exactly the set that was on; a switch changed by hand drops
+  the undo.
 - Session round trip of the new keys; a session without them loads with today's behavior (the speeds take
   `palette_anim_speed`, sections take today's defaults).
 - Keys, driven through a headless `egui::Context` with `RawInput` events as the formula editor's tests
@@ -325,6 +381,8 @@ UI walk (`--uitest`), each sabotage-checked against a build that breaks what it 
 | `palette-unavailable` | auto-zoom in the dual view is grayed with its reason                                                                                        |
 | `palette-language`    | a query in another language finds its row                                                                                                   |
 | `panel-sections-kept` | a section closed, the app restarted (state reloaded): still closed                                                                          |
+| `animating-pause`     | with the palette animating and the light turning, P: two frames apart are identical; P again: they differ (sabotage: P that does nothing)   |
+| `extras-off`          | relief and an orbit overlay on, Turn off extras: the picture equals the plain method's; Turn extras back on: equals the first picture       |
 
 Every regrouping stage re-shoots the panel and menu screens; they are looked at, at 1280x800, before the
 stage is called done.
@@ -350,7 +408,10 @@ Usage counting beyond the local recent list; macros or command chaining; a searc
 
 ## 9. Decisions
 
-| #    | Question                                                                              | Recommended                                              |
+The user, 2026-12-17: "The recommendations look good", so each row below is decided as recommended; B10
+and B11 were added at the user's questions and accepted ("yes, proceed").
+
+| #    | Question                                                                              | Decided                                                  |
 | ---- | ------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | 9.1  | The shortcut: Ctrl+P (as `UI-DESIGN.md` planned), Ctrl+K, or both                     | Ctrl+P                                                   |
 | 9.2  | The search button: after the Help menu, or in the control panel's header              | after the Help menu                                      |
