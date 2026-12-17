@@ -12,6 +12,15 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Find a setting (Ctrl+P), shown where it lives.** The command palette now also finds the control
+  panel's settings, 74 of them, by their label in the language in use or in English. Enter opens
+  the panel and the setting's section, scrolls to its row and rings it for a moment; Ctrl+Enter
+  switches an on/off setting without leaving the palette. A setting the coloring method hides (the
+  trap's shape under Smooth, the stripe's density under another method) is listed with why, and
+  Enter rings the Method row where it is chosen; one the fractal or the view does not have says so.
+  An equal match puts a command before a setting.
+- **The control panel's sections remember being open or closed** from one session to the next.
+  Effects and Overlays now open at start when something in them is on, unless you closed them.
 - **Find a command (Ctrl+P).** A field over the window finds, by name, every command of the menus
   and the toolbar, the fractals, the three ways to show one (the set, its Julia set, both), the
   coloring methods, the palettes, the Navigate menu's places, your bookmarks and the Help topics.

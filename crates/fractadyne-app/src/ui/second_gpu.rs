@@ -81,6 +81,8 @@ impl FractadyneApp {
         if self.dialogs.uitest_advanced_open == Some(true) {
             row.scroll_to_me(Some(egui::Align::Center)); // the walk's screenshot of this row
         }
+        // The command palette's mark (design/command-palette.md §3.6).
+        self.reveal_mark(ui, crate::i18n::id::gpu2_label, &row);
         // Always one line, so choosing a card never moves the rows below it.
         let state = &self.worker_state;
         let text = egui::RichText::new(state.text(self.worker_pinned)).small();

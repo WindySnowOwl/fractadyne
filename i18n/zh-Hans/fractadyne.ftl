@@ -4413,3 +4413,11 @@ menu-help-find-hover = 按名称（中文或英文）搜索菜单命令、分形
 menu-toolbar-find-hover = 查找命令（Ctrl+P）
 # Help ▸ Shortcuts: what Ctrl+P does.
 help-shortcuts-palette = 按名称查找命令、分形、着色、调色板、位置或帮助主题
+# The kind of an entry that is a control panel setting, shown small beside its name.
+cmd-palette-kind-setting = 设置
+# Why a setting is not shown: its row appears only with one coloring method. $method: the method's name. Enter shows the Method row.
+cmd-palette-needs-method = 使用“{ $method }”着色方法时显示。按 Enter 显示在哪里选择它。
+# Why a setting is not shown: the fractal on screen has no such row. $family: the fractal's name.
+cmd-palette-not-for-family = { $family } 不显示此项。
+# Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
+cmd-palette-needs-dual = 在双视图中显示：{ $path }。
