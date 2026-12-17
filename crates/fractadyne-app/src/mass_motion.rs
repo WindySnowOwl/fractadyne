@@ -269,12 +269,21 @@ impl FractadyneApp {
     /// The masses where they are now: the set ones moved to their motion's time, with no motion of
     /// their own (`Masses::moved`, the same bytes); the set ones themselves when they stand. The track
     /// is kept, so a time moving on steps on from the last one (and back, from a checkpoint).
+    ///
+    /// Only the places come from the track. The orbits' momentum and the mirrors and lenses do not
+    /// move the masses, so a change to them keeps the track (`Track::is_for`), whose start still has
+    /// them as they were when it was made: they come from the set masses themselves. (The user,
+    /// 2026-12-16: a mirror added while the masses stood at a time past 0 never acted on the picture.)
     pub(crate) fn masses_moved(&self) -> Option<Masses> {
         let m = self.masses.as_ref()?;
         if m.motion().t == 0.0 {
             return Some(m.at_rest());
         }
-        Some(self.with_mass_track(m, |e| e.moved.clone()))
+        let moved = self.with_mass_track(m, |e| e.moved.clone());
+        Some(
+            Masses::new(moved.list().to_vec(), moved.falloff, m.momentum())
+                .with_optics(m.optics().clone()),
+        )
     }
 
     /// `f` of the cached track entry for `m` at its time, stepped there first if the cache is for

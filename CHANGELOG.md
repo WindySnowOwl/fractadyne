@@ -12,6 +12,12 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Fixed: a mirror or lens added while the masses had moved did nothing.** Once the masses' motion
+  had a time past 0, the picture took the masses from the motion as it was first worked out, and with
+  them the mirrors, lenses and orbit momentum they had then. A mirror added afterwards showed its
+  marker but did not act on the picture or the orbits drawn, and changing a mirror, a lens or the
+  momentum changed nothing until a mass was moved or the app was restarted. Now the picture always
+  takes the mirrors, lenses and momentum as they are set. The self-test checks both (`mass-motion`).
 - **Fixed: a frame of a dual-view tour reopened with the wrong split and Julia pane.** A rendered
   frame carries its view, so opening it in the app goes to the same place. A dual-view frame
   carried the divider and the Julia pane of the session the tour was rendered from, not the ones

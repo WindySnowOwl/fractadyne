@@ -165,8 +165,11 @@ impl Track {
         }
     }
 
-    /// Whether this is the track of `masses` from their start: every bit of every setting and body
-    /// the same (the time aside).
+    /// Whether this is the track of `masses` from their start: every bit of every setting the motion
+    /// depends on the same (the masses, their falloff and bodies; the time aside). The orbits' momentum
+    /// and the mirrors and lenses are not compared: they do not move the masses. So a track kept across
+    /// a change to them has them as they were ([`Track::masses_of`] gives the start's): a caller takes
+    /// those from its own masses.
     pub fn is_for(&self, masses: &Masses) -> bool {
         let motion = masses.motion();
         let n = masses.list().len();
