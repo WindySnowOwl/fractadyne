@@ -4638,3 +4638,35 @@ color-hook-panel = Własne kolorowanie: { $name }
 color-hook-panel-unnamed = z widoku
 color-hook-panel-hover = Własne kolorowanie koloruje ten widok zamiast metody. Kliknij, aby otworzyć jego okno.
 color-hook-panel-error = Ostatni zapis się nie kompiluje.
+
+## The command palette (Ctrl+P, Help ▸ Find a command…, the toolbar's search button): one field that finds the menus' commands, the fractals, the coloring methods, the palettes, the places and the help topics by name.
+
+# The field's placeholder, before anything is typed.
+cmd-palette-hint = Znajdź polecenie, fraktal, kolorowanie, paletę, miejsce lub temat pomocy
+# Shown when nothing matches. $query: what was typed.
+cmd-palette-none = Nic nie pasuje do „{ $query }”.
+# A heading over the recently used entries, shown before anything is typed.
+cmd-palette-recent = Ostatnio używane
+# A heading over the list of every command, shown before anything is typed.
+cmd-palette-all = Wszystkie polecenia
+# The line at the palette's foot: the keys it takes. Ctrl+Enter runs an on/off command and leaves the palette open.
+cmd-palette-keys = ↑ ↓ wybierz · Enter uruchom · Ctrl+Enter włącz lub wyłącz bez zamykania · Esc zamknij
+# Where a command lives when it is on the toolbar only (the others name their menu).
+cmd-palette-place-toolbar = Pasek narzędzi
+# The kind of each entry, shown small beside its name.
+cmd-palette-kind-command = Polecenie
+cmd-palette-kind-fractal = Fraktal
+cmd-palette-kind-method = Metoda kolorowania
+cmd-palette-kind-palette = Paleta
+cmd-palette-kind-place = Miejsce
+cmd-palette-kind-bookmark = Zakładka
+cmd-palette-kind-help = Temat pomocy
+# Why an entry cannot run now, when its own menu item gives no reason.
+cmd-palette-unavailable = Teraz niedostępne
+# Help ▸ Find a command… (followed by its shortcut, Ctrl+P), and its hover text.
+menu-help-find = Znajdź polecenie…
+menu-help-find-hover = Wyszukuje po nazwie polecenia z menu, fraktale, metody kolorowania, palety, miejsca i tematy pomocy, po polsku lub po angielsku.
+# The toolbar's search button, when hovered.
+menu-toolbar-find-hover = Znajdź polecenie (Ctrl+P)
+# Help ▸ Shortcuts: what Ctrl+P does.
+help-shortcuts-palette = Znajdź po nazwie polecenie, fraktal, kolorowanie, paletę, miejsce lub temat pomocy

@@ -522,6 +522,7 @@ fn every_session_field_survives_save_and_reload() {
         minimap: true,
         right_panel_open: false,
         perf_panel: true,
+        palette_recent: vec!["file.export".into(), "fractal.Burning Ship".into()],
         fractal: "Burning Ship".into(),
         custom_formula: "z = z^2 + c\n; a comment".into(),
         custom_params: vec![[0.5, -0.25]],
@@ -854,6 +855,34 @@ fn a_session_from_before_the_performance_field_still_loads() {
     assert!(!older.contains("perf_panel"), "the guard: the field must really be absent");
     let back: SessionState = toml::from_str(&older).expect("an older session must still parse");
     assert!(!back.perf_panel);
+}
+
+/// The command palette's recent entries (design/command-palette.md §3.5): kept in their order, and
+/// a session written before them loads with none.
+#[test]
+fn the_palettes_recent_entries_keep_their_order_and_an_older_session_has_none() {
+    let used = SessionState {
+        palette_recent: vec![
+            "tools.find-minibrot".into(),
+            "file.export".into(),
+            "help.reference".into(),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(roundtrip(&used).palette_recent, used.palette_recent);
+    // The default writes an empty list on one line, which the filter below can take out whole.
+    let text = toml::to_string_pretty(&SessionState::default()).expect("serialize");
+    let older: String = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("palette_recent"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !older.contains("palette_recent"),
+        "the guard: the field must really be absent"
+    );
+    let back: SessionState = toml::from_str(&older).expect("an older session must still parse");
+    assert!(back.palette_recent.is_empty());
 }
 
 /// ⚠**"Open when done" must default OFF and stick when turned on.** Off by default because an

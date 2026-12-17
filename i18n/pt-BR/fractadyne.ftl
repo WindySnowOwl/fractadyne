@@ -4510,3 +4510,35 @@ color-hook-panel = Coloração personalizada: { $name }
 color-hook-panel-unnamed = da vista
 color-hook-panel-hover = Uma coloração personalizada colore esta vista no lugar do método. Clique para abrir a janela dela.
 color-hook-panel-error = O último salvamento não compila.
+
+## The command palette (Ctrl+P, Help ▸ Find a command…, the toolbar's search button): one field that finds the menus' commands, the fractals, the coloring methods, the palettes, the places and the help topics by name.
+
+# The field's placeholder, before anything is typed.
+cmd-palette-hint = Encontrar um comando, fractal, coloração, paleta, local ou tópico de ajuda
+# Shown when nothing matches. $query: what was typed.
+cmd-palette-none = Nada corresponde a “{ $query }”.
+# A heading over the recently used entries, shown before anything is typed.
+cmd-palette-recent = Recentes
+# A heading over the list of every command, shown before anything is typed.
+cmd-palette-all = Todos os comandos
+# The line at the palette's foot: the keys it takes. Ctrl+Enter runs an on/off command and leaves the palette open.
+cmd-palette-keys = ↑ ↓ escolher · Enter executar · Ctrl+Enter ligar ou desligar sem fechar · Esc fechar
+# Where a command lives when it is on the toolbar only (the others name their menu).
+cmd-palette-place-toolbar = Barra de ferramentas
+# The kind of each entry, shown small beside its name.
+cmd-palette-kind-command = Comando
+cmd-palette-kind-fractal = Fractal
+cmd-palette-kind-method = Método de coloração
+cmd-palette-kind-palette = Paleta
+cmd-palette-kind-place = Local
+cmd-palette-kind-bookmark = Favorito
+cmd-palette-kind-help = Tópico de ajuda
+# Why an entry cannot run now, when its own menu item gives no reason.
+cmd-palette-unavailable = Indisponível agora
+# Help ▸ Find a command… (followed by its shortcut, Ctrl+P), and its hover text.
+menu-help-find = Encontrar um comando…
+menu-help-find-hover = Busca pelo nome os comandos dos menus, os fractais, os métodos de coloração, as paletas, os locais e os tópicos de ajuda, em português ou em inglês.
+# The toolbar's search button, when hovered.
+menu-toolbar-find-hover = Encontrar um comando (Ctrl+P)
+# Help ▸ Shortcuts: what Ctrl+P does.
+help-shortcuts-palette = Encontrar pelo nome um comando, fractal, coloração, paleta, local ou tópico de ajuda

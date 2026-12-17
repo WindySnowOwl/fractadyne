@@ -423,3 +423,44 @@ and B11 were added at the user's questions and accepted ("yes, proceed").
 | 9.8  | Masses and elements one open at a time, picked on the picture                         | yes                                                      |
 | 9.9  | Menus and toolbar drawn from the table (A3)                                           | yes, after B9                                            |
 | 9.10 | Order: the palette first (A1, A2), then the regrouping                                | palette first                                            |
+
+## 10. Built: stage A1 (2026-12-17, `feat/command-palette`)
+
+`ui/command_palette.rs`: 64 commands (every menu item and toolbar button that runs something), the
+three ways to show a fractal, the fractals, the coloring methods, the palettes (presets, saved
+gradients, custom, duotone, binary), the Navigate menu's landmarks and exact points, the bookmarks and
+the Help topics. Ctrl+P, a search button right after the Help menu, Help ▸ Find a command….
+`SessionState::palette_recent`. 18 new messages in all 15 languages (drafts).
+
+Where it differs from §3:
+
+- **The row does not carry the description.** A row shows the name, its kind, its state and shortcut,
+  and where it lives; the chosen row's whole hover text, and the reason it cannot run, are under the
+  list, wrapped. A row cut to one line hid the end of long descriptions and reasons, and the walk's
+  text check rightly warned about interface text shortened to fit.
+- **The message ids are `cmd-palette-*`**: `palette-*` already names the color palettes' texts.
+- **An on/off command's state is a box, ticked when on**, as its menu's checkbox shows it, not the words
+  on and off. ⛔The words broke the walk: it counts a painted text as the interface's own when it holds
+  any text the app has handed out, and German "an" (on) is inside "Elephant", "antenna" and "variant",
+  so the Misiurewicz explorer's and the formula library's names, cut on purpose as data, turned into
+  interface text shortened to fit (three new warnings in the full walk). A box needs no word in any
+  language.
+- **The palette's walk steps come after the fractal and palette dropdowns**, not at the start. For the
+  same reason: the palette hands out every fractal's name, and early in the walk that made "Burning
+  Ship" in a formula library entry's description (data, cut on purpose) count as interface text.
+- **Not indexed yet**: the formula library's entries (§3.2). They come with stage A2.
+- **⚠The toolbar at 1280 px**: the search button pushes the language menu onto a second row of the top
+  bar at the walk's 1280x800 window (the bar had about 20 px to spare). Wider windows are unchanged.
+  Open: the user's call (keep it, put the button in the control panel's header, or keep only Ctrl+P
+  and the Help item).
+- ⛔**A walk on a `cargo build` exe needs `target/release/languages/`** (`fractadyne-<tag>.ftl`, as
+  `scripts/build-accelerated.ps1` copies them). Without them a language switch sets the tag and keeps
+  every text in English: `palette-language` failed that way before the files were copied.
+
+Checks: unit tests `tests/unit/ui/command_palette/` (15: folding, the tiers, ranking, the recent list,
+the commands' ids and names, the drift guard over the menu bar's source, and the keys through a bare
+`egui::Context`: type, Down, Enter on its press, Ctrl+Enter, Tab held, Esc closes) and the state
+crate's round trip of `palette_recent`. UI walk: `palette-open`, `-find`, `-run`, `-unavailable`,
+`-language`, `-english`. Sabotaged: Enter not taken, English names not searched, a menu item
+without an entry: the matching unit tests and walk steps failed; running an entry that cannot run, on
+its own (Enter's break had hidden it): `palette-unavailable` failed.

@@ -4381,3 +4381,35 @@ color-hook-panel = 사용자 채색: { $name }
 color-hook-panel-unnamed = 화면에서
 color-hook-panel-hover = 사용자 채색이 방식 대신 이 화면을 채색하고 있습니다. 클릭하면 창을 엽니다.
 color-hook-panel-error = 마지막 저장본이 컴파일되지 않습니다.
+
+## The command palette (Ctrl+P, Help ▸ Find a command…, the toolbar's search button): one field that finds the menus' commands, the fractals, the coloring methods, the palettes, the places and the help topics by name.
+
+# The field's placeholder, before anything is typed.
+cmd-palette-hint = 명령, 프랙털, 채색, 팔레트, 장소, 도움말 항목 찾기
+# Shown when nothing matches. $query: what was typed.
+cmd-palette-none = “{ $query }”와(과) 일치하는 항목이 없습니다.
+# A heading over the recently used entries, shown before anything is typed.
+cmd-palette-recent = 최근 항목
+# A heading over the list of every command, shown before anything is typed.
+cmd-palette-all = 모든 명령
+# The line at the palette's foot: the keys it takes. Ctrl+Enter runs an on/off command and leaves the palette open.
+cmd-palette-keys = ↑ ↓ 선택 · Enter 실행 · Ctrl+Enter 닫지 않고 켜기/끄기 · Esc 닫기
+# Where a command lives when it is on the toolbar only (the others name their menu).
+cmd-palette-place-toolbar = 도구 모음
+# The kind of each entry, shown small beside its name.
+cmd-palette-kind-command = 명령
+cmd-palette-kind-fractal = 프랙털
+cmd-palette-kind-method = 채색 방식
+cmd-palette-kind-palette = 팔레트
+cmd-palette-kind-place = 장소
+cmd-palette-kind-bookmark = 북마크
+cmd-palette-kind-help = 도움말 항목
+# Why an entry cannot run now, when its own menu item gives no reason.
+cmd-palette-unavailable = 지금은 사용할 수 없음
+# Help ▸ Find a command… (followed by its shortcut, Ctrl+P), and its hover text.
+menu-help-find = 명령 찾기…
+menu-help-find-hover = 메뉴의 명령, 프랙털, 채색 방식, 팔레트, 장소, 도움말 항목을 한국어나 영어 이름으로 찾습니다.
+# The toolbar's search button, when hovered.
+menu-toolbar-find-hover = 명령 찾기(Ctrl+P)
+# Help ▸ Shortcuts: what Ctrl+P does.
+help-shortcuts-palette = 명령, 프랙털, 채색, 팔레트, 장소, 도움말 항목을 이름으로 찾기

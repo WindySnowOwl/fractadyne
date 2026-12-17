@@ -4608,3 +4608,35 @@ color-hook-panel = Своя раскраска: { $name }
 color-hook-panel-unnamed = из вида
 color-hook-panel-hover = Своя раскраска раскрашивает этот вид вместо метода. Нажмите, чтобы открыть её окно.
 color-hook-panel-error = Последнее сохранение не компилируется.
+
+## The command palette (Ctrl+P, Help ▸ Find a command…, the toolbar's search button): one field that finds the menus' commands, the fractals, the coloring methods, the palettes, the places and the help topics by name.
+
+# The field's placeholder, before anything is typed.
+cmd-palette-hint = Найти команду, фрактал, раскраску, палитру, место или раздел справки
+# Shown when nothing matches. $query: what was typed.
+cmd-palette-none = Ничего не найдено по запросу «{ $query }».
+# A heading over the recently used entries, shown before anything is typed.
+cmd-palette-recent = Недавние
+# A heading over the list of every command, shown before anything is typed.
+cmd-palette-all = Все команды
+# The line at the palette's foot: the keys it takes. Ctrl+Enter runs an on/off command and leaves the palette open.
+cmd-palette-keys = ↑ ↓ выбрать · Enter выполнить · Ctrl+Enter включить или выключить, не закрывая · Esc закрыть
+# Where a command lives when it is on the toolbar only (the others name their menu).
+cmd-palette-place-toolbar = Панель инструментов
+# The kind of each entry, shown small beside its name.
+cmd-palette-kind-command = Команда
+cmd-palette-kind-fractal = Фрактал
+cmd-palette-kind-method = Метод раскраски
+cmd-palette-kind-palette = Палитра
+cmd-palette-kind-place = Место
+cmd-palette-kind-bookmark = Закладка
+cmd-palette-kind-help = Раздел справки
+# Why an entry cannot run now, when its own menu item gives no reason.
+cmd-palette-unavailable = Сейчас недоступно
+# Help ▸ Find a command… (followed by its shortcut, Ctrl+P), and its hover text.
+menu-help-find = Найти команду…
+menu-help-find-hover = Ищет по названию команды меню, фракталы, методы раскраски, палитры, места и разделы справки, на русском или на английском.
+# The toolbar's search button, when hovered.
+menu-toolbar-find-hover = Найти команду (Ctrl+P)
+# Help ▸ Shortcuts: what Ctrl+P does.
+help-shortcuts-palette = Найти по названию команду, фрактал, раскраску, палитру, место или раздел справки

@@ -69,6 +69,10 @@ pub(crate) struct HarnessModes {
     /// Pointer events the `life-draw` step feeds the app, one a frame, at CELLS of the Life view
     /// (turned into positions as they are fed, so they land on the cell whatever the layout).
     pub(crate) uitest_pointer: std::collections::VecDeque<crate::UiPointer>,
+    /// Key and text events the `palette-*` steps feed the app, one batch a frame, through egui's own
+    /// input (design/command-palette.md §6). While any are queued the window counts as focused: the
+    /// walk's window never has the OS focus, and egui's text field takes no keys without it.
+    pub(crate) uitest_keys: std::collections::VecDeque<Vec<egui::Event>>,
     /// `--uitest`'s `slider-*` steps: each press (`true`) and release on the Cycle slider's track as
     /// fed, with the input time of its frame (egui times a double-click between frames).
     pub(crate) uitest_slider_times: Vec<(bool, f64)>,

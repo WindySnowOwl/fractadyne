@@ -137,3 +137,6 @@ pub(crate) const VIEW_RING: &str = "\u{e076}";
 
 /// Lucide `languages` - top bar: the language menu, always visible (design/multilingual.md)
 pub(crate) const LANGUAGES: &str = "\u{e0fe}";
+
+/// Lucide `search` - top bar: find a command (design/command-palette.md)
+pub(crate) const SEARCH: &str = "\u{e151}";
