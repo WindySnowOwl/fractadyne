@@ -220,12 +220,31 @@ impl FractadyneApp {
     /// The language menu: the end of the top bar, in every mode. Its list is never translated —
     /// each language in its own name, its English name beside it — so it reads the same from any
     /// language, and the icon is the one thing on the bar that needs no reading.
-    pub(crate) fn draw_language_menu(&mut self, ui: &mut egui::Ui) {
+    ///
+    /// The icon and the language's name when the bar has room for both; the icon alone, its name on
+    /// hover, when it has not. At a 1280 px window the name wrapped onto a row of its own once the
+    /// search button joined the bar (the user, 2026-12-17: the icon alone, as recommended). As the
+    /// bar's last item it cannot change the room before it, so the choice holds frame to frame.
+    pub(crate) fn draw_language_menu(&mut self, ui: &mut egui::Ui) -> egui::Response {
         let mut pick = None;
         let mut mark = None;
         let mut more = false;
         let current = self.language.current_name();
-        ui.menu_button(format!("{}  {}", crate::icons::LANGUAGES, current), |ui| {
+        let full = format!("{}  {}", crate::icons::LANGUAGES, current);
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let need = ui
+            .painter()
+            .layout_no_wrap(full.clone(), font, egui::Color32::WHITE)
+            .size()
+            .x
+            + 2.0 * ui.spacing().button_padding.x;
+        let fits = need <= ui.available_size_before_wrap().x;
+        let label = if fits {
+            full
+        } else {
+            crate::icons::LANGUAGES.to_string()
+        };
+        let r = ui.menu_button(label, |ui| {
             for i in &self.language.installed {
                 let label = if i.draft { format!("{}  ({})", i.menu_label(), tr!(language_draft)) } else { i.menu_label() };
                 let r = ui.selectable_label(i.tag == self.language.tag, label);
@@ -253,6 +272,11 @@ impl FractadyneApp {
         }
         if more {
             self.language.window_open = true;
+        }
+        if fits {
+            r.response
+        } else {
+            r.response.on_hover_text(current)
         }
     }
 

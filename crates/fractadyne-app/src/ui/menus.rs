@@ -277,6 +277,9 @@ impl FractadyneApp {
                     // The id egui keys this row's `menu_button` open-state (`BarState`) under —
                     // recorded so `close_menu_bar` can dismiss a hanging menu on view navigation.
                     self.menu_bar_id = Some(ui.id());
+                    // The first row's top, to tell whether the language menu that ends the bar is on
+                    // it (`LayoutRects::top_bar_one_row`).
+                    let first_row = ui.cursor().min.y;
                     brand_wordmark(ui);
                     ui.separator();
                     ui.menu_button(tr!(menu_file), |ui| {
@@ -1263,7 +1266,9 @@ impl FractadyneApp {
                 // The language menu ends the bar, in every mode: nobody is stuck in a language they
                 // cannot read (design/multilingual.md §8). No mode may hide it.
                 ui.separator();
-                self.draw_language_menu(ui);
+                let lang = self.draw_language_menu(ui);
+                self.perf.layout.top_bar_one_row =
+                    Some((lang.rect.min.y - first_row).abs() < lang.rect.height() * 0.5);
             });
         });
         self.perf.layout.top_bar = Some(top.response.rect);

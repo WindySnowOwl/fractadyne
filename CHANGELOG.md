@@ -12,6 +12,10 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The top bar fits on one row at 1280 px again.** Since the search button joined the bar, the
+  language menu at its end wrapped onto a row of its own in a 1280 px wide window. When its name does
+  not fit, it now shows its icon alone, with the language's name on hover; wider windows show both,
+  as before.
 - **File ▸ Settings… is a window, with the control panel's Advanced section in it.** The app's
   preferences were in a File submenu, the panel's Advanced section and the View menu; they are one
   window now, in groups. What moved:

@@ -10652,6 +10652,24 @@ impl FractadyneApp {
                 ),
             });
         }
+        // The top bar on one row at the walk's 1280 px: its last item, the language menu, shrinks to
+        // its icon when the name does not fit (design/command-palette.md §10; the name had wrapped
+        // onto a row of its own since the search button joined the bar).
+        if let StepKind::Screen(Screen::Home) = step.kind {
+            let one = self.perf.layout.top_bar_one_row;
+            checks.push(Check {
+                name: "top-bar-one-row".into(),
+                verdict: if one == Some(true) {
+                    Verdict::Pass
+                } else {
+                    Verdict::Fail
+                },
+                detail: format!(
+                    "language menu on the first row {one:?}, top bar {:?}",
+                    self.perf.layout.top_bar
+                ),
+            });
+        }
         // The Settings window (design/command-palette.md §4.1): wholly inside the window at the
         // walk's 1280x800, every row in view without scrolling.
         if let StepKind::Screen(Screen::Settings) = step.kind {

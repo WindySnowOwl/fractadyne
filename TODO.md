@@ -10833,7 +10833,8 @@ perturbation + series approximation + glitch correction. The headline feature.
   View menu copies gone) MERGED 2026-12-17 (design §12); its rows' "Auto-zoom" prefix trimmed (user:
   "Trim auto zoom prefix"). ✅Stage B1 (the Settings window; Advanced gone; one "Fd" mark switch)
   built on `feat/settings-window` (design §13). Next, each on the user's word: B4 Overlays, B5,
-  B10, B11, B8, B9, A3 (design §5). Open: the toolbar's second row at 1280 px (design §10).
+  B10, B11, B8, B9, A3 (design §5). ✅The top bar's second row at 1280 px: the language menu shows
+  its icon alone when its name does not fit (user: "go with the recommendation"; design §10).
 - [x] ✅⭐**DONE beta.120 `6ed041c` (2026-08-21)** — system notification sound (MessageBeep
   asterisk) on GUI export / tour render / CLI `--render` completion, success or failure alike;
   `finish_sound` session setting, checkbox next to the render settings, default ON, respects the

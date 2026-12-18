@@ -451,8 +451,11 @@ Where it differs from §3:
 - **Not indexed yet**: the formula library's entries (§3.2). They come with stage A2.
 - **⚠The toolbar at 1280 px**: the search button pushes the language menu onto a second row of the top
   bar at the walk's 1280x800 window (the bar had about 20 px to spare). Wider windows are unchanged.
-  Open: the user's call (keep it, put the button in the control panel's header, or keep only Ctrl+P
-  and the Help item).
+  ✅Decided (the user, 2026-12-17: "go with the recommendation"): the language menu, the bar's last
+  item, shows its icon alone, its name on hover, when the name does not fit on the row; the icon is
+  what someone who cannot read the language looks for. The walk's `home` step checks the bar is one
+  row (`top-bar-one-row`; sabotaged: the name kept whatever the room, the bar two rows, the check
+  failed).
 - ⛔**A walk on a `cargo build` exe needs `target/release/languages/`** (`fractadyne-<tag>.ftl`, as
   `scripts/build-accelerated.ps1` copies them). Without them a language switch sets the tag and keeps
   every text in English: `palette-language` failed that way before the files were copied.

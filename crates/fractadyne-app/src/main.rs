@@ -5972,6 +5972,9 @@ pub(crate) struct LayoutRects {
     /// The Settings window as it last drew, and whether its rows all fit without scrolling:
     /// `--uitest`'s `settings-window` step expects it wholly on screen with every row in view.
     pub(crate) settings_window: Option<(egui::Rect, bool)>,
+    /// Whether the top bar's last item, the language menu, drew on the bar's first row: `--uitest`'s
+    /// `home` step expects one row at 1280 px (the language menu shrinks to its icon to fit).
+    pub(crate) top_bar_one_row: Option<bool>,
 }
 
 impl LayoutRects {
