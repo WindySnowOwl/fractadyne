@@ -253,7 +253,7 @@ menu-color-binary-hover = グラデーションのない2色表示：集合の�
 menu-color-edit-gradient = グラデーションを編集…
 menu-color-normalize = 深い色を正規化
 menu-color-normalize-hover = 密集した模様が斑点のように見えてしまうとき、パレットをビューで測定した脱出値の範囲に割り当て直します。エイリアシングが起きていないビューはそのままです。それでも割り当て直すには「常に範囲に合わせる」をオンにします。着色方法が「スムーズ反復」のときのみ。
-menu-color-more = サイクル、オフセット、アニメーション、エフェクト：コントロールパネル ▸ 着色
+menu-color-more = 範囲の自動合わせ、スケール、均等化、サイクル、オフセット、アニメーション、エフェクト：コントロールパネル ▸ 着色
 
 ## Palette browser and palette tags
 
@@ -362,7 +362,7 @@ menu-tools-priority-quality = 品質
 menu-tools-target-detail = 細部
 menu-tools-target-misiurewicz = Misiurewicz点
 menu-tools-orbits = 軌道オーバーレイ
-menu-tools-orbits-hover = カーソルの下の点の反復経路を描きます。アニメーションのオプション：コントロールパネル ▸ オーバーレイ。
+menu-tools-orbits-hover = カーソルの下の点の反復経路を描きます。
 menu-tools-orbits-normalize = 正規化（ビューに合わせる）
 menu-tools-orbits-normalize-hover = 軌道をビュー全体に合わせ、どのズームでもきちんと収まるようにします（ビューポートを通して写すと、深いところでは画面外へ飛び出してしまいます）。
 menu-tools-play-tour = ツアーを再生…
@@ -3430,11 +3430,9 @@ panel-effects-no-de = { $family } には距離推定がないため、ここで�
 
 ## The control panel: Overlays
 
-panel-orbits-hover = カーソルの下の点の反復経路を描きます。
 panel-orbit-anim = アニメーション（走る点）
 panel-orbit-anim-hover = 色が循環する点を、軌道に沿って走らせます。
 panel-orbit-speed = 軌道の速度
-panel-minimap-hover = 「現在地」マーカーとズーム深度を添えた、ホームビューの小さな全体図です。クリックすると、その領域へジャンプします。
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.

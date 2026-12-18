@@ -1357,6 +1357,19 @@ impl FractadyneApp {
         .inner
     }
 
+    /// The orbit overlay's switch, one definition for the Tools menu and the Overlays section
+    /// (stage B9): its name and its hover text the same in both, and the command palette's.
+    pub(crate) fn orbit_overlay_checkbox(&mut self, ui: &mut egui::Ui) -> egui::Response {
+        ui.checkbox(&mut self.anim.show_orbits, tr!(menu_tools_orbits))
+            .on_hover_text(tr!(menu_tools_orbits_hover))
+    }
+
+    /// The minimap's switch, one definition for the View menu and the Overlays section (stage B9).
+    pub(crate) fn minimap_checkbox(&mut self, ui: &mut egui::Ui) -> egui::Response {
+        ui.checkbox(&mut self.dialogs.minimap, tr!(menu_view_minimap))
+            .on_hover_text(tr!(menu_view_minimap_hover))
+    }
+
     /// "Normalize deep colors", drawn the same in the panel and the Color menu, each with its own
     /// `hover`. Grayed, with the reason, for a method it cannot change (user, 2026-11-29): it fits
     /// the escape count, which only Smooth colors by (`live_norm_window`, and exports and zoom videos
@@ -1470,24 +1483,6 @@ impl FractadyneApp {
                         _ => tr!(panel_equalize_method_hover),
                     });
             });
-        });
-    }
-
-    /// Scale in the Color menu: a submenu of choices (a list inside a menu would close it).
-    pub(crate) fn scale_menu(&mut self, ui: &mut egui::Ui) {
-        let live = self.scale_applies();
-        ui.add_enabled_ui(live, |ui| {
-            ui.menu_button(format!("{}: {}", tr!(panel_scale), transfer_label(self.coloring.transfer)), |ui| {
-                for t in fractadyne_core::coloring::Transfer::ALL {
-                    if ui.radio(self.coloring.transfer == t, transfer_label(t)).clicked() {
-                        self.coloring.transfer = t;
-                        ui.close_menu();
-                    }
-                }
-            })
-            .response
-            .on_hover_text(tr!(panel_scale_hover))
-            .on_disabled_hover_text(self.scale_off_reason());
         });
     }
 
@@ -2593,8 +2588,7 @@ impl FractadyneApp {
                     || self.render_cfg.show_timestamp
                     || self.blinken.size != crate::blinken::Size::Off;
                 let section = egui::CollapsingHeader::new(tr!(panel_section_overlays)).id_salt("fractadyne.panel.overlays").default_open(overlays_in_use).open(open).show(ui, |ui| {
-                ui.checkbox(&mut self.anim.show_orbits, tr!(menu_tools_orbits))
-                    .on_hover_text(tr!(panel_orbits_hover));
+                self.orbit_overlay_checkbox(ui);
                 ui.add_enabled_ui(self.anim.show_orbits, |ui| {
                     ui.checkbox(&mut self.anim.orbit_normalize, tr!(menu_tools_orbits_normalize))
                         .on_hover_text(tr!(menu_tools_orbits_normalize_hover));
@@ -2611,8 +2605,7 @@ impl FractadyneApp {
                     });
                     self.reveal_mark(ui, id::panel_orbit_speed, &r);
                 });
-                ui.checkbox(&mut self.dialogs.minimap, tr!(menu_view_minimap))
-                    .on_hover_text(tr!(panel_minimap_hover));
+                self.minimap_checkbox(ui);
                 // Every overlay in one place (design/command-palette.md §4.4, stage B4): the
                 // elapsed-time clock, and the live render panel's size and opacity. The View menu
                 // keeps the clock's switch and the panel's sizes; the opacity slider was in its menu,

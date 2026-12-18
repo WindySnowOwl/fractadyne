@@ -259,7 +259,7 @@ menu-color-binary-hover = Плоская двухцветная раскраск
 menu-color-edit-gradient = Редактировать градиент…
 menu-color-normalize = Нормализовать глубокие цвета
 menu-color-normalize-hover = Перераспределять палитру по измеренному диапазону убегания вида, когда плотное поле иначе выглядело бы как рябь. Вид без алиасинга остаётся как есть — отметьте «Всегда подгонять диапазон», чтобы перераспределять в любом случае. Только для плавного метода.
-menu-color-more = Цикл, сдвиг, анимация и эффекты: панель «Управление» ▸ Раскраска
+menu-color-more = Подгонка диапазона, шкала, выравнивание, цикл, сдвиг, анимация и эффекты: панель «Управление» ▸ Раскраска
 
 ## Palette browser and palette tags
 
@@ -368,7 +368,7 @@ menu-tools-priority-quality = Качество
 menu-tools-target-detail = Детали
 menu-tools-target-misiurewicz = Точка Мисюревича
 menu-tools-orbits = Наложение орбиты
-menu-tools-orbits-hover = Рисовать путь итераций точки под курсором. Параметры анимации: панель «Управление» ▸ Наложения.
+menu-tools-orbits-hover = Рисовать путь итераций точки под курсором.
 menu-tools-orbits-normalize = Нормализовать (вписать в вид)
 menu-tools-orbits-normalize-hover = Вписывать орбиту во весь вид, чтобы она оставалась в кадре при любом приближении (вместо отображения через область просмотра, где на глубине она улетает за пределы экрана).
 menu-tools-play-tour = Воспроизвести тур…
@@ -3597,11 +3597,9 @@ panel-effects-no-de = У { $family } нет оценки расстояния, �
 
 ## The control panel: Overlays
 
-panel-orbits-hover = Рисовать путь итераций точки под курсором.
 panel-orbit-anim = Анимация (бегущая точка)
 panel-orbit-anim-hover = Пустить по орбите бегущую точку с переливающимся цветом.
 panel-orbit-speed = Скорость орбиты
-panel-minimap-hover = Небольшой обзор исходного вида с меткой «вы здесь» и глубиной приближения. Щёлкните по нему, чтобы перейти к области.
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.

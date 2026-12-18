@@ -459,8 +459,8 @@ impl FractadyneApp {
                         ui.separator();
                         ui.checkbox(&mut self.dialogs.right_panel_open, tr!(menu_view_control_panel))
                             .on_hover_text(tr!(menu_view_control_panel_hover));
-                        ui.checkbox(&mut self.dialogs.minimap, tr!(menu_view_minimap))
-                            .on_hover_text(tr!(menu_view_minimap_hover));
+                        // One definition with the Overlays section's (stage B9).
+                        self.minimap_checkbox(ui);
                         ui.checkbox(&mut self.perf.enabled, tr!(menu_view_perf_panel));
                         ui.checkbox(&mut self.render_cfg.show_timestamp, tr!(menu_view_timestamp))
                             .on_hover_text(tr!(menu_view_timestamp_hover));
@@ -633,10 +633,9 @@ impl FractadyneApp {
                             ui.close_menu();
                         }
                         ui.separator();
+                        // Normalize alone: Always fit range, Scale and Equalize are in the Coloring
+                        // section only (stage B9, decision 9.7), which the line at the end names.
                         self.normalize_checkbox(ui, tr!(menu_color_normalize_hover));
-                        self.fit_range_checkbox(ui);
-                        self.scale_menu(ui);
-                        self.equalize_row(ui);
                         ui.separator();
                         // The numbers and switches one tunes, back to a new session's values; the
                         // choices (method, palettes, inside, trap) stay (user, 2026-11-20).
@@ -715,8 +714,8 @@ impl FractadyneApp {
                             // at the end of the panel's Navigate section, their only home
                             // (design/command-palette.md §4.2); radio copies of two of them sat here.
                         });
-                        ui.checkbox(&mut self.anim.show_orbits, tr!(menu_tools_orbits))
-                            .on_hover_text(tr!(menu_tools_orbits_hover));
+                        // One definition with the Overlays section's (stage B9).
+                        self.orbit_overlay_checkbox(ui);
                         // Normalize sits here, unlike the rest of the overlay options, because
                         // it is a MODE rather than a continuous adjustment - without it the
                         // orbit flies off-screen at depth, so it is the one setting you reach

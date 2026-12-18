@@ -745,3 +745,25 @@ Walk steps: `masses-folded` (three masses, two mirrors, none open: headers alone
 `masses-pick-header` (a mirror's name clicked: it opens, the mass folds), `masses-fold-header` (the open
 one's name clicked: none open); `element-panel` now shows its parabolic mirror open. 5 new messages
 and 2 Help sentences in all 15 languages.
+
+## 19. Built: stage B9 (2026-12-18, `feat/one-definition`)
+
+§4.9's table, item by item, as the code stood:
+
+| Setting                    | Found                                                | Done                                                                       |
+| -------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------- |
+| Orbit overlay              | Tools menu and Overlays, a hover text each           | `orbit_overlay_checkbox`, called by both; the panel's text kept            |
+| Auto-zoom priority, target | Navigate ▸ Auto-zoom alone (stage B2)                | nothing left                                                               |
+| Minimap                    | View menu and Overlays, a hover text each            | `minimap_checkbox`, called by both; the menu's text kept                   |
+| Glitch correction          | the Export window alone (stage B1)                   | nothing left                                                               |
+| Update track               | Welcome and Settings, one `update_track_choice` (B1) | nothing left                                                               |
+| Fit range, scale, equalize | Color menu and Coloring                              | out of the Color menu (`scale_menu` gone); the menu's last line names them |
+
+- The orbit overlay's one hover text is the panel's ("Draw the iteration path of the point under the
+  cursor."): the menu's added where its animation options are, which the Overlays section shows
+  under it. Kept under the menu's id, which the palette uses; `panel-orbits-hover` and
+  `panel-minimap-hover` left all 15 catalogs.
+- Unit test `a_switch_in_a_menu_and_the_panel_is_one_definition`: each shared label drawn in one
+  place, both callers present, and the three rows not in the Color menu (sabotage: a second minimap
+  checkbox, and fit range back in the menu, each caught).
+- The walk opens no menu, so the Color, View and Tools menus were not seen after the change.

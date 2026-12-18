@@ -12,6 +12,11 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Color menu: Always fit range, Scale and Equalize are in Controls ▸ Coloring only.** The menu
+  keeps the methods, the palettes, Normalize deep colors, Reset coloring settings and Turn off
+  extras; its last line now names the three that moved. The orbit overlay's switch reads the same in
+  the Tools menu and Overlays, as the minimap's does in the View menu and Overlays (each had a
+  hover text of its own).
 - **One mass or mirror open at a time.** In Masses, mirrors and lenses, each mass and each mirror or
   lens now shows one header row: its name, its pin or its sides, its delete button and, folded, a
   line saying where it is. Only the one you choose shows its sliders, so four masses and four mirrors

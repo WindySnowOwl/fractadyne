@@ -257,7 +257,7 @@ menu-color-binary-hover = Flach in zwei Farben: in der Menge oder außerhalb, oh
 menu-color-edit-gradient = Farbverlauf bearbeiten…
 menu-color-normalize = Tiefe Farben normalisieren
 menu-color-normalize-hover = Die Palette auf den gemessenen Fluchtbereich der Ansicht umrechnen, wenn ein dichtes Feld sonst als Gesprenkel erscheinen würde. Eine Ansicht ohne Aliasing bleibt unverändert — „Bereich immer anpassen“ ankreuzen, um trotzdem umzurechnen. Nur bei der Methode „Glatte Iteration“.
-menu-color-more = Zyklus, Versatz, Animation und Effekte: Bedienfeld ▸ Färbung
+menu-color-more = Bereich anpassen, Skala, Ausgleichen, Zyklus, Versatz, Animation und Effekte: Bedienfeld ▸ Färbung
 
 ## Palette browser and palette tags
 
@@ -366,7 +366,7 @@ menu-tools-priority-quality = Qualität
 menu-tools-target-detail = Detail
 menu-tools-target-misiurewicz = Misiurewicz-Punkt
 menu-tools-orbits = Orbit-Einblendung
-menu-tools-orbits-hover = Den Iterationspfad des Punktes unter dem Mauszeiger zeichnen. Animationsoptionen: Bedienfeld ▸ Einblendungen.
+menu-tools-orbits-hover = Den Iterationspfad des Punktes unter dem Mauszeiger zeichnen.
 menu-tools-orbits-normalize = Normalisieren (an Ansicht anpassen)
 menu-tools-orbits-normalize-hover = Den Orbit an die ganze Ansicht anpassen, damit er bei jedem Zoom gut im Bild bleibt (statt ihn über den Ansichtsbereich abzubilden, wo er in der Tiefe aus dem Bild fliegt).
 menu-tools-play-tour = Tour abspielen…
@@ -3518,11 +3518,9 @@ panel-effects-no-de = { $family } hat keine Distanzschätzung, daher ändern Rel
 
 ## The control panel: Overlays
 
-panel-orbits-hover = Den Iterationspfad des Punktes unter dem Mauszeiger zeichnen.
 panel-orbit-anim = Animieren (rasender Punkt)
 panel-orbit-anim-hover = Einen farbwechselnden Punkt den Orbit entlang rasen lassen.
 panel-orbit-speed = Orbittempo
-panel-minimap-hover = Eine kleine Übersicht der Startansicht mit einer „Sie sind hier“-Markierung und der Zoomtiefe. Ein Klick darauf springt zu einem Bereich.
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.

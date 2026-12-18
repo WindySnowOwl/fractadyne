@@ -253,7 +253,7 @@ menu-color-binary-hover = Dua warna datar: di dalam himpunan vs di luar himpunan
 menu-color-edit-gradient = Sunting gradien…
 menu-color-normalize = Normalkan warna dalam
 menu-color-normalize-hover = Petakan ulang palet ke rentang lolos terukur dari tampilan ketika medan yang padat akan tampak seperti bintik-bintik. Tampilan yang tidak mengalami aliasing dibiarkan apa adanya — centang “Selalu sesuaikan rentang” untuk memetakan ulang dalam keadaan apa pun. Hanya untuk metode Iterasi halus.
-menu-color-more = Siklus, pergeseran, animasi, dan efek: panel Kontrol ▸ Pewarnaan
+menu-color-more = Penyesuaian rentang, skala, perataan, siklus, pergeseran, animasi, dan efek: panel Kontrol ▸ Pewarnaan
 
 ## Palette browser and palette tags
 
@@ -362,7 +362,7 @@ menu-tools-priority-quality = Kualitas
 menu-tools-target-detail = Detail
 menu-tools-target-misiurewicz = Titik Misiurewicz
 menu-tools-orbits = Lapisan orbit
-menu-tools-orbits-hover = Gambar jalur iterasi titik di bawah kursor. Opsi animasi: panel Kontrol ▸ Lapisan.
+menu-tools-orbits-hover = Gambar jalur iterasi titik di bawah kursor.
 menu-tools-orbits-normalize = Normalkan (sesuaikan dengan tampilan)
 menu-tools-orbits-normalize-hover = Sesuaikan orbit dengan seluruh tampilan agar tetap terbingkai baik pada zoom berapa pun (alih-alih dipetakan melalui viewport, yang membuatnya melayang keluar layar saat tampilan dalam).
 menu-tools-play-tour = Putar tur…
@@ -3429,11 +3429,9 @@ panel-effects-no-de = { $family } tidak punya estimasi jarak, jadi pencahayaan r
 
 ## The control panel: Overlays
 
-panel-orbits-hover = Gambar jalur iterasi titik di bawah kursor.
 panel-orbit-anim = Animasi (titik melaju)
 panel-orbit-anim-hover = Luncurkan titik berganti warna yang melaju di sepanjang orbit.
 panel-orbit-speed = Kecepatan orbit
-panel-minimap-hover = Ikhtisar kecil tampilan awal dengan penanda “Anda di sini” dan kedalaman zoom. Klik untuk melompat ke suatu wilayah.
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.

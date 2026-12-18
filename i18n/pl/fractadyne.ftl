@@ -259,7 +259,7 @@ menu-color-binary-hover = Płaskie dwa kolory: w zbiorze lub poza zbiorem, bez g
 menu-color-edit-gradient = Edytuj gradient…
 menu-color-normalize = Normalizuj głębokie kolory
 menu-color-normalize-hover = Przemapowuje paletę na zmierzony zakres ucieczki widoku, gdy gęste pole wyglądałoby inaczej jak drobne plamki. Widok bez aliasingu pozostaje bez zmian — zaznacz „Zawsze dopasuj zakres”, aby przemapować mimo to. Tylko metoda gładka.
-menu-color-more = Cykl, przesunięcie, animacja i efekty: panel Sterowanie ▸ Kolorowanie
+menu-color-more = Dopasowanie zakresu, skala, wyrównanie, cykl, przesunięcie, animacja i efekty: panel Sterowanie ▸ Kolorowanie
 
 ## Palette browser and palette tags
 
@@ -368,7 +368,7 @@ menu-tools-priority-quality = Jakość
 menu-tools-target-detail = Szczegóły
 menu-tools-target-misiurewicz = Punkt Misiurewicza
 menu-tools-orbits = Nakładka orbity
-menu-tools-orbits-hover = Rysuje drogę iteracji punktu pod kursorem. Opcje animacji: panel Sterowanie ▸ Nakładki.
+menu-tools-orbits-hover = Rysuje drogę iteracji punktu pod kursorem.
 menu-tools-orbits-normalize = Normalizuj (dopasuj do widoku)
 menu-tools-orbits-normalize-hover = Dopasowuje orbitę do całego widoku, aby przy każdym zoomie była dobrze skadrowana (zamiast odwzorowania przez obszar widoku, przy którym w głębi ucieka poza ekran).
 menu-tools-play-tour = Odtwórz przelot…
@@ -3613,11 +3613,9 @@ panel-effects-no-de = { $family } nie ma estymacji odległości, więc oświetle
 
 ## The control panel: Overlays
 
-panel-orbits-hover = Rysuje drogę iteracji punktu pod kursorem.
 panel-orbit-anim = Animacja (pędząca kropka)
 panel-orbit-anim-hover = Wysyła wzdłuż orbity pędzącą kropkę zmieniającą kolory.
 panel-orbit-speed = Szybkość orbity
-panel-minimap-hover = Mały podgląd widoku początkowego ze znacznikiem „jesteś tutaj” i głębokością zoomu. Kliknięcie przenosi do wskazanego obszaru.
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.

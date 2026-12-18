@@ -253,7 +253,7 @@ menu-color-binary-hover = 平面雙色：集合內與集合外，沒有漸層。
 menu-color-edit-gradient = 編輯漸層…
 menu-color-normalize = 正規化深層色彩
 menu-color-normalize-hover = 當密集的區域原本會看起來像斑點雜訊時，將調色盤重新對應到畫面量測到的逃逸範圍。不會混疊的畫面則維持原樣；勾選「一律貼合範圍」即可無條件重新對應。僅適用於平滑方法。
-menu-color-more = 循環、位移、動畫與效果：控制面板 ▸ 著色
+menu-color-more = 貼合範圍、刻度、均衡、循環、位移、動畫與效果：控制面板 ▸ 著色
 
 ## Palette browser and palette tags
 
@@ -362,7 +362,7 @@ menu-tools-priority-quality = 品質
 menu-tools-target-detail = 細節
 menu-tools-target-misiurewicz = Misiurewicz 點
 menu-tools-orbits = 軌道疊加
-menu-tools-orbits-hover = 繪製游標下那一點的疊代路徑。動畫選項：控制面板 ▸ 疊加顯示。
+menu-tools-orbits-hover = 繪製游標下那一點的疊代路徑。
 menu-tools-orbits-normalize = 正規化（貼合畫面）
 menu-tools-orbits-normalize-hover = 讓軌道貼合整個畫面，在任何縮放下都保持良好的取景（而不是透過檢視區對應，那樣在深處時軌道會飛出螢幕）。
 menu-tools-play-tour = 播放導覽…
@@ -3429,11 +3429,9 @@ panel-effects-no-de = { $family } 沒有距離估計，因此浮雕光影、光�
 
 ## The control panel: Overlays
 
-panel-orbits-hover = 繪製游標下那一點的疊代路徑。
 panel-orbit-anim = 動畫（飛馳的點）
 panel-orbit-anim-hover = 讓一個色彩循環的點沿著軌道飛馳而出。
 panel-orbit-speed = 軌道速度
-panel-minimap-hover = 小型的初始畫面總覽，附有「你在這裡」標記與縮放深度。按一下即可跳到該區域。
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.

@@ -253,7 +253,7 @@ menu-color-binary-hover = 단순한 두 가지 색: 집합 안과 집합 밖, �
 menu-color-edit-gradient = 그라데이션 편집…
 menu-color-normalize = 깊은 색상 정규화
 menu-color-normalize-hover = 조밀한 필드가 반점처럼 보일 때, 뷰에서 측정한 탈출 범위에 맞게 팔레트를 다시 매핑합니다. 앨리어싱이 없는 뷰는 그대로 둡니다 — 상관없이 다시 매핑하려면 ‘항상 범위에 맞춤’을 선택하십시오. 부드러운 반복 방식에만 적용됩니다.
-menu-color-more = 순환, 오프셋, 애니메이션, 효과: 컨트롤 패널 ▸ 채색
+menu-color-more = 범위 맞춤, 척도, 균등화, 순환, 오프셋, 애니메이션, 효과: 컨트롤 패널 ▸ 채색
 
 ## Palette browser and palette tags
 
@@ -362,7 +362,7 @@ menu-tools-priority-quality = 품질
 menu-tools-target-detail = 디테일
 menu-tools-target-misiurewicz = Misiurewicz 점
 menu-tools-orbits = 궤도 오버레이
-menu-tools-orbits-hover = 커서 아래 점의 반복 경로를 그립니다. 애니메이션 옵션: 컨트롤 패널 ▸ 오버레이.
+menu-tools-orbits-hover = 커서 아래 점의 반복 경로를 그립니다.
 menu-tools-orbits-normalize = 정규화(뷰에 맞춤)
 menu-tools-orbits-normalize-hover = 궤도를 뷰 전체에 맞춰 어떤 줌에서도 화면 안에 잘 들어오게 합니다(뷰포트를 거쳐 매핑하면 깊은 곳에서 화면 밖으로 날아가 버립니다).
 menu-tools-play-tour = 투어 재생…
@@ -3429,11 +3429,9 @@ panel-effects-no-de = { $family }에는 거리 추정이 없어 여기서는 입
 
 ## The control panel: Overlays
 
-panel-orbits-hover = 커서 아래 점의 반복 경로를 그립니다.
 panel-orbit-anim = 애니메이션(달리는 점)
 panel-orbit-anim-hover = 색이 순환하는 점을 궤도를 따라 달려가게 합니다.
 panel-orbit-speed = 궤도 속도
-panel-minimap-hover = “현재 위치” 표시와 줌 깊이가 나타나는 작은 홈 뷰 개요입니다. 클릭하면 해당 영역으로 이동합니다.
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
