@@ -476,8 +476,8 @@ impl FractadyneApp {
                                     self.blinken.size = size;
                                 }
                             }
-                            ui.separator();
-                            ui.add(egui::Slider::new(&mut self.blinken.opacity, 0.3..=1.0).text(tr!(menu_view_live_opacity)));
+                            // Its opacity is a slider: in the control panel's Overlays section, with
+                            // the sizes, since stage B4 (design/command-palette.md §4.4).
                         })
                         .response
                         .on_hover_text(tr!(menu_view_live_panel_hover));

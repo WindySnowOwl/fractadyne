@@ -593,3 +593,21 @@ launch and Reset below the fold, at 1280x800 with 660 points to spare. An egui w
 it had, and a scroll area takes only the height it is given, so the window never grew past where it
 started. `min_scrolled_height` with the same limit as `max_height` makes the scroll area ask for its
 content's height, up to the limit.
+
+## 14. Built: stage B4 (2026-12-17, `feat/overlays`)
+
+The Overlays section holds every overlay: the orbit overlay and its options, the minimap, Show
+timestamp, and the live render panel's size (a drop-down: Off, Strip, Panel, Full, each with its menu
+hover text) with its opacity under it, grayed while the panel is off. The View menu keeps its
+switches (Show timestamp, the panel's sizes) and loses the opacity slider, the one slider left in a
+menu. Overlays opens at start when any overlay is on (B7's rule, now with the timestamp and the
+panel). No new messages: the rows use the View menu's.
+
+In the palette, the opacity is a setting under the live render panel's row (`Setting::under`, as
+the Auto-zoom group's rows are under their heading): its place reads Controls ▸ Overlays ▸ Live
+render panel, and "live render panel opacity" finds it. The panel's other overlay rows were already
+found through their menu commands (Orbit overlay, Minimap, Show timestamp, Live render panel), which
+switch them.
+
+Not done here, as §4.4 has it: drawing the menus' switches and the panel's rows from one table entry
+is stage A3 (⚑ §9.9).

@@ -123,7 +123,8 @@ A sixth cluster for the machine underneath the picture: how much of it is busy, 
 - **An overlay on the fractal view**, drawn by the UI pass (an `egui::Area`), never into the fractal
   texture: exports, `--shot` renders and the measured passes never see it. It snaps to any corner of
   the view (bottom-left by default, clear of the status bar and the click-to-zoom reticle) and can be
-  dragged; its opacity is a View-menu slider.
+  dragged; its opacity is a View-menu slider (in the control panel's Overlays section since stage
+  B4, design/command-palette.md §4.4).
 - **`B` cycles it** through off → strip → panel → full (and the View menu has the same entry).
   - **Strip:** the light bank and three readouts in one band along the bottom edge.
   - **Panel:** the five instruments and the tile plane.

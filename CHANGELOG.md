@@ -12,6 +12,15 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Every overlay in the control panel's Overlays section.** Besides the orbit overlay and the
+  minimap, Overlays now holds Show timestamp and the live render panel: its size (Off, Strip, Panel,
+  Full) and, under it, its opacity. What moved:
+  - View ▸ Live render panel ▸ Opacity (a slider inside the menu): now Controls ▸ Overlays, under
+    Live render panel. The View menu keeps the panel's sizes, and B still cycles them.
+  - Show timestamp: also in Overlays; View ▸ Show timestamp stays.
+
+  Overlays opens at start when any of them is on, unless you closed it. Ctrl+P finds the opacity in
+  its new place, by "opacity" or "live render panel opacity".
 - **The top bar fits on one row at 1280 px again.** Since the search button joined the bar, the
   language menu at its end wrapped onto a row of its own in a 1280 px wide window. When its name does
   not fit, it now shows its icon alone, with the language's name on hover; wider windows show both,

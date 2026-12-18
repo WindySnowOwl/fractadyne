@@ -1761,8 +1761,9 @@ pub(crate) struct Setting {
     pub(crate) name: Msg,
     pub(crate) hint: Option<Msg>,
     pub(crate) section: Section,
-    /// The small heading its row is under inside its section, if any (Navigate's Auto-zoom): the
-    /// row's label leaves it out, so the palette shows it in the row's place and searches it too.
+    /// The small heading its row is under inside its section, if any (Navigate's Auto-zoom), or the
+    /// row it belongs to (the live render panel's, over its Opacity): the row's label leaves it out,
+    /// so the palette shows it in the row's place and searches it too.
     pub(crate) group: Option<Msg>,
     pub(crate) shown: Shown,
     pub(crate) flip: Option<Flip>,
@@ -2348,6 +2349,16 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Shown::Always,
         None,
     ),
+    // Under the live render panel's own row (stage B4): its label says only "Opacity".
+    s(
+        "live-panel-opacity",
+        id::menu_view_live_opacity,
+        None,
+        Overlays,
+        Shown::Always,
+        None,
+    )
+    .under(id::menu_view_live_panel),
     // The Settings window (File ▸ Settings…, stage B1, design §4.1), in its order.
     s(
         "theme",

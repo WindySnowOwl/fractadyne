@@ -2524,7 +2524,10 @@ impl FractadyneApp {
                 // toggle is mirrored in Tools ▸ Orbit overlay. Open at start when an overlay is on,
                 // unless the session kept it closed (design/command-palette.md §4.7).
                 let open = self.section_open(ui, Section::Overlays, None);
-                let overlays_in_use = self.anim.show_orbits || self.dialogs.minimap;
+                let overlays_in_use = self.anim.show_orbits
+                    || self.dialogs.minimap
+                    || self.render_cfg.show_timestamp
+                    || self.blinken.size != crate::blinken::Size::Off;
                 let section = egui::CollapsingHeader::new(tr!(panel_section_overlays)).id_salt("fractadyne.panel.overlays").default_open(overlays_in_use).open(open).show(ui, |ui| {
                 ui.checkbox(&mut self.anim.show_orbits, tr!(menu_tools_orbits))
                     .on_hover_text(tr!(panel_orbits_hover));
@@ -2546,6 +2549,46 @@ impl FractadyneApp {
                 });
                 ui.checkbox(&mut self.dialogs.minimap, tr!(menu_view_minimap))
                     .on_hover_text(tr!(panel_minimap_hover));
+                // Every overlay in one place (design/command-palette.md §4.4, stage B4): the
+                // elapsed-time clock, and the live render panel's size and opacity. The View menu
+                // keeps the clock's switch and the panel's sizes; the opacity slider was in its menu,
+                // and a slider does not belong in one.
+                ui.checkbox(&mut self.render_cfg.show_timestamp, tr!(menu_view_timestamp))
+                    .on_hover_text(tr!(menu_view_timestamp_hover));
+                {
+                    use crate::blinken::Size;
+                    let sizes = [
+                        (Size::Off, tr!(menu_view_live_off), tr!(menu_view_live_off_hover)),
+                        (Size::Strip, tr!(menu_view_live_strip), tr!(menu_view_live_strip_hover)),
+                        (Size::Panel, tr!(menu_view_live_panel_size), tr!(menu_view_live_panel_size_hover)),
+                        (Size::Full, tr!(menu_view_live_full), tr!(menu_view_live_full_hover)),
+                    ];
+                    let shown = sizes
+                        .iter()
+                        .find(|(s, ..)| *s == self.blinken.size)
+                        .map(|(_, l, _)| l.clone())
+                        .unwrap_or_default();
+                    labelled(ui, &tr!(menu_view_live_panel), |ui| {
+                        egui::ComboBox::from_id_salt("fractadyne.panel.live_panel")
+                            .selected_text(shown)
+                            .show_ui(ui, |ui| {
+                                for (size, label, tip) in sizes {
+                                    ui.selectable_value(&mut self.blinken.size, size, label)
+                                        .on_hover_text(tip);
+                                }
+                            })
+                            .response
+                    })
+                    .on_hover_text(tr!(menu_view_live_panel_hover));
+                    // Its opacity, under it: grayed while there is no panel to see through.
+                    let r = labelled(ui, &tr!(menu_view_live_opacity), |ui| {
+                        ui.add_enabled(
+                            self.blinken.size != Size::Off,
+                            egui::Slider::new(&mut self.blinken.opacity, 0.3..=1.0),
+                        )
+                    });
+                    self.reveal_mark(ui, id::menu_view_live_opacity, &r);
+                }
                 });
                 self.note_section(ui, Section::Overlays, &section);
                 // The Advanced section's rows (the accelerators, the live render budget, the motion
