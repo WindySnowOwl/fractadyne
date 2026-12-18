@@ -1649,6 +1649,9 @@ impl FractadyneApp {
                         r.on_hover_text(detail);
                     }
                 }
+                // What moves on its own, and Pause all (design/command-palette.md §4.10, stage B10):
+                // last, in a slot kept whether it shows or not, as the limit slot's is.
+                drawn.push(self.animating_item(ui));
                 drawn
             })
             .inner

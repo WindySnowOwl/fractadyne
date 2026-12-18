@@ -10834,8 +10834,11 @@ perturbation + series approximation + glitch correction. The headline feature.
   "Trim auto zoom prefix"). ✅Stage B1 (the Settings window; Advanced gone; one "Fd" mark switch)
   MERGED 2026-12-17 (design §13). ✅Stage B4 (every overlay in Overlays; the opacity slider out of
   the View menu) MERGED 2026-12-17 (design §14). ✅Stage B5 (the light's, the glow's and a trap
-  phase's own Speed under each switch) built on `feat/animation-speeds` (design §15). Next, each on
-  the user's word: B10, B11, B8, B9, A3 (design §5). ✅The top bar's second row at 1280 px: the language menu shows
+  phase's own Speed under each switch) MERGED 2026-12-17 (design §15). ✅Stage B10 (the status bar's
+  Animating item, Pause all, P) built on `feat/animating-pause` (design §16). Next, each on the
+  user's word: B11, B8, B9, A3 (design §5). ⚠Found 2026-12-18: in a Life view at 1280 px the top
+  bar still wraps the language icon onto a second row (Life's toolbar group is wider; B1's fix
+  covered the other views). ✅The top bar's second row at 1280 px: the language menu shows
   its icon alone when its name does not fit (user: "go with the recommendation"; design §10).
 - [x] ✅⭐**DONE beta.120 `6ed041c` (2026-08-21)** — system notification sound (MessageBeep
   asterisk) on GUI export / tour render / CLI `--render` completion, success or failure alike;

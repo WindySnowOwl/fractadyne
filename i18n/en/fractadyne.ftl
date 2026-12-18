@@ -4685,3 +4685,31 @@ settings-group-display = Display
 settings-group-rendering = Rendering
 settings-group-files = Files
 settings-update-track = Release track
+## The status bar's Animating item (design/command-palette.md §4.10): there while something moves the picture on its own; a click lists what, each with its switch, and Pause all.
+# The item, in the status bar's monospace font, and the same slot while Pause all holds everything: keep both short.
+status-animating = Animating
+status-animating-paused = Paused
+status-animating-hover = Moving on its own. Click for the list and Pause all (P).
+# Each animation in the item's list, named as the thing that moves.
+animating-palette = The palette's colors
+animating-light = The relief light
+animating-glow = The glow's bands
+animating-trap-phase = The trap's phase
+animating-orbit-dot = The orbit's racing dot
+animating-masses = The masses' motion
+animating-life = The Life universe
+# After an animation in the list that Pause all holds. Short, lowercase.
+animating-held = paused
+# The list's button ("(P)" follows it), and its hover text, also the command palette's.
+animating-pause-all = Pause all
+animating-resume = Resume
+animating-pause-hover = Pause all holds every animation where it is, and the graphics card rests; nothing is turned off. Resume goes on from there.
+# Why the command palette's Pause all cannot run.
+animating-none = Nothing is animating.
+# The command palette's names for the button, by what it does now.
+cmd-pause-animations = Pause all animations
+cmd-resume-animations = Resume animations
+# Where that command lives, as the palette shows it.
+cmd-palette-place-status-bar = Status bar
+# Help ▸ Shortcuts: P.
+help-shortcuts-pause = Pause or resume every animation (the status bar's Animating item lists them)

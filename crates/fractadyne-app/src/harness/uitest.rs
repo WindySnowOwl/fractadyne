@@ -82,6 +82,16 @@ enum Screen {
     /// Stage B5: the relief light, the glow's bands and the palette animating at once, each at its
     /// own speed (4 : 2 : 1), the Effects section open on their Speed rows.
     AnimationSpeeds,
+    /// Stage B10 (design/command-palette.md §4.10): five animations on (the palette, the light, the
+    /// glow, a trap's phase, the orbit's dot), then P, the status bar's list open: every clock held
+    /// for the rest of the step and none asking for a frame.
+    AnimatingPause,
+    /// The same five, P, a hold, P again: each runs on from where it was held.
+    AnimatingResume,
+    /// The masses playing, then held and let go the same way.
+    AnimatingMasses,
+    /// A Life universe running, held and let go.
+    AnimatingLife,
     Welcome,
     /// The offer to turn off the second graphics device after a session it was in use for ended
     /// unexpectedly (seeded: the walk ends no session).
@@ -2331,6 +2341,10 @@ fn build_steps() -> Vec<Step> {
         screen("palette-reveal-overlay", Screen::PaletteRevealOverlay),
         screen("palette-reveal-speed", Screen::PaletteRevealSpeed),
         screen("animation-speeds", Screen::AnimationSpeeds),
+        screen("animating-pause", Screen::AnimatingPause),
+        screen("animating-resume", Screen::AnimatingResume),
+        screen("animating-masses", Screen::AnimatingMasses),
+        screen("animating-life", Screen::AnimatingLife),
         screen("life-draw", Screen::LifeDraw),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
@@ -2786,8 +2800,13 @@ impl FractadyneApp {
                         | Screen::MassTourOrbits
                         | Screen::MassOrbitCursor
                         | Screen::ElementOrbitCursor
-                        // Nor do three animations: two seconds of them.
-                        | Screen::AnimationSpeeds,
+                        // Nor do three animations: two seconds of them. Nor does Pause all's step
+                        // (two seconds held: nothing must move) or a resume (two seconds running).
+                        | Screen::AnimationSpeeds
+                        | Screen::AnimatingPause
+                        | Screen::AnimatingResume
+                        | Screen::AnimatingMasses
+                        | Screen::AnimatingLife,
                     ) => (2_000u64, 2_000u64),
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
@@ -6619,7 +6638,98 @@ impl FractadyneApp {
             (self.effects.light, self.effects.light_anim, self.effects.light_angle, self.anim.light_spin_speed) =
                 h.light;
             (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed) = h.glow;
+            if let Some(o) = h.orbit {
+                (self.anim.show_orbits, self.anim.orbit_anim) = o;
+            }
+            if let Some(t) = h.trap {
+                (
+                    self.coloring.color_method,
+                    self.coloring.trap_type,
+                    self.coloring.trap_place,
+                    self.coloring.trap_phase_anim,
+                    self.anim.trap_phase_speed,
+                ) = t;
+            }
         }
+        // ...and Pause all (the `animating-*` steps, stage B10): no later step starts held.
+        self.anim.held = crate::animating::Held::default();
+        self.harness.uitest_held_clocks = None;
+    }
+
+    /// Each animation's clock now (`--uitest`'s `animating-*` steps, stage B10).
+    pub(crate) fn uitest_clocks(&self) -> crate::harness::modes::Clocks {
+        crate::harness::modes::Clocks {
+            palette: self.coloring.offset,
+            light: self.effects.light_angle,
+            glow: self.effects.de_phase,
+            phase: self.coloring.trap_place.phase,
+            dot: self.anim.orbit_phase,
+            masses: self.masses.as_ref().map_or(-1.0, |m| m.motion().t),
+            life: self.life.generation(),
+        }
+    }
+
+    /// Once a frame in the walk, before the frame runs: while Pause all holds something, the clocks
+    /// as they were held, first and last (stage B10). The first is taken on the third frame held: a
+    /// Life step already on the GPU when P came may still land on the next one or two.
+    pub(crate) fn uitest_note_held_clocks(&mut self) {
+        if self.anim.held.is_empty() {
+            return;
+        }
+        let now = self.uitest_clocks();
+        let rec = &mut self.harness.uitest_held_clocks;
+        *rec = Some(match *rec {
+            Some((first, _, n)) => (if n < 3 { now } else { first }, now, n + 1),
+            None => (now, now, 1),
+        });
+    }
+
+    /// Stage B10's checks: held, each clock stays put and nothing asks for a frame; let go, each one
+    /// runs on.
+    fn uitest_animating_checks(&self, s: Screen, checks: &mut Vec<Check>) {
+        use crate::animating::{Animation as A, Item};
+        let want: &[A] = match s {
+            Screen::AnimatingMasses => &[A::Masses],
+            Screen::AnimatingLife => &[A::Life],
+            _ => &[A::Palette, A::Light, A::Glow, A::TrapPhase, A::OrbitDot],
+        };
+        let on = self.animations_on();
+        let now = self.uitest_clocks();
+        let rec = self.harness.uitest_held_clocks;
+        let all_on = want.iter().all(|a| on.contains(a));
+        // Held for long enough to have moved, and not moved.
+        let frozen = rec.is_some_and(|(first, last, n)| {
+            n >= 10 && want.iter().all(|a| first.of(*a) == last.of(*a))
+        });
+        let item = self.anim.held.item(&on);
+        let shown = self.perf.layout.animating_item.is_some();
+        let (name, ok) = if matches!(s, Screen::AnimatingPause) {
+            let still = rec.is_some_and(|(first, ..)| want.iter().all(|a| first.of(*a) == now.of(*a)));
+            let held = want.iter().all(|a| self.animation_held(*a));
+            (
+                "pause-all-holds-every-animation-and-asks-for-no-frame",
+                all_on && held && frozen && still && !self.on_a_clock() && item == Item::Paused && shown,
+            )
+        } else {
+            let moved = rec.is_some_and(|(_, last, _)| want.iter().all(|a| now.of(*a) != last.of(*a)));
+            (
+                match s {
+                    Screen::AnimatingMasses => "pause-all-holds-the-masses-and-resume-runs-them-on",
+                    Screen::AnimatingLife => "pause-all-holds-a-life-universe-and-resume-runs-it-on",
+                    _ => "resume-runs-every-held-animation-on",
+                },
+                all_on && self.anim.held.is_empty() && frozen && moved && item == Item::Animating && shown,
+            )
+        };
+        checks.push(Check {
+            name: name.into(),
+            verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "on {on:?} (wanted {want:?}); held {:?}; item {item:?}, shown {shown}; on a clock {}; held clocks (first, last, frames) {rec:?}; now {now:?}",
+                A::ALL.iter().filter(|a| self.animation_held(**a)).collect::<Vec<_>>(),
+                self.on_a_clock()
+            ),
+        });
     }
 
     /// Scroll the Controls panel to its bottom. Nothing to scroll before its first frame, so a walk of
@@ -6818,6 +6928,8 @@ impl FractadyneApp {
                         self.anim.light_spin_speed,
                     ),
                     glow: (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed),
+                    orbit: None,
+                    trap: None,
                 });
                 self.dialogs.right_panel_open = true;
                 self.dialogs.uitest_effects_open = Some(true);
@@ -6828,6 +6940,86 @@ impl FractadyneApp {
                     (true, true, 0.0, 0.04);
                 (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed) =
                     (true, true, 0.0, 0.02);
+            }
+            // Pause all (stage B10, design/command-palette.md §4.10): animations running a moment, P,
+            // held for the rest of the step (`animating-pause`), or for 30 frames and then P again
+            // (the others). One key batch a frame, as the palette steps feed theirs.
+            Screen::AnimatingPause | Screen::AnimatingResume | Screen::AnimatingMasses | Screen::AnimatingLife => {
+                self.harness.uitest_held_clocks = None;
+                self.anim.held = crate::animating::Held::default();
+                match s {
+                    Screen::AnimatingMasses => {
+                        // The figure eight playing on the home view, as `mass-motion-play` has it.
+                        use fractadyne_core::masses::motion::{Motion, Preset};
+                        self.set_show_mode(crate::ShowMode::Set);
+                        self.set_fractal(crate::FractalKind::Mandelbrot);
+                        let eight = Preset::Eight.setup();
+                        let motion = Motion { t: MASS_MOTION_T, ..*eight.motion() };
+                        self.masses = Some(eight.with_motion(motion));
+                        self.mass_play.speed = crate::mass_motion::SPEED_DEFAULT;
+                        self.play_masses(true);
+                        self.invalidate_refs();
+                    }
+                    Screen::AnimatingLife => {
+                        self.life_open_library("Gosper glider gun");
+                        self.life.playing = true;
+                    }
+                    _ => {
+                        // Five at once, from 0: the palette, the light, the glow, the orbit's dot, and
+                        // the sine wave trap's phase under the Orbit trap method.
+                        self.harness.uitest_animations.get_or_insert(crate::harness::modes::HeldAnimations {
+                            palette: (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset),
+                            light: (
+                                self.effects.light,
+                                self.effects.light_anim,
+                                self.effects.light_angle,
+                                self.anim.light_spin_speed,
+                            ),
+                            glow: (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed),
+                            orbit: Some((self.anim.show_orbits, self.anim.orbit_anim)),
+                            trap: Some((
+                                self.coloring.color_method,
+                                self.coloring.trap_type,
+                                self.coloring.trap_place,
+                                self.coloring.trap_phase_anim,
+                                self.anim.trap_phase_speed,
+                            )),
+                        });
+                        (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset) =
+                            (crate::PaletteAnim::Forward, 0.15, 0.0);
+                        (self.effects.light, self.effects.light_anim, self.effects.light_angle, self.anim.light_spin_speed) =
+                            (true, true, 0.0, 0.15);
+                        (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed) =
+                            (true, true, 0.0, 0.15);
+                        (self.anim.show_orbits, self.anim.orbit_anim, self.anim.orbit_phase) = (true, true, 0.0);
+                        self.coloring.color_method = crate::ColorMethod::OrbitTrap;
+                        self.coloring.trap_type = crate::TrapType::Sine;
+                        self.coloring.trap_place = crate::TrapPlace::DEFAULT;
+                        (self.coloring.trap_phase_anim, self.anim.trap_phase_speed) = (true, 0.15);
+                    }
+                }
+                self.dialogs.right_panel_open = true;
+                // The status bar's list open on the paused step, so its screenshot shows it.
+                if matches!(s, Screen::AnimatingPause) {
+                    ctx.memory_mut(|m| m.open_popup(egui::Id::new("fractadyne.animating")));
+                }
+                let p = || {
+                    vec![egui::Event::Key {
+                        key: egui::Key::P,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }]
+                };
+                let q = &mut self.harness.uitest_keys;
+                q.extend(std::iter::repeat_with(Vec::new).take(15));
+                q.push_back(p());
+                if !matches!(s, Screen::AnimatingPause) {
+                    q.extend(std::iter::repeat_with(Vec::new).take(30));
+                    q.push_back(p());
+                }
+                q.push_back(Vec::new());
             }
             // A section the session kept closed: as at start-up, the panel's first drawing applies
             // it (design/command-palette.md §4.7). Navigate is open before the step.
@@ -10508,6 +10700,12 @@ impl FractadyneApp {
         }
         if let StepKind::Screen(Screen::AnimationSpeeds) = step.kind {
             self.uitest_animation_speeds_checks(&mut checks);
+        }
+        if let StepKind::Screen(
+            s @ (Screen::AnimatingPause | Screen::AnimatingResume | Screen::AnimatingMasses | Screen::AnimatingLife),
+        ) = step.kind
+        {
+            self.uitest_animating_checks(s, &mut checks);
         }
         if let StepKind::Screen(Screen::TrapShapeOutline) = step.kind {
             self.uitest_trap_outline_checks(ut, inside_view.as_ref(), &mut checks);

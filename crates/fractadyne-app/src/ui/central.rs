@@ -1459,7 +1459,9 @@ impl FractadyneApp {
                 if self.fractal == crate::FractalKind::Life {
                     // Life draws a frame whenever the universe or the view changes — no settle
                     // grid, accumulation or reprojection: a running universe never converges.
-                    if self.life.running() {
+                    // Held by Pause all (stage B10), only a run still owed to the screen asks.
+                    let held = self.animation_held(crate::animating::Animation::Life);
+                    if self.life.running() && !(held && self.life.target <= self.life.generation()) {
                         self.schedule_repaint(ctx);
                     }
                     let _ = (center_bf, center, span_fe, mag, eff_iter, aa_target, reproject);
