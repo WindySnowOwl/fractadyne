@@ -3225,12 +3225,14 @@ panel-trap-rotation = Tuzak dönüşü
 panel-trap-rotation-hover = Şekli derece cinsinden saat yönünün tersine döndürür. --render için --trap-rotation da vardır.
 panel-trap-size = Tuzak boyutu
 panel-trap-size-hover = Şeklin boyutu: çemberin yarıçapı, çokgenlerin ve yıldızın dış köşelerinin merkeze uzaklığı; 1 şeklin özgün boyutudur. --render için --trap-size da vardır.
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = Faz
 panel-trap-phase-hover = Dalgayı kendi boyunca kaydırır: her 360°'de bir tam dalga. Her faz kendi bant desenini çizer.
 panel-trap-phase-animate = Fazı canlandır
-panel-trap-phase-animate-hover = Fazı zaman içinde Hız kaydırıcısının hızında döndürür. Her kare görünümü yeniden hesaplar, bu yüzden derin bir görünüm yavaş canlanır.
+panel-trap-phase-animate-hover = Fazı zaman içinde döndürür. Her kare görünümü yeniden hesaplar, bu yüzden derin bir görünüm yavaş canlanır.
+panel-trap-phase-speed = Hız
+panel-trap-phase-speed-hover = Fazın ne kadar hızlı döndüğü: saniyede tam tur (360°); görünümün hesaplanması uzun sürdüğünde daha yavaş.
 panel-trap-phase-turn-hover = Şekli dönüşüne ek olarak döndürür: faz, 360° boyunca şekli aynı göründüğü bir sonraki konuma getirir; bu, yıldız için beşte bir tur, kare için çeyrek turdur. Her faz kendi desenini çizer.
 panel-trap-phase-pivot-hover = Şekli, dönüşüne ek olarak, dönüş merkezinin etrafında döndürür: her 360°’de bir tam tur. Her faz kendi desenini çizer.
 panel-trap-pivot-x = Dönüş merkezi x
@@ -3460,14 +3462,18 @@ panel-relief-shininess-hover = Yansımanın ne kadar dar olduğu: yüksek değer
 panel-relief-highlight-color = Yansıma rengi
 panel-relief-highlight-color-hover = Yansımanın rengi.
 panel-rotate-light = Işığı döndür
-panel-rotate-light-hover = Işık yönünü zamanla döndürür (Hız kaydırıcısını kullanır).
+panel-rotate-light-hover = Işık yönünü zamanla döndürür.
+panel-light-spin-speed = Hız
+panel-light-spin-speed-hover = Işığın ne kadar hızlı döndüğü: saniyede tam tur.
 panel-distance-glow = Uzaklık parıltısı
 panel-distance-glow-hover = Sınırın yakınında yoğunlaşarak parlayan ipliklere dönüşen parlak uzaklık tahmini kontur bantları. (Holomorf aileler.)
 panel-glow = Parıltı
 panel-band-width = Bant genişliği
 panel-band-width-hover = Uzaklık konturlarının aralığı (bant başına oktav).
 panel-animate-glow = Parıltıyı canlandır
-panel-animate-glow-hover = Parıltı bantlarını zamanla akıtır (Hız kaydırıcısını kullanır).
+panel-animate-glow-hover = Parıltı bantlarını zamanla akıtır.
+panel-glow-flow-speed = Hız
+panel-glow-flow-speed-hover = Parıltı bantlarının ne kadar hızlı aktığı: saniyede döngü.
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = Kenar gölgelemesi
 panel-edge-shading-hover = Kümeye yakın renkleri, ondan uzaklaştıkça sönen bir renge doğru boyar: her ipliğin boyunca, kalem çizimi gibi koyu çizgiler. (Mandelbrot, Multibrot ve Phoenix.)

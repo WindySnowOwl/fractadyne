@@ -89,6 +89,16 @@ pub(crate) fn sanitize(s: &mut SessionState) -> Vec<&'static str> {
     // Animation speeds: the sliders' ranges.
     real32(&mut s.palette_anim_speed, 0.01, 2.0, d.palette_anim_speed, "palette_anim_speed", &mut fixed);
     real32(&mut s.orbit_anim_speed, 1.0, 40.0, d.orbit_anim_speed, "orbit_anim_speed", &mut fixed);
+    // Each animation's own speed (stage B5), when the session has one: the palette speed's range.
+    for (own, name) in [
+        (&mut s.light_spin_speed, "light_spin_speed"),
+        (&mut s.glow_flow_speed, "glow_flow_speed"),
+        (&mut s.trap_phase_speed, "trap_phase_speed"),
+    ] {
+        if let Some(v) = own {
+            real32(v, 0.01, 2.0, d.palette_anim_speed, name, &mut fixed);
+        }
+    }
 
     // Export: the dialog's width range and the command line's supersampling range.
     count(&mut s.export_width, 16, 32_768, "export_width", &mut fixed);

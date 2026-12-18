@@ -45,6 +45,16 @@ pub(crate) struct FrametestCli {
     pub(crate) dive: f64,
 }
 
+/// What the `--uitest` step `animation-speeds` changes (stage B5), held to be put back: the
+/// palette's mode, speed and offset; the relief light's switch, its turning, angle and speed; the
+/// glow's switch, its flowing, phase and speed.
+#[derive(Clone, Copy)]
+pub(crate) struct HeldAnimations {
+    pub(crate) palette: (crate::PaletteAnim, f32, f32),
+    pub(crate) light: (bool, bool, f32, f32),
+    pub(crate) glow: (bool, bool, f32, f32),
+}
+
 /// One-shot dev-harness modes: each field is a CLI-requested mode that drives the app
 /// from `update()`'s ladder (`cli_mode_ladder` / `harness_frame_hooks`) and exits or
 /// finishes on its own.
@@ -78,6 +88,9 @@ pub(crate) struct HarnessModes {
     pub(crate) uitest_sections: Option<std::collections::BTreeMap<String, bool>>,
     /// "Sound when a render finishes" before the `palette-flip` step switched it, put back after.
     pub(crate) uitest_finish_sound: Option<bool>,
+    /// The animations before the `animation-speeds` step ran three of them (stage B5), put back
+    /// after.
+    pub(crate) uitest_animations: Option<HeldAnimations>,
     /// `--uitest`'s `slider-*` steps: each press (`true`) and release on the Cycle slider's track as
     /// fed, with the input time of its frame (egui times a double-click between frames).
     pub(crate) uitest_slider_times: Vec<(bool, f64)>,

@@ -12,6 +12,17 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Each animation has its own speed.** Rotate light, Animate glow and Animate the phase ran at the
+  palette animation's Speed, so slowing the light slowed the colors too. Each now has its own Speed
+  row right under its switch, grayed while it is off, and the Coloring section's Speed sets the
+  palette's animation alone. A session saved before this starts each of them at its saved palette
+  speed, so nothing moves differently until you change one. Ctrl+P finds the light's and the glow's
+  by the switch's name and "speed" ("light speed", "glow speed"); the phase's is with the trap's
+  other rows, found through Trap shape.
+- **Ctrl+P tells edge shading's rows from the equipotential lines'.** Both have a Width, a Strength
+  and a Color, and the palette listed each pair as two identical rows. Each row now shows the switch
+  it is under (Edge shading, Equipotential lines) in its place, and "edge width" or "line color"
+  finds the one meant.
 - **Every overlay in the control panel's Overlays section.** Besides the orbit overlay and the
   minimap, Overlays now holds Show timestamp and the live render panel: its size (Off, Strip, Panel,
   Full) and, under it, its opacity. What moved:

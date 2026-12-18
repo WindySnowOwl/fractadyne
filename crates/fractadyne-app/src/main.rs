@@ -8075,6 +8075,12 @@ struct AnimationState {
     palette_anim: PaletteAnim,
     palette_anim_speed: f32,
     anim_dir: f32,
+    /// The other animations' own speeds, cycles per second (stage B5): the relief light's turns
+    /// (Rotate light), the distance glow's bands (Animate glow), a trap's phase (Animate the phase).
+    /// Until B5 all three ran at `palette_anim_speed`.
+    light_spin_speed: f32,
+    glow_flow_speed: f32,
+    trap_phase_speed: f32,
     /// State for the randomized morphing-gradient palette mode (transient, seeded generator).
     random_palette: RandomPalette,
     /// The trap phase animation's last step: the finished pictures it stepped from (each view's
@@ -9725,6 +9731,9 @@ impl FractadyneApp {
                 palette_anim: PaletteAnim::from_key(&s.palette_anim),
                 palette_anim_speed: s.palette_anim_speed,
                 anim_dir: 1.0,
+                light_spin_speed: s.anim_speed(s.light_spin_speed),
+                glow_flow_speed: s.anim_speed(s.glow_flow_speed),
+                trap_phase_speed: s.anim_speed(s.trap_phase_speed),
                 random_palette: RandomPalette::new(0x9E37_79B9 ^ BUILD_SEQ.len() as u32),
                 phase_stepped: [None, None],
                 phase_step_at: 0.0,
@@ -9834,6 +9843,7 @@ impl FractadyneApp {
                 uitest_keys: Default::default(),
                 uitest_sections: None,
                 uitest_finish_sound: None,
+                uitest_animations: None,
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,
@@ -12059,6 +12069,9 @@ impl FractadyneApp {
             light_anim: self.effects.light_anim,
             trap_phase_anim: self.coloring.trap_phase_anim,
             de_anim: self.effects.de_anim,
+            light_spin_speed: Some(self.anim.light_spin_speed),
+            glow_flow_speed: Some(self.anim.glow_flow_speed),
+            trap_phase_speed: Some(self.anim.trap_phase_speed),
             minimap: self.dialogs.minimap,
             right_panel_open: self.dialogs.right_panel_open,
             perf_panel: self.perf.enabled,
@@ -15789,19 +15802,11 @@ impl FractadyneApp {
             .collect()
     }
 
-    /// An animation other than the palette's runs at its Speed: the relief light's turn, the distance
-    /// glow's bands, a wave trap's phase. The Speed slider is open for them too.
-    pub(crate) fn anim_speed_in_use(&self) -> bool {
-        (self.effects.light && self.effects.light_anim)
-            || (self.effects.de && self.effects.de_anim)
-            || (self.coloring.trap_phase_anim && self.phased_trap_drawn())
-    }
-
     /// Whether a wave trap's phase is turning on screen: Animate the phase on, at a Speed above 0,
     /// with a trap that has a phase drawn. Each step is a new picture to calculate, so the settle's
     /// supersampling stays at 1x meanwhile, as during a tour (`aa_target`).
     pub(crate) fn trap_phase_animating(&self) -> bool {
-        self.coloring.trap_phase_anim && self.anim.palette_anim_speed > 0.0 && self.phased_trap_drawn()
+        self.coloring.trap_phase_anim && self.anim.trap_phase_speed > 0.0 && self.phased_trap_drawn()
     }
 
     /// Whether the picture shows a trap with a phase (the sine wave, the square wave): the coloring
@@ -15822,14 +15827,14 @@ impl FractadyneApp {
     fn advance_palette_anim(&mut self, ctx: &egui::Context) {
         let dt = (ctx.input(|i| i.stable_dt) as f64).clamp(0.0, 0.1) as f32;
         // Distance-estimate glow cycling — flows the contour bands (independent of the
-        // palette animation; shares the Speed slider). Phase is in cycles, period 1.
-        if self.effects.de && self.effects.de_anim && self.anim.palette_anim_speed > 0.0 {
-            self.effects.de_phase = (self.effects.de_phase + self.anim.palette_anim_speed * dt).rem_euclid(1.0);
+        // palette animation; its own Speed since stage B5). Phase is in cycles, period 1.
+        if self.effects.de && self.effects.de_anim && self.anim.glow_flow_speed > 0.0 {
+            self.effects.de_phase = (self.effects.de_phase + self.anim.glow_flow_speed * dt).rem_euclid(1.0);
             self.schedule_repaint(ctx);
         }
-        // Rotate the relief light direction (cheap — it's a color-pass param).
-        if self.effects.light && self.effects.light_anim && self.anim.palette_anim_speed > 0.0 {
-            self.effects.light_angle = (self.effects.light_angle + self.anim.palette_anim_speed * dt * 360.0).rem_euclid(360.0);
+        // Rotate the relief light direction (cheap — it's a color-pass param), at its own Speed.
+        if self.effects.light && self.effects.light_anim && self.anim.light_spin_speed > 0.0 {
+            self.effects.light_angle = (self.effects.light_angle + self.anim.light_spin_speed * dt * 360.0).rem_euclid(360.0);
             self.schedule_repaint(ctx);
         }
         // Cycle a wave trap's phase (user 2026-11-25): a trap setting, so every step iterates the
@@ -15842,7 +15847,7 @@ impl FractadyneApp {
         // panel's resolution in their larger window. Now the phase steps once every view shown has
         // finished a grid for the phase in force (`Perf::grid_done`) with nothing of it left in the
         // GPU queue; meanwhile the last finished picture stays on screen while the next one forms.
-        // The step covers the time since the last one at the Speed slider's rate, up to
+        // The step covers the time since the last one at the phase's own Speed, up to
         // `TRAP_PHASE_STEP_MAX` so a slow view turns slowly rather than in jumps.
         if self.trap_phase_animating() {
             let now = ctx.input(|i| i.time);
@@ -15850,7 +15855,7 @@ impl FractadyneApp {
             let ready = views.iter().all(|&v| {
                 self.perf.grid_done[v].is_some() && self.perf.grid_done[v] != self.anim.phase_stepped[v] && self.perf.view_outstanding(v) == 0
             });
-            if let Some(step) = trap_phase_step(ready, now - self.anim.phase_step_at, self.anim.palette_anim_speed) {
+            if let Some(step) = trap_phase_step(ready, now - self.anim.phase_step_at, self.anim.trap_phase_speed) {
                 for (shape, place) in [
                     (Some(self.coloring.trap_type), &mut self.coloring.trap_place),
                     (self.coloring.interior_trap, &mut self.coloring.interior_trap_place),
@@ -18279,15 +18284,15 @@ impl FractadyneApp {
             }
         }
         let mut s = self.coloring_spec();
-        let turning = self.anim.palette_anim_speed > 0.0;
-        if turning && !matches!(self.anim.palette_anim, PaletteAnim::Off | PaletteAnim::Random) {
+        // Each animation at its own speed (stage B5).
+        if self.anim.palette_anim_speed > 0.0 && !matches!(self.anim.palette_anim, PaletteAnim::Off | PaletteAnim::Random) {
             s.offset = 0.0;
         }
-        if turning && self.effects.light && self.effects.light_anim {
+        if self.anim.light_spin_speed > 0.0 && self.effects.light && self.effects.light_anim {
             s.light_angle = 0.0;
         }
         // The sine wave's phase, which its animation turns (the method's trap's and the inside's).
-        if turning && self.coloring.trap_phase_anim {
+        if self.anim.trap_phase_speed > 0.0 && self.coloring.trap_phase_anim {
             s.trap_phase = 0.0;
             s.interior_trap_phase = 0.0;
         }
@@ -18771,21 +18776,20 @@ impl FractadyneApp {
 
     /// Is anything on a clock — i.e. driven by the passage of frames rather than by a change the
     /// renderer would report? Palette cycling, the orbit racing dot, and the DE-glow / relief
-    /// light sweeps (both of which share the palette Speed slider and run independently of the
-    /// palette mode itself — reading only `palette_anim` here would have called an animating view
-    /// idle), plus scripted playback and the autopilot.
+    /// light sweeps and a trap's phase (each at its own Speed, and independent of the palette mode
+    /// itself — reading only `palette_anim` here would have called an animating view idle), plus
+    /// scripted playback and the autopilot.
     ///
     /// ⚠Playback and the autopilot are listed even though a moving camera re-dispatches every
     /// frame anyway: a tour HOLD sits on a settled view and still has to advance its clock to
     /// reach the next keyframe, which is precisely a state that looks quiescent from the
     /// renderer's side. Naming them here is what keeps a hold from stalling.
     fn on_a_clock(&self) -> bool {
-        let speed = self.anim.palette_anim_speed > 0.0;
         self.anim.palette_anim != PaletteAnim::Off
             || (self.anim.show_orbits && self.anim.orbit_anim)
-            || (self.effects.de && self.effects.de_anim && speed)
-            || (self.effects.light && self.effects.light_anim && speed)
-            || (self.coloring.trap_phase_anim && speed && self.phased_trap_drawn())
+            || (self.effects.de && self.effects.de_anim && self.anim.glow_flow_speed > 0.0)
+            || (self.effects.light && self.effects.light_anim && self.anim.light_spin_speed > 0.0)
+            || self.trap_phase_animating()
             || self.playback.is_some()
             || self.autopilot.active
             || self.tour_render.child.is_some()

@@ -611,3 +611,34 @@ switch them.
 
 Not done here, as §4.4 has it: drawing the menus' switches and the panel's rows from one table entry
 is stage A3 (⚑ §9.9).
+
+## 15. Built: stage B5 (2026-12-17, `feat/animation-speeds`)
+
+Rotate light, Animate glow and Animate the phase each have a Speed row right under their switch,
+grayed while it is off, on the same slider as the palette's (0.01 to 2 a second, logarithmic; a
+double-click puts back 0.15). The Coloring section's Speed now sets the palette animation alone and
+is grayed while Animate is Off; before, it stayed open while any of the four ran.
+
+The session's new keys are `light_spin_speed`, `glow_flow_speed` and `trap_phase_speed`. Each is
+optional: a session without it reads the stored `palette_anim_speed`
+(`SessionState::anim_speed`), so an old session animates as before. `session_sanitize` holds each
+one, when present, to the slider's range.
+
+In the palette:
+
+- The light's and the glow's Speed are settings under their switch's row (`Setting::under`), so
+  their place reads Controls ▸ Effects ▸ Rotate light (or Animate glow), and "light speed" finds the
+  first.
+- The palette's own Speed moved under Animate for the same reason: four rows now say only "Speed".
+- The phase's Speed is with the trap's other rows (PANEL_NOT_LISTED, through Trap shape), as Animate
+  the phase is.
+
+The group test now reads a heading that is itself a row as holding only the rows drawn right after
+it. A new test requires a label that several settings share to come with a group each. It found
+three such pairs from stage A2: edge shading's and the equipotential lines' Width, Strength and
+Color, which the palette listed as identical rows ("Width, Controls ▸ Effects" twice). Edge shading's
+five rows are now under Edge shading, and Rays with the four rows below it (they serve the lines and
+the rays both) under Equipotential lines, where the panel draws them.
+
+Six new messages in all 15 languages: for each new Speed row a label (the language's own word for
+the palette's Speed) and a hover. The three switches' hovers dropped "uses the Speed slider".

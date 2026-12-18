@@ -3315,12 +3315,15 @@ panel-trap-rotation = Trap rotation
 panel-trap-rotation-hover = Turn the shape counterclockwise, in degrees. Also --trap-rotation for --render.
 panel-trap-size = Trap size
 panel-trap-size-hover = The shape's size: the circle's radius, the polygons' and the star's outer corners' distance from the center, 1 as the shape comes. Also --trap-size for --render.
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = Phase
 panel-trap-phase-hover = Shift the wave along itself: a full wave every 360°. Each phase draws its own pattern of bands.
 panel-trap-phase-animate = Animate the phase
-panel-trap-phase-animate-hover = Cycle the phase over time, at the Speed slider's rate. Each frame calculates the view again, so a deep view animates slowly.
+panel-trap-phase-animate-hover = Cycle the phase over time. Each frame calculates the view again, so a deep view animates slowly.
+# Under "Animate the phase": how fast the phase turns (stage B5). The same word as panel-anim-speed.
+panel-trap-phase-speed = Speed
+panel-trap-phase-speed-hover = How fast the phase turns: full turns (360°) per second, or slower where the view takes longer to calculate.
 # The phase of a trap shape that is not a wave (user 2026-12-08): it turns the shape, on top of its
 # rotation, by one step of the shape's symmetry over 360°: 72° for the star, 90° for the square and the
 # cross, 60° for the hexagon, 180° for the line and the S curve, a full turn for the sinc and a drawing.
@@ -3583,14 +3586,20 @@ panel-relief-shininess-hover = How tight the highlight is: higher gives a small,
 panel-relief-highlight-color = Highlight color
 panel-relief-highlight-color-hover = The highlight's color.
 panel-rotate-light = Rotate light
-panel-rotate-light-hover = Spin the light direction over time (uses the Speed slider).
+panel-rotate-light-hover = Spin the light direction over time.
+# Under "Rotate light": how fast the light turns (stage B5). The same word as panel-anim-speed.
+panel-light-spin-speed = Speed
+panel-light-spin-speed-hover = How fast the light turns: full turns per second.
 panel-distance-glow = Distance glow
 panel-distance-glow-hover = Bright distance-estimate contour bands that densify into glowing filaments near the boundary. (Mandelbrot, Multibrot and Phoenix.)
 panel-glow = Glow
 panel-band-width = Band width
 panel-band-width-hover = Spacing of the distance contours (octaves per band).
 panel-animate-glow = Animate glow
-panel-animate-glow-hover = Flow the glow bands over time (uses the Speed slider).
+panel-animate-glow-hover = Flow the glow bands over time.
+# Under "Animate glow": how fast the bands flow (stage B5). The same word as panel-anim-speed.
+panel-glow-flow-speed = Speed
+panel-glow-flow-speed-hover = How fast the glow bands flow: cycles per second.
 
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = Edge shading

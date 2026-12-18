@@ -3234,12 +3234,14 @@ panel-trap-rotation = Rotation du piège
 panel-trap-rotation-hover = Faire tourner la forme dans le sens antihoraire, en degrés. Aussi --trap-rotation pour --render.
 panel-trap-size = Taille du piège
 panel-trap-size-hover = La taille de la forme : le rayon du cercle, la distance au centre des sommets extérieurs des polygones et de l’étoile ; 1 correspond à la forme telle quelle. Aussi --trap-size pour --render.
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = Phase
 panel-trap-phase-hover = Décale l’onde le long d’elle-même : une onde complète tous les 360°. Chaque phase dessine son propre motif de bandes.
 panel-trap-phase-animate = Animer la phase
-panel-trap-phase-animate-hover = Fait défiler la phase au fil du temps, au rythme du curseur Vitesse. Chaque image recalcule la vue : une vue profonde s’anime lentement.
+panel-trap-phase-animate-hover = Fait défiler la phase au fil du temps. Chaque image recalcule la vue : une vue profonde s’anime lentement.
+panel-trap-phase-speed = Vitesse
+panel-trap-phase-speed-hover = Vitesse de rotation de la phase : tours complets (360°) par seconde, ou moins là où la vue est plus longue à calculer.
 panel-trap-phase-turn-hover = Fait tourner la forme en plus de sa rotation : sur 360°, la phase l’amène à la position suivante où elle a le même aspect, soit un cinquième de tour pour l’étoile et un quart de tour pour le carré. Chaque phase dessine son propre motif.
 panel-trap-phase-pivot-hover = Fait tourner la forme autour de son pivot, en plus de sa rotation : un tour complet tous les 360°. Chaque phase dessine son propre motif.
 panel-trap-pivot-x = Pivot x
@@ -3469,14 +3471,18 @@ panel-relief-shininess-hover = La finesse du reflet : plus haut donne un éclat
 panel-relief-highlight-color = Couleur du reflet
 panel-relief-highlight-color-hover = La couleur du reflet.
 panel-rotate-light = Faire tourner la lumière
-panel-rotate-light-hover = Faire tourner la direction de la lumière dans le temps (utilise le curseur Vitesse).
+panel-rotate-light-hover = Faire tourner la direction de la lumière dans le temps.
+panel-light-spin-speed = Vitesse
+panel-light-spin-speed-hover = Vitesse de rotation de la lumière : tours complets par seconde.
 panel-distance-glow = Lueur de distance
 panel-distance-glow-hover = Bandes de contour lumineuses de l’estimation de distance qui se densifient en filaments brillants près de la frontière. (Familles holomorphes.)
 panel-glow = Lueur
 panel-band-width = Largeur de bande
 panel-band-width-hover = Espacement des contours de distance (octaves par bande).
 panel-animate-glow = Animer la lueur
-panel-animate-glow-hover = Faire s’écouler les bandes de lueur dans le temps (utilise le curseur Vitesse).
+panel-animate-glow-hover = Faire s’écouler les bandes de lueur dans le temps.
+panel-glow-flow-speed = Vitesse
+panel-glow-flow-speed-hover = Vitesse d’écoulement des bandes de lueur : cycles par seconde.
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = Ombrage des bords
 panel-edge-shading-hover = Teinte les couleurs proches de l’ensemble vers une couleur qui s’estompe avec la distance : des traits sombres le long de chaque filament, comme un dessin à la plume. (Mandelbrot, Multibrot et Phoenix.)

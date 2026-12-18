@@ -519,6 +519,9 @@ fn every_session_field_survives_save_and_reload() {
         light_anim: true,
         trap_phase_anim: true,
         de_anim: true,
+        light_spin_speed: Some(0.07),
+        glow_flow_speed: Some(1.25),
+        trap_phase_speed: Some(0.03),
         minimap: true,
         right_panel_open: false,
         perf_panel: true,
@@ -912,6 +915,37 @@ fn the_palettes_recent_entries_keep_their_order_and_an_older_session_has_none() 
     );
     let back: SessionState = toml::from_str(&older).expect("an older session must still parse");
     assert!(back.palette_recent.is_empty());
+}
+
+/// Each animation's own speed (design/command-palette.md §4.5, stage B5) survives a restart; a
+/// session saved before them, when the palette's speed drove the light, the glow and a trap's phase,
+/// reads that speed for each, so it animates as it did.
+#[test]
+fn each_animations_speed_survives_and_an_older_session_takes_the_palettes() {
+    let own = SessionState {
+        palette_anim_speed: 0.3,
+        light_spin_speed: Some(0.05),
+        glow_flow_speed: Some(1.5),
+        trap_phase_speed: Some(0.02),
+        ..Default::default()
+    };
+    let back = roundtrip(&own);
+    let speeds = |s: &SessionState| {
+        [s.light_spin_speed, s.glow_flow_speed, s.trap_phase_speed].map(|own| s.anim_speed(own))
+    };
+    assert_eq!(speeds(&back), [0.05, 1.5, 0.02]);
+    assert_eq!(back.palette_anim_speed, 0.3);
+    // Written without them, at a palette speed away from the default.
+    let older = SessionState { palette_anim_speed: 0.42, ..Default::default() };
+    let text = toml::to_string_pretty(&older).expect("serialize");
+    for key in ["light_spin_speed", "glow_flow_speed", "trap_phase_speed"] {
+        assert!(!text.contains(key), "the guard: {key} must really be absent");
+    }
+    let back: SessionState = toml::from_str(&text).expect("an older session must still parse");
+    assert_eq!(speeds(&back), [0.42; 3]);
+    // And a file an older build wrote.
+    let old: SessionState = toml::from_str(include_str!("fixtures/session-pre-b4.toml")).expect("reads");
+    assert_eq!(speeds(&old), [old.palette_anim_speed; 3]);
 }
 
 /// ⚠**"Open when done" must default OFF and stick when turned on.** Off by default because an
