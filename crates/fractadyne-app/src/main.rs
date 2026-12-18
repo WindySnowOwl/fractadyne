@@ -5969,6 +5969,12 @@ pub(crate) struct LayoutRects {
     /// The dual view's two panes, the set's then the Julia pane, as the last dual frame laid them
     /// out: `--uitest`'s `julia-linked*` steps read the color at each one's center.
     pub(crate) dual_panes: Option<[egui::Rect; 2]>,
+    /// The Settings window as it last drew, and whether its rows all fit without scrolling:
+    /// `--uitest`'s `settings-window` step expects it wholly on screen with every row in view.
+    pub(crate) settings_window: Option<(egui::Rect, bool)>,
+    /// Whether the top bar's last item, the language menu, drew on the bar's first row: `--uitest`'s
+    /// `home` step expects one row at 1280 px (the language menu shrinks to its icon to fit).
+    pub(crate) top_bar_one_row: Option<bool>,
 }
 
 impl LayoutRects {
@@ -7477,8 +7483,9 @@ struct RenderConfig {
     /// settle composite is still visible as it lands; present-gating (back-buffer swap) is the
     /// follow-up stage.
     prefer_detail: bool,
-    /// Advanced ▸ Second graphics card: the `--list-adapters` number of another card that renders
-    /// some of the settle's supersampling samples (`gpu_worker`), or empty for off (the default).
+    /// Settings ▸ Rendering ▸ Second graphics card: the `--list-adapters` number of another card
+    /// that renders some of the settle's supersampling samples (`gpu_worker`), or empty for off (the
+    /// default).
     /// Applied by `drive_worker_setting`; `--worker-gpu` overrides it.
     worker_gpu: String,
     /// Draw the elapsed-time overlay over the view (View ▸ Show timestamp, or `--show-timestamp`).
@@ -8198,13 +8205,11 @@ struct DialogState {
     backend_notice_suppress: bool,
     /// Whether the right-hand control panel is shown (persisted).
     right_panel_open: bool,
-    /// `--uitest` only: `Some(true)` holds the panel's Advanced section open and scrolls to Second
-    /// graphics card (the `right-panel-advanced` screen); `Some(false)` closes it again, once, as
-    /// the walk leaves that screen — egui remembers a section's state, and the open section stood
-    /// in every later screenshot. `None` outside the walk.
-    uitest_advanced_open: Option<bool>,
+    /// The Settings window (File ▸ Settings…, design/command-palette.md §4.1). Not saved.
+    settings_open: bool,
     /// `--uitest` only: holds the panel's Effects section open (`Some(true)`, the `no-derivative`
-    /// screen), and closes it once as the walk leaves (`Some(false)`), as `uitest_advanced_open`.
+    /// screen), and closes it once as the walk leaves (`Some(false)`): egui remembers a section's
+    /// state, and the open section would stand in every later screenshot.
     uitest_effects_open: Option<bool>,
     /// `--uitest` only: scroll the panel to the Effects header while it is held open (the
     /// `edge-shade-panel` screen, whose rows are below the fold otherwise).
@@ -8674,8 +8679,8 @@ struct FractadyneApp {
     /// `--render … --gpus SPEC`: the cards a still export renders on beside the window's own
     /// (`gpu_worker::export_extra_cards`), opened at start (`fractadyne_gpu::render_export_multi`).
     export_extra: Vec<gpu_worker::Headless>,
-    /// The second card's status line (Advanced ▸ Second graphics card), and the setting value
-    /// `gpu_worker` was started for (`None` before the first decision; see
+    /// The second card's status line (Settings ▸ Rendering ▸ Second graphics card), and the setting
+    /// value `gpu_worker` was started for (`None` before the first decision; see
     /// `drive_worker_setting`). `worker_pinned`: `--worker-gpu` chose it and the setting is not
     /// applied. `worker_start_rx`: a device being opened off the UI thread.
     worker_state: gpu_worker::WorkerState,
@@ -8817,8 +8822,6 @@ struct FractadyneApp {
     /// reports 48 by construction and says nothing about the hardware. A fourth attachment (mode-2
     /// chunking) needs 64, and only the ADAPTER limit can answer whether that is available.
     attach_bytes_per_sample: (u32, u32),
-    /// Draw the "Fd" brand mark (live view + exports). Persisted; opt-out offered on first run.
-    show_watermark: bool,
     /// The live-render front panel over the view (design/blinkenlights.md; key `B`). Its size,
     /// corner and opacity are persisted.
     blinken: crate::blinken::Overlay,
@@ -9109,7 +9112,7 @@ impl FractadyneApp {
         if args_have_render_gpus() {
             self.open_export_cards(&render_state.adapter.get_info());
         }
-        // The flag overrides Advanced ▸ Second graphics card (`drive_worker_setting`).
+        // The flag overrides Settings ▸ Rendering ▸ Second graphics card (`drive_worker_setting`).
         let worker_spec = effective_args().windows(2).find(|w| w[0] == "--worker-gpu").map(|w| w[1].clone());
         if let Some(spec) = worker_spec {
             self.worker_pinned = true;
@@ -9900,7 +9903,7 @@ impl FractadyneApp {
                     .flatten(),
                 backend_notice_suppress: s.mpfr_warning_suppressed,
                 right_panel_open: s.right_panel_open,
-                uitest_advanced_open: None,
+                settings_open: false,
                 uitest_effects_open: None,
                 uitest_effects_scroll: false,
                 uitest_masses_scroll: false,
@@ -10085,7 +10088,10 @@ impl FractadyneApp {
                 aa: s.aa,
             },
             effects: effects_from_session(&s),
-            watermark: s.watermark,
+            // One switch for the "Fd" mark (design/command-palette.md §4.1). The session has two
+            // keys for it, View's and the Welcome window's, and the mark showed only with both on:
+            // read as that, and both are written with this one.
+            watermark: s.watermark && s.show_watermark,
             show_location: s.show_location
                 || args.iter().any(|a| a == "--show-location" || a == "--hud"),
             watermark_overlay: None,
@@ -10102,7 +10108,6 @@ impl FractadyneApp {
                 crate::is_task_invocation(args),
             ),
             attach_bytes_per_sample: (0, 0), // (granted, available) — filled on the first frame
-            show_watermark: s.show_watermark,
             blinken: crate::blinken::Overlay::from_session(&s.live_panel, &s.live_panel_corner, s.live_panel_opacity),
             blinken_last_iter: 0,
             crash_prompt_disabled: s.crash_prompt_disabled,
@@ -12101,7 +12106,8 @@ impl FractadyneApp {
             language: self.language.saved.clone(),
             language_system_seen: self.language.system_seen.clone(),
             decimal_mark: self.language.decimal_mark.key().to_string(),
-            show_watermark: self.show_watermark,
+            // The same one switch under the Welcome window's old key, so an older build reads it too.
+            show_watermark: self.watermark,
             crash_prompt_disabled: self.crash_prompt_disabled,
             show_orbits: self.anim.show_orbits,
             orbit_normalize: self.anim.orbit_normalize,
@@ -19685,13 +19691,13 @@ impl FractadyneApp {
         }
     }
 
-    /// Apply Advanced ▸ Second graphics card (`RenderConfig::worker_gpu`) once per frame: when the
-    /// card it names changes, stop the worker and open the new one OFF the UI thread (enumerating
-    /// and opening a device takes a moment), adopting it when it is ready. A lost worker is not
-    /// reopened until the setting changes (`WorkerState::Lost`): a dying device must not be retried
-    /// in a loop. `--worker-gpu` pins the worker, and the setting is then left alone. Off for
-    /// tasks other than `--shot`, the same stance as `accumulation_allowed`: harnesses stay on one
-    /// GPU whatever the session says.
+    /// Apply Settings ▸ Rendering ▸ Second graphics card (`RenderConfig::worker_gpu`) once per frame:
+    /// when the card it names changes, stop the worker and open the new one OFF the UI thread
+    /// (enumerating and opening a device takes a moment), adopting it when it is ready. A lost
+    /// worker is not reopened until the setting changes (`WorkerState::Lost`): a dying device must
+    /// not be retried in a loop. `--worker-gpu` pins the worker, and the setting is then left alone.
+    /// Off for tasks other than `--shot`, the same stance as `accumulation_allowed`: harnesses stay
+    /// on one GPU whatever the session says.
     fn drive_worker_setting(&mut self, ctx: &egui::Context) {
         if self.worker_pinned {
             return;
@@ -21023,7 +21029,8 @@ impl eframe::App for FractadyneApp {
         // Record the on-screen view so a device loss can write it as a loadable `.fdn` beside the
         // crash report (the manifest omits the coordinates). Cheap; must run before the GPU submit.
         self.stash_crash_view();
-        // Advanced ▸ Second graphics card: start, stop or replace the worker as the setting says.
+        // Settings ▸ Rendering ▸ Second graphics card: start, stop or replace the worker as the
+        // setting says.
         self.drive_worker_setting(ctx);
         // The fonts follow the language: Japanese and Chinese bring in the system's font for them.
         crate::theme::ensure_fonts(ctx, &crate::i18n::active().script);
@@ -21181,8 +21188,7 @@ impl eframe::App for FractadyneApp {
         // Rasterize the export watermark once from the font atlas (main thread — the export worker
         // has no egui context). Lazy so it uses the loaded fonts + final DPI.
         if self.watermark && self.watermark_overlay.is_none() {
-            self.watermark_overlay =
-                self.show_watermark.then(|| export::build_watermark_overlay(ctx)).flatten();
+            self.watermark_overlay = export::build_watermark_overlay(ctx);
         }
         // Apply the UI scale preference (egui zoom factor) when it changes.
         if (ctx.zoom_factor() - self.ui_scale).abs() > 1.0e-4 {

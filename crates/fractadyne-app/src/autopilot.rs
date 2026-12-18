@@ -113,7 +113,7 @@ pub(crate) fn ref_wait_step(since: Option<f64>, now: f64, growth_deferred: bool)
     }
 }
 
-/// What the dive puts first (Navigate panel ▸ "Auto-zoom priority"; `--autopilot-priority`).
+/// What the dive puts first (the panel's Navigate ▸ Auto-zoom ▸ Priority; `--autopilot-priority`).
 ///
 /// Either way the screen never shows a frame that has not been proven to hold a picture
 /// (design/verified-present.md); the priorities differ in what a refresh must reach before it
@@ -148,7 +148,7 @@ impl AutopilotPriority {
     }
 }
 
-/// What the dive aims at (Navigate panel ▸ "Auto-zoom target"; `--autopilot-target`).
+/// What the dive aims at (the panel's Navigate ▸ Auto-zoom ▸ Target; `--autopilot-target`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum AutopilotTarget {
     /// The detail-richest point of the fractal's edge in view, re-chosen as the dive goes

@@ -23,10 +23,10 @@ use crate::{FractadyneApp, RenderMode};
 enum Screen {
     Home,          // the plain view — menu bar, status bar, central fractal, no dialog
     RightPanel,    // the controls panel open over the view
-    /// The panel's Advanced section, scrolled to Second graphics card. ⚠Seeded: a two-card machine
-    /// with the other card in use — the walk opens no second device, and a one-card machine would
-    /// photograph an empty list.
-    RightPanelAdvanced,
+    /// The Settings window (File ▸ Settings…, design/command-palette.md §4.1), with its Rendering
+    /// group's Second graphics card. ⚠Seeded: a two-card machine with the other card in use — the
+    /// walk opens no second device, and a one-card machine would photograph an empty list.
+    Settings,
     Minimap,       // the minimap overview on
     /// The live-render front panel (design/blinkenlights.md, key `B`) at each size, over a deep
     /// view so its instruments have a reference, a walk and a settle to show.
@@ -67,8 +67,12 @@ enum Screen {
     PaletteFlip,
     PanelSectionsKept,
     /// Stage B2 (design/command-palette.md §4.2): a dive limit found from the palette shown in
-    /// Navigate's Auto-zoom group, with Advanced left closed.
+    /// Navigate's Auto-zoom group, Navigate closed before.
     PaletteRevealAutozoom,
+    /// Stage B1 (design/command-palette.md §4.1): a setting of the Settings window, and the Export
+    /// window's glitch correction, found from the palette: Enter opens the window and rings the row.
+    PaletteRevealSettings,
+    PaletteRevealExport,
     Welcome,
     /// The offer to turn off the second graphics device after a session it was in use for ended
     /// unexpectedly (seeded: the walk ends no session).
@@ -2214,7 +2218,7 @@ fn build_steps() -> Vec<Step> {
         // --- UI screens ---
         screen("home", Screen::Home),
         screen("right-panel", Screen::RightPanel),
-        screen("right-panel-advanced", Screen::RightPanelAdvanced),
+        screen("settings-window", Screen::Settings),
         screen("minimap", Screen::Minimap),
         screen("help", Screen::Help),
         screen("help-expressions", Screen::HelpExpressions),
@@ -2313,6 +2317,8 @@ fn build_steps() -> Vec<Step> {
         screen("palette-flip", Screen::PaletteFlip),
         screen("panel-sections-kept", Screen::PanelSectionsKept),
         screen("palette-reveal-autozoom", Screen::PaletteRevealAutozoom),
+        screen("palette-reveal-settings", Screen::PaletteRevealSettings),
+        screen("palette-reveal-export", Screen::PaletteRevealExport),
         screen("life-draw", Screen::LifeDraw),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
@@ -6474,11 +6480,9 @@ impl FractadyneApp {
         self.farm_client.uitest_live = false;
         self.farm_client.uitest_sessions.clear();
         self.farm_controller.uitest_live = false;
-        // The Advanced screen's seeded second card: the walk applies no setting (`drive_worker_setting`),
-        // so only the panel's state goes back.
-        if self.dialogs.uitest_advanced_open.is_some() {
-            self.dialogs.uitest_advanced_open = Some(false); // closed on the panel's next draw
-        }
+        // The Settings window, and its screen's seeded second card below: the walk applies no
+        // setting (`drive_worker_setting`), so only the window's state goes back.
+        self.dialogs.settings_open = false;
         // The no-derivative screen's Effects section and the coloring it set, ONCE as the walk
         // leaves it: a later step pair carries its coloring from one step to the next.
         self.dialogs.uitest_effects_scroll = false;
@@ -6628,9 +6632,8 @@ impl FractadyneApp {
                 self.dialogs.minimap = false;
             }
             Screen::RightPanel => self.dialogs.right_panel_open = true,
-            Screen::RightPanelAdvanced => {
-                self.dialogs.right_panel_open = true;
-                self.dialogs.uitest_advanced_open = Some(true);
+            Screen::Settings => {
+                self.dialogs.settings_open = true;
                 let other = "AMD Radeon RX 6800 XT".to_string();
                 self.worker_cards = Some(vec![(1, self.gpu_name.clone()), (2, other.clone())]);
                 self.worker_cards_rx = None;
@@ -6666,7 +6669,9 @@ impl FractadyneApp {
             | Screen::PaletteReveal
             | Screen::PaletteRevealInstead
             | Screen::PaletteFlip
-            | Screen::PaletteRevealAutozoom => {
+            | Screen::PaletteRevealAutozoom
+            | Screen::PaletteRevealSettings
+            | Screen::PaletteRevealExport => {
                 let key = |k: egui::Key, modifiers: egui::Modifiers| egui::Event::Key {
                     key: k,
                     physical_key: None,
@@ -6684,6 +6689,8 @@ impl FractadyneApp {
                     Screen::PaletteRevealInstead => "trap shape",
                     Screen::PaletteFlip => "sound when",
                     Screen::PaletteRevealAutozoom => "dive limit",
+                    Screen::PaletteRevealSettings => "series approx",
+                    Screen::PaletteRevealExport => "glitch",
                     _ => "",
                 };
                 if matches!(
@@ -6697,14 +6704,14 @@ impl FractadyneApp {
                     self.dialogs.right_panel_open = true;
                 }
                 if matches!(s, Screen::PaletteRevealAutozoom) {
-                    // Navigate and Advanced both closed, applied at the panel's next drawing, so the
-                    // reveal has to open the section the row now lives in, and only that one.
-                    use crate::ui::command_palette::Section;
-                    for sec in [Section::Navigate, Section::Advanced] {
-                        self.panel_sections
-                            .open
-                            .insert(sec.key().to_string(), false);
-                    }
+                    // Navigate closed, applied at the panel's next drawing, so the reveal has to open
+                    // the section the row now lives in.
+                    self.panel_sections.open.insert(
+                        crate::ui::command_palette::Section::Navigate
+                            .key()
+                            .to_string(),
+                        false,
+                    );
                     self.panel_sections.applied = false;
                 }
                 if matches!(s, Screen::PaletteFlip) {
@@ -6734,6 +6741,8 @@ impl FractadyneApp {
                         | Screen::PaletteReveal
                         | Screen::PaletteRevealInstead
                         | Screen::PaletteRevealAutozoom
+                        | Screen::PaletteRevealSettings
+                        | Screen::PaletteRevealExport
                 ) {
                     q.push_back(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
                     q.push_back(Vec::new());
@@ -10643,6 +10652,36 @@ impl FractadyneApp {
                 ),
             });
         }
+        // The top bar on one row at the walk's 1280 px: its last item, the language menu, shrinks to
+        // its icon when the name does not fit (design/command-palette.md §10; the name had wrapped
+        // onto a row of its own since the search button joined the bar).
+        if let StepKind::Screen(Screen::Home) = step.kind {
+            let one = self.perf.layout.top_bar_one_row;
+            checks.push(Check {
+                name: "top-bar-one-row".into(),
+                verdict: if one == Some(true) {
+                    Verdict::Pass
+                } else {
+                    Verdict::Fail
+                },
+                detail: format!(
+                    "language menu on the first row {one:?}, top bar {:?}",
+                    self.perf.layout.top_bar
+                ),
+            });
+        }
+        // The Settings window (design/command-palette.md §4.1): wholly inside the window at the
+        // walk's 1280x800, every row in view without scrolling.
+        if let StepKind::Screen(Screen::Settings) = step.kind {
+            let w = self.perf.layout.settings_window;
+            let screen = self.perf.layout.window;
+            let ok = matches!((w, screen), (Some((r, true)), Some(s)) if s.contains_rect(r));
+            checks.push(Check {
+                name: "settings-window-fits".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!("window and whether its rows fit {w:?}, screen {screen:?}"),
+            });
+        }
 
         // ---- the command palette (design/command-palette.md §6) ----
         // Each step's keys went through egui's own input; what the palette listed and did is read
@@ -10658,7 +10697,9 @@ impl FractadyneApp {
             | Screen::PaletteRevealInstead
             | Screen::PaletteFlip
             | Screen::PanelSectionsKept
-            | Screen::PaletteRevealAutozoom),
+            | Screen::PaletteRevealAutozoom
+            | Screen::PaletteRevealSettings
+            | Screen::PaletteRevealExport),
         ) = step.kind
         {
             let p = &self.cmd_palette;
@@ -10766,18 +10807,31 @@ impl FractadyneApp {
                             .is_some_and(|before| self.render_cfg.finish_sound != before),
                 ),
                 // Auto-zoom's dive limit lives in Navigate now (stage B2): Navigate opened, its row
-                // ringed and wholly in view, and Advanced, where it used to be, left closed.
+                // ringed and wholly in view.
                 Screen::PaletteRevealAutozoom => {
-                    use crate::ui::command_palette::Section;
-                    let open = |s: Section| self.panel_sections.open.get(s.key()).copied();
+                    let navigate = crate::ui::command_palette::Section::Navigate.key();
                     (
                         "a-dive-limit-is-shown-in-navigate",
                         !p.open
-                            && open(Section::Navigate) == Some(true)
-                            && open(Section::Advanced) == Some(false)
+                            && self.panel_sections.open.get(navigate) == Some(&true)
                             && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::panel_dive_limit),
                     )
                 }
+                // A setting of the Settings window (stage B1): the window opened, the row ringed and
+                // wholly in its view.
+                Screen::PaletteRevealSettings => (
+                    "a-setting-is-shown-in-the-settings-window",
+                    !p.open
+                        && self.dialogs.settings_open
+                        && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::panel_series_approx),
+                ),
+                // Glitch correction, an export option, in the Export window alone (stage B1).
+                Screen::PaletteRevealExport => (
+                    "glitch-correction-is-shown-in-the-export-window",
+                    !p.open
+                        && self.export.open
+                        && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::dlg_export_glitch),
+                ),
                 // The kept state applied at the panel's first drawing: the header's own openness, which
                 // `note_section` reads back every frame, says closed.
                 _ => {

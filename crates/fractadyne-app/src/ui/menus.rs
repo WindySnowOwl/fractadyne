@@ -2,33 +2,6 @@
 //! `impl FractadyneApp` blocks moved verbatim from `main.rs`.
 use crate::*;
 
-/// A titled group of choices inside a menu: a dimmed, smaller heading with its options **indented
-/// underneath it**.
-///
-/// ⭐⭐**A heading set in the same font, weight and color as the rows below it is not a heading —
-/// it is the first row.** File ▸ Settings had four of them ("Frame-rate cap", "UI scale", "Theme",
-/// "Updates") sitting flush with their own options, so the only thing grouping "60 FPS" with
-/// "Frame-rate cap" rather than with "80%" was the separator lines, and the eye had to reconstruct
-/// the structure from gaps (user, 2026-09-06).
-///
-/// Two cues rather than one, because either alone is weak: the heading is **dimmed and small** so
-/// it reads as a label rather than something clickable, and the options are **indented** so the
-/// grouping is spatial and survives a theme where the dimming is subtle. ⚠The heading is
-/// deliberately quieter than its options — in a menu the options are what you came to click.
-///
-/// ⚠`indent`'s vertical rule is turned off: at four sections it is four lines of chrome in a small
-/// popup, and the indent already carries the grouping.
-fn menu_section<R>(
-    ui: &mut egui::Ui,
-    title: &str,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
-    ui.label(egui::RichText::new(title).small().weak());
-    ui.visuals_mut().indent_has_left_vline = false;
-    ui.spacing_mut().indent = 14.0;
-    ui.indent(title, add).inner
-}
-
 /// The size of a palette's swatch: in every palette list's rows, and in the panel's Palette box.
 pub(crate) const PALETTE_SWATCH: egui::Vec2 = egui::vec2(48.0, 12.0);
 
@@ -304,6 +277,9 @@ impl FractadyneApp {
                     // The id egui keys this row's `menu_button` open-state (`BarState`) under —
                     // recorded so `close_menu_bar` can dismiss a hanging menu on view navigation.
                     self.menu_bar_id = Some(ui.id());
+                    // The first row's top, to tell whether the language menu that ends the bar is on
+                    // it (`LayoutRects::top_bar_one_row`).
+                    let first_row = ui.cursor().min.y;
                     brand_wordmark(ui);
                     ui.separator();
                     ui.menu_button(tr!(menu_file), |ui| {
@@ -399,93 +375,18 @@ impl FractadyneApp {
                         ui.separator();
                         // Settings live under File — the conventional home users reach for first
                         // (File → Preferences/Settings); they sat under View until 2026-08-13,
-                        // where only display TOGGLES belong.
-                        ui.menu_button(format!("{}  {}", crate::icons::SETTINGS, tr!(menu_file_settings)), |ui| {
-                            menu_section(ui, &tr!(menu_settings_fps), |ui| {
-                                for (label, val) in [
-                                    (tr!(menu_settings_fps_uncapped), None),
-                                    (tr!(menu_settings_fps_n, fps = 30), Some(30.0)),
-                                    (tr!(menu_settings_fps_n, fps = 60), Some(60.0)),
-                                    (tr!(menu_settings_fps_n, fps = 120), Some(120.0)),
-                                ] {
-                                    if ui.selectable_label(self.fps_cap == val, label).clicked() {
-                                        self.fps_cap = val;
-                                    }
-                                }
-                            });
-                            ui.separator();
-                            menu_section(ui, &tr!(menu_settings_ui_scale), |ui| {
-                                for (pct, val) in [(80, 0.8_f32), (90, 0.9), (100, 1.0), (110, 1.1), (125, 1.25), (150, 1.5)] {
-                                    let label = tr!(common_percent, value = pct);
-                                    if ui
-                                        .selectable_label((self.ui_scale - val).abs() < 0.01, label)
-                                        .clicked()
-                                    {
-                                        self.ui_scale = val;
-                                    }
-                                }
-                            });
-                            ui.separator();
-                            menu_section(ui, &tr!(menu_settings_theme), |ui| {
-                                for m in [ThemeMode::Dark, ThemeMode::Light] {
-                                    if ui.selectable_label(self.theme == m, m.label()).clicked() {
-                                        self.theme = m;
-                                        apply_theme(ui.ctx(), m);
-                                    }
-                                }
-                            });
-                            ui.separator();
-                            menu_section(ui, &tr!(menu_settings_updates), |ui| {
-                                ui.horizontal(|ui| {
-                                    for t in crate::update::UpdateTrack::ALL {
-                                        ui.selectable_value(&mut self.update_track, t, t.label())
-                                            .on_hover_text(match t {
-                                                crate::update::UpdateTrack::Stable => tr!(menu_settings_updates_stable_hover),
-                                                crate::update::UpdateTrack::Beta => tr!(menu_settings_updates_beta_hover),
-                                            });
-                                    }
-                                });
-                                ui.checkbox(
-                                    &mut self.update_check_on_launch,
-                                    tr!(menu_settings_updates_on_launch),
-                                )
-                                .on_hover_text(tr!(menu_settings_updates_on_launch_hover));
-                            });
-                            ui.separator();
-                            // What the camera button does. The first press asks; this is where the
-                            // answer lives afterwards, so "don't ask again" is never a trap.
-                            menu_section(ui, &format!("{} (Ctrl+S)", tr!(menu_settings_snapshot)), |ui| {
-                                ui.horizontal(|ui| {
-                                    for m in crate::SnapshotMode::ALL {
-                                        ui.selectable_value(&mut self.snapshot_mode, m, m.label())
-                                            .on_hover_text(match m {
-                                                crate::SnapshotMode::Ask => tr!(menu_settings_snapshot_ask_hover),
-                                                crate::SnapshotMode::Screen => tr!(menu_settings_snapshot_screen_hover),
-                                                crate::SnapshotMode::Render => tr!(menu_settings_snapshot_render_hover),
-                                            });
-                                    }
-                                });
-                            });
-                            ui.separator();
-                            // Opens another surface, so no verb of its own and no icon (§8.1).
-                            if ui
-                                .button(tr!(menu_settings_refcache))
-                                .on_hover_text(tr!(menu_settings_refcache_hover))
-                                .clicked()
-                            {
-                                self.dialogs.orbit_cache_open = true;
-                                ui.close_menu();
-                            }
-                        });
-                        ui.separator();
+                        // where only display TOGGLES belong. A window since stage B1 (design/
+                        // command-palette.md §4.1), with the panel's Advanced rows and Reset
+                        // application state, red and last, in it.
                         if ui
-                            .button(format!("{}  {}", crate::icons::RESET_APP, tr!(menu_file_reset)))
-                            .on_hover_text(tr!(menu_file_reset_hover))
+                            .button(format!("{}  {}", crate::icons::SETTINGS, tr!(menu_file_settings_open)))
+                            .on_hover_text(tr!(menu_file_settings_open_hover))
                             .clicked()
                         {
-                            self.dialogs.reset_confirm_open = true;
+                            self.dialogs.settings_open = true;
                             ui.close_menu();
                         }
+                        ui.separator();
                         if ui.button(format!("{}  {}", crate::icons::QUIT, tr!(menu_file_quit))).clicked() {
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         }
@@ -580,8 +481,7 @@ impl FractadyneApp {
                         })
                         .response
                         .on_hover_text(tr!(menu_view_live_panel_hover));
-                        ui.checkbox(&mut self.watermark, tr!(menu_view_watermark))
-                            .on_hover_text(tr!(menu_view_watermark_hover));
+                        // The "Fd" mark's switch is in File ▸ Settings… ▸ Display (stage B1).
                         // Dual view moved to Fractal (it selects WHAT renders, like Julia mode);
                         // the orbit overlay's toggle lives in Tools, with Normalize beside it
                         // and the animation controls in the control panel's Overlays section
@@ -1366,7 +1266,9 @@ impl FractadyneApp {
                 // The language menu ends the bar, in every mode: nobody is stuck in a language they
                 // cannot read (design/multilingual.md §8). No mode may hide it.
                 ui.separator();
-                self.draw_language_menu(ui);
+                let lang = self.draw_language_menu(ui);
+                self.perf.layout.top_bar_one_row =
+                    Some((lang.rect.min.y - first_row).abs() < lang.rect.height() * 0.5);
             });
         });
         self.perf.layout.top_bar = Some(top.response.rect);

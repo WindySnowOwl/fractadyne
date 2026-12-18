@@ -103,11 +103,7 @@ welcome-key-click-does = zanurza w kliknięty punkt (pasek narzędzi)
 welcome-key-m-does = skacze do najbliższego minibrota w jego własnej skali
 welcome-landmarks = Na początek skocz do punktu orientacyjnego:
 welcome-theme = Motyw
-welcome-watermark = Pokaż znak „Fd”
-welcome-watermark-hover = Mały znak marki w prawym dolnym rogu widoku. Wyłączenie usuwa go z widoku na żywo i z eksportowanych obrazów.
 welcome-updates = Aktualizacje
-welcome-check-updates = Sprawdzaj aktualizacje
-welcome-check-updates-hover = Przy uruchomieniu programu pyta GitHub o najnowsze wydanie. Nic nie jest wysyłane.
 welcome-files = Pliki
 welcome-no-config = (brak katalogu konfiguracji)
 welcome-open = Otwórz
@@ -195,7 +191,7 @@ menu-settings-updates = Aktualizacje
 menu-settings-updates-stable-hover = Najnowsze stabilne wydanie
 menu-settings-updates-beta-hover = Najnowsza kompilacja, łącznie z wydaniami wstępnymi
 menu-settings-updates-on-launch = Sprawdzaj aktualizacje przy uruchomieniu
-menu-settings-updates-on-launch-hover = W przeciwnym razie sprawdzaj ręcznie: Pomoc → Sprawdź aktualizacje.
+menu-settings-updates-on-launch-hover = Przy uruchomieniu programu pyta GitHub o najnowsze wydanie. Nic nie jest wysyłane. W przeciwnym razie sprawdzaj ręcznie: Pomoc → Sprawdź aktualizacje.
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = Migawka
 menu-settings-snapshot-ask-hover = Pytaj o wybór przy każdym naciśnięciu
@@ -225,7 +221,7 @@ menu-view-minimap-hover = Pokazuje mały podgląd widoku początkowego ze znaczn
 menu-view-perf-panel = Panel wydajności
 menu-view-timestamp = Pokaż znacznik czasu
 menu-view-timestamp-hover = Rysuje nad widokiem duży zegar czasu, który upłynął. Pokazuje to samo „+12.345s”, którym dziennik oznacza każdy wiersz, więc nagranie ekranu z problemem widocznym tylko w ruchu można zestawić z dziennikiem klatka po klatce. Domyślnie wyłączone.
-menu-view-zoom-target = Pokaż cel autozoomu
+menu-view-zoom-target = Pokaż cel
 menu-view-zoom-target-hover = Podczas autozoomu obrysowuje obszar widoku, w który zmierza zoom — część, która po kilku kolejnych powiększeniach wypełni ekran — liniami od jego narożników do narożników ekranu, a punkt, ku któremu się kieruje, zaznacza pierścieniem. Domyślnie wyłączone.
 menu-view-live-panel = Panel renderowania na żywo
 menu-view-live-panel-hover = Panel czołowy nad widokiem, który pokazuje renderer na żywo przy pracy: co zleciła każda klatka, jak stary jest obraz na ekranie, przejście przez pasma iteracji, budowanie referencji i maszynę pod spodem. Klawisz B przełącza jego rozmiary, a × w rogu go zamyka; można go przeciągnąć do dowolnego rogu; po najechaniu na przyrząd widać, co oznacza oraz jak wygląda stan zdrowy, a jak kłopotliwy.
@@ -546,7 +542,7 @@ dlg-crash-dont-ask-hover = Raporty nadal są zapisywane lokalnie, a Pomoc ▸ Zg
 dlg-second-device-title = Wyłączyć drugie urządzenie graficzne?
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = Poprzednia sesja zakończyła się nieoczekiwanie, gdy używane było drugie urządzenie graficzne ({ $device }). Może ono być przyczyną.
-dlg-second-device-note = Po jego wyłączeniu karta, która rysuje okno, renderuje wszystko, tak jak wcześniej. Można je ponownie włączyć w Zaawansowane ▸ Druga karta graficzna.
+dlg-second-device-note = Po jego wyłączeniu karta, która rysuje okno, renderuje wszystko, tak jak wcześniej. Można je ponownie włączyć w Plik ▸ Ustawienia ▸ Renderowanie ▸ Druga karta graficzna.
 dlg-second-device-off = Wyłącz je
 dlg-second-device-keep = Pozostaw włączone
 
@@ -627,7 +623,7 @@ dlg-snapshot-render-tag = może potrwać długo
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = Renderuje z ustawieniami eksportu — { $size }, supersampling { $ss }×, { $format }. Najlepsza jakość, ale głęboki widok może zająć od minut do godzin. Działa w tle; Plik → Eksportuj obraz… pokazuje postęp i pozwala go anulować.
 dlg-snapshot-remember = Zapamiętaj wybór i nie pytaj ponownie
-dlg-snapshot-change = Można to zmienić w dowolnej chwili w Plik → Ustawienia → Migawka.
+dlg-snapshot-change = Można to zmienić w dowolnej chwili w Plik → Ustawienia → Pliki → Migawka.
 
 ## Share location (.fdn)
 
@@ -1564,7 +1560,7 @@ help-key-hold-shift-space = Przytrzymaj Shift+Space
 help-nav-hold-shift-space = Płynne oddalanie.
 help-nav-continuous-text = Przycisk powrotu do widoku początkowego animuje łagodny lot z powrotem do pełnego widoku. „Szybkość zoomu” w prawym panelu ustawia tempo ciągłego zoomu.
 help-nav-autopilot = Autopilot
-help-nav-autopilot-text = Naciśnij A (lub Narzędzia → „Autozoom (autopilot)”), aby zanurzać się bez użycia rąk: autopilot wybiera punkt na krawędzi fraktala, gdzie szczegóły są najgęstsze, preferując środek widoku, i płynnie w niego wlatuje, stopniowo przesuwając go na środek ekranu. Trzyma się tego celu, dopóki pozostaje on interesujący, i płynnie skręca ku bogatszej strukturze, gdy taka się pojawi. Każda czynność nawigacyjna — lub Esc — go zatrzymuje. „Priorytet autozoomu” w prawym panelu (lub w menu Narzędzia) wybiera, co jest ważniejsze: Szybkość przybliża w ustawionym tempie i odświeża ekran, gdy tylko gotowa jest klatka ze szczegółami; Jakość pokazuje tylko w pełni dopracowane klatki w pełnej rozdzielczości i w razie potrzeby spowalnia zoom, aby obraz nigdy nie powiększył się zbytnio przed nadejściem następnego. Tak czy inaczej ekran nigdy nie pokazuje pustej ani jednokolorowej klatki: odświeżenie, które nie ma jeszcze żadnych szczegółów, pozostaje ukryte za poprzednim. „Cel autozoomu” wybiera, w co celuje autopilot: Szczegóły (najbogatsza krawędź w widoku, wybierana na nowo po drodze) albo Punkt Misiurewicza — znajduje najbliższy punkt Misiurewicza, wyznacza go na głębokość limitu zanurzania, stojąc w miejscu, a potem zanurza się dokładnie w niego; struktura wokół takiego punktu powtarza się co kilka oktaw w nieskończoność, więc to zanurzanie nigdy nie trafia w ślepy zaułek (tylko zbiór Mandelbrota).
+help-nav-autopilot-text = Naciśnij A (lub Narzędzia → „Autozoom (autopilot)”), aby zanurzać się bez użycia rąk: autopilot wybiera punkt na krawędzi fraktala, gdzie szczegóły są najgęstsze, preferując środek widoku, i płynnie w niego wlatuje, stopniowo przesuwając go na środek ekranu. Trzyma się tego celu, dopóki pozostaje on interesujący, i płynnie skręca ku bogatszej strukturze, gdy taka się pojawi. Każda czynność nawigacyjna — lub Esc — go zatrzymuje. Jego ustawienia są na końcu sekcji Nawigacja w prawym panelu, pod nagłówkiem Autozoom. „Priorytet” wybiera, co jest ważniejsze: Szybkość przybliża w ustawionym tempie i odświeża ekran, gdy tylko gotowa jest klatka ze szczegółami; Jakość pokazuje tylko w pełni dopracowane klatki w pełnej rozdzielczości i w razie potrzeby spowalnia zoom, aby obraz nigdy nie powiększył się zbytnio przed nadejściem następnego. Tak czy inaczej ekran nigdy nie pokazuje pustej ani jednokolorowej klatki: odświeżenie, które nie ma jeszcze żadnych szczegółów, pozostaje ukryte za poprzednim. „Cel” wybiera, w co celuje autopilot: Szczegóły (najbogatsza krawędź w widoku, wybierana na nowo po drodze) albo Punkt Misiurewicza — znajduje najbliższy punkt Misiurewicza, wyznacza go na głębokość limitu zanurzania, stojąc w miejscu, a potem zanurza się dokładnie w niego; struktura wokół takiego punktu powtarza się co kilka oktaw w nieskończoność, więc to zanurzanie nigdy nie trafia w ślepy zaułek (tylko zbiór Mandelbrota).
 help-nav-history = Historia i precyzyjne ruchy
 help-nav-undo = Cofnij poprzedni widok.
 help-nav-redo = Ponów.
@@ -1667,7 +1663,7 @@ help-how-floatexp-text = Powyżej około 1e28× nawet ta maleńka różnica wypa
 help-how-reference = Wybór referencji i przebazowanie
 help-how-reference-text = Referencja jest wybierana (z oceną w wysokiej precyzji) tak, aby jej orbita jak najdłużej pozostawała w obrębie widoku. Gdy różnica staje się zbyt duża, jest „przebazowywana” z powrotem na referencję, aby zachować dokładność.
 help-how-series = Aproksymacja szeregiem
-help-how-series-text = Przy głębokim zoomie wczesne iteracje ledwo odsuwają δ od referencji, więc można je obliczyć za jednym razem: δz jest aproksymowane krótkim wielomianem w δc (rzędu 3), którego współczynniki są iterowane wzdłuż referencji. Renderer przeskakuje do ostatniej iteracji, w której ten wielomian jest jeszcze dokładny dla całego widoku, a potem iteruje normalnie — oszczędzając pominięte kroki bez zmiany obrazu (przełącznik w Sterowanie ▸ Zaawansowane). Mandelbrot i Multibrot 3–8, najgłębszy zakres; nie z kolorowaniem średnią pasków / nierównością trójkąta / pułapką orbity (te wymagają każdej iteracji). Tam, gdzie działa BLA, obejmuje już ono to wczesne pominięcie.
+help-how-series-text = Przy głębokim zoomie wczesne iteracje ledwo odsuwają δ od referencji, więc można je obliczyć za jednym razem: δz jest aproksymowane krótkim wielomianem w δc (rzędu 3), którego współczynniki są iterowane wzdłuż referencji. Renderer przeskakuje do ostatniej iteracji, w której ten wielomian jest jeszcze dokładny dla całego widoku, a potem iteruje normalnie — oszczędzając pominięte kroki bez zmiany obrazu (przełącznik w Plik ▸ Ustawienia ▸ Renderowanie). Mandelbrot i Multibrot 3–8, najgłębszy zakres; nie z kolorowaniem średnią pasków / nierównością trójkąta / pułapką orbity (te wymagają każdej iteracji). Tam, gdzie działa BLA, obejmuje już ono to wczesne pominięcie.
 help-how-distance = Estymacja odległości i oświetlenie
 help-how-distance-text = Śledzenie pochodnej dz/dc daje odległość każdego piksela od brzegu. Na tym opiera się oświetlenie reliefu 3D, poświata odległości i metoda kolorowania „Estymacja odległości” — wszystkie poprawne na każdej głębokości zoomu.
 help-how-safety = Antyaliasing i bezpieczeństwo
@@ -3119,7 +3115,6 @@ panel-section-coloring = Kolorowanie
 panel-section-quality = Jakość
 panel-section-effects = Efekty
 panel-section-overlays = Nakładki
-panel-section-advanced = Zaawansowane
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = Informacje: { $name }
 panel-section-performance = Wydajność
@@ -3618,26 +3613,21 @@ panel-orbit-anim-hover = Wysyła wzdłuż orbity pędzącą kropkę zmieniając�
 panel-orbit-speed = Szybkość orbity
 panel-minimap-hover = Mały podgląd widoku początkowego ze znacznikiem „jesteś tutaj” i głębokością zoomu. Kliknięcie przenosi do wskazanego obszaru.
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = Przyspieszenia
-panel-performance-tuning = Dostrajanie wydajności
 panel-bla = Przyspieszenie BLA (głęboki zoom)
 panel-bla-hover = Aproksymacja dwuliniowa: pomija iteracje na całej długości orbity na ekstremalnej głębokości (Mandelbrot floatexp, ≥1e28×) — ok. 5× szybsze renderowanie na GPU, identyczny wynik (sprawdzony przez autotest). Domyślnie włączone; wyłącz, aby porównać lub jeśli pojawi się artefakt.
 panel-series-approx = Aproksymacja szeregiem
 panel-series-approx-hover = Inicjuje perturbację wielomianem, aby pominąć wczesne iteracje tam, gdzie BLA nie działa (głębokości df32, Multibrot, wyłączone BLA). Identyczny wynik; wyłącz, aby porównać.
-panel-glitch-correct = Korekcja glitchy (eksport)
-panel-glitch-correct-hover = Korekcja glitchy z wieloma referencjami dla eksportowanych obrazów: wykrywa glitche perturbacji i renderuje te piksele ponownie względem dodatkowych referencji, aż będą czyste. Domyślnie włączona. Eksporty do ~32 MP (kolorowanie bez danych pomocniczych); większe obrazy i widok na żywo używają zwykłej ścieżki. Nigdy nie jest używana dla widoków Mandelbrot ani Multibrot (poza trybem Julii): sprawdzona względem dokładnych obliczeń, niczego tam nie poprawiała, a wydłużała eksport nawet 5-krotnie.
-panel-dive-limit = Limit głębokości autozoomu
+panel-dive-limit = Limit głębokości
 panel-dive-limit-hover = Głębokość, na której zatrzymuje się autozoom (klawisz A). Do ~1e271× zanurza się płynnie; głębiej przełącza się na nierówne, skokowe zanurzanie, aby szybko dotrzeć na ekstremalną głębokość.
 # Followed by two choices, Speed and Quality.
-panel-autopilot-priority = Priorytet autozoomu
+panel-autopilot-priority = Priorytet
 panel-priority-speed-hover = Zoom z ustawioną szybkością. Ekran odświeża się, gdy tylko gotowa jest klatka ze szczegółami, w takiej rozdzielczości, która zapewnia ciągłe odświeżanie (poniżej progu Min. rozdzielczość ruchu, jeśli zoom wyprzedza renderowanie); między odświeżeniami ostatnia klatka podąża za zoomem i się rozmywa.
 panel-priority-quality-hover = Każde odświeżenie to w pełni dopracowana klatka w pełnej rozdzielczości, a zoom w razie potrzeby zwalnia, aby klatka na ekranie nigdy nie powiększyła się zbytnio przed nadejściem następnej. Wolniejsze zanurzanie, ostre w każdej chwili.
 # Followed by two choices, Detail and Misiurewicz point.
-panel-autopilot-target = Cel autozoomu
+panel-autopilot-target = Cel
 panel-target-detail-hover = Zanurza się w stronę najbogatszej struktury na krawędzi fraktala w widoku, wybierając cel na nowo w trakcie zanurzania.
 panel-target-misiurewicz-hover = Znajduje najbliższy punkt Misiurewicza (środek spirali, której struktura powtarza się w nieskończoność) i zanurza się dokładnie w niego. Zanurzanie najpierw stoi w miejscu, dopóki punkt nie zostanie wyznaczony na głębokość limitu zanurzania — przy zwykłych głębokościach to chwila, powyżej 1e1000× dłużej. Tylko zbiór Mandelbrota.
 panel-work-budget = Budżet na żywo
@@ -3654,9 +3644,9 @@ panel-prefer-detail-hover = Podczas zoomu lub przesuwania pokazuje ostatnią w p
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = Źródło
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = Druga karta graficzna
 gpu2-off = Wył.
 # Another device on the same graphics card as the window (the default).
@@ -4674,3 +4664,10 @@ cmd-palette-not-for-family = Niewidoczne dla { $family }.
 cmd-palette-needs-dual = Widoczne w widoku podwójnym: { $path }.
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
 panel-autozoom-group = Autozoom
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = Ustawienia…
+menu-file-settings-open-hover = Motyw, rozmiar interfejsu, język, renderowanie, pliki i aktualizacje w jednym oknie.
+settings-group-display = Wyświetlanie
+settings-group-rendering = Renderowanie
+settings-group-files = Pliki
+settings-update-track = Kanał wydań

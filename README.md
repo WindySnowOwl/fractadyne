@@ -73,13 +73,14 @@ A fractal explorer for Windows and Linux in Rust (wgpu + egui/eframe), built for
   mode (pinned resolution + settings, comparable across machines) and a **burn-in** loop for
   stability/thermal checks, plus headless CLI modes (`fractadyne --help` for the full reference).
 - **Auto-zoom (autopilot)** — hands-free dive toward detail (the **A** key or the 🛸 toolbar
-  button, which stays highlighted while running), with an adjustable **dive limit** slider
-  (Navigation panel, 1e30×–1e5000×); past ~1e271× it switches to a stepped dive to reach extreme
-  depth. **Esc** stops it. An **Auto-zoom priority** switch chooses **Speed** (zoom at the set
+  button, which stays highlighted while running). Its settings sit under **Auto-zoom** at the end
+  of the control panel's Navigate section: a **Dive limit** slider (1e30×–1e5000×; past ~1e271× it
+  switches to a stepped dive to reach extreme depth), **Priority**, **Target** and **Show target**.
+  **Esc** stops it. The **Priority** switch chooses **Speed** (zoom at the set
   rate; the screen refreshes as soon as a frame with detail is ready) or **Quality** (only fully
   resolved frames reach the screen, and the zoom paces itself to them). Either way the view never
   shows a blank or single-color frame while diving: a refresh that has not resolved detail yet
-  stays hidden behind the last one that did. An **Auto-zoom target** switch chooses **Detail**
+  stays hidden behind the last one that did. The **Target** switch chooses **Detail**
   (the richest edge in view, re-chosen as the dive goes) or **Misiurewicz point** (the nearest
   Misiurewicz point, solved to the dive limit's depth and then dived into exactly — its structure
   repeats forever, so that dive never dead-ends).

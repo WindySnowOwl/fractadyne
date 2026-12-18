@@ -1131,7 +1131,7 @@ impl crate::FractadyneApp {
     ) -> Result<(Assembler, u32, fractadyne_gpu::ExportRequest), String> {
         // The "Fd" mark goes on every frame, as on a tour's (rasterized once, from the font atlas).
         if self.watermark && self.watermark_overlay.is_none() {
-            self.watermark_overlay = self.show_watermark.then(|| crate::export::build_watermark_overlay(ctx)).flatten();
+            self.watermark_overlay = crate::export::build_watermark_overlay(ctx);
         }
         let ss = self.render_cli.assemble_opts.ss.unwrap_or_else(|| (dive.oversample.round() as u32).clamp(1, 8));
         let (fw, fh) = (dive.frame.0 as u32, dive.frame.1 as u32);

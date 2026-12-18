@@ -451,8 +451,11 @@ Where it differs from §3:
 - **Not indexed yet**: the formula library's entries (§3.2). They come with stage A2.
 - **⚠The toolbar at 1280 px**: the search button pushes the language menu onto a second row of the top
   bar at the walk's 1280x800 window (the bar had about 20 px to spare). Wider windows are unchanged.
-  Open: the user's call (keep it, put the button in the control panel's header, or keep only Ctrl+P
-  and the Help item).
+  ✅Decided (the user, 2026-12-17: "go with the recommendation"): the language menu, the bar's last
+  item, shows its icon alone, its name on hover, when the name does not fit on the row; the icon is
+  what someone who cannot read the language looks for. The walk's `home` step checks the bar is one
+  row (`top-bar-one-row`; sabotaged: the name kept whatever the room, the bar two rows, the check
+  failed).
 - ⛔**A walk on a `cargo build` exe needs `target/release/languages/`** (`fractadyne-<tag>.ftl`, as
   `scripts/build-accelerated.ps1` copies them). Without them a language switch sets the tag and keeps
   every text in English: `palette-language` failed that way before the files were copied.
@@ -512,9 +515,17 @@ from all 15 language files. In the palette, Show auto-zoom target is now a setti
 B3's other items wait for their stages: the live render panel's opacity slider (B4) and drawing the
 menus' on/off items from the table (A3).
 
-Not changed: the moved rows keep their labels ("Auto-zoom dive limit" under the Auto-zoom heading),
-so a palette search for "auto-zoom" still finds all four; the dive limit's row is wider than its
-neighbors, as it was in Advanced.
+The moved rows first kept their labels ("Auto-zoom dive limit" under the Auto-zoom heading). The
+user, 2026-12-17: "Trim auto zoom prefix": they read Dive limit, Priority, Target and Show target in
+all 15 languages. A setting now has a `group` (`Setting::under`): the palette shows the heading in
+its place (Controls ▸ Navigate ▸ Auto-zoom) and searches the heading and the label together
+(`Entry::alias`, joined without a space in Japanese and Chinese, `heading_and_label`), so "auto-zoom
+priority" still finds Priority, and the English alias does the same in another language. The Help
+topic on auto-zoom said priority was "in the right panel (or under Tools)", stale since B2: it now
+says where the group is, in all 15 languages. Unit tests: a grouped row found by the heading and
+label; the join; every grouped setting drawn under its heading and the rest of its section above it.
+Sabotaged: the alias not searched, and Show target's group dropped: each failed its own test, and
+only that one.
 
 Checks: a unit test that every setting's row is drawn inside the section its entry names, following
 helper functions (and `method_list.rs`, `second_gpu.rs`) back to `draw_right_panel`, so a regrouping
@@ -534,3 +545,51 @@ rows, and a third of a pixel more or less of panel (942.31 against 942.0, measur
 the check prints both sizes and the view's when it fails. Rounding to 16 rows was tried first and
 undone: an export at the size is framed by its own aspect while the view's read is stretched to it,
 and at 240 rows (1% off) `basin-export-is-the-view` measured 3.23 against its 3.0 limit (1.67 before).
+
+## 13. Built: stage B1 (2026-12-17, `feat/settings-window`)
+
+`ui/settings_window.rs`: File ▸ Settings… opens a window in place of the submenu, with §4.1's
+groups: Display (theme, UI scale, frame-rate cap, language, the "Fd" watermark), Rendering (live
+render budget, minimum motion resolution, prefer detail while zooming, second graphics card, BLA,
+series approximation), Files (snapshot, the finish sound, Reference cache…), Updates (the release
+track, check on launch), then Reset application state…, red and last. The panel's Advanced section,
+the File menu's submenu and its Reset application state, and View ▸ Show "Fd" watermark are gone.
+Glitch correction is in the Export window alone. 6 new messages in all 15 languages, 9 dropped; the
+Help text on series approximation, the second card's off notice and the snapshot dialog's note name
+the new places, built from each language's own words.
+
+Where it differs from §4.1:
+
+- **The sound when a render finishes is in Files**, beside the snapshot: it was in Advanced, which
+  §4.1's table did not list.
+- **Reset application state came from the File menu itself**, not its Settings submenu (the table's
+  "From"): it was a File item. The palette's command for it now says it lives in File ▸ Settings.
+- **The Welcome window's controls are the Settings window's functions** (`theme_choice`,
+  `watermark_checkbox`, `update_on_launch_checkbox`, `update_track_choice`, `language_combo`), so
+  each is one control with one label. Its "More in File → Settings" line, a pointer while Settings
+  was a submenu nothing could open, now opens the window.
+- ⛔**The "Fd" mark had two saved switches**: View's (`watermark`) and the Welcome window's
+  (`show_watermark`), and it showed only with both on, so after turning it off at first run the
+  View menu's box stayed ticked and did nothing. One switch now: a session loads it as both, and
+  saves it under both keys, so an older build reads it the same way.
+- **A setting can live in a window.** `Section` gained the window's four groups and the Export
+  window; `Section::host` says which surface Enter opens (`Host::Panel`, `Settings`, `Export`), and
+  the palette shows "Settings ▸ Rendering" or "File ▸ Export image…" as the row's place. The
+  update hover texts were two (the Welcome window's consent sentence, the submenu's "check by hand"):
+  they are one, the two sentences together.
+
+Checks: the unit tests follow a row from any source to the function that draws it (the panel's,
+`settings_rows`, `draw_export_dialog`) and require it inside its section (a window group runs from
+its heading to the next); the drift guard reads the Settings window too, so a row added there
+without a setting fails it. Walk: `settings-window` expects the window wholly on screen with every
+row in view; `palette-reveal-settings` ("series approx") expects the window opened and the row
+ringed; `palette-reveal-export` ("glitch") the same in the Export window. Sabotaged: series
+approximation's entry left on Files, and the export row not ringed (each unit test named its
+setting); Enter not opening the window, and the window held to 120 points (each walk check failed,
+the export step passed).
+
+⛔Found by the walk on its first run: the window stopped at Release track, Check for updates on
+launch and Reset below the fold, at 1280x800 with 660 points to spare. An egui window keeps the size
+it had, and a scroll area takes only the height it is given, so the window never grew past where it
+started. `min_scrolled_height` with the same limit as `max_height` makes the scroll area ask for its
+content's height, up to the limit.

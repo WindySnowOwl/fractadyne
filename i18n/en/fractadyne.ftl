@@ -106,11 +106,7 @@ welcome-key-click-does = dive into the clicked point (toolbar)
 welcome-key-m-does = jump to the nearest minibrot at its own scale
 welcome-landmarks = Jump to a landmark to start:
 welcome-theme = Theme
-welcome-watermark = Show "Fd" mark
-welcome-watermark-hover = The small brand mark in the lower-right of the view. Off removes it from the live view and from exported images.
 welcome-updates = Updates
-welcome-check-updates = Check for updates
-welcome-check-updates-hover = Asks GitHub for the latest release when the app starts. Nothing is uploaded.
 welcome-files = Files
 welcome-no-config = (no config directory)
 welcome-open = Open
@@ -198,7 +194,7 @@ menu-settings-updates = Updates
 menu-settings-updates-stable-hover = Latest stable release
 menu-settings-updates-beta-hover = Latest build including pre-releases
 menu-settings-updates-on-launch = Check for updates on launch
-menu-settings-updates-on-launch-hover = Otherwise, check manually via Help → Check for updates.
+menu-settings-updates-on-launch-hover = Asks GitHub for the latest release when the app starts. Nothing is uploaded. Otherwise, check manually via Help → Check for updates.
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = Snapshot
 menu-settings-snapshot-ask-hover = Offer the choice on every press
@@ -228,7 +224,7 @@ menu-view-minimap-hover = Show a small home-view overview with a "you are here" 
 menu-view-perf-panel = Performance panel
 menu-view-timestamp = Show timestamp
 menu-view-timestamp-hover = Draw a large elapsed-time clock over the view. It reads the same "+12.345s" the log stamps every line with, so a screen recording of a problem that only shows itself in motion can be lined up against the log frame by frame. Off by default.
-menu-view-zoom-target = Show auto-zoom target
+menu-view-zoom-target = Show target
 menu-view-zoom-target-hover = While the auto-zoom runs, outline the region of the view it is zooming into — the part that will fill the screen after a few more magnifications — with lines from its corners to the corners of the screen, and a ring on the point it is steering toward. Off by default.
 menu-view-live-panel = Live render panel
 menu-view-live-panel-hover = A front panel over the view that shows the live renderer at work: what each frame dispatched, how old the picture on screen is, the walk through the iteration bands, the reference builders, and the machine underneath. B cycles it, and the × in its corner closes it; drag it to any corner; hover an instrument for what it means and what healthy and troubled look like.
@@ -564,7 +560,7 @@ dlg-crash-dont-ask-hover = Reports are still saved locally, and Help ▸ Report 
 dlg-second-device-title = Turn off the second graphics device?
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = The previous session ended unexpectedly while a second graphics device was in use ({ $device }). It may be the cause.
-dlg-second-device-note = With it off, the card drawing the window renders everything, as before. You can turn it back on in Advanced ▸ Second graphics card.
+dlg-second-device-note = With it off, the card drawing the window renders everything, as before. You can turn it back on in File ▸ Settings ▸ Rendering ▸ Second graphics card.
 dlg-second-device-off = Turn it off
 dlg-second-device-keep = Keep it on
 
@@ -645,7 +641,7 @@ dlg-snapshot-render-tag = may take a long time
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = Renders at the Export settings — { $size }, { $ss }× supersampling, { $format }. Best quality, but a deep view can take minutes to hours. It runs in the background; File → Export image… shows progress and can cancel it.
 dlg-snapshot-remember = Remember my choice and don't ask again
-dlg-snapshot-change = You can change it any time in File → Settings → Snapshot.
+dlg-snapshot-change = You can change it any time in File → Settings → Files → Snapshot.
 
 ## Share location (.fdn)
 
@@ -1533,7 +1529,7 @@ help-key-hold-shift-space = Hold Shift+Space
 help-nav-hold-shift-space = Smoothly zoom out.
 help-nav-continuous-text = The Zoom-home button animates a gentle fly-back to the full view. "Zoom speed" in the right panel sets the continuous-zoom rate.
 help-nav-autopilot = Autopilot
-help-nav-autopilot-text = Press A (or Tools → "Auto-zoom (autopilot)") for a hands-free dive: it picks a point on the fractal's edge where the detail is densest, preferring the middle of the view, and glides into it while easing it to the center of the screen. It keeps that target while it stays interesting and turns smoothly toward richer structure when some appears. Any navigation input — or Esc — stops it. "Auto-zoom priority" in the right panel (or under Tools) chooses what it puts first: Speed zooms at the set rate and refreshes the screen as soon as a frame with detail is ready; Quality shows only fully resolved full-resolution frames and slows the zoom as needed so the picture never magnifies far before the next one lands. Either way the screen never shows a blank or single-color frame: a refresh that has not yet resolved any detail stays hidden behind the last one. "Auto-zoom target" chooses what it aims at: Detail (the richest edge in view, re-chosen as it goes) or Misiurewicz point — it finds the nearest Misiurewicz point, solves it to the dive limit's depth while holding still, then dives exactly into it; the structure around such a point repeats every few octaves forever, so that dive never dead-ends (Mandelbrot set only).
+help-nav-autopilot-text = Press A (or Tools → "Auto-zoom (autopilot)") for a hands-free dive: it picks a point on the fractal's edge where the detail is densest, preferring the middle of the view, and glides into it while easing it to the center of the screen. It keeps that target while it stays interesting and turns smoothly toward richer structure when some appears. Any navigation input — or Esc — stops it. Its settings are at the end of the right panel's Navigate section, under Auto-zoom. "Priority" chooses what it puts first: Speed zooms at the set rate and refreshes the screen as soon as a frame with detail is ready; Quality shows only fully resolved full-resolution frames and slows the zoom as needed so the picture never magnifies far before the next one lands. Either way the screen never shows a blank or single-color frame: a refresh that has not yet resolved any detail stays hidden behind the last one. "Target" chooses what it aims at: Detail (the richest edge in view, re-chosen as it goes) or Misiurewicz point — it finds the nearest Misiurewicz point, solves it to the dive limit's depth while holding still, then dives exactly into it; the structure around such a point repeats every few octaves forever, so that dive never dead-ends (Mandelbrot set only).
 help-nav-history = History & precise moves
 help-nav-undo = Undo the previous view.
 help-nav-redo = Redo.
@@ -1637,7 +1633,7 @@ help-how-floatexp-text = Past about 1e28× even that tiny difference underflows 
 help-how-reference = Reference choice & rebasing
 help-how-reference-text = The reference is chosen (scored in high precision) so its orbit stays within the view as long as possible. When the difference grows too large it is "rebased" back onto the reference to stay accurate.
 help-how-series = Series approximation
-help-how-series-text = At deep zoom the early iterations barely move δ from the reference, so they can be computed all at once: δz is approximated by a short polynomial in δc (order 3), whose coefficients are iterated along the reference. The renderer skips ahead to the last iteration where that polynomial is still accurate for the whole view, then iterates normally — saving the skipped steps with no change to the image (toggle in Controls ▸ Advanced). Mandelbrot and Multibrot 3–8, deepest range; not with stripe / triangle-inequality / orbit-trap coloring (those need every iteration). Where the BLA is active it already subsumes this early skip.
+help-how-series-text = At deep zoom the early iterations barely move δ from the reference, so they can be computed all at once: δz is approximated by a short polynomial in δc (order 3), whose coefficients are iterated along the reference. The renderer skips ahead to the last iteration where that polynomial is still accurate for the whole view, then iterates normally — saving the skipped steps with no change to the image (toggle in File ▸ Settings ▸ Rendering). Mandelbrot and Multibrot 3–8, deepest range; not with stripe / triangle-inequality / orbit-trap coloring (those need every iteration). Where the BLA is active it already subsumes this early skip.
 help-how-distance = Distance estimation & lighting
 help-how-distance-text = Tracking the derivative dz/dc yields each pixel's distance to the boundary. That powers the 3D relief lighting, the distance glow, and the "distance" coloring method — all valid at any zoom depth.
 help-how-safety = Anti-aliasing & safety
@@ -3087,7 +3083,6 @@ panel-section-coloring = Coloring
 panel-section-quality = Quality
 panel-section-effects = Effects
 panel-section-overlays = Overlays
-panel-section-advanced = Advanced
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = About { $name }
 panel-section-performance = Performance
@@ -3639,26 +3634,21 @@ panel-orbit-anim-hover = Send a color-cycling dot racing out along the orbit.
 panel-orbit-speed = Orbit speed
 panel-minimap-hover = A small home-view overview with a "you are here" marker and the zoom depth. Click it to jump to a region.
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = Accelerators
-panel-performance-tuning = Performance tuning
 panel-bla = BLA acceleration (deep zoom)
 panel-bla-hover = Bilinear approximation: skip iterations throughout the orbit at extreme depth (floatexp Mandelbrot, ≥1e28×) — ~5× faster GPU render, identical output (verified by the self-test). On by default; turn off to compare or if you hit an artifact.
 panel-series-approx = Series approximation
 panel-series-approx-hover = Seed the perturbation from a polynomial to skip early iterations, where BLA isn't active (df32 depths, Multibrot, BLA off). Identical output; turn off to compare.
-panel-glitch-correct = Glitch correction (export)
-panel-glitch-correct-hover = Multi-reference glitch correction for exported images: detects perturbation glitches and re-renders those pixels against extra references until clean. On by default. Exports up to ~32 MP (non-aux coloring); larger images and the live view use the plain path. Never used for Mandelbrot or Multibrot views (outside Julia mode): checked against an exact calculation, it fixed nothing there and cost up to 5x the export time.
-panel-dive-limit = Auto-zoom dive limit
+panel-dive-limit = Dive limit
 panel-dive-limit-hover = Depth where auto-zoom (A key) stops. Up to ~1e271× it glides smoothly; deeper, it switches to a choppy stepped dive to reach extreme depth quickly.
 # Followed by two choices, Speed and Quality.
-panel-autopilot-priority = Auto-zoom priority
+panel-autopilot-priority = Priority
 panel-priority-speed-hover = Zoom at the set speed. The screen refreshes as soon as a frame with detail is ready, at whatever resolution keeps refreshes coming (below the Min motion resolution floor if the zoom outruns the render); between refreshes the last frame follows the zoom and softens.
 panel-priority-quality-hover = Every refresh is a fully resolved full-resolution frame, and the zoom slows down as needed so the frame on screen never magnifies far before the next one lands. A slower dive that is crisp at every moment.
 # Followed by two choices, Detail and Misiurewicz point.
-panel-autopilot-target = Auto-zoom target
+panel-autopilot-target = Target
 panel-target-detail-hover = Dive toward the richest structure on the fractal's edge in view, re-choosing the target as the dive goes.
 panel-target-misiurewicz-hover = Find the nearest Misiurewicz point (a spiral center whose structure repeats forever) and dive exactly into it. The dive first holds still while the point is solved to the dive limit's depth — a moment at ordinary depths, longer past 1e1000×. Mandelbrot set only.
 panel-work-budget = Live render budget
@@ -3675,9 +3665,9 @@ panel-prefer-detail-hover = While zooming or panning, keep showing the last full
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = Reference
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = Second graphics card
 gpu2-off = Off
 # Another device on the same graphics card as the window (the default).
@@ -4677,4 +4667,12 @@ cmd-palette-not-for-family = Not shown for { $family }.
 # Why a setting is not shown: its row appears only in the dual view. $path: the menu path that turns it on (Fractal ▸ Show ▸ Both, linked).
 cmd-palette-needs-dual = Shown in the dual view: { $path }.
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
+# The four rows under it leave "auto-zoom" out of their labels (panel-dive-limit, panel-autopilot-priority, panel-autopilot-target, menu-view-zoom-target): the heading says it.
 panel-autozoom-group = Auto-zoom
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = Settings…
+menu-file-settings-open-hover = Theme, interface size, language, rendering, files and updates, in one window.
+settings-group-display = Display
+settings-group-rendering = Rendering
+settings-group-files = Files
+settings-update-track = Release track

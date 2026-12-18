@@ -111,6 +111,10 @@ pub(crate) struct Entry {
     pub(crate) name: String,
     /// The same name in English, searched too ("" when it is the same or has no message).
     pub(crate) english: String,
+    /// Searched as its name is, not shown: a row under a heading inside its section is found by
+    /// the heading and its label together ("Auto-zoom priority" finds Priority under Auto-zoom).
+    /// "" for most.
+    pub(crate) alias: String,
     /// Its hover text: the first line is shown, all of it is searched.
     pub(crate) hint: String,
     /// Where it lives: a menu, "File ▸ Settings", the toolbar.
@@ -158,6 +162,7 @@ pub(crate) enum Cmd {
     SaveLsystem,
     ExportSvg,
     RenderClient,
+    Settings,
     RefCache,
     ResetApp,
     Quit,
@@ -172,7 +177,6 @@ pub(crate) enum Cmd {
     PerfPanel,
     Timestamp,
     LivePanel,
-    Watermark,
     PreviewMethods,
     CustomColoring,
     BrowsePalettes,
@@ -258,6 +262,7 @@ impl Cmd {
         Cmd::SaveLsystem,
         Cmd::ExportSvg,
         Cmd::RenderClient,
+        Cmd::Settings,
         Cmd::RefCache,
         Cmd::ResetApp,
         Cmd::Quit,
@@ -272,7 +277,6 @@ impl Cmd {
         Cmd::PerfPanel,
         Cmd::Timestamp,
         Cmd::LivePanel,
-        Cmd::Watermark,
         Cmd::PreviewMethods,
         Cmd::CustomColoring,
         Cmd::BrowsePalettes,
@@ -326,6 +330,7 @@ impl Cmd {
             Cmd::SaveLsystem => "file.lsystem-save",
             Cmd::ExportSvg => "file.svg",
             Cmd::RenderClient => "file.render-client",
+            Cmd::Settings => "file.settings",
             Cmd::RefCache => "file.reference-cache",
             Cmd::ResetApp => "file.reset",
             Cmd::Quit => "file.quit",
@@ -340,7 +345,6 @@ impl Cmd {
             Cmd::PerfPanel => "view.performance",
             Cmd::Timestamp => "view.timestamp",
             Cmd::LivePanel => "view.live-panel",
-            Cmd::Watermark => "view.watermark",
             Cmd::PreviewMethods => "color.preview-methods",
             Cmd::CustomColoring => "color.custom-coloring",
             Cmd::BrowsePalettes => "color.browse-palettes",
@@ -395,6 +399,7 @@ impl Cmd {
             Cmd::SaveLsystem => id::menu_file_save_lsystem,
             Cmd::ExportSvg => id::menu_file_export_svg,
             Cmd::RenderClient => id::menu_file_render_client,
+            Cmd::Settings => id::menu_file_settings_open,
             Cmd::RefCache => id::menu_settings_refcache,
             Cmd::ResetApp => id::menu_file_reset,
             Cmd::Quit => id::menu_file_quit,
@@ -409,7 +414,6 @@ impl Cmd {
             Cmd::PerfPanel => id::menu_view_perf_panel,
             Cmd::Timestamp => id::menu_view_timestamp,
             Cmd::LivePanel => id::menu_view_live_panel,
-            Cmd::Watermark => id::menu_view_watermark,
             Cmd::PreviewMethods => id::method_sheet_open,
             Cmd::CustomColoring => id::color_hook_open,
             Cmd::BrowsePalettes => id::menu_color_browse,
@@ -461,6 +465,7 @@ impl Cmd {
             Cmd::SaveLsystem => id::menu_file_save_lsystem_hover,
             Cmd::ExportSvg => id::menu_file_export_svg_hover,
             Cmd::RenderClient => id::menu_file_render_client_hover,
+            Cmd::Settings => id::menu_file_settings_open_hover,
             Cmd::RefCache => id::menu_settings_refcache_hover,
             Cmd::ResetApp => id::menu_file_reset_hover,
             Cmd::FormulaLibrary => id::menu_fractal_library_hover,
@@ -470,7 +475,6 @@ impl Cmd {
             Cmd::Minimap => id::menu_view_minimap_hover,
             Cmd::Timestamp => id::menu_view_timestamp_hover,
             Cmd::LivePanel => id::menu_view_live_panel_hover,
-            Cmd::Watermark => id::menu_view_watermark_hover,
             Cmd::PreviewMethods => id::method_sheet_open_hover,
             Cmd::CustomColoring => id::color_hook_open_hover,
             Cmd::BrowsePalettes => id::menu_color_browse_hover,
@@ -515,9 +519,10 @@ impl Cmd {
             | Cmd::SaveLsystem
             | Cmd::ExportSvg
             | Cmd::RenderClient
-            | Cmd::ResetApp
+            | Cmd::Settings
             | Cmd::Quit => Home::File,
-            Cmd::RefCache => Home::FileSettings,
+            // In the Settings window (stage B1, design §4.1).
+            Cmd::RefCache | Cmd::ResetApp => Home::FileSettings,
             Cmd::CustomFormula | Cmd::FormulaLibrary => Home::Fractal,
             Cmd::ZoomHome
             | Cmd::ResetView
@@ -527,8 +532,7 @@ impl Cmd {
             | Cmd::Minimap
             | Cmd::PerfPanel
             | Cmd::Timestamp
-            | Cmd::LivePanel
-            | Cmd::Watermark => Home::View,
+            | Cmd::LivePanel => Home::View,
             Cmd::PreviewMethods
             | Cmd::CustomColoring
             | Cmd::BrowsePalettes
@@ -604,6 +608,18 @@ fn english_of(m: Msg) -> String {
     } else {
         crate::i18n::english().text(m)
     }
+}
+
+/// A heading and a label as one phrase, as a one-line label would say it: with a space between,
+/// or none in a script written without spaces between words (`Jpan`, `Hans`, `Hant`: 自动缩放 and
+/// 优先级 make 自动缩放优先级). `script` is the language's ISO 15924 code.
+pub(crate) fn heading_and_label(script: &str, heading: &str, label: &str) -> String {
+    let sep = if matches!(script, "Jpan" | "Hans" | "Hant" | "Thai" | "Khmr") {
+        ""
+    } else {
+        " "
+    };
+    format!("{heading}{sep}{label}")
 }
 
 // ---- matching (design §3.4) -------------------------------------------------------------------
@@ -703,10 +719,10 @@ pub(crate) fn score_text(q: &str, text: &str) -> u32 {
     0
 }
 
-/// One entry's score for folded `q`: its name first, then its English name a little below, then its
-/// hover text far below either.
+/// One entry's score for folded `q`: its name (or its alias) first, then its English name a little
+/// below, then its hover text far below either.
 pub(crate) fn score_entry(q: &str, e: &Entry) -> u32 {
-    let name = score_text(q, &fold(&e.name));
+    let name = score_text(q, &fold(&e.name)).max(score_text(q, &fold(&e.alias)));
     let english = score_text(q, &fold(&e.english)).saturating_sub(100);
     let hint = if fold(&e.hint).contains(q) { 100 } else { 0 };
     name.max(english).max(hint)
@@ -1061,6 +1077,7 @@ impl FractadyneApp {
                 kind: Kind::Command,
                 name,
                 english,
+                alias: String::new(),
                 hint,
                 place: Home::Fractal.label(),
                 keys: "",
@@ -1088,6 +1105,7 @@ impl FractadyneApp {
                 kind: Kind::Fractal,
                 name: k.display_name(),
                 english: String::new(),
+                alias: String::new(),
                 hint: k.menu_hint(),
                 place: Home::Fractal.label(),
                 keys: "",
@@ -1112,6 +1130,7 @@ impl FractadyneApp {
                 kind: Kind::Method,
                 name: m.label(),
                 english: english_of(method_msg(m)),
+                alias: String::new(),
                 hint: crate::ui::method_list::group_label(m.group()),
                 place: format!("{} ▸ {}", tr!(menu_color), tr!(menu_color_method)),
                 keys: "",
@@ -1128,6 +1147,7 @@ impl FractadyneApp {
                 kind: Kind::Palette,
                 name: p.name.to_string(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: palette_place.clone(),
                 keys: "",
@@ -1142,6 +1162,7 @@ impl FractadyneApp {
                 kind: Kind::Palette,
                 name: sg.name.clone(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: palette_place.clone(),
                 keys: "",
@@ -1175,6 +1196,7 @@ impl FractadyneApp {
                 kind: Kind::Palette,
                 name,
                 english: english_of(msg),
+                alias: String::new(),
                 hint: if action == Action::Binary {
                     tr!(menu_color_binary_hover)
                 } else {
@@ -1194,6 +1216,7 @@ impl FractadyneApp {
                 kind: Kind::Place,
                 name: name.to_string(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: Home::Navigate.label(),
                 keys: "",
@@ -1209,6 +1232,7 @@ impl FractadyneApp {
                 kind: Kind::Place,
                 name: name.to_string(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: exact_place.clone(),
                 keys: "",
@@ -1223,6 +1247,7 @@ impl FractadyneApp {
                 kind: Kind::Bookmark,
                 name: b.name.clone(),
                 english: String::new(),
+                alias: String::new(),
                 hint: String::new(),
                 place: Home::NavigateBookmarks.label(),
                 keys: "",
@@ -1245,6 +1270,7 @@ impl FractadyneApp {
                 } else {
                     english.to_string()
                 },
+                alias: String::new(),
                 name,
                 hint: String::new(),
                 place: tr!(app_help_title),
@@ -1294,6 +1320,7 @@ impl FractadyneApp {
             kind: Kind::Command,
             name,
             english,
+            alias: String::new(),
             hint,
             place: c.home().label(),
             keys: c.keys(),
@@ -1310,7 +1337,6 @@ impl FractadyneApp {
             Cmd::Minimap => self.dialogs.minimap,
             Cmd::PerfPanel => self.perf.enabled,
             Cmd::Timestamp => self.render_cfg.show_timestamp,
-            Cmd::Watermark => self.watermark,
             Cmd::AutoZoom => self.autopilot.active,
             Cmd::OrbitOverlay => self.anim.show_orbits,
             Cmd::OrbitNormalize => self.anim.orbit_normalize,
@@ -1367,6 +1393,7 @@ impl FractadyneApp {
             Cmd::SaveLsystem => self.lsystem_save_file(),
             Cmd::ExportSvg => self.lsystem_export_svg(),
             Cmd::RenderClient => self.open_farm_client(),
+            Cmd::Settings => self.dialogs.settings_open = true,
             Cmd::RefCache => self.dialogs.orbit_cache_open = true,
             Cmd::ResetApp => self.dialogs.reset_confirm_open = true,
             Cmd::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -1384,7 +1411,6 @@ impl FractadyneApp {
             Cmd::PerfPanel => self.perf.enabled = !self.perf.enabled,
             Cmd::Timestamp => self.render_cfg.show_timestamp = !self.render_cfg.show_timestamp,
             Cmd::LivePanel => self.blinken.cycle(),
-            Cmd::Watermark => self.watermark = !self.watermark,
             Cmd::PreviewMethods => self.method_sheet.open = true,
             Cmd::CustomColoring => self.color_hook_dialog.open = true,
             Cmd::BrowsePalettes => self
@@ -1585,7 +1611,8 @@ pub(crate) struct PanelSections {
     pub(crate) applied: bool,
 }
 
-/// A section of the control panel.
+/// Where a setting's row is: a section of the control panel, a group of the Settings window (stage
+/// B1, design §4.1), or the Export window.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Section {
     Navigate,
@@ -1594,11 +1621,34 @@ pub(crate) enum Section {
     Masses,
     Effects,
     Overlays,
-    Advanced,
+    Display,
+    Rendering,
+    Files,
+    Updates,
+    Export,
+}
+
+/// The surface a section is part of: what Enter opens to show one of its rows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Host {
+    Panel,
+    Settings,
+    Export,
 }
 
 impl Section {
-    /// The key its open state is kept under: its header's `id_salt`.
+    pub(crate) fn host(self) -> Host {
+        match self {
+            Section::Display | Section::Rendering | Section::Files | Section::Updates => {
+                Host::Settings
+            }
+            Section::Export => Host::Export,
+            _ => Host::Panel,
+        }
+    }
+
+    /// The key its open state is kept under: its header's `id_salt`. A window's group has no
+    /// header to keep open; its key only names it.
     pub(crate) fn key(self) -> &'static str {
         match self {
             Section::Navigate => "fractadyne.panel.navigate",
@@ -1607,11 +1657,15 @@ impl Section {
             Section::Masses => "fractadyne.panel.masses",
             Section::Effects => "fractadyne.panel.effects",
             Section::Overlays => "fractadyne.panel.overlays",
-            Section::Advanced => "fractadyne.panel.advanced",
+            Section::Display => "fractadyne.settings.display",
+            Section::Rendering => "fractadyne.settings.rendering",
+            Section::Files => "fractadyne.settings.files",
+            Section::Updates => "fractadyne.settings.updates",
+            Section::Export => "fractadyne.export",
         }
     }
 
-    /// Its header's message: the reveal mark of the header itself.
+    /// Its header's message: the reveal mark of the header itself. A window's group: its heading.
     pub(crate) fn name_id(self) -> Msg {
         match self {
             Section::Navigate => id::panel_section_navigate,
@@ -1620,7 +1674,22 @@ impl Section {
             Section::Masses => id::masses_section_all,
             Section::Effects => id::panel_section_effects,
             Section::Overlays => id::panel_section_overlays,
-            Section::Advanced => id::panel_section_advanced,
+            Section::Display => id::settings_group_display,
+            Section::Rendering => id::settings_group_rendering,
+            Section::Files => id::settings_group_files,
+            Section::Updates => id::menu_settings_updates,
+            Section::Export => id::menu_file_export,
+        }
+    }
+
+    /// Where its rows live, as the palette shows it: "Controls ▸ Navigate", "Settings ▸ Display",
+    /// "File ▸ Export image…".
+    pub(crate) fn place(self) -> String {
+        let name = crate::i18n::text(self.name_id());
+        match self.host() {
+            Host::Panel => format!("{} ▸ {name}", tr!(panel_title)),
+            Host::Settings => format!("{} ▸ {name}", tr!(menu_file_settings)),
+            Host::Export => format!("{} ▸ {name}", tr!(menu_file)),
         }
     }
 }
@@ -1679,10 +1748,12 @@ pub(crate) enum Flip {
     GlitchCorrect,
     FinishSound,
     PreferDetail,
+    Watermark,
+    UpdateOnLaunch,
 }
 
-/// A control panel row the palette finds. `name` is the row's own label, and also its reveal mark:
-/// the row calls `reveal_mark` with it.
+/// A row the palette finds, in the control panel or a window (its `section` says which). `name` is
+/// the row's own label, and also its reveal mark: the row calls `reveal_mark` with it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Setting {
     /// Stable: `setting.<id>` is what the recent list keeps.
@@ -1690,8 +1761,21 @@ pub(crate) struct Setting {
     pub(crate) name: Msg,
     pub(crate) hint: Option<Msg>,
     pub(crate) section: Section,
+    /// The small heading its row is under inside its section, if any (Navigate's Auto-zoom): the
+    /// row's label leaves it out, so the palette shows it in the row's place and searches it too.
+    pub(crate) group: Option<Msg>,
     pub(crate) shown: Shown,
     pub(crate) flip: Option<Flip>,
+}
+
+impl Setting {
+    /// The same setting, its row under `heading` inside its section.
+    const fn under(self, heading: Msg) -> Setting {
+        Setting {
+            group: Some(heading),
+            ..self
+        }
+    }
 }
 
 const fn s(
@@ -1707,16 +1791,21 @@ const fn s(
         name,
         hint,
         section,
+        group: None,
         shown,
         flip,
     }
 }
 
-use Section::{Advanced, Coloring, Effects, Masses as MassesSection, Navigate, Overlays, Quality};
+use Section::{
+    Coloring, Display, Effects, Export, Files, Masses as MassesSection, Navigate, Overlays,
+    Quality, Rendering, Updates,
+};
 
-/// The control panel's settings, in the panel's order. A row whose own controls change with a
-/// choice above it (a trap shape's parameters, a texture's strength, one mass's position) is found
-/// through that choice: the unit tests list each such label with why.
+/// The settings: the control panel's, in its order, then the Settings window's and the Export
+/// window's. A row whose own controls change with a choice above it (a trap shape's parameters, a
+/// texture's strength, one mass's position) is found through that choice: the unit tests list each
+/// such label with why.
 pub(crate) const SETTINGS: &[Setting] = &[
     s(
         "zoom-speed",
@@ -1750,7 +1839,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Shown::Always,
         Some(Flip::ClickZoomSnap),
     ),
-    // Auto-zoom's group, at the end of Navigate (stage B2).
+    // Auto-zoom's group, at the end of Navigate (stage B2): its rows' labels leave out "Auto-zoom".
     s(
         "dive-limit",
         id::panel_dive_limit,
@@ -1758,7 +1847,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Navigate,
         Shown::Always,
         None,
-    ),
+    )
+    .under(id::panel_autozoom_group),
     s(
         "auto-zoom-priority",
         id::panel_autopilot_priority,
@@ -1766,7 +1856,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Navigate,
         Shown::Always,
         None,
-    ),
+    )
+    .under(id::panel_autozoom_group),
     s(
         "auto-zoom-target",
         id::panel_autopilot_target,
@@ -1774,7 +1865,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Navigate,
         Shown::Always,
         None,
-    ),
+    )
+    .under(id::panel_autozoom_group),
     s(
         "show-auto-zoom-target",
         id::menu_view_zoom_target,
@@ -1782,7 +1874,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Navigate,
         Shown::Always,
         Some(Flip::ZoomTarget),
-    ),
+    )
+    .under(id::panel_autozoom_group),
     s(
         "method",
         id::panel_method,
@@ -2255,35 +2348,52 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Shown::Always,
         None,
     ),
+    // The Settings window (File ▸ Settings…, stage B1, design §4.1), in its order.
     s(
-        "bla",
-        id::panel_bla,
-        Some(id::panel_bla_hover),
-        Advanced,
+        "theme",
+        id::menu_settings_theme,
+        None,
+        Display,
         Shown::Always,
-        Some(Flip::Bla),
+        None,
     ),
     s(
-        "series-approximation",
-        id::panel_series_approx,
-        Some(id::panel_series_approx_hover),
-        Advanced,
+        "ui-scale",
+        id::menu_settings_ui_scale,
+        None,
+        Display,
         Shown::Always,
-        Some(Flip::SeriesApprox),
+        None,
     ),
     s(
-        "glitch-correction",
-        id::panel_glitch_correct,
-        Some(id::panel_glitch_correct_hover),
-        Advanced,
+        "frame-rate-cap",
+        id::menu_settings_fps,
+        None,
+        Display,
         Shown::Always,
-        Some(Flip::GlitchCorrect),
+        None,
+    ),
+    s(
+        "language",
+        id::welcome_language,
+        None,
+        Display,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "watermark",
+        id::menu_view_watermark,
+        Some(id::menu_view_watermark_hover),
+        Display,
+        Shown::Always,
+        Some(Flip::Watermark),
     ),
     s(
         "live-budget",
         id::panel_work_budget,
         Some(id::panel_work_budget_hover),
-        Advanced,
+        Rendering,
         Shown::Always,
         None,
     ),
@@ -2291,15 +2401,47 @@ pub(crate) const SETTINGS: &[Setting] = &[
         "min-motion-resolution",
         id::panel_min_motion_res,
         Some(id::panel_min_motion_res_hover),
-        Advanced,
+        Rendering,
         Shown::Always,
         None,
+    ),
+    s(
+        "prefer-detail",
+        id::panel_prefer_detail,
+        Some(id::panel_prefer_detail_hover),
+        Rendering,
+        Shown::Always,
+        Some(Flip::PreferDetail),
     ),
     s(
         "second-card",
         id::gpu2_label,
         None,
-        Advanced,
+        Rendering,
+        Shown::Always,
+        None,
+    ),
+    s(
+        "bla",
+        id::panel_bla,
+        Some(id::panel_bla_hover),
+        Rendering,
+        Shown::Always,
+        Some(Flip::Bla),
+    ),
+    s(
+        "series-approximation",
+        id::panel_series_approx,
+        Some(id::panel_series_approx_hover),
+        Rendering,
+        Shown::Always,
+        Some(Flip::SeriesApprox),
+    ),
+    s(
+        "snapshot",
+        id::menu_settings_snapshot,
+        None,
+        Files,
         Shown::Always,
         None,
     ),
@@ -2307,17 +2449,34 @@ pub(crate) const SETTINGS: &[Setting] = &[
         "finish-sound",
         id::panel_finish_sound,
         Some(id::panel_finish_sound_hover),
-        Advanced,
+        Files,
         Shown::Always,
         Some(Flip::FinishSound),
     ),
     s(
-        "prefer-detail",
-        id::panel_prefer_detail,
-        Some(id::panel_prefer_detail_hover),
-        Advanced,
+        "update-track",
+        id::settings_update_track,
+        None,
+        Updates,
         Shown::Always,
-        Some(Flip::PreferDetail),
+        None,
+    ),
+    s(
+        "update-on-launch",
+        id::menu_settings_updates_on_launch,
+        Some(id::menu_settings_updates_on_launch_hover),
+        Updates,
+        Shown::Always,
+        Some(Flip::UpdateOnLaunch),
+    ),
+    // An export option, so in the Export window alone (design §4.1).
+    s(
+        "glitch-correction",
+        id::dlg_export_glitch,
+        Some(id::dlg_export_glitch_hover),
+        Export,
+        Shown::Always,
+        Some(Flip::GlitchCorrect),
     ),
 ];
 
@@ -2413,6 +2572,8 @@ impl FractadyneApp {
             Flip::GlitchCorrect => self.render_cfg.glitch_correct,
             Flip::FinishSound => self.render_cfg.finish_sound,
             Flip::PreferDetail => self.render_cfg.prefer_detail,
+            Flip::Watermark => self.watermark,
+            Flip::UpdateOnLaunch => self.update_check_on_launch,
         }
     }
 
@@ -2445,32 +2606,57 @@ impl FractadyneApp {
             Flip::GlitchCorrect => &mut self.render_cfg.glitch_correct,
             Flip::FinishSound => &mut self.render_cfg.finish_sound,
             Flip::PreferDetail => &mut self.render_cfg.prefer_detail,
+            Flip::Watermark => &mut self.watermark,
+            Flip::UpdateOnLaunch => &mut self.update_check_on_launch,
         }
     }
 
-    /// The palette's entries for the settings.
+    /// The palette's entries for the settings. A row under a heading inside its section shows the
+    /// heading in its place, and is found by the heading and its label together too.
     pub(crate) fn setting_entries(&self) -> Vec<Entry> {
-        let controls = tr!(panel_title);
+        let script = crate::i18n::active().script.clone();
         SETTINGS
             .iter()
             .enumerate()
-            .map(|(i, st)| Entry {
-                id: format!("setting.{}", st.id),
-                kind: Kind::Setting,
-                name: crate::i18n::text(st.name),
-                english: english_of(st.name),
-                hint: st.hint.map(crate::i18n::text).unwrap_or_default(),
-                place: format!("{controls} ▸ {}", crate::i18n::text(st.section.name_id())),
-                keys: "",
-                state: st.flip.map(|f| self.flip_state(f)),
-                unavailable: self.setting_hidden(st).map(|(why, _)| why),
-                action: Action::Setting(i),
+            .map(|(i, st)| {
+                let name = crate::i18n::text(st.name);
+                let section = st.section.place();
+                let (place, alias, english) = match st.group {
+                    None => (section, String::new(), english_of(st.name)),
+                    Some(g) => {
+                        let heading = crate::i18n::text(g);
+                        let english = english_of(st.name);
+                        (
+                            format!("{section} ▸ {heading}"),
+                            heading_and_label(&script, &heading, &name),
+                            if english.is_empty() {
+                                english
+                            } else {
+                                heading_and_label("Latn", &english_of(g), &english)
+                            },
+                        )
+                    }
+                };
+                Entry {
+                    id: format!("setting.{}", st.id),
+                    kind: Kind::Setting,
+                    name,
+                    english,
+                    alias,
+                    hint: st.hint.map(crate::i18n::text).unwrap_or_default(),
+                    place,
+                    keys: "",
+                    state: st.flip.map(|f| self.flip_state(f)),
+                    unavailable: self.setting_hidden(st).map(|(why, _)| why),
+                    action: Action::Setting(i),
+                }
             })
             .collect()
     }
 
-    /// Shows a setting where it lives: the panel opened, its section opened, its row scrolled to and
-    /// ringed. A setting its context hides shows the row that brings it back, if the panel has one.
+    /// Shows a setting where it lives: the panel (or the window) opened, its section opened, its row
+    /// scrolled to and ringed. A setting its context hides shows the row that brings it back, if
+    /// the panel has one.
     pub(crate) fn reveal_setting(&mut self, ctx: &egui::Context, i: usize) {
         let st = SETTINGS[i];
         let (section, mark) = match self.setting_hidden(&st) {
@@ -2478,7 +2664,11 @@ impl FractadyneApp {
             Some((_, Some(instead))) => (Section::Coloring, instead),
             Some((_, None)) => return,
         };
-        self.dialogs.right_panel_open = true;
+        match section.host() {
+            Host::Panel => self.dialogs.right_panel_open = true,
+            Host::Settings => self.dialogs.settings_open = true,
+            Host::Export => self.export.open = true,
+        }
         self.cmd_palette.reveal = Some(Reveal {
             section,
             mark,

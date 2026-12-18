@@ -11,6 +11,7 @@ fn entry(id: &str, name: &str, kind: Kind) -> Entry {
         kind,
         name: name.into(),
         english: String::new(),
+        alias: String::new(),
         hint: String::new(),
         place: String::new(),
         keys: "",
@@ -81,6 +82,51 @@ fn the_name_beats_the_english_name_which_beats_the_hover_text() {
     assert_eq!(ids(&es, &rank(&es, "gallery", &[])), ["c", "a", "b"]);
     // Accents and case do not matter.
     assert_eq!(ids(&es, &rank(&es, "GALERIE", &[])), ["a"]);
+}
+
+#[test]
+fn a_row_under_a_heading_is_found_by_the_heading_and_its_label() {
+    // Priority under the Auto-zoom heading: its label alone, and the two together as the old
+    // one-line label said it, both find it; the alias is searched, not shown.
+    let mut p = entry("setting.auto-zoom-priority", "Priority", Kind::Setting);
+    p.alias = heading_and_label("Latn", "Auto-zoom", "Priority");
+    let es = vec![
+        entry("tools.auto-zoom", "Auto-zoom (autopilot)", Kind::Command),
+        p,
+        entry("setting.other", "Palette priority", Kind::Setting),
+    ];
+    assert_eq!(
+        ids(&es, &rank(&es, "auto-zoom priority", &[]))[0],
+        "setting.auto-zoom-priority"
+    );
+    assert_eq!(
+        ids(&es, &rank(&es, "priority", &[]))[0],
+        "setting.auto-zoom-priority"
+    );
+    // "auto-zoom" alone still puts the command first.
+    assert_eq!(
+        ids(&es, &rank(&es, "auto-zoom", &[])),
+        ["tools.auto-zoom", "setting.auto-zoom-priority"]
+    );
+}
+
+#[test]
+fn a_heading_and_a_label_join_as_their_script_writes_them() {
+    assert_eq!(
+        heading_and_label("Latn", "Auto-zoom", "Dive limit"),
+        "Auto-zoom Dive limit"
+    );
+    assert_eq!(heading_and_label("Kore", "자동 줌", "목표"), "자동 줌 목표");
+    // No space where words are not spaced: the old label, 自动缩放优先级, is found whole.
+    assert_eq!(
+        heading_and_label("Hans", "自动缩放", "优先级"),
+        "自动缩放优先级"
+    );
+    assert_eq!(
+        heading_and_label("Jpan", "自動ズーム", "目標"),
+        "自動ズーム目標"
+    );
+    assert_eq!(score_text("自动缩放优先级", "自动缩放优先级"), 1000);
 }
 
 #[test]
@@ -273,14 +319,6 @@ const NOT_LISTED: &[(&str, &str)] = &[
     (
         "menu-toolbar-speed-hover",
         "the tour's speed while one plays: a setting, not a command",
-    ),
-    (
-        "menu-settings-updates-stable-hover",
-        "File ▸ Settings: the settings come with stage A2",
-    ),
-    (
-        "menu-settings-updates-beta-hover",
-        "File ▸ Settings: the settings come with stage A2",
     ),
     (
         "menu-color-normalize-hover",
@@ -521,10 +559,24 @@ fn nothing_matching_lists_nothing_and_enter_runs_nothing() {
 // ---- the control panel's settings (stage A2) ----------------------------------------------------
 
 /// The sources that draw the control panel's rows.
-const PANEL_SOURCES: [&str; 3] = [
+/// The sources the settings' rows are drawn in: the panel's and its helpers', the Settings window's
+/// (stage B1), and last the Export window's (`dialogs.rs`), which only glitch correction's row is
+/// read from: the drift guard reads the first `ROW_SOURCES`.
+const PANEL_SOURCES: [&str; 5] = [
     include_str!("../../../../src/ui/panels.rs"),
     include_str!("../../../../src/ui/method_list.rs"),
     include_str!("../../../../src/ui/second_gpu.rs"),
+    include_str!("../../../../src/ui/settings_window.rs"),
+    include_str!("../../../../src/ui/dialogs.rs"),
+];
+const ROW_SOURCES: usize = 4;
+/// The functions whose own lines draw the rows, each in its source: the panel's, the Settings
+/// window's, the Export window's. A row in any other function is followed to these through its
+/// callers.
+const ROOTS: [(usize, &str); 3] = [
+    (0, "draw_right_panel"),
+    (3, "settings_rows"),
+    (4, "draw_export_dialog"),
 ];
 
 fn msg_name(m: Msg) -> &'static str {
@@ -707,10 +759,15 @@ fn every_panel_row_is_a_setting_or_listed_as_not() {
         )
         .map(msg_name)
         .collect();
-    let rows = ["labelled(ui, &tr!(", "checkbox(", "Checkbox::new("];
+    let rows = [
+        "labelled(ui, &tr!(",
+        "labelled_at(ui, ",
+        "checkbox(",
+        "Checkbox::new(",
+    ];
     let mut missing = Vec::new();
     let mut found = 0;
-    for line in PANEL_SOURCES.iter().flat_map(|s| s.lines()) {
+    for line in PANEL_SOURCES[..ROW_SOURCES].iter().flat_map(|s| s.lines()) {
         if line.trim_start().starts_with("//") || !rows.iter().any(|p| line.contains(p)) {
             continue;
         }
@@ -763,31 +820,75 @@ fn fns(src: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
-/// The lines of `draw_right_panel` (in `PANEL_SOURCES[0]`) that draw the row on line `line` of
-/// `PANEL_SOURCES[src]`: that line itself when it is in `draw_right_panel`, else each line there
-/// that calls the function holding it, followed through the helpers between.
-fn drawn_at(src: usize, line: usize, depth: u32, out: &mut Vec<usize>) {
-    let panel = PANEL_SOURCES[0];
+/// Where the row on line `line` of `PANEL_SOURCES[src]` is drawn, as (source, line) inside one of
+/// the `ROOTS`: that line itself when it is in one, else each line that calls the function holding
+/// it, followed through the helpers between.
+fn drawn_at(src: usize, line: usize, depth: u32, out: &mut Vec<(usize, usize)>) {
     let holder = fns(PANEL_SOURCES[src])
         .into_iter()
         .take_while(|(i, _)| *i <= line)
         .last()
         .map(|(_, n)| n)
         .expect("a row outside any function");
-    if src == 0 && holder == "draw_right_panel" {
-        out.push(line);
+    if ROOTS.contains(&(src, holder.as_str())) {
+        out.push((src, line));
         return;
     }
     assert!(depth < 6, "{holder}: helpers nested too deep to follow");
     let call = format!(".{holder}(");
     let mut callers = 0;
-    for (i, l) in panel.lines().enumerate() {
-        if l.contains(&call) && !l.trim_start().starts_with("//") {
-            callers += 1;
-            drawn_at(0, i, depth + 1, out);
+    for (s, text) in PANEL_SOURCES.iter().enumerate() {
+        for (i, l) in text.lines().enumerate() {
+            if l.contains(&call) && !l.trim_start().starts_with("//") {
+                callers += 1;
+                drawn_at(s, i, depth + 1, out);
+            }
         }
     }
-    assert!(callers > 0, "{holder}: nothing in panels.rs draws it");
+    assert!(callers > 0, "{holder}: nothing draws it");
+}
+
+/// The lines that draw `s`'s rows: their source's index in `PANEL_SOURCES` and the range. A panel
+/// section runs from its header to where it notes its state; a Settings window group from its
+/// heading to the next (the last to Reset application state); the Export window is its function.
+fn section_span(s: Section) -> (usize, std::ops::Range<usize>) {
+    let find = |src: usize, p: &str| {
+        PANEL_SOURCES[src]
+            .lines()
+            .position(|l| l.contains(p) && !l.trim_start().starts_with("//"))
+            .unwrap_or_else(|| panic!("{s:?}: no `{p}` in source {src}"))
+    };
+    match s.host() {
+        Host::Panel => {
+            let start = find(0, &format!("id_salt(\"{}\")", s.key()));
+            let end = find(0, &format!("note_section(ui, Section::{s:?}, &"));
+            assert!(start < end, "{s:?}: its state is noted before its header");
+            (0, start..end)
+        }
+        Host::Settings => {
+            let start = find(3, &format!("group_heading(ui, Section::{s:?})"));
+            let end = PANEL_SOURCES[3]
+                .lines()
+                .enumerate()
+                .skip(start + 1)
+                .find(|(_, l)| {
+                    l.contains("group_heading(ui, Section::")
+                        || l.contains("reset_confirm_open = true")
+                })
+                .map(|(i, _)| i)
+                .expect("the Settings window's rows end at Reset application state");
+            (3, start..end)
+        }
+        Host::Export => {
+            let start = find(4, "fn draw_export_dialog(");
+            let end = fns(PANEL_SOURCES[4])
+                .into_iter()
+                .map(|(i, _)| i)
+                .find(|&i| i > start)
+                .unwrap_or(usize::MAX);
+            (4, start..end)
+        }
+    }
 }
 
 /// Where each panel source rings `name`'s row: the source's index and the line, as `marked` finds it.
@@ -813,49 +914,109 @@ fn mark_lines(name: &str) -> Vec<(usize, usize)> {
 /// wrong section and shows nothing.
 #[test]
 fn every_setting_is_drawn_inside_its_section() {
-    let panel = PANEL_SOURCES[0];
-    let span = |s: Section| {
-        let find = |p: String| {
-            panel
-                .lines()
-                .position(|l| l.contains(&p))
-                .unwrap_or_else(|| panic!("{s:?}: no `{p}` in panels.rs"))
-        };
-        let start = find(format!("id_salt(\"{}\")", s.key()));
-        let end = find(format!("note_section(ui, Section::{s:?}, &"));
-        assert!(start < end, "{s:?}: its state is noted before its header");
-        start..end
-    };
     let mut checked = 0;
+    let mut in_windows = 0;
     for st in SETTINGS {
         // A section's own entry is its header.
         if st.name == st.section.name_id() {
             continue;
         }
-        let within = span(st.section);
+        let (want, within) = section_span(st.section);
         let marks = mark_lines(msg_name(st.name));
         assert!(!marks.is_empty(), "{}: no mark", st.id);
         for (src, line) in marks {
             let mut at = Vec::new();
             drawn_at(src, line, 0, &mut at);
-            for l in at {
+            for (s, l) in at {
                 assert!(
-                    within.contains(&l),
-                    "{}: its row is drawn at panels.rs line {}, outside {:?} (lines {}-{}): move the setting's `section` with its row",
+                    s == want && within.contains(&l),
+                    "{}: its row is drawn at source {s} line {}, outside {:?} (source {want} lines {}-{}): move the setting's `section` with its row",
                     st.id,
                     l + 1,
                     st.section,
                     within.start + 1,
-                    within.end + 1
+                    within.end.saturating_add(1)
                 );
             }
         }
         checked += 1;
+        if st.section.host() != Host::Panel {
+            in_windows += 1;
+        }
     }
+    // The Settings window's fifteen and the Export window's one.
+    assert!(
+        in_windows >= 16,
+        "only {in_windows} window settings checked"
+    );
     // Anti-vacuity: nearly every setting is a row in some section.
     assert!(
         checked > 60,
         "only {checked} settings checked: the scan no longer reads the panel"
+    );
+}
+
+/// A setting with a `group` is drawn under that heading, and the rest of its section above it: the
+/// palette shows the heading in the row's place and the row's label leaves it out, so a row on the
+/// wrong side of the heading reads as something else. A heading's group runs to its section's end.
+#[test]
+fn every_grouped_setting_is_drawn_under_its_heading() {
+    let panel = PANEL_SOURCES[0];
+    let line_of = |p: &str| {
+        let at: Vec<usize> = panel
+            .lines()
+            .enumerate()
+            .filter(|(_, l)| l.contains(p) && !l.trim_start().starts_with("//"))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(at.len(), 1, "`{p}` is on {} lines of panels.rs", at.len());
+        at[0]
+    };
+    let mut groups: Vec<Msg> = SETTINGS.iter().filter_map(|s| s.group).collect();
+    groups.dedup();
+    let mut grouped = 0;
+    let mut outside = 0;
+    for g in groups {
+        let heading = line_of(&format!("tr!({})", msg_name(g).replace('-', "_")));
+        for st in SETTINGS {
+            // Headings inside a section are the panel's; a window's groups are its sections.
+            if st.name == st.section.name_id() || st.section.host() != Host::Panel {
+                continue;
+            }
+            let end = line_of(&format!("note_section(ui, Section::{:?}, &", st.section));
+            let start = line_of(&format!("id_salt(\"{}\")", st.section.key()));
+            if !(start..end).contains(&heading) {
+                continue;
+            }
+            for (src, line) in mark_lines(msg_name(st.name)) {
+                let mut at = Vec::new();
+                drawn_at(src, line, 0, &mut at);
+                for (_, l) in at {
+                    let under = heading < l && l < end;
+                    let (l, h) = (l + 1, heading + 1);
+                    if st.group == Some(g) {
+                        assert!(
+                            under,
+                            "{}: drawn at line {l}, not under its heading (line {h})",
+                            st.id
+                        );
+                        grouped += 1;
+                    } else {
+                        assert!(
+                            !under,
+                            "{}: drawn at line {l}, under line {h}'s heading: no `group`",
+                            st.id
+                        );
+                        outside += 1;
+                    }
+                }
+            }
+        }
+    }
+    // Anti-vacuity: Auto-zoom's four rows, and Navigate's rows above them.
+    assert!(
+        grouped >= 4 && outside >= 3,
+        "{grouped} grouped and {outside} other rows checked"
     );
 }
 
@@ -864,13 +1025,13 @@ fn every_section_key_is_its_headers_id_salt() {
     let panel = PANEL_SOURCES[0];
     for s in [
         Section::Navigate,
-        Section::Coloring,
         Section::Quality,
+        Section::Coloring,
         Section::Masses,
         Section::Effects,
         Section::Overlays,
-        Section::Advanced,
     ] {
+        assert_eq!(s.host(), Host::Panel, "{s:?}");
         assert!(
             panel.contains(&format!("id_salt(\"{}\")", s.key())),
             "{s:?}: no header keeps its state under {}",

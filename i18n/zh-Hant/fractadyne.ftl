@@ -97,11 +97,7 @@ welcome-key-click-does = 深入按下的那一點（工具列）
 welcome-key-m-does = 跳到最近的迷你 Mandelbrot，並以它本身的尺度顯示
 welcome-landmarks = 跳到一個地標開始探索：
 welcome-theme = 主題
-welcome-watermark = 顯示「Fd」標記
-welcome-watermark-hover = 畫面右下角的小型品牌標記。關閉後，即時畫面與匯出的影像都不再顯示它。
 welcome-updates = 更新
-welcome-check-updates = 檢查更新
-welcome-check-updates-hover = 程式啟動時向 GitHub 查詢最新版本。不會上傳任何內容。
 welcome-files = 檔案
 welcome-no-config = （沒有設定目錄）
 welcome-open = 開啟
@@ -189,7 +185,7 @@ menu-settings-updates = 更新
 menu-settings-updates-stable-hover = 最新的穩定版
 menu-settings-updates-beta-hover = 包含預先發行版在內的最新版本
 menu-settings-updates-on-launch = 啟動時檢查更新
-menu-settings-updates-on-launch-hover = 否則請透過「說明 → 檢查更新」手動檢查。
+menu-settings-updates-on-launch-hover = 程式啟動時向 GitHub 查詢最新版本。不會上傳任何內容。否則請透過「說明 → 檢查更新」手動檢查。
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = 快照
 menu-settings-snapshot-ask-hover = 每次按下時都讓你選擇
@@ -219,7 +215,7 @@ menu-view-minimap-hover = 顯示一個小型的初始畫面總覽，附有「你
 menu-view-perf-panel = 效能面板
 menu-view-timestamp = 顯示時間戳記
 menu-view-timestamp-hover = 在畫面上繪製一個大型的經過時間時鐘。它顯示的「+12.345s」與記錄檔替每一行加上的時間戳記相同，因此對於只在移動時才會出現的問題，可以將螢幕錄影與記錄檔逐格對照。預設為關閉。
-menu-view-zoom-target = 顯示自動縮放目標
+menu-view-zoom-target = 顯示目標
 menu-view-zoom-target-hover = 自動縮放執行時，框出它正在放大的畫面區域（再放大幾次後將填滿螢幕的部分），從該區域的四角連線到螢幕的四角，並在它瞄準的點上畫一個圓環。預設為關閉。
 menu-view-live-panel = 即時算繪面板
 menu-view-live-panel-hover = 覆蓋在畫面上的一塊前面板，呈現即時算繪器的運作情形：每個影格派送了什麼、螢幕上的圖像有多舊、在各疊代區段間的逐段推進、參考軌道建構器，以及底層的電腦。按 B 可循環切換，按面板角落的 × 可關閉；可拖曳到任一角落；將游標停在儀表上，可看到它的意義，以及正常與出問題時的樣子。
@@ -540,7 +536,7 @@ dlg-crash-dont-ask-hover = 報告仍會儲存在本機，而且「說明 ▸ 回
 dlg-second-device-title = 要關閉第二個圖形裝置嗎？
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = 上一個工作階段在使用第二個圖形裝置（{ $device }）時意外結束。它可能就是原因。
-dlg-second-device-note = 關閉後，就由繪製視窗的顯示卡算繪所有內容，和以前一樣。你可以在「進階 ▸ 第二張顯示卡」中重新開啟它。
+dlg-second-device-note = 關閉後，就由繪製視窗的顯示卡算繪所有內容，和以前一樣。你可以在「檔案 ▸ 設定 ▸ 算繪 ▸ 第二張顯示卡」中重新開啟它。
 dlg-second-device-off = 關閉它
 dlg-second-device-keep = 保持開啟
 
@@ -621,7 +617,7 @@ dlg-snapshot-render-tag = 可能需要很久
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = 依匯出設定算繪：{ $size }、{ $ss }× 超取樣、{ $format }。品質最佳，但深層畫面可能需要數分鐘到數小時。它在背景執行；「檔案 → 匯出影像…」會顯示進度，也可以取消。
 dlg-snapshot-remember = 記住我的選擇，不再詢問
-dlg-snapshot-change = 你隨時可以在「檔案 → 設定 → 快照」中變更。
+dlg-snapshot-change = 你隨時可以在「檔案 → 設定 → 檔案 → 快照」中變更。
 
 ## Share location (.fdn)
 
@@ -1500,7 +1496,7 @@ help-key-hold-shift-space = 按住 Shift+Space
 help-nav-hold-shift-space = 平滑縮小。
 help-nav-continuous-text = 「縮小至初始畫面」按鈕會以動畫平緩地飛回完整畫面。右側面板中的「縮放速度」可設定連續縮放的速率。
 help-nav-autopilot = 自動駕駛
-help-nav-autopilot-text = 按 A（或「工具 → 自動縮放（自動駕駛）」）即可免動手下潛：它會在碎形邊緣上細節最密集的地方挑選一點，並偏好畫面中央，然後滑行進去，同時將該點緩緩移到螢幕中央。只要該目標仍然有趣，它就會持續瞄準；出現更豐富的結構時，它會平順地轉向。任何瀏覽操作（或 Esc）都會讓它停止。右側面板（或「工具」選單）中的「自動縮放優先」決定它以什麼為優先：「速度」以設定的速率縮放，含有細節的影格一準備好就更新螢幕；「品質」只顯示完全解析的全解析度影格，並視需要放慢縮放，讓畫面在下一個影格到來之前不會放大太多。無論哪一種，螢幕都不會顯示空白或單色的影格：尚未解析出任何細節的更新會隱藏在上一個影格後面。「自動縮放目標」決定它瞄準什麼：「細節」（畫面中最豐富的邊緣，隨下潛重新選擇）或「Misiurewicz 點」：它會找出最近的 Misiurewicz 點，在保持靜止的同時將它求解到下潛上限的深度，然後精確地下潛進去；這種點周圍的結構每隔幾個八度就會重複，永無止境，因此這種下潛永遠不會走進死路（僅限 Mandelbrot 集合）。
+help-nav-autopilot-text = 按 A（或「工具 → 自動縮放（自動駕駛）」）即可免動手下潛：它會在碎形邊緣上細節最密集的地方挑選一點，並偏好畫面中央，然後滑行進去，同時將該點緩緩移到螢幕中央。只要該目標仍然有趣，它就會持續瞄準；出現更豐富的結構時，它會平順地轉向。任何瀏覽操作（或 Esc）都會讓它停止。它的設定位於右側面板「瀏覽」區段的最後、「自動縮放」之下。「優先」決定它以什麼為優先：「速度」以設定的速率縮放，含有細節的影格一準備好就更新螢幕；「品質」只顯示完全解析的全解析度影格，並視需要放慢縮放，讓畫面在下一個影格到來之前不會放大太多。無論哪一種，螢幕都不會顯示空白或單色的影格：尚未解析出任何細節的更新會隱藏在上一個影格後面。「目標」決定它瞄準什麼：「細節」（畫面中最豐富的邊緣，隨下潛重新選擇）或「Misiurewicz 點」：它會找出最近的 Misiurewicz 點，在保持靜止的同時將它求解到下潛上限的深度，然後精確地下潛進去；這種點周圍的結構每隔幾個八度就會重複，永無止境，因此這種下潛永遠不會走進死路（僅限 Mandelbrot 集合）。
 help-nav-history = 歷程與精確移動
 help-nav-undo = 復原上一個畫面。
 help-nav-redo = 重做。
@@ -1603,7 +1599,7 @@ help-how-floatexp-text = 大約超過 1e28× 後，就連那個微小差值也�
 help-how-reference = 參考點的選擇與重定基準
 help-how-reference-text = 參考點經過挑選（以高精度評分），讓它的軌道盡可能長時間留在畫面內。當差值變得太大時，就會「重定基準」回到參考軌道上，以保持準確。
 help-how-series = 級數近似
-help-how-series-text = 在深度縮放時，早期的疊代幾乎不會讓 δ 偏離參考軌道，因此可以一次全部算出：δz 以 δc 的一個短多項式（3 階）來近似，其係數沿著參考軌道疊代。算繪器會直接跳到該多項式對整個畫面仍然準確的最後一次疊代，然後正常疊代：省下被跳過的步驟，而影像完全不變（可在「控制項 ▸ 進階」中切換）。適用於 Mandelbrot 與 Multibrot 3–8 的最深範圍；不適用於條紋／三角不等式／軌道陷阱著色（這些需要每一次疊代）。在 BLA 啟用的地方，它已經涵蓋了這種早期跳躍。
+help-how-series-text = 在深度縮放時，早期的疊代幾乎不會讓 δ 偏離參考軌道，因此可以一次全部算出：δz 以 δc 的一個短多項式（3 階）來近似，其係數沿著參考軌道疊代。算繪器會直接跳到該多項式對整個畫面仍然準確的最後一次疊代，然後正常疊代：省下被跳過的步驟，而影像完全不變（可在「檔案 ▸ 設定 ▸ 算繪」中切換）。適用於 Mandelbrot 與 Multibrot 3–8 的最深範圍；不適用於條紋／三角不等式／軌道陷阱著色（這些需要每一次疊代）。在 BLA 啟用的地方，它已經涵蓋了這種早期跳躍。
 help-how-distance = 距離估計與光影
 help-how-distance-text = 追蹤導數 dz/dc，就能得出每個像素與邊界的距離。3D 浮雕光影、距離光暈與「距離估計」著色方法都以此為基礎，而且在任何縮放深度下都有效。
 help-how-safety = 反鋸齒與安全機制
@@ -2935,7 +2931,6 @@ panel-section-coloring = 著色
 panel-section-quality = 品質
 panel-section-effects = 效果
 panel-section-overlays = 疊加顯示
-panel-section-advanced = 進階
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = 關於 { $name }
 panel-section-performance = 效能
@@ -3434,26 +3429,21 @@ panel-orbit-anim-hover = 讓一個色彩循環的點沿著軌道飛馳而出。
 panel-orbit-speed = 軌道速度
 panel-minimap-hover = 小型的初始畫面總覽，附有「你在這裡」標記與縮放深度。按一下即可跳到該區域。
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = 加速功能
-panel-performance-tuning = 效能調校
 panel-bla = BLA 加速（深度縮放）
 panel-bla-hover = 雙線性近似：在極深處（floatexp Mandelbrot，≥1e28×）跳過整條軌道中的疊代：GPU 算繪快約 5 倍，輸出完全相同（經自我測試驗證）。預設為開啟；若要比較或遇到瑕疵，可以關閉。
 panel-series-approx = 級數近似
 panel-series-approx-hover = 以多項式為微擾提供初始值，以略過早期疊代，用於 BLA 沒有作用的地方（df32 深度、Multibrot、BLA 關閉時）。輸出完全相同；若要比較可以關閉。
-panel-glitch-correct = 瑕疵修正（匯出）
-panel-glitch-correct-hover = 匯出影像時的多參考點瑕疵修正：偵測微擾瑕疵，並以額外的參考點重新算繪這些像素，直到乾淨為止。預設為開啟。適用於最多約 32 MP 的匯出（非輔助著色方法）；更大的影像與即時畫面使用一般路徑。絕不用於 Mandelbrot 或 Multibrot 畫面（Julia 模式以外）：與精確計算比對後，它在那裡什麼也沒有修正，卻讓匯出時間最多增加到 5 倍。
-panel-dive-limit = 自動縮放深度上限
+panel-dive-limit = 深度上限
 panel-dive-limit-hover = 自動縮放（A 鍵）停止的深度。大約 1e271× 以內會平滑滑行；更深時，它會改用斷續的分段下潛，以快速到達極深處。
 # Followed by two choices, Speed and Quality.
-panel-autopilot-priority = 自動縮放優先
+panel-autopilot-priority = 優先
 panel-priority-speed-hover = 以設定的速度縮放。只要有含細節的影格準備好，螢幕就會更新，並採用能讓更新持續進行的任何解析度（如果縮放跑得比算繪快，會低於「移動時最低解析度」的下限）；在兩次更新之間，上一個影格會跟著縮放並變得模糊。
 panel-priority-quality-hover = 每次更新都是完全解析的全解析度影格，而且縮放會視需要放慢，讓螢幕上的影格在下一個影格到來之前不會放大太多。下潛較慢，但每一刻都很清晰。
 # Followed by two choices, Detail and Misiurewicz point.
-panel-autopilot-target = 自動縮放目標
+panel-autopilot-target = 目標
 panel-target-detail-hover = 朝畫面中碎形邊緣上最豐富的結構下潛，並隨下潛重新選擇目標。
 panel-target-misiurewicz-hover = 找出最近的 Misiurewicz 點（結構永遠重複的螺旋中心），並精確地下潛進去。下潛會先保持靜止，同時將該點求解到下潛上限的深度：在一般深度只需片刻，超過 1e1000× 則較久。僅限 Mandelbrot 集合。
 panel-work-budget = 即時算繪預算
@@ -3470,9 +3460,9 @@ panel-prefer-detail-hover = 縮放或平移時，持續顯示上一個完整細�
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = 參考資料
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = 第二張顯示卡
 gpu2-off = 關閉
 # Another device on the same graphics card as the window (the default).
@@ -4416,3 +4406,10 @@ cmd-palette-not-for-family = { $family } 不顯示此項。
 cmd-palette-needs-dual = 在雙視圖中顯示：{ $path }。
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
 panel-autozoom-group = 自動縮放
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = 設定…
+menu-file-settings-open-hover = 在一個視窗中設定佈景主題、介面大小、語言、算繪、檔案和更新。
+settings-group-display = 顯示
+settings-group-rendering = 算繪
+settings-group-files = 檔案
+settings-update-track = 發行管道

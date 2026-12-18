@@ -1598,9 +1598,7 @@ impl FractadyneApp {
         self.perf.layout.central = Some(central.response.rect);
         // ---- brand watermark (lower-right of the fractal area) ----
         if self.watermark {
-            if self.show_watermark {
-                self.draw_watermark(ctx, central.response.rect);
-            }
+            self.draw_watermark(ctx, central.response.rect);
         }
 
         // ---- elapsed-time overlay (diagnostic; View ▸ Show timestamp) ----
@@ -1642,6 +1640,7 @@ impl FractadyneApp {
         self.accelerated_window(ctx);
         self.help_window(ctx);
         self.draw_welcome_dialog(ctx);
+        self.draw_settings_window(ctx);
         self.draw_language_window(ctx);
         self.draw_language_prompt(ctx);
         if let Some(n) = self.language.notice.take() {
