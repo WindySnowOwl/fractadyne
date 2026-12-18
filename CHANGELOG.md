@@ -12,6 +12,14 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **One place to see and pause what is moving.** Seven things animate the picture on their own: the
+  palette's colors, the relief light, the glow's bands, a trap's phase, the orbit's racing dot, the
+  masses' motion and a Life universe. While any of them is on, the status bar shows Animating; a click
+  lists the ones that are, each with its own switch, and Pause all. Pause all freezes them where they
+  are and turns nothing off, and while paused the graphics card rests: at depth, a turning trap
+  phase recalculates the whole picture at every step. Resume goes on from where each stopped. P does
+  the same from the keyboard, and Ctrl+P finds it as "Pause all animations" or "Resume animations".
+  Something you start while the others are paused runs. The pause is not saved.
 - **Each animation has its own speed.** Rotate light, Animate glow and Animate the phase ran at the
   palette animation's Speed, so slowing the light slowed the colors too. Each now has its own Speed
   row right under its switch, grayed while it is off, and the Coloring section's Speed sets the

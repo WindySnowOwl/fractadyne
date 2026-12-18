@@ -642,3 +642,35 @@ the rays both) under Equipotential lines, where the panel draws them.
 
 Six new messages in all 15 languages: for each new Speed row a label (the language's own word for
 the palette's Speed) and a hover. The three switches' hovers dropped "uses the Speed slider".
+
+## 16. Built: stage B10 (2026-12-18, `feat/animating-pause`)
+
+`animating.rs`: the seven animations of §4.10, each "on" as its own clock reads it (its switch, its
+speed above 0, and for a trap's phase a trap that has one drawn); Pause all's state (`Held`); the
+status bar's item and its list.
+
+- **The item** is last in the status bar: "Animating", or "Paused" when everything on is held. Its
+  slot is always there, at the width of the wider word in this language, the word and its separator
+  drawn transparent and deaf while nothing is on: an item that came and went would change where the
+  bar wraps, and a bar that changes height resizes the picture (the limit slot's rule, `menus.rs`).
+- **The list** shows each one on, with its switch ("paused" beside it while held), then Pause all or
+  Resume. One switched off there stays listed until the list closes, so it can be switched on again;
+  the palette's animation comes back as the kind it was.
+- **What Pause all holds** is what is on at that moment. One switched off while held lets go, and
+  something started after the pause runs: a Play button pressed during a pause must not look dead.
+  The item reads Paused only when everything on is held.
+- **While held** a clock neither moves nor asks for a frame (`on_a_clock` leaves it out); a trap's
+  phase counts as still, so the picture settles in full. A Life universe stops at the generation on
+  screen.
+- **Resume** starts each clock that measures the time since its last step again from now: the
+  masses' tick, Life's playback, the trap phase's step. ⚠The phase's first frame after Resume only
+  starts its clock. A step of 0 there spent the finished picture the next step waits for, and a phase
+  that does not change draws no new picture, so it stood still until `TRAP_PHASE_WAIT_MAX` (4 s). The
+  walk's `animating-resume` step found it.
+- **P** toggles it (not while typing), as does the palette's command, `status.pause-animations`,
+  named by what it does now. Help ▸ Shortcuts lists P.
+
+Walk steps: `animating-pause` (five animations, P: every clock the same for the rest of the step,
+nothing on a clock, the item Paused, the list open for the screenshot), `animating-resume`,
+`animating-masses` and `animating-life` (held 30 frames without moving, then each runs on). 19 new
+messages in all 15 languages.

@@ -214,6 +214,8 @@ pub(crate) enum Cmd {
     ClickZoom,
     NextPalette,
     Fullscreen,
+    /// Pause all animations, or Resume (stage B10): the status bar's Animating item, and P.
+    PauseAnimations,
 }
 
 /// Which menu a command is in, for its "where it lives".
@@ -229,6 +231,7 @@ pub(crate) enum Home {
     NavigateBookmarks,
     Help,
     Toolbar,
+    StatusBar,
 }
 
 impl Home {
@@ -245,12 +248,13 @@ impl Home {
             Home::NavigateBookmarks => sub(tr!(menu_navigate), tr!(menu_bookmarks)),
             Home::Help => tr!(menu_help),
             Home::Toolbar => tr!(cmd_palette_place_toolbar),
+            Home::StatusBar => tr!(cmd_palette_place_status_bar),
         }
     }
 }
 
 impl Cmd {
-    pub(crate) const ALL: [Cmd; 63] = [
+    pub(crate) const ALL: [Cmd; 64] = [
         Cmd::OpenView,
         Cmd::Gallery,
         Cmd::Export,
@@ -314,6 +318,7 @@ impl Cmd {
         Cmd::ClickZoom,
         Cmd::NextPalette,
         Cmd::Fullscreen,
+        Cmd::PauseAnimations,
     ];
 
     /// The stable id: never changes once shipped (the recent list keeps it).
@@ -382,6 +387,7 @@ impl Cmd {
             Cmd::ClickZoom => "toolbar.click-zoom",
             Cmd::NextPalette => "toolbar.next-palette",
             Cmd::Fullscreen => "toolbar.fullscreen",
+            Cmd::PauseAnimations => "status.pause-animations",
         }
     }
 
@@ -451,6 +457,7 @@ impl Cmd {
             Cmd::ClickZoom => id::panel_click_zoom,
             Cmd::NextPalette => id::menu_toolbar_next_palette_hover,
             Cmd::Fullscreen => id::menu_toolbar_fullscreen_hover,
+            Cmd::PauseAnimations => id::cmd_pause_animations,
         }
     }
 
@@ -502,6 +509,7 @@ impl Cmd {
             Cmd::Accelerated => id::menu_help_accelerated_hover,
             Cmd::ClickZoom => id::panel_click_zoom_hover,
             Cmd::Languages => id::language_window_intro,
+            Cmd::PauseAnimations => id::animating_pause_hover,
             _ => return None,
         })
     }
@@ -567,6 +575,7 @@ impl Cmd {
             | Cmd::ClickZoom
             | Cmd::NextPalette
             | Cmd::Fullscreen => Home::Toolbar,
+            Cmd::PauseAnimations => Home::StatusBar,
         }
     }
 
@@ -579,6 +588,7 @@ impl Cmd {
             Cmd::LivePanel => "B",
             Cmd::FindMinibrot => "M",
             Cmd::AutoZoom => "A",
+            Cmd::PauseAnimations => "P",
             Cmd::HelpReference => "F1",
             _ => "",
         }
@@ -1290,6 +1300,7 @@ impl FractadyneApp {
     fn cmd_entry(&self, c: Cmd) -> Entry {
         let name = match c {
             Cmd::AutoZoom if self.autopilot.active => tr!(menu_tools_autopilot_stop),
+            Cmd::PauseAnimations if !self.anim.held.is_empty() => tr!(cmd_resume_animations),
             Cmd::NextPalette => {
                 tr!(
                     menu_toolbar_next_palette_hover,
@@ -1372,6 +1383,11 @@ impl FractadyneApp {
                 generic()
             }
             Cmd::LastBenchmark if self.bench.report.is_none() => generic(),
+            Cmd::PauseAnimations
+                if self.anim.held.is_empty() && self.animations_on().is_empty() =>
+            {
+                Some(tr!(animating_none))
+            }
             _ => None,
         }
     }
@@ -1455,6 +1471,11 @@ impl FractadyneApp {
             Cmd::Fullscreen => {
                 self.fullscreen = !self.fullscreen;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
+            }
+            // As P does.
+            Cmd::PauseAnimations => {
+                self.forget_stopped_animations();
+                self.toggle_pause_animations();
             }
         }
     }

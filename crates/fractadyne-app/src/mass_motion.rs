@@ -265,6 +265,16 @@ impl Default for MassPlay {
     }
 }
 
+impl MassPlay {
+    /// Resume after Pause all (stage B10, `crate::animating`): the next tick times from now, so the
+    /// time held is not played through at once.
+    pub(crate) fn restart_clock(&mut self) {
+        self.last = None;
+        self.moved_at = None;
+        self.seen_busy = false;
+    }
+}
+
 impl FractadyneApp {
     /// The masses where they are now: the set ones moved to their motion's time, with no motion of
     /// their own (`Masses::moved`, the same bytes); the set ones themselves when they stand. The track
@@ -451,6 +461,11 @@ impl FractadyneApp {
         }
         if self.masses.is_none() || !self.fractal.takes_masses() || self.tour_playing() {
             self.play_masses(false);
+            return;
+        }
+        // Held by Pause all (stage B10): still playing, the time where it is, and no frame asked for.
+        // Resume times the next tick from then (`animating`).
+        if self.animation_held(crate::animating::Animation::Masses) {
             return;
         }
         let now = Instant::now();

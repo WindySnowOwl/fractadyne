@@ -602,6 +602,7 @@ pub(crate) fn help_shortcuts(ui: &mut egui::Ui) {
     help_kv(ui, "M", &tr!(help_shortcuts_minibrot));
     help_kv(ui, "A", &tr!(help_shortcuts_autopilot));
     help_kv(ui, "B", &tr!(help_shortcuts_live_panel));
+    help_kv(ui, "P", &tr!(help_shortcuts_pause));
     help_kv(ui, "[ / ]", &tr!(help_shortcuts_turn_keys));
     help_kv(ui, "Esc", &tr!(help_shortcuts_esc));
     help_kv(ui, "Ctrl+S", &tr!(help_shortcuts_snapshot));

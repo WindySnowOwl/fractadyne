@@ -322,6 +322,20 @@ impl LifeState {
         self.playing || self.target > self.generation()
     }
 
+    /// Pause all (stage B10, `crate::animating`): stop at the generation on screen, still playing,
+    /// so Resume runs on from it.
+    pub(crate) fn hold(&mut self) {
+        self.target = self.generation();
+        self.owed = 0.0;
+    }
+
+    /// Resume after Pause all: playback's clock starts again from now, so the time held owes no
+    /// generations.
+    pub(crate) fn restart_clock(&mut self) {
+        self.last_t = None;
+        self.owed = 0.0;
+    }
+
     /// Make `change` — now if `loaded` is current, else once a download arrives.
     fn change(&mut self, change: Change) {
         self.pending.push(change);
@@ -481,8 +495,12 @@ impl FractadyneApp {
         let dt = self.life.last_t.map_or(0.0, |t| (now - t).clamp(0.0, 0.25));
         self.life.last_t = Some(now);
         let cap = (MAX_TILE_STEPS_PER_FRAME / (status.tiles.max(1) as u64)).clamp(1, MAX_STEPS_PER_FRAME);
-        // (Not while changes wait for a download: they must land where they were made.)
-        if self.life.playing && self.life.pending.is_empty() {
+        // (Not while changes wait for a download: they must land where they were made. Nor while
+        // Pause all holds the universe, stage B10.)
+        if self.life.playing
+            && self.life.pending.is_empty()
+            && !self.animation_held(crate::animating::Animation::Life)
+        {
             self.life.owed += self.life.speed * dt;
             let n = self.life.owed.floor();
             self.life.owed -= n;

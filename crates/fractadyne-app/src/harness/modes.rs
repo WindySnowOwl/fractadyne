@@ -45,14 +45,47 @@ pub(crate) struct FrametestCli {
     pub(crate) dive: f64,
 }
 
-/// What the `--uitest` step `animation-speeds` changes (stage B5), held to be put back: the
-/// palette's mode, speed and offset; the relief light's switch, its turning, angle and speed; the
-/// glow's switch, its flowing, phase and speed.
+/// What the `--uitest` steps `animation-speeds` (stage B5) and `animating-*` (B10) change, held to be
+/// put back: the palette's mode, speed and offset; the relief light's switch, its turning, angle and
+/// speed; the glow's switch, its flowing, phase and speed; and for B10 the orbit overlay and its dot,
+/// and the method, trap shape, placement, phase animation and its speed.
 #[derive(Clone, Copy)]
 pub(crate) struct HeldAnimations {
     pub(crate) palette: (crate::PaletteAnim, f32, f32),
     pub(crate) light: (bool, bool, f32, f32),
     pub(crate) glow: (bool, bool, f32, f32),
+    pub(crate) orbit: Option<(bool, bool)>,
+    pub(crate) trap: Option<(crate::ColorMethod, crate::TrapType, crate::TrapPlace, bool, f32)>,
+}
+
+/// Each animation's clock as `--uitest`'s `animating-*` steps read it (stage B10): the palette's
+/// offset, the light's angle, the glow's phase, the trap's phase, the orbit dot's place, the masses'
+/// time, the generation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Clocks {
+    pub(crate) palette: f32,
+    pub(crate) light: f32,
+    pub(crate) glow: f32,
+    pub(crate) phase: f32,
+    pub(crate) dot: f32,
+    pub(crate) masses: f64,
+    pub(crate) life: u64,
+}
+
+impl Clocks {
+    /// `a`'s clock, as a number to compare.
+    pub(crate) fn of(&self, a: crate::animating::Animation) -> f64 {
+        use crate::animating::Animation as A;
+        match a {
+            A::Palette => f64::from(self.palette),
+            A::Light => f64::from(self.light),
+            A::Glow => f64::from(self.glow),
+            A::TrapPhase => f64::from(self.phase),
+            A::OrbitDot => f64::from(self.dot),
+            A::Masses => self.masses,
+            A::Life => self.life as f64,
+        }
+    }
 }
 
 /// One-shot dev-harness modes: each field is a CLI-requested mode that drives the app
@@ -91,6 +124,9 @@ pub(crate) struct HarnessModes {
     /// The animations before the `animation-speeds` step ran three of them (stage B5), put back
     /// after.
     pub(crate) uitest_animations: Option<HeldAnimations>,
+    /// The `animating-*` steps (stage B10): the clocks at the first frame Pause all held something,
+    /// at the last, and how many frames it held them.
+    pub(crate) uitest_held_clocks: Option<(Clocks, Clocks, u32)>,
     /// `--uitest`'s `slider-*` steps: each press (`true`) and release on the Cycle slider's track as
     /// fed, with the input time of its frame (egui times a double-click between frames).
     pub(crate) uitest_slider_times: Vec<(bool, f64)>,

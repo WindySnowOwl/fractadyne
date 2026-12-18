@@ -60,6 +60,7 @@ use fractadyne_gpu::add_mandelbrot;
 #[macro_use]
 mod i18n;
 mod alloc;
+mod animating;
 mod autopilot;
 mod blinken;
 mod cli;
@@ -5975,6 +5976,9 @@ pub(crate) struct LayoutRects {
     /// Whether the top bar's last item, the language menu, drew on the bar's first row: `--uitest`'s
     /// `home` step expects one row at 1280 px (the language menu shrinks to its icon to fit).
     pub(crate) top_bar_one_row: Option<bool>,
+    /// The status bar's Animating item while it shows (stage B10): `--uitest`'s `animating-*` steps
+    /// expect it while something is on.
+    pub(crate) animating_item: Option<egui::Rect>,
 }
 
 impl LayoutRects {
@@ -8084,9 +8088,17 @@ struct AnimationState {
     /// State for the randomized morphing-gradient palette mode (transient, seeded generator).
     random_palette: RandomPalette,
     /// The trap phase animation's last step: the finished pictures it stepped from (each view's
-    /// `Perf::grid_done` then) and when (egui seconds). See `trap_phase_step`.
+    /// `Perf::grid_done` then) and when (egui seconds; NaN after Resume: from the next frame). See
+    /// `trap_phase_step`.
     phase_stepped: [Option<render::GridKey>; 2],
     phase_step_at: f64,
+    /// Pause all (stage B10, `animating`): the animations it holds. Not saved.
+    held: animating::Held,
+    /// The status bar's Animating list while it is open: what it shows (the ones on, and any it
+    /// switched off since it opened, so they can be switched on again there), and the palette
+    /// animation's kind when the list turned it off.
+    listed: Vec<animating::Animation>,
+    listed_palette: Option<PaletteAnim>,
 }
 
 /// State for the "Report an issue" dialog: the classification, description, which artifacts to
@@ -9737,6 +9749,9 @@ impl FractadyneApp {
                 random_palette: RandomPalette::new(0x9E37_79B9 ^ BUILD_SEQ.len() as u32),
                 phase_stepped: [None, None],
                 phase_step_at: 0.0,
+                held: animating::Held::default(),
+                listed: Vec::new(),
+                listed_palette: None,
             },
             orbit_cache: std::cell::RefCell::new(None),
             basin_cache: std::cell::RefCell::new(None),
@@ -9844,6 +9859,7 @@ impl FractadyneApp {
                 uitest_sections: None,
                 uitest_finish_sound: None,
                 uitest_animations: None,
+                uitest_held_clocks: None,
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,
@@ -15803,10 +15819,12 @@ impl FractadyneApp {
     }
 
     /// Whether a wave trap's phase is turning on screen: Animate the phase on, at a Speed above 0,
-    /// with a trap that has a phase drawn. Each step is a new picture to calculate, so the settle's
-    /// supersampling stays at 1x meanwhile, as during a tour (`aa_target`).
+    /// with a trap that has a phase drawn, and not held by Pause all (stage B10). Each step is a new
+    /// picture to calculate, so the settle's supersampling stays at 1x meanwhile, as during a tour
+    /// (`aa_target`); held, the picture settles in full.
     pub(crate) fn trap_phase_animating(&self) -> bool {
-        self.coloring.trap_phase_anim && self.anim.trap_phase_speed > 0.0 && self.phased_trap_drawn()
+        self.animation_on(animating::Animation::TrapPhase)
+            && !self.animation_held(animating::Animation::TrapPhase)
     }
 
     /// Whether the picture shows a trap with a phase (the sine wave, the square wave): the coloring
@@ -15823,17 +15841,20 @@ impl FractadyneApp {
                     .is_some_and(|(s, _)| c.interior_trap_place.takes_phase(s)))
     }
 
-    /// Advance the palette animation for this frame (offset shift, or random morph).
+    /// Advance the palette animation for this frame (offset shift, or random morph), and the glow's,
+    /// the light's and a trap phase's. One held by Pause all (stage B10, `animating`) neither moves
+    /// nor asks for a frame.
     fn advance_palette_anim(&mut self, ctx: &egui::Context) {
+        use animating::Animation as A;
         let dt = (ctx.input(|i| i.stable_dt) as f64).clamp(0.0, 0.1) as f32;
         // Distance-estimate glow cycling — flows the contour bands (independent of the
         // palette animation; its own Speed since stage B5). Phase is in cycles, period 1.
-        if self.effects.de && self.effects.de_anim && self.anim.glow_flow_speed > 0.0 {
+        if self.animation_on(A::Glow) && !self.animation_held(A::Glow) {
             self.effects.de_phase = (self.effects.de_phase + self.anim.glow_flow_speed * dt).rem_euclid(1.0);
             self.schedule_repaint(ctx);
         }
         // Rotate the relief light direction (cheap — it's a color-pass param), at its own Speed.
-        if self.effects.light && self.effects.light_anim && self.anim.light_spin_speed > 0.0 {
+        if self.animation_on(A::Light) && !self.animation_held(A::Light) {
             self.effects.light_angle = (self.effects.light_angle + self.anim.light_spin_speed * dt * 360.0).rem_euclid(360.0);
             self.schedule_repaint(ctx);
         }
@@ -15855,7 +15876,13 @@ impl FractadyneApp {
             let ready = views.iter().all(|&v| {
                 self.perf.grid_done[v].is_some() && self.perf.grid_done[v] != self.anim.phase_stepped[v] && self.perf.view_outstanding(v) == 0
             });
-            if let Some(step) = trap_phase_step(ready, now - self.anim.phase_step_at, self.anim.trap_phase_speed) {
+            // After Resume (stage B10): this frame only starts the clock, so the time held is not a
+            // step's worth. ⚠Not a step of 0 now: that would spend the finished picture it waits
+            // for, and a phase that does not change draws no new one, so it stalled until
+            // `TRAP_PHASE_WAIT_MAX` (the `animating-resume` walk step, 2026-12-18).
+            if self.anim.phase_step_at.is_nan() {
+                self.anim.phase_step_at = now;
+            } else if let Some(step) = trap_phase_step(ready, now - self.anim.phase_step_at, self.anim.trap_phase_speed) {
                 for (shape, place) in [
                     (Some(self.coloring.trap_type), &mut self.coloring.trap_place),
                     (self.coloring.interior_trap, &mut self.coloring.interior_trap_place),
@@ -15869,7 +15896,7 @@ impl FractadyneApp {
             }
             self.schedule_repaint(ctx);
         }
-        if self.anim.palette_anim == PaletteAnim::Off || self.anim.palette_anim_speed <= 0.0 {
+        if !self.animation_on(A::Palette) || self.animation_held(A::Palette) {
             return;
         }
         let step = self.anim.palette_anim_speed * dt;
@@ -15888,7 +15915,8 @@ impl FractadyneApp {
 
     /// Advance the orbit racing-dot animation (position along the path + hue).
     fn advance_orbit_anim(&mut self, ctx: &egui::Context) {
-        if !(self.anim.show_orbits && self.anim.orbit_anim) {
+        use animating::Animation as A;
+        if !self.animation_on(A::OrbitDot) || self.animation_held(A::OrbitDot) {
             return;
         }
         let dt = (ctx.input(|i| i.stable_dt) as f64).clamp(0.0, 0.1) as f32;
@@ -18785,10 +18813,14 @@ impl FractadyneApp {
     /// reach the next keyframe, which is precisely a state that looks quiescent from the
     /// renderer's side. Naming them here is what keeps a hold from stalling.
     fn on_a_clock(&self) -> bool {
-        self.anim.palette_anim != PaletteAnim::Off
-            || (self.anim.show_orbits && self.anim.orbit_anim)
-            || (self.effects.de && self.effects.de_anim && self.anim.glow_flow_speed > 0.0)
-            || (self.effects.light && self.effects.light_anim && self.anim.light_spin_speed > 0.0)
+        // One held by Pause all (stage B10) is not: the point of the pause is that it asks for none.
+        let running = |a| self.animation_on(a) && !self.animation_held(a);
+        use animating::Animation as A;
+        // The palette's kind alone, as before B10: Random morphs at any speed the slider allows.
+        (self.anim.palette_anim != PaletteAnim::Off && !self.animation_held(A::Palette))
+            || running(A::OrbitDot)
+            || running(A::Glow)
+            || running(A::Light)
             || self.trap_phase_animating()
             || self.playback.is_some()
             || self.autopilot.active
@@ -20959,6 +20991,10 @@ impl eframe::App for FractadyneApp {
             raw_input.events.extend(batch);
             ctx.request_repaint();
         }
+        // The `animating-*` steps (stage B10): the clocks while Pause all holds them.
+        if self.harness.uitest.is_some() {
+            self.uitest_note_held_clocks();
+        }
         // ⚠An event aimed at the light dial waits until the dial has stayed put a frame: the step
         // opens the Effects section and scrolls it into view, both animated, and an event placed
         // by the last frame's rect landed where the dial had been (the full walk, 2026-11-22: a
@@ -21806,6 +21842,12 @@ impl eframe::App for FractadyneApp {
             if ctx.input(|i| i.key_pressed(egui::Key::B) && !i.modifiers.any()) {
                 self.blinken.cycle();
             }
+            // P: Pause all animations, or Resume (stage B10, `animating`). Ctrl+P is the command
+            // palette, above.
+            if ctx.input(|i| i.key_pressed(egui::Key::P) && !i.modifiers.any()) {
+                self.forget_stopped_animations();
+                self.toggle_pause_animations();
+            }
             // [ and ]: turn the view 15 degrees counterclockwise / clockwise, with Shift 1
             // (design/view-rotation.md R4). By the PHYSICAL key: with Shift a US layout types { and }.
             let turn: f64 = ctx.input(|i| {
@@ -21843,6 +21885,8 @@ impl eframe::App for FractadyneApp {
         if self.playback.is_some() && self.advance_playback(ctx) {
             self.schedule_repaint(ctx);
         }
+        // Pause all lets go of what was switched off since (stage B10), before any clock reads it.
+        self.forget_stopped_animations();
         // The masses' motion playing (design/masses.md §18): the time moves on before anything renders.
         self.mass_play_tick(ctx);
 
