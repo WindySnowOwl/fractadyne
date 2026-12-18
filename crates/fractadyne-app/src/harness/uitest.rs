@@ -73,6 +73,9 @@ enum Screen {
     /// window's glitch correction, found from the palette: Enter opens the window and rings the row.
     PaletteRevealSettings,
     PaletteRevealExport,
+    /// Stage B4 (design/command-palette.md §4.4): the live render panel's opacity, a View menu
+    /// slider before, found from the palette in the Overlays section, Overlays closed before.
+    PaletteRevealOverlay,
     Welcome,
     /// The offer to turn off the second graphics device after a session it was in use for ended
     /// unexpectedly (seeded: the walk ends no session).
@@ -2319,6 +2322,7 @@ fn build_steps() -> Vec<Step> {
         screen("palette-reveal-autozoom", Screen::PaletteRevealAutozoom),
         screen("palette-reveal-settings", Screen::PaletteRevealSettings),
         screen("palette-reveal-export", Screen::PaletteRevealExport),
+        screen("palette-reveal-overlay", Screen::PaletteRevealOverlay),
         screen("life-draw", Screen::LifeDraw),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
@@ -6671,7 +6675,8 @@ impl FractadyneApp {
             | Screen::PaletteFlip
             | Screen::PaletteRevealAutozoom
             | Screen::PaletteRevealSettings
-            | Screen::PaletteRevealExport => {
+            | Screen::PaletteRevealExport
+            | Screen::PaletteRevealOverlay => {
                 let key = |k: egui::Key, modifiers: egui::Modifiers| egui::Event::Key {
                     key: k,
                     physical_key: None,
@@ -6691,6 +6696,7 @@ impl FractadyneApp {
                     Screen::PaletteRevealAutozoom => "dive limit",
                     Screen::PaletteRevealSettings => "series approx",
                     Screen::PaletteRevealExport => "glitch",
+                    Screen::PaletteRevealOverlay => "opacity",
                     _ => "",
                 };
                 if matches!(
@@ -6698,20 +6704,22 @@ impl FractadyneApp {
                     Screen::PaletteReveal
                         | Screen::PaletteRevealInstead
                         | Screen::PaletteRevealAutozoom
+                        | Screen::PaletteRevealOverlay
                 ) {
                     // The sections as they are, put back once the step is done (`uitest_close_all`).
                     self.harness.uitest_sections = Some(self.panel_sections.open.clone());
                     self.dialogs.right_panel_open = true;
                 }
-                if matches!(s, Screen::PaletteRevealAutozoom) {
-                    // Navigate closed, applied at the panel's next drawing, so the reveal has to open
-                    // the section the row now lives in.
-                    self.panel_sections.open.insert(
-                        crate::ui::command_palette::Section::Navigate
-                            .key()
-                            .to_string(),
-                        false,
-                    );
+                if let Screen::PaletteRevealAutozoom | Screen::PaletteRevealOverlay = s {
+                    // The section the row now lives in closed, applied at the panel's next
+                    // drawing, so the reveal has to open it.
+                    use crate::ui::command_palette::Section;
+                    let sec = if matches!(s, Screen::PaletteRevealAutozoom) {
+                        Section::Navigate
+                    } else {
+                        Section::Overlays
+                    };
+                    self.panel_sections.open.insert(sec.key().to_string(), false);
                     self.panel_sections.applied = false;
                 }
                 if matches!(s, Screen::PaletteFlip) {
@@ -6743,6 +6751,7 @@ impl FractadyneApp {
                         | Screen::PaletteRevealAutozoom
                         | Screen::PaletteRevealSettings
                         | Screen::PaletteRevealExport
+                        | Screen::PaletteRevealOverlay
                 ) {
                     q.push_back(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
                     q.push_back(Vec::new());
@@ -10699,7 +10708,8 @@ impl FractadyneApp {
             | Screen::PanelSectionsKept
             | Screen::PaletteRevealAutozoom
             | Screen::PaletteRevealSettings
-            | Screen::PaletteRevealExport),
+            | Screen::PaletteRevealExport
+            | Screen::PaletteRevealOverlay),
         ) = step.kind
         {
             let p = &self.cmd_palette;
@@ -10825,6 +10835,17 @@ impl FractadyneApp {
                         && self.dialogs.settings_open
                         && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::panel_series_approx),
                 ),
+                // The live render panel's opacity, a View menu slider before, in Overlays (stage B4):
+                // Overlays opened, the row ringed and wholly in view.
+                Screen::PaletteRevealOverlay => {
+                    let overlays = crate::ui::command_palette::Section::Overlays.key();
+                    (
+                        "the-live-panel-opacity-is-shown-in-overlays",
+                        !p.open
+                            && self.panel_sections.open.get(overlays) == Some(&true)
+                            && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::menu_view_live_opacity),
+                    )
+                }
                 // Glitch correction, an export option, in the Export window alone (stage B1).
                 Screen::PaletteRevealExport => (
                     "glitch-correction-is-shown-in-the-export-window",

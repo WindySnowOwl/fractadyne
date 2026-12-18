@@ -1013,10 +1013,12 @@ fn every_grouped_setting_is_drawn_under_its_heading() {
             }
         }
     }
-    // Anti-vacuity: Auto-zoom's four rows, and Navigate's rows above them.
+    // Anti-vacuity: Auto-zoom's four rows and the live render panel's Opacity, and the rows of
+    // Navigate and Overlays above them. A setting that loses its `under` is not checked here at
+    // all, so the count is what catches it.
     assert!(
-        grouped >= 4 && outside >= 3,
-        "{grouped} grouped and {outside} other rows checked"
+        grouped >= 5 && outside >= 5,
+        "{grouped} grouped (5 expected: has a setting lost its `under`?) and {outside} other rows checked"
     );
 }
 
