@@ -97,11 +97,7 @@ welcome-key-click-does = menyelam ke titik yang diklik (bilah alat)
 welcome-key-m-does = lompat ke minibrot terdekat pada skalanya sendiri
 welcome-landmarks = Lompat ke lokasi terkenal untuk memulai:
 welcome-theme = Tema
-welcome-watermark = Tampilkan tanda “Fd”
-welcome-watermark-hover = Tanda merek kecil di kanan bawah tampilan. Jika dimatikan, tanda itu dihapus dari tampilan langsung dan dari gambar yang diekspor.
 welcome-updates = Pembaruan
-welcome-check-updates = Periksa pembaruan
-welcome-check-updates-hover = Menanyakan rilis terbaru ke GitHub saat aplikasi dimulai. Tidak ada yang diunggah.
 welcome-files = Berkas
 welcome-no-config = (tidak ada direktori konfigurasi)
 welcome-open = Buka
@@ -189,7 +185,7 @@ menu-settings-updates = Pembaruan
 menu-settings-updates-stable-hover = Rilis stabil terbaru
 menu-settings-updates-beta-hover = Build terbaru, termasuk pra-rilis
 menu-settings-updates-on-launch = Periksa pembaruan saat dijalankan
-menu-settings-updates-on-launch-hover = Jika tidak, periksa secara manual melalui Bantuan → Periksa pembaruan.
+menu-settings-updates-on-launch-hover = Menanyakan rilis terbaru ke GitHub saat aplikasi dimulai. Tidak ada yang diunggah. Jika tidak, periksa secara manual melalui Bantuan → Periksa pembaruan.
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = Cuplikan
 menu-settings-snapshot-ask-hover = Tawarkan pilihan setiap kali ditekan
@@ -540,7 +536,7 @@ dlg-crash-dont-ask-hover = Laporan tetap disimpan secara lokal, dan Bantuan ▸ 
 dlg-second-device-title = Matikan perangkat grafis kedua?
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = Sesi sebelumnya berakhir secara tak terduga saat perangkat grafis kedua sedang digunakan ({ $device }). Perangkat itu mungkin penyebabnya.
-dlg-second-device-note = Jika dimatikan, kartu yang menggambar jendela akan merender semuanya, seperti sebelumnya. Anda dapat menyalakannya kembali di Lanjutan ▸ Kartu grafis kedua.
+dlg-second-device-note = Jika dimatikan, kartu yang menggambar jendela akan merender semuanya, seperti sebelumnya. Anda dapat menyalakannya kembali di Berkas ▸ Pengaturan ▸ Perenderan ▸ Kartu grafis kedua.
 dlg-second-device-off = Matikan
 dlg-second-device-keep = Biarkan menyala
 
@@ -621,7 +617,7 @@ dlg-snapshot-render-tag = mungkin memakan waktu lama
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = Merender dengan pengaturan Ekspor — { $size }, supersampling { $ss }×, { $format }. Kualitas terbaik, tetapi tampilan dalam dapat memakan waktu beberapa menit hingga berjam-jam. Proses ini berjalan di latar belakang; Berkas → Ekspor gambar… menampilkan kemajuannya dan dapat membatalkannya.
 dlg-snapshot-remember = Ingat pilihan saya dan jangan tanya lagi
-dlg-snapshot-change = Anda dapat mengubahnya kapan saja di Berkas → Pengaturan → Cuplikan.
+dlg-snapshot-change = Anda dapat mengubahnya kapan saja di Berkas → Pengaturan → Berkas → Cuplikan.
 
 ## Share location (.fdn)
 
@@ -1603,7 +1599,7 @@ help-how-floatexp-text = Setelah sekitar 1e28×, bahkan selisih kecil itu mengal
 help-how-reference = Pemilihan referensi & rebasing
 help-how-reference-text = Referensi dipilih (dinilai dalam presisi tinggi) agar orbitnya tetap berada di dalam tampilan selama mungkin. Ketika selisihnya tumbuh terlalu besar, selisih itu di-“rebase” kembali ke referensi agar tetap akurat.
 help-how-series = Aproksimasi deret
-help-how-series-text = Pada zoom dalam, iterasi-iterasi awal hampir tidak menggeser δ dari referensi, sehingga dapat dihitung sekaligus: δz didekati dengan polinomial pendek dalam δc (orde 3), yang koefisiennya diiterasi di sepanjang referensi. Perender melompat maju ke iterasi terakhir di mana polinomial itu masih akurat untuk seluruh tampilan, lalu beriterasi seperti biasa — menghemat langkah-langkah yang dilompati tanpa mengubah gambar (aktifkan/nonaktifkan di Kontrol ▸ Lanjutan). Mandelbrot dan Multibrot 3–8, rentang terdalam; tidak dengan pewarnaan rata-rata garis / ketaksamaan segitiga / perangkap orbit (yang memerlukan setiap iterasi). Di mana BLA aktif, BLA sudah mencakup lompatan awal ini.
+help-how-series-text = Pada zoom dalam, iterasi-iterasi awal hampir tidak menggeser δ dari referensi, sehingga dapat dihitung sekaligus: δz didekati dengan polinomial pendek dalam δc (orde 3), yang koefisiennya diiterasi di sepanjang referensi. Perender melompat maju ke iterasi terakhir di mana polinomial itu masih akurat untuk seluruh tampilan, lalu beriterasi seperti biasa — menghemat langkah-langkah yang dilompati tanpa mengubah gambar (aktifkan/nonaktifkan di Berkas ▸ Pengaturan ▸ Perenderan). Mandelbrot dan Multibrot 3–8, rentang terdalam; tidak dengan pewarnaan rata-rata garis / ketaksamaan segitiga / perangkap orbit (yang memerlukan setiap iterasi). Di mana BLA aktif, BLA sudah mencakup lompatan awal ini.
 help-how-distance = Estimasi jarak & pencahayaan
 help-how-distance-text = Melacak turunan dz/dc menghasilkan jarak setiap piksel ke batas. Itulah yang menggerakkan pencahayaan relief 3D, pendaran jarak, dan metode pewarnaan “Estimasi jarak” — semuanya valid pada kedalaman zoom berapa pun.
 help-how-safety = Anti-aliasing & keamanan
@@ -2935,7 +2931,6 @@ panel-section-coloring = Pewarnaan
 panel-section-quality = Kualitas
 panel-section-effects = Efek
 panel-section-overlays = Lapisan
-panel-section-advanced = Lanjutan
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = Tentang { $name }
 panel-section-performance = Kinerja
@@ -3434,18 +3429,13 @@ panel-orbit-anim-hover = Luncurkan titik berganti warna yang melaju di sepanjang
 panel-orbit-speed = Kecepatan orbit
 panel-minimap-hover = Ikhtisar kecil tampilan awal dengan penanda “Anda di sini” dan kedalaman zoom. Klik untuk melompat ke suatu wilayah.
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = Akselerator
-panel-performance-tuning = Penyetelan kinerja
 panel-bla = Akselerasi BLA (zoom dalam)
 panel-bla-hover = Aproksimasi bilinear: lompati iterasi di sepanjang orbit pada kedalaman ekstrem (Mandelbrot floatexp, ≥1e28×) — render GPU ~5× lebih cepat, keluaran identik (diverifikasi oleh uji mandiri). Aktif secara bawaan; matikan untuk membandingkan atau jika Anda menemui artefak.
 panel-series-approx = Aproksimasi deret
 panel-series-approx-hover = Mulai perturbasi dari sebuah polinomial untuk melompati iterasi awal, di tempat BLA tidak aktif (kedalaman df32, Multibrot, BLA mati). Keluaran identik; matikan untuk membandingkan.
-panel-glitch-correct = Koreksi glitch (ekspor)
-panel-glitch-correct-hover = Koreksi glitch multireferensi untuk gambar yang diekspor: mendeteksi glitch perturbasi dan merender ulang piksel-piksel itu terhadap referensi tambahan sampai bersih. Aktif secara bawaan. Ekspor hingga ~32 MP (pewarnaan non-aux); gambar yang lebih besar dan tampilan langsung menggunakan jalur biasa. Tidak pernah digunakan untuk tampilan Mandelbrot atau Multibrot (di luar mode Julia): saat diperiksa terhadap perhitungan eksak, koreksi ini tidak memperbaiki apa pun di sana dan memakan hingga 5x waktu ekspor.
 panel-dive-limit = Batas selam
 panel-dive-limit-hover = Kedalaman tempat zoom otomatis (tombol A) berhenti. Hingga ~1e271× zoom meluncur dengan mulus; lebih dalam lagi, zoom beralih ke penyelaman bertahap yang tersendat untuk mencapai kedalaman ekstrem dengan cepat.
 # Followed by two choices, Speed and Quality.
@@ -3470,9 +3460,9 @@ panel-prefer-detail-hover = Saat melakukan zoom atau menggeser, tetap tampilkan 
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = Referensi
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = Kartu grafis kedua
 gpu2-off = Mati
 # Another device on the same graphics card as the window (the default).
@@ -4418,3 +4408,10 @@ cmd-palette-not-for-family = Tidak ditampilkan untuk { $family }.
 cmd-palette-needs-dual = Ditampilkan dalam tampilan ganda: { $path }.
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
 panel-autozoom-group = Zoom otomatis
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = Pengaturan…
+menu-file-settings-open-hover = Tema, ukuran antarmuka, bahasa, perenderan, berkas, dan pembaruan dalam satu jendela.
+settings-group-display = Tampilan
+settings-group-rendering = Perenderan
+settings-group-files = Berkas
+settings-update-track = Jalur rilis

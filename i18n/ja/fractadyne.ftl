@@ -97,11 +97,7 @@ welcome-key-click-does = クリックした点へダイブ（ツールバー）
 welcome-key-m-does = 最寄りのミニブロットへ、その大きさに合う倍率でジャンプ
 welcome-landmarks = ランドマークにジャンプして始めましょう：
 welcome-theme = テーマ
-welcome-watermark = 「Fd」マークを表示
-welcome-watermark-hover = ビューの右下にある小さなブランドマークです。オフにすると、ライブビューとエクスポートした画像から取り除かれます。
 welcome-updates = アップデート
-welcome-check-updates = アップデートを確認
-welcome-check-updates-hover = アプリの起動時に、最新リリースをGitHubに問い合わせます。何もアップロードされません。
 welcome-files = ファイル
 welcome-no-config = （設定フォルダーなし）
 welcome-open = 開く
@@ -189,7 +185,7 @@ menu-settings-updates = アップデート
 menu-settings-updates-stable-hover = 最新の安定版リリース
 menu-settings-updates-beta-hover = プレリリースを含む最新のビルド
 menu-settings-updates-on-launch = 起動時にアップデートを確認
-menu-settings-updates-on-launch-hover = オフの場合は、ヘルプ → 「アップデートを確認」から手動で確認します。
+menu-settings-updates-on-launch-hover = アプリの起動時に、最新リリースをGitHubに問い合わせます。何もアップロードされません。オフの場合は、ヘルプ → 「アップデートを確認」から手動で確認します。
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = スナップショット
 menu-settings-snapshot-ask-hover = 押すたびに選択肢を表示
@@ -541,7 +537,7 @@ dlg-crash-dont-ask-hover = レポートは引き続きローカルに保存さ�
 dlg-second-device-title = 2つ目のグラフィックスデバイスをオフにしますか？
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = 2つ目のグラフィックスデバイス（{ $device }）の使用中に、前回のセッションが予期せず終了しました。これが原因の可能性があります。
-dlg-second-device-note = オフにすると、以前と同じように、ウィンドウを描画しているカードがすべてをレンダリングします。詳細設定 ▸ 2枚目のグラフィックスカードで、再びオンにできます。
+dlg-second-device-note = オフにすると、以前と同じように、ウィンドウを描画しているカードがすべてをレンダリングします。ファイル ▸ 設定 ▸ レンダリング ▸ 2枚目のグラフィックスカードで、再びオンにできます。
 dlg-second-device-off = オフにする
 dlg-second-device-keep = オンのままにする
 
@@ -622,7 +618,7 @@ dlg-snapshot-render-tag = 時間がかかることがあります
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = エクスポート設定でレンダリングします：{ $size }、{ $ss }×スーパーサンプリング、{ $format }。最高品質ですが、深いビューでは数分から数時間かかることがあります。バックグラウンドで実行され、ファイル → 画像をエクスポート…で進行状況の確認やキャンセルができます。
 dlg-snapshot-remember = 選択を記憶して、今後は確認しない
-dlg-snapshot-change = ファイル → 設定 → スナップショットで、いつでも変更できます。
+dlg-snapshot-change = ファイル → 設定 → ファイル → スナップショットで、いつでも変更できます。
 
 ## Share location (.fdn)
 
@@ -1604,7 +1600,7 @@ help-how-floatexp-text = 約1e28×を超えると、そのごく小さな差で�
 help-how-reference = 参照点の選択とリベース
 help-how-reference-text = 参照点は、その軌道ができるだけ長くビュー内にとどまるように選ばれます（高精度でスコアを付けます）。差が大きくなりすぎると、精度を保つために参照軌道へ「リベース」されます。
 help-how-series = 級数近似
-help-how-series-text = ディープズームでは、最初のほうの反復はδを参照軌道からほとんど動かさないため、まとめて計算できます：δzをδcの短い多項式（3次）で近似し、その係数を参照軌道に沿って反復します。レンダラーは、その多項式がビュー全体でまだ正確な最後の反復まで先に飛ばし、そこから通常どおり反復します。飛ばしたステップの分だけ時間が節約され、画像は何も変わりません（コントロール ▸ 詳細設定で切り替え）。対象はMandelbrotとMultibrot 3–8の最も深い範囲で、ストライプ/三角不等式/軌道トラップの着色では使われません（すべての反復が必要なため）。BLAが有効な場合は、BLAがこの初期のスキップをすでに含んでいます。
+help-how-series-text = ディープズームでは、最初のほうの反復はδを参照軌道からほとんど動かさないため、まとめて計算できます：δzをδcの短い多項式（3次）で近似し、その係数を参照軌道に沿って反復します。レンダラーは、その多項式がビュー全体でまだ正確な最後の反復まで先に飛ばし、そこから通常どおり反復します。飛ばしたステップの分だけ時間が節約され、画像は何も変わりません（ファイル ▸ 設定 ▸ レンダリングで切り替え）。対象はMandelbrotとMultibrot 3–8の最も深い範囲で、ストライプ/三角不等式/軌道トラップの着色では使われません（すべての反復が必要なため）。BLAが有効な場合は、BLAがこの初期のスキップをすでに含んでいます。
 help-how-distance = 距離推定と照明
 help-how-distance-text = 導関数dz/dcを追跡すると、各ピクセルの境界までの距離が得られます。これが3Dレリーフ照明、距離グロー、「距離推定」の着色方法を支えており、どれもどのズーム深度でも有効です。
 help-how-safety = アンチエイリアスと安全性
@@ -2936,7 +2932,6 @@ panel-section-coloring = 着色
 panel-section-quality = 品質
 panel-section-effects = エフェクト
 panel-section-overlays = オーバーレイ
-panel-section-advanced = 詳細設定
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = { $name }について
 panel-section-performance = パフォーマンス
@@ -3435,18 +3430,13 @@ panel-orbit-anim-hover = 色が循環する点を、軌道に沿って走らせ�
 panel-orbit-speed = 軌道の速度
 panel-minimap-hover = 「現在地」マーカーとズーム深度を添えた、ホームビューの小さな全体図です。クリックすると、その領域へジャンプします。
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = 高速化
-panel-performance-tuning = パフォーマンス調整
 panel-bla = BLAによる高速化（ディープズーム）
 panel-bla-hover = 双線形近似：極端な深度で軌道全体にわたって反復を飛ばします（floatexpのMandelbrot、1e28×以上）。GPUでのレンダリングが約5倍速く、出力は同一です（セルフテストで検証済み）。既定ではオンです。比較したいときや、アーティファクトが出たときはオフにしてください。
 panel-series-approx = 級数近似
 panel-series-approx-hover = 多項式から摂動を始めて、BLAが働かない場合（df32の深度、Multibrot、BLAがオフ）に最初のほうの反復を飛ばします。出力は同一です。比較するにはオフにしてください。
-panel-glitch-correct = グリッチ補正（エクスポート）
-panel-glitch-correct-hover = エクスポートする画像のための、複数の参照軌道によるグリッチ補正です：摂動のグリッチを検出し、そのピクセルをきれいになるまで追加の参照軌道に対して再レンダリングします。既定ではオンです。約32 MPまでのエクスポートで使われます（補助データを使わない着色の場合）。それより大きな画像とライブビューは通常の方式を使います。MandelbrotやMultibrotのビュー（Juliaモード以外）では使われません：厳密な計算と照合したところ、そこでは何も修正せず、エクスポート時間が最大5倍かかったためです。
 panel-dive-limit = ダイブ上限
 panel-dive-limit-hover = 自動ズーム（Aキー）が止まる深度です。約1e271×まではなめらかに滑るように進み、それより深いところでは、超深度に素早く到達するため、カクカクした段階的なダイブに切り替わります。
 # Followed by two choices, Speed and Quality.
@@ -3471,9 +3461,9 @@ panel-prefer-detail-hover = ズームやパンの間、毎フレーム品質を�
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = 参考資料
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = 2枚目のグラフィックスカード
 gpu2-off = オフ
 # Another device on the same graphics card as the window (the default).
@@ -4424,3 +4414,10 @@ cmd-palette-not-for-family = { $family } では表示されません。
 cmd-palette-needs-dual = デュアルビューで表示されます：{ $path }。
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
 panel-autozoom-group = 自動ズーム
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = 設定…
+menu-file-settings-open-hover = テーマ、UIの大きさ、言語、レンダリング、ファイル、アップデートを1つのウィンドウで設定します。
+settings-group-display = 表示
+settings-group-rendering = レンダリング
+settings-group-files = ファイル
+settings-update-track = リリースの種類

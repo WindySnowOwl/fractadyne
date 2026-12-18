@@ -1169,6 +1169,17 @@ fn palette_fitted(method: ColorMethod, normalize: bool, fit_range: bool) -> bool
 mod palette_fitted_tests;
 
 pub(crate) fn labelled<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    labelled_at(ui, PANEL_LABEL_W, label, add)
+}
+
+/// `labelled` with a label column of `column` points, for a window wider than the panel (the
+/// Settings window).
+pub(crate) fn labelled_at<R>(
+    ui: &mut egui::Ui,
+    column: f32,
+    label: &str,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     ui.horizontal(|ui| {
         // PAD to the column rather than laying the label out inside a fixed-size child: a
         // child `Ui` shrinks to its content, so the controls still began wherever each label
@@ -1176,8 +1187,8 @@ pub(crate) fn labelled<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut 
         // A label wider than the column simply pushes its control right; that is preferable
         // to truncating a name the user needs to read.
         let used = ui.label(label).rect.width();
-        if used < PANEL_LABEL_W {
-            ui.add_space(PANEL_LABEL_W - used);
+        if used < column {
+            ui.add_space(column - used);
         }
         add(ui)
     })
@@ -2537,72 +2548,9 @@ impl FractadyneApp {
                     .on_hover_text(tr!(panel_minimap_hover));
                 });
                 self.note_section(ui, Section::Overlays, &section);
-                // ADVANCED, closed by default. Everything a first-time user should not meet
-                // while looking for how to zoom: the accelerators (whose names - BLA, series
-                // approximation, glitch correction - mean nothing without the theory) and the
-                // performance-tuning sliders that used to sit inside Navigation. "Live render
-                // budget" and "Min motion resolution" are arguably MORE obscure than BLA: BLA can
-                // be ignored safely, whereas a mis-set budget changes behavior with no clue why.
-                let open = self.section_open(ui, Section::Advanced, self.dialogs.uitest_advanced_open);
-                let section = egui::CollapsingHeader::new(tr!(panel_section_advanced))
-                    .id_salt("fractadyne.panel.advanced")
-                    .default_open(false)
-                    .open(open)
-                    .show(ui, |ui| {
-                ui.label(egui::RichText::new(tr!(panel_accelerators)).weak().small());
-                let r = ui.checkbox(&mut self.render_cfg.use_bla, tr!(panel_bla))
-                    .on_hover_text(tr!(panel_bla_hover));
-                self.reveal_mark(ui, id::panel_bla, &r);
-                let r = ui.checkbox(&mut self.render_cfg.series_approx, tr!(panel_series_approx))
-                    .on_hover_text(tr!(panel_series_approx_hover));
-                self.reveal_mark(ui, id::panel_series_approx, &r);
-                let r = ui.checkbox(&mut self.render_cfg.glitch_correct, tr!(panel_glitch_correct))
-                    .on_hover_text(tr!(panel_glitch_correct_hover));
-                self.reveal_mark(ui, id::panel_glitch_correct, &r);
-                ui.separator();
-                ui.label(egui::RichText::new(tr!(panel_performance_tuning)).weak().small());
-                // Live-render work budget: detail-vs-speed for the deep-zoom preview.
-                let r = labelled(ui, &tr!(panel_work_budget), |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut self.render_cfg.work_budget_scale, 0.25..=8.0)
-                            .suffix("×")
-                            .logarithmic(true),
-                    )
-                })
-                .on_hover_text(tr!(panel_work_budget_hover));
-                self.reveal_mark(ui, id::panel_work_budget, &r);
-
-                // Motion sharpness floor: cap how pixelated a continuous deep zoom is allowed to get.
-                let r = labelled(ui, &tr!(panel_min_motion_res), |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut self.render_cfg.min_motion_res, 0.30..=1.0)
-                            .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-                            .custom_parser(|s| {
-                                s.trim().trim_end_matches('%').parse::<f64>().ok().map(|v| {
-                                    if v > 1.0 { v / 100.0 } else { v }
-                                })
-                            }),
-                    )
-                })
-                .on_hover_text(tr!(panel_min_motion_res_hover));
-                self.reveal_mark(ui, id::panel_min_motion_res, &r);
-
-                // Another graphics card for the settle's supersampling (design/multi-gpu-live.md L2).
-                self.second_gpu_row(ui);
-
-                // KF-style stepping: hold the last detailed frame (geometrically tracked) through
-                // motion instead of rendering coarse intermediate frames.
-                let r = ui.checkbox(&mut self.render_cfg.finish_sound, tr!(panel_finish_sound))
-                    .on_hover_text(tr!(panel_finish_sound_hover));
-                self.reveal_mark(ui, id::panel_finish_sound, &r);
-                let r = ui.checkbox(&mut self.render_cfg.prefer_detail, tr!(panel_prefer_detail))
-                    .on_hover_text(tr!(panel_prefer_detail_hover));
-                self.reveal_mark(ui, id::panel_prefer_detail, &r);
-                });
-                self.note_section(ui, Section::Advanced, &section);
-                if self.dialogs.uitest_advanced_open == Some(false) {
-                    self.dialogs.uitest_advanced_open = None; // closed now; clicks rule it again
-                }
+                // The Advanced section's rows (the accelerators, the live render budget, the motion
+                // floor, the second card, the finish sound) are in File ▸ Settings… since stage B1
+                // (design/command-palette.md §4.1), and glitch correction in the Export window alone.
                 // Per-fractal info, LAST and closed by default: it is reference material, not a
                 // control, and it was previously the panel's top section - the most valuable space in
                 // the panel spent on something read once. Its header was also `self.fractal.name()`,

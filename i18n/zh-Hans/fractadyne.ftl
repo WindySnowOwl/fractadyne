@@ -97,11 +97,7 @@ welcome-key-click-does = 深入所单击的点（工具栏）
 welcome-key-m-does = 跳到最近的迷你 Mandelbrot，并以其自身的尺度显示
 welcome-landmarks = 跳到一个地标开始探索：
 welcome-theme = 主题
-welcome-watermark = 显示“Fd”标记
-welcome-watermark-hover = 视图右下角的小品牌标记。关闭后，实时视图和导出的图像中都不再显示它。
 welcome-updates = 更新
-welcome-check-updates = 检查更新
-welcome-check-updates-hover = 程序启动时向 GitHub 查询最新版本。不会上传任何内容。
 welcome-files = 文件
 welcome-no-config = （无配置目录）
 welcome-open = 打开
@@ -189,7 +185,7 @@ menu-settings-updates = 更新
 menu-settings-updates-stable-hover = 最新的稳定版
 menu-settings-updates-beta-hover = 最新版本，包括预发布版
 menu-settings-updates-on-launch = 启动时检查更新
-menu-settings-updates-on-launch-hover = 否则，请通过“帮助 → 检查更新”手动检查。
+menu-settings-updates-on-launch-hover = 程序启动时向 GitHub 查询最新版本。不会上传任何内容。否则，请通过“帮助 → 检查更新”手动检查。
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = 快照
 menu-settings-snapshot-ask-hover = 每次按下时都询问
@@ -541,7 +537,7 @@ dlg-crash-dont-ask-hover = 报告仍会保存在本地，而且“帮助 ▸ 报
 dlg-second-device-title = 关闭第二图形设备？
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = 上一个会话在使用第二图形设备（{ $device }）时意外结束。它可能就是原因。
-dlg-second-device-note = 关闭后，由绘制窗口的显卡渲染所有内容，和以前一样。你可以在“高级 ▸ 第二显卡”中重新开启它。
+dlg-second-device-note = 关闭后，由绘制窗口的显卡渲染所有内容，和以前一样。你可以在“文件 ▸ 设置 ▸ 渲染 ▸ 第二显卡”中重新开启它。
 dlg-second-device-off = 关闭它
 dlg-second-device-keep = 保持开启
 
@@ -622,7 +618,7 @@ dlg-snapshot-render-tag = 可能需要很长时间
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = 按“导出”设置渲染——{ $size }、{ $ss }× 超采样、{ $format }。质量最佳，但深度视图可能需要几分钟到几小时。它在后台运行；“文件 → 导出图像…”会显示进度，并可将其取消。
 dlg-snapshot-remember = 记住我的选择，不再询问
-dlg-snapshot-change = 你可以随时在“文件 → 设置 → 快照”中更改。
+dlg-snapshot-change = 你可以随时在“文件 → 设置 → 文件 → 快照”中更改。
 
 ## Share location (.fdn)
 
@@ -1604,7 +1600,7 @@ help-how-floatexp-text = 大约超过 1e28× 之后，即使是那个微小的�
 help-how-reference = 参考点选择与重定基
 help-how-reference-text = 选择参考点（以高精度评分）时，会让它的轨道尽可能长时间地留在视图之内。当差值变得过大时，它会被“重定基”回参考轨道上，以保持准确。
 help-how-series = 级数近似
-help-how-series-text = 在深度缩放时，最初的迭代几乎不会让 δ 偏离参考轨道，因此可以一次性算出：δz 用一个关于 δc 的短多项式（3 阶）来近似，其系数沿参考轨道迭代得出。渲染器会直接跳到该多项式对整个视图仍然准确的最后一次迭代，然后再正常迭代——省下跳过的步骤，图像毫无变化（在“控制面板 ▸ 高级”中切换）。适用于 Mandelbrot 和 Multibrot 3–8，最深的范围；不适用于条纹 / 三角不等式 / 轨道陷阱着色（它们需要每一次迭代）。在 BLA 生效的地方，它已经包含了这种早期跳过。
+help-how-series-text = 在深度缩放时，最初的迭代几乎不会让 δ 偏离参考轨道，因此可以一次性算出：δz 用一个关于 δc 的短多项式（3 阶）来近似，其系数沿参考轨道迭代得出。渲染器会直接跳到该多项式对整个视图仍然准确的最后一次迭代，然后再正常迭代——省下跳过的步骤，图像毫无变化（在“文件 ▸ 设置 ▸ 渲染”中切换）。适用于 Mandelbrot 和 Multibrot 3–8，最深的范围；不适用于条纹 / 三角不等式 / 轨道陷阱着色（它们需要每一次迭代）。在 BLA 生效的地方，它已经包含了这种早期跳过。
 help-how-distance = 距离估计与光照
 help-how-distance-text = 跟踪导数 dz/dc 可以得到每个像素到边界的距离。3D 浮雕光照、距离辉光和“距离”着色方法都由它驱动——在任何缩放深度下都有效。
 help-how-safety = 抗锯齿与安全
@@ -2936,7 +2932,6 @@ panel-section-coloring = 着色
 panel-section-quality = 质量
 panel-section-effects = 效果
 panel-section-overlays = 叠加层
-panel-section-advanced = 高级
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = 关于 { $name }
 panel-section-performance = 性能
@@ -3435,18 +3430,13 @@ panel-orbit-anim-hover = 让一个颜色循环变化的点沿轨道飞驰而出�
 panel-orbit-speed = 轨道速度
 panel-minimap-hover = 初始视图的小型概览，带有“你在这里”标记和缩放深度。单击它可跳转到某个区域。
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = 加速
-panel-performance-tuning = 性能调整
 panel-bla = BLA 加速（深度缩放）
 panel-bla-hover = 双线性近似：在极深处跳过整条轨道上的迭代（floatexp Mandelbrot，≥1e28×）——GPU 渲染快约 5×，输出完全相同（已由自检验证）。默认开启；如需对比或遇到瑕疵，可将其关闭。
 panel-series-approx = 级数近似
 panel-series-approx-hover = 用多项式为微扰提供初值，以跳过早期的迭代，适用于 BLA 未生效的情况（df32 深度、Multibrot、BLA 关闭）。输出完全相同；如需对比可将其关闭。
-panel-glitch-correct = 失真校正（导出）
-panel-glitch-correct-hover = 针对导出图像的多参考点失真校正：检测微扰失真，并针对额外的参考轨道重新渲染这些像素，直到干净为止。默认开启。适用于约 32 MP 以内的导出（非 aux 着色）；更大的图像和实时视图使用普通路径。从不用于 Mandelbrot 或 Multibrot 视图（Julia 模式之外）：与精确计算对照后发现，它在这些视图上没有修正任何东西，却让导出时间最多变为原来的 5x。
 panel-dive-limit = 深入上限
 panel-dive-limit-hover = 自动缩放（A 键）停止的深度。在约 1e271× 以内，它会平滑地滑行；更深时，它会切换为不连贯的分步深入，以便快速到达极深处。
 # Followed by two choices, Speed and Quality.
@@ -3471,9 +3461,9 @@ panel-prefer-detail-hover = 在缩放或平移时，持续显示上一幅完整�
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = 参考资料
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = 第二显卡
 gpu2-off = 关闭
 # Another device on the same graphics card as the window (the default).
@@ -4417,3 +4407,10 @@ cmd-palette-not-for-family = { $family } 不显示此项。
 cmd-palette-needs-dual = 在双视图中显示：{ $path }。
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
 panel-autozoom-group = 自动缩放
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = 设置…
+menu-file-settings-open-hover = 在一个窗口中设置主题、界面大小、语言、渲染、文件和更新。
+settings-group-display = 显示
+settings-group-rendering = 渲染
+settings-group-files = 文件
+settings-update-track = 发布渠道

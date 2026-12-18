@@ -103,11 +103,7 @@ welcome-key-click-does = пірнути в точку, де клацнули (п
 welcome-key-m-does = перейти до найближчого мініброта в його власному масштабі
 welcome-landmarks = Для початку перейдіть до орієнтира:
 welcome-theme = Тема
-welcome-watermark = Показувати знак «Fd»
-welcome-watermark-hover = Невеликий фірмовий знак у правому нижньому куті вигляду. Якщо вимкнути, його не буде ні в живому вигляді, ні в експортованих зображеннях.
 welcome-updates = Оновлення
-welcome-check-updates = Перевіряти оновлення
-welcome-check-updates-hover = Під час запуску програма запитує в GitHub останній випуск. Нічого не надсилається.
 welcome-files = Файли
 welcome-no-config = (немає теки конфігурації)
 welcome-open = Відкрити
@@ -195,7 +191,7 @@ menu-settings-updates = Оновлення
 menu-settings-updates-stable-hover = Останній стабільний випуск
 menu-settings-updates-beta-hover = Остання збірка, включно з попередніми випусками
 menu-settings-updates-on-launch = Перевіряти оновлення під час запуску
-menu-settings-updates-on-launch-hover = Інакше перевіряйте вручну через Довідка → Перевірити оновлення.
+menu-settings-updates-on-launch-hover = Під час запуску програма запитує в GitHub останній випуск. Нічого не надсилається. Інакше перевіряйте вручну через Довідка → Перевірити оновлення.
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = Знімок
 menu-settings-snapshot-ask-hover = Пропонувати вибір при кожному натисканні
@@ -547,7 +543,7 @@ dlg-crash-dont-ask-hover = Звіти й надалі зберігаються �
 dlg-second-device-title = Вимкнути другий графічний пристрій?
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = Попередній сеанс несподівано завершився, коли використовувався другий графічний пристрій ({ $device }). Можливо, причина в ньому.
-dlg-second-device-note = Коли його вимкнено, усе рендерить карта, що малює вікно, як і раніше. Знову ввімкнути його можна в Додатково ▸ Друга відеокарта.
+dlg-second-device-note = Коли його вимкнено, усе рендерить карта, що малює вікно, як і раніше. Знову ввімкнути його можна в Файл ▸ Налаштування ▸ Рендеринг ▸ Друга відеокарта.
 dlg-second-device-off = Вимкнути
 dlg-second-device-keep = Залишити ввімкненим
 
@@ -628,7 +624,7 @@ dlg-snapshot-render-tag = може тривати довго
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = Рендерить із параметрами експорту — { $size }, суперсемплінг { $ss }×, { $format }. Найкраща якість, але глибокий вигляд може рендеритися від кількох хвилин до кількох годин. Працює у фоновому режимі; Файл → Експортувати зображення… показує поступ і дає змогу скасувати рендер.
 dlg-snapshot-remember = Запамʼятати мій вибір і більше не питати
-dlg-snapshot-change = Змінити це можна будь-коли в меню Файл → Налаштування → Знімок.
+dlg-snapshot-change = Змінити це можна будь-коли в меню Файл → Налаштування → Файли → Знімок.
 
 ## Share location (.fdn)
 
@@ -1712,7 +1708,7 @@ help-how-floatexp-text = Приблизно після 1e28× навіть ця 
 help-how-reference = Вибір опорної точки й перебазування
 help-how-reference-text = Опорну точку вибирають (з оцінкою у високій точності) так, щоб її орбіта якомога довше лишалася в межах вигляду. Коли різниця стає надто великою, її «перебазовують» назад на опорну орбіту, щоб зберегти точність.
 help-how-series = Апроксимація рядом
-help-how-series-text = На глибокому наближенні ранні ітерації ледь зсувають δ від опорної орбіти, тож їх можна обчислити всі разом: δz апроксимується коротким многочленом від δc (3-го порядку), коефіцієнти якого ітеруються вздовж опорної орбіти. Рендерер перескакує вперед до останньої ітерації, на якій цей многочлен ще точний для всього вигляду, а потім ітерує як звичайно — заощаджуючи пропущені кроки без жодної зміни зображення (перемикач у Керування ▸ Додатково). Mandelbrot і Multibrot 3–8, найглибший діапазон; не з розфарбуванням «смуги» / «нерівність трикутника» / «пастка орбіти» (їм потрібна кожна ітерація). Там, де активна BLA, вона вже охоплює цей ранній пропуск.
+help-how-series-text = На глибокому наближенні ранні ітерації ледь зсувають δ від опорної орбіти, тож їх можна обчислити всі разом: δz апроксимується коротким многочленом від δc (3-го порядку), коефіцієнти якого ітеруються вздовж опорної орбіти. Рендерер перескакує вперед до останньої ітерації, на якій цей многочлен ще точний для всього вигляду, а потім ітерує як звичайно — заощаджуючи пропущені кроки без жодної зміни зображення (перемикач у Файл ▸ Налаштування ▸ Рендеринг). Mandelbrot і Multibrot 3–8, найглибший діапазон; не з розфарбуванням «смуги» / «нерівність трикутника» / «пастка орбіти» (їм потрібна кожна ітерація). Там, де активна BLA, вона вже охоплює цей ранній пропуск.
 help-how-distance = Оцінка відстані й освітлення
 help-how-distance-text = Відстеження похідної dz/dc дає відстань кожного пікселя до межі. На ній працюють рельєфне 3D-освітлення, світіння за відстанню і метод розфарбування «відстань» — усе це коректно на будь-якій глибині наближення.
 help-how-safety = Згладжування й безпека
@@ -3188,7 +3184,6 @@ panel-section-coloring = Розфарбування
 panel-section-quality = Якість
 panel-section-effects = Ефекти
 panel-section-overlays = Накладання
-panel-section-advanced = Додатково
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = Про { $name }
 panel-section-performance = Продуктивність
@@ -3705,18 +3700,13 @@ panel-orbit-anim-hover = Запускати вздовж орбіти точку
 panel-orbit-speed = Швидкість орбіти
 panel-minimap-hover = Невеликий огляд початкового вигляду з позначкою «ви тут» і глибиною наближення. Клацніть на ньому, щоб перейти до області.
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = Прискорювачі
-panel-performance-tuning = Налаштування продуктивності
 panel-bla = Прискорення BLA (глибоке наближення)
 panel-bla-hover = Білінійна апроксимація: пропуск ітерацій уздовж усієї орбіти на екстремальній глибині (floatexp Mandelbrot, ≥1e28×) — рендер на GPU ~5× швидший, результат ідентичний (перевірено самотестом). Типово ввімкнено; вимкніть, щоб порівняти, або якщо натрапили на артефакт.
 panel-series-approx = Апроксимація рядом
 panel-series-approx-hover = Ініціалізувати збурення многочленом, щоб пропустити ранні ітерації там, де BLA не активна (глибини df32, Multibrot, BLA вимкнено). Результат ідентичний; вимкніть, щоб порівняти.
-panel-glitch-correct = Виправлення збоїв (експорт)
-panel-glitch-correct-hover = Виправлення збоїв за допомогою кількох опорних орбіт для експортованих зображень: виявляє збої збурення й перерендерює ці пікселі відносно додаткових опорних орбіт, доки не стане чисто. Типово ввімкнено. Експорти до ~32 MP (без допоміжних методів розфарбування); більші зображення й живий вигляд використовують простий шлях. Ніколи не використовується для виглядів Mandelbrot чи Multibrot (поза режимом Жюліа): перевірка за точним обчисленням показала, що там воно нічого не виправляло, а забирало до 5× часу експорту.
 panel-dive-limit = Межа занурення
 panel-dive-limit-hover = Глибина, на якій автонаближення (клавіша A) зупиняється. До ~1e271× воно ковзає плавно; глибше перемикається на уривчасте покрокове занурення, щоб швидко дістатися екстремальної глибини.
 # Followed by two choices, Speed and Quality.
@@ -3741,9 +3731,9 @@ panel-prefer-detail-hover = Під час наближення чи пересу
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = Джерело
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = Друга відеокарта
 gpu2-off = Вимкнено
 # Another device on the same graphics card as the window (the default).
@@ -4758,3 +4748,10 @@ cmd-palette-not-for-family = Не показується для { $family }.
 cmd-palette-needs-dual = Показується в подвійному вигляді: { $path }.
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
 panel-autozoom-group = Автонаближення
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = Налаштування…
+menu-file-settings-open-hover = Тема, розмір інтерфейсу, мова, рендеринг, файли й оновлення в одному вікні.
+settings-group-display = Відображення
+settings-group-rendering = Рендеринг
+settings-group-files = Файли
+settings-update-track = Канал випусків

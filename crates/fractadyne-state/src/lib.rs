@@ -610,8 +610,8 @@ pub struct SessionState {
     /// during motion instead of re-iterating coarse). Default off.
     #[serde(default)]
     pub prefer_detail: bool,
-    /// A second graphics device for the live view (Advanced ▸ Second graphics card): the
-    /// `--list-adapters` number of a Vulkan card, or `same` for a second device on the window's own
+    /// A second graphics device for the live view (Settings ▸ Rendering ▸ Second graphics card):
+    /// the `--list-adapters` number of a Vulkan card, or `same` for a second device on the window's own
     /// card, that renders frames of a moving deep view and some of the supersampling samples while
     /// it settles; `off` for none. Empty = never chosen, which means `same` (the default since
     /// 2026-10-09; before it, empty meant off). `serde(default)` keeps older session files loadable.

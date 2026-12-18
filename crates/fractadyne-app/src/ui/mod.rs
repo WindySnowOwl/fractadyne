@@ -26,8 +26,9 @@ pub(crate) mod textbook;
 mod menus;
 pub(crate) mod language;
 mod panels;
+mod settings_window;
 /// The panel's labeled-row helper, for sections drawn outside `panels` (the Life section).
-pub(crate) use panels::labelled;
+pub(crate) use panels::{labelled, labelled_at};
 /// Records where each frame's clicks land, for the sliders' double-click reset (`update` calls it).
 pub(crate) use panels::note_clicks;
 pub(crate) use dialogs::{crash_dialog_text, open_in_file_manager};

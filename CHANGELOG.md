@@ -12,6 +12,28 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **File ▸ Settings… is a window, with the control panel's Advanced section in it.** The app's
+  preferences were in a File submenu, the panel's Advanced section and the View menu; they are one
+  window now, in groups. What moved:
+  - Display: the theme, UI scale and frame-rate cap (from File ▸ Settings), the language (the
+    toolbar's language menu stays), and Show "Fd" watermark (from the View menu).
+  - Rendering: Live render budget, Min motion resolution, Prefer detail while zooming, Second
+    graphics card, BLA acceleration and Series approximation (from Controls ▸ Advanced).
+  - Files: Snapshot (from File ▸ Settings), Sound when a render finishes (from Controls ▸
+    Advanced) and Reference cache… (from File ▸ Settings).
+  - Updates: the release track, Stable or Beta, and Check for updates on launch (from File ▸
+    Settings).
+  - Reset application state…, red and last (from the File menu).
+
+  Glitch correction is in the Export window alone; it was also in Advanced, though it only ever
+  applied to exports. Ctrl+P finds every row of the window by its label, opens the window and rings
+  the row; the theme, UI scale, frame-rate cap, snapshot and update rows could not be found before.
+  The Welcome window's theme, "Fd" mark, update and language controls are now the Settings window's
+  own, and its "More in File → Settings" line opens the window.
+- **One switch for the "Fd" mark.** View ▸ Show "Fd" watermark and the Welcome window's Show "Fd"
+  mark were two saved switches, and the mark showed only with both on: after turning it off in the
+  Welcome window, the View menu's box stayed ticked and did nothing. It is one switch now, in the
+  Settings window and the Welcome window; a session where either was off keeps the mark off.
 - **The control panel: Quality above Coloring, and auto-zoom's settings in one place.** Quality now
   comes right after Navigate, so Iterations is on screen without scrolling past the coloring's rows.
   Auto-zoom's settings are one group, Auto-zoom, at the end of Navigate, and under that heading their

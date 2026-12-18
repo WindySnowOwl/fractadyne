@@ -1628,8 +1628,8 @@ pub(crate) const CHUNK_CHARGE_DEFAULT: u64 = 1;
 /// run to run, to test that where a walk's passes split never changes a pixel.
 pub(crate) const CHUNK_SHUFFLE_DEFAULT: u64 = 0;
 
-/// 1 = while the view moves, a second graphics card in use (Advanced ▸ Second graphics card, or
-/// `--worker-gpu`) also renders motion refreshes, which the window adopts as the frame it
+/// 1 = while the view moves, a second graphics card in use (Settings ▸ Rendering ▸ Second graphics
+/// card, or `--worker-gpu`) also renders motion refreshes, which the window adopts as the frame it
 /// reprojects when they are newer than the one on screen (`motion_worker`, design/multi-gpu-live.md
 /// L3). 0 = the second card renders settle samples only, for the before/after measurement.
 pub(crate) const WORKER_MOTION_DEFAULT: u64 = 1;

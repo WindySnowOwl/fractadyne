@@ -101,11 +101,7 @@ welcome-key-click-does = tıklanan noktaya dalar (araç çubuğu)
 welcome-key-m-does = en yakın minibrota, kendi ölçeğinde atlar
 welcome-landmarks = Başlamak için ünlü bir konuma atlayın:
 welcome-theme = Tema
-welcome-watermark = “Fd” işaretini göster
-welcome-watermark-hover = Görünümün sağ alt köşesindeki küçük marka işareti. Kapalıyken hem canlı görünümden hem de dışa aktarılan görüntülerden kaldırılır.
 welcome-updates = Güncellemeler
-welcome-check-updates = Güncellemeleri denetle
-welcome-check-updates-hover = Uygulama başlarken GitHub’a en son sürümü sorar. Hiçbir şey gönderilmez.
 welcome-files = Dosyalar
 welcome-no-config = (yapılandırma klasörü yok)
 welcome-open = Aç
@@ -193,7 +189,7 @@ menu-settings-updates = Güncellemeler
 menu-settings-updates-stable-hover = En son kararlı sürüm
 menu-settings-updates-beta-hover = Ön sürümler dahil en son derleme
 menu-settings-updates-on-launch = Açılışta güncellemeleri denetle
-menu-settings-updates-on-launch-hover = Aksi hâlde Yardım → Güncellemeleri denetle ile elle denetleyin.
+menu-settings-updates-on-launch-hover = Uygulama başlarken GitHub’a en son sürümü sorar. Hiçbir şey gönderilmez. Aksi hâlde Yardım → Güncellemeleri denetle ile elle denetleyin.
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = Anlık görüntü
 menu-settings-snapshot-ask-hover = Her basışta seçimi sor
@@ -544,7 +540,7 @@ dlg-crash-dont-ask-hover = Raporlar yine de yerel olarak kaydedilir ve Yardım �
 dlg-second-device-title = İkinci grafik aygıtı kapatılsın mı?
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = Önceki oturum, ikinci bir grafik aygıtı kullanımdayken beklenmedik şekilde sona erdi ({ $device }). Nedeni bu olabilir.
-dlg-second-device-note = Kapalıyken, eskiden olduğu gibi her şeyi pencereyi çizen kart işler. Gelişmiş ▸ İkinci grafik kartı bölümünden yeniden açabilirsiniz.
+dlg-second-device-note = Kapalıyken, eskiden olduğu gibi her şeyi pencereyi çizen kart işler. Dosya ▸ Ayarlar ▸ İşleme ▸ İkinci grafik kartı bölümünden yeniden açabilirsiniz.
 dlg-second-device-off = Kapat
 dlg-second-device-keep = Açık kalsın
 
@@ -625,7 +621,7 @@ dlg-snapshot-render-tag = uzun sürebilir
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = Dışa aktarma ayarlarıyla işler — { $size }, { $ss }× süper örnekleme, { $format }. En iyi kalite, ancak derin bir görünüm dakikalar ile saatler arasında sürebilir. Arka planda çalışır; Dosya → Görüntüyü dışa aktar… ilerlemeyi gösterir ve işlemi iptal edebilir.
 dlg-snapshot-remember = Seçimimi hatırla ve bir daha sorma
-dlg-snapshot-change = Bunu istediğiniz zaman Dosya → Ayarlar → Anlık görüntü bölümünden değiştirebilirsiniz.
+dlg-snapshot-change = Bunu istediğiniz zaman Dosya → Ayarlar → Dosyalar → Anlık görüntü bölümünden değiştirebilirsiniz.
 
 ## Share location (.fdn)
 
@@ -1611,7 +1607,7 @@ help-how-floatexp-text = Yaklaşık 1e28× ötesinde o küçük fark bile 32 bit
 help-how-reference = Referans seçimi ve yeniden tabanlama
 help-how-reference-text = Referans, yörüngesi mümkün olduğunca uzun süre görünümün içinde kalacak şekilde seçilir (yüksek hassasiyetle puanlanır). Fark çok büyüdüğünde, doğru kalmak için referansa geri “yeniden tabanlanır”.
 help-how-series = Seri yaklaşımı
-help-how-series-text = Derin yakınlaştırmada ilk yinelemeler δ farkını referanstan neredeyse hiç uzaklaştırmaz, bu yüzden hepsi bir kerede hesaplanabilir: δz, katsayıları referans boyunca yinelenen, δc cinsinden kısa bir polinomla (3. dereceden) yaklaşık olarak hesaplanır. İşleyici, bu polinomun tüm görünüm için hâlâ doğru olduğu son yinelemeye kadar ileri atlar, ardından normal şekilde yineler — atlanan adımları, görüntüyü değiştirmeden kazandırır (Denetimler ▸ Gelişmiş bölümünden açılıp kapatılır). Mandelbrot ve Multibrot 3–8, en derin aralık; şerit / üçgen eşitsizliği / yörünge tuzağı renklendirmesiyle kullanılmaz (bunlar her yinelemeye ihtiyaç duyar). BLA’nın etkin olduğu yerde BLA bu erken atlamayı zaten kapsar.
+help-how-series-text = Derin yakınlaştırmada ilk yinelemeler δ farkını referanstan neredeyse hiç uzaklaştırmaz, bu yüzden hepsi bir kerede hesaplanabilir: δz, katsayıları referans boyunca yinelenen, δc cinsinden kısa bir polinomla (3. dereceden) yaklaşık olarak hesaplanır. İşleyici, bu polinomun tüm görünüm için hâlâ doğru olduğu son yinelemeye kadar ileri atlar, ardından normal şekilde yineler — atlanan adımları, görüntüyü değiştirmeden kazandırır (Dosya ▸ Ayarlar ▸ İşleme bölümünden açılıp kapatılır). Mandelbrot ve Multibrot 3–8, en derin aralık; şerit / üçgen eşitsizliği / yörünge tuzağı renklendirmesiyle kullanılmaz (bunlar her yinelemeye ihtiyaç duyar). BLA’nın etkin olduğu yerde BLA bu erken atlamayı zaten kapsar.
 help-how-distance = Uzaklık tahmini ve aydınlatma
 help-how-distance-text = dz/dc türevini izlemek, her pikselin sınıra olan uzaklığını verir. Bu; 3B kabartma aydınlatmasını, uzaklık parıltısını ve “uzaklık” renklendirme yöntemini besler — hepsi her yakınlaştırma derinliğinde geçerlidir.
 help-how-safety = Kenar yumuşatma ve güvenlik
@@ -3015,7 +3011,6 @@ panel-section-coloring = Renklendirme
 panel-section-quality = Kalite
 panel-section-effects = Efektler
 panel-section-overlays = Kaplamalar
-panel-section-advanced = Gelişmiş
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = { $name } hakkında
 panel-section-performance = Performans
@@ -3514,18 +3509,13 @@ panel-orbit-anim-hover = Yörünge boyunca renk değiştiren bir noktayı yarı�
 panel-orbit-speed = Yörünge hızı
 panel-minimap-hover = “Buradasınız” işaretiyle ve yakınlaştırma derinliğiyle küçük bir başlangıç görünümü özeti. Bir bölgeye atlamak için tıklayın.
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = Hızlandırıcılar
-panel-performance-tuning = Performans ayarı
 panel-bla = BLA hızlandırma (derin yakınlaştırma)
 panel-bla-hover = Çift doğrusal yaklaşım: aşırı derinlikte yörünge boyunca yinelemeleri atlar (floatexp Mandelbrot, ≥1e28×) — ~5× daha hızlı GPU işlemesi, aynı çıktı (öz sınama ile doğrulanmıştır). Varsayılan olarak açık; karşılaştırmak için ya da bir görüntü kusuruyla karşılaşırsanız kapatın.
 panel-series-approx = Seri yaklaşımı
 panel-series-approx-hover = BLA’nın etkin olmadığı yerlerde (df32 derinlikleri, Multibrot, BLA kapalı) ilk yinelemeleri atlamak için pertürbasyonu bir polinomdan başlatır. Çıktı aynıdır; karşılaştırmak için kapatın.
-panel-glitch-correct = Bozulma düzeltme (dışa aktarma)
-panel-glitch-correct-hover = Dışa aktarılan görüntüler için çoklu referanslı bozulma düzeltme: pertürbasyon bozulmalarını algılar ve bu pikselleri temiz olana kadar ek referanslara karşı yeniden işler. Varsayılan olarak açık. ~32 MP’ye kadar dışa aktarmalar (aux olmayan renklendirme); daha büyük görüntüler ve canlı görünüm düz yolu kullanır. Mandelbrot ya da Multibrot görünümlerinde (Julia modu dışında) hiç kullanılmaz: kesin bir hesaplamayla karşılaştırıldığında orada hiçbir şeyi düzeltmedi ve dışa aktarma süresinin 5 katına kadar zaman aldı.
 panel-dive-limit = Dalış sınırı
 panel-dive-limit-hover = Otomatik yakınlaştırmanın (A tuşu) durduğu derinlik. ~1e271× düzeyine kadar akıcı biçimde süzülür; daha derinde, aşırı derinliğe hızla ulaşmak için kesik kesik, basamaklı bir dalışa geçer.
 # Followed by two choices, Speed and Quality.
@@ -3550,9 +3540,9 @@ panel-prefer-detail-hover = Yakınlaştırırken ya da kaydırırken, her karede
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = Başvuru
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = İkinci grafik kartı
 gpu2-off = Kapalı
 # Another device on the same graphics card as the window (the default).
@@ -4538,3 +4528,10 @@ cmd-palette-not-for-family = { $family } için gösterilmez.
 cmd-palette-needs-dual = Çift görünümde gösterilir: { $path }.
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
 panel-autozoom-group = Otomatik yakınlaştırma
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = Ayarlar…
+menu-file-settings-open-hover = Tema, arayüz boyutu, dil, işleme, dosyalar ve güncellemeler tek pencerede.
+settings-group-display = Görünüm
+settings-group-rendering = İşleme
+settings-group-files = Dosyalar
+settings-update-track = Sürüm kanalı

@@ -542,3 +542,51 @@ rows, and a third of a pixel more or less of panel (942.31 against 942.0, measur
 the check prints both sizes and the view's when it fails. Rounding to 16 rows was tried first and
 undone: an export at the size is framed by its own aspect while the view's read is stretched to it,
 and at 240 rows (1% off) `basin-export-is-the-view` measured 3.23 against its 3.0 limit (1.67 before).
+
+## 13. Built: stage B1 (2026-12-17, `feat/settings-window`)
+
+`ui/settings_window.rs`: File ▸ Settings… opens a window in place of the submenu, with §4.1's
+groups: Display (theme, UI scale, frame-rate cap, language, the "Fd" watermark), Rendering (live
+render budget, minimum motion resolution, prefer detail while zooming, second graphics card, BLA,
+series approximation), Files (snapshot, the finish sound, Reference cache…), Updates (the release
+track, check on launch), then Reset application state…, red and last. The panel's Advanced section,
+the File menu's submenu and its Reset application state, and View ▸ Show "Fd" watermark are gone.
+Glitch correction is in the Export window alone. 6 new messages in all 15 languages, 9 dropped; the
+Help text on series approximation, the second card's off notice and the snapshot dialog's note name
+the new places, built from each language's own words.
+
+Where it differs from §4.1:
+
+- **The sound when a render finishes is in Files**, beside the snapshot: it was in Advanced, which
+  §4.1's table did not list.
+- **Reset application state came from the File menu itself**, not its Settings submenu (the table's
+  "From"): it was a File item. The palette's command for it now says it lives in File ▸ Settings.
+- **The Welcome window's controls are the Settings window's functions** (`theme_choice`,
+  `watermark_checkbox`, `update_on_launch_checkbox`, `update_track_choice`, `language_combo`), so
+  each is one control with one label. Its "More in File → Settings" line, a pointer while Settings
+  was a submenu nothing could open, now opens the window.
+- ⛔**The "Fd" mark had two saved switches**: View's (`watermark`) and the Welcome window's
+  (`show_watermark`), and it showed only with both on, so after turning it off at first run the
+  View menu's box stayed ticked and did nothing. One switch now: a session loads it as both, and
+  saves it under both keys, so an older build reads it the same way.
+- **A setting can live in a window.** `Section` gained the window's four groups and the Export
+  window; `Section::host` says which surface Enter opens (`Host::Panel`, `Settings`, `Export`), and
+  the palette shows "Settings ▸ Rendering" or "File ▸ Export image…" as the row's place. The
+  update hover texts were two (the Welcome window's consent sentence, the submenu's "check by hand"):
+  they are one, the two sentences together.
+
+Checks: the unit tests follow a row from any source to the function that draws it (the panel's,
+`settings_rows`, `draw_export_dialog`) and require it inside its section (a window group runs from
+its heading to the next); the drift guard reads the Settings window too, so a row added there
+without a setting fails it. Walk: `settings-window` expects the window wholly on screen with every
+row in view; `palette-reveal-settings` ("series approx") expects the window opened and the row
+ringed; `palette-reveal-export` ("glitch") the same in the Export window. Sabotaged: series
+approximation's entry left on Files, and the export row not ringed (each unit test named its
+setting); Enter not opening the window, and the window held to 120 points (each walk check failed,
+the export step passed).
+
+⛔Found by the walk on its first run: the window stopped at Release track, Check for updates on
+launch and Reset below the fold, at 1280x800 with 660 points to spare. An egui window keeps the size
+it had, and a scroll area takes only the height it is given, so the window never grew past where it
+started. `min_scrolled_height` with the same limit as `max_height` makes the scroll area ask for its
+content's height, up to the limit.

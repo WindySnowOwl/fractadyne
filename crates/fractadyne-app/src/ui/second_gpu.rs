@@ -1,8 +1,8 @@
-//! Advanced ▸ Second graphics card: another device for the live view (`design/multi-gpu-live.md`
-//! L2, L3). The window's card still draws everything; the other device renders frames of a moving
-//! view and some of the jittered samples that sharpen a deep view after it stops moving. It can be
-//! another card, or a second device on the window's own card, which adds no GPU but renders
-//! without waiting for the screen's frames.
+//! Settings ▸ Rendering ▸ Second graphics card: another device for the live view
+//! (`design/multi-gpu-live.md` L2, L3). The window's card still draws everything; the other
+//! device renders frames of a moving view and some of the jittered samples that sharpen a deep view
+//! after it stops moving. It can be another card, or a second device on the window's own card,
+//! which adds no GPU but renders without waiting for the screen's frames.
 
 use crate::gpu_worker::{second_card_choices, WorkerState, OFF, SAME_CARD};
 use crate::FractadyneApp;
@@ -48,9 +48,9 @@ impl FractadyneApp {
                 .and_then(|c| c.iter().find(|(n, _)| n.to_string() == v))
                 .map_or_else(|| tr!(gpu2_card_n, number = v), |(_, name)| name.clone()), // the list shows the numbers
         };
-        let row = crate::ui::labelled(ui, &tr!(gpu2_label), |ui| {
-            // The label is wider than the panel's label column, so size to what is left of the row
-            // (a fixed width ran past the panel's edge) and let a long card name end in an ellipsis.
+        let row = crate::ui::labelled_at(ui, super::settings_window::COLUMN, &tr!(gpu2_label), |ui| {
+            // Size to what is left of the row (a fixed width ran past the panel's edge when this
+            // row was in the panel) and let a long card name end in an ellipsis.
             egui::ComboBox::from_id_salt("second_gpu")
                 .width((ui.available_width() - 8.0).clamp(80.0, 180.0))
                 .truncate()
@@ -77,9 +77,6 @@ impl FractadyneApp {
         .on_hover_text(tr!(gpu2_hover));
         if shown != effective {
             self.render_cfg.worker_gpu = shown;
-        }
-        if self.dialogs.uitest_advanced_open == Some(true) {
-            row.scroll_to_me(Some(egui::Align::Center)); // the walk's screenshot of this row
         }
         // The command palette's mark (design/command-palette.md §3.6).
         self.reveal_mark(ui, crate::i18n::id::gpu2_label, &row);

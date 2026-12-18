@@ -256,7 +256,7 @@ impl FractadyneApp {
             return;
         }
         let mut open = self.dialogs.welcome_open;
-        let (mut dismiss, mut open_help) = (false, false);
+        let (mut dismiss, mut open_help, mut open_settings) = (false, false, false);
         let mut goto: Option<(&str, &str, &str, f64)> = None;
         egui::Window::new(tr!(welcome_title))
             .id(egui::Id::new("fractadyne.welcome"))
@@ -305,33 +305,27 @@ impl FractadyneApp {
                 // welcome screen that grows into a settings panel is a wall between the user and
                 // the fractal, and the landmark buttons above are what actually get them moving.
                 //
-                // Theme and update track are NOT new here; they already live in File → Settings.
-                // They are surfaced because first run is when people want them and least know
-                // where to look. The other two rows are orientation, not settings.
+                // Theme and update track are NOT new here; they live in File → Settings…, and each
+                // is drawn by the Settings window's own function, so it is one control in both
+                // places (design/command-palette.md §4.1). They are surfaced because first run is
+                // when people want them and least know where to look. The other two rows are
+                // orientation, not settings.
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(tr!(welcome_theme)).weak().small());
-                    for m in [crate::theme::ThemeMode::Dark, crate::theme::ThemeMode::Light] {
-                        if ui.selectable_label(self.theme == m, m.label()).clicked() {
-                            self.theme = m;
-                            crate::theme::apply_theme(ui.ctx(), m);
-                        }
-                    }
+                    self.theme_choice(ui);
                     ui.add_space(12.0);
                     // The brand-mark opt-out belongs at first run, not in a menu: someone who is
                     // going to publish frames wants that choice BEFORE they render, not after
                     // finding it later. Applies to the live view and to exports.
-                    ui.checkbox(&mut self.show_watermark, tr!(welcome_watermark)).on_hover_text(tr!(welcome_watermark_hover));
+                    self.watermark_checkbox(ui);
                 });
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(tr!(welcome_updates)).weak().small());
                     // ⚠The one CONSENT item on this screen: a network request the app makes on the
                     // user's behalf. That belongs at first run rather than buried in a menu.
-                    ui.checkbox(&mut self.update_check_on_launch, tr!(welcome_check_updates))
-                        .on_hover_text(tr!(welcome_check_updates_hover));
+                    self.update_on_launch_checkbox(ui);
                     if self.update_check_on_launch {
-                        for t in crate::update::UpdateTrack::ALL {
-                            ui.selectable_value(&mut self.update_track, t, t.label());
-                        }
+                        self.update_track_choice(ui);
                     }
                 });
                 ui.add_space(4.0);
@@ -379,17 +373,20 @@ impl FractadyneApp {
                         if ui.button(tr!(welcome_open_help)).clicked() {
                             open_help = true;
                         }
-                        // A pointer, not a button: Settings is a submenu, so a button here could not
-                        // actually open it, and a control that cannot deliver is worse than none.
+                        // It was a pointer, not a button, while Settings was a submenu a button could
+                        // not open. Settings is a window now (stage B1), so the line opens it; a
+                        // link, so it still reads as the pointer it was, and wraps in the room left.
                         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(tr!(welcome_more_in_settings, icon = crate::icons::SETTINGS))
-                                        .weak()
-                                        .small(),
-                                )
-                                .wrap(),
-                            );
+                            let more = egui::Label::new(
+                                egui::RichText::new(tr!(welcome_more_in_settings, icon = crate::icons::SETTINGS))
+                                    .small()
+                                    .color(ui.visuals().hyperlink_color),
+                            )
+                            .wrap()
+                            .sense(egui::Sense::click());
+                            if ui.add(more).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                open_settings = true;
+                            }
                         });
                     });
                 });
@@ -403,8 +400,12 @@ impl FractadyneApp {
             self.dialogs.help_open = true;
             dismiss = true;
         }
-        // The window's own [x], "Get started", a landmark, or opening Help all dismiss it. Persist
-        // happens via the session save (welcome_seen = !welcome_open).
+        if open_settings {
+            self.dialogs.settings_open = true;
+            dismiss = true;
+        }
+        // The window's own [x], "Get started", a landmark, or opening Help or Settings dismiss it.
+        // Persist happens via the session save (welcome_seen = !welcome_open).
         self.dialogs.welcome_open = open && !dismiss;
     }
 
@@ -2412,8 +2413,12 @@ impl FractadyneApp {
                 }
                 ui.checkbox(&mut self.show_location, tr!(dlg_export_hud))
                     .on_hover_text(tr!(dlg_export_hud_hover));
-                ui.checkbox(&mut self.render_cfg.glitch_correct, tr!(dlg_export_glitch))
+                // Glitch correction's only home since stage B1 (design/command-palette.md §4.1): an
+                // export option. Ctrl+P finds it here.
+                let r = ui
+                    .checkbox(&mut self.render_cfg.glitch_correct, tr!(dlg_export_glitch))
                     .on_hover_text(tr!(dlg_export_glitch_hover));
+                self.reveal_mark(ui, crate::i18n::id::dlg_export_glitch, &r);
                 if self.viewport.magnification() >= PERT_FE_THRESHOLD {
                     ui.label(
                         egui::RichText::new(tr!(dlg_export_deep_note))

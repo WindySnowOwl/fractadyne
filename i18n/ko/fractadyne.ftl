@@ -97,11 +97,7 @@ welcome-key-click-does = 클릭한 지점으로 다이브(도구 모음)
 welcome-key-m-does = 가장 가까운 미니브로트로, 그 크기에 맞춰 이동
 welcome-landmarks = 랜드마크로 이동해 시작하기:
 welcome-theme = 테마
-welcome-watermark = “Fd” 마크 표시
-welcome-watermark-hover = 뷰 오른쪽 아래의 작은 브랜드 마크입니다. 끄면 라이브 뷰와 내보낸 이미지에서 사라집니다.
 welcome-updates = 업데이트
-welcome-check-updates = 업데이트 확인
-welcome-check-updates-hover = 앱이 시작될 때 GitHub에 최신 릴리스를 묻습니다. 아무것도 업로드하지 않습니다.
 welcome-files = 파일
 welcome-no-config = (설정 디렉터리 없음)
 welcome-open = 열기
@@ -189,7 +185,7 @@ menu-settings-updates = 업데이트
 menu-settings-updates-stable-hover = 최신 안정 릴리스
 menu-settings-updates-beta-hover = 사전 릴리스를 포함한 최신 빌드
 menu-settings-updates-on-launch = 시작할 때 업데이트 확인
-menu-settings-updates-on-launch-hover = 끄면 도움말 → 업데이트 확인에서 직접 확인합니다.
+menu-settings-updates-on-launch-hover = 앱이 시작될 때 GitHub에 최신 릴리스를 묻습니다. 아무것도 업로드하지 않습니다. 끄면 도움말 → 업데이트 확인에서 직접 확인합니다.
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = 스냅샷
 menu-settings-snapshot-ask-hover = 누를 때마다 선택지 표시
@@ -540,7 +536,7 @@ dlg-crash-dont-ask-hover = 보고서는 계속 이 컴퓨터에 저장되며, �
 dlg-second-device-title = 두 번째 그래픽 장치를 끄시겠습니까?
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = 두 번째 그래픽 장치({ $device })를 사용하는 중에 이전 세션이 예기치 않게 종료되었습니다. 그 장치가 원인일 수 있습니다.
-dlg-second-device-note = 끄면 이전처럼 창을 그리는 카드가 모든 것을 렌더링합니다. 고급 ▸ 두 번째 그래픽 카드에서 다시 켤 수 있습니다.
+dlg-second-device-note = 끄면 이전처럼 창을 그리는 카드가 모든 것을 렌더링합니다. 파일 ▸ 설정 ▸ 렌더링 ▸ 두 번째 그래픽 카드에서 다시 켤 수 있습니다.
 dlg-second-device-off = 끄기
 dlg-second-device-keep = 켜 두기
 
@@ -621,7 +617,7 @@ dlg-snapshot-render-tag = 오래 걸릴 수 있음
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = 내보내기 설정으로 렌더링합니다 — { $size }, { $ss }× 슈퍼샘플링, { $format }. 최고 품질이지만 깊은 뷰는 몇 분에서 몇 시간이 걸릴 수 있습니다. 백그라운드에서 실행되며, 파일 → 이미지 내보내기…에서 진행 상황을 보고 취소할 수 있습니다.
 dlg-snapshot-remember = 선택을 기억하고 다시 묻지 않기
-dlg-snapshot-change = 파일 → 설정 → 스냅샷에서 언제든 바꿀 수 있습니다.
+dlg-snapshot-change = 파일 → 설정 → 파일 → 스냅샷에서 언제든 바꿀 수 있습니다.
 
 ## Share location (.fdn)
 
@@ -1603,7 +1599,7 @@ help-how-floatexp-text = 약 1e28×를 넘으면 그 작은 차이조차 32비�
 help-how-reference = 기준점 선택과 리베이스
 help-how-reference-text = 기준점은 그 궤도가 가능한 한 오래 뷰 안에 머물도록 (높은 정밀도로 점수를 매겨) 고릅니다. 차이가 너무 커지면 정확성을 유지하기 위해 다시 기준 궤도로 “리베이스”합니다.
 help-how-series = 급수 근사
-help-how-series-text = 딥 줌에서는 초기 반복이 δ를 기준점에서 거의 움직이지 않으므로, 한꺼번에 계산할 수 있습니다: δz를 δc에 대한 짧은 다항식(3차)으로 근사하며, 그 계수는 기준 궤도를 따라 반복합니다. 렌더러는 그 다항식이 뷰 전체에서 여전히 정확한 마지막 반복까지 건너뛴 다음 평소대로 반복합니다 — 건너뛴 단계만큼 절약하면서 이미지는 바뀌지 않습니다(컨트롤 ▸ 고급에서 켜고 끔). Mandelbrot과 Multibrot 3–8, 가장 깊은 범위에서 동작하며, 스트라이프 / 삼각 부등식 / 궤도 트랩 채색과는 함께 쓰지 않습니다(이 방식들은 모든 반복이 필요합니다). BLA가 동작하는 곳에서는 BLA가 이미 이 초기 건너뛰기를 포함합니다.
+help-how-series-text = 딥 줌에서는 초기 반복이 δ를 기준점에서 거의 움직이지 않으므로, 한꺼번에 계산할 수 있습니다: δz를 δc에 대한 짧은 다항식(3차)으로 근사하며, 그 계수는 기준 궤도를 따라 반복합니다. 렌더러는 그 다항식이 뷰 전체에서 여전히 정확한 마지막 반복까지 건너뛴 다음 평소대로 반복합니다 — 건너뛴 단계만큼 절약하면서 이미지는 바뀌지 않습니다(파일 ▸ 설정 ▸ 렌더링에서 켜고 끔). Mandelbrot과 Multibrot 3–8, 가장 깊은 범위에서 동작하며, 스트라이프 / 삼각 부등식 / 궤도 트랩 채색과는 함께 쓰지 않습니다(이 방식들은 모든 반복이 필요합니다). BLA가 동작하는 곳에서는 BLA가 이미 이 초기 건너뛰기를 포함합니다.
 help-how-distance = 거리 추정과 조명
 help-how-distance-text = 도함수 dz/dc를 추적하면 각 픽셀에서 경계까지의 거리를 얻습니다. 이것이 3D 입체 조명, 거리 글로우, “거리 추정” 채색 방식을 가능하게 하며 — 모두 어떤 줌 깊이에서도 유효합니다.
 help-how-safety = 안티앨리어싱과 안전장치
@@ -2935,7 +2931,6 @@ panel-section-coloring = 채색
 panel-section-quality = 품질
 panel-section-effects = 효과
 panel-section-overlays = 오버레이
-panel-section-advanced = 고급
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = { $name } 정보
 panel-section-performance = 성능
@@ -3434,18 +3429,13 @@ panel-orbit-anim-hover = 색이 순환하는 점을 궤도를 따라 달려가�
 panel-orbit-speed = 궤도 속도
 panel-minimap-hover = “현재 위치” 표시와 줌 깊이가 나타나는 작은 홈 뷰 개요입니다. 클릭하면 해당 영역으로 이동합니다.
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = 가속
-panel-performance-tuning = 성능 조정
 panel-bla = BLA 가속(딥 줌)
 panel-bla-hover = 쌍선형 근사: 극한 깊이에서 궤도 전체에 걸쳐 반복을 건너뜁니다(floatexp Mandelbrot, ≥1e28×) — GPU 렌더링이 약 5배 빨라지며, 출력은 동일합니다(자체 테스트로 검증). 기본값은 켜짐입니다. 비교하거나 결함을 발견하면 끄십시오.
 panel-series-approx = 급수 근사
 panel-series-approx-hover = 다항식으로 섭동의 초깃값을 정해, BLA가 동작하지 않는 곳(df32 깊이, Multibrot, BLA 꺼짐)에서 초기 반복을 건너뜁니다. 출력은 동일하며, 비교하려면 끄십시오.
-panel-glitch-correct = 글리치 보정(내보내기)
-panel-glitch-correct-hover = 내보낸 이미지에 대한 다중 기준점 글리치 보정: 섭동 글리치를 감지하고 그 픽셀을 깨끗해질 때까지 추가 기준점으로 다시 렌더링합니다. 기본값은 켜짐입니다. 약 32 MP까지의 내보내기에 적용되며(보조 채색이 아닌 경우), 더 큰 이미지와 라이브 뷰는 일반 경로를 사용합니다. Mandelbrot나 Multibrot 뷰(Julia 모드 밖)에는 사용하지 않습니다: 정확한 계산과 비교해 보니 그곳에서는 아무것도 고치지 못하면서 내보내기 시간이 최대 5배 늘었습니다.
 panel-dive-limit = 다이브 한도
 panel-dive-limit-hover = 자동 줌(A 키)이 멈추는 깊이입니다. 약 1e271×까지는 부드럽게 미끄러지듯 들어가고, 그보다 깊으면 극한 깊이에 빨리 닿도록 끊기는 단계식 다이브로 바뀝니다.
 # Followed by two choices, Speed and Quality.
@@ -3470,9 +3460,9 @@ panel-prefer-detail-hover = 줌하거나 이동하는 동안, 매 프레임 낮�
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = 참고 자료
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = 두 번째 그래픽 카드
 gpu2-off = 끄기
 # Another device on the same graphics card as the window (the default).
@@ -4417,3 +4407,10 @@ cmd-palette-not-for-family = { $family }에서는 표시되지 않습니다.
 cmd-palette-needs-dual = 이중 보기에서 표시됩니다: { $path }.
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
 panel-autozoom-group = 자동 줌
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = 설정…
+menu-file-settings-open-hover = 테마, 인터페이스 크기, 언어, 렌더링, 파일, 업데이트를 한 창에서 설정합니다.
+settings-group-display = 표시
+settings-group-rendering = 렌더링
+settings-group-files = 파일
+settings-update-track = 릴리스 채널

@@ -421,22 +421,34 @@ impl FractadyneApp {
 
     /// The welcome window's language row: the same list as the language menu.
     pub(crate) fn welcome_language_row(&mut self, ui: &mut egui::Ui) {
-        let mut pick = None;
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(tr!(welcome_language)).weak().small());
-            egui::ComboBox::from_id_salt("fractadyne.welcome.language")
-                .selected_text(format!("{}  {}", crate::icons::LANGUAGES, self.language.current_name()))
-                .show_ui(ui, |ui| {
-                    for i in &self.language.installed {
-                        if ui.selectable_label(i.tag == self.language.tag, i.menu_label()).clicked() {
-                            pick = Some(i.tag.clone());
-                        }
-                    }
-                });
+            self.language_combo(ui, "fractadyne.welcome.language");
         });
+    }
+
+    /// The language list as a dropdown, the Welcome window's and the Settings window's one control
+    /// (design/command-palette.md §4.1): each language in its own name. `salt` keeps the two apart.
+    pub(crate) fn language_combo(&mut self, ui: &mut egui::Ui, salt: &str) -> egui::Response {
+        let mut pick = None;
+        let r = egui::ComboBox::from_id_salt(salt)
+            .selected_text(format!(
+                "{}  {}",
+                crate::icons::LANGUAGES,
+                self.language.current_name()
+            ))
+            .show_ui(ui, |ui| {
+                for i in &self.language.installed {
+                    if ui.selectable_label(i.tag == self.language.tag, i.menu_label()).clicked() {
+                        pick = Some(i.tag.clone());
+                    }
+                }
+            })
+            .response;
         if let Some(t) = pick {
             self.language.choose(&t);
         }
+        r
     }
 }
 

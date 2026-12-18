@@ -101,11 +101,7 @@ welcome-key-click-does = sumergirse en el punto pulsado (barra de herramientas)
 welcome-key-m-does = saltar al minibrot más cercano, a su propia escala
 welcome-landmarks = Salta a un lugar destacado para empezar:
 welcome-theme = Tema
-welcome-watermark = Mostrar la marca «Fd»
-welcome-watermark-hover = La pequeña marca en la esquina inferior derecha de la vista. Si se desactiva, desaparece de la vista en vivo y de las imágenes exportadas.
 welcome-updates = Actualizaciones
-welcome-check-updates = Buscar actualizaciones
-welcome-check-updates-hover = Pregunta a GitHub por la última versión al iniciar la aplicación. No se envía nada.
 welcome-files = Archivos
 welcome-no-config = (sin carpeta de configuración)
 welcome-open = Abrir
@@ -193,7 +189,7 @@ menu-settings-updates = Actualizaciones
 menu-settings-updates-stable-hover = Última versión estable
 menu-settings-updates-beta-hover = Última compilación, incluidas las versiones preliminares
 menu-settings-updates-on-launch = Buscar actualizaciones al iniciar
-menu-settings-updates-on-launch-hover = Si no, búscalas a mano con Ayuda → Buscar actualizaciones.
+menu-settings-updates-on-launch-hover = Pregunta a GitHub por la última versión al iniciar la aplicación. No se envía nada. Si no, búscalas a mano con Ayuda → Buscar actualizaciones.
 # Followed by its shortcut, (Ctrl+S).
 menu-settings-snapshot = Instantánea
 menu-settings-snapshot-ask-hover = Ofrecer la elección en cada pulsación
@@ -545,7 +541,7 @@ dlg-crash-dont-ask-hover = Los informes se siguen guardando localmente, y Ayuda 
 dlg-second-device-title = ¿Desactivar el segundo dispositivo gráfico?
 # $device: the graphics device's name and details, as the system gives them.
 dlg-second-device-intro = La sesión anterior terminó de forma inesperada mientras se usaba un segundo dispositivo gráfico ({ $device }). Puede ser la causa.
-dlg-second-device-note = Con él desactivado, la tarjeta que dibuja la ventana lo renderiza todo, como antes. Puedes volver a activarlo en Avanzado ▸ Segunda tarjeta gráfica.
+dlg-second-device-note = Con él desactivado, la tarjeta que dibuja la ventana lo renderiza todo, como antes. Puedes volver a activarlo en Archivo ▸ Configuración ▸ Renderizado ▸ Segunda tarjeta gráfica.
 dlg-second-device-off = Desactivarlo
 dlg-second-device-keep = Mantenerlo activado
 
@@ -626,7 +622,7 @@ dlg-snapshot-render-tag = puede tardar mucho
 # $size: the image size, as 1920×1080; $ss: the supersampling factor (1–4); $format: PNG or EXR.
 dlg-snapshot-render-note = Renderiza con los ajustes de exportación: { $size }, supermuestreo { $ss }×, { $format }. La mejor calidad, pero una vista profunda puede tardar de minutos a horas. Se ejecuta en segundo plano; Archivo → Exportar imagen… muestra el progreso y permite cancelarlo.
 dlg-snapshot-remember = Recordar mi elección y no volver a preguntar
-dlg-snapshot-change = Puedes cambiarlo en cualquier momento en Archivo → Configuración → Instantánea.
+dlg-snapshot-change = Puedes cambiarlo en cualquier momento en Archivo → Configuración → Archivos → Instantánea.
 
 ## Share location (.fdn)
 
@@ -1620,7 +1616,7 @@ help-how-floatexp-text = A partir de unos 1e28×, incluso esa diminuta diferenci
 help-how-reference = Elección de la referencia y reanclaje
 help-how-reference-text = La referencia se elige (puntuándola con alta precisión) de modo que su órbita permanezca dentro de la vista el mayor tiempo posible. Cuando la diferencia crece demasiado, se «reancla» de nuevo a la referencia para mantener la precisión.
 help-how-series = Aproximación por series
-help-how-series-text = Con zoom profundo, las primeras iteraciones apenas alejan δ de la referencia, así que se pueden calcular todas de una vez: δz se aproxima mediante un polinomio corto en δc (de orden 3), cuyos coeficientes se iteran a lo largo de la referencia. El renderizador salta hasta la última iteración en la que ese polinomio sigue siendo preciso para toda la vista y luego itera normalmente, ahorrándose los pasos saltados sin cambiar la imagen (se activa y desactiva en Controles ▸ Avanzado). Mandelbrot y Multibrot 3–8, rango más profundo; no con el coloreado de franjas / desigualdad triangular / trampa de órbita (esos necesitan cada iteración). Donde el BLA está activo, ya incluye este salto inicial.
+help-how-series-text = Con zoom profundo, las primeras iteraciones apenas alejan δ de la referencia, así que se pueden calcular todas de una vez: δz se aproxima mediante un polinomio corto en δc (de orden 3), cuyos coeficientes se iteran a lo largo de la referencia. El renderizador salta hasta la última iteración en la que ese polinomio sigue siendo preciso para toda la vista y luego itera normalmente, ahorrándose los pasos saltados sin cambiar la imagen (se activa y desactiva en Archivo ▸ Configuración ▸ Renderizado). Mandelbrot y Multibrot 3–8, rango más profundo; no con el coloreado de franjas / desigualdad triangular / trampa de órbita (esos necesitan cada iteración). Donde el BLA está activo, ya incluye este salto inicial.
 help-how-distance = Estimación de distancia e iluminación
 help-how-distance-text = Seguir la derivada dz/dc da la distancia de cada píxel a la frontera. Eso alimenta la iluminación de relieve 3D, el brillo de distancia y el método de coloreado «distancia», todos válidos a cualquier profundidad de zoom.
 help-how-safety = Antialiasing y seguridad
@@ -3024,7 +3020,6 @@ panel-section-coloring = Coloreado
 panel-section-quality = Calidad
 panel-section-effects = Efectos
 panel-section-overlays = Superposiciones
-panel-section-advanced = Avanzado
 # The last section: reference notes about the current fractal. $name: the fractal's name (Mandelbrot, Burning Ship…).
 panel-section-about = Acerca de { $name }
 panel-section-performance = Rendimiento
@@ -3523,18 +3518,13 @@ panel-orbit-anim-hover = Lanzar un punto que cambia de color y recorre la órbit
 panel-orbit-speed = Velocidad de órbita
 panel-minimap-hover = Una pequeña vista general de la vista inicial con un marcador «estás aquí» y la profundidad del zoom. Haz clic en ella para saltar a una región.
 
-## The control panel: Advanced
-## Labels before a control sit in a column about 104 px wide; most of these are already wider in English.
+## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
+## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
 
-# Small headings of the section's two groups.
-panel-accelerators = Aceleradores
-panel-performance-tuning = Ajuste de rendimiento
 panel-bla = Aceleración BLA (zoom profundo)
 panel-bla-hover = Aproximación bilineal: saltar iteraciones a lo largo de toda la órbita a profundidad extrema (Mandelbrot floatexp, ≥1e28×): renderizado en GPU ~5× más rápido, resultado idéntico (verificado por la autoprueba). Activada de forma predeterminada; desactívala para comparar o si encuentras un artefacto.
 panel-series-approx = Aproximación por series
 panel-series-approx-hover = Inicializar la perturbación a partir de un polinomio para saltarse las primeras iteraciones donde BLA no está activo (profundidades df32, Multibrot, BLA desactivado). Resultado idéntico; desactívala para comparar.
-panel-glitch-correct = Corrección de glitches (exportación)
-panel-glitch-correct-hover = Corrección de glitches con varias referencias para las imágenes exportadas: detecta los glitches de perturbación y vuelve a renderizar esos píxeles con referencias adicionales hasta que quedan limpios. Activada de forma predeterminada. Exportaciones de hasta ~32 MP (coloreado sin datos auxiliares); las imágenes más grandes y la vista en vivo usan la vía simple. Nunca se usa en vistas de Mandelbrot o Multibrot (fuera del modo Julia): comparada con un cálculo exacto, ahí no corregía nada y costaba hasta 5 veces el tiempo de exportación.
 panel-dive-limit = Límite de inmersión
 panel-dive-limit-hover = Profundidad a la que se detiene el zoom automático (tecla A). Hasta ~1e271× se desliza con suavidad; más allá, pasa a una inmersión escalonada y entrecortada para alcanzar rápidamente la profundidad extrema.
 # Followed by two choices, Speed and Quality.
@@ -3559,9 +3549,9 @@ panel-prefer-detail-hover = Mientras haces zoom o te desplazas, seguir mostrando
 # A link to the fractal's reference page, followed by an arrow.
 panel-about-reference = Referencia
 
-## The control panel: Advanced ▸ Second graphics card
+## The Settings window: Rendering ▸ Second graphics card
 
-# A label before a drop-down (wider than the panel's label column already).
+# A label before a drop-down.
 gpu2-label = Segunda tarjeta gráfica
 gpu2-off = Desactivada
 # Another device on the same graphics card as the window (the default).
@@ -4544,3 +4534,10 @@ cmd-palette-not-for-family = No se muestra para { $family }.
 cmd-palette-needs-dual = Se muestra en la vista doble: { $path }.
 # The heading over auto-zoom's settings (dive limit, priority, target, its outline) at the end of the control panel's Navigate section. Short.
 panel-autozoom-group = Zoom automático
+# The Settings window (File ▸ Settings…): the File menu's item that opens it (the window's title is menu-file-settings), its hover text, the headings of three of its groups (the fourth is menu-settings-updates), and the label of the Stable / Beta choice.
+menu-file-settings-open = Configuración…
+menu-file-settings-open-hover = Tema, tamaño de la interfaz, idioma, renderizado, archivos y actualizaciones, en una sola ventana.
+settings-group-display = Pantalla
+settings-group-rendering = Renderizado
+settings-group-files = Archivos
+settings-update-track = Canal de versiones
