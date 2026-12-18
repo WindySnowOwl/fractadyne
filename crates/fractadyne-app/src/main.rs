@@ -5980,17 +5980,26 @@ pub(crate) struct LayoutRects {
     /// The status bar's Animating item while it shows (stage B10): `--uitest`'s `animating-*` steps
     /// expect it while something is on.
     pub(crate) animating_item: Option<egui::Rect>,
+    /// The Masses section's header rows (stage B8): each mass's and each mirror's or lens's name,
+    /// where the last drawing of the section put it; and whose rows it showed. Cleared each time
+    /// the panel draws the section's header.
+    pub(crate) mass_heads: [Option<egui::Rect>; fractadyne_core::masses::MASSES_MAX],
+    pub(crate) element_heads: [Option<egui::Rect>; fractadyne_core::optics::ELEMENTS_MAX],
+    pub(crate) masses_rows: Option<crate::ui::mass_pick::Pick>,
 }
 
 impl LayoutRects {
     /// Where the last frame drew a control of the panel, when wholly on screen.
     pub(crate) fn spot(&self, spot: crate::life_view::PanelSpot) -> Option<egui::Rect> {
         use crate::life_view::PanelSpot;
+        use crate::ui::mass_pick::Pick;
         match spot {
             PanelSpot::PhaseNote => self.phase_note,
             PanelSpot::Normalize => self.normalize_box,
             PanelSpot::FitRange => self.fit_range_box,
             PanelSpot::Scale => self.scale_box,
+            PanelSpot::Head(Pick::Mass(i)) => self.mass_heads.get(i).copied().flatten(),
+            PanelSpot::Head(Pick::Element(i)) => self.element_heads.get(i).copied().flatten(),
         }
     }
 }
@@ -8593,6 +8602,9 @@ struct FractadyneApp {
     mass_track: std::cell::RefCell<Option<MassTrackEntry>>,
     /// Whether the masses' motion is playing, and how fast (the Masses section's Motion row).
     pub(crate) mass_play: MassPlay,
+    /// The mass or the mirror or lens whose rows the Masses section shows (stage B8, `mass_pick`);
+    /// the rest show their header row alone. Not saved.
+    pub(crate) masses_selected: Option<crate::ui::mass_pick::Pick>,
     /// The masses `--mass` gave, kept to put back after a harness loads its location file
     /// ([`Self::keep_cli_masses`]): a view file without masses has none (format 9), and the command
     /// line's ask wins.
@@ -9764,6 +9776,7 @@ impl FractadyneApp {
             masses: None,
             mass_track: std::cell::RefCell::new(None),
             mass_play: MassPlay::default(),
+            masses_selected: None,
             cli_masses: None,
             playback: None,
             last_script: s.last_script.clone().map(std::path::PathBuf::from),
@@ -9866,6 +9879,7 @@ impl FractadyneApp {
                 uitest_animations: None,
                 uitest_held_clocks: None,
                 uitest_extras: None,
+                uitest_click_zoom: None,
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,
@@ -13563,9 +13577,11 @@ impl FractadyneApp {
                     ctx.request_repaint();
                 }
             }
+            // A click on a mass's or a mirror's marker selects it instead (stage B8, below).
             if (resp.clicked() || resp.secondary_clicked())
                 && self.pointer.zoom_box.is_none()
                 && !ctx.input(|i| i.modifiers.command)
+                && self.marker_click(&resp, rect, ppp, is_julia).is_none()
             {
                 // ⚠The AIM wins when the reticle is up. Taking `interact_pointer_pos` there would
                 // zoom to a point a few hundred pixels from the one the magnifier just showed —
@@ -13623,6 +13639,10 @@ impl FractadyneApp {
         let mass_drag = !zoom_boxing
             && (self.mass_marker_drag(&resp, rect, ppp, ctx, is_julia)
                 || self.element_marker_drag(&resp, rect, ppp, ctx, is_julia));
+        // A click on one (no drag) selects it, its rows open in the panel (stage B8).
+        if !zoom_boxing {
+            self.pick_marker_click(&resp, rect, ppp, ctx, is_julia);
+        }
         let vp = if is_julia {
             &mut self.julia_viewport
         } else {

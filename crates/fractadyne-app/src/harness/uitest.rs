@@ -482,6 +482,16 @@ enum Screen {
     /// 7): its path bends where the mirror turned it, so it shows along the path through the corners
     /// and nothing along the straight lines between the same steps.
     ElementOrbitCursor,
+    /// Stage B8 (design/command-palette.md §4.8): three masses and two mirrors, none selected: each
+    /// shows its header row alone.
+    MassesFolded,
+    /// A click (no drag) on a mass's marker, click-to-zoom on, the section closed: the mass is
+    /// selected, the section opens on its rows, and the view does not zoom.
+    MassesPickMarker,
+    /// The first mass open, a click on a mirror's name: the mirror opens, the mass folds.
+    MassesPickHeader,
+    /// The mirror open, a click on its name: it folds, and none is open.
+    MassesFoldHeader,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -2663,6 +2673,10 @@ fn build_steps() -> Vec<Step> {
         screen("element-drag-shape", Screen::ElementDragShape),
         screen("element-drag-deep", Screen::ElementDragDeep),
         screen("element-orbit-cursor", Screen::ElementOrbitCursor),
+        screen("masses-folded", Screen::MassesFolded),
+        screen("masses-pick-marker", Screen::MassesPickMarker),
+        screen("masses-pick-header", Screen::MassesPickHeader),
+        screen("masses-fold-header", Screen::MassesFoldHeader),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2756,6 +2770,7 @@ impl FractadyneApp {
                             | Screen::ElementDragEnd
                             | Screen::ElementDragShape
                             | Screen::ElementDragDeep
+                            | Screen::MassesPickMarker
                     )
                 ) {
                     ut.turned_before = Some(self.viewport.clone());
@@ -2824,6 +2839,10 @@ impl FractadyneApp {
                         | Screen::ElementDrag
                         | Screen::ElementDragEnd
                         | Screen::ElementDragShape
+                        | Screen::MassesFolded
+                        | Screen::MassesPickMarker
+                        | Screen::MassesPickHeader
+                        | Screen::MassesFoldHeader
                         | Screen::WalkBackSmooth
                         | Screen::WalkBackTrap
                         | Screen::WalkBackAgain,
@@ -6712,6 +6731,11 @@ impl FractadyneApp {
             self.coloring.color_method = x.method;
         }
         self.extras_undo = None;
+        // ...and the masses' selection and the click-to-zoom tool (the `masses-*` steps, stage B8).
+        self.masses_selected = None;
+        if let Some(on) = self.harness.uitest_click_zoom.take() {
+            self.click_zoom = on;
+        }
     }
 
     /// The extras' switches by name, read field by field (stage B11's walk steps): not through
@@ -7190,6 +7214,127 @@ impl FractadyneApp {
                 });
             }
             _ => {}
+        }
+    }
+
+    /// A stage B8 step's set-up: three masses and two mirrors on the home view (one mass for the
+    /// marker click, where the mass drags start), the selection the step starts from, and its clicks.
+    fn uitest_masses_pick_setup(&mut self, s: Screen) {
+        use crate::life_view::PanelSpot::Head;
+        use crate::ui::mass_pick::Pick;
+        use crate::ui::masses_panel::new_mass;
+        use crate::ui::optics_panel::new_element;
+        use crate::UiPointer::{Gone, SpotMove, SpotPress, SpotRelease, ViewMove, ViewPress, ViewRelease};
+        use fractadyne_core::masses::{Falloff, Mass, Masses};
+        use fractadyne_core::optics::{Kind, Optics};
+        self.set_show_mode(crate::ShowMode::Set);
+        self.set_fractal(crate::FractalKind::Mandelbrot);
+        (self.render_cfg.aa, self.render_cfg.auto_iter, self.render_cfg.max_iter) = (1, false, 2_000);
+        self.coloring.color_method = crate::ColorMethod::Smooth;
+        self.coloring.normalize_live = false;
+        self.effects.light = false;
+        self.dialogs.minimap = false;
+        self.dialogs.right_panel_open = true;
+        self.harness.uitest_click_zoom.get_or_insert(self.click_zoom);
+        // The marker click with the click-to-zoom tool on: the click must select, not zoom.
+        self.click_zoom = matches!(s, Screen::MassesPickMarker);
+        self.viewport.set_center_mag(
+            fractadyne_core::BigFloat::from_f64(-0.5, 64),
+            fractadyne_core::BigFloat::from_f64(0.0, 64),
+            1.0,
+        );
+        self.viewport.rotation = 0.0;
+        let ((x0, y0), _) = MASS_DRAG;
+        let list: Vec<Mass> = if matches!(s, Screen::MassesPickMarker) {
+            let (x, y) = self
+                .viewport
+                .complex_at_pixel_f64(f64::from(x0) * self.viewport.width_px, f64::from(y0) * self.viewport.height_px);
+            vec![Mass { x, y, ..Mass::NEW }]
+        } else {
+            let mut l = Vec::new();
+            for _ in 0..3 {
+                let m = new_mass(&l);
+                l.push(m);
+            }
+            l
+        };
+        let mut elements = Vec::new();
+        for k in [Kind::Line, Kind::Lens] {
+            let e = new_element(k, &elements);
+            elements.push(e);
+        }
+        self.masses = Some(Masses::new(list, Falloff::Plane, 0.0).with_optics(Optics::new(elements, 0.25)));
+        self.invalidate_refs();
+        self.pointer.settle_t = [-1.0e9, -1.0e9];
+        self.masses_selected = match s {
+            Screen::MassesPickHeader => Some(Pick::Mass(0)),
+            Screen::MassesFoldHeader => Some(Pick::Element(0)),
+            _ => None,
+        };
+        let mut q = std::collections::VecDeque::new();
+        if matches!(s, Screen::MassesPickMarker) {
+            // The section closed: the click must open it.
+            self.harness.uitest_sections.get_or_insert_with(|| self.panel_sections.open.clone());
+            let key = crate::ui::command_palette::Section::Masses.key().to_string();
+            self.panel_sections.open.insert(key, false);
+            self.panel_sections.applied = false;
+            q.extend([ViewMove(x0, y0), ViewPress(x0, y0), ViewRelease(x0, y0), Gone]);
+        } else {
+            // Open and scrolled to; the header clicked once it has stayed put (a target the last frame
+            // did not draw is skipped, and the scroll to it is animated).
+            self.dialogs.uitest_masses_scroll = true;
+            if !matches!(s, Screen::MassesFolded) {
+                let head = Head(Pick::Element(0));
+                q.extend(std::iter::repeat_n(Gone, 30));
+                q.extend([SpotMove(head), SpotPress(head), SpotRelease(head), Gone]);
+            }
+        }
+        self.harness.uitest_pointer = q;
+    }
+
+    /// Stage B8's checks: which rows the panel drew, against the selection the step should leave.
+    fn uitest_masses_pick_checks(&self, s: Screen, ut: &UiTest, checks: &mut Vec<Check>) {
+        use crate::ui::mass_pick::Pick;
+        let verdict = |ok: bool| if ok { Verdict::Pass } else { Verdict::Fail };
+        let l = &self.perf.layout;
+        let heads = |r: &[Option<egui::Rect>]| r.iter().filter(|h| h.is_some()).count();
+        let (masses, elements) = (heads(&l.mass_heads), heads(&l.element_heads));
+        let left = self.harness.uitest_pointer.len();
+        let (name, want) = match s {
+            Screen::MassesFolded => ("masses-show-their-header-rows-alone", None),
+            Screen::MassesPickMarker => ("a-click-on-a-marker-opens-its-mass", Some(Pick::Mass(0))),
+            Screen::MassesPickHeader => ("a-click-on-a-header-opens-it-alone", Some(Pick::Element(0))),
+            _ => ("a-click-on-the-open-header-folds-it", None),
+        };
+        // The marker click's step scrolls to its mass, its rows open: the mirrors' rows may be under
+        // the panel's edge.
+        let all_heads = match s {
+            Screen::MassesPickMarker => masses == 1,
+            _ => masses == 3 && elements == 2,
+        };
+        checks.push(Check {
+            name: name.into(),
+            verdict: verdict(left == 0 && all_heads && self.masses_selected == want && l.masses_rows == want),
+            detail: format!(
+                "selected {:?}, rows drawn for {:?}, want {want:?}; header rows on screen: {masses} masses, {elements} mirrors; \
+                 pointer events not yet fed: {left}",
+                self.masses_selected, l.masses_rows
+            ),
+        });
+        if matches!(s, Screen::MassesPickMarker) {
+            let vp = &self.viewport;
+            let still = ut.turned_before.as_ref().is_some_and(|b| {
+                b.center_x == vp.center_x && b.center_y == vp.center_y && b.units_per_pixel == vp.units_per_pixel
+            });
+            checks.push(Check {
+                name: "a-click-on-a-marker-does-not-zoom".into(),
+                verdict: verdict(still && self.click_zoom),
+                detail: format!(
+                    "click-to-zoom on: {}; the view where the step put it: {still} (zoom {:.3})",
+                    self.click_zoom,
+                    vp.log2_magnification()
+                ),
+            });
         }
     }
 
@@ -8186,8 +8331,12 @@ impl FractadyneApp {
                     Masses::default()
                 };
                 self.masses = Some(masses.with_optics(Optics::new(list, 0.25)));
-                // The panel's section open at the elements' rows, for the eye.
+                // The panel's section open at the elements' rows, for the eye: the parabolic mirror's
+                // open, the rest folded to their header rows (stage B8).
                 self.dialogs.uitest_masses_scroll = matches!(s, Screen::ElementPanel);
+                if matches!(s, Screen::ElementPanel) {
+                    self.masses_selected = Some(crate::ui::mass_pick::Pick::Element(2));
+                }
                 self.invalidate_refs();
                 self.pointer.settle_t = [-1.0e9, -1.0e9];
                 if !matches!(s, Screen::ElementPanel) {
@@ -8201,6 +8350,10 @@ impl FractadyneApp {
                     q.push_back(ViewRelease(x1, y1));
                     self.harness.uitest_pointer = q;
                 }
+            }
+            // One mass or mirror open at a time (stage B8).
+            Screen::MassesFolded | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader => {
+                self.uitest_masses_pick_setup(s);
             }
             // The distortion grid round a pull, a push and a swirl standing, on the home view.
             Screen::MassGrid => {
@@ -11246,6 +11399,12 @@ impl FractadyneApp {
         }
         if let StepKind::Screen(Screen::AnimationSpeeds) = step.kind {
             self.uitest_animation_speeds_checks(&mut checks);
+        }
+        if let StepKind::Screen(
+            s @ (Screen::MassesFolded | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader),
+        ) = step.kind
+        {
+            self.uitest_masses_pick_checks(s, ut, &mut checks);
         }
         if let StepKind::Screen(
             s @ (Screen::AnimatingPause | Screen::AnimatingResume | Screen::AnimatingMasses | Screen::AnimatingLife),

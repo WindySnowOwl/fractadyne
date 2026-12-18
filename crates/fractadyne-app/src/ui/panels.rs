@@ -2266,6 +2266,10 @@ impl FractadyneApp {
                 // The masses (design/masses.md §4 point 1, §15) and the mirrors and lenses (design/optics.md
                 // step 6), for a family that takes them; open from the start when the view has some.
                 if self.fractal.takes_masses() {
+                    // Its header rows and open rows, as this drawing records them (stage B8).
+                    self.perf.layout.mass_heads = Default::default();
+                    self.perf.layout.element_heads = Default::default();
+                    self.perf.layout.masses_rows = None;
                     let held = self.dialogs.uitest_masses_scroll.then_some(true);
                     let open = self.section_open(ui, Section::Masses, held);
                     let r = egui::CollapsingHeader::new(tr!(masses_section_all))

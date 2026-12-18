@@ -7,6 +7,7 @@
 //! dragged by its body it moves, by its ends it stretches, and by its third handle it bends (an arc's
 //! middle), focuses (a lens's focal point) or widens (a parabola's end).
 
+use super::mass_pick::{self, Pick};
 use super::masses_panel::{value_row, MARKER_LOG2_MAG_MAX};
 use crate::theme::BRAND_ACCENT;
 use crate::FractadyneApp;
@@ -77,6 +78,18 @@ pub(crate) fn kind_of(e: &Element) -> Kind {
 
 /// The kinds, as the Add menu offers them.
 const KINDS: [Kind; 4] = [Kind::Line, Kind::Arc, Kind::Parabola, Kind::Lens];
+
+/// A folded mirror's or lens's header line: its two points, as its rows name them.
+fn element_summary(e: &Element) -> String {
+    use mass_pick::short;
+    let ((ax, ay), (bx, by)) = points(e);
+    let (ax, ay, bx, by) = (short(ax), short(ay), short(bx), short(by));
+    if kind_of(e) == Kind::Parabola {
+        tr!(optics_summary_parabola, ax = ax, ay = ay, bx = bx, by = by)
+    } else {
+        tr!(optics_summary, ax = ax, ay = ay, bx = bx, by = by)
+    }
+}
 
 /// A kind's name in the panel.
 fn kind_name(k: Kind) -> String {
@@ -561,17 +574,17 @@ impl FractadyneApp {
             ui.label(egui::RichText::new(tr!(optics_none)).small().weak());
         }
         let mut remove = None;
+        // One mass or mirror open at a time (stage B8, `mass_pick`), as the masses' rows above.
+        let masses = self.masses.as_ref().map_or(0, |m| m.list().len());
+        let sel = mass_pick::in_range(self.masses_selected, masses, list.len());
+        let mut pick = sel;
         for (i, e) in list.iter_mut().enumerate() {
             let kind = kind_of(e);
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(tr!(
-                        optics_element,
-                        kind = kind_name(kind),
-                        letter = letter(i)
-                    ))
-                    .strong(),
-                );
+            let open = sel == Some(Pick::Element(i));
+            let summary = element_summary(e);
+            let head = ui.horizontal_wrapped(|ui| {
+                let name = tr!(optics_element, kind = kind_name(kind), letter = letter(i));
+                let (clicked, name) = mass_pick::fold_head(ui, open, &name);
                 egui::ComboBox::from_id_salt(("optics_side", i))
                     .selected_text(side_name(e.side))
                     .show_ui(ui, |ui| {
@@ -588,7 +601,23 @@ impl FractadyneApp {
                 {
                     remove = Some(i);
                 }
+                if !open {
+                    mass_pick::summary_label(ui, summary);
+                }
+                (clicked, name)
             });
+            let (clicked, name) = head.inner;
+            if clicked {
+                pick = mass_pick::toggled(pick, Pick::Element(i));
+            }
+            if let Some(r) = self.perf.layout.element_heads.get_mut(i) {
+                *r = ui.clip_rect().contains_rect(name.rect).then_some(name.rect);
+            }
+            if !open {
+                continue;
+            }
+            self.reveal_mark(ui, crate::i18n::id::optics_element, &name);
+            self.perf.layout.masses_rows = Some(Pick::Element(i));
             let id = |k: &str| egui::Id::new(("element_value", i, k.to_string()));
             let fresh = new_element(kind, &[]);
             let ((a0, a1), (b0, b1)) = points(e);
@@ -677,6 +706,7 @@ impl FractadyneApp {
         }
         if let Some(i) = remove {
             list.remove(i);
+            pick = mass_pick::after_remove(pick, Pick::Element(i));
         }
         let full = list.len() >= ELEMENTS_MAX;
         ui.add_enabled_ui(!full, |ui| {
@@ -686,6 +716,8 @@ impl FractadyneApp {
                     for k in KINDS {
                         if ui.button(kind_name(k)).clicked() {
                             list.push(new_element(k, &list));
+                            // A new one opens, to be set.
+                            pick = Some(Pick::Element(list.len() - 1));
                             ui.close_menu();
                         }
                     }
@@ -695,6 +727,7 @@ impl FractadyneApp {
             .on_hover_text(tr!(optics_add_hover))
             .on_disabled_hover_text(tr!(optics_add_full));
         });
+        self.masses_selected = pick;
         if !list.is_empty() {
             let s = value_row(
                 ui,
@@ -755,6 +788,12 @@ impl FractadyneApp {
             && self.marker_viewport(julia_pane).log2_magnification() < MARKER_LOG2_MAG_MAX
     }
 
+    /// Whether a pane's element markers are there to look at, drag and click: not while a tour plays,
+    /// which draws its own.
+    pub(crate) fn element_markers_shown(&self, julia_pane: bool) -> bool {
+        self.element_markers_fit(julia_pane) && !self.tour_playing()
+    }
+
     /// The elements as they show: the one being dragged in a deep view where the drag holds it.
     fn elements_shown(&self) -> Vec<Element> {
         let mut list = self.optics_now().list().to_vec();
@@ -781,7 +820,7 @@ impl FractadyneApp {
     }
 
     /// The element part within [`REACH`] of `p`: a handle before a body, the nearest.
-    fn element_at(
+    pub(crate) fn element_at(
         &self,
         rect: egui::Rect,
         ppp: f64,
@@ -835,7 +874,7 @@ impl FractadyneApp {
         julia_pane: bool,
     ) -> bool {
         let on_this_pane = |d: &ElementDrag| d.julia_pane == julia_pane;
-        if !self.element_markers_fit(julia_pane) || self.tour_playing() {
+        if !self.element_markers_shown(julia_pane) {
             if self.pointer.element_drag.is_some_and(|d| on_this_pane(&d)) {
                 self.pointer.element_drag = None;
             }
