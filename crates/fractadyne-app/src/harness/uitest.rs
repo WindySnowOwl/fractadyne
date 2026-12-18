@@ -112,6 +112,13 @@ enum Screen {
     ExtrasDropped,
     /// After Turn off extras, the palette open on "extras": its entry reads Turn extras back on.
     ExtrasPalette,
+    /// Stage A3 (design/command-palette.md §3.8): a menu of the menu bar (File 0 to Help 6) opened by
+    /// a click on its title, its items drawn from the command palette's table, on the home view.
+    Menu(usize),
+    /// View ▸ Minimap overview clicked: the switch turns the minimap on, and the menu stays open.
+    MenuSwitch,
+    /// Help ▸ Diagnostics… clicked: its window opens, and the menu closes.
+    MenuCommand,
     Welcome,
     /// The offer to turn off the second graphics device after a session it was in use for ended
     /// unexpectedly (seeded: the walk ends no session).
@@ -2397,6 +2404,15 @@ fn build_steps() -> Vec<Step> {
         screen("extras-life", Screen::ExtrasLife),
         screen("extras-dropped", Screen::ExtrasDropped),
         screen("extras-palette", Screen::ExtrasPalette),
+        screen("menu-file", Screen::Menu(0)),
+        screen("menu-fractal", Screen::Menu(1)),
+        screen("menu-view", Screen::Menu(2)),
+        screen("menu-color", Screen::Menu(3)),
+        screen("menu-tools", Screen::Menu(4)),
+        screen("menu-navigate", Screen::Menu(5)),
+        screen("menu-help", Screen::Menu(6)),
+        screen("menu-switch", Screen::MenuSwitch),
+        screen("menu-command", Screen::MenuCommand),
         screen("life-draw", Screen::LifeDraw),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
@@ -2874,6 +2890,8 @@ impl FractadyneApp {
                     // fed and for the picture they lead to; animations running again never settle,
                     // so those take three seconds, after both presses.
                     StepKind::Screen(Screen::ExtrasPlain | Screen::ExtrasOn | Screen::ExtrasPalette) => (500u64, 20_000u64),
+                    // A menu opened by a click (stage A3): after the click's events and the picture.
+                    StepKind::Screen(Screen::Menu(_) | Screen::MenuSwitch | Screen::MenuCommand) => (500u64, 20_000u64),
                     StepKind::Screen(Screen::ExtrasOff | Screen::ExtrasBackOn | Screen::ExtrasDropped) => {
                         (1_500u64, 20_000u64)
                     }
@@ -6488,6 +6506,12 @@ impl FractadyneApp {
         // it; the same flat frame graded WARN in every bundle where the popup had closed, back to
         // 2026-09-08). Close it here, so each screenshot shows one thing.
         ctx.memory_mut(|m| m.close_popup());
+        // ...nor is a menu the `menu-*` steps opened (stage A3): the bar keeps it open on its own.
+        if let Some(id) = self.menu_bar_id {
+            if egui::menu::BarState::load(ctx, id).is_some() {
+                egui::menu::BarState::default().store(ctx, id);
+            }
+        }
         self.uitest_close_all();
         match &step.kind {
             StepKind::Screen(s) => self.uitest_open_screen(ctx, *s),
@@ -6731,6 +6755,9 @@ impl FractadyneApp {
             self.coloring.color_method = x.method;
         }
         self.extras_undo = None;
+        // ...and the menu item the `menu-*` steps aimed at (stage A3).
+        self.harness.uitest_menu_target = None;
+        self.perf.layout.menu_item = None;
         // ...and the masses' selection and the click-to-zoom tool (the `masses-*` steps, stage B8).
         self.masses_selected = None;
         if let Some(on) = self.harness.uitest_click_zoom.take() {
@@ -7712,6 +7739,31 @@ impl FractadyneApp {
             | Screen::ExtrasLife
             | Screen::ExtrasDropped
             | Screen::ExtrasPalette => self.uitest_extras_setup(s),
+            // A menu of the bar, opened by a click on its title once the bar has been drawn (stage
+            // A3): the title's place is the last frame's, and an event aimed at one not drawn yet is
+            // dropped.
+            Screen::Menu(_) | Screen::MenuSwitch | Screen::MenuCommand => {
+                use crate::life_view::PanelSpot::{MenuItem, MenuTitle};
+                use crate::ui::command_palette::Cmd;
+                use crate::UiPointer::{Gone, SpotMove, SpotPress, SpotRelease};
+                self.uitest_open_screen(ctx, Screen::Home);
+                let (title, item) = match s {
+                    Screen::Menu(i) => (i, None),
+                    Screen::MenuSwitch => (2, Some(Cmd::Minimap)),
+                    _ => (6, Some(Cmd::Diagnostics)),
+                };
+                self.dialogs.minimap = false;
+                self.harness.uitest_menu_target = item;
+                self.perf.layout.menu_item = None;
+                let mut q: std::collections::VecDeque<_> = std::iter::repeat_n(Gone, 10).collect();
+                q.extend([SpotMove(MenuTitle(title)), SpotPress(MenuTitle(title)), SpotRelease(MenuTitle(title))]);
+                if item.is_some() {
+                    // Once the menu has drawn the item where the click goes.
+                    q.extend(std::iter::repeat_n(Gone, 10));
+                    q.extend([SpotMove(MenuItem), SpotPress(MenuItem), SpotRelease(MenuItem)]);
+                }
+                self.harness.uitest_pointer = q;
+            }
             // A section the session kept closed: as at start-up, the panel's first drawing applies
             // it (design/command-palette.md §4.7). Navigate is open before the step.
             Screen::PanelSectionsKept => {
@@ -11405,6 +11457,34 @@ impl FractadyneApp {
         ) = step.kind
         {
             self.uitest_masses_pick_checks(s, ut, &mut checks);
+        }
+        // Stage A3: the click on its title opened the menu, whose items the bar drew this frame.
+        if let StepKind::Screen(Screen::Menu(i)) = step.kind {
+            let open = self.perf.layout.menu_open;
+            let left = self.harness.uitest_pointer.len();
+            checks.push(Check {
+                name: "the-menu-opens".into(),
+                verdict: if open == Some(i) && left == 0 { Verdict::Pass } else { Verdict::Fail },
+                detail: format!("drawn: menu {open:?} of 0..6, want {i}; pointer events not yet fed: {left}"),
+            });
+        }
+        // ...and an item drawn from the table, clicked, did what its command does: a switch switched
+        // and its menu stayed open; a command ran and its menu closed.
+        if let StepKind::Screen(s @ (Screen::MenuSwitch | Screen::MenuCommand)) = step.kind {
+            let open = self.perf.layout.menu_open;
+            let left = self.harness.uitest_pointer.len();
+            let aimed = self.perf.layout.menu_item.is_some();
+            let (name, did, menu_ok) = match s {
+                Screen::MenuSwitch => ("a-menu-switch-switches-and-stays-open", self.dialogs.minimap, open == Some(2)),
+                _ => ("a-menu-command-runs-and-closes", self.diagnostics.open, open.is_none()),
+            };
+            checks.push(Check {
+                name: name.into(),
+                verdict: if aimed && left == 0 && did && menu_ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "the item drawn: {aimed}; did its command: {did}; menu open after: {open:?}; pointer events not yet fed: {left}"
+                ),
+            });
         }
         if let StepKind::Screen(
             s @ (Screen::AnimatingPause | Screen::AnimatingResume | Screen::AnimatingMasses | Screen::AnimatingLife),

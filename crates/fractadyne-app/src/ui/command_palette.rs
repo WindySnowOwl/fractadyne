@@ -590,8 +590,8 @@ impl Cmd {
     pub(crate) fn keys(self) -> &'static str {
         match self {
             Cmd::Snapshot => "Ctrl+S",
-            Cmd::Undo => "Ctrl+Z",
-            Cmd::Redo => "Ctrl+Y",
+            Cmd::Undo => "Ctrl+Z / Backspace",
+            Cmd::Redo => "Ctrl+Y / Shift+Backspace",
             Cmd::LivePanel => "B",
             Cmd::FindMinibrot => "M",
             Cmd::AutoZoom => "A",
@@ -599,6 +599,56 @@ impl Cmd {
             Cmd::HelpReference => "F1",
             _ => "",
         }
+    }
+
+    /// The icon before its name in its menu (stage A3).
+    pub(crate) fn menu_icon(self) -> Option<&'static str> {
+        use crate::icons as i;
+        Some(match self {
+            Cmd::OpenView => i::OPEN,
+            Cmd::Gallery | Cmd::PreviewMethods | Cmd::BrowsePalettes => i::GALLERY,
+            Cmd::Export | Cmd::SaveLife | Cmd::SaveLsystem | Cmd::ExportSvg => i::SAVE,
+            Cmd::Snapshot => i::SNAPSHOT,
+            Cmd::OpenLife | Cmd::OpenLsystem | Cmd::ImportKfr => i::IMPORT,
+            Cmd::LifeText => i::PASTE,
+            Cmd::Settings => i::SETTINGS,
+            Cmd::Quit => i::QUIT,
+            Cmd::ZoomHome => i::HOME,
+            Cmd::ResetView => i::RESET_VIEW,
+            Cmd::CustomColoring => i::EDIT,
+            Cmd::Random => i::RANDOM,
+            Cmd::Share => i::SHARE,
+            Cmd::AddBookmark => i::BOOKMARK,
+            _ => return None,
+        })
+    }
+
+    /// Its toolbar button's icon, for a command the toolbar has (stage A3).
+    pub(crate) fn tool_icon(self) -> Option<&'static str> {
+        use crate::icons as i;
+        Some(match self {
+            Cmd::OpenView => i::OPEN,
+            Cmd::Gallery => i::GALLERY,
+            Cmd::Export => i::SAVE,
+            Cmd::Snapshot => i::SNAPSHOT,
+            Cmd::Share => i::SHARE,
+            Cmd::ZoomIn => i::ZOOM_IN,
+            Cmd::ZoomOut => i::ZOOM_OUT,
+            Cmd::ClickZoom => i::CLICK_ZOOM,
+            Cmd::AutoZoom => i::AUTOPILOT,
+            Cmd::ResetView => i::RESET_VIEW,
+            Cmd::ZoomHome => i::HOME,
+            Cmd::NextPalette => i::PALETTE,
+            Cmd::PerfPanel => i::PERF,
+            Cmd::Fullscreen => i::FULLSCREEN,
+            _ => return None,
+        })
+    }
+
+    /// A menu leaves it out, rather than graying it, where it cannot run: what saves a Life
+    /// universe or an L-system shows only in one, and the last benchmark only once there is one.
+    pub(crate) fn hidden_when_unavailable(self) -> bool {
+        matches!(self, Cmd::SaveLife | Cmd::SaveLsystem | Cmd::ExportSvg | Cmd::LastBenchmark)
     }
 }
 
@@ -1314,11 +1364,24 @@ impl FractadyneApp {
 
     /// A command's entry: its name and hover text as its menu item shows them now (a few change
     /// with the state, as the menu's do), its switch, and why it cannot run.
-    fn cmd_entry(&self, c: Cmd) -> Entry {
+    pub(crate) fn cmd_entry(&self, c: Cmd) -> Entry {
         let name = match c {
             Cmd::AutoZoom if self.autopilot.active => tr!(menu_tools_autopilot_stop),
             Cmd::PauseAnimations if !self.anim.held.is_empty() => tr!(cmd_resume_animations),
             Cmd::Extras if self.extras_item() == crate::extras::ExtrasItem::TurnBackOn => tr!(menu_color_extras_back_on),
+            // What is running says so, as the menu item always did (stage A3).
+            Cmd::RenderClient if self.farm_client.active() => {
+                format!("{}  ({})", tr!(menu_file_render_client), tr!(menu_state_connected))
+            }
+            Cmd::ZoomVideo if self.zoom_video.child.is_some() => {
+                format!("{}  ({})", tr!(menu_tools_render_zoom_video), tr!(menu_state_rendering))
+            }
+            Cmd::RenderTour if self.tour_render.child.is_some() => {
+                format!("{}  ({})", tr!(menu_tools_render_tour), tr!(menu_state_rendering))
+            }
+            Cmd::RenderFarm if self.farm_controller.active() => {
+                format!("{}  ({})", tr!(menu_tools_render_farm), tr!(menu_state_running))
+            }
             Cmd::NextPalette => {
                 tr!(
                     menu_toolbar_next_palette_hover,
@@ -1498,6 +1561,106 @@ impl FractadyneApp {
                 self.forget_stopped_animations();
                 self.toggle_pause_animations();
             }
+        }
+    }
+
+    /// A command's menu item, drawn from the table (stage A3, design §3.8): its icon, its name as
+    /// the palette shows it now, its keys, its hover text, grayed with the reason it cannot run (or
+    /// left out, `Cmd::hidden_when_unavailable`), ticked when it is a switch. A click runs it as the
+    /// palette does (`run_cmd`); a command's item closes the menu, a switch's leaves it open.
+    pub(crate) fn menu_cmd(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, c: Cmd) {
+        let e = self.cmd_entry(c);
+        if e.unavailable.is_some() && c.hidden_when_unavailable() {
+            return;
+        }
+        let mut label = match c.menu_icon() {
+            Some(icon) => format!("{icon}  {}", e.name),
+            None => e.name.clone(),
+        };
+        if !e.keys.is_empty() {
+            label = format!("{label}  ({})", e.keys);
+        }
+        let enabled = e.unavailable.is_none();
+        // Auto-zoom's item is a start/stop button named by what it does now ("Stop auto-zoom"),
+        // as it always was; the toolbar's button is lit while it runs.
+        let switch = e.state.filter(|_| c != Cmd::AutoZoom);
+        let mut r = match switch {
+            Some(on) => {
+                let mut on = on;
+                ui.add_enabled(enabled, egui::Checkbox::new(&mut on, label))
+            }
+            None => ui.add_enabled(enabled, egui::Button::new(label)),
+        };
+        if !e.hint.is_empty() {
+            r = r.on_hover_text(&e.hint);
+        }
+        if let Some(why) = &e.unavailable {
+            r = r.on_disabled_hover_text(why);
+        }
+        // The item `--uitest`'s `menu-switch` and `menu-command` steps click (stage A3).
+        if self.harness.uitest_menu_target == Some(c) {
+            self.perf.layout.menu_item = Some(r.rect);
+        }
+        if r.clicked() {
+            self.run_cmd(ctx, c);
+            if switch.is_none() {
+                ui.close_menu();
+            }
+        }
+    }
+
+    /// A command's toolbar button, drawn from the table (stage A3): its icon, lit while a switch is
+    /// on, grayed with the reason it cannot run, and the toolbar's own hover text
+    /// (`Self::tool_hint`). A click runs it as the palette does. Returns its response.
+    pub(crate) fn tool_cmd(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, c: Cmd) -> egui::Response {
+        let e = self.cmd_entry(c);
+        let icon = c.tool_icon().unwrap_or("?");
+        let enabled = e.unavailable.is_none();
+        // `add_enabled` on the widget, never `add_enabled_ui` round it: the bar is one wrapping row,
+        // and a nested `Ui` is clipped at the window's edge instead of wrapping (2026-09-07).
+        let mut r = match e.state {
+            Some(on) => ui.add_enabled(enabled, egui::SelectableLabel::new(on, icon)),
+            None => ui.add_enabled(enabled, egui::Button::new(icon)),
+        };
+        r = r.on_hover_text(self.tool_hint(c));
+        if let Some(why) = &e.unavailable {
+            r = r.on_disabled_hover_text(why);
+        }
+        if r.clicked() {
+            self.run_cmd(ctx, c);
+        }
+        r
+    }
+
+    /// A toolbar button's hover text: the button shows an icon alone, so its text names it first.
+    pub(crate) fn tool_hint(&self, c: Cmd) -> String {
+        match c {
+            Cmd::OpenView => tr!(menu_toolbar_open_hover),
+            Cmd::Gallery => tr!(menu_toolbar_gallery_hover),
+            Cmd::Export => tr!(menu_toolbar_export_hover),
+            Cmd::Snapshot => self.snapshot_hover_text(),
+            Cmd::Share => tr!(menu_toolbar_share_hover),
+            Cmd::ZoomIn => tr!(menu_toolbar_zoom_in_hover),
+            Cmd::ZoomOut => tr!(menu_toolbar_zoom_out_hover),
+            Cmd::ClickZoom => {
+                let factor = format!("{:.0}", self.render_cfg.click_zoom_factor);
+                let base = tr!(menu_toolbar_click_zoom_hover, factor = factor);
+                if self.dual {
+                    format!("{base} {}", tr!(menu_toolbar_click_zoom_dual))
+                } else {
+                    base
+                }
+            }
+            Cmd::AutoZoom if self.autopilot.active => tr!(menu_toolbar_autopilot_running_hover),
+            Cmd::AutoZoom => tr!(menu_toolbar_autopilot_hover),
+            Cmd::ResetView => tr!(menu_toolbar_reset_hover),
+            Cmd::ZoomHome => tr!(menu_toolbar_home_hover),
+            Cmd::NextPalette => {
+                tr!(menu_toolbar_next_palette_hover, name = fractadyne_color::PRESETS[self.coloring.palette_idx].name)
+            }
+            Cmd::PerfPanel => tr!(menu_view_perf_panel),
+            Cmd::Fullscreen => tr!(menu_toolbar_fullscreen_hover),
+            _ => self.cmd_entry(c).hint,
         }
     }
 

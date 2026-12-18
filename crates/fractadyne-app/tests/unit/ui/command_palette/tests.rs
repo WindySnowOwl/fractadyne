@@ -389,15 +389,87 @@ fn every_menu_item_and_toolbar_button_is_in_the_palette() {
             }
         }
     }
-    // Anti-vacuity: the scan must find the menu bar's labels at all.
+    // Anti-vacuity: the scan must find the menu bar's labels at all. Since stage A3 its commands
+    // come from the table (`menu_cmd`, `tool_cmd`: the test below), and what is left drawn here by
+    // hand is the menus' lists and pickers, the toolbar's Julia, dual and search buttons, and Help's
+    // Find a command.
     assert!(
-        found > 50,
+        found >= 5,
         "only {found} labels found: the scan no longer reads the menu bar"
     );
     assert!(
         missing.is_empty(),
         "menu items with no palette entry (a `Cmd`, or NOT_LISTED with why): {missing:?}"
     );
+}
+
+/// The commands a menu or the toolbar draws by hand, not from the table, and why.
+const DRAWN_BY_HAND: &[(Cmd, &str)] = &[
+    (
+        Cmd::LivePanel,
+        "View ▸ Live render panel is a submenu of its four sizes (B cycles them)",
+    ),
+    (
+        Cmd::Languages,
+        "the language menu that ends the toolbar (`draw_language_menu`)",
+    ),
+];
+
+/// Whether `src` names `word` whole: `Cmd::Export` is not in `Cmd::ExportSvg`.
+fn names(src: &str, word: &str) -> bool {
+    src.match_indices(word).any(|(i, _)| {
+        !src[i + word.len()..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+/// Stage A3 (design §3.8, decision 9.9): every command of a menu or the toolbar is drawn from the
+/// table (`menu_cmd`, `tool_cmd`, or its entry for a pick), and none is also drawn by hand under its
+/// own label, so a menu item, its toolbar button and its palette entry cannot say or do different
+/// things.
+#[test]
+fn every_menu_and_toolbar_command_is_drawn_from_the_table() {
+    const MENUS: &str = include_str!("../../../../src/ui/menus.rs");
+    let mut not_drawn = Vec::new();
+    let mut by_hand = Vec::new();
+    let mut drawn = 0;
+    for c in Cmd::ALL {
+        if matches!(c.home(), Home::FileSettings | Home::StatusBar)
+            || DRAWN_BY_HAND.iter().any(|(d, _)| *d == c)
+        {
+            continue;
+        }
+        if names(MENUS, &format!("Cmd::{c:?}")) {
+            drawn += 1;
+        } else {
+            not_drawn.push(c);
+        }
+        let label = id::NAMES[c.name_id().0 as usize].replace('-', "_");
+        if MENUS.contains(&format!("tr!({label})")) || MENUS.contains(&format!("tr!({label},")) {
+            by_hand.push(c);
+        }
+    }
+    assert!(
+        drawn > 50,
+        "only {drawn} commands drawn from the table: the scan no longer reads the menus"
+    );
+    assert!(
+        not_drawn.is_empty(),
+        "commands of a menu or the toolbar not drawn from the table (`menu_cmd`, `tool_cmd`, or \
+         DRAWN_BY_HAND with why): {not_drawn:?}"
+    );
+    assert!(
+        by_hand.is_empty(),
+        "commands drawn by hand under their own label as well: {by_hand:?}"
+    );
+    for (c, _) in DRAWN_BY_HAND {
+        assert!(
+            !names(MENUS, &format!("Cmd::{c:?}")),
+            "{c:?} is drawn from the table now: take it out of DRAWN_BY_HAND"
+        );
+    }
 }
 
 #[test]

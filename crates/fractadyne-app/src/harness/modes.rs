@@ -149,6 +149,9 @@ pub(crate) struct HarnessModes {
     pub(crate) uitest_extras: Option<UitestExtras>,
     /// The click-to-zoom tool before a `masses-*` step (stage B8) set its own, put back after.
     pub(crate) uitest_click_zoom: Option<bool>,
+    /// The command whose menu item the `menu-switch` and `menu-command` steps click (stage A3):
+    /// `menu_cmd` notes where it draws it.
+    pub(crate) uitest_menu_target: Option<crate::ui::command_palette::Cmd>,
     /// `--uitest`'s `slider-*` steps: each press (`true`) and release on the Cycle slider's track as
     /// fed, with the input time of its frame (egui times a double-click between frames).
     pub(crate) uitest_slider_times: Vec<(bool, f64)>,

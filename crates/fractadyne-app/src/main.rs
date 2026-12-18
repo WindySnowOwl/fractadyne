@@ -5986,7 +5986,16 @@ pub(crate) struct LayoutRects {
     pub(crate) mass_heads: [Option<egui::Rect>; fractadyne_core::masses::MASSES_MAX],
     pub(crate) element_heads: [Option<egui::Rect>; fractadyne_core::optics::ELEMENTS_MAX],
     pub(crate) masses_rows: Option<crate::ui::mass_pick::Pick>,
+    /// The menu bar's titles, File to Help, where the last frame drew them; and the menu whose items
+    /// it drew (`--uitest`'s `menu-*` steps, stage A3).
+    pub(crate) menu_titles: [Option<egui::Rect>; MENU_COUNT],
+    pub(crate) menu_open: Option<usize>,
+    /// The menu item `--uitest` aims at (`Harness::uitest_menu_target`), where it was last drawn.
+    pub(crate) menu_item: Option<egui::Rect>,
 }
+
+/// The menu bar's menus: File, Fractal, View, Color, Tools, Navigate, Help.
+pub(crate) const MENU_COUNT: usize = 7;
 
 impl LayoutRects {
     /// Where the last frame drew a control of the panel, when wholly on screen.
@@ -6000,6 +6009,8 @@ impl LayoutRects {
             PanelSpot::Scale => self.scale_box,
             PanelSpot::Head(Pick::Mass(i)) => self.mass_heads.get(i).copied().flatten(),
             PanelSpot::Head(Pick::Element(i)) => self.element_heads.get(i).copied().flatten(),
+            PanelSpot::MenuTitle(i) => self.menu_titles.get(i).copied().flatten(),
+            PanelSpot::MenuItem => self.menu_item,
         }
     }
 }
@@ -9880,6 +9891,7 @@ impl FractadyneApp {
                 uitest_held_clocks: None,
                 uitest_extras: None,
                 uitest_click_zoom: None,
+                uitest_menu_target: None,
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,

@@ -1,21 +1,38 @@
 use crate::FractadyneApp;
 
 /// A switch in a menu and in the control panel is one definition (design/command-palette.md §4.9,
-/// stage B9): its label drawn in one function, which both call, so the two cannot drift apart again
-/// (the orbit overlay's and the minimap's had a hover text each). And the Color menu keeps Normalize
-/// alone of the coloring's map rows: Always fit range, Scale and Equalize are the Coloring section's
+/// stage B9): the panel's drawn by one function with the label and hover text of the menu's, which
+/// is drawn from the command palette's table (stage A3), so the two cannot drift apart again (the
+/// orbit overlay's and the minimap's had a hover text each). And the Color menu keeps Normalize alone
+/// of the coloring's map rows: Always fit range, Scale and Equalize are the Coloring section's
 /// (decision 9.7).
 #[test]
 fn a_switch_in_a_menu_and_the_panel_is_one_definition() {
+    use crate::i18n::id;
+    use crate::ui::command_palette::Cmd;
     const MENUS: &str = include_str!("../../../../src/ui/menus.rs");
     const PANELS: &str = include_str!("../../../../src/ui/panels.rs");
-    for (label, call) in [
-        ("tr!(menu_tools_orbits)", "self.orbit_overlay_checkbox(ui)"),
-        ("tr!(menu_view_minimap)", "self.minimap_checkbox(ui)"),
+    for (cmd, name, hint, label, call) in [
+        (
+            Cmd::OrbitOverlay,
+            id::menu_tools_orbits,
+            id::menu_tools_orbits_hover,
+            "tr!(menu_tools_orbits)",
+            "self.orbit_overlay_checkbox(ui)",
+        ),
+        (
+            Cmd::Minimap,
+            id::menu_view_minimap,
+            id::menu_view_minimap_hover,
+            "tr!(menu_view_minimap)",
+            "self.minimap_checkbox(ui)",
+        ),
     ] {
+        // The menu's, from the table, says what the panel's says.
+        assert_eq!((cmd.name_id(), cmd.hint_id()), (name, Some(hint)), "{cmd:?}");
+        assert!(MENUS.contains(&format!("Cmd::{cmd:?}")), "the menu draws {cmd:?} from the table");
         let drawn = MENUS.matches(label).count() + PANELS.matches(label).count();
         assert_eq!(drawn, 1, "{label} is drawn in {drawn} places: one function draws it");
-        assert_eq!(MENUS.matches(call).count(), 1, "the menu calls {call}");
         assert_eq!(PANELS.matches(call).count(), 1, "the panel calls {call}");
     }
     for (call, label) in [
