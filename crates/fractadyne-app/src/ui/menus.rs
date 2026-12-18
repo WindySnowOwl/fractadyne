@@ -1,6 +1,7 @@
 //! Top menu bar / toolbar and the bottom status bar (REFACTOR-PLAN Phase 3, intra-crate UI split).
 //! `impl FractadyneApp` blocks moved verbatim from `main.rs`.
 use crate::*;
+use crate::ui::command_palette::Cmd;
 
 /// The size of a palette's swatch: in every palette list's rows, and in the panel's Palette box.
 pub(crate) const PALETTE_SWATCH: egui::Vec2 = egui::vec2(48.0, 12.0);
@@ -118,13 +119,9 @@ impl FractadyneApp {
     /// than two copies on purpose: they are the same menu, and a second copy is a second
     /// thing to forget when bookmarks gain a field.
     pub(crate) fn bookmarks_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if ui.button(format!("{}  {}", crate::icons::BOOKMARK, tr!(menu_bookmarks_add))).clicked() {
-            self.add_bookmark("");
-            ui.close_menu();
-        }
-        if ui.button(tr!(menu_bookmarks_manage)).clicked() {
-            self.dialogs.bookmarks_open = true;
-            ui.close_menu();
+        // Its two commands from the command palette's table (stage A3), then the bookmarks.
+        for c in [Cmd::AddBookmark, Cmd::ManageBookmarks] {
+            self.menu_cmd(ui, ctx, c);
         }
         if !self.bookmarks.is_empty() {
             ui.separator();
@@ -277,121 +274,48 @@ impl FractadyneApp {
                     // The id egui keys this row's `menu_button` open-state (`BarState`) under —
                     // recorded so `close_menu_bar` can dismiss a hanging menu on view navigation.
                     self.menu_bar_id = Some(ui.id());
+                    // Which menu draws its items this frame: the one open (the `menu-*` walk steps).
+                    self.perf.layout.menu_open = None;
                     // The first row's top, to tell whether the language menu that ends the bar is on
                     // it (`LayoutRects::top_bar_one_row`).
                     let first_row = ui.cursor().min.y;
                     brand_wordmark(ui);
                     ui.separator();
-                    ui.menu_button(tr!(menu_file), |ui| {
-                        if ui.button(format!("{}  {}", crate::icons::OPEN, tr!(menu_file_open_view))).clicked() {
-                            self.open_view(ctx);
-                            ui.close_menu();
-                        }
-                        if ui.button(format!("{}  {}", crate::icons::GALLERY, tr!(menu_file_gallery))).clicked() {
-                            self.gallery.open = true;
-                            self.scan_gallery();
-                            ui.close_menu();
-                        }
-                        if ui.button(format!("{}  {}", crate::icons::SAVE, tr!(menu_file_export))).clicked() {
-                            self.export.open = true;
-                            ui.close_menu();
-                        }
-                        if ui
-                            .button(format!("{}  {}  (Ctrl+S)", crate::icons::SNAPSHOT, tr!(menu_file_snapshot)))
-                            .on_hover_text(self.snapshot_hover_text())
-                            .clicked()
-                        {
-                            self.snapshot(ctx);
-                            ui.close_menu();
+                    // ⭐The menus' commands are drawn from the command palette's table (stage A3,
+                    // design/command-palette.md §3.8): `menu_cmd` gives each its name, keys, icon,
+                    // hover text and reason, and runs it as the palette does, so a menu item and its
+                    // palette entry cannot say or do different things. Lists, pickers and submenus
+                    // are drawn here.
+                    let title = ui.menu_button(tr!(menu_file), |ui| {
+                        self.perf.layout.menu_open = Some(0);
+                        for c in [Cmd::OpenView, Cmd::Gallery, Cmd::Export, Cmd::Snapshot] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                         ui.separator();
                         // Life patterns (design/automata.md): opening one shows it as a universe.
-                        if ui
-                            .button(format!("{}  {}", crate::icons::IMPORT, tr!(menu_file_open_life)))
-                            .on_hover_text(tr!(menu_file_open_life_hover))
-                            .clicked()
-                        {
-                            self.life_open_file();
-                            ui.close_menu();
-                        }
-                        if ui
-                            .button(format!("{}  {}", crate::icons::PASTE, tr!(menu_file_life_text)))
-                            .on_hover_text(tr!(menu_file_life_text_hover))
-                            .clicked()
-                        {
-                            self.life.text_open = true;
-                            ui.close_menu();
-                        }
-                        if self.fractal == FractalKind::Life
-                            && ui
-                                .button(format!("{}  {}", crate::icons::SAVE, tr!(menu_file_save_life)))
-                                .on_hover_text(tr!(menu_file_save_life_hover))
-                                .clicked()
-                        {
-                            self.life_save_file();
-                            ui.close_menu();
+                        for c in [Cmd::OpenLife, Cmd::LifeText, Cmd::SaveLife] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                         ui.separator();
                         // L-systems (design/lsystems.md): a Fractint .l file opens directly.
-                        if ui
-                            .button(format!("{}  {}", crate::icons::IMPORT, tr!(menu_file_open_lsystem)))
-                            .on_hover_text(tr!(menu_file_open_lsystem_hover))
-                            .clicked()
-                        {
-                            self.lsystem_open_file();
-                            ui.close_menu();
-                        }
-                        if self.fractal == FractalKind::LSystem
-                            && ui
-                                .button(format!("{}  {}", crate::icons::SAVE, tr!(menu_file_save_lsystem)))
-                                .on_hover_text(tr!(menu_file_save_lsystem_hover))
-                                .clicked()
-                        {
-                            self.lsystem_save_file();
-                            ui.close_menu();
-                        }
-                        if self.fractal == FractalKind::LSystem
-                            && ui
-                                .button(format!("{}  {}", crate::icons::SAVE, tr!(menu_file_export_svg)))
-                                .on_hover_text(tr!(menu_file_export_svg_hover))
-                                .clicked()
-                        {
-                            self.lsystem_export_svg();
-                            ui.close_menu();
+                        for c in [Cmd::OpenLsystem, Cmd::SaveLsystem, Cmd::ExportSvg] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                         ui.separator();
-                        if ui
-                            .button(if self.farm_client.active() {
-                                format!("{}  ({})", tr!(menu_file_render_client), tr!(menu_state_connected))
-                            } else {
-                                tr!(menu_file_render_client)
-                            })
-                            .on_hover_text(tr!(menu_file_render_client_hover))
-                            .clicked()
-                        {
-                            self.open_farm_client();
-                            ui.close_menu();
-                        }
+                        self.menu_cmd(ui, ctx, Cmd::RenderClient);
                         ui.separator();
                         // Settings live under File — the conventional home users reach for first
                         // (File → Preferences/Settings); they sat under View until 2026-08-13,
                         // where only display TOGGLES belong. A window since stage B1 (design/
                         // command-palette.md §4.1), with the panel's Advanced rows and Reset
                         // application state, red and last, in it.
-                        if ui
-                            .button(format!("{}  {}", crate::icons::SETTINGS, tr!(menu_file_settings_open)))
-                            .on_hover_text(tr!(menu_file_settings_open_hover))
-                            .clicked()
-                        {
-                            self.dialogs.settings_open = true;
-                            ui.close_menu();
-                        }
+                        self.menu_cmd(ui, ctx, Cmd::Settings);
                         ui.separator();
-                        if ui.button(format!("{}  {}", crate::icons::QUIT, tr!(menu_file_quit))).clicked() {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
+                        self.menu_cmd(ui, ctx, Cmd::Quit);
                     });
-                    ui.menu_button(tr!(menu_fractal), |ui| {
+                    self.perf.layout.menu_titles[0] = Some(title.response.rect);
+                    let title = ui.menu_button(tr!(menu_fractal), |ui| {
+                        self.perf.layout.menu_open = Some(1);
                         // This list and the toolbar's dropdown are deliberately both here:
                         // the dropdown is the fast way to switch once you know what you
                         // want, and this is where you find that out. Hence the hints -
@@ -401,22 +325,18 @@ impl FractadyneApp {
                             ui.close_menu();
                         }
                         ui.separator();
+                        // A pick among the families above, drawn as they are (selected while it is
+                        // the fractal), its name and hover text from the table.
+                        let custom = self.cmd_entry(Cmd::CustomFormula);
                         if ui
-                            .selectable_label(self.fractal == FractalKind::Custom, tr!(menu_fractal_custom))
-                            .on_hover_text(FractalKind::Custom.menu_hint())
+                            .selectable_label(self.fractal == FractalKind::Custom, custom.name)
+                            .on_hover_text(custom.hint)
                             .clicked()
                         {
-                            self.open_formula_dialog();
+                            self.run_cmd(ctx, Cmd::CustomFormula);
                             ui.close_menu();
                         }
-                        if ui
-                            .button(tr!(menu_fractal_library))
-                            .on_hover_text(tr!(menu_fractal_library_hover))
-                            .clicked()
-                        {
-                            self.formula_library.open = true;
-                            ui.close_menu();
-                        }
+                        self.menu_cmd(ui, ctx, Cmd::FormulaLibrary);
                         ui.separator();
                         // Was two checkboxes ("Julia mode", "Dual view") of which only three
                         // combinations were legal — the fourth was suppressed by gray. One
@@ -424,46 +344,20 @@ impl FractadyneApp {
                         // to explain what a Julia set IS. Same widget as the dropdown's.
                         self.show_mode_group(ui);
                     });
-                    ui.menu_button(tr!(menu_view), |ui| {
-                        let now = ui.ctx().input(|i| i.time);
+                    self.perf.layout.menu_titles[1] = Some(title.response.rect);
+                    let title = ui.menu_button(tr!(menu_view), |ui| {
+                        self.perf.layout.menu_open = Some(2);
                         // "Home view" vs "Reset view" were near-synonyms distinguishable only by
                         // tooltip (2026-08-13 UI review) — the labels now say what each does.
-                        if ui
-                            .button(format!("{}  {}", crate::icons::HOME, tr!(menu_view_zoom_home)))
-                            .on_hover_text(tr!(menu_view_zoom_home_hover))
-                            .clicked()
-                        {
-                            self.zoom_home(now);
-                            ui.close_menu();
+                        for c in [Cmd::ZoomHome, Cmd::ResetView, Cmd::Undo, Cmd::Redo] {
+                            self.menu_cmd(ui, ctx, c);
                         }
-                        if ui
-                            .button(format!("{}  {}", crate::icons::RESET_VIEW, tr!(menu_view_reset)))
-                            .on_hover_text(tr!(menu_view_reset_hover))
-                            .clicked()
-                        {
-                            self.reset_view();
-                            ui.close_menu();
-                        }
-                        ui.add_enabled_ui(self.nav.undo.len() > 1, |ui| {
-                            if ui.button(format!("{}  (Ctrl+Z / Backspace)", tr!(menu_view_undo))).clicked() {
-                                self.undo_view();
-                                ui.close_menu();
-                            }
-                        });
-                        ui.add_enabled_ui(!self.nav.redo.is_empty(), |ui| {
-                            if ui.button(format!("{}  (Ctrl+Y / Shift+Backspace)", tr!(menu_view_redo))).clicked() {
-                                self.redo_view();
-                                ui.close_menu();
-                            }
-                        });
                         ui.separator();
-                        ui.checkbox(&mut self.dialogs.right_panel_open, tr!(menu_view_control_panel))
-                            .on_hover_text(tr!(menu_view_control_panel_hover));
-                        // One definition with the Overlays section's (stage B9).
-                        self.minimap_checkbox(ui);
-                        ui.checkbox(&mut self.perf.enabled, tr!(menu_view_perf_panel));
-                        ui.checkbox(&mut self.render_cfg.show_timestamp, tr!(menu_view_timestamp))
-                            .on_hover_text(tr!(menu_view_timestamp_hover));
+                        // The switches: the minimap's and the timestamp's also in Overlays, with
+                        // the same label and hover text (stage B9).
+                        for c in [Cmd::ControlPanel, Cmd::Minimap, Cmd::PerfPanel, Cmd::Timestamp] {
+                            self.menu_cmd(ui, ctx, c);
+                        }
                         ui.menu_button(tr!(menu_view_live_panel), |ui| {
                             use crate::blinken::Size;
                             for (size, label, tip) in [
@@ -487,11 +381,13 @@ impl FractadyneApp {
                         // and the animation controls in the control panel's Overlays section
                         // (2026-08-13 UI review: View mixed four unrelated concerns).
                     });
+                    self.perf.layout.menu_titles[2] = Some(title.response.rect);
                     // Coloring is where users spend the most time, and until 2026-08-13 the menu
                     // bar said nothing about it (UI review). This mirrors the control panel's
                     // essentials; the sliders (cycle/offset/animation) stay in the panel, where
                     // continuous adjustment belongs.
-                    ui.menu_button(tr!(menu_color), |ui| {
+                    let title = ui.menu_button(tr!(menu_color), |ui| {
+                        self.perf.layout.menu_open = Some(3);
                         ui.menu_button(tr!(menu_color_method), |ui| {
                             // The panel's list (`method_list`): headings, tooltips with the cost,
                             // a method the family cannot color by grayed out with the reason.
@@ -499,22 +395,10 @@ impl FractadyneApp {
                                 ui.close_menu();
                             }
                         });
-                        if ui
-                            .button(format!("{} {}", crate::icons::GALLERY, tr!(method_sheet_open)))
-                            .on_hover_text(tr!(method_sheet_open_hover))
-                            .clicked()
-                        {
-                            self.method_sheet.open = true;
-                            ui.close_menu();
-                        }
-                        // A coloring hook: the user's own WGSL coloring, from a file (B10).
-                        if ui
-                            .button(format!("{} {}", crate::icons::EDIT, tr!(color_hook_open)))
-                            .on_hover_text(tr!(color_hook_open_hover))
-                            .clicked()
-                        {
-                            self.color_hook_dialog.open = true;
-                            ui.close_menu();
+                        // The methods side by side, and a coloring hook: the user's own WGSL
+                        // coloring, from a file (B10).
+                        for c in [Cmd::PreviewMethods, Cmd::CustomColoring] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                         ui.menu_button(tr!(menu_color_palette), |ui| {
                             let is_preset = !self.coloring.use_custom_palette
@@ -618,47 +502,22 @@ impl FractadyneApp {
                                 ui.close_menu();
                             }
                         });
-                        if ui
-                            .button(format!("{} {}", crate::icons::GALLERY, tr!(menu_color_browse)))
-                            .on_hover_text(tr!(menu_color_browse_hover))
-                            .clicked()
-                        {
-                            self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Outside);
-                            ui.close_menu();
-                        }
-                        if ui.button(tr!(menu_color_edit_gradient)).clicked() {
-                            // Only OPENS it: the editor starts from the gradient on screen, and
-                            // takes its Cancel point first (`palette_editor_window`).
-                            self.coloring.palette_editor_open = true;
-                            ui.close_menu();
+                        // Edit gradient only OPENS the editor: it starts from the gradient on
+                        // screen, and takes its Cancel point first (`palette_editor_window`).
+                        for c in [Cmd::BrowsePalettes, Cmd::EditGradient] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                         ui.separator();
                         // Normalize alone: Always fit range, Scale and Equalize are in the Coloring
                         // section only (stage B9, decision 9.7), which the line at the end names.
                         self.normalize_checkbox(ui, tr!(menu_color_normalize_hover));
                         ui.separator();
-                        // The numbers and switches one tunes, back to a new session's values; the
-                        // choices (method, palettes, inside, trap) stay (user, 2026-11-20).
-                        if ui.button(tr!(menu_color_reset_settings)).on_hover_text(tr!(menu_color_reset_settings_hover)).clicked() {
-                            self.reset_coloring_settings();
-                            ui.close_menu();
-                        }
-                        // Every extra off at once, the tuned values kept, and one click to put them
-                        // back (stage B11, `extras`).
-                        let item = self.extras_item();
-                        let (label, hover) = if item == crate::extras::ExtrasItem::TurnBackOn {
-                            (tr!(menu_color_extras_back_on), tr!(menu_color_extras_back_on_hover))
-                        } else {
-                            (tr!(menu_color_extras_off), tr!(menu_color_extras_off_hover))
-                        };
-                        if ui
-                            .add_enabled(item != crate::extras::ExtrasItem::NothingOn, egui::Button::new(label))
-                            .on_hover_text(hover)
-                            .on_disabled_hover_text(tr!(menu_color_extras_none))
-                            .clicked()
-                        {
-                            self.press_extras();
-                            ui.close_menu();
+                        // The numbers and switches one tunes, back to a new session's values, the
+                        // choices (method, palettes, inside, trap) kept (user, 2026-11-20); and every
+                        // extra off at once, the tuned values kept, one click to put them back
+                        // (stage B11, `extras`: the item reads Turn extras back on then).
+                        for c in [Cmd::ResetColoring, Cmd::Extras] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                         ui.label(
                             egui::RichText::new(tr!(menu_color_more))
@@ -666,183 +525,61 @@ impl FractadyneApp {
                             .small(),
                         );
                     });
-                    ui.menu_button(tr!(menu_tools), |ui| {
-                        let ctx = ui.ctx().clone();
+                    self.perf.layout.menu_titles[3] = Some(title.response.rect);
+                    let title = ui.menu_button(tr!(menu_tools), |ui| {
+                        self.perf.layout.menu_open = Some(4);
                         // The mathematical tools lead: they are what distinguishes this app from
                         // every other deep-zoom explorer, and until 2026-08-13 they were filed
-                        // under Locations / buried in a dialog tooltip (UI review).
-                        // Not with masses either (`caps_now`): the solvers find the plain set's features.
-                        let no_nucleus = if self.fractal.caps().nucleus_finder {
-                            tr!(masses_no_solver)
-                        } else {
-                            tr!(menu_tools_no_nucleus, name = self.fractal.display_name())
-                        };
-                        ui.add_enabled_ui(self.caps_now().nucleus_finder, |ui| {
-                            if ui
-                                .button(format!("{}  (M)", tr!(menu_tools_find_minibrot)))
-                                .on_hover_text(tr!(menu_tools_find_minibrot_hover))
-                                .on_disabled_hover_text(&no_nucleus)
-                                .clicked()
-                            {
-                                self.find_minibrot(&ctx);
-                                ui.close_menu();
-                            }
-                            if ui
-                                .button(tr!(menu_tools_solver))
-                                .on_hover_text(tr!(menu_tools_solver_hover))
-                                .on_disabled_hover_text(&no_nucleus)
-                                .clicked()
-                            {
-                                self.open_goto();
-                                ui.close_menu();
-                            }
-                        });
-                        // Grayed out in "Both, linked"; each control says why when hovered there
-                        // (user, 2026-11-21: a disabled control needs its reason on hover).
-                        ui.add_enabled_ui(!self.dual, |ui| {
-                            let label = if self.autopilot.active { tr!(menu_tools_autopilot_stop) } else { tr!(menu_tools_autopilot) };
-                            if ui
-                                .button(format!("{label}  (A)"))
-                                .on_hover_text(tr!(menu_tools_autopilot_hover))
-                                .on_disabled_hover_text(tr!(menu_autopilot_dual_hover))
-                                .clicked()
-                            {
-                                self.toggle_autopilot(&ctx);
-                                ui.close_menu();
-                            }
-                            // Its settings (dive limit, priority, target, its outline) are one group
-                            // at the end of the panel's Navigate section, their only home
-                            // (design/command-palette.md §4.2); radio copies of two of them sat here.
-                        });
-                        // One definition with the Overlays section's (stage B9).
-                        self.orbit_overlay_checkbox(ui);
+                        // under Locations / buried in a dialog tooltip (UI review). Grayed, with the
+                        // reason, for a family or masses they cannot solve, and Auto-zoom in "Both,
+                        // linked" (user, 2026-11-21: a disabled control needs its reason on hover).
+                        // Auto-zoom's settings (dive limit, priority, target, its outline) are one
+                        // group at the end of the panel's Navigate section, their only home
+                        // (design/command-palette.md §4.2).
+                        for c in [Cmd::FindMinibrot, Cmd::Solver, Cmd::AutoZoom, Cmd::OrbitOverlay] {
+                            self.menu_cmd(ui, ctx, c);
+                        }
                         // Normalize sits here, unlike the rest of the overlay options, because
                         // it is a MODE rather than a continuous adjustment - without it the
                         // orbit flies off-screen at depth, so it is the one setting you reach
                         // for while looking at the picture. The animation toggle and its speed
                         // slider stay in the panel; a slider in a dropdown is what the
-                        // 2026-08-13 review objected to.
-                        ui.add_enabled_ui(self.anim.show_orbits, |ui| {
-                            ui.indent("tools_orbit_opts", |ui| {
-                                ui.checkbox(
-                                    &mut self.anim.orbit_normalize,
-                                    tr!(menu_tools_orbits_normalize),
-                                )
-                                .on_hover_text(tr!(menu_tools_orbits_normalize_hover));
-                            });
+                        // 2026-08-13 review objected to. Grayed while the overlay is off.
+                        ui.indent("tools_orbit_opts", |ui| {
+                            self.menu_cmd(ui, ctx, Cmd::OrbitNormalize);
                         });
                         ui.separator();
-                        if ui
-                            .button(tr!(menu_tools_play_tour))
-                            .on_hover_text(tr!(menu_tools_play_tour_hover))
-                            .clicked()
-                        {
-                            self.load_script();
-                            ui.close_menu();
+                        // The tours. A zoom video's, a tour's and a farm's render stay enabled while
+                        // they run: it is how to get back to their progress (and Close player is
+                        // what the player's ✖ does; the transport's own ⏹ only rewinds).
+                        for c in [
+                            Cmd::PlayTour,
+                            Cmd::TourFromView,
+                            Cmd::ZoomVideo,
+                            Cmd::RenderTour,
+                            Cmd::ClosePlayer,
+                            Cmd::RenderFarm,
+                        ] {
+                            self.menu_cmd(ui, ctx, c);
                         }
-                        if ui
-                            .button(tr!(menu_tools_tour_from_view))
-                            .on_hover_text(tr!(menu_tools_tour_from_view_hover))
-                            .clicked()
-                        {
-                            self.open_script_export();
-                            ui.close_menu();
-                        }
-                        // Enabled while a render runs too: it is how to get back to its progress.
-                        if ui
-                            .button(if self.zoom_video.child.is_some() {
-                                format!("{}  ({})", tr!(menu_tools_render_zoom_video), tr!(menu_state_rendering))
-                            } else {
-                                tr!(menu_tools_render_zoom_video)
-                            })
-                            .on_hover_text(tr!(menu_tools_render_zoom_video_hover))
-                            .clicked()
-                        {
-                            self.open_zoom_video();
-                            ui.close_menu();
-                        }
-                        // Enabled while a render runs too: it is how to get back to its progress.
-                        ui.add_enabled_ui(self.playback.is_some() || self.tour_render.child.is_some(), |ui| {
-                            if ui
-                                .button(if self.tour_render.child.is_some() {
-                                    format!("{}  ({})", tr!(menu_tools_render_tour), tr!(menu_state_rendering))
-                                } else {
-                                    tr!(menu_tools_render_tour)
-                                })
-                                .on_hover_text(tr!(menu_tools_render_tour_hover))
-                                .clicked()
-                            {
-                                self.open_tour_render();
-                                ui.close_menu();
-                            }
-                        });
-                        ui.add_enabled_ui(self.playback.is_some(), |ui| {
-                            // Same thing the player's ✖ does — the transport's own ⏹ only rewinds.
-                            if ui
-                                .button(tr!(menu_tools_close_player))
-                                .on_hover_text(tr!(menu_tools_close_player_hover))
-                                .clicked()
-                            {
-                                self.stop_playback();
-                                ui.close_menu();
-                            }
-                        });
-                        // Enabled while a job runs even with no tour loaded: it is how to reach it.
-                        ui.add_enabled_ui(self.playback.is_some() || self.farm_controller.active(), |ui| {
-                            if ui
-                                .button(if self.farm_controller.active() {
-                                    format!("{}  ({})", tr!(menu_tools_render_farm), tr!(menu_state_running))
-                                } else {
-                                    tr!(menu_tools_render_farm)
-                                })
-                                .on_hover_text(tr!(menu_tools_render_farm_hover))
-                                .clicked()
-                            {
-                                self.open_farm_controller();
-                                ui.close_menu();
-                            }
-                        });
                         ui.separator();
-                        if ui
-                            .button(tr!(menu_tools_benchmark))
-                            .on_hover_text(tr!(menu_tools_benchmark_hover))
-                            .clicked()
-                        {
-                            self.dialogs.bench_dialog_open = true;
-                            ui.close_menu();
-                        }
-                        if self.bench.report.is_some()
-                            && ui.button(tr!(menu_tools_last_benchmark)).clicked()
-                        {
-                            self.dialogs.bench_open = true;
-                            ui.close_menu();
+                        for c in [Cmd::Benchmark, Cmd::LastBenchmark] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                     });
+                    self.perf.layout.menu_titles[4] = Some(title.response.rect);
                     // "Where can I go?" is ONE question: the canonical places (famous points,
                     // random, .kfr import) and the personal ones (bookmarks) were split across
                     // two menus until 2026-08-13 (UI review). Merged; bookmarks are the submenu.
-                    ui.menu_button(tr!(menu_navigate), |ui| {
-                        let ctx = ui.ctx().clone();
-                        if ui
-                            .button(tr!(menu_navigate_goto))
-                            .on_hover_text(tr!(menu_navigate_goto_hover))
-                            .clicked()
-                        {
-                            self.open_goto();
-                            ui.close_menu();
-                        }
-                        if ui
-                            .button(tr!(menu_navigate_misiurewicz))
-                            .on_hover_text(tr!(menu_navigate_misiurewicz_hover))
-                            .clicked()
-                        {
-                            self.open_misiurewicz_explorer();
-                            ui.close_menu();
+                    let title = ui.menu_button(tr!(menu_navigate), |ui| {
+                        self.perf.layout.menu_open = Some(5);
+                        for c in [Cmd::GoTo, Cmd::MisiExplorer] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                         ui.separator();
                         for (name, cx, cy, mag) in FAMOUS {
                             if ui.button(*name).clicked() {
-                                self.goto_location(cx, cy, *mag, name, &ctx);
+                                self.goto_location(cx, cy, *mag, name, ctx);
                                 ui.close_menu();
                             }
                         }
@@ -855,48 +592,26 @@ impl FractadyneApp {
                             ui.separator();
                             for (name, re, im, mag) in crate::EXPRESSION_POI {
                                 if ui.button(*name).clicked() {
-                                    self.goto_expression(re, im, *mag, name, &ctx);
+                                    self.goto_expression(re, im, *mag, name, ctx);
                                     ui.close_menu();
                                 }
                             }
                         });
                         ui.separator();
-                        if ui
-                            .button(format!("{}  {}", crate::icons::RANDOM, tr!(menu_navigate_random)))
-                            .on_hover_text(tr!(menu_navigate_random_hover))
-                            .clicked()
-                        {
-                            self.random_location(&ctx);
-                            ui.close_menu();
-                        }
-                        if ui
-                            .button(format!("{}  {}", crate::icons::IMPORT, tr!(menu_navigate_import_kfr)))
-                            .on_hover_text(tr!(menu_navigate_import_kfr_hover))
-                            .clicked()
-                        {
-                            self.import_kfr(&ctx);
-                            ui.close_menu();
-                        }
                         // Sharing a location is a PLACES concern (moved from File 2026-08-13):
                         // it shares where you are, like the .kfr import shares where someone was.
-                        if ui
-                            .button(format!("{}  {}", crate::icons::SHARE, tr!(menu_navigate_share)))
-                            .on_hover_text(tr!(menu_navigate_share_hover))
-                            .clicked()
-                        {
-                            self.open_share();
-                            ui.close_menu();
+                        for c in [Cmd::Random, Cmd::ImportKfr, Cmd::Share] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                         ui.separator();
                         ui.menu_button(format!("{}  {}", crate::icons::BOOKMARK, tr!(menu_bookmarks)), |ui| {
-                            self.bookmarks_menu(ui, &ctx);
+                            self.bookmarks_menu(ui, ctx);
                         });
                     });
-                    ui.menu_button(tr!(menu_help), |ui| {
-                        if ui.button(format!("{}  (F1)", tr!(menu_help_reference))).clicked() {
-                            self.dialogs.help_open = true;
-                            ui.close_menu();
-                        }
+                    self.perf.layout.menu_titles[5] = Some(title.response.rect);
+                    let title = ui.menu_button(tr!(menu_help), |ui| {
+                        self.perf.layout.menu_open = Some(6);
+                        self.menu_cmd(ui, ctx, Cmd::HelpReference);
                         // The command palette (design/command-palette.md): where to look for anything
                         // the menus hold, so it is offered where someone stuck goes first.
                         if ui
@@ -911,47 +626,10 @@ impl FractadyneApp {
                             self.open_command_palette();
                             ui.close_menu();
                         }
-                        if ui
-                            .button(tr!(menu_help_welcome))
-                            .on_hover_text(tr!(menu_help_welcome_hover))
-                            .clicked()
-                        {
-                            self.dialogs.welcome_open = true;
-                            ui.close_menu();
-                        }
-                        if ui
-                            .button(tr!(menu_help_diagnostics))
-                            .on_hover_text(tr!(menu_help_diagnostics_hover))
-                            .clicked()
-                        {
-                            self.diagnostics.open = true;
-                            ui.close_menu();
-                        }
-                        if ui
-                            .button(tr!(menu_help_report))
-                            .on_hover_text(tr!(menu_help_report_hover))
-                            .clicked()
-                        {
-                            self.report.open = true;
-                            ui.close_menu();
-                        }
-                        // Named for the BENEFIT, not the implementation: nobody is looking for
-                        // "MPFR". The dialog itself explains what it actually is.
-                        if ui
-                            .button(tr!(menu_help_accelerated))
-                            .on_hover_text(tr!(menu_help_accelerated_hover))
-                            .clicked()
-                        {
-                            self.dialogs.accelerated_open = true;
-                            ui.close_menu();
-                        }
-                        if ui
-                            .button(tr!(menu_help_check_updates))
-                            .on_hover_text(tr!(menu_help_check_updates_hover, track = self.update_track.as_str()))
-                            .clicked()
-                        {
-                            self.start_update_check(true);
-                            ui.close_menu();
+                        // Accelerated is named for the BENEFIT, not the implementation: nobody is
+                        // looking for "MPFR". The dialog itself explains what it actually is.
+                        for c in [Cmd::Welcome, Cmd::Diagnostics, Cmd::Report, Cmd::Accelerated, Cmd::CheckUpdates] {
+                            self.menu_cmd(ui, ctx, c);
                         }
                         match &self.update_status {
                             Some(crate::update::UpdateStatus::Available { version, url, prerelease }) => {
@@ -993,6 +671,7 @@ impl FractadyneApp {
                             "https://github.com/WindySnowOwl/fractadyne",
                         );
                     });
+                    self.perf.layout.menu_titles[6] = Some(title.response.rect);
                     // The command palette's button (design/command-palette.md §3.1), right after the
                     // menus: it finds anything they hold.
                     if ui
@@ -1037,6 +716,7 @@ impl FractadyneApp {
                 let area_default = ui.ctx().style().spacing.default_area_size;
                 ui.ctx().style_mut(|s| s.spacing.default_area_size.y = popup_h);
                 let mut open_formula = false;
+                let custom = self.cmd_entry(Cmd::CustomFormula);
                 if std::mem::take(&mut self.dialogs.open_fractal_dropdown) {
                     // The combo box's own id rule (egui 0.31): `from_id_salt` wraps the salt in an
                     // `Id`, the button is the parent's persistent id of THAT, and the popup sits
@@ -1064,9 +744,10 @@ impl FractadyneApp {
                             sel = k;
                         }
                         ui.separator();
+                        // As the Fractal menu's: a pick, its name and hover text from the table.
                         if ui
-                            .selectable_label(self.fractal == FractalKind::Custom, tr!(menu_fractal_custom))
-                            .on_hover_text(FractalKind::Custom.menu_hint())
+                            .selectable_label(self.fractal == FractalKind::Custom, &custom.name)
+                            .on_hover_text(&custom.hint)
                             .clicked()
                         {
                             open_formula = true;
@@ -1132,78 +813,31 @@ impl FractadyneApp {
                 }
                 }
                 ui.separator();
+                // The toolbar's command buttons are drawn from the command palette's table too
+                // (stage A3): `tool_cmd` gives each its icon, its lit state, its reason when grayed
+                // and the toolbar's own hover text (`tool_hint`), and runs it as the palette does.
                 // ── File / I-O: open & browse, then save ──────────────────────────────
-                if ui.button(crate::icons::OPEN).on_hover_text(tr!(menu_toolbar_open_hover)).clicked() {
-                    self.open_view(ctx);
-                }
-                if ui.button(crate::icons::GALLERY).on_hover_text(tr!(menu_toolbar_gallery_hover)).clicked() {
-                    self.gallery.open = true;
-                    self.scan_gallery();
-                }
-                if ui.button(crate::icons::SAVE).on_hover_text(tr!(menu_toolbar_export_hover)).clicked() {
-                    self.export.open = true;
-                }
-                if ui.button(crate::icons::SNAPSHOT).on_hover_text(self.snapshot_hover_text()).clicked() {
-                    self.snapshot(ctx);
-                }
                 // ⭐Share location sits with the FILE actions, not with navigation, even though
                 // its menu entry lives under Navigate (a location is a PLACES concern there). On
                 // the toolbar the neighboring verbs are open / browse / save, and this is the
                 // fourth of those — it writes and reads a `.fdn`.
-                if ui
-                    .button(crate::icons::SHARE)
-                    .on_hover_text(tr!(menu_toolbar_share_hover))
-                    .clicked()
-                {
-                    self.open_share();
+                for c in [Cmd::OpenView, Cmd::Gallery, Cmd::Export, Cmd::Snapshot, Cmd::Share] {
+                    self.tool_cmd(ui, ctx, c);
                 }
                 ui.separator();
                 // ── Navigation / location: zoom, reset/home, bookmark ─────────────────
-                if ui.button(crate::icons::ZOOM_IN).on_hover_text(tr!(menu_toolbar_zoom_in_hover)).clicked() {
-                    self.zoom_center(crate::TOOLBAR_ZOOM_IN_FACTOR);
+                // Click-to-zoom (single view): arm left-click = dive into the point, right-click =
+                // back out; drag still pans. Auto-zoom is lit while it runs, and grayed in "Both,
+                // linked" with the reason and the way back on hover.
+                for c in [Cmd::ZoomIn, Cmd::ZoomOut, Cmd::ClickZoom] {
+                    self.tool_cmd(ui, ctx, c);
                 }
-                if ui.button(crate::icons::ZOOM_OUT).on_hover_text(tr!(menu_toolbar_zoom_out_hover)).clicked() {
-                    self.zoom_center(crate::TOOLBAR_ZOOM_OUT_FACTOR);
-                }
-                // Click-to-zoom tool (single view): arm left-click = dive into the point,
-                // right-click = back out; drag still pans. Factor set in Settings ▸ Navigation.
-                if ui
-                    .add(egui::SelectableLabel::new(self.click_zoom, crate::icons::CLICK_ZOOM))
-                    .on_hover_text({
-                        let factor = format!("{:.0}", self.render_cfg.click_zoom_factor);
-                        let base = tr!(menu_toolbar_click_zoom_hover, factor = factor);
-                        if self.dual { format!("{base} {}", tr!(menu_toolbar_click_zoom_dual)) } else { base }
-                    })
-                    .clicked()
-                {
-                    self.click_zoom = !self.click_zoom;
-                }
-                // Auto-zoom (autopilot): highlighted while running; click to start/stop. Single view
-                // only: grayed out in "Both, linked", with the reason and the way back on hover.
-                let running = self.autopilot.active;
-                let autopilot = ui
-                    .add_enabled(
-                        !self.dual,
-                        egui::SelectableLabel::new(running, crate::icons::AUTOPILOT),
-                    )
-                    .on_hover_text(if running { tr!(menu_toolbar_autopilot_running_hover) } else { tr!(menu_toolbar_autopilot_hover) })
-                    .on_disabled_hover_text(tr!(menu_autopilot_dual_hover));
+                let autopilot = self.tool_cmd(ui, ctx, Cmd::AutoZoom);
                 if self.dual && self.dialogs.uitest_autopilot_tooltip {
                     autopilot.show_tooltip_text(tr!(menu_autopilot_dual_hover)); // the UI test's screenshot
                 }
-                if autopilot.clicked() {
-                    self.toggle_autopilot(ctx);
-                }
-                if ui.button(crate::icons::RESET_VIEW).on_hover_text(tr!(menu_toolbar_reset_hover)).clicked() {
-                    self.reset_view();
-                }
-                if ui
-                    .button(crate::icons::HOME)
-                    .on_hover_text(tr!(menu_toolbar_home_hover))
-                    .clicked()
-                {
-                    let now = ctx.input(|i| i.time);
-                    self.zoom_home(now);
+                for c in [Cmd::ResetView, Cmd::ZoomHome] {
+                    self.tool_cmd(ui, ctx, c);
                 }
                 // A DROPDOWN, not a one-shot add: the button used to save silently on click,
                 // which gave no way to reach a saved view from the toolbar and no feedback that
@@ -1215,19 +849,8 @@ impl FractadyneApp {
                 .on_hover_text(tr!(menu_toolbar_bookmarks_hover));
                 ui.separator();
                 // ── Appearance / display ──────────────────────────────────────────────
-                if ui
-                    .button(crate::icons::PALETTE)
-                    .on_hover_text(tr!(menu_toolbar_next_palette_hover, name = fractadyne_color::PRESETS[self.coloring.palette_idx].name))
-                    .clicked()
-                {
-                    self.coloring.palette_idx = (self.coloring.palette_idx + 1) % fractadyne_color::PRESETS.len();
-                }
-                if ui
-                    .selectable_label(self.perf.enabled, crate::icons::PERF)
-                    .on_hover_text(tr!(menu_view_perf_panel))
-                    .clicked()
-                {
-                    self.perf.enabled = !self.perf.enabled;
+                for c in [Cmd::NextPalette, Cmd::PerfPanel] {
+                    self.tool_cmd(ui, ctx, c);
                 }
                 ui.separator();
                 // ── Tours: play a script, then a speed control while one runs ─────────────
@@ -1271,14 +894,7 @@ impl FractadyneApp {
                         .response
                         .on_hover_text(tr!(menu_toolbar_speed_hover));
                 }
-                if ui
-                    .selectable_label(self.fullscreen, crate::icons::FULLSCREEN)
-                    .on_hover_text(tr!(menu_toolbar_fullscreen_hover))
-                    .clicked()
-                {
-                    self.fullscreen = !self.fullscreen;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
-                }
+                self.tool_cmd(ui, ctx, Cmd::Fullscreen);
                 // The language menu ends the bar, in every mode: nobody is stuck in a language they
                 // cannot read (design/multilingual.md §8). No mode may hide it.
                 ui.separator();

@@ -34,6 +34,11 @@ pub(crate) enum PanelSpot {
     Scale,
     /// A mass's or a mirror's or lens's name in its header row (stage B8).
     Head(crate::ui::mass_pick::Pick),
+    /// A menu's title in the menu bar, File (0) to Help (6) (stage A3). Not of the panel, but where
+    /// the last frame drew it all the same.
+    MenuTitle(usize),
+    /// The menu item the walk aims at (`uitest_menu_target`), in its open menu.
+    MenuItem,
 }
 
 /// A pointer event a harness feeds the app (`--uitest`), at a CELL of the Life view (the

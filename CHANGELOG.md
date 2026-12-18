@@ -12,6 +12,11 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The menus and the toolbar say what Ctrl+P says.** Each menu command and toolbar button now takes
+  its name, shortcut, icon and hover text from the same list as the command palette, and runs the same
+  way, so the three cannot drift apart. What you see is the same with a few small gains: a grayed
+  item now says why when you hover it (Undo with nothing to undo, Close tour player with no tour),
+  Open view or location… says what it opens, and Ctrl+P shows Backspace beside Ctrl+Z and Ctrl+Y.
 - **Color menu: Always fit range, Scale and Equalize are in Controls ▸ Coloring only.** The menu
   keeps the methods, the palettes, Normalize deep colors, Reset coloring settings and Turn off
   extras; its last line now names the three that moved. The orbit overlay's switch reads the same in

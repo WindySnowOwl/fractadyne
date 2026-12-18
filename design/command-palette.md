@@ -766,4 +766,38 @@ and 2 Help sentences in all 15 languages.
 - Unit test `a_switch_in_a_menu_and_the_panel_is_one_definition`: each shared label drawn in one
   place, both callers present, and the three rows not in the Color menu (sabotage: a second minimap
   checkbox, and fit range back in the menu, each caught).
-- The walk opens no menu, so the Color, View and Tools menus were not seen after the change.
+- The walk opens no menu, so the Color, View and Tools menus were not seen after the change (stage
+  A3's `menu-*` steps open them since).
+
+## 20. Built: stage A3 (2026-12-18, `feat/menus-from-table`)
+
+The table §3.8 describes is the palette's `Cmd`: its name, hover text, keys, home, state, reason and
+`run_cmd`. A3 has the menus and the toolbar draw their commands from it, so §2's "one definition" holds
+by construction, not by care.
+
+- **`menu_cmd`** draws a command's menu item: its icon (`Cmd::menu_icon`), its name as the palette
+  shows it now (Stop auto-zoom; "(connected)", "(rendering)", "(running)" on the render client's, the
+  zoom video's, the tour render's and the farm's, now in `cmd_entry` for the palette too), its keys,
+  its hover text, grayed with `cmd_unavailable`'s reason (or left out: Save Life pattern, Save and
+  Export SVG of an L-system, Last benchmark), a checkbox when it is a switch (but Auto-zoom, a
+  start/stop button as before). A click is `run_cmd`; a command closes the menu, a switch leaves it
+  open.
+- **`tool_cmd`** draws a toolbar button: its icon (`Cmd::tool_icon`), lit while a switch is on,
+  grayed with the reason, and the toolbar's own hover text (`tool_hint`: the toolbar's messages,
+  dynamic ones included, now in the table's module).
+- **Drawn by hand**: the lists and pickers (methods, palettes, families, the Show group, famous places,
+  exact points, the bookmarks, the live render panel's sizes), Help's Find a command (it opens the
+  palette), the toolbar's Julia and dual toggles (Show entries), ▶ (it replays the last tour; Play
+  tour… picks one), the tour speed and the language menu. The Fractal menu's and the fractal picker's
+  Custom formula… stays a pick among the families, with the table's name and hover text.
+- **Visible changes**: Open view or location… has the hover text the palette always gave it; a grayed
+  command says why on hover; icons sit two spaces from their names in every menu; Undo and Redo's
+  keys read "Ctrl+Z / Backspace" and "Ctrl+Y / Shift+Backspace" in the palette too.
+- **Tests**: `every_menu_and_toolbar_command_is_drawn_from_the_table` (every command of a menu or the
+  toolbar named in `menus.rs`, none also drawn by hand under its own label; `DRAWN_BY_HAND` holds the
+  live render panel and the language menu with why; sabotage: a hand-drawn Benchmark and a dropped Go
+  to location, each caught); the A1 drift guard's floor lowered to what is left drawn by hand.
+- **Walk**: `menu-file` to `menu-help` open each menu by a click on its title (`PanelSpot::MenuTitle`,
+  the bar recording its titles and the menu it drew); `menu-switch` clicks View ▸ Minimap overview (on,
+  menu still open) and `menu-command` Help ▸ Diagnostics… (its window, menu closed), each
+  sabotage-checked. A walk step now closes any menu the step before left open (`BarState`).
