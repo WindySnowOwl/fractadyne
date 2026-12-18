@@ -3146,12 +3146,14 @@ panel-trap-rotation = トラップの回転
 panel-trap-rotation-hover = 形を反時計回りに回転します（度単位）。--renderでは--trap-rotationも使えます。
 panel-trap-size = トラップのサイズ
 panel-trap-size-hover = 形の大きさです：円では半径、多角形と星形では中心から外側の角までの距離で、1が本来の大きさです。--renderでは--trap-sizeも使えます。
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = 位相
 panel-trap-phase-hover = 波をそれ自身に沿ってずらします。360°で1波長です。位相ごとに異なる帯の模様になります。
 panel-trap-phase-animate = 位相をアニメーション
-panel-trap-phase-animate-hover = 速度スライダーの速さで位相を時間とともに変化させます。フレームごとにビューを再計算するため、深いビューではゆっくり動きます。
+panel-trap-phase-animate-hover = 位相を時間とともに変化させます。フレームごとにビューを再計算するため、深いビューではゆっくり動きます。
+panel-trap-phase-speed = 速度
+panel-trap-phase-speed-hover = 位相が回る速さ（1秒あたりの回転数、1回転＝360°）。ビューの計算に時間がかかる場合は遅くなります。
 panel-trap-phase-turn-hover = トラップの回転に加えて、形をさらに回転します。位相は360°かけて、形が同じに見える次の位置まで回します。星形では5分の1回転、正方形では4分の1回転です。位相ごとに異なる模様になります。
 panel-trap-phase-pivot-hover = トラップの回転に加えて、形を回転中心のまわりに回転します。360°で1回転です。位相ごとに異なる模様になります。
 panel-trap-pivot-x = 回転中心x
@@ -3381,14 +3383,18 @@ panel-relief-shininess-hover = 光沢の締まり具合：高いほど小さく�
 panel-relief-highlight-color = 光沢の色
 panel-relief-highlight-color-hover = 光沢の色。
 panel-rotate-light = 光を回転
-panel-rotate-light-hover = 時間とともに光の方向を回転させます（「速度」スライダーを使います）。
+panel-rotate-light-hover = 時間とともに光の方向を回転させます。
+panel-light-spin-speed = 速度
+panel-light-spin-speed-hover = 光が回転する速さ（1秒あたりの回転数）。
 panel-distance-glow = 距離グロー
 panel-distance-glow-hover = 距離推定による明るい等高線の帯で、境界の近くで密になり光る糸のようになります。（正則な族）
 panel-glow = グロー
 panel-band-width = 帯の幅
 panel-band-width-hover = 距離の等高線の間隔（帯あたりのオクターブ数）。
 panel-animate-glow = グローをアニメーション
-panel-animate-glow-hover = 時間とともにグローの帯を流します（「速度」スライダーを使います）。
+panel-animate-glow-hover = 時間とともにグローの帯を流します。
+panel-glow-flow-speed = 速度
+panel-glow-flow-speed-hover = グローの帯が流れる速さ（1秒あたりのサイクル数）。
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = エッジの陰影
 panel-edge-shading-hover = 集合に近い色を、集合からの距離とともに薄れる一つの色へ寄せます。ペン画のように、すべての糸に沿って暗い線が引かれます。（マンデルブロ、マルチブロ、フェニックス）

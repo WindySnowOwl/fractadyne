@@ -3329,12 +3329,14 @@ panel-trap-rotation = Obrót pułapki
 panel-trap-rotation-hover = Obraca kształt przeciwnie do ruchu wskazówek zegara, w stopniach. Także --trap-rotation dla --render.
 panel-trap-size = Rozmiar pułapki
 panel-trap-size-hover = Rozmiar kształtu: promień okręgu, odległość zewnętrznych narożników wielokątów i gwiazdy od środka; 1 to wyjściowy rozmiar kształtu. Także --trap-size dla --render.
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = Faza
 panel-trap-phase-hover = Przesuwa falę wzdłuż niej samej: pełna fala co 360°. Każda faza rysuje własny wzór pasm.
 panel-trap-phase-animate = Animuj fazę
-panel-trap-phase-animate-hover = Przesuwa fazę w czasie, w tempie suwaka Szybkość. Każda klatka oblicza widok od nowa, więc głęboki widok animuje się powoli.
+panel-trap-phase-animate-hover = Przesuwa fazę w czasie. Każda klatka oblicza widok od nowa, więc głęboki widok animuje się powoli.
+panel-trap-phase-speed = Szybkość
+panel-trap-phase-speed-hover = Jak szybko obraca się faza: pełne obroty (360°) na sekundę, lub wolniej, gdy obliczenie widoku trwa dłużej.
 panel-trap-phase-turn-hover = Obraca kształt dodatkowo, oprócz obrotu pułapki: w ciągu 360° faza obraca go do następnego położenia, w którym wygląda tak samo, czyli o jedną piątą pełnego obrotu dla gwiazdy i o ćwierć dla kwadratu. Każda faza rysuje własny wzór.
 panel-trap-phase-pivot-hover = Obraca kształt wokół punktu obrotu, oprócz obrotu pułapki: pełny obrót co 360°. Każda faza rysuje własny wzór.
 panel-trap-pivot-x = Punkt obrotu x
@@ -3564,14 +3566,18 @@ panel-relief-shininess-hover = Jak skupiony jest połysk: wyżej daje mały, ost
 panel-relief-highlight-color = Kolor połysku
 panel-relief-highlight-color-hover = Kolor połysku.
 panel-rotate-light = Obracaj światło
-panel-rotate-light-hover = Obraca kierunek światła w czasie (używa suwaka Szybkość).
+panel-rotate-light-hover = Obraca kierunek światła w czasie.
+panel-light-spin-speed = Szybkość
+panel-light-spin-speed-hover = Jak szybko obraca się światło: pełne obroty na sekundę.
 panel-distance-glow = Poświata odległości
 panel-distance-glow-hover = Jasne pasma konturowe estymacji odległości, które w pobliżu brzegu zagęszczają się w świecące włókna. (Rodziny holomorficzne.)
 panel-glow = Poświata
 panel-band-width = Szerokość pasm
 panel-band-width-hover = Odstęp konturów odległości (oktawy na pasmo).
 panel-animate-glow = Animuj poświatę
-panel-animate-glow-hover = Przesuwa pasma poświaty w czasie (używa suwaka Szybkość).
+panel-animate-glow-hover = Przesuwa pasma poświaty w czasie.
+panel-glow-flow-speed = Szybkość
+panel-glow-flow-speed-hover = Jak szybko płyną pasma poświaty: cykle na sekundę.
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = Cieniowanie krawędzi
 panel-edge-shading-hover = Barwi kolory blisko zbioru w stronę koloru, który zanika wraz z odległością od niego: ciemne linie wzdłuż każdego włókna, jak rysunek piórkiem. (Mandelbrot, Multibrot i Phoenix.)

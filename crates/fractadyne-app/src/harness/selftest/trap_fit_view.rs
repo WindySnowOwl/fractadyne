@@ -124,9 +124,9 @@ impl crate::FractadyneApp {
                 && first.is_none()
                 && chosen.is_some_and(|t| t >= 128),
         });
-        let animation = (self.coloring.trap_phase_anim, self.anim.palette_anim_speed);
+        let animation = (self.coloring.trap_phase_anim, self.anim.trap_phase_speed);
         self.coloring.trap_type = crate::TrapType::Sine;
-        self.anim.palette_anim_speed = 0.1;
+        self.anim.trap_phase_speed = 0.1;
         let key = |app: &mut Self, animating: bool, phase: f32, x: f32| {
             app.coloring.trap_phase_anim = animating;
             (app.coloring.trap_place.phase, app.coloring.trap_place.center[0]) = (phase, x);
@@ -135,7 +135,7 @@ impl crate::FractadyneApp {
         let (turning, turned) = (key(self, true, 10.0, 0.0), key(self, true, 75.0, 0.0));
         let moved = key(self, true, 75.0, 0.25);
         let (still, set) = (key(self, false, 10.0, 0.0), key(self, false, 75.0, 0.0));
-        (self.coloring.trap_phase_anim, self.anim.palette_anim_speed) = animation;
+        (self.coloring.trap_phase_anim, self.anim.trap_phase_speed) = animation;
         let seen = [turning.1 && turned.1 && moved.1 && !still.1 && !set.1, turning.0 == turned.0, turned.0 != moved.0, still.0 != set.0];
         checks.push(SelfCheck {
             category: "consistency",

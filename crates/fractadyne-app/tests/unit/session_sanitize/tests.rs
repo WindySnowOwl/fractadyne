@@ -61,3 +61,26 @@ fn values_the_app_cannot_set_are_clamped_or_reset_and_named() {
     assert!(sanitize(&mut s).is_empty());
     assert_eq!(s, again);
 }
+
+/// Each animation's own speed (stage B5) is held to its Speed slider's range when the session has
+/// one, and a session without them keeps none: the app then runs each at the palette's speed.
+#[test]
+fn an_animations_own_speed_is_held_to_its_sliders_range() {
+    let d = SessionState::default();
+    let mut s = SessionState {
+        light_spin_speed: Some(50.0),
+        glow_flow_speed: Some(f32::NAN),
+        trap_phase_speed: Some(0.0),
+        ..Default::default()
+    };
+    let fixed = sanitize(&mut s);
+    assert_eq!(s.light_spin_speed, Some(2.0));
+    assert_eq!(s.glow_flow_speed, Some(d.palette_anim_speed));
+    assert_eq!(s.trap_phase_speed, Some(0.01));
+    for name in ["light_spin_speed", "glow_flow_speed", "trap_phase_speed"] {
+        assert!(fixed.contains(&name), "{name} not named in {fixed:?}");
+    }
+    let mut s = SessionState { palette_anim_speed: 0.42, ..Default::default() };
+    assert!(sanitize(&mut s).is_empty());
+    assert_eq!((s.light_spin_speed, s.glow_flow_speed, s.trap_phase_speed), (None, None, None));
+}

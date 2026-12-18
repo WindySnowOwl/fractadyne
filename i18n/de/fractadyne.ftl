@@ -3234,12 +3234,14 @@ panel-trap-rotation = Fallendrehung
 panel-trap-rotation-hover = Die Form gegen den Uhrzeigersinn drehen, in Grad. Auch --trap-rotation für --render.
 panel-trap-size = Fallengröße
 panel-trap-size-hover = Die Größe der Form: der Radius des Kreises, der Abstand der äußeren Ecken der Vielecke und des Sterns von der Mitte; 1 ist die Form in ihrer Grundgröße. Auch --trap-size für --render.
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = Phase
 panel-trap-phase-hover = Verschiebt die Welle entlang ihrer selbst: eine volle Welle alle 360°. Jede Phase zeichnet ihr eigenes Bandmuster.
 panel-trap-phase-animate = Phase animieren
-panel-trap-phase-animate-hover = Lässt die Phase im Lauf der Zeit durchlaufen, im Takt des Reglers Tempo. Jedes Bild berechnet die Ansicht neu, daher bewegt sich eine tiefe Ansicht langsam.
+panel-trap-phase-animate-hover = Lässt die Phase im Lauf der Zeit durchlaufen. Jedes Bild berechnet die Ansicht neu, daher bewegt sich eine tiefe Ansicht langsam.
+panel-trap-phase-speed = Tempo
+panel-trap-phase-speed-hover = Wie schnell sich die Phase dreht: volle Umdrehungen (360°) pro Sekunde, oder langsamer, wo die Ansicht länger zum Berechnen braucht.
 panel-trap-phase-turn-hover = Dreht die Form zusätzlich zu ihrer Drehung: Über 360° bringt die Phase sie in die nächste Stellung, in der sie gleich aussieht — beim Stern ein Fünftel einer Umdrehung, beim Quadrat ein Viertel. Jede Phase zeichnet ihr eigenes Muster.
 panel-trap-phase-pivot-hover = Dreht die Form um ihren Drehpunkt, zusätzlich zu ihrer Drehung: eine volle Umdrehung alle 360°. Jede Phase zeichnet ihr eigenes Muster.
 panel-trap-pivot-x = Drehpunkt x
@@ -3469,14 +3471,18 @@ panel-relief-shininess-hover = Wie eng das Glanzlicht ist: höher ergibt einen k
 panel-relief-highlight-color = Glanzfarbe
 panel-relief-highlight-color-hover = Die Farbe des Glanzlichts.
 panel-rotate-light = Licht drehen
-panel-rotate-light-hover = Die Lichtrichtung mit der Zeit drehen (verwendet den Tempo-Regler).
+panel-rotate-light-hover = Die Lichtrichtung mit der Zeit drehen.
+panel-light-spin-speed = Tempo
+panel-light-spin-speed-hover = Wie schnell sich das Licht dreht: volle Umdrehungen pro Sekunde.
 panel-distance-glow = Distanzleuchten
 panel-distance-glow-hover = Helle Konturbänder der Distanzschätzung, die sich nahe dem Rand zu leuchtenden Filamenten verdichten. (Holomorphe Familien.)
 panel-glow = Leuchten
 panel-band-width = Bandbreite
 panel-band-width-hover = Abstand der Distanzkonturen (Oktaven pro Band).
 panel-animate-glow = Leuchten animieren
-panel-animate-glow-hover = Die Leuchtbänder mit der Zeit fließen lassen (verwendet den Tempo-Regler).
+panel-animate-glow-hover = Die Leuchtbänder mit der Zeit fließen lassen.
+panel-glow-flow-speed = Tempo
+panel-glow-flow-speed-hover = Wie schnell die Leuchtbänder fließen: Zyklen pro Sekunde.
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = Randschattierung
 panel-edge-shading-hover = Tönt die Farben nahe der Menge zu einer Farbe hin, die mit dem Abstand von ihr ausklingt: dunkle Linien entlang jedes Filaments, wie eine Federzeichnung. (Mandelbrot, Multibrot und Phoenix.)

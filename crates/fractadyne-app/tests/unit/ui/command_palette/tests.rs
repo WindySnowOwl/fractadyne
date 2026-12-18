@@ -722,6 +722,10 @@ const PANEL_NOT_LISTED: &[(&str, &str)] = &[
         "a trap shape's parameters: through Trap shape",
     ),
     (
+        "panel-trap-phase-speed",
+        "a trap shape's parameters: through Trap shape",
+    ),
+    (
         "panel-trap-drum-shape",
         "a trap shape's parameters: through Trap shape",
     ),
@@ -956,9 +960,11 @@ fn every_setting_is_drawn_inside_its_section() {
     );
 }
 
-/// A setting with a `group` is drawn under that heading, and the rest of its section above it: the
+/// A setting with a `group` is drawn under that heading, and the rest of its section is not: the
 /// palette shows the heading in the row's place and the row's label leaves it out, so a row on the
-/// wrong side of the heading reads as something else. A heading's group runs to its section's end.
+/// wrong side of the heading reads as something else. A heading of its own (Auto-zoom) runs to its
+/// section's end; a heading that is a setting's own row (an animation's switch over its Speed, stage
+/// B5) holds only the rows drawn right after it, up to the next of its section's other settings.
 #[test]
 fn every_grouped_setting_is_drawn_under_its_heading() {
     let panel = PANEL_SOURCES[0];
@@ -978,9 +984,12 @@ fn every_grouped_setting_is_drawn_under_its_heading() {
     let mut outside = 0;
     for g in groups {
         let heading = line_of(&format!("tr!({})", msg_name(g).replace('-', "_")));
+        // The heading's section's other settings, each where it is drawn. Headings inside a
+        // section are the panel's; a window's groups are its sections.
+        let mut rows = Vec::new();
+        let mut section_end = None;
         for st in SETTINGS {
-            // Headings inside a section are the panel's; a window's groups are its sections.
-            if st.name == st.section.name_id() || st.section.host() != Host::Panel {
+            if st.name == st.section.name_id() || st.section.host() != Host::Panel || st.name == g {
                 continue;
             }
             let end = line_of(&format!("note_section(ui, Section::{:?}, &", st.section));
@@ -988,38 +997,85 @@ fn every_grouped_setting_is_drawn_under_its_heading() {
             if !(start..end).contains(&heading) {
                 continue;
             }
+            section_end = Some(end);
             for (src, line) in mark_lines(msg_name(st.name)) {
                 let mut at = Vec::new();
                 drawn_at(src, line, 0, &mut at);
-                for (_, l) in at {
-                    let under = heading < l && l < end;
-                    let (l, h) = (l + 1, heading + 1);
-                    if st.group == Some(g) {
-                        assert!(
-                            under,
-                            "{}: drawn at line {l}, not under its heading (line {h})",
-                            st.id
-                        );
-                        grouped += 1;
-                    } else {
-                        assert!(
-                            !under,
-                            "{}: drawn at line {l}, under line {h}'s heading: no `group`",
-                            st.id
-                        );
-                        outside += 1;
-                    }
-                }
+                rows.extend(at.into_iter().map(|(_, l)| (l, st)));
+            }
+        }
+        let section_end = section_end.expect("a heading outside every panel section");
+        let end = if SETTINGS.iter().any(|st| st.name == g) {
+            rows.iter()
+                .filter(|(l, st)| *l > heading && st.group != Some(g))
+                .map(|(l, _)| *l)
+                .min()
+                .unwrap_or(section_end)
+        } else {
+            section_end
+        };
+        for (l, st) in rows {
+            let under = heading < l && l < end;
+            let (l, h) = (l + 1, heading + 1);
+            if st.group == Some(g) {
+                assert!(
+                    under,
+                    "{}: drawn at line {l}, not under its heading (line {h}) and before the section's next row",
+                    st.id
+                );
+                grouped += 1;
+            } else {
+                assert!(
+                    !under,
+                    "{}: drawn at line {l}, under line {h}'s heading: no `group`",
+                    st.id
+                );
+                outside += 1;
             }
         }
     }
-    // Anti-vacuity: Auto-zoom's four rows and the live render panel's Opacity, and the rows of
-    // Navigate and Overlays above them. A setting that loses its `under` is not checked here at
-    // all, so the count is what catches it.
+    // Anti-vacuity: Auto-zoom's four rows, the live render panel's Opacity, the palette's, the
+    // light's and the glow's Speed, edge shading's five rows and the lines' five, and the other rows
+    // of their sections. A setting that loses its `under` is not checked here at all: the count, and
+    // the test after this one, catch it.
     assert!(
-        grouped >= 5 && outside >= 5,
-        "{grouped} grouped (5 expected: has a setting lost its `under`?) and {outside} other rows checked"
+        grouped >= 18 && outside >= 20,
+        "{grouped} grouped (18 expected: has a setting lost its `under`?) and {outside} other rows checked"
     );
+}
+
+/// Settings whose labels read alike (the animations' "Speed", edge shading's and the lines' Width,
+/// Strength and Color) are each shown under the row they belong to, so the palette never lists two
+/// rows that look the same: a label that more than one setting has must come with a `group`, and no
+/// two may share both.
+#[test]
+fn settings_that_read_alike_are_told_apart_by_their_heading() {
+    let english = crate::i18n::english();
+    let mut by_label: std::collections::HashMap<String, Vec<&Setting>> = Default::default();
+    for st in SETTINGS {
+        by_label
+            .entry(english.text(st.name).trim().to_lowercase())
+            .or_default()
+            .push(st);
+    }
+    let mut alike = 0;
+    let mut untold = Vec::new();
+    for (label, sts) in by_label.iter().filter(|(_, sts)| sts.len() > 1) {
+        let mut headings = HashSet::new();
+        for st in sts {
+            alike += 1;
+            if !st.group.is_some_and(|g| headings.insert(g.0)) {
+                untold.push(format!("{} (\"{label}\")", st.id));
+            }
+        }
+    }
+    untold.sort();
+    assert!(
+        untold.is_empty(),
+        "labeled as other settings are, with no `under` (or the same one) to tell them apart: {untold:?}"
+    );
+    // Anti-vacuity: the three Speeds and the two Widths, Strengths and Colors.
+    assert!(alike >= 9, "only {alike} settings read alike: is the English catalog read?");
 }
 
 #[test]

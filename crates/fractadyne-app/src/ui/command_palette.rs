@@ -1762,8 +1762,9 @@ pub(crate) struct Setting {
     pub(crate) hint: Option<Msg>,
     pub(crate) section: Section,
     /// The small heading its row is under inside its section, if any (Navigate's Auto-zoom), or the
-    /// row it belongs to (the live render panel's, over its Opacity): the row's label leaves it out,
-    /// so the palette shows it in the row's place and searches it too.
+    /// row it belongs to (the live render panel's, over its Opacity; an animation's switch, over its
+    /// Speed; an effect's switch, over its Width and Color): the row's label leaves it out, so the
+    /// palette shows it in the row's place and searches it too.
     pub(crate) group: Option<Msg>,
     pub(crate) shown: Shown,
     pub(crate) flip: Option<Flip>,
@@ -2085,6 +2086,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Shown::NotLife,
         None,
     ),
+    // Each animation's Speed is under its own switch (stage B5): every one says only "Speed".
     s(
         "animation-speed",
         id::panel_anim_speed,
@@ -2092,7 +2094,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Coloring,
         Shown::NotLife,
         None,
-    ),
+    )
+    .under(id::panel_animate),
     s(
         "inside",
         id::panel_inside,
@@ -2206,6 +2209,15 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Some(Flip::RotateLight),
     ),
     s(
+        "light-spin-speed",
+        id::panel_light_spin_speed,
+        Some(id::panel_light_spin_speed_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    )
+    .under(id::panel_rotate_light),
+    s(
         "glow",
         id::panel_distance_glow,
         Some(id::panel_distance_glow_hover),
@@ -2238,6 +2250,15 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Some(Flip::AnimateGlow),
     ),
     s(
+        "glow-flow-speed",
+        id::panel_glow_flow_speed,
+        Some(id::panel_glow_flow_speed_hover),
+        Effects,
+        Shown::EscapeTime,
+        None,
+    )
+    .under(id::panel_animate_glow),
+    s(
         "edge",
         id::panel_edge_shading,
         Some(id::panel_edge_shading_hover),
@@ -2245,6 +2266,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Shown::EscapeTime,
         Some(Flip::Edge),
     ),
+    // Edge shading's rows and the lines' are under their switch: both have a Width, a Strength and
+    // a Color, which read the same in the palette without it.
     s(
         "edge-width",
         id::panel_edge_width,
@@ -2252,7 +2275,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         None,
-    ),
+    )
+    .under(id::panel_edge_shading),
     s(
         "edge-strength",
         id::panel_edge_strength,
@@ -2260,7 +2284,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         None,
-    ),
+    )
+    .under(id::panel_edge_shading),
     s(
         "edge-curve",
         id::panel_edge_curve,
@@ -2268,7 +2293,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         None,
-    ),
+    )
+    .under(id::panel_edge_shading),
     s(
         "edge-color",
         id::panel_edge_color,
@@ -2276,7 +2302,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         None,
-    ),
+    )
+    .under(id::panel_edge_shading),
     s(
         "edge-inside",
         id::panel_edge_inside,
@@ -2284,7 +2311,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         Some(Flip::EdgeInside),
-    ),
+    )
+    .under(id::panel_edge_shading),
     s(
         "equipotentials",
         id::panel_equipotentials,
@@ -2293,6 +2321,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Shown::EscapeTime,
         Some(Flip::Equipotentials),
     ),
+    // The rays' own switch is drawn right under the lines', and the rows below serve both.
     s(
         "rays",
         id::panel_equipotential_rays,
@@ -2300,7 +2329,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         Some(Flip::Rays),
-    ),
+    )
+    .under(id::panel_equipotentials),
     s(
         "line-spacing",
         id::panel_equipotential_spacing,
@@ -2308,7 +2338,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         None,
-    ),
+    )
+    .under(id::panel_equipotentials),
     s(
         "line-width",
         id::panel_equipotential_width,
@@ -2316,7 +2347,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         None,
-    ),
+    )
+    .under(id::panel_equipotentials),
     s(
         "line-strength",
         id::panel_equipotential_strength,
@@ -2324,7 +2356,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         None,
-    ),
+    )
+    .under(id::panel_equipotentials),
     s(
         "line-color",
         id::panel_equipotential_color,
@@ -2332,7 +2365,8 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Effects,
         Shown::EscapeTime,
         None,
-    ),
+    )
+    .under(id::panel_equipotentials),
     s(
         "orbit-animation",
         id::panel_orbit_anim,

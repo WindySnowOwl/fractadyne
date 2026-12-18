@@ -3145,12 +3145,14 @@ panel-trap-rotation = Rotasi perangkap
 panel-trap-rotation-hover = Putar bentuk berlawanan arah jarum jam, dalam derajat. Juga --trap-rotation untuk --render.
 panel-trap-size = Ukuran perangkap
 panel-trap-size-hover = Ukuran bentuk: jari-jari lingkaran, jarak sudut terluar poligon dan bintang dari pusat; 1 adalah ukuran asli bentuk itu. Juga --trap-size untuk --render.
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = Fase
 panel-trap-phase-hover = Menggeser gelombang di sepanjang dirinya: satu gelombang penuh setiap 360°. Setiap fase menggambar pola pitanya sendiri.
 panel-trap-phase-animate = Animasikan fase
-panel-trap-phase-animate-hover = Memutar fase seiring waktu, dengan laju penggeser Kecepatan. Setiap bingkai menghitung ulang tampilan, jadi tampilan yang dalam beranimasi lambat.
+panel-trap-phase-animate-hover = Memutar fase seiring waktu. Setiap bingkai menghitung ulang tampilan, jadi tampilan yang dalam beranimasi lambat.
+panel-trap-phase-speed = Kecepatan
+panel-trap-phase-speed-hover = Seberapa cepat fase berputar: putaran penuh (360°) per detik, atau lebih lambat bila tampilan butuh waktu lebih lama untuk dihitung.
 panel-trap-phase-turn-hover = Memutar bentuk sebagai tambahan pada rotasinya: dalam 360°, fase memutarnya ke posisi berikutnya yang tampak sama, seperlima putaran untuk bintang dan seperempat putaran untuk persegi. Setiap fase menggambar polanya sendiri.
 panel-trap-phase-pivot-hover = Memutar bentuk terhadap titik putarnya, sebagai tambahan pada rotasinya: satu putaran penuh setiap 360°. Setiap fase menggambar polanya sendiri.
 panel-trap-pivot-x = Titik putar x
@@ -3380,14 +3382,18 @@ panel-relief-shininess-hover = Seberapa rapat kilaunya: lebih tinggi memberi kil
 panel-relief-highlight-color = Warna kilau
 panel-relief-highlight-color-hover = Warna kilau.
 panel-rotate-light = Putar cahaya
-panel-rotate-light-hover = Putar arah cahaya seiring waktu (menggunakan penggeser Kecepatan).
+panel-rotate-light-hover = Putar arah cahaya seiring waktu.
+panel-light-spin-speed = Kecepatan
+panel-light-spin-speed-hover = Seberapa cepat cahaya berputar: putaran penuh per detik.
 panel-distance-glow = Pendaran jarak
 panel-distance-glow-hover = Pita kontur estimasi jarak yang terang, yang memadat menjadi filamen berpendar di dekat batas. (Keluarga holomorfik.)
 panel-glow = Pendaran
 panel-band-width = Lebar pita
 panel-band-width-hover = Jarak antarkontur jarak (oktaf per pita).
 panel-animate-glow = Animasikan pendaran
-panel-animate-glow-hover = Alirkan pita pendaran seiring waktu (menggunakan penggeser Kecepatan).
+panel-animate-glow-hover = Alirkan pita pendaran seiring waktu.
+panel-glow-flow-speed = Kecepatan
+panel-glow-flow-speed-hover = Seberapa cepat pita pendaran mengalir: siklus per detik.
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = Bayangan tepi
 panel-edge-shading-hover = Mewarnai warna di dekat himpunan ke arah satu warna yang memudar seiring jarak darinya: garis gelap di sepanjang setiap filamen, seperti gambar pena. (Mandelbrot, Multibrot, dan Phoenix.)

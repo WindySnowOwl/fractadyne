@@ -3145,12 +3145,14 @@ panel-trap-rotation = 陷阱旋轉
 panel-trap-rotation-hover = 將形狀逆時針旋轉，單位為度。--render 也可使用 --trap-rotation。
 panel-trap-size = 陷阱大小
 panel-trap-size-hover = 形狀的大小：圓的半徑，多邊形與星形外角到中心的距離；1 為形狀的原始大小。--render 也可使用 --trap-size。
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = 相位
 panel-trap-phase-hover = 沿波形本身平移：每 360° 一個完整波長。每個相位繪出各自的條帶圖案。
 panel-trap-phase-animate = 動畫相位
-panel-trap-phase-animate-hover = 依速度滑桿的速率隨時間循環相位。每一幀都會重新計算視圖，因此深層視圖動畫較慢。
+panel-trap-phase-animate-hover = 隨時間循環相位。每一幀都會重新計算視圖，因此深層視圖動畫較慢。
+panel-trap-phase-speed = 速度
+panel-trap-phase-speed-hover = 相位轉動的快慢：每秒的整圈數（一圈為 360°）。視圖計算較慢時會轉得更慢。
 panel-trap-phase-turn-hover = 在其旋轉的基礎上再轉動形狀：相位在 360° 內把形狀轉到下一個看起來相同的位置，星形為五分之一圈，正方形為四分之一圈。每個相位繪出各自的圖案。
 panel-trap-phase-pivot-hover = 在其旋轉的基礎上，繞旋轉中心轉動形狀：每 360° 轉一整圈。每個相位繪出各自的圖案。
 panel-trap-pivot-x = 旋轉中心 x
@@ -3380,14 +3382,18 @@ panel-relief-shininess-hover = 光澤有多集中：越高越是小而銳利的�
 panel-relief-highlight-color = 光澤顏色
 panel-relief-highlight-color-hover = 光澤的顏色。
 panel-rotate-light = 旋轉光源
-panel-rotate-light-hover = 讓光線方向隨時間旋轉（使用「速度」滑桿）。
+panel-rotate-light-hover = 讓光線方向隨時間旋轉。
+panel-light-spin-speed = 速度
+panel-light-spin-speed-hover = 光線旋轉的快慢：每秒轉動的整圈數。
 panel-distance-glow = 距離光暈
 panel-distance-glow-hover = 明亮的距離估計等高色帶，在邊界附近變密，成為發光的細絲。（全純族。）
 panel-glow = 光暈
 panel-band-width = 條帶寬度
 panel-band-width-hover = 距離等高線的間距（每條帶的八度數）。
 panel-animate-glow = 光暈動畫
-panel-animate-glow-hover = 讓光暈色帶隨時間流動（使用「速度」滑桿）。
+panel-animate-glow-hover = 讓光暈色帶隨時間流動。
+panel-glow-flow-speed = 速度
+panel-glow-flow-speed-hover = 光暈色帶流動的快慢：每秒的週期數。
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = 邊緣著色
 panel-edge-shading-hover = 把集合附近的顏色染向一種隨距離淡去的顏色：沿每根細絲畫出暗線，像鋼筆畫。（曼德博、多重曼德博和鳳凰。）

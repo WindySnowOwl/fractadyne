@@ -76,6 +76,12 @@ enum Screen {
     /// Stage B4 (design/command-palette.md §4.4): the live render panel's opacity, a View menu
     /// slider before, found from the palette in the Overlays section, Overlays closed before.
     PaletteRevealOverlay,
+    /// Stage B5 (design/command-palette.md §4.5): the glow's own Speed, found from the palette by
+    /// its switch's name and its own ("glow speed"), Effects closed before.
+    PaletteRevealSpeed,
+    /// Stage B5: the relief light, the glow's bands and the palette animating at once, each at its
+    /// own speed (4 : 2 : 1), the Effects section open on their Speed rows.
+    AnimationSpeeds,
     Welcome,
     /// The offer to turn off the second graphics device after a session it was in use for ended
     /// unexpectedly (seeded: the walk ends no session).
@@ -2323,6 +2329,8 @@ fn build_steps() -> Vec<Step> {
         screen("palette-reveal-settings", Screen::PaletteRevealSettings),
         screen("palette-reveal-export", Screen::PaletteRevealExport),
         screen("palette-reveal-overlay", Screen::PaletteRevealOverlay),
+        screen("palette-reveal-speed", Screen::PaletteRevealSpeed),
+        screen("animation-speeds", Screen::AnimationSpeeds),
         screen("life-draw", Screen::LifeDraw),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
@@ -2777,7 +2785,9 @@ impl FractadyneApp {
                         | Screen::MassTourDual
                         | Screen::MassTourOrbits
                         | Screen::MassOrbitCursor
-                        | Screen::ElementOrbitCursor,
+                        | Screen::ElementOrbitCursor
+                        // Nor do three animations: two seconds of them.
+                        | Screen::AnimationSpeeds,
                     ) => (2_000u64, 2_000u64),
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
@@ -4380,6 +4390,27 @@ impl FractadyneApp {
             name: "trap-phase-animating-full-resolution".into(),
             verdict: if ok { Verdict::Pass } else { Verdict::Fail },
             detail: format!("the phase now {phase:.1} (from 0); {shrunk} of {frames} frames shown smaller than the panel"),
+        });
+    }
+
+    /// Stage B5: three animations ran side by side, each at its own speed, so what each ran in the
+    /// step keeps their speeds' ratio, light : glow : palette = 4 : 2 : 1 (each frame adds its speed
+    /// times the same frame time to each). At one shared speed, as before B5, it is 1 : 1 : 1.
+    fn uitest_animation_speeds_checks(&self, checks: &mut Vec<Check>) {
+        let light = self.effects.light_angle / 360.0;
+        let glow = self.effects.de_phase;
+        let palette = self.coloring.offset;
+        let near = |ran: f32, want: f32| ((ran / palette) / want - 1.0).abs() < 0.02;
+        let ok = palette >= 0.005 && near(light, 4.0) && near(glow, 2.0);
+        checks.push(Check {
+            name: "each-animation-runs-at-its-own-speed".into(),
+            verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "from 0: the light turned {light:.4} turns, the glow's bands {glow:.4} cycles, the palette {palette:.4} \
+                 (at 0.04, 0.02 and 0.01 a second: 4 : 2 : 1 wanted, {:.3} : {:.3} : 1 seen)",
+                light / palette,
+                glow / palette
+            ),
         });
     }
 
@@ -6582,6 +6613,13 @@ impl FractadyneApp {
         if let Some(v) = self.harness.uitest_finish_sound.take() {
             self.render_cfg.finish_sound = v;
         }
+        // ...and the animations `animation-speeds` ran (stage B5), after the Effects restore above.
+        if let Some(h) = self.harness.uitest_animations.take() {
+            (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset) = h.palette;
+            (self.effects.light, self.effects.light_anim, self.effects.light_angle, self.anim.light_spin_speed) =
+                h.light;
+            (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed) = h.glow;
+        }
     }
 
     /// Scroll the Controls panel to its bottom. Nothing to scroll before its first frame, so a walk of
@@ -6676,7 +6714,8 @@ impl FractadyneApp {
             | Screen::PaletteRevealAutozoom
             | Screen::PaletteRevealSettings
             | Screen::PaletteRevealExport
-            | Screen::PaletteRevealOverlay => {
+            | Screen::PaletteRevealOverlay
+            | Screen::PaletteRevealSpeed => {
                 let key = |k: egui::Key, modifiers: egui::Modifiers| egui::Event::Key {
                     key: k,
                     physical_key: None,
@@ -6697,6 +6736,8 @@ impl FractadyneApp {
                     Screen::PaletteRevealSettings => "series approx",
                     Screen::PaletteRevealExport => "glitch",
                     Screen::PaletteRevealOverlay => "opacity",
+                    // Its switch's name and its own: three other rows say "Speed" too.
+                    Screen::PaletteRevealSpeed => "glow speed",
                     _ => "",
                 };
                 if matches!(
@@ -6705,19 +6746,20 @@ impl FractadyneApp {
                         | Screen::PaletteRevealInstead
                         | Screen::PaletteRevealAutozoom
                         | Screen::PaletteRevealOverlay
+                        | Screen::PaletteRevealSpeed
                 ) {
                     // The sections as they are, put back once the step is done (`uitest_close_all`).
                     self.harness.uitest_sections = Some(self.panel_sections.open.clone());
                     self.dialogs.right_panel_open = true;
                 }
-                if let Screen::PaletteRevealAutozoom | Screen::PaletteRevealOverlay = s {
+                if let Screen::PaletteRevealAutozoom | Screen::PaletteRevealOverlay | Screen::PaletteRevealSpeed = s {
                     // The section the row now lives in closed, applied at the panel's next
                     // drawing, so the reveal has to open it.
                     use crate::ui::command_palette::Section;
-                    let sec = if matches!(s, Screen::PaletteRevealAutozoom) {
-                        Section::Navigate
-                    } else {
-                        Section::Overlays
+                    let sec = match s {
+                        Screen::PaletteRevealAutozoom => Section::Navigate,
+                        Screen::PaletteRevealOverlay => Section::Overlays,
+                        _ => Section::Effects,
                     };
                     self.panel_sections.open.insert(sec.key().to_string(), false);
                     self.panel_sections.applied = false;
@@ -6752,6 +6794,7 @@ impl FractadyneApp {
                         | Screen::PaletteRevealSettings
                         | Screen::PaletteRevealExport
                         | Screen::PaletteRevealOverlay
+                        | Screen::PaletteRevealSpeed
                 ) {
                     q.push_back(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
                     q.push_back(Vec::new());
@@ -6761,6 +6804,30 @@ impl FractadyneApp {
                     q.push_back(Vec::new());
                 }
                 q.push_back(Vec::new());
+            }
+            // Three animations at once, each at its own speed (stage B5): the relief light turning at
+            // 0.04 turns a second, the glow's bands flowing at 0.02 cycles, the palette at 0.01, each
+            // from 0 so what each has run reads back whole. Effects open on their Speed rows.
+            Screen::AnimationSpeeds => {
+                self.harness.uitest_animations.get_or_insert(crate::harness::modes::HeldAnimations {
+                    palette: (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset),
+                    light: (
+                        self.effects.light,
+                        self.effects.light_anim,
+                        self.effects.light_angle,
+                        self.anim.light_spin_speed,
+                    ),
+                    glow: (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed),
+                });
+                self.dialogs.right_panel_open = true;
+                self.dialogs.uitest_effects_open = Some(true);
+                self.dialogs.uitest_effects_scroll = true;
+                (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset) =
+                    (crate::PaletteAnim::Forward, 0.01, 0.0);
+                (self.effects.light, self.effects.light_anim, self.effects.light_angle, self.anim.light_spin_speed) =
+                    (true, true, 0.0, 0.04);
+                (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed) =
+                    (true, true, 0.0, 0.02);
             }
             // A section the session kept closed: as at start-up, the panel's first drawing applies
             // it (design/command-palette.md §4.7). Navigate is open before the step.
@@ -8122,7 +8189,7 @@ impl FractadyneApp {
                 self.coloring.trap_type = crate::TrapType::Sine;
                 self.coloring.trap_place = crate::TrapPlace::DEFAULT;
                 self.coloring.trap_phase_anim = true;
-                self.anim.palette_anim_speed = 0.15;
+                self.anim.trap_phase_speed = 0.15;
                 self.dialogs.right_panel_open = true;
             }
             // The sine wave's view with four harmonics overlaid; the phase at 0, its animation off.
@@ -10439,6 +10506,9 @@ impl FractadyneApp {
         if let StepKind::Screen(Screen::TrapPhaseAnimating) = step.kind {
             self.uitest_trap_phase_animating_checks(ut, &mut checks);
         }
+        if let StepKind::Screen(Screen::AnimationSpeeds) = step.kind {
+            self.uitest_animation_speeds_checks(&mut checks);
+        }
         if let StepKind::Screen(Screen::TrapShapeOutline) = step.kind {
             self.uitest_trap_outline_checks(ut, inside_view.as_ref(), &mut checks);
         }
@@ -10709,7 +10779,8 @@ impl FractadyneApp {
             | Screen::PaletteRevealAutozoom
             | Screen::PaletteRevealSettings
             | Screen::PaletteRevealExport
-            | Screen::PaletteRevealOverlay),
+            | Screen::PaletteRevealOverlay
+            | Screen::PaletteRevealSpeed),
         ) = step.kind
         {
             let p = &self.cmd_palette;
@@ -10844,6 +10915,17 @@ impl FractadyneApp {
                         !p.open
                             && self.panel_sections.open.get(overlays) == Some(&true)
                             && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::menu_view_live_opacity),
+                    )
+                }
+                // The glow's own Speed, under its switch (stage B5): "glow speed" finds it first,
+                // Effects opened, the row ringed and wholly in view.
+                Screen::PaletteRevealSpeed => {
+                    let effects = crate::ui::command_palette::Section::Effects.key();
+                    (
+                        "an-animations-speed-is-shown-under-its-switch",
+                        !p.open
+                            && self.panel_sections.open.get(effects) == Some(&true)
+                            && matches!(p.revealed, Some((m, _, true)) if m == crate::i18n::id::panel_glow_flow_speed),
                     )
                 }
                 // Glitch correction, an export option, in the Export window alone (stage B1).

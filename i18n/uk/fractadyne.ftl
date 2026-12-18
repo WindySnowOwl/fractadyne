@@ -3398,12 +3398,14 @@ panel-trap-rotation = Поворот пастки
 panel-trap-rotation-hover = Повернути фігуру проти годинникової стрілки, у градусах. Також --trap-rotation для --render.
 panel-trap-size = Розмір пастки
 panel-trap-size-hover = Розмір фігури: радіус кола, відстань від центру до зовнішніх вершин многокутників і зірки; 1 — початковий розмір фігури. Також --trap-size для --render.
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = Фаза
 panel-trap-phase-hover = Зсуває хвилю вздовж неї самої: повна хвиля кожні 360°. Кожна фаза малює свій візерунок смуг.
 panel-trap-phase-animate = Анімувати фазу
-panel-trap-phase-animate-hover = Змінює фазу з часом, зі швидкістю повзунка «Швидкість». Кожен кадр обчислює вигляд заново, тому глибокий вигляд анімується повільно.
+panel-trap-phase-animate-hover = Змінює фазу з часом. Кожен кадр обчислює вигляд заново, тому глибокий вигляд анімується повільно.
+panel-trap-phase-speed = Швидкість
+panel-trap-phase-speed-hover = Як швидко обертається фаза: повних обертів (360°) за секунду, або повільніше, коли вигляд довше обчислюється.
 panel-trap-phase-turn-hover = Повертає фігуру додатково до її повороту: за 360° фаза повертає її до наступного положення, у якому вона має такий самий вигляд, тобто на пʼяту частину оберту для зірки й на чверть оберту для квадрата. Кожна фаза малює свій візерунок.
 panel-trap-phase-pivot-hover = Обертає фігуру навколо центру повороту, додатково до її повороту: повний оберт кожні 360°. Кожна фаза малює свій візерунок.
 panel-trap-pivot-x = Центр повороту x
@@ -3651,14 +3653,18 @@ panel-relief-shininess-hover = Наскільки зібраний відбли�
 panel-relief-highlight-color = Колір відблиску
 panel-relief-highlight-color-hover = Колір відблиску.
 panel-rotate-light = Обертати світло
-panel-rotate-light-hover = Обертати напрямок світла з часом (використовує повзунок «Швидкість»).
+panel-rotate-light-hover = Обертати напрямок світла з часом.
+panel-light-spin-speed = Швидкість
+panel-light-spin-speed-hover = Як швидко обертається світло: повних обертів за секунду.
 panel-distance-glow = Світіння за відстанню
 panel-distance-glow-hover = Яскраві контурні смуги оцінки відстані, що згущуються у світні нитки біля межі. (Голоморфні родини.)
 panel-glow = Світіння
 panel-band-width = Ширина смуг
 panel-band-width-hover = Проміжок між контурами відстані (октав на смугу).
 panel-animate-glow = Анімувати світіння
-panel-animate-glow-hover = Змушувати смуги світіння текти з часом (використовує повзунок «Швидкість»).
+panel-animate-glow-hover = Змушувати смуги світіння текти з часом.
+panel-glow-flow-speed = Швидкість
+panel-glow-flow-speed-hover = Як швидко течуть смуги світіння: циклів за секунду.
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = Тіні біля краю
 panel-edge-shading-hover = Забарвлює кольори біля множини в бік одного кольору, що згасає з відстанню від неї: темні лінії вздовж кожної нитки, як малюнок пером. (Мандельброт, Мультиброт і Фенікс.)

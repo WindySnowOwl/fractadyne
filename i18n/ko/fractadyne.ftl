@@ -3145,12 +3145,14 @@ panel-trap-rotation = 트랩 회전
 panel-trap-rotation-hover = 모양을 시계 반대 방향으로 돌립니다(도 단위). --render에서는 --trap-rotation으로도 쓸 수 있습니다.
 panel-trap-size = 트랩 크기
 panel-trap-size-hover = 모양의 크기입니다: 원은 반지름, 다각형과 별은 중심에서 바깥쪽 꼭짓점까지의 거리이며, 1이 원래 크기입니다. --render에서는 --trap-size로도 쓸 수 있습니다.
-# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, which uses
-# the Speed slider.
+# A wave trap's phase (the sine wave, the square wave; user 2026-11-25) and its animation, with its
+# own Speed under it (stage B5; the palette's Speed slider before).
 panel-trap-phase = 위상
 panel-trap-phase-hover = 파형을 자기 자신을 따라 이동합니다. 360°마다 한 파장입니다. 위상마다 고유한 띠 무늬가 그려집니다.
 panel-trap-phase-animate = 위상 애니메이션
-panel-trap-phase-animate-hover = 속도 슬라이더의 빠르기로 위상을 시간에 따라 순환합니다. 프레임마다 보기를 다시 계산하므로 깊은 보기에서는 느리게 움직입니다.
+panel-trap-phase-animate-hover = 위상을 시간에 따라 순환합니다. 프레임마다 보기를 다시 계산하므로 깊은 보기에서는 느리게 움직입니다.
+panel-trap-phase-speed = 속도
+panel-trap-phase-speed-hover = 위상이 도는 빠르기: 초당 회전 수(1회전 = 360°). 보기를 계산하는 데 오래 걸리면 더 느려집니다.
 panel-trap-phase-turn-hover = 트랩 회전에 더해 모양을 돌립니다. 위상은 360°에 걸쳐 모양을 똑같아 보이는 다음 위치까지 돌립니다. 별은 5분의 1바퀴, 정사각형은 4분의 1바퀴입니다. 위상마다 고유한 무늬가 그려집니다.
 panel-trap-phase-pivot-hover = 트랩 회전에 더해 모양을 회전 중심 둘레로 돌립니다. 360°마다 한 바퀴입니다. 위상마다 고유한 무늬가 그려집니다.
 panel-trap-pivot-x = 회전 중심 x
@@ -3380,14 +3382,18 @@ panel-relief-shininess-hover = 광택이 얼마나 좁은지: 높을수록 작�
 panel-relief-highlight-color = 광택 색
 panel-relief-highlight-color-hover = 광택의 색입니다.
 panel-rotate-light = 조명 회전
-panel-rotate-light-hover = 시간에 따라 조명 방향을 돌립니다(속도 슬라이더 사용).
+panel-rotate-light-hover = 시간에 따라 조명 방향을 돌립니다.
+panel-light-spin-speed = 속도
+panel-light-spin-speed-hover = 조명이 도는 빠르기: 초당 회전 수.
 panel-distance-glow = 거리 글로우
 panel-distance-glow-hover = 경계 근처에서 빛나는 가는 실처럼 조밀해지는 밝은 거리 추정 등고선 띠. (정칙 계열.)
 panel-glow = 글로우
 panel-band-width = 띠 너비
 panel-band-width-hover = 거리 등고선의 간격(띠당 옥타브).
 panel-animate-glow = 글로우 애니메이션
-panel-animate-glow-hover = 시간에 따라 글로우 띠를 흐르게 합니다(속도 슬라이더 사용).
+panel-animate-glow-hover = 시간에 따라 글로우 띠를 흐르게 합니다.
+panel-glow-flow-speed = 속도
+panel-glow-flow-speed-hover = 글로우 띠가 흐르는 빠르기: 초당 주기 수.
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = 가장자리 음영
 panel-edge-shading-hover = 집합 가까이의 색을 집합에서 멀어질수록 옅어지는 한 색 쪽으로 물들입니다. 펜화처럼 모든 가는 실을 따라 어두운 선이 그려집니다. (망델브로, 멀티브로, 피닉스)

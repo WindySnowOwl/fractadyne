@@ -738,11 +738,21 @@ pub struct SessionState {
     /// Rotate the relief light direction over time.
     #[serde(default)]
     pub light_anim: bool,
-    /// Cycle the sine wave trap's phase over time (the palette's Speed): each frame iterates again.
+    /// Cycle the sine wave trap's phase over time: each frame iterates again.
     #[serde(default)]
     pub trap_phase_anim: bool,
     #[serde(default)]
     pub de_anim: bool,
+    /// Each animation's own speed (design/command-palette.md §4.5, stage B5), cycles per second: the
+    /// relief light's turns, the distance glow's bands, a trap's phase. Absent from a session saved
+    /// before they had their own, where the palette's speed drove all three: [`Self::anim_speed`]
+    /// reads it in that case, so an old session animates as it did.
+    #[serde(default)]
+    pub light_spin_speed: Option<f32>,
+    #[serde(default)]
+    pub glow_flow_speed: Option<f32>,
+    #[serde(default)]
+    pub trap_phase_speed: Option<f32>,
     /// Show the minimap overview ("you are here").
     #[serde(default)]
     pub minimap: bool,
@@ -1029,8 +1039,12 @@ fn default_palette_anim() -> String {
     "off".to_string()
 }
 
+/// The palette animation's speed by default, cycles per second; since stage B5 the light's, the
+/// glow's and a trap phase's own speeds start there too.
+pub const ANIM_SPEED_DEFAULT: f32 = 0.15;
+
 fn default_palette_anim_speed() -> f32 {
-    0.15
+    ANIM_SPEED_DEFAULT
 }
 
 fn default_light_angle() -> f32 {
@@ -1457,6 +1471,9 @@ impl Default for SessionState {
             light_anim: false,
             trap_phase_anim: false,
             de_anim: false,
+            light_spin_speed: None,
+            glow_flow_speed: None,
+            trap_phase_speed: None,
             minimap: false,
             right_panel_open: true,
             perf_panel: false,
@@ -1497,6 +1514,15 @@ impl Default for SessionState {
             orbit_anim: false,
             orbit_anim_speed: default_orbit_anim_speed(),
         }
+    }
+}
+
+impl SessionState {
+    /// An animation's speed as this session sets it: its own key (`light_spin_speed`,
+    /// `glow_flow_speed`, `trap_phase_speed`), or in a session saved before it had one the palette's
+    /// speed, which drove it then.
+    pub fn anim_speed(&self, own: Option<f32>) -> f32 {
+        own.unwrap_or(self.palette_anim_speed)
     }
 }
 

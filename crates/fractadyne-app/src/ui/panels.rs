@@ -43,7 +43,13 @@ impl crate::FractadyneApp {
         if self.coloring.trap_type == TrapType::Outline {
             self.trap_outline_row(ui);
         }
-        trap_place_rows(ui, self.coloring.trap_type, &mut self.coloring.trap_place, &mut self.coloring.trap_phase_anim);
+        trap_place_rows(
+            ui,
+            self.coloring.trap_type,
+            &mut self.coloring.trap_place,
+            &mut self.coloring.trap_phase_anim,
+            &mut self.anim.trap_phase_speed,
+        );
         self.trap_on_cycle_button(ui, false);
         self.trap_tail_rows(ui);
     }
@@ -410,7 +416,13 @@ impl crate::FractadyneApp {
             if shape == TrapType::Outline {
                 self.trap_outline_row(ui);
             }
-            trap_place_rows(ui, shape, &mut self.coloring.interior_trap_place, &mut self.coloring.trap_phase_anim);
+            trap_place_rows(
+                ui,
+                shape,
+                &mut self.coloring.interior_trap_place,
+                &mut self.coloring.trap_phase_anim,
+                &mut self.anim.trap_phase_speed,
+            );
             self.trap_on_cycle_button(ui, true);
         }
     }
@@ -474,8 +486,15 @@ impl crate::FractadyneApp {
 
 /// A trap's placement rows (F4): its center, and the turn only for a shape that turns and the size
 /// only for one that has a size (`TrapSpec::turns`, `sized`), so no row does nothing. Double-click
-/// puts a slider back.
-fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, phase_anim: &mut bool) {
+/// puts a slider back. `phase_anim` and `phase_speed` are the phase's animation and its speed, one
+/// pair for the method's trap and the inside's.
+fn trap_place_rows(
+    ui: &mut egui::Ui,
+    shape: TrapType,
+    place: &mut TrapPlace,
+    phase_anim: &mut bool,
+    phase_speed: &mut f32,
+) {
     let reset = TrapPlace::DEFAULT;
     let spec = shape.spec();
     let center_hover = format!("{}\n\n{}", tr!(panel_trap_center_hover), tr!(panel_double_click_reset));
@@ -699,8 +718,9 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
     if shape == fractadyne_core::coloring::TrapType::Drum {
         drum_rows(ui, &mut place.waves, reset.waves.mode, shape);
     }
-    // A wave's phase, and its animation at the palette's Speed (user 2026-11-25); every other shape that
-    // turns takes one too, which turns it (user 2026-12-08; `TrapSpec::period`).
+    // A wave's phase, and its animation at its own Speed (user 2026-11-25; the palette's until stage
+    // B5); every other shape that turns takes one too, which turns it (user 2026-12-08;
+    // `TrapSpec::period`).
     if place.takes_phase(shape) {
         let r = labelled(ui, &tr!(panel_trap_phase), |ui| {
             ui.add(kept_slider(&mut place.phase, crate::slider_range::TRAP_PHASE, 1).suffix("°"))
@@ -720,7 +740,28 @@ fn trap_place_rows(ui: &mut egui::Ui, shape: TrapType, place: &mut TrapPlace, ph
         labelled(ui, "", |ui| {
             ui.checkbox(phase_anim, tr!(panel_trap_phase_animate)).on_hover_text(tr!(panel_trap_phase_animate_hover))
         });
+        let r = labelled(ui, &tr!(panel_trap_phase_speed), |ui| {
+            ui.add_enabled(*phase_anim, speed_slider(phase_speed))
+        });
+        if slider_double_clicked(&r) {
+            *phase_speed = ANIM_SPEED_DEFAULT;
+        }
+        let hover = format!("{}\n\n{}", tr!(panel_trap_phase_speed_hover), tr!(panel_double_click_reset));
+        r.on_hover_text(&hover).on_disabled_hover_text(hover);
     }
+}
+
+/// An animation's speed in cycles per second (stage B5): the palette's, the relief light's turn, the
+/// distance glow's bands, a trap's phase. The range a saved session is held to
+/// (`session_sanitize`).
+const ANIM_SPEED: std::ops::RangeInclusive<f32> = 0.01..=2.0;
+// Where a double-click puts an animation's speed back.
+use fractadyne_state::ANIM_SPEED_DEFAULT;
+
+/// An animation's Speed slider ([`ANIM_SPEED`], logarithmic: a slow turn is as easy to set as a fast
+/// one).
+fn speed_slider(speed: &mut f32) -> egui::Slider<'_> {
+    egui::Slider::new(speed, ANIM_SPEED).suffix("/s").logarithmic(true)
 }
 
 /// A note in the value column, wrapped to it as a block (⛔a plain label in [`labelled`]'s row does not
@@ -2185,19 +2226,20 @@ impl FractadyneApp {
                         .response
                 });
                 self.reveal_mark(ui, id::panel_animate, &r);
+                // The palette's own speed: the light, the glow and a trap's phase each have theirs
+                // under their own switch (stage B5, design/command-palette.md §4.5).
                 let r = labelled(ui, &tr!(panel_anim_speed), |ui| {
                     ui.add_enabled(
-                        self.anim.palette_anim != PaletteAnim::Off || self.anim_speed_in_use(),
-                        egui::Slider::new(&mut self.anim.palette_anim_speed, 0.01..=2.0)
-                            .suffix("/s")
-                            .logarithmic(true),
+                        self.anim.palette_anim != PaletteAnim::Off,
+                        speed_slider(&mut self.anim.palette_anim_speed),
                     )
                 });
                 self.reveal_mark(ui, id::panel_anim_speed, &r);
                 if slider_double_clicked(&r) {
-                    self.anim.palette_anim_speed = fractadyne_state::SessionState::default().palette_anim_speed;
+                    self.anim.palette_anim_speed = ANIM_SPEED_DEFAULT;
                 }
-                r.on_hover_text(format!("{}\n\n{}", tr!(panel_anim_speed_hover), tr!(panel_double_click_reset)));
+                let hover = format!("{}\n\n{}", tr!(panel_anim_speed_hover), tr!(panel_double_click_reset));
+                r.on_hover_text(&hover).on_disabled_hover_text(hover);
                 if self.anim.palette_anim == PaletteAnim::Random && ui.button(tr!(panel_shuffle_gradient)).clicked()
                 {
                     self.anim.random_palette.reshuffle();
@@ -2369,6 +2411,15 @@ impl FractadyneApp {
                         .checkbox(&mut self.effects.light_anim, tr!(panel_rotate_light))
                         .on_hover_text(tr!(panel_rotate_light_hover));
                     self.reveal_mark(ui, id::panel_rotate_light, &r);
+                    let r = labelled(ui, &tr!(panel_light_spin_speed), |ui| {
+                        ui.add_enabled(self.effects.light_anim, speed_slider(&mut self.anim.light_spin_speed))
+                    });
+                    self.reveal_mark(ui, id::panel_light_spin_speed, &r);
+                    if slider_double_clicked(&r) {
+                        self.anim.light_spin_speed = ANIM_SPEED_DEFAULT;
+                    }
+                    let hover = format!("{}\n\n{}", tr!(panel_light_spin_speed_hover), tr!(panel_double_click_reset));
+                    r.on_hover_text(&hover).on_disabled_hover_text(hover);
                 });
                 let r = ui
                     .add_enabled(has_de, egui::Checkbox::new(&mut self.effects.de, tr!(panel_distance_glow)))
@@ -2400,6 +2451,15 @@ impl FractadyneApp {
                         .checkbox(&mut self.effects.de_anim, tr!(panel_animate_glow))
                         .on_hover_text(tr!(panel_animate_glow_hover));
                     self.reveal_mark(ui, id::panel_animate_glow, &r);
+                    let r = labelled(ui, &tr!(panel_glow_flow_speed), |ui| {
+                        ui.add_enabled(self.effects.de_anim, speed_slider(&mut self.anim.glow_flow_speed))
+                    });
+                    self.reveal_mark(ui, id::panel_glow_flow_speed, &r);
+                    if slider_double_clicked(&r) {
+                        self.anim.glow_flow_speed = ANIM_SPEED_DEFAULT;
+                    }
+                    let hover = format!("{}\n\n{}", tr!(panel_glow_flow_speed_hover), tr!(panel_double_click_reset));
+                    r.on_hover_text(&hover).on_disabled_hover_text(hover);
                 });
                 // Edge shading (coloring plan C3): it reads the distance estimate, as the glow does.
                 let r = ui
