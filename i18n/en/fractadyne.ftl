@@ -262,7 +262,7 @@ menu-color-binary-hover = Flat two-color: in-set vs out-of-set, no gradient.
 menu-color-edit-gradient = Edit gradient…
 menu-color-normalize = Normalize deep colors
 menu-color-normalize-hover = Remap the palette to the view's measured escape range when a dense field would otherwise read as speckle. A view that does not alias is left alone — tick 'Always fit range' to remap regardless. Smooth method only.
-menu-color-more = Cycle, offset, animation and effects: Controls panel ▸ Coloring
+menu-color-more = Fit range, scale, equalize, cycle, offset, animation and effects: Controls panel ▸ Coloring
 
 ## Palette browser and palette tags
 
@@ -371,7 +371,7 @@ menu-tools-priority-quality = Quality
 menu-tools-target-detail = Detail
 menu-tools-target-misiurewicz = Misiurewicz point
 menu-tools-orbits = Orbit overlay
-menu-tools-orbits-hover = Draw the iteration path of the point under the cursor. Animation options: Controls panel ▸ Overlays.
+menu-tools-orbits-hover = Draw the iteration path of the point under the cursor.
 menu-tools-orbits-normalize = Normalize (fit to view)
 menu-tools-orbits-normalize-hover = Fit the orbit to the whole view so it stays well-framed at any zoom (instead of mapped through the viewport, where it flies off-screen when deep).
 menu-tools-play-tour = Play tour…
@@ -3637,11 +3637,9 @@ panel-equipotential-color-hover = The color of the lines.
 
 ## The control panel: Overlays
 
-panel-orbits-hover = Draw the iteration path of the point under the cursor.
 panel-orbit-anim = Animate (racing dot)
 panel-orbit-anim-hover = Send a color-cycling dot racing out along the orbit.
 panel-orbit-speed = Orbit speed
-panel-minimap-hover = A small home-view overview with a "you are here" marker and the zoom depth. Click it to jump to a region.
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.

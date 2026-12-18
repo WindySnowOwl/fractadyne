@@ -253,7 +253,7 @@ menu-color-binary-hover = 纯双色：集合内与集合外，无渐变。
 menu-color-edit-gradient = 编辑渐变…
 menu-color-normalize = 归一化深层颜色
 menu-color-normalize-hover = 当密集的区域原本会显得像噪点时，将调色板重新映射到视图实测的逃逸范围。不产生混叠的视图保持不变——勾选“始终适配范围”可无条件重新映射。仅适用于“平滑迭代”方法。
-menu-color-more = 循环、偏移、动画和效果：控制面板 ▸ 着色
+menu-color-more = 适配范围、刻度、均衡、循环、偏移、动画和效果：控制面板 ▸ 着色
 
 ## Palette browser and palette tags
 
@@ -362,7 +362,7 @@ menu-tools-priority-quality = 质量
 menu-tools-target-detail = 细节
 menu-tools-target-misiurewicz = Misiurewicz 点
 menu-tools-orbits = 轨道叠加
-menu-tools-orbits-hover = 绘制光标下方那个点的迭代路径。动画选项：控制面板 ▸ 叠加层。
+menu-tools-orbits-hover = 绘制光标下方那个点的迭代路径。
 menu-tools-orbits-normalize = 归一化（适配视图）
 menu-tools-orbits-normalize-hover = 将轨道适配到整个视图，使其在任何缩放级别下都保持良好的取景（而不是通过视口映射——那样在深处它会飞出屏幕）。
 menu-tools-play-tour = 播放漫游…
@@ -3430,11 +3430,9 @@ panel-effects-no-de = { $family } 没有距离估计，因此浮雕光照、辉�
 
 ## The control panel: Overlays
 
-panel-orbits-hover = 绘制光标下方那个点的迭代路径。
 panel-orbit-anim = 动画（飞驰的点）
 panel-orbit-anim-hover = 让一个颜色循环变化的点沿轨道飞驰而出。
 panel-orbit-speed = 轨道速度
-panel-minimap-hover = 初始视图的小型概览，带有“你在这里”标记和缩放深度。单击它可跳转到某个区域。
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.

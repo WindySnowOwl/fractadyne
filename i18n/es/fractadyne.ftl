@@ -257,7 +257,7 @@ menu-color-binary-hover = Dos colores planos: dentro del conjunto frente a fuera
 menu-color-edit-gradient = Editar degradado…
 menu-color-normalize = Normalizar colores profundos
 menu-color-normalize-hover = Reasignar la paleta al rango de escape medido en la vista cuando un campo denso se vería, si no, como un moteado. Una vista sin aliasing se deja tal cual; marca «Ajustar siempre el rango» para reasignarla de todos modos. Solo con el método suave.
-menu-color-more = Ciclo, desplazamiento, animación y efectos: panel Controles ▸ Coloreado
+menu-color-more = Ajuste del rango, escala, ecualización, ciclo, desplazamiento, animación y efectos: panel Controles ▸ Coloreado
 
 ## Palette browser and palette tags
 
@@ -366,7 +366,7 @@ menu-tools-priority-quality = Calidad
 menu-tools-target-detail = Detalle
 menu-tools-target-misiurewicz = Punto de Misiurewicz
 menu-tools-orbits = Superposición de la órbita
-menu-tools-orbits-hover = Dibujar la trayectoria de iteración del punto bajo el cursor. Opciones de animación: panel Controles ▸ Superposiciones.
+menu-tools-orbits-hover = Dibujar la trayectoria de iteración del punto bajo el cursor.
 menu-tools-orbits-normalize = Normalizar (ajustar a la vista)
 menu-tools-orbits-normalize-hover = Ajustar la órbita a toda la vista para que quede bien encuadrada con cualquier zoom (en lugar de proyectarla a través de la ventana de visualización, donde se sale de la pantalla en zonas profundas).
 menu-tools-play-tour = Reproducir recorrido…
@@ -3518,11 +3518,9 @@ panel-effects-no-de = { $family } no tiene estimación de distancia, así que la
 
 ## The control panel: Overlays
 
-panel-orbits-hover = Dibujar la trayectoria de iteración del punto bajo el cursor.
 panel-orbit-anim = Animar (punto viajero)
 panel-orbit-anim-hover = Lanzar un punto que cambia de color y recorre la órbita a toda velocidad.
 panel-orbit-speed = Velocidad de órbita
-panel-minimap-hover = Una pequeña vista general de la vista inicial con un marcador «estás aquí» y la profundidad del zoom. Haz clic en ella para saltar a una región.
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.

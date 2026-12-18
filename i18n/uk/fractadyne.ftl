@@ -259,7 +259,7 @@ menu-color-binary-hover = Пласке двоколірне розфарбува
 menu-color-edit-gradient = Редагувати градієнт…
 menu-color-normalize = Нормалізувати глибокі кольори
 menu-color-normalize-hover = Переналаштовувати палітру на виміряний діапазон утечі вигляду, коли щільне поле інакше виглядало б як рябизна. Вигляд без аліасингу лишається без змін — позначте «Завжди підганяти діапазон», щоб переналаштовувати попри все. Лише для плавного методу.
-menu-color-more = Цикл, зсув, анімація й ефекти: Керування ▸ Розфарбування
+menu-color-more = Підгонка діапазону, шкала, вирівнювання, цикл, зсув, анімація й ефекти: Керування ▸ Розфарбування
 
 ## Palette browser and palette tags
 
@@ -368,7 +368,7 @@ menu-tools-priority-quality = Якість
 menu-tools-target-detail = Деталі
 menu-tools-target-misiurewicz = Точка Мішуревича
 menu-tools-orbits = Накладання орбіти
-menu-tools-orbits-hover = Малювати шлях ітерацій точки під курсором. Параметри анімації: Керування ▸ Накладання.
+menu-tools-orbits-hover = Малювати шлях ітерацій точки під курсором.
 menu-tools-orbits-normalize = Нормалізувати (вписати у вигляд)
 menu-tools-orbits-normalize-hover = Вписувати орбіту в увесь вигляд, щоб вона лишалася добре скомпонованою за будь-якого масштабу (замість відображення через область перегляду, де на глибині вона вилітає за межі екрана).
 menu-tools-play-tour = Відтворити тур…
@@ -3700,11 +3700,9 @@ panel-effects-no-de = { $family } не має оцінки відстані, т�
 
 ## The control panel: Overlays
 
-panel-orbits-hover = Малювати шлях ітерацій точки під курсором.
 panel-orbit-anim = Анімувати (бігова точка)
 panel-orbit-anim-hover = Запускати вздовж орбіти точку, що біжить і змінює колір.
 panel-orbit-speed = Швидкість орбіти
-panel-minimap-hover = Невеликий огляд початкового вигляду з позначкою «ви тут» і глибиною наближення. Клацніть на ньому, щоб перейти до області.
 
 ## The Settings window's Rendering and Files rows (the control panel's Advanced section until stage B1), and the control panel's Auto-zoom group
 ## Labels before a control sit in a column: about 176 px wide in the Settings window, 104 px in the control panel.
