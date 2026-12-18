@@ -238,11 +238,12 @@ impl FractadyneApp {
         // tool off this is exactly the old behavior, plain click and nothing to learn.
         // `nav_and_draw` owns the mirror of this rule and the two must agree — if one changes,
         // change the other, or a click will either do both things or neither.
+        // A click on a mass's or a mirror's marker selected it instead (`nav_and_draw`, stage B8).
         let pin_click = if self.click_zoom {
             resp_l.clicked() && ctx.input(|i| i.modifiers.command)
         } else {
             resp_l.clicked()
-        };
+        } && self.marker_click(&resp_l, left, ppp, false).is_none();
         if pin_click {
             if let Some(pos) = resp_l.interact_pointer_pos() {
                 let l = pos - left.min;
@@ -1179,6 +1180,11 @@ impl FractadyneApp {
                     && !life_draw
                     && (self.mass_marker_drag(&response, rect, ppp, ctx, false)
                         || self.element_marker_drag(&response, rect, ppp, ctx, false));
+                // A click on one (no drag) selects it, its rows open in the panel (stage B8); the
+                // click-to-zoom tool steps aside for it.
+                let marker_click = !zoom_boxing
+                    && !life_draw
+                    && self.pick_marker_click(&response, rect, ppp, ctx, false);
 
                 // Pan with left-drag (unless dragging a zoom box, a mass, or drawing Life cells); with
                 // Ctrl, turn the view instead (design/view-rotation.md R4), the picture following the pointer.
@@ -1337,6 +1343,7 @@ impl FractadyneApp {
                     }
                     if (response.clicked() || response.secondary_clicked())
                         && !zoom_boxing
+                        && !marker_click
                     {
                         if let Some(p) = response.interact_pointer_pos() {
                             let l = p - rect.min;

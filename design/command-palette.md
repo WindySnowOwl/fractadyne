@@ -718,3 +718,30 @@ in all 15 languages.
 - The walk's steps set their own view (a fixed scale, not Home): Home sizes the view to the canvas
   as the step starts, and after a Life view, whose top bar is two rows at 1280 px, the pictures came
   out 3% apart in scale.
+
+## 18. Built: stage B8 (2026-12-18, `feat/masses-one-open`)
+
+`ui/mass_pick.rs`: the selection (`Pick`, the app's `masses_selected`, not saved), its rules (pure,
+unit-tested: a removal folds the one removed and moves a later one up; a selection past the list
+names none; a header click opens or folds), the header's fold arrow and name, and its folded line.
+
+- **Each mass and each mirror or lens** draws one header row: egui's own fold arrow (a painted
+  triangle: the Lucide subset has none), its name, its Pinned box or its sides, its delete button,
+  and while folded its line: where it starts and its pull (and swirl), or its two points (a
+  parabolic mirror's vertex and focus). The line is never wrapped, so one that does not fit beside
+  the buttons goes whole to the next line; wrapped, it ran on under the name (the walk's "text fits"
+  saw it).
+- **The selected one** draws its rows as before; Motion, trails, falloff, momentum, the grid and the
+  mirrors' softness keep theirs. A new mass or mirror is selected, to be set; removing the selected
+  one folds all.
+- **A click on a marker** (a press with no drag, `marker_click` / `pick_marker_click`) selects it, opens
+  the right panel and the section through the palette's reveal (scrolled to its header, ringed), and
+  the pane's own click steps aside: click-to-zoom in either view, and the dual view's Julia point on
+  the left pane. A drag still drags.
+- Help's masses and mirrors paragraphs say a click shows the settings.
+
+Walk steps: `masses-folded` (three masses, two mirrors, none open: headers alone), `masses-pick-marker`
+(click-to-zoom on, the section closed: the click opens the mass's rows and the view stays),
+`masses-pick-header` (a mirror's name clicked: it opens, the mass folds), `masses-fold-header` (the open
+one's name clicked: none open); `element-panel` now shows its parabolic mirror open. 5 new messages
+and 2 Help sentences in all 15 languages.

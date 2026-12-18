@@ -32,6 +32,8 @@ pub(crate) enum PanelSpot {
     FitRange,
     /// The panel's Scale list.
     Scale,
+    /// A mass's or a mirror's or lens's name in its header row (stage B8).
+    Head(crate::ui::mass_pick::Pick),
 }
 
 /// A pointer event a harness feeds the app (`--uitest`), at a CELL of the Life view (the

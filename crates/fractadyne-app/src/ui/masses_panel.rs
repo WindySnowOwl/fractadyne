@@ -11,7 +11,9 @@
 //! behind it.
 
 use super::formula_sliders::{name_label, number_field, NAME_W, NUMBER_W};
+use super::mass_pick::{self, Pick};
 use super::panels::slider_double_clicked;
+use crate::i18n::id;
 use crate::mass_markers::{
     force_arrows, grid_lines, marker_lines, marker_reach, tour_alpha, tour_grid_alpha,
     tour_grid_lines, tour_scale, ARROW_EDGE, DISC_ALPHA, GRID_ALPHA, GRID_CELL, GRID_STEP,
@@ -221,6 +223,16 @@ pub(crate) fn value_row(
     out
 }
 
+/// A folded mass's header line: where it starts and how hard it pulls, and its swirl when it has one.
+fn mass_summary(m: &Mass) -> String {
+    use mass_pick::short;
+    if m.swirl == 0.0 {
+        tr!(masses_summary, x = short(m.x), y = short(m.y), pull = short(m.pull))
+    } else {
+        tr!(masses_summary_swirl, x = short(m.x), y = short(m.y), pull = short(m.pull), swirl = short(m.swirl))
+    }
+}
+
 /// What the Motion rows asked for, done after the rows are drawn (each replaces the masses).
 #[derive(Default)]
 struct MotionAsk {
@@ -249,10 +261,17 @@ impl FractadyneApp {
             ui.label(egui::RichText::new(tr!(masses_none)).small().weak());
         }
         let mut remove = None;
+        // One mass or mirror open at a time (stage B8, `mass_pick`): each shows its header row, the
+        // selected one its rows too.
+        let elements = self.optics_now().list().len();
+        let sel = mass_pick::in_range(self.masses_selected, list.len(), elements);
+        let mut pick = sel;
         for (i, m) in list.iter_mut().enumerate() {
             let body = &mut motion.bodies[i];
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(tr!(masses_mass, n = i + 1)).strong());
+            let open = sel == Some(Pick::Mass(i));
+            let summary = mass_summary(m);
+            let head = ui.horizontal_wrapped(|ui| {
+                let (clicked, name) = mass_pick::fold_head(ui, open, &tr!(masses_mass, n = i + 1));
                 ui.checkbox(&mut body.pinned, tr!(masses_pinned))
                     .on_hover_text(tr!(masses_pinned_hover));
                 if ui
@@ -262,7 +281,23 @@ impl FractadyneApp {
                 {
                     remove = Some(i);
                 }
+                if !open {
+                    mass_pick::summary_label(ui, summary);
+                }
+                (clicked, name)
             });
+            let (clicked, name) = head.inner;
+            if clicked {
+                pick = mass_pick::toggled(pick, Pick::Mass(i));
+            }
+            if let Some(r) = self.perf.layout.mass_heads.get_mut(i) {
+                *r = ui.clip_rect().contains_rect(name.rect).then_some(name.rect);
+            }
+            if !open {
+                continue;
+            }
+            self.reveal_mark(ui, id::masses_mass, &name);
+            self.perf.layout.masses_rows = Some(Pick::Mass(i));
             let id = |k: &str| egui::Id::new(("mass_value", i, k.to_string()));
             let place = NEW_PLACES[i.min(MASSES_MAX - 1)];
             let position = tr!(masses_position_hover);
@@ -334,6 +369,7 @@ impl FractadyneApp {
         if let Some(i) = remove {
             list.remove(i);
             motion.remove(i);
+            pick = mass_pick::after_remove(pick, Pick::Mass(i));
         }
         let full = list.len() >= MASSES_MAX;
         let add = ui
@@ -346,7 +382,10 @@ impl FractadyneApp {
         if add.clicked() {
             motion.bodies[list.len()] = Body::default();
             list.push(new_mass(&list));
+            // A new mass opens, to be set.
+            pick = Some(Pick::Mass(list.len() - 1));
         }
+        self.masses_selected = pick;
         let mut ask = MotionAsk::default();
         if !list.is_empty() {
             super::labelled(ui, &tr!(masses_falloff), |ui| {
@@ -691,6 +730,61 @@ impl FractadyneApp {
             .filter(|&(_, d)| d <= MARKER_REACH)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| (i, DragKind::Move))
+    }
+
+    /// The mass, or the mirror or lens, whose marker a click on a pane landed on this frame (a press
+    /// with no drag), if one did. Asked by the pane's own click too (click-to-zoom, the dual view's
+    /// Julia point), which steps aside for it.
+    pub(crate) fn marker_click(
+        &self,
+        response: &egui::Response,
+        rect: egui::Rect,
+        ppp: f64,
+        julia_pane: bool,
+    ) -> Option<Pick> {
+        if !response.clicked_by(egui::PointerButton::Primary) {
+            return None;
+        }
+        let p = response.interact_pointer_pos()?;
+        let mass = self
+            .mass_markers_shown(julia_pane)
+            .then(|| self.mass_marker_at(rect, ppp, p, julia_pane))
+            .flatten()
+            .map(|(i, _)| Pick::Mass(i));
+        mass.or_else(|| {
+            self.element_markers_shown(julia_pane)
+                .then(|| self.element_at(rect, ppp, p, julia_pane))
+                .flatten()
+                .map(|(i, _)| Pick::Element(i))
+        })
+    }
+
+    /// A click on a marker selects its mass, or its mirror or lens (stage B8): the Masses section
+    /// opens on its rows, its header brought into view and ringed as a palette reveal is. Returns
+    /// whether the click was on one.
+    pub(crate) fn pick_marker_click(
+        &mut self,
+        response: &egui::Response,
+        rect: egui::Rect,
+        ppp: f64,
+        ctx: &egui::Context,
+        julia_pane: bool,
+    ) -> bool {
+        let Some(pick) = self.marker_click(response, rect, ppp, julia_pane) else {
+            return false;
+        };
+        self.masses_selected = Some(pick);
+        self.dialogs.right_panel_open = true;
+        let mark = match pick {
+            Pick::Mass(_) => id::masses_mass,
+            Pick::Element(_) => id::optics_element,
+        };
+        self.cmd_palette.reveal = Some(crate::ui::command_palette::Reveal {
+            section: crate::ui::command_palette::Section::Masses,
+            mark,
+            since: ctx.input(|i| i.time),
+        });
+        true
     }
 
     /// A press on a marker drags its mass, not the pane (design §4 point 2); on a velocity arrow's tip,

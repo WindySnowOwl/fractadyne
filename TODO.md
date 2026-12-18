@@ -10836,8 +10836,9 @@ perturbation + series approximation + glitch correction. The headline feature.
   the View menu) MERGED 2026-12-17 (design §14). ✅Stage B5 (the light's, the glow's and a trap
   phase's own Speed under each switch) MERGED 2026-12-17 (design §15). ✅Stage B10 (the status bar's
   Animating item, Pause all, P) MERGED 2026-12-18 (design §16). ✅Stage B11 (Color ▸ Turn off extras
-  and Turn extras back on) built on `feat/extras-off` (design §17). Next, each on the user's word:
-  B8, B9, A3 (design §5). ⚠Found 2026-12-18: in a Life view at 1280 px the top
+  and Turn extras back on) MERGED 2026-12-18 (design §17). ✅Stage B8 (one mass or mirror open at a
+  time, picked on the picture) built on `feat/masses-one-open` (design §18). Next, each on the user's
+  word: B9, A3 (design §5). ⚠Found 2026-12-18: in a Life view at 1280 px the top
   bar still wraps the language icon onto a second row (Life's toolbar group is wider; B1's fix
   covered the other views). ✅The top bar's second row at 1280 px: the language menu shows
   its icon alone when its name does not fit (user: "go with the recommendation"; design §10).

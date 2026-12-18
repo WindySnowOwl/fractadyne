@@ -12,6 +12,14 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **One mass or mirror open at a time.** In Masses, mirrors and lenses, each mass and each mirror or
+  lens now shows one header row: its name, its pin or its sides, its delete button and, folded, a
+  line saying where it is. Only the one you choose shows its sliders, so four masses and four mirrors
+  no longer fill the panel with some sixty rows. Click a name or its arrow to open it (the one open
+  before folds), or click it again to fold it. A click on a mass's ring or a mirror's line in the
+  picture opens it too, opening the section and bringing its rows into view; with click-to-zoom on,
+  that click picks it instead of zooming. A new mass or mirror opens on its own, to be set.
+  Dragging a marker works as before. Help's masses and mirrors pages say so.
 - **Turn off extras, and back on.** Color ▸ Turn off extras switches off every layer, effect,
   animation and overlay at once, for a plain look at the fractal: band texture, layer, bump, gloss,
   binary decomposition, relief lighting, the glow, edge shading, equipotential lines, rays, the seven
