@@ -111,6 +111,31 @@ fn a_row_under_a_heading_is_found_by_the_heading_and_its_label() {
 }
 
 #[test]
+fn a_switch_comes_before_the_rows_under_it() {
+    // "edge shading" starts the switch's name and its rows' aliases alike; the rows' own labels are
+    // shorter, and the switch still comes first (it came after Width, 2026-12-18).
+    let row = |id: &str, heading: &str, label: &str| {
+        let mut e = entry(id, label, Kind::Setting);
+        e.alias = heading_and_label("Latn", heading, label);
+        e
+    };
+    let es = vec![
+        row("setting.edge-width", "Edge shading", "Width"),
+        row("setting.line-width", "Equipotential lines", "Width"),
+        row("setting.edge-color", "Edge shading", "Color"),
+        entry("setting.edge", "Edge shading", Kind::Setting),
+    ];
+    assert_eq!(ids(&es, &rank(&es, "edge shading", &[]))[0], "setting.edge");
+    // The heading and the label together still find the row.
+    assert_eq!(ids(&es, &rank(&es, "edge shading width", &[]))[0], "setting.edge-width");
+    // The label alone finds the rows by their own name, in the table's order.
+    assert_eq!(
+        ids(&es, &rank(&es, "width", &[])),
+        ["setting.edge-width", "setting.line-width"]
+    );
+}
+
+#[test]
 fn a_heading_and_a_label_join_as_their_script_writes_them() {
     assert_eq!(
         heading_and_label("Latn", "Auto-zoom", "Dive limit"),

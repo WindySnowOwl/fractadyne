@@ -1698,6 +1698,9 @@ impl FractadyneApp {
     /// Returns whether the file's `format_version` is within this build's range so callers
     /// can warn on a forward-incompatible (newer) file.
     pub(crate) fn load_view_metadata(&mut self, meta: &str) -> ViewLoad {
+        // A view opened brings its own extras: Turn extras back on would lay the last ones over
+        // it (stage B11).
+        self.extras_undo = None;
         // ⭐Parse and diagnose first, apply second — see `inspect_view_text`.
         let (mut report, fields) = inspect_view_text(meta);
         let field = |key: &str| fields.iter().find(|(k, _, _, _)| k == key);

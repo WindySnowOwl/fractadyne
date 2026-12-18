@@ -92,6 +92,26 @@ enum Screen {
     AnimatingMasses,
     /// A Life universe running, held and let go.
     AnimatingLife,
+    /// Stage B11 (design/command-palette.md §4.11): the home view with every extra off, its picture
+    /// kept for the steps after.
+    ExtrasPlain,
+    /// The same view with the layers and the effects on: its picture kept too, and different.
+    ExtrasOn,
+    /// Those and an overlay and two animations on, then Color ▸ Turn off extras from the palette:
+    /// every switch off, every other value kept, the picture the plain one.
+    ExtrasOff,
+    /// The layers and the effects, Turn off extras, Turn extras back on: every switch as it was, the
+    /// picture the one with them on.
+    ExtrasBackOn,
+    /// All seven animations, the orbit overlay and the masses' grid and trails: off, then back on.
+    ExtrasAnimations,
+    /// A Life universe running: stopped, then running again.
+    ExtrasLife,
+    /// A view opened after Turn off extras drops the undo at once; so does a switch changed by hand
+    /// (edge shading, from the palette), for good: switched off again, nothing comes back.
+    ExtrasDropped,
+    /// After Turn off extras, the palette open on "extras": its entry reads Turn extras back on.
+    ExtrasPalette,
     Welcome,
     /// The offer to turn off the second graphics device after a session it was in use for ended
     /// unexpectedly (seeded: the walk ends no session).
@@ -1373,6 +1393,17 @@ const MASS_DRAG_DEEP_MAG: f64 = 1.0e9;
 const MASS_TURN: f64 = 30.0;
 /// The `mass-motion-eight` step's time (no short decimal), and the `mass-motion-drag` step's.
 const MASS_MOTION_T: f64 = 0.3 + 7.0;
+/// Stage B11's pictures, as mean luma levels apart over 12-pixel blocks: two of one view and one
+/// set of switches at most `EXTRAS_SAME`, the plain view and the one with extras at least
+/// `EXTRAS_APART` (so the first can tell them apart).
+const EXTRAS_SAME: f64 = 1.5;
+const EXTRAS_APART: f64 = 8.0;
+
+/// A switch off, as `uitest_extras_switches` writes it: a list's None, a box unticked, the palette
+/// animation's Off.
+fn extras_off_text(v: &str) -> bool {
+    matches!(v, "None" | "false" | "Off")
+}
 /// The `mass-trail-comet` step's trails: their fade and width (points).
 const MASS_TRAIL_FADE: f64 = 0.6;
 const MASS_TRAIL_WIDTH: f64 = 12.0;
@@ -1649,6 +1680,9 @@ struct StepResult {
     live_export_diff: Option<f64>,
     /// A formula slider's base step: an export of its view, its module's key, and the panel's width.
     slider_base: Option<(Vec<u8>, u64, f32)>,
+    /// `extras-plain` and `extras-on` (stage B11): the view's canvas from the screenshot, its size,
+    /// tagged "plain" or "on", for the later `extras-*` steps to hold theirs against.
+    extras_canvas: Option<(&'static str, [u32; 2], Vec<u8>)>,
     /// Both views' passes so far that resumed a walk with no state (`Perf::walk_no_state`), and
     /// whether view 0's picture is a finished walk's, at capture.
     no_state: u64,
@@ -2345,6 +2379,14 @@ fn build_steps() -> Vec<Step> {
         screen("animating-resume", Screen::AnimatingResume),
         screen("animating-masses", Screen::AnimatingMasses),
         screen("animating-life", Screen::AnimatingLife),
+        screen("extras-plain", Screen::ExtrasPlain),
+        screen("extras-on", Screen::ExtrasOn),
+        screen("extras-off", Screen::ExtrasOff),
+        screen("extras-back-on", Screen::ExtrasBackOn),
+        screen("extras-animations", Screen::ExtrasAnimations),
+        screen("extras-life", Screen::ExtrasLife),
+        screen("extras-dropped", Screen::ExtrasDropped),
+        screen("extras-palette", Screen::ExtrasPalette),
         screen("life-draw", Screen::LifeDraw),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
@@ -2808,6 +2850,15 @@ impl FractadyneApp {
                         | Screen::AnimatingMasses
                         | Screen::AnimatingLife,
                     ) => (2_000u64, 2_000u64),
+                    // Turn off extras (stage B11): the two pictures the later steps are held against
+                    // wait for the finished picture; a step that presses keys waits for them to be
+                    // fed and for the picture they lead to; animations running again never settle,
+                    // so those take three seconds, after both presses.
+                    StepKind::Screen(Screen::ExtrasPlain | Screen::ExtrasOn | Screen::ExtrasPalette) => (500u64, 20_000u64),
+                    StepKind::Screen(Screen::ExtrasOff | Screen::ExtrasBackOn | Screen::ExtrasDropped) => {
+                        (1_500u64, 20_000u64)
+                    }
+                    StepKind::Screen(Screen::ExtrasAnimations | Screen::ExtrasLife) => (3_000u64, 3_000u64),
                     // The explorer generates its gallery (a threaded Newton sweep) and then
                     // renders one thumbnail per frame; the capture waits for the populated
                     // gallery (`misi_gallery_ready` joins the busy condition below).
@@ -6654,6 +6705,492 @@ impl FractadyneApp {
         // ...and Pause all (the `animating-*` steps, stage B10): no later step starts held.
         self.anim.held = crate::animating::Held::default();
         self.harness.uitest_held_clocks = None;
+        // ...and Turn off extras (the `extras-*` steps, stage B11): the switches and the method as
+        // they were before, and no undo left over for a later step.
+        if let Some(x) = self.harness.uitest_extras.take() {
+            self.set_extras(x.restore);
+            self.coloring.color_method = x.method;
+        }
+        self.extras_undo = None;
+    }
+
+    /// The extras' switches by name, read field by field (stage B11's walk steps): not through
+    /// `extras`, which is under test. The masses' only with masses, Life's only in a Life view, as
+    /// Turn off extras has them.
+    fn uitest_extras_switches(&self) -> crate::harness::modes::Named {
+        let (c, e, a) = (&self.coloring, &self.effects, &self.anim);
+        let b = |on: bool| on.to_string();
+        let mut v = vec![
+            ("band texture", format!("{:?}", c.band_texture)),
+            ("layer", format!("{:?}", c.stat_layer)),
+            ("bump", format!("{:?}", c.stat_bump)),
+            ("gloss", format!("{:?}", c.stat_gloss)),
+            ("binary decomposition", b(c.binary_decomposition)),
+            ("relief lighting", b(e.light)),
+            ("distance glow", b(e.de)),
+            ("edge shading", b(e.edge)),
+            ("equipotential lines", b(e.grid)),
+            ("rays", b(c.rays)),
+            ("palette animation", format!("{:?}", a.palette_anim)),
+            ("rotate light", b(e.light_anim)),
+            ("animate glow", b(e.de_anim)),
+            ("trap phase", b(c.trap_phase_anim)),
+            ("orbit dot", b(a.orbit_anim)),
+            ("orbit overlay", b(a.show_orbits)),
+        ];
+        if self.masses.is_some() {
+            v.push(("masses playing", b(self.mass_play.playing)));
+            v.push(("distortion grid", b(self.mass_play.grid)));
+            v.push(("trails", b(self.mass_play.trails)));
+        }
+        if self.fractal == crate::FractalKind::Life {
+            v.push(("Life playing", b(self.life.playing)));
+        }
+        v
+    }
+
+    /// Everything Turn off extras must leave as it is, by name (stage B11's walk steps): the fractal,
+    /// the view, the method, the palette, the inside, iterations, every extra's tuned values and
+    /// speeds, the masses and the instruments. `moving`: animations run during the step, so the light's
+    /// angle and the palette's offset they move are left out.
+    fn uitest_extras_kept(&self, moving: bool) -> crate::harness::modes::Named {
+        let (c, e, a) = (&self.coloring, &self.effects, &self.anim);
+        let mut v = vec![
+            ("fractal", format!("{:?} {}", self.fractal, self.dual)),
+            // The view as set, its scale and center: the zoom the status bar reads moves with the
+            // canvas's height (a Life view's top bar is two rows at 1280 px).
+            (
+                "view",
+                format!(
+                    "{:?} {} {}",
+                    self.viewport.units_per_pixel,
+                    fractadyne_core::to_f64(&self.viewport.center_x),
+                    fractadyne_core::to_f64(&self.viewport.center_y)
+                ),
+            ),
+            ("method", format!("{:?} {:?}", c.color_method, c.trap_type)),
+            ("palette", format!("{} {} {} {}", c.palette_idx, c.use_custom_palette, c.use_duotone, c.use_binary)),
+            ("inside", format!("{:?} {:?}", c.interior, c.interior_palette)),
+            ("iterations", format!("{}", self.render_cfg.max_iter)),
+            ("cycle", format!("{}", c.cycle)),
+            (
+                "relief",
+                format!(
+                    "{} {} {} {} {} {:?}",
+                    e.light_height, e.light_steep, e.light_steep_px, e.light_highlight, e.light_shininess, e.light_highlight_color
+                ),
+            ),
+            ("glow", format!("{} {}", e.de_strength, e.de_width)),
+            ("edge", format!("{} {} {:?} {:?} {}", e.edge_width, e.edge_strength, e.edge_curve, e.edge_color, e.edge_inside)),
+            ("lines", format!("{} {} {} {:?}", e.grid_spacing, e.grid_width, e.grid_strength, e.grid_color)),
+            ("band texture", format!("{} {}", c.band_texture_amount, c.band_texture_near)),
+            ("layer", format!("{:?} {} {}", c.stat_layer_blend, c.stat_layer_contrast, c.stat_layer_opacity)),
+            ("bump", format!("{}", c.stat_bump_height)),
+            ("gloss", format!("{}", c.stat_gloss_amount)),
+            ("binary decomposition", format!("{}", c.binary_strength)),
+            (
+                "speeds",
+                format!(
+                    "{} {} {} {} {}",
+                    a.palette_anim_speed, a.light_spin_speed, a.glow_flow_speed, a.trap_phase_speed, a.orbit_anim_speed
+                ),
+            ),
+            (
+                "masses",
+                format!(
+                    "{:?} {} {}",
+                    self.masses.as_ref().map(|m| m.list().len()),
+                    self.mass_play.speed,
+                    self.mass_play.grid_strength
+                ),
+            ),
+            ("instruments", format!("{} {} {}", self.dialogs.minimap, self.perf.enabled, self.render_cfg.show_timestamp)),
+        ];
+        if !moving {
+            v.push(("light angle", format!("{}", e.light_angle)));
+            v.push(("offset", format!("{}", c.offset)));
+        }
+        v
+    }
+
+    /// A stage B11 step's set-up: the home view with every extra off, switched off here field by
+    /// field; then the step's own on; then the presses, from the command palette as a user makes
+    /// them, one key batch a frame.
+    fn uitest_extras_setup(&mut self, s: Screen) {
+        use crate::harness::modes::{HeldAnimations, UitestExtras};
+        use fractadyne_core::coloring::BandTexture;
+        let restore = self.extras();
+        let method = self.coloring.color_method;
+        self.extras_undo = None;
+        self.anim.held = crate::animating::Held::default();
+        if matches!(s, Screen::ExtrasAnimations) {
+            self.harness.uitest_animations.get_or_insert(HeldAnimations {
+                palette: (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset),
+                light: (self.effects.light, self.effects.light_anim, self.effects.light_angle, self.anim.light_spin_speed),
+                glow: (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed),
+                orbit: Some((self.anim.show_orbits, self.anim.orbit_anim)),
+                trap: Some((
+                    self.coloring.color_method,
+                    self.coloring.trap_type,
+                    self.coloring.trap_place,
+                    self.coloring.trap_phase_anim,
+                    self.anim.trap_phase_speed,
+                )),
+            });
+        }
+        self.set_show_mode(crate::ShowMode::Set);
+        if matches!(s, Screen::ExtrasLife) {
+            self.life_open_library("Gosper glider gun");
+        } else {
+            // The whole set, at one scale whatever the canvas's height when the step starts: Home
+            // sizes the view to the canvas then, and after a Life view (its top bar two rows at
+            // 1280 px) the steps' pictures came out 3% apart in scale.
+            self.set_fractal(crate::FractalKind::Mandelbrot);
+            self.viewport.reset_to(-0.5, 0.0);
+            self.viewport.units_per_pixel = fractadyne_core::FloatExp::from_f64(1.0 / 180.0);
+            self.center_expr = None;
+            self.pointer.zoom_vel = 0.0;
+            self.invalidate_refs();
+            self.coloring.color_method = crate::ColorMethod::Smooth;
+        }
+        // Every extra off, by hand.
+        let c = &mut self.coloring;
+        (c.band_texture, c.stat_layer, c.stat_bump, c.stat_gloss) =
+            (BandTexture::None, BandTexture::None, BandTexture::None, BandTexture::None);
+        (c.binary_decomposition, c.rays, c.trap_phase_anim) = (false, false, false);
+        let e = &mut self.effects;
+        (e.light, e.de, e.edge, e.grid, e.light_anim, e.de_anim) = (false, false, false, false, false, false);
+        // The glow's bands where every step finds them: `extras-off` flows them a moment, and
+        // `extras-back-on`'s glow came back 7.4 levels from `extras-on`'s, its rings moved on.
+        e.de_phase = 0.0;
+        self.anim.palette_anim = crate::PaletteAnim::Off;
+        (self.anim.show_orbits, self.anim.orbit_anim) = (false, false);
+        // The step's own.
+        let layers_and_effects = |app: &mut Self| {
+            let c = &mut app.coloring;
+            (c.band_texture, c.stat_layer, c.stat_bump, c.stat_gloss) =
+                (BandTexture::Stripe, BandTexture::Triangle, BandTexture::Stripe, BandTexture::Triangle);
+            (c.binary_decomposition, c.rays) = (true, true);
+            let e = &mut app.effects;
+            (e.light, e.de, e.edge, e.grid) = (true, true, true, true);
+        };
+        let mut view_dropped = None;
+        match s {
+            Screen::ExtrasOn | Screen::ExtrasBackOn => layers_and_effects(self),
+            Screen::ExtrasPalette => {
+                // Turned off as the menu item does it; the palette then shows what a click now does.
+                layers_and_effects(self);
+                self.press_extras();
+            }
+            Screen::ExtrasOff => {
+                // And what changes no picture once off: an overlay, the glow's flow, the orbit's dot,
+                // and a trap phase's switch with no trap drawn.
+                layers_and_effects(self);
+                self.effects.de_anim = true;
+                (self.anim.show_orbits, self.anim.orbit_anim) = (true, true);
+                self.coloring.trap_phase_anim = true;
+            }
+            Screen::ExtrasAnimations => {
+                // The figure eight playing with its grid and trails, as `animating-masses` has it,
+                // and the five of `animating-pause`, the palette's as Ping-pong (it must come back as
+                // that, not as Forward).
+                use fractadyne_core::masses::motion::{Motion, Preset};
+                let eight = Preset::Eight.setup();
+                let motion = Motion { t: MASS_MOTION_T, ..*eight.motion() };
+                self.masses = Some(eight.with_motion(motion));
+                self.mass_play.speed = crate::mass_motion::SPEED_DEFAULT;
+                self.play_masses(true);
+                (self.mass_play.grid, self.mass_play.trails) = (true, true);
+                self.invalidate_refs();
+                (self.anim.palette_anim, self.anim.palette_anim_speed) = (crate::PaletteAnim::PingPong, 0.15);
+                (self.effects.light, self.effects.light_anim, self.anim.light_spin_speed) = (true, true, 0.15);
+                (self.effects.de, self.effects.de_anim, self.anim.glow_flow_speed) = (true, true, 0.15);
+                (self.anim.show_orbits, self.anim.orbit_anim) = (true, true);
+                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
+                self.coloring.trap_type = crate::TrapType::Sine;
+                self.coloring.trap_place = crate::TrapPlace::DEFAULT;
+                (self.coloring.trap_phase_anim, self.anim.trap_phase_speed) = (true, 0.15);
+            }
+            Screen::ExtrasLife => self.life.playing = true,
+            Screen::ExtrasDropped => {
+                // Turn off extras, then the view as it is opened again: the undo must go at once,
+                // whatever the frame after makes of the switches. Then the relief light and the glow
+                // on again for the step's presses.
+                (self.effects.light, self.effects.de) = (true, true);
+                self.press_extras();
+                let had = self.extras_undo.is_some();
+                let meta = self.view_metadata();
+                self.load_view_metadata(&meta);
+                view_dropped = Some(had && self.extras_undo.is_none());
+                self.extras_undo = None;
+                (self.effects.light, self.effects.de) = (true, true);
+            }
+            _ => {}
+        }
+        self.dialogs.right_panel_open = true;
+        let moving = matches!(s, Screen::ExtrasAnimations | Screen::ExtrasLife);
+        self.harness.uitest_extras = Some(UitestExtras {
+            set: self.uitest_extras_switches(),
+            kept: self.uitest_extras_kept(moving),
+            seen_off: None,
+            on_again: false,
+            view_dropped,
+            restore,
+            method,
+        });
+        // The presses: the palette opened, the words typed, Enter (Ctrl+Enter flips a switch and
+        // keeps the palette open: Ctrl+P closes it).
+        let key = |k: egui::Key, modifiers: egui::Modifiers| egui::Event::Key {
+            key: k,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let q = &mut self.harness.uitest_keys;
+        let press = |q: &mut std::collections::VecDeque<Vec<egui::Event>>, typed: &str, flip: bool| {
+            q.push_back(vec![key(egui::Key::P, egui::Modifiers::COMMAND)]);
+            q.extend(std::iter::repeat_with(Vec::new).take(2));
+            q.push_back(vec![egui::Event::Text(typed.into())]);
+            q.push_back(Vec::new());
+            let enter = if flip { egui::Modifiers::COMMAND } else { egui::Modifiers::NONE };
+            q.push_back(vec![key(egui::Key::Enter, enter)]);
+            q.push_back(Vec::new());
+            if flip {
+                q.push_back(vec![key(egui::Key::P, egui::Modifiers::COMMAND)]);
+                q.push_back(Vec::new());
+            }
+        };
+        let wait = |q: &mut std::collections::VecDeque<Vec<egui::Event>>, n: usize| q.extend(std::iter::repeat_with(Vec::new).take(n));
+        match s {
+            Screen::ExtrasPlain | Screen::ExtrasOn => return,
+            Screen::ExtrasPalette => {
+                // Open, "extras" typed, left open for the screenshot.
+                q.push_back(vec![key(egui::Key::P, egui::Modifiers::COMMAND)]);
+                q.extend(std::iter::repeat_with(Vec::new).take(2));
+                q.push_back(vec![egui::Event::Text("extras".into())]);
+                q.push_back(Vec::new());
+            }
+            Screen::ExtrasOff => {
+                wait(q, 15);
+                press(q, "turn off extras", false);
+            }
+            Screen::ExtrasDropped => {
+                // Edge shading on by hand and off again: every switch is as Turn off extras left
+                // it once more, and the undo must still be gone (the menu's own check alone would
+                // offer it again). The last press then has nothing to do.
+                wait(q, 15);
+                press(q, "turn off extras", false);
+                wait(q, 10);
+                press(q, "edge shading", true);
+                wait(q, 10);
+                press(q, "edge shading", true);
+                wait(q, 10);
+                press(q, "turn off extras", false);
+            }
+            _ => {
+                // Short waits: these steps end at three seconds whatever is still queued, and
+                // with the masses playing under every animation a frame can take 50 ms.
+                wait(q, 5);
+                press(q, "turn off extras", false);
+                wait(q, 10);
+                press(q, "extras back", false);
+            }
+        }
+        q.push_back(Vec::new());
+    }
+
+    /// Once a frame in the walk, before the frame runs (stage B11's steps): the switches and the
+    /// animations on at the first frame after Turn off extras kept its undo, and whether a switch was
+    /// on again after that.
+    pub(crate) fn uitest_note_extras(&mut self) {
+        let Some(x) = self.harness.uitest_extras.as_ref() else {
+            return;
+        };
+        let first = x.seen_off.is_none() && self.extras_undo.is_some();
+        let again = x.seen_off.is_some() && !x.on_again;
+        if !first && !again {
+            return;
+        }
+        let now = self.uitest_extras_switches();
+        let on = self.animations_on();
+        let any_on = now.iter().any(|(_, v)| !extras_off_text(v));
+        let x = self.harness.uitest_extras.as_mut().unwrap();
+        if first {
+            x.seen_off = Some((now, on));
+        } else if any_on {
+            x.on_again = true;
+        }
+    }
+
+    /// Stage B11's checks (design/command-palette.md §4.11): every switch off and every other value
+    /// kept; the pictures those give against the two kept by `extras-plain` and `extras-on`; what
+    /// Turn extras back on gives back; and what drops the undo.
+    fn uitest_extras_checks(&self, s: Screen, ut: &UiTest, image: &egui::ColorImage, checks: &mut Vec<Check>) {
+        let verdict = |ok: bool| if ok { Verdict::Pass } else { Verdict::Fail };
+        let Some(x) = self.harness.uitest_extras.as_ref() else {
+            checks.push(Check { name: "extras-step-set-up".into(), verdict: Verdict::Fail, detail: "no record of the step".into() });
+            return;
+        };
+        let now = self.uitest_extras_switches();
+        let on_list = |v: &crate::harness::modes::Named| -> Vec<&'static str> {
+            v.iter().filter(|(_, t)| !extras_off_text(t)).map(|(n, _)| *n).collect()
+        };
+        let changed = |a: &crate::harness::modes::Named, b: &crate::harness::modes::Named| -> Vec<String> {
+            a.iter().zip(b).filter(|(p, q)| p != q).map(|((n, p), (_, q))| format!("{n}: {p} -> {q}")).collect()
+        };
+        let set_on = on_list(&x.set);
+        // The picture against one an earlier step kept: mean |luma difference| over 12-pixel blocks.
+        let against = |tag: &str| -> Option<f64> {
+            let (size, canvas) = ut.results.iter().rev().find_map(|r| r.extras_canvas.as_ref().filter(|c| c.0 == tag).map(|c| (c.1, &c.2)))?;
+            let [_, _, cw, ch] = self.uitest_view_rect_px();
+            if size != [cw, ch] {
+                return None;
+            }
+            self.uitest_canvas_diff(image, canvas)
+        };
+        let kept = changed(&x.kept, &self.uitest_extras_kept(matches!(s, Screen::ExtrasAnimations | Screen::ExtrasLife)));
+        let kept_check = |checks: &mut Vec<Check>| {
+            checks.push(Check {
+                name: "turn-off-extras-keeps-everything-else".into(),
+                verdict: verdict(kept.is_empty()),
+                detail: format!("{} values compared (the view, method, palette, inside, iterations, every slider and speed, the masses, the instruments); changed: {kept:?}", x.kept.len()),
+            });
+        };
+        match s {
+            Screen::ExtrasPlain => {
+                let on = on_list(&now);
+                checks.push(Check {
+                    name: "extras-plain-has-none-on".into(),
+                    verdict: verdict(on.is_empty()),
+                    detail: format!("on: {on:?}"),
+                });
+            }
+            Screen::ExtrasOn => {
+                let d = against("plain");
+                checks.push(Check {
+                    name: "extras-change-the-picture".into(),
+                    verdict: verdict(d.is_some_and(|d| d >= EXTRAS_APART)),
+                    detail: format!(
+                        "{} on ({set_on:?}); the picture {} luma levels from extras-plain's (at least {EXTRAS_APART} for the later steps to tell them apart)",
+                        set_on.len(),
+                        d.map_or("-".into(), |d| format!("{d:.2}"))
+                    ),
+                });
+            }
+            Screen::ExtrasOff => {
+                let on = on_list(&now);
+                checks.push(Check {
+                    name: "turn-off-extras-switches-off-every-extra".into(),
+                    verdict: verdict(set_on.len() >= 14 && on.is_empty() && self.extras_undo.is_some()),
+                    detail: format!(
+                        "{} on before ({set_on:?}); on after: {on:?}; an undo kept: {}",
+                        set_on.len(),
+                        self.extras_undo.is_some()
+                    ),
+                });
+                kept_check(checks);
+                let d = against("plain");
+                checks.push(Check {
+                    name: "turn-off-extras-gives-the-plain-picture".into(),
+                    verdict: verdict(d.is_some_and(|d| d <= EXTRAS_SAME)),
+                    detail: format!(
+                        "{} luma levels from extras-plain's picture (at most {EXTRAS_SAME})",
+                        d.map_or("-".into(), |d| format!("{d:.2}"))
+                    ),
+                });
+            }
+            Screen::ExtrasBackOn | Screen::ExtrasAnimations | Screen::ExtrasLife => {
+                let (off, anims) = x.seen_off.clone().unwrap_or_default();
+                let off_on = on_list(&off);
+                checks.push(Check {
+                    name: "turn-off-extras-stops-every-one".into(),
+                    verdict: verdict(x.seen_off.is_some() && off_on.is_empty() && anims.is_empty()),
+                    detail: format!(
+                        "{} on before ({set_on:?}); the frame after Turn off extras: {} ({off_on:?} on, animating {anims:?})",
+                        set_on.len(),
+                        if x.seen_off.is_some() { "seen" } else { "never came" }
+                    ),
+                });
+                // ⭐Only after they were off: with no press at all the switches are "as before" too.
+                let diff = changed(&x.set, &now);
+                let left = self.harness.uitest_keys.len();
+                checks.push(Check {
+                    name: "turn-extras-back-on-restores-every-switch".into(),
+                    verdict: verdict(
+                        !set_on.is_empty() && x.seen_off.is_some() && left == 0 && diff.is_empty() && self.extras_undo.is_none(),
+                    ),
+                    detail: format!(
+                        "turned off first: {}; key batches not yet fed: {left}; not as before: {diff:?}; the undo spent: {}",
+                        x.seen_off.is_some(),
+                        self.extras_undo.is_none()
+                    ),
+                });
+                kept_check(checks);
+                if matches!(s, Screen::ExtrasBackOn) {
+                    let d = against("on");
+                    checks.push(Check {
+                        name: "turn-extras-back-on-gives-the-picture-back".into(),
+                        verdict: verdict(d.is_some_and(|d| d <= EXTRAS_SAME)),
+                        detail: format!(
+                            "{} luma levels from extras-on's picture (at most {EXTRAS_SAME})",
+                            d.map_or("-".into(), |d| format!("{d:.2}"))
+                        ),
+                    });
+                }
+            }
+            Screen::ExtrasDropped => {
+                checks.push(Check {
+                    name: "opening-a-view-drops-the-undo".into(),
+                    verdict: verdict(x.view_dropped == Some(true)),
+                    detail: format!("an undo kept by Turn off extras, gone once the view was opened: {:?}", x.view_dropped),
+                });
+                // The relief light and the glow stay off: edge shading switched on and off again by
+                // hand dropped the undo for good, and the last press found nothing to do.
+                let on = on_list(&now);
+                let item = self.extras_item();
+                checks.push(Check {
+                    name: "a-switch-changed-by-hand-drops-the-undo".into(),
+                    verdict: verdict(
+                        x.seen_off.is_some()
+                            && x.on_again
+                            && self.harness.uitest_keys.is_empty()
+                            && on.is_empty()
+                            && self.extras_undo.is_none()
+                            && item == crate::extras::ExtrasItem::NothingOn,
+                    ),
+                    detail: format!(
+                        "on before: {set_on:?}; off at the first press: {}; a switch on again after: {}; on at the end: {on:?}; \
+                         an undo left: {}; the item: {item:?}",
+                        x.seen_off.is_some(),
+                        x.on_again,
+                        self.extras_undo.is_some()
+                    ),
+                });
+                kept_check(checks);
+            }
+            Screen::ExtrasPalette => {
+                // The palette's first entry for "extras", as the open list ranks it now.
+                use crate::ui::command_palette::rank;
+                let entries = self.palette_entries();
+                let first = rank(&entries, "extras", &self.cmd_palette.recent).first().map(|&i| &entries[i]);
+                let want = tr!(menu_color_extras_back_on);
+                let ok = self.cmd_palette.open
+                    && self.cmd_palette.query == "extras"
+                    && first.is_some_and(|e| e.id == "color.extras" && e.name == want && e.unavailable.is_none());
+                checks.push(Check {
+                    name: "the-palette-then-offers-turn-extras-back-on".into(),
+                    verdict: verdict(ok),
+                    detail: format!(
+                        "open on {:?}: {}; first: {:?}, want {want:?}",
+                        self.cmd_palette.query,
+                        self.cmd_palette.open,
+                        first.map(|e| (&e.id, &e.name, &e.unavailable))
+                    ),
+                });
+            }
+            _ => {}
+        }
     }
 
     /// Each animation's clock now (`--uitest`'s `animating-*` steps, stage B10).
@@ -7021,6 +7558,15 @@ impl FractadyneApp {
                 }
                 q.push_back(Vec::new());
             }
+            // Turn off extras (stage B11, design/command-palette.md §4.11).
+            Screen::ExtrasPlain
+            | Screen::ExtrasOn
+            | Screen::ExtrasOff
+            | Screen::ExtrasBackOn
+            | Screen::ExtrasAnimations
+            | Screen::ExtrasLife
+            | Screen::ExtrasDropped
+            | Screen::ExtrasPalette => self.uitest_extras_setup(s),
             // A section the session kept closed: as at start-up, the panel's first drawing applies
             // it (design/command-palette.md §4.7). Navigate is open before the step.
             Screen::PanelSectionsKept => {
@@ -10771,6 +11317,28 @@ impl FractadyneApp {
         if let StepKind::Screen(sc @ (Screen::FormulaSliceFlat | Screen::FormulaSliceParam | Screen::FormulaSliceStart)) = step.kind {
             checks.push(self.uitest_slice_check(sc, image));
         }
+        // Turn off extras (stage B11): the checks, and the two pictures the later steps hold theirs
+        // against.
+        let mut extras_canvas = None;
+        if let StepKind::Screen(
+            sc @ (Screen::ExtrasPlain
+            | Screen::ExtrasOn
+            | Screen::ExtrasOff
+            | Screen::ExtrasBackOn
+            | Screen::ExtrasAnimations
+            | Screen::ExtrasLife
+            | Screen::ExtrasDropped
+            | Screen::ExtrasPalette),
+        ) = step.kind
+        {
+            self.uitest_extras_checks(sc, ut, image, &mut checks);
+            let tag = match sc {
+                Screen::ExtrasPlain => Some("plain"),
+                Screen::ExtrasOn => Some("on"),
+                _ => None,
+            };
+            extras_canvas = tag.and_then(|t| self.uitest_canvas_cells(image, [1, 1]).map(|(size, canvas, _)| (t, size, canvas)));
+        }
         let mut slider_base = None;
         let live_export_diff = match step.kind {
             StepKind::Screen(sc @ (Screen::FormulaSliderBase | Screen::FormulaSlider | Screen::FormulaSliderDeepBase | Screen::FormulaSliderDeep)) => {
@@ -11546,6 +12114,7 @@ impl FractadyneApp {
             palette_map,
             live_export_diff,
             slider_base,
+            extras_canvas,
             no_state,
             walked,
         }
@@ -11663,6 +12232,7 @@ impl FractadyneApp {
             palette_map: (None, 0.0, 0.0, 0),
             live_export_diff: None,
             slider_base: None,
+            extras_canvas: None,
             no_state: 0,
             walked: false,
         }
@@ -11828,6 +12398,7 @@ fn timeout_result(step: &Step) -> StepResult {
         palette_map: (None, 0.0, 0.0, 0),
         live_export_diff: None,
         slider_base: None,
+        extras_canvas: None,
         no_state: 0,
         walked: false,
     }

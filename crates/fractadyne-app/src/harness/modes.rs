@@ -88,6 +88,24 @@ impl Clocks {
     }
 }
 
+/// A list of switches or values by name, as `--uitest` reads them, each as text to compare.
+pub(crate) type Named = Vec<(&'static str, String)>;
+
+/// What `--uitest`'s `extras-*` steps (stage B11) note: the extras' switches as the step set them
+/// (`uitest_extras_switches`, read field by field, not through `extras`), every other value Turn
+/// off extras must keep, the switches and the animations on at the first frame after Turn off extras
+/// kept its undo, whether one was on again after that, and what to put back after the step.
+pub(crate) struct UitestExtras {
+    pub(crate) set: Named,
+    pub(crate) kept: Named,
+    pub(crate) seen_off: Option<(Named, Vec<crate::animating::Animation>)>,
+    pub(crate) on_again: bool,
+    /// The `extras-dropped` step: whether opening a view dropped the undo at once.
+    pub(crate) view_dropped: Option<bool>,
+    pub(crate) restore: crate::extras::Extras,
+    pub(crate) method: crate::ColorMethod,
+}
+
 /// One-shot dev-harness modes: each field is a CLI-requested mode that drives the app
 /// from `update()`'s ladder (`cli_mode_ladder` / `harness_frame_hooks`) and exits or
 /// finishes on its own.
@@ -127,6 +145,8 @@ pub(crate) struct HarnessModes {
     /// The `animating-*` steps (stage B10): the clocks at the first frame Pause all held something,
     /// at the last, and how many frames it held them.
     pub(crate) uitest_held_clocks: Option<(Clocks, Clocks, u32)>,
+    /// The `extras-*` steps (stage B11): what they set and saw, and what goes back after them.
+    pub(crate) uitest_extras: Option<UitestExtras>,
     /// `--uitest`'s `slider-*` steps: each press (`true`) and release on the Cycle slider's track as
     /// fed, with the input time of its frame (egui times a double-click between frames).
     pub(crate) uitest_slider_times: Vec<(bool, f64)>,

@@ -12,6 +12,18 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Turn off extras, and back on.** Color ▸ Turn off extras switches off every layer, effect,
+  animation and overlay at once, for a plain look at the fractal: band texture, layer, bump, gloss,
+  binary decomposition, relief lighting, the glow, edge shading, equipotential lines, rays, the seven
+  animations, the orbit overlay, and the masses' distortion grid and trails. Only the switches change:
+  every slider keeps its value, so an effect switched back on looks as it did. The fractal, the view,
+  the method, the palettes, the inside, iterations and quality, the masses, mirrors and lenses, and
+  the minimap, performance panel and timestamp stay as they are. The item then reads Turn extras back
+  on, which switches on exactly the ones that were on, the lists' own choices included, until you
+  change a switch, change the fractal or open a view. Ctrl+P finds both. Nothing about it is saved.
+- **Ctrl+P lists a switch before the rows under it.** Typing "edge shading" put Edge shading ▸ Width
+  first, so Ctrl+Enter there showed the Width slider instead of switching edge shading on. The same
+  went for equipotential lines and the other switches with rows grouped under them.
 - **One place to see and pause what is moving.** Seven things animate the picture on their own: the
   palette's colors, the relief light, the glow's bands, a trap's phase, the orbit's racing dot, the
   masses' motion and a Life universe. While any of them is on, the status bar shows Animating; a click
