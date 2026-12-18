@@ -4713,3 +4713,12 @@ cmd-resume-animations = Resume animations
 cmd-palette-place-status-bar = Status bar
 # Help ▸ Shortcuts: P.
 help-shortcuts-pause = Pause or resume every animation (the status bar's Animating item lists them)
+## Color ▸ Turn off extras (design/command-palette.md §4.11): every layer, effect, animation and overlay switched off at once, the sliders kept; the same item then reads "Turn extras back on" until something changes.
+# The item and its hover text, also the command palette's. Name each extra as its own control is named.
+menu-color-extras-off = Turn off extras
+menu-color-extras-off-hover = Switch off every extra at once, for a plain look at the fractal: band texture, layer, bump, gloss, binary decomposition, relief lighting, distance glow, edge shading, equipotential lines, rays, every animation, the orbit overlay, and the masses' distortion grid and trails. Their sliders keep their values. The fractal, the view, the method, the palettes, the inside and the masses stay as they are, and one click puts the extras back.
+# The same item after Turn off extras, and its hover text.
+menu-color-extras-back-on = Turn extras back on
+menu-color-extras-back-on-hover = Switch back on exactly the extras that Turn off extras switched off, as they were. Offered until a switch is changed, the fractal changes or a view is opened.
+# Why the item is grayed.
+menu-color-extras-none = No extras are on: no layer, effect, animation or overlay.

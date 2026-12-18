@@ -644,6 +644,23 @@ impl FractadyneApp {
                             self.reset_coloring_settings();
                             ui.close_menu();
                         }
+                        // Every extra off at once, the tuned values kept, and one click to put them
+                        // back (stage B11, `extras`).
+                        let item = self.extras_item();
+                        let (label, hover) = if item == crate::extras::ExtrasItem::TurnBackOn {
+                            (tr!(menu_color_extras_back_on), tr!(menu_color_extras_back_on_hover))
+                        } else {
+                            (tr!(menu_color_extras_off), tr!(menu_color_extras_off_hover))
+                        };
+                        if ui
+                            .add_enabled(item != crate::extras::ExtrasItem::NothingOn, egui::Button::new(label))
+                            .on_hover_text(hover)
+                            .on_disabled_hover_text(tr!(menu_color_extras_none))
+                            .clicked()
+                        {
+                            self.press_extras();
+                            ui.close_menu();
+                        }
                         ui.label(
                             egui::RichText::new(tr!(menu_color_more))
                             .weak()

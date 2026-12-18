@@ -182,6 +182,8 @@ pub(crate) enum Cmd {
     BrowsePalettes,
     EditGradient,
     ResetColoring,
+    /// Turn off extras, or Turn extras back on (stage B11, `extras`).
+    Extras,
     FindMinibrot,
     Solver,
     AutoZoom,
@@ -254,7 +256,7 @@ impl Home {
 }
 
 impl Cmd {
-    pub(crate) const ALL: [Cmd; 64] = [
+    pub(crate) const ALL: [Cmd; 65] = [
         Cmd::OpenView,
         Cmd::Gallery,
         Cmd::Export,
@@ -286,6 +288,7 @@ impl Cmd {
         Cmd::BrowsePalettes,
         Cmd::EditGradient,
         Cmd::ResetColoring,
+        Cmd::Extras,
         Cmd::FindMinibrot,
         Cmd::Solver,
         Cmd::AutoZoom,
@@ -355,6 +358,7 @@ impl Cmd {
             Cmd::BrowsePalettes => "color.browse-palettes",
             Cmd::EditGradient => "color.edit-gradient",
             Cmd::ResetColoring => "color.reset-settings",
+            Cmd::Extras => "color.extras",
             Cmd::FindMinibrot => "tools.find-minibrot",
             Cmd::Solver => "tools.solver",
             Cmd::AutoZoom => "tools.auto-zoom",
@@ -425,6 +429,7 @@ impl Cmd {
             Cmd::BrowsePalettes => id::menu_color_browse,
             Cmd::EditGradient => id::menu_color_edit_gradient,
             Cmd::ResetColoring => id::menu_color_reset_settings,
+            Cmd::Extras => id::menu_color_extras_off,
             Cmd::FindMinibrot => id::menu_tools_find_minibrot,
             Cmd::Solver => id::menu_tools_solver,
             Cmd::AutoZoom => id::menu_tools_autopilot,
@@ -486,6 +491,7 @@ impl Cmd {
             Cmd::CustomColoring => id::color_hook_open_hover,
             Cmd::BrowsePalettes => id::menu_color_browse_hover,
             Cmd::ResetColoring => id::menu_color_reset_settings_hover,
+            Cmd::Extras => id::menu_color_extras_off_hover,
             Cmd::FindMinibrot => id::menu_tools_find_minibrot_hover,
             Cmd::Solver => id::menu_tools_solver_hover,
             Cmd::AutoZoom => id::menu_tools_autopilot_hover,
@@ -545,7 +551,8 @@ impl Cmd {
             | Cmd::CustomColoring
             | Cmd::BrowsePalettes
             | Cmd::EditGradient
-            | Cmd::ResetColoring => Home::Color,
+            | Cmd::ResetColoring
+            | Cmd::Extras => Home::Color,
             Cmd::FindMinibrot
             | Cmd::Solver
             | Cmd::AutoZoom
@@ -766,6 +773,16 @@ pub(crate) fn rank(entries: &[Entry], query: &str, recent: &[String]) -> Vec<usi
         }
         return out;
     }
+    // ⭐The length of the text that matched: a row under a heading found by its alias ("Edge
+    // shading Width") is that long, not its label's five letters, or it came before the switch it
+    // is under ("edge shading" put Width before Edge shading, the walk's `extras-dropped`).
+    let matched_len = |e: &Entry| {
+        if score_text(&q, &fold(&e.alias)) > score_text(&q, &fold(&e.name)) {
+            e.alias.chars().count()
+        } else {
+            e.name.chars().count()
+        }
+    };
     let mut scored: Vec<(u32, usize, u8, usize, usize)> = entries
         .iter()
         .enumerate()
@@ -776,7 +793,7 @@ pub(crate) fn rank(entries: &[Entry], query: &str, recent: &[String]) -> Vec<usi
                     s,
                     recent_pos(e),
                     kind_rank(e.kind),
-                    e.name.chars().count(),
+                    matched_len(e),
                     i,
                 )
             })
@@ -1301,6 +1318,7 @@ impl FractadyneApp {
         let name = match c {
             Cmd::AutoZoom if self.autopilot.active => tr!(menu_tools_autopilot_stop),
             Cmd::PauseAnimations if !self.anim.held.is_empty() => tr!(cmd_resume_animations),
+            Cmd::Extras if self.extras_item() == crate::extras::ExtrasItem::TurnBackOn => tr!(menu_color_extras_back_on),
             Cmd::NextPalette => {
                 tr!(
                     menu_toolbar_next_palette_hover,
@@ -1324,6 +1342,7 @@ impl FractadyneApp {
                 let factor = format!("{:.0}", self.render_cfg.click_zoom_factor);
                 tr!(menu_toolbar_click_zoom_hover, factor = factor)
             }
+            Cmd::Extras if self.extras_item() == crate::extras::ExtrasItem::TurnBackOn => tr!(menu_color_extras_back_on_hover),
             _ => c.hint_id().map(crate::i18n::text).unwrap_or_default(),
         };
         Entry {
@@ -1383,6 +1402,7 @@ impl FractadyneApp {
                 generic()
             }
             Cmd::LastBenchmark if self.bench.report.is_none() => generic(),
+            Cmd::Extras if self.extras_item() == crate::extras::ExtrasItem::NothingOn => Some(tr!(menu_color_extras_none)),
             Cmd::PauseAnimations
                 if self.anim.held.is_empty() && self.animations_on().is_empty() =>
             {
@@ -1434,6 +1454,7 @@ impl FractadyneApp {
                 .open_for(crate::ui::palette_browser::BrowserTarget::Outside),
             Cmd::EditGradient => self.coloring.palette_editor_open = true,
             Cmd::ResetColoring => self.reset_coloring_settings(),
+            Cmd::Extras => self.press_extras(),
             Cmd::FindMinibrot => self.find_minibrot(ctx),
             Cmd::Solver => self.open_goto(),
             Cmd::AutoZoom => self.toggle_autopilot(ctx),

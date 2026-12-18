@@ -61,6 +61,7 @@ use fractadyne_gpu::add_mandelbrot;
 mod i18n;
 mod alloc;
 mod animating;
+mod extras;
 mod autopilot;
 mod blinken;
 mod cli;
@@ -8570,6 +8571,9 @@ struct FractadyneApp {
     /// Per-frame visual animation: orbit racing-dot, tour-scripted orbit point, palette cycling,
     /// and the randomized morphing-gradient generator.
     anim: AnimationState,
+    /// What Color ▸ Turn extras back on puts back (stage B11, `extras`): kept while nothing has
+    /// changed since Turn off extras. Not saved.
+    extras_undo: Option<extras::ExtrasUndo>,
     /// Cache for the interactive orbit overlay (avoids recomputing the bignum orbit
     /// every frame when the cursor/view haven't moved).
     orbit_cache: std::cell::RefCell<Option<OrbitCacheEntry>>,
@@ -9753,6 +9757,7 @@ impl FractadyneApp {
                 listed: Vec::new(),
                 listed_palette: None,
             },
+            extras_undo: None,
             orbit_cache: std::cell::RefCell::new(None),
             basin_cache: std::cell::RefCell::new(None),
             cycle_stop_cache: std::cell::RefCell::new(None),
@@ -9860,6 +9865,7 @@ impl FractadyneApp {
                 uitest_finish_sound: None,
                 uitest_animations: None,
                 uitest_held_clocks: None,
+                uitest_extras: None,
                 uitest_slider_times: Vec::new(),
                 uitest_dial_seen: None,
                 uitest_dial_waits: 0,
@@ -20994,6 +21000,8 @@ impl eframe::App for FractadyneApp {
         // The `animating-*` steps (stage B10): the clocks while Pause all holds them.
         if self.harness.uitest.is_some() {
             self.uitest_note_held_clocks();
+            // The `extras-*` steps (stage B11): the switches the frame after Turn off extras.
+            self.uitest_note_extras();
         }
         // ⚠An event aimed at the light dial waits until the dial has stayed put a frame: the step
         // opens the Effects section and scrolls it into view, both animated, and an event placed
@@ -21887,6 +21895,8 @@ impl eframe::App for FractadyneApp {
         }
         // Pause all lets go of what was switched off since (stage B10), before any clock reads it.
         self.forget_stopped_animations();
+        // Turn extras back on goes once a switch or the fractal has changed (stage B11).
+        self.forget_extras_undo();
         // The masses' motion playing (design/masses.md §18): the time moves on before anything renders.
         self.mass_play_tick(ctx);
 

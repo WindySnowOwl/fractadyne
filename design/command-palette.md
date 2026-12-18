@@ -674,3 +674,47 @@ Walk steps: `animating-pause` (five animations, P: every clock the same for the 
 nothing on a clock, the item Paused, the list open for the screenshot), `animating-resume`,
 `animating-masses` and `animating-life` (held 30 frames without moving, then each runs on). 19 new
 messages in all 15 languages.
+
+## 17. Built: stage B11 (2026-12-18, `feat/extras-off`)
+
+`extras.rs`: the extras' switches as one value (`Extras`, twenty of them), what a click does
+(`extras_item`, `press_extras`, pure and unit-tested) and the app's reading and setting of them.
+
+- **The item** sits under Reset coloring settings in the Color menu: Turn off extras, grayed with the
+  reason when no extra is on; after a click it reads Turn extras back on. The palette's command
+  (`color.extras`) is named and described by what it does now, as the menu item is.
+- **What counts as on** is every switch, one under a parent that is off included (Rotate light with
+  the relief light off): turned off with the rest, the parent switched on later brings no animation
+  back with it. The masses' switches count only with masses, Life's only in a Life view, as the
+  Animating item has them.
+- **The undo** is the extras as they were and the fractal they were on. It holds while every switch is
+  as Turn off extras left it, on that fractal (checked once a frame, `forget_extras_undo`), and
+  `load_view_metadata` drops it at once: a bookmark, a file, the gallery or a share link brings its own
+  extras, which a later Turn extras back on would have laid the old ones over. A jump to a famous
+  location moves the view only and keeps it.
+- **The masses' motion and Life** are switched as their Play buttons do (`play_masses`,
+  `life_toggle_play`), so their clocks start cleanly.
+
+Walk steps: `extras-plain` and `extras-on` (their pictures kept, and at least 8 luma levels apart),
+`extras-off` (fourteen switches on, Turn off extras from the palette: every one off, 21 other values
+unchanged, the picture within 1.5 levels of the plain one), `extras-back-on` (back on: every switch as
+before, the picture within 1.5 of extras-on's), `extras-animations` (the seven animations, the
+overlay, the masses' grid and trails: none on the frame after, all back after), `extras-life`,
+`extras-dropped` (a view opened drops the undo at once; edge shading switched on and off again from
+the palette drops it for good, so the last press finds nothing to do and the relief light and the
+glow stay off) and `extras-palette` (the palette's entry reads Turn extras back on). 5 new messages
+in all 15 languages.
+
+- ⚠**The undo is dropped once a frame, not only judged where it is shown.** The menu and the palette
+  ask `holds` each time, so a switch changed by hand hides the undo without the per-frame drop; but
+  switched back, every switch was as Turn off extras left it again, and Turn extras back on came
+  back. The walk's sabotage found that `extras-dropped` did not notice the drop removed, and the step
+  now switches edge shading back off.
+- ⚠**Found on the way: a row under its switch came before the switch in the palette.** "edge shading"
+  listed Edge shading ▸ Width first: the rows grouped under their switch in B5 match by their alias
+  (the heading and the label), and equal matches went to the shorter label, Width's five letters. Ties
+  now go to the shorter text that matched (`rank`; unit test
+  `a_switch_comes_before_the_rows_under_it`).
+- The walk's steps set their own view (a fixed scale, not Home): Home sizes the view to the canvas
+  as the step starts, and after a Life view, whose top bar is two rows at 1280 px, the pictures came
+  out 3% apart in scale.
