@@ -1664,7 +1664,9 @@ impl FractadyneApp {
                 });
                 // Auto-zoom's settings, in their one home (design/command-palette.md §4.2): how deep it
                 // dives, what it puts first, what it aims at, and its outline. It is started and stopped
-                // by A, the toolbar's helm and Tools ▸ Auto-zoom.
+                // by A, the toolbar's helm and Tools ▸ Auto-zoom. Not for a Life universe or an
+                // L-system: they have no fractal edge for it to dive into (`Cmd::off_toolbar_for`).
+                if self.fractal.is_escape_time() {
                 ui.separator();
                 ui.label(egui::RichText::new(tr!(panel_autozoom_group)).weak().small());
                 // Auto-zoom (autopilot) dive limit, edited in decimal orders (1eN×) but stored as log2.
@@ -1710,6 +1712,7 @@ impl FractadyneApp {
                     .checkbox(&mut self.render_cfg.show_zoom_target, tr!(menu_view_zoom_target))
                     .on_hover_text(tr!(menu_view_zoom_target_hover));
                 self.reveal_mark(ui, id::menu_view_zoom_target, &r);
+                }
                 });
                 self.note_section(ui, Section::Navigate, &section);
                 // Quality above Coloring (design/command-palette.md §4.6): three rows, so Iterations is on

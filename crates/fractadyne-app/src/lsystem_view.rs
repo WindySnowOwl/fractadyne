@@ -1032,10 +1032,18 @@ impl FractadyneApp {
     pub(crate) fn lsystem_toolbar(&mut self, ui: &mut egui::Ui) {
         let now = self.lsystem.order_at(&self.viewport);
         let max = if self.lsystem.system.expanded.is_some() { lsystem::MAX_ORDER } else { self.lsystem.tables.max_depth.max(now) };
+        // −, the order and + close together, one stepper: the bar has one row at 1280 px only with
+        // the room this saves (the Life and L-system top bar, 2026-12-18). The gap is set on the
+        // bar's own `Ui` and put back, not drawn in a nested one: a nested `Ui` is placed as one unit
+        // and clipped at the window's edge instead of wrapping (2026-09-07). egui leaves the gap in
+        // force when a widget is placed after that widget, so it is put back before the + is.
+        let gap = ui.spacing().item_spacing.x;
+        ui.spacing_mut().item_spacing.x = 2.0;
         if ui.button("−").on_hover_text(tr!(lsys_toolbar_lower_hover)).clicked() {
             self.lsystem.fixed_order = Some(now.saturating_sub(1));
         }
         ui.label(egui::RichText::new(tr!(lsys_toolbar_order, order = format!("{now:>3}"))).monospace());
+        ui.spacing_mut().item_spacing.x = gap;
         if ui.button("+").on_hover_text(tr!(lsys_toolbar_raise_hover)).clicked() {
             self.lsystem.fixed_order = Some((now + 1).min(max));
         }

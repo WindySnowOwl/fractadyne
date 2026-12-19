@@ -472,6 +472,29 @@ fn every_menu_and_toolbar_command_is_drawn_from_the_table() {
     }
 }
 
+/// The Life and L-system top bar (2026-12-18): their bar leaves out Auto-zoom, which has no fractal
+/// edge to dive into there, and Reset view, which is Zoom home there. Every escape-time family's bar
+/// keeps every toolbar command, and those two keep every other one.
+#[test]
+fn a_life_or_lsystem_bar_leaves_out_only_auto_zoom_and_reset_view() {
+    let toolbar: Vec<Cmd> = Cmd::ALL.iter().copied().filter(|c| c.tool_icon().is_some()).collect();
+    assert!(
+        toolbar.len() >= 10,
+        "only {} toolbar commands: `tool_icon` no longer names them",
+        toolbar.len()
+    );
+    for spec in FractalKind::SPECS {
+        let k = spec.kind;
+        let left_out: Vec<Cmd> = toolbar.iter().copied().filter(|c| c.off_toolbar_for(k)).collect();
+        // (In `Cmd::ALL`'s order: the View menu's Reset view comes before the Tools menu's Auto-zoom.)
+        let want: &[Cmd] = if k.is_escape_time() { &[] } else { &[Cmd::ResetView, Cmd::AutoZoom] };
+        assert_eq!(left_out, want, "{k:?}");
+    }
+    // Both kinds of family are in the table, or the loop above proved half of nothing.
+    assert!(FractalKind::SPECS.iter().any(|s| !s.kind.is_escape_time()));
+    assert!(FractalKind::SPECS.iter().any(|s| s.kind.is_escape_time()));
+}
+
 #[test]
 fn not_listed_names_only_labels_that_exist() {
     for (name, _) in NOT_LISTED {

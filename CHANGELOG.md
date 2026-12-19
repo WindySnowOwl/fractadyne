@@ -12,6 +12,14 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A Life universe's and an L-system's top bar fits one row.** In a window 1280 px wide, the
+  language menu used to drop to a second row of the top bar in those two views (in an L-system, with
+  the tour's play button and full screen). Their toolbar now leaves out two buttons that do nothing
+  new there: Auto-zoom, which has no fractal edge to dive into (on a Life universe it left the
+  pattern for a point of the Mandelbrot set and ended inside a single cell), and Reset view, which
+  does what Zoom home does there. In those views Tools ▸ Auto-zoom is grayed with the reason, A says
+  why instead of starting a dive, and the panel's Auto-zoom settings are left out. The fractal picker
+  fits its name there, and the L-system's −, order and + sit together as one stepper.
 - **The menus and the toolbar say what Ctrl+P says.** Each menu command and toolbar button now takes
   its name, shortcut, icon and hover text from the same list as the command palette, and runs the same
   way, so the three cannot drift apart. What you see is the same with a few small gains: a grayed

@@ -242,6 +242,11 @@ enum Screen {
     /// own input (`raw_input_hook`) — nothing reaches the desktop. The toolbar's Life group, the
     /// grid lines and the outlined cell under the pointer are in the screenshot.
     LifeDraw,
+    /// The A key on a Life universe (the gun, framed): auto-zoom has no fractal edge to dive into
+    /// there, so A does not start it and says why, the view stays put, and the palette and the
+    /// Tools menu gray it with that reason (the Life and L-system top bar, 2026-12-18). A dive
+    /// started on the Mandelbrot set just before stops when the view turns to Life.
+    LifeAutoZoom,
     /// An L-system (the dragon) with its panel open: the toolbar's L-system group, the walk drawn
     /// through the segment pass, the status bar's order and segment readouts.
     LSystem,
@@ -2414,6 +2419,7 @@ fn build_steps() -> Vec<Step> {
         screen("menu-switch", Screen::MenuSwitch),
         screen("menu-command", Screen::MenuCommand),
         screen("life-draw", Screen::LifeDraw),
+        screen("life-auto-zoom", Screen::LifeAutoZoom),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
         // --- live render, one per mode (Direct <1e4, Df32Pert <1e28, Floatexp ≥1e28) ---
@@ -2787,6 +2793,7 @@ impl FractadyneApp {
                             | Screen::ElementDragShape
                             | Screen::ElementDragDeep
                             | Screen::MassesPickMarker
+                            | Screen::LifeAutoZoom
                     )
                 ) {
                     ut.turned_before = Some(self.viewport.clone());
@@ -10068,6 +10075,31 @@ impl FractadyneApp {
                         .into_iter()
                         .collect();
             }
+            Screen::LifeAutoZoom => {
+                // A dive started on the Mandelbrot set, then the view turned to a Life universe: the
+                // dive stops there (`autopilot_step`). The gun, framed, the Pan tool, the panel open;
+                // a moment, then A, then a moment for a dive to show if one started. One key batch a
+                // frame, as the palette steps feed theirs.
+                // (One view: the dual view would stop the dive itself.)
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                if !self.autopilot.active {
+                    self.toggle_autopilot(ctx);
+                }
+                self.life_open_library("Gosper glider gun");
+                self.life.tool = crate::life_view::LifeTool::Pan;
+                self.dialogs.right_panel_open = true;
+                let q = &mut self.harness.uitest_keys;
+                q.extend(std::iter::repeat_with(Vec::new).take(10));
+                q.push_back(vec![egui::Event::Key {
+                    key: egui::Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+                q.extend(std::iter::repeat_with(Vec::new).take(30));
+            }
             Screen::LSystem => {
                 // The dragon, framed, the order following the zoom; the panel open.
                 self.lsystem_open_library("Heighway dragon");
@@ -10376,6 +10408,34 @@ impl FractadyneApp {
                     u.generation(),
                     self.life.playing,
                     self.harness.uitest_pointer.len()
+                ),
+            });
+        }
+        // A on a Life universe (the Life and L-system top bar, 2026-12-18): no dive, the view where
+        // the step framed it, and the reason said, by A's toast (which proves the key arrived) and
+        // by auto-zoom's entry (the palette's and the Tools menu's).
+        if matches!(step.kind, StepKind::Screen(Screen::LifeAutoZoom)) {
+            let reason = tr!(menu_autopilot_none, name = self.fractal.display_name());
+            let toast = self.toast.as_ref().map(|t| t.0.as_str());
+            let grayed = self.cmd_entry(crate::ui::command_palette::Cmd::AutoZoom).unavailable;
+            let vp = &self.viewport;
+            let still = ut.turned_before.as_ref().is_some_and(|b| {
+                b.center_x == vp.center_x && b.center_y == vp.center_y && b.units_per_pixel == vp.units_per_pixel
+            });
+            let left = self.harness.uitest_keys.len();
+            let ok = !self.autopilot.active
+                && still
+                && left == 0
+                && toast == Some(reason.as_str())
+                && grayed.as_deref() == Some(reason.as_str());
+            checks.push(Check {
+                name: "auto-zoom-does-not-dive-into-a-life-universe".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "autopilot on {}; the view where the step framed it {still} (zoom {:.3}); toast {toast:?}; \
+                     auto-zoom's entry grayed with {grayed:?}; want {reason:?}; key batches not yet fed {left}",
+                    self.autopilot.active,
+                    vp.log2_magnification()
                 ),
             });
         }
@@ -11738,8 +11798,18 @@ impl FractadyneApp {
         }
         // The top bar on one row at the walk's 1280 px: its last item, the language menu, shrinks to
         // its icon when the name does not fit (design/command-palette.md §10; the name had wrapped
-        // onto a row of its own since the search button joined the bar).
-        if let StepKind::Screen(Screen::Home) = step.kind {
+        // onto a row of its own since the search button joined the bar). A Life universe's and an
+        // L-system's bar too, with their own wider group in Julia's slot: theirs leaves out
+        // Auto-zoom and Reset view (`Cmd::off_toolbar_for`; the icon had wrapped there, 2026-12-18).
+        if let StepKind::Screen(
+            Screen::Home
+            | Screen::LifeDraw
+            | Screen::LifeAutoZoom
+            | Screen::AnimatingLife
+            | Screen::LSystem
+            | Screen::LSystemDrawOn,
+        ) = step.kind
+        {
             let one = self.perf.layout.top_bar_one_row;
             checks.push(Check {
                 name: "top-bar-one-row".into(),

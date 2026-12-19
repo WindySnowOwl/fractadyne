@@ -801,3 +801,42 @@ by construction, not by care.
   the bar recording its titles and the menu it drew); `menu-switch` clicks View ▸ Minimap overview (on,
   menu still open) and `menu-command` Help ▸ Diagnostics… (its window, menu closed), each
   sabotage-checked. A walk step now closes any menu the step before left open (`BarState`).
+
+## 21. Built: the Life and L-system top bar (2026-12-18, `fix/life-top-bar`)
+
+§10's one row at 1280 px held for the escape-time families only: a Life universe's group (run, step,
+back to the start, draw) is about 46 px wider than Julia and the dual toggle, an L-system's (−, order,
++, auto, edit) about 117 px, and the Mandelbrot bar had about 31 px to spare. The language icon wrapped
+onto a second row in Life; in an L-system the tour's ▶, full screen and the language menu did.
+
+- **`Cmd::off_toolbar_for`**: the toolbar leaves out a command that does nothing in a family, or
+  nothing a button beside it does not. For a Life universe and an L-system: **Auto-zoom**, which has
+  no fractal edge to dive into (its probe is an escape-time render; on a Life universe the dive left
+  the glider gun at (18, 4.5) for (−0.10, 0.95), a point of the Mandelbrot set's edge, at about 1.7
+  million pixels a cell: the screen one cell's color), and **Reset view**, which is Zoom home there
+  (`zoom_home` calls `reset_view` for both). `tool_cmd` returns nothing for these.
+- **Auto-zoom unavailable there**: `cmd_unavailable` gives `menu-autopilot-none` ("Life has no
+  fractal edge for auto-zoom to dive into."), so Tools ▸ Auto-zoom and its palette entry are grayed
+  with it; `toggle_autopilot` refuses to start and shows it as a toast (the A key lands there);
+  `autopilot_step` stops a dive when the family changes to one of these. The panel's Auto-zoom group
+  is drawn for the escape-time families only, and its four rows in §3.6's table say `Shown::EscapeTime`.
+- **The room for an L-system**: the fractal picker fits its name in these two views (an escape-time
+  family's keeps egui's width, so its toolbar stays put from formula to formula), and the L-system's
+  −, order and + sit 2 px apart, one stepper (the gap is set on the bar's own `Ui` and put back, not a
+  nested one, which would be clipped instead of wrapping).
+- **Measured** (the walk's 1280x800, English): Life's bar has room for the language menu's name again;
+  an L-system's has about 5 px to spare (its order is padded to three digits, so the width holds to
+  order 999). Another language's longer words may still wrap either, as they may an escape-time
+  family's: unchecked.
+- **Tests**: `a_life_or_lsystem_bar_leaves_out_only_auto_zoom_and_reset_view` (every family: an
+  escape-time one's bar keeps every toolbar command, Life's and an L-system's leave out exactly those
+  two). Walk: `top-bar-one-row` now on `life-draw`, `life-auto-zoom`, `animating-life`, `lsystem` and
+  `lsystem-draw-on` too; the new `life-auto-zoom` presses A on the gun and expects no dive, the view
+  where it was framed, and the reason both as A's toast (which shows the key arrived) and as auto-zoom's
+  entry; it starts a dive on the Mandelbrot set first, which must stop when the view turns to Life.
+  Sabotage (`local/ui-review-2026-12-17/sabotage_lifebar.py`), each caught: the two buttons kept (the
+  unit test; `top-bar-one-row` on both L-system steps, the bar 43 px tall), A starting a dive (the toast
+  read "Autopilot on"), a dive carrying on into Life (the view moved; A then stopped it: "Autopilot
+  off") and the entry not grayed (no reason). ⚠With the two buttons kept, Life's steps still had one
+  row: the narrower picker alone frees about 48 px there. Leaving the buttons out gives Life room for
+  the language menu's name; an L-system needs it to fit at all.
