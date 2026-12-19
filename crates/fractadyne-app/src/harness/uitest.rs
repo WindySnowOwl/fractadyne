@@ -645,6 +645,12 @@ enum Screen {
     InsidePaletteBrowser,
     /// ...and the trap method with a solid inside: one color where its own inside varies.
     InsideSolidUnderTrap,
+    /// The home view under Orbit shape's Path length with a solid inside (coloring plan §15): the
+    /// control, and what the Inside list says choosing the orbit's shape would do...
+    InsideShapeSolid,
+    /// ...the inside colored by the orbit's shape: it changes and varies, the outside does not move,
+    /// and no pass runs (the frame holds the shape already), as the list said.
+    InsideShape,
     /// A Julia set's inside colored by its basins (coloring plan D4): the rabbit filling the window,
     /// its inside solid, the control...
     BasinSolid,
@@ -1708,6 +1714,8 @@ struct StepResult {
     inside_basin_cost: Option<crate::ui::method_list::SwitchCost>,
     /// ...and the period (D3).
     inside_period_cost: Option<crate::ui::method_list::SwitchCost>,
+    /// ...and the orbit's shape (§15).
+    inside_shape_cost: Option<crate::ui::method_list::SwitchCost>,
     /// View 0's passes so far by reason (`Perf::gpu_ran_why`), at capture.
     ran_why: [u64; 7],
     /// View 0's iterations at capture (`Perf::last_eff_iter`): with automatic iterations the
@@ -2582,6 +2590,8 @@ fn build_steps() -> Vec<Step> {
         screen("orbit-shape-spike", Screen::OrbitShapeSpike),
         screen("orbit-shape-area", Screen::OrbitShapeArea),
         screen("orbit-shape-tail", Screen::OrbitShapeTail),
+        screen("inside-shape-solid", Screen::InsideShapeSolid),
+        screen("inside-shape", Screen::InsideShape),
         screen("palette-aa-base", Screen::PaletteAaBase),
         screen("palette-aa", Screen::PaletteAa),
         screen("palette-adjust", Screen::PaletteAdjust),
@@ -6152,11 +6162,14 @@ impl FractadyneApp {
         use crate::ui::method_list::SwitchCost;
         let fail = |name: &str, detail: String| Check { name: name.into(), verdict: Verdict::Fail, detail };
         let step = |n: &str| ut.results.iter().rev().find(|r| r.name == n);
-        let solid = step("inside-solid").and_then(|r| r.inside_view.clone());
+        // The solid control: inside-solid's (Smooth), or for the orbit's shape (§15) its own, the
+        // same view under Orbit shape.
+        let solid_step = if matches!(sc, Screen::InsideShape) { "inside-shape-solid" } else { "inside-solid" };
+        let solid = step(solid_step).and_then(|r| r.inside_view.clone());
         // The inside, as the solid step drew it: the interior color exactly. The outside: what is
         // more than two pixels from it (an edge pixel blends the two).
         let Some((solid_px, size)) = solid else {
-            checks.push(fail("inside", "no picture from inside-solid".into()));
+            checks.push(fail("inside", format!("no picture from {solid_step}")));
             return;
         };
         let (w, h) = (size[0] as usize, size[1] as usize);
@@ -6210,6 +6223,26 @@ impl FractadyneApp {
             }))
         };
         match sc {
+            Screen::InsideShape => {
+                // Path length inside (§15), against the same view with a solid inside: the inside's
+                // core changes and varies (rings in the main cardioid), the outside does not move,
+                // its fitted window was measured, and no pass ran: the Orbit shape frame held the
+                // shape, so the list's "recolors" was right.
+                let (d_out, n_out) = diff(px, &solid_px, &is_out);
+                let (d_in, _) = diff(px, &solid_px, &is_in);
+                let sp = spread(px, &core);
+                let claimed = step("inside-shape-solid").and_then(|r| r.inside_shape_cost);
+                let ran = caused("inside-shape-solid");
+                let win = self.inside_window(0);
+                let detail = format!(
+                    "{n_in} inside pixels of {}: changed by {d_in:.1}, the core's luma spread {sp:.1}; {n_out} outside pixels changed by {d_out:.2}; window {win:?}; the list said {claimed:?}, passes caused {ran:?}",
+                    w * h
+                );
+                let ok = n_in * 20 >= w * h && d_in >= 8.0 && sp >= 2.0 && d_out <= 1.0 && win.is_some();
+                checks.push(if ok { pass("inside-shape-colors-the-inside", detail.clone()) } else { fail("inside-shape-colors-the-inside", detail.clone()) });
+                let honest = claimed == Some(SwitchCost::Recolors) && ran == Some(0);
+                checks.push(if honest { pass("inside-shape-recolors", detail) } else { fail("inside-shape-recolors", detail) });
+            }
             Screen::InsideColor => {
                 // Every pixel of the inside's core the chosen color (display space: bytes ×255).
                 let want = UITEST_INSIDE_COLOR.map(|v| (v * 255.0 + 0.5) as i32);
@@ -8878,6 +8911,29 @@ impl FractadyneApp {
                 self.coloring.interior = Some(crate::InteriorMode::Solid);
                 self.dialogs.right_panel_open = true;
             }
+            // The home view as inside-solid draws it (its fixed iterations; the default inside color,
+            // which the inside's mask is keyed to), under Orbit shape's Path length (§15).
+            Screen::InsideShapeSolid => {
+                self.set_show_mode(crate::ShowMode::Set);
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.reset_view();
+                self.render_cfg.auto_iter = false;
+                self.render_cfg.max_iter = 2_000;
+                self.coloring.color_method = crate::ColorMethod::OrbitShape;
+                self.coloring.orbit_shape = fractadyne_core::coloring::ShapeKind::Path;
+                self.coloring.shape_tail = false;
+                self.coloring.use_binary = false;
+                self.coloring.use_duotone = false;
+                self.coloring.interior = Some(crate::InteriorMode::Solid);
+                self.coloring.interior_color = fractadyne_state::default_interior_color();
+                self.coloring.interior_palette = None;
+                self.dialogs.right_panel_open = true;
+            }
+            // ...and only the inside changed to the orbit's shape.
+            Screen::InsideShape => {
+                self.coloring.interior = Some(crate::InteriorMode::Shape);
+                self.dialogs.right_panel_open = true;
+            }
             // The view as the steps before left it, as inside-palette colored it (Smooth, the trap
             // inside in Ice), with the browser choosing the inside's palette.
             Screen::InsidePaletteBrowser => {
@@ -10287,6 +10343,8 @@ impl FractadyneApp {
                     | Screen::InsideFit
                     | Screen::InsideSolidUnderTrap
                     | Screen::InsidePaletteBrowser
+                    | Screen::InsideShapeSolid
+                    | Screen::InsideShape
                     | Screen::BasinSolid
                     | Screen::Basin
                     | Screen::BasinPlane
@@ -10363,6 +10421,7 @@ impl FractadyneApp {
         let inside_basin_cost = inside_step.then(|| self.inside_switch_cost(crate::InteriorMode::Basin));
         let inside_period_cost =
             inside_step.then(|| self.inside_switch_cost(crate::InteriorMode::Period));
+        let inside_shape_cost = inside_step.then(|| self.inside_switch_cost(crate::InteriorMode::Shape));
         let sheet_calculated: Vec<_> = if matches!(step.kind, StepKind::Screen(Screen::MethodSheet)) {
             let plan = crate::ui::method_sheet::sheet_plan(self.fractal.caps(), self.sheet_frame());
             plan.iter()
@@ -11326,7 +11385,8 @@ impl FractadyneApp {
             | Screen::InsidePalette
             | Screen::InsideFit
             | Screen::InsideSolidUnderTrap
-            | Screen::InsidePaletteBrowser),
+            | Screen::InsidePaletteBrowser
+            | Screen::InsideShape),
         ) = step.kind
         {
             self.uitest_inside_checks(sc, ut, inside_view.as_ref(), ran_why, &mut checks);
@@ -12499,6 +12559,7 @@ impl FractadyneApp {
             inside_trap_cost,
             inside_basin_cost,
             inside_period_cost,
+            inside_shape_cost,
             ran_why,
             iter_at_capture,
             palette_map,
@@ -12617,6 +12678,7 @@ impl FractadyneApp {
             inside_trap_cost: None,
             inside_basin_cost: None,
             inside_period_cost: None,
+            inside_shape_cost: None,
             ran_why: [0; 7],
             iter_at_capture: 0,
             palette_map: (None, 0.0, 0.0, 0),
@@ -12783,6 +12845,7 @@ fn timeout_result(step: &Step) -> StepResult {
         inside_trap_cost: None,
         inside_basin_cost: None,
         inside_period_cost: None,
+        inside_shape_cost: None,
         ran_why: [0; 7],
         iter_at_capture: 0,
         palette_map: (None, 0.0, 0.0, 0),

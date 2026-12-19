@@ -4135,15 +4135,19 @@ pub const INSIDE_WINDOW_QUANTILES: (f64, f64) = (0.01, 0.99);
 /// domain ([`TRAP_HIST_LO`] up), linear for the turns (spike 0..1, swirl −1..1); for the areas,
 /// which run from about 0.005 (a deep view's spread) to 1, linear below about 0.03 and logarithmic
 /// above (`asinh(30 v)`), so one histogram resolves them all; linear for the modulus, 0 to 2.5 (the
-/// weights fade past |z| = 2, so its mean stays under about 2.5).
-pub fn shape_value(kind: fractadyne_core::coloring::ShapeKind, mean: f64) -> f64 {
+/// weights fade past |z| = 2, so its mean stays under about 2.5); the mean step as the areas, 0 to 4
+/// (coloring plan §15: 0.003 to 3.4 on the prototype's views); Path length's statistic, its sum
+/// (`ShapeSum::stat`), by log10 from 1e-3 (−8) to 1e8 (68). `stat` is the kind's statistic.
+pub fn shape_value(kind: fractadyne_core::coloring::ShapeKind, stat: f64) -> f64 {
     use fractadyne_core::coloring::ShapeKind;
     match kind {
-        ShapeKind::Spike => -8.0 + 76.0 * mean,
-        ShapeKind::Swirl => 30.0 + 38.0 * mean,
-        ShapeKind::Area => 30.0 + 9.2 * (30.0 * mean).asinh(),
-        ShapeKind::Swept => -8.0 + 18.4 * (30.0 * mean).asinh(),
-        ShapeKind::Modulus => -8.0 + 30.4 * mean,
+        ShapeKind::Spike => -8.0 + 76.0 * stat,
+        ShapeKind::Swirl => 30.0 + 38.0 * stat,
+        ShapeKind::Area => 30.0 + 9.2 * (30.0 * stat).asinh(),
+        ShapeKind::Swept => -8.0 + 18.4 * (30.0 * stat).asinh(),
+        ShapeKind::Modulus => -8.0 + 30.4 * stat,
+        ShapeKind::Step => -8.0 + 13.8 * (30.0 * stat).asinh(),
+        ShapeKind::Path => 12.7 + 6.9 * stat.max(1.0e-3).log10(),
     }
 }
 /// Pixels that escaped below the frame's count base ([`CountBase`], coloring plan D2), stored as 0:

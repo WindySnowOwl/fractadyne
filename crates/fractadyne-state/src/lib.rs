@@ -263,7 +263,8 @@ pub struct ColoringSpec {
     #[serde(default = "default_stripe_tail_len")]
     pub stripe_tail_len: u32,
     /// The orbit-shape method's kind, by key (`fractadyne_core::coloring::ShapeKind`: "spike",
-    /// "swirl", "area", "swept", "modulus"; method = "orbit-shape", coloring plan F3).
+    /// "swirl", "area", "swept", "modulus", "step", "path"; method = "orbit-shape", coloring plan F3,
+    /// §15).
     #[serde(default = "default_orbit_shape")]
     pub orbit_shape: String,
     /// The orbit's shape over the TAIL only (method = "orbit-shape"), as `stripe_tail` for the

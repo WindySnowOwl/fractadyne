@@ -18,11 +18,15 @@ const W: u32 = 160;
 const H: u32 = 100;
 const SX: u32 = 16;
 const SY: u32 = 10;
+/// The most inside pixels one inside case judges (coloring plan §15).
+const INSIDE_MAX: usize = 200;
 
 /// What one frame measured: its lane's spread, and the sampled escaped pixels' errors against the
 /// judge, as shares of it.
 struct Judged {
     spread: f64,
+    /// What `errors` are shares of: the spread, or for the inside at least one histogram bucket.
+    span: f64,
     errors: Vec<f64>,
     sa_skip: u32,
     note: String,
@@ -80,7 +84,7 @@ impl crate::FractadyneApp {
             u8,
             FractalKind,
         );
-        let cases: [Case; 26] = [
+        let cases: [Case; 34] = [
             (
                 "the seahorse valley at 800x, direct",
                 ("-0.7435", "0.1315"),
@@ -91,6 +95,16 @@ impl crate::FractadyneApp {
                 1,
                 FractalKind::Mandelbrot,
             ),
+            // Mean step and Path length (§15): Path length's statistic is the sum, not the mean,
+            // through every loop, BLA's aggregate and the tail.
+            ("the seahorse valley at 800x, direct", ("-0.7435", "0.1315"), 800.0, 6_000, ShapeKind::Step, 0, 1, FractalKind::Mandelbrot),
+            ("the seahorse valley at 800x, direct", ("-0.7435", "0.1315"), 800.0, 6_000, ShapeKind::Path, 0, 1, FractalKind::Mandelbrot),
+            ("1e20x, df32", star, 1e20, 20_000, ShapeKind::Step, 0, 1, FractalKind::Mandelbrot),
+            ("1e20x, df32", star, 1e20, 20_000, ShapeKind::Path, 0, 1, FractalKind::Mandelbrot),
+            ("1e40x, floatexp, BLA", star, 1e40, 20_000, ShapeKind::Path, 0, 1, FractalKind::Mandelbrot),
+            ("1e40x, floatexp, BLA, no series", star, 1e40, 20_000, ShapeKind::Path, 0, 2, FractalKind::Mandelbrot),
+            ("1e40x, floatexp, no BLA", star, 1e40, 20_000, ShapeKind::Path, 0, 0, FractalKind::Mandelbrot),
+            ("1e40x, floatexp, BLA, tail 256", star, 1e40, 20_000, ShapeKind::Path, 256, 1, FractalKind::Mandelbrot),
             (
                 "the seahorse valley at 800x, direct",
                 ("-0.7435", "0.1315"),
@@ -366,6 +380,7 @@ impl crate::FractadyneApp {
                 kind,
                 tail,
                 bla,
+                false,
             ) {
                 Some(j) => {
                     let mut e = j.errors.clone();
@@ -413,6 +428,62 @@ impl crate::FractadyneApp {
                 pass,
             });
         }
+        // The inside (§15): the pixels that reach the limit, each against its whole orbit to the
+        // limit. The direct and df32 loops end such an orbit at its bit-exact repeat and fold the
+        // iterations left in (`shape_past_repeat`); without that a bulb's total stops at the repeat.
+        // The views: the main cardioid and the period-2 bulb at 1.8x (direct), and the period
+        // self-test's period-159 minibrot at 3e6x (df32).
+        self.fractal = FractalKind::Mandelbrot;
+        self.coloring.interior = Some(crate::InteriorMode::Shape);
+        let home = ("-0.9", "0");
+        let p159 = ("-0.74606136053292837", "0.13373885409252123");
+        let inside: [(&str, (&str, &str), f64, u32, ShapeKind, u32); 6] = [
+            ("the set at 1.8x, direct", home, 1.8, 3_000, ShapeKind::Path, 0),
+            ("the set at 1.8x, direct", home, 1.8, 3_000, ShapeKind::Step, 0),
+            ("the set at 1.8x, direct", home, 1.8, 3_000, ShapeKind::Spike, 0),
+            ("the set at 1.8x, direct, tail 64", home, 1.8, 3_000, ShapeKind::Path, 64),
+            ("a period-159 minibrot at 3e6x, df32", p159, 3.0e6, 40_000, ShapeKind::Path, 0),
+            ("a period-159 minibrot at 3e6x, df32", p159, 3.0e6, 40_000, ShapeKind::Step, 0),
+        ];
+        for (name, (re, im), mag, iter, kind, tail) in inside {
+            self.render_cfg.max_iter = iter;
+            self.coloring.orbit_shape = kind;
+            (self.coloring.shape_tail, self.coloring.shape_tail_len) = (tail > 0, tail.max(4));
+            let (pass, result) = match self.orbit_shape_judge(device, queue, (re, im), mag, iter, kind, tail, 1, true) {
+                Some(j) => {
+                    let mut e = j.errors.clone();
+                    e.sort_by(f64::total_cmp);
+                    let (med, p90, worst) = (quantile(&e, 0.5), quantile(&e, 0.9), e.last().copied().unwrap_or(f64::NAN));
+                    let pass = e.len() >= 40 && med <= 0.01 && p90 <= 0.05;
+                    (
+                        pass,
+                        format!(
+                            "{} inside pixels judged, the lane's spread {:.4}, the fit's span {:.4}: off by {:.2}% of it at the median, {:.2}% at the 90th percentile, {:.1}% at worst ({})",
+                            e.len(),
+                            j.spread,
+                            j.span,
+                            100.0 * med,
+                            100.0 * p90,
+                            100.0 * worst,
+                            j.note
+                        ),
+                    )
+                }
+                None => (false, "a render failed".into()),
+            };
+            checks.push(SelfCheck {
+                category: "Coloring",
+                name: format!(
+                    "the inside's orbit shape is its definition along each whole orbit ({name}: {}{})",
+                    kind.key(),
+                    if tail > 0 { format!(", tail {tail}") } else { String::new() }
+                ),
+                params: format!("{W}x{H}, {iter} iterations; the pixels that reach the limit, at most {INSIDE_MAX} of them evenly, each against core's ShapeSum over all {iter} iterations in arbitrary precision"),
+                result,
+                threshold: "40 pixels or more judged; off by at most 1% of the fit's span at the median and 5% at the 90th percentile (the span: the inside's 1-99% spread, at least one histogram bucket, 1/16, as the inside's fit spans)",
+                pass,
+            });
+        }
         (
             self.fractal,
             self.julia_mode,
@@ -438,6 +509,7 @@ impl crate::FractadyneApp {
         kind: ShapeKind,
         tail: u32,
         bla: u8,
+        inside: bool,
     ) -> Option<Judged> {
         let p = fractadyne_core::precision_for_magnification(mag) + 64;
         let at = |s: &str| fractadyne_core::parse_bf_prec(s, p).expect("a view's coordinate");
@@ -467,52 +539,68 @@ impl crate::FractadyneApp {
                 return None;
             }
         };
-        let escaped = |i: usize| lanes.pixels[i * 4] >= 0.0;
+        // The escaped pixels, or with `inside` the ones that reached the limit (§15: an interior
+        // pixel's lane holds its shape too, the iterations past a repeat folded in).
+        let picked = |i: usize| (lanes.pixels[i * 4] >= 0.0) != inside;
         let mut seen: Vec<f64> = (0..(W * H) as usize)
-            .filter(|&i| escaped(i))
+            .filter(|&i| picked(i))
             .map(|i| f64::from(lanes.aux[i * 4]))
             .collect();
         seen.sort_by(f64::total_cmp);
         let spread = (quantile(&seen, 0.99) - quantile(&seen, 0.01)).max(1e-9);
+        // What the errors are shares of: the spread the fitted palette spans. The inside's fit never
+        // spans less than one histogram bucket (`inside_fit_map`), so a near-flat inside (a deep
+        // minibrot's, whose orbits all follow one cycle) shows one color, and an error under a bucket
+        // cannot show there.
+        let span = if inside { spread.max(1.0 / f64::from(fractadyne_gpu::TRAP_HIST_PER_UNIT)) } else { spread };
         // A pixel's c: the view's center and its offset (imaginary up), as `iterate_at` lays it out.
         let upp = FloatExp::from_f64(Viewport::REFERENCE_HEIGHT / f64::from(H)).mul_f64(1.0 / mag);
         let zero = fractadyne_core::BigFloat::from_f64(0.0, p);
         let mut errors = Vec::new();
-        for sy in 0..SY {
-            for sx in 0..SX {
-                let (x, y) = ((sx * W) / SX + W / (2 * SX), (sy * H) / SY + H / (2 * SY));
-                let i = (y * W + x) as usize;
-                if !escaped(i) {
-                    continue;
-                }
-                let dx = f64::from(x) + 0.5 - f64::from(W) / 2.0;
-                let dy = f64::from(H) / 2.0 - (f64::from(y) + 0.5);
-                let c = (
-                    add_floatexp(&cx, upp.mul_f64(dx), p),
-                    add_floatexp(&cy, upp.mul_f64(dy), p),
-                );
-                let (orbit, _) = fractadyne_core::reference_orbit(
-                    &zero,
-                    &zero,
-                    &c.0,
-                    &c.1,
-                    self.fractal.formula_id(),
-                    iter,
-                    p,
-                );
-                let z0 = fractadyne_core::sample_xy(&orbit[0]);
-                let mut s = ShapeSum::new(kind, [z0.0, z0.1]).with_tail(tail);
-                for z in &orbit[1..] {
-                    let z = fractadyne_core::sample_xy(z);
-                    s.step([z.0, z.1]);
-                }
-                let want = fractadyne_gpu::shape_value(kind, s.mean());
-                errors.push((f64::from(lanes.aux[i * 4]) - want).abs() / spread);
+        // The escaped pixels on the grid; the inside's, a few percent of a frame, every one of them,
+        // evenly thinned to at most `INSIDE_MAX` (each costs a whole orbit to the limit on the CPU).
+        let at: Vec<(u32, u32)> = if inside {
+            let all: Vec<(u32, u32)> = (0..W * H).filter(|&i| picked(i as usize)).map(|i| (i % W, i / W)).collect();
+            let stride = all.len().div_ceil(INSIDE_MAX).max(1);
+            all.into_iter().step_by(stride).collect()
+        } else {
+            (0..SY)
+                .flat_map(|sy| (0..SX).map(move |sx| ((sx * W) / SX + W / (2 * SX), (sy * H) / SY + H / (2 * SY))))
+                .collect()
+        };
+        for (x, y) in at {
+            let i = (y * W + x) as usize;
+            if !picked(i) {
+                continue;
             }
+            let dx = f64::from(x) + 0.5 - f64::from(W) / 2.0;
+            let dy = f64::from(H) / 2.0 - (f64::from(y) + 0.5);
+            let c = (
+                add_floatexp(&cx, upp.mul_f64(dx), p),
+                add_floatexp(&cy, upp.mul_f64(dy), p),
+            );
+            let (orbit, _) = fractadyne_core::reference_orbit(
+                &zero,
+                &zero,
+                &c.0,
+                &c.1,
+                self.fractal.formula_id(),
+                iter,
+                p,
+            );
+            let z0 = fractadyne_core::sample_xy(&orbit[0]);
+            let mut s = ShapeSum::new(kind, [z0.0, z0.1]).with_tail(tail);
+            for z in &orbit[1..] {
+                let z = fractadyne_core::sample_xy(z);
+                s.step([z.0, z.1]);
+            }
+            let want = fractadyne_gpu::shape_value(kind, s.stat());
+            errors.push((f64::from(lanes.aux[i * 4]) - want).abs() / span);
         }
         let note = format!("reference {} samples", req.orbit_len);
         Some(Judged {
             spread,
+            span,
             errors,
             bla_used,
             sa_skip: req.sa_skip,

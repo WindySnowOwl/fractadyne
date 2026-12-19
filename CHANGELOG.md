@@ -12,6 +12,17 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Path length, Mean step, the inside by the orbit's shape, and the Dawn Meadow palette.** Orbit
+  shape's Shape list gains Mean step, how far each orbit moves a step on average, and Path length,
+  the whole distance it travels, colored by its log. The Inside list gains Orbit shape: with the
+  Orbit shape method, the inside is colored by the same measure through the inside palette, spread
+  over the inside's own range. With Path length the main cardioid fills with rings by how far each
+  orbit travels before it settles; in the bulbs, where orbits never stop moving, the iteration
+  limit sets the length; deep in a minibrot, whose orbits all follow one cycle, the inside is one
+  color. Under any other method the choice is grayed and says why, and a view that has it keeps a
+  one-color inside. A new palette, Dawn Meadow, climbs from dark indigo through teal and green to
+  yellow, for reading a measure from low to high; it sits last before the Holidays. Also
+  `--orbit-shape step|path` and `--interior shape`.
 - **The top bar fits one row in every language at 1280 px.** In German, Spanish, French,
   Indonesian, Italian, Polish, Portuguese, Russian, Turkish and Ukrainian, the top bar's last buttons
   dropped to a second row in a window 1280 px wide (the size a new window opens at), and in an

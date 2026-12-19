@@ -274,7 +274,15 @@ impl FractadyneApp {
                 .selected_text(inside_label(inside))
                 .show_ui(ui, |ui| {
                     for m in InteriorMode::ALL {
-                        let r = ui.selectable_label(inside == m, inside_label(m)).on_hover_ui(|ui| self.inside_tooltip(ui, m));
+                        // The orbit's shape is the Orbit shape method's measure (coloring plan §15):
+                        // grayed under any other method, saying why (`interior_of` gives one color).
+                        let lacks = m == InteriorMode::Shape && self.coloring.color_method != crate::ColorMethod::OrbitShape;
+                        let r = ui.add_enabled(!lacks, egui::SelectableLabel::new(inside == m, inside_label(m)));
+                        let r = if lacks {
+                            r.on_disabled_hover_text(tr!(inside_shape_needs_method))
+                        } else {
+                            r.on_hover_ui(|ui| self.inside_tooltip(ui, m))
+                        };
                         // A choice only when it changes something: the method's own inside stays the
                         // method's (`None`) until another is picked, so a later method keeps its own.
                         if r.clicked() && inside != m {
@@ -426,6 +434,7 @@ impl FractadyneApp {
             crate::InteriorMode::Basin => tr!(inside_basin_desc),
             crate::InteriorMode::Period => tr!(inside_period_desc),
             crate::InteriorMode::Distance => tr!(inside_distance_desc),
+            crate::InteriorMode::Shape => tr!(inside_shape_desc),
         });
         match self.inside_switch_cost(m) {
             SwitchCost::InUse => {}
@@ -447,6 +456,7 @@ pub(crate) fn inside_label(m: crate::InteriorMode) -> String {
         crate::InteriorMode::Basin => tr!(inside_basin),
         crate::InteriorMode::Period => tr!(inside_period),
         crate::InteriorMode::Distance => tr!(inside_distance),
+        crate::InteriorMode::Shape => tr!(inside_shape),
     }
 }
 

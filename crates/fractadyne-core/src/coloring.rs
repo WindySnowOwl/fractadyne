@@ -573,7 +573,8 @@ impl std::fmt::Display for StatSet {
 
 /// What the orbit-shape method colors by (coloring plan F3; the prototype's definitions and
 /// checks, `local/research_notes/Fractal coloring methods/prototype/orbitshape/`). With the step
-/// `d_n = z_n − z_{n−1}` and the turn `θ_n = arg(d_n · conj d_{n−1})`, each a mean over the orbit:
+/// `d_n = z_n − z_{n−1}` and the turn `θ_n = arg(d_n · conj d_{n−1})`, each a mean over the orbit
+/// (Path length the weighted sum itself, [`ShapeKind::totals`]):
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum ShapeKind {
     /// `|θ| / π`: how sharply the orbit turns, 0 straight on, 1 straight back (the curvature
@@ -591,15 +592,23 @@ pub enum ShapeKind {
     /// the Fractal Forums thread on Julia outlines, 0.4.0-beta.2). Weighed as the areas are, so a
     /// settled orbit stops counting and the mean does not hang on the iteration limit.
     Modulus,
+    /// `|d_n|`: how far the orbit moves a step, on average (coloring plan §15, the user's "total
+    /// length of the orbits"). Weighed as the swept area is.
+    Step,
+    /// `Σ |d_n|`, NOT divided: the length of the whole path while it counts ([`Self::totals`]), its
+    /// terms weighed as Mean step's. Colored by its log (`shape_value`).
+    Path,
 }
 
 impl ShapeKind {
-    pub const ALL: [ShapeKind; 5] = [
+    pub const ALL: [ShapeKind; 7] = [
         ShapeKind::Spike,
         ShapeKind::Swirl,
         ShapeKind::Area,
         ShapeKind::Swept,
         ShapeKind::Modulus,
+        ShapeKind::Step,
+        ShapeKind::Path,
     ];
     /// The persisted key (session, view files, farm, `--orbit-shape`).
     pub const fn key(self) -> &'static str {
@@ -609,7 +618,13 @@ impl ShapeKind {
             ShapeKind::Area => "area",
             ShapeKind::Swept => "swept",
             ShapeKind::Modulus => "modulus",
+            ShapeKind::Step => "step",
+            ShapeKind::Path => "path",
         }
+    }
+    /// Its statistic is the weighted sum itself, not the mean ([`ShapeSum::stat`]): Path length.
+    pub const fn totals(self) -> bool {
+        matches!(self, ShapeKind::Path)
     }
     pub fn parse_key(s: &str) -> Option<ShapeKind> {
         ShapeKind::ALL.into_iter().find(|k| k.key() == s)
@@ -746,6 +761,16 @@ impl ShapeSum {
             0.0
         }
     }
+
+    /// The statistic the kind colors by: the weighted sum for a kind that [`ShapeKind::totals`]
+    /// (Path length), else [`Self::mean`]. The shader's lane holds it mapped (`shape_value`).
+    pub fn stat(&self) -> f64 {
+        if self.kind.totals() {
+            self.sum
+        } else {
+            self.mean()
+        }
+    }
 }
 
 /// The term the step `p → z` adds to a `kind` sum, and its weight: `pd` the step before (`pd_rel2`
@@ -781,6 +806,9 @@ pub fn shape_term(
     } else if kind == ShapeKind::Modulus {
         // |z| where the step lands, weighed by that point alone.
         ((z[0] * z[0] + z[1] * z[1]).sqrt(), wz * ramp)
+    } else if matches!(kind, ShapeKind::Step | ShapeKind::Path) {
+        // The step's length, weighed by both its ends as the areas are.
+        ((d[0] * d[0] + d[1] * d[1]).sqrt(), w_p * wz * ramp)
     } else {
         // Im(conj p · z): twice the signed triangle (0, p, z).
         let a = p[0] * z[1] - p[1] * z[0];
@@ -2658,18 +2686,24 @@ pub enum InteriorMode {
     /// distance in pixels. Where the period is found ([`InteriorMode::Period`]'s loops and families);
     /// elsewhere one color.
     Distance,
+    /// Each orbit's shape (coloring plan §15), the Orbit shape method's own kind and tail, through
+    /// the interior palette fitted to the inside's range. Under the Orbit shape method only: the
+    /// shape takes the stripe's lane, so under any other method the app colors the inside one color
+    /// (`interior_of`) and [`InteriorShading::for_view`] gives [`InteriorShading::Solid`].
+    Shape,
 }
 
-const INTERIOR_KEYS: [&str; 5] = ["solid", "trap", "basin", "period", "distance"];
+const INTERIOR_KEYS: [&str; 6] = ["solid", "trap", "basin", "period", "distance", "shape"];
 
 impl InteriorMode {
     /// Every mode, in the table's order.
-    pub const ALL: [InteriorMode; 5] = [
+    pub const ALL: [InteriorMode; 6] = [
         InteriorMode::Solid,
         InteriorMode::Trap,
         InteriorMode::Basin,
         InteriorMode::Period,
         InteriorMode::Distance,
+        InteriorMode::Shape,
     ];
     /// Whether the iteration must find each interior pixel's attracting cycle (D3's walk after its
     /// repeat): the period colors it, or the distance it gives.
@@ -2702,6 +2736,8 @@ impl InteriorMode {
     pub const fn reads(self) -> Option<Stat> {
         match self {
             InteriorMode::Trap | InteriorMode::Basin => Some(Stat::Trap),
+            // The method's own (only the Orbit shape method's inside is ever this: `interior_of`).
+            InteriorMode::Shape => Some(Stat::Shape),
             InteriorMode::Solid | InteriorMode::Period | InteriorMode::Distance => None,
         }
     }
@@ -2770,9 +2806,12 @@ pub enum InteriorShading {
     /// under the interior's own rate through the interior palette; one color where the walk found no
     /// period, or no distance.
     Distance,
+    /// The orbit's shape (§15), its mapped value in the stripe's lane as the Orbit shape method
+    /// colors the outside by it, under the inside's own fitted rate through the interior palette.
+    Shape,
 }
 
-const SHADING_WGSL: [&str; 7] = [
+const SHADING_WGSL: [&str; 8] = [
     "INTERIOR_METHOD",
     "INTERIOR_SOLID",
     "INTERIOR_TRAP",
@@ -2780,10 +2819,11 @@ const SHADING_WGSL: [&str; 7] = [
     "INTERIOR_PERIOD",
     "INTERIOR_PERIOD_TRAP",
     "INTERIOR_DISTANCE",
+    "INTERIOR_SHAPE",
 ];
 
 impl InteriorShading {
-    pub const ALL: [InteriorShading; 7] = [
+    pub const ALL: [InteriorShading; 8] = [
         InteriorShading::Method,
         InteriorShading::Solid,
         InteriorShading::Trap,
@@ -2791,6 +2831,7 @@ impl InteriorShading {
         InteriorShading::Period,
         InteriorShading::PeriodTrap,
         InteriorShading::Distance,
+        InteriorShading::Shape,
     ];
     /// Its GPU number in this build. Never store it.
     pub const fn gpu_id(self) -> u32 {
@@ -2811,6 +2852,9 @@ impl InteriorShading {
                 PeriodShade::Trap => InteriorShading::PeriodTrap,
             },
             (InteriorMode::Distance, _) => InteriorShading::Distance,
+            (InteriorMode::Shape, ColorMethod::OrbitShape) => InteriorShading::Shape,
+            // The shape is the Orbit shape method's alone (it takes the stripe's lane).
+            (InteriorMode::Shape, _) => InteriorShading::Solid,
         }
     }
     /// Whether the iteration must find each interior pixel's period (the walk after its repeat).

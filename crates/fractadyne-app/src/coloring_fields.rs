@@ -427,7 +427,7 @@ pub(crate) const FIELDS: [Field; 114] = [
     Field {
         key: "orbit_shape",
         name: "orbit shape",
-        doc: "What the orbit's shape colors by (method \"orbit-shape\"): \"spike\" (how sharply each orbit turns), \"swirl\" (which way and how fast it turns), \"area\" (the area it encloses about 0, signed), \"swept\" (the area it sweeps about 0, either way) or \"modulus\" (how far from 0 it stays, on average).",
+        doc: "What the orbit's shape colors by (method \"orbit-shape\"): \"spike\" (how sharply each orbit turns), \"swirl\" (which way and how fast it turns), \"area\" (the area it encloses about 0, signed), \"swept\" (the area it sweeps about 0, either way), \"modulus\" (how far from 0 it stays, on average), \"step\" (how far it moves each step, on average) or \"path\" (the whole distance it travels, colored by its log).",
         access: Access::Choice(|s| &s.orbit_shape, |s, v| s.orbit_shape = v.to_string(), || {
             ShapeKind::ALL.iter().map(|k| k.key()).collect()
         }),
@@ -458,7 +458,7 @@ pub(crate) const FIELDS: [Field; 114] = [
     Field {
         key: "interior",
         name: "inside",
-        doc: "What colors the inside of the set: \"solid\" (one color), \"trap\" (how near each orbit came to the orbit trap, through `interior_palette`), \"basin\" (how quickly each orbit settles onto the attracting cycle, in smooth bands through `interior_palette`: a Julia set's inside; elsewhere one color), \"period\" (the period of the cycle each orbit settles onto, one color of `interior_palette` a period, shaded by `interior_period_shade`; where no repeat is found within the iterations, and past about 1e28x, one color) or \"distance\" (how far each point lies from the edge of its bulb or minibrot, through `interior_palette`: the Mandelbrot and Multibrot sets where \"period\" finds a period; a Julia set's inside and elsewhere one color). Left out: the method's own (method \"trap\" colors it by its trap, every other method one color).",
+        doc: "What colors the inside of the set: \"solid\" (one color), \"trap\" (how near each orbit came to the orbit trap, through `interior_palette`), \"basin\" (how quickly each orbit settles onto the attracting cycle, in smooth bands through `interior_palette`: a Julia set's inside; elsewhere one color), \"period\" (the period of the cycle each orbit settles onto, one color of `interior_palette` a period, shaded by `interior_period_shade`; where no repeat is found within the iterations, and past about 1e28x, one color) or \"distance\" (how far each point lies from the edge of its bulb or minibrot, through `interior_palette`: the Mandelbrot and Multibrot sets where \"period\" finds a period; a Julia set's inside and elsewhere one color) or \"shape\" (each orbit's shape as `orbit_shape` measures it, through `interior_palette` fitted to the inside's own range: with method \"orbit-shape\" only, one color under any other). Left out: the method's own (method \"trap\" colors it by its trap, every other method one color).",
         access: Access::Choice(|s| &s.interior, |s, v| s.interior = v.to_string(), || {
             InteriorMode::ALL.iter().map(|m| m.key()).collect()
         }),

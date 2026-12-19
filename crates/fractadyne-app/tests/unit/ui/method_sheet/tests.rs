@@ -64,6 +64,8 @@ fn a_frame_without_statistics_recolors_only_the_main_lane() {
             row("orbit-shape", "area", Render),
             row("orbit-shape", "swept", Render),
             row("orbit-shape", "modulus", Render),
+            row("orbit-shape", "step", Render),
+            row("orbit-shape", "path", Render),
             row("decomposition", "", Render),
         ]
     );
@@ -93,6 +95,8 @@ fn a_shape_frame_recolors_its_own_kind() {
             row("orbit-shape", "area", Render),
             row("orbit-shape", "swept", Render),
             row("orbit-shape", "modulus", Render),
+            row("orbit-shape", "step", Render),
+            row("orbit-shape", "path", Render),
         ]
     );
 }
@@ -139,6 +143,8 @@ fn a_gbuffer_frame_recolors_what_it_holds_with_its_own_parameters() {
             row("orbit-shape", "area", Render),
             row("orbit-shape", "swept", Render),
             row("orbit-shape", "modulus", Render),
+            row("orbit-shape", "step", Render),
+            row("orbit-shape", "path", Render),
             row("decomposition", "", Render),
         ]
     );
@@ -214,15 +220,15 @@ fn short_groups_share_a_row_and_long_ones_wrap() {
             vec![(OrbitStatistics, false, 4)],
             vec![(OrbitStatistics, false, 4)],
             vec![(OrbitStatistics, false, 4)],
-            // The vibrating ring, the ripples, the polygon and the drum (coloring plan §12), then
-            // Mean |z| (§14): the orbit statistics fill a sixth row of four, so the angle starts its
-            // own.
+            // The vibrating ring, the ripples, the polygon and the drum (coloring plan §12),
+            // Mean |z| (§14), then Mean step and Path length (§15): the orbit statistics fill a
+            // sixth row of four and leave two, and the angle joins those.
             vec![(OrbitStatistics, false, 4)],
             vec![(OrbitStatistics, false, 4)],
-            vec![(Angle, true, 1)],
+            vec![(OrbitStatistics, false, 2), (Angle, true, 1)],
         ]
     );
-    assert_eq!(shape(1).len(), 28, "one cell a row");
+    assert_eq!(shape(1).len(), 30, "one cell a row");
     let all: usize = sheet_rows(&plan, 3).iter().flatten().map(|s| s.cells.len()).sum();
-    assert_eq!(all, 28, "every cell placed once");
+    assert_eq!(all, 30, "every cell placed once");
 }

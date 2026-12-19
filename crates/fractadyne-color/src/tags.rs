@@ -137,6 +137,7 @@ pub const PRESET_TAGS: &[(&str, &[&str])] = &[
     ("cherry-blossom", &["seasons", "nature", "plants", "aesthetic"]),
     ("black-opal", &["materials", "minerals", "aesthetic"]),
     ("lavender-fields", &["seasons", "nature", "plants", "aesthetic"]),
+    ("dawn-meadow", &["science", "analytical"]),
     ("lunar-new-year", &["holidays", "aesthetic"]),
     ("valentines-day", &["holidays", "aesthetic"]),
     ("mardi-gras", &["holidays", "aesthetic"]),
