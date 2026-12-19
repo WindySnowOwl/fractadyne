@@ -167,6 +167,13 @@ if (-not $SkipWindows) {
               (Join-Path $root "LICENSE-APACHE"), (Join-Path $root "LICENSE-MIT") -Destination $stage
     New-Item -ItemType Directory -Force -Path (Join-Path $stage "tours") | Out-Null
     Copy-Item (Join-Path $root "tours\*.toml") -Destination (Join-Path $stage "tours")
+    # The interface's languages besides English (compiled in), found beside the binary, as the
+    # release zips have them (release.yml). Without them a test machine's walk ran its German
+    # steps in English (PLUTO, 0.4.0-beta.5).
+    New-Item -ItemType Directory -Force -Path (Join-Path $stage "languages") | Out-Null
+    Get-ChildItem (Join-Path $root "i18n") -Directory | Where-Object { $_.Name -ne 'en' -and (Test-Path (Join-Path $_.FullName "fractadyne.ftl")) } | ForEach-Object {
+        Copy-Item (Join-Path $_.FullName "fractadyne.ftl") (Join-Path $stage "languages\fractadyne-$($_.Name).ftl")
+    }
     New-Item -ItemType Directory -Force -Path (Join-Path $stage "scripts") | Out-Null
     Copy-Item (Join-Path $root "scripts\*.example.toml") -Destination (Join-Path $stage "scripts")
     Copy-Item (Join-Path $root "scripts\deep-sample.fdn") -Destination (Join-Path $stage "scripts")
