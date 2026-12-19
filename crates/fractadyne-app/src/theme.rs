@@ -453,8 +453,9 @@ pub(crate) fn brand_mark_job(px: f32, f_col: egui::Color32, d_col: egui::Color32
 
 /// The two-color "Fractadyne" logotype (Fracta + amber dyne), for the top bar. Theme-aware: on dark
 /// it's the bright brand ink (white `#E6E7EA`) + gold accent; on light it's the near-black ink +
-/// the deeper amber. The "dyne" always uses the theme accent.
-pub(crate) fn brand_wordmark(ui: &mut egui::Ui) {
+/// the deeper amber. The "dyne" always uses the theme accent. Returns the logotype's response; its
+/// 2-point lead-in is before it.
+pub(crate) fn brand_wordmark(ui: &mut egui::Ui) -> egui::Response {
     let font = egui::FontId::proportional(15.0);
     let text = if ui.visuals().dark_mode {
         BRAND_TEXT
@@ -474,7 +475,7 @@ pub(crate) fn brand_wordmark(ui: &mut egui::Ui) {
         egui::TextFormat { font_id: font, color: accent, ..Default::default() },
     );
     ui.add_space(2.0);
-    ui.label(job);
+    ui.label(job)
 }
 
 /// Window icon: a Fractadyne render (bundled asset). The source is trimmed of its border,

@@ -6,6 +6,101 @@ use crate::ui::command_palette::Cmd;
 /// The size of a palette's swatch: in every palette list's rows, and in the panel's Palette box.
 pub(crate) const PALETTE_SWATCH: egui::Vec2 = egui::vec2(48.0, 12.0);
 
+/// A top-bar separator's own width at the bar's widest: egui's `Separator::default()`.
+pub(crate) const TOP_BAR_SEP: f32 = 6.0;
+
+/// How many points the top bar may take off each gap, and off each separator, to stay on one row:
+/// egui's 8-point gaps down to 4, its 6-point separators down to 2.
+pub(crate) const TOP_BAR_TIGHTEST: u32 = 4;
+
+/// What the top bar's row holds apart from its gaps, tallied as the row is drawn, so the next frame
+/// can choose gaps that keep it on one row ([`TopBarFit::choose`]). In ten of the fifteen languages
+/// the bar wrapped at the default 1280 px window (2026-12-18): the escape-time bar by 13 to 130
+/// points, the L-system's by up to 175, where 4 points off each gap and separator saves about 175.
+/// The design: design/command-palette.md §22.
+///
+/// None of what is tallied depends on the gaps, so the choice depends only on the room and the
+/// bar's contents, and holds from frame to frame: a bar measured at the gaps it then chose would
+/// measure narrower, choose wider gaps, and wrap again. The language menu that ends the row counts
+/// at its icon's width, whether or not its name shows (it shows the name when the row has room).
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TopBarFit {
+    /// The items' own widths, and any fixed room beside them (the wordmark's lead-in, the L-system
+    /// stepper's own 2-point gaps): all of the row that does not change with its gaps.
+    pub(crate) width: f32,
+    /// The row's items, separators included: each but the last is followed by one gap.
+    pub(crate) items: u32,
+    /// The separators among them, each as wide as the separator width chosen.
+    pub(crate) seps: u32,
+}
+
+impl TopBarFit {
+    /// An item `w` wide, followed by a gap.
+    pub(crate) fn item(&mut self, w: f32) {
+        self.width += w;
+        self.items += 1;
+    }
+
+    /// Room `w` wide that is not an item and has no gap of its own.
+    pub(crate) fn fixed(&mut self, w: f32) {
+        self.width += w;
+    }
+
+    /// A separator, followed by a gap.
+    pub(crate) fn sep(&mut self) {
+        self.items += 1;
+        self.seps += 1;
+    }
+
+    /// The row's width, first item to last, with gaps `gap` and separators `sep` wide.
+    pub(crate) fn natural(&self, gap: f32, sep: f32) -> f32 {
+        self.width + self.seps as f32 * sep + self.items.saturating_sub(1) as f32 * gap
+    }
+
+    /// The gaps and separator width for a row `room` wide, from egui's own `gap` and `sep`: those,
+    /// when the row fits with them; else the widest whole-point step down that fits, at most
+    /// [`TOP_BAR_TIGHTEST`] points down and never below half the gap or 2 points of separator. And
+    /// egui's own again when not even the tightest fits: the row wraps either way, and keeps its
+    /// look where tightening it would not save the row.
+    pub(crate) fn choose(&self, room: f32, gap: f32, sep: f32) -> (f32, f32) {
+        // Half a point in hand: egui wraps an item whose right edge passes the row's by any amount.
+        let room = room - 0.5;
+        for k in 0..=TOP_BAR_TIGHTEST {
+            let k = k as f32;
+            let (g, s) = (gap - k, sep - k);
+            if g < gap * 0.5 || s < sep.min(2.0) {
+                break;
+            }
+            if self.natural(g, s) <= room {
+                return (g, s);
+            }
+        }
+        (gap, sep)
+    }
+}
+
+/// A top-bar separator `sep` wide, tallied into `fit`.
+fn top_bar_sep(ui: &mut egui::Ui, fit: &mut TopBarFit, sep: f32) {
+    ui.add(egui::Separator::default().spacing(sep));
+    fit.sep();
+}
+
+/// The top bar's row as the last one-row frame drew it, for `--uitest`'s `top-bar-tally` check.
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TopBarMeasure {
+    /// From the row's left edge to the language icon's right edge, as drawn.
+    pub(crate) drawn: f32,
+    /// The same, from the tally ([`TopBarFit::natural`] at the gaps drawn).
+    pub(crate) tallied: f32,
+    /// The gaps and separator width drawn, and the row's room.
+    pub(crate) gap: f32,
+    pub(crate) sep: f32,
+    pub(crate) room: f32,
+    /// The language menu's width as drawn, and as its icon alone (what the tally counts).
+    pub(crate) lang_w: f32,
+    pub(crate) lang_icon_w: f32,
+}
+
 /// The panel's Palette box shows the chosen palette's swatch before its name, as the list's rows
 /// do. A `ComboBox` shows only text, so the name is laid out with room for the swatch in front of
 /// it ([`palette_box_text`]), and the swatch is painted into that room once the box is drawn
@@ -268,6 +363,13 @@ impl FractadyneApp {
         }
     }
 
+    /// A command's toolbar button ([`Self::tool_cmd`]), tallied into the top bar's `fit`.
+    fn top_bar_tool(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, c: Cmd, fit: &mut TopBarFit) -> Option<egui::Response> {
+        let r = self.tool_cmd(ui, ctx, c)?;
+        fit.item(r.rect.width());
+        Some(r)
+    }
+
     pub(crate) fn draw_menu_bar(&mut self, ctx: &egui::Context) {
         let top = egui::TopBottomPanel::top("topbar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -279,8 +381,19 @@ impl FractadyneApp {
                     // The first row's top, to tell whether the language menu that ends the bar is on
                     // it (`LayoutRects::top_bar_one_row`).
                     let first_row = ui.cursor().min.y;
-                    brand_wordmark(ui);
-                    ui.separator();
+                    // This frame's gaps (`TopBarFit`): egui's own when the row fits on one line with
+                    // them, narrower only as far as one line needs, from what the last frame's row
+                    // held. Each item below is tallied into `fit` for the next frame's choice.
+                    let room = ui.available_size_before_wrap().x;
+                    let row_left = ui.cursor().min.x;
+                    let own_gap = ui.spacing().item_spacing.x;
+                    let (gap, sep) = self.perf.layout.top_bar_fit.choose(room, own_gap, TOP_BAR_SEP);
+                    ui.spacing_mut().item_spacing.x = gap;
+                    let mut fit = TopBarFit::default();
+                    // The wordmark with its lead-in.
+                    let mark = brand_wordmark(ui);
+                    fit.item(mark.rect.right() - row_left);
+                    top_bar_sep(ui, &mut fit, sep);
                     // ⭐The menus' commands are drawn from the command palette's table (stage A3,
                     // design/command-palette.md §3.8): `menu_cmd` gives each its name, keys, icon,
                     // hover text and reason, and runs it as the palette does, so a menu item and its
@@ -314,6 +427,7 @@ impl FractadyneApp {
                         self.menu_cmd(ui, ctx, Cmd::Quit);
                     });
                     self.perf.layout.menu_titles[0] = Some(title.response.rect);
+                    fit.item(title.response.rect.width());
                     let title = ui.menu_button(tr!(menu_fractal), |ui| {
                         self.perf.layout.menu_open = Some(1);
                         // This list and the toolbar's dropdown are deliberately both here:
@@ -345,6 +459,7 @@ impl FractadyneApp {
                         self.show_mode_group(ui);
                     });
                     self.perf.layout.menu_titles[1] = Some(title.response.rect);
+                    fit.item(title.response.rect.width());
                     let title = ui.menu_button(tr!(menu_view), |ui| {
                         self.perf.layout.menu_open = Some(2);
                         // "Home view" vs "Reset view" were near-synonyms distinguishable only by
@@ -382,6 +497,7 @@ impl FractadyneApp {
                         // (2026-08-13 UI review: View mixed four unrelated concerns).
                     });
                     self.perf.layout.menu_titles[2] = Some(title.response.rect);
+                    fit.item(title.response.rect.width());
                     // Coloring is where users spend the most time, and until 2026-08-13 the menu
                     // bar said nothing about it (UI review). This mirrors the control panel's
                     // essentials; the sliders (cycle/offset/animation) stay in the panel, where
@@ -526,6 +642,7 @@ impl FractadyneApp {
                         );
                     });
                     self.perf.layout.menu_titles[3] = Some(title.response.rect);
+                    fit.item(title.response.rect.width());
                     let title = ui.menu_button(tr!(menu_tools), |ui| {
                         self.perf.layout.menu_open = Some(4);
                         // The mathematical tools lead: they are what distinguishes this app from
@@ -568,6 +685,7 @@ impl FractadyneApp {
                         }
                     });
                     self.perf.layout.menu_titles[4] = Some(title.response.rect);
+                    fit.item(title.response.rect.width());
                     // "Where can I go?" is ONE question: the canonical places (famous points,
                     // random, .kfr import) and the personal ones (bookmarks) were split across
                     // two menus until 2026-08-13 (UI review). Merged; bookmarks are the submenu.
@@ -609,6 +727,7 @@ impl FractadyneApp {
                         });
                     });
                     self.perf.layout.menu_titles[5] = Some(title.response.rect);
+                    fit.item(title.response.rect.width());
                     let title = ui.menu_button(tr!(menu_help), |ui| {
                         self.perf.layout.menu_open = Some(6);
                         self.menu_cmd(ui, ctx, Cmd::HelpReference);
@@ -672,17 +791,16 @@ impl FractadyneApp {
                         );
                     });
                     self.perf.layout.menu_titles[6] = Some(title.response.rect);
+                    fit.item(title.response.rect.width());
                     // The command palette's button (design/command-palette.md §3.1), right after the
                     // menus: it finds anything they hold.
-                    if ui
-                        .button(crate::icons::SEARCH)
-                        .on_hover_text(tr!(menu_toolbar_find_hover))
-                        .clicked()
-                    {
+                    let find = ui.button(crate::icons::SEARCH).on_hover_text(tr!(menu_toolbar_find_hover));
+                    fit.item(find.rect.width());
+                    if find.clicked() {
                         self.open_command_palette();
                     }
 
-                ui.separator();
+                top_bar_sep(ui, &mut fit, sep);
 
                 // Fractal picker (the name, as a dropdown).
                 let prev = self.fractal;
@@ -741,7 +859,7 @@ impl FractadyneApp {
                 // L-system's bar is laid out apart (their own group takes Julia's slot), so their
                 // picker fits its short name: their bar has one row at 1280 px only with that room.
                 let picker_w = if self.fractal.is_escape_time() { ui.spacing().combo_width } else { 0.0 };
-                egui::ComboBox::from_id_salt("fractal_dropdown")
+                let picker = egui::ComboBox::from_id_salt("fractal_dropdown")
                     .height(popup_h)
                     .width(picker_w)
                     .selected_text(self.fractal.display_name())
@@ -764,6 +882,7 @@ impl FractadyneApp {
                         ui.separator();
                         self.show_mode_group(ui);
                     });
+                fit.item(picker.response.rect.width());
                 ui.ctx().style_mut(|s| s.spacing.default_area_size = area_default);
                 if sel != prev {
                     self.set_fractal(sel);
@@ -771,7 +890,7 @@ impl FractadyneApp {
                 if open_formula {
                     self.open_formula_dialog();
                 }
-                ui.separator();
+                top_bar_sep(ui, &mut fit, sep);
                 // The two toolbar toggles are the FAST path for someone who already knows what a
                 // Julia set is; the picker's "Show" group is where someone finds that out. Both
                 // go through `set_show_mode`, so the three surfaces cannot disagree about what
@@ -787,38 +906,38 @@ impl FractadyneApp {
                 // slot — beside the picker, as what the picture is doing, and apart from the tour
                 // ▶ further along, which plays something else.
                 if self.fractal == FractalKind::Life {
-                    self.life_toolbar(ui);
+                    self.life_toolbar(ui, &mut fit);
                 } else if self.fractal == FractalKind::LSystem {
-                    self.lsystem_toolbar(ui);
+                    self.lsystem_toolbar(ui, &mut fit);
                 } else {
-                if ui
+                let julia = ui
                     .add_enabled(
                         self.fractal.supports_julia(),
                         egui::SelectableLabel::new(self.julia_mode, tr!(menu_toolbar_julia)),
                     )
                     .on_hover_text(tr!(menu_toolbar_julia_hover))
-                    .on_disabled_hover_text(tr!(menu_show_julia_none, name = self.fractal.display_name()))
-                    .clicked()
-                {
+                    .on_disabled_hover_text(tr!(menu_show_julia_none, name = self.fractal.display_name()));
+                fit.item(julia.rect.width());
+                if julia.clicked() {
                     let m = if self.julia_mode { crate::ShowMode::Set } else { crate::ShowMode::Julia };
                     self.set_show_mode(m);
                 }
                 // Dual pairs a formula with its Julia set, so it's only meaningful where a Julia
                 // exists (Newton has no free parameter → no Julia → no dual).
-                if ui
+                let dual = ui
                     .add_enabled(
                         self.fractal.supports_julia(),
                         egui::SelectableLabel::new(self.dual, crate::icons::DUAL),
                     )
                     .on_hover_text(tr!(menu_toolbar_dual_hover))
-                    .on_disabled_hover_text(tr!(menu_show_both_none, name = self.fractal.display_name()))
-                    .clicked()
-                {
+                    .on_disabled_hover_text(tr!(menu_show_both_none, name = self.fractal.display_name()));
+                fit.item(dual.rect.width());
+                if dual.clicked() {
                     let m = if self.dual { crate::ShowMode::Set } else { crate::ShowMode::Both };
                     self.set_show_mode(m);
                 }
                 }
-                ui.separator();
+                top_bar_sep(ui, &mut fit, sep);
                 // The toolbar's command buttons are drawn from the command palette's table too
                 // (stage A3): `tool_cmd` gives each its icon, its lit state, its reason when grayed
                 // and the toolbar's own hover text (`tool_hint`), and runs it as the palette does.
@@ -828,39 +947,41 @@ impl FractadyneApp {
                 // the toolbar the neighboring verbs are open / browse / save, and this is the
                 // fourth of those — it writes and reads a `.fdn`.
                 for c in [Cmd::OpenView, Cmd::Gallery, Cmd::Export, Cmd::Snapshot, Cmd::Share] {
-                    self.tool_cmd(ui, ctx, c);
+                    self.top_bar_tool(ui, ctx, c, &mut fit);
                 }
-                ui.separator();
+                top_bar_sep(ui, &mut fit, sep);
                 // ── Navigation / location: zoom, reset/home, bookmark ─────────────────
                 // Click-to-zoom (single view): arm left-click = dive into the point, right-click =
                 // back out; drag still pans. Auto-zoom is lit while it runs, and grayed in "Both,
                 // linked" with the reason and the way back on hover. A Life universe's and an
                 // L-system's bar has neither Auto-zoom nor Reset view (`Cmd::off_toolbar_for`).
                 for c in [Cmd::ZoomIn, Cmd::ZoomOut, Cmd::ClickZoom] {
-                    self.tool_cmd(ui, ctx, c);
+                    self.top_bar_tool(ui, ctx, c, &mut fit);
                 }
-                if let Some(autopilot) = self.tool_cmd(ui, ctx, Cmd::AutoZoom) {
+                if let Some(autopilot) = self.top_bar_tool(ui, ctx, Cmd::AutoZoom, &mut fit) {
                     if self.dual && self.dialogs.uitest_autopilot_tooltip {
                         autopilot.show_tooltip_text(tr!(menu_autopilot_dual_hover)); // the UI test's screenshot
                     }
                 }
                 for c in [Cmd::ResetView, Cmd::ZoomHome] {
-                    self.tool_cmd(ui, ctx, c);
+                    self.top_bar_tool(ui, ctx, c, &mut fit);
                 }
                 // A DROPDOWN, not a one-shot add: the button used to save silently on click,
                 // which gave no way to reach a saved view from the toolbar and no feedback that
                 // anything had happened. Same menu as Navigate > Bookmarks, via one helper.
-                ui.menu_button(crate::icons::BOOKMARK, |ui| {
-                    self.bookmarks_menu(ui, ctx);
-                })
-                .response
-                .on_hover_text(tr!(menu_toolbar_bookmarks_hover));
-                ui.separator();
+                let marks = ui
+                    .menu_button(crate::icons::BOOKMARK, |ui| {
+                        self.bookmarks_menu(ui, ctx);
+                    })
+                    .response
+                    .on_hover_text(tr!(menu_toolbar_bookmarks_hover));
+                fit.item(marks.rect.width());
+                top_bar_sep(ui, &mut fit, sep);
                 // ── Appearance / display ──────────────────────────────────────────────
                 for c in [Cmd::NextPalette, Cmd::PerfPanel] {
-                    self.tool_cmd(ui, ctx, c);
+                    self.top_bar_tool(ui, ctx, c, &mut fit);
                 }
-                ui.separator();
+                top_bar_sep(ui, &mut fit, sep);
                 // ── Tours: play a script, then a speed control while one runs ─────────────
                 // The tours are the most demo-able thing in the app and nothing on screen used to
                 // suggest they exist. ▶ replays the last script in one click (falling back to the
@@ -869,11 +990,11 @@ impl FractadyneApp {
                     Some(p) => tr!(menu_toolbar_play_last_hover, file = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
                     None => tr!(menu_toolbar_play_hover),
                 };
-                if ui
+                let play = ui
                     .add_enabled(!self.tour_playing(), egui::Button::new(crate::icons::PLAY))
-                    .on_hover_text(play_hover)
-                    .clicked()
-                {
+                    .on_hover_text(play_hover);
+                fit.item(play.rect.width());
+                if play.clicked() {
                     self.play_last_or_pick_script();
                 }
                 // Speed picker: only meaningful while a tour plays. A direct picker (not the
@@ -891,7 +1012,7 @@ impl FractadyneApp {
                     if ui.available_size_before_wrap().x < speed_w {
                         ui.end_row();
                     }
-                    egui::ComboBox::from_id_salt("toolbar_tour_speed")
+                    let speed = egui::ComboBox::from_id_salt("toolbar_tour_speed")
                         .selected_text(format!("{}×", crate::fmt_speed(pb.speed)))
                         .width(52.0)
                         .show_ui(ui, |ui| {
@@ -901,14 +1022,36 @@ impl FractadyneApp {
                         })
                         .response
                         .on_hover_text(tr!(menu_toolbar_speed_hover));
+                    fit.item(speed.rect.width());
                 }
-                self.tool_cmd(ui, ctx, Cmd::Fullscreen);
+                self.top_bar_tool(ui, ctx, Cmd::Fullscreen, &mut fit);
                 // The language menu ends the bar, in every mode: nobody is stuck in a language they
-                // cannot read (design/multilingual.md §8). No mode may hide it.
-                ui.separator();
+                // cannot read (design/multilingual.md §8). No mode may hide it. It counts at its
+                // icon's width: its name shows only in the room the row has left (`TopBarFit`).
+                top_bar_sep(ui, &mut fit, sep);
                 let lang = self.draw_language_menu(ui);
-                self.perf.layout.top_bar_one_row =
-                    Some((lang.rect.min.y - first_row).abs() < lang.rect.height() * 0.5);
+                let lang_icon_w = crate::ui::language::language_icon_width(ui);
+                fit.item(lang_icon_w);
+                let one_row = (lang.rect.min.y - first_row).abs() < lang.rect.height() * 0.5;
+                self.perf.layout.top_bar_one_row = Some(one_row);
+                // What the row measured, first item to the language icon's right edge, beside what
+                // was tallied for it (`--uitest`'s `top-bar-tally` check): on one row the two agree,
+                // or the gaps chosen from the tally do not fit what is drawn.
+                self.perf.layout.top_bar_measure = one_row.then(|| TopBarMeasure {
+                    drawn: lang.rect.left() + lang_icon_w - row_left,
+                    tallied: fit.natural(gap, sep),
+                    gap,
+                    sep,
+                    room,
+                    lang_w: lang.rect.width(),
+                    lang_icon_w,
+                });
+                // The next frame chooses from this frame's tally. Where its choice differs from this
+                // frame's (the bar's contents or the language changed), it is drawn straight away.
+                if fit.choose(room, own_gap, TOP_BAR_SEP) != (gap, sep) {
+                    ui.ctx().request_repaint();
+                }
+                self.perf.layout.top_bar_fit = fit;
             });
         });
         self.perf.layout.top_bar = Some(top.response.rect);

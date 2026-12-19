@@ -1028,8 +1028,10 @@ impl FractadyneApp {
     }
 
     /// The toolbar's L-system group, in the slot Julia and the dual view take for an escape-time
-    /// family: lower / raise the order (fixing it), follow the zoom again, edit.
-    pub(crate) fn lsystem_toolbar(&mut self, ui: &mut egui::Ui) {
+    /// family: lower / raise the order (fixing it), follow the zoom again, edit. Each button is
+    /// tallied into the top bar's `fit` (`ui::TopBarFit`); the stepper's own 2-point gaps stay 2
+    /// points however narrow the bar's other gaps get.
+    pub(crate) fn lsystem_toolbar(&mut self, ui: &mut egui::Ui, fit: &mut crate::ui::TopBarFit) {
         let now = self.lsystem.order_at(&self.viewport);
         let max = if self.lsystem.system.expanded.is_some() { lsystem::MAX_ORDER } else { self.lsystem.tables.max_depth.max(now) };
         // −, the order and + close together, one stepper: the bar has one row at 1280 px only with
@@ -1038,24 +1040,32 @@ impl FractadyneApp {
         // and clipped at the window's edge instead of wrapping (2026-09-07). egui leaves the gap in
         // force when a widget is placed after that widget, so it is put back before the + is.
         let gap = ui.spacing().item_spacing.x;
-        ui.spacing_mut().item_spacing.x = 2.0;
-        if ui.button("−").on_hover_text(tr!(lsys_toolbar_lower_hover)).clicked() {
+        const STEPPER_GAP: f32 = 2.0;
+        ui.spacing_mut().item_spacing.x = STEPPER_GAP;
+        let lower = ui.button("−").on_hover_text(tr!(lsys_toolbar_lower_hover));
+        fit.fixed(lower.rect.width() + STEPPER_GAP);
+        if lower.clicked() {
             self.lsystem.fixed_order = Some(now.saturating_sub(1));
         }
-        ui.label(egui::RichText::new(tr!(lsys_toolbar_order, order = format!("{now:>3}"))).monospace());
+        let order = ui.label(egui::RichText::new(tr!(lsys_toolbar_order, order = format!("{now:>3}"))).monospace());
+        fit.fixed(order.rect.width() + STEPPER_GAP);
         ui.spacing_mut().item_spacing.x = gap;
-        if ui.button("+").on_hover_text(tr!(lsys_toolbar_raise_hover)).clicked() {
+        let raise = ui.button("+").on_hover_text(tr!(lsys_toolbar_raise_hover));
+        fit.item(raise.rect.width());
+        if raise.clicked() {
             self.lsystem.fixed_order = Some((now + 1).min(max));
         }
         let follow = self.lsystem.fixed_order.is_none();
-        if ui
+        let auto = ui
             .add(egui::SelectableLabel::new(follow, tr!(lsys_toolbar_auto)))
-            .on_hover_text(tr!(lsys_toolbar_auto_hover))
-            .clicked()
-        {
+            .on_hover_text(tr!(lsys_toolbar_auto_hover));
+        fit.item(auto.rect.width());
+        if auto.clicked() {
             self.lsystem.fixed_order = if follow { Some(now) } else { None };
         }
-        if ui.button(crate::icons::EDIT).on_hover_text(tr!(lsys_toolbar_edit_hover)).clicked() {
+        let edit = ui.button(crate::icons::EDIT).on_hover_text(tr!(lsys_toolbar_edit_hover));
+        fit.item(edit.rect.width());
+        if edit.clicked() {
             self.lsystem.editor_text = self.lsystem.system.to_text();
             self.lsystem.editor_error = None;
             self.lsystem.editor_open = true;

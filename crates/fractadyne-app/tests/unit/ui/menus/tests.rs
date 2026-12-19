@@ -123,3 +123,69 @@ fn limit_status_matches_measured_regimes() {
     )
     .is_none());
 }
+
+/// A top bar shaped like the walk's English home bar at 1280 px (2026-12-18): 37 items, 8 of them
+/// separators, 1,233.5 points first to last at egui's 8-point gaps and 6-point separators, in a row
+/// 1,264 points wide. `more` widens its items by that many points.
+fn english_home_bar(more: f32) -> crate::ui::TopBarFit {
+    let mut fit = crate::ui::TopBarFit::default();
+    for _ in 0..8 {
+        fit.sep();
+    }
+    for _ in 0..29 {
+        fit.item(30.0);
+    }
+    // 1,233.5 = items + 36 gaps of 8 + 8 separators of 6.
+    fit.fixed(1233.5 - 29.0 * 30.0 - 36.0 * 8.0 - 8.0 * 6.0 + more);
+    fit
+}
+
+/// The top bar keeps egui's gaps where its row fits with them, so the English bar at 1280 px looks
+/// as it did; and where it does not, it narrows them a whole point at a time only as far as one row
+/// needs, each point taken off every gap and separator alike (44 points a step here). Past the
+/// tightest step it keeps egui's own: the row wraps either way (design/command-palette.md §22).
+#[test]
+fn the_top_bar_tightens_its_gaps_only_as_far_as_one_row_needs() {
+    const ROOM: f32 = 1264.0;
+    let at = |more: f32| english_home_bar(more).choose(ROOM, 8.0, super::TOP_BAR_SEP);
+    let home = english_home_bar(0.0);
+    assert_eq!(home.items, 37);
+    assert_eq!(home.seps, 8);
+    assert!((home.natural(8.0, 6.0) - 1233.5).abs() < 1e-3, "{}", home.natural(8.0, 6.0));
+    // Each point off every gap and separator: 36 gaps + 8 separators.
+    assert!((home.natural(8.0, 6.0) - home.natural(7.0, 5.0) - 44.0).abs() < 1e-3);
+    // English at 1280: egui's own, untouched.
+    assert_eq!(at(0.0), (8.0, 6.0));
+    // To the half point in hand (1,263.5 of 1,264), still egui's own; past it, one step.
+    assert_eq!(at(30.0), (8.0, 6.0));
+    assert_eq!(at(30.5), (7.0, 5.0));
+    // A bar 13 points over (the German home bar's): one step. 115 over (the French): three.
+    assert_eq!(at(30.0 + 13.0), (7.0, 5.0));
+    assert_eq!(at(30.0 + 115.0), (5.0, 3.0));
+    // The tightest step saves 4 × 44 = 176 points; a bar that needs more keeps egui's own.
+    assert_eq!(at(30.0 + 176.0), (4.0, 2.0));
+    assert_eq!(at(30.0 + 176.5), (8.0, 6.0));
+    // A first frame has nothing tallied yet: egui's own.
+    assert_eq!(crate::ui::TopBarFit::default().choose(ROOM, 8.0, 6.0), (8.0, 6.0));
+}
+
+/// The gaps never go below half egui's own, nor a separator below 2 points, whatever the room: a
+/// theme with 4-point gaps may take off two points at most.
+#[test]
+fn the_top_bar_never_tightens_below_half_its_gap() {
+    let mut fit = crate::ui::TopBarFit::default();
+    for _ in 0..10 {
+        fit.item(50.0);
+    }
+    // 500 points of items and 9 gaps of 4: 536 at egui's own; one point a step saves 9.
+    assert!((fit.natural(4.0, 6.0) - 536.0).abs() < 1e-3);
+    assert_eq!(fit.choose(536.5, 4.0, 6.0), (4.0, 6.0));
+    assert_eq!(fit.choose(536.5 - 9.0, 4.0, 6.0), (3.0, 5.0));
+    assert_eq!(fit.choose(536.5 - 18.0, 4.0, 6.0), (2.0, 4.0));
+    // A third point would leave 1-point gaps: not taken.
+    assert_eq!(fit.choose(536.5 - 27.0, 4.0, 6.0), (4.0, 6.0));
+    // And room that is not an item takes no gap: the L-system stepper's own 2-point gaps.
+    fit.fixed(12.0);
+    assert_eq!(fit.items, 10);
+    assert!((fit.natural(4.0, 6.0) - 548.0).abs() < 1e-3);
+}

@@ -11823,6 +11823,27 @@ impl FractadyneApp {
                     self.perf.layout.top_bar
                 ),
             });
+            // The row the bar's gaps were chosen for is the row drawn (`ui::menus::TopBarFit`): its
+            // width from the tally, at the gaps drawn, is its width on screen, to a point. Not so,
+            // and the gaps chosen fit some other row: an item left out of the tally, or counted
+            // twice. And the language menu, counted at its icon's width, is that wide where it
+            // shows its icon alone.
+            let m = self.perf.layout.top_bar_measure;
+            let ok = m.is_some_and(|m| {
+                (m.drawn - m.tallied).abs() <= 1.0
+                    && ((m.lang_w - m.lang_icon_w).abs() <= 0.5 || m.lang_w > m.lang_icon_w + 4.0)
+            });
+            checks.push(Check {
+                name: "top-bar-tally".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: match m {
+                    Some(m) => format!(
+                        "drawn {:.1} pt, tallied {:.1} pt, room {:.1} pt; gaps {} pt, separators {} pt; language menu {:.1} pt (its icon {:.1} pt)",
+                        m.drawn, m.tallied, m.room, m.gap, m.sep, m.lang_w, m.lang_icon_w
+                    ),
+                    None => "no one-row frame to measure".into(),
+                },
+            });
         }
         // The Settings window (design/command-palette.md §4.1): wholly inside the window at the
         // walk's 1280x800, every row in view without scrolling.

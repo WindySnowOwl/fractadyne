@@ -840,3 +840,51 @@ onto a second row in Life; in an L-system the tour's ▶, full screen and the la
   off") and the entry not grayed (no reason). ⚠With the two buttons kept, Life's steps still had one
   row: the narrower picker alone frees about 48 px there. Leaving the buttons out gives Life room for
   the language menu's name; an L-system needs it to fit at all.
+
+## 22. Built: the top bar's gaps fit one row in every language (2026-12-18, `fix/top-bar-fit`)
+
+§21 left other languages unchecked. Checked at the walk's 1280x800 in all fifteen (the `home`,
+`life-draw` and `lsystem` steps with `--language`): the escape-time bar and the L-system's wrapped in
+ten (de, es, fr, id, it, pl, pt-BR, ru, tr, uk), from the language icon alone (German) to full screen
+and the language menu, and in an L-system the tour's ▶ too. Life's fitted in all fifteen; ja, ko and
+both Chinese fitted everywhere. It predated §21: §10's icon-only language menu was checked in English
+only.
+
+The user chose to tighten the bar's gaps only as far as one row needs (2026-12-18), over dropping
+the wordmark to its "Fd" mark when tight, an overflow menu, or two rows.
+
+- **`TopBarFit`** (`ui/menus.rs`): as the row is drawn, each item's own width is tallied (the
+  wordmark with its lead-in, the menu titles, search, the picker, Julia and the dual toggle or the
+  Life or L-system group, the command buttons, bookmarks, ▶, the tour's speed while one plays, full
+  screen, the language menu) with the separators counted apart. None of it depends on the gaps, so
+  the next frame's choice depends only on the room and the bar's contents: a bar measured at the
+  gaps it then chose would measure narrower, choose wider gaps and wrap again. Where the choice
+  changes (the language or the bar's contents did), the next frame is asked for straight away.
+- **`TopBarFit::choose`**: egui's own 8-point gaps and 6-point separators where the row fits with
+  them (half a point in hand), so English at 1280 px is drawn as before; else one point off every gap
+  and separator at a time, about 44 points a step on the escape-time bar, at most four steps (gaps of
+  4, separators of 2), never below half the gap; and egui's own again where not even that fits,
+  since the row wraps either way. Separators are `Separator::default().spacing(sep)` (egui's default
+  is 6). Menus and drop-down lists open in an `Area` styled from the context, so the bar's narrower
+  gaps do not reach their contents.
+- **The language menu counts at its icon's width**, whether or not its name shows: it shows the name
+  only in the room the row has left, so that choice cannot feed back into the gaps. The L-system's
+  stepper keeps its own 2-point gaps, tallied as fixed room.
+- **Measured** (`local/ui-review-2026-12-17/langfit1/`): one row on every step in all fifteen. Gaps
+  chosen: 8 in en, ja, ko, zh-Hans and zh-Hant everywhere, and on every Life step; on the escape-time
+  bar 7 (de, es, id, it, pl, pt-BR, ru, tr) or 6 (fr, uk); on an L-system's 7 (pl), 6 (de, es, fr, id,
+  it, pt-BR, ru, tr) or 5 (uk). No language needed the tightest step. The tally and the row as drawn
+  agreed to a tenth of a point on every step.
+- **Tests**: `the_top_bar_tightens_its_gaps_only_as_far_as_one_row_needs` (a bar shaped like the
+  English home bar: egui's own at 1280 px, one step past the half point in hand, three for 115 points
+  over, the tightest for 176, egui's own past that) and `the_top_bar_never_tightens_below_half_its_gap`.
+  Walk: the new `top-bar-tally` beside `top-bar-one-row` on the same steps: the row's width from the
+  tally at the gaps drawn is its width on screen to a point, and the language menu, where it shows its
+  icon alone, is the width the tally counts it at. Sabotage
+  (`local/ui-review-2026-12-17/sabotage_topfit.py`), each caught: `choose` never tightening (both unit
+  tests; French `home` and both L-system steps on two rows again); ▶ left out of the tally
+  (`top-bar-tally` on every English step, 29 points apart: the button and a gap); the language menu
+  tallied at its drawn width (`top-bar-tally` on `life-draw`, where its name shows). The L-system
+  stepper's − tallied as an item ran in the same build: its steps failed by 48 points, the language
+  menu's 44 and the stepper's 4 (the overcount had narrowed the gaps to 6, which left the menu room
+  for its name); the stepper's 4 alone is past the check's one point, but was not run alone.

@@ -12,6 +12,12 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The top bar fits one row in every language at 1280 px.** In German, Spanish, French,
+  Indonesian, Italian, Polish, Portuguese, Russian, Turkish and Ukrainian, the top bar's last buttons
+  dropped to a second row in a window 1280 px wide (the size a new window opens at), and in an
+  L-system the tour's play button too. Where the bar would not fit, it now narrows the gaps between
+  its buttons just enough to fit on one row; where it fits already, as in English, nothing changes.
+  A window too narrow even for that still wraps the bar onto two rows, as before.
 - **A Life universe's and an L-system's top bar fits one row.** In a window 1280 px wide, the
   language menu used to drop to a second row of the top bar in those two views (in an L-system, with
   the tour's play button and full screen). Their toolbar now leaves out two buttons that do nothing
