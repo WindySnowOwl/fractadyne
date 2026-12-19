@@ -5977,6 +5977,12 @@ pub(crate) struct LayoutRects {
     /// Whether the top bar's last item, the language menu, drew on the bar's first row: `--uitest`'s
     /// `home` step expects one row at 1280 px (the language menu shrinks to its icon to fit).
     pub(crate) top_bar_one_row: Option<bool>,
+    /// What the top bar's row held apart from its gaps, as the last frame tallied it: the next frame
+    /// chooses its gaps from it (`ui::TopBarFit`).
+    pub(crate) top_bar_fit: crate::ui::TopBarFit,
+    /// The row as the last frame drew it, beside its tally, when it was one row (the
+    /// `top-bar-tally` check).
+    pub(crate) top_bar_measure: Option<crate::ui::TopBarMeasure>,
     /// The status bar's Animating item while it shows (stage B10): `--uitest`'s `animating-*` steps
     /// expect it while something is on.
     pub(crate) animating_item: Option<egui::Rect>,

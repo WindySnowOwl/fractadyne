@@ -216,6 +216,16 @@ fn source_text(s: &Source) -> String {
     }
 }
 
+/// The language menu's width as its icon alone, as the top bar counts it (`ui::menus::TopBarFit`).
+pub(crate) fn language_icon_width(ui: &egui::Ui) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    ui.painter()
+        .layout_no_wrap(crate::icons::LANGUAGES.to_string(), font, egui::Color32::WHITE)
+        .size()
+        .x
+        + 2.0 * ui.spacing().button_padding.x
+}
+
 impl FractadyneApp {
     /// The language menu: the end of the top bar, in every mode. Its list is never translated —
     /// each language in its own name, its English name beside it — so it reads the same from any

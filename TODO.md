@@ -10845,9 +10845,11 @@ perturbation + series approximation + glitch correction. The headline feature.
   its tour ▶, full screen and language menu (their own groups are wider than Julia's): fixed on
   `fix/life-top-bar` (user: "fix the life view"; design §21). Their bar leaves out Auto-zoom (no
   fractal edge to dive into: on a Life universe it ended inside one cell) and Reset view (Zoom home
-  there); the picker fits its name; the L-system's stepper is tight. ⚠The L-system's bar has about
-  5 px to spare in English at 1280 px; another language's longer words may still wrap it, as they
-  may an escape-time family's (unchecked). ✅The top bar's second row at 1280 px: the language menu shows
+  there); the picker fits its name; the L-system's stepper is tight. ✅Checked 2026-12-18 in all
+  fifteen languages: the escape-time and L-system bars wrapped in ten at 1280 px; fixed on
+  `fix/top-bar-fit` (user: "yes, proceed"; design §22): the bar narrows its gaps only as far as one
+  row needs, egui's own where it fits (English unchanged).
+  ✅The top bar's second row at 1280 px: the language menu shows
   its icon alone when its name does not fit (user: "go with the recommendation"; design §10).
 - [x] ✅⭐**DONE beta.120 `6ed041c` (2026-08-21)** — system notification sound (MessageBeep
   asterisk) on GUI export / tour render / CLI `--render` completion, success or failure alike;

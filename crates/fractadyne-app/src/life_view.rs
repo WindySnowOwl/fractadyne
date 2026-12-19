@@ -1019,33 +1019,38 @@ impl FractadyneApp {
     }
 
     /// The toolbar's Life group, in the slot Julia and the dual view take for an escape-time
-    /// family (neither applies to a universe): run / pause, step, back to the start, draw.
-    pub(crate) fn life_toolbar(&mut self, ui: &mut egui::Ui) {
+    /// family (neither applies to a universe): run / pause, step, back to the start, draw. Each
+    /// button is tallied into the top bar's `fit` (`ui::TopBarFit`).
+    pub(crate) fn life_toolbar(&mut self, ui: &mut egui::Ui, fit: &mut crate::ui::TopBarFit) {
         let (icon, hint) = if self.life.playing {
             (crate::icons::PAUSE, tr!(life_toolbar_pause_hover))
         } else {
             (crate::icons::PLAY, tr!(life_toolbar_play_hover))
         };
-        if ui.button(icon).on_hover_text(hint).clicked() {
+        let play = ui.button(icon).on_hover_text(hint);
+        fit.item(play.rect.width());
+        if play.clicked() {
             self.life_toggle_play();
         }
         let stride = 1u64 << self.life.stride_log2;
-        if ui
+        let step = ui
             .button(crate::icons::FORWARD)
-            .on_hover_text(tr!(life_toolbar_step_hover, stride = stride))
-            .clicked()
-        {
+            .on_hover_text(tr!(life_toolbar_step_hover, stride = stride));
+        fit.item(step.rect.width());
+        if step.clicked() {
             let n = if ui.input(|i| i.modifiers.shift) { stride } else { 1 };
             self.life.step(n);
         }
-        if ui.button(crate::icons::SKIP_BACK).on_hover_text(tr!(life_toolbar_reset_hover)).clicked() {
+        let reset = ui.button(crate::icons::SKIP_BACK).on_hover_text(tr!(life_toolbar_reset_hover));
+        fit.item(reset.rect.width());
+        if reset.clicked() {
             self.life_reset();
         }
-        if ui
+        let draw = ui
             .add(egui::SelectableLabel::new(self.life.tool == LifeTool::Draw, crate::icons::EDIT))
-            .on_hover_text(tr!(life_toolbar_draw_hover, hint = tr!(life_draw_hint)))
-            .clicked()
-        {
+            .on_hover_text(tr!(life_toolbar_draw_hover, hint = tr!(life_draw_hint)));
+        fit.item(draw.rect.width());
+        if draw.clicked() {
             self.life_toggle_draw();
         }
     }

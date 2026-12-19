@@ -33,6 +33,8 @@ pub(crate) use panels::{labelled, labelled_at};
 /// Records where each frame's clicks land, for the sliders' double-click reset (`update` calls it).
 pub(crate) use panels::note_clicks;
 pub(crate) use dialogs::{crash_dialog_text, open_in_file_manager};
+/// The top bar's tally and measure, for the Life and L-system groups it draws and `LayoutRects`.
+pub(crate) use menus::{TopBarFit, TopBarMeasure};
 pub(crate) mod diagnostics;
 mod orbit_cache;
 pub(crate) mod autopilot_overlay;
