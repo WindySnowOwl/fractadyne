@@ -541,6 +541,15 @@ impl FractadyneApp {
 
     /// Toggle the auto-zoom autopilot (single view only).
     pub(crate) fn toggle_autopilot(&mut self, ctx: &egui::Context) {
+        // A Life universe or an L-system drawing has no fractal edge to dive into: the probe below
+        // renders an escape-time picture, not the cells or the curve, and on a Life universe the
+        // dive left the pattern for the Mandelbrot set's edge and ended inside one cell
+        // (2026-12-18). The menus gray it and the toolbar leaves it out; the A key lands here, and
+        // says why.
+        if !self.autopilot.active && !self.fractal.is_escape_time() {
+            self.set_toast(tr!(menu_autopilot_none, name = self.fractal.display_name()), ctx);
+            return;
+        }
         self.autopilot.active = !self.autopilot.active;
         if self.autopilot.active {
             self.autopilot.aim = (0.5, 0.5);
@@ -809,14 +818,15 @@ impl FractadyneApp {
             self.autopilot.misi_solve = None;
             return;
         }
-        // Any manual navigation, Esc, or dual view hands control back to the user.
+        // Any manual navigation, Esc, or dual view hands control back to the user; so does a switch
+        // to a family with no fractal edge to dive into (`toggle_autopilot`).
         let interrupted = ctx.input(|i| {
             i.pointer.any_down()
                 || i.smooth_scroll_delta.y != 0.0
                 || i.key_down(egui::Key::Space)
                 || i.key_down(egui::Key::Escape)
         });
-        if interrupted || self.dual {
+        if interrupted || self.dual || !self.fractal.is_escape_time() {
             self.autopilot.active = false;
             self.autopilot.stepping = false;
             self.pointer.zoom_vel = 0.0;

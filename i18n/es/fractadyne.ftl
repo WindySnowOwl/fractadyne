@@ -453,6 +453,7 @@ menu-toolbar-click-zoom-dual = Mientras esto esté activado, fija la c de Julia 
 menu-toolbar-autopilot-running-hover = El zoom automático está en marcha: haz clic para detenerlo
 menu-toolbar-autopilot-hover = Zoom automático: sumergirse hacia el detalle (A)
 menu-autopilot-dual-hover = El zoom automático dirige una sola vista, así que no está disponible en «Ambos, enlazados». Para usarlo, muestra una sola imagen: elígela en Fractal ▸ Mostrar o desactiva el botón «Ambos, enlazados» de la barra de herramientas.
+menu-autopilot-none = { $name } no tiene un borde fractal en el que pueda sumergirse el zoom automático.
 menu-toolbar-reset-hover = Restablecer la vista (inmediato)
 menu-toolbar-home-hover = Alejar hasta la vista inicial (animado)
 menu-toolbar-bookmarks-hover = Marcadores: guardar esta vista o saltar a una guardada

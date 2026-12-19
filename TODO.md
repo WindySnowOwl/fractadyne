@@ -10840,9 +10840,14 @@ perturbation + series approximation + glitch correction. The headline feature.
   time, picked on the picture) MERGED 2026-12-18 (design §18). ✅Stage B9 (one definition for the
   orbit overlay and the minimap; the Color menu's fit range, scale and equalize gone) MERGED
   2026-12-18 (design §19). ✅Stage A3 (the menus' and the toolbar's commands drawn from the palette's
-  table) built on `feat/menus-from-table` (design §20): the last stage of the design. ⚠Found 2026-12-18: in a Life view at 1280 px the top
-  bar still wraps the language icon onto a second row (Life's toolbar group is wider; B1's fix
-  covered the other views). ✅The top bar's second row at 1280 px: the language menu shows
+  table) MERGED 2026-12-18 (design §20): the last stage of the design. ✅Found 2026-12-18: in a Life
+  view at 1280 px the top bar still wrapped the language icon onto a second row, and an L-system's
+  its tour ▶, full screen and language menu (their own groups are wider than Julia's): fixed on
+  `fix/life-top-bar` (user: "fix the life view"; design §21). Their bar leaves out Auto-zoom (no
+  fractal edge to dive into: on a Life universe it ended inside one cell) and Reset view (Zoom home
+  there); the picker fits its name; the L-system's stepper is tight. ⚠The L-system's bar has about
+  5 px to spare in English at 1280 px; another language's longer words may still wrap it, as they
+  may an escape-time family's (unchecked). ✅The top bar's second row at 1280 px: the language menu shows
   its icon alone when its name does not fit (user: "go with the recommendation"; design §10).
 - [x] ✅⭐**DONE beta.120 `6ed041c` (2026-08-21)** — system notification sound (MessageBeep
   asterisk) on GUI export / tour render / CLI `--render` completion, success or failure alike;

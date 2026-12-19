@@ -736,8 +736,14 @@ impl FractadyneApp {
                 if ui.available_size_before_wrap().x < combo_w {
                     ui.end_row();
                 }
+                // An escape-time family's picker keeps egui's one width (a longer name widens it), so
+                // the toolbar after it stays put from formula to formula. A Life universe's and an
+                // L-system's bar is laid out apart (their own group takes Julia's slot), so their
+                // picker fits its short name: their bar has one row at 1280 px only with that room.
+                let picker_w = if self.fractal.is_escape_time() { ui.spacing().combo_width } else { 0.0 };
                 egui::ComboBox::from_id_salt("fractal_dropdown")
                     .height(popup_h)
+                    .width(picker_w)
                     .selected_text(self.fractal.display_name())
                     .show_ui(ui, |ui| {
                         if let Some(k) = self.family_list(ui) {
@@ -828,13 +834,15 @@ impl FractadyneApp {
                 // ── Navigation / location: zoom, reset/home, bookmark ─────────────────
                 // Click-to-zoom (single view): arm left-click = dive into the point, right-click =
                 // back out; drag still pans. Auto-zoom is lit while it runs, and grayed in "Both,
-                // linked" with the reason and the way back on hover.
+                // linked" with the reason and the way back on hover. A Life universe's and an
+                // L-system's bar has neither Auto-zoom nor Reset view (`Cmd::off_toolbar_for`).
                 for c in [Cmd::ZoomIn, Cmd::ZoomOut, Cmd::ClickZoom] {
                     self.tool_cmd(ui, ctx, c);
                 }
-                let autopilot = self.tool_cmd(ui, ctx, Cmd::AutoZoom);
-                if self.dual && self.dialogs.uitest_autopilot_tooltip {
-                    autopilot.show_tooltip_text(tr!(menu_autopilot_dual_hover)); // the UI test's screenshot
+                if let Some(autopilot) = self.tool_cmd(ui, ctx, Cmd::AutoZoom) {
+                    if self.dual && self.dialogs.uitest_autopilot_tooltip {
+                        autopilot.show_tooltip_text(tr!(menu_autopilot_dual_hover)); // the UI test's screenshot
+                    }
                 }
                 for c in [Cmd::ResetView, Cmd::ZoomHome] {
                     self.tool_cmd(ui, ctx, c);

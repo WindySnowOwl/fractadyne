@@ -650,6 +650,16 @@ impl Cmd {
     pub(crate) fn hidden_when_unavailable(self) -> bool {
         matches!(self, Cmd::SaveLife | Cmd::SaveLsystem | Cmd::ExportSvg | Cmd::LastBenchmark)
     }
+
+    /// The toolbar leaves it out for a family it does nothing for, or nothing a button beside it
+    /// does not. A Life universe and an L-system drawing have no fractal edge for auto-zoom to dive
+    /// into (on a Life universe it steered by the Mandelbrot set's and ended inside one cell,
+    /// 2026-12-18), and their Reset view is Zoom home (`zoom_home` frames the pattern or the drawing
+    /// through `reset_view`). Their own group in Julia's slot is wider than Julia's; without these
+    /// two their bar fits one row at 1280 px. The menus keep both, Auto-zoom grayed with its reason.
+    pub(crate) fn off_toolbar_for(self, kind: FractalKind) -> bool {
+        !kind.is_escape_time() && matches!(self, Cmd::AutoZoom | Cmd::ResetView)
+    }
 }
 
 /// A coloring method's message, for its English name (`ColoringLabel::label` gives it in the
@@ -1455,6 +1465,9 @@ impl FractadyneApp {
                     tr!(menu_tools_no_nucleus, name = self.fractal.display_name())
                 })
             }
+            Cmd::AutoZoom if !self.fractal.is_escape_time() => {
+                Some(tr!(menu_autopilot_none, name = self.fractal.display_name()))
+            }
             Cmd::AutoZoom if self.dual => Some(tr!(menu_autopilot_dual_hover)),
             Cmd::OrbitNormalize if !self.anim.show_orbits => generic(),
             Cmd::RenderTour if self.playback.is_none() && self.tour_render.child.is_none() => {
@@ -1611,8 +1624,12 @@ impl FractadyneApp {
 
     /// A command's toolbar button, drawn from the table (stage A3): its icon, lit while a switch is
     /// on, grayed with the reason it cannot run, and the toolbar's own hover text
-    /// (`Self::tool_hint`). A click runs it as the palette does. Returns its response.
-    pub(crate) fn tool_cmd(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, c: Cmd) -> egui::Response {
+    /// (`Self::tool_hint`). A click runs it as the palette does. Returns its response; nothing for a
+    /// command this family's bar leaves out (`Cmd::off_toolbar_for`).
+    pub(crate) fn tool_cmd(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, c: Cmd) -> Option<egui::Response> {
+        if c.off_toolbar_for(self.fractal) {
+            return None;
+        }
         let e = self.cmd_entry(c);
         let icon = c.tool_icon().unwrap_or("?");
         let enabled = e.unavailable.is_none();
@@ -1629,7 +1646,7 @@ impl FractadyneApp {
         if r.clicked() {
             self.run_cmd(ctx, c);
         }
-        r
+        Some(r)
     }
 
     /// A toolbar button's hover text: the button shows an icon alone, so its text names it first.
@@ -2047,12 +2064,14 @@ pub(crate) const SETTINGS: &[Setting] = &[
         Some(Flip::ClickZoomSnap),
     ),
     // Auto-zoom's group, at the end of Navigate (stage B2): its rows' labels leave out "Auto-zoom".
+    // Escape-time only: a Life universe or an L-system has no fractal edge for it to dive into
+    // (`Cmd::off_toolbar_for`), so the panel leaves the group out there.
     s(
         "dive-limit",
         id::panel_dive_limit,
         Some(id::panel_dive_limit_hover),
         Navigate,
-        Shown::Always,
+        Shown::EscapeTime,
         None,
     )
     .under(id::panel_autozoom_group),
@@ -2061,7 +2080,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         id::panel_autopilot_priority,
         None,
         Navigate,
-        Shown::Always,
+        Shown::EscapeTime,
         None,
     )
     .under(id::panel_autozoom_group),
@@ -2070,7 +2089,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         id::panel_autopilot_target,
         None,
         Navigate,
-        Shown::Always,
+        Shown::EscapeTime,
         None,
     )
     .under(id::panel_autozoom_group),
@@ -2079,7 +2098,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         id::menu_view_zoom_target,
         Some(id::menu_view_zoom_target_hover),
         Navigate,
-        Shown::Always,
+        Shown::EscapeTime,
         Some(Flip::ZoomTarget),
     )
     .under(id::panel_autozoom_group),
