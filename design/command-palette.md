@@ -118,7 +118,8 @@ there is one reason per condition.
   letters appear in order in the name, at least two; the query is inside the hover text. Ties: recently
   used first, then shorter names.
 - The English name is searched too when the language is not English, so a name read on a forum or in
-  the CHANGELOG is found.
+  the CHANGELOG is found. It follows the state as the name shown does (Turn extras back on, Resume
+  animations, Stop auto-zoom), and a tie found in English goes by the English text's length (§23).
 - Japanese, Korean and Chinese names have no word spaces: substring only there.
 - About 400 entries plus bookmarks: a linear scan per keystroke, well under a millisecond.
 
@@ -888,3 +889,44 @@ the wordmark to its "Fd" mark when tight, an overflow menu, or two rows.
   stepper's − tallied as an item ran in the same build: its steps failed by 48 points, the language
   menu's 44 and the stepper's 4 (the overcount had narrowed the gaps to 6, which left the menu room
   for its name); the stepper's 4 alone is past the check's one point, but was not run alone.
+
+## 23. Fixed: what 0.4.0-beta.5's language walks found (2026-12-19, `fix/beta5-walk-findings`)
+
+The full walk in the fourteen other languages on the release build (8586), and PLUTO's batteries on
+its RTX 3070 and RX 6800 XT, found two faults in the palette, one in the status bar and three in the
+walk. The user chose to fix them before the release (2026-12-19).
+
+- **The English name followed the first name, not the state.** The walk types English words. A
+  command's English name was always its first one, so where the name shown changes with the state
+  (Turn extras back on, Resume animations, Stop auto-zoom) "extras back" found nothing in any language
+  but English, and "turn off extras" found the item that turns them back on. `cmd_entry` now takes the
+  name's message once and gives both the name and its English from it. The steps `extras-back-on`,
+  `extras-animations`, `extras-life` and `extras-dropped` failed in all fourteen.
+- **A tie found in English went by the translated name's length.** §17 fixed this for an alias; the
+  English name had the same fault: in German "edge shading" put Breite and Farbe (Width, Color) before
+  Randschattierung, the switch they are under. `rank`'s matched length is now the English text's when
+  the English scored best.
+- **The status bar was 1290 px wide in 1280** in Korean on an L-system. The Animating item's separator
+  sat in a `ui.scope`: a child area, whose first widget is never wrapped, so where the readouts left
+  under its width on the row it went past the window's edge (unseen: it is transparent while nothing
+  animates). It is drawn in the bar itself now and wraps as the bar's other separators do. The layout
+  check's message now gives the rect.
+- **`palette-find`** wanted Find minibrot first for "minibrot" in every language. Where the language
+  in use names it without the word (ja, ko, ru, uk, zh-Hans, zh-Hant) only its English name matches,
+  ranked a little lower by design, and the places named in English everywhere ("Seahorse minibrot")
+  come first. The check now wants it first where its name has the word, among the first three
+  otherwise.
+- **The timed steps' windows ran from the step's start** (`animating-*`, `extras-animations`,
+  `extras-life`), while their keys went in one batch a frame inside them: 48 batches in 2 s wants 24
+  frames a second, and PLUTO's cards drew these views slower (the RX 6800 XT never fed the resume; the
+  RTX 3070 fed it too late for the clocks to move). The windows now start once the last batch is fed
+  (`timed_after_keys`; the feeding has 25 s).
+- **The share's zip had no `languages/`**, so on PLUTO `palette-language` and `palette-english` ran in
+  English. `publish-share.ps1` packs them as `release.yml` does.
+
+Tests: `a_switch_comes_before_the_rows_under_it_when_found_in_english`; sabotaged (the English branch
+of the matched length off) it fails, Farbe first. The state names: the same steps failed in all
+fourteen languages on build 8586 with every key fed, and pass in German, Korean and English now. Walks
+of the fix's build: `lsystem` in Korean 2/2, the `extras-`, `animating-` and `palette-` steps in
+German, Korean and English (all but `inside-palette-browser`, which needs `inside-solid` before it).
+The timing fix's test is PLUTO's batteries on the rebuilt release: the RTX 3080 never fell behind.

@@ -136,6 +136,35 @@ fn a_switch_comes_before_the_rows_under_it() {
 }
 
 #[test]
+fn a_switch_comes_before_the_rows_under_it_when_found_in_english() {
+    // German, searched in English: the switch and its rows all match by their English names, and
+    // the rows' own German labels are shorter (Breite before Randschattierung, 0.4.0-beta.5's
+    // language walks).
+    let setting = |id: &str, heading: Option<(&str, &str)>, name: &str, english: &str| {
+        let mut e = entry(id, name, Kind::Setting);
+        match heading {
+            None => e.english = english.into(),
+            Some((de, en)) => {
+                e.alias = heading_and_label("Latn", de, name);
+                e.english = heading_and_label("Latn", en, english);
+            }
+        }
+        e
+    };
+    let edge = Some(("Randschattierung", "Edge shading"));
+    let es = vec![
+        setting("setting.edge-width", edge, "Breite", "Width"),
+        setting("setting.edge-color", edge, "Farbe", "Color"),
+        setting("setting.edge", None, "Randschattierung", "Edge shading"),
+    ];
+    assert_eq!(ids(&es, &rank(&es, "edge shading", &[]))[0], "setting.edge");
+    // The heading and the label together, in English, still find the row.
+    assert_eq!(ids(&es, &rank(&es, "edge shading width", &[]))[0], "setting.edge-width");
+    // And in German the switch still comes first by its own name.
+    assert_eq!(ids(&es, &rank(&es, "randschattierung", &[]))[0], "setting.edge");
+}
+
+#[test]
 fn a_heading_and_a_label_join_as_their_script_writes_them() {
     assert_eq!(
         heading_and_label("Latn", "Auto-zoom", "Dive limit"),

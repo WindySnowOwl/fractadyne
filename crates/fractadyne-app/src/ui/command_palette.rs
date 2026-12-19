@@ -835,9 +835,15 @@ pub(crate) fn rank(entries: &[Entry], query: &str, recent: &[String]) -> Vec<usi
     }
     // ⭐The length of the text that matched: a row under a heading found by its alias ("Edge
     // shading Width") is that long, not its label's five letters, or it came before the switch it
-    // is under ("edge shading" put Width before Edge shading, the walk's `extras-dropped`).
+    // is under ("edge shading" put Width before Edge shading, the walk's `extras-dropped`). The
+    // same for a match in English: in German "edge shading" put Breite before Randschattierung.
     let matched_len = |e: &Entry| {
-        if score_text(&q, &fold(&e.alias)) > score_text(&q, &fold(&e.name)) {
+        let name = score_text(&q, &fold(&e.name));
+        let alias = score_text(&q, &fold(&e.alias));
+        let english = score_text(&q, &fold(&e.english)).saturating_sub(100);
+        if english > name.max(alias) {
+            e.english.chars().count()
+        } else if alias > name {
             e.alias.chars().count()
         } else {
             e.name.chars().count()
@@ -1375,10 +1381,16 @@ impl FractadyneApp {
     /// A command's entry: its name and hover text as its menu item shows them now (a few change
     /// with the state, as the menu's do), its switch, and why it cannot run.
     pub(crate) fn cmd_entry(&self, c: Cmd) -> Entry {
+        // ⭐Three names change with the state, and the English name searched changes with them:
+        // in another language "extras back" found nothing after Turn off extras, and "turn off
+        // extras" found the item that turns them back on (0.4.0-beta.5's language walks).
+        let msg = match c {
+            Cmd::AutoZoom if self.autopilot.active => id::menu_tools_autopilot_stop,
+            Cmd::PauseAnimations if !self.anim.held.is_empty() => id::cmd_resume_animations,
+            Cmd::Extras if self.extras_item() == crate::extras::ExtrasItem::TurnBackOn => id::menu_color_extras_back_on,
+            _ => c.name_id(),
+        };
         let name = match c {
-            Cmd::AutoZoom if self.autopilot.active => tr!(menu_tools_autopilot_stop),
-            Cmd::PauseAnimations if !self.anim.held.is_empty() => tr!(cmd_resume_animations),
-            Cmd::Extras if self.extras_item() == crate::extras::ExtrasItem::TurnBackOn => tr!(menu_color_extras_back_on),
             // What is running says so, as the menu item always did (stage A3).
             Cmd::RenderClient if self.farm_client.active() => {
                 format!("{}  ({})", tr!(menu_file_render_client), tr!(menu_state_connected))
@@ -1398,11 +1410,11 @@ impl FractadyneApp {
                     name = fractadyne_color::PRESETS[self.coloring.palette_idx].name
                 )
             }
-            _ => crate::i18n::text(c.name_id()),
+            _ => crate::i18n::text(msg),
         };
         let english = match c {
             Cmd::NextPalette => String::new(),
-            _ => english_of(c.name_id()),
+            _ => english_of(msg),
         };
         let hint = match c {
             Cmd::Snapshot => self.snapshot_hover_text(),

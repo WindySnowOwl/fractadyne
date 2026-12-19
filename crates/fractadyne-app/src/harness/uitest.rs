@@ -1029,6 +1029,26 @@ const UITEST_HOLD_AFTER: u32 = 3;
 const UITEST_SHOT_REPLY_MS: u64 = 2_000;
 /// How long a step must be quiet before its screenshot, ms (but for the held step's holds: [`quiet_ms`]).
 const UITEST_QUIET_MS: f64 = 350.0;
+/// How long a [`timed_after_keys`] step may take to feed its key batches, ms, before its windows
+/// run anyway: about 50 batches at 2 frames a second.
+const UITEST_KEYS_FED_MS: u64 = 25_000;
+
+/// The steps whose capture is TIMED (animations running never settle) and which press keys: their
+/// windows start once the last key batch is fed, so what the keys lead to gets the same time on a
+/// card drawing 15 frames a second as on one drawing 60.
+fn timed_after_keys(kind: &StepKind) -> bool {
+    matches!(
+        kind,
+        StepKind::Screen(
+            Screen::AnimatingPause
+                | Screen::AnimatingResume
+                | Screen::AnimatingMasses
+                | Screen::AnimatingLife
+                | Screen::ExtrasAnimations
+                | Screen::ExtrasLife
+        )
+    )
+}
 
 /// The UI thread held on purpose by a case 7 step: in `raw_input_hook`, before the frame's own work, so the hold falls
 /// between one frame's present and the next frame's body, where a slow present or other work on the PC puts it. The
@@ -1781,6 +1801,9 @@ pub(crate) struct UiTest {
     input_seen: [u32; 2],
     settle_until: Instant,
     hard_until: Instant,
+    /// A timed step's two windows (settle, hard cap), held until its key batches are all fed
+    /// (`timed_after_keys`); `None` once they run.
+    after_keys: Option<(u64, u64)>,
     gpu_name: Option<String>,
     // Status-bar height range observed across the current step's settle frames — a spread means the
     // bar wavered between one and two lines at a fixed width (a repaint storm).
@@ -1911,6 +1934,7 @@ impl UiTest {
             input_seen: [0, 0],
             settle_until: Instant::now(),
             hard_until: Instant::now(),
+            after_keys: None,
             gpu_name: None,
             sb_min: f32::INFINITY,
             sb_max: 0.0,
@@ -2885,7 +2909,8 @@ impl FractadyneApp {
                         | Screen::MassOrbitCursor
                         | Screen::ElementOrbitCursor
                         // Nor do three animations: two seconds of them. Nor does Pause all's step
-                        // (two seconds held: nothing must move) or a resume (two seconds running).
+                        // (two seconds held: nothing must move) or a resume (two seconds running),
+                        // from its last key (`timed_after_keys`).
                         | Screen::AnimationSpeeds
                         | Screen::AnimatingPause
                         | Screen::AnimatingResume
@@ -2971,6 +2996,16 @@ impl FractadyneApp {
                 ut.input_seen = [0, 0];
                 ut.settle_until = ut.step_start + std::time::Duration::from_millis(settle_ms);
                 ut.hard_until = ut.step_start + std::time::Duration::from_millis(hard_ms);
+                // ⭐A timed step that presses keys times what the keys lead to, so its windows start
+                // once the last batch is fed (one a frame): from the step's start, slower cards fed
+                // them inside the windows or never (PLUTO's RTX 3070 and RX 6800 XT, 0.4.0-beta.5:
+                // 48 batches in 2 s wants 24 frames a second). The feeding has its own cap.
+                ut.after_keys = None;
+                if timed_after_keys(&ut.steps[ut.idx].kind) {
+                    ut.after_keys = Some((settle_ms, hard_ms));
+                    ut.settle_until = ut.step_start + std::time::Duration::from_millis(UITEST_KEYS_FED_MS);
+                    ut.hard_until = ut.settle_until;
+                }
                 ut.sb_min = f32::INFINITY;
                 ut.sb_max = 0.0;
                 ut.ref_len_seen = 0;
@@ -2984,6 +3019,14 @@ impl FractadyneApp {
             }
             Phase::Settle => {
                 let now = Instant::now();
+                // A timed step's windows, from the frame its last key batch went in.
+                if let Some((settle_ms, hard_ms)) = ut.after_keys {
+                    if self.harness.uitest_keys.is_empty() {
+                        ut.after_keys = None;
+                        ut.settle_until = now + std::time::Duration::from_millis(settle_ms);
+                        ut.hard_until = now + std::time::Duration::from_millis(hard_ms);
+                    }
+                }
                 // A case 7 step's holds are its own, not the app's (`UiHold`): left out of the gap.
                 let held = self
                     .harness
@@ -7047,8 +7090,8 @@ impl FractadyneApp {
                 press(q, "turn off extras", false);
             }
             _ => {
-                // Short waits: these steps end at three seconds whatever is still queued, and
-                // with the masses playing under every animation a frame can take 50 ms.
+                // Short waits: with the masses playing under every animation a frame can take
+                // 50 ms (the animation steps' three seconds start after the last key).
                 wait(q, 5);
                 press(q, "turn off extras", false);
                 wait(q, 10);
@@ -10740,7 +10783,15 @@ impl FractadyneApp {
                     || r.max.x > sc.max.x + 0.5
                     || r.max.y > sc.max.y + 0.5
                 {
-                    layout_problems.push(format!("{n} spills outside the window"));
+                    layout_problems.push(format!(
+                        "{n} spills outside the window ({:.1}..{:.1} x {:.1}..{:.1} in {:.0}x{:.0})",
+                        r.min.x,
+                        r.max.x,
+                        r.min.y,
+                        r.max.y,
+                        sc.width(),
+                        sc.height()
+                    ));
                 }
             }
         }
@@ -11904,10 +11955,19 @@ impl FractadyneApp {
                                 &["file.export".to_string(), "tools.find-minibrot".to_string()][..],
                             ),
                 ),
-                Screen::PaletteFind => (
-                    "a-word-finds-its-command-first",
-                    p.open && p.query == "minibrot" && first == Some("tools.find-minibrot"),
-                ),
+                // First where the language in use names the command with the word. Where only its
+                // English name has it (Japanese, Korean, Russian, Ukrainian, Chinese), that match
+                // ranks a little lower by design and the places named in English in every language
+                // ("Seahorse minibrot") come first: listed among the first three then.
+                Screen::PaletteFind => {
+                    use crate::ui::command_palette::{fold, Cmd};
+                    let own = fold(&self.cmd_entry(Cmd::FindMinibrot).name).contains("minibrot");
+                    let at = p.shown.iter().position(|i| i == "tools.find-minibrot");
+                    (
+                        "a-word-finds-its-command-first",
+                        p.open && p.query == "minibrot" && if own { at == Some(0) } else { at.is_some_and(|i| i < 3) },
+                    )
+                }
                 // Enter ran Export image… exactly as File ▸ Export image… does, closed the palette
                 // and noted it as used.
                 Screen::PaletteRun => (

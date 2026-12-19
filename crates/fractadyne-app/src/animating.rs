@@ -247,12 +247,16 @@ impl FractadyneApp {
         // away from under the pointer.
         let shown = item != Item::Hidden || open;
         // Its separator from the readouts before it, the same width either way, unseen with it.
-        ui.scope(|ui| {
-            if !shown {
-                ui.visuals_mut().widgets.noninteractive.bg_stroke.color = egui::Color32::TRANSPARENT;
-            }
-            ui.separator();
-        });
+        // ⛔Not in a `ui.scope`: a scope is a child area, its first widget is never wrapped, and
+        // where the readouts left under its width on the row (an L-system's in Korean) the
+        // separator went past the window's edge, the bar 1290 px wide in 1280 (0.4.0-beta.5's
+        // language walks). Drawn in the bar itself, it wraps as every separator there does.
+        let stroke = ui.visuals().widgets.noninteractive.bg_stroke.color;
+        if !shown {
+            ui.visuals_mut().widgets.noninteractive.bg_stroke.color = egui::Color32::TRANSPARENT;
+        }
+        ui.separator();
+        ui.visuals_mut().widgets.noninteractive.bg_stroke.color = stroke;
         let text = words[usize::from(item == Item::Paused)].clone();
         let color = if shown { ui.visuals().hyperlink_color } else { egui::Color32::TRANSPARENT };
         let sense = if shown { egui::Sense::click() } else { egui::Sense::hover() };
