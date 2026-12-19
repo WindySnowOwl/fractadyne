@@ -2832,3 +2832,26 @@ add the inside in the same branch (2026-12-19: "All in one branch").
    collection's range moves up one.
 5. **Hooks:** `l.shape` for the two new kinds is the mean step and the total (`shape_mean` undoes
    their maps).
+6. **The inside's window under a recolor.** The inside's fitted window was fed only while the trap
+   colored the inside, and each reading was consumed while it was cleared; under Orbit shape,
+   choosing the shape inside only recolors, so no pass ran and no window came (the new walk step
+   `inside-shape`: "window None", the inside at the fixed rate). It is now fed under Orbit shape
+   whenever the frame holds no trap (then the inside's histogram holds the shape's values).
+7. **Checked (RTX 3080, Vulkan).** Unit tests: core 584, color 114, app 1899. The full self-test
+   940/940, golden images 37/37. Self-test `orbit-shape` 40/40: Mean step and Path length against
+   core's `ShapeSum` in arbitrary precision in every loop (direct, df32, floatexp with BLA, without
+   the series, without BLA, a tail of 256), 0.00% of the spread at the median; the inside, 192
+   pixels a case (every inside pixel, evenly thinned): the set at 1.8x in the direct loop (Path
+   length, Mean step, Spikes, Path length with a tail of 64) 0.00%; the period-159 minibrot at 3e6x
+   in df32, 0.05% (Path length) and 0.25% (Mean step) of the inside's fitted span, one histogram
+   bucket there (the inside's own spread 0.0004 and 0.0019: a deep minibrot's orbits all follow one
+   cycle, so its inside is one color). Sabotaged (no fold), four inside cases fail, up to 122% of the
+   span, and the minibrot's inside spreads 8.7: a picture of when each orbit happened to repeat.
+   `--gputest` as main's. The full English walk 344 steps, 339 pass, beta.5's five warnings, no
+   failure (the two new steps `inside-shape-solid`, `inside-shape`: the inside changes by 122 and
+   spreads 49 in luma, the outside by 0.01, no pass, the window measured). Warm timing at 96x60 against main's standard build: Smooth frames equal
+   (3.5 ms direct, 36 ms df32), shape frames 2-3% slower (12.0 against 11.6 ms, 57.7 against 56.4).
+   Pictures: the overview's main cardioid rings by Path length, as the prototype's did; the
+   seahorse valley's outside a smooth field with ripple bands; the minibrot's inside one color.
+8. **Not checked:** PLUTO's cards; DX12 (an orbit-shape frame spends minutes in FXC, §14); the
+   translations are drafts, as the rest.
