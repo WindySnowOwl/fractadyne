@@ -4979,6 +4979,8 @@ chunks={chunk_passes} steps={occupancy}"
     })
 }
 
+mod gather;
+pub use gather::*;
 /// Raw iteration data for a **list of pixels** rather than a rectangle — the result of
 /// [`render_iter_gather`].
 pub struct GatherResult {
