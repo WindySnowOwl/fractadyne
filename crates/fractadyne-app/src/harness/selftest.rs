@@ -389,8 +389,16 @@ struct GroupTally {
     errors: u64,
 }
 
-/// The group open now: its tag and the refusal / reported / skipped / error counts when it opened.
-static GROUP_OPEN: std::sync::Mutex<Option<(String, u64, u64, u64, u64)>> = std::sync::Mutex::new(None);
+/// The group open now: its tag and the counters' readings when it opened, so [`close_group`] can
+/// take the differences.
+struct GroupOpen {
+    tag: String,
+    refused: u64,
+    reported: u64,
+    skipped: u64,
+    errors: u64,
+}
+static GROUP_OPEN: std::sync::Mutex<Option<GroupOpen>> = std::sync::Mutex::new(None);
 /// Closed groups, one row per tag (a tag that opens again adds to its row), in first-seen order.
 static GROUP_TALLIES: std::sync::Mutex<Vec<GroupTally>> = std::sync::Mutex::new(Vec::new());
 /// Checks pushed, and of them skipped (`push_ran`).
@@ -418,13 +426,13 @@ pub(crate) fn gpu_error(e: &fractadyne_gpu::GpuError, what: &str) {
 fn close_group() {
     use std::sync::atomic::Ordering::Relaxed;
     let open = GROUP_OPEN.lock().unwrap_or_else(|e| e.into_inner()).take();
-    if let Some((tag, r0, n0, s0, e0)) = open {
+    if let Some(o) = open {
         let t = GroupTally {
-            tag,
-            refused: fractadyne_gpu::dispatch_guard::refusals() - r0,
-            reported: REPORTED.load(Relaxed) - n0,
-            skipped: SKIPPED.load(Relaxed) - s0,
-            errors: RENDER_ERRORS.load(Relaxed) - e0,
+            tag: o.tag,
+            refused: fractadyne_gpu::dispatch_guard::refusals() - o.refused,
+            reported: REPORTED.load(Relaxed) - o.reported,
+            skipped: SKIPPED.load(Relaxed) - o.skipped,
+            errors: RENDER_ERRORS.load(Relaxed) - o.errors,
         };
         let mut groups = GROUP_TALLIES.lock().unwrap_or_else(|e| e.into_inner());
         add_tally(&mut groups, t);
@@ -448,13 +456,13 @@ fn add_tally(groups: &mut Vec<GroupTally>, t: GroupTally) {
 fn enter_group(tag: &str) {
     use std::sync::atomic::Ordering::Relaxed;
     close_group();
-    *GROUP_OPEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((
-        tag.to_string(),
-        fractadyne_gpu::dispatch_guard::refusals(),
-        REPORTED.load(Relaxed),
-        SKIPPED.load(Relaxed),
-        RENDER_ERRORS.load(Relaxed),
-    ));
+    *GROUP_OPEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(GroupOpen {
+        tag: tag.to_string(),
+        refused: fractadyne_gpu::dispatch_guard::refusals(),
+        reported: REPORTED.load(Relaxed),
+        skipped: SKIPPED.load(Relaxed),
+        errors: RENDER_ERRORS.load(Relaxed),
+    });
 }
 
 /// The groups the guard refused a pass in, or a render failed with a GPU error in, the goldens

@@ -647,7 +647,7 @@ fn spawn_listener(listener: std::net::TcpListener, key: Arc<FarmKey>, me: Arc<Id
             let Some(ticket) = admission.admit(ip) else {
                 // Closed unanswered. Noted once, then every 100th time: a flood would otherwise
                 // fill the controller's own log.
-                if refused_full % 100 == 0 {
+                if refused_full.is_multiple_of(100) {
                     let _ = ev.send(CEv::Note(format!(
                         "connection from {} closed: {} connections are waiting for their handshake already (the limit is {PRE_HANDSHAKE_MAX}, {PRE_HANDSHAKE_PER_IP} an address)",
                         ip.map(|ip| ip.to_string()).unwrap_or_else(|| "?".into()),
