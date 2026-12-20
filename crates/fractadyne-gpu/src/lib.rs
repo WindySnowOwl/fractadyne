@@ -52,6 +52,8 @@ pub mod iter_split;
 pub mod atlas;
 pub use fusion::{detect_product_fusion, product_barrier, FusionVerdict};
 
+mod iter_uniform;
+pub use iter_uniform::*;
 /// The Rust/WGSL uniform-layout gate — see the module's own docs.
 #[cfg(test)]
 #[path = "../tests/unit/uniform_layout_tests.rs"]
