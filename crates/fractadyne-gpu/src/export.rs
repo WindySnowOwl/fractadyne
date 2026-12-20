@@ -2393,11 +2393,13 @@ pub fn warm_trap_chunks(device: &wgpu::Device) {
     }
 }
 
-struct TileChunker {
+mod chunker;
+pub(crate) use chunker::*;
+pub(crate) struct TileChunker {
     chunk_pipeline: wgpu::RenderPipeline,
-    resolve_pipeline: wgpu::RenderPipeline,
+    pub(crate) resolve_pipeline: wgpu::RenderPipeline,
     state: [Vec<wgpu::TextureView>; 2],
-    state_bg: [wgpu::BindGroup; 2],
+    pub(crate) state_bg: [wgpu::BindGroup; 2],
     /// Packed tails for the step-bounded tiles (see [`Packer`]); `None` when this render's tiles
     /// are not step-bounded, or packing is off (`TILE_PACK`).
     pack: Option<Packer>,
@@ -2413,7 +2415,7 @@ impl TileChunker {
     /// them and the export's shader is the fixed one. `masses`: the masses' term compiled in
     /// (`ExportRequest::masses_pipelines`); never with `steps`.
     #[allow(clippy::too_many_arguments)]
-    fn new(
+    pub(crate) fn new(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
         iter_bgl: &wgpu::BindGroupLayout,
@@ -2493,7 +2495,7 @@ impl TileChunker {
     /// figure for chunked tiles — GPU timestamps would cost a readback per pass for <1% accuracy).
     /// `max_work` records the largest `window × area` issued (nominal work).
     #[allow(clippy::too_many_arguments)]
-    fn run_tile(
+    pub(crate) fn run_tile(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -2604,7 +2606,7 @@ impl TileChunker {
     /// `running × step_cap`, the pixel-steps a pass was allowed, and `packs` counts the times the tile
     /// packed ([`Packer`]).
     #[allow(clippy::too_many_arguments)]
-    fn run_tile_steps(
+    pub(crate) fn run_tile_steps(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
