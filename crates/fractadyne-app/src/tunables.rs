@@ -409,6 +409,16 @@ pub(crate) fn instrument(name: &str) -> u32 {
     instruments().iter().find(|(n, _)| *n == name).map_or(0, |(_, v)| *v)
 }
 
+/// One `--set` arm: the knob's field set from the parsed value, the former value returned as the
+/// `was` text (hygiene stage 4b, APP-12: about 190 arms wrote these five tokens out by hand).
+macro_rules! knob {
+    ($c:ident . $f:ident, $parse:ident) => {{
+        let p = $c.$f;
+        $c.$f = $parse()?;
+        p.to_string()
+    }};
+}
+
 /// Apply `NAME=VALUE` pairs collected from `--set`. Call ONCE, before anything renders.
 ///
 /// Errors are fatal by design — a typo'd knob that silently did nothing would send a diagnosis
@@ -434,16 +444,12 @@ pub(crate) fn apply_overrides(pairs: &[(String, String)]) -> Result<(), String> 
                 .ok_or_else(|| format!("--set {key}: '{raw}' is not a positive integer"))
         };
         let was: String = match key.as_str() {
-            "TDR_BUDGET_MS" => { let p = c.tdr_budget_ms; c.tdr_budget_ms = f()?; p.to_string() }
-            "TDR_EXPLICIT_BUDGET_MS" => {
-                let p = c.tdr_explicit_budget_ms; c.tdr_explicit_budget_ms = f()?; p.to_string()
-            }
-            "TDR_LATENCY_ACCEPT_MS" => {
-                let p = c.tdr_latency_accept_ms; c.tdr_latency_accept_ms = f()?; p.to_string()
-            }
-            "TDR_GROW_MAX" => { let p = c.tdr_grow_max; c.tdr_grow_max = f()?; p.to_string() }
-            "TDR_SHRINK_MAX" => { let p = c.tdr_shrink_max; c.tdr_shrink_max = f()?; p.to_string() }
-            "TDR_LETHAL_MS" => { let p = c.tdr_lethal_ms; c.tdr_lethal_ms = f()?; p.to_string() }
+            "TDR_BUDGET_MS" => knob!(c.tdr_budget_ms, f),
+            "TDR_EXPLICIT_BUDGET_MS" => knob!(c.tdr_explicit_budget_ms, f),
+            "TDR_LATENCY_ACCEPT_MS" => knob!(c.tdr_latency_accept_ms, f),
+            "TDR_GROW_MAX" => knob!(c.tdr_grow_max, f),
+            "TDR_SHRINK_MAX" => knob!(c.tdr_shrink_max, f),
+            "TDR_LETHAL_MS" => knob!(c.tdr_lethal_ms, f),
             "REUSE_MAX_WRAPS" => {
                 let p = c.reuse_max_wraps;
                 let v = f()?;
@@ -477,28 +483,16 @@ pub(crate) fn apply_overrides(pairs: &[(String, String)]) -> Result<(), String> 
                 c.bla_eps = v;
                 p.to_string()
             }
-            "TDR_BOOTSTRAP_STEPS" => {
-                let p = c.tdr_bootstrap_steps; c.tdr_bootstrap_steps = u()?; p.to_string()
-            }
-            "TDR_BOOTSTRAP_MS" => {
-                let p = c.tdr_bootstrap_ms; c.tdr_bootstrap_ms = f()?; p.to_string()
-            }
-            "MODE_RATE_UNKNOWN_MARGIN" => {
-                let p = c.mode_rate_unknown_margin; c.mode_rate_unknown_margin = f()?; p.to_string()
-            }
-            "TDR_MIN_STEPS" => { let p = c.tdr_min_steps; c.tdr_min_steps = u()?; p.to_string() }
-            "TDR_STEPS_CEIL" => { let p = c.tdr_steps_ceil; c.tdr_steps_ceil = u()?; p.to_string() }
-            "EXPLICIT_STEPS_CEIL" => {
-                let p = c.explicit_steps_ceil; c.explicit_steps_ceil = u()?; p.to_string()
-            }
-            "MOTION_UNPRICED_MAX" => {
-                let p = c.motion_unpriced_max; c.motion_unpriced_max = u()?; p.to_string()
-            }
-            "EXPLICIT_DISPATCH_CAP" => {
-                let p = c.explicit_dispatch_cap; c.explicit_dispatch_cap = u()?; p.to_string()
-            }
-            "TDR_MAX_TILES" => { let p = c.tdr_max_tiles; c.tdr_max_tiles = u()?; p.to_string() }
-            "TDR_TILES_CEIL" => { let p = c.tdr_tiles_ceil; c.tdr_tiles_ceil = u()?; p.to_string() }
+            "TDR_BOOTSTRAP_STEPS" => knob!(c.tdr_bootstrap_steps, u),
+            "TDR_BOOTSTRAP_MS" => knob!(c.tdr_bootstrap_ms, f),
+            "MODE_RATE_UNKNOWN_MARGIN" => knob!(c.mode_rate_unknown_margin, f),
+            "TDR_MIN_STEPS" => knob!(c.tdr_min_steps, u),
+            "TDR_STEPS_CEIL" => knob!(c.tdr_steps_ceil, u),
+            "EXPLICIT_STEPS_CEIL" => knob!(c.explicit_steps_ceil, u),
+            "MOTION_UNPRICED_MAX" => knob!(c.motion_unpriced_max, u),
+            "EXPLICIT_DISPATCH_CAP" => knob!(c.explicit_dispatch_cap, u),
+            "TDR_MAX_TILES" => knob!(c.tdr_max_tiles, u),
+            "TDR_TILES_CEIL" => knob!(c.tdr_tiles_ceil, u),
             "PASS_FIXED_MS" => {
                 let p = c.pass_fixed_ms;
                 // The one tunable where 0 is a real value — "off", the proportional price — since

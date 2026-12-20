@@ -74,24 +74,15 @@ impl crate::FractadyneApp {
         ui.checkbox(&mut self.coloring.shape_tail, tr!(panel_stripe_tail))
             .on_hover_text(tr!(panel_shape_tail_hover));
         if self.coloring.shape_tail {
-            let r = labelled(ui, &tr!(panel_tail_length), |ui| {
+            reset_row(ui, &tr!(panel_tail_length), id::panel_shape_tail_length_hover, &mut self.coloring.shape_tail_len, fractadyne_state::ColoringSpec::default().shape_tail_len, |ui, v| {
                 ui.add(
-                    egui::Slider::new(&mut self.coloring.shape_tail_len, 4..=1024)
+                    egui::Slider::new(v, 4..=1024)
                         .logarithmic(true)
                         .suffix(format!(" {}", tr!(panel_tail_length_unit)))
                         .custom_formatter(|n, _| crate::grouped_count(n))
                         .custom_parser(crate::parse_grouped_number),
                 )
             });
-            if slider_double_clicked(&r) {
-                self.coloring.shape_tail_len =
-                    fractadyne_state::ColoringSpec::default().shape_tail_len;
-            }
-            r.on_hover_text(format!(
-                "{}\n\n{}",
-                tr!(panel_shape_tail_length_hover),
-                tr!(panel_double_click_reset)
-            ));
         }
     }
 
@@ -117,24 +108,16 @@ impl crate::FractadyneApp {
         });
         self.reveal_mark(ui, id::panel_band_texture, &r);
         if self.coloring.band_texture != BandTexture::None {
-            let r = labelled(ui, &tr!(panel_band_texture_amount), |ui| {
-                ui.add(egui::Slider::new(&mut self.coloring.band_texture_amount, crate::slider_range::BAND_TEXTURE_AMOUNT))
+            reset_row(ui, &tr!(panel_band_texture_amount), id::panel_band_texture_amount_hover, &mut self.coloring.band_texture_amount, fractadyne_core::coloring::BAND_TEXTURE_AMOUNT_DEFAULT, |ui, v| {
+                ui.add(egui::Slider::new(v, crate::slider_range::BAND_TEXTURE_AMOUNT))
             });
-            if slider_double_clicked(&r) {
-                self.coloring.band_texture_amount = fractadyne_core::coloring::BAND_TEXTURE_AMOUNT_DEFAULT;
-            }
-            r.on_hover_text(format!("{}\n\n{}", tr!(panel_band_texture_amount_hover), tr!(panel_double_click_reset)));
             // E2: only near the set.
-            let r = labelled(ui, &tr!(panel_band_texture_near), |ui| {
+            reset_row(ui, &tr!(panel_band_texture_near), id::panel_band_texture_near_hover, &mut self.coloring.band_texture_near, 0.0, |ui, v| {
                 ui.add(
-                    egui::Slider::new(&mut self.coloring.band_texture_near, crate::slider_range::BAND_TEXTURE_NEAR)
+                    egui::Slider::new(v, crate::slider_range::BAND_TEXTURE_NEAR)
                         .suffix(" px"),
                 )
             });
-            if slider_double_clicked(&r) {
-                self.coloring.band_texture_near = 0.0;
-            }
-            r.on_hover_text(format!("{}\n\n{}", tr!(panel_band_texture_near_hover), tr!(panel_double_click_reset)));
         }
     }
 
@@ -180,20 +163,12 @@ impl crate::FractadyneApp {
                 .response
                 .on_hover_text(tr!(panel_stat_layer_blend_hover));
         });
-        let r = labelled(ui, &tr!(panel_stat_layer_contrast), |ui| {
-            ui.add(egui::Slider::new(&mut self.coloring.stat_layer_contrast, crate::slider_range::STAT_LAYER_CONTRAST))
+        reset_row(ui, &tr!(panel_stat_layer_contrast), id::panel_stat_layer_contrast_hover, &mut self.coloring.stat_layer_contrast, fractadyne_core::coloring::LAYER_CONTRAST_DEFAULT, |ui, v| {
+            ui.add(egui::Slider::new(v, crate::slider_range::STAT_LAYER_CONTRAST))
         });
-        if slider_double_clicked(&r) {
-            self.coloring.stat_layer_contrast = fractadyne_core::coloring::LAYER_CONTRAST_DEFAULT;
-        }
-        r.on_hover_text(format!("{}\n\n{}", tr!(panel_stat_layer_contrast_hover), tr!(panel_double_click_reset)));
-        let r = labelled(ui, &tr!(panel_stat_layer_opacity), |ui| {
-            ui.add(egui::Slider::new(&mut self.coloring.stat_layer_opacity, crate::slider_range::STAT_LAYER_OPACITY))
+        reset_row(ui, &tr!(panel_stat_layer_opacity), id::panel_stat_layer_opacity_hover, &mut self.coloring.stat_layer_opacity, 1.0, |ui, v| {
+            ui.add(egui::Slider::new(v, crate::slider_range::STAT_LAYER_OPACITY))
         });
-        if slider_double_clicked(&r) {
-            self.coloring.stat_layer_opacity = 1.0;
-        }
-        r.on_hover_text(format!("{}\n\n{}", tr!(panel_stat_layer_opacity_hover), tr!(panel_double_click_reset)));
     }
 
     /// The Smooth method's statistic bump (coloring plan E4): which statistic is read as a height,
@@ -220,13 +195,9 @@ impl crate::FractadyneApp {
         if self.coloring.stat_bump == BandTexture::None {
             return;
         }
-        let r = labelled(ui, &tr!(panel_stat_bump_height), |ui| {
-            ui.add(egui::Slider::new(&mut self.coloring.stat_bump_height, crate::slider_range::STAT_BUMP_HEIGHT).suffix(" px"))
+        reset_row(ui, &tr!(panel_stat_bump_height), id::panel_stat_bump_height_hover, &mut self.coloring.stat_bump_height, fractadyne_core::coloring::BUMP_HEIGHT_DEFAULT, |ui, v| {
+            ui.add(egui::Slider::new(v, crate::slider_range::STAT_BUMP_HEIGHT).suffix(" px"))
         });
-        if slider_double_clicked(&r) {
-            self.coloring.stat_bump_height = fractadyne_core::coloring::BUMP_HEIGHT_DEFAULT;
-        }
-        r.on_hover_text(format!("{}\n\n{}", tr!(panel_stat_bump_height_hover), tr!(panel_double_click_reset)));
     }
 
     /// The Smooth method's gloss (coloring plan E5): which statistic sets how strong the relief
@@ -329,13 +300,9 @@ impl crate::FractadyneApp {
             .on_hover_text(tr!(panel_binary_decomposition_hover));
         self.reveal_mark(ui, id::panel_binary_decomposition, &r);
         if self.coloring.binary_decomposition {
-            let r = labelled(ui, &tr!(panel_binary_decomposition_strength), |ui| {
-                ui.add(egui::Slider::new(&mut self.coloring.binary_strength, crate::slider_range::BINARY_STRENGTH))
+            reset_row(ui, &tr!(panel_binary_decomposition_strength), id::panel_binary_decomposition_strength_hover, &mut self.coloring.binary_strength, fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT, |ui, v| {
+                ui.add(egui::Slider::new(v, crate::slider_range::BINARY_STRENGTH))
             });
-            if slider_double_clicked(&r) {
-                self.coloring.binary_strength = fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT;
-            }
-            r.on_hover_text(format!("{}\n\n{}", tr!(panel_binary_decomposition_strength_hover), tr!(panel_double_click_reset)));
         }
     }
 
@@ -344,19 +311,15 @@ impl crate::FractadyneApp {
     fn trap_tail_rows(&mut self, ui: &mut egui::Ui) {
         ui.checkbox(&mut self.coloring.trap_tail, tr!(panel_trap_tail)).on_hover_text(tr!(panel_trap_tail_hover));
         if self.coloring.trap_tail {
-            let r = labelled(ui, &tr!(panel_tail_length), |ui| {
+            reset_row(ui, &tr!(panel_tail_length), id::panel_trap_tail_length_hover, &mut self.coloring.trap_tail_len, fractadyne_state::ColoringSpec::default().trap_tail_len, |ui, v| {
                 ui.add(
-                    egui::Slider::new(&mut self.coloring.trap_tail_len, crate::slider_range::TRAP_TAIL_PANEL)
+                    egui::Slider::new(v, crate::slider_range::TRAP_TAIL_PANEL)
                         .logarithmic(true)
                         .suffix(format!(" {}", tr!(panel_tail_length_unit)))
                         .custom_formatter(|n, _| crate::grouped_count(n))
                         .custom_parser(crate::parse_grouped_number),
                 )
             });
-            if slider_double_clicked(&r) {
-                self.coloring.trap_tail_len = fractadyne_state::ColoringSpec::default().trap_tail_len;
-            }
-            r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_tail_length_hover), tr!(panel_double_click_reset)));
         }
         if self.trap_fit_offered() {
             self.trap_fit_row(ui);
@@ -528,61 +491,37 @@ fn trap_place_rows(
         r.on_hover_text(&pivot_hover);
     }
     if place.turns(shape) {
-        let r = labelled(ui, &tr!(panel_trap_rotation), |ui| {
+        reset_row(ui, &tr!(panel_trap_rotation), id::panel_trap_rotation_hover, &mut place.rotation, reset.rotation, |ui, v| {
             ui.add(
-                kept_slider(&mut place.rotation, crate::slider_range::TRAP_ROTATION, 1).suffix("°"),
+                kept_slider(v, crate::slider_range::TRAP_ROTATION, 1).suffix("°"),
             )
         });
-        if slider_double_clicked(&r) {
-            place.rotation = reset.rotation;
-        }
-        r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_rotation_hover), tr!(panel_double_click_reset)));
     }
     if spec.sized {
-        let r = labelled(ui, &tr!(panel_trap_size), |ui| {
-            ui.add(egui::Slider::new(&mut place.size, crate::slider_range::TRAP_SIZE).logarithmic(true))
+        reset_row(ui, &tr!(panel_trap_size), id::panel_trap_size_hover, &mut place.size, reset.size, |ui, v| {
+            ui.add(egui::Slider::new(v, crate::slider_range::TRAP_SIZE).logarithmic(true))
         });
-        if slider_double_clicked(&r) {
-            place.size = reset.size;
-        }
-        r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_size_hover), tr!(panel_double_click_reset)));
     }
     // The square wave's harmonics (user 2026-11-25).
     if spec.harmonic {
-        let r = labelled(ui, &tr!(panel_trap_harmonics), |ui| {
-            ui.add(egui::Slider::new(&mut place.harmonics, crate::slider_range::TRAP_HARMONICS))
+        reset_row(ui, &tr!(panel_trap_harmonics), id::panel_trap_harmonics_hover, &mut place.harmonics, reset.harmonics, |ui, v| {
+            ui.add(egui::Slider::new(v, crate::slider_range::TRAP_HARMONICS))
         });
-        if slider_double_clicked(&r) {
-            place.harmonics = reset.harmonics;
-        }
-        r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_harmonics_hover), tr!(panel_double_click_reset)));
     }
     // The sine wave's overlaid harmonics (user 2026-11-25).
     if spec.overlaid {
-        let r = labelled(ui, &tr!(panel_trap_harmonics), |ui| {
-            ui.add(egui::Slider::new(&mut place.sine_harmonics, crate::slider_range::TRAP_HARMONICS))
+        reset_row(ui, &tr!(panel_trap_harmonics), id::panel_trap_sine_harmonics_hover, &mut place.sine_harmonics, reset.sine_harmonics, |ui, v| {
+            ui.add(egui::Slider::new(v, crate::slider_range::TRAP_HARMONICS))
         });
-        if slider_double_clicked(&r) {
-            place.sine_harmonics = reset.sine_harmonics;
-        }
-        r.on_hover_text(format!("{}\n\n{}", tr!(panel_trap_sine_harmonics_hover), tr!(panel_double_click_reset)));
     }
     // The ripples' rings (coloring plan §12).
     if shape == fractadyne_core::coloring::TrapType::Ripples {
-        let r = labelled(ui, &tr!(panel_trap_rings), |ui| {
+        reset_row(ui, &tr!(panel_trap_rings), id::panel_trap_rings_hover, &mut place.waves.rings, reset.waves.rings, |ui, v| {
             ui.add(egui::Slider::new(
-                &mut place.waves.rings,
+                v,
                 crate::slider_range::TRAP_RINGS,
             ))
         });
-        if slider_double_clicked(&r) {
-            place.waves.rings = reset.waves.rings;
-        }
-        r.on_hover_text(format!(
-            "{}\n\n{}",
-            tr!(panel_trap_rings_hover),
-            tr!(panel_double_click_reset)
-        ));
     }
     // The vibrating ring's wave, lobes and amplitude (coloring plan §12).
     if shape == fractadyne_core::coloring::TrapType::RingWave {
@@ -603,68 +542,36 @@ fn trap_place_rows(
             .inner
         });
         r.on_hover_text(tr!(panel_trap_wave_hover));
-        let r = labelled(ui, &tr!(panel_trap_lobes), |ui| {
+        reset_row(ui, &tr!(panel_trap_lobes), id::panel_trap_lobes_hover, &mut w.lobes, reset.waves.lobes, |ui, v| {
             ui.add(egui::Slider::new(
-                &mut w.lobes,
+                v,
                 crate::slider_range::TRAP_LOBES,
             ))
         });
-        if slider_double_clicked(&r) {
-            w.lobes = reset.waves.lobes;
-        }
-        r.on_hover_text(format!(
-            "{}\n\n{}",
-            tr!(panel_trap_lobes_hover),
-            tr!(panel_double_click_reset)
-        ));
-        let r = labelled(ui, &tr!(panel_trap_amplitude), |ui| {
+        reset_row(ui, &tr!(panel_trap_amplitude), id::panel_trap_amplitude_hover, &mut w.amplitude, reset.waves.amplitude, |ui, v| {
             ui.add(kept_slider(
-                &mut w.amplitude,
+                v,
                 crate::slider_range::TRAP_AMPLITUDE,
                 2,
             ))
         });
-        if slider_double_clicked(&r) {
-            w.amplitude = reset.waves.amplitude;
-        }
-        r.on_hover_text(format!(
-            "{}\n\n{}",
-            tr!(panel_trap_amplitude_hover),
-            tr!(panel_double_click_reset)
-        ));
     }
     // The vibrating polygon's sides, edge mode, edges' motion and amplitude (coloring plan §12).
     if shape == fractadyne_core::coloring::TrapType::PolygonWave {
         use fractadyne_core::coloring::EdgeMotion;
         let w = &mut place.waves;
-        let r = labelled(ui, &tr!(panel_trap_sides), |ui| {
+        reset_row(ui, &tr!(panel_trap_sides), id::panel_trap_sides_hover, &mut w.sides, reset.waves.sides, |ui, v| {
             ui.add(egui::Slider::new(
-                &mut w.sides,
+                v,
                 crate::slider_range::TRAP_SIDES,
             ))
         });
-        if slider_double_clicked(&r) {
-            w.sides = reset.waves.sides;
-        }
-        r.on_hover_text(format!(
-            "{}\n\n{}",
-            tr!(panel_trap_sides_hover),
-            tr!(panel_double_click_reset)
-        ));
-        let r = labelled(ui, &tr!(panel_trap_edge_mode), |ui| {
+        reset_row(ui, &tr!(panel_trap_edge_mode), id::panel_trap_edge_mode_hover, &mut w.edge_mode, reset.waves.edge_mode, |ui, v| {
             ui.add(egui::Slider::new(
-                &mut w.edge_mode,
+                v,
                 crate::slider_range::TRAP_EDGE_MODE,
             ))
         });
-        if slider_double_clicked(&r) {
-            w.edge_mode = reset.waves.edge_mode;
-        }
-        r.on_hover_text(format!(
-            "{}\n\n{}",
-            tr!(panel_trap_edge_mode_hover),
-            tr!(panel_double_click_reset)
-        ));
         // Alternately needs even sides; with odd ones it is grayed out, and its reason is said under it
         // (⛔egui shows no hover text on a disabled widget).
         let even = w.sides.is_multiple_of(2);
@@ -700,17 +607,9 @@ fn trap_place_rows(
             value_note(ui, tr!(panel_trap_edges_alternate_odd));
         }
         let top = fractadyne_core::coloring::polygon_amplitude_max(w.sides);
-        let r = labelled(ui, &tr!(panel_trap_amplitude), |ui| {
-            ui.add(kept_slider(&mut w.amplitude, 0.0..=top, 2))
+        reset_row(ui, &tr!(panel_trap_amplitude), id::panel_trap_amplitude_polygon_hover, &mut w.amplitude, reset.waves.amplitude.min(top), |ui, v| {
+            ui.add(kept_slider(v, 0.0..=top, 2))
         });
-        if slider_double_clicked(&r) {
-            w.amplitude = reset.waves.amplitude.min(top);
-        }
-        r.on_hover_text(format!(
-            "{}\n\n{}",
-            tr!(panel_trap_amplitude_polygon_hover),
-            tr!(panel_double_click_reset)
-        ));
     }
     // The drum (coloring plan §12): round or square; the round drum's mode (m, n), its diameters and its
     // circles, or the square plate's m and n, kept apart; then either's second mode, kept apart from the
@@ -974,6 +873,30 @@ pub(crate) fn edge_curve_label(c: fractadyne_core::coloring::EdgeCurve) -> Strin
         E::Smooth => tr!(edge_curve_smooth),
         E::Hard => tr!(edge_curve_hard),
     }
+}
+
+/// A labelled slider row that resets to `default` on a double-click, with the hover text that says
+/// so: the row the panel draws some sixty times (hygiene stage 4b, UI-03). `add` builds the widget
+/// over the value (`egui::Slider::new(v, range)`, `kept_slider(v, ..)`); the row's label and hover
+/// are the panel's messages. The hover text is built only while the row is hovered (UI-04: it was
+/// formatted every frame for every row, two catalog lookups each).
+pub(crate) fn reset_row<T: Copy>(
+    ui: &mut egui::Ui,
+    label: &str,
+    hover: crate::i18n::Msg,
+    value: &mut T,
+    default: T,
+    add: impl FnOnce(&mut egui::Ui, &mut T) -> egui::Response,
+) -> egui::Response {
+    let r = labelled(ui, label, |ui| add(ui, value));
+    if slider_double_clicked(&r) {
+        *value = default;
+    }
+    r.on_hover_ui(|ui| {
+        // As `on_hover_text` lays a tooltip out (egui 0.31: the width cap, then a label).
+        ui.set_max_width(ui.spacing().tooltip_width);
+        ui.label(format!("{}\n\n{}", crate::i18n::text(hover), tr!(panel_double_click_reset)));
+    })
 }
 
 /// Whether `r`, a slider's response, was double-clicked: on its value box, or on its handle or track.
@@ -1920,19 +1843,15 @@ impl FractadyneApp {
                         .on_hover_text(tr!(panel_stripe_tail_hover));
                     self.reveal_mark(ui, id::panel_stripe_tail, &r);
                     if self.coloring.stripe_tail {
-                        let r = labelled(ui, &tr!(panel_tail_length), |ui| {
+                        reset_row(ui, &tr!(panel_tail_length), id::panel_tail_length_hover, &mut self.coloring.stripe_tail_len, fractadyne_state::ColoringSpec::default().stripe_tail_len, |ui, v| {
                             ui.add(
-                                egui::Slider::new(&mut self.coloring.stripe_tail_len, 4..=1024)
+                                egui::Slider::new(v, 4..=1024)
                                     .logarithmic(true)
                                     .suffix(format!(" {}", tr!(panel_tail_length_unit)))
                                     .custom_formatter(|n, _| crate::grouped_count(n))
                                     .custom_parser(crate::parse_grouped_number),
                             )
                         });
-                        if slider_double_clicked(&r) {
-                            self.coloring.stripe_tail_len = fractadyne_state::ColoringSpec::default().stripe_tail_len;
-                        }
-                        r.on_hover_text(format!("{}\n\n{}", tr!(panel_tail_length_hover), tr!(panel_double_click_reset)));
                     }
                 }
                 // What of the orbit's shape colors the outside, and its tail (F3): also for a

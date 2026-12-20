@@ -1031,6 +1031,46 @@ impl FractadyneApp {
         }
     }
 
+    /// The Shift+drag zoom box, one frame of it, for the pane `is_julia` names: follows the pointer,
+    /// draws the box above the fractal paint, and when the drag ends clears the box and returns the
+    /// zoom it asks for (the box's center in pixels and its width as a factor, < 1 zooming in), or
+    /// `None` for a tiny box (an accidental Shift-click). The first value is whether a box is live
+    /// for this pane after this frame. The single view and the dual view each wrote this out
+    /// (hygiene stage 4b, UI-12).
+    pub(crate) fn zoom_box_step(
+        &mut self,
+        ctx: &egui::Context,
+        resp: &egui::Response,
+        rect: egui::Rect,
+        ppp: f64,
+        is_julia: bool,
+    ) -> (bool, Option<(f64, f64, f64)>) {
+        let Some(zb) = self.pointer.zoom_box.as_mut().filter(|z| z.is_julia == is_julia) else {
+            return (false, None);
+        };
+        if let Some(cur) = resp.interact_pointer_pos() {
+            zb.end = cur;
+        }
+        let boxr = aspect_zoom_box(zb.start, zb.end, rect);
+        // Foreground layer so the box draws above the fractal paint callback.
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("fract_zoom_box")));
+        painter.rect_filled(boxr, egui::CornerRadius::ZERO, egui::Color32::from_rgba_unmultiplied(0xE0, 0xA0, 0x30, 32));
+        painter.rect_stroke(boxr, egui::CornerRadius::ZERO, egui::Stroke::new(1.5_f32, BRAND_ACCENT), egui::StrokeKind::Inside);
+        if resp.drag_stopped() {
+            // Ignore a tiny box (an accidental Shift-click).
+            let zoom = (boxr.width() > 6.0 && boxr.height() > 6.0).then(|| {
+                (
+                    (boxr.center().x - rect.min.x) as f64 * ppp,
+                    (boxr.center().y - rect.min.y) as f64 * ppp,
+                    (boxr.width() / rect.width()) as f64,
+                )
+            });
+            self.pointer.zoom_box = None;
+            return (false, zoom);
+        }
+        (true, None)
+    }
+
     /// Central fractal area: the render callback (or dual view), pan / zoom / click input, the
     /// orbit overlay, plus the watermark, guided-tour annotations, minimap, gradient editor,
     /// and help overlay drawn on top of it.
@@ -1128,43 +1168,12 @@ impl FractadyneApp {
                         self.pointer.zoom_box = Some(ZoomBox { start: p, end: p, is_julia: false });
                     }
                 }
-                let mut zoom_boxing = false;
-                if self.pointer.zoom_box.as_ref().is_some_and(|z| !z.is_julia) {
-                    zoom_boxing = true;
-                    if let Some(cur) = response.interact_pointer_pos() {
-                        self.pointer.zoom_box.as_mut().unwrap().end = cur;
-                    }
-                    let zb = self.pointer.zoom_box.as_ref().unwrap();
-                    let boxr = aspect_zoom_box(zb.start, zb.end, rect);
-                    // Foreground layer so the box draws above the fractal paint callback.
-                    let painter = ctx.layer_painter(egui::LayerId::new(
-                        egui::Order::Foreground,
-                        egui::Id::new("fract_zoom_box"),
-                    ));
-                    painter.rect_filled(
-                        boxr,
-                        egui::CornerRadius::ZERO,
-                        egui::Color32::from_rgba_unmultiplied(0xE0, 0xA0, 0x30, 32),
-                    );
-                    painter.rect_stroke(
-                        boxr,
-                        egui::CornerRadius::ZERO,
-                        egui::Stroke::new(1.5_f32, BRAND_ACCENT),
-                        egui::StrokeKind::Inside,
-                    );
-                    if response.drag_stopped() {
-                        if boxr.width() > 6.0 && boxr.height() > 6.0 {
-                            let bcx = (boxr.center().x - rect.min.x) as f64 * ppp;
-                            let bcy = (boxr.center().y - rect.min.y) as f64 * ppp;
-                            let factor = (boxr.width() / rect.width()) as f64; // < 1 ⇒ zoom in
-                            let (w, h) = (self.viewport.width_px, self.viewport.height_px);
-                            self.viewport.pan_pixels(w * 0.5 - bcx, h * 0.5 - bcy);
-                            self.viewport.zoom_at(w * 0.5, h * 0.5, factor);
-                            self.pointer.settle_t[0] = ctx.input(|i| i.time);
-                        }
-                        self.pointer.zoom_box = None;
-                        zoom_boxing = false;
-                    }
+                let (zoom_boxing, zoom) = self.zoom_box_step(ctx, &response, rect, ppp, false);
+                if let Some((bcx, bcy, factor)) = zoom {
+                    let (w, h) = (self.viewport.width_px, self.viewport.height_px);
+                    self.viewport.pan_pixels(w * 0.5 - bcx, h * 0.5 - bcy);
+                    self.viewport.zoom_at(w * 0.5, h * 0.5, factor);
+                    self.pointer.settle_t[0] = ctx.input(|i| i.time);
                 }
 
                 // Track the complex coordinate under the cursor (for the status bar).
