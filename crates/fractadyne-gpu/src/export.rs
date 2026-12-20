@@ -5950,6 +5950,8 @@ pub(crate) fn iter_set(
     Ok(IterSet { orbit_buf, counters_buf, counters_read, iter_bg })
 }
 
+mod color;
+pub use color::*;
 /// The color pass's uniform for coloring a `w × h` image from an `ss`-supersampled main target
 /// with `req`'s coloring and an uploaded LUT of `lut_len` entries: no reprojection, the
 /// one-tap filter. [`color_iter_buffer_ss`]'s, and the zoom-video assembler's, so a frame
