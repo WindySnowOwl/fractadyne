@@ -20,6 +20,8 @@ use crate::{FractadyneApp, RenderMode};
 /// Which screen a step forces on. Each is opened in isolation (all other dialogs closed first) so
 /// the screenshot shows exactly one thing.
 #[derive(Clone, Copy, Debug)]
+// `SnapshotScreen` is the screen-snapshot feature's own name, not a repeat of the enum's.
+#[allow(clippy::enum_variant_names)]
 enum Screen {
     Home,          // the plain view — menu bar, status bar, central fractal, no dialog
     RightPanel,    // the controls panel open over the view
@@ -2329,7 +2331,7 @@ impl FractadyneApp {
             }
         } else if !jd.settled_shot_done
             && jd.pending.is_none()
-            && jd.stopped_at.unwrap().elapsed().as_secs_f64() > jd.settle_s
+            && jd.stopped_at.is_some_and(|t| t.elapsed().as_secs_f64() > jd.settle_s)
         {
             jd.settled_shot_done = true;
             jd.pending = Some("settled.png".into());
@@ -3334,7 +3336,7 @@ impl FractadyneApp {
                                 let why = self.perf.gpu_ran_why[0];
                                 ut.tour_seen = Some(TourSeen {
                                     started: Some(Instant::now()),
-                                    passes: (why[0] + why[1]) as u64,
+                                    passes: (why[0] + why[1]),
                                     first_formula: self.custom.clone(),
                                     ..Default::default()
                                 });
@@ -3355,7 +3357,7 @@ impl FractadyneApp {
                         let why = self.perf.gpu_ran_why[0];
                         ut.tour_seen = Some(TourSeen {
                             started: Some(Instant::now()),
-                            passes: (why[0] + why[1]) as u64,
+                            passes: (why[0] + why[1]),
                             first_formula: self.custom.clone(),
                             ..Default::default()
                         });
@@ -3718,7 +3720,7 @@ impl FractadyneApp {
             seen.owed_since.get_or_insert(now);
         }
         let why = self.perf.gpu_ran_why[0];
-        let passes = (why[0] + why[1]) as u64;
+        let passes = why[0] + why[1];
         let started = passes > seen.passes;
         seen.passes = passes;
         seen.pictures += u32::from(started);
@@ -6298,7 +6300,8 @@ impl FractadyneApp {
                     let by: Vec<String> = names
                         .iter()
                         .enumerate()
-                        .filter_map(|(i, n)| (ran_why[i] > r.ran_why[i]).then(|| format!("{n} {}", ran_why[i] - r.ran_why[i])))
+                        .filter(|&(i, _)| ran_why[i] > r.ran_why[i])
+                        .map(|(i, n)| format!("{n} {}", ran_why[i] - r.ran_why[i]))
                         .collect();
                     format!("{}; iterations {} at inside-solid, {} here", if by.is_empty() { "none".into() } else { by.join(", ") }, r.iter_at_capture, self.perf.last_eff_iter)
                 });
@@ -8991,7 +8994,7 @@ impl FractadyneApp {
                 // first land before the tiles have drawn.
                 if let Some(m) = fractadyne_color::preset_by_id("mondrian") {
                     use crate::palette_preview::InsideRow;
-                    self.harness.uitest_pointer = std::iter::repeat(crate::UiPointer::OnInsideRow(InsideRow::Preset(m))).take(30).collect();
+                    self.harness.uitest_pointer = std::iter::repeat_n(crate::UiPointer::OnInsideRow(InsideRow::Preset(m)), 30).collect();
                 }
             }
             // The rabbit's Julia set filling the window at 1x, as `inside-solid` sets its view up
@@ -9748,7 +9751,7 @@ impl FractadyneApp {
                 self.dialogs.right_panel_open = true;
                 self.coloring.cycle = UITEST_SLIDER_FROM;
                 let clicks = if matches!(s, Screen::SliderClick) { 1 } else { 2 };
-                let mut q: std::collections::VecDeque<_> = std::iter::repeat(CycleTrackMove).take(6).collect();
+                let mut q: std::collections::VecDeque<_> = std::iter::repeat_n(CycleTrackMove, 6).collect();
                 for _ in 0..clicks {
                     q.push_back(CycleTrackPress);
                     q.push_back(CycleTrackRelease);
@@ -9806,7 +9809,7 @@ impl FractadyneApp {
                 };
                 // One event a frame, and the first land before the sheet has drawn (as the palette
                 // preview's): several, all to the same place.
-                self.harness.uitest_pointer = std::iter::repeat(crate::UiPointer::OnSheetCell(cell)).take(6).collect();
+                self.harness.uitest_pointer = std::iter::repeat_n(crate::UiPointer::OnSheetCell(cell), 6).collect();
             }
             // Nothing open (`uitest_apply` closed the sheet): the pointer leaves as well.
             Screen::MethodSheetPreviewRevert => {
@@ -10177,7 +10180,7 @@ impl FractadyneApp {
                     // One event a frame, and the first land before the list has drawn and are
                     // dropped (`life_pointer_event`), hence several; they all put the pointer in
                     // the same place, and the step's quiet period outlasts the preview's pause.
-                    self.harness.uitest_pointer = std::iter::repeat(OnPaletteRow(PaletteRow::Preset(1))).take(6).collect();
+                    self.harness.uitest_pointer = std::iter::repeat_n(OnPaletteRow(PaletteRow::Preset(1)), 6).collect();
                 } else {
                     // Nothing open (`uitest_apply` closed the list): the pointer leaves as well.
                     self.harness.uitest_pointer = [Gone].into_iter().collect();

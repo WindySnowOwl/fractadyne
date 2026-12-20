@@ -40,6 +40,8 @@ fn an_inconsistent_readback_saturates_instead_of_wrapping() {
     assert_eq!(grad_hist_from_slots(&slots)[0], 0);
 }
 
+const _: () = assert!(CTR_GRAD_HIST > CTR_GRAD_N, "the histogram must not overlap the gradient sum/count");
+
 #[test]
 fn the_histogram_fits_the_counter_buffer() {
     // The slot map: the step histogram, the escape histogram, then the step accounting's one count
@@ -64,7 +66,6 @@ fn the_histogram_fits_the_counter_buffer() {
     assert_eq!(crate::CTR_TRAP_HIST_IN + TRAP_HIST_BUCKETS, crate::CTR_BELOW_BASE);
     assert_eq!(crate::CTR_BELOW_BASE + 1, crate::CTR_STAT_HIST);
     assert_eq!(crate::CTR_STAT_HIST + 2 * crate::STAT_HIST_BUCKETS, COUNTER_SLOTS);
-    assert!(CTR_GRAD_HIST > CTR_GRAD_N, "the histogram must not overlap the gradient sum/count");
 }
 
 /// The shader's own copy of the step-accounting slots ("keep in sync"): a drift would add into

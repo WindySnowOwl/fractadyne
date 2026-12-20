@@ -322,9 +322,9 @@ mod imp {
         // into the frames that faulted (x64 unwinds through KiUserExceptionDispatcher).
         let n = unsafe { RtlCaptureStackBackTrace(0, FRAMES as u32, raw.as_mut_ptr(), std::ptr::null_mut()) } as usize;
         f.n_frames = n.min(FRAMES);
-        for i in 0..f.n_frames {
-            f.frames[i] = raw[i] as usize;
-            f.frame_module[i] = module_index(f, raw[i] as usize);
+        for (i, &r) in raw.iter().take(f.n_frames).enumerate() {
+            f.frames[i] = r as usize;
+            f.frame_module[i] = module_index(f, r as usize);
         }
         let at = f.address;
         f.fault_module = module_index(f, at);
@@ -349,7 +349,7 @@ mod imp {
         let (mut lo, mut hi) = (0usize, 0usize);
         // SAFETY: two out-parameters.
         unsafe { GetCurrentThreadStackLimits(&mut lo, &mut hi) };
-        if rsp < lo || rsp >= hi || rsp % 8 != 0 {
+        if rsp < lo || rsp >= hi || !rsp.is_multiple_of(8) {
             return;
         }
         let end = hi.min(rsp.saturating_add(STACK_SCAN_WORDS * 8));

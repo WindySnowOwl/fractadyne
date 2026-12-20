@@ -6,11 +6,11 @@ use crate::{commas, fmt_coord, grouped_count, parse_grouped_number};
 fn the_julia_parameter_rows_group_in_fives_like_the_centre() {
     // The Performance section's `julia c.re` / `julia c.im` rows now call `fmt_coord`, the status
     // bar's formatter, instead of `{:+.15}`. These are the parameter values from the 1.08e66 view.
-    assert_eq!(fmt_coord(-1.63181519400247554e-1), "-0.16318 15194 00248");
-    assert_eq!(fmt_coord(6.50116979262094108e-1), "+0.65011 69792 62094");
+    assert_eq!(fmt_coord(-1.6318151940024755e-1), "-0.16318 15194 00248");
+    assert_eq!(fmt_coord(6.501169792620941e-1), "+0.65011 69792 62094");
     // Same digits as before, only grouped: fifteen decimals either way.
-    let old = format!("{:+.15}", 6.50116979262094108e-1_f64);
-    assert_eq!(fmt_coord(6.50116979262094108e-1).replace(' ', ""), old);
+    let old = format!("{:+.15}", 6.501169792620941e-1_f64);
+    assert_eq!(fmt_coord(6.501169792620941e-1).replace(' ', ""), old);
 }
 
 #[test]

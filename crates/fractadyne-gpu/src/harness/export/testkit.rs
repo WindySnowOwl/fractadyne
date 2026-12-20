@@ -291,7 +291,7 @@ pub fn render_iter_chunked_timed(
                     store: wgpu::StoreOp::Store,
                 },
             });
-            let attachments: Vec<_> = state[write_set].iter().map(|v| attach(v)).collect();
+            let attachments: Vec<_> = state[write_set].iter().map(attach).collect();
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("chunked.chunk_pass"),
                 color_attachments: &attachments,

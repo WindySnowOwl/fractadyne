@@ -4070,7 +4070,6 @@ fn trap_waves_from(s: WaveSpec<'_>) -> fractadyne_core::coloring::TrapWaves {
         drum: drum.drum,
         mode: drum.mode,
         mode2: drum.mode2,
-        ..d
     }
 }
 
@@ -4275,8 +4274,8 @@ fn pick_segment(boundaries: &[f32], pos: f32) -> Option<usize> {
         return None;
     }
     let mut idx = 0usize;
-    for i in 0..n {
-        if pos >= boundaries[i] {
+    for (i, &b) in boundaries.iter().enumerate().take(n) {
+        if pos >= b {
             idx = i;
         }
     }
@@ -4851,7 +4850,7 @@ pub(crate) fn palette_anim_step(mode: PaletteAnim, offset: f32, dir: f32, step: 
 /// The separators `parse_size` splits on. Shared so a caller can ask "was a height SUPPLIED?"
 /// without re-listing the characters and drifting from the parser.
 pub(crate) fn size_has_separator(s: &str) -> bool {
-    s.contains(|c: char| c == 'x' || c == 'X' || c == '×')
+    s.contains(['x', 'X', '×'])
 }
 
 pub(crate) fn parse_size(s: &str) -> (Option<u32>, Option<u32>) {
@@ -12330,7 +12329,7 @@ impl FractadyneApp {
             }
         };
         let mut merged = merge3(&self.library_base.gradients, &self.saved_gradients, &theirs);
-        merged.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        merged.sort_by_key(|a| a.name.to_lowercase());
         let text = match toml::to_string_pretty(&GradientFile { gradient: merged.clone() }) {
             Ok(t) => t,
             Err(e) => {
@@ -12368,7 +12367,7 @@ impl FractadyneApp {
             Some(i) => self.saved_gradients[i] = entry,
             None => self.saved_gradients.push(entry),
         }
-        self.saved_gradients.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        self.saved_gradients.sort_by_key(|a| a.name.to_lowercase());
         // ⚠Only when it saved: this toast used to replace the failure's (review finding 10).
         if self.save_gradient_library() {
             self.queue_toast(tr!(app_toast_gradient_saved, name = name));
@@ -13192,7 +13191,7 @@ impl FractadyneApp {
         }
         let deepest_l2 = deepest / std::f64::consts::LN_2;
         let stops = home_stops(deepest_l2);
-        let steps = (!stops.is_empty()).then(|| HomeSteps { deepest_l2, stops, next: 0, arrived: None, finished: None });
+        let steps = (!stops.is_empty()).then_some(HomeSteps { deepest_l2, stops, next: 0, arrived: None, finished: None });
         // The glide after the stops covers what is left from the last one (`glide_from`).
         let glide_from = steps.as_ref().map_or(1.0, |s| HOME_SMOOTH_LOG2 / s.deepest_l2);
         self.home_anim = Some(HomeAnim {
@@ -14351,9 +14350,9 @@ impl FractadyneApp {
                 let i = y * w + x;
                 let mark = reticle_mark(x as f32 - cx, y as f32 - cy, r);
                 let mut rgb = [0u8; 3];
-                for k in 0..3 {
+                for (k, out) in rgb.iter_mut().enumerate() {
                     let c = res.pixels[i * 4 + k].clamp(0.0, 1.0);
-                    rgb[k] = (c.powf(1.0 / 2.2) * 255.0 + 0.5) as u8;
+                    *out = (c.powf(1.0 / 2.2) * 255.0 + 0.5) as u8;
                 }
                 // ⭐**The crosshair is stamped INTO the image, keyed to the pixel it covers.** It
                 // used to be four thin accent strokes painted over the top, which is invisible
@@ -14844,7 +14843,7 @@ impl FractadyneApp {
     fn apply_share_text(&mut self, ctx: &egui::Context) {
         let t = self.share.text.trim();
         if let Err(why) = location_text_verdict(t) {
-            self.share.msg = Some(why.into());
+            self.share.msg = Some(why);
             return;
         }
         let t = t.to_string();
@@ -14881,7 +14880,7 @@ impl FractadyneApp {
         let other = if boxed.is_empty() || crate::export::same_view(&boxed, &self.view_metadata()) {
             None
         } else if let Err(why) = location_text_verdict(&boxed) {
-            self.share.msg = Some(why.into());
+            self.share.msg = Some(why);
             return;
         } else {
             Some(boxed)
@@ -16516,12 +16515,11 @@ impl FractadyneApp {
                             self.store_segments(&g);
                             grad = self.editable_gradient();
                             changed = true;
-                        } else if resp.dragged() && self.coloring.rot_drag.is_some() {
-                            if self.rotate_drag_to(strip_pos(p.x, x0, w)) {
+                        } else if resp.dragged() && self.coloring.rot_drag.is_some()
+                            && self.rotate_drag_to(strip_pos(p.x, x0, w)) {
                                 grad = self.editable_gradient();
                                 changed = true;
                             }
-                        }
                     }
                     if resp.drag_stopped() {
                         self.coloring.drag_stop = None;
@@ -16742,12 +16740,11 @@ impl FractadyneApp {
                             self.store_segments(&g);
                             grad = self.editable_gradient();
                             changed = true;
-                        } else if resp.dragged() && self.coloring.rot_drag.is_some() {
-                            if self.rotate_drag_to(at) {
+                        } else if resp.dragged() && self.coloring.rot_drag.is_some()
+                            && self.rotate_drag_to(at) {
                                 grad = self.editable_gradient();
                                 changed = true;
                             }
-                        }
                     }
                     if resp.drag_stopped() {
                         self.coloring.drag_stop = None;
@@ -18355,8 +18352,8 @@ impl FractadyneApp {
                 .then(|| std::path::PathBuf::from(&path_saved))
                 .and_then(|p| coloring_hook::read_hook_file(&p).ok().map(|t| (t, p)));
             let restored = match from_file {
-                Some((file_text, path)) => self.coloring.hook.set_text(&file_text, Some(&params), Some(path)),
-                None => self.coloring.hook.set_text(&text, Some(&params), None),
+                Some((file_text, path)) => self.coloring.hook.set_text(&file_text, Some(params), Some(path)),
+                None => self.coloring.hook.set_text(text, Some(params), None),
             };
             if let Err(e) = restored {
                 diag::log_line("hook", &format!("the session's coloring hook does not build, so it is off: {e}"));
@@ -19337,7 +19334,7 @@ impl FractadyneApp {
             ("height", canvas_aspect / aspect)
         };
         // Below a quarter of a percent this is rounding in the aspect table, not a framing change.
-        (grow.1 > 1.0025).then(|| (grow.0, (grow.1 - 1.0) * 100.0))
+        (grow.1 > 1.0025).then_some((grow.0, (grow.1 - 1.0) * 100.0))
     }
 }
 
@@ -22536,6 +22533,8 @@ impl eframe::App for FractadyneApp {
             }
             // The `FRACTADYNE_DEAD_MAN_AT` instrument: this frame fires the dead-man unconditionally.
             let forced = crate::Perf::dead_man_at() > 0 && self.perf.frame_idx == crate::Perf::dead_man_at() as u64;
+            // `v` indexes several per-view arrays at once, not one slice.
+            #[allow(clippy::needless_range_loop)]
             for v in 0..views {
                 // Eight slow frames, or ONE in the lethal band (see `render::budget_blind_lethal`).
                 if !forced && !render::budget_blind(

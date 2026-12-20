@@ -202,7 +202,7 @@ impl FramePlacement {
 /// corner sample: the depths a frame reads span `depth − hi .. depth − lo`. The shader reads a
 /// sample nearer than half a sample at half a sample.
 pub fn sample_log2_span(w: u32, h: u32) -> (f64, f64) {
-    let near = |n: u32| -> f64 { if n % 2 == 0 { 0.5 } else { 0.0 } };
+    let near = |n: u32| -> f64 { if n.is_multiple_of(2) { 0.5 } else { 0.0 } };
     let lo = 0.5 * (near(w).powi(2) + near(h).powi(2)).max(0.25).log2();
     let (cx, cy) = (w as f64 / 2.0 - 0.5, h as f64 / 2.0 - 0.5);
     let hi = 0.5 * (cx * cx + cy * cy).max(0.25).log2();

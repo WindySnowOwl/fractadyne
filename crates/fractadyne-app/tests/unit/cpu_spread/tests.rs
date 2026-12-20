@@ -38,7 +38,7 @@ fn the_declined_cases_say_why() {
     cut.truncate(40);
     assert_eq!(spread_set(&cut), Err("an entry of an impossible size"));
     // Entries of other kinds (a cache's, here 32 bytes) are skipped over by their size.
-    let mut other = vec![0u8; 32];
+    let mut other = [0u8; 32];
     other[0..4].copy_from_slice(&2u32.to_le_bytes());
     other[4..8].copy_from_slice(&32u32.to_le_bytes());
     let mixed: Vec<u8> = other.iter().copied().chain(core(0b11, true, 0, 0)).chain(core(0b1100, true, 0, 0)).collect();

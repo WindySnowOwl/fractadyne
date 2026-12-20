@@ -139,8 +139,7 @@ fn the_u_space_tree_follows_the_u_steps_it_skips() {
     let dc = 1e-3 * view.exp2();
     let dcp = cmul(ab, (dc * 0.6, dc * 0.8));
     let plain = |mut du: (f64, f64), from: usize, n: usize| {
-        for i in from..from + n {
-            let u = uref[i];
+        for &u in &uref[from..from + n] {
             let t = cmul((2.0 * u.0, 2.0 * u.1), du);
             let sq = cmul(du, du);
             du = (t.0 + sq.0 + dcp.0, t.1 + sq.1 + dcp.1);
@@ -309,7 +308,7 @@ fn a_trivial_step_is_never_offered() {
     // L = 1 is an empty product (κ = 0, every limit infinite): it passes the model tests, and
     // must still never be chosen. A wide view of the main cardioid's center has nothing else.
     let orbit = orbit_f64(-0.1, 0.05, 200);
-    assert!(renorm_step(&orbit).map_or(true, |st| st.len >= RENORM_MIN_LEN), "{:?}", renorm_step(&orbit));
+    assert!(renorm_step(&orbit).is_none_or(|st| st.len >= RENORM_MIN_LEN), "{:?}", renorm_step(&orbit));
 }
 
 #[test]

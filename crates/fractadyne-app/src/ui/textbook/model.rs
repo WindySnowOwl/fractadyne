@@ -517,10 +517,10 @@ fn remap(carets: &mut [&mut Caret], prefix: &[(usize, u8)], f: impl Fn(Rel) -> (
 /// - a function's name before parentheses becomes a call (`sin` + `(z)` → `sin(z)`);
 /// - an exponent on an exponent raises the whole power: `(z²)³` (the text `z^2^3` is z^(2^3)).
 pub(crate) fn normalize(row: &mut Row, prefix: &mut Vec<(usize, u8)>, carets: &mut [&mut Caret]) {
-    for i in 0..row.len() {
-        for k in 0..row[i].arity() {
+    for (i, atom) in row.iter_mut().enumerate() {
+        for k in 0..atom.arity() {
             prefix.push((i, k));
-            if let Some(r) = row[i].child_mut(k) {
+            if let Some(r) = atom.child_mut(k) {
                 normalize(r, prefix, carets);
             }
             prefix.pop();

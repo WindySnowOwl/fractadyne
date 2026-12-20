@@ -2499,7 +2499,7 @@ impl TileChunker {
                         store: wgpu::StoreOp::Store,
                     },
                 });
-                let attachments: Vec<_> = self.state[write_set].iter().map(|v| attach(v)).collect();
+                let attachments: Vec<_> = self.state[write_set].iter().map(attach).collect();
                 let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("export.tilechunk_pass"),
                     color_attachments: &attachments,
@@ -2626,7 +2626,7 @@ impl TileChunker {
                     (Some(pk), Some(g)) => (&pk.state[1 - g.read], &pk.state_bg[g.read], [g.w, g.rows]),
                     _ => (&self.state[1 - read_set], &self.state_bg[read_set], grid),
                 };
-                let attachments: Vec<_> = write.iter().map(|v| attach(v)).collect();
+                let attachments: Vec<_> = write.iter().map(attach).collect();
                 let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("export.tilesteps_pass"),
                     color_attachments: &attachments,

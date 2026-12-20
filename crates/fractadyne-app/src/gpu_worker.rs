@@ -64,9 +64,10 @@ pub(crate) struct LiveDone {
     pub(crate) err: Option<String>,
 }
 
+/// Boxed: each carries a frame's whole parameter block (kilobytes), and the channel moves them.
 enum Work {
-    Sample(Job),
-    Live(LiveJob),
+    Sample(Box<Job>),
+    Live(Box<LiveJob>),
 }
 
 /// A finished (or failed, or canceled) [`Job`]. Every accepted job answers exactly once, so the
@@ -155,10 +156,10 @@ impl Worker {
                         }
                         answered = answered.saturating_add(1);
                         let job = match work {
-                            Work::Sample(job) => job,
+                            Work::Sample(job) => *job,
                             Work::Live(job) => {
                                 let _busy = crate::blinken::registry::busy(crate::blinken::registry::Role::Worker);
-                                let out = render_live(&device, &queue, &alive, &live_cancel, &mut twin, &mut pricer, job);
+                                let out = render_live(&device, &queue, &alive, &live_cancel, &mut twin, &mut pricer, *job);
                                 if live_done.send(out).is_err() {
                                     break; // the app has gone
                                 }
@@ -208,12 +209,12 @@ impl Worker {
 
     /// Queue `job`; `false` when the worker is gone (the caller renders that sample itself).
     pub(crate) fn submit(&self, job: Job) -> bool {
-        self.alive() && self.tx.send(Work::Sample(job)).is_ok()
+        self.alive() && self.tx.send(Work::Sample(Box::new(job))).is_ok()
     }
 
     /// Queue a motion refresh; `false` when the worker is gone.
     pub(crate) fn submit_live(&self, job: LiveJob) -> bool {
-        self.alive() && self.tx.send(Work::Live(job)).is_ok()
+        self.alive() && self.tx.send(Work::Live(Box::new(job))).is_ok()
     }
 
     /// Abandon every motion refresh up to `gen`, queued or rendering (each still answers).

@@ -822,7 +822,7 @@ fn group(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::with_capacity(s.len() + s.len() / 3);
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);
@@ -1636,7 +1636,7 @@ fn draw_tach(p: &Painter, layer: Layer, r: Rect, s: f32, e: &Engine) {
     let label = if mult >= 1.0 { format!("BLA ×{}", group(mult.round() as u64)) } else { "BLA —".to_owned() };
     paint::tabular(p, c + vec2(0.0, rr * 0.55), Align2::CENTER_CENTER, &label, face::dial(11.0 * s), ink::AMBER);
     // The odometer: the session's steps, twelve wheels, one layout.
-    let total = e.total_steps.max(0.0).min(9.99e14) as u128;
+    let total = e.total_steps.clamp(0.0, 9.99e14) as u128;
     let digits = format!("{:012}", total % 1_000_000_000_000);
     let font = face::dial(13.0 * s);
     let line_h = p.fonts(|f| f.row_height(&font));

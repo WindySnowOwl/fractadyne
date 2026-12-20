@@ -957,11 +957,7 @@ fn show_mode_round_trips_the_three_states() {
     // Entering the dual view must CLEAR `julia_mode`, not leave it set underneath: that flag
     // is what a session and an exported view record, so a stale `true` would reload a dual
     // view as a full-window Julia.
-    assert_eq!(
-        show_mode_flags(ShowMode::Both).1,
-        false,
-        "dual must not carry julia_mode"
-    );
+    assert!(!show_mode_flags(ShowMode::Both).1, "dual must not carry julia_mode");
 
     // ...but a pair written by an older build, or by hand, still has to read as what the
     // renderer actually draws — the dual path paints both panes whatever `julia_mode` says.
@@ -1758,7 +1754,7 @@ thumb = '..\..\evil'
     assert!(dir.join("bookmarks.unreadable-2.toml").is_file());
     // A clean file: everything, no notice, no copy.
     std::fs::write(&path, "[[bookmark]]\nname = \"a\"\nmeta = \"x\"\n").unwrap();
-    let (list, note) = load_library::<Bookmark>(Some(path.clone()), "bookmark", |n| format!("{n}"), || String::new());
+    let (list, note) = load_library::<Bookmark>(Some(path.clone()), "bookmark", |n| format!("{n}"), String::new);
     assert_eq!((list.len(), note), (1, None));
     assert!(!dir.join("bookmarks.unreadable-3.toml").exists());
     let _ = std::fs::remove_dir_all(&dir);

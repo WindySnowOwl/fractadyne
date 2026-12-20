@@ -37,6 +37,7 @@
 //!   - **capped** as STARVED, but the status bar reports the limit. Not a failure.
 //!   - **warn** ≥3 points blacker than either oracle, or the colored images differ by a mean of
 //!     ≥24/255 at the SAME blackness (color alone is not evidence of a defect at a dense deep field).
+//!
 //! Failures dump `live`/`truth`(/`truth4x`) PNGs so the difference can be looked at, not just read.
 //!
 //! Exit codes follow `crate::verdict`: 0 no drift from the blessed baseline, 2 drift (or, with no
@@ -207,7 +208,7 @@ impl Checkpoint {
     }
     /// Excess blackness over the 4× oracle, when it ran.
     fn starve_pt(&self) -> Option<f64> {
-        (self.ask4 > 0).then(|| (self.live_black - self.truth4_black) * 100.0)
+        (self.ask4 > 0).then_some((self.live_black - self.truth4_black) * 100.0)
     }
     fn grade(&self) -> Grade {
         grade(self.truth_ran, self.excess_black(), self.starve_pt(), self.srgb_mean, reports_the_limit(self.app_says))
@@ -458,8 +459,8 @@ impl FractadyneApp {
             if quick { " · oracle OFF (--quick)" } else { "" },
         );
         println!(
-            "  {:>7} {:<16} {:>9} {:>9} {:>8} {:>8} {:>7} {:>7} {:>8} {:>7}  {}",
-            "t", "keyframe", "zoom", "live blk", "truth", "4× ask", "Δblk", "sRGB", "iters", "stale", "verdict"
+            "  {:>7} {:<16} {:>9} {:>9} {:>8} {:>8} {:>7} {:>7} {:>8} {:>7}  verdict",
+            "t", "keyframe", "zoom", "live blk", "truth", "4× ask", "Δblk", "sRGB", "iters", "stale"
         );
         println!("  {}", "-".repeat(113));
 
@@ -725,7 +726,7 @@ impl FractadyneApp {
                         // Dump the images whenever the checkpoint fails — a number says a frame
                         // is wrong, an image says how — and at every checkpoint with
                         // `--dump-images`.
-                        let starve_pt = (ask4 > 0).then(|| (live_black - truth4_black) * 100.0);
+                        let starve_pt = (ask4 > 0).then_some((live_black - truth4_black) * 100.0);
                         let g = grade(
                             true,
                             (live_black - truth_black) * 100.0,

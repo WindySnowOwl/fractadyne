@@ -127,7 +127,7 @@ pub(crate) fn newest(dir: &Path, prefix: &str, suffix: &str, n: usize) -> Vec<Pa
                 .then(|| (e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), e.path()))
         })
         .collect();
-    v.sort_by(|a, b| b.0.cmp(&a.0));
+    v.sort_by_key(|a| std::cmp::Reverse(a.0));
     v.into_iter().take(n).map(|(_, p)| p).collect()
 }
 

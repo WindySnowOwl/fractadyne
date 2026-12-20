@@ -165,6 +165,8 @@ fn the_rung_holds_through_the_budget_cuts_that_were_flipping_it() {
 }
 
 #[test]
+// a recorded ladder value, pinned as written
+#[allow(clippy::approx_constant)]
 fn the_visible_scale_is_a_short_sticky_ladder() {
     // ⛔Resolution is part of the walk's signature: every change discards the iteration cursor.
     // A target drifting within a rung must produce no change at all; a drop is immediate when the

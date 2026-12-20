@@ -118,7 +118,7 @@ pub fn parse_palette_text(text: &str) -> Result<Vec<[f32; 3]>, String> {
         // a shorthand containing a letter (`f80`) is unambiguous and still takes the hex path.
         let pure_decimal = tokens.iter().all(|t| t.chars().all(|c| c.is_ascii_digit()));
         let map_triple = pure_decimal
-            && tokens.len() % 3 == 0
+            && tokens.len().is_multiple_of(3)
             && !tokens.is_empty()
             && tokens.iter().all(|t| t.parse::<u32>().is_ok_and(|v| v <= 255));
 
@@ -140,7 +140,7 @@ pub fn parse_palette_text(text: &str) -> Result<Vec<[f32; 3]>, String> {
             continue;
         }
         let ints: Vec<u32> = tokens.iter().filter_map(|t| t.parse::<u32>().ok()).collect();
-        if ints.len() == tokens.len() && ints.len() % 3 == 0 && !ints.is_empty() {
+        if ints.len() == tokens.len() && ints.len().is_multiple_of(3) && !ints.is_empty() {
             if let Some(bad) = ints.iter().find(|v| **v > 255) {
                 return Err(format!("{bad} is out of range — RGB values run 0–255"));
             }

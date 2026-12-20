@@ -302,7 +302,7 @@ fn assert_rotated_by(orig: &Gradient, rotated: &Gradient, delta: f32, tol: f32, 
         // ⚠Skip a hair either side of the seam and of the sample point's pre-image: both land on a
         // hard boundary where the two gradients legitimately pick different sides of a jump.
         let src = (t - delta).rem_euclid(1.0);
-        if t < 1.0e-3 || t > 1.0 - 1.0e-3 || src < 1.0e-3 || src > 1.0 - 1.0e-3 {
+        if !(1.0e-3..=1.0 - 1.0e-3).contains(&t) || !(1.0e-3..=1.0 - 1.0e-3).contains(&src) {
             continue;
         }
         for ch in 0..3 {

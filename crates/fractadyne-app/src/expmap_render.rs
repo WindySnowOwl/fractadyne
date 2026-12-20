@@ -95,7 +95,7 @@ impl ExpmapCli {
         }
         if let Some(s) = val("--expmap-oversample") {
             let q: f64 = crate::arg_parse("--expmap-oversample", s, "a number of texels a pixel");
-            if !(q >= 1.0 && q <= 8.0) {
+            if !(1.0..=8.0).contains(&q) {
                 eprintln!("fractadyne: --expmap-oversample: {q} is outside 1 to 8.");
                 crate::exit(2)
             }

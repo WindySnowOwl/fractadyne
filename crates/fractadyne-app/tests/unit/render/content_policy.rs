@@ -44,8 +44,7 @@ fn a_small_cursor_needs_a_whole_floor_pass_more_before_it_can_converge() {
 
 #[test]
 fn the_live_texture_is_verified_by_a_reading_of_the_render_it_holds_or_by_construction() {
-    let mut t = ContentTrack::default();
-    t.live_tag = 41;
+    let mut t = ContentTrack { live_tag: 41, ..Default::default() };
     assert!(!t.live_verified(), "nothing known yet");
     t.feed(reading(40, 1_000, 500_000));
     assert!(!t.live_verified(), "a reading of another render says nothing about this one");
@@ -128,10 +127,7 @@ fn completeness_vouches_only_at_the_ask() {
 #[test]
 fn the_reuse_hold_reprojects_only_a_verified_picture_of_the_believed_view() {
     use crate::render::reuse_source_ok;
-    let mut t = ContentTrack::default();
-    t.live_tag = 7;
-    t.live_stamp = 0xA;
-    t.live_complete = true;
+    let mut t = ContentTrack { live_tag: 7, live_stamp: 0xA, live_complete: true, ..Default::default() };
     assert!(reuse_source_ok(&t, 0xA));
     // Cleared (a resize) or mixed: the GPU says no view at all.
     assert!(!reuse_source_ok(&t, u64::MAX));

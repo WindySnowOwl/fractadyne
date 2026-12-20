@@ -400,7 +400,7 @@ fn a_blocks_ranks_are_its_values_at_mid_ranks() {
         for i in 0..w {
             // Block 0 (columns 0..8, rows 0..8): the values 0..63 in a scrambled order.
             let v = if i < 8 && j < 8 { ((i * 8 + j) * 37 % 64) as f32 } else { (i + 100 * j) as f32 };
-            if !(i >= 8 && i < 16 && j < 8) {
+            if !((8..16).contains(&i) && j < 8) {
                 main[(j * w + i) * 4] = v;
             }
         }

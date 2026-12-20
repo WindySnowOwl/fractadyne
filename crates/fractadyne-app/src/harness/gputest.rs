@@ -590,7 +590,7 @@ fn row_cases(op: u32) -> (&'static str, &'static str, Vec<String>, Vec<Case>) {
                     };
                     let h = gt_hash(t ^ 0xCC9E_2D51);
                     let base = x.to_bits() & 0x7FFF_FFFF;
-                    let rbits = if (h >> 8) % 8 == 0 {
+                    let rbits = if (h >> 8).is_multiple_of(8) {
                         if (h >> 11) & 1 == 1 { base - 0x80_0000 } else { base + 0x80_0000 }
                     } else {
                         (base + h % 9).wrapping_sub(4)
@@ -624,7 +624,7 @@ fn row_cases(op: u32) -> (&'static str, &'static str, Vec<String>, Vec<Case>) {
                     let jit = gt_hash(t ^ 0x2C1B_3C6D) % 97;
                     let sign = (gt_hash(t ^ 0x1656_67B1) & 1) << 31;
                     let m = f32::from_bits(sign | ((((127 + j + kk) as u32) << 23) + 58300 + jit));
-                    let none = gt_hash(t ^ 0x9E37_79B1) % 16 == 0;
+                    let none = gt_hash(t ^ 0x9E37_79B1).is_multiple_of(16);
                     // The larger component is always |m| (the other sits a binade below it).
                     let lm = (m.abs() as f64).log2() as f32;
                     let lr = j as f32; // log2 of 2^j, exact

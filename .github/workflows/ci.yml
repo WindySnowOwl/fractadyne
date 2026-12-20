@@ -90,6 +90,10 @@ jobs:
           if (-not $d) { Write-Host "::error::nasm.exe not found after installing it."; exit 1 }
           Add-Content $env:GITHUB_PATH $d
       - run: cargo build --locked --workspace
+      # Clippy clean since the code hygiene round (design/code-hygiene.md, stage 3): every lib, bin
+      # and test target, a warning failing the job. The deliberate idioms are allowed once, in the
+      # workspace's lint table, each with its reason.
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   # The GUI/GPU crates have never been compiled on Linux — `test` above only covers the two pure
   # ones. This is the job that answers "how far is a Linux build?", and it is deliberately pinned

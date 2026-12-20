@@ -86,10 +86,7 @@ impl crate::FractadyneApp {
             pass: ok,
         }];
         let shared = trap_fit::Shared::default();
-        let scores = match trap_fit::scores(device, queue, *base, &lanes, &shared) {
-            Ok(s) => s,
-            Err(_) => Vec::new(),
-        };
+        let scores = trap_fit::scores(device, queue, *base, &lanes, &shared).unwrap_or_default();
         let score = |tail: u32| trap_fit::TAILS.iter().zip(&scores).find(|(t, _)| **t == tail).map_or(0.0, |(_, s)| *s);
         let chosen = trap_fit::choose(&scores);
         let list: Vec<String> = trap_fit::TAILS.iter().zip(&scores).map(|(t, s)| format!("{t}: {s:.2}")).collect();

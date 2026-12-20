@@ -286,14 +286,11 @@ pub(crate) fn functions(src: &str) -> Vec<Func> {
                     let entry = ["@vertex", "@fragment", "@compute"].iter().any(|a| head.contains(a));
                     Some(Func { name, ret, open, close, entry })
                 })();
-                match parsed {
-                    Some(f) => {
-                        i = f.close + 1;
-                        decl_start = i;
-                        out.push(f);
-                        continue;
-                    }
-                    None => {}
+                if let Some(f) = parsed {
+                    i = f.close + 1;
+                    decl_start = i;
+                    out.push(f);
+                    continue;
                 }
             }
             _ => {}
@@ -338,7 +335,7 @@ pub(crate) fn blocks(src: &str, funcs: &[Func]) -> Vec<Block> {
 }
 
 /// The names of the functions `f`'s body calls.
-fn calls<'a>(src: &str, b: &[u8], f: &Func, names: &HashMap<&'a str, usize>) -> Vec<usize> {
+fn calls(src: &str, b: &[u8], f: &Func, names: &HashMap<&str, usize>) -> Vec<usize> {
     let mut out = Vec::new();
     let mut k = f.open;
     while k < f.close {

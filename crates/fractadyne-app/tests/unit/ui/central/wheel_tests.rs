@@ -15,16 +15,17 @@ fn steady(n: f64, secs: f64) -> f64 {
     rate
 }
 
+// Faster than the old curve (exp(−0.0015 × 40): 0.087 octave a notch), and a notch is still a
+// small step: about 6.7 of them to double.
+const _: () = assert!(WHEEL_OCT_PER_NOTCH > 0.0015 * 40.0 / std::f64::consts::LN_2);
+const _: () = assert!(WHEEL_OCT_PER_NOTCH < 0.25);
+
 #[test]
 fn a_notch_at_rest_zooms_the_resting_step_up_in_and_down_out() {
     let notch = WHEEL_POINTS_PER_NOTCH;
     assert!((octaves(wheel_zoom_factor(notch)) - WHEEL_OCT_PER_NOTCH).abs() < 1e-12, "up = in");
     assert!((octaves(wheel_zoom_factor(-notch)) + WHEEL_OCT_PER_NOTCH).abs() < 1e-12, "down = out");
     assert_eq!(wheel_zoom_factor(0.0), 1.0);
-    // Faster than the old curve (exp(−0.0015 × 40): 0.087 octave a notch), and a notch is still a
-    // small step: about 6.7 of them to double.
-    assert!(WHEEL_OCT_PER_NOTCH > 0.0015 * 40.0 / std::f64::consts::LN_2);
-    assert!(WHEEL_OCT_PER_NOTCH < 0.25);
 }
 
 #[test]

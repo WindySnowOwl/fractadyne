@@ -509,7 +509,7 @@ impl Ab {
             nonfinite: true,
             floor: 0.0,
         };
-        if a.len() != b.len() || a.is_empty() || a.len() % 4 != 0 || !(steep.is_empty() || steep.len() * 4 == a.len()) {
+        if a.len() != b.len() || a.is_empty() || !a.len().is_multiple_of(4) || !(steep.is_empty() || steep.len() * 4 == a.len()) {
             return bad;
         }
         let (mut max, mut n) = (0.0f32, 0u64);
@@ -875,8 +875,8 @@ impl Sheet {
                                 continue;
                             }
                             let i = (dy as u32 * self.w + dx as u32) as usize * 4;
-                            for c in 0..3 {
-                                let v = rgb[c] as f32 * cov + self.px[i + c] as f32 * (1.0 - cov);
+                            for (c, &col) in rgb.iter().enumerate().take(3) {
+                                let v = col as f32 * cov + self.px[i + c] as f32 * (1.0 - cov);
                                 self.px[i + c] = v.round().clamp(0.0, 255.0) as u8;
                             }
                         }
@@ -1015,10 +1015,12 @@ impl crate::FractadyneApp {
         let dump = |check: &str, a: &[f32], b: &[f32]| {
             dump_ab(&evidence.join(format!("{}__{}__{check}.png", view.name, var.key())), a, b, CELL_W, steep);
         };
-        let mut vc = crate::view_coloring::ViewColoring::default();
-        vc.method = var.method;
-        vc.trap = var.trap;
-        vc.orbit_shape = var.shape;
+        let mut vc = crate::view_coloring::ViewColoring {
+            method: var.method,
+            trap: var.trap,
+            orbit_shape: var.shape,
+            ..Default::default()
+        };
         if var.method == ColorMethod::OrbitShape {
             vc.shape_tail = var.tail;
         } else {
@@ -1209,7 +1211,8 @@ impl crate::FractadyneApp {
                             // Which one: BLA alone against the plain render. (Not the series alone: the
                             // app never runs it without BLA, and without the tree the series' prefix
                             // folds no statistics, so that render describes nothing a person sees.)
-                            for (name, b_on, skip) in [("BLA alone", 1u32, 0u32)] {
+                            {
+                                let (name, b_on, skip) = ("BLA alone", 1u32, 0u32);
                                 let mut one = req.clone();
                                 one.bla_on = b_on;
                                 one.sa_skip = skip;
@@ -1392,8 +1395,7 @@ impl crate::FractadyneApp {
             let mut steep: Vec<bool> = Vec::new();
             let mut iter: Vec<f32> = Vec::new();
             {
-                let mut vc = crate::view_coloring::ViewColoring::default();
-                vc.method = ColorMethod::Smooth;
+                let vc = crate::view_coloring::ViewColoring { method: ColorMethod::Smooth, ..Default::default() };
                 self.set_view_coloring(&vc);
                 let req = self.current_export_request_for(&vp, view.julia_c.is_some());
                 vs.mode = req.mode;

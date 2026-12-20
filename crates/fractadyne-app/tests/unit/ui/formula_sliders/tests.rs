@@ -101,7 +101,7 @@ fn a_number_field_changes_nothing_unless_its_text_was_changed() {
         assert_eq!(run(vec![click(on), click(off)]), untouched, "{start:e}: clicked and left");
         assert_eq!(run(vec![click(on), enter.clone()]), untouched, "{start:e}: clicked, then Enter");
         // Typed: taken once, whole, though it would show as another's four digits.
-        let typed = 0.123456789012345678;
+        let typed = 0.12345678901234568;
         assert_eq!(run(vec![click(on), type_in("0.123456789012345678"), enter.clone()]), (vec![typed], typed), "{start:e}: Enter");
         assert_eq!(run(vec![click(on), type_in("0.123456789012345678"), click(off)]), (vec![typed], typed), "{start:e}: left");
         assert_eq!(run(vec![click(on), type_in("7")]), untouched, "{start:e}: still being typed");

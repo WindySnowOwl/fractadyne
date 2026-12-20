@@ -42,7 +42,7 @@ fn the_display_shader_validates_and_shares_the_counter_slots() {
 fn the_generation_record_has_the_shaders_size() {
     use egui_wgpu::wgpu::naga;
     assert_eq!(GEN_SIZE, 16 * 4 + 8 * 4);
-    assert!(GEN_SIZE <= GEN_STRIDE && GEN_STRIDE % 256 == 0);
+    assert!(GEN_SIZE <= GEN_STRIDE && GEN_STRIDE.is_multiple_of(256));
     let module = naga::front::wgsl::parse_str(SOURCE).expect("life.wgsl parses");
     let gen = module
         .types

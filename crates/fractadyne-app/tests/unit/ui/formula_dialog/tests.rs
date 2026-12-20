@@ -94,8 +94,7 @@ fn the_dialog_opened_on_the_applied_formula_has_its_slice() {
 #[test]
 fn the_formula_on_screen_keeps_its_slice() {
     let now = shown("z = z^2 + c", REAL);
-    let mut d = FormulaDialog::default();
-    d.source = "z = z^2 + c".into();
+    let mut d = FormulaDialog { source: "z = z^2 + c".into(), ..Default::default() };
     assert_eq!(used(&d, &now), now.slice);
     d.source = "z = z^3 + c".into();
     assert_eq!(used(&d, &now), None);

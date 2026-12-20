@@ -355,7 +355,7 @@ impl FractadyneApp {
         wide: u32,
     ) -> (usize, usize, String) {
         use std::sync::atomic::{AtomicBool, AtomicU32};
-        if narrow >= wide || (wide - narrow) % 2 != 0 {
+        if narrow >= wide || !(wide - narrow).is_multiple_of(2) {
             return (usize::MAX, 0, "widths must differ by an even amount".into());
         }
         let build = |w: u32| {

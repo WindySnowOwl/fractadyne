@@ -91,10 +91,10 @@ fn above_f64s_normal_range_a_sample_is_unchanged() {
         let zero = BigFloat::from_f64(0.0, p);
         let (o, len) = crate::with_orbit_schedule(false, || reference_orbit(&zero, &zero, &cx, &cy, 0, 300, p));
         let (mut zx, mut zy) = (zero.clone(), zero.clone());
-        for n in 1..len as usize {
+        for (n, got) in (1..len as usize).zip(&o[1..len as usize]) {
             (zx, zy) = step_bf(&zx, &zy, &cx, &cy, 0, p);
             let want = pack_sample(to_f64(&zx), to_f64(&zy));
-            assert_eq!(o[n].map(f32::to_bits), want.map(f32::to_bits), "c=({}, {}) sample {n}", to_f64(&cx), to_f64(&cy));
+            assert_eq!(got.map(f32::to_bits), want.map(f32::to_bits), "c=({}, {}) sample {n}", to_f64(&cx), to_f64(&cy));
             compared += 1;
         }
     }

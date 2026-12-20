@@ -50,7 +50,7 @@ fn a_pass_over_the_target_is_a_measurement() {
         Some(Step::Done(Finding::Measured { iters, ms_per_step, .. })) => {
             assert_eq!(iters, ITERS_START);
             // The fixed part errs slow, the safe side, and barely at this length.
-            assert!(ms_per_step >= 1.15e-5 && ms_per_step < 1.15e-5 * 1.01, "{ms_per_step}");
+            assert!((1.15e-5..1.15e-5 * 1.01).contains(&ms_per_step), "{ms_per_step}");
         }
         other => panic!("{other:?}"),
     }

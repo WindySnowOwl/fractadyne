@@ -34,6 +34,8 @@ fn only_a_slow_repeat_says_the_driver_cache_is_not_keeping() {
     assert!(slow_repeat(true, 7_500), "the gather pipeline, measured 2026-10-16 with the cache full");
 }
 
+const _: () = assert!(SLOW_REPEATS_TO_REPORT >= 2, "one slow repeat could be a disk stall");
+
 /// The record keeps the slowest repeat and counts them all; it is reported from the second.
 #[test]
 fn the_record_keeps_the_slowest_repeat_and_counts_them() {
@@ -43,7 +45,6 @@ fn the_record_keeps_the_slowest_repeat_and_counts_them() {
     assert_eq!((b.pipeline.as_str(), b.ms, b.count), ("gather.pipeline fs_iterate_gather", 7_500, 2));
     let c = worse(Some(b), "export.iter_pipeline fs_iterate", 9_500);
     assert_eq!((c.pipeline.as_str(), c.ms, c.count), ("export.iter_pipeline fs_iterate", 9_500, 3));
-    assert!(SLOW_REPEATS_TO_REPORT >= 2, "one slow repeat could be a disk stall");
 }
 
 /// Each card keeps its own driver shader cache: the second card of a two-card machine compiling a

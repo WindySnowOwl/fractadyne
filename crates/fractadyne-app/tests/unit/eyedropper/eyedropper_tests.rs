@@ -118,7 +118,8 @@ fn repeated_sampling_does_not_leak_the_screen_dc() {
     let Some(first) = sample_under_cursor() else {
         return; // no desktop to sample; nothing this test can say
     };
-    for c in [first] {
+    {
+        let c = first;
         assert!(c.iter().all(|v| (0.0..=1.0).contains(v)), "sample out of range: {c:?}");
     }
     // ⭐**512 is already far past the point a leak would show.** `GetDC(NULL)` hands back a COMMON

@@ -367,7 +367,7 @@ impl Model {
         if let Some(i) = self.columns.iter().rposition(|c| c.frame == frame) {
             return Some(&mut self.columns[i]);
         }
-        if self.columns.back().map_or(true, |c| frame > c.frame) {
+        if self.columns.back().is_none_or(|c| frame > c.frame) {
             self.columns.push_back(Column { frame, ..Column::default() });
             while self.columns.len() > HISTORY_FRAMES {
                 self.columns.pop_front();
@@ -749,7 +749,7 @@ impl Model {
                 col: (r % STREAM_COLS as u32) as u8,
                 row: -(((r >> 8) % 3) as f32),
                 speed: 6.0 + ((r >> 12) % 9) as f32,
-                done: (r >> 20) % 3 != 0,
+                done: !(r >> 20).is_multiple_of(3),
             });
         }
         if self.particles.len() >= 600 {

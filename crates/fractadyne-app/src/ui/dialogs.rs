@@ -1517,7 +1517,7 @@ impl FractadyneApp {
         const SWOOP_SECS: f64 = 4.0;
         // A turned view: the dive turns the picture to it on the way in (design/view-rotation.md).
         let rotate_line = match self.viewport.rotation {
-            r if r == 0.0 => String::new(),
+            0.0 => String::new(),
             r => format!("rotate = {r:?}\n"),
         };
 

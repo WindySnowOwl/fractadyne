@@ -244,7 +244,7 @@ macro_rules! frame_record {
             }
 
             /// One JSON object, keys in encoding order.
-            pub(crate) fn to_json(&self) -> String {
+            pub(crate) fn to_json(self) -> String {
                 let mut s = String::with_capacity(2048);
                 s.push('{');
                 let mut first = true;
