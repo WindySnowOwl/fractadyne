@@ -256,8 +256,9 @@ fn the_holiday_block_holds_the_holiday_palettes() {
 }
 
 /// The collections the palette lists put under headings run back to back from the end of the
-/// first thirty presets to the end of [`PRESETS`], twenty palettes each, first and last pinned by
-/// name, and each is found where it starts (where a list puts its heading) and nowhere else.
+/// first thirty-one presets (Dawn Meadow the last of them) to the end of [`PRESETS`], twenty
+/// palettes each, first and last pinned by name, and each is found where it starts (where a list
+/// puts its heading) and nowhere else.
 #[test]
 fn the_collections_run_back_to_back_to_the_end() {
     const ENDS: &[(PresetGroup, &str, &str)] = &[
@@ -271,7 +272,8 @@ fn the_collections_run_back_to_back_to_the_end() {
         (PresetGroup::Places, "Paris", "St. Basil's"),
     ];
     assert_eq!(PRESET_GROUPS.len(), ENDS.len());
-    let mut next = 30;
+    assert_eq!(PRESETS[30].id, "dawn-meadow", "the last palette before the first heading");
+    let mut next = 31;
     for ((g, r), (want, first, last)) in PRESET_GROUPS.iter().zip(ENDS) {
         assert_eq!(g, want);
         assert_eq!(r.start, next, "{g:?} starts where the one before ends");

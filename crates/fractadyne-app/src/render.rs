@@ -2749,9 +2749,7 @@ impl FractadyneApp {
     /// (C4).
     pub(crate) fn trap_fit_wanted(&self) -> bool {
         let method = self.coloring.color_method;
-        self.own_fit_on(method)
-            || (self.coloring.interior_fit
-                && self.interior_shading_for(method) == fractadyne_core::coloring::InteriorShading::Trap)
+        self.own_fit_on(method) || self.inside_fits(self.interior_shading_for(method))
     }
 
     /// Fit `req`'s orbit trap palettes to the frame it draws, as the live view fits them to the
@@ -2943,11 +2941,20 @@ impl FractadyneApp {
     /// fed whenever the trap is shown: a settled view runs no new pass when the fit is ticked, so a
     /// window taken only while it was on never came (`--uitest` inside-fit, 2026-11-13: "window
     /// None"). It colors the frame, and restarts the average, only with the fit on
-    /// (`inside_windows`). Cleared when the trap does not color the inside.
+    /// (`inside_windows`). Cleared when neither the trap nor the orbit's shape (§15, always fitted)
+    /// colors the inside.
     pub(crate) fn inside_window_drain(&mut self, vb: usize, at_rest: bool) {
         use std::sync::atomic::Ordering::SeqCst;
         let r = self.perf.inside_sink[vb].swap(u64::MAX, SeqCst);
-        if self.coloring.interior_of(self.shown_method()) != crate::InteriorMode::Trap {
+        let m = self.shown_method();
+        let inside = self.coloring.interior_of(m);
+        // What the inside's histogram holds (the shader's `trap_hist_commit`): the trap's values
+        // where the inside reads the trap, else under Orbit shape the shape's (§15), whatever colors
+        // the inside now. ⚠Fed for the shape under a solid inside too: choosing the shape inside
+        // then only recolors, no pass runs, and a window fed only once it colored the inside never
+        // came (`--uitest` inside-shape, 2026-12-19: "window None").
+        let shape = !self.coloring.inside_reads_trap(m) && m == crate::ColorMethod::OrbitShape;
+        if inside != crate::InteriorMode::Trap && !shape {
             self.perf.inside_pal[vb] = None;
             self.perf.inside_shown[vb] = None;
             self.perf.inside_sig[vb] = 0;
@@ -2965,11 +2972,16 @@ impl FractadyneApp {
                 // again: no convergence in 119 s (`--shot`), against 3 s without the fit. The trap
                 // fit's own lesson (2026-11-07): decide once at rest rather than size a hold for the
                 // wobble. "The same view" is the escape signature AND the trap's shape, which it does
-                // not hash and which changes every value.
+                // not hash and which changes every value (for the orbit's shape, its kind and tail).
                 let key = {
                     use std::hash::{Hash, Hasher};
                     let mut h = std::collections::hash_map::DefaultHasher::new();
-                    (self.perf.norm_sig[vb], self.coloring.trap().key_bits()).hash(&mut h);
+                    if shape {
+                        let c = &self.coloring;
+                        (self.perf.norm_sig[vb], c.orbit_shape, c.shape_tail, c.shape_tail_len).hash(&mut h);
+                    } else {
+                        (self.perf.norm_sig[vb], self.coloring.trap().key_bits()).hash(&mut h);
+                    }
                     h.finish()
                 };
                 let decided = at_rest && before.is_some() && self.perf.inside_sig[vb] == key;

@@ -3698,6 +3698,8 @@ impl ColoringLabel for fractadyne_core::coloring::ShapeKind {
             ShapeKind::Area => tr!(orbit_shape_area),
             ShapeKind::Swept => tr!(orbit_shape_swept),
             ShapeKind::Modulus => tr!(orbit_shape_modulus),
+            ShapeKind::Step => tr!(orbit_shape_step),
+            ShapeKind::Path => tr!(orbit_shape_path),
         }
     }
 }
@@ -8051,7 +8053,14 @@ impl ColoringConfig {
     /// What colors the inside of a frame colored by `method` (B5): the view's choice, else the
     /// method's own.
     pub(crate) fn interior_of(&self, method: ColorMethod) -> InteriorMode {
-        self.interior.unwrap_or(InteriorMode::of_method(method))
+        match self.interior.unwrap_or(InteriorMode::of_method(method)) {
+            // ⭐The orbit's shape colors the inside under the Orbit shape method alone, whose measure
+            // it is (coloring plan §15): it takes the stripe's lane, which Stripe, Smooth's stripe
+            // texture or a hook would need for the outside. Elsewhere one color; the choice is kept,
+            // so a return to Orbit shape brings it back.
+            InteriorMode::Shape if method != ColorMethod::OrbitShape => InteriorMode::Solid,
+            m => m,
+        }
     }
     /// Whether the inside of `method`'s view reads the trap: colored by it (B5), or the period's
     /// colors shaded by it (D3). The trap's shape and place then matter to the inside.
@@ -11115,7 +11124,7 @@ impl FractadyneApp {
         // The orbit-shape method's kind and its tail (coloring plan F3): 0 for the whole orbit.
         if let Some(k) = val("--orbit-shape") {
             let Some(kind) = fractadyne_core::coloring::ShapeKind::parse_key(k) else {
-                eprintln!("fractadyne: --orbit-shape: unknown shape \"{k}\"; use spike, swirl, area, swept or modulus.");
+                eprintln!("fractadyne: --orbit-shape: unknown shape \"{k}\"; use spike, swirl, area, swept, modulus, step or path.");
                 crate::exit(2)
             };
             self.coloring.orbit_shape = kind;
@@ -11485,11 +11494,15 @@ impl FractadyneApp {
             }
         }
         let inside = self.coloring.interior_of(self.coloring.color_method);
+        // The orbit's shape colors the inside under its own method only (§15, `interior_of`).
+        if self.coloring.interior == Some(crate::InteriorMode::Shape) && inside != crate::InteriorMode::Shape {
+            eprintln!("fractadyne: --interior shape has no effect: it colors the inside by the orbit-shape method's measure (add --method orbit-shape); the inside is one color.");
+        }
         if args.iter().any(|a| a == "--interior-fit") && inside != crate::InteriorMode::Trap {
             eprintln!("fractadyne: --interior-fit has no effect: the trap does not color the inside (add --interior trap).");
         }
         if val("--interior-palette").is_some() && !inside.paletted() {
-            eprintln!("fractadyne: --interior-palette has no effect: the inside is one color (add --interior trap, basin, period or distance).");
+            eprintln!("fractadyne: --interior-palette has no effect: the inside is one color (add --interior trap, basin, period, distance or shape).");
         }
         if (val("--interior-period-shade").is_some() || val("--interior-period-strength").is_some())
             && inside != crate::InteriorMode::Period
@@ -15284,12 +15297,14 @@ impl FractadyneApp {
         // Fitted (C4): the view's measured inside window over `INSIDE_FIT_CYCLES` sweeps; until one
         // is measured, and in a render with no live view, the fixed rate.
         let shading = self.interior_shading_with(method, palette);
-        let (cycle, offset) = match self.inside_window(view).filter(|_| self.coloring.interior_fit && shading == InteriorShading::Trap) {
+        let (cycle, offset) = match self.inside_window(view).filter(|_| self.inside_fits(shading)) {
             Some((lo, hi)) => render::inside_fit_map(lo, hi, self.coloring.offset),
             // The basins' count is in periods (D4): its own rate, the prototype's.
             None if shading == InteriorShading::Basin => (BASIN_CYCLE, self.coloring.offset),
             // The distance's log2 in pixels (G1): its own rate.
             None if shading == InteriorShading::Distance => (DISTANCE_CYCLE, self.coloring.offset),
+            // The orbit's shape (§15) until its window is measured: the method's own rate.
+            None if shading == InteriorShading::Shape => (self.color_cycle_for(ColorMethod::OrbitShape), self.coloring.offset),
             None => (self.color_cycle_for(ColorMethod::OrbitTrap), self.coloring.offset),
         };
         // The period's shading by the trap (D3): across the inside's measured window of trap values
@@ -15320,10 +15335,17 @@ impl FractadyneApp {
         self.perf.inside_shown[view.min(1)].or(self.perf.inside_pal[view.min(1)])
     }
 
-    /// Whether the inside's fit colors the frame on screen: the fit is on and the trap colors the
-    /// inside of the shown method. Its windows then count as the frame's coloring.
+    /// Whether the inside's fit colors the frame on screen: the inside of the shown method fits its
+    /// own range ([`Self::inside_fits`]). Its windows then count as the frame's coloring.
     pub(crate) fn inside_fit_active(&self) -> bool {
-        self.coloring.interior_fit && self.interior_shading_shown(self.shown_method()) == InteriorShading::Trap
+        self.inside_fits(self.interior_shading_shown(self.shown_method()))
+    }
+
+    /// Whether an inside shaded `shading` spans its palette over its own measured range (the 1st to
+    /// 99th percentiles of `CTR_TRAP_HIST_IN`): the trap's with its fit ticked (C4), the orbit's
+    /// shape always, as the Orbit shape method's outside is (§15).
+    pub(crate) fn inside_fits(&self, shading: InteriorShading) -> bool {
+        shading == InteriorShading::Shape || (self.coloring.interior_fit && shading == InteriorShading::Trap)
     }
 
     /// [`Self::interior_shade_for`]'s shading alone, as chosen.

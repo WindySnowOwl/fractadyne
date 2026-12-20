@@ -2778,8 +2778,8 @@ fn aux_landed(a: ptr<function, Aux>, z: vec2<f32>, n: u32) {
 }
 
 // ---- The orbit's shape (coloring plan F3; core `ShapeSum` is the CPU twin) ----
-// Its kind (core `ShapeKind`: 0 spike, 1 swirl, 2 area, 3 swept, 4 modulus), in `aux_on` bits 23
-// to 25.
+// Its kind (core `ShapeKind`: 0 spike, 1 swirl, 2 area, 3 swept, 4 modulus, 5 step, 6 path), in
+// `aux_on` bits 23 to 25.
 fn shape_kind() -> u32 {
     return (iu.aux_on >> 23u) & 7u;
 }
@@ -2807,7 +2807,8 @@ fn shape_ramp(d: vec2<f32>, z: vec2<f32>) -> f32 {
     return t * t * (3.0 - 2.0 * t);
 }
 // Fold the step to `zf` (core `shape_term`): the turn from the step before (spike |θ|/π, swirl
-// sin θ), the triangle (0, previous point, zf) (area, swept) or |zf| (modulus), each weighted.
+// sin θ), the triangle (0, previous point, zf) (area, swept), |zf| (modulus) or the step's length
+// (step, path), each weighted.
 fn shape_step(a: ptr<function, Aux>, zf: vec2<f32>) {
     let p = (*a).sh_p;
     let d = zf - p;
@@ -2831,6 +2832,7 @@ fn shape_step(a: ptr<function, Aux>, zf: vec2<f32>) {
         w = wp * wz * shape_ramp(d, zf);
         let ar = 0.5 * (p.x * zf.y - p.y * zf.x);
         term = select(abs(ar), ar, kind == 2u);
+        if (kind >= 5u) { term = length(d); }
     }
     let keep = shape_keep();
     (*a).sac_sum = (*a).sac_sum * keep + w * term;
@@ -2849,16 +2851,20 @@ fn asinh_f(x: f32) -> f32 {
 // 0..1, swirl −1..1); for the areas, which run from about 0.005 (a deep view's spread) to 1 (the
 // overview's), linear below about 0.03 and logarithmic above (asinh(30 v)): asinh(1000 v) drew a
 // sharp line wherever the area passes 0 (the overview's real axis); linear for the modulus, 0 to
-// 2.5. With nothing weighed, the mean 0. The GPU crate's `shape_value` mirrors it.
+// 2.5; the mean step as the areas, 0 to 4 (coloring plan §15); the path's total, NOT divided, by
+// its log10 from 1e-3 to 1e8. With nothing weighed, the mean 0 (the total its floor). The GPU
+// crate's `shape_value` mirrors it.
 fn shape_value(a: Aux) -> f32 {
+    let k = shape_kind();
+    if (k == 6u) { return 12.7 + 6.9 * 0.30103 * log2(max(a.sac_sum, 1.0e-3)); }
     var v = 0.0;
     if (a.sac_prev > 0.0) { v = a.sac_sum / a.sac_prev; }
-    let k = shape_kind();
     if (k == 0u) { return -8.0 + 76.0 * v; }
     if (k == 1u) { return 30.0 + 38.0 * v; }
     if (k == 4u) { return -8.0 + 30.4 * v; }
     let s = asinh_f(30.0 * v);
     if (k == 2u) { return 30.0 + 9.2 * s; }
+    if (k == 5u) { return -8.0 + 13.8 * s; }
     return -8.0 + 18.4 * s;
 }
 
@@ -3476,6 +3482,36 @@ fn aux_fold_run(a: ptr<function, Aux>, agg: vec4<f32>, span: u32, extra: vec4<f3
     }
     (*a).n = (*a).n + f32(span);
 }
+// ⭐THE ORBIT'S SHAPE PAST A REPEAT TOO (coloring plan §15). Once the inside can be colored by it, a
+// repeat that ends the orbit early would end its sums there: a bulb's mean and Path length's total
+// at a time set by how fast the orbit converges and by the arithmetic (the floatexp loop never
+// checks). `cs` holds the sums where z was last saved, `period` steps ago, so the sums now less
+// those are one cycle's own; `k` more iterations, a whole number of cycles, add them `k / period`
+// times over (`aux_past_repeat` runs the odd ones after). With the tail window (`shape_keep`), each step keeps 1 − α of
+// the sums before it: the cycle's own are the sums now less the saved ones aged a cycle (K = (1 − α)^p),
+// and k more steps give now·(1 − α)^k + own·(1 − (1 − α)^k)/(1 − K). A fixed point needs none of
+// this (its steps weigh 0 by the ramp long before it repeats), and adds nothing by it.
+fn shape_past_repeat(a: ptr<function, Aux>, cs: vec2<f32>, period: u32, k: u32) {
+    let p = f32(max(period, 1u));
+    if ((iu.aux_on & 2u) == 0u) {
+        let m = f32(k) / p;
+        (*a).sac_sum = (*a).sac_sum + m * ((*a).sac_sum - cs.x);
+        (*a).sac_prev = (*a).sac_prev + m * ((*a).sac_prev - cs.y);
+        return;
+    }
+    let al = stripe_tail_alpha();
+    if (al >= 1.0) { return; } // a tail of one step: only the last term counts, as it stands
+    // ln(1 − α): a series for small α, where f32's log near 1 keeps only half the digits.
+    var lk = log(1.0 - al);
+    if (al < 0.01) { lk = -al * (1.0 + al * (0.5 + al * 0.33333333)); }
+    let big_k = exp(p * lk);
+    let kk = exp(f32(k) * lk);
+    let g = (1.0 - kk) / max(1.0 - big_k, 1.0e-30);
+    let s1 = (*a).sac_sum - big_k * cs.x;
+    let w1 = (*a).sac_prev - big_k * cs.y;
+    (*a).sac_sum = (*a).sac_sum * kk + s1 * g;
+    (*a).sac_prev = (*a).sac_prev * kk + w1 * g;
+}
 // What an inside orbit that has begun to repeat (`cycle_check_on`) still has to run for the trap's
 // tail, with `left` iterations to go and repeating every `period`: the iterations to run, 0 to end
 // here. Every one of them would age its older hits, so ending at the repeat kept hits that should
@@ -3485,8 +3521,21 @@ fn aux_fold_run(a: ptr<function, Aux>, agg: vec4<f32>, span: u32, extra: vec4<f3
 // run does (`aux_fold_run`), and the last cycle, with the odd iterations after it, is run as
 // usual: it meets every point of the cycle, each later than any visit the skip leaves out.
 // 0 where nothing reads an aged hit: no statistics, the tail off, or the basins coloring the inside.
-fn aux_past_repeat(a: ptr<function, Aux>, period: u32, left: u32) -> u32 {
-    if ((iu.aux_on & 1u) == 0u || !(iu.trap_tail_inv > 0.0) || iu.basin_a.w != 0.0) { return 0u; }
+// The orbit's shape takes the same iterations in closed form (`shape_past_repeat`, from `cs`, its
+// sums where z was last saved): with the trap's tail off its whole cycles, the odd iterations after
+// them run (fewer than one cycle); with it on, the cycles the trap skips.
+fn aux_past_repeat(a: ptr<function, Aux>, period: u32, left: u32, cs: vec2<f32>) -> u32 {
+    if ((iu.aux_on & 1u) == 0u || iu.basin_a.w != 0.0) { return 0u; }
+    let shape = SHAPE && (iu.orbit_stats & STAT_SHAPE) != 0u;
+    if (!(iu.trap_tail_inv > 0.0)) {
+        if (!shape) { return 0u; }
+        // The shape's sums take the whole cycles left at once; the odd iterations after them, fewer
+        // than one cycle, run as usual. (Credited as a share of a cycle they left the inside of a
+        // period-159 minibrot 4e-5 off its total, the same at every pixel.)
+        let whole = (left / period) * period;
+        shape_past_repeat(a, cs, period, whole);
+        return left - whole;
+    }
     let cycles = left / period;
     if (cycles < 2u) { return left; }
     let skip = (cycles - 1u) * period;
@@ -3494,6 +3543,8 @@ fn aux_past_repeat(a: ptr<function, Aux>, period: u32, left: u32) -> u32 {
     let b = iu.trap_tail_floor * (f - 1.0);
     (*a).trap = (*a).trap * f + b;
     if (iu.trap_in_enabled != 0u) { (*a).trap_in = (*a).trap_in * f + b; }
+    // The shape's sums over the same skipped cycles; the steps left run as before.
+    if (shape) { shape_past_repeat(a, cs, period, skip); }
     return left - skip;
 }
 // Pack the accumulated statistics into the aux target. `frac` is the fractional part
@@ -4048,6 +4099,8 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         var cyc_on = cycle_check_on(iu.formula);
         var cyc_z = z;
         var cyc_v = mv;
+        // The shape's two sums where z was saved (`shape_past_repeat`).
+        var cyc_s = vec2<f32>(0.0, 0.0);
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
         // The honest step past the critical point (`honest_step`): the power, 0 = never, and the radius.
@@ -4171,7 +4224,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                     // `max_iter` (after `aux_past_repeat`, below, with the trap's tail on).
                     cyc_k = cyc_k + 1u;
                     if (cdf_bits_eq(z, cyc_z) && (!masses_momentum() || cdf_bits_eq(mv, cyc_v))) { break; }
-                    if (cyc_k == cyc_at) { cyc_z = z; cyc_v = mv; cyc_at = cyc_at * 2u; }
+                    if (cyc_k == cyc_at) { cyc_z = z; cyc_v = mv; cyc_s = vec2<f32>(aux.sac_sum, aux.sac_prev); cyc_at = cyc_at * 2u; }
                 }
             }
         }
@@ -4181,7 +4234,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         rep_len = cyc_k - cyc_at / 2u;
         rep_z = z;
         rep_iter = iter;
-        let left = aux_past_repeat(&aux, cyc_k - cyc_at / 2u, iu.max_iter - iter);
+        let left = aux_past_repeat(&aux, cyc_k - cyc_at / 2u, iu.max_iter - iter, cyc_s);
         if (left == 0u) { break; }
         iter = iu.max_iter - left;
         cyc_on = false;
@@ -4843,6 +4896,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         var cyc_dz = dz;
         var cyc_dv = mdv; // with the masses' momentum, δv repeats too (design/masses.md §17)
         var cyc_ref = cyc_n;
+        var cyc_s = vec2<f32>(0.0, 0.0); // the shape's sums there (`shape_past_repeat`)
         var cyc_k: u32 = 0u;
         var cyc_at: u32 = 1u;
         // The repeat's state, for the period's walk (D3, `period_walk_pert`), as the direct loop's.
@@ -5013,7 +5067,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
                 // at `max_iter` (after `aux_past_repeat`, below, with the trap's tail on).
                 cyc_k = cyc_k + 1u;
                 if (cyc_n == cyc_ref && cdf_bits_eq(dz, cyc_dz) && (!masses_momentum() || cdf_bits_eq(mdv, cyc_dv))) { break; }
-                if (cyc_k == cyc_at) { cyc_dz = dz; cyc_dv = mdv; cyc_ref = cyc_n; cyc_at = cyc_at * 2u; }
+                if (cyc_k == cyc_at) { cyc_dz = dz; cyc_dv = mdv; cyc_ref = cyc_n; cyc_s = vec2<f32>(aux.sac_sum, aux.sac_prev); cyc_at = cyc_at * 2u; }
             }
         }
         // As the direct loop's: what is neither escaped nor at the limit repeats.
@@ -5022,7 +5076,7 @@ fn iterate_at(gx: f32, gy: f32) -> FragOut {
         rep_ref = ref_n;
         rep_dz = dz;
         rep_iter = iter;
-        let left = aux_past_repeat(&aux, cyc_k - cyc_at / 2u, iu.max_iter - iter);
+        let left = aux_past_repeat(&aux, cyc_k - cyc_at / 2u, iu.max_iter - iter, cyc_s);
         if (left == 0u) { break; }
         cyc_skip = iu.max_iter - left - iter;
         iter = iu.max_iter - left;
@@ -6931,6 +6985,15 @@ fn interior_shade(a: vec4<f32>) -> vec3<f32> {
     if (cu.interior_mode == INTERIOR_DISTANCE && a.r >= 0.5 && a.g < 1.0e29) {
         let cap = log2(max(max(cu.out_res.x, cu.out_res.y), 1.0)) + 4.0;
         let t = min(a.g - de_px_shift, cap) * cu.interior_cycle + cu.interior_offset;
+        if (cu.lut2_len > 0u) {
+            return palette_in(t, LUT2_BASE, cu.lut2_len, cu.lut2_smooth);
+        }
+        return palette(t);
+    }
+    // The orbit's shape (coloring plan §15) in the stripe's lane, mapped as the Orbit shape method
+    // maps it outside (`shape_value`), under the inside's own rate, fitted to the inside's range.
+    if (cu.interior_mode == INTERIOR_SHAPE) {
+        let t = a.r * cu.interior_cycle + cu.interior_offset;
         if (cu.lut2_len > 0u) {
             return palette_in(t, LUT2_BASE, cu.lut2_len, cu.lut2_smooth);
         }

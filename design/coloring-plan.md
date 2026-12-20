@@ -2774,3 +2774,84 @@ outlines): Jux colors by tanh of each orbit's mean |z|, and a hook could not rea
    which counted 4 shape cells (now `ShapeKind::ALL.len()`; the method-sheet steps alone then 11/11,
    Mean |z|'s cell fitted with a luma spread of 74).
 9. **Not checked:** PLUTO's cards; the uitest walk has no Mean |z| step of its own.
+
+## 15. Mean step, Path length, a sequential palette and the inside by the orbit's shape (2026-12-19, `feat/orbit-path-inside`)
+
+The user, 2026-12-18, after a CPU prototype of each orbit's path
+(`local/research_notes/Fractal coloring methods/prototype/orbitshape/pathlen.py`, sheets
+`out/path-*.png`): "add all three options not already in the app". The sheets colored the outside and
+the inside of every panel; in the app Orbit shape colors only the outside. Asked, the user chose to
+add the inside in the same branch (2026-12-19: "All in one branch").
+
+1. **Mean step, a sixth kind** (`ShapeKind::Step`, key `step`): the term `|d_n| = |z_n − z_{n−1}|`,
+   weighed as the swept area is (the window at both ends of the step, times the step ramp), so an
+   escaping orbit's steps fade out and a settled orbit's stop counting. Measured on the prototype's
+   five views (2,000 to 30,000 iterations): 0.003 to 3.4 a step. `shape_value` maps it as the areas
+   are, linear below about 0.03 and logarithmic above: −8 + 13.8 asinh(30 m), 0 to 4 across the
+   histogram's domain.
+2. **Path length, a seventh kind** (`ShapeKind::Path`, key `path`): the same weighted sum, NOT
+   divided by its weight: the length of the path the orbit travels while it counts. Its statistic is
+   the sum (`ShapeKind::totals`, `ShapeSum::stat`); `shape_value` maps its log, 12.7 + 6.9 log10 s, s
+   from 1e-3 (−8) to 1e8 (68). The prototype's views ran −2 to 4.3. ⚠The shader's f32 sum stops
+   growing near 2^24 ≈ 1.7e7 (log 7.2), where a step of about 1 no longer adds anything: a bulb's
+   inside at tens of millions of iterations reads its ceiling. With a tail the sum is the tail's
+   (each step keeps `1 − 1/length` of the sum before it), about the length times the mean step.
+3. **The inside by the orbit's shape** (`InteriorMode::Shape`, key `shape`, "Orbit shape";
+   `InteriorShading::Shape`, `INTERIOR_SHAPE`): an interior pixel's shape value, the Orbit shape
+   method's own kind and tail, through the inside palette, ALWAYS fitted to the inside's own range
+   (the 1st to 99th percentiles of `CTR_TRAP_HIST_IN`, which the shader already counts for the shape
+   wherever the trap does not color the inside), `INSIDE_FIT_CYCLES` sweeps from the inside's offset.
+   - **Under the Orbit shape method only.** The shape takes the stripe's lane (`lanes_resolved`); a
+     shape inside under Stripe, Smooth's stripe texture or a hook reading `l.stripe` would take it
+     from the outside. So `interior_of` gives a stored Shape inside as one color under every other
+     method (the choice is kept for a return), and the Inside list grays it there, saying why. Under
+     Orbit shape the frame already holds the shape: choosing it only recolors.
+   - **Past a repeat.** The direct and df32 loops end an interior orbit at its bit-exact repeat
+     (`cycle_check_on`, coloring plan "ORBIT STATISTICS TOO": 85% of a trap frame's iterations went to
+     0.5% interior samples). That was free for the shape while it colored only the outside; inside,
+     a period-2-or-more orbit's mean and total would stop there, at a time that depends on how fast
+     it converges and on the arithmetic (the floatexp loop has no check). So the loops keep the
+     shape's two sums where they keep z (`cyc_s`, at each save), and `aux_past_repeat` folds the
+     whole cycles left in closed form: one cycle's sum and weight are the sums now less the saved
+     ones (the saved ones aged by `keep^p` with a tail; then the geometric series `K^m`,
+     `(1 − K^m)/(1 − K)`), and the odd iterations after them, fewer than one cycle, run as usual.
+     (Credited as a share of a cycle instead, they left the inside of the period-159 minibrot 4e-5
+     off its total at every pixel, 0.93% of the inside's fitted span for Mean step.) A fixed point
+     needs nothing: its steps weigh 0 by the ramp long before it repeats. With the trap's tail on as
+     well, the fold covers the cycles the trap's skip covers and the rest run as before.
+   - **The early stop** (`cycle_stop`, D4 point 3, a Julia view's) is sent only where the inside
+     needs nothing more from the orbit: never with a shape inside.
+4. **A sequential palette** for both sides, the prototype's plain ramp (`sh.SEQ`), "Dawn Meadow"
+   (id `dawn-meadow`): dark indigo, blue, teal, green, yellow. The prototype clamped its ramp; the
+   app wraps every palette (the color pass takes the position's fraction, and no palette ends on
+   another color than it starts), so a plain ramp would draw a seam where the top of one sweep
+   meets the bottom of the next, the fit's few values past its window included. So it climbs over
+   the first 90% and falls back to indigo over the last 10%, as Thermal does. Palettes are saved by
+   id (since 0.3.0-beta.27), so the list's order is free, but the lists' headings pin thirty
+   palettes before the first collection: it goes 31st, the last before Holidays, and every
+   collection's range moves up one.
+5. **Hooks:** `l.shape` for the two new kinds is the mean step and the total (`shape_mean` undoes
+   their maps).
+6. **The inside's window under a recolor.** The inside's fitted window was fed only while the trap
+   colored the inside, and each reading was consumed while it was cleared; under Orbit shape,
+   choosing the shape inside only recolors, so no pass ran and no window came (the new walk step
+   `inside-shape`: "window None", the inside at the fixed rate). It is now fed under Orbit shape
+   whenever the frame holds no trap (then the inside's histogram holds the shape's values).
+7. **Checked (RTX 3080, Vulkan).** Unit tests: core 584, color 114, app 1899. The full self-test
+   940/940, golden images 37/37. Self-test `orbit-shape` 40/40: Mean step and Path length against
+   core's `ShapeSum` in arbitrary precision in every loop (direct, df32, floatexp with BLA, without
+   the series, without BLA, a tail of 256), 0.00% of the spread at the median; the inside, 192
+   pixels a case (every inside pixel, evenly thinned): the set at 1.8x in the direct loop (Path
+   length, Mean step, Spikes, Path length with a tail of 64) 0.00%; the period-159 minibrot at 3e6x
+   in df32, 0.05% (Path length) and 0.25% (Mean step) of the inside's fitted span, one histogram
+   bucket there (the inside's own spread 0.0004 and 0.0019: a deep minibrot's orbits all follow one
+   cycle, so its inside is one color). Sabotaged (no fold), four inside cases fail, up to 122% of the
+   span, and the minibrot's inside spreads 8.7: a picture of when each orbit happened to repeat.
+   `--gputest` as main's. The full English walk 344 steps, 339 pass, beta.5's five warnings, no
+   failure (the two new steps `inside-shape-solid`, `inside-shape`: the inside changes by 122 and
+   spreads 49 in luma, the outside by 0.01, no pass, the window measured). Warm timing at 96x60 against main's standard build: Smooth frames equal
+   (3.5 ms direct, 36 ms df32), shape frames 2-3% slower (12.0 against 11.6 ms, 57.7 against 56.4).
+   Pictures: the overview's main cardioid rings by Path length, as the prototype's did; the
+   seahorse valley's outside a smooth field with ripple bands; the minibrot's inside one color.
+8. **Not checked:** PLUTO's cards; DX12 (an orbit-shape frame spends minutes in FXC, §14); the
+   translations are drafts, as the rest.

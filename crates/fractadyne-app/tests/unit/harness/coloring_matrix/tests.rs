@@ -44,6 +44,8 @@ fn the_variants_walk_the_tables() {
             "orbit-shape-area",
             "orbit-shape-swept",
             "orbit-shape-modulus",
+            "orbit-shape-step",
+            "orbit-shape-path",
             "orbit-shape-spike-tail",
         ]
     );

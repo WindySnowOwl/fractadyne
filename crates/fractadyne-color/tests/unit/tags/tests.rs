@@ -36,6 +36,7 @@ const REFERENCE: &[(&str, &[&str])] = &[
     ("cherry-blossom", &["reds", "greens", "pinks", "warm", "calm", "smooth"]),
     ("black-opal", &["greens", "blues", "purples", "cool", "frantic", "dark", "vivid", "smooth"]),
     ("lavender-fields", &["yellows", "purples", "cool", "lively", "smooth"]),
+    ("dawn-meadow", &["greens", "blues", "purples", "cool", "lively", "smooth"]),
     ("lunar-new-year", &["reds", "yellows", "warm", "lively", "vivid", "smooth"]),
     ("valentines-day", &["reds", "pinks", "warm", "calm", "vivid", "smooth", "single-hue"]),
     ("mardi-gras", &["yellows", "greens", "purples", "cool", "lively", "dark", "smooth"]),

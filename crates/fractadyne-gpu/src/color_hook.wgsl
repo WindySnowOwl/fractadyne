@@ -70,13 +70,15 @@ fn palette_inside(t: f32) -> vec3<f32> {
 }
 
 // The orbit shape's own mean from its lane, which holds it mapped for the palette fit (the fixed
-// module's `shape_value`, by kind): that map undone.
+// module's `shape_value`, by kind): that map undone. For Path length (6) its total, the sum itself.
 fn shape_mean(v: f32) -> f32 {
     let k = cu.shape_kind;
     if (k == 0u) { return (v + 8.0) / 76.0; }
     if (k == 1u) { return (v - 30.0) / 38.0; }
     if (k == 2u) { return sinh((v - 30.0) / 9.2) / 30.0; }
     if (k == 3u) { return sinh((v + 8.0) / 18.4) / 30.0; }
+    if (k == 5u) { return sinh((v + 8.0) / 13.8) / 30.0; }
+    if (k == 6u) { return exp2((v - 12.7) / 6.9 * 3.3219281); }
     return (v + 8.0) / 30.4;
 }
 

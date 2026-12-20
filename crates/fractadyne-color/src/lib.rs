@@ -219,7 +219,7 @@ impl Palette {
 
 /// The holiday palettes in [`PRESETS`], in the order of the year, from Lunar New Year to New
 /// Year's Eve. The palette lists show them under their own heading.
-pub const HOLIDAY_PRESETS: std::ops::Range<usize> = 30..50;
+pub const HOLIDAY_PRESETS: std::ops::Range<usize> = 31..51;
 
 /// A collection of presets the palette lists show under its own heading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,17 +234,18 @@ pub enum PresetGroup {
     Places,
 }
 
-/// ⭐**Each collection's run of [`PRESETS`]**, in list order. The first thirty presets come before
-/// any heading; the runs that follow are back to back to the end of the list.
+/// ⭐**Each collection's run of [`PRESETS`]**, in list order. The first thirty-one presets come
+/// before any heading (the thirty-first, Dawn Meadow, since coloring plan §15); the runs that follow
+/// are back to back to the end of the list.
 pub const PRESET_GROUPS: &[(PresetGroup, std::ops::Range<usize>)] = &[
     (PresetGroup::Holidays, HOLIDAY_PRESETS),
-    (PresetGroup::Minerals, 50..70),
-    (PresetGroup::Plants, 70..90),
-    (PresetGroup::Animals, 90..110),
-    (PresetGroup::Food, 110..130),
-    (PresetGroup::Painters, 130..150),
-    (PresetGroup::Biomes, 150..170),
-    (PresetGroup::Places, 170..190),
+    (PresetGroup::Minerals, 51..71),
+    (PresetGroup::Plants, 71..91),
+    (PresetGroup::Animals, 91..111),
+    (PresetGroup::Food, 111..131),
+    (PresetGroup::Painters, 131..151),
+    (PresetGroup::Biomes, 151..171),
+    (PresetGroup::Places, 171..191),
 ];
 
 /// The collection whose run starts at preset `i`, if one does: where a list puts a heading.
@@ -767,6 +768,23 @@ pub const PRESETS: &[Palette] = &[
             (0.64, [0.969, 0.812, 0.227]),
             (0.80, [0.498, 0.604, 0.400]),
             (1.00, [0.180, 0.102, 0.322]),
+        ],
+    },
+    // Dawn Meadow (coloring plan §15): a plain sequential ramp for reading a measure low to high,
+    // night indigo through blue, teal and meadow green to sun yellow, the orbit-path prototype's
+    // (`shape.py` `SEQ`). As Thermal does, it climbs over the first 90% and falls back to its
+    // start over the last 10%, so a wrapped palette has no seam. The last of the presets before the
+    // collections' headings.
+    Palette {
+        id: "dawn-meadow",
+        name: "Dawn Meadow",
+        stops: &[
+            (0.000, [0.06, 0.03, 0.22]),
+            (0.225, [0.23, 0.32, 0.55]),
+            (0.450, [0.13, 0.57, 0.55]),
+            (0.675, [0.37, 0.79, 0.38]),
+            (0.900, [0.99, 0.91, 0.14]),
+            (1.000, [0.06, 0.03, 0.22]),
         ],
     },
     // Lunar New Year: red lanterns and red envelopes, gold, and the pink of plum blossom.

@@ -38,19 +38,19 @@ negative) is drawn black.
 
 ### What a sample carries: `l`
 
-| Field                      | What it holds                                                                                                                                |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `l.count`                  | The smooth iteration count. Below 0 in the set (-1) and on a texel that glitched (-2).                                                       |
-| `l.normal_x`, `l.normal_y` | The slope's direction, z / (dz/dc), as a unit vector where there is one.                                                                     |
-| `l.de_log2`                | log2 of the distance to the set, in output pixels; 1e20 or more where there is none.                                                         |
-| `l.stripe`                 | The stripe average (0 to 1).                                                                                                                 |
-| `l.triangle`               | The triangle inequality average (0 to 1).                                                                                                    |
-| `l.trap`                   | The orbit's nearest approach to the trap's shape.                                                                                            |
-| `l.angle`                  | The angle at which the orbit escaped, in turns (0 to 1).                                                                                     |
-| `l.shape`                  | The orbit's shape, the kind chosen under Shape, as its own mean: Mean \|z\| (0 to about 2.5), spikes (0 to 1), swirl (-1 to 1) or the areas. |
-| `l.inside`                 | Whether the sample is in the set.                                                                                                            |
-| `l.coord`                  | Where the view's method puts this sample on the palette, Angle phase included (1e30 inside).                                                 |
-| `l.color`                  | The color the view's method gives this sample, inside included, with the palette's anti-aliasing.                                            |
+| Field                      | What it holds                                                                                                                                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `l.count`                  | The smooth iteration count. Below 0 in the set (-1) and on a texel that glitched (-2).                                                                                                                                 |
+| `l.normal_x`, `l.normal_y` | The slope's direction, z / (dz/dc), as a unit vector where there is one.                                                                                                                                               |
+| `l.de_log2`                | log2 of the distance to the set, in output pixels; 1e20 or more where there is none.                                                                                                                                   |
+| `l.stripe`                 | The stripe average (0 to 1).                                                                                                                                                                                           |
+| `l.triangle`               | The triangle inequality average (0 to 1).                                                                                                                                                                              |
+| `l.trap`                   | The orbit's nearest approach to the trap's shape.                                                                                                                                                                      |
+| `l.angle`                  | The angle at which the orbit escaped, in turns (0 to 1).                                                                                                                                                               |
+| `l.shape`                  | The orbit's shape, the kind chosen under Shape, as its own mean: Mean \|z\| (0 to about 2.5), spikes (0 to 1), swirl (-1 to 1), the areas, Mean step (0 to about 4), or for Path length the whole length (not a mean). |
+| `l.inside`                 | Whether the sample is in the set.                                                                                                                                                                                      |
+| `l.coord`                  | Where the view's method puts this sample on the palette, Angle phase included (1e30 inside).                                                                                                                           |
+| `l.color`                  | The color the view's method gives this sample, inside included, with the palette's anti-aliasing.                                                                                                                      |
 
 These are the lanes `--render-lanes` writes as NumPy arrays, by the same names, so an idea tried
 in Python on a view's lanes carries over.
