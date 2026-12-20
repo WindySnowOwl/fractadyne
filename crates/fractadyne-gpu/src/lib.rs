@@ -5927,6 +5927,8 @@ impl ViewResources {
     }
 }
 
+mod params;
+pub use params::*;
 /// The `(center − reference)` offset as a df32 (double-single) pair — the reference-orbit
 /// anchor for perturbation. Typed so the four packed `f32` limbs can't be transposed: the
 /// hi/lo split happens once in [`RefOffset::from_df32`], and the packed GPU layout
@@ -5992,11 +5994,11 @@ pub struct AccumSample {
 /// written into (`write_bg` binds the upload for the present pipeline, whose blit IS that write),
 /// and the fold bind groups (`bg[dst]` folds into `avg[dst]`, reading `avg[1 - dst]`, like
 /// `AccumState::accum_bg`).
-struct ExtSlot {
-    upload: wgpu::Texture,
-    frame: wgpu::TextureView,
-    write_bg: wgpu::BindGroup,
-    bg: [wgpu::BindGroup; 2],
+pub(crate) struct ExtSlot {
+    pub(crate) upload: wgpu::Texture,
+    pub(crate) frame: wgpu::TextureView,
+    pub(crate) write_bg: wgpu::BindGroup,
+    pub(crate) bg: [wgpu::BindGroup; 2],
 }
 
 /// How the color pass shades the inside of the set (coloring plan B5): the GPU's side of the view's
@@ -6529,7 +6531,7 @@ impl MandelbrotParams {
     /// `(offset, lo, fade offset, fade lo)` for a texture whose counts are stored `base` below
     /// their value (coloring plan D2, [`count_rebased_map`]): the Smooth method's palette map and
     /// its dissolve's rewritten about it. Any other method reads no count and keeps its words.
-    fn count_map_words(&self, base: u32) -> (f32, f32, f32, f32) {
+    pub(crate) fn count_map_words(&self, base: u32) -> (f32, f32, f32, f32) {
         let f = &self.palette_fade;
         if base == 0 || self.color_method != fractadyne_core::coloring::ColorMethod::Smooth.gpu_id() {
             return (self.offset, self.norm_lo, f.offset, f.lo);
@@ -6550,7 +6552,7 @@ impl MandelbrotParams {
             && self.formula != fractadyne_core::formula::NEWTON
     }
 
-    fn iter_key(&self, size: [u32; 2], life: u64, lsystem: u64) -> IterKey {
+    pub(crate) fn iter_key(&self, size: [u32; 2], life: u64, lsystem: u64) -> IterKey {
         use fractadyne_core::coloring::Stat;
         let orbit_stats = self.iter_stats();
         let stripe = orbit_stats.has(Stat::Stripe);
@@ -6606,14 +6608,14 @@ impl MandelbrotParams {
     }
 
     /// `K` of the u-space tree, or 0 when there is none for this orbit (see [`rn_bla_k`]).
-    fn rn_bla_k(&self) -> u32 {
+    pub(crate) fn rn_bla_k(&self) -> u32 {
         rn_bla_k(self.rn.len, self.orbit_len, self.rn_bla.len())
     }
 
     /// What goes right after the orbit in the reference buffer: the masses' momentum's `V` samples
     /// when there are any (design/masses.md §17: a frame with momentum takes no tree), else the BLA
     /// tree (empty without one). The shader reads either at `orbit_len`.
-    fn after_orbit(&self) -> &[[f32; 4]] {
+    pub(crate) fn after_orbit(&self) -> &[[f32; 4]] {
         if self.masses_v.is_empty() {
             self.bla.as_slice()
         } else {
@@ -6625,7 +6627,7 @@ impl MandelbrotParams {
     /// buffer of at most `limit_slots` samples.
     /// Where the trap outline starts in the reference buffer: after the orbit, its trees and a Julia
     /// view's critical orbit (only without trees, right after the orbit), all as uploaded.
-    fn outline_base(&self) -> usize {
+    pub(crate) fn outline_base(&self) -> usize {
         let limit_slots = u64::MAX;
         let rn_bla = if self.rn_bla_k() > 0 {
             self.rn_bla.len()
@@ -6639,7 +6641,7 @@ impl MandelbrotParams {
     }
 
     /// The modes of this frame's round drums with two modes ([`drum_table_modes`]).
-    fn drum_table_modes(&self) -> [Option<([u32; 2], [u32; 2])>; 2] {
+    pub(crate) fn drum_table_modes(&self) -> [Option<([u32; 2], [u32; 2])>; 2] {
         drum_table_modes(
             self.trap_type,
             self.trap_place,
@@ -6649,11 +6651,11 @@ impl MandelbrotParams {
     }
 
     /// Where their radial tables start in the reference buffer: after the outline, last.
-    fn drum_tables_base(&self) -> usize {
+    pub(crate) fn drum_tables_base(&self) -> usize {
         self.outline_base() + self.outline.as_deref().map_or(0, |o| o.data.len())
     }
 
-    fn crit_span(&self, limit_slots: u64) -> [u32; 2] {
+    pub(crate) fn crit_span(&self, limit_slots: u64) -> [u32; 2] {
         let rn_bla = if self.rn_bla_k() > 0 {
             self.rn_bla.len()
         } else {
@@ -6670,7 +6672,7 @@ impl MandelbrotParams {
 
     /// The renormalized step's uniform, pointing at the u-space tree uploaded after the BLA tree
     /// (as `ExportRequest::rn_uniform` does).
-    fn rn_uniform(&self) -> Renorm {
+    pub(crate) fn rn_uniform(&self) -> Renorm {
         let mut rn = self.rn;
         let k = self.rn_bla_k();
         rn.bla_k = k;
@@ -6685,7 +6687,7 @@ impl MandelbrotParams {
 
     /// The [`Provenance`] a reading armed this frame captures: the app's, completed with the pass's
     /// own frame, nominal steps and shader iteration count.
-    fn armed_provenance(&self) -> Provenance {
+    pub(crate) fn armed_provenance(&self) -> Provenance {
         Provenance {
             frame: self.pass_frame,
             pass_steps: self.nominal_steps,
@@ -6965,7 +6967,7 @@ impl MandelbrotParams {
     }
     /// Whether this frame's color pass needs Binary decomposition and the rays compiled in
     /// ([`angle_lines`], of the words its uniforms get).
-    fn angle_lines(&self) -> bool {
+    pub(crate) fn angle_lines(&self) -> bool {
         angle_lines(self.angle.gpu_binary(), self.grid.gpu_on())
     }
 }
