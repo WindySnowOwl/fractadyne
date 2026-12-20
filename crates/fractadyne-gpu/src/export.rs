@@ -233,6 +233,8 @@ pub(crate) fn await_submitted(
     })
 }
 
+mod request;
+pub use request::*;
 /// Everything needed to render one frame offscreen at an arbitrary resolution.
 /// Mirrors the live view's parameters (the app fills it from the current view).
 #[derive(Clone)]
@@ -699,7 +701,7 @@ impl ExportRequest {
     }
 
     /// The outline's uniform row ([`crate::outline_row`]).
-    fn outline_row(&self) -> [u32; 4] {
+    pub(crate) fn outline_row(&self) -> [u32; 4] {
         crate::outline_row(self.outline_base(), self.outline.as_deref(), true)
     }
 
@@ -714,14 +716,14 @@ impl ExportRequest {
     }
 
     /// Where their radial tables start in the reference buffer: after the outline, last.
-    fn drum_tables_base(&self) -> usize {
+    pub(crate) fn drum_tables_base(&self) -> usize {
         self.outline_base() + self.outline.as_deref().map_or(0, |o| o.data.len())
     }
 
     /// The reference storage buffer: the orbit, its BLA tree from index `orbit.len()`, then the
     /// u-space tree ([`Self::rn_uniform`] points the shader at it), then a Julia view's critical
     /// orbit ([`Self::crit_span`]; neither tree exists for one).
-    fn upload_reference(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<wgpu::Buffer, GpuError> {
+    pub(crate) fn upload_reference(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<wgpu::Buffer, GpuError> {
         let rn_bla: &[[f32; 4]] = if self.rn_bla_k() > 0 { self.rn_bla.as_slice() } else { &[] };
         let crit = self.crit_span();
         let outline = self.outline.as_deref().map_or(&[][..], |o| o.data.as_slice());
@@ -794,7 +796,7 @@ impl ExportRequest {
     }
 
     /// `K` of the u-space tree, or 0 when there is none for this orbit (see [`crate::rn_bla_k`]).
-    fn rn_bla_k(&self) -> u32 {
+    pub(crate) fn rn_bla_k(&self) -> u32 {
         crate::rn_bla_k(self.rn.len, self.orbit_len, self.rn_bla.len())
     }
 
