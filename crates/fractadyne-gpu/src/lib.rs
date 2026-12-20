@@ -549,12 +549,14 @@ impl Renderer {
     }
 }
 
+mod pipelines;
+pub use pipelines::*;
 /// A custom formula's iterate pipelines, from its generated module (`custom::build`) and the fixed
 /// layouts: the `fs_iterate` pair (full-screen and split-tile), the resumable chunk pass with its
 /// resolve, and — for a perturbable formula — the four-target mode-2 (floatexp) pair (each `None`
 /// where the device lacks the state targets, as for the built-ins).
-struct CustomPipelines {
-    key: u64,
+pub(crate) struct CustomPipelines {
+    pub(crate) key: u64,
     iter: wgpu::RenderPipeline,
     iter_split: wgpu::RenderPipeline,
     /// The module and layout the pair above came from, and the pair for each trap tier above the base
@@ -564,23 +566,23 @@ struct CustomPipelines {
     /// The pairs above the base: the tiers above it, then every tier with the orbit's shape
     /// ([`Self::iter_pair`]).
     extra: [std::sync::OnceLock<(wgpu::RenderPipeline, wgpu::RenderPipeline)>; 2 * TIERS - 1],
-    chunk: Option<(wgpu::RenderPipeline, wgpu::RenderPipeline)>,
-    chunk_fe: Option<(wgpu::RenderPipeline, wgpu::RenderPipeline)>,
+    pub(crate) chunk: Option<(wgpu::RenderPipeline, wgpu::RenderPipeline)>,
+    pub(crate) chunk_fe: Option<(wgpu::RenderPipeline, wgpu::RenderPipeline)>,
 }
 
 /// What the live iterate pipelines are built from: the module, its halves where the device splits
 /// them ([`iter_split`]) and the layout; and the walk's module and halves ([`walk_shader_module`]),
 /// made when a pair with the period's walk is first built.
-struct IterSrc {
-    shader: wgpu::ShaderModule,
-    split: Option<iter_split::SplitModules>,
-    layout: wgpu::PipelineLayout,
-    walk: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
+pub(crate) struct IterSrc {
+    pub(crate) shader: wgpu::ShaderModule,
+    pub(crate) split: Option<iter_split::SplitModules>,
+    pub(crate) layout: wgpu::PipelineLayout,
+    pub(crate) walk: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
     /// The mirrors' module and halves ([`optics_shader_module`]), made when a pair with an element is first
     /// built.
-    optics: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
+    pub(crate) optics: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
     /// The hop's ([`hop_shader_module`]), made when a direct pair with an element is first built.
-    hop: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
+    pub(crate) hop: std::sync::OnceLock<(wgpu::ShaderModule, Option<iter_split::SplitModules>)>,
 }
 
 impl IterSrc {
@@ -616,7 +618,7 @@ impl IterSrc {
 
     /// The module a chunk pass with the masses' term `masses` builds from: the mirrors' or the hop's with
     /// an element.
-    fn chunk_module(&self, device: &wgpu::Device, masses: MassTerm) -> &wgpu::ShaderModule {
+    pub(crate) fn chunk_module(&self, device: &wgpu::Device, masses: MassTerm) -> &wgpu::ShaderModule {
         if masses.optics() {
             pipeline_compile::set_source(masses.source());
             &self.optics_pair(device, masses).0
@@ -628,7 +630,7 @@ impl IterSrc {
     /// `fs_iterate` full-screen and over a split refresh's tiles, with the trap shapes of `tier` and
     /// below compiled in, the period's walk with `walk`, the orbit's shape with `shape` and the
     /// masses' term with `masses`.
-    fn build(
+    pub(crate) fn build(
         &self,
         device: &wgpu::Device,
         tier: TrapTier,
@@ -681,7 +683,7 @@ impl IterSrc {
 }
 
 /// The live iterate pair with a tier's trap shapes compiled in, once built.
-type TrapShapePipelines = std::sync::OnceLock<(iter_split::ModePipelines, iter_split::ModePipelines)>;
+pub(crate) type TrapShapePipelines = std::sync::OnceLock<(iter_split::ModePipelines, iter_split::ModePipelines)>;
 
 /// A pipeline label's suffix for a trap tier: none for the base, as the labels always were.
 fn tier_tag(tier: TrapTier) -> &'static str {
@@ -697,7 +699,7 @@ fn tier_tag(tier: TrapTier) -> &'static str {
 }
 
 /// How many trap tiers there are ([`TrapTier::ALL`]), the stride of the slots below.
-const TIERS: usize = TrapTier::ALL.len();
+pub(crate) const TIERS: usize = TrapTier::ALL.len();
 
 /// Which of the masses' terms a pipeline compiles in ([`MandelbrotParams::mass_term`]): none, the
 /// masses' (`MASSES`), theirs with the mirrors' and lenses' (`OPTICS`), or with the mirrors' and lenses'
@@ -745,7 +747,7 @@ impl MassTerm {
         self.0 == 3
     }
 
-    fn index(self) -> usize {
+    pub(crate) fn index(self) -> usize {
         usize::from(self.0)
     }
 
@@ -787,7 +789,7 @@ impl From<bool> for MassTerm {
 /// those again with the masses, again with the mirrors and lenses and again with their hop alone
 /// ([`MassTerm`]). Never the base
 /// without any, which is the renderer's own pair.
-fn iter_slot(tier: TrapTier, walk: bool, shape: bool, masses: impl Into<MassTerm>) -> usize {
+pub(crate) fn iter_slot(tier: TrapTier, walk: bool, shape: bool, masses: impl Into<MassTerm>) -> usize {
     tier as usize
         + TIERS * usize::from(walk)
         + 2 * TIERS * usize::from(shape)
@@ -796,17 +798,17 @@ fn iter_slot(tier: TrapTier, walk: bool, shape: bool, masses: impl Into<MassTerm
 }
 
 /// How many pairs `iter_tiers` holds ([`iter_slot`]'s largest, plus one).
-const ITER_SLOTS: usize = 16 * TIERS - 1;
+pub(crate) const ITER_SLOTS: usize = 16 * TIERS - 1;
 
 /// A live trap walk's chunk pipeline and its resolve, once built.
-type TrapWalkPipelines = std::sync::OnceLock<(wgpu::RenderPipeline, wgpu::RenderPipeline)>;
+pub(crate) type TrapWalkPipelines = std::sync::OnceLock<(wgpu::RenderPipeline, wgpu::RenderPipeline)>;
 
 /// The paint callback has said once that it refused a walk its passes could not carry.
-static WALK_REFUSED_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) static WALK_REFUSED_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Where the live renderer keeps a trap walk's pair in `trap_walk`: by tier, floatexp's after the rest,
 /// then all of those again with each of the masses' terms ([`MassTerm`]).
-fn trap_walk_slot(tier: TrapTier, fe: bool, masses: impl Into<MassTerm>) -> usize {
+pub(crate) fn trap_walk_slot(tier: TrapTier, fe: bool, masses: impl Into<MassTerm>) -> usize {
     tier as usize + TIERS * usize::from(fe) + 2 * TIERS * masses.into().index()
 }
 
@@ -814,7 +816,7 @@ fn trap_walk_slot(tier: TrapTier, fe: bool, masses: impl Into<MassTerm>) -> usiz
 /// (`fs_iterate_chunk_aux`, or `fs_iterate_chunk_fe` in floatexp, then `fs_resolve_aux`, with
 /// `CHUNK_AUX` and the trap's tier, and the masses' term with `masses`), on the live renderer's own
 /// four-target layout, which its state bind groups match.
-fn build_trap_walk(
+pub(crate) fn build_trap_walk(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
@@ -906,7 +908,7 @@ pub fn prepare_trap_walk_now(
 /// with their term (`MASSES`), on the live renderer's own layout for that many targets, and say how
 /// long it took and where. Its resolve is the plain one ([`Renderer::resolve_pipeline`],
 /// `resolve_fe_pipeline`), as an export's is: the resolve has no step.
-fn build_masses_chunk(
+pub(crate) fn build_masses_chunk(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
     layout: &wgpu::PipelineLayout,
@@ -986,14 +988,14 @@ pub fn prepare_masses_chunk_now(
 
 /// Where the live renderer keeps the masses' chunk pass (`masses_chunk`): floatexp's after the other,
 /// both again with the mirrors and lenses, and again with their hop alone.
-fn masses_chunk_slot(fe: bool, masses: MassTerm) -> usize {
+pub(crate) fn masses_chunk_slot(fe: bool, masses: MassTerm) -> usize {
     usize::from(fe) + 2 * masses.index().saturating_sub(1)
 }
 
 /// Build the live iterate pair with a tier's trap shapes compiled in, the period's walk with `walk`,
 /// the orbit's shape with `shape` and the masses' term with `masses`, and say how long it took and
 /// where.
-fn build_trap_shapes(
+pub(crate) fn build_trap_shapes(
     device: &wgpu::Device,
     src: &IterSrc,
     on: &str,
@@ -1310,7 +1312,7 @@ pub fn prepare_trap_shapes_now(
 impl CustomPipelines {
     /// The `fs_iterate` pair for a frame, with the trap shapes of its tier compiled in when it draws
     /// one above the base, and the orbit's shape with `shape` (built then, once).
-    fn iter_pair(
+    pub(crate) fn iter_pair(
         &self,
         device: &wgpu::Device,
         tier: TrapTier,
@@ -1335,7 +1337,7 @@ impl CustomPipelines {
         (&x.0, &x.1)
     }
 
-    fn new(
+    pub(crate) fn new(
         device: &wgpu::Device,
         iter_bgl: &wgpu::BindGroupLayout,
         state_bgl: &wgpu::BindGroupLayout,
