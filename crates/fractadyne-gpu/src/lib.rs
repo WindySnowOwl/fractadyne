@@ -2013,6 +2013,8 @@ pub(crate) fn shader_module_for(
     }
 }
 
+mod layouts;
+pub(crate) use layouts::*;
 /// A fragment-visible uniform buffer at `binding` 0 — shared by both bind-group layouts.
 fn uniform_bgl_entry() -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
