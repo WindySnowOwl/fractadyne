@@ -1,6 +1,6 @@
 # Code hygiene round (2026-12-19)
 
-Status: **stage 1 gated, awaiting its merge; stages 2 to 8 to come.** The user, 2026-12-19, after the 0.4.0-beta.5 release and the coloring
+Status: **stage 1 merged 2026-12-20; stage 2 in progress; stages 3 to 8 to come.** The user, 2026-12-19, after the 0.4.0-beta.5 release and the coloring
 additions: a detailed code hygiene review (dead code, duplication, code that belongs together, unwieldy files,
 separated blocks, inefficiencies, security, readability), findings with line references, an adversarial review of
 the findings, then the corrections and refactoring, with a performance baseline taken before any change and every
@@ -87,6 +87,6 @@ for a later pass).
 
 ## 4. Status
 
-| Stage | Branch              | State                                | Merged as | Gate                                                                                                                                                                                                                                                                                                                                                |
-| ----- | ------------------- | ------------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | `hyg/1-correctness` | gated 2026-12-20, awaiting the merge |           | build 0 warnings; 3,050 unit tests; clippy 275, 0 errors (was 2); self-test 940/940, goldens 37/37; walk 344 steps 339/5/0 (beta.5's warnings); timings as main's within noise; bench-matrix 0 drift; sabotage: parser cap off = STATUS_STACK_OVERFLOW, every render failing = numeric 5/41 "renders failed with a GPU error: 25", FAILURES PRESENT |
+| Stage | Branch              | State             | Merged as  | Gate                                                                                                                                                                                                                                                                                                                                                         |
+| ----- | ------------------- | ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1     | `hyg/1-correctness` | merged 2026-12-20 | `9a101f79` | build 0 warnings; 3,050 unit tests; clippy 273, 0 errors (was 275 with 2); self-test 940/940, goldens 37/37; walk 344 steps 339/5/0 (beta.5's warnings); timings as main's within noise; bench-matrix 0 drift; sabotage: parser cap off = STATUS_STACK_OVERFLOW, every render failing = numeric 5/41 "renders failed with a GPU error: 25", FAILURES PRESENT |

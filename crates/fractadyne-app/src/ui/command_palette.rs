@@ -46,6 +46,9 @@ pub(crate) struct CommandPalette {
     /// The row the last reveal ringed, and whether it was wholly in the panel's view: what
     /// `--uitest` reads.
     pub(crate) revealed: Option<(Msg, egui::Rect, bool)>,
+    /// The frame before's ranking, reused while the query, the texts and the recent list stand
+    /// ([`cached_order`]).
+    pub(crate) order_cache: Option<OrderCache>,
 }
 
 impl CommandPalette {
@@ -62,6 +65,50 @@ impl CommandPalette {
         self.recent.insert(0, id.to_string());
         self.recent.truncate(RECENT_MAX);
     }
+}
+
+/// One frame's ranking of the entries for a query, kept on the palette. Ranking folds seven
+/// strings per entry and sorts them all, and ran every frame the palette was open (hygiene round
+/// stage 2, UI-08). `key` is [`order_key`]: the entries' ranked texts and the recent list, so a
+/// language change or a use of an entry ranks again; a switch's state does not.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct OrderCache {
+    key: u64,
+    query: String,
+    order: Vec<usize>,
+}
+
+/// What the ranking depends on besides the query, hashed: each entry's id, kind and the texts
+/// [`rank`] reads, and the recent list in order.
+pub(crate) fn order_key(entries: &[Entry], recent: &[String]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    for e in entries {
+        e.id.hash(&mut h);
+        (e.kind as u8).hash(&mut h);
+        e.name.hash(&mut h);
+        e.alias.hash(&mut h);
+        e.english.hash(&mut h);
+        e.hint.hash(&mut h);
+    }
+    recent.hash(&mut h);
+    h.finish()
+}
+
+/// The order for `query` over the entries keyed `key`: the cached one when both match the frame
+/// before's, else `rank`'s, which is kept.
+pub(crate) fn cached_order(
+    cache: &mut Option<OrderCache>,
+    key: u64,
+    query: &str,
+    rank: impl FnOnce() -> Vec<usize>,
+) -> Vec<usize> {
+    if let Some(c) = cache.as_ref().filter(|c| c.key == key && c.query == query) {
+        return c.order.clone();
+    }
+    let order = rank();
+    *cache = Some(OrderCache { key, query: query.to_string(), order: order.clone() });
+    order
 }
 
 /// An entry chosen, waiting for the end of the frame.
@@ -911,7 +958,7 @@ pub(crate) fn palette_ui(
     ctx: &egui::Context,
     state: &mut CommandPalette,
     entries: &[Entry],
-    rank_fn: impl Fn(&str) -> Vec<usize>,
+    mut rank_fn: impl FnMut(&str) -> Vec<usize>,
 ) -> Outcome {
     let mut out = Outcome::default();
     let screen = ctx.screen_rect();
@@ -1759,9 +1806,13 @@ impl FractadyneApp {
         }
         let entries = self.palette_entries();
         let recent = self.cmd_palette.recent.clone();
+        // Ranked again only when the query, the texts or the recent list changed (`OrderCache`).
+        let key = order_key(&entries, &recent);
+        let mut cache = self.cmd_palette.order_cache.take();
         let out = palette_ui(ctx, &mut self.cmd_palette, &entries, |q| {
-            rank(&entries, q, &recent)
+            cached_order(&mut cache, key, q, || rank(&entries, q, &recent))
         });
+        self.cmd_palette.order_cache = cache;
         self.cmd_palette.field_focused = ctx.memory(|m| m.has_focus(field_id()));
         self.cmd_palette.shown = out
             .order
@@ -3042,3 +3093,7 @@ impl FractadyneApp {
 #[cfg(test)]
 #[path = "../../tests/unit/ui/command_palette/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/command_palette/order_cache_tests.rs"]
+mod order_cache_tests;

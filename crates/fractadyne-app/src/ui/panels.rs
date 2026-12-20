@@ -1968,7 +1968,12 @@ impl FractadyneApp {
                     fractadyne_color::PRESETS[self.coloring.palette_idx].name.to_string()
                 };
                 // The chosen palette's swatch, not a hover preview's: the box names the choice.
-                let pal_swatch = self.chosen_gradient().bake(fractadyne_color::segment::LUT_SIZE);
+                let pal_swatch = if self.coloring.use_binary || self.coloring.use_duotone || self.coloring.use_custom_palette {
+                    self.chosen_gradient().bake(fractadyne_color::segment::LUT_SIZE)
+                } else {
+                    // A preset's table is baked once (`preset_lut`), not per frame.
+                    crate::ui::menus::preset_lut(self.coloring.palette_idx).clone()
+                };
                 let palette_row = labelled(ui, &tr!(panel_palette), |ui| {
                     if std::mem::take(&mut self.dialogs.open_palette_dropdown) {
                         // The combo box's own id rule (see the fractal dropdown in menus.rs).
@@ -1984,41 +1989,21 @@ impl FractadyneApp {
                             let is_preset = !self.coloring.use_custom_palette && !self.coloring.use_duotone && !self.coloring.use_binary;
                             // The hover preview, as in Color ▸ Palette: reported from inside the
                             // open list, so closing it any way at all reverts the view.
-                            use crate::palette_preview::PaletteRow;
                             self.coloring.palette_preview.picker_open();
                             // Each with its swatch, as Color ▸ Palette shows them: the same
-                            // control on two surfaces (`palette_menu_row`).
-                            for (i, p) in fractadyne_color::PRESETS.iter().enumerate() {
-                                Self::palette_preset_heading(ui, i);
-                                let g = fractadyne_color::segment::Gradient::from_stops(p.name, p.stops);
-                                let chosen = is_preset && self.coloring.palette_idx == i;
-                                let row = Self::palette_menu_row(ui, &g, p.name, chosen);
-                                self.reveal_chosen_palette(ui, &row, chosen);
-                                self.coloring.palette_preview.row(PaletteRow::Preset(i), row.rect, row.hovered);
-                                if row.clicked {
-                                    self.coloring.palette_idx = i;
-                                    self.coloring.use_custom_palette = false;
-                                    self.coloring.use_duotone = false;
-                                    self.coloring.use_binary = false;
-                                }
+                            // control on two surfaces (`preset_palette_rows`).
+                            if let Some(i) = self.preset_palette_rows(ui, is_preset.then_some(self.coloring.palette_idx), true) {
+                                self.coloring.palette_idx = i;
+                                self.coloring.use_custom_palette = false;
+                                self.coloring.use_duotone = false;
+                                self.coloring.use_binary = false;
                             }
                             // The user's saved gradients, on the same footing as the presets — the
                             // Color ▸ Palette menu carries the identical list, and the two are the
                             // same control on two surfaces.
                             if !self.saved_gradients.is_empty() {
                                 ui.separator();
-                                let mut apply = None;
-                                for (i, sg) in self.saved_gradients.iter().enumerate() {
-                                    let g = crate::segments_to_gradient(&sg.name, &sg.segment);
-                                    let chosen = live_saved == Some(i);
-                                    let row = Self::palette_menu_row(ui, &g, &sg.name, chosen);
-                                    self.reveal_chosen_palette(ui, &row, chosen);
-                                    self.coloring.palette_preview.row(PaletteRow::Saved(i), row.rect, row.hovered);
-                                    if row.clicked {
-                                        apply = Some(i);
-                                    }
-                                }
-                                if let Some(i) = apply {
+                                if let Some(i) = self.saved_gradient_rows(ui, live_saved) {
                                     self.apply_saved_gradient(i);
                                 }
                                 ui.separator();

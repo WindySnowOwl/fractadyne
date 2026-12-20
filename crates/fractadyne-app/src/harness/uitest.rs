@@ -1768,6 +1768,15 @@ struct StepResult {
     /// whether view 0's picture is a finished walk's, at capture.
     no_state: u64,
     walked: bool,
+    /// What a frame of this screen costs: the frames seen while the step settled, its wall from its
+    /// start to the capture (ms), the longest gap between two of its frames (ms), and the smoothed
+    /// CPU time of a frame (`Perf::cpu_ms`) at the capture. Written to `report.json` for every step,
+    /// so a change to what a frame builds (the hygiene round's stage 2, design/code-hygiene.md) is
+    /// measured on the steps that hold that screen open.
+    frames: u32,
+    step_ms: f64,
+    max_gap_ms: f64,
+    cpu_ms: f64,
 }
 
 /// A 16x16 luma thumbnail of the left ~45% of the frame, vertically inset past the toolbar and
@@ -12599,6 +12608,10 @@ impl FractadyneApp {
             extras_canvas,
             no_state,
             walked,
+            frames: ut.frames_seen,
+            step_ms: ut.step_start.elapsed().as_secs_f64() * 1000.0,
+            max_gap_ms: ut.max_gap_ms,
+            cpu_ms: self.perf.cpu_ms,
         }
     }
 
@@ -12718,6 +12731,10 @@ impl FractadyneApp {
             extras_canvas: None,
             no_state: 0,
             walked: false,
+            frames: 0,
+            step_ms: 0.0,
+            max_gap_ms: 0.0,
+            cpu_ms: 0.0,
         }
     }
 
@@ -12885,6 +12902,10 @@ fn timeout_result(step: &Step) -> StepResult {
         extras_canvas: None,
         no_state: 0,
         walked: false,
+        frames: 0,
+        step_ms: 0.0,
+        max_gap_ms: 0.0,
+        cpu_ms: 0.0,
     }
 }
 
@@ -13064,6 +13085,10 @@ fn render_json(ut: &UiTest, version: &str, plat: &str, gpu: &str) -> String {
         s.push_str(&format!(
             "      \"luma_mean\": {:.2}, \"luma_stddev\": {:.2}, \"buckets\": {},\n",
             r.mean_luma, r.luma_stddev, r.buckets
+        ));
+        s.push_str(&format!(
+            "      \"frames\": {}, \"step_ms\": {:.1}, \"max_gap_ms\": {:.1}, \"cpu_ms\": {:.3},\n",
+            r.frames, r.step_ms, r.max_gap_ms, r.cpu_ms
         ));
         s.push_str("      \"checks\": [\n");
         for (j, c) in r.checks.iter().enumerate() {

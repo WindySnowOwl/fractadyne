@@ -5044,6 +5044,36 @@ pub(crate) fn center_readout(x: &fractadyne_core::BigFloat, y: &fractadyne_core:
     format!("{} {:>w$}, {:>w$}", tr!(status_center), coord(x), coord(y))
 }
 
+/// [`center_readout`] cached. Both coordinates are converted to decimal in full (every mantissa
+/// digit: about 320 at 1e300x, 60,000 at the deepest shipped view) to show 15 to 25 of them, and
+/// the bar did that every frame. Built again only when the center, the digit budget the zoom asks
+/// for ([`coord_digits_wanted`]) or the language changes (hygiene round stage 2, ADV-01). Still
+/// once a frame during a deep glide, where the center moves every frame.
+#[derive(Default)]
+pub(crate) struct StatusCenterCache {
+    key: Option<(fractadyne_core::BigFloat, fractadyne_core::BigFloat, usize, u64)>,
+    text: String,
+    /// Texts built so far: what the test counts.
+    pub(crate) computed: u64,
+}
+
+impl StatusCenterCache {
+    pub(crate) fn text(&mut self, x: &fractadyne_core::BigFloat, y: &fractadyne_core::BigFloat, log2mag: f64) -> &str {
+        let digits = coord_digits_wanted(log2mag);
+        let lang = crate::i18n::generation();
+        let same = self
+            .key
+            .as_ref()
+            .is_some_and(|(kx, ky, kd, kl)| kx == x && ky == y && *kd == digits && *kl == lang);
+        if !same {
+            self.text = center_readout(x, y, log2mag);
+            self.key = Some((x.clone(), y.clone(), digits, lang));
+            self.computed += 1;
+        }
+        &self.text
+    }
+}
+
 /// The status bar's iteration readout — same width contract as [`zoom_readout`], and the field
 /// the beta.149 report actually wrapped on (`iter 1,395,703` alone on a second line).
 pub(crate) fn iter_readout(eff_iter: u32) -> String {
@@ -5081,6 +5111,10 @@ pub(crate) fn period_readout(period: Option<u32>) -> String {
 #[cfg(test)]
 #[path = "../tests/unit/status_bar_slots.rs"]
 mod status_bar_slots;
+
+#[cfg(test)]
+#[path = "../tests/unit/status_center_cache_tests.rs"]
+mod status_center_cache_tests;
 
 pub(crate) fn fmt_zoom_log2(log2mag: f64) -> String {
     if log2mag <= 1020.0 {
@@ -5224,7 +5258,7 @@ pub(crate) fn fmt_coord_deep(v: &fractadyne_core::BigFloat, log2mag: f64) -> Str
     // Significant fractional digits worth showing ≈ decimal octaves of zoom + guard, capped
     // by what's actually stored. Floor of 15 keeps shallow views looking like `fmt_coord`
     // (but never asks for more digits than exist — avoids a min>max clamp on short coords).
-    let want = (log2mag * std::f64::consts::LOG10_2).max(0.0).ceil() as usize + 6;
+    let want = coord_digits_wanted(log2mag);
     let lo = 15.min(frac.len());
     let d = want.clamp(lo, frac.len());
     const HEAD: usize = 10; // leading digits kept
@@ -5238,6 +5272,13 @@ pub(crate) fn fmt_coord_deep(v: &fractadyne_core::BigFloat, log2mag: f64) -> Str
             group(&frac[d - TAIL..d])
         )
     }
+}
+
+/// The fractional digits [`fmt_coord_deep`] asks for at `log2mag`: the zoom's decimal octaves plus
+/// a guard (then clamped to what the number holds, and floored at 15). The status bar's cache
+/// ([`StatusCenterCache`]) keys on it, so the text is rebuilt when the digits would change.
+pub(crate) fn coord_digits_wanted(log2mag: f64) -> usize {
+    (log2mag * std::f64::consts::LOG10_2).max(0.0).ceil() as usize + 6
 }
 
 // ================================================================================================
@@ -8718,6 +8759,10 @@ struct FractadyneApp {
     startup_gpu: startup_shaders::StartupGpu,
     /// Color ▸ Browse palettes… (`ui::palette_browser`).
     palette_browser: crate::ui::palette_browser::PaletteBrowser,
+    /// The saved gradients' baked tables for the palette lists (`ui::menus::SavedLutCache`).
+    palette_luts: crate::ui::menus::SavedLutCache,
+    /// The status bar's center text, built again only when the center or its digits change.
+    status_center: StatusCenterCache,
     /// The command palette: Ctrl+P (`ui::command_palette`, design/command-palette.md).
     cmd_palette: crate::ui::command_palette::CommandPalette,
     /// The control panel's sections, open or closed, kept in the session (design/command-palette.md
@@ -10049,6 +10094,8 @@ impl FractadyneApp {
             hook_prepared: 0,
             startup_gpu: startup_shaders::StartupGpu::Ready,
             palette_browser: Default::default(),
+            palette_luts: Default::default(),
+            status_center: Default::default(),
             cmd_palette: crate::ui::command_palette::CommandPalette {
                 recent: s
                     .palette_recent

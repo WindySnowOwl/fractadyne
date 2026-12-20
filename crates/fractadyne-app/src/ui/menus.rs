@@ -151,6 +151,49 @@ pub(crate) struct PaletteRowHit {
     pub(crate) rect: egui::Rect,
 }
 
+/// The preset palettes' lookup tables, baked once for the program (191 x 1024 x 16 B: 3 MB). A
+/// palette list draws every preset's swatch every frame it is open, and baking each from its stops
+/// per row per frame was the lists' whole cost (hygiene round stage 2, UI-05/06/07).
+pub(crate) fn preset_lut(i: usize) -> &'static fractadyne_color::segment::Lut {
+    static LUTS: std::sync::OnceLock<Vec<fractadyne_color::segment::Lut>> = std::sync::OnceLock::new();
+    let luts = LUTS.get_or_init(|| {
+        fractadyne_color::PRESETS
+            .iter()
+            .map(|p| {
+                fractadyne_color::segment::Gradient::from_stops(p.name, p.stops)
+                    .bake(fractadyne_color::segment::LUT_SIZE)
+            })
+            .collect()
+    });
+    &luts[i]
+}
+
+/// The saved gradients' lookup tables, each baked when it is first listed and again when it
+/// changes: a slot keeps the gradient it was baked from and compares (a library's entries are few
+/// and small; the bake is what costs). Held on the app (`palette_luts`).
+#[derive(Default)]
+pub(crate) struct SavedLutCache {
+    slots: Vec<Option<(crate::SavedGradient, fractadyne_color::segment::Lut)>>,
+    /// Bakes so far: what the test counts.
+    pub(crate) bakes: u64,
+}
+
+impl SavedLutCache {
+    /// The table of saved gradient `i`, which is `sg` this frame.
+    pub(crate) fn lut(&mut self, i: usize, sg: &crate::SavedGradient) -> &fractadyne_color::segment::Lut {
+        if self.slots.len() <= i {
+            self.slots.resize_with(i + 1, || None);
+        }
+        let slot = &mut self.slots[i];
+        if slot.as_ref().is_none_or(|(k, _)| k != sg) {
+            let lut = crate::segments_to_gradient(&sg.name, &sg.segment).bake(fractadyne_color::segment::LUT_SIZE);
+            *slot = Some((sg.clone(), lut));
+            self.bakes += 1;
+        }
+        &slot.as_ref().expect("filled above").1
+    }
+}
+
 impl FractadyneApp {
     /// One row of the Color ▸ Palette submenu: a swatch of the gradient, then its name. Says
     /// whether the row was clicked (either half of it) and whether the pointer is on it — anywhere
@@ -161,19 +204,19 @@ impl FractadyneApp {
     /// picker both arrived at independently: a name like "blatte10" says nothing about what the
     /// gradient looks like, and a user's library is full of names only they chose. The presets draw
     /// the same swatch so the submenu does not read as two different kinds of list.
+    ///
+    /// ⚠Takes the BAKED table: a list draws every row every frame it is open, and baking each
+    /// row's gradient from its stops per frame (191 presets x 1024 samples) was the lists' whole
+    /// cost. The presets' tables are [`preset_lut`]'s, a saved gradient's [`SavedLutCache`]'s.
     pub(crate) fn palette_menu_row(
         ui: &mut egui::Ui,
-        g: &fractadyne_color::segment::Gradient,
+        lut: &fractadyne_color::segment::Lut,
         name: &str,
         selected: bool,
     ) -> PaletteRowHit {
         let row = ui.horizontal(|ui| {
             let (rect, resp) = ui.allocate_exact_size(PALETTE_SWATCH, egui::Sense::click());
-            crate::paint_gradient(
-                &ui.painter_at(rect),
-                rect,
-                &g.bake(fractadyne_color::segment::LUT_SIZE),
-            );
+            crate::paint_gradient(&ui.painter_at(rect), rect, lut);
             // ⚠Both halves are drawn before either is tested: `a.clicked() || b.clicked()` would
             // skip drawing the name on the frame the swatch was clicked.
             let label = ui.selectable_label(selected, name);
@@ -203,6 +246,52 @@ impl FractadyneApp {
         if chosen && self.coloring.palette_preview.opening() {
             ui.scroll_to_rect(row.rect, None);
         }
+    }
+
+    /// The preset palettes as rows, each under its collection's heading and with its swatch, the
+    /// `chosen` one ticked. With `preview`, the chosen row is scrolled into view as the list opens
+    /// and every row is reported to the hover preview (`palette_preview`: Color ▸ Palette and the
+    /// panel's Palette list; the inside's list previews nothing). Returns the preset clicked. One
+    /// loop for the three lists, so a row cannot drift between them.
+    pub(crate) fn preset_palette_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        chosen: Option<usize>,
+        preview: bool,
+    ) -> Option<usize> {
+        use crate::palette_preview::PaletteRow;
+        let mut pick = None;
+        for (i, p) in fractadyne_color::PRESETS.iter().enumerate() {
+            Self::palette_preset_heading(ui, i);
+            let is_chosen = chosen == Some(i);
+            let row = Self::palette_menu_row(ui, preset_lut(i), p.name, is_chosen);
+            if preview {
+                self.reveal_chosen_palette(ui, &row, is_chosen);
+                self.coloring.palette_preview.row(PaletteRow::Preset(i), row.rect, row.hovered);
+            }
+            if row.clicked {
+                pick = Some(i);
+            }
+        }
+        pick
+    }
+
+    /// The user's saved gradients as rows, as the presets above (Color ▸ Palette and the panel's
+    /// list both carry them: the same control on two surfaces), `live_saved` the one the view
+    /// shows. Returns the gradient clicked; the caller applies it (`apply_saved_gradient`).
+    pub(crate) fn saved_gradient_rows(&mut self, ui: &mut egui::Ui, live_saved: Option<usize>) -> Option<usize> {
+        use crate::palette_preview::PaletteRow;
+        let mut apply = None;
+        for (i, sg) in self.saved_gradients.iter().enumerate() {
+            let chosen = live_saved == Some(i);
+            let row = Self::palette_menu_row(ui, self.palette_luts.lut(i, sg), &sg.name, chosen);
+            self.reveal_chosen_palette(ui, &row, chosen);
+            self.coloring.palette_preview.row(PaletteRow::Saved(i), row.rect, row.hovered);
+            if row.clicked {
+                apply = Some(i);
+            }
+        }
+        apply
     }
 
     /// Top menu bar + toolbar (File / Fractal / View / Tools / Bookmarks / Locations / Help)
@@ -524,26 +613,13 @@ impl FractadyneApp {
                             // ⭐Rest the pointer on a row and the view previews it; close the menu
                             // without choosing and it goes back (`crate::palette_preview`). Reported
                             // from INSIDE the submenu, so it counts only while the submenu is open.
-                            use crate::palette_preview::PaletteRow;
                             self.coloring.palette_preview.picker_open();
                             // The presets are taller than a small window: the list scrolls, as
                             // the saved gradients' below does (egui clips a menu that does not fit
                             // rather than scrolling it).
                             let mut pick = None;
                             egui::ScrollArea::vertical().id_salt("palette_presets").max_height(430.0).show(ui, |ui| {
-                                for (i, p) in fractadyne_color::PRESETS.iter().enumerate() {
-                                    Self::palette_preset_heading(ui, i);
-                                    let g = fractadyne_color::segment::Gradient::from_stops(
-                                        p.name, p.stops,
-                                    );
-                                    let chosen = is_preset && self.coloring.palette_idx == i;
-                                    let row = Self::palette_menu_row(ui, &g, p.name, chosen);
-                                    self.reveal_chosen_palette(ui, &row, chosen);
-                                    self.coloring.palette_preview.row(PaletteRow::Preset(i), row.rect, row.hovered);
-                                    if row.clicked {
-                                        pick = Some(i);
-                                    }
-                                }
+                                pick = self.preset_palette_rows(ui, is_preset.then_some(self.coloring.palette_idx), true);
                             });
                             if let Some(i) = pick {
                                 self.coloring.palette_idx = i;
@@ -564,16 +640,7 @@ impl FractadyneApp {
                                 // menu that does not fit the screen rather than scrolling it, and
                                 // the entries it clips are simply gone.
                                 egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                                    for (i, sg) in self.saved_gradients.iter().enumerate() {
-                                        let g = crate::segments_to_gradient(&sg.name, &sg.segment);
-                                        let chosen = live_saved == Some(i);
-                                        let row = Self::palette_menu_row(ui, &g, &sg.name, chosen);
-                                        self.reveal_chosen_palette(ui, &row, chosen);
-                                        self.coloring.palette_preview.row(PaletteRow::Saved(i), row.rect, row.hovered);
-                                        if row.clicked {
-                                            apply = Some(i);
-                                        }
-                                    }
+                                    apply = self.saved_gradient_rows(ui, live_saved);
                                 });
                                 if let Some(i) = apply {
                                     self.apply_saved_gradient(i);
@@ -1218,11 +1285,12 @@ impl FractadyneApp {
                     )
                 };
                 // At a fixed width, as the readouts below are (`center_readout`).
-                mono(ui, crate::center_readout(
-                    &self.viewport.center_x,
-                    &self.viewport.center_y,
-                    self.viewport.log2_magnification(),
-                ));
+                mono(
+                    ui,
+                    self.status_center
+                        .text(&self.viewport.center_x, &self.viewport.center_y, self.viewport.log2_magnification())
+                        .to_string(),
+                );
                 ui.separator();
                 // ⭐The cursor readout is reserved at a CONSTANT width. It only appears when the
                 // pointer is over the view, and this bar is content-sized and WRAPPING — so on a
@@ -1806,3 +1874,7 @@ pub(crate) fn limit_label(token: &str) -> String {
 #[cfg(test)]
 #[path = "../../tests/unit/ui/menus/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/menus/palette_lut_tests.rs"]
+mod palette_lut_tests;
