@@ -3911,6 +3911,8 @@ pub(crate) fn make_iter_bg(
     })
 }
 
+mod counters;
+pub use counters::*;
 /// GPU event-counter slot names (design/diagnostics.md D3.3). One `array<atomic<u32>>`
 /// storage buffer bound at iterate-pass binding 2; the shader tallies per fragment in
 /// registers and commits one `atomicAdd` per slot at fragment end, so the cost is a few
