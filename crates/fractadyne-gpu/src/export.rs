@@ -4181,12 +4181,14 @@ fn render_multi_impl(
     Ok((sum.finish(plan.h, plan.ss), shares))
 }
 
+mod tiled;
+pub use tiled::*;
 /// The readback the step-bounded runner reads after every pass: the step accounting
 /// (`CTR_STEP_PX` up to and including `CTR_CHUNK_RUNNING`), so the tile trace can price each pass
 /// by the steps it executed. Its last word is the running count the loop stops on.
-const RUNNING_READ_WORDS: usize = crate::CTR_CHUNK_RUNNING - crate::CTR_STEP_PX + 1;
+pub(crate) const RUNNING_READ_WORDS: usize = crate::CTR_CHUNK_RUNNING - crate::CTR_STEP_PX + 1;
 
-fn make_running_read(device: &wgpu::Device) -> wgpu::Buffer {
+pub(crate) fn make_running_read(device: &wgpu::Device) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("export.running_read"),
         size: (RUNNING_READ_WORDS * 4) as u64,
@@ -4349,7 +4351,7 @@ pub fn render_iter_tiled(
 
 /// Which of a frame's statistics ([`ExportRequest::iter_stats`]) a raw render takes.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Carry {
+pub(crate) enum Carry {
     /// None: the main plane alone.
     Nothing,
     /// What is read off the final z (the final angle, coloring plan B8), if that is all the frame
@@ -4360,7 +4362,7 @@ enum Carry {
 }
 
 impl Carry {
-    fn of(self, req: &ExportRequest) -> fractadyne_core::coloring::StatSet {
+    pub(crate) fn of(self, req: &ExportRequest) -> fractadyne_core::coloring::StatSet {
         let asked = req.iter_stats();
         match self {
             Carry::All => asked,
@@ -4373,7 +4375,7 @@ impl Carry {
     /// statistic at all (`period_aux` in the shader). ⛔Asked of the statistics alone, a corrected,
     /// normalized or lanes render of such a frame read no aux plane, and its inside came out one
     /// color (the self-test `period-inside`, 2026-12-06).
-    fn reads_aux(self, req: &ExportRequest) -> bool {
+    pub(crate) fn reads_aux(self, req: &ExportRequest) -> bool {
         !self.of(req).is_empty() || (!matches!(self, Carry::Nothing) && req.interior.shading.walks())
     }
 }
