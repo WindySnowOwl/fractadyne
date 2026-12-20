@@ -16,8 +16,8 @@ categories = ["graphics", "visualization", "mathematics"]
 
 # Shared lint policy — each crate opts in via `[lints] workspace = true`. Keeping the signals the
 # organization audit relied on explicit and uniform stops per-developer drift across the workspace.
-# Known, deferred violations carry a targeted `#[allow(...)]` that references a REFACTOR-PLAN phase,
-# so the lint keeps guarding new code. Start at "warn"; tighten toward "deny" as phases land.
+# A deferred violation carries a targeted `#[allow(...)]` with its reason beside it, so the lint
+# keeps guarding new code.
 [workspace.lints.clippy]
 # The code hygiene round (design/code-hygiene.md, stage 3) made clippy clean on every lib and bin
 # target; these three lints are allowed on purpose, each for one reason.

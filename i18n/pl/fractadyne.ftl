@@ -1097,7 +1097,6 @@ app-share-saved-thumb-failed = Zapisano, ale nie udało się dodać miniatury: {
 app-share-loaded-into-box = Wczytano do pola — przejrzyj, a potem kliknij Zastosuj.
 # Reading a file failed (a location or a palette). $error: the system's reason (often in English).
 app-read-failed = Odczyt nie powiódł się: { $error }
-app-share-too-large = Plik jest za duży (to nie lokalizacja .fdn?).
 
 ## File-dialog filter names (the extensions are added by the code)
 
@@ -4270,9 +4269,6 @@ autopilot-on-misi =
     Autopilot włączony — szukanie najbliższego punktu Misiurewicza…
     Każda czynność go zatrzymuje
 # $seconds: how long the search has run, in whole seconds.
-autopilot-misi-finding =
-    Autopilot: szukanie najbliższego punktu Misiurewicza…
-    { $seconds } s · każda czynność go zatrzymuje
 autopilot-misi-detecting = Autopilot: szukanie najbliższego punktu Misiurewicza… { $percent }% orbity
     { $seconds } s · każda czynność go zatrzymuje
 autopilot-misi-solving = Autopilot: wyznaczanie punktu Misiurewicza ({ $preperiod },{ $period }) do { $depth }

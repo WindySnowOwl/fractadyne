@@ -442,14 +442,14 @@ impl LifeGpu {
             queue.write_buffer(&self.pools[self.cur], u64::from(slot) * TILE_BYTES, cells);
         }
         self.population = self.active.iter().map(|s| {
-            let key = self.coord_of[*s as usize].expect("an active slot has a tile");
+            let key = self.key_of(*s);
             contents.get(&key).map_or(0, |t| t.iter().filter(|&&c| c != self.background).count() as u32)
         }).collect();
         self.moments = self
             .active
             .iter()
             .map(|s| {
-                let key = self.coord_of[*s as usize].expect("an active slot has a tile");
+                let key = self.key_of(*s);
                 contents
                     .get(&key)
                     .map_or([0; 4], |t| tile_moments(t, self.background))
@@ -602,7 +602,7 @@ impl LifeGpu {
     pub fn stored_tiles(&self) -> Vec<(i64, i64)> {
         self.active
             .iter()
-            .map(|&s| self.coord_of[s as usize].expect("an active slot has a tile"))
+            .map(|&s| self.key_of(s))
             .collect()
     }
 
@@ -619,7 +619,7 @@ impl LifeGpu {
             if p == 0 {
                 continue;
             }
-            let key = self.coord_of[slot as usize].expect("an active slot has a tile");
+            let key = self.key_of(slot);
             let (rx, ry) = *reference.get_or_insert(key);
             let (ox, oy) = (((key.0 - rx) * TILE) as f64, ((key.1 - ry) * TILE) as f64);
             let p = f64::from(p);
@@ -677,7 +677,7 @@ impl LifeGpu {
         let words = read_back(device, &staging, n * COUNTER_TILE_BYTES)?;
         let halves: &[u16] = bytemuck::cast_slice(&words);
         for (i, &slot) in self.active.iter().enumerate() {
-            let key = self.coord_of[slot as usize].expect("an active slot has a tile");
+            let key = self.key_of(slot);
             out.insert(key, halves[i * TILE_CELLS..(i + 1) * TILE_CELLS].to_vec());
         }
         Ok(Some(out))
@@ -724,7 +724,7 @@ impl LifeGpu {
         let mut links = vec![-1i32; self.capacity as usize * 8];
         let mut clip = vec![[0i32, 0, 64, 64]; self.capacity as usize];
         for &slot in &self.active {
-            let key = self.coord_of[slot as usize].expect("an active slot has a tile");
+            let key = self.key_of(slot);
             let mut k = 0;
             for dy in -1..=1 {
                 for dx in -1..=1 {
@@ -849,7 +849,7 @@ impl LifeGpu {
             .iter()
             .zip(&self.population)
             .filter(|&(_, &p)| p > 0)
-            .map(|(&s, _)| self.coord_of[s as usize].expect("an active slot has a tile"))
+            .map(|(&s, _)| self.key_of(s))
             .collect();
         let wanted = self.wanted(&occupied);
         if wanted.len() > self.capacity as usize {
@@ -860,7 +860,7 @@ impl LifeGpu {
         let moments = self.moments.iter().copied();
         let mom_of: HashMap<u32, [u32; 4]> = self.active.iter().copied().zip(moments).collect();
         for &slot in &self.active {
-            let key = self.coord_of[slot as usize].expect("an active slot has a tile");
+            let key = self.key_of(slot);
             if !keep.contains(&key) {
                 self.slot_of.remove(&key);
                 self.coord_of[slot as usize] = None;
@@ -923,7 +923,7 @@ impl LifeGpu {
         let words = read_back(device, &staging, n * TILE_BYTES)?;
         let bytes: &[u8] = bytemuck::cast_slice(&words);
         for (i, &slot) in self.active.iter().enumerate() {
-            let key = self.coord_of[slot as usize].expect("an active slot has a tile");
+            let key = self.key_of(slot);
             let tile: &[u8; TILE_CELLS] = bytes[i * TILE_CELLS..(i + 1) * TILE_CELLS].try_into().expect("a tile");
             u.put_tile(key, tile);
         }
@@ -932,6 +932,11 @@ impl LifeGpu {
 }
 
 impl LifeGpu {
+    /// The tile an active slot holds (hygiene stage 6, GPU-22: ten sites carried the `expect`).
+    fn key_of(&self, slot: u32) -> (i64, i64) {
+        self.coord_of[slot as usize].expect("an active slot has a tile")
+    }
+
     /// The slot of the tile at `key` — wrapped on a torus — or `None` when it is not stored.
     fn slot_for_tile(&self, key: (i64, i64)) -> Option<u32> {
         let key = match self.topology {
@@ -948,7 +953,7 @@ impl LifeGpu {
         self.active
             .iter()
             .zip(&self.population)
-            .map(|(&s, &p)| (self.coord_of[s as usize].expect("an active slot has a tile"), p))
+            .map(|(&s, &p)| (self.key_of(s), p))
     }
 }
 

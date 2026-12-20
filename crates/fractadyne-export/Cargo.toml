@@ -3,7 +3,7 @@ name = "fractadyne-export"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Tiled high-res export, PNG/OpenEXR/JPEG/AVIF/GIF encoders (planned — DESIGN.md §12)."
+description = "Tiled high-res export, PNG/OpenEXR/JPEG/AVIF/GIF encoders (DESIGN.md §12)."
 
 [dependencies]
 png = "0.17"

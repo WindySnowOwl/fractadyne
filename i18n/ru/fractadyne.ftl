@@ -1105,7 +1105,6 @@ app-share-saved-thumb-failed = Сохранено, но миниатюру до�
 app-share-loaded-into-box = Загружено в поле — проверьте и нажмите «Применить».
 # Reading a file failed (a location or a palette). $error: the system's reason (often in English).
 app-read-failed = Ошибка чтения: { $error }
-app-share-too-large = Файл слишком большой (это не местоположение .fdn?).
 
 ## File-dialog filter names (the extensions are added by the code)
 
@@ -4242,9 +4241,6 @@ autopilot-on-misi =
     Автопилот включён — поиск ближайшей точки Мисюревича…
     Любое действие останавливает
 # $seconds: how long the search has run, in whole seconds.
-autopilot-misi-finding =
-    Автопилот: поиск ближайшей точки Мисюревича…
-    { $seconds } s · любое действие останавливает
 autopilot-misi-detecting = Автопилот: поиск ближайшей точки Мисюревича… { $percent }% орбиты
     { $seconds } s · любое действие останавливает
 autopilot-misi-solving = Автопилот: вычисление точки Мисюревича ({ $preperiod },{ $period }) до { $depth }

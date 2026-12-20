@@ -241,13 +241,6 @@ impl Manifest {
         self.out.join(crate::names::unit_file_name(self.job.kind, &self.job.prefix, index))
     }
 
-    /// Where a verified frame waits until the scheduler accepts it.
-    pub fn frame_part_path(&self, index: u64) -> PathBuf {
-        let mut p = self.frame_path(index).into_os_string();
-        p.push(".part");
-        PathBuf::from(p)
-    }
-
     /// Where a frame that failed verification is kept for inspection.
     pub fn quarantine_path(&self, index: u64, machine: &str) -> PathBuf {
         self.dir.join("bad").join(format!("{}_{index:05}.{}.{}", self.job.prefix, safe_name(machine), self.job.kind.ext()))

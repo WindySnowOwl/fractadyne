@@ -1,5 +1,5 @@
 //! Modal dialog surfaces — `impl FractadyneApp` blocks moved verbatim out of `main.rs`
-//! (REFACTOR-PLAN Phase 3, intra-crate UI split). Each `draw_*_dialog(ctx)` is a no-op
+//! (the 2026 UI split out of main.rs). Each `draw_*_dialog(ctx)` is a no-op
 //! unless its `*_open` flag is set; the event loop calls them as a flat sequence.
 
 use crate::*;

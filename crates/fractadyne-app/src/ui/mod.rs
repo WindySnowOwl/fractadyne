@@ -1,5 +1,5 @@
 //! In-crate UI surfaces: the `draw_*` methods split out of `main.rs` as `impl FractadyneApp`
-//! blocks, grouped by area (REFACTOR-PLAN Phase 3, intra-crate UI split). Because these stay in
+//! blocks, grouped by area (the 2026 UI split out of main.rs). Because these stay in
 //! the same crate, they keep full `&mut self` access to the app state — no `pub` widening, no
 //! borrowed-context plumbing, no crate-graph inversion (see the Phase 3 analysis for why a
 //! separate `fractadyne-ui` crate was rejected). Splitting one inherent `impl` across submodule

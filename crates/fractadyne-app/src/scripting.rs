@@ -2973,7 +2973,7 @@ impl Playback {
 /// Blit a laid-out galley's glyph coverage as `color` (× `alpha`, straight over) onto a
 /// **linear-RGBA** buffer, top-left at `(bx, by)` in frame pixels. `ppp` maps galley points to
 /// atlas texels. Caller passes the atlas (one clone) so repeated calls don't re-clone it.
-#[allow(clippy::too_many_arguments)] // REFACTOR-PLAN Phase 2c: moves into the overlay module
+#[allow(clippy::too_many_arguments)] // TODO (hygiene stage 7d): an overlay module of its own
 fn blit_galley(
     atlas: &egui::epaint::FontImage, px: &mut [f32], w: u32, h: u32, galley: &egui::Galley,
     bx: f32, by: f32, ppp: f32, color: [f32; 3], alpha: f32,
@@ -3009,7 +3009,7 @@ fn blit_galley(
 }
 
 /// Multiply a rectangular region toward black (the soft backing behind annotation text).
-#[allow(clippy::too_many_arguments)] // REFACTOR-PLAN Phase 2c: moves into the overlay module
+#[allow(clippy::too_many_arguments)] // TODO (hygiene stage 7d): an overlay module of its own
 fn fill_dark(px: &mut [f32], w: u32, h: u32, x0: f32, y0: f32, x1: f32, y1: f32, amount: f32) {
     let (rx0, ry0) = (x0.max(0.0) as u32, y0.max(0.0) as u32);
     let (rx1, ry1) = ((x1.min(w as f32)) as u32, (y1.min(h as f32)) as u32);
@@ -3034,7 +3034,7 @@ fn blend_px(px: &mut [f32], w: u32, h: u32, x: i32, y: i32, color: [f32; 3], a: 
 }
 
 /// Anti-aliased ring outline (marker) of radius `r`, line width `thick`.
-#[allow(clippy::too_many_arguments)] // REFACTOR-PLAN Phase 2c: moves into the overlay module
+#[allow(clippy::too_many_arguments)] // TODO (hygiene stage 7d): an overlay module of its own
 fn draw_ring(px: &mut [f32], w: u32, h: u32, cx: f32, cy: f32, r: f32, thick: f32, color: [f32; 3], alpha: f32) {
     let lo = (cx - r - thick).floor() as i32;
     let hi = (cx + r + thick).ceil() as i32;
@@ -3050,7 +3050,7 @@ fn draw_ring(px: &mut [f32], w: u32, h: u32, cx: f32, cy: f32, r: f32, thick: f3
 }
 
 /// A short 2-px-ish leader line from `(x0,y0)` to `(x1,y1)`.
-#[allow(clippy::too_many_arguments)] // REFACTOR-PLAN Phase 2c: moves into the overlay module
+#[allow(clippy::too_many_arguments)] // TODO (hygiene stage 7d): an overlay module of its own
 fn draw_line(px: &mut [f32], w: u32, h: u32, x0: f32, y0: f32, x1: f32, y1: f32, color: [f32; 3], alpha: f32) {
     let steps = ((x1 - x0).abs().max((y1 - y0).abs())).ceil().max(1.0) as i32;
     for s in 0..=steps {
@@ -3272,7 +3272,7 @@ fn place_callout_label(
     lp
 }
 
-#[allow(clippy::too_many_arguments)] // REFACTOR-PLAN Phase 2c: moves into the overlay module
+#[allow(clippy::too_many_arguments)] // TODO (hygiene stage 7d): an overlay module of its own
 fn stamp_callout(
     ctx: &egui::Context,
     px: &mut [f32],
@@ -4820,7 +4820,7 @@ impl FractadyneApp {
     ///
     /// Leaves the app holding that keyframe's fractal, budget and palette — the caller renders
     /// frames afterwards, and each frame sets all of these again for itself.
-    #[allow(clippy::too_many_arguments)] // REFACTOR-PLAN Phase 3: a TourRenderConfig-owned context
+    #[allow(clippy::too_many_arguments)] // TODO (hygiene stage 7d): a TourRenderConfig-owned context
     fn measure_norm_anchor(
         &mut self,
         device: &eframe::wgpu::Device,

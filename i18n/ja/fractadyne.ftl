@@ -1070,7 +1070,6 @@ app-share-saved-thumb-failed = 保存しましたが、サムネイルを追加�
 app-share-loaded-into-box = ボックスに読み込みました。確認してから「適用」を押してください。
 # Reading a file failed (a location or a palette). $error: the system's reason (often in English).
 app-read-failed = 読み込めませんでした：{ $error }
-app-share-too-large = ファイルが大きすぎます（.fdnの位置ではない可能性があります）。
 
 ## File-dialog filter names (the extensions are added by the code)
 
@@ -4022,9 +4021,6 @@ autopilot-on-misi =
     オートパイロットをオンにしました：最寄りのMisiurewicz点を探しています…
     何か入力すると停止します
 # $seconds: how long the search has run, in whole seconds.
-autopilot-misi-finding =
-    オートパイロット：最寄りのMisiurewicz点を探しています…
-    { $seconds }秒 · 何か入力すると停止します
 autopilot-misi-detecting = オートパイロット：最寄りのMisiurewicz点を探しています… 軌道の{ $percent }%
     { $seconds }秒 · 何か入力すると停止します
 autopilot-misi-solving = オートパイロット：Misiurewicz ({ $preperiod },{ $period })を{ $depth }まで計算中
