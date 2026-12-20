@@ -1689,16 +1689,18 @@ mod readback;
 #[path = "../tests/unit/export/multi_grid.rs"]
 mod multi_grid;
 
+mod pack;
+pub(crate) use pack::*;
 /// The largest side of a packed grid's state textures (see [`Packer`]), which is sized to hold half
 /// its tile — a 1920×1080 tile packs at its halfway point into 1,024² — up to this.
 const PACK_SIDE_MAX: u32 = 1024;
 /// A packed grid this small is not packed again: its passes are bound by one pixel's chain of
 /// steps, not by idle lanes, and a repack (a scatter and a gather) would cost more than it saves.
-const PACK_MIN_REPACK: u64 = 4096;
+pub(crate) const PACK_MIN_REPACK: u64 = 4096;
 /// The largest tile (samples) that packs. A tile's running list can hold every pixel of it, so the
 /// two lists cost `16·area` bytes: 64 MB at this size. Only a shallow, low-iteration view gets
 /// bigger occupancy tiles, and its tails are short.
-const PACK_MAX_TILE_AREA: u64 = 2048 * 2048;
+pub(crate) const PACK_MAX_TILE_AREA: u64 = 2048 * 2048;
 
 /// `PackU` in the shader.
 #[repr(C)]
@@ -1715,12 +1717,12 @@ struct PackUniforms {
 /// A tile's packed grid: `n` pixels in a `w`-wide grid of `rows` rows, texel `i` being tile pixel
 /// `lists[list][i]`; the latest state is in `state[read]`.
 #[derive(Clone, Copy, Debug)]
-struct PackedGrid {
-    n: u32,
-    w: u32,
-    rows: u32,
-    list: usize,
-    read: usize,
+pub(crate) struct PackedGrid {
+    pub(crate) n: u32,
+    pub(crate) w: u32,
+    pub(crate) rows: u32,
+    pub(crate) list: usize,
+    pub(crate) read: usize,
 }
 
 /// ⭐⭐PACKED TAILS for the step-bounded tiles ([`TileChunker::run_tile_steps`]; the shader's note
@@ -1741,18 +1743,18 @@ struct PackedGrid {
 /// Every pass lists the pixels it leaves running (`pk_next`, one entry per `CTR_CHUNK_RUNNING`
 /// count), so packing needs no extra pass to find them. The whole-tile passes use the packed entry
 /// point too (`packed = 0`), so a tile runs ONE compiled program whether it packs or not.
-struct Packer {
-    pass_pipeline: wgpu::RenderPipeline,
+pub(crate) struct Packer {
+    pub(crate) pass_pipeline: wgpu::RenderPipeline,
     gather_pipeline: wgpu::RenderPipeline,
     scatter_pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
     lists: [wgpu::Buffer; 2],
     /// `bg[k]` reads `lists[k]` (`pk_cur`) and writes `lists[1 - k]` (`pk_next`).
-    bg: [wgpu::BindGroup; 2],
-    state: [Vec<wgpu::TextureView>; 2],
-    state_bg: [wgpu::BindGroup; 2],
+    pub(crate) bg: [wgpu::BindGroup; 2],
+    pub(crate) state: [Vec<wgpu::TextureView>; 2],
+    pub(crate) state_bg: [wgpu::BindGroup; 2],
     /// The packed grid's side: it holds `side²` pixels.
-    side: u32,
+    pub(crate) side: u32,
     /// The tile state textures' size, where the scatter places its points.
     tex: [f32; 2],
 }
@@ -1769,7 +1771,7 @@ pub(crate) struct PackPipelines {
 }
 
 impl PackPipelines {
-    fn build(
+    pub(crate) fn build(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
         iter_bgl: &wgpu::BindGroupLayout,
@@ -1862,7 +1864,7 @@ impl PackPipelines {
 
 impl Packer {
     /// `pipes` are built for `state_bgl`, the chunker's state layout ([`PackPipelines::build`]).
-    fn new(device: &wgpu::Device, pipes: PackPipelines, state_bgl: &wgpu::BindGroupLayout, tile_size: [u32; 2]) -> Self {
+    pub(crate) fn new(device: &wgpu::Device, pipes: PackPipelines, state_bgl: &wgpu::BindGroupLayout, tile_size: [u32; 2]) -> Self {
         let area = tile_size[0] as u64 * tile_size[1] as u64;
         let list = |label| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -1917,7 +1919,7 @@ impl Packer {
     }
 
     /// The pack uniform for the next submission: a whole-tile pass (`None`) or one over `grid`.
-    fn write(&self, queue: &wgpu::Queue, grid: Option<&PackedGrid>) {
+    pub(crate) fn write(&self, queue: &wgpu::Queue, grid: Option<&PackedGrid>) {
         let u = PackUniforms {
             packed: u32::from(grid.is_some()),
             n: grid.map_or(0, |g| g.n),
@@ -1931,7 +1933,7 @@ impl Packer {
 
     /// Pack the `n` (at most `side²`) running pixels `lists[list]` names from the tile state
     /// `tile_bg` into a grid, as wide as it is tall so a warp's block of texels is all in use.
-    fn gather(
+    pub(crate) fn gather(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -1980,7 +1982,7 @@ impl Packer {
 
     /// Write every texel of `grid` back to its pixel of the tile state `tile` (the pixels that
     /// settled in the grid as well as the ones still running).
-    fn scatter(
+    pub(crate) fn scatter(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
