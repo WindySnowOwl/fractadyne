@@ -4338,8 +4338,8 @@ fn resolve_coloring_in(
 /// Built-in benchmark tour: a steady zoom into a Seahorse-Valley spiral over a fixed
 /// timeline, so successive builds / machines render the same work.
 fn benchmark_playback() -> Playback {
-    let cx = crate::harness::corpus_view::SEAHORSE_RE_36;
-    let cy = crate::harness::corpus_view::SEAHORSE_IM;
+    let cx = crate::known_points::SEAHORSE_RE_36;
+    let cy = crate::known_points::SEAHORSE_IM;
     let zooms = ["1", "1e3", "1e6", "1e9", "1e12"];
     let keyframe = zooms
         .iter()

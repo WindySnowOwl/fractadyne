@@ -15,18 +15,9 @@ pub(crate) const DIVE_1E77: &str =
 pub(crate) const DEEP_8E500: &str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../validation/corpus/locations/09-deep-6.1e500.fdn"));
 
-// The deep coordinates the harnesses type as text, once each (hygiene stage 5, HRN-12 and ADV-03:
-// they were typed in 24 places, the seahorse in three spellings). ⚠The two seahorse spellings
-// agree to `…5061147` and then read `707` and `74`: one point to about 1e32x, two points past it.
-// Which is canonical is a decision on its own; until it is taken each use keeps the spelling it
-// had, so no check's view moves. The 34-digit `…611477` at one site stays where it is.
-/// Corpus location 07 (`validation/corpus/locations/07-*.fdn`), as the self-test's groups type it.
-pub(crate) const CORPUS_07_RE: &str = "-1.178853950372678747911373866849720956148855";
-pub(crate) const CORPUS_07_IM: &str = "0.1853420232408490265512092752061929308714979";
-/// The seahorse valley's center, the 37-digit spelling (16 uses) and the 36-digit one (10 uses).
-pub(crate) const SEAHORSE_RE_37: &str = "-0.7436438870371587047521915061147707";
-pub(crate) const SEAHORSE_RE_36: &str = "-0.743643887037158704752191506114774";
-pub(crate) const SEAHORSE_IM: &str = "0.131825904205311970493132056385139";
+// The deep coordinates typed as text live in `crate::known_points` (a product module: the scripting
+// corpus reads them too); the harnesses reach them from here as before.
+pub(crate) use crate::known_points::{CORPUS_07_IM, CORPUS_07_RE, SEAHORSE_IM, SEAHORSE_RE_36, SEAHORSE_RE_37};
 
 /// Where a corpus view is: a Mandelbrot view's center, the base-2 logarithm of its magnification, and
 /// its iterations.
