@@ -48,7 +48,7 @@ fn gpu_reading(
         std::sync::atomic::AtomicU32::new(0),
         std::sync::atomic::AtomicBool::new(false),
     );
-    let out = fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok()?;
+    let out = fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()?;
     let hist: Vec<u32> = out.counters[CTR_STAT_HIST..CTR_STAT_HIST + STAT_HIST_BUCKETS]
         .iter()
         .map(|&n| n.min(u64::from(u32::MAX)) as u32)
@@ -63,8 +63,7 @@ fn exact_fit(
     queue: &eframe::wgpu::Queue,
     req: &fractadyne_gpu::ExportRequest,
 ) -> Option<StatFit> {
-    let r = fractadyne_gpu::render_lanes(device, queue, req, crate::tunables::CORRECT_WORK_BUDGET)
-        .ok()?;
+    let r = fractadyne_gpu::render_lanes(device, queue, req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()?;
     crate::layer_fit::stat_fits_of_lanes(&r.pixels, &r.aux, [true, false])[0]
 }
 
@@ -80,7 +79,7 @@ fn white_share(
         std::sync::atomic::AtomicU32::new(0),
         std::sync::atomic::AtomicBool::new(false),
     );
-    let out = fractadyne_gpu::render_export(device, queue, req, &progress, &cancel).ok()?;
+    let out = fractadyne_gpu::render_export(device, queue, req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()?;
     let escaped: Vec<&[f32]> = out
         .pixels
         .chunks_exact(4)

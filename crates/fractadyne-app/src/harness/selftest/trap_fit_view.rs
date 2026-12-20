@@ -51,7 +51,7 @@ impl crate::FractadyneApp {
         let (base, lanes) = request(self, DIVE_1E77, 256);
         let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<u32>>();
         let render = |r: &fractadyne_gpu::ExportRequest| {
-            let out = fractadyne_gpu::render_lanes(device, queue, r, crate::tunables::CORRECT_WORK_BUDGET).ok()?;
+            let out = fractadyne_gpu::render_lanes(device, queue, r, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()?;
             (out.aux.len() == out.pixels.len() && !out.aux.is_empty()).then(|| (bits(&out.pixels), bits(&out.aux)))
         };
         // One request, patched from length to length, as a fit's thread does.

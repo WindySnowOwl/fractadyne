@@ -535,7 +535,7 @@ impl crate::FractadyneApp {
             Ok(l) if l.aux.len() == l.pixels.len() && l.pixels.len() == (W * H * 4) as usize => l,
             Ok(_) => return None,
             Err(e) => {
-                eprintln!("[selftest] GPU ERROR (render_lanes): {e}");
+                crate::harness::selftest::gpu_error(&e, "render_lanes");
                 return None;
             }
         };

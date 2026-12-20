@@ -1620,7 +1620,16 @@ pub fn load_with_status() -> (SessionState, StateLoad) {
 /// kept first (`session.unreadable.toml`, or `session.newer.toml`), and its path is returned so the
 /// user can be told where it is.
 pub fn load_for_app() -> (SessionState, StateLoad, Option<PathBuf>) {
+    load_for_app_with(|_| Vec::new())
+}
+
+/// [`load_for_app`] with the caller's own check of the loaded state: the keys it names (settings
+/// whose stored value this build does not know, such as a misspelled or a future enum key, which
+/// the typed readers take as their default without a word) join the partial-load report, and the
+/// file is kept as it was, as for any key that did not read (hygiene review 2026-12-19, CORE-10).
+pub fn load_for_app_with(unknown: impl FnOnce(&SessionState) -> Vec<String>) -> (SessionState, StateLoad, Option<PathBuf>) {
     let (s, status) = load_with_status();
+    let status = with_unknown(status, unknown(&s));
     let kept = if status.file_needs_keeping() {
         let tag = if matches!(status, StateLoad::Newer(_)) { "newer" } else { "unreadable" };
         state_path().and_then(|p| durable::keep_copy(&p, tag).ok())
@@ -1628,6 +1637,23 @@ pub fn load_for_app() -> (SessionState, StateLoad, Option<PathBuf>) {
         None
     };
     (s, status, kept)
+}
+
+/// `status` with `unknown` keys added to its partial-load report: a clean load becomes a partial
+/// one, a partial one grows; a newer file's status stands (its own note covers more), and no file
+/// or an unreadable one stays what it was.
+pub fn with_unknown(status: StateLoad, unknown: Vec<String>) -> StateLoad {
+    if unknown.is_empty() {
+        return status;
+    }
+    match status {
+        StateLoad::Ok => StateLoad::Partial(unknown),
+        StateLoad::Partial(mut keys) => {
+            keys.extend(unknown);
+            StateLoad::Partial(keys)
+        }
+        other => other,
+    }
 }
 
 /// Parse persisted-session TOML into a state + status. Split out from [`load_with_status`] (which

@@ -95,8 +95,7 @@ impl crate::FractadyneApp {
             app.masses = Some(m);
             let mut r = Box::new(app.lanes_request_for(&vp, false, None));
             (r.width, r.height, r.ss) = (W, H, 1);
-            fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET)
-                .ok()
+            fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 .map(|o| o.pixels)
         };
         // The fraction of pixels whose escape value differs by more than `tol` (inside and escaped
@@ -166,8 +165,7 @@ impl crate::FractadyneApp {
         let drawn = |app: &mut Self| {
             let mut r = Box::new(app.lanes_request_for(&vp, false, None));
             (r.width, r.height, r.ss) = (W, H, 1);
-            fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET)
-                .ok()
+            fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 .map(|o| o.pixels)
         };
         let seven = at(&eight, 7.0);

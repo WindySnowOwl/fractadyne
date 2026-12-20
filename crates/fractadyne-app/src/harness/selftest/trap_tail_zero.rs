@@ -39,7 +39,7 @@ fn cpu_trap(c: (f64, f64), tail: u32) -> Option<f64> {
 fn lanes(app: &mut crate::FractadyneApp, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, vp: &Viewport) -> Option<Vec<(f32, f32)>> {
     let mut r = Box::new(app.lanes_request_for(vp, false, None));
     (r.width, r.height, r.ss) = (N, N, 1);
-    let out = fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).ok()?;
+    let out = fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()?;
     (out.aux.len() == out.pixels.len()).then(|| out.pixels.chunks_exact(4).zip(out.aux.chunks_exact(4)).map(|(p, a)| (p[0], a[2])).collect())
 }
 

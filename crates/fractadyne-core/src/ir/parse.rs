@@ -93,6 +93,7 @@ fn run(src: &str, lower: bool) -> Result<(Option<Formula>, Syntax), ParseError> 
         assigned,
         state: Vec::new(),
         in_init: has_init,
+        depth: 0,
     };
     let ir_err = |e: super::IrError| ParseError { line: 1, col: 1, message: e.to_string() };
     let mut statements = Vec::new();
@@ -526,9 +527,29 @@ struct Parser<'a> {
     state: Vec<String>,
     /// Reading the init section, where nothing is carried yet.
     in_init: bool,
+    /// How deep the expression being read is nested (parentheses, bars, calls, prefix signs): the
+    /// parser recurses once per level on the caller's stack, so [`Self::MAX_NESTING`] bounds it.
+    depth: u32,
 }
 
 impl Parser<'_> {
+    /// The deepest nesting a formula may have. Real formulas nest a handful of levels; without a
+    /// cap a formula of a few thousand `(` or `-`, from a view file, a PNG's text chunk, a tour
+    /// script or a farm bundle, overflowed the stack and aborted the app (security review,
+    /// 2026-12-19).
+    const MAX_NESTING: u32 = 64;
+
+    /// One level deeper, or the error past the cap. Every recursive path passes through
+    /// [`Self::atom`] (parentheses, bars, calls, the base of a power) or a prefix sign in
+    /// [`Self::unary`], which count here and uncount on their way out.
+    fn descend(&mut self) -> Result<(), ParseError> {
+        self.depth += 1;
+        if self.depth > Self::MAX_NESTING {
+            return Err(self.err(format!("nesting deeper than {} levels", Self::MAX_NESTING)));
+        }
+        Ok(())
+    }
+
     /// Token `i`'s byte range.
     fn token_span(&self, i: usize) -> Span {
         let (_, start, end) = &self.tokens[i.min(self.tokens.len() - 1)];
@@ -858,7 +879,10 @@ impl Parser<'_> {
     fn unary(&mut self) -> Result<(Val, Expr), ParseError> {
         let first = self.at;
         if self.eat(&Tok::Minus) {
-            let (v, inner) = self.unary()?;
+            self.descend()?;
+            let r = self.unary();
+            self.depth -= 1;
+            let (v, inner) = r?;
             let v = match self.const_of(v) {
                 Some((re, im)) => self.konst(-re, -im),
                 None => self.b.push(Op::Neg(v)),
@@ -866,7 +890,10 @@ impl Parser<'_> {
             return Ok((v, self.node(first, ExprKind::Neg(Box::new(inner)))));
         }
         if self.eat(&Tok::Plus) {
-            let (v, inner) = self.unary()?;
+            self.descend()?;
+            let r = self.unary();
+            self.depth -= 1;
+            let (v, inner) = r?;
             return Ok((v, self.node(first, ExprKind::Pos(Box::new(inner)))));
         }
         self.power()
@@ -914,6 +941,13 @@ impl Parser<'_> {
     }
 
     fn atom(&mut self) -> Result<(Val, Expr), ParseError> {
+        self.descend()?;
+        let r = self.atom_inner();
+        self.depth -= 1;
+        r
+    }
+
+    fn atom_inner(&mut self) -> Result<(Val, Expr), ParseError> {
         let tok_at = self.at;
         match self.peek().clone() {
             Tok::Num(v) => {

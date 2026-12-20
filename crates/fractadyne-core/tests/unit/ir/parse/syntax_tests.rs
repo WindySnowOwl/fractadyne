@@ -135,3 +135,22 @@ fn spans_nest(src: &str, e: &Expr) {
         _ => {}
     }
 }
+
+/// A crafted formula cannot overflow the parser's stack (security review, 2026-12-19): the parser
+/// recurses once per nesting level on the caller's stack, the UI thread when a view file, a PNG's
+/// text chunk or a pasted location carries the formula, so nesting past `MAX_NESTING` (64) is a
+/// parse error, for parentheses and prefix signs alike, and 60 levels still parse. Without the cap
+/// the first two inputs abort the test process (a stack overflow is not a panic).
+#[test]
+fn nesting_is_capped_so_a_crafted_formula_cannot_overflow_the_stack() {
+    let deep = format!("{}z{}", "(".repeat(100_000), ")".repeat(100_000));
+    let e = syntax(&deep).expect_err("100,000 parentheses must not parse");
+    assert!(e.to_string().contains("nesting deeper than 64"), "{e}");
+    let signs = format!("{}z", "-".repeat(100_000));
+    let e = syntax(&signs).expect_err("100,000 signs must not parse");
+    assert!(e.to_string().contains("nesting deeper than 64"), "{e}");
+    let fine = format!("{}z{}", "(".repeat(60), ")".repeat(60));
+    syntax(&fine).unwrap_or_else(|e| panic!("60 levels must parse: {e}"));
+    let fine = format!("{}z", "-".repeat(60));
+    syntax(&fine).unwrap_or_else(|e| panic!("60 signs must parse: {e}"));
+}

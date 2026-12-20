@@ -122,7 +122,7 @@ jobs:
       # Runners aren't page-file constrained, but keeping the same profile avoids
       # shipping an untested optimization config.
       - name: Build release binary
-        run: cargo build --release --bin fractadyne
+        run: cargo build --locked --release --bin fractadyne
 
       - name: Package
         shell: pwsh
@@ -226,7 +226,7 @@ jobs:
             libx11-dev libxcursor-dev libxrandr-dev libxi-dev nasm
 
       - name: Build release binary
-        run: cargo build --release --bin fractadyne
+        run: cargo build --locked --release --bin fractadyne
 
       - name: Package
         run: |
@@ -309,6 +309,9 @@ jobs:
   windows-accelerated:
     name: Windows x64 (accelerated, MPFR)
     needs: create-release
+    # As the other three build jobs: a manual run skips create-release, and a skipped dependency
+    # must not skip this job (without this line no manual run ever built this package).
+    if: ${{ !cancelled() && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7

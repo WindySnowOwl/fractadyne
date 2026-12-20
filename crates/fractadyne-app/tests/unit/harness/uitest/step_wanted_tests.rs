@@ -33,3 +33,11 @@ fn a_named_step_runs_when_asked_for_named_only_or_not() {
     assert!(step_wanted(dual, Some("deep")));
     assert!(!step_wanted("welcome", Some(dual)));
 }
+
+/// A check whose earlier step is missing fails a full walk and warns under a step filter, where
+/// the step was left out on purpose (HRN-15, 2026-12-19).
+#[test]
+fn a_missing_precondition_fails_a_full_walk_and_warns_under_a_filter() {
+    assert_eq!(precondition_verdict_for(false), Verdict::Fail);
+    assert_eq!(precondition_verdict_for(true), Verdict::Warn);
+}

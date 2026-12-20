@@ -572,22 +572,95 @@ fn class_key(digest: &str, adapter: &str, driver: &str) -> String {
     format!("{digest} | {adapter} | {driver}")
 }
 
+/// The connections admitted but not yet through their handshake, in all and per address. Every
+/// accepted connection gets a thread with a 2 MB stack reservation and 128 KB of buffers for up to
+/// [`channel::HANDSHAKE_TIMEOUT`], and the rate limiter counts only handshakes that have already
+/// failed, so a host on the LAN that opened thousands of connections and sent nothing held them
+/// all (security review, 2026-12-19). An [`AdmitTicket`] is dropped once the handshake has
+/// answered, pass or fail; a connection past the limits is closed unanswered.
+#[derive(Default)]
+pub(crate) struct Admission {
+    total: std::sync::atomic::AtomicUsize,
+    per_ip: std::sync::Mutex<HashMap<std::net::IpAddr, u32>>,
+}
+
+/// Pre-handshake connections at once, in all and from one address.
+pub(crate) const PRE_HANDSHAKE_MAX: usize = 32;
+pub(crate) const PRE_HANDSHAKE_PER_IP: u32 = 4;
+
+impl Admission {
+    /// A ticket for a connection from `ip`, or none when either limit is reached.
+    pub(crate) fn admit(self: &Arc<Self>, ip: Option<std::net::IpAddr>) -> Option<AdmitTicket> {
+        let mut per_ip = self.per_ip.lock().unwrap_or_else(|e| e.into_inner());
+        let mine = ip.map(|ip| *per_ip.get(&ip).unwrap_or(&0)).unwrap_or(0);
+        if self.total.load(Ordering::Relaxed) >= PRE_HANDSHAKE_MAX || mine >= PRE_HANDSHAKE_PER_IP {
+            return None;
+        }
+        if let Some(ip) = ip {
+            *per_ip.entry(ip).or_insert(0) += 1;
+        }
+        self.total.fetch_add(1, Ordering::Relaxed);
+        Some(AdmitTicket { adm: self.clone(), ip })
+    }
+
+    /// The count of connections admitted and not yet answered.
+    pub(crate) fn pending(&self) -> usize {
+        self.total.load(Ordering::Relaxed)
+    }
+}
+
+/// One admitted connection's place in [`Admission`], given back when dropped.
+pub(crate) struct AdmitTicket {
+    adm: Arc<Admission>,
+    ip: Option<std::net::IpAddr>,
+}
+
+impl Drop for AdmitTicket {
+    fn drop(&mut self) {
+        let mut per_ip = self.adm.per_ip.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ip) = self.ip {
+            if let Some(n) = per_ip.get_mut(&ip) {
+                *n = n.saturating_sub(1);
+                if *n == 0 {
+                    per_ip.remove(&ip);
+                }
+            }
+        }
+        self.adm.total.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 fn spawn_listener(listener: std::net::TcpListener, key: Arc<FarmKey>, me: Arc<Identity>, ev: mpsc::Sender<CEv>, check: UnitCheck, incoming: PathBuf) {
     std::thread::spawn(move || {
         // Counts FAILED handshakes only (see `RateLimiter`): shared with the connection threads,
         // which report a failure; this thread refuses an address while it cools down.
         let limiter = Arc::new(std::sync::Mutex::new(RateLimiter::default()));
+        let admission = Arc::new(Admission::default());
         let mut next: ClientId = 1;
+        let mut refused_full: u64 = 0;
         for stream in listener.incoming() {
             let Ok(stream) = stream else { continue };
             let ip = stream.peer_addr().map(|a| a.ip()).ok();
             if ip.is_some_and(|ip| !limiter.lock().unwrap_or_else(|e| e.into_inner()).allowed(ip, Instant::now())) {
                 continue;
             }
+            let Some(ticket) = admission.admit(ip) else {
+                // Closed unanswered. Noted once, then every 100th time: a flood would otherwise
+                // fill the controller's own log.
+                if refused_full % 100 == 0 {
+                    let _ = ev.send(CEv::Note(format!(
+                        "connection from {} closed: {} connections are waiting for their handshake already (the limit is {PRE_HANDSHAKE_MAX}, {PRE_HANDSHAKE_PER_IP} an address)",
+                        ip.map(|ip| ip.to_string()).unwrap_or_else(|| "?".into()),
+                        admission.pending()
+                    )));
+                }
+                refused_full += 1;
+                continue;
+            };
             let id = next;
             next += 1;
             let (key, me, ev, incoming, limiter, check) = (key.clone(), me.clone(), ev.clone(), incoming.clone(), limiter.clone(), check.clone());
-            std::thread::spawn(move || serve(id, stream, &key, &me, ev, &check, &incoming, &limiter));
+            std::thread::spawn(move || serve(id, stream, &key, &me, ev, &check, &incoming, &limiter, ticket));
         }
     });
 }
@@ -595,10 +668,13 @@ fn spawn_listener(listener: std::net::TcpListener, key: Arc<FarmKey>, me: Arc<Id
 /// One connection: the handshake, then every message it sends, with frames received to disk and
 /// verified here, off the main loop.
 #[allow(clippy::too_many_arguments)]
-fn serve(conn: ClientId, stream: std::net::TcpStream, key: &FarmKey, me: &Identity, ev: mpsc::Sender<CEv>, check: &UnitCheck, incoming: &Path, limiter: &std::sync::Mutex<RateLimiter>) {
+fn serve(conn: ClientId, stream: std::net::TcpStream, key: &FarmKey, me: &Identity, ev: mpsc::Sender<CEv>, check: &UnitCheck, incoming: &Path, limiter: &std::sync::Mutex<RateLimiter>, ticket: AdmitTicket) {
     let addr = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
     let ip = stream.peer_addr().map(|a| a.ip()).ok();
-    let sess = match channel::respond(stream, key, me) {
+    let handshake = channel::respond(stream, key, me);
+    // The handshake has answered either way: the connection's place among the unanswered is free.
+    drop(ticket);
+    let sess = match handshake {
         Ok(s) => s,
         Err(e) => {
             let cooling = ip.is_some_and(|ip| limiter.lock().unwrap_or_else(|e| e.into_inner()).failed(ip, Instant::now()));

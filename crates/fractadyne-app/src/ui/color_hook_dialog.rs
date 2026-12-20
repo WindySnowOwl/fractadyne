@@ -212,7 +212,7 @@ impl crate::FractadyneApp {
         }
         let local = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("COLORING-HOOKS.md"))).filter(|p| p.is_file());
         let url = match local {
-            Some(p) => format!("file:///{}", p.display().to_string().replace('\\', "/")),
+            Some(p) => crate::file_url::file_url(&p),
             None => GUIDE_URL.to_string(),
         };
         ctx.open_url(egui::OpenUrl::new_tab(url));

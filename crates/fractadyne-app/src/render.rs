@@ -13196,6 +13196,11 @@ pub(crate) const VISIBLE_RES_MIN: f64 = 0.10;
 /// value while the step climbs to meet it, which takes about three passes from a standing start.
 /// The scales [`visible_res_hold`] is allowed to pick, each halving the PIXELS of the one above.
 /// A short ladder on purpose — see that function for why the count matters more than the fit.
+/// ⚠These eight-digit rungs are the values themselves, not an approximation of 1/√2 and its halves
+/// to be replaced by the exact constants: every recorded session in `validation/replays` pins them
+/// (`res_scale: 0.35355339`, which `decide`'s replay test compares exactly), and the exact values
+/// move each by one part in a billion, which is enough to differ there.
+#[allow(clippy::approx_constant)]
 const VISIBLE_RES_LADDER: [f64; 7] =
     [1.0, 0.707_106_78, 0.5, 0.353_553_39, 0.25, 0.176_776_70, 0.125];
 

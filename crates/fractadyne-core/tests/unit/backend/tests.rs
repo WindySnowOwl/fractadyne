@@ -5,7 +5,7 @@ fn word_width_matches_astro_floats_own_allocation() {
     // The rule a second backend has to match. Verified against what astro-float actually
     // allocates rather than against the formula restated.
     for p in [1usize, 63, 64, 65, 127, 128, 200, 576, 1088, 3776] {
-        let v = BigFloat::from_f64(0.7071067811865476, p);
+        let v = BigFloat::from_f64(std::f64::consts::FRAC_1_SQRT_2, p);
         let got = v.mantissa_digits().map(|d| d.len()).unwrap_or(0);
         assert_eq!(got, p.div_ceil(64), "astro-float allocated {got} words for p={p}");
     }

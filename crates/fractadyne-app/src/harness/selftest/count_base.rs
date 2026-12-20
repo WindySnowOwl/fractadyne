@@ -38,7 +38,7 @@ fn export(device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, req: &frac
     match fractadyne_gpu::render_export(device, queue, &q, &progress, &cancel) {
         Ok(r) => Some(Shot { base: r.count_base, below: r.counters[fractadyne_gpu::CTR_BELOW_BASE], px: r.pixels }),
         Err(e) => {
-            eprintln!("[selftest] GPU ERROR (render_export): {e}");
+            crate::harness::selftest::gpu_error(&e, "render_export");
             None
         }
     }
@@ -48,7 +48,7 @@ fn export(device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, req: &frac
 #[inline(never)]
 fn lanes(device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, req: &fractadyne_gpu::ExportRequest, base: CountBase) -> Option<Shot> {
     let q = Box::new(fractadyne_gpu::ExportRequest { count_base: base, ..req.clone() });
-    let r = fractadyne_gpu::render_lanes(device, queue, &q, crate::tunables::CORRECT_WORK_BUDGET).ok()?;
+    let r = fractadyne_gpu::render_lanes(device, queue, &q, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()?;
     Some(Shot { base: r.count_base, below: r.counters[fractadyne_gpu::CTR_BELOW_BASE], px: r.pixels })
 }
 

@@ -1005,6 +1005,37 @@ mod view_rect_tests;
 /// cards, where run alone (485 px) it read 1.32 (2026-12-06; TODO.md).
 const NAMED_ONLY: &[&str] = &["formula-slider-deep-held", "formula-slider-deep-dual"];
 
+/// `Perf::gpu_ran_why`'s reasons by index: the passes a change forced, and the ones its key caused
+/// (the others: tile, chunk, probe, split, empty). The walk's "did a pass run since step X" reads
+/// these two.
+const RAN_WHY_FORCED: usize = 0;
+const RAN_WHY_KEY: usize = 1;
+
+/// The passes a change caused since `base`'s capture: the forced and the key-caused ones, each
+/// difference saturating. ⛔Not plain subtraction: the harness ships in a release build, where a
+/// counter behind the base's (a view recreated) wrapped to ~1.8e19 and every "a pass ran" check
+/// passed; one of sixteen copies had noticed (hygiene review 2026-12-19, HRN-16).
+fn passes_since(now: [u64; 7], base: [u64; 7]) -> u64 {
+    now[RAN_WHY_FORCED].saturating_sub(base[RAN_WHY_FORCED]) + now[RAN_WHY_KEY].saturating_sub(base[RAN_WHY_KEY])
+}
+
+/// The verdict of a check whose earlier step is missing ("no preceding X step to compare against").
+/// In a full walk the order is the walk's own, so a missing step is a FAIL; under a step filter
+/// (`FRACTADYNE_UITEST_ONLY`) the step was left out on purpose and the check is a WARN. It was a
+/// WARN in both cases before 2026-12-19, and a WARN never fails a run, so a renamed step turned
+/// these redraw checks permanently green (HRN-15).
+fn precondition_verdict() -> Verdict {
+    precondition_verdict_for(std::env::var("FRACTADYNE_UITEST_ONLY").ok().is_some_and(|v| !v.trim().is_empty()))
+}
+
+fn precondition_verdict_for(filtered: bool) -> Verdict {
+    if filtered {
+        Verdict::Warn
+    } else {
+        Verdict::Fail
+    }
+}
+
 /// Whether the walk takes the step `name`: with `only` (`FRACTADYNE_UITEST_ONLY`, comma-separated),
 /// a step whose name contains one of its entries; without it, every step but [`NAMED_ONLY`].
 fn step_wanted(name: &str, only: Option<&str>) -> bool {
@@ -4418,7 +4449,7 @@ impl FractadyneApp {
         let r = view.zip(b).and_then(|((px, _), b)| {
             let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
-            Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, passes_since(ran_why, b.ran_why)))
         });
         let name = if matches!(sc, Screen::PaletteScale) { "palette-scale-recolors" } else { "palette-wrap-steps-recolor" };
         let ok = r.is_some_and(|(d, ran)| d >= 4.0 && ran == 0);
@@ -4455,7 +4486,7 @@ impl FractadyneApp {
         let r = view.zip(b).and_then(|((px, _), b)| {
             let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
-            Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, passes_since(ran_why, b.ran_why)))
         });
         let table = self.perf.view_map[0].is_some_and(|(m, _)| m.eq.is_some());
         let held = self.perf.trap_eq_shown[0].is_some();
@@ -4672,7 +4703,7 @@ impl FractadyneApp {
                 })
                 .sum();
             let ran =
-                ran_why[0].saturating_sub(b.ran_why[0]) + ran_why[1].saturating_sub(b.ran_why[1]);
+                passes_since(ran_why, b.ran_why);
             Some((s / (3 * (px.len() / 4)).max(1) as f64, ran))
         });
         let c = &self.coloring;
@@ -4724,7 +4755,7 @@ impl FractadyneApp {
         let r = view.zip(b).and_then(|((px, _), b)| {
             let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
-            Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, passes_since(ran_why, b.ran_why)))
         });
         let layer = self.coloring.stat_layering();
         let (name, ok) = if matches!(sc, Screen::StatLayer) {
@@ -4880,7 +4911,7 @@ impl FractadyneApp {
         let r = view.zip(b).and_then(|((px, _), b)| {
             let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
-            Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, passes_since(ran_why, b.ran_why)))
         });
         let table = self.perf.view_map[0].is_some_and(|(m, _)| m.eq.is_some());
         let ok = r.is_some_and(|(d, ran)| d >= 4.0 && ran == 0) && table;
@@ -4899,7 +4930,7 @@ impl FractadyneApp {
         let r = view.zip(b).and_then(|((px, _), b)| {
             let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
-            Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, passes_since(ran_why, b.ran_why)))
         });
         let name = if matches!(sc, Screen::EdgeShade) { "edge-shade-recolors" } else { "edge-shade-inside-recolors" };
         let ok = r.is_some_and(|(d, ran)| d >= 1.0 && ran == 0);
@@ -4918,7 +4949,7 @@ impl FractadyneApp {
         let r = view.zip(b).and_then(|((px, _), b)| {
             let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
-            Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, passes_since(ran_why, b.ran_why)))
         });
         let ok = r.is_some_and(|(d, ran)| d >= 1.0 && ran == 0);
         checks.push(Check {
@@ -4946,7 +4977,7 @@ impl FractadyneApp {
         let r = view.zip(plain.zip(b)).and_then(|((px, _), (o, b))| {
             let (prev, _) = o.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
-            Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, passes_since(ran_why, b.ran_why)))
         });
         let calculates = matches!(sc, Screen::AnglePhase);
         let ok = r.is_some_and(|(d, ran)| d >= 1.0 && (ran > 0) == calculates);
@@ -4969,7 +5000,7 @@ impl FractadyneApp {
         let r = view.zip(b).and_then(|((px, _), b)| {
             let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
             let s: f64 = px.chunks_exact(4).zip(prev.chunks_exact(4)).map(|(p, q)| (0..3).map(|k| (p[k] as f64 - q[k] as f64).abs()).sum::<f64>()).sum();
-            Some((s / (3 * (px.len() / 4)).max(1) as f64, (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((s / (3 * (px.len() / 4)).max(1) as f64, passes_since(ran_why, b.ran_why)))
         });
         let ok = r.is_some_and(|(d, ran)| d >= 1.0 && ran == 0);
         checks.push(Check {
@@ -4995,7 +5026,7 @@ impl FractadyneApp {
             let (px, _) = view?;
             let b = step(name)?;
             let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
-            Some((mean(px, prev), (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((mean(px, prev), passes_since(ran_why, b.ran_why)))
         };
         let hook = &self.coloring.hook;
         let sliders = hook.active.as_ref().map(|h| (0..fractadyne_gpu::color_hook::MAX_PARAMS).filter(|&i| h.used[i] || h.named(i)).count());
@@ -5055,7 +5086,7 @@ impl FractadyneApp {
         };
         let r = view.zip(b).and_then(|((px, _), b)| {
             let (prev, _) = b.inside_view.as_ref().filter(|p| p.0.len() == px.len())?;
-            Some((mean(px, prev), (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1])))
+            Some((mean(px, prev), passes_since(ran_why, b.ran_why)))
         });
         let export = view.and_then(|(_, size)| {
             let on = self.uitest_export_view(*size)?;
@@ -5712,7 +5743,7 @@ impl FractadyneApp {
             n as f64 / (a.len() / 4).max(1) as f64
         };
         let control = b.inside_view.as_ref().map(|v| gray(&v.0));
-        let ran = (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1]);
+        let ran = passes_since(ran_why, b.ran_why);
         let export = self.uitest_export_view(*size).map(|e| gray(&e));
         let g = gray(px);
         let detail = format!("gray pixels: the view {g:.3}, an export of it {export:?}; the step before (control) {control:?}; passes caused {ran}");
@@ -5795,7 +5826,7 @@ impl FractadyneApp {
             s / (3 * (a.len() / 4).max(1)) as f64
         };
         // Passes the box caused (KEY or FORCED; a probe's do not count).
-        let ran = (ran_why[0] - b.ran_why[0]) + (ran_why[1] - b.ran_why[1]);
+        let ran = passes_since(ran_why, b.ran_why);
         let changed = diff(px, prev);
         let detail = format!("the view changed by {changed:.2}; passes caused {ran}");
         let ok = changed >= UITEST_PALETTE_AA_CHANGE && ran == 0;
@@ -5887,7 +5918,7 @@ impl FractadyneApp {
         let (d_in, _) = diff(px, solid_px, &is_in);
         let (d_out, n_out) = diff(px, solid_px, &is_out);
         let claimed = before.inside_basin_cost;
-        let ran = (ran_why[0] - before.ran_why[0]) + (ran_why[1] - before.ran_why[1]);
+        let ran = passes_since(ran_why, before.ran_why);
         let detail = format!(
             "{n_in} inside pixels of {}: changed by {d_in:.1}, luma spread {spread:.1}; {n_out} outside pixels changed by {d_out:.2}; the list said {claimed:?}, passes caused {ran}",
             w * h
@@ -6088,7 +6119,7 @@ impl FractadyneApp {
         let (d_in, _) = diff(px, solid_px, &is_in);
         let (d_out, n_out) = diff(px, solid_px, &is_out);
         let claimed = before.inside_period_cost;
-        let ran = (ran_why[0] - before.ran_why[0]) + (ran_why[1] - before.ran_why[1]);
+        let ran = passes_since(ran_why, before.ran_why);
         let detail = format!(
             "{n_in} inside pixels of {}: changed by {d_in:.1}, luma spread {spread:.1}; {n_out} outside pixels changed by {d_out:.2}; the list said {claimed:?}, passes caused {ran}",
             w * h
@@ -6212,7 +6243,7 @@ impl FractadyneApp {
         let is_in = |i: usize| inside[i];
         let is_out = |i: usize| !near[i];
         // Passes a change caused since `before` (KEY or FORCED; a probe's do not count).
-        let caused = |before: &str| step(before).map(|r| (ran_why[0] - r.ran_why[0]) + (ran_why[1] - r.ran_why[1]));
+        let caused = |before: &str| step(before).map(|r| passes_since(ran_why, r.ran_why));
         // The inside's core: inside pixels two clear of its edge (an edge pixel blends, and a dark
         // outside pixel can pass for the inside's near-black: 2 of 5,211 did, 2026-11-13).
         let core = |i: usize| {
@@ -11050,7 +11081,7 @@ impl FractadyneApp {
                 }
                 None => checks.push(Check {
                     name: "dual-formula-switch-redraws".into(),
-                    verdict: Verdict::Warn,
+                    verdict: precondition_verdict(),
                     detail: "no preceding dual-formula-a step to compare against".into(),
                 }),
             }
@@ -11143,7 +11174,7 @@ impl FractadyneApp {
                 }
                 None => checks.push(Check {
                     name: "minimap-pan-redraws".into(),
-                    verdict: Verdict::Warn,
+                    verdict: precondition_verdict(),
                     detail: "no preceding minimap-pan step to compare against".into(),
                 }),
             }
@@ -11247,7 +11278,7 @@ impl FractadyneApp {
                 }
                 _ => checks.push(Check {
                     name: "stripe-tail-redraws".into(),
-                    verdict: Verdict::Warn,
+                    verdict: precondition_verdict(),
                     detail: "no stripe-tail-off and stripe-tail-toggle steps to compare against".into(),
                 }),
             }
@@ -11295,7 +11326,7 @@ impl FractadyneApp {
                 }
                 _ => checks.push(Check {
                     name: "distance-recolors".into(),
-                    verdict: Verdict::Warn,
+                    verdict: precondition_verdict(),
                     detail: "no distance-recolor-smooth and distance-recolor-switch steps to compare against".into(),
                 }),
             }
@@ -11306,7 +11337,7 @@ impl FractadyneApp {
             checks.push(match ut.results.iter().rev().find(|r| r.name == "distance-recolor-on") {
                 Some(before) => {
                     // Passes the switch caused: none, both methods color from the main lane.
-                    let ran = (ran_why[0] - before.ran_why[0]) + (ran_why[1] - before.ran_why[1]);
+                    let ran = passes_since(ran_why, before.ran_why);
                     // ANTI-VACUITY: the fringe must look unlike Distance here.
                     let effect = fp_distance(&before.left_fp, &left_fp);
                     let ok = ran == 0 && effect >= 8.0 && luma_stddev >= 3.0;
@@ -11322,7 +11353,7 @@ impl FractadyneApp {
                 }
                 None => Check {
                     name: "fringe-recolors".into(),
-                    verdict: Verdict::Warn,
+                    verdict: precondition_verdict(),
                     detail: "no distance-recolor-on step to compare against".into(),
                 },
             });
@@ -11372,7 +11403,7 @@ impl FractadyneApp {
                 }
                 _ => checks.push(Check {
                     name: "trap-recolors".into(),
-                    verdict: Verdict::Warn,
+                    verdict: precondition_verdict(),
                     detail: "no trap-recolor-stripe, -switch and -on steps to compare against".into(),
                 }),
             }
@@ -12201,7 +12232,7 @@ impl FractadyneApp {
             };
             // Passes a change caused (the key changed, or there was none): a probe's do not count.
             let prev = ut.results.iter().rev().find(|r| r.name == before).map(|r| r.ran_why);
-            let caused = prev.map(|a| (ran_why[0] - a[0]) + (ran_why[1] - a[1]));
+            let caused = prev.map(|a| passes_since(ran_why, a));
             let shown = self.shown_method();
             let chosen = self.coloring.color_method;
             let ok = caused == Some(0) && chosen == crate::ColorMethod::Stripe && shown == want;
