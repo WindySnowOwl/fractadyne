@@ -2798,7 +2798,7 @@ pub fn render_export_cached(
 /// (and so the fixed equal grid `row_h`×`col_w`). A multi-device render plans from the SMALLEST
 /// limits among its devices, so every device can render every tile.
 #[derive(Clone, Copy, Debug)]
-struct ExportPlan {
+pub(crate) struct ExportPlan {
     w: u32,
     h: u32,
     ss: u32,
@@ -3879,11 +3879,13 @@ cap={cap} chunks={chunk_passes} steps={}", out.wall_ms, plan.occupancy
     Ok(out)
 }
 
+mod multi;
+pub use multi::*;
 /// The fixed tile grid of a multi-device render, in raster order. Step-bounded (occupancy) tiles
 /// are the grid a single device uses too, so a split render is that render's tiles exactly; the
 /// others are `tile` squares laid out as the single-device loop lays them before its wall-adaptive
 /// cap has moved (a split render has no one device's wall time to adapt to).
-fn multi_tile_rects(plan: &ExportPlan) -> Vec<[u32; 4]> {
+pub(crate) fn multi_tile_rects(plan: &ExportPlan) -> Vec<[u32; 4]> {
     let mut rects = Vec::new();
     let mut ty0 = 0u32;
     while ty0 < plan.h {
