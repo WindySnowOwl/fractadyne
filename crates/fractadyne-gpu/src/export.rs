@@ -2994,20 +2994,22 @@ fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: 
     ExportPlan { w, h, ss, tile, row_h, col_w, fe, chunk_scope, occupancy, rn_bla: req.rn_bla_k() > 0, aux, state_size, apron }
 }
 
+mod tile;
+pub(crate) use tile::*;
 /// One tile's output and what it cost (see [`ExportResult`] for the meaning of each figure).
-struct TileOut {
+pub(crate) struct TileOut {
     x0: u32,
     y0: u32,
-    w: u32,
-    h: u32,
+    pub(crate) w: u32,
+    pub(crate) h: u32,
     /// Linear RGBA, row-major, `w*h*4` floats.
     rgba: Vec<f32>,
     /// An iterate-only tile's aux target the same way, where its frame carries the final angle
     /// (coloring plan D1); else empty.
     aux: Vec<f32>,
     counters: [u64; crate::COUNTER_SLOTS],
-    iterate_ms: f64,
-    color_ms: f64,
+    pub(crate) iterate_ms: f64,
+    pub(crate) color_ms: f64,
     wall_ms: f64,
     /// `Some(passes)` when the tile took the chunked entry point.
     chunked: Option<u32>,
@@ -3019,7 +3021,7 @@ struct TileOut {
 /// One device's means of rendering tiles of one export: its pipelines, its copy of the reference,
 /// the uniforms, and the pricers that size its chunk windows and step passes (which change how a
 /// tile is dispatched, never a pixel: "bit-identical for any window", see `ChunkPricer`).
-struct TileRenderer<'a> {
+pub(crate) struct TileRenderer<'a> {
     device: &'a wgpu::Device,
     queue: &'a wgpu::Queue,
     req: &'a ExportRequest,
@@ -3051,12 +3053,12 @@ struct TileRenderer<'a> {
     /// colors: [`render_iter_multi`], whose caller colors the whole frame once it knows the frame's
     /// escape range (a normalized export). Requires `ss = 1`, so a tile's iteration texture is the
     /// tile's own size.
-    iter_only: bool,
+    pub(crate) iter_only: bool,
 }
 
 impl<'a> TileRenderer<'a> {
     /// `cache`: the device's kept shader and pipelines ([`ExportCache`]); a custom formula's are never kept.
-    fn new(
+    pub(crate) fn new(
         device: &'a wgpu::Device,
         queue: &'a wgpu::Queue,
         req: &'a ExportRequest,
@@ -3263,7 +3265,7 @@ impl<'a> TileRenderer<'a> {
     }
 
     /// Render the tile at output pixel `(tx0, ty0)`, `tw`×`th`.
-    fn tile(&mut self, tx0: u32, ty0: u32, tw: u32, th: u32, cancel: &std::sync::atomic::AtomicBool) -> Result<TileOut, GpuError> {
+    pub(crate) fn tile(&mut self, tx0: u32, ty0: u32, tw: u32, th: u32, cancel: &std::sync::atomic::AtomicBool) -> Result<TileOut, GpuError> {
         let (device, queue, req) = (self.device, self.queue, self.req);
         let ss = self.plan.ss;
         let t_tile = std::time::Instant::now();
@@ -3664,7 +3666,7 @@ impl<'a> TileRenderer<'a> {
 }
 
 /// The running totals of a render's tiles, and the image they are assembled into.
-struct TileSum {
+pub(crate) struct TileSum {
     w: u32,
     pixels: Vec<f32>,
     /// The aux plane the same way, from tiles that read theirs back ([`TileOut::aux`]); else empty.
@@ -3678,11 +3680,11 @@ struct TileSum {
     tiles_chunked: u32,
     chunk_passes: u32,
     packs: u32,
-    done_px: u64,
+    pub(crate) done_px: u64,
 }
 
 impl TileSum {
-    fn new(w: u32, h: u32) -> Self {
+    pub(crate) fn new(w: u32, h: u32) -> Self {
         Self {
             w,
             pixels: vec![0.0_f32; (w as usize) * (h as usize) * 4],
@@ -3700,7 +3702,7 @@ impl TileSum {
         }
     }
 
-    fn add(&mut self, t: &TileOut) {
+    pub(crate) fn add(&mut self, t: &TileOut) {
         let row_floats = (t.w * 4) as usize;
         for r in 0..t.h {
             let dst = (((t.y0 + r) * self.w + t.x0) * 4) as usize;
@@ -3729,7 +3731,7 @@ impl TileSum {
         self.done_px += (t.w as u64) * (t.h as u64);
     }
 
-    fn finish(self, h: u32, ss: u32) -> ExportResult {
+    pub(crate) fn finish(self, h: u32, ss: u32) -> ExportResult {
         ExportResult {
             count_base: 0,
             width: self.w,
@@ -3758,7 +3760,7 @@ const COUNT_BASE_PASS_BUDGET: u64 = 2_000_000_000;
 /// ([`crate::CountBase::Auto`], coloring plan D2): 0 where a base cannot apply
 /// ([`ExportRequest::count_base_applies`]) or the budget stops short of [`crate::COUNT_BASE_MIN`];
 /// else measured. `None`: the request's own base, already fixed.
-fn resolve_count_base(device: &wgpu::Device, queue: &wgpu::Queue, req: &ExportRequest) -> Result<Option<ExportRequest>, GpuError> {
+pub(crate) fn resolve_count_base(device: &wgpu::Device, queue: &wgpu::Queue, req: &ExportRequest) -> Result<Option<ExportRequest>, GpuError> {
     if req.count_base != crate::CountBase::Auto {
         return Ok(None);
     }
@@ -3788,7 +3790,7 @@ fn measure_count_base(device: &wgpu::Device, queue: &wgpu::Queue, req: &ExportRe
 /// Whether a frame rendered at the base its render chose must be rendered again at 0: a pixel
 /// escaped below the base (`CTR_BELOW_BASE`), which the measuring pass's samples missed. Its colors
 /// are then the frame's as before D2, never worse.
-fn below_count_base(auto: bool, out: &ExportResult) -> bool {
+pub(crate) fn below_count_base(auto: bool, out: &ExportResult) -> bool {
     let below = out.counters[crate::CTR_BELOW_BASE];
     if auto && out.count_base > 0 && below > 0 {
         eprintln!("[fd-export] count base {}: {below} samples escaped below it; rendered again at 0", out.count_base);
@@ -3797,7 +3799,7 @@ fn below_count_base(auto: bool, out: &ExportResult) -> bool {
     false
 }
 
-fn render_export_impl(
+pub(crate) fn render_export_impl(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     req: &ExportRequest,
