@@ -43,7 +43,19 @@ pub fn check_display_name(s: &str) -> Result<(), String> {
     if s.chars().any(char::is_control) {
         return Err("a machine name must not contain control characters".into());
     }
+    if s.chars().any(is_invisible_format) {
+        return Err("a machine name must not contain invisible formatting characters".into());
+    }
     Ok(())
+}
+
+/// A zero-width or bidirectional formatting character: invisible in a table, and a name with one
+/// can read as another machine's (hygiene stage 6, SEC-05). The ranges are Unicode's `Cf`
+/// characters that reach a name through a paste: the zero-width spaces and joiners, the bidi
+/// embeddings and isolates, the byte-order mark, the Arabic letter mark, the Mongolian vowel
+/// separator.
+fn is_invisible_format(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}' | '\u{061C}' | '\u{180E}')
 }
 
 /// Where a client puts a job's frames in share mode, under ITS OWN mapping of the shared drive:

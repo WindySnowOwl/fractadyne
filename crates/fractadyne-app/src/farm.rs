@@ -88,7 +88,7 @@ pub(crate) fn load_key(args: &[String], create: bool) -> Result<(FarmKey, PathBu
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && create => {
             let k = FarmKey::generate()?;
             if let Some(d) = path.parent() {
-                std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+                fractadyne_farm::key::private_dir(d)?;
             }
             let part = fractadyne_export::partial_path(&path);
             std::fs::write(&part, format!("{}\n", k.to_text()))

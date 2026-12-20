@@ -473,6 +473,7 @@ fn main() -> eframe::Result<()> {
                         // open: the start-up fallback's path (`gpu_choice::fallback`) on a card
                         // whose Vulkan works.
                         if info.backend == eframe::wgpu::Backend::Vulkan
+                            && crate::tunables::dev_knobs()
                             && std::env::var("FRACTADYNE_FAIL_VULKAN_START").is_ok_and(|v| v == "1")
                         {
                             let missing = eframe::wgpu::Features::all().difference(adapter.features());
@@ -3535,11 +3536,7 @@ fn held_note(held: u32) -> String {
 /// ends such a run sooner); `FRACTADYNE_ACCUM_TARGET` overrides (clamped 2..=256), or `FRACTADYNE_NO_ACCUM`
 /// disables accumulation entirely.
 pub(crate) fn accum_target() -> u32 {
-    std::env::var("FRACTADYNE_ACCUM_TARGET")
-        .ok()
-        .and_then(|s| s.trim().parse::<u32>().ok())
-        .map(|n| n.clamp(2, 256))
-        .unwrap_or(24)
+    crate::tunables::env_parse::<u32>("FRACTADYNE_ACCUM_TARGET", 24).clamp(2, 256)
 }
 
 /// Does the time cap end a supersampling run that has folded `count` samples in `elapsed_ms`?
@@ -9047,13 +9044,13 @@ impl FractadyneApp {
         }
         // `FRACTADYNE_PANIC_AT_START=1`: a deliberate crash here, the only way to see the crash
         // dialog (`diag::show_fatal_dialog`) on a machine that does not crash.
-        if std::env::var_os("FRACTADYNE_PANIC_AT_START").is_some() {
+        if crate::tunables::dev_knobs() && std::env::var_os("FRACTADYNE_PANIC_AT_START").is_some() {
             panic!("a deliberate crash at start-up (FRACTADYNE_PANIC_AT_START)");
         }
         // `FRACTADYNE_NATIVE_CRASH_AT_START=1` (or `=thread`): the same for a crash that is not a
         // panic (`diag::native_crash`), on this thread or on a thread of its own. `=abort`: an end
         // no crash handler sees (a fail-fast), as a driver that replaced ours, or a kill, leaves.
-        if let Some(v) = std::env::var_os("FRACTADYNE_NATIVE_CRASH_AT_START") {
+        if let Some(v) = std::env::var_os("FRACTADYNE_NATIVE_CRASH_AT_START").filter(|_| crate::tunables::dev_knobs()) {
             if v == "abort" {
                 std::process::abort();
             }
@@ -9116,10 +9113,7 @@ impl FractadyneApp {
         // The clock keeps one narrow job it is actually good for -- if a RESTARTED generation dies
         // again within 15 s, restarting did not help and spinning is pointless.
         fn relaunch_after_device_loss() {
-            let gen: u32 = std::env::var("FRACTADYNE_RESTARTED_AFTER_GPU_LOSS")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(0);
+            let gen: u32 = crate::tunables::env_parse("FRACTADYNE_RESTARTED_AFTER_GPU_LOSS", 0);
             if crate::launched_as_task() {
                 // Fail visibly instead. A harness or offline job that respawns itself hides the
                 // failure it exists to surface, and can leave a window nobody is supervising.
@@ -19903,7 +19897,9 @@ impl FractadyneApp {
     /// card's memory. Test hook: `FRACTADYNE_WORKER_REF_BUDGET_MB=n` sets it.
     fn worker_budget_for(w: &gpu_worker::Worker, same_card: bool) -> u64 {
         let vram = crate::sysinfo::gpu_vram_bytes(Some(&w.adapter));
-        let hook = std::env::var("FRACTADYNE_WORKER_REF_BUDGET_MB").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        let hook = std::env::var_os("FRACTADYNE_WORKER_REF_BUDGET_MB")
+            .map(|_| crate::tunables::env_parse::<u64>("FRACTADYNE_WORKER_REF_BUDGET_MB", 0))
+            .filter(|mb| *mb > 0);
         let budget = hook.map_or_else(|| gpu_worker::reference_budget(vram, same_card), |mb| mb << 20);
         diag::log_line(
             "worker",

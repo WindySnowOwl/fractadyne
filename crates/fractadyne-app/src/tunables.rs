@@ -388,9 +388,35 @@ pub(crate) const INSTRUMENTS: &[&str] = &[
 
 /// The armed instruments and their values: set, parseable and non-zero. Read once — they are
 /// consulted per frame.
+/// Whether the fault-injection and test instruments are honored: `FRACTADYNE_DEV=1` in the
+/// environment (the harnesses that use them set it when they spawn the app). A shipped binary
+/// otherwise ignores a crash-on-demand, a poisoned view or corrupted farm frames asked for by
+/// whatever set its environment (hygiene stage 6, SEC-09). `FRACTADYNE_CONFIG_DIR`,
+/// `FRACTADYNE_LOG_DIR` and `FRACTADYNE_LANG_DIR` are not instruments and stay as they are.
+/// An environment value parsed as `T`, or `default` when the variable is absent; a value that is
+/// present but unreadable is LOGGED and falls back too, where it used to fall back in silence
+/// (hygiene stage 6, APP-10: `FRACTADYNE_ACCUM_TARGET=24x` rendered 24 samples and said nothing).
+pub(crate) fn env_parse<T: std::str::FromStr>(name: &str, default: T) -> T {
+    match std::env::var(name) {
+        Ok(s) => s.trim().parse::<T>().unwrap_or_else(|_| {
+            crate::diag::log_line("env", &format!("{name}={s:?} is not readable as a value; using the default"));
+            default
+        }),
+        Err(_) => default,
+    }
+}
+
+pub(crate) fn dev_knobs() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("FRACTADYNE_DEV").is_some_and(|v| v == "1"))
+}
+
 pub(crate) fn instruments() -> &'static [(&'static str, u32)] {
     static ARMED: OnceLock<Vec<(&'static str, u32)>> = OnceLock::new();
     ARMED.get_or_init(|| {
+        if !dev_knobs() {
+            return Vec::new();
+        }
         INSTRUMENTS
             .iter()
             .filter_map(|name| {

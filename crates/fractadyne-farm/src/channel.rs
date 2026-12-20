@@ -354,7 +354,7 @@ impl PinStore {
             pins: &'a std::collections::BTreeMap<String, String>,
         }
         if let Some(d) = self.path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+            crate::key::private_dir(d)?;
         }
         let text = toml::to_string(&F { pins: &self.pins }).map_err(|e| e.to_string())?;
         crate::key::write_atomic(&self.path, format!("# Pinned render-farm identities.\n{text}").as_bytes())

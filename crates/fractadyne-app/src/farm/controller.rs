@@ -768,6 +768,11 @@ fn serve(conn: ClientId, stream: std::net::TcpStream, key: &FarmKey, me: &Identi
                         }
                     }
                     Msg::SelfCheck(s) => {
+                        // Under the same cap as a frame or an orbit: a repeated self-check must not
+                        // grow `pending` without bound (hygiene stage 6, SEC-04).
+                        if pending.len() >= 8 || s.link_sample.as_ref().is_some_and(|b| pending.contains_key(&b.id)) {
+                            break close("protocol error: too many blobs in flight".into());
+                        }
                         if let Some(b) = &s.link_sample {
                             pending.insert(b.id, Pending::Sample { sink: BlobSink::new(b.clone(), std::io::sink()), started: Instant::now() });
                         }

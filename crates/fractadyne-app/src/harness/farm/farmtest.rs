@@ -96,6 +96,7 @@ impl Proc {
         cmd.args(args)
             .env("FRACTADYNE_CONFIG_DIR", cfg)
             .env("FRACTADYNE_NO_SOUND", "1")
+            .env("FRACTADYNE_DEV", "1")
             .env_remove(super::client::CORRUPT_INSTRUMENT)
             .env_remove(super::client::IN_USE_INSTRUMENT)
             .stdin(if piped { std::process::Stdio::piped() } else { std::process::Stdio::null() })

@@ -171,7 +171,7 @@ ARMS = [
         # frame it appears and put back the last usable view; logcheck's unusable-view rule fails
         # the run (the motiontest's own verdict passes, because the view was put back).
         "gate": "motiontest", "name": "motiontest/unusable-view",
-        "args": ["--motiontest"], "env": {"FRACTADYNE_POISON_VIEW_AT": "300"},
+        "args": ["--motiontest"], "env": {"FRACTADYNE_POISON_VIEW_AT": "300", "FRACTADYNE_DEV": "1"},
         "sabotage": None, "why": "FRACTADYNE_POISON_VIEW_AT=300 (the view's scale set to NaN at frame 300)",
         "expect": r"logcheck: FAIL unusable-view",
     },

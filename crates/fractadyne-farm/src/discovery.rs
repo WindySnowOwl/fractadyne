@@ -174,10 +174,14 @@ pub fn discover_to(targets: &[SocketAddr], wait: Duration) -> Result<Vec<Found>,
         };
         if let Ok(beacon) = parse_reply(&buf[..n]) {
             let f = Found { from, beacon };
+            let room = found.len() < 32;
             match found.iter_mut().find(|g| g.beacon.identity == f.beacon.identity && g.beacon.port == f.beacon.port) {
                 Some(g) if g.from.ip().is_loopback() && !f.from.ip().is_loopback() => *g = f,
                 Some(_) => {}
-                None => found.push(f),
+                // At most 32: a host answering every probe with a new identity would otherwise
+                // fill the picker (hygiene stage 6, SEC-06).
+                None if room => found.push(f),
+                None => {}
             }
         }
     }

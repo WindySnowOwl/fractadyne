@@ -142,7 +142,7 @@ pub(crate) fn driver_events(days: u32) -> Result<Vec<DriverEvent>, String> {
     }
     let mut all = Vec::new();
     for (log, q) in event_queries(days) {
-        let mut cmd = std::process::Command::new("wevtutil");
+        let mut cmd = std::process::Command::new(crate::exec_resolve::system32("wevtutil.exe"));
         cmd.args(["qe", log, &format!("/q:{q}"), "/f:text", "/c:40", "/rd:true"]);
         no_console(&mut cmd);
         let out = cmd.output().map_err(|e| format!("wevtutil did not run: {e}"))?;
@@ -364,7 +364,7 @@ pub(crate) fn power_plan() -> Option<String> {
     if !cfg!(windows) {
         return None;
     }
-    let mut cmd = std::process::Command::new("powercfg");
+    let mut cmd = std::process::Command::new(crate::exec_resolve::system32("powercfg.exe"));
     cmd.arg("/getactivescheme");
     no_console(&mut cmd);
     let out = cmd.output().ok()?;
