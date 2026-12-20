@@ -52,8 +52,8 @@ pub fn default_regions() -> Vec<ProfRegion> {
     use crate::ColorMethod::{Smooth, Stripe};
     // A known infinitely-deep "seahorse" point: structured across all these scales.
     let (sx, sy) = (
-        "-0.7436438870371587047521915061147707",
-        "0.131825904205311970493132056385139",
+        crate::harness::corpus_view::SEAHORSE_RE_37,
+        crate::harness::corpus_view::SEAHORSE_IM,
     );
     let m = |name: &str, cx: &str, cy: &str, zoom10: f64, iter: u32, method: crate::ColorMethod| ProfRegion {
         name: name.into(),
@@ -976,8 +976,8 @@ impl FractadyneApp {
         // Dive point: `--center X Y` when given (measure a REAL deep-dive line), else the seahorse
         // (structure all the way down, but only 34 digits — precision-noise past ~1e34×).
         let (def_x, def_y) = (
-            "-0.7436438870371587047521915061147707",
-            "0.131825904205311970493132056385139",
+            crate::harness::corpus_view::SEAHORSE_RE_37,
+            crate::harness::corpus_view::SEAHORSE_IM,
         );
         let (sx, sy) = self
             .frametest.center

@@ -190,8 +190,8 @@ impl crate::FractadyneApp {
     ) -> Vec<SelfCheck> {
         const SX: &str = "-0.743643887037151";
         const SY: &str = "0.131825904205330";
-        const CRX: &str = "-1.178853950372678747911373866849720956148855";
-        const CRY: &str = "0.1853420232408490265512092752061929308714979";
+        const CRX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+        const CRY: &str = crate::harness::corpus_view::CORPUS_07_IM;
         // Corpus 07 at 1e30x twice: at 21,000 iterations every texel escapes (80% by 338), the BLA
         // skipping most of each orbit; at 330 a third of them run to the limit, so the inside's own trap
         // resumes from state in floatexp too.

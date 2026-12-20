@@ -90,8 +90,8 @@ impl crate::FractadyneApp {
         (self.effects.light, self.effects.de) = (false, false);
         (self.render_cfg.auto_iter, self.render_cfg.series_approx, self.render_cfg.use_bla) = (false, true, true);
         let mut checks = Vec::new();
-        let sh = ("-0.7436438870371587047521915061147707", "0.131825904205311970493132056385139");
-        let c07 = ("-1.178853950372678747911373866849720956148855", "0.1853420232408490265512092752061929308714979");
+        let sh = (crate::harness::corpus_view::SEAHORSE_RE_37, crate::harness::corpus_view::SEAHORSE_IM);
+        let c07 = (crate::harness::corpus_view::CORPUS_07_RE, crate::harness::corpus_view::CORPUS_07_IM);
         // (name, center, magnification, iterations, in 48-px tiles, through a custom formula). The
         // four copies of the shader's prologue: `iterate_at` (the one-tile direct and df32 rows),
         // `fs_iterate_chunk` (the direct row past 400,000 iterations: `ChunkPricer` opens at
