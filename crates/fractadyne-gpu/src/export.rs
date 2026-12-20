@@ -1761,7 +1761,7 @@ struct Packer {
 /// view, only on the constants and the chunker's state layout, so an [`ExportCache`] keeps them beside
 /// the chunker's.
 #[derive(Clone)]
-struct PackPipelines {
+pub(crate) struct PackPipelines {
     bgl: wgpu::BindGroupLayout,
     pass: wgpu::RenderPipeline,
     gather: wgpu::RenderPipeline,
@@ -2021,6 +2021,8 @@ impl Packer {
     }
 }
 
+mod cache;
+pub use cache::*;
 /// Per-render plumbing for the chunked per-tile iterate: the resumable chunk pipeline, the
 /// state->G-buffer resolve pipeline, and one max-tile-sized pair of ping-pong state texture sets
 /// shared by every tile (chunk 0 of each tile initializes from scratch, so no cross-tile state
@@ -2029,19 +2031,19 @@ impl Packer {
 /// What a [`TileChunker`]'s pipelines are built from beside the device and the fixed shader: the key
 /// an [`ExportCache`] keeps them by.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct ChunkKey {
-    fe: bool,
-    rn_bla: bool,
-    aux: Option<fractadyne_core::coloring::TrapTier>,
+pub(crate) struct ChunkKey {
+    pub(crate) fe: bool,
+    pub(crate) rn_bla: bool,
+    pub(crate) aux: Option<fractadyne_core::coloring::TrapTier>,
     /// The period's walk (`PERIOD_WALK`), in a period frame's four-target passes alone.
-    walk: bool,
+    pub(crate) walk: bool,
     /// The masses' term (`MASSES`, design/masses.md step 4), with the mirrors and lenses' (`OPTICS`).
-    masses: crate::MassTerm,
+    pub(crate) masses: crate::MassTerm,
 }
 
 impl ChunkKey {
     /// A trap frame's running values ride in the fourth target in every mode (`CHUNK_AUX`).
-    fn targets(self) -> usize {
+    pub(crate) fn targets(self) -> usize {
         if self.fe || self.aux.is_some() {
             4
         } else {
@@ -2052,14 +2054,14 @@ impl ChunkKey {
 
 /// A [`TileChunker`]'s pipelines: they depend on neither the export's size nor its view.
 #[derive(Clone)]
-struct ChunkPipelines {
-    chunk: wgpu::RenderPipeline,
-    resolve: wgpu::RenderPipeline,
-    state_bgl: wgpu::BindGroupLayout,
+pub(crate) struct ChunkPipelines {
+    pub(crate) chunk: wgpu::RenderPipeline,
+    pub(crate) resolve: wgpu::RenderPipeline,
+    pub(crate) state_bgl: wgpu::BindGroupLayout,
 }
 
 impl ChunkPipelines {
-    fn build(device: &wgpu::Device, shader: &wgpu::ShaderModule, iter_bgl: &wgpu::BindGroupLayout, key: ChunkKey) -> Self {
+    pub(crate) fn build(device: &wgpu::Device, shader: &wgpu::ShaderModule, iter_bgl: &wgpu::BindGroupLayout, key: ChunkKey) -> Self {
         let targets = key.targets();
         let state_bgl = crate::state_bind_group_layout_n(device, targets as u32);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -2167,17 +2169,17 @@ type ColorKey = (Option<String>, bool);
 /// What every export makes before its pipelines from the device and its shader alone: the module, and
 /// the iterate and color passes' layouts. An [`ExportCache`] keeps the fixed shader's.
 #[derive(Clone)]
-struct ExportBase {
-    shader: wgpu::ShaderModule,
-    iter_bgl: wgpu::BindGroupLayout,
-    color_bgl: wgpu::BindGroupLayout,
-    iter_layout: wgpu::PipelineLayout,
-    color_layout: wgpu::PipelineLayout,
+pub(crate) struct ExportBase {
+    pub(crate) shader: wgpu::ShaderModule,
+    pub(crate) iter_bgl: wgpu::BindGroupLayout,
+    pub(crate) color_bgl: wgpu::BindGroupLayout,
+    pub(crate) iter_layout: wgpu::PipelineLayout,
+    pub(crate) color_layout: wgpu::PipelineLayout,
 }
 
 impl ExportBase {
     /// The fixed shader's, or a custom formula's when given.
-    fn new(device: &wgpu::Device, custom: Option<&crate::custom::CustomShader>) -> Self {
+    pub(crate) fn new(device: &wgpu::Device, custom: Option<&crate::custom::CustomShader>) -> Self {
         let shader = crate::shader_module_for(device, custom);
         let iter_bgl = iter_bind_group_layout(device);
         let color_bgl = color_bind_group_layout(device);
@@ -2238,12 +2240,12 @@ impl ExportCache {
     }
 
     /// May it serve an export on `device`?
-    fn serves(&self, device: &wgpu::Device) -> bool {
+    pub(crate) fn serves(&self, device: &wgpu::Device) -> bool {
         self.device == *device
     }
 
     /// The module with the period's walk ([`crate::walk_shader_module`]), made the first time.
-    fn walk_shader(&self) -> wgpu::ShaderModule {
+    pub(crate) fn walk_shader(&self) -> wgpu::ShaderModule {
         // As making the module says: the pipelines built next are the walk's.
         crate::pipeline_compile::set_source(crate::WALK_SOURCE);
         self.walk_shader.get_or_init(|| crate::walk_shader_module(&self.device)).clone()
@@ -2251,7 +2253,7 @@ impl ExportCache {
 
     /// The module with the mirrors and lenses ([`crate::optics_shader_module`]), or the hop's for
     /// `masses` ([`crate::MassTerm::hop`]), made the first time.
-    fn optics_shader(&self, masses: crate::MassTerm) -> wgpu::ShaderModule {
+    pub(crate) fn optics_shader(&self, masses: crate::MassTerm) -> wgpu::ShaderModule {
         crate::pipeline_compile::set_source(masses.source());
         let cell = if masses.hop() {
             &self.hop_shader
@@ -2263,13 +2265,13 @@ impl ExportCache {
     }
 
     /// The chunker pipelines of `key`, built by `build` the first time; and whether they were found.
-    fn chunker(&self, key: ChunkKey, build: impl FnOnce() -> ChunkPipelines) -> (ChunkPipelines, bool) {
+    pub(crate) fn chunker(&self, key: ChunkKey, build: impl FnOnce() -> ChunkPipelines) -> (ChunkPipelines, bool) {
         kept_or_built(&self.chunkers, key, build, (&self.built, &self.found))
     }
 
     /// The packed tails' pipelines of a floatexp chunker with the constants `key` (u-space BLA, trap
     /// tier), built by `build` the first time; and whether they were found.
-    fn packer(
+    pub(crate) fn packer(
         &self,
         key: PackKey,
         build: impl FnOnce() -> PackPipelines,
@@ -2278,7 +2280,7 @@ impl ExportCache {
     }
 
     /// The fixed shader's module and layouts, made the first time.
-    fn base(&self) -> ExportBase {
+    pub(crate) fn base(&self) -> ExportBase {
         // As making the module says (`shader_module`): the pipelines built next are the fixed shader's.
         crate::pipeline_compile::set_source(0);
         self.base.get_or_init(|| ExportBase::new(&self.device, None)).clone()
@@ -2286,7 +2288,7 @@ impl ExportCache {
 
     /// The iterate pipelines of the constants `rn_bla`, `tier`, `walk`, `shape` and `masses`
     /// (`iter_constants`), built by `build` the first time.
-    fn iter(
+    pub(crate) fn iter(
         &self,
         rn_bla: bool,
         tier: fractadyne_core::coloring::TrapTier,
@@ -2307,7 +2309,7 @@ impl ExportCache {
     /// The color pipeline of `hook` (`None`: the fixed one), with Binary decomposition and the rays
     /// compiled in or not (`lines`, `crate::angle_lines`), built by `build` the first time. A new hook
     /// past the [`HOOKS_KEPT`] latest takes the place of the oldest, both of its pipelines.
-    fn color(
+    pub(crate) fn color(
         &self,
         hook: Option<&crate::color_hook::ColorHook>,
         lines: bool,
