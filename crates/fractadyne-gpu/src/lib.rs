@@ -1877,6 +1877,8 @@ mod coloring_ids_tests;
 #[path = "../tests/unit/palette_aa_tests.rs"]
 mod palette_aa_tests;
 
+mod pass_timing;
+pub use pass_timing::*;
 /// GPU-timestamp capture around the LIVE `iterate_pass`, so the app can size deep frames against what
 /// the iterate ACTUALLY costs on this GPU at this view.
 ///
@@ -1888,28 +1890,28 @@ mod palette_aa_tests;
 ///
 /// The result lands two frames late (record → submit → map), which is fine: the budget it feeds is a
 /// slow-moving control, and until it arrives the frame uses the tiny bootstrap budget.
-struct IterTiming {
-    qs: wgpu::QuerySet,
+pub(crate) struct IterTiming {
+    pub(crate) qs: wgpu::QuerySet,
     /// `resolve_query_set` target (QUERY_RESOLVE | COPY_SRC), then copied into `read`.
-    resolve: wgpu::Buffer,
+    pub(crate) resolve: wgpu::Buffer,
     /// MAP_READ staging copy: two u64 ticks.
-    read: wgpu::Buffer,
+    pub(crate) read: wgpu::Buffer,
     /// Nominal step count of the pass currently being timed, captured when the timestamps were
     /// recorded and published back together with the milliseconds. The app cannot pair these
     /// itself: the readback lands 2-3 frames later, and during a tiled settle a fresh dispatch
     /// goes out every frame, so a single app-side "last steps" slot is always describing a LATER
     /// tile than the one the timing measured. Every reading was then priced against the wrong
     /// (usually smaller, clamped-edge) tile and discarded as undersized, which froze the budget.
-    steps: u64,
+    pub(crate) steps: u64,
     /// [`MandelbrotParams::pass_frame`] of the frame that recorded the timed pass, published with
     /// the reading so the app can hold it against that frame's CPU-side completion window.
-    frame: u64,
+    pub(crate) frame: u64,
     /// The app's clock (µs) when the timer was armed — after one poll, before the frame's submit —
     /// published with the reading: the start of the app's CPU-side window for this pass (0 = none).
-    armed_us: u64,
+    pub(crate) armed_us: u64,
     /// The timed pass's [`Provenance`], published with the reading.
-    prov: Provenance,
-    state: TimingState,
+    pub(crate) prov: Provenance,
+    pub(crate) state: TimingState,
     /// `map_async` outcome for the in-flight readback, written by the callback thread:
     /// [`MAP_PENDING`] / [`MAP_OK`] / [`MAP_ERR`]. Distinguishing error from pending is what lets a
     /// failed map RESET the machine to `Idle` instead of stranding it in `Mapping` forever (the old
@@ -1929,7 +1931,7 @@ const MAP_OK: u8 = 1;
 const MAP_ERR: u8 = 2;
 
 #[derive(Clone, Copy, PartialEq)]
-enum TimingState {
+pub(crate) enum TimingState {
     /// Nothing in flight — the next iterate may bracket itself with timestamps.
     Idle,
     /// Timestamps written + resolved into `read`; the encoder has not been submitted yet.
@@ -1942,7 +1944,7 @@ enum TimingState {
 }
 
 impl IterTiming {
-    fn new(device: &wgpu::Device) -> Option<Self> {
+    pub(crate) fn new(device: &wgpu::Device) -> Option<Self> {
         if !device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
             return None;
         }
@@ -1982,7 +1984,7 @@ impl IterTiming {
     /// its count, frame, arming stamp and provenance first). Called once per `prepare`, before the
     /// pass is (re)recorded: [`Self::advance`] then [`Self::publish`].
     #[allow(clippy::too_many_arguments)]
-    fn pump(
+    pub(crate) fn pump(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -2002,7 +2004,7 @@ impl IterTiming {
     /// Move the readback on: a recorded pass's copy is in the queue now, so its `map_async` is issued;
     /// a finished map is `Ready` to publish; a failed one recovers to `Idle`. (Polling the device is
     /// the caller's, once for every timer it advances.)
-    fn advance(&mut self) {
+    pub(crate) fn advance(&mut self) {
         use std::sync::atomic::Ordering::SeqCst;
         match self.state {
             // The encoder that wrote these timestamps was submitted after last frame's `prepare`
@@ -2040,7 +2042,7 @@ impl IterTiming {
     }
 
     /// Publish a `Ready` reading into the sinks and free the slot.
-    fn publish(
+    pub(crate) fn publish(
         &mut self,
         queue: &wgpu::Queue,
         out: Option<&Arc<std::sync::atomic::AtomicU64>>,
@@ -2086,7 +2088,7 @@ impl IterTiming {
 /// The timing witness's arming stamp: poll once, so a completion callback for work that has
 /// already finished runs (and stamps its time) before this moment, then read the app's clock.
 /// Called only on the frames the pricer's timer arms (about one in three); 0 without a clock.
-fn witness_stamp(device: &wgpu::Device, now_us: Option<fn() -> u64>) -> u64 {
+pub(crate) fn witness_stamp(device: &wgpu::Device, now_us: Option<fn() -> u64>) -> u64 {
     now_us.map_or(0, |now| {
         let _ = device.poll(wgpu::Maintain::Poll);
         now()
@@ -2139,18 +2141,18 @@ const PASS_CLOCK_RING: usize = 8;
 
 /// Timestamp queries per slot: iterate begin/end (0, 1 — FIRST, so the pricer's 16-byte copy is
 /// exactly the iterate), pre-marker (2, 3), post-marker (4, 5), resolve (6, 7; chunked only).
-const PASS_CLOCK_Q: u32 = 8;
+pub(crate) const PASS_CLOCK_Q: u32 = 8;
 
-struct PassClockSlot {
+pub(crate) struct PassClockSlot {
     /// The slot's ticks, in query order (QUERY_RESOLVE | COPY_SRC).
-    resolve: wgpu::Buffer,
+    pub(crate) resolve: wgpu::Buffer,
     /// MAP_READ staging copy of `resolve`.
-    read: wgpu::Buffer,
-    state: TimingState,
+    pub(crate) read: wgpu::Buffer,
+    pub(crate) state: TimingState,
     status: Arc<std::sync::atomic::AtomicU8>,
     /// How many ticks this pass wrote (6 unchunked, 8 with a resolve pass).
-    ticks: u32,
-    meta: PassClockReading,
+    pub(crate) ticks: u32,
+    pub(crate) meta: PassClockReading,
 }
 
 /// ⭐DIAGNOSTIC INSTRUMENT (`FRACTADYNE_PASS_CLOCK=1`): GPU timestamps on EVERY live iterate pass.
@@ -2164,18 +2166,18 @@ struct PassClockSlot {
 ///
 /// It changes no decision. When the pricer's timer is armed on a pass, the pricer's reading is
 /// copied from this clock's ticks for that same pass, so the budget sees what it would have seen.
-struct PassClock {
-    qs: wgpu::QuerySet,
-    slots: Vec<PassClockSlot>,
+pub(crate) struct PassClock {
+    pub(crate) qs: wgpu::QuerySet,
+    pub(crate) slots: Vec<PassClockSlot>,
     next: usize,
     /// Passes recorded with every slot still in flight (not timed).
-    missed: u64,
+    pub(crate) missed: u64,
     /// 1×1 target for the empty calibration marker passes (a render pass needs an attachment).
     marker: wgpu::TextureView,
 }
 
 impl PassClock {
-    fn new(device: &wgpu::Device) -> Option<Self> {
+    pub(crate) fn new(device: &wgpu::Device) -> Option<Self> {
         if !device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
             return None;
         }
@@ -2229,7 +2231,7 @@ impl PassClock {
     }
 
     /// An empty render pass bracketed by queries `first`, `first + 1` — the calibration marker.
-    fn marker_pass(&self, encoder: &mut wgpu::CommandEncoder, first: u32) {
+    pub(crate) fn marker_pass(&self, encoder: &mut wgpu::CommandEncoder, first: u32) {
         let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("fractadyne.pass_clock.marker"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2248,7 +2250,7 @@ impl PassClock {
     }
 
     /// The slot the next pass may use, or `None` (and a miss) when it is still in flight.
-    fn take(&mut self) -> Option<usize> {
+    pub(crate) fn take(&mut self) -> Option<usize> {
         let k = self.next;
         if self.slots[k].state == TimingState::Idle {
             self.next = (k + 1) % PASS_CLOCK_RING;
@@ -2261,7 +2263,7 @@ impl PassClock {
 
     /// Advance every slot's readback — the same three-state machine as [`IterTiming::pump`],
     /// once per slot — and publish each finished pass into `out`.
-    fn pump(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, out: Option<&PassClockSink>) {
+    pub(crate) fn pump(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, out: Option<&PassClockSink>) {
         use std::sync::atomic::Ordering::SeqCst;
         let period = queue.get_timestamp_period() as f64;
         let mut polled = false;
@@ -2318,21 +2320,21 @@ impl PassClock {
 /// `prepare` when a FULL-frame iterate is recorded (the counters buffer is zeroed before the
 /// pass and copied into `read` after it), mapped on a later frame, published into the sink the
 /// app passes via [`MandelbrotParams::maxiter_count`]. No device features required.
-struct CounterRead {
+pub(crate) struct CounterRead {
     /// MAP_READ staging copy of the whole counters buffer.
-    read: wgpu::Buffer,
-    state: TimingState,
+    pub(crate) read: wgpu::Buffer,
+    pub(crate) state: TimingState,
     /// `map_async` outcome ([`MAP_PENDING`]/[`MAP_OK`]/[`MAP_ERR`]) — see [`IterTiming::status`].
     status: Arc<std::sync::atomic::AtomicU8>,
     /// Consecutive map failures — rate-limits the diagnostic only.
     fails: u32,
     /// Iterated pixel count (texture px incl. ss) of the armed frame — the fraction denominator,
     /// recorded at copy time so it always matches the copied counters.
-    px: u64,
+    pub(crate) px: u64,
     /// `max_iter` of the armed frame — published with the reading so the app can discard STALE
     /// readings measured at a superseded budget (the readback lands ~2 frames late; adapting on a
     /// pre-raise reading falsely reads "the raise didn't help" and latches the interior plateau).
-    max_iter: u32,
+    pub(crate) max_iter: u32,
     /// The live-normalization view signature of the frame that SUBMITTED this reading.
     ///
     /// ⭐⭐**Attribution by construction.** The escape-range and gradient readings land ~2-3 frames
@@ -2344,30 +2346,30 @@ struct CounterRead {
     ///
     /// Same idea as `px` and `max_iter` above, and recorded in the same breath at copy time so it
     /// cannot disagree with the counters it accompanies.
-    norm_sig: u64,
+    pub(crate) norm_sig: u64,
     /// The submitting frame's `MandelbrotParams::norm_complete`, recorded with `norm_sig`.
-    norm_complete: bool,
+    pub(crate) norm_complete: bool,
     /// The submitting frame's `MandelbrotParams::norm_base`, recorded with `norm_sig`: what its
     /// fine escape histogram's buckets were measured from.
-    norm_base: f32,
+    pub(crate) norm_base: f32,
     /// The submitting frame's `MandelbrotParams::stat_hist`: what its statistics histograms were
     /// binned over.
-    stat_hist: StatHistRange,
+    pub(crate) stat_hist: StatHistRange,
     /// The count base its pass stored at (coloring plan D2), recorded with `norm_sig`: the escape
     /// range is handed on as the counts themselves.
-    count_base: u32,
+    pub(crate) count_base: u32,
     /// The submitting frame's `MandelbrotParams::content_tag` and the end of its chunk range —
     /// stamped at copy time like `norm_sig`, published in the [`ContentReading`].
-    content_tag: u64,
-    content_cursor: u32,
+    pub(crate) content_tag: u64,
+    pub(crate) content_cursor: u32,
     /// The armed pass's [`MandelbrotParams::chunk_walk`] when it COUNTED its running pixels, else 0.
-    walk: u64,
+    pub(crate) walk: u64,
     /// The armed pass's [`Provenance`], published in the [`ContentReading`].
-    prov: Provenance,
+    pub(crate) prov: Provenance,
 }
 
 impl CounterRead {
-    fn new(device: &wgpu::Device) -> Self {
+    pub(crate) fn new(device: &wgpu::Device) -> Self {
         Self {
             read: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("fractadyne.counters.read"),
@@ -2398,7 +2400,7 @@ impl CounterRead {
     /// smooth-iteration RANGE into `norm_out` as `(min_bits << 32) | max_bits` (f32 bit patterns;
     /// `min_bits == 0xFFFFFFFF` = no escaped pixels). The app drains both with `swap(u64::MAX)`;
     /// `u64::MAX` = no fresh reading.
-    fn pump(
+    pub(crate) fn pump(
         &mut self,
         device: &wgpu::Device,
         out: Option<&Arc<std::sync::atomic::AtomicU64>>,
