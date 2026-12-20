@@ -796,6 +796,19 @@ struct MemberEntry {
     interior: bool,
 }
 
+/// One golden image's result row (hygiene stage 5, HRN-20: a 7-tuple read as `g.4` and `g.6`).
+/// `status` is "" for a golden compared normally; else SKIPPED, CROSS-GPU, MISSING GOLDEN,
+/// SIZE MISMATCH or RENDER ERROR, which the report prints in place of a pixel difference.
+struct GoldenResult {
+    name: String,
+    max_d: u32,
+    mean_d: f64,
+    checksum: u64,
+    pass: bool,
+    reproduce: String,
+    status: &'static str,
+}
+
 impl FractadyneApp {
     /// GPU validation suite (`--selftest`): renders controlled views and cross-checks the
     /// render paths against each other and against invariants. Prints a report; returns
@@ -985,22 +998,15 @@ impl FractadyneApp {
         const N: u32 = 220;
         // Validation corpus location 07 (43 digits): structure-rich at 9.3e27×, where it escapes
         // on every pixel. Used by the df32-ceiling checks and the fe-df32-probe; see (C) below.
-        const CRX: &str = "-1.178853950372678747911373866849720956148855";
-        const CRY: &str = "0.1853420232408490265512092752061929308714979";
+        const CRX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+        const CRY: &str = crate::harness::corpus_view::CORPUS_07_IM;
 
         // Read back the raw iteration texture (smooth_iter, normal.x, normal.y, DE) — far
         // more sensitive than comparing final colors. GPU errors are printed, not swallowed
         // (D2.5): a device-level failure must name itself, not shrink the check count.
-        let render = |req: &fractadyne_gpu::ExportRequest| -> Option<Vec<f32>> {
-            note_request("render_iter", req);
-            match fractadyne_gpu::render_iter(device, queue, req) {
-                Ok(r) => Some(r.pixels),
-                Err(e) => {
-                    crate::harness::selftest::gpu_error(&e, "render_iter");
-                    None
-                }
-            }
-        };
+        // The numeric group's render, through the self-test's own (hygiene stage 5, HRN-05: this
+        // closure was `st_render_iter` copied line for line).
+        let render = |req: &fractadyne_gpu::ExportRequest| st_render_iter(device, queue, req);
         // A square request at the seahorse, then caller overrides the mode. Takes the app
         // explicitly (no captured `self` borrow) so checks can flip `render_cfg` knobs — e.g.
         // `use_bla`, which since the SA⊂BLA gate also decides whether SA is computed — between calls.
@@ -1187,8 +1193,8 @@ impl FractadyneApp {
             // later and the "chunked" render agrees trivially — zero rebases, zero BLA skips, and
             // nothing of the chunk path exercised. Corpus loc 07 (44 digits) and the 38-digit
             // minibrot nucleus are the real deep points the numeric battery uses.
-            const CRX: &str = "-1.178853950372678747911373866849720956148855";
-            const CRY: &str = "0.1853420232408490265512092752061929308714979";
+            const CRX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+            const CRY: &str = crate::harness::corpus_view::CORPUS_07_IM;
             const NX: &str = "-0.74364388703715887077806454349323251348";
             const NY: &str = "0.131825904205312292821097354874199108694";
             const CHUNK_FAMILY_COUNTS_MIN: usize = 20;
@@ -1951,8 +1957,8 @@ impl FractadyneApp {
         // both integrations must reproduce their single-dispatch control bit-for-bit.
         if want("iter-chunk") {
             let mag = 1.0e30;
-            const CRX: &str = "-1.178853950372678747911373866849720956148855";
-            const CRY: &str = "0.1853420232408490265512092752061929308714979";
+            const CRX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+            const CRY: &str = crate::harness::corpus_view::CORPUS_07_IM;
             let mut vp = Viewport::new(N as f64, N as f64);
             vp.center_x = fractadyne_core::parse_bf(CRX).unwrap();
             vp.center_y = fractadyne_core::parse_bf(CRY).unwrap();
@@ -3377,8 +3383,8 @@ impl FractadyneApp {
         // however wrong the reuse path gets. This is the only thing standing under it.
         if want("ref-reuse") {
             let mag = 1.0e30;
-            const RRX: &str = "-0.743643887037158704752191506114774";
-            const RRY: &str = "0.131825904205311970493132056385139";
+            const RRX: &str = crate::harness::corpus_view::SEAHORSE_RE_36;
+            const RRY: &str = crate::harness::corpus_view::SEAHORSE_IM;
             let mut vp = Viewport::new(N as f64, N as f64);
             vp.center_x = fractadyne_core::parse_bf(RRX).unwrap();
             vp.center_y = fractadyne_core::parse_bf(RRY).unwrap();
@@ -3430,8 +3436,8 @@ impl FractadyneApp {
                 ),
                 (
                     "corpus07 1e30 (survivor)",
-                    "-0.743643887037158704752191506114774",
-                    "0.131825904205311970493132056385139",
+                    crate::harness::corpus_view::SEAHORSE_RE_36,
+                    crate::harness::corpus_view::SEAHORSE_IM,
                     30.0 * std::f64::consts::LOG2_10,
                     200_000,
                 ),
@@ -3495,8 +3501,8 @@ impl FractadyneApp {
         // cache itself stays OFF for the rest of the run, as for every task invocation.
         if want("orbit-cache") {
             let mag = 1.0e30;
-            const OCX: &str = "-0.743643887037158704752191506114774";
-            const OCY: &str = "0.131825904205311970493132056385139";
+            const OCX: &str = crate::harness::corpus_view::SEAHORSE_RE_36;
+            const OCY: &str = crate::harness::corpus_view::SEAHORSE_IM;
             let mut vp = Viewport::new(N as f64, N as f64);
             vp.center_x = fractadyne_core::parse_bf(OCX).unwrap();
             vp.center_y = fractadyne_core::parse_bf(OCY).unwrap();
@@ -3549,8 +3555,8 @@ impl FractadyneApp {
         // on the UI thread, and the app went "(Not Responding)" on Save .fdn. Reported from a
         // real session, and the deeper the view the more certain the hang.
         if want("view-thumb") {
-            const VTX: &str = "-0.743643887037158704752191506114774";
-            const VTY: &str = "0.131825904205311970493132056385139";
+            const VTX: &str = crate::harness::corpus_view::SEAHORSE_RE_36;
+            const VTY: &str = crate::harness::corpus_view::SEAHORSE_IM;
             let saved_vp = self.viewport.clone();
             let saved_iter = self.render_cfg.max_iter;
             let saved_auto = self.render_cfg.auto_iter;
@@ -3952,8 +3958,8 @@ impl FractadyneApp {
         }
 
         if want("width-independence") {
-            const WIX: &str = "-0.743643887037158704752191506114774";
-            const WIY: &str = "0.131825904205311970493132056385139";
+            const WIX: &str = crate::harness::corpus_view::SEAHORSE_RE_36;
+            const WIY: &str = crate::harness::corpus_view::SEAHORSE_IM;
             let (h, narrow, wide) = (128u32, 160u32, 240u32);
             let saved_iter = self.render_cfg.max_iter;
             let saved_auto = self.render_cfg.auto_iter;
@@ -4277,8 +4283,8 @@ impl FractadyneApp {
 
         if want("iter-chunk") {
             let mag = 1.0e24;
-            const C6X: &str = "-0.7436438870371587047521915061147707";
-            const C6Y: &str = "0.131825904205311970493132056385139";
+            const C6X: &str = crate::harness::corpus_view::SEAHORSE_RE_37;
+            const C6Y: &str = crate::harness::corpus_view::SEAHORSE_IM;
             let mut vp = Viewport::new(N as f64, N as f64);
             vp.center_x = fractadyne_core::parse_bf(C6X).unwrap();
             vp.center_y = fractadyne_core::parse_bf(C6Y).unwrap();
@@ -6264,8 +6270,8 @@ impl FractadyneApp {
             let third = (-0.9, -0.7);
             let mut pert_twins = vec![(
                 FractalKind::Mandelbrot,
-                fractadyne_core::parse_bf("-0.743643887037158704752191506114774").unwrap(),
-                fractadyne_core::parse_bf("0.131825904205311970493132056385139").unwrap(),
+                fractadyne_core::parse_bf(crate::harness::corpus_view::SEAHORSE_RE_36).unwrap(),
+                fractadyne_core::parse_bf(crate::harness::corpus_view::SEAHORSE_IM).unwrap(),
                 1.0e8,
             )];
             // The power families too (design/power-families.md B2, B3): the built-in's generic
@@ -8478,8 +8484,8 @@ impl FractadyneApp {
         //    with neither, and that one nudged.
         if want("angle") {
             use fractadyne_core::coloring::{Stat, StatSet};
-            const AX: &str = "-1.178853950372678747911373866849720956148855";
-            const AY: &str = "0.1853420232408490265512092752061929308714979";
+            const AX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+            const AY: &str = crate::harness::corpus_view::CORPUS_07_IM;
             {
                 const LW: u32 = 192;
                 const LH: u32 = 120;
@@ -8627,8 +8633,8 @@ impl FractadyneApp {
                 let (w, h) = (320u32, 200u32);
                 let progress = std::sync::atomic::AtomicU32::new(0);
                 let cancel = std::sync::atomic::AtomicBool::new(false);
-                const SHX: &str = "-0.7436438870371587047521915061147707";
-                const SHY: &str = "0.131825904205311970493132056385139";
+                const SHX: &str = crate::harness::corpus_view::SEAHORSE_RE_37;
+                const SHY: &str = crate::harness::corpus_view::SEAHORSE_IM;
                 for (label, cx, cy, mag, iters) in [("corpus07 1e30x", AX, AY, 1e30, 25_000u32), ("seahorse 1e6x", SHX, SHY, 1e6, 4_000)] {
                     self.render_cfg.max_iter = iters;
                     let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the view's coordinate");
@@ -9475,7 +9481,7 @@ impl FractadyneApp {
             let cancel = std::sync::atomic::AtomicBool::new(false);
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the view's coordinate");
             let mut vp = Viewport::new(w as f64, h as f64);
-            vp.set_center_mag(at("-0.7436438870371587047521915061147707"), at("0.131825904205311970493132056385139"), 1.0e20);
+            vp.set_center_mag(at(crate::harness::corpus_view::SEAHORSE_RE_37), at(crate::harness::corpus_view::SEAHORSE_IM), 1.0e20);
             for (shape, name) in [(T::Line, "line"), (T::Point, "point")] {
                 self.coloring.trap_type = shape;
                 let mut shots = Vec::new();
@@ -13311,7 +13317,7 @@ zoom = \"1e94\"
             });
             // Deep coordinate: elides the middle (leading … frontier) and a short coord
             // (`-0.5`) must not panic the 15-digit floor clamp.
-            let deep = fractadyne_core::parse_bf("-0.743643887037158704752191506114774").unwrap();
+            let deep = fractadyne_core::parse_bf(crate::harness::corpus_view::SEAHORSE_RE_36).unwrap();
             let ds = crate::fmt_coord_deep(&deep, 100.0);
             let short = crate::fmt_coord_deep(&fractadyne_core::parse_bf("-0.5").unwrap(), 1.0);
             let ok = ds.contains('…') && ds.starts_with("-0.74364") && short == "-0.5";
@@ -14555,7 +14561,7 @@ zoom = \"1e94\"
             self.coloring.normalize_fit = false;
             let (w, h) = (160u32, 90u32);
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the tour point's coordinate");
-            let (re, im) = (at("-1.178853950372678747911373866849720956148855"), at("0.1853420232408490265512092752061929308714979"));
+            let (re, im) = (at(crate::harness::corpus_view::CORPUS_07_RE), at(crate::harness::corpus_view::CORPUS_07_IM));
             // (name, method, magnification, iterations, statistics asked for besides the method's)
             // The final angle alone (written at escape, not accumulated, B8): Decomposition's. (Under
             // Smooth the same path runs, but the color pass reads no angle, so the control there
@@ -14777,7 +14783,7 @@ zoom = \"1e94\"
             self.coloring.normalize_fit = false;
             let (w, h) = (160u32, 90u32);
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the tour point's coordinate");
-            let (re, im) = (at("-1.178853950372678747911373866849720956148855"), at("0.1853420232408490265512092752061929308714979"));
+            let (re, im) = (at(crate::harness::corpus_view::CORPUS_07_RE), at(crate::harness::corpus_view::CORPUS_07_IM));
             // One request: `method` colored, through `hook` when given.
             let request = |app: &mut Self, method: crate::ColorMethod, mag: f64, iters: u32, hook: Option<(&str, Option<&[f32]>)>| -> Option<fractadyne_gpu::ExportRequest> {
                 app.coloring.color_method = method;
@@ -15088,8 +15094,8 @@ zoom = \"1e94\"
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the tour point's coordinate");
             let mut vp = Viewport::new(w as f64, h as f64);
             vp.set_center_mag(
-                at("-1.178853950372678747911373866849720956148855"),
-                at("0.1853420232408490265512092752061929308714979"),
+                at(crate::harness::corpus_view::CORPUS_07_RE),
+                at(crate::harness::corpus_view::CORPUS_07_IM),
                 1e10,
             );
             let mut req = self.lanes_request_for(&vp, false, None);
@@ -15259,8 +15265,8 @@ zoom = \"1e94\"
             };
             let mut vp = Viewport::new(w as f64, h as f64);
             vp.set_center_mag(
-                at("-1.178853950372678747911373866849720956148855"),
-                at("0.1853420232408490265512092752061929308714979"),
+                at(crate::harness::corpus_view::CORPUS_07_RE),
+                at(crate::harness::corpus_view::CORPUS_07_IM),
                 1e10,
             );
             let adjust = PaletteAdjust {
@@ -15381,8 +15387,8 @@ zoom = \"1e94\"
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the tour point's coordinate");
             let mut vp = Viewport::new(w as f64, h as f64);
             vp.set_center_mag(
-                at("-1.178853950372678747911373866849720956148855"),
-                at("0.1853420232408490265512092752061929308714979"),
+                at(crate::harness::corpus_view::CORPUS_07_RE),
+                at(crate::harness::corpus_view::CORPUS_07_IM),
                 1e10,
             );
             let mut req = self.lanes_request_for(&vp, false, None);
@@ -16014,8 +16020,8 @@ zoom = \"1e94\"
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the tour point's coordinate");
             let mut vp = Viewport::new(w as f64, h as f64);
             vp.set_center_mag(
-                at("-1.178853950372678747911373866849720956148855"),
-                at("0.1853420232408490265512092752061929308714979"),
+                at(crate::harness::corpus_view::CORPUS_07_RE),
+                at(crate::harness::corpus_view::CORPUS_07_IM),
                 1e10,
             );
             self.coloring.palette_oklab = true;
@@ -16138,8 +16144,8 @@ zoom = \"1e94\"
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the tour point's coordinate");
             let mut vp = Viewport::new(w as f64, h as f64);
             vp.set_center_mag(
-                at("-1.178853950372678747911373866849720956148855"),
-                at("0.1853420232408490265512092752061929308714979"),
+                at(crate::harness::corpus_view::CORPUS_07_RE),
+                at(crate::harness::corpus_view::CORPUS_07_IM),
                 1e10,
             );
             let mut req = self.lanes_request_for(&vp, false, None);
@@ -16319,7 +16325,7 @@ zoom = \"1e94\"
             self.coloring.interior_color = [0.9, 0.85, 0.2];
             let (w, h) = (160u32, 90u32);
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("a view's coordinate");
-            let tour = ("-1.178853950372678747911373866849720956148855", "0.1853420232408490265512092752061929308714979");
+            let tour = (crate::harness::corpus_view::CORPUS_07_RE, crate::harness::corpus_view::CORPUS_07_IM);
             // (name, center, magnification, iterations)
             let views = [
                 ("the overview", ("-0.75", "0"), 1.0, 1_000u32),
@@ -16547,8 +16553,8 @@ zoom = \"1e94\"
             let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("a view's coordinate");
             let mut vp = Viewport::new(w as f64, h as f64);
             vp.set_center_mag(
-                at("-1.178853950372678747911373866849720956148855"),
-                at("0.1853420232408490265512092752061929308714979"),
+                at(crate::harness::corpus_view::CORPUS_07_RE),
+                at(crate::harness::corpus_view::CORPUS_07_IM),
                 1e10,
             );
             let mut req = self.lanes_request_for(&vp, false, None);
@@ -17316,8 +17322,8 @@ zoom = \"1e94\"
             // that goes black here is a location we have independently rendered correctly.
             // (name, cx, cy, log10 magnification, iterations)
             type Rung = (&'static str, &'static str, &'static str, f64, u32);
-            const SEA_X: &str = "-0.7436438870371587047521915061147707";
-            const SEA_Y: &str = "0.131825904205311970493132056385139";
+            const SEA_X: &str = crate::harness::corpus_view::SEAHORSE_RE_37;
+            const SEA_Y: &str = crate::harness::corpus_view::SEAHORSE_IM;
             const LADDER: &[Rung] = &[
                 ("1e0", "-0.75", "0.0", 0.125, 512),
                 ("1.3e4", SEA_X, SEA_Y, 4.125, 1_500),
@@ -18284,7 +18290,7 @@ zoom = \"1e94\"
         // (name, max Δ, mean Δ, checksum, pass, reproduce, status). `status` is "" for a normal
         // compared golden (show maxΔ/meanΔ); otherwise a distinct reason (MISSING / SIZE MISMATCH /
         // RENDER ERROR) so those never masquerade as a pixel-diff failure.
-        let mut goldens: Vec<(String, u32, f64, u64, bool, String, &'static str)> = Vec::new();
+        let mut goldens: Vec<GoldenResult> = Vec::new();
         // The dearest pass the guard priced in a golden render, ms, and which (for the summary).
         let mut golden_peak: (f64, String) = (0.0, String::new());
         // Are we on the card these goldens were blessed on? An ABSENT marker means strict — a
@@ -18334,7 +18340,15 @@ zoom = \"1e94\"
                 match crate::custom_formula::CustomFormula::compile(src, params) {
                     Ok(c) => self.custom = Some(std::sync::Arc::new(c)),
                     Err(e) => {
-                        goldens.push((name.to_string(), 0, 0.0, 0, false, format!("formula does not compile: {e}"), "RENDER ERROR"));
+                        goldens.push(GoldenResult {
+                            name: name.to_string(),
+                            max_d: 0,
+                            mean_d: 0.0,
+                            checksum: 0,
+                            pass: false,
+                            reproduce: format!("formula does not compile: {e}"),
+                            status: "RENDER ERROR",
+                        });
                         continue;
                     }
                 }
@@ -18418,7 +18432,7 @@ zoom = \"1e94\"
             match rendered {
                 // The slow-GPU guard refused a pass of it: not run, not a render error.
                 Err(_) if refused > 0 => {
-                    goldens.push((name.to_string(), 0, 0.0, 0, false, skip_reason(refused), "SKIPPED"));
+                    goldens.push(GoldenResult { name: name.to_string(), max_d: 0, mean_d: 0.0, checksum: 0, pass: false, reproduce: skip_reason(refused), status: "SKIPPED" });
                 }
                 Ok(r) => {
                     // Must match `write_png` exactly (same dither, same width) or every golden
@@ -18428,7 +18442,7 @@ zoom = \"1e94\"
                     if bless {
                         let png_path = bless_dir.join(format!("{name}.png"));
                         let _ = fractadyne_export::write_png(&png_path, r.width, r.height, &r.pixels, Some(&reproduce));
-                        goldens.push((name.to_string(), 0, 0.0, sum, true, reproduce, ""));
+                        goldens.push(GoldenResult { name: name.to_string(), max_d: 0, mean_d: 0.0, checksum: sum, pass: true, reproduce, status: "" });
                         // Record WHICH GPU blessed these, so a later run on different hardware can
                         // tell "this is a different card" from "this is broken" and widen its
                         // tolerance accordingly. Written once per bless, beside the images.
@@ -18456,24 +18470,32 @@ zoom = \"1e94\"
                                 } else {
                                     (max <= GOLDEN_MAX_STRICT && mean <= GOLDEN_MEAN_STRICT, "")
                                 };
-                                goldens.push((name.to_string(), max, mean, sum, pass, reproduce, status));
+                                goldens.push(GoldenResult { name: name.to_string(), max_d: max, mean_d: mean, checksum: sum, pass, reproduce, status });
                             }
                             // Golden exists but was recorded at a different size — not a render diff.
-                            Ok((w, h, _)) => goldens.push((
-                                name.to_string(), 0, 0.0, sum, false,
-                                format!("{reproduce}  [golden is {w}×{h}, expected {}×{}]", r.width, r.height),
-                                "SIZE MISMATCH",
-                            )),
+                            Ok((w, h, _)) => goldens.push(GoldenResult {
+                                name: name.to_string(),
+                                max_d: 0,
+                                mean_d: 0.0,
+                                checksum: sum,
+                                pass: false,
+                                reproduce: format!("{reproduce}  [golden is {w}×{h}, expected {}×{}]", r.width, r.height),
+                                status: "SIZE MISMATCH",
+                            }),
                             // No golden on disk at the canonical path (or unreadable) — needs an initial --bless.
-                            Err(_) => goldens.push((
-                                name.to_string(), 0, 0.0, sum, false,
-                                format!("{reproduce}  [no golden at {} — run --selftest --bless]", png_path.display()),
-                                "MISSING GOLDEN",
-                            )),
+                            Err(_) => goldens.push(GoldenResult {
+                                name: name.to_string(),
+                                max_d: 0,
+                                mean_d: 0.0,
+                                checksum: sum,
+                                pass: false,
+                                reproduce: format!("{reproduce}  [no golden at {} — run --selftest --bless]", png_path.display()),
+                                status: "MISSING GOLDEN",
+                            }),
                         }
                     }
                 }
-                Err(e) => goldens.push((name.to_string(), 0, 0.0, 0, false, format!("render failed: {e}"), "RENDER ERROR")),
+                Err(e) => goldens.push(GoldenResult { name: name.to_string(), max_d: 0, mean_d: 0.0, checksum: 0, pass: false, reproduce: format!("render failed: {e}"), status: "RENDER ERROR" }),
             }
         }
         // Their refusals are counted there, not against the next check pushed.
@@ -18530,10 +18552,10 @@ zoom = \"1e94\"
         // card with its own calibration entry it counts as a failure (`slow_gpu::skips_fail`).
         let skips_fail = crate::harness::slow_gpu::skips_fail(policy.own_entry, policy.preview);
         let checks_skipped = checks.iter().filter(|r| r.skipped.is_some()).count();
-        let gold_skipped = goldens.iter().filter(|g| g.6 == "SKIPPED").count();
+        let gold_skipped = goldens.iter().filter(|g| g.status == "SKIPPED").count();
         let checks_pass = checks.iter().filter(|r| r.skipped.is_none() && r.check.pass).count();
         let checks_total = if skips_fail { checks.len() } else { checks.len() - checks_skipped };
-        let gold_pass = goldens.iter().filter(|g| g.4).count();
+        let gold_pass = goldens.iter().filter(|g| g.pass).count();
         let gold_total = if skips_fail { goldens.len() } else { goldens.len() - gold_skipped };
         let skipped_total = checks_skipped + gold_skipped;
         let skip_note = if skipped_total == 0 {
@@ -18682,21 +18704,21 @@ zoom = \"1e94\"
         for g in &goldens {
             let verdict = if bless {
                 "📷 recorded"
-            } else if g.4 && g.6 == "CROSS-GPU" {
+            } else if g.pass && g.status == "CROSS-GPU" {
                 // A pass on the loose mean against another card's image is not a match.
                 "✅ within the cross-GPU tolerance"
-            } else if g.4 {
+            } else if g.pass {
                 "✅ match"
-            } else if g.6 == "SKIPPED" {
+            } else if g.status == "SKIPPED" {
                 "⏭ SKIPPED"
-            } else if !g.6.is_empty() {
-                g.6 // MISSING GOLDEN / SIZE MISMATCH / RENDER ERROR — not a pixel diff
+            } else if !g.status.is_empty() {
+                g.status // MISSING GOLDEN / SIZE MISMATCH / RENDER ERROR — not a pixel diff
             } else {
                 "❌ differ"
             };
             md.push_str(&format!(
                 "| {} | {} | {:.3} | `{:016x}` | {} | `{}` |\n",
-                g.0, g.1, g.2, g.3, verdict, g.5
+                g.name, g.max_d, g.mean_d, g.checksum, verdict, g.reproduce
             ));
         }
         md.push_str(&format!(
@@ -18763,12 +18785,12 @@ zoom = \"1e94\"
             }
         }
         for g in &goldens {
-            let label = if g.6 == "SKIPPED" { "SKIP" } else if bless { "REC " } else if g.4 { "PASS" } else { "FAIL" };
-            if g.6.is_empty() {
-                println!("  [{label}] golden {} — maxΔ {} meanΔ {:.2}", g.0, g.1, g.2);
+            let label = if g.status == "SKIPPED" { "SKIP" } else if bless { "REC " } else if g.pass { "PASS" } else { "FAIL" };
+            if g.status.is_empty() {
+                println!("  [{label}] golden {} — maxΔ {} meanΔ {:.2}", g.name, g.max_d, g.mean_d);
             } else {
                 // Distinct reason (MISSING / SIZE MISMATCH / RENDER ERROR) — not a pixel-diff fail.
-                println!("  [{label}] golden {} — {}", g.0, g.6);
+                println!("  [{label}] golden {} — {}", g.name, g.status);
             }
         }
         println!("{}", "=".repeat(48));

@@ -38,8 +38,8 @@ const NEAR: At = At("-0.9", "0.2", 2.0, 0.0);
 const TURNED: At = At("-0.7", "-0.1", 1.0, 30.0);
 const FAR: At = At("-0.743", "0.131", 9.0, 0.0);
 /// Deep views at one place (`mandelbrot-corpus07-1e30`'s), and one elsewhere.
-const CX: &str = "-1.178853950372678747911373866849720956148855";
-const CY: &str = "0.1853420232408490265512092752061929308714979";
+const CX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+const CY: &str = crate::harness::corpus_view::CORPUS_07_IM;
 const DEEP_A: At = At(CX, CY, 80.0, 0.0);
 const DEEP_B: At = At(CX, CY, 99.657_842_846_620_87, 0.0);
 /// 60 octaves out from it, their place off this one's center by a sixth of its width and a tenth of its height.

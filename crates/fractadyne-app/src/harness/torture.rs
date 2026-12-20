@@ -317,7 +317,7 @@ pub(crate) const LADDER: &[Rung] = &[
         lane: Lane::Offline,
         motivation: "Classic KF benchmark depth — double precision exhausted, perturbation on.",
         cmd: Cmd::SelfExe(&[
-            "--render", "--center", "-0.7436438870371587047521915061147707", "0.131825904205311970493132056385139",
+            "--render", "--center", crate::harness::corpus_view::SEAHORSE_RE_37, crate::harness::corpus_view::SEAHORSE_IM,
             "--zoom", "1e6", "--size", "640x400", "--iter", "3000",
             "-o", "{OUT}/render-e06.png",
         ]),
@@ -331,7 +331,7 @@ pub(crate) const LADDER: &[Rung] = &[
         motivation: "The f32 cliff / direct-to-perturbation switch (~2^13.7), named in the GPU \
                      arithmetic work as a real regime boundary. Nothing sampled it before.",
         cmd: Cmd::SelfExe(&[
-            "--render", "--center", "-0.7436438870371587047521915061147707", "0.131825904205311970493132056385139",
+            "--render", "--center", crate::harness::corpus_view::SEAHORSE_RE_37, crate::harness::corpus_view::SEAHORSE_IM,
             "--zoom", "5e13", "--size", "640x400", "--iter", "20000",
             "-o", "{OUT}/render-e13.png",
         ]),
@@ -344,7 +344,7 @@ pub(crate) const LADDER: &[Rung] = &[
         lane: Lane::Offline,
         motivation: "Deep df32, still arithmetic mode 0 — the last rung before the crossover.",
         cmd: Cmd::SelfExe(&[
-            "--render", "--center", "-0.7436438870371587047521915061147707", "0.131825904205311970493132056385139",
+            "--render", "--center", crate::harness::corpus_view::SEAHORSE_RE_37, crate::harness::corpus_view::SEAHORSE_IM,
             "--zoom", "1e24", "--size", "640x400", "--iter", "20000",
             "-o", "{OUT}/render-e24.png",
         ]),
@@ -360,7 +360,7 @@ pub(crate) const LADDER: &[Rung] = &[
                      point this project has ever had at the crossover. NOTE this is the BLA-live \
                      variant; the no-BLA regime that actually kills is design increment 2.",
         cmd: Cmd::SelfExe(&[
-            "--render", "--center", "-0.7436438870371587047521915061147707", "0.131825904205311970493132056385139",
+            "--render", "--center", crate::harness::corpus_view::SEAHORSE_RE_37, crate::harness::corpus_view::SEAHORSE_IM,
             "--zoom", "1e28", "--size", "640x400", "--iter", "20000",
             "-o", "{OUT}/render-e28.png",
         ]),
@@ -375,7 +375,7 @@ pub(crate) const LADDER: &[Rung] = &[
                      skip effectiveness is least predictable, which is the stated reason \
                      TDR_EXPLICIT_BUDGET_MS was cut to 400 ms after three Event-153 losses.",
         cmd: Cmd::SelfExe(&[
-            "--render", "--center", "-0.7436438870371587047521915061147707", "0.131825904205311970493132056385139",
+            "--render", "--center", crate::harness::corpus_view::SEAHORSE_RE_37, crate::harness::corpus_view::SEAHORSE_IM,
             "--zoom", "1e28", "--size", "640x400", "--iter", "10000000",
             "-o", "{OUT}/render-e28x.png",
         ]),
@@ -389,7 +389,7 @@ pub(crate) const LADDER: &[Rung] = &[
         lane: Lane::Offline,
         motivation: "Full-HD offline render at the crossover depth.",
         cmd: Cmd::SelfExe(&[
-            "--render", "--center", "-0.7436438870371587047521915061147707", "0.131825904205311970493132056385139",
+            "--render", "--center", crate::harness::corpus_view::SEAHORSE_RE_37, crate::harness::corpus_view::SEAHORSE_IM,
             "--zoom", "1e28", "--size", "1920x1080", "--iter", "20000",
             "-o", "{OUT}/render-1080p.png",
         ]),
@@ -403,7 +403,7 @@ pub(crate) const LADDER: &[Rung] = &[
         motivation: "4K offline render — the largest allocation an ordinary export makes, and the \
                      one most likely to meet the GPU texture-size ceiling.",
         cmd: Cmd::SelfExe(&[
-            "--render", "--center", "-0.7436438870371587047521915061147707", "0.131825904205311970493132056385139",
+            "--render", "--center", crate::harness::corpus_view::SEAHORSE_RE_37, crate::harness::corpus_view::SEAHORSE_IM,
             "--zoom", "1e28", "--size", "3840x2160", "--iter", "20000",
             "-o", "{OUT}/render-4k.png",
         ]),

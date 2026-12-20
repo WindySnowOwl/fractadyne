@@ -123,8 +123,8 @@ impl crate::FractadyneApp {
     fn trap_windows_frames(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue) -> Vec<SelfCheck> {
         const SX: &str = "-0.743643887037151";
         const SY: &str = "0.131825904205330";
-        const CRX: &str = "-1.178853950372678747911373866849720956148855";
-        const CRY: &str = "0.1853420232408490265512092752061929308714979";
+        const CRX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+        const CRY: &str = crate::harness::corpus_view::CORPUS_07_IM;
         let frames = [
             Frame { name: "home", julia: None, vp: view("-0.5", "0", 1.0, W, H), iters: 3_000, inside: Inside::Trap, mode: 1 },
             Frame { name: "the seahorse valley at 2e4x", julia: None, vp: view(SX, SY, 2.0e4, W, H), iters: 3_000, inside: Inside::Trap, mode: 0 },
@@ -224,8 +224,8 @@ impl crate::FractadyneApp {
     /// bit for bit (each statistic accumulates on its own), both in one dispatch a tile.
     #[inline(never)]
     fn trap_windows_bundle(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue) -> SelfCheck {
-        const CRX: &str = "-1.178853950372678747911373866849720956148855";
-        const CRY: &str = "0.1853420232408490265512092752061929308714979";
+        const CRX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+        const CRY: &str = crate::harness::corpus_view::CORPUS_07_IM;
         self.julia_mode = false;
         self.coloring.trap_place = TrapPlace::DEFAULT;
         self.coloring.interior = Some(InteriorMode::Trap);

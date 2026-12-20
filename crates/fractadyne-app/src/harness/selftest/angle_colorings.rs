@@ -194,7 +194,7 @@ impl crate::FractadyneApp {
     /// The frames the definitions are checked on, each with its lanes.
     #[inline(never)]
     fn angle_frames(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue) -> Vec<Frame> {
-        let tour = ("-1.178853950372678747911373866849720956148855", "0.1853420232408490265512092752061929308714979");
+        let tour = (crate::harness::corpus_view::CORPUS_07_RE, crate::harness::corpus_view::CORPUS_07_IM);
         // (name, formula, Julia c, center, magnification, iterations)
         type View = (&'static str, FractalKind, Option<(f64, f64)>, (&'static str, &'static str), f64, u32);
         let views: [View; 7] = [

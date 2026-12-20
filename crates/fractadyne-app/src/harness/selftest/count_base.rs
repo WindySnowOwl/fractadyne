@@ -128,8 +128,8 @@ impl crate::FractadyneApp {
     /// state than a list of fields would catch).
     #[inline(never)]
     fn cb_live_params(&mut self) -> Option<Box<fractadyne_gpu::MandelbrotParams>> {
-        const CRX: &str = "-1.178853950372678747911373866849720956148855";
-        const CRY: &str = "0.1853420232408490265512092752061929308714979";
+        const CRX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+        const CRY: &str = crate::harness::corpus_view::CORPUS_07_IM;
         let saved_vp = self.viewport.clone();
         let saved = (self.render_cfg.max_iter, self.render_cfg.auto_iter, self.coloring.color_method);
         let fresh = crate::Perf { ts_supported: self.perf.ts_supported, wall_fallback: self.perf.wall_fallback, actuators: self.perf.actuators, ..Default::default() };
@@ -288,11 +288,11 @@ impl crate::FractadyneApp {
         (self.effects.light, self.effects.de) = (false, false);
         (self.render_cfg.auto_iter, self.render_cfg.series_approx, self.render_cfg.use_bla) = (false, true, true);
         let mut checks = Vec::new();
-        let sh = ("-0.7436438870371587047521915061147707", "0.131825904205311970493132056385139");
+        let sh = (crate::harness::corpus_view::SEAHORSE_RE_37, crate::harness::corpus_view::SEAHORSE_IM);
         let views: [(&str, &str, &str, f64, u32); 4] = [
             ("direct, the seahorse at 2e3x", sh.0, sh.1, 2e3, 2_000),
             ("df32, the seahorse at 1e6x", sh.0, sh.1, 1e6, 4_000),
-            ("floatexp with BLA, corpus 07 at 1e30x", "-1.178853950372678747911373866849720956148855", "0.1853420232408490265512092752061929308714979", 1e30, 25_000),
+            ("floatexp with BLA, corpus 07 at 1e30x", crate::harness::corpus_view::CORPUS_07_RE, crate::harness::corpus_view::CORPUS_07_IM, 1e30, 25_000),
             (
                 "floatexp with BLA, the 9.3e78 minibrot's edge at 1e83x",
                 "-0.095615882490732676063982994499490578147935343195074805633443741253353130261608559077156855936192455760390466637846658126512375332624285714286",

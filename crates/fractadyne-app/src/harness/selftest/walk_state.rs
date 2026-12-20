@@ -21,8 +21,8 @@ const ITER: u32 = 25_000;
 const SMALL: u64 = 400_000_000;
 const BIG: u64 = 60_000_000_000;
 /// The deep recolor steps' view (`mandelbrot-corpus07-1e30`): floatexp, every pixel escapes.
-const CX: &str = "-1.178853950372678747911373866849720956148855";
-const CY: &str = "0.1853420232408490265512092752061929308714979";
+const CX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+const CY: &str = crate::harness::corpus_view::CORPUS_07_IM;
 const LOG2MAG: f64 = 99.657_842_846_620_87;
 /// How many times the budget swings up past the frame's cost and back down.
 const SWINGS: u32 = 10;

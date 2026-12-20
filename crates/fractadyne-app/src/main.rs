@@ -71,6 +71,7 @@ mod cpu_spread;
 mod error;
 mod exec_resolve;
 mod file_url;
+mod known_points;
 mod assemble;
 mod expmap_kf;
 mod expmap_render;

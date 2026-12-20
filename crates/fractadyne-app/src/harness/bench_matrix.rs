@@ -96,8 +96,8 @@ const TIMING_FLOOR_MS: f64 = 1.0;
 // ── Canonical high-precision centers (enough significant digits for the depth they're used at) ──
 /// Seahorse Valley, ~34 digits — good to ~1e30×. Structure at every scale in that range.
 const SEAHORSE: (&str, &str) = (
-    "-0.743643887037158704752191506114774",
-    "0.131825904205311970493132056385139",
+    crate::harness::corpus_view::SEAHORSE_RE_36,
+    crate::harness::corpus_view::SEAHORSE_IM,
 );
 /// Deep dip-carrying interior orbit (validation corpus 14), ~160 digits — good to ~1e148×. The
 /// heavy-rebasing / extended-range-sample regime of every recent deep-zoom pathology.

@@ -1611,7 +1611,7 @@ const STRIPE_TAIL_PAN: f64 = 0.004;
 /// BLA, every pixel escapes; the point and cross traps there are two different colors), and its
 /// pan, a few view heights as the stripe tail's is.
 const TRAP_RECOLOR_AT: (&str, &str) =
-    ("-1.178853950372678747911373866849720956148855", "0.1853420232408490265512092752061929308714979");
+    (crate::harness::corpus_view::CORPUS_07_RE, crate::harness::corpus_view::CORPUS_07_IM);
 const TRAP_RECOLOR_LOG2MAG: f64 = 99.657_842_846_620_87; // log2(1e30)
 const TRAP_RECOLOR_PAN: f64 = 7.5e-30;
 /// The largest fingerprint distance between the toggled frame and the honest re-render that still
@@ -1945,8 +1945,8 @@ fn walk_marker_path() -> Option<std::path::PathBuf> {
 
 // The canonical Seahorse-Valley deep-zoom point, to ~33 digits — self-similar structure from the
 // surface down past ~1e30×, so every live band below lands on real detail, not empty space.
-const LIVE_CX: &str = "-0.743643887037158704752191506114774";
-const LIVE_CY: &str = "0.131825904205311970493132056385139";
+const LIVE_CX: &str = crate::harness::corpus_view::SEAHORSE_RE_36;
+const LIVE_CY: &str = crate::harness::corpus_view::SEAHORSE_IM;
 
 impl UiTest {
     /// Build the harness. `out_base` is an optional base directory (`--uitest DIR`); otherwise the
@@ -7608,6 +7608,22 @@ impl FractadyneApp {
         self.pointer.settle_t = [-1.0e9, -1.0e9];
     }
 
+    /// The plain home a drag step starts from: the set alone, Mandelbrot, no anti-aliasing, a fixed
+    /// 2,000 iterations, Smooth, no live normalization, no relief, no minimap, no click-to-zoom. The
+    /// mass, element and motion arms set it up by hand, ten lines each (hygiene stage 5, HRN-25).
+    fn uitest_plain_home(&mut self) {
+        self.set_show_mode(crate::ShowMode::Set);
+        self.set_fractal(crate::FractalKind::Mandelbrot);
+        self.render_cfg.aa = 1;
+        self.render_cfg.auto_iter = false;
+        self.render_cfg.max_iter = 2_000;
+        self.coloring.color_method = crate::ColorMethod::Smooth;
+        self.coloring.normalize_live = false;
+        self.effects.light = false;
+        self.dialogs.minimap = false;
+        self.click_zoom = false;
+    }
+
     fn uitest_open_screen(&mut self, ctx: &egui::Context, s: Screen) {
         match s {
             Screen::Home => {
@@ -8047,8 +8063,8 @@ impl FractadyneApp {
                 crate::refcache_persist::set_enabled(true);
                 let mut vp = fractadyne_core::Viewport::new(256.0, 256.0);
                 vp.set_center_log2mag(
-                    fractadyne_core::parse_bf("-0.7436438870371587047521915061147707").unwrap(),
-                    fractadyne_core::parse_bf("0.131825904205311970493132056385139").unwrap(),
+                    fractadyne_core::parse_bf(crate::harness::corpus_view::SEAHORSE_RE_37).unwrap(),
+                    fractadyne_core::parse_bf(crate::harness::corpus_view::SEAHORSE_IM).unwrap(),
                     100.0,
                 );
                 if let Some(inp) = self.export_reference_inputs_for(
@@ -8384,16 +8400,7 @@ impl FractadyneApp {
                 use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
                 use fractadyne_core::masses::{Falloff, Mass, Masses};
                 let deep = matches!(s, Screen::MassMarkerDragDeep);
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 2_000;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.normalize_live = false;
-                self.effects.light = false;
-                self.dialogs.minimap = false;
-                self.click_zoom = false;
+                self.uitest_plain_home();
                 let (cx, cy, mag) = if deep {
                     (
                         -0.743_643_887_037_158_7,
@@ -8453,16 +8460,7 @@ impl FractadyneApp {
                 use fractadyne_core::masses::{Falloff, Mass, Masses};
                 use fractadyne_core::optics::{Element, Kind, Optics, Side};
                 let deep = matches!(s, Screen::ElementDragDeep);
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 2_000;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.normalize_live = false;
-                self.effects.light = false;
-                self.dialogs.minimap = false;
-                self.click_zoom = false;
+                self.uitest_plain_home();
                 let (cx, cy, mag) = if deep {
                     (
                         -0.743_643_887_037_158_7,
@@ -8536,16 +8534,7 @@ impl FractadyneApp {
             // The distortion grid round a pull, a push and a swirl standing, on the home view.
             Screen::MassGrid => {
                 use fractadyne_core::masses::{Falloff, Mass, Masses};
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 2_000;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.normalize_live = false;
-                self.effects.light = false;
-                self.dialogs.minimap = false;
-                self.click_zoom = false;
+                self.uitest_plain_home();
                 self.viewport.set_center_mag(
                     fractadyne_core::BigFloat::from_f64(-0.5, 64),
                     fractadyne_core::BigFloat::from_f64(0.0, 64),
@@ -8661,16 +8650,7 @@ impl FractadyneApp {
             | Screen::MassTrailComet => {
                 use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
                 use fractadyne_core::masses::motion::{Motion, Preset};
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 2_000;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.normalize_live = false;
-                self.effects.light = false;
-                self.dialogs.minimap = false;
-                self.click_zoom = false;
+                self.uitest_plain_home();
                 self.viewport.set_center_mag(
                     fractadyne_core::BigFloat::from_f64(-0.5, 64),
                     fractadyne_core::BigFloat::from_f64(0.0, 64),

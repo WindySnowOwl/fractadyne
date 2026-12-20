@@ -15,6 +15,10 @@ pub(crate) const DIVE_1E77: &str =
 pub(crate) const DEEP_8E500: &str =
     include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../validation/corpus/locations/09-deep-6.1e500.fdn"));
 
+// The deep coordinates typed as text live in `crate::known_points` (a product module: the scripting
+// corpus reads them too); the harnesses reach them from here as before.
+pub(crate) use crate::known_points::{CORPUS_07_IM, CORPUS_07_RE, SEAHORSE_IM, SEAHORSE_RE_36, SEAHORSE_RE_37};
+
 /// Where a corpus view is: a Mandelbrot view's center, the base-2 logarithm of its magnification, and
 /// its iterations.
 pub(crate) struct CorpusView {
