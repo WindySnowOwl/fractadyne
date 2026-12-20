@@ -80,6 +80,8 @@ fn check_orbit_binding(device: &wgpu::Device, orbit_len: usize, bla_len: usize) 
     Ok(())
 }
 
+mod waits;
+pub(crate) use waits::*;
 /// How a bounded GPU-completion wait ended. Every offscreen readback in this module resolves to one
 /// of these instead of blocking forever inside `device.poll(Maintain::Wait)` + `Receiver::recv()`.
 #[derive(Debug, PartialEq)]
@@ -155,7 +157,7 @@ fn poll_until(
 /// load-bearing: a completed readback (or a real map error / lost-callback signal from `check`) is
 /// reported even when cancel is also set — a finished result must never be discarded as "canceled".
 /// `None` = nothing terminal yet, keep polling.
-fn readback_step(
+pub(crate) fn readback_step(
     check: &mut impl FnMut() -> Option<ReadbackWait>,
     cancel: Option<&std::sync::atomic::AtomicBool>,
     deadline: Option<std::time::Instant>,
@@ -177,7 +179,7 @@ fn readback_step(
 /// Map a readback channel's `try_recv` to a terminal [`ReadbackWait`] (or `None` = not ready).
 /// Factored out of [`await_readback`] so the device-loss (dropped-callback → `Disconnected`) and
 /// map-error mappings are unit-testable without a device.
-fn recv_readback_outcome(
+pub(crate) fn recv_readback_outcome(
     r: Result<Result<(), wgpu::BufferAsyncError>, std::sync::mpsc::TryRecvError>,
 ) -> Option<ReadbackWait> {
     match r {
