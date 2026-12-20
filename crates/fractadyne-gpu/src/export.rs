@@ -5430,11 +5430,13 @@ impl GatherPass {
     }
 }
 
+mod iter;
+pub use iter::*;
 /// Copy the event-counter atomics to a MAP_READ staging buffer and read them back
 /// (blocking; every caller is already synchronous), widened to u64. Zeros on any failure.
 /// Used by the single-pass `render_iter` (one texture, no cross-tile accumulation, so the
 /// u32 slots can't wrap); the tiled `render_export` sums per tile inline instead.
-fn read_counters(
+pub(crate) fn read_counters(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     counters_buf: &wgpu::Buffer,
@@ -5517,7 +5519,7 @@ pub fn render_iter_probe(
     Ok((r, out))
 }
 
-fn render_iter_passes(
+pub(crate) fn render_iter_passes(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     req: &ExportRequest,
