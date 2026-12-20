@@ -1341,6 +1341,8 @@ pub(crate) fn tile_pack_on() -> bool {
     TILE_PACK.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+mod color_uniform;
+pub use color_uniform::*;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct ColorUniforms {
