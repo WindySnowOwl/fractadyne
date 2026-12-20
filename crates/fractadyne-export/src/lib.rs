@@ -366,6 +366,36 @@ pub fn read_exr_rgba_f32(path: &Path) -> Result<(u32, u32, Vec<f32>), ExportErro
     Ok((w as u32, h as u32, data))
 }
 
+/// An EXR's first valid layer with every channel, after the size checks: what the three channel
+/// readers below start from (hygiene stage 4a, CORE-15: each wrote the read chain out).
+fn read_exr_layer(
+    path: &Path,
+) -> Result<exr::prelude::Image<exr::prelude::Layer<exr::prelude::AnyChannels<exr::prelude::FlatSamples>>>, ExportError> {
+    use exr::prelude::*;
+    check_file_bytes(path)?;
+    check_exr_dims(path)?;
+    Ok(read()
+        .no_deep_data()
+        .largest_resolution_level()
+        .all_channels()
+        .first_valid_layer()
+        .all_attributes()
+        .from_file(path)?)
+}
+
+/// The channel named `name` in `layer`, or [`ExportError::ChannelNotFound`].
+fn exr_channel<'a>(
+    layer: &'a exr::prelude::Layer<exr::prelude::AnyChannels<exr::prelude::FlatSamples>>,
+    name: &str,
+) -> Result<&'a exr::prelude::AnyChannel<exr::prelude::FlatSamples>, ExportError> {
+    layer
+        .channel_data
+        .list
+        .iter()
+        .find(|c| c.name.to_string() == name)
+        .ok_or_else(|| ExportError::ChannelNotFound(name.to_string()))
+}
+
 /// Decode a single named channel from an EXR to `(width, height, Vec<f32>)`, converting
 /// UINT / F16 / F32 sample types to `f32` (row-major, one value per pixel).
 ///
@@ -376,23 +406,10 @@ pub fn read_exr_rgba_f32(path: &Path) -> Result<(u32, u32, Vec<f32>), ExportErro
 /// and an escape count passes that). Any other sample type is refused, not converted.
 pub fn read_exr_channel_u32(path: &Path, name: &str) -> Result<(u32, u32, Vec<u32>), ExportError> {
     use exr::prelude::*;
-    check_file_bytes(path)?;
-    check_exr_dims(path)?;
-    let image = read()
-        .no_deep_data()
-        .largest_resolution_level()
-        .all_channels()
-        .first_valid_layer()
-        .all_attributes()
-        .from_file(path)?;
+    let image = read_exr_layer(path)?;
     let layer = &image.layer_data;
     let (w, h) = (layer.size.0, layer.size.1);
-    let chan = layer
-        .channel_data
-        .list
-        .iter()
-        .find(|c| c.name.to_string() == name)
-        .ok_or_else(|| ExportError::ChannelNotFound(name.to_string()))?;
+    let chan = exr_channel(layer, name)?;
     match &chan.sample_data {
         FlatSamples::U32(v) if v.len() == w * h => Ok((w as u32, h as u32, v.clone())),
         FlatSamples::U32(v) => Err(ExportError::SizeMismatch { expected: w * h, got: v.len() }),
@@ -402,26 +419,13 @@ pub fn read_exr_channel_u32(path: &Path, name: &str) -> Result<(u32, u32, Vec<u3
 
 pub fn read_exr_channel_f32(path: &Path, name: &str) -> Result<(u32, u32, Vec<f32>), ExportError> {
     use exr::prelude::*;
-    check_file_bytes(path)?;
-    check_exr_dims(path)?;
-    let image = read()
-        .no_deep_data()
-        .largest_resolution_level()
-        .all_channels()
-        .first_valid_layer()
-        .all_attributes()
-        .from_file(path)?;
+    let image = read_exr_layer(path)?;
     let layer = &image.layer_data;
     let (w, h) = (layer.size.0, layer.size.1);
     if w == 0 || h == 0 {
         return Err(ExportError::EmptyImage);
     }
-    let chan = layer
-        .channel_data
-        .list
-        .iter()
-        .find(|c| c.name.to_string() == name)
-        .ok_or_else(|| ExportError::ChannelNotFound(name.to_string()))?;
+    let chan = exr_channel(layer, name)?;
     let data: Vec<f32> = match &chan.sample_data {
         FlatSamples::F16(v) => v.iter().map(|x| x.to_f32()).collect(),
         FlatSamples::F32(v) => v.clone(),
@@ -439,15 +443,7 @@ pub fn read_exr_channel_f32(path: &Path, name: &str) -> Result<(u32, u32, Vec<f3
 /// asked for.
 pub fn read_exr_all_channels(path: &Path) -> Result<(u32, u32, Vec<(String, ExrChannelData)>), ExportError> {
     use exr::prelude::*;
-    check_file_bytes(path)?;
-    check_exr_dims(path)?;
-    let image = read()
-        .no_deep_data()
-        .largest_resolution_level()
-        .all_channels()
-        .first_valid_layer()
-        .all_attributes()
-        .from_file(path)?;
+    let image = read_exr_layer(path)?;
     let layer = image.layer_data;
     let (w, h) = (layer.size.0, layer.size.1);
     if w == 0 || h == 0 {
@@ -833,27 +829,8 @@ fn box_thumbnail(buf: &[u8], w: u32, h: u32, ch: usize, max: u32) -> (u32, u32, 
 
 /// Decode an OpenEXR (linear f32) and box-downsample it to an sRGB thumbnail.
 fn thumbnail_exr(path: &Path, max: u32) -> Result<(u32, u32, Vec<u8>), ExportError> {
-    use exr::prelude::*;
-    check_file_bytes(path)?;
-    check_exr_dims(path)?;
-    let image = read_first_rgba_layer_from_file(
-        path,
-        |size: Vec2<usize>, _| -> (usize, usize, Vec<f32>) {
-            (size.0, size.1, vec![0.0f32; size.0 * size.1 * 4])
-        },
-        |buf: &mut (usize, usize, Vec<f32>), pos: Vec2<usize>, (r, g, b, a): (f32, f32, f32, f32)| {
-            let w = buf.0;
-            let i = (pos.1 * w + pos.0) * 4;
-            buf.2[i] = r;
-            buf.2[i + 1] = g;
-            buf.2[i + 2] = b;
-            buf.2[i + 3] = a;
-        },
-    )?;
-    let (w, h, data) = image.layer_data.channel_data.pixels;
-    if w == 0 || h == 0 {
-        return Err(ExportError::EmptyImage);
-    }
+    let (w, h, data) = read_exr_rgba_f32(path)?;
+    let (w, h) = (w as usize, h as usize);
     let scale = ((w.max(h) as u32).div_ceil(max)).max(1) as usize;
     let tw = (w / scale).max(1);
     let th = (h / scale).max(1);

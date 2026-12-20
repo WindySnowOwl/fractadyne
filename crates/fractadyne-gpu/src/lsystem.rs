@@ -354,10 +354,7 @@ impl Offscreen {
         );
         queue.submit([enc.finish()]);
         let slice = read.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
+        let rx = crate::export::map_read(&read);
         let _ = device.poll(wgpu::Maintain::Wait);
         rx.recv().map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
         let floats: Vec<f32> = bytemuck::cast_slice(&slice.get_mapped_range()).to_vec();

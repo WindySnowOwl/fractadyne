@@ -432,10 +432,7 @@ pub fn read_cell(rs: &egui_wgpu::RenderState, atlas: &PaletteAtlas, k: usize) ->
     );
     queue.submit(std::iter::once(enc.finish()));
     let slice = buf.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    let rx = crate::export::map_read(&buf);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     crate::export::await_readback(device, &rx, None, Some(deadline)).into_result().ok()?;
     let data = slice.get_mapped_range();

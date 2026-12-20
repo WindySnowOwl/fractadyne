@@ -2480,6 +2480,30 @@ fn bla_merge(
 /// build stays entirely serial.
 const BLA_PAR_THRESHOLD: usize = 8_192;
 
+/// The BLA tree above its level 0: each level merges disjoint adjacent pairs of the one below
+/// (`next[k]` from `prev[2k]` and `prev[2k+1]`; an odd tail carries up unchanged, a smaller span
+/// still aligned), so a level is independent per output index and filled in parallel past
+/// `par_threshold` (byte-identical to the serial loop, as `par_fill` is), levels sequential with a
+/// barrier between them. One loop for the Mandelbrot, aux-lane and fold trees (hygiene stage 4a,
+/// CORE-02); the evaluation order per node is the loops' own.
+fn merge_levels<T: Copy + Send + Sync>(lvl0: Vec<T>, par_threshold: usize, merge: impl Fn(T, T) -> T + Sync) -> Vec<Vec<T>> {
+    let mut levels = vec![lvl0];
+    while levels.last().unwrap().len() > 1 {
+        let prev = levels.last().unwrap();
+        let mut next = vec![prev[0]; prev.len().div_ceil(2)];
+        par_fill(&mut next, par_threshold, |k| {
+            let j = 2 * k;
+            if j + 1 < prev.len() {
+                merge(prev[j], prev[j + 1])
+            } else {
+                prev[j]
+            }
+        });
+        levels.push(next);
+    }
+    levels
+}
+
 /// Fill `out[i] = f(i)` for every `i`, in parallel over scoped threads when `out` is large enough.
 ///
 /// ⭐**Byte-identity is by construction.** Each slot is written by exactly ONE thread from a fixed
@@ -2625,32 +2649,9 @@ fn build_bla_mandel_impl(
     // parallel over scoped threads (byte-identical to the serial loop; see `par_fill`).
     let mut lvl0 = vec![placeholder; nstep];
     par_fill(&mut lvl0, par_threshold, |n| bla_level0_node(n, orbit, eps, aux, one, d));
-    let mut levels = vec![lvl0];
-    // Each higher level merges disjoint adjacent pairs of the level below — `next[k]` depends only
-    // on `prev[2k]` and `prev[2k+1]`, so a level is also independent per output index. Levels stay
-    // sequential (each reads the one below), a barrier between them.
-    while levels.last().unwrap().len() > 1 {
-        let prev = levels.last().unwrap();
-        let out_len = prev.len().div_ceil(2);
-        let mut next = vec![placeholder; out_len];
-        par_fill(&mut next, par_threshold, |k| {
-            let j = 2 * k;
-            if j + 1 < prev.len() {
-                bla_merge(
-                    prev[j],
-                    prev[j + 1],
-                    dc_max,
-                    aux.stripe_tail_alpha,
-                    aux.trap_tail,
-                    aux.shape.is_some(),
-                )
-            } else {
-                prev[j] // odd tail carries up (smaller span, still aligned)
-            }
-        });
-        levels.push(next);
-    }
-    levels
+    merge_levels(lvl0, par_threshold, |a, b| {
+        bla_merge(a, b, dc_max, aux.stripe_tail_alpha, aux.trap_tail, aux.shape.is_some())
+    })
 }
 
 /// Flatten a BLA tree to the GPU buffer layout: 4 `vec4<f32>` per node, levels concatenated
@@ -2771,32 +2772,9 @@ pub fn bla_aux_lanes(orbit: &[[f32; 4]], aux: AuxAggParams) -> Vec<[f32; 7]> {
         let [t, x, s, w, tin] = bla_level0_aux(n, orbit, &aux);
         ([t, x, s, w, tin, t, tin], 1)
     });
-    let mut levels = vec![lvl0];
-    while levels.last().unwrap().len() > 1 {
-        let prev = levels.last().unwrap();
-        let out_len = prev.len().div_ceil(2);
-        let mut next = vec![([0.0f64; 7], 0u32); out_len];
-        par_fill(&mut next, BLA_PAR_THRESHOLD, |k| {
-            let j = 2 * k;
-            if j + 1 < prev.len() {
-                let ((x, xs), (y, ys)) = (prev[j], prev[j + 1]);
-                (
-                    merge_aux(
-                        x,
-                        y,
-                        ys,
-                        aux.stripe_tail_alpha,
-                        aux.trap_tail,
-                        aux.shape.is_some(),
-                    ),
-                    xs + ys,
-                )
-            } else {
-                prev[j]
-            }
-        });
-        levels.push(next);
-    }
+    let levels = merge_levels(lvl0, BLA_PAR_THRESHOLD, |(x, xs), (y, ys)| {
+        (merge_aux(x, y, ys, aux.stripe_tail_alpha, aux.trap_tail, aux.shape.is_some()), xs + ys)
+    });
     let total: usize = levels.iter().map(|l| l.len()).sum();
     let mut out = Vec::with_capacity(total);
     for level in &levels {
@@ -4455,6 +4433,30 @@ fn detect_period(cx: &BigFloat, cy: &BigFloat, formula: u32, max: u32, p: usize)
     (best_p > 0).then_some(best_p)
 }
 
+/// One step of the (Z, D) recurrence the period and Misiurewicz solvers share, in their own
+/// operation order: `D' = k·Z^(k-1)·D + 1` from the pre-step Z, then `Z' = Z^k + c` (`step_bf`).
+/// Returns `((Z'x, Z'y), (D'x, D'y))`. Three loops carried these lines (hygiene stage 4a, CORE-03).
+fn zd_step(
+    zx: &BigFloat,
+    zy: &BigFloat,
+    dx: &BigFloat,
+    dy: &BigFloat,
+    cx: &BigFloat,
+    cy: &BigFloat,
+    k: u32,
+    kf: &BigFloat,
+    one: &BigFloat,
+    formula: u32,
+    p: usize,
+) -> ((BigFloat, BigFloat), (BigFloat, BigFloat)) {
+    let (zk1x, zk1y) = if k == 2 { (zx.clone(), zy.clone()) } else { cpow_bf(zx, zy, k - 1, p) };
+    let (mzx, mzy) = cmul_bf(&zk1x, &zk1y, dx, dy, p);
+    let ndx = mzx.mul(kf, p, RM).add(one, p, RM);
+    let ndy = mzy.mul(kf, p, RM);
+    let (nzx, nzy) = step_bf(zx, zy, cx, cy, formula, p);
+    ((nzx, nzy), (ndx, ndy))
+}
+
 /// True (smallest) period at a converged nucleus `c`: the first `n` for which the critical
 /// orbit returns to 0 — measured as the **c-plane distance to the period-`n` nucleus**,
 /// `|Z_n| / |dZ_n/dc|` (one Newton step), which must fall below `tol_log2`. `None` if no
@@ -4498,11 +4500,7 @@ fn reduce_period(
     let mut dy = bf(0.0, p);
     for n in 1..=p_est {
         // Same recurrence as the Newton loop: D_{n+1} = k·Z_n^{k-1}·D_n + 1, Z_{n+1} = Z_n^k + c.
-        let (zk1x, zk1y) = if k == 2 { (zx.clone(), zy.clone()) } else { cpow_bf(&zx, &zy, k - 1, p) };
-        let (mzx, mzy) = cmul_bf(&zk1x, &zk1y, &dx, &dy, p);
-        let ndx = mzx.mul(&kf, p, RM).add(&one, p, RM);
-        let ndy = mzy.mul(&kf, p, RM);
-        let (nx, ny) = step_bf(&zx, &zy, cx, cy, formula, p);
+        let ((nx, ny), (ndx, ndy)) = zd_step(&zx, &zy, &dx, &dy, cx, cy, k, &kf, &one, formula, p);
         zx = nx;
         zy = ny;
         dx = ndx;
@@ -4646,11 +4644,7 @@ fn zd_pass(cx: &BigFloat, cy: &BigFloat, n: u32, formula: u32, k: u32, p: usize)
     let mut dx = bf(0.0, p);
     let mut dy = bf(0.0, p);
     for _ in 0..n {
-        let (zk1x, zk1y) = if k == 2 { (zx.clone(), zy.clone()) } else { cpow_bf(&zx, &zy, k - 1, p) };
-        let (mzx, mzy) = cmul_bf(&zk1x, &zk1y, &dx, &dy, p); // Z^{k-1}·D
-        let ndx = mzx.mul(&kf, p, RM).add(&one, p, RM);
-        let ndy = mzy.mul(&kf, p, RM);
-        let (nzx, nzy) = step_bf(&zx, &zy, cx, cy, formula, p);
+        let ((nzx, nzy), (ndx, ndy)) = zd_step(&zx, &zy, &dx, &dy, cx, cy, k, &kf, &one, formula, p);
         zx = nzx;
         zy = nzy;
         dx = ndx;
@@ -5469,11 +5463,7 @@ pub fn find_misiurewicz_with(
                 ctl.report(SolveProgress::Newton { step, done: i as u64, of: total as u64, last_l2, tol_l2 });
             }
             // D_{n+1} = k·Z_n^{k-1}·D_n + 1 ; Z_{n+1} = Z_n^k + c  (Z_n^{k-1} uses the pre-step Z_n).
-            let (zk1x, zk1y) = if k == 2 { (zx.clone(), zy.clone()) } else { cpow_bf(&zx, &zy, k - 1, p) };
-            let (mzx, mzy) = cmul_bf(&zk1x, &zk1y, &dx, &dy, p);
-            let ndx = mzx.mul(&kf, p, RM).add(&one, p, RM);
-            let ndy = mzy.mul(&kf, p, RM);
-            let (nzx, nzy) = step_bf(&zx, &zy, &cx, &cy, formula, p);
+            let ((nzx, nzy), (ndx, ndy)) = zd_step(&zx, &zy, &dx, &dy, &cx, &cy, k, &kf, &one, formula, p);
             zx = nzx;
             zy = nzy;
             dx = ndx;
