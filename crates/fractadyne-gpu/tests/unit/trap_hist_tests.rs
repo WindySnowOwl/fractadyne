@@ -46,7 +46,7 @@ fn the_slots_agree_with_the_shader() {
     assert_eq!(CTR_TRAP_HIST_IN, CTR_TRAP_HIST + TRAP_HIST_BUCKETS);
     // The count base's slot follows them (coloring plan D2, `count_base_tests`).
     assert_eq!(CTR_BELOW_BASE, CTR_TRAP_HIST_IN + TRAP_HIST_BUCKETS);
-    let wgsl = include_str!("../../src/mandelbrot.wgsl");
+    let wgsl = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/mandelbrot.wgsl"));
     assert!(wgsl.contains(&format!("const CTR_TRAP_HIST: u32 = {CTR_TRAP_HIST}u;")));
     assert!(wgsl.contains(&format!("const CTR_TRAP_HIST_IN: u32 = {CTR_TRAP_HIST_IN}u;")));
     // Every interior exit counts into the inside's histogram, every escape does not.

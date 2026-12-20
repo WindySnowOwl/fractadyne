@@ -164,7 +164,7 @@ fn the_color_words_take_the_fit() {
 fn the_slots_agree_with_the_shader() {
     assert_eq!(CTR_STAT_HIST, CTR_BELOW_BASE + 1);
     assert_eq!(COUNTER_SLOTS, CTR_STAT_HIST + 2 * STAT_HIST_BUCKETS);
-    let wgsl = include_str!("../../src/mandelbrot.wgsl");
+    let wgsl = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/mandelbrot.wgsl"));
     assert!(wgsl.contains(&format!("const CTR_STAT_HIST: u32 = {CTR_STAT_HIST}u;")));
     assert!(wgsl.contains(&format!(
         "const STAT_HIST_BUCKETS: u32 = {STAT_HIST_BUCKETS}u;"

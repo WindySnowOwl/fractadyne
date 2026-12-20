@@ -140,7 +140,7 @@ fn the_below_base_slot_is_the_last_and_the_shader_agrees() {
         COUNTER_SLOTS,
         crate::CTR_STAT_HIST + 2 * crate::STAT_HIST_BUCKETS
     );
-    let wgsl = include_str!("../../src/mandelbrot.wgsl");
+    let wgsl = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/mandelbrot.wgsl"));
     assert!(wgsl.contains(&format!("const CTR_BELOW_BASE: u32 = {CTR_BELOW_BASE}u;")));
     // Every built-in escape stores its count through the base, and nothing else writes one.
     assert_eq!(wgsl.matches("smooth_count(iter, nu)").count(), 6);
