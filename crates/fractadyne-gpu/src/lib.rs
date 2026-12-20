@@ -1571,6 +1571,8 @@ fn write_lut_at(queue: &wgpu::Queue, buf: &wgpu::Buffer, base: usize, entries: &
     (n as u32, smooth as u32)
 }
 
+mod shader_variants;
+pub use shader_variants::*;
 pub(crate) fn fullscreen_pipeline(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
