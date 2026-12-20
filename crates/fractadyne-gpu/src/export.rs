@@ -2770,6 +2770,8 @@ px_steps={px_steps} ns_per={:.3} packed={} full={full} full_df32={big}",
     }
 }
 
+mod plan;
+pub use plan::*;
 pub fn render_export(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
@@ -2799,33 +2801,33 @@ pub fn render_export_cached(
 /// limits among its devices, so every device can render every tile.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ExportPlan {
-    w: u32,
-    h: u32,
-    ss: u32,
+    pub(crate) w: u32,
+    pub(crate) h: u32,
+    pub(crate) ss: u32,
     /// The nominal tile side (output px), and the occupancy grid's row height and column width.
-    tile: u32,
-    row_h: u32,
-    col_w: u32,
-    fe: bool,
-    chunk_scope: bool,
-    occupancy: bool,
-    rn_bla: bool,
+    pub(crate) tile: u32,
+    pub(crate) row_h: u32,
+    pub(crate) col_w: u32,
+    pub(crate) fe: bool,
+    pub(crate) chunk_scope: bool,
+    pub(crate) occupancy: bool,
+    pub(crate) rn_bla: bool,
     /// A trap frame whose tiles iterate in windows (`ExportRequest::trap_chunks`): its trap tier.
-    aux: Option<fractadyne_core::coloring::TrapTier>,
-    state_size: [u32; 2],
+    pub(crate) aux: Option<fractadyne_core::coloring::TrapTier>,
+    pub(crate) state_size: [u32; 2],
     /// Output pixels each tile iterates past every side that has a neighboring tile (its apron):
     /// 1 for a lit export, whose relief reads a 3x3 neighborhood, or one with a statistic bump (E4),
     /// which reads the next pixels' statistic; else 0 (`apron_plan`).
-    apron: u32,
+    pub(crate) apron: u32,
 }
 
 /// The samples one tile of `plan` holds (its state's area).
-fn plan_tile_samples(plan: &ExportPlan) -> u64 {
+pub(crate) fn plan_tile_samples(plan: &ExportPlan) -> u64 {
     u64::from(plan.state_size[0]) * u64::from(plan.state_size[1])
 }
 
 /// The plan of a request's tiles; a lit export's tiles take an apron (`ExportPlan::apron`).
-fn export_plan(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: bool) -> ExportPlan {
+pub(crate) fn export_plan(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: bool) -> ExportPlan {
     // A statistic bump (E4) reads the next pixels' statistic as the relief reads their normals.
     export_plan_with(
         limits,
@@ -2842,7 +2844,7 @@ fn export_plan(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: bool)
 /// as without; the state has room for the wall-adaptive cap's floor of 16 px (`export_tile_cap`,
 /// which can lift a smaller planned tile to it) and the apron around it. `(tile, row_h, col_w,
 /// state_size)`; with no apron exactly the plan as before. The state is no larger than the frame.
-fn apron_plan(tile: u32, w: u32, h: u32, ss: u32, occupancy: bool, apron: u32) -> (u32, u32, u32, [u32; 2]) {
+pub(crate) fn apron_plan(tile: u32, w: u32, h: u32, ss: u32, occupancy: bool, apron: u32) -> (u32, u32, u32, [u32; 2]) {
     let tile = if apron > 0 { tile.saturating_sub(2 * apron).max(1) } else { tile };
     let (row_h, col_w) = (balanced_extent(h, tile), balanced_extent(w, tile));
     // ⭐**NO LARGER THAN THE FRAME.** No tile is, nor its apron, which stops at the frame's edges
@@ -2865,7 +2867,7 @@ fn apron_plan(tile: u32, w: u32, h: u32, ss: u32, occupancy: bool, apron: u32) -
 /// The apron of the tile at `(tx0, ty0)`, `tw`x`th` output px, of a `w`x`h` frame: `apron` on each
 /// side that has a neighboring tile, 0 at the frame's edges (which clamp, as a frame in one
 /// piece does). `[left, top, right, bottom]`.
-fn tile_apron_sides(tx0: u32, ty0: u32, tw: u32, th: u32, w: u32, h: u32, apron: u32) -> [u32; 4] {
+pub(crate) fn tile_apron_sides(tx0: u32, ty0: u32, tw: u32, th: u32, w: u32, h: u32, apron: u32) -> [u32; 4] {
     [
         if tx0 > 0 { apron } else { 0 },
         if ty0 > 0 { apron } else { 0 },
@@ -2880,7 +2882,7 @@ fn tile_apron_sides(tx0: u32, ty0: u32, tw: u32, th: u32, w: u32, h: u32, apron:
 /// shader's distance in tile heights is the frame's scaled by h / th, and so are both edges of its
 /// smoothstep. (2026-11-26: a tiled export, a 4K tour frame say, drew a spotlight in every tile.)
 /// `(center, radius, soft)`.
-fn tile_vignette(center: [f32; 2], radius: f32, soft: f32, tx0: u32, ty0: u32, tw: u32, th: u32, w: u32, h: u32) -> ([f32; 2], f32, f32) {
+pub(crate) fn tile_vignette(center: [f32; 2], radius: f32, soft: f32, tx0: u32, ty0: u32, tw: u32, th: u32, w: u32, h: u32) -> ([f32; 2], f32, f32) {
     let (tw, th) = (tw.max(1) as f32, th.max(1) as f32);
     let c = [(center[0] * w as f32 - tx0 as f32) / tw, (center[1] * h as f32 - ty0 as f32) / th];
     let k = h as f32 / th;
@@ -2888,11 +2890,11 @@ fn tile_vignette(center: [f32; 2], radius: f32, soft: f32, tx0: u32, ty0: u32, t
 }
 
 /// [`tile_apron_sides`] packed for `ColorU.tile_apron`, a byte a side.
-fn pack_tile_apron(s: [u32; 4]) -> u32 {
+pub(crate) fn pack_tile_apron(s: [u32; 4]) -> u32 {
     s[0] | (s[1] << 8) | (s[2] << 16) | (s[3] << 24)
 }
 
-fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: bool, apron: bool) -> ExportPlan {
+pub(crate) fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow_chunking: bool, apron: bool) -> ExportPlan {
     let max_dim = limits.max_texture_dimension_2d;
     let max_buf = limits.max_buffer_size;
     let w = req.width.max(1);
