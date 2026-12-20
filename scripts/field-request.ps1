@@ -117,7 +117,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $Share) { $Share = if (Test-Path "D:\share\Fractadyne") { "D:\share\Fractadyne" } else { [string]$env:FRACTADYNE_SHARE } }
+. (Join-Path $PSScriptRoot "lib\share.ps1")
+$Share = Resolve-FractadyneShare $Share
 if (-not $Share) { throw "no share: pass -Share, or set FRACTADYNE_SHARE" }
 $Field = Join-Path $Share "field"
 $ReqDir = Join-Path $Field "requests"

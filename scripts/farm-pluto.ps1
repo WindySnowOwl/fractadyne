@@ -71,7 +71,8 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
-if (-not $Share) { $Share = if (Test-Path "D:\share\Fractadyne") { "D:\share\Fractadyne" } else { [string]$env:FRACTADYNE_SHARE } }
+. (Join-Path $PSScriptRoot "lib\share.ps1")
+$Share = Resolve-FractadyneShare $Share
 if (-not $Share) { throw "no share: pass -Share, or set FRACTADYNE_SHARE" }
 $exe = Join-Path $root "target\release\fractadyne.exe"
 $problems = @()

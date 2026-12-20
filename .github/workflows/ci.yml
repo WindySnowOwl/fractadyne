@@ -19,8 +19,9 @@ jobs:
   test:
     name: Core tests (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Line endings, BOMs, UTF-8 and stray control bytes in every tracked text file: the damage tool
       # edits leave (scripts/check_text_hygiene.py says which failure each check is the signature of).
       - run: python3 scripts/check_text_hygiene.py
@@ -45,8 +46,9 @@ jobs:
   rug-backend:
     name: MPFR backend, byte-identity (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: rustup default stable
       - name: System dependencies
         # make/gcc are on the image; m4 is not, and gmp-mpfr-sys' configure needs it. The rest are
@@ -76,15 +78,16 @@ jobs:
   build:
     name: Build workspace (Windows)
     runs-on: windows-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: rustup default stable
       # NASM assembles rav1e's fast paths (the AVIF export's encoder). The image has none, and its
       # installer puts it on no PATH, so this step adds the folder it went to.
       - name: NASM
         shell: pwsh
         run: |
-          choco install nasm --no-progress -y
+          choco install nasm --version=2.16.03 --no-progress -y
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $d = @("$env:ProgramFiles\NASM", "$env:LOCALAPPDATA\bin\NASM") | Where-Object { Test-Path "$_\nasm.exe" } | Select-Object -First 1
           if (-not $d) { Write-Host "::error::nasm.exe not found after installing it."; exit 1 }
@@ -103,8 +106,9 @@ jobs:
   build-linux:
     name: Build workspace (Linux)
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: rustup default stable
       # eframe/winit need X11 + Wayland + xkbcommon headers; rfd's file dialogs need GTK3 unless
       # built for the xdg portal; nasm assembles rav1e's fast paths (the AVIF export's encoder).
@@ -131,3 +135,15 @@ jobs:
           vulkaninfo --summary 2>&1 | head -30 || true
           ./target/release/fractadyne --version
           timeout 1200 xvfb-run -a ./target/release/fractadyne --selftest 2>&1 | tail -40 || true
+
+  # RustSec advisories over the lock file (hygiene stage 6, SEC-10). Dispatched like the other jobs;
+  # a scheduled run would change the repository's "CI on request" rule, so none is added here.
+  audit:
+    name: Dependency advisories (RustSec)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: rustup default stable
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit

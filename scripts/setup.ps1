@@ -74,6 +74,11 @@ else {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $init = Join-Path $env:TEMP 'rustup-init.exe'
     Invoke-WebRequest -Uri 'https://win.rustup.rs/x86_64' -OutFile $init -TimeoutSec 600
+    # The download is checked against the sha256 the Rust project publishes beside it, before it
+    # runs (hygiene stage 6, SCR-05: NASM below was checked, this was not).
+    $want = ((Invoke-WebRequest -Uri 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe.sha256' -TimeoutSec 120).Content -split '\s+')[0].ToLowerInvariant()
+    $have = (Get-FileHash -Path $init -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($want -notmatch '^[0-9a-f]{64}$' -or $have -ne $want) { throw "rustup-init.exe does not match its published sha256 ($have vs $want); not running it" }
     & $init -y --default-toolchain stable --profile default
     Remove-Item $init -ErrorAction SilentlyContinue
     if ((Test-Path $cargoBin) -and ($env:Path -notlike "*$cargoBin*")) {
@@ -141,6 +146,9 @@ else {
         finally { $ProgressPreference = $prev }
         # --wait makes the bootstrapper block until the real installer finishes, so the exit code
         # below describes the INSTALL rather than the download. 3010 = success, reboot required.
+        # Microsoft signs the bootstrapper; a file that is not theirs is not run (SCR-05).
+        $sig = Get-AuthenticodeSignature -FilePath $boot
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*O=Microsoft Corporation*') { throw "vs_BuildTools.exe is not validly signed by Microsoft ($($sig.Status); $($sig.SignerCertificate.Subject)); not running it" }
         $p = Start-Process -FilePath $boot -PassThru -ArgumentList `
             '--quiet', '--wait', '--norestart', '--nocache', `
             '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended'
