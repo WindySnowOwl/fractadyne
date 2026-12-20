@@ -23,10 +23,33 @@
 
 use super::*;
 use crate::formula::Shape;
+use std::ops::{Add, Mul};
 
 /// A real 2×2 matrix in extended range, row-major `[a00, a01, a10, a11]`, acting on `(re, im)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mat2Fe(pub [FloatExp; 4]);
+
+/// `self·o`.
+impl Mul for Mat2Fe {
+    type Output = Mat2Fe;
+    fn mul(self, o: Mat2Fe) -> Mat2Fe {
+        let (a, b) = (self.0, o.0);
+        Mat2Fe([
+            a[0] * b[0] + a[1] * b[2],
+            a[0] * b[1] + a[1] * b[3],
+            a[2] * b[0] + a[3] * b[2],
+            a[2] * b[1] + a[3] * b[3],
+        ])
+    }
+}
+
+impl Add for Mat2Fe {
+    type Output = Mat2Fe;
+    fn add(self, o: Mat2Fe) -> Mat2Fe {
+        let (a, b) = (self.0, o.0);
+        Mat2Fe([a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]])
+    }
+}
 
 fn fe_neg(v: FloatExp) -> FloatExp {
     FloatExp { m: -v.m, e: v.e }
@@ -53,22 +76,6 @@ impl Mat2Fe {
     fn scale_cols(self, s0: f64, s1: f64) -> Mat2Fe {
         let m = self.0;
         Mat2Fe([m[0].mul_f64(s0), m[1].mul_f64(s1), m[2].mul_f64(s0), m[3].mul_f64(s1)])
-    }
-
-    /// `self·o`.
-    pub fn mul(self, o: Mat2Fe) -> Mat2Fe {
-        let (a, b) = (self.0, o.0);
-        Mat2Fe([
-            a[0] * b[0] + a[1] * b[2],
-            a[0] * b[1] + a[1] * b[3],
-            a[2] * b[0] + a[3] * b[2],
-            a[2] * b[1] + a[3] * b[3],
-        ])
-    }
-
-    pub fn add(self, o: Mat2Fe) -> Mat2Fe {
-        let (a, b) = (self.0, o.0);
-        Mat2Fe([a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]])
     }
 
     /// `self·v`.

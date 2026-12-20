@@ -360,7 +360,7 @@ pub(crate) fn from_frm(bytes: &[u8], file: &str) -> FrmImport {
             }
         }
     }
-    why.sort_by(|a, b| b.1.cmp(&a.1));
+    why.sort_by_key(|a| std::cmp::Reverse(a.1));
     out.unread = why;
     out
 }

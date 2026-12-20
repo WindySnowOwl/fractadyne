@@ -9812,9 +9812,7 @@ impl FractadyneApp {
                     let boot_px = (cap as f64 * share / gpu_iter.max(1) as f64) as u64;
                     let boot = crate::calibration::ceiling_for(live_mode, fractal, boot_px.max(1))
                         .map_or(0, |c| (c as f64 * share) as u64);
-                    let learned = (self.perf.budget_mode[lr] == live_mode.to_u32() && self.perf.fe_budget_ok[lr])
-                        .then(|| (self.perf.fe_budget[lr] as f64 * share) as u64)
-                        .unwrap_or(u64::MAX);
+                    let learned = if self.perf.budget_mode[lr] == live_mode.to_u32() && self.perf.fe_budget_ok[lr] { (self.perf.fe_budget[lr] as f64 * share) as u64 } else { u64::MAX };
                     // ⭐…or, larger, the bound this view's own passes already dispatch at (the last
                     // dispatch's `tdr_steps` in this mode): a probe that size risks nothing the walk
                     // does not. The share alone stopped fitting on the RX 6800 XT past ~3.3k
@@ -13232,10 +13230,10 @@ pub(crate) fn visible_res_hold(held: f64, target: f64, reaches: bool) -> f64 {
     // and dropping on the cautious one is what made the rung follow every wobble of the budget.
     // The frame is abandoned only when it genuinely cannot show anything; the margin is spent
     // when CHOOSING a rung, not when deciding whether to leave one.
-    if !reaches && rung < held {
-        rung // the frame cannot show anything: drop now
-    } else if target >= (held * 1.5).min(1.0) {
-        rung // comfortably clear of where we are: let it sharpen
+    // The frame cannot show anything (drop now), or the target is comfortably clear of where we
+    // are (let it sharpen): either way the new rung.
+    if (!reaches && rung < held) || target >= (held * 1.5).min(1.0) {
+        rung
     } else {
         held // inside the band: hold, and keep the walk's signature stable
     }
@@ -13729,7 +13727,7 @@ pub(crate) fn live_max_ms(px: u64, knee_px: u64) -> f64 {
 /// `None` for a frame that needs no split, cannot split usefully, or is too dear. Pure.
 pub(crate) fn split_sets(pred_ms: f64, px: u64, knee_px: u64) -> Option<u32> {
     let passes = split_passes(pred_ms);
-    if passes < 2 || passes > crate::tunables::LIVE_SPLIT_MAX {
+    if !(2..=crate::tunables::LIVE_SPLIT_MAX).contains(&passes) {
         return None;
     }
     let k = passes.min(finest_split(px, knee_px));
@@ -14277,11 +14275,12 @@ pub(crate) fn palette_fade_step(
     if let Some((prev, was_normalized, sig)) = st.last {
         if sig != user_sig {
             fade = None;
-        } else if was_normalized != normalized || prev.mode != map.mode || prev.eq.is_some() != map.eq.is_some() {
-            fade = Some((prev, 1.0));
-        } else if normalized
-            && fade.is_none_or(|(_, w)| w < 0.5)
-            && win.is_some_and(|w| map_change(&prev, &map, w) > PALETTE_JUMP)
+        } else if was_normalized != normalized
+            || prev.mode != map.mode
+            || prev.eq.is_some() != map.eq.is_some()
+            || (normalized
+                && fade.is_none_or(|(_, w)| w < 0.5)
+                && win.is_some_and(|w| map_change(&prev, &map, w) > PALETTE_JUMP))
         {
             fade = Some((prev, 1.0));
         }

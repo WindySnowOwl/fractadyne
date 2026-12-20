@@ -159,7 +159,7 @@ fn shader_scan(v: &[[f32; 4]], l: GpuLayout, w: [f32; 2], limit: f32, size: Opti
     let (cx, cy) = (c(q[0]), c(q[1]));
     let ci = cy * GRID + cx;
     let cv = v[l.cells as usize + ci / 2];
-    let (start, count) = if ci % 2 == 0 { (cv[0], cv[1]) } else { (cv[2], cv[3]) };
+    let (start, count) = if ci.is_multiple_of(2) { (cv[0], cv[1]) } else { (cv[2], cv[3]) };
     let ws = (w[0] - q[0]).hypot(w[1] - q[1]);
     let center = [(cx as f32 + 0.5) * cell_w - dom, (cy as f32 + 0.5) * cell_w - dom];
     let rq = (q[0] - center[0]).hypot(q[1] - center[1]) + SKIP_MARGIN as f32;
@@ -173,7 +173,7 @@ fn shader_scan(v: &[[f32; 4]], l: GpuLayout, w: [f32; 2], limit: f32, size: Opti
     for k in 0..count as usize {
         let j = start as usize + k;
         let e = v[l.idx as usize + j / 2];
-        let (si, near) = if j % 2 == 0 { (e[0], e[1]) } else { (e[2], e[3]) };
+        let (si, near) = if j.is_multiple_of(2) { (e[0], e[1]) } else { (e[2], e[3]) };
         if stop {
             let lo = near - rq;
             if lo >= d {
@@ -266,7 +266,7 @@ fn shader_scan_counting(v: &[[f32; 4]], l: GpuLayout, w: [f32; 2], count: &mut u
     let (cx, cy) = (c(q[0]), c(q[1]));
     let ci = cy * GRID + cx;
     let cv = v[l.cells as usize + ci / 2];
-    let (start, n) = if ci % 2 == 0 {
+    let (start, n) = if ci.is_multiple_of(2) {
         (cv[0], cv[1])
     } else {
         (cv[2], cv[3])
@@ -280,7 +280,7 @@ fn shader_scan_counting(v: &[[f32; 4]], l: GpuLayout, w: [f32; 2], count: &mut u
     for k in 0..n as usize {
         let j = start as usize + k;
         let e = v[l.idx as usize + j / 2];
-        let (si, near) = if j % 2 == 0 {
+        let (si, near) = if j.is_multiple_of(2) {
             (e[0], e[1])
         } else {
             (e[2], e[3])

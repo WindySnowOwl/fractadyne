@@ -396,11 +396,11 @@ fn family(l: f64, c: f64, h: f64) -> usize {
     if l < 0.52 && c < 0.16 && (25.0..100.0).contains(&h) {
         return at("browns");
     }
-    if l >= 0.70 && (h >= 320.0 || h < 30.0) {
+    if l >= 0.70 && !(30.0..320.0).contains(&h) {
         return at("pinks");
     }
     at(match h {
-        h if h < 40.0 || h >= 350.0 => "reds",
+        h if !(40.0..350.0).contains(&h) => "reds",
         h if h < 75.0 => "oranges",
         h if h < 115.0 => "yellows",
         h if h < 175.0 => "greens",

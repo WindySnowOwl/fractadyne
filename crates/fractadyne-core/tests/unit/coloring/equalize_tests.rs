@@ -193,8 +193,8 @@ fn equal_weights_give_the_values_own_quantiles() {
     assert!(q.windows(2).all(|w| w[0] <= w[1]), "never decreasing");
     // Within two values' share of its exact rank among the values themselves (the midpoint rule
     // puts share s half a value below the s·n-th value).
-    for i in 1..EQ_QUANTILES {
-        let rank = v.partition_point(|&x| x < q[i]) as f64 / v.len() as f64;
+    for (i, &knot) in (1..EQ_QUANTILES).zip(&q[1..]) {
+        let rank = v.partition_point(|&x| x < knot) as f64 / v.len() as f64;
         assert!((rank - i as f64 / EQ_QUANTILES as f64).abs() <= 2.0 / v.len() as f64, "knot {i}: rank {rank}");
     }
     let mut none: Vec<(f32, f64)> = vec![(1.0, 0.0), (2.0, 0.0)];

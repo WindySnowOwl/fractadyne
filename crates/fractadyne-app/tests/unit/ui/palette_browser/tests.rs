@@ -43,8 +43,8 @@ fn the_atlas_fits_the_texture_limit_and_keeps_the_cell_when_it_can() {
     assert!(24 * tall[1] > 8192, "the old eight-column strip of 190 did not fit");
     assert_eq!(atlas_layout(190, tall, 8192).0, tall, "190 tall cells fit without shrinking");
     for n in [1, 2, 50, 190, 300, 2000] {
-        for aspect in [0.2, 0.625, 1.0, 1.5, 5.0] {
-            let cell = [320, ((320.0 * aspect) as f64).round() as u32];
+        for aspect in [0.2_f64, 0.625, 1.0, 1.5, 5.0] {
+            let cell = [320, (320.0 * aspect).round() as u32];
             for max in [2048, 4096, 8192, 16384] {
                 let ([w, h], cols) = atlas_layout(n, cell, max);
                 let rows = n.div_ceil(cols);

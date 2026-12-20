@@ -225,9 +225,7 @@ fn read_svg(bytes: &[u8]) -> Result<Vec<Sub>, String> {
         return Err(format!("the file is {} bytes; at most {MAX_SVG_BYTES}", bytes.len()));
     }
     let text = std::str::from_utf8(bytes).map_err(|_| "the file is not UTF-8 text".to_string())?;
-    let mut opt = roxmltree::ParsingOptions::default();
-    opt.allow_dtd = false;
-    opt.nodes_limit = 2_000_000;
+    let opt = roxmltree::ParsingOptions { allow_dtd: false, nodes_limit: 2_000_000, ..Default::default() };
     let doc = roxmltree::Document::parse_with_options(text, opt).map_err(|e| format!("not an SVG drawing ({e})"))?;
     if doc.root_element().tag_name().name() != "svg" {
         return Err("not an SVG drawing (its root is not <svg>)".into());

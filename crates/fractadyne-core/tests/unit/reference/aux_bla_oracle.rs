@@ -609,9 +609,9 @@ fn a_placed_traps_aggregates_measure_from_the_placed_trap() {
             shape.unit_dist(x, y)
         }).collect();
         assert!(want.iter().zip(&unplaced).any(|(a, b)| (a - b).abs() > 1e-3), "{shape:?}: the placement must matter here");
-        for n in 0..orbit.len() - 1 {
+        for (n, &w) in want.iter().enumerate() {
             let [t, _, _, _, _] = bla_level0_aux(n, &orbit, &aux);
-            assert_eq!(t, want[n], "{shape:?}: node {n}");
+            assert_eq!(t, w, "{shape:?}: node {n}");
         }
         let lanes = bla_aux_lanes(&orbit, aux.clone());
         let levels = build_bla_mandel(&orbit, FloatExp::from_f64(1.0e-12), 1.0e-6, aux);
@@ -640,10 +640,10 @@ fn the_inside_trap_has_its_own_aggregate_lane() {
         let (x, y) = sample_xy(&orbit[k]);
         inside.1.dist(inside.0, x, y)
     }).collect();
-    for n in 0..orbit.len() - 1 {
+    for (n, &w) in want.iter().enumerate() {
         let [t, _, _, _, tin] = bla_level0_aux(n, &orbit, &with_in);
         let [t0, _, _, _, tin0] = bla_level0_aux(n, &orbit, &plain);
-        assert_eq!(tin, want[n], "node {n}: the inside's own distance");
+        assert_eq!(tin, w, "node {n}: the inside's own distance");
         assert_eq!(t, t0, "node {n}: the trap's lane is the trap's, inside trap or not");
         assert_eq!(tin0, t0, "node {n}: with no inside trap the lane repeats the trap's");
     }
@@ -732,8 +732,8 @@ fn the_trap_tail_ages_every_hit_by_its_distance_from_the_end() {
         let brute = |start: usize, span: usize| {
             let end = start + span;
             let (mut t, mut tin) = (f64::INFINITY, f64::INFINITY);
-            for k in start + 1..=end {
-                let (x, y) = sample_xy(&orbit[k]);
+            for (k, sample) in (start + 1..=end).zip(&orbit[start + 1..=end]) {
+                let (x, y) = sample_xy(sample);
                 let age = trap_tail_factor(tail, (end - k) as u32);
                 let d = aux_trap_dist(x, y, &aux);
                 t = t.min(trap_tail_age(d, age));

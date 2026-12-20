@@ -317,7 +317,7 @@ impl FractadyneApp {
                 .iter()
                 .map(|&i| {
                     let id = self.bookmarks[i].thumb.clone();
-                    self.bookmark_thumb_texture(&ctx, &id)
+                    self.bookmark_thumb_texture(ctx, &id)
                 })
                 .collect();
             let mut jump: Option<usize> = None;

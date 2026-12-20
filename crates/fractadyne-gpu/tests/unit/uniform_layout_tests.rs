@@ -89,6 +89,8 @@ fn color_uniform_matches_the_shader() {
     );
 }
 
+const _: () = assert!(fractadyne_color::segment::LUT_SIZE >= 256, "a LUT below 256 entries bands visibly");
+
 /// The LUT binding the shader reads and the buffer we allocate must be the same size, or a long
 /// palette is silently truncated at the seam between them.
 #[test]
@@ -101,7 +103,6 @@ fn lut_binding_is_declared_and_sized() {
     // 16 bytes an entry — the buffer is sized in `make_lut_buffer` from the same constant the
     // bake uses, so this pins the element size the shader assumes.
     assert_eq!(std::mem::size_of::<[f32; 4]>(), 16);
-    assert!(fractadyne_color::segment::LUT_SIZE >= 256, "a LUT below 256 entries bands visibly");
 }
 
 /// Byte offset of `field` in a WGSL struct laid out as [`wgsl_struct_size`] does.

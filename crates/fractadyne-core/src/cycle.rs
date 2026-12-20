@@ -338,7 +338,7 @@ fn refine(mut z: [f64; 2], c: [f64; 2], d: u32, p: usize) -> [f64; 2] {
 fn true_cycle(z: [f64; 2], c: [f64; 2], d: u32, p: usize) -> Option<Cycle> {
     let points = cycle_from(z, c, d, p);
     let closes = near(step(points[p - 1], c, d), points[0]);
-    let shorter = (1..p).filter(|q| p % q == 0).any(|q| near(points[q], points[0]));
+    let shorter = (1..p).filter(|q| p.is_multiple_of(*q)).any(|q| near(points[q], points[0]));
     if closes && !shorter { finish(points, d) } else { None }
 }
 

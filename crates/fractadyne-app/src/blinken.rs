@@ -305,7 +305,7 @@ impl Overlay {
         let hammer = self
             .hammer
             .get_or_insert_with(|| {
-                ctx.load_texture("blinken-hammertone", paint::hammertone(paint::HAMMER_TILE, 0x4a11_e7), egui::TextureOptions::LINEAR_REPEAT)
+                ctx.load_texture("blinken-hammertone", paint::hammertone(paint::HAMMER_TILE, 0x004a_11e7), egui::TextureOptions::LINEAR_REPEAT)
             })
             .id();
         let inp = panel::Inputs { model: &self.model, engine: &self.engine, clock: &clock, version: &version, fe_from, df32_from, hammer };

@@ -132,11 +132,11 @@ fn binary_and_unary_minus_and_relations_are_spaced_as_tex_spaces_them() {
     let em = CTX.em(st);
     let w = |nodes: &[Node]| hlist(nodes, st, &CTX).width;
     let (a, m, b) = (Node::var("a"), Node::bin('\u{2212}'), Node::var("b"));
-    let plain = w(&[a.clone()]) + w(&[m.clone()]) + w(&[b.clone()]);
+    let plain = w(std::slice::from_ref(&a)) + w(std::slice::from_ref(&m)) + w(std::slice::from_ref(&b));
     assert!((w(&[a.clone(), m.clone(), b.clone()]) - plain - 2.0 * 4.0 * em / 18.0).abs() < 1e-3);
-    assert!((w(&[m.clone(), b.clone()]) - w(&[m.clone()]) - w(&[b.clone()])).abs() < 1e-3, "unary: no space");
+    assert!((w(&[m.clone(), b.clone()]) - w(std::slice::from_ref(&m)) - w(std::slice::from_ref(&b))).abs() < 1e-3, "unary: no space");
     let eq = Node::rel('=');
-    assert!((w(&[a.clone(), eq.clone(), b.clone()]) - w(&[a.clone()]) - w(&[eq]) - w(&[b.clone()]) - 2.0 * 5.0 * em / 18.0).abs() < 1e-3);
+    assert!((w(&[a.clone(), eq.clone(), b.clone()]) - w(std::slice::from_ref(&a)) - w(&[eq]) - w(std::slice::from_ref(&b)) - 2.0 * 5.0 * em / 18.0).abs() < 1e-3);
     // In script style the binary spaces go.
     let s = St { style: Style::Script, cramped: false };
     let ws = |nodes: &[Node]| hlist(nodes, s, &CTX).width;

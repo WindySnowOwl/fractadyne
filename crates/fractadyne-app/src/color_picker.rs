@@ -195,20 +195,20 @@ pub(crate) fn picker_body(ui: &mut egui::Ui, id: egui::Id, rgb: &mut [f32; 3]) -
     });
     ui.horizontal(|ui| {
         row_label(ui, range_255.as_str());
-        for i in 0..3 {
-            let mut b = (rgb[i].clamp(0.0, 1.0) * 255.0 + 0.5) as i32;
+        for v in rgb.iter_mut().take(3) {
+            let mut b = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as i32;
             if ui
                 .add_sized([COL_W, 20.0], egui::DragValue::new(&mut b).range(0..=255).speed(1.0))
                 .changed()
             {
-                rgb[i] = b as f32 / 255.0;
+                *v = b as f32 / 255.0;
             }
         }
     });
     ui.horizontal(|ui| {
         row_label(ui, range_1.as_str());
-        for i in 0..3 {
-            let mut f = rgb[i];
+        for v in rgb.iter_mut().take(3) {
+            let mut f = *v;
             if ui
                 .add_sized(
                     [COL_W, 20.0],
@@ -216,7 +216,7 @@ pub(crate) fn picker_body(ui: &mut egui::Ui, id: egui::Id, rgb: &mut [f32; 3]) -
                 )
                 .changed()
             {
-                rgb[i] = f;
+                *v = f;
             }
         }
     });

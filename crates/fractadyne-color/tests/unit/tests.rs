@@ -76,8 +76,8 @@ fn map_triples_beat_bare_hex_shorthand() {
     ] {
         let c = parse_palette_text(line).unwrap();
         assert_eq!(c.len(), 1, "{line:?} produced {} colors, not one", c.len());
-        for ch in 0..3 {
-            assert!((c[0][ch] - want).abs() < 1e-6, "{line:?} ch{ch} = {}", c[0][ch]);
+        for (ch, &v) in c[0].iter().enumerate() {
+            assert!((v - want).abs() < 1e-6, "{line:?} ch{ch} = {v}");
         }
     }
     // A whole run of .map lines still yields one color per line.

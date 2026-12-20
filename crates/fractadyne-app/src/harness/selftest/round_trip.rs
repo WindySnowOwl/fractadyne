@@ -782,6 +782,8 @@ impl crate::FractadyneApp {
     /// After a way brought `a`'s drawing back different: the coloring settings that, put back to what
     /// they were (`before`) one at a time, restore the picture (within 0.01 levels), each with how
     /// close it came. The session is left as the way left it.
+    // `before` holds each value as its JSON text; the current one is rendered the same way to compare.
+    #[allow(clippy::cmp_owned)]
     fn rt_culprits(&mut self, before: &[(String, String)], a: &[u8], device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue) -> Vec<String> {
         let got = self.coloring_spec();
         let Ok(serde_json::Value::Object(now)) = serde_json::to_value(&got) else { return Vec::new() };

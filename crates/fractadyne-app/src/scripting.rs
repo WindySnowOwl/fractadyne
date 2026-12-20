@@ -597,7 +597,7 @@ pub(crate) fn assemble_mp4(out_dir: &std::path::Path, prefix: &str, fps: f64, mp
             .arg(&pattern)
             .args(["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"])
             .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18"])
-            .arg(&mp4_path)
+            .arg(mp4_path)
             .status();
         match status {
             Ok(s) if s.success() => {
@@ -5513,7 +5513,7 @@ impl FractadyneApp {
                     // build synchronously (one reference resident at a time) — slower, never fatal.
                     let est = est_ref_bytes(self.render_cfg.max_iter, vp2.precision);
                     let room = crate::sysinfo::available_memory()
-                        .map_or(true, |avail| est.saturating_add(TOUR_MEM_MARGIN) < avail);
+                        .is_none_or(|avail| est.saturating_add(TOUR_MEM_MARGIN) < avail);
                     if room {
                         // With the SUCCESSOR's trap phases: its BLA tree folds its trap's distances,
                         // and a tree for this frame's phase fails `precomputed_matches` there.

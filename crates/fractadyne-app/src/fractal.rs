@@ -505,8 +505,8 @@ impl FractalKind {
         fractadyne_core::formula::caps(self.formula_id())
     }
 
-    /// Hover text for a formula picker: the iteration, what the family looks like, and
-    /// - where it applies - that it cannot deep zoom. Derived from [`Self::info`] rather
+    /// Hover text for a formula picker: the iteration, what the family looks like and, where
+    /// it applies, that it cannot deep zoom. Derived from [`Self::info`] rather
     /// than written out again, so a new family gets its tooltip from its `SPECS` row and
     /// the two can never disagree.
     pub(crate) fn menu_hint(self) -> String {

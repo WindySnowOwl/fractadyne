@@ -42,8 +42,9 @@ pub(crate) struct Offered {
     pub(crate) zoom_video: bool,
 }
 
-/// One thing a method gives up, as its tooltip says it.
+/// One thing a method gives up, as its tooltip says it: each note is a "no", hence the prefix.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(clippy::enum_variant_names)]
 pub(crate) enum MethodNote {
     /// Past 1e4×, every step is calculated: no series approximation, no BLA. No built-in method
     /// since decomposition's final angle took both (coloring plan B8); kept for one that would.

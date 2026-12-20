@@ -5,7 +5,7 @@ fn body(src: &str) -> Expr {
     syntax(src).unwrap_or_else(|e| panic!("{src:?}: {e}")).statements.last().unwrap().body.clone()
 }
 
-fn text<'a>(src: &'a str, s: Span) -> &'a str {
+fn text(src: &str, s: Span) -> &str {
     &src[s.start..s.end]
 }
 

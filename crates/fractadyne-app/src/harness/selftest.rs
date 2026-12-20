@@ -3388,7 +3388,7 @@ impl FractadyneApp {
             let saved_auto = self.render_cfg.auto_iter;
             self.render_cfg.max_iter = 200_000;
             self.render_cfg.auto_iter = false;
-            let (pass, result) = self.selfcheck_reference_reuse(device, queue, &vp, N as u32, 20_000);
+            let (pass, result) = self.selfcheck_reference_reuse(device, queue, &vp, N, 20_000);
             self.render_cfg.max_iter = saved_iter;
             self.render_cfg.auto_iter = saved_auto;
             push_check(&mut checks, &mut last_check_t, SelfCheck {
@@ -3506,7 +3506,7 @@ impl FractadyneApp {
             let saved_auto = self.render_cfg.auto_iter;
             self.render_cfg.max_iter = 200_000;
             self.render_cfg.auto_iter = false;
-            let (pass, result) = self.selfcheck_orbit_cache(device, queue, &vp, N as u32, 20_000);
+            let (pass, result) = self.selfcheck_orbit_cache(device, queue, &vp, N, 20_000);
             self.render_cfg.max_iter = saved_iter;
             self.render_cfg.auto_iter = saved_auto;
             push_check(&mut checks, &mut last_check_t, SelfCheck {
@@ -6699,7 +6699,7 @@ impl FractadyneApp {
                     .iter()
                     .filter(|((a, _), (b, _))| if *a < 0.0 || *b < 0.0 { (*a < 0.0) == (*b < 0.0) } else { (a - b).abs() <= 2.0 })
                     .count();
-                ok >= 8 && stable >= 8 && (!need_mixed || (escaped >= 1 && escaped <= 8))
+                ok >= 8 && stable >= 8 && (!need_mixed || (1..=8).contains(&escaped))
             };
             // (b)'s ring cases, except that `|z|·z + conj(z)² + c` has no such view along any of the
             // four rays (its boundary is smooth there, measured), so conj comes in through a
@@ -8602,7 +8602,7 @@ impl FractadyneApp {
                     name: "decomposition's final angle on the live chunked walk is the one pass's, bit for bit".into(),
                     params: format!("corpus07 1.3e30x, {max_iter} iter, {LW}x{LH}, mode {}, the app's params", base.mode),
                     result: if have_ref { result } else { format!("{result}; the reference never arrived") },
-                    threshold: "0 channels differ (iter + aux), mode 2, the angle alone, the app walks it, texels resumed, >100 angles".into(),
+                    threshold: "0 channels differ (iter + aux), mode 2, the angle alone, the app walks it, texels resumed, >100 angles",
                     pass,
                 });
             }
@@ -8680,7 +8680,7 @@ impl FractadyneApp {
                                     by_nudge * 100.0,
                                     colors.len()
                                 ),
-                                threshold: "BLA or the series engaged; accelerators' share <= the nudge's; the nudge moves >= 5% of a picture of > 100 colors".into(),
+                                threshold: "BLA or the series engaged; accelerators' share <= the nudge's; the nudge moves >= 5% of a picture of > 100 colors",
                                 pass: (bla || skip > 0) && by_accel <= by_nudge && by_nudge >= 0.05 && colors.len() > 100,
                             });
                         }
@@ -8689,7 +8689,7 @@ impl FractadyneApp {
                             name,
                             params,
                             result: "render failed".into(),
-                            threshold: "three renders".into(),
+                            threshold: "three renders",
                             pass: false,
                         }),
                     }
@@ -9776,9 +9776,9 @@ impl FractadyneApp {
                                 colors.len()
                             ),
                             threshold: if placed {
-                                "BLA engaged; BLA's share <= the nudge's; the nudge moves >= 0.25% of > 50 colors; the move changes >= 5%".into()
+                                "BLA engaged; BLA's share <= the nudge's; the nudge moves >= 0.25% of > 50 colors; the move changes >= 5%"
                             } else {
-                                "BLA engaged; BLA's share <= the nudge's; the nudge moves >= 0.25% of > 50 colors; a new shape differs from the point on 20%+".into()
+                                "BLA engaged; BLA's share <= the nudge's; the nudge moves >= 0.25% of > 50 colors; a new shape differs from the point on 20%+"
                             },
                             pass: bla
                                 && by_accel <= by_nudge
@@ -9796,7 +9796,7 @@ impl FractadyneApp {
                         name,
                         params,
                         result: "render failed".into(),
-                        threshold: "every render".into(),
+                        threshold: "every render",
                         pass: false,
                     }),
                 }
@@ -9989,7 +9989,7 @@ impl FractadyneApp {
                         s0.map_or("-".into(), |v| format!("{v:.4}")),
                         s1.map_or("-".into(), |v| format!("{v:.4}"))
                     ),
-                    threshold: "the closed form's cycle, walked z+, z-, z+; the spread x1.5 on z+; Julia's and the reference's cycles; none for Burning Ship or outside".into(),
+                    threshold: "the closed form's cycle, walked z+, z-, z+; the spread x1.5 on z+; Julia's and the reference's cycles; none for Burning Ship or outside",
                     pass: walked && brought_out && julia_ok && deep_ok && none_ok,
                 });
                 self.viewport = saved_vp;
@@ -10036,7 +10036,7 @@ impl FractadyneApp {
                         app.coloring.trap_place = main.1;
                         app.coloring.interior_trap = inside.map(|i| i.0);
                         app.coloring.interior_trap_place = inside.map_or(P::DEFAULT, |i| i.1);
-                        let mut req = app.lanes_request_for(&vp, false, None);
+                        let mut req = app.lanes_request_for(vp, false, None);
                         req.width = w;
                         req.height = h;
                         let on = req.trap_in.is_some();
@@ -10083,7 +10083,7 @@ impl FractadyneApp {
                                 result: format!(
                                     "{inside} of {n} pixels inside; {esc_bad} escaped and {in_bad} interior lanes off; the inside's own differs from the method trap's on {moved}; the inside trap from the point at its center on {not_point}"
                                 ),
-                                threshold: "the inside trap on; 0 lanes off; 500+ pixels inside and 500+ escaped; it differs on half the inside or more; the inside trap is not the point on half the frame; BLA engaged at depth".into(),
+                                threshold: "the inside trap on; 0 lanes off; 500+ pixels inside and 500+ escaped; it differs on half the inside or more; the inside trap is not the point on half the frame; BLA engaged at depth",
                                 pass: on
                                     && esc_bad == 0
                                     && in_bad == 0
@@ -10099,7 +10099,7 @@ impl FractadyneApp {
                             name,
                             params: format!("{w}x{h}, {iters} iter"),
                             result: "render failed".into(),
-                            threshold: "three renders".into(),
+                            threshold: "three renders",
                             pass: false,
                         }),
                     }
@@ -11544,7 +11544,7 @@ impl FractadyneApp {
                     name: "an assembled frame is the flat render's picture".into(),
                     params: format!("a dive into ({SX}, {SY}), 160x90 frames from 1x to 2^20"),
                     result: format!("could not assemble: {e}"),
-                    threshold: "assembles".into(),
+                    threshold: "assembles",
                     pass: false,
                 }),
             }
@@ -11600,8 +11600,7 @@ impl FractadyneApp {
                 params: format!("{layers} strips of {w}x{rows} (twice the card's memory)"),
                 result,
                 threshold: "Assembler::new returns the error naming the remedy, or holds a window within the card's memory \
-                            plus its shared system memory; the geometry check passes after it"
-                    .into(),
+                            plus its shared system memory; the geometry check passes after it",
                 pass,
             });
             (self.fractal, self.julia_mode) = saved;
@@ -13275,7 +13274,7 @@ zoom = \"1e94\"
                        palette_custom=0.3,0.5,0.9,0,0,0,1,1,1,1,1,0,0,0,0,0,0\n";
             let br = self.load_view_metadata(bad);
             let kept = self.coloring.custom_segments == rich
-                && br.clamped.iter().any(|c| *c == "custom palette");
+                && br.clamped.contains(&"custom palette");
             push_check(&mut checks, &mut last_check_t, SelfCheck {
                 category: "View format",
                 name: "a corrupt gradient is refused, not applied".into(),
@@ -15212,7 +15211,7 @@ zoom = \"1e94\"
             push_check(&mut checks, &mut last_check_t, SelfCheck {
                 category: "export",
                 name: "the palette's wraps and steps are their definitions".into(),
-                params: format!("as above; mirror and clamp under sqrt, 6 steps under linear, 4 steps of a mirrored log map; `wrap_coord` over the count lane, Repeat or no steps as the control"),
+                params: "as above; mirror and clamp under sqrt, 6 steps under linear, 4 steps of a mirrored log map; `wrap_coord` over the count lane, Repeat or no steps as the control".to_string(),
                 result: wraps.1.join("; "),
                 threshold: "at most 0.5% of the escaped pixels more than 1 level apart; the control 5% or more",
                 pass: wraps.0,
@@ -15576,8 +15575,7 @@ zoom = \"1e94\"
                     .into(),
                 result,
                 threshold: "7 frames; the file version 2 with both distributions; every frame from the file and of the run identical; the blend's \
-                            rebuild identical (0 bytes), each other rebuild 5% or more of its pixels apart; off 2 levels or more apart"
-                    .into(),
+                            rebuild identical (0 bytes), each other rebuild 5% or more of its pixels apart; off 2 levels or more apart",
                 pass,
             });
         }
@@ -15617,8 +15615,7 @@ zoom = \"1e94\"
                              most; the control's {control:.3} (at 2^{cat}); a reading took {ms:.1} ms at most"
                         ),
                         threshold: "at most 0.04 of a sweep anywhere, 0.01 on average at every depth (the live view's own histogram: 0.013 to 0.056); \
-                                    the control 0.1 or more somewhere"
-                            .into(),
+                                    the control 0.1 or more somewhere",
                         pass: readings.len() == depths.len() && worst <= 0.04 && worst_mean <= 0.01 && control >= 0.1,
                     });
                     let line = |c: &crate::harness::video_eq_check::ColorsAt| {
@@ -15646,8 +15643,7 @@ zoom = \"1e94\"
                         ),
                         result: colors.iter().map(line).collect::<Vec<_>>().join("; "),
                         threshold: "the dissolve's weight 0 or 1 (the CPU's reading applies); at most 0.5% of the escaped samples more than 1 level apart, \
-                                    the control 5% or more; equalized, the fullest color at most 1.25/16 (7.8%); fitted, above 1.5/16 (9.4%) somewhere"
-                            .into(),
+                                    the control 5% or more; equalized, the fullest color at most 1.25/16 (7.8%); fitted, above 1.5/16 (9.4%) somewhere",
                         pass: colors.len() == 2 * mids.len()
                             && colors.iter().all(|c| (c.log_weight == 0.0 || c.log_weight == 1.0) && c.apart <= 0.005 && c.control >= 0.05 && c.fullest_eq <= 1.25 / 16.0)
                             && colors.iter().any(|c| c.fullest_fit > 1.5 / 16.0),
@@ -15658,7 +15654,7 @@ zoom = \"1e94\"
                     name: "a frame's distribution read from its strips is the frame's own".into(),
                     params: format!("a dive into ({SX}, {SY}), 640x360 frames from 1x to 2^20"),
                     result: format!("could not assemble: {e}"),
-                    threshold: "assembles".into(),
+                    threshold: "assembles",
                     pass: false,
                 }),
             }
@@ -15849,7 +15845,7 @@ zoom = \"1e94\"
                 name: "the orbit trap's distribution from the GPU's histogram is its values' own".into(),
                 params: params.into(),
                 result: read_lines.join("; "),
-                threshold: "Equalize's remap from it at most 0.04 of a sweep from the exact distribution's anywhere in the window, 0.01 on average, linear and sqrt".into(),
+                threshold: "Equalize's remap from it at most 0.04 of a sweep from the exact distribution's anywhere in the window, 0.01 on average, linear and sqrt",
                 pass: read_ok && read_lines.len() == views.len(),
             });
             push_check(&mut checks, &mut last_check_t, SelfCheck {
@@ -15857,7 +15853,7 @@ zoom = \"1e94\"
                 name: "Equalize colors the orbit trap by its definition".into(),
                 params: format!("{params}; the trap's fitted window and its histogram's distribution, linear and sqrt, shares 0.5 and 1; each pixel against `equalized` over the trap lane, the same map with no share as the control"),
                 result: def_lines.join("; "),
-                threshold: "at most 0.5% of the pixels more than 1 level apart; the control 5% or more".into(),
+                threshold: "at most 0.5% of the pixels more than 1 level apart; the control 5% or more",
                 pass: def_ok && def_lines.len() == 4 * views.len(),
             });
             push_check(&mut checks, &mut last_check_t, SelfCheck {
@@ -15865,7 +15861,7 @@ zoom = \"1e94\"
                 name: "Equalize colors gives the orbit trap's colors about the same area each".into(),
                 params: format!("{params}; the window's pixels, share 1, linear; the fitted map alone as the control"),
                 result: area_lines.join("; "),
-                threshold: "equalized at most 1.25/16 (7.8%) on each; fitted above 1.5/16 (9.4%) on one (else the check sees nothing)".into(),
+                threshold: "equalized at most 1.25/16 (7.8%) on each; fitted above 1.5/16 (9.4%) on one (else the check sees nothing)",
                 pass: area_ok && fitted_uneven && area_lines.len() == views.len(),
             });
         }
@@ -15976,7 +15972,7 @@ zoom = \"1e94\"
                 name: "JPG, AVIF and GIF exports are the picture within what their settings keep".into(),
                 params: "the seahorse at 20x, 480x270, 5,000 iterations; written through ExportEncoding::write as JPG 90 and 40, GIF 256 and 16 colors (dithered), AVIF 85 and 50; read back with the view's metadata (an AVIF's pixels are scored outside the app: no AV1 decoder ships)".into(),
                 result: if lines.is_empty() { format!("could not render: {:?}", render.err().map(|e| e.to_string())) } else { lines.join("; ") },
-                threshold: "JPG 90 at least 35 dB and GIF 256 at least 38 dB against the 8-bit picture; JPG 40 and GIF 16 below them; a GIF's colors no more than asked; AVIF 85 smaller than the JPG at 90, AVIF 50 smaller still; each reopens its view".into(),
+                threshold: "JPG 90 at least 35 dB and GIF 256 at least 38 dB against the 8-bit picture; JPG 40 and GIF 16 below them; a GIF's colors no more than asked; AVIF 85 smaller than the JPG at 90, AVIF 50 smaller still; each reopens its view",
                 pass: ok,
             });
         }
@@ -16278,7 +16274,7 @@ zoom = \"1e94\"
             push_check(&mut checks, &mut last_check_t, SelfCheck {
                 category: "export",
                 name: "edge shading's width is in output pixels".into(),
-                params: format!("as above, linear toward black at 2 px: the frame's mean darkening against the plain frame of the same supersampling, ss 1 and ss 2; 4 px at ss 1 as the control"),
+                params: "as above, linear toward black at 2 px: the frame's mean darkening against the plain frame of the same supersampling, ss 1 and ss 2; 4 px at ss 1 as the control".to_string(),
                 result,
                 threshold: "ss 1 and ss 2 within 5%; the control 10% or more apart (first run: 0.1% and 18%; filaments are dense here, so twice the width shades only 18% more)",
                 pass,
@@ -16448,7 +16444,7 @@ zoom = \"1e94\"
             push_check(&mut checks, &mut last_check_t, SelfCheck {
                 category: "export",
                 name: "equipotential lines' width is in output pixels".into(),
-                params: format!("as above, 16 px apart and 1.5 px wide toward black at full strength: the frame's mean darkening against the plain frame of the same supersampling, ss 1 and ss 2; 3 px wide at ss 1 as the control"),
+                params: "as above, 16 px apart and 1.5 px wide toward black at full strength: the frame's mean darkening against the plain frame of the same supersampling, ss 1 and ss 2; 3 px wide at ss 1 as the control".to_string(),
                 result,
                 threshold: "ss 1 and ss 2 within 5%; the control 30% or more apart",
                 pass,
@@ -17053,28 +17049,30 @@ zoom = \"1e94\"
             self.coloring.transfer = fractadyne_core::coloring::Transfer::Linear;
             self.coloring.normalize_live = false;
             let base = render(self, device, queue);
-            let mut toggles: Vec<(&str, Box<dyn Fn(&mut Self)>, Box<dyn Fn(&mut Self)>)> = Vec::new();
-            toggles.push(("cycle slider",
-                Box::new(|a: &mut Self| a.coloring.cycle = 0.8),
-                Box::new(|a: &mut Self| a.coloring.cycle = 0.27)));
-            toggles.push(("offset slider",
-                Box::new(|a: &mut Self| a.coloring.offset = 0.6),
-                Box::new(|a: &mut Self| a.coloring.offset = 0.1)));
-            toggles.push(("divide iterations",
-                Box::new(|a: &mut Self| a.coloring.iter_div = 8),
-                Box::new(|a: &mut Self| a.coloring.iter_div = 1)));
-            toggles.push(("binary (set)",
-                Box::new(|a: &mut Self| a.coloring.use_binary = true),
-                Box::new(|a: &mut Self| a.coloring.use_binary = false)));
-            toggles.push(("duotone",
-                Box::new(|a: &mut Self| a.coloring.use_duotone = true),
-                Box::new(|a: &mut Self| a.coloring.use_duotone = false)));
-            toggles.push(("3D relief lighting",
-                Box::new(|a: &mut Self| a.effects.light = true),
-                Box::new(|a: &mut Self| a.effects.light = false)));
-            toggles.push(("distance glow",
-                Box::new(|a: &mut Self| a.effects.de = true),
-                Box::new(|a: &mut Self| a.effects.de = false)));
+            type Toggle<'a> = (&'a str, Box<dyn Fn(&mut FractadyneApp)>, Box<dyn Fn(&mut FractadyneApp)>);
+            let toggles: Vec<Toggle> = vec![
+                ("cycle slider",
+                    Box::new(|a: &mut Self| a.coloring.cycle = 0.8),
+                    Box::new(|a: &mut Self| a.coloring.cycle = 0.27)),
+                ("offset slider",
+                    Box::new(|a: &mut Self| a.coloring.offset = 0.6),
+                    Box::new(|a: &mut Self| a.coloring.offset = 0.1)),
+                ("divide iterations",
+                    Box::new(|a: &mut Self| a.coloring.iter_div = 8),
+                    Box::new(|a: &mut Self| a.coloring.iter_div = 1)),
+                ("binary (set)",
+                    Box::new(|a: &mut Self| a.coloring.use_binary = true),
+                    Box::new(|a: &mut Self| a.coloring.use_binary = false)),
+                ("duotone",
+                    Box::new(|a: &mut Self| a.coloring.use_duotone = true),
+                    Box::new(|a: &mut Self| a.coloring.use_duotone = false)),
+                ("3D relief lighting",
+                    Box::new(|a: &mut Self| a.effects.light = true),
+                    Box::new(|a: &mut Self| a.effects.light = false)),
+                ("distance glow",
+                    Box::new(|a: &mut Self| a.effects.de = true),
+                    Box::new(|a: &mut Self| a.effects.de = false)),
+            ];
 
             if let Some(base) = base {
                 let base_ok = frame::coherent(&base);
@@ -18394,7 +18392,7 @@ zoom = \"1e94\"
                 );
             }
             let family = match custom {
-                Some((src, params)) if params.is_empty() => format!("--formula \"{src}\""),
+                Some((src, [])) => format!("--formula \"{src}\""),
                 Some((src, params)) => format!(
                     "--formula \"{src}\" --formula-params \"{}\"",
                     params.iter().map(|(re, im)| format!("{re},{im}")).collect::<Vec<_>>().join(";")
@@ -18741,7 +18739,7 @@ zoom = \"1e94\"
             total_ms as f64 / 1000.0
         ));
         let mut slowest: Vec<&Ran> = checks.iter().collect();
-        slowest.sort_by(|a, b| b.wall_ms.cmp(&a.wall_ms));
+        slowest.sort_by_key(|r| std::cmp::Reverse(r.wall_ms));
         for r in slowest.iter().take(10) {
             md.push_str(&format!(
                 "| {} | {} | {:.1} s |\n",

@@ -111,8 +111,8 @@ fn finish_tone_samples(sr: u32) -> Vec<f32> {
     let n = s.len();
     let fade_in = ((FADE_IN_S * sr as f32) as usize).min(n);
     let fade_out = ((FADE_OUT_S * sr as f32) as usize).min(n);
-    for i in 0..fade_in {
-        s[i] *= i as f32 / fade_in as f32;
+    for (i, v) in s.iter_mut().enumerate().take(fade_in) {
+        *v *= i as f32 / fade_in as f32;
     }
     for i in 0..fade_out {
         s[n - 1 - i] *= i as f32 / fade_out as f32;

@@ -418,8 +418,7 @@ fn connect_once(cfg: &Cfg, pins: &Mutex<PinStore>, ui: &Arc<Ui>) -> Ended {
             // between its chunks (`send_blob_with`): the controller drops a client it has not heard
             // from in 10 s, and a zoom video's strip takes several seconds to send.
             let mut held: std::collections::VecDeque<Out> = Default::default();
-            loop {
-                let Some(o) = held.pop_front().or_else(|| out_rx.recv().ok()) else { break };
+            while let Some(o) = held.pop_front().or_else(|| out_rx.recv().ok()) {
                 let r = match o {
                     Out::Msg(m) => w.send(&m),
                     Out::Blob(id, b) => w.send_blob_with(id, &b, |w| {

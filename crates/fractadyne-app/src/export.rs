@@ -311,7 +311,7 @@ pub(crate) const MAX_LOAD_OCTAVES: f64 = 3.4e7;
 /// make an export grind for hours / exhaust the iteration budget). Well above any real use.
 const MAX_LOAD_ITER: u32 = 10_000_000;
 
-/// Wall-clock budget for an export's multi-reference glitch-correction loop. Correction runs
+// Wall-clock budget for an export's multi-reference glitch-correction loop. Correction runs
 // (The 120 s `GLITCH_CORRECT_BUDGET` wall clock lived here until v0.2.41-beta.11. A
 // wall-clock cut made corrected output load-dependent — two runs of the same binary at
 // e4000 differed by 3–101 bytes — so the bound is now WORK, admission-priced: see
@@ -1393,7 +1393,7 @@ impl FractadyneApp {
             "app=Fractadyne\nversion={}\nformat_version={}\nsaved_unix={}\nsaved={}\n\
              notes={}\nfractal={}\njulia={}\n{julia_c}\
              center_re={}\ncenter_im={}\n{scale}max_iter={}\nauto_iter={}\n\
-             palette={}\npalette_id={}\ncycle={}\n{}offset={}\naa={}\n{dual}{masses}{}{}{}{}{}",
+             palette={}\npalette_id={}\ncycle={}\n{}offset={}\naa={}\n{dual}{masses}{}{}{}{}{}{}",
             version_string(),
             format,
             secs,
@@ -1451,7 +1451,8 @@ impl FractadyneApp {
             if main_view { self.center_expr_metadata_for(vp) } else { String::new() },
             // The custom formula, for a Custom view, and the coloring hook, for a view colored
             // through one (each empty otherwise, likewise).
-            format!("{}{}", self.custom_formula_metadata(), self.coloring_hook_metadata()),
+            self.custom_formula_metadata(),
+            self.coloring_hook_metadata(),
             // The universe, for a Life view (empty otherwise, likewise).
             self.life_metadata(),
         )

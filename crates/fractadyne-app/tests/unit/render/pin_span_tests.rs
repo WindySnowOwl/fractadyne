@@ -4,8 +4,8 @@ use super::*;
 /// (0.2 ms passes on the ×16 lane), band 6 at 10,240 (a 16.5 ms pass of 8,192 grown ×1.25).
 fn priced() -> [u32; crate::tunables::CHUNK_BANDS] {
     let mut bands = [0; crate::tunables::CHUNK_BANDS];
-    for b in 1..=5 {
-        bands[b] = 16 * (chunk_band_end(chunk_band_start(b)) - chunk_band_start(b));
+    for (b, band) in (1..=5).zip(&mut bands[1..]) {
+        *band = 16 * (chunk_band_end(chunk_band_start(b)) - chunk_band_start(b));
     }
     bands[6] = 10_240;
     bands
@@ -85,8 +85,8 @@ fn a_span_takes_at_most_its_share_of_a_pass() {
     // Each band a fifth of a pass: at half a pass bands 1 and 2 (0.4) span, band 3 would take it to
     // 0.6; at a whole pass bands 1 to 5.
     let mut bands = [0; crate::tunables::CHUNK_BANDS];
-    for b in 1..=8 {
-        bands[b] = 5 * (chunk_band_end(chunk_band_start(b)) - chunk_band_start(b));
+    for (b, band) in (1..=8).zip(&mut bands[1..]) {
+        *band = 5 * (chunk_band_end(chunk_band_start(b)) - chunk_band_start(b));
     }
     assert_eq!(pin_span_end(&bands, 256, 512, bands[1], 1, 42_237, 100_000, 50_000, 0.5), (1_024, span_band_code(1, 2)));
     assert_eq!(pin_span_end(&bands, 256, 512, bands[1], 1, 42_237, 100_000, 50_000, 1.0), (8_192, span_band_code(1, 5)));
@@ -96,8 +96,8 @@ fn a_span_takes_at_most_its_share_of_a_pass() {
 fn bands_licensed_at_their_width_admit_no_span() {
     // Each band's license is its own width: one band is a whole pass.
     let mut bands = [0; crate::tunables::CHUNK_BANDS];
-    for b in 1..=8 {
-        bands[b] = chunk_band_end(chunk_band_start(b)) - chunk_band_start(b);
+    for (b, band) in (1..=8).zip(&mut bands[1..]) {
+        *band = chunk_band_end(chunk_band_start(b)) - chunk_band_start(b);
     }
     assert_eq!(pin_span_end(&bands, 256, 512, bands[1], 1, 42_237, 100_000, 50_000, 1.0), (512, 1));
 }
@@ -117,16 +117,16 @@ fn costed() -> ([f32; crate::tunables::CHUNK_BANDS], [u32; crate::tunables::CHUN
 /// Every band measured on a 200,000-pixel pin (below the RTX 3080's knee of 262,144).
 fn px() -> [u32; crate::tunables::CHUNK_BANDS] {
     let mut px = [0; crate::tunables::CHUNK_BANDS];
-    for b in 1..=9 {
-        px[b] = 200_000;
+    for p in &mut px[1..=9] {
+        *p = 200_000;
     }
     px
 }
 
 fn licensed() -> [u32; crate::tunables::CHUNK_BANDS] {
     let mut bands = [0; crate::tunables::CHUNK_BANDS];
-    for b in 1..=9 {
-        bands[b] = 4_096;
+    for band in &mut bands[1..=9] {
+        *band = 4_096;
     }
     bands
 }

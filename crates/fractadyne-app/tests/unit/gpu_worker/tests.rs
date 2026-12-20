@@ -27,6 +27,9 @@ fn an_export_renders_on_the_window_s_card_and_the_ones_named_beside_it() {
     assert!(export_extra_cards(&Gpus::All, &one, "NVIDIA GeForce RTX 3080").is_empty());
 }
 
+// The unknown-memory budget sits above any moving reference (~37 MB).
+const _: () = assert!(UNKNOWN_VRAM_BUDGET > 37 << 20);
+
 #[test]
 fn a_second_device_copies_a_reference_only_within_its_card_s_budget() {
     const GIB: u64 = 1 << 30;
@@ -35,9 +38,8 @@ fn a_second_device_copies_a_reference_only_within_its_card_s_budget() {
     assert_eq!(reference_budget(2 * GIB, true), GIB / 2);
     // A card of its own holds only its copy.
     assert_eq!(reference_budget(16 * GIB, false), 8 * GIB);
-    // Unknown memory: a fixed budget, above any moving reference (~37 MB).
+    // Unknown memory: a fixed budget (checked above any moving reference at compile time).
     assert_eq!(reference_budget(0, true), UNKNOWN_VRAM_BUDGET);
-    assert!(UNKNOWN_VRAM_BUDGET > 37 << 20);
     let p = fractadyne_gpu::MandelbrotParams {
         orbit: Arc::new(vec![[0.0; 4]; 1000]),
         bla: Arc::new(vec![[0.0; 4]; 500]),

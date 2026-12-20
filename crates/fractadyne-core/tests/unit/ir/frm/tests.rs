@@ -189,7 +189,7 @@ fn frm_corpus() {
         }
     }
     let mut why: Vec<_> = why.into_iter().collect();
-    why.sort_by(|a, b| b.1.cmp(&a.1));
+    why.sort_by_key(|a| std::cmp::Reverse(a.1));
     println!("{} files, {entries} entries, {} distinct bodies, {read} read ({:.1}%)", files.len(), bodies.len(), 100.0 * read as f64 / bodies.len() as f64);
     for (m, n) in why.iter().take(40) {
         println!("{n:6}  {m}");

@@ -25,7 +25,7 @@ fn every_field_distinct() -> FrameRecord {
             // Above 2^53: a JSON reader that parsed integers as doubles would lose these.
             "u64" => ((1u64 << 60) + k * 1_000_003).put(&mut b, &mut at),
             "f32" => (k as f32 * 1.5 + 0.25).put(&mut b, &mut at),
-            "f64" => (k as f64 * 3.141_592_653_589_793 + 1e-9).put(&mut b, &mut at),
+            "f64" => (k as f64 * std::f64::consts::PI + 1e-9).put(&mut b, &mut at),
             other => panic!("FIELDS names a type the test does not know: {other}"),
         }
     }
@@ -34,6 +34,14 @@ fn every_field_distinct() -> FrameRecord {
     FrameRecord::get_payload(&b, &mut at).expect("decodes")
 }
 
+// The record fits its slot, with room to grow: headroom is the point of an oversized slot, since a
+// schema addition must not re-key the file.
+const _: () = assert!(SLOT_HEADER + FrameRecord::PAYLOAD_BYTES <= SLOT_BYTES);
+const _: () = assert!(
+    SLOT_BYTES - SLOT_HEADER - FrameRecord::PAYLOAD_BYTES >= 32,
+    "under 32 bytes of slot headroom left — grow SLOT_BYTES deliberately"
+);
+
 #[test]
 fn field_names_are_unique_and_the_record_fits_its_slot_with_room_to_grow() {
     let mut names: Vec<&str> = FrameRecord::FIELDS.iter().map(|(n, _)| *n).collect();
@@ -41,13 +49,6 @@ fn field_names_are_unique_and_the_record_fits_its_slot_with_room_to_grow() {
     let before = names.len();
     names.dedup();
     assert_eq!(names.len(), before, "a field name is declared twice");
-    assert!(SLOT_HEADER + FrameRecord::PAYLOAD_BYTES <= SLOT_BYTES);
-    // Headroom is the point of an oversized slot: a schema addition must not re-key the file.
-    assert!(
-        SLOT_BYTES - SLOT_HEADER - FrameRecord::PAYLOAD_BYTES >= 32,
-        "only {} bytes of slot headroom left — grow SLOT_BYTES deliberately",
-        SLOT_BYTES - SLOT_HEADER - FrameRecord::PAYLOAD_BYTES
-    );
 }
 
 /// A lossy round trip is a RED criterion of the W1 gate. Exact through the binary slot; exact

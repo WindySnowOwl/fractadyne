@@ -93,7 +93,7 @@ fn the_speaker_filter_removes_dc_and_the_fades_end_at_silence() {
     assert!(mean.abs() < 1.0e-3, "high-passed tone should carry no DC, mean {mean}");
     // Normalized after the filter: the loudest sample IS the amplitude constant.
     let peak = s.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    assert!(peak <= AMPLITUDE * 1.001 && peak >= AMPLITUDE * 0.95, "peak {peak}");
+    assert!((AMPLITUDE * 0.95..=AMPLITUDE * 1.001).contains(&peak), "peak {peak}");
     assert_eq!(s[0], 0.0, "attack fade starts from silence");
     assert!(s[s.len() - 1].abs() < 1.0e-4, "release fade ends at silence");
 }

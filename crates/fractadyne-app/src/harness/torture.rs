@@ -409,7 +409,7 @@ pub(crate) const LADDER: &[Rung] = &[
         ]),
         deadline: Duration::from_secs(20 * MIN),
         requires: &["offline/res/1080p"],
-        needs_disk: 1 * GB,
+        needs_disk: GB,
     },
     // ---- the heavy offline gates last.
     Rung {
@@ -1154,7 +1154,7 @@ fn write_artifact(out_dir: &Path, rung: &Rung, rec: &RunRecord) -> std::io::Resu
 }
 
 fn print_ladder(rungs: &[&Rung]) {
-    println!("{:<34} {:<8} {:>7}  {}", "RUNG", "LANE", "DEADLN", "MOTIVATION");
+    println!("{:<34} {:<8} {:>7}  MOTIVATION", "RUNG", "LANE", "DEADLN");
     for r in rungs {
         let m: String = r.motivation.split_whitespace().collect::<Vec<_>>().join(" ");
         let m: String = m.chars().take(70).collect();

@@ -37,7 +37,7 @@ fn we_never_request_more_than_the_adapter_offers() {
     // ⚠**The control.** These assertions only mean something because the previous constant DID
     // exceed a real adapter class; without this the test would pass against the old code too.
     const OLD_HARDCODED: u32 = 8192;
-    assert!(
+    const _: () = assert!(
         OLD_HARDCODED > 4096,
         "if the old constant fitted every adapter there was nothing to fix here"
     );

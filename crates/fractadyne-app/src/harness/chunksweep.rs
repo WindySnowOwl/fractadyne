@@ -670,7 +670,7 @@ impl FractadyneApp {
         // ⚠Deliberately small: two heights, three windows, smallest scale. The point is one
         // discriminating comparison, not another table.
         self.export.width = ((saved_export_w / 4).max(16)) & !1u32;
-        let pair_base = ((base_h / 4).max(32) & !1u32) as u32; // an EVEN anchor, +1 is its odd twin
+        let pair_base = (base_h / 4).max(32) & !1u32; // an EVEN anchor, +1 is its odd twin
         println!("
 ── parity x window axis · is the penalty per-WINDOW or per-STEP? ──");
         for &hh in &[pair_base, pair_base + 1] {

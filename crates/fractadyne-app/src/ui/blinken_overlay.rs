@@ -23,7 +23,7 @@ impl FractadyneApp {
         // zoomed past the picture frozen on screen.
         let rc = &self.ref_cache[v];
         let age = if rc.frozen_center.is_some() { (l2 - rc.frozen_l2).max(0.0) } else { 0.0 };
-        let dispatched = (planned && rec.dispatched).then(|| match rec.frame_kind {
+        let dispatched = (planned && rec.dispatched).then_some(match rec.frame_kind {
             3 => Pass::Pin,
             // A still view's walk pass, or a still view rendered whole in one pass.
             6 | 9 => Pass::Walk,
@@ -37,7 +37,7 @@ impl FractadyneApp {
             frame_ms: self.perf.frame_period_ms as f32,
             depth: l2,
             iterations: if planned { rec.gpu_iter } else { self.blinken_last_iter },
-            arith: planned.then(|| match rec.mode {
+            arith: planned.then_some(match rec.mode {
                 1 => Arith::Direct,
                 2 => Arith::Floatexp,
                 _ => Arith::Df32,

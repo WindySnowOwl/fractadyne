@@ -216,7 +216,7 @@ fn a_starting_view_round_trips_and_a_bad_one_is_dropped() {
         inside: Some("basin".into()),
     };
     let with = SavedFormula { view: Some(view.clone()), ..entry("deep", "z = z^2 + c", &[]) };
-    let back = parse_file(&file_text(&[with.clone()])).unwrap().remove(0).tidy().unwrap();
+    let back = parse_file(&file_text(std::slice::from_ref(&with))).unwrap().remove(0).tidy().unwrap();
     assert_eq!(back, with);
     assert!((back.view.unwrap().log2_zoom().unwrap() - (1.2346_f64.log2() + 500.0 * std::f64::consts::LOG2_10)).abs() < 1e-9);
     assert!(!file_text(&[entry("plain", "z = z^2 + c", &[])]).contains("view"));

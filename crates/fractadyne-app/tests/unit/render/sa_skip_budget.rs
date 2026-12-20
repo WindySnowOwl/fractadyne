@@ -34,7 +34,7 @@ fn a_giant_skip_refused_by_the_throttle_forces_an_unbounded_from_zero_window() {
     // grinding them.
     assert_eq!(usable_sa_skip(RAW_SKIP, THROTTLED), 0, "skip >= throttled budget ⇒ refused");
     assert_eq!(usable_sa_skip(RAW_SKIP, 10_000_000), RAW_SKIP, "budget above the skip ⇒ applied");
-    assert!(THROTTLED < RAW_SKIP, "inversion condition: the throttle put the budget below the skip");
+    const _: () = assert!(THROTTLED < RAW_SKIP, "inversion condition: the throttle put the budget below the skip");
 
     // The lethal consequence a fix must remove: the refused skip leaves the shader running a
     // from-ZERO window equal to the FULL budget — millions of iterations issued as ONE dispatch,

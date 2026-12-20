@@ -761,7 +761,7 @@ impl Scheduler {
     /// holds yet the class that would finish it soonest — while a machine of that class is there.
     fn may_take(&self, i: u64, id: ClientId) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
-        if self.excluded.get(&i).is_some_and(|v| v.iter().any(|n| *n == c.name)) {
+        if self.excluded.get(&i).is_some_and(|v| v.contains(&c.name)) {
             return false;
         }
         let Some(h) = self.hold_of(i) else {

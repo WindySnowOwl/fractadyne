@@ -184,10 +184,10 @@ fn map_bands_survive_the_bake() {
     let lut = g.bake(LUT_SIZE);
     assert!(!lut.smooth, "a flat gradient must bake to a nearest-fetch LUT");
     // 1024 / 256 = 4 entries per band, and all four carry the band's color exactly.
-    for band in 0..256usize {
+    for (band, color) in colors.iter().enumerate() {
         for k in 0..4usize {
             let e = lut.entries[band * 4 + k];
-            assert_eq!(e[0], colors[band][0], "band {band} entry {k}");
+            assert_eq!(e[0], color[0], "band {band} entry {k}");
         }
     }
     // Sampling the LUT the way the shader does lands on the same 256 values, and only those.
@@ -477,9 +477,9 @@ fn the_exposed_factor_is_the_one_eval_uses() {
                 seg.left_color[1] + (seg.right_color[1] - seg.left_color[1]) * f,
                 seg.left_color[2] + (seg.right_color[2] - seg.left_color[2]) * f,
             ];
-            for ch in 0..3 {
+            for (ch, &w) in want.iter().enumerate() {
                 assert!(
-                    (g.eval(t)[ch] - want[ch]).abs() < 1e-5,
+                    (g.eval(t)[ch] - w).abs() < 1e-5,
                     "{blend:?} at t={t}: factor and eval disagree"
                 );
             }

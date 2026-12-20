@@ -468,6 +468,7 @@ pub(crate) fn wall_probe_step(
 ///     starvation latch fires and hands pricing to the wall clock;
 ///   * the wall clock then prices real dispatches at the throttle interval (~1 s) and
 ///     crushes the frame budget to its floor.
+///
 /// Measured end to end in the 2026-09-04 field log (6 h at ~1.26 fps, budget pinned at
 /// bootstrap, `IN-FLIGHT PASS IN THE LETHAL BAND: acc=949–1117ms (no drain yet)`, dozens of
 /// starvation latch/unlatch cycles) and reproduced from a copy of the session at idle. The

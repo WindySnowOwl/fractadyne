@@ -74,9 +74,9 @@ fn frames_piped_in_come_back_out_of_the_video() {
     assert_eq!(dec.stdout.len(), 5 * frame_len, "five frames came back");
     for (f, c) in colours.iter().enumerate() {
         let px = &dec.stdout[f * frame_len..(f + 1) * frame_len];
-        for ch in 0..3 {
+        for (ch, &level) in c.iter().enumerate() {
             let mean = px.iter().skip(ch).step_by(3).map(|&v| v as f64).sum::<f64>() / (w * h) as f64;
-            let want = (c[ch] * 255.0) as f64;
+            let want = (level * 255.0) as f64;
             assert!((mean - want).abs() < 6.0, "frame {f} channel {ch}: {mean:.1}, wanted {want:.1}");
         }
     }

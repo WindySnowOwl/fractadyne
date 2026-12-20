@@ -40,7 +40,7 @@ pub fn reference_steps() -> u64 {
 /// Count one reference step `n` (1-based) toward [`REFERENCE_STEPS`], a batch at a time.
 #[inline]
 pub(crate) fn count_reference_step(n: u32) {
-    if n % REFERENCE_STEP_BATCH == 0 {
+    if n.is_multiple_of(REFERENCE_STEP_BATCH) {
         REFERENCE_STEPS.fetch_add(u64::from(REFERENCE_STEP_BATCH), std::sync::atomic::Ordering::Relaxed);
     }
 }
@@ -319,8 +319,8 @@ pub(crate) fn step_bf(
 /// [`step_bf`], generic over the arithmetic [`RefBackend`].
 ///
 /// Every perturbation-capable family shares one `Field`-generic step (`crate::fractal`), which
-/// reproduces the former hand-written arms bit-for-bit (guarded by the exact SA cross-check tests
-/// + goldens). Phoenix / Newton never reach here (they use [`phoenix_step_gen`] / the direct
+/// reproduces the former hand-written arms bit-for-bit (guarded by the exact SA cross-check tests and
+/// goldens). Phoenix / Newton never reach here (they use [`phoenix_step_gen`] / the direct
 /// path). An unknown id defensively falls back to the Mandelbrot step — the former `_` default.
 pub(crate) fn step_gen<B: RefBackend>(
     zx: &B,
@@ -4519,7 +4519,7 @@ fn reduce_period(
         // because the tolerance is a thousandth of the VIEW span and so loosens as the view widens.
         // Restricting to divisors makes the test answer the question the reduction is actually for,
         // and it cannot loosen with the view.
-        if p_est % n != 0 {
+        if !p_est.is_multiple_of(n) {
             continue;
         }
         let d_l2 = log2_abs_c(&dx, &dy);

@@ -36,8 +36,10 @@
 use crate::FractadyneApp;
 use std::path::PathBuf;
 
-/// Which test a run is executing.
+/// Which test a run is executing. Named as their command-line flags are (`--selftest`,
+/// `--uitest`, `--gputest`), so the shared postfix is the point.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[allow(clippy::enum_variant_names)]
 pub(crate) enum DiagTest {
     SelfTest,
     UiTest,

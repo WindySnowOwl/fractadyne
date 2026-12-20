@@ -17,7 +17,7 @@ fn contrast(a: Color32, b: Color32) -> f32 {
 }
 
 fn tile() -> egui::ColorImage {
-    hammertone(HAMMER_TILE, 0x4a11_e7)
+    hammertone(HAMMER_TILE, 0x004a_11e7)
 }
 
 fn lum_at(img: &egui::ColorImage, x: usize, y: usize) -> f32 {

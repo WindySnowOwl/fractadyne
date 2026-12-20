@@ -611,7 +611,7 @@ fn run_strips_inner(args: &[String]) -> Result<i32, String> {
     // The gate tour's target (its `[[location]]`, the tour's first `re`/`im`), 2^24 deep at 160x90:
     // some thirty small strips.
     let first = |key: &str| TOUR.lines().find_map(|l| l.trim().strip_prefix(key)).map(|v| v.trim().trim_matches('"').to_string()).ok_or(format!("the gate tour has no {key}"));
-    let dive = vec![s("--center"), first("re = ")?, first("im = ")?, s("--zoom-log2"), s("24"), s("--size"), s("160x90")];
+    let dive = [s("--center"), first("re = ")?, first("im = ")?, s("--zoom-log2"), s("24"), s("--size"), s("160x90")];
 
     // 1. The reference.
     println!("  reference strips…");

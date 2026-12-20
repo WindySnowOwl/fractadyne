@@ -39,6 +39,7 @@
 //! `|Z|² - 4` (kept per sample) plus the delta's terms, or not at all ([`truth_naive`] then).
 
 use super::*;
+use std::ops::{Add, Mul, Neg, Sub};
 
 /// A double-double `hi + lo` with `|lo| <= ulp(hi) / 2`: ~106 bits.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,36 +82,81 @@ fn two_prod(a: f64, b: f64) -> (f64, f64) {
 impl Dd {
     pub const ZERO: Dd = Dd { hi: 0.0, lo: 0.0 };
 
+    /// Times an exact power of two.
     #[inline(always)]
-    pub fn add(self, b: Dd) -> Dd {
+    fn scale(self, s: f64) -> Dd {
+        Dd { hi: self.hi * s, lo: self.lo * s }
+    }
+}
+
+impl Add for Dd {
+    type Output = Dd;
+    #[inline(always)]
+    fn add(self, b: Dd) -> Dd {
         let (s1, s2) = two_sum(self.hi, b.hi);
         let (t1, t2) = two_sum(self.lo, b.lo);
         let (s1, s2) = quick_two_sum(s1, s2 + t1);
         let (hi, lo) = quick_two_sum(s1, s2 + t2);
         Dd { hi, lo }
     }
+}
 
+impl Neg for Dd {
+    type Output = Dd;
     #[inline(always)]
-    pub fn neg(self) -> Dd {
+    fn neg(self) -> Dd {
         Dd { hi: -self.hi, lo: -self.lo }
     }
+}
 
+impl Sub for Dd {
+    type Output = Dd;
     #[inline(always)]
-    pub fn sub(self, b: Dd) -> Dd {
+    fn sub(self, b: Dd) -> Dd {
         self.add(b.neg())
     }
+}
 
+impl Mul for Dd {
+    type Output = Dd;
     #[inline(always)]
-    pub fn mul(self, b: Dd) -> Dd {
+    fn mul(self, b: Dd) -> Dd {
         let (p, e) = two_prod(self.hi, b.hi);
         let (hi, lo) = quick_two_sum(p, e + (self.hi * b.lo + self.lo * b.hi));
         Dd { hi, lo }
     }
+}
 
-    /// Times an exact power of two.
+impl Mul for Cdx {
+    type Output = Cdx;
     #[inline(always)]
-    fn scale(self, s: f64) -> Dd {
-        Dd { hi: self.hi * s, lo: self.lo * s }
+    fn mul(self, o: Cdx) -> Cdx {
+        if self.is_zero() || o.is_zero() {
+            return Cdx::ZERO;
+        }
+        let re = self.re.mul(o.re).sub(self.im.mul(o.im));
+        let im = self.re.mul(o.im).add(self.im.mul(o.re));
+        Cdx::norm(re, im, self.e + o.e)
+    }
+}
+
+impl Add for Cdx {
+    type Output = Cdx;
+    #[inline(always)]
+    fn add(self, o: Cdx) -> Cdx {
+        if self.is_zero() {
+            return o;
+        }
+        if o.is_zero() {
+            return self;
+        }
+        let (hi, lo) = if self.e >= o.e { (self, o) } else { (o, self) };
+        let de = hi.e - lo.e;
+        if de > 110 {
+            return hi; // below hi's last bit
+        }
+        let s = pow2(-de);
+        Cdx::norm(hi.re.add(lo.re.scale(s)), hi.im.add(lo.im.scale(s)), hi.e)
     }
 }
 
@@ -167,16 +213,6 @@ impl Cdx {
     }
 
     #[inline(always)]
-    pub fn mul(self, o: Cdx) -> Cdx {
-        if self.is_zero() || o.is_zero() {
-            return Cdx::ZERO;
-        }
-        let re = self.re.mul(o.re).sub(self.im.mul(o.im));
-        let im = self.re.mul(o.im).add(self.im.mul(o.re));
-        Cdx::norm(re, im, self.e + o.e)
-    }
-
-    #[inline(always)]
     pub fn sqr(self) -> Cdx {
         if self.is_zero() {
             return Cdx::ZERO;
@@ -192,23 +228,6 @@ impl Cdx {
             return self;
         }
         Cdx { e: self.e + 1, ..self }
-    }
-
-    #[inline(always)]
-    pub fn add(self, o: Cdx) -> Cdx {
-        if self.is_zero() {
-            return o;
-        }
-        if o.is_zero() {
-            return self;
-        }
-        let (hi, lo) = if self.e >= o.e { (self, o) } else { (o, self) };
-        let de = hi.e - lo.e;
-        if de > 110 {
-            return hi; // below hi's last bit
-        }
-        let s = pow2(-de);
-        Cdx::norm(hi.re.add(lo.re.scale(s)), hi.im.add(lo.im.scale(s)), hi.e)
     }
 
     /// `|self|²` of the leading words, relative to `2^(2e)`: in `[1, 8)`.

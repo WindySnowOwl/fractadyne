@@ -2025,7 +2025,7 @@ impl IterTiming {
                 // to sit in Mapping forever, silently killing adaptive iterate timing.
                 MAP_ERR => {
                     self.fails += 1;
-                    if self.fails == 1 || self.fails % 600 == 0 {
+                    if self.fails == 1 || self.fails.is_multiple_of(600) {
                         eprintln!(
                             "[fd-gpu] iterate-timing readback map failed ({} in a row) — skipping this reading",
                             self.fails
@@ -2582,7 +2582,7 @@ impl CounterRead {
                     // budget + live normalization) in Mapping forever.
                     MAP_ERR => {
                         self.fails += 1;
-                        if self.fails == 1 || self.fails % 600 == 0 {
+                        if self.fails == 1 || self.fails.is_multiple_of(600) {
                             eprintln!(
                                 "[fd-gpu] counter readback map failed ({} in a row) — skipping this reading",
                                 self.fails
@@ -8013,7 +8013,7 @@ impl CallbackTrait for MandelbrotParams {
                         }),
                     };
                     let attachments: Vec<_> =
-                        st.tex[write].iter().map(|v| attach(v)).collect();
+                        st.tex[write].iter().map(attach).collect();
                     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("fractadyne.chunk_pass"),
                         color_attachments: &attachments,

@@ -40,7 +40,7 @@ fn a_small_card_gets_less() {
 fn it_is_the_exact_floor_of_the_root() {
     // Construct a pixel count where texels/px is a perfect square, then one texel short of it.
     let vram_mb = 3 * 32; // one third → 32 MB → 1 Mi texels for one view
-    let texels_total = ((vram_mb as u64) << 20) / crate::tunables::LIVE_GBUFFER_VRAM_DIVISOR / crate::tunables::LIVE_GBUFFER_TEXEL_BYTES;
+    let texels_total = (vram_mb << 20) / crate::tunables::LIVE_GBUFFER_VRAM_DIVISOR / crate::tunables::LIVE_GBUFFER_TEXEL_BYTES;
     assert_eq!(texels_total, 1 << 20);
     assert_eq!(live_ss_cap(vram_mb, (1 << 20) / 16, 1), 4); // exactly 16 texels a pixel
     assert_eq!(live_ss_cap(vram_mb, (1 << 20) / 16 + 1, 1), 3); // a hair under 16
