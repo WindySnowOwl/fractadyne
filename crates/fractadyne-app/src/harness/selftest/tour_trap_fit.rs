@@ -40,7 +40,7 @@ struct Shot {
 fn shot(device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, req: &fractadyne_gpu::ExportRequest) -> Option<Shot> {
     use fractadyne_gpu::{CTR_TRAP_HIST, CTR_TRAP_HIST_IN, TRAP_HIST_BUCKETS};
     let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-    let r = fractadyne_gpu::render_export(device, queue, req, &progress, &cancel).ok()?;
+    let r = fractadyne_gpu::render_export(device, queue, req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()?;
     let hist = |at: usize| -> Vec<u32> { r.counters[at..at + TRAP_HIST_BUCKETS].iter().map(|&n| n.min(u64::from(u32::MAX)) as u32).collect() };
     Some(Shot {
         px: fractadyne_export::to_srgb8_dithered(&r.pixels, r.width),

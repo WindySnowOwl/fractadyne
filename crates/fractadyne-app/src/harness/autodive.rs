@@ -325,7 +325,7 @@ impl AutoDive {
 impl crate::FractadyneApp {
     /// One frame of `--autodive`. Same in-loop shape as `uitest_frame` / `juliadive_frame`.
     pub(crate) fn autodive_frame(&mut self, ctx: &egui::Context) {
-        const LOG2_10: f64 = 3.321_928_094_887_362;
+        use std::f64::consts::LOG2_10;
         let Some(mut d) = self.harness.autodive.take() else { return };
 
         // Sample the controller's own measurement rather than scraping the log. `gpu_iterate=` in

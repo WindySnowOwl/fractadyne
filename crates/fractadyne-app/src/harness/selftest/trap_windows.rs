@@ -165,9 +165,9 @@ impl crate::FractadyneApp {
             small.pass_ms = Some(1.0);
             use std::sync::atomic::{AtomicBool, AtomicU32};
             let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
-            let chunked = |r: &fractadyne_gpu::ExportRequest| fractadyne_gpu::render_export(device, queue, r, &progress, &cancel).ok();
+            let chunked = |r: &fractadyne_gpu::ExportRequest| fractadyne_gpu::render_export(device, queue, r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok();
             let (a, b) = (chunked(&small), chunked(&req));
-            let u = fractadyne_gpu::render_export_unchunked(device, queue, &req, &progress, &cancel).ok();
+            let u = fractadyne_gpu::render_export_unchunked(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_unchunked")).ok();
             let (pass, result) = match (&a, &b, &u) {
                 (Some(a), Some(b), Some(u)) if a.pixels.len() == b.pixels.len() && b.pixels.len() == u.pixels.len() => {
                     let windows = texels_differ(&a.pixels, &b.pixels);
@@ -240,7 +240,7 @@ impl crate::FractadyneApp {
         bundled.orbit_stats = alone.orbit_stats.union(crate::StatSet::GBUFFER);
         use std::sync::atomic::{AtomicBool, AtomicU32};
         let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
-        let one = |r: &fractadyne_gpu::ExportRequest| fractadyne_gpu::render_export_unchunked(device, queue, r, &progress, &cancel).ok();
+        let one = |r: &fractadyne_gpu::ExportRequest| fractadyne_gpu::render_export_unchunked(device, queue, r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_unchunked")).ok();
         let (a, b) = (one(&alone), one(&bundled));
         let (pass, result) = match (&a, &b) {
             (Some(a), Some(b)) if a.pixels.len() == b.pixels.len() => {
@@ -293,10 +293,10 @@ impl crate::FractadyneApp {
         use std::sync::atomic::{AtomicBool, AtomicU32};
         let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
         let cache = fractadyne_gpu::ExportCache::new(device);
-        let own = fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok();
-        let first = fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &cache).ok();
+        let own = fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok();
+        let first = fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &cache).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_cached")).ok();
         let (after_first, pipes_first) = (cache.counts(), cache.pipeline_counts());
-        let second = fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &cache).ok();
+        let second = fractadyne_gpu::render_export_cached(device, queue, &req, &progress, &cancel, &cache).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_cached")).ok();
         let (built, found) = cache.counts();
         let (pipes_built, pipes_found) = cache.pipeline_counts();
         let (pass, result) = match (&own, &first, &second) {
@@ -376,7 +376,7 @@ impl crate::FractadyneApp {
         use std::sync::atomic::{AtomicBool, AtomicU32};
         let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
         // ⛔Only ever in windows: refuse rather than dispatch the frame whole.
-        let r = req.trap_chunks().then(|| fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok()).flatten();
+        let r = req.trap_chunks().then(|| fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()).flatten();
         let (pass, result) = match &r {
             Some(x) => (
                 req.mode == 1

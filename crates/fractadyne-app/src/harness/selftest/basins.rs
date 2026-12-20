@@ -24,7 +24,7 @@ const N: u32 = 160;
 fn lanes(app: &mut crate::FractadyneApp, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, vp: &Viewport, julia: bool) -> Option<(Vec<f32>, Vec<f32>)> {
     let mut r = Box::new(app.lanes_request_for(vp, julia, None));
     (r.width, r.height, r.ss) = (N, N, 1);
-    let out = fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).ok()?;
+    let out = fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()?;
     (out.aux.len() == out.pixels.len()).then_some((out.pixels, out.aux))
 }
 
@@ -230,8 +230,7 @@ impl crate::FractadyneApp {
             let mut off = on.clone();
             off.cycle_stop = None;
             let run = |r: &fractadyne_gpu::ExportRequest| {
-                fractadyne_gpu::render_lanes(device, queue, r, crate::tunables::CORRECT_WORK_BUDGET)
-                    .ok()
+                fractadyne_gpu::render_lanes(device, queue, r, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
             };
             let (a, b) = (run(&on), run(&off));
             let steps = |r: &fractadyne_gpu::ExportResult| {

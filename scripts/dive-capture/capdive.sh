@@ -15,9 +15,12 @@
 #     PRIORITY   speed | quality — the auto-zoom priority (default: whatever the seed saved)
 #     TARGET     detail | misiurewicz — the auto-zoom target (default: whatever the seed saved)
 #   FRACTADYNE_BIGNUM is passed through (the reporting sessions ran `rug`; set it to match).
+set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 NAME=$1; EXE=$2; KFR=$3; SEED=${4:-$HERE/session-seed.toml}; T=${5:-26}; ITER=${6:-10000}; PRIO=$7; TARGET=$8
 [ -n "$NAME" ] && [ -f "$EXE" ] && [ -f "$KFR" ] || { echo "usage: capdive.sh NAME EXE KFR [SEED_TOML] [TIMEOUT_S] [ITER] [PRIORITY] [TARGET]" >&2; exit 2; }
+# NAME is one directory under the current one and nothing else: it is wiped below.
+case "$NAME" in */*|.|..) echo "capdive.sh: NAME must be a plain directory name, not $NAME" >&2; exit 2 ;; esac
 OUT="$PWD/$NAME"; rm -rf "$OUT"; mkdir -p "$OUT/cfg" "$OUT/frames"
 cp "$SEED" "$OUT/cfg/session.toml"
 PRIO_ARGS=""; [ -n "$PRIO" ] && PRIO_ARGS="--autopilot-priority $PRIO"

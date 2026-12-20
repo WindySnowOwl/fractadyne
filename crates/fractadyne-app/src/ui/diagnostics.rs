@@ -575,8 +575,7 @@ impl FractadyneApp {
         }
         if let Some(p) = open_artifact {
             // `file://` through the same opener the rest of the app uses for links.
-            let url = format!("file:///{}", p.display().to_string().replace('\\', "/"));
-            ctx.open_url(egui::OpenUrl::new_tab(url));
+            ctx.open_url(egui::OpenUrl::new_tab(crate::file_url::file_url(&p)));
         }
         if attach {
             self.report.include_test = true;

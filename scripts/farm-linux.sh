@@ -78,6 +78,8 @@ cmd_check() {
     command -v cc >/dev/null || missing_apt="$missing_apt build-essential"
     command -v pkg-config >/dev/null || missing_apt="$missing_apt pkg-config"
     command -v python3 >/dev/null || missing_apt="$missing_apt python3"
+    # rav1e (the AVIF export) needs nasm; linux-build.sh refuses to build without it.
+    command -v nasm >/dev/null || missing_apt="$missing_apt nasm"
     # The libraries the app links (as the CI's Linux job installs them).
     local m pkg
     for m in "gtk+-3.0:libgtk-3-dev" "xkbcommon:libxkbcommon-dev" "wayland-client:libwayland-dev" "x11:libx11-dev" "xcursor:libxcursor-dev" "xrandr:libxrandr-dev" "xi:libxi-dev"; do
@@ -87,7 +89,7 @@ cmd_check() {
     # With `apt-get update` first: on a machine whose package lists are old, the install asks the
     # mirror for versions it has since replaced and fails with 404 (seen on the test machine).
     if [ -n "$missing_apt" ]; then bad "missing packages:$missing_apt" "sudo apt-get update && sudo apt-get install -y$missing_apt"
-    else ok "git, a C toolchain, pkg-config, python3 and the -dev libraries are installed"; fi
+    else ok "git, a C toolchain, pkg-config, python3, nasm and the -dev libraries are installed"; fi
     if command -v cargo >/dev/null; then ok "Rust: $(rustc --version 2>/dev/null)"
     else bad "Rust is not installed (or not on PATH)" "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && . \"\$HOME/.cargo/env\""; fi
     if command -v vulkaninfo >/dev/null; then ok "Vulkan: $(vulkaninfo --summary 2>/dev/null | grep -m1 -E 'deviceName' | sed 's/^ *//')"

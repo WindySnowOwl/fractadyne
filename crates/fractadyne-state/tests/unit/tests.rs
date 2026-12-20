@@ -1080,3 +1080,18 @@ fn a_session_written_before_the_coloring_spec_reads_and_writes_the_same_keys() {
         }
     }
 }
+
+/// Keys the app finds unknown (an enum key this build has no reader for) join the partial-load
+/// report (CORE-10, 2026-12-19): a clean load becomes a partial one, a partial one grows, and the
+/// other statuses stand.
+#[test]
+fn unknown_keys_join_the_partial_report() {
+    let u = || vec!["coloring.trap_type (unknown value \"poitn\")".to_string()];
+    assert!(matches!(with_unknown(StateLoad::Ok, u()), StateLoad::Partial(k) if k.len() == 1));
+    assert!(matches!(with_unknown(StateLoad::Partial(vec!["aa".into()]), u()), StateLoad::Partial(k) if k.len() == 2 && k[0] == "aa"));
+    assert!(matches!(with_unknown(StateLoad::Ok, Vec::new()), StateLoad::Ok));
+    assert!(matches!(with_unknown(StateLoad::Fresh, u()), StateLoad::Fresh));
+    assert!(matches!(with_unknown(StateLoad::Unreadable, u()), StateLoad::Unreadable));
+    assert!(matches!(with_unknown(StateLoad::Newer(9), u()), StateLoad::Newer(9)));
+    assert!(with_unknown(StateLoad::Ok, u()).file_needs_keeping(), "the file is kept as it was");
+}

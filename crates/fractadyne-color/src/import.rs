@@ -378,7 +378,10 @@ pub fn parse_ggr(text: &str) -> Result<Gradient, String> {
         return Err("the file declares 0 segments".to_string());
     }
 
-    let mut segments: Vec<Segment> = Vec::with_capacity(count);
+    // Never sized from the header: a file declaring a huge count would reserve the memory before
+    // a single segment was read (and abort the app when the allocation failed). The count is still
+    // checked against the segments read, below.
+    let mut segments: Vec<Segment> = Vec::new();
     for (n, line) in lines.enumerate() {
         if line.starts_with('+') {
             return Err(format!(

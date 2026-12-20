@@ -961,6 +961,22 @@ pub fn write_exr(
     rgba: &[f32],
     metadata: Option<&str>,
 ) -> Result<(), ExportError> {
+    write_exr_with(path, width, height, rgba, metadata, srgb_to_linear)
+}
+
+/// The one RGBA EXR writer behind [`write_exr`] and [`write_exr_raw`]: `map` is applied to R, G
+/// and B (the sRGB-to-linear transfer, or nothing), alpha passes through. Written to the partial
+/// name, synced and renamed into place, as [`write_exr_channels_with`] and [`write_atomic`] do: a
+/// killed render or a second farm machine never sees a half-written frame at `path` (both callers
+/// wrote straight to `path` until 2026-12-19).
+fn write_exr_with(
+    path: &Path,
+    width: u32,
+    height: u32,
+    rgba: &[f32],
+    metadata: Option<&str>,
+    map: fn(f32) -> f32,
+) -> Result<(), ExportError> {
     use exr::prelude::*;
     let expected = width as usize * height as usize * 4;
     if rgba.len() < expected {
@@ -969,19 +985,25 @@ pub fn write_exr(
     let w = width as usize;
     let channels = SpecificChannels::rgba(|pos: Vec2<usize>| {
         let i = (pos.1 * w + pos.0) * 4;
-        (
-            srgb_to_linear(rgba[i]),
-            srgb_to_linear(rgba[i + 1]),
-            srgb_to_linear(rgba[i + 2]),
-            rgba[i + 3],
-        )
+        (map(rgba[i]), map(rgba[i + 1]), map(rgba[i + 2]), rgba[i + 3])
     });
     let mut image = Image::from_channels((width as usize, height as usize), channels);
     if let Some(meta) = metadata {
         insert_exr_meta(&mut image.attributes.other, meta);
     }
-    image.write().to_file(path)?;
-    Ok(())
+    let part = partial_path(path);
+    let written = (|| -> std::result::Result<(), ExportError> {
+        image.write().to_file(&part)?;
+        // ⚠Opened for WRITING: Windows flushes a file only through a handle that may write to
+        // it, and a read-only one fails with "Access is denied".
+        std::fs::OpenOptions::new().write(true).open(&part)?.sync_all()?;
+        std::fs::rename(&part, path)?;
+        Ok(())
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    written
 }
 
 /// Write four f32 channels to an OpenEXR **verbatim** — no clamp, no transfer curve.
@@ -1007,22 +1029,7 @@ pub fn write_exr_raw(
     rgba: &[f32],
     metadata: Option<&str>,
 ) -> Result<(), ExportError> {
-    use exr::prelude::*;
-    let expected = width as usize * height as usize * 4;
-    if rgba.len() < expected {
-        return Err(ExportError::SizeMismatch { expected, got: rgba.len() });
-    }
-    let w = width as usize;
-    let channels = SpecificChannels::rgba(|pos: Vec2<usize>| {
-        let i = (pos.1 * w + pos.0) * 4;
-        (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3])
-    });
-    let mut image = Image::from_channels((width as usize, height as usize), channels);
-    if let Some(meta) = metadata {
-        insert_exr_meta(&mut image.attributes.other, meta);
-    }
-    image.write().to_file(path)?;
-    Ok(())
+    write_exr_with(path, width, height, rgba, metadata, |v| v)
 }
 
 /// One named channel of a data EXR ([`write_exr_channels`]), `width × height` samples row-major.

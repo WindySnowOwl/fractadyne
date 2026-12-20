@@ -617,8 +617,7 @@ impl crate::FractadyneApp {
         let req = self.current_export_request_for(&vp, self.julia_mode);
         let progress = std::sync::atomic::AtomicU32::new(0);
         let cancel = std::sync::atomic::AtomicBool::new(false);
-        fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel)
-            .ok()
+        fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
             .map(|r| fractadyne_export::to_srgb8_dithered(&r.pixels, r.width))
     }
 

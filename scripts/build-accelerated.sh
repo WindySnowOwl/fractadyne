@@ -97,14 +97,14 @@ command -v "${NASM:-nasm}" >/dev/null 2>&1 || fail "nasm not found (rav1e, the A
 
 step "Building (rug + system GMP/MPFR)"
 # `use-system-libs` is the LGPL section 4(d)(1) shape. See the header.
-cargo build --release --bin fractadyne \
+cargo build --locked --release --bin fractadyne \
     --features fractadyne-core/rug \
     --features gmp-mpfr-sys/use-system-libs
 
 dir="$outdir/fractadyne-$tag-linux-x64-accelerated"
 step "Packaging into $dir"
 rm -rf "$dir"
-mkdir -p "$dir/tours" "$dir/scripts" "$dir/validation/golden" "$dir/validation/coloring" "$dir/benchmarks"
+mkdir -p "$dir/tours" "$dir/scripts" "$dir/validation/golden" "$dir/validation/coloring" "$dir/validation/replays" "$dir/benchmarks"
 cp target/release/fractadyne "$dir/"
 cp README.md CHANGELOG.md TOURS.md COLORING-HOOKS.md DIAGNOSTICS.md THIRD-PARTY-NOTICES.md \
    LICENSE-APACHE LICENSE-MIT "$dir/"
@@ -124,6 +124,9 @@ cp validation/catalog.toml "$dir/validation/"
 # The coloring matrix's view set and the view files it names (`--coloring-matrix`).
 cp validation/coloring/*.toml "$dir/validation/coloring/"
 cp validation/*.fdn "$dir/validation/"
+# The self-test's replay recordings: without them its replay group is VACUOUS (every other package
+# ships them; this one did not until 2026-12-19).
+cp validation/replays/*.jsonl "$dir/validation/replays/"
 # Every card's bench-matrix baseline (the reference card's file and the per-card ones).
 cp benchmarks/bench-matrix-baseline*.json "$dir/benchmarks/"
 cp benchmarks/coloring-matrix-baseline*.json "$dir/benchmarks/" 2>/dev/null || true

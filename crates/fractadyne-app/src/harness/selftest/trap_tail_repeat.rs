@@ -99,7 +99,7 @@ impl crate::FractadyneApp {
                 (r.width, r.height, r.ss) = (W, H, 1);
                 let render = |on: bool| {
                     fractadyne_gpu::set_cycle_check(on);
-                    fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).ok()
+                    fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 };
                 let (on, off) = (render(true), render(false));
                 fractadyne_gpu::set_cycle_check(crate::tunables::cost().cycle_check == 1);
@@ -170,7 +170,7 @@ impl crate::FractadyneApp {
         // Warmed passes, the median of three: the GPU's own time where it has timestamps.
         let timed = |on: bool| {
             fractadyne_gpu::set_cycle_check(on);
-            let (_, t) = fractadyne_gpu::render_iter_timed(device, queue, &r, 3).ok()?;
+            let (_, t) = fractadyne_gpu::render_iter_timed(device, queue, &r, 3).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_timed")).ok()?;
             let gpu: Vec<f64> = t.iter().map(|x| x[0]).filter(|g| g.is_finite() && *g > 0.0).collect();
             let mut v: Vec<f64> = if !gpu.is_empty() && gpu.len() == t.len() { gpu } else { t.iter().map(|x| x[1]).collect() };
             v.sort_by(f64::total_cmp);

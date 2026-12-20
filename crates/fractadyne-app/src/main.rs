@@ -70,6 +70,7 @@ mod color_picker;
 mod cpu_spread;
 mod error;
 mod exec_resolve;
+mod file_url;
 mod assemble;
 mod expmap_kf;
 mod expmap_render;
@@ -9553,7 +9554,10 @@ impl FractadyneApp {
         // ⭐`load_for_app`, not `load_with_status`: a file this build does not take in whole is copied
         // aside BEFORE the autosave can replace it (review 2026-11-16: one bad value cost a user every
         // setting, and a newer build's session was overwritten by an older one).
-        let (mut s, state_load, state_kept) = fractadyne_state::load_for_app();
+        // ...with the coloring's choice keys checked: one this build does not know would otherwise
+        // load as its default and say nothing (`coloring_fields::unknown_choices`).
+        let (mut s, state_load, state_kept) =
+            fractadyne_state::load_for_app_with(|s| crate::coloring_fields::unknown_choices(&s.coloring));
 
         // MPFR (accelerated build) startup state, and whether it CHANGED since the last run. A
         // change — the DLLs appearing or disappearing — is announced even when the recurring
@@ -22036,8 +22040,7 @@ impl eframe::App for FractadyneApp {
         // open would sit on it until the user next opened the window — firing a viewer for an
         // export they finished minutes ago.
         if let Some(p) = self.export.pending_open.take() {
-            let url = format!("file:///{}", p.display().to_string().replace('\\', "/"));
-            ctx.open_url(egui::OpenUrl::new_tab(url));
+            ctx.open_url(egui::OpenUrl::new_tab(crate::file_url::file_url(&p)));
         }
         // Poll a background export for completion.
         if let Some(rx) = &self.export.task {

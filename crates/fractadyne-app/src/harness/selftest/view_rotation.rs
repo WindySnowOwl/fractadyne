@@ -27,7 +27,7 @@ fn lanes_counted(app: &mut crate::FractadyneApp, device: &eframe::wgpu::Device, 
     if tiled {
         r.tile_px_max = Some(48);
     }
-    fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).ok().map(|x| (x.pixels, x.tiles_total, x.tiles_chunked))
+    fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok().map(|x| (x.pixels, x.tiles_total, x.tiles_chunked))
 }
 
 /// The lanes of `vp` in one tile (see [`lanes_counted`]).
@@ -41,7 +41,7 @@ fn colors(app: &mut crate::FractadyneApp, device: &eframe::wgpu::Device, queue: 
     let mut r = Box::new(app.current_export_request_for(vp, false));
     (r.width, r.height, r.ss) = (N, N, 1);
     let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-    fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+    fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
 }
 
 /// The texel `(x, y)` of a square frame turned by `quarters` quarter turns counterclockwise holds

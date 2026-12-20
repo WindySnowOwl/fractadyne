@@ -73,8 +73,7 @@ fn lanes(
 ) -> Option<(Vec<f32>, Vec<f32>)> {
     let mut r = Box::new(app.lanes_request_for(vp, false, None));
     (r.width, r.height, r.ss) = (N, N, 1);
-    let out = fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET)
-        .ok()?;
+    let out = fractadyne_gpu::render_lanes(device, queue, &r, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()?;
     Some((out.pixels, out.aux))
 }
 
@@ -332,13 +331,11 @@ impl crate::FractadyneApp {
             use std::sync::atomic::{AtomicBool, AtomicU32};
             let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
             let chunked =
-                fractadyne_gpu::render_export(device, queue, &small, &progress, &cancel).ok();
+                fractadyne_gpu::render_export(device, queue, &small, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok();
             let single =
-                fractadyne_gpu::render_export_unchunked(device, queue, &req, &progress, &cancel)
-                    .ok();
+                fractadyne_gpu::render_export_unchunked(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_unchunked")).ok();
             let plain =
-                fractadyne_gpu::render_export_unchunked(device, queue, &solid, &progress, &cancel)
-                    .ok();
+                fractadyne_gpu::render_export_unchunked(device, queue, &solid, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_unchunked")).ok();
             let (pass, result) = match (&chunked, &single, &plain) {
                 (Some(c), Some(s), Some(p)) => {
                     let all = s.pixels.len() / 4;
@@ -391,7 +388,7 @@ impl crate::FractadyneApp {
                 req.aa_palette = fractadyne_gpu::PaletteAa::Off;
                 req.pass_ms = Some(1.0);
                 shots.push(
-                    fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok(),
+                    fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok(),
                 );
             }
             let (pass, result) = match (&shots[0], &shots[1], &shots[2]) {

@@ -274,7 +274,7 @@ $cargoBinU = ((Join-Path $env:USERPROFILE ".cargo\bin") -replace '\\', '/') -rep
 $gitCmd = Get-Command git -ErrorAction SilentlyContinue
 if ($gitCmd) { $env:FRACTADYNE_GIT = $gitCmd.Source }
 else { Write-Host "  WARNING: git not found - the package will be stamped 'git unknown' and publish-share will refuse it" -ForegroundColor Yellow }
-$cmd = "export PATH=`"`$PATH:$cargoBinU`"; cd '$rootU' && cargo +stable-$TRIPLE build --release " +
+$cmd = "export PATH=`"`$PATH:$cargoBinU`"; cd '$rootU' && cargo +stable-$TRIPLE build --locked --release " +
        "--target $TRIPLE --bin fractadyne --features fractadyne-core/rug --features gmp-mpfr-sys/use-system-libs"
 $swapped = @()
 $buildExit = 1

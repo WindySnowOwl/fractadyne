@@ -119,8 +119,7 @@ impl crate::FractadyneApp {
                     queue,
                     &r,
                     crate::tunables::CORRECT_WORK_BUDGET,
-                )
-                .ok()
+                ).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 .map(|o| (o.pixels, o.aux))
             };
             // The basins' frame reads its aux plane (the settled lanes); a solid inside writes none,

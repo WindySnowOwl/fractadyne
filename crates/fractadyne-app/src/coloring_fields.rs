@@ -58,6 +58,28 @@ fn transfer_keys() -> Vec<&'static str> {
     fractadyne_core::coloring::Transfer::ALL.iter().map(|t| t.key()).collect()
 }
 
+/// The choice fields whose stored key is none this build knows (a misspelled or a future key), as
+/// the session's partial-load report names them: the enum readers (`from_key`, `parse_key(..)
+/// .unwrap_or_default()`) take such a key as their default without a word, so a user saw another
+/// picture and no warning (hygiene review 2026-12-19, CORE-10). A field's "none" is never unknown:
+/// an empty key, or whatever a default spec reads for the field (`palette_mode` reads "off" for
+/// the plain palette, which the writer leaves out and the choices do not list). Named by the
+/// table's keys, the view file's (`coloring.trap`), which a session file spells `trap_type`.
+pub(crate) fn unknown_choices(s: &ColoringSpec) -> Vec<String> {
+    let none = ColoringSpec::default();
+    FIELDS
+        .iter()
+        .filter_map(|f| match f.access {
+            Access::Choice(get, _, choices) => {
+                let v = get(s);
+                (!v.is_empty() && v != get(&none) && !choices().contains(&v))
+                    .then(|| format!("coloring.{} (unknown value {v:?})", f.key))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// The statistics' keys, for the band texture (E1) and the statistic layer (E3).
 fn band_texture_keys() -> Vec<&'static str> {
     BandTexture::ALL.iter().map(|b| b.key()).collect()

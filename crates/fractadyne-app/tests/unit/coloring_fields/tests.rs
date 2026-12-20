@@ -196,3 +196,19 @@ fn the_trap_method_keeps_its_trap_with_any_inside() {
     let smooth = ColoringSpec { color_method: "smooth".into(), trap_type: "star".into(), ..Default::default() };
     assert!(!view_lines(&smooth).contains("trap="), "{}", view_lines(&smooth));
 }
+
+/// A stored choice key this build does not know is named for the session's partial-load report
+/// (CORE-10, 2026-12-19); a known key and an empty one (none, where a field allows it) are not.
+#[test]
+fn an_unknown_choice_key_is_named_and_a_known_or_empty_one_is_not() {
+    let mut s = ColoringSpec::default();
+    assert!(unknown_choices(&s).is_empty(), "{:?}", unknown_choices(&s));
+    s.trap_type = "poitn".into();
+    s.color_method = "smoth".into();
+    s.band_texture = String::new();
+    let u = unknown_choices(&s);
+    assert_eq!(u.len(), 2, "{u:?}");
+    // Named by the field table's keys, the view file's (`method`, `trap`), not the struct's.
+    assert!(u.contains(&"coloring.method (unknown value \"smoth\")".to_string()), "{u:?}");
+    assert!(u.contains(&"coloring.trap (unknown value \"poitn\")".to_string()), "{u:?}");
+}

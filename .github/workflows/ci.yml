@@ -33,7 +33,7 @@ jobs:
       - run: rustup default stable
       # fractadyne-core and fractadyne-state are pure Rust (no GUI/GPU/system deps), so they
       # test cleanly on Linux. Release build keeps the bignum tests fast.
-      - run: cargo test -p fractadyne-core -p fractadyne-state --release
+      - run: cargo test --locked -p fractadyne-core -p fractadyne-state --release
 
   # The optional MPFR backend. It exists precisely BECAUSE it cannot be built on the Windows MSVC
   # target the rest of the project uses, so if it is not exercised here it is not exercised at all
@@ -63,13 +63,13 @@ jobs:
       # bulk of a first build. It is set in the workspace manifest; this comment is here because a
       # slow job is the symptom someone will come looking for.
       - name: Test with the rug backend
-        run: cargo test -p fractadyne-core --release --features rug
+        run: cargo test --locked -p fractadyne-core --release --features rug
       # The cost table, and a second independent check of byte-identity: --bench-bignum runs every
       # compiled-in backend over the same work in one process and exits non-zero if any row's
       # orbits differ. Informational as a NUMBER (a shared CI runner is not a benchmark machine),
       # load-bearing as a CHECK.
       - name: Backend A/B (identity is gating; timings are informational)
-        run: cargo run -p fractadyne-app --release --features fractadyne-core/rug -- --bench-bignum --iters 0.15
+        run: cargo run --locked -p fractadyne-app --release --features fractadyne-core/rug -- --bench-bignum --iters 0.15
         env:
           FRACTADYNE_NO_SOUND: "1"
 
@@ -89,7 +89,7 @@ jobs:
           $d = @("$env:ProgramFiles\NASM", "$env:LOCALAPPDATA\bin\NASM") | Where-Object { Test-Path "$_\nasm.exe" } | Select-Object -First 1
           if (-not $d) { Write-Host "::error::nasm.exe not found after installing it."; exit 1 }
           Add-Content $env:GITHUB_PATH $d
-      - run: cargo build --workspace
+      - run: cargo build --locked --workspace
 
   # The GUI/GPU crates have never been compiled on Linux — `test` above only covers the two pure
   # ones. This is the job that answers "how far is a Linux build?", and it is deliberately pinned
@@ -113,7 +113,7 @@ jobs:
             libgtk-3-dev libxkbcommon-dev libwayland-dev \
             libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
             mesa-vulkan-drivers vulkan-tools xvfb libxkbcommon-x11-0 nasm
-      - run: cargo build --workspace --release
+      - run: cargo build --locked --workspace --release
       # INFORMATIONAL, never a gate. Software Vulkan is not the target and the goldens are exact
       # image comparisons, so failures here say "this is what a GPU-less Linux run looks like",
       # not "the port is broken". `|| true` keeps the job's verdict about COMPILATION.

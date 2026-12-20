@@ -107,7 +107,7 @@ fn export(device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, req: &Expo
     match fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel) {
         Ok(x) => x.pixels,
         Err(e) => {
-            eprintln!("[selftest] GPU ERROR (render_export): {e}");
+            crate::harness::selftest::gpu_error(&e, "render_export");
             Vec::new()
         }
     }
@@ -226,7 +226,7 @@ impl crate::FractadyneApp {
             let (main, aux) = match lanes {
                 Ok(l) => (l.pixels, l.aux),
                 Err(e) => {
-                    eprintln!("[selftest] GPU ERROR (render_lanes): {e}");
+                    crate::harness::selftest::gpu_error(&e, "render_lanes");
                     (Vec::new(), Vec::new())
                 }
             };
@@ -263,8 +263,8 @@ impl crate::FractadyneApp {
         let idx: Vec<usize> = (0..600).map(|k| (k * 7919) % (n * n)).collect();
         let coords: Vec<[u32; 2]> = idx.iter().map(|&i| [(i % n) as u32, (i / n) as u32]).collect();
         let budget = crate::tunables::CORRECT_WORK_BUDGET;
-        let tiled = fractadyne_gpu::render_iter_tiled_aux(device, queue, &base, budget, None, None, None).ok();
-        let gathered = fractadyne_gpu::render_iter_gather(device, queue, &base, &coords, budget, None).ok();
+        let tiled = fractadyne_gpu::render_iter_tiled_aux(device, queue, &base, budget, None, None, None).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_tiled_aux")).ok();
+        let gathered = fractadyne_gpu::render_iter_gather(device, queue, &base, &coords, budget, None).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_gather")).ok();
         let (mut differ, mut with_angle) = (usize::MAX, 0usize);
         if let (Some(t), Some(g)) = (&tiled, &gathered) {
             if g.aux.len() == idx.len() * 4 && t.aux.len() == n * n * 4 {
@@ -292,7 +292,7 @@ impl crate::FractadyneApp {
         const STEEPEST: f64 = 2_500.0;
         let mut flagging = base.clone();
         flagging.glitch_on = 1;
-        let before = fractadyne_gpu::render_iter_tiled_aux(device, queue, &flagging, budget, None, None, None).ok();
+        let before = fractadyne_gpu::render_iter_tiled_aux(device, queue, &flagging, budget, None, None, None).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_tiled_aux")).ok();
         let fixed = self.render_corrected_iter(device, queue, &vp, true, N, N, 40, Some(&base), crate::render::CorrectionBudget::UNBOUNDED);
         let (mut flagged, mut judged, mut right, mut before_right) = (0usize, 0usize, 0usize, 0usize);
         let mut missing = usize::MAX;

@@ -385,26 +385,54 @@ struct GroupTally {
     refused: u64,
     reported: u64,
     skipped: u64,
+    /// Renders that failed with a GPU error while the group ran ([`RENDER_ERRORS`]).
+    errors: u64,
 }
 
-/// The group open now: its tag and the refusal / reported / skipped counts when it opened.
-static GROUP_OPEN: std::sync::Mutex<Option<(String, u64, u64, u64)>> = std::sync::Mutex::new(None);
+/// The group open now: its tag and the counters' readings when it opened, so [`close_group`] can
+/// take the differences.
+struct GroupOpen {
+    tag: String,
+    refused: u64,
+    reported: u64,
+    skipped: u64,
+    errors: u64,
+}
+static GROUP_OPEN: std::sync::Mutex<Option<GroupOpen>> = std::sync::Mutex::new(None);
 /// Closed groups, one row per tag (a tag that opens again adds to its row), in first-seen order.
 static GROUP_TALLIES: std::sync::Mutex<Vec<GroupTally>> = std::sync::Mutex::new(Vec::new());
 /// Checks pushed, and of them skipped (`push_ran`).
 static REPORTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static SKIPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Renders that failed with a GPU error (`GPU ERROR` in the log). ⭐Each counts as one more check
+/// the run did not pass: many checks report only when their render succeeds (`if let Some(px) =
+/// render(..)`), so a wgpu error left no row behind, the suite shrank by that check and the
+/// verdict stayed green (hygiene review 2026-12-19, HRN-14). A failed golden shows in its own row
+/// and here.
+pub(crate) static RENDER_ERRORS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A render that failed: the `[selftest] GPU ERROR (what): e` line it always printed, and one more
+/// in [`RENDER_ERRORS`], unless the slow-GPU guard refused the pass (`TooSlowForThisGpu`): a
+/// refusal is the guard's own count and makes its group INCOMPLETE, not a failed check, since an
+/// uncalibrated card is allowed them. Every render site here and in the group files calls this.
+pub(crate) fn gpu_error(e: &fractadyne_gpu::GpuError, what: &str) {
+    if !matches!(e, fractadyne_gpu::GpuError::TooSlowForThisGpu { .. }) {
+        RENDER_ERRORS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    eprintln!("[selftest] GPU ERROR ({what}): {e}");
+}
 
 /// Close the open group, if any, into [`GROUP_TALLIES`].
 fn close_group() {
     use std::sync::atomic::Ordering::Relaxed;
     let open = GROUP_OPEN.lock().unwrap_or_else(|e| e.into_inner()).take();
-    if let Some((tag, r0, n0, s0)) = open {
+    if let Some(o) = open {
         let t = GroupTally {
-            tag,
-            refused: fractadyne_gpu::dispatch_guard::refusals() - r0,
-            reported: REPORTED.load(Relaxed) - n0,
-            skipped: SKIPPED.load(Relaxed) - s0,
+            tag: o.tag,
+            refused: fractadyne_gpu::dispatch_guard::refusals() - o.refused,
+            reported: REPORTED.load(Relaxed) - o.reported,
+            skipped: SKIPPED.load(Relaxed) - o.skipped,
+            errors: RENDER_ERRORS.load(Relaxed) - o.errors,
         };
         let mut groups = GROUP_TALLIES.lock().unwrap_or_else(|e| e.into_inner());
         add_tally(&mut groups, t);
@@ -418,6 +446,7 @@ fn add_tally(groups: &mut Vec<GroupTally>, t: GroupTally) {
             g.refused += t.refused;
             g.reported += t.reported;
             g.skipped += t.skipped;
+            g.errors += t.errors;
         }
         None => groups.push(t),
     }
@@ -427,18 +456,19 @@ fn add_tally(groups: &mut Vec<GroupTally>, t: GroupTally) {
 fn enter_group(tag: &str) {
     use std::sync::atomic::Ordering::Relaxed;
     close_group();
-    *GROUP_OPEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((
-        tag.to_string(),
-        fractadyne_gpu::dispatch_guard::refusals(),
-        REPORTED.load(Relaxed),
-        SKIPPED.load(Relaxed),
-    ));
+    *GROUP_OPEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(GroupOpen {
+        tag: tag.to_string(),
+        refused: fractadyne_gpu::dispatch_guard::refusals(),
+        reported: REPORTED.load(Relaxed),
+        skipped: SKIPPED.load(Relaxed),
+        errors: RENDER_ERRORS.load(Relaxed),
+    });
 }
 
-/// The groups the guard refused a pass in, the goldens aside (each golden reports a row whatever
-/// happens to its render).
+/// The groups the guard refused a pass in, or a render failed with a GPU error in, the goldens
+/// aside (each golden reports a row whatever happens to its render).
 fn incomplete_groups(groups: &[GroupTally]) -> Vec<GroupTally> {
-    groups.iter().filter(|g| g.refused > 0 && g.tag != "goldens").cloned().collect()
+    groups.iter().filter(|g| (g.refused > 0 || g.errors > 0) && g.tag != "goldens").cloned().collect()
 }
 
 /// One row of the validation report.
@@ -718,7 +748,7 @@ fn st_render_iter(
     match fractadyne_gpu::render_iter(device, queue, req) {
         Ok(r) => Some(r.pixels),
         Err(e) => {
-            eprintln!("[selftest] GPU ERROR (render_iter): {e}");
+            crate::harness::selftest::gpu_error(&e, "render_iter");
             None
         }
     }
@@ -966,7 +996,7 @@ impl FractadyneApp {
             match fractadyne_gpu::render_iter(device, queue, req) {
                 Ok(r) => Some(r.pixels),
                 Err(e) => {
-                    eprintln!("[selftest] GPU ERROR (render_iter): {e}");
+                    crate::harness::selftest::gpu_error(&e, "render_iter");
                     None
                 }
             }
@@ -1223,7 +1253,7 @@ impl FractadyneApp {
                 let single = render(&req);
                 note_request(&format!("render_iter_chunked, chunk {chunk}"), &req);
                 let chunked = fractadyne_gpu::render_iter_chunked(device, queue, &req, *chunk)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_chunked): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked"))
                     .ok();
                 let (pass, result) = if req.mode != *want_mode {
                     // Not "the arithmetic differs" — the case did not test what it is named after,
@@ -1315,7 +1345,7 @@ impl FractadyneApp {
                 let mut all_zero = control.is_some() && req.mode == mode;
                 for k in [2u32, 3, 4, 8] {
                     let s = fractadyne_gpu::render_iter_split(device, queue, &req, k, None)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_split): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_split"))
                         .ok();
                     match (&control, &s) {
                         (Some(c), Some(s)) if c.len() == s.pixels.len() => {
@@ -1344,7 +1374,7 @@ impl FractadyneApp {
                     .filter(|&(x, y)| (x / 16 + y / 16) % k == j)
                     .count();
                 let one = fractadyne_gpu::render_iter_split(device, queue, &req, k, Some(j))
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_split, one set): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_split, one set"))
                     .ok();
                 let (pass, result) = match (&one, &control) {
                     (Some(o), Some(c)) => {
@@ -1404,7 +1434,7 @@ impl FractadyneApp {
                 (0..3)
                     .filter_map(|_| {
                         fractadyne_gpu::render_iter_split(device, queue, &req, k, Some(j))
-                            .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_split, cost): {e}"))
+                            .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_split, cost"))
                             .ok()
                             .map(|r| r.iterate_ms)
                     })
@@ -1438,7 +1468,7 @@ impl FractadyneApp {
             let mut walls = [f64::NAN; 2];
             for (i, (label, tiles)) in [("full-screen triangle", false), ("split tile geometry", true)].into_iter().enumerate() {
                 let t = fractadyne_gpu::time_iter_pass(device, queue, &req, tiles, 3)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (time_iter_pass): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "time_iter_pass"))
                     .unwrap_or_default();
                 let ts = median(t.iter().map(|r| r[0]).collect());
                 let wall = median(t.iter().map(|r| r[1]).collect());
@@ -1475,7 +1505,7 @@ impl FractadyneApp {
             const GEO_PAIRS: usize = 7;
             let wall = |tiles: bool| {
                 fractadyne_gpu::time_iter_pass(device, queue, &req, tiles, 1)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (time_iter_pass): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "time_iter_pass"))
                     .ok()
                     .and_then(|t| t.first().map(|r| r[1]))
             };
@@ -1572,7 +1602,7 @@ impl FractadyneApp {
             let ([on, off], [on_ms, off_ms]) = (pictures, ms);
             let faster = speed_rounds::median_ratio(&off_ms, &on_ms);
             fractadyne_gpu::set_cycle_check(true);
-            let walk = fractadyne_gpu::render_iter_chunked(device, queue, &req, 3_000).ok();
+            let walk = fractadyne_gpu::render_iter_chunked(device, queue, &req, 3_000).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked")).ok();
             fractadyne_gpu::set_cycle_check(crate::tunables::cost().cycle_check == 1);
             let differ = |a: &[f32], b: &[f32]| a.iter().zip(b).filter(|(x, y)| x.to_bits() != y.to_bits()).count();
             let (pass, result) = match (&on, &off, &walk) {
@@ -1653,12 +1683,12 @@ impl FractadyneApp {
             let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
             let colored = |on: bool| {
                 fractadyne_gpu::set_cycle_check(on);
-                fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok()
+                fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
             };
             let timed = |on: bool| {
                 fractadyne_gpu::set_cycle_check(on);
                 let t0 = std::time::Instant::now();
-                let r = fractadyne_gpu::render_iter(device, queue, &req).ok();
+                let r = fractadyne_gpu::render_iter(device, queue, &req).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter")).ok();
                 let wall = t0.elapsed().as_secs_f64() * 1000.0;
                 let ms = r.as_ref().map_or(wall, |r| if r.iterate_ms > 0.0 { r.iterate_ms } else { wall });
                 (r, ms)
@@ -1728,10 +1758,10 @@ impl FractadyneApp {
             req.ss = 1;
             (self.fractal, self.julia_mode, self.julia_c, self.render_cfg.max_iter, self.render_cfg.auto_iter, self.coloring.color_method) = saved;
             fractadyne_gpu::set_honest_step(false);
-            let off = fractadyne_gpu::render_iter(device, queue, &req).ok();
+            let off = fractadyne_gpu::render_iter(device, queue, &req).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter")).ok();
             fractadyne_gpu::set_honest_step(true);
-            let on = fractadyne_gpu::render_iter(device, queue, &req).ok();
-            let walk = fractadyne_gpu::render_iter_chunked(device, queue, &req, 300).ok();
+            let on = fractadyne_gpu::render_iter(device, queue, &req).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter")).ok();
+            let walk = fractadyne_gpu::render_iter_chunked(device, queue, &req, 300).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked")).ok();
             fractadyne_gpu::set_honest_step(crate::tunables::cost().honest_step == 1);
             // z^8 + c in double precision from the pixel's center, as the shader maps it.
             let escapes_f64 = |i: usize| -> bool {
@@ -1817,16 +1847,16 @@ impl FractadyneApp {
             (self.fractal, self.julia_mode, self.julia_c, self.render_cfg.max_iter, self.render_cfg.auto_iter, self.coloring.color_method) = saved;
             let without = |q: &fractadyne_gpu::ExportRequest| fractadyne_gpu::ExportRequest { crit: std::sync::Arc::new(Vec::new()), ..q.clone() };
             let fe = fractadyne_gpu::ExportRequest { mode: 2, ..req.clone() };
-            let render = |q: &fractadyne_gpu::ExportRequest| fractadyne_gpu::render_iter(device, queue, q).ok();
+            let render = |q: &fractadyne_gpu::ExportRequest| fractadyne_gpu::render_iter(device, queue, q).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter")).ok();
             let (on0, off0, on2, off2) = (render(&req), render(&without(&req)), render(&fe), render(&without(&fe)));
-            let walk0 = fractadyne_gpu::render_iter_chunked(device, queue, &req, 64).ok();
-            let walk2 = fractadyne_gpu::render_iter_chunked(device, queue, &fe, 64).ok();
+            let walk0 = fractadyne_gpu::render_iter_chunked(device, queue, &req, 64).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked")).ok();
+            let walk2 = fractadyne_gpu::render_iter_chunked(device, queue, &fe, 64).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked")).ok();
             // Floatexp's OWN steps: at this depth every mode-2 step runs in the df32 tail (|δz| ≥
             // 2^-50), so its rebase sites run only with the tail off — as they do at the depths a
             // deep Julia view reaches (mutant J2 survived the tail-on cases alone).
             fractadyne_gpu::set_tail_df32(false);
             let (on2t, off2t) = (render(&fe), render(&without(&fe)));
-            let walk2t = fractadyne_gpu::render_iter_chunked(device, queue, &fe, 64).ok();
+            let walk2t = fractadyne_gpu::render_iter_chunked(device, queue, &fe, 64).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked")).ok();
             fractadyne_gpu::set_tail_df32(crate::tunables::cost().tail_df32 == 1);
             // z² + c in double precision from the pixel's center, as the shader maps it, to the
             // shader's escape (|z| > 256) and smooth count (N + 1 − log2 log2 |z|).
@@ -1975,10 +2005,10 @@ impl FractadyneApp {
                 let cancel = AtomicBool::new(false);
                 let both = |r: &fractadyne_gpu::ExportRequest| {
                     let a = fractadyne_gpu::render_export(device, queue, r, &progress, &cancel)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export"))
                         .ok();
                     let b = fractadyne_gpu::render_export_unchunked(device, queue, r, &progress, &cancel)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export_unchunked): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_unchunked"))
                         .ok();
                     (a, b)
                 };
@@ -2021,10 +2051,10 @@ impl FractadyneApp {
                 // Same claim for `render_iter_tiled` (the normalized export's pass 1): raw
                 // iteration buffer against the trusted single-dispatch `render_iter`.
                 let t = fractadyne_gpu::render_iter_tiled(device, queue, &req, 20_000_000_000, None, None, None)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_tiled): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_tiled"))
                     .ok();
                 let u = fractadyne_gpu::render_iter(device, queue, &req)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter"))
                     .ok();
                 let (pass, result) = match (&t, &u) {
                     (Some(t), Some(u)) if t.pixels.len() == u.pixels.len() => {
@@ -2062,11 +2092,11 @@ impl FractadyneApp {
                 occ_req.width = OCC_N;
                 occ_req.height = OCC_N;
                 let o = fractadyne_gpu::render_export(device, queue, &occ_req, &progress, &cancel)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export, occupancy): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export, occupancy"))
                     .ok();
                 let occ_ctl =
                     fractadyne_gpu::render_export_unchunked(device, queue, &occ_req, &progress, &cancel)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export_unchunked, occupancy): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_unchunked, occupancy"))
                         .ok();
                 let (pass, result) = match (&o, &occ_ctl) {
                     (Some(o), Some(b)) if o.pixels.len() == b.pixels.len() => {
@@ -2110,11 +2140,11 @@ impl FractadyneApp {
                 pack_req.width = PACK_N;
                 pack_req.height = PACK_N;
                 let packed = fractadyne_gpu::render_export(device, queue, &pack_req, &progress, &cancel)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export, packed): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export, packed"))
                     .ok();
                 fractadyne_gpu::set_tile_pack(false);
                 let flat = fractadyne_gpu::render_export(device, queue, &pack_req, &progress, &cancel)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export, unpacked): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export, unpacked"))
                     .ok();
                 fractadyne_gpu::set_tile_pack(crate::tunables::cost().tile_pack == 1);
                 // Twice through one device's cache (`ExportCache`: the method sheet's and the second
@@ -2122,11 +2152,11 @@ impl FractadyneApp {
                 // them, and both draw the packed picture (2026-12-04).
                 let cache = fractadyne_gpu::ExportCache::new(device);
                 let cached_a = fractadyne_gpu::render_export_cached(device, queue, &pack_req, &progress, &cancel, &cache)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export_cached, first): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_cached, first"))
                     .ok();
                 let packers_first = cache.packer_counts();
                 let cached_b = fractadyne_gpu::render_export_cached(device, queue, &pack_req, &progress, &cancel, &cache)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export_cached, second): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_cached, second"))
                     .ok();
                 let packers = cache.packer_counts();
                 let (pass, result) = match (&packed, &flat, &cached_a, &cached_b) {
@@ -2217,7 +2247,7 @@ impl FractadyneApp {
             };
             let local = |r: &fractadyne_gpu::ExportRequest| {
                 fractadyne_gpu::render_export(device, queue, r, &progress, &cancel)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export, worker case): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export, worker case"))
                     .ok()
             };
             let mine = local(&req).map(crate::gpu_worker::sample_of);
@@ -2414,7 +2444,7 @@ impl FractadyneApp {
             {
                 let mut s1 = s.clone();
                 s1.ss = 1;
-                let alone = fractadyne_gpu::render_iter_tiled(device, queue, &s1, 20_000_000_000, None, None, None).ok();
+                let alone = fractadyne_gpu::render_iter_tiled(device, queue, &s1, 20_000_000_000, None, None, None).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_tiled")).ok();
                 let split = twin.as_ref().map_err(|e| e.clone()).and_then(|t| {
                     fractadyne_gpu::render_iter_multi_with(&[(device, queue), (&t.device, &t.queue)], &[0, t.compile_tag], &s1, &progress, &cancel, true)
                         .map_err(|e| e.to_string())
@@ -2459,8 +2489,7 @@ impl FractadyneApp {
                     None,
                     None,
                     None,
-                )
-                .ok();
+                ).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_tiled_aux")).ok();
                 let split = twin.as_ref().map_err(|e| e.clone()).and_then(|t| {
                     fractadyne_gpu::render_iter_multi_with(
                         &[(device, queue), (&t.device, &t.queue)],
@@ -3175,10 +3204,10 @@ impl FractadyneApp {
             let progress = AtomicU32::new(0);
             let cancel = AtomicBool::new(false);
             let a = engaged
-                .then(|| fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok())
+                .then(|| fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok())
                 .flatten();
             let b = engaged
-                .then(|| fractadyne_gpu::render_export_unchunked(device, queue, &req, &progress, &cancel).ok())
+                .then(|| fractadyne_gpu::render_export_unchunked(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_unchunked")).ok())
                 .flatten();
             let took = a.as_ref().map_or(0, |r| r.counters[fractadyne_gpu::CTR_RENORM]);
             let (pass, result) = match (&a, &b) {
@@ -3204,11 +3233,11 @@ impl FractadyneApp {
             // pixel that takes more, so pixels pause there and resume from state.
             let mut windows = Vec::new();
             let w = if engaged {
-                fractadyne_gpu::render_iter_chunked_timed(device, queue, &req, 40_000, &mut windows).ok()
+                fractadyne_gpu::render_iter_chunked_timed(device, queue, &req, 40_000, &mut windows).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked_timed")).ok()
             } else {
                 None
             };
-            let u = engaged.then(|| fractadyne_gpu::render_iter(device, queue, &req).ok()).flatten();
+            let u = engaged.then(|| fractadyne_gpu::render_iter(device, queue, &req).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter")).ok()).flatten();
             let (pass, result) = match (&w, &u) {
                 (Some(w), Some(u)) if w.pixels.len() == u.pixels.len() => {
                     let diffs = bit_exact(&w.pixels, &u.pixels);
@@ -3260,16 +3289,16 @@ impl FractadyneApp {
             // A breadcrumb between the three 1024² renders: each stamps liveness, so a GPU shared
             // with another application (one full run took 19 s here, against 2.5) cannot read as a
             // wedged frame loop to the watchdog.
-            let a = tree.then(|| fractadyne_gpu::render_export(device, queue, &ureq, &progress, &cancel).ok()).flatten();
+            let a = tree.then(|| fractadyne_gpu::render_export(device, queue, &ureq, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()).flatten();
             crate::diag::breadcrumb("selftest: u-space BLA, chunked render done".into());
             let b = tree
-                .then(|| fractadyne_gpu::render_export_unchunked(device, queue, &ureq, &progress, &cancel).ok())
+                .then(|| fractadyne_gpu::render_export_unchunked(device, queue, &ureq, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export_unchunked")).ok())
                 .flatten();
             crate::diag::breadcrumb("selftest: u-space BLA, single dispatch done".into());
             let mut plain_req = ureq.clone();
             plain_req.rn_bla = std::sync::Arc::new(Vec::new());
             let c = tree
-                .then(|| fractadyne_gpu::render_export(device, queue, &plain_req, &progress, &cancel).ok())
+                .then(|| fractadyne_gpu::render_export(device, queue, &plain_req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok())
                 .flatten();
             let (pass, result) = match (&a, &b, &c) {
                 (Some(a), Some(b), Some(c)) if a.pixels.len() == b.pixels.len() => {
@@ -3976,7 +4005,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::render_export(device, queue, req, &progress, &cancel) {
                     Ok(r) => Some(r.pixels),
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                        crate::harness::selftest::gpu_error(&e, "render_export");
                         None
                     }
                 }
@@ -4054,7 +4083,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::render_export(device, queue, req, &progress, &cancel) {
                     Ok(r) => Some(r.pixels),
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                        crate::harness::selftest::gpu_error(&e, "render_export");
                         None
                     }
                 }
@@ -4148,8 +4177,7 @@ impl FractadyneApp {
             let lanes: Vec<Vec<[f32; 4]>> = reqs
                 .iter()
                 .map(|req| {
-                    fractadyne_gpu::render_lanes(device, queue, req, crate::tunables::CORRECT_WORK_BUDGET)
-                        .ok()
+                    fractadyne_gpu::render_lanes(device, queue, req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                         .map(|r| r.pixels.chunks_exact(4).map(|t| [t[0], t[1], t[2], t[3]]).collect())
                         .unwrap_or_default()
                 })
@@ -4209,7 +4237,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::color_iter_buffer(device, queue, req, iter) {
                     Ok(r) => Some(r.pixels),
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (color_iter_buffer): {e}");
+                        crate::harness::selftest::gpu_error(&e, "color_iter_buffer");
                         None
                     }
                 }
@@ -4277,7 +4305,7 @@ impl FractadyneApp {
             let cancel = AtomicBool::new(false);
             let r = if req.mode == 0 {
                 fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export mode 0): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export mode 0"))
                     .ok()
             } else {
                 None
@@ -4927,7 +4955,7 @@ impl FractadyneApp {
                     let mut g = with_ref(0.45 * span, 0.35 * span);
                     g.glitch_on = 1;
                     let tiled = fractadyne_gpu::render_iter_tiled(device, queue, &g, 2_000_000_000, None, None, None)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_tiled): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_tiled"))
                         .ok();
                     if let (Some(single), Some(t)) = (render(&g), &tiled) {
                         let flagged = |px: &[f32]| px.iter().step_by(4).filter(|&&r| r < -1.5).count();
@@ -4964,7 +4992,7 @@ impl FractadyneApp {
                     let mut g = with_ref(0.45 * span, 0.35 * span);
                     g.glitch_on = 1;
                     let full = fractadyne_gpu::render_iter_tiled(device, queue, &g, 2_000_000_000, None, None, None)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_tiled): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_tiled"))
                         .ok();
                     let nn = N as usize;
                     let npx = nn * nn;
@@ -4974,7 +5002,7 @@ impl FractadyneApp {
                         idx.iter().map(|&i| [(i % nn) as u32, (i / nn) as u32]).collect();
                     let gather = |budget| {
                         fractadyne_gpu::render_iter_gather(device, queue, &g, &coords, budget, None)
-                            .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_gather): {e}"))
+                            .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_gather"))
                             .ok()
                     };
                     if let (Some(f), Some(one), Some(many)) = (&full, gather(2_000_000_000), gather(1)) {
@@ -5283,7 +5311,7 @@ impl FractadyneApp {
                 let (progress, cancel) = (AtomicU32::new(0), AtomicBool::new(false));
                 let plain = |r: &fractadyne_gpu::ExportRequest| {
                     fractadyne_gpu::render_export(device, queue, r, &progress, &cancel)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_export): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export"))
                         .ok()
                 };
                 let applies = self.correction_wanted(false);
@@ -6131,7 +6159,7 @@ impl FractadyneApp {
                 let single = st_render_iter(device, queue, &req);
                 let mut passes = Vec::new();
                 let chunked = fractadyne_gpu::render_iter_chunked_timed(device, queue, &req, 64, &mut passes)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_chunked_timed): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked_timed"))
                     .ok();
                 let (pass, result) = match (&single, &chunked) {
                     (Some(a), Some(r)) if a.len() == r.pixels.len() => {
@@ -6831,7 +6859,7 @@ impl FractadyneApp {
                     let window = if budget > 60 { 517 } else { 17 };
                     let mut passes = Vec::new();
                     let fe_chunked = fractadyne_gpu::render_iter_chunked_timed(device, queue, &fe_req, window, &mut passes)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_chunked, custom floatexp): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked, custom floatexp"))
                         .ok();
                     fractadyne_gpu::set_tail_df32(true);
                     let (Some(fe_single), Some(fe_chunked)) = (fe_single, fe_chunked) else { continue };
@@ -7055,7 +7083,7 @@ impl FractadyneApp {
                 let single = st_render_iter(device, queue, &req);
                 let mut passes = Vec::new();
                 let chunked = fractadyne_gpu::render_iter_chunked_timed(device, queue, &req, window, &mut passes)
-                    .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter_chunked, custom): {e}"))
+                    .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_chunked, custom"))
                     .ok();
                 let (pass, result) = match (&single, &chunked) {
                     _ if req.mode != want_mode || req.custom.is_none() => {
@@ -7863,7 +7891,7 @@ impl FractadyneApp {
                 });
                 match (
                     fractadyne_gpu::render_iter(device, queue, &on)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter"))
                         .ok(),
                     st_render_iter(device, queue, &off),
                 ) {
@@ -7951,7 +7979,7 @@ impl FractadyneApp {
                 let threshold = "bla engaged, every pixel interior in both, ≥ 5 skips a pixel";
                 match (
                     fractadyne_gpu::render_iter(device, queue, &on)
-                        .map_err(|e| eprintln!("[selftest] GPU ERROR (render_iter): {e}"))
+                        .map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter"))
                         .ok(),
                     st_render_iter(device, queue, &off),
                 ) {
@@ -8018,7 +8046,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::render_export(device, queue, req, &prog, &cancel) {
                     Ok(r) => Some(r.pixels),
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                        crate::harness::selftest::gpu_error(&e, "render_export");
                         None
                     }
                 }
@@ -8332,7 +8360,7 @@ impl FractadyneApp {
             let prog = std::sync::atomic::AtomicU32::new(0);
             let cancel = std::sync::atomic::AtomicBool::new(false);
             let rex = |req: &fractadyne_gpu::ExportRequest| {
-                fractadyne_gpu::render_export(device, queue, req, &prog, &cancel).ok().map(|r| r.pixels)
+                fractadyne_gpu::render_export(device, queue, req, &prog, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|r| r.pixels)
             };
             // The stripe TAIL is a case of its own, and approximate: its window weighs the last
             // iterations before the seed, where each pixel has drifted from the reference the
@@ -8620,7 +8648,7 @@ impl FractadyneApp {
                     let px = |r: &fractadyne_gpu::ExportRequest| match fractadyne_gpu::render_export(device, queue, r, &progress, &cancel) {
                         Ok(x) => Some(x.pixels),
                         Err(e) => {
-                            eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                            crate::harness::selftest::gpu_error(&e, "render_export");
                             None
                         }
                     };
@@ -8737,7 +8765,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel) {
                     Ok(x) => Some(x.pixels),
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                        crate::harness::selftest::gpu_error(&e, "render_export");
                         None
                     }
                 }
@@ -8867,7 +8895,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel) {
                     Ok(x) => Some(x.pixels),
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                        crate::harness::selftest::gpu_error(&e, "render_export");
                         None
                     }
                 }
@@ -9020,7 +9048,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel) {
                     Ok(x) => Some(x.pixels),
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                        crate::harness::selftest::gpu_error(&e, "render_export");
                         None
                     }
                 }
@@ -9154,7 +9182,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel) {
                     Ok(x) => Some(x.pixels),
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                        crate::harness::selftest::gpu_error(&e, "render_export");
                         None
                     }
                 }
@@ -9248,7 +9276,7 @@ impl FractadyneApp {
             req.width = w;
             req.height = h;
             req.ss = 1;
-            let lanes = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET).ok();
+            let lanes = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok();
             let follows = match (&lanes, &none, &stripe, &full) {
                 (Some(l), Some(n), Some(g), Some(f)) if l.aux.len() == f.len() && l.pixels.len() == f.len() && n.len() == f.len() && g.len() == f.len() => {
                     use fractadyne_core::coloring::{gloss_weight, layer_gray, LAYER_CONTRAST_DEFAULT};
@@ -9464,7 +9492,7 @@ impl FractadyneApp {
                             Some((frame::coherence(&bytes).0, bytes))
                         }
                         Err(e) => {
-                            eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                            crate::harness::selftest::gpu_error(&e, "render_export");
                             None
                         }
                     });
@@ -9522,7 +9550,7 @@ impl FractadyneApp {
             let px = |r: &fractadyne_gpu::ExportRequest| match fractadyne_gpu::render_export(device, queue, r, &progress, &cancel) {
                 Ok(x) => Some(x.pixels),
                 Err(e) => {
-                    eprintln!("[selftest] GPU ERROR (render_export): {e}");
+                    crate::harness::selftest::gpu_error(&e, "render_export");
                     None
                 }
             };
@@ -10012,8 +10040,7 @@ impl FractadyneApp {
                         req.width = w;
                         req.height = h;
                         let on = req.trap_in.is_some();
-                        fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET)
-                            .ok()
+                        fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                             .map(|r| (r.pixels, r.aux, req.bla_on == 1 && req.mode == 2, on))
                     };
                     let both = lanes(self, outer_trap, Some(inner_trap));
@@ -10401,7 +10428,7 @@ impl FractadyneApp {
                         });
                     }
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (render_iter): {e}");
+                        crate::harness::selftest::gpu_error(&e, "render_iter");
                         push_check(&mut checks, &mut last_check_t, SelfCheck {
                             category: "Counters",
                             name: "BLA skips fire @1e30× (execution proof)".into(),
@@ -10450,7 +10477,7 @@ impl FractadyneApp {
                         });
                     }
                     Err(e) => {
-                        eprintln!("[selftest] GPU ERROR (render_iter): {e}");
+                        crate::harness::selftest::gpu_error(&e, "render_iter");
                         push_check(&mut checks, &mut last_check_t, SelfCheck {
                             category: "Counters",
                             name: "extended-range samples + rebases fire on a dip orbit @1.2e148×".into(),
@@ -13576,8 +13603,7 @@ zoom = \"1e94\"
                 let req = app.current_export_request_for(&vp, false);
                 let progress = std::sync::atomic::AtomicU32::new(0);
                 let cancel = std::sync::atomic::AtomicBool::new(false);
-                fractadyne_gpu::render_export(dev, q, &req, &progress, &cancel)
-                    .ok()
+                fractadyne_gpu::render_export(dev, q, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
                     .map(|r| fractadyne_export::to_srgb8_dithered(&r.pixels, r.width))
             };
             let shown = ViewColoring {
@@ -14053,7 +14079,7 @@ zoom = \"1e94\"
                 let mut r = base.clone();
                 r.ss = ss;
                 r.aa_palette = aa;
-                fractadyne_gpu::render_export(device, queue, &r, &prog, &cancel).ok().map(|t| t.pixels)
+                fractadyne_gpu::render_export(device, queue, &r, &prog, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|t| t.pixels)
             };
             use fractadyne_gpu::PaletteAa as Aa;
             let reference = render(8, Aa::Off);
@@ -14437,9 +14463,9 @@ zoom = \"1e94\"
             self.apply_coloring_spec(&saved_spec);
             let export = |r: &fractadyne_gpu::ExportRequest| {
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, r, &progress, &cancel).ok()
+                fractadyne_gpu::render_export(device, queue, r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
             };
-            let lanes = fractadyne_gpu::render_iter(device, queue, &req).ok();
+            let lanes = fractadyne_gpu::render_iter(device, queue, &req).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter")).ok();
             let (colored, dist) = (export(&req), export(&distance));
             let (pass, result) = match (&lanes, &colored, &dist) {
                 (Some(m), Some(c), Some(d)) if m.pixels.len() == c.pixels.len() && c.pixels.len() == d.pixels.len() => {
@@ -14563,9 +14589,9 @@ zoom = \"1e94\"
             let mut written: Option<(Viewport, fractadyne_gpu::ExportRequest, fractadyne_gpu::ExportResult)> = None;
             for (name, vp, req) in reqs {
                 let stats = req.iter_stats();
-                let lanes = fractadyne_gpu::render_lanes(device, queue, &req, budget).ok();
+                let lanes = fractadyne_gpu::render_lanes(device, queue, &req, budget).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok();
                 if stats.is_empty() {
-                    let plain = fractadyne_gpu::render_iter_tiled(device, queue, &req, budget, None, None, None).ok();
+                    let plain = fractadyne_gpu::render_iter_tiled(device, queue, &req, budget, None, None, None).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_iter_tiled")).ok();
                     let (pass, result) = match (&lanes, &plain) {
                         (Some(l), Some(p)) => {
                             let escaped = l.pixels.chunks_exact(4).filter(|t| t[0] > 0.0).count();
@@ -14598,7 +14624,7 @@ zoom = \"1e94\"
                 let control = lanes.as_ref().and_then(|l| fractadyne_gpu::color_lanes(device, queue, &at(l), &l.pixels, &vec![0.0; l.aux.len()]).ok());
                 let export = {
                     let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                    fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok()
+                    fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
                 };
                 let (pass, result) = match (&lanes, &colored, &export, &control) {
                     (Some(l), Some(c), Some(e), Some(k)) if c.pixels.len() == e.pixels.len() && l.aux.len() == l.pixels.len() => {
@@ -14772,7 +14798,7 @@ zoom = \"1e94\"
             };
             let render = |req: &Option<fractadyne_gpu::ExportRequest>| -> Option<Vec<f32>> {
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, req.as_ref()?, &progress, &cancel).ok().map(|r| r.pixels)
+                fractadyne_gpu::render_export(device, queue, req.as_ref()?, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|r| r.pixels)
             };
             // (channels that differ, the largest difference in 8-bit levels)
             let diff = |a: &[f32], b: &[f32]| {
@@ -15073,8 +15099,7 @@ zoom = \"1e94\"
             req.aa_palette = fractadyne_gpu::PaletteAa::Off;
             (self.fractal, self.julia_mode, self.dual, self.render_cfg.max_iter, self.render_cfg.auto_iter, self.effects.light, self.effects.de) = saved;
             self.apply_coloring_spec(&saved_spec);
-            let counts: Option<Vec<f32>> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET)
-                .ok()
+            let counts: Option<Vec<f32>> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 .map(|r| r.pixels.chunks_exact(4).map(|t| t[0]).collect());
             let escaped: Vec<f32> = counts.as_deref().unwrap_or(&[]).iter().copied().filter(|c| *c >= 0.0).collect();
             let lo = escaped.iter().copied().fold(f32::INFINITY, f32::min);
@@ -15135,7 +15160,7 @@ zoom = \"1e94\"
                 (r.norm_mode, r.norm_lo, r.cycle, r.offset) = (mode, floor, rate, off);
                 (r.wrap, r.steps) = (wrap.gpu_id(), steps as f32);
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
             };
             // The share of escaped pixels more than one 8-bit level apart, and the largest gap.
             let apart = |g: &[f32], c: &[Option<[f64; 3]>]| -> (f64, f64) {
@@ -15257,8 +15282,7 @@ zoom = \"1e94\"
                     std::sync::atomic::AtomicBool::new(false),
                 );
                 shots.push(
-                    fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel)
-                        .ok()
+                    fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
                         .map(|x| x.pixels),
                 );
             }
@@ -15277,8 +15301,7 @@ zoom = \"1e94\"
                 queue,
                 &lanes,
                 crate::tunables::CORRECT_WORK_BUDGET,
-            )
-            .ok()
+            ).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
             .map(|r| r.pixels.chunks_exact(4).map(|t| t[0]).collect());
             let (pass, result) = match (&shots[0], &shots[1], &counts) {
                 (Some(n), Some(a), Some(counts))
@@ -15369,8 +15392,7 @@ zoom = \"1e94\"
             req.aa_palette = fractadyne_gpu::PaletteAa::Off;
             (self.fractal, self.julia_mode, self.dual, self.render_cfg.max_iter, self.render_cfg.auto_iter, self.effects.light, self.effects.de) = saved;
             self.apply_coloring_spec(&saved_spec);
-            let counts: Vec<f32> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET)
-                .ok()
+            let counts: Vec<f32> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 .map(|r| r.pixels.chunks_exact(4).map(|t| t[0]).collect())
                 .unwrap_or_default();
             let mut sorted: Vec<f32> = counts.iter().copied().filter(|c| *c >= 0.0).collect();
@@ -15421,7 +15443,7 @@ zoom = \"1e94\"
                 let mut r = req.clone();
                 (r.norm_mode, r.norm_lo, r.cycle, r.offset, r.equalize) = (mode, floor, rate, off, eq);
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
             };
             // The share of escaped pixels more than one 8-bit level from the CPU's colors, and the
             // largest gap.
@@ -16021,8 +16043,7 @@ zoom = \"1e94\"
                 threshold: "all three",
                 pass: tables.0 && tables.1 && tables.2,
             });
-            let counts: Vec<f32> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET)
-                .ok()
+            let counts: Vec<f32> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 .map(|r| r.pixels.chunks_exact(4).map(|t| t[0]).collect())
                 .unwrap_or_default();
             let escaped: Vec<f32> = counts.iter().copied().filter(|c| *c >= 0.0).collect();
@@ -16044,7 +16065,7 @@ zoom = \"1e94\"
                 let mut r = req.clone();
                 (r.norm_mode, r.norm_lo, r.cycle, r.offset, r.equalize) = (0, 0.0, rate, offset, None);
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
             };
             // The share of escaped pixels more than one 8-bit level from a table's colors, and the
             // largest gap.
@@ -16133,8 +16154,7 @@ zoom = \"1e94\"
             self.apply_coloring_spec(&saved_spec);
             // The main lane: (count, normal, normal, log2 of the distance in texels; a texel is a
             // pixel at ss 1). An escaped texel with a distance takes the shading.
-            let lane: Option<Vec<[f32; 4]>> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET)
-                .ok()
+            let lane: Option<Vec<[f32; 4]>> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 .map(|r| r.pixels.chunks_exact(4).map(|t| [t[0], t[1], t[2], t[3]]).collect());
             let lane = lane.unwrap_or_default();
             let shaded_px = |t: &[f32; 4]| t[0] >= 0.0 && t[3] <= 1.0e20;
@@ -16143,7 +16163,7 @@ zoom = \"1e94\"
                 r.edge = edge;
                 r.ss = ss;
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
             };
             let plain = export(fractadyne_gpu::EdgeShade::default(), 1).unwrap_or_default();
             let inside = [req.interior_col[0], req.interior_col[1], req.interior_col[2]];
@@ -16326,8 +16346,7 @@ zoom = \"1e94\"
             let ln2 = std::f64::consts::LN_2;
             // The main lane: (count, normal, normal, log2 of the distance in texels = pixels at ss 1).
             let lanes_of = |req: &fractadyne_gpu::ExportRequest| -> Vec<[f32; 4]> {
-                fractadyne_gpu::render_lanes(device, queue, req, crate::tunables::CORRECT_WORK_BUDGET)
-                    .ok()
+                fractadyne_gpu::render_lanes(device, queue, req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                     .map(|r| r.pixels.chunks_exact(4).map(|t| [t[0], t[1], t[2], t[3]]).collect())
                     .unwrap_or_default()
             };
@@ -16336,7 +16355,7 @@ zoom = \"1e94\"
                 r.grid = grid;
                 r.ss = ss;
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
             };
             let grid = |spacing: f32, width: f32, strength: f32, color: [f32; 3]| fractadyne_gpu::GridLines { on: true, rays: false, spacing, width, strength, color };
             let lined_px = |t: &[f32; 4]| t[0] >= 0.0 && t[3] <= 1.0e20;
@@ -16551,8 +16570,7 @@ zoom = \"1e94\"
             req_far.light = 1;
             (self.fractal, self.julia_mode, self.dual, self.render_cfg.max_iter, self.render_cfg.auto_iter) = saved;
             self.apply_coloring_spec(&saved_spec);
-            let lane: Vec<[f32; 4]> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET)
-                .ok()
+            let lane: Vec<[f32; 4]> = fractadyne_gpu::render_lanes(device, queue, &req, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 .map(|r| r.pixels.chunks_exact(4).map(|t| [t[0], t[1], t[2], t[3]]).collect())
                 .unwrap_or_default();
             let export = |light: bool, relief: fractadyne_gpu::ReliefLight, ss: u32| -> Option<Vec<f32>> {
@@ -16561,7 +16579,7 @@ zoom = \"1e94\"
                 r.relief = relief;
                 r.ss = ss;
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
             };
             let relief = |steep_px: f32, highlight: f32, shininess: f32, color: [f32; 3]| fractadyne_gpu::ReliefLight { steep_px, highlight, shininess, color };
             let plain = export(false, fractadyne_gpu::ReliefLight::default(), 1).unwrap_or_default();
@@ -16646,7 +16664,7 @@ zoom = \"1e94\"
                 r.ss = 1;
                 r.tile_px_max = Some(TILE);
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
             };
             for (name, rl, control) in &cases {
                 let (ok, line) = match tiled(*rl) {
@@ -16678,7 +16696,7 @@ zoom = \"1e94\"
                     }
                     r.tile_px_max = Some(side);
                     let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                    fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+                    fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
                 };
                 let (a, b) = (cut(TILE)?, cut(40)?);
                 // More than a hundredth of an 8-bit level: the spotlight, placed for each tile, differs
@@ -16723,8 +16741,7 @@ zoom = \"1e94\"
             // same slope without it) weighted mean distance from the set, in output pixels from the
             // overview's ss 1 distance lane, agrees at ss 1 and ss 2 and is near `relief_highlight_at`;
             // twice the steepness (the control) puts it about twice as far out.
-            let lane_far: Vec<[f32; 4]> = fractadyne_gpu::render_lanes(device, queue, &req_far, crate::tunables::CORRECT_WORK_BUDGET)
-                .ok()
+            let lane_far: Vec<[f32; 4]> = fractadyne_gpu::render_lanes(device, queue, &req_far, crate::tunables::CORRECT_WORK_BUDGET).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_lanes")).ok()
                 .map(|r| r.pixels.chunks_exact(4).map(|t| [t[0], t[1], t[2], t[3]]).collect())
                 .unwrap_or_default();
             let sits_at = |g: &[f32], base: &[f32]| -> f64 {
@@ -16746,7 +16763,7 @@ zoom = \"1e94\"
                 r.relief = rl;
                 r.ss = ss;
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).ok().map(|x| x.pixels)
+                fractadyne_gpu::render_export(device, queue, &r, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok().map(|x| x.pixels)
             };
             let (m8, s8, m16, s16) = (relief(8.0, 0.0, 64.0, white), relief(8.0, 1.0, 64.0, white), relief(16.0, 0.0, 64.0, white), relief(16.0, 1.0, 64.0, white));
             let want = fractadyne_core::coloring::relief_highlight_at(8.0, req_far.light_height as f64);
@@ -16820,7 +16837,7 @@ zoom = \"1e94\"
                 req.height = h;
                 req.ss = 1;
                 let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
-                let r = fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok()?;
+                let r = fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()?;
                 let px = fractadyne_export::to_srgb8(&r.pixels);
                 let i = ((h / 2 * w + w / 2) * 4) as usize;
                 px.get(i..i + 3).map(|p| [p[0], p[1], p[2]])
@@ -16916,8 +16933,7 @@ zoom = \"1e94\"
                 let req = app.current_export_request_for(&vp, false);
                 let progress = std::sync::atomic::AtomicU32::new(0);
                 let cancel = std::sync::atomic::AtomicBool::new(false);
-                fractadyne_gpu::render_export(dev, q, &req, &progress, &cancel)
-                    .ok()
+                fractadyne_gpu::render_export(dev, q, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
                     .map(|r| fractadyne_export::to_srgb8_dithered(&r.pixels, r.width))
             };
 
@@ -17276,8 +17292,7 @@ zoom = \"1e94\"
                 let orbit_len = req.orbit_len;
                 let progress = std::sync::atomic::AtomicU32::new(0);
                 let cancel = std::sync::atomic::AtomicBool::new(false);
-                fractadyne_gpu::render_export(dev, q, &req, &progress, &cancel)
-                    .ok()
+                fractadyne_gpu::render_export(dev, q, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
                     .map(|r| (fractadyne_export::to_srgb8_dithered(&r.pixels, r.width), orbit_len))
             };
             // Jump the app's view to a full-precision location at `mag_log10`.
@@ -17759,7 +17774,7 @@ zoom = \"1e94\"
                 req.height = ch;
                 let progress = std::sync::atomic::AtomicU32::new(0);
                 let cancel = std::sync::atomic::AtomicBool::new(false);
-                fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok()
+                fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
             };
             let (res, pass) = match snap {
                 Some(r) => {
@@ -17810,7 +17825,7 @@ zoom = \"1e94\"
                 req.ss = 2;
                 let progress = std::sync::atomic::AtomicU32::new(0);
                 let cancel = std::sync::atomic::AtomicBool::new(false);
-                fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).ok()
+                fractadyne_gpu::render_export(device, queue, &req, &progress, &cancel).map_err(|e| crate::harness::selftest::gpu_error(&e, "render_export")).ok()
             };
             let (res, pass) = match big {
                 Some(r) => {
@@ -18545,6 +18560,10 @@ zoom = \"1e94\"
         // success leaves no SKIPPED row behind to count, so each incomplete group counts as one more
         // failed check there (the Diagnostics panel reads the counts, not the verdict word).
         let checks_total = if skips_fail { checks_total + incomplete.len() } else { checks_total };
+        // A render that failed with a GPU error is a check the run did not pass, on every card: its
+        // check reported nothing (HRN-14), so it is counted here.
+        let render_errors = RENDER_ERRORS.load(std::sync::atomic::Ordering::Relaxed) as usize;
+        let checks_total = checks_total + render_errors;
         let ok = checks_pass == checks_total
             && (bless || gold_pass == gold_total)
             && !(skips_fail && refused_total > 0);
@@ -18607,6 +18626,11 @@ zoom = \"1e94\"
             ));
         }
         md.push_str(&format!("\n**{checks_pass}/{checks_total} checks passed.**"));
+        if render_errors > 0 {
+            md.push_str(&format!(
+                " ⚠ {render_errors} render(s) failed with a GPU error (the log's `GPU ERROR` lines); each counts as a check not passed, since its check could report nothing."
+            ));
+        }
         if checks_skipped > 0 {
             md.push_str(&format!(
                 " {checks_skipped} skipped: a pass of each would have run too long on this GPU{}.",
@@ -18757,8 +18781,11 @@ zoom = \"1e94\"
         println!("GPU speed: {speed_line}");
         println!("{guard_line}");
         if !incomplete.is_empty() {
-            let list: Vec<String> = incomplete.iter().map(|g| format!("{} ({} refused)", g.tag, g.refused)).collect();
+            let list: Vec<String> = incomplete.iter().map(|g| format!("{} ({} refused, {} GPU errors)", g.tag, g.refused, g.errors)).collect();
             println!("groups not run in full on this GPU: {}", list.join(", "));
+        }
+        if render_errors > 0 {
+            println!("renders failed with a GPU error: {render_errors} (each counted as a check not passed)");
         }
         crate::diag::log_line("selftest", &guard_line);
         if let Some(l) = &not_run_line {

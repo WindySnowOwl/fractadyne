@@ -180,8 +180,7 @@ impl FractadyneApp {
         }
         if open_dir {
             if let Some(d) = dir {
-                let url = format!("file:///{}", d.display().to_string().replace('\\', "/"));
-                ctx.open_url(egui::OpenUrl::new_tab(url));
+                ctx.open_url(egui::OpenUrl::new_tab(crate::file_url::file_url(&d)));
             }
         }
         if clear_now {
