@@ -13675,42 +13675,9 @@ impl FractadyneApp {
             }
         }
         let mut apply_zoom: Option<(f64, f64, f64)> = None; // (box_cx_px, box_cy_px, factor)
-        let mut zoom_boxing = false;
-        if self.pointer.zoom_box.as_ref().is_some_and(|z| z.is_julia == is_julia) {
-            zoom_boxing = true;
-            if let Some(cur) = resp.interact_pointer_pos() {
-                self.pointer.zoom_box.as_mut().unwrap().end = cur;
-            }
-            let zb = self.pointer.zoom_box.as_ref().unwrap();
-            let boxr = aspect_zoom_box(zb.start, zb.end, rect);
-            // Foreground layer so the box draws above the fractal paint callback.
-            let painter = ctx.layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::new("fract_zoom_box"),
-            ));
-            painter.rect_filled(
-                boxr,
-                egui::CornerRadius::ZERO,
-                egui::Color32::from_rgba_unmultiplied(0xE0, 0xA0, 0x30, 32),
-            );
-            painter.rect_stroke(
-                boxr,
-                egui::CornerRadius::ZERO,
-                egui::Stroke::new(1.5_f32, BRAND_ACCENT),
-                egui::StrokeKind::Inside,
-            );
-            if resp.drag_stopped() {
-                // Ignore a tiny box (an accidental Shift-click).
-                if boxr.width() > 6.0 && boxr.height() > 6.0 {
-                    apply_zoom = Some((
-                        (boxr.center().x - rect.min.x) as f64 * ppp,
-                        (boxr.center().y - rect.min.y) as f64 * ppp,
-                        (boxr.width() / rect.width()) as f64, // < 1 ⇒ zoom in
-                    ));
-                }
-                self.pointer.zoom_box = None;
-                zoom_boxing = false;
-            }
+        let (zoom_boxing, zoom) = self.zoom_box_step(ctx, &resp, rect, ppp, is_julia);
+        if zoom.is_some() {
+            apply_zoom = zoom;
         }
 
         // Ctrl+drag turns the pane instead of panning it (design/view-rotation.md R4).
