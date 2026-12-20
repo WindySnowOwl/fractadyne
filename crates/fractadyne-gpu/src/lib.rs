@@ -6970,6 +6970,7 @@ impl MandelbrotParams {
     }
 }
 
+mod paint_callback;
 impl CallbackTrait for MandelbrotParams {
     fn prepare(
         &self,
