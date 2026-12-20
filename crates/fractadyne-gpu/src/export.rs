@@ -889,6 +889,8 @@ pub struct ExportResult {
     pub aux: Vec<f32>,
 }
 
+mod pricing;
+pub use pricing::*;
 /// Render `req` offscreen and read the colored image back to the CPU. Synchronous
 /// (blocks until the GPU finishes). Single-texture for now, so the result is clamped
 /// to the device's max 2D texture dimension (e.g. 8192); supersampling is reduced if
@@ -988,9 +990,6 @@ pub(crate) fn tile_trace_on() -> bool {
 #[cfg(test)]
 #[path = "../tests/unit/export/tile_cap.rs"]
 mod tile_cap;
-#[cfg(test)]
-#[path = "../tests/unit/export/tile_apron.rs"]
-mod tile_apron;
 
 /// Iteration-window pricing for the per-tile chunked iterate — the actuator the area cap cannot
 /// be (crash-1787292746): a dwell-bound tile is LATENCY-bound, so its wall is
@@ -1001,28 +1000,28 @@ mod tile_apron;
 /// high-water mark seeded from a pessimistic 1M iters/s serial floor) — so the first tile of a
 /// dwell cliff can overshoot the target band at most by the ratio of the true serial rate to the
 /// worst observed one, instead of arbitrarily (the "first tile is nominal-priced" hole, closed).
-const CHUNK_HOT_MS: f64 = 400.0;
+pub(crate) const CHUNK_HOT_MS: f64 = 400.0;
 /// Under this, the next window doubles — a settled-cheap tile sweeps its range in a few passes.
 const CHUNK_CHEAP_MS: f64 = 100.0;
 /// Opening-window serial-rate floor, iters/ms (1M iters/s). Pessimistic on purpose: on hardware
 /// where the true serial chain rate is lower, the FIRST hot chunk halves the window and raises
 /// the high-water mark, so subsequent openings tighten; the exposure is one bounded overshoot.
-const CHUNK_SERIAL_FLOOR_IPMS: f64 = 1000.0;
+pub(crate) const CHUNK_SERIAL_FLOOR_IPMS: f64 = 1000.0;
 /// A trap frame's chunk pass (`ExportRequest::trap_chunks`): what one segment of an outline's
 /// scan may add to an iteration along one pixel's chain, ms. Measured 2026-12-03 on the RTX 3080 where
 /// every step scans a full 192-entry list: ~14 us a step at 1k, 4k and 16k px alike, ~0.073 us a
 /// segment; 0.5 us leaves ~7x for slower cards, and every later window is priced from measured walls.
-const TRAP_SEG_SERIAL_MS: f64 = 5.0e-4;
+pub(crate) const TRAP_SEG_SERIAL_MS: f64 = 5.0e-4;
 /// The same for any other trap shape: the circle measured ~0.3 us a step a trap there.
-const TRAP_SHAPE_SERIAL_MS: f64 = 2.0e-3;
+pub(crate) const TRAP_SHAPE_SERIAL_MS: f64 = 2.0e-3;
 /// What one segment of an outline's scan adds to a pixel-step at full occupancy, in the card's direct
 /// steps: measured ~0.53 there (a full 192-entry scan 5.5e-7 ms a step at 512x512, the calibrated
 /// direct step 5.35e-9).
-const TRAP_SEG_STEPS: f64 = 1.0;
+pub(crate) const TRAP_SEG_STEPS: f64 = 1.0;
 /// The same for any other trap shape, in an export's chunk pass (`card_step_ms_priced`): a guard on a
 /// pass's length, not an estimate (two circles measured ~2.4 direct steps with the step itself). The
 /// live view prices each shape at its measured cost instead ([`trap_shape_steps`]).
-const TRAP_SHAPE_STEPS: f64 = 8.0;
+pub(crate) const TRAP_SHAPE_STEPS: f64 = 8.0;
 /// Window floor in the NORMAL cost regime: keeps the pass count bounded (a 4M ask is at most
 /// ~244 passes) — per-pass fixed overhead is ~1 ms, so the floor bounds chunking overhead well
 /// under the serial work it prices.
@@ -1041,7 +1040,7 @@ const CHUNK_MIN_ITERS: u32 = 16_384;
 /// stays bounded even in a pathological interior (a 5.2M ask is then at most ~20k passes). If a
 /// single 256-iter dispatch still exceeds the watchdog, only lowering the RESOLUTION can help, and
 /// that is the frame-cost controller's job, not the chunker's.
-const CHUNK_ABS_MIN: u32 = 256;
+pub(crate) const CHUNK_ABS_MIN: u32 = 256;
 
 /// ⭐⭐OCCUPANCY-SIZED, STEP-BOUNDED MODE-2 TILES (beta.150). The tiled loops sized a tile so that
 /// `tile² · ss² · max_iter` fit the work budget, i.e. as if every pixel ran every iteration. At
@@ -1079,13 +1078,13 @@ const OCC_TILE_SAMPLES: u32 = 2048;
 /// its row is tall — left a 1080-px frame at 1024-px tiles with a 56-px last row cut into 35 tiles
 /// of 56², each as latency-bound as the small tiles this replaces (37 tiles, measured). Equal
 /// parts give that frame four 960×540 tiles.
-fn balanced_extent(extent: u32, tile: u32) -> u32 {
+pub(crate) fn balanced_extent(extent: u32, tile: u32) -> u32 {
     let parts = extent.div_ceil(tile.max(1)).max(1);
     extent.div_ceil(parts).max(1)
 }
 
 /// Tile side, output px, for a step-bounded render: never smaller than the nominal-work tile.
-fn occupancy_tile(by_work: u32, ss: u32) -> u32 {
+pub(crate) fn occupancy_tile(by_work: u32, ss: u32) -> u32 {
     by_work.max(OCC_TILE_SAMPLES / ss.max(1))
 }
 
@@ -1426,7 +1425,7 @@ pub const STEP_MAX_PX_STEPS: f64 = 6.0e8;
 /// The ladder's period-951,094 minibrot asked at most ~10,000 (4K, RTX 3080, 2026-10-19).
 const STEP_MAX_FOLLOW_CAP: f64 = 32_768.0;
 /// A pass's step cap is never below this: a bounded pass count even on a pathological card.
-const STEP_MIN_CAP: u32 = 16;
+pub(crate) const STEP_MIN_CAP: u32 = 16;
 /// The floor under a pass target (`ExportRequest::pass_ms`, [`StepPricer::cap_for`]): on the RX
 /// 6800 XT a 16-step pass over a busy 9.3e78× tile took 15 ms at p90 and 30 at p99 against an 8 ms
 /// target (PLUTO, 2026-10-09), so the export's floor was itself the stall.

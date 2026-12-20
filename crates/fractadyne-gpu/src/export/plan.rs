@@ -225,3 +225,7 @@ pub(crate) fn export_plan_with(limits: &wgpu::Limits, req: &ExportRequest, allow
     let (tile, row_h, col_w, state_size) = apron_plan(tile, w, h, ss, occupancy, apron);
     ExportPlan { w, h, ss, tile, row_h, col_w, fe, chunk_scope, occupancy, rn_bla: req.rn_bla_k() > 0, aux, state_size, apron }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/export/plan/tile_apron.rs"]
+mod tile_apron;
