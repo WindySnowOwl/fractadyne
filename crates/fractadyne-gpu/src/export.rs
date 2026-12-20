@@ -190,6 +190,16 @@ fn recv_readback_outcome(
     }
 }
 
+/// Starts mapping `buf` for reading and returns the channel its completion lands on, for
+/// [`await_readback`]: the four lines every readback site wrote out (hygiene stage 4a, GPU-06).
+pub(crate) fn map_read(buf: &wgpu::Buffer) -> std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+        let _ = tx.send(r);
+    });
+    rx
+}
+
 /// Bounded wait for a mapped-buffer readback: poll until the `map_async` callback delivers `rx`'s
 /// result (or the wait is canceled / deadlined / the device is lost). Replaces
 /// `device.poll(Maintain::Wait); rx.recv()`.
@@ -397,6 +407,45 @@ pub struct ExportRequest {
 }
 
 impl ExportRequest {
+    /// The iterate uniform's rows every pass of this request shares: the view, the reference, the
+    /// series and BLA terms, the tail, the renorm, the map, the count base, the rotation, the
+    /// basins, the custom parameters, the cycle stop, the histogram. A pass states only its own
+    /// rows over it (`IterUniforms { res: .., ..req.iter_uniforms_base() }`), zero elsewhere, as a
+    /// zeroed uniform is (hygiene stage 4a, GPU-05: six literals carried these rows by hand).
+    pub(crate) fn iter_uniforms_base(&self) -> IterUniforms {
+        IterUniforms {
+            ref_offset: self.ref_offset.to_array(),
+            center: self.center,
+            julia_c: self.julia_c,
+            max_iter: self.max_iter,
+            orbit_len: self.orbit_len,
+            mode: self.mode,
+            formula: self.formula,
+            julia: self.julia,
+            delta_exp: self.delta_exp,
+            sa_skip: self.sa_skip,
+            glitch_on: self.glitch_on,
+            sa_a: self.sa_a,
+            sa_b: self.sa_b,
+            sa_c: self.sa_c,
+            sa_a_exp: self.sa_a_exp,
+            sa_b_exp: self.sa_b_exp,
+            sa_c_exp: self.sa_c_exp,
+            bla_on: self.bla_on,
+            tail: crate::tail_word(self.walks_period(), self.interior.shading.walks_distance(), self.settled_lanes()),
+            rn: self.rn_uniform(),
+            map: self.map,
+            count_row: crate::count_row(self.count_base_fixed()),
+            view_rot: crate::view_rot_row(self.rotation),
+            basin_a: crate::basin_rows(self.basin.as_ref()).0,
+            basin_k: crate::basin_rows(self.basin.as_ref()).1,
+            cparam: crate::custom::uniform_params(self.custom.as_deref()),
+            cycle_stop: crate::cycle_stop_row(self.cycle_stop),
+            stat_hist: self.stat_hist.row(),
+            ..bytemuck::Zeroable::zeroed()
+        }
+    }
+
     /// The base this request's passes store the counts at: a `Fixed` one, or 0 for `Auto` (which
     /// [`render_export`] and [`render_lanes`] resolve before any pass runs).
     pub fn count_base_fixed(&self) -> u32 {
@@ -2649,10 +2698,7 @@ impl TileChunker {
             let first = (crate::CTR_STEP_PX * 4) as u64;
             enc.copy_buffer_to_buffer(counters_buf, first, running_read, 0, (RUNNING_READ_WORDS * 4) as u64);
             queue.submit(std::iter::once(enc.finish()));
-            let (tx, rx) = std::sync::mpsc::channel();
-            running_read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
+            let rx = map_read(running_read);
             // Bounded, cancel- and device-loss-aware, like every other wait here.
             await_readback(device, &rx, cancel, None).into_result()?;
             let words: Vec<u32> = {
@@ -3169,132 +3215,16 @@ impl<'a> TileRenderer<'a> {
         let iter_uniform = uniform("export.iter_uniform", std::mem::size_of::<IterUniforms>() as u64);
         let color_uniform = uniform("export.color_uniform", std::mem::size_of::<ColorUniforms>() as u64);
 
-        let orbit_buf = req.upload_reference(device, queue)?;
-        let counters_buf = crate::make_counters_buf(device);
-        let counters_read = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("export.counters_read"),
-            size: (crate::COUNTER_SLOTS * 4) as u64,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let iter_bg = make_iter_bg(device, &iter_bgl, &iter_uniform, &orbit_buf, &counters_buf);
+        let IterSet { orbit_buf, counters_buf, counters_read, iter_bg } = iter_set(device, queue, req, &iter_bgl, &iter_uniform, "export.counters_read")?;
 
         // Coloring uniform is constant across tiles; step is the full-resolution step. So is the
         // palette LUT beside it — one write, then every tile colors through the same table.
         let lut_buf = crate::make_lut_buffer(device);
         let (lut_len, lut_smooth) = crate::write_lut(queue, &lut_buf, &req.lut, req.lut_smooth);
         let iw = req.interior.upload(queue, &lut_buf);
-        let eqw = crate::eq_words(req.equalize.as_ref(), req.palette_fade.equalize.as_ref());
-        // The map about the frame's count base (coloring plan D2; base 0: the request's words).
-        let (map_offset, map_lo, fade_offset, fade_lo) = req.count_map_words();
-        let cu = ColorUniforms {
-            lut_len,
-            cycle: req.cycle,
-            offset: map_offset,
-            ss,
-            light: req.light,
-            light_angle: req.light_angle,
-            light_height: req.light_height,
-            de_on: req.de_on,
-            de_strength: req.de_strength,
-            de_width: req.de_width,
-            de_phase: req.de_phase,
-            color_method: req.color_method,
-            aa_filter: req.aa_filter.max(1),
-            reproject: 0,
-            uv_offset: [0.0, 0.0],
-            uv_scale: 1.0,
-            vig_on: req.vignette.on,
-            vig_dim: req.vignette.dim,
-            vig_soft: req.vignette.soft,
-            vig_center: req.vignette.center,
-            vig_radius: req.vignette.radius,
-            lut_smooth,
-            interior_col: req.interior_col,
-            out_res: [w as f32, h as f32],
-            norm_mode: req.norm_mode,
-            norm_lo: map_lo,
-            aa_palette: req.aa_palette.gpu_word(),
-            fade_weight: req.palette_fade.weight,
-            fade_mode: req.palette_fade.mode,
-            fade_lo,
-            fade_cycle: req.palette_fade.cycle,
-            fade_offset,
-            // Each tile is the texture's own base (`w·ss` samples across `w` pixels).
-            display_w: 0.0,
-            interior_mode: iw.mode,
-            lut2_len: iw.lut2_len,
-            lut2_smooth: iw.lut2_smooth,
-            interior_cycle: iw.cycle,
-            interior_offset: iw.offset,
-            aa_ln_p: crate::aa_ln_p(req.formula),
-            aa_scale: crate::aa_scale(req.aa_sample),
-            tap_stride: 0,
-            band_tex_center: crate::band_texture_words(req.color_method, req.band_texture).2,
-            hook_p: req.hook_params,
-            wrap: req.wrap,
-            steps: req.steps,
-            edge_mode: req.edge.mode,
-            edge_curve: req.edge.curve,
-            edge_px: req.edge.width,
-            edge_strength: req.edge.strength,
-            band_tex: crate::band_texture_words(req.color_method, req.band_texture).0,
-            band_tex_amount: crate::band_texture_words(req.color_method, req.band_texture).1,
-            edge_col: [req.edge.color[0], req.edge.color[1], req.edge.color[2], 1.0],
-            grid_on: req.grid.gpu_on(),
-            grid_spacing: req.grid.spacing,
-            grid_width: req.grid.width,
-            grid_strength: req.grid.strength,
-            grid_col: req.grid.gpu_color(),
-            relief_steep_px: req.relief.gpu_steep_px(),
-            relief_highlight: req.relief.gpu_highlight(),
-            relief_shininess: req.relief.shininess,
-            tile_apron: 0,
-            relief_hl_col: req.relief.gpu_color(),
-            eq: eqw.row,
-            eq_knots: eqw.knots,
-            fade_eq_knots: eqw.fade_knots,
-            band_tex_near: crate::band_texture_words(req.color_method, req.band_texture).3,
-            layer_stat: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).0,
-            layer_blend: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).1,
-            layer_contrast: crate::stat_layer_words(
-                req.color_method,
-                req.stat_layer,
-                &req.stat_fit,
-            )
-            .2,
-            layer_opacity: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit)
-                .3,
-            layer_center: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit)
-                .4,
-            uv_turn: [0.0; 2],
-            bump_stat: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).0,
-            bump_height: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).1,
-            bump_center: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).2,
-            period_strength: iw.period_strength,
-            gloss_stat: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).0,
-            gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit)
-                .1,
-            gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit)
-                .2,
-            count_base: req.count_base_fixed() as f32,
-            angle_phase: req.angle.gpu_phase(),
-            binary_strength: req.angle.gpu_binary(),
-            angle_nu_floor: crate::angle_form_words(req.formula).0,
-            ray_base: crate::angle_form_words(req.formula).1,
-            period_trap_lo: iw.period_trap[0],
-            period_trap_k: iw.period_trap[1],
-            bump_contrast: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).3,
-            gloss_contrast: crate::stat_gloss_words(
-                req.color_method,
-                req.stat_gloss,
-                &req.stat_fit,
-            )
-            .3,
-            shape_kind: req.shape_kind.gpu_id(),
-            settles: u32::from(req.settled_lanes()),
-            _pad_shape: [0; 2],
-        };
+        // The tile path filters at the request's width where the one-pass path filters at 1; every
+        // other word is the same request's, built once in `color_uniforms_for` (hygiene stage 4a).
+        let cu = ColorUniforms { aa_filter: req.aa_filter.max(1), ..color_uniforms_for(req, ss, w, h, lut_len, lut_smooth, iw) };
         queue.write_buffer(&color_uniform, 0, bytemuck::bytes_of(&cu));
         let split = |v: f64| -> (f32, f32) {
             let hi = v as f32;
@@ -3361,79 +3291,29 @@ impl<'a> TileRenderer<'a> {
 
         let mut iu = IterUniforms {
             step: [sxh, sxl, syh, syl],
-            ref_offset: req.ref_offset.to_array(),
-            center: req.center,
-            julia_c: req.julia_c,
             res: self.full,
             px_offset: [((tx0 - al) * ss) as f32 + req.jitter[0] * ss as f32, ((ty0 - at) * ss) as f32 + req.jitter[1] * ss as f32],
-            max_iter: req.max_iter,
-            orbit_len: req.orbit_len,
-            mode: req.mode,
-            formula: req.formula,
-            julia: req.julia,
-            delta_exp: req.delta_exp,
             orbit_stats: req.iter_stats().bits(),
             stripe_freq: req.stripe_freq,
             trap_type: req.trap_type,
-            aux_on: crate::aux_on_word(
-                req.iter_stats().accumulates(),
-                req.stripe_tail,
-                req.stripe_tail_len,
-                req.shape_kind.gpu_id(),
-            ),
-            sa_skip: req.sa_skip,
-            glitch_on: req.glitch_on,
-            sa_a: req.sa_a,
-            sa_b: req.sa_b,
-            sa_c: req.sa_c,
-            sa_a_exp: req.sa_a_exp,
-            sa_b_exp: req.sa_b_exp,
-            sa_c_exp: req.sa_c_exp,
-            bla_on: req.bla_on,
+            aux_on: crate::aux_on_word( req.iter_stats().accumulates(), req.stripe_tail, req.stripe_tail_len, req.shape_kind.gpu_id(), ),
             start_iter: 0,
             end_iter: 0,
             gather: [0; 2],
-            tail: crate::tail_word(
-                req.walks_period(),
-                req.interior.shading.walks_distance(),
-                req.settled_lanes(),
-            ),
-            rn: req.rn_uniform(),
-            map: req.map,
             fold: self.fold,
             trap: crate::trap_uniform(req.trap_place),
             trap_in: crate::trap_in_uniform(req.trap_type, req.trap_place, req.trap_in, req.iter_stats().has(fractadyne_core::coloring::Stat::Trap)).0,
             trap_in_row: crate::trap_in_uniform(req.trap_type, req.trap_place, req.trap_in, req.iter_stats().has(fractadyne_core::coloring::Stat::Trap)).1,
             outline_row: req.outline_row(),
             trap_tail: crate::trap_tail_row(req.trap_tail, req.iter_stats().has(fractadyne_core::coloring::Stat::Trap)),
-            count_row: crate::count_row(req.count_base_fixed()),
-            view_rot: crate::view_rot_row(req.rotation),
-            basin_a: crate::basin_rows(req.basin.as_ref()).0,
-            basin_k: crate::basin_rows(req.basin.as_ref()).1,
-            cparam: crate::custom::uniform_params(req.custom.as_deref()),
-            cycle_stop: crate::cycle_stop_row(req.cycle_stop),
-            stat_hist: req.stat_hist.row(),
-            trap_wave: crate::trap_wave_rows(
-                req.trap_type,
-                req.trap_place,
-                req.trap_in,
-                req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
-                req.drum_tables_base(),
-            )
-            .0,
-            trap_in_wave: crate::trap_wave_rows(
-                req.trap_type,
-                req.trap_place,
-                req.trap_in,
-                req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
-                req.drum_tables_base(),
-            )
-            .1,
+            trap_wave: crate::trap_wave_rows( req.trap_type, req.trap_place, req.trap_in, req.iter_stats().has(fractadyne_core::coloring::Stat::Trap), req.drum_tables_base(), ) .0,
+            trap_in_wave: crate::trap_wave_rows( req.trap_type, req.trap_place, req.trap_in, req.iter_stats().has(fractadyne_core::coloring::Stat::Trap), req.drum_tables_base(), ) .1,
             mass_head: crate::mass_rows(req.masses.as_ref()).0,
             mass_rows: crate::mass_rows(req.masses.as_ref()).1,
             optic_head: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).0,
             optic_soft: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).1,
             optic_rows: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).2,
+            ..req.iter_uniforms_base()
         };
         queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -3678,30 +3558,16 @@ impl<'a> TileRenderer<'a> {
         queue.submit(std::iter::once(enc.finish()));
 
         let slice = out_buf.slice(..);
-        let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
+        let rx = map_read(&out_buf);
         // The aux readback is driven by the same submission: the poll that completes the one above
         // has fired its callback too.
         let aux_rx = aux_buf.as_ref().map(|buf| {
-            let (atx, arx) = std::sync::mpsc::channel();
-            buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                let _ = atx.send(r);
-            });
-            arx
+            map_read(buf)
         });
         let ts_rx = ts.as_ref().map(|(_, _, read)| {
-            let (ttx, trx) = std::sync::mpsc::channel();
-            read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                let _ = ttx.send(r);
-            });
-            trx
+            map_read(read)
         });
-        let (ctx_, ctr_rx) = std::sync::mpsc::channel();
-        self.counters_read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            let _ = ctx_.send(r);
-        });
+        let ctr_rx = map_read(&self.counters_read);
         // Bounded wait for THIS tile's output readback instead of an unbounded `poll(Wait)`:
         // honors the export's cancel flag (shutdown / superseded) and surfaces a lost device
         // rather than hanging the export worker. The counter/timestamp `recv()`s below are
@@ -4726,15 +4592,7 @@ fn render_iter_tiled_impl(
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let orbit_buf = req.upload_reference(device, queue)?;
-    let counters_buf = crate::make_counters_buf(device);
-    let counters_read = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("itertiled.counters_read"),
-        size: (crate::COUNTER_SLOTS * 4) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let iter_bg = make_iter_bg(device, iter_bgl, &iter_uniform, &orbit_buf, &counters_buf);
+    let IterSet { orbit_buf: _orbit_buf, counters_buf, counters_read, iter_bg } = iter_set(device, queue, req, iter_bgl, &iter_uniform, "itertiled.counters_read")?;
     // Iterate begin/end timestamps (queries 0, 1). One set for the whole call, not one per tile
     // as in `render_export`: every tile is awaited before the next is encoded, so reuse is safe,
     // and the corrector calls this up to 64× where per-tile fixed cost is what dominates.
@@ -4815,87 +4673,29 @@ fn render_iter_tiled_impl(
             }
             let mut iu = IterUniforms {
                 step: [sxh, sxl, syh, syl],
-                ref_offset: req.ref_offset.to_array(),
-                center: req.center,
-                julia_c: req.julia_c,
                 res: [w as f32, h as f32],
                 px_offset: [tx0 as f32, ty0 as f32],
-                max_iter: req.max_iter,
-                orbit_len: req.orbit_len,
-                mode: req.mode,
-                formula: req.formula,
-                julia: req.julia,
-                delta_exp: req.delta_exp,
                 orbit_stats: stats.bits(),
                 stripe_freq: if accum { req.stripe_freq } else { 1.0 },
-                trap_type: if accum {
-                    req.trap_type
-                } else {
-                    fractadyne_core::coloring::TrapType::Point.gpu_id()
-                },
-                aux_on: if accum {
-                    crate::aux_on_word(
-                        true,
-                        req.stripe_tail,
-                        req.stripe_tail_len,
-                        req.shape_kind.gpu_id(),
-                    )
-                } else {
-                    0
-                },
-                sa_skip: req.sa_skip,
-                glitch_on: req.glitch_on,
-                sa_a: req.sa_a,
-                sa_b: req.sa_b,
-                sa_c: req.sa_c,
-                sa_a_exp: req.sa_a_exp,
-                sa_b_exp: req.sa_b_exp,
-                sa_c_exp: req.sa_c_exp,
-                bla_on: req.bla_on,
+                trap_type: if accum { req.trap_type } else { fractadyne_core::coloring::TrapType::Point.gpu_id() },
+                aux_on: if accum { crate::aux_on_word( true, req.stripe_tail, req.stripe_tail_len, req.shape_kind.gpu_id(), ) } else { 0 },
                 start_iter: 0,
                 end_iter: 0,
                 gather: [0; 2],
-                tail: crate::tail_word(
-                    req.walks_period(),
-                    req.interior.shading.walks_distance(),
-                    req.settled_lanes(),
-                ),
-                rn: req.rn_uniform(),
-                map: req.map,
                 fold,
                 trap: if accum { crate::trap_uniform(req.trap_place) } else { crate::TrapU::default() },
                 trap_in: crate::trap_in_uniform(req.trap_type, req.trap_place, req.trap_in, accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap)).0,
                 trap_in_row: crate::trap_in_uniform(req.trap_type, req.trap_place, req.trap_in, accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap)).1,
                 outline_row: req.outline_row(),
                 trap_tail: crate::trap_tail_row(req.trap_tail, accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap)),
-                count_row: crate::count_row(req.count_base_fixed()),
-                view_rot: crate::view_rot_row(req.rotation),
-                basin_a: crate::basin_rows(req.basin.as_ref()).0,
-                basin_k: crate::basin_rows(req.basin.as_ref()).1,
-                cparam: crate::custom::uniform_params(req.custom.as_deref()),
-                cycle_stop: crate::cycle_stop_row(req.cycle_stop),
-                stat_hist: req.stat_hist.row(),
-                trap_wave: crate::trap_wave_rows(
-                    req.trap_type,
-                    req.trap_place,
-                    req.trap_in,
-                    accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
-                    req.drum_tables_base(),
-                )
-                .0,
-                trap_in_wave: crate::trap_wave_rows(
-                    req.trap_type,
-                    req.trap_place,
-                    req.trap_in,
-                    accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap),
-                    req.drum_tables_base(),
-                )
-                .1,
+                trap_wave: crate::trap_wave_rows( req.trap_type, req.trap_place, req.trap_in, accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap), req.drum_tables_base(), ) .0,
+                trap_in_wave: crate::trap_wave_rows( req.trap_type, req.trap_place, req.trap_in, accum && req.iter_stats().has(fractadyne_core::coloring::Stat::Trap), req.drum_tables_base(), ) .1,
                 mass_head: crate::mass_rows(req.masses.as_ref()).0,
                 mass_rows: crate::mass_rows(req.masses.as_ref()).1,
                 optic_head: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).0,
                 optic_soft: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).1,
                 optic_rows: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).2,
+                ..req.iter_uniforms_base()
             };
             queue.write_buffer(&iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5072,27 +4872,13 @@ fn render_iter_tiled_impl(
             queue.submit(std::iter::once(enc.finish()));
 
             let slice = out_buf.slice(..);
-            let (tx, rx) = std::sync::mpsc::channel();
-            slice.map_async(wgpu::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
+            let rx = map_read(&out_buf);
             let aux_rx = aux_buf.as_ref().map(|ab| {
-                let (atx, arx) = std::sync::mpsc::channel();
-                ab.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                    let _ = atx.send(r);
-                });
-                arx
+                map_read(ab)
             });
-            let (ctx_, ctr_rx) = std::sync::mpsc::channel();
-            counters_read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                let _ = ctx_.send(r);
-            });
+            let ctr_rx = map_read(&counters_read);
             let ts_rx = ts.as_ref().map(|(_, _, read)| {
-                let (ttx, trx) = std::sync::mpsc::channel();
-                read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                    let _ = ttx.send(r);
-                });
-                trx
+                map_read(read)
             });
             // Bounded readback: escapes a lost device rather than blocking here forever. This path
             // has no cancel flag yet (the deadline stays enforced between tiles); the counter and
@@ -5441,54 +5227,21 @@ impl GatherPass {
 
             let iu = IterUniforms {
                 step: [sxh, sxl, syh, syl],
-                ref_offset: req.ref_offset.to_array(),
-                center: req.center,
-                julia_c: req.julia_c,
                 res: [w as f32, h as f32],
-                px_offset: [0.0, 0.0], // unused: gather coordinates are already absolute
-                max_iter: req.max_iter,
-                orbit_len: req.orbit_len,
-                mode: req.mode,
-                formula: req.formula,
-                julia: req.julia,
-                delta_exp: req.delta_exp,
+                px_offset: [0.0, 0.0],
                 orbit_stats: stats.bits(),
                 stripe_freq: 1.0,
                 trap_type: fractadyne_core::coloring::TrapType::Point.gpu_id(),
                 aux_on: 0,
-                sa_skip: req.sa_skip,
-                glitch_on: req.glitch_on,
-                sa_a: req.sa_a,
-                sa_b: req.sa_b,
-                sa_c: req.sa_c,
-                sa_a_exp: req.sa_a_exp,
-                sa_b_exp: req.sa_b_exp,
-                sa_c_exp: req.sa_c_exp,
-                bla_on: req.bla_on,
                 start_iter: 0,
                 end_iter: 0,
                 gather: [gw, n as u32],
-                tail: crate::tail_word(
-                    req.walks_period(),
-                    req.interior.shading.walks_distance(),
-                    req.settled_lanes(),
-                ),
-                rn: req.rn_uniform(),
-                map: req.map,
                 fold,
                 trap: crate::TrapU::default(),
                 trap_in: crate::TrapU::default(),
                 trap_in_row: [0; 4],
                 outline_row: [0; 4],
                 trap_tail: crate::trap_tail_row(0, false),
-                count_row: crate::count_row(req.count_base_fixed()),
-                view_rot: crate::view_rot_row(req.rotation),
-                basin_a: crate::basin_rows(req.basin.as_ref()).0,
-                basin_k: crate::basin_rows(req.basin.as_ref()).1,
-                cparam: crate::custom::uniform_params(req.custom.as_deref()),
-                cycle_stop: crate::cycle_stop_row(req.cycle_stop),
-                stat_hist: req.stat_hist.row(),
-                // No trap in this pass (its trap rows are the defaults above).
                 trap_wave: [0; 4],
                 trap_in_wave: [0; 4],
                 mass_head: [0; 4],
@@ -5496,6 +5249,7 @@ impl GatherPass {
                 optic_head: [0; 4],
                 optic_soft: [0.0; 4],
                 optic_rows: [[0.0; 4]; crate::OPTIC_ROWS],
+                ..req.iter_uniforms_base()
             };
             queue.write_buffer(&self.iter_uniform, 0, bytemuck::bytes_of(&iu));
 
@@ -5615,16 +5369,9 @@ impl GatherPass {
             queue.submit(std::iter::once(enc.finish()));
 
             let slice = out_buf.slice(..);
-            let (tx, rx) = std::sync::mpsc::channel();
-            slice.map_async(wgpu::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
+            let rx = map_read(&out_buf);
             let aux_rx = aux_buf.as_ref().map(|ab| {
-                let (atx, arx) = std::sync::mpsc::channel();
-                ab.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                    let _ = atx.send(r);
-                });
-                arx
+                map_read(ab)
             });
             let (ctx_, ctr_rx) = std::sync::mpsc::channel();
             self.counters_read
@@ -5699,10 +5446,7 @@ fn read_counters(
     enc.copy_buffer_to_buffer(counters_buf, 0, counters_read, 0, (crate::COUNTER_SLOTS * 4) as u64);
     queue.submit(std::iter::once(enc.finish()));
     let slice = counters_read.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    let rx = map_read(counters_read);
     // Bounded wait (device-loss-aware); on anything but success the counters stay zero, as the old
     // `recv().is_ok()` guard already did.
     let ready = matches!(await_readback(device, &rx, None, None), ReadbackWait::Ready);
@@ -5871,15 +5615,7 @@ fn render_iter_passes(
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let orbit_buf = req.upload_reference(device, queue)?;
-    let counters_buf = crate::make_counters_buf(device);
-    let counters_read = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("selftest.counters_read"),
-        size: (crate::COUNTER_SLOTS * 4) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let iter_bg = make_iter_bg(device, &iter_bgl, &iter_uniform, &orbit_buf, &counters_buf);
+    let IterSet { orbit_buf: _orbit_buf, counters_buf, counters_read, iter_bg } = iter_set(device, queue, req, &iter_bgl, &iter_uniform, "selftest.counters_read")?;
 
     let split = |v: f64| -> (f32, f32) {
         let hi = v as f32;
@@ -5889,62 +5625,29 @@ fn render_iter_passes(
     let (syh, syl) = split(req.span_mantissa.y / h as f64);
     let mut iu = IterUniforms {
         step: [sxh, sxl, syh, syl],
-        ref_offset: req.ref_offset.to_array(),
-        center: req.center,
-        julia_c: req.julia_c,
         res: [w as f32, h as f32],
         px_offset: [0.0, 0.0],
-        max_iter: req.max_iter,
-        orbit_len: req.orbit_len,
-        mode: req.mode,
-        formula: req.formula,
-        julia: req.julia,
-        delta_exp: req.delta_exp,
         orbit_stats: fractadyne_core::coloring::StatSet::NONE.bits(),
         stripe_freq: 1.0,
         trap_type: fractadyne_core::coloring::TrapType::Point.gpu_id(),
         aux_on: 0,
-        sa_skip: req.sa_skip,
-        glitch_on: req.glitch_on,
-        sa_a: req.sa_a,
-        sa_b: req.sa_b,
-        sa_c: req.sa_c,
-        sa_a_exp: req.sa_a_exp,
-        sa_b_exp: req.sa_b_exp,
-        sa_c_exp: req.sa_c_exp,
-        bla_on: req.bla_on,
         start_iter: 0,
         end_iter: 0,
         gather: [0; 2],
-        tail: crate::tail_word(
-            req.walks_period(),
-            req.interior.shading.walks_distance(),
-            req.settled_lanes(),
-        ),
-        rn: req.rn_uniform(),
-        map: req.map,
         fold: req.ref_fold(),
         trap: crate::TrapU::default(),
         trap_in: crate::TrapU::default(),
         trap_in_row: [0; 4],
         outline_row: [0; 4],
         trap_tail: crate::trap_tail_row(0, false),
-        count_row: crate::count_row(req.count_base_fixed()),
-        view_rot: crate::view_rot_row(req.rotation),
-        basin_a: crate::basin_rows(req.basin.as_ref()).0,
-        basin_k: crate::basin_rows(req.basin.as_ref()).1,
-        cparam: crate::custom::uniform_params(req.custom.as_deref()),
-        cycle_stop: crate::cycle_stop_row(req.cycle_stop),
-        stat_hist: req.stat_hist.row(),
-        // No trap in this pass (its trap rows are the defaults above).
         trap_wave: [0; 4],
         trap_in_wave: [0; 4],
-        // The masses, as its pipelines have their term (`masses_pipelines` above).
         mass_head: crate::mass_rows(req.masses.as_ref()).0,
         mass_rows: crate::mass_rows(req.masses.as_ref()).1,
         optic_head: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).0,
         optic_soft: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).1,
         optic_rows: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).2,
+        ..req.iter_uniforms_base()
     };
     // The speed probe's passes (`render_iter_probe`) run the exact-repeat check OFF (bit 1).
     if live.is_some() {
@@ -6066,10 +5769,7 @@ fn render_iter_passes(
             let wall_ms = t0.elapsed().as_secs_f64() * 1000.0;
             let mut ts_ms = f64::NAN;
             if let Some((_, _, read)) = &ts {
-                let (ttx, trx) = std::sync::mpsc::channel();
-                read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                    let _ = ttx.send(r);
-                });
+                let trx = map_read(read);
                 let _ = device.poll(wgpu::Maintain::Wait);
                 if trx.recv().map(|r| r.is_ok()).unwrap_or(false) {
                     let mapped = read.slice(..).get_mapped_range();
@@ -6178,16 +5878,9 @@ fn render_iter_passes(
     queue.submit(std::iter::once(enc.finish()));
 
     let slice = out_buf.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    let rx = map_read(&out_buf);
     let ts_rx = ts.as_ref().map(|(_, _, read)| {
-        let (ttx, trx) = std::sync::mpsc::channel();
-        read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            let _ = ttx.send(r);
-        });
-        trx
+        map_read(read)
     });
     // Bounded readback (device-loss-aware). The timestamp `recv()` below shares this submission, so
     // it is already complete once this returns.
@@ -6227,6 +5920,36 @@ fn render_iter_passes(
     })
 }
 
+/// The iterate pass's per-request resources: the reference orbit uploaded, the counters buffer and
+/// its readback twin (`label`), and the bind group over them with `iter_uniform`. Four export paths
+/// assembled these by hand (hygiene stage 4a, GPU-07).
+pub(crate) struct IterSet {
+    pub(crate) orbit_buf: wgpu::Buffer,
+    pub(crate) counters_buf: wgpu::Buffer,
+    pub(crate) counters_read: wgpu::Buffer,
+    pub(crate) iter_bg: wgpu::BindGroup,
+}
+
+pub(crate) fn iter_set(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    req: &ExportRequest,
+    iter_bgl: &wgpu::BindGroupLayout,
+    iter_uniform: &wgpu::Buffer,
+    label: &str,
+) -> Result<IterSet, GpuError> {
+    let orbit_buf = req.upload_reference(device, queue)?;
+    let counters_buf = crate::make_counters_buf(device);
+    let counters_read = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: (crate::COUNTER_SLOTS * 4) as u64,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let iter_bg = make_iter_bg(device, iter_bgl, iter_uniform, &orbit_buf, &counters_buf);
+    Ok(IterSet { orbit_buf, counters_buf, counters_read, iter_bg })
+}
+
 /// The color pass's uniform for coloring a `w × h` image from an `ss`-supersampled main target
 /// with `req`'s coloring and an uploaded LUT of `lut_len` entries: no reprojection, the
 /// one-tap filter. [`color_iter_buffer_ss`]'s, and the zoom-video assembler's, so a frame
@@ -6235,6 +5958,13 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
     let eqw = crate::eq_words(req.equalize.as_ref(), req.palette_fade.equalize.as_ref());
     // The map about the frame's count base (coloring plan D2; base 0: the request's words).
     let (map_offset, map_lo, fade_offset, fade_lo) = req.count_map_words();
+    // Each word helper once, its tuple read by field below (hygiene stage 4a, GPU-04: the calls
+    // were repeated per field, nineteen for five tuples).
+    let band = crate::band_texture_words(req.color_method, req.band_texture);
+    let layer = crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit);
+    let bump = crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit);
+    let gloss = crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit);
+    let angle = crate::angle_form_words(req.formula);
     ColorUniforms {
         lut_len,
         cycle: req.cycle,
@@ -6278,7 +6008,7 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         aa_ln_p: crate::aa_ln_p(req.formula),
         aa_scale: crate::aa_scale(req.aa_sample),
         tap_stride: 0,
-        band_tex_center: crate::band_texture_words(req.color_method, req.band_texture).2,
+        band_tex_center: band.2,
         hook_p: req.hook_params,
         wrap: req.wrap,
         steps: req.steps,
@@ -6286,8 +6016,8 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         edge_curve: req.edge.curve,
         edge_px: req.edge.width,
         edge_strength: req.edge.strength,
-        band_tex: crate::band_texture_words(req.color_method, req.band_texture).0,
-        band_tex_amount: crate::band_texture_words(req.color_method, req.band_texture).1,
+        band_tex: band.0,
+        band_tex_amount: band.1,
         edge_col: [req.edge.color[0], req.edge.color[1], req.edge.color[2], 1.0],
         grid_on: req.grid.gpu_on(),
         grid_spacing: req.grid.spacing,
@@ -6302,29 +6032,29 @@ pub(crate) fn color_uniforms_for(req: &ExportRequest, ss: u32, w: u32, h: u32, l
         eq: eqw.row,
         eq_knots: eqw.knots,
         fade_eq_knots: eqw.fade_knots,
-        band_tex_near: crate::band_texture_words(req.color_method, req.band_texture).3,
-        layer_stat: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).0,
-        layer_blend: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).1,
-        layer_contrast: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).2,
-        layer_opacity: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).3,
-        layer_center: crate::stat_layer_words(req.color_method, req.stat_layer, &req.stat_fit).4,
+        band_tex_near: band.3,
+        layer_stat: layer.0,
+        layer_blend: layer.1,
+        layer_contrast: layer.2,
+        layer_opacity: layer.3,
+        layer_center: layer.4,
         uv_turn: [0.0; 2],
-        bump_stat: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).0,
-        bump_height: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).1,
-        bump_center: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).2,
+        bump_stat: bump.0,
+        bump_height: bump.1,
+        bump_center: bump.2,
         period_strength: iw.period_strength,
-        gloss_stat: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).0,
-        gloss_amount: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).1,
-        gloss_center: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).2,
+        gloss_stat: gloss.0,
+        gloss_amount: gloss.1,
+        gloss_center: gloss.2,
         count_base: req.count_base_fixed() as f32,
         angle_phase: req.angle.gpu_phase(),
         binary_strength: req.angle.gpu_binary(),
-        angle_nu_floor: crate::angle_form_words(req.formula).0,
-        ray_base: crate::angle_form_words(req.formula).1,
+        angle_nu_floor: angle.0,
+        ray_base: angle.1,
         period_trap_lo: iw.period_trap[0],
         period_trap_k: iw.period_trap[1],
-        bump_contrast: crate::stat_bump_words(req.color_method, req.stat_bump, &req.stat_fit).3,
-        gloss_contrast: crate::stat_gloss_words(req.color_method, req.stat_gloss, &req.stat_fit).3,
+        bump_contrast: bump.3,
+        gloss_contrast: gloss.3,
         shape_kind: req.shape_kind.gpu_id(),
         settles: u32::from(req.settled_lanes()),
         _pad_shape: [0; 2],
@@ -6566,16 +6296,9 @@ fn color_planes(
     queue.submit(std::iter::once(enc.finish()));
 
     let slice = out_buf.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    let rx = map_read(&out_buf);
     let ts_rx = ts.as_ref().map(|(_, _, read)| {
-        let (ttx, trx) = std::sync::mpsc::channel();
-        read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            let _ = ttx.send(r);
-        });
-        trx
+        map_read(read)
     });
     // Bounded readback (device-loss-aware) — the glitch-correction coloring path. The timestamp
     // map shares this submission, so its `recv()` below no longer blocks.

@@ -125,10 +125,7 @@ fn run_probe(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Vec<f32>, Gpu
     );
     queue.submit(std::iter::once(enc.finish()));
     let slice = out.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    let rx = crate::export::map_read(&out);
     crate::await_readback(device, &rx, None, None).into_result()?;
     let data = slice.get_mapped_range();
     let row: &[f32] = bytemuck::cast_slice(&data[..(N * 16) as usize]);

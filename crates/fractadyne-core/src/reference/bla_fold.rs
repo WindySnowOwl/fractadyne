@@ -392,28 +392,9 @@ fn fold_levels(
     };
     let mut lvl0 = vec![placeholder; nstep];
     par_fill(&mut lvl0, BLA_PAR_THRESHOLD, level0);
-    let mut levels = vec![lvl0];
-    while levels.last().unwrap().len() > 1 {
-        let prev = levels.last().unwrap();
-        let mut next = vec![placeholder; prev.len().div_ceil(2)];
-        par_fill(&mut next, BLA_PAR_THRESHOLD, |k| {
-            let j = 2 * k;
-            if j + 1 < prev.len() {
-                fold_merge(
-                    prev[j],
-                    prev[j + 1],
-                    dc_max,
-                    aux.stripe_tail_alpha,
-                    aux.trap_tail,
-                    aux.shape.is_some(),
-                )
-            } else {
-                prev[j]
-            }
-        });
-        levels.push(next);
-    }
-    levels
+    merge_levels(lvl0, BLA_PAR_THRESHOLD, |a, b| {
+        fold_merge(a, b, dc_max, aux.stripe_tail_alpha, aux.trap_tail, aux.shape.is_some())
+    })
 }
 
 /// GPU packing, [`bla_to_gpu`]'s layout with each matrix as f32 mantissas under one exponent:

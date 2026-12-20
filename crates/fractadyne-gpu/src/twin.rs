@@ -272,10 +272,7 @@ impl LiveTwin {
         let done = match &read {
             None => crate::export::await_submitted(device, queue, None, None).into_result(),
             Some(read) => {
-                let (tx, rx) = std::sync::mpsc::channel();
-                read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                    let _ = tx.send(r);
-                });
+                let rx = crate::export::map_read(read);
                 crate::export::await_readback(device, &rx, None, None).into_result()
             }
         };
@@ -725,10 +722,7 @@ impl Renderer {
         }
         queue.submit(std::iter::once(enc.finish()));
         let read = |b: &wgpu::Buffer| -> Result<Vec<f32>, GpuError> {
-            let (tx, rx) = std::sync::mpsc::channel();
-            b.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
+            let rx = crate::export::map_read(b);
             crate::export::await_readback(device, &rx, None, None).into_result()?;
             let data = b.slice(..).get_mapped_range();
             let mut out = Vec::with_capacity(w as usize * h as usize * 4);

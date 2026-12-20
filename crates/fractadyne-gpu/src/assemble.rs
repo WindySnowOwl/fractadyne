@@ -990,10 +990,7 @@ fn read_texture(
     );
     queue.submit(std::iter::once(enc.finish()));
     let slice = buf.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    let rx = crate::export::map_read(&buf);
     await_readback(device, &rx, None, None).into_result()?;
     let data = slice.get_mapped_range();
     let mut out = vec![0.0f32; w as usize * h as usize * 4];

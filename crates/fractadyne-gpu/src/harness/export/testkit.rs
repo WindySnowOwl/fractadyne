@@ -184,15 +184,7 @@ pub fn render_iter_chunked_timed(
     // BLA table every pass, and a chunk pass that ran with `bla_on = 0` and an empty tree is the
     // beta.101 e100 pathology verbatim — 0.04 Gsteps/s against the base pass's 174 in the same
     // frame, which reads as "chunking is slow" rather than "chunking is broken".
-    let orbit_buf = req.upload_reference(device, queue)?;
-    let counters_buf = crate::make_counters_buf(device);
-    let counters_read = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("chunked.counters_read"),
-        size: (crate::COUNTER_SLOTS * 4) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let iter_bg = make_iter_bg(device, &iter_bgl, &iter_uniform, &orbit_buf, &counters_buf);
+    let crate::export::IterSet { orbit_buf: _orbit_buf, counters_buf, counters_read, iter_bg } = crate::export::iter_set(device, queue, req, &iter_bgl, &iter_uniform, "chunked.counters_read")?;
 
     // Ping-pong state: pass k reads set (k % 2) and writes set ((k+1) % 2).
     let state = [
@@ -212,41 +204,17 @@ pub fn render_iter_chunked_timed(
     let (syh, syl) = split(req.span_mantissa.y / h as f64);
     let mut iu = IterUniforms {
         step: [sxh, sxl, syh, syl],
-        ref_offset: req.ref_offset.to_array(),
-        center: req.center,
-        julia_c: req.julia_c,
         res: [w as f32, h as f32],
         px_offset: [0.0, 0.0],
-        max_iter: req.max_iter,
-        orbit_len: req.orbit_len, // mode 0 iterates + rebases against the reference
-        mode: req.mode,
-        formula: req.formula,
-        julia: req.julia,
-        delta_exp: req.delta_exp,
         orbit_stats: fractadyne_core::coloring::StatSet::NONE.bits(),
         stripe_freq: 1.0,
         trap_type: fractadyne_core::coloring::TrapType::Point.gpu_id(),
         aux_on: 0,
-        sa_skip: req.sa_skip, // mode 0's SA seeding is replicated in the chunk init
         glitch_on: 0,
-        sa_a: req.sa_a,
-        sa_b: req.sa_b,
-        sa_c: req.sa_c,
-        sa_a_exp: req.sa_a_exp,
-        sa_b_exp: req.sa_b_exp,
-        sa_c_exp: req.sa_c_exp,
-        // ⚠Passed through, not zeroed. It is inert for direct and mode 0 (neither branch reads it —
-        // BLA lives in the mode-2 loop), and load-bearing for mode 2: see the orbit upload above.
-        bla_on: req.bla_on,
         start_iter: 0,
         end_iter: 0,
         gather: [0; 2],
-        tail: crate::tail_word(
-            req.interior.shading.walks(),
-            req.interior.shading.walks_distance(),
-            req.settled_lanes(),
-        ),
-        rn: req.rn_uniform(),
+        tail: crate::tail_word( req.interior.shading.walks(), req.interior.shading.walks_distance(), req.settled_lanes(), ),
         map: crate::StripMap::default(),
         fold: req.ref_fold(),
         trap: crate::TrapU::default(),
@@ -255,12 +223,6 @@ pub fn render_iter_chunked_timed(
         outline_row: [0; 4],
         trap_tail: crate::trap_tail_row(0, false),
         count_row: crate::count_row(0),
-        view_rot: crate::view_rot_row(req.rotation),
-        basin_a: crate::basin_rows(req.basin.as_ref()).0,
-        basin_k: crate::basin_rows(req.basin.as_ref()).1,
-        cparam: crate::custom::uniform_params(req.custom.as_deref()),
-        cycle_stop: crate::cycle_stop_row(req.cycle_stop),
-        stat_hist: req.stat_hist.row(),
         trap_wave: [0; 4],
         trap_in_wave: [0; 4],
         mass_head: crate::mass_rows(req.masses.as_ref()).0,
@@ -268,6 +230,7 @@ pub fn render_iter_chunked_timed(
         optic_head: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).0,
         optic_soft: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).1,
         optic_rows: crate::optic_rows(req.masses.as_ref(), req.orbit.len()).2,
+        ..req.iter_uniforms_base()
     };
 
     // One bounded submission per iteration range; poll-wait between them so each stays a short,
@@ -386,10 +349,7 @@ pub fn render_iter_chunked_timed(
     queue.submit(std::iter::once(enc.finish()));
 
     let slice = out_buf.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    let rx = crate::export::map_read(&out_buf);
     // Bounded final readback (device-loss-aware).
     await_readback(device, &rx, None, None).into_result()?;
     let data = slice.get_mapped_range();
@@ -552,10 +512,7 @@ pub fn gputest_with(
     );
     queue.submit(std::iter::once(enc.finish()));
     let slice = out_buf.slice(..);
-    let (tx, rx) = std::sync::mpsc::channel();
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
+    let rx = crate::export::map_read(&out_buf);
     // Bounded readback (device-loss-aware) — the GPU-primitive test harness.
     await_readback(device, &rx, None, None).into_result()?;
     let data = slice.get_mapped_range();

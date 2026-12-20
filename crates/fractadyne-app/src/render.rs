@@ -11639,6 +11639,31 @@ impl FractadyneApp {
                 && reproject.is_none()
                 && self.ref_cache[vi].frozen_center.is_some()
                 && chunk_range.is_some_and(|[s, e]| s == 0 && e < gpu_iter);
+            // Both pins, the whole frame's and the split's, capture this frame's view the same way;
+            // only the split counters and the value flag differ (hygiene stage 4a, APP-14).
+            let pin = |split, split_next, value| PinnedRefresh {
+                center_bf: center_bf.clone(),
+                center,
+                span,
+                magnification,
+                log2mag,
+                rotation: view_rot,
+                values: values_now,
+                upp_l2,
+                eff_iter,
+                gpu_iter,
+                resolution,
+                panel: panel_res,
+                ss,
+                orbit_id: self.ref_cache[vi].orbit_id,
+                orbit_len: self.ref_cache[vi].orbit_len,
+                ref_pt: self.ref_cache[vi].ref_pt.clone(),
+                clamped: ref_clamps(self.ref_cache[vi].partial, self.ref_cache[vi].orbit_len, gpu_iter),
+                started_frame: self.perf.frame_idx,
+                split,
+                split_next,
+                value,
+            };
             if pin_started {
                 // PIN-START: this frame is a real chunked refresh that cannot complete in one
                 // pass (`e < gpu_iter`; a single-pass refresh stays exactly as it always was).
@@ -11652,29 +11677,7 @@ impl FractadyneApp {
                 // counted this frame as a displayed motion preview, which it stops being here.
                 self.perf.norm_complete_submit[vs] = false;
                 let end = chunk_range.unwrap()[1];
-                self.perf.pin[vsub] = Some(PinnedRefresh {
-                    center_bf: center_bf.clone(),
-                    center,
-                    span,
-                    magnification,
-                    log2mag,
-                    rotation: view_rot,
-                    values: values_now,
-                    upp_l2,
-                    eff_iter,
-                    gpu_iter,
-                    resolution,
-                    panel: panel_res,
-                    ss,
-                    orbit_id: self.ref_cache[vi].orbit_id,
-                    orbit_len: self.ref_cache[vi].orbit_len,
-                    ref_pt: self.ref_cache[vi].ref_pt.clone(),
-                    clamped: ref_clamps(self.ref_cache[vi].partial, self.ref_cache[vi].orbit_len, gpu_iter),
-                    started_frame: self.perf.frame_idx,
-                    split: 0,
-                    split_next: 0,
-                    value: value_go,
-                });
+                self.perf.pin[vsub] = Some(pin(0, 0, value_go));
                 bl::emit(vsub, bl::Kind::PinStart, gpu_iter, bl::pack_res(resolution[0], resolution[1]), 0.0);
                 bl::emit(vsub, bl::Kind::PinPass, 0, end, 0.0);
                 self.perf.chunk_cursor[vs] = end;
@@ -11743,29 +11746,7 @@ impl FractadyneApp {
                 } else if self.perf.pin[vsub].is_none() {
                     split_started = true;
                     self.perf.norm_complete_submit[vs] = false;
-                    self.perf.pin[vsub] = Some(PinnedRefresh {
-                        center_bf: center_bf.clone(),
-                        center,
-                        span,
-                        magnification,
-                        log2mag,
-                        rotation: view_rot,
-                        values: values_now,
-                        upp_l2,
-                        eff_iter,
-                        gpu_iter,
-                        resolution,
-                        panel: panel_res,
-                        ss,
-                        orbit_id: self.ref_cache[vi].orbit_id,
-                        orbit_len: self.ref_cache[vi].orbit_len,
-                        ref_pt: self.ref_cache[vi].ref_pt.clone(),
-                        clamped: ref_clamps(self.ref_cache[vi].partial, self.ref_cache[vi].orbit_len, gpu_iter),
-                        started_frame: self.perf.frame_idx,
-                        split: k,
-                        split_next: 1,
-                        value: false,
-                    });
+                    self.perf.pin[vsub] = Some(pin(k, 1, false));
                     self.perf.chunk_dirty[vsub] = true;
                     // The display gate, exactly as a walk's pin-start takes it: a snapshot only of
                     // a texture known to hold a picture (the last live frame, or an adopted split).
