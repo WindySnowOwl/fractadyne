@@ -11,7 +11,7 @@
 //!    regression renders and every measurement in TODO.md go through.
 //! 3. **The alternative is a refactor.** A tour render mutates app state per frame — viewport,
 //!    fractal, iteration budget — so a worker thread would first have to extract all of it
-//!    (REFACTOR-PLAN Phase 3's "TourRenderConfig + scripting crate").
+//!    (the planned "TourRenderConfig + scripting crate" split, not yet made).
 //!
 //! The cost is honest and small: the child re-reads the script from disk, so unsaved edits in an
 //! editor are not rendered, and settings that live in the session rather than the script (e.g. a

@@ -107,7 +107,7 @@ impl Need {
                 Need::Korean => "ko",
             };
             // (Any face of it that draws the language: fontconfig chose the file for the language.)
-            if let Ok(o) = std::process::Command::new("fc-match").args(["-f", "%{file}", &format!("sans:lang={lang}")]).output() {
+            if let Ok(o) = std::process::Command::new(crate::exec_resolve::external_or_bare("fc-match")).args(["-f", "%{file}", &format!("sans:lang={lang}")]).output() {
                 let file = String::from_utf8_lossy(&o.stdout).trim().to_owned();
                 if !file.is_empty() {
                     out.push((PathBuf::from(file), &[]));

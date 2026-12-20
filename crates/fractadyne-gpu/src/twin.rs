@@ -634,17 +634,6 @@ impl WalkPricer {
     }
 }
 
-/// Read back the WINDOW's G-buffer of view `view_id` (between frames, from the UI thread): what
-/// a twin's frame is compared with.
-pub fn read_window_gbuffer(rs: &egui_wgpu::RenderState, view_id: u32) -> Result<GBuffer, GpuError> {
-    let renderer = rs.renderer.read();
-    let r = renderer
-        .callback_resources
-        .get::<Renderer>()
-        .ok_or_else(|| GpuError::Readback("the window has no renderer".into()))?;
-    r.read_gbuffer(&rs.device, &rs.queue, view_id, true)
-}
-
 impl Renderer {
     /// View `view_id`'s G-buffer, read back (the aux plane only `with_aux`). The live textures are
     /// attachments and samplers only (no `COPY_SRC`), so they are first drawn into readable twins

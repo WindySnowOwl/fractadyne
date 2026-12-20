@@ -1,5 +1,5 @@
 //! The central fractal canvas: single/dual view, orbit + minimap overlays, and the brand
-//! watermark (REFACTOR-PLAN Phase 3, intra-crate UI split). `impl FractadyneApp` blocks moved
+//! watermark (the 2026 UI split out of main.rs). `impl FractadyneApp` blocks moved
 //! verbatim from `main.rs`.
 use crate::*;
 

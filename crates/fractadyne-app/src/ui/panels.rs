@@ -1,4 +1,4 @@
-//! The right-hand control panel (REFACTOR-PLAN Phase 3, intra-crate UI split). An
+//! The right-hand control panel (the 2026 UI split out of main.rs). An
 //! `impl FractadyneApp` block moved verbatim from `main.rs`.
 use crate::*;
 // Each row the command palette finds calls `reveal_mark` with its label's message

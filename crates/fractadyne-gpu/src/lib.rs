@@ -6455,7 +6455,7 @@ pub struct MandelbrotParams {
     pub cycle_stop: Option<[f64; 3]>,
     /// The masses that pull, push or swirl the orbits (design/masses.md): `None` or none active,
     /// the fractal's own step, bit for bit ([`MandelbrotParams::masses_pipelines`], [`mass_rows`]).
-    /// Direct mode only for now (design step 4 brings the perturbation modes). Part of the
+    /// Every mode (the shader applies them in the perturbation modes too). Part of the
     /// iteration key: every setting changes the picture.
     pub masses: Option<fractadyne_core::masses::Masses>,
     /// Progressive-supersampling accumulation (deep-zoom despeckle), all `false` = off / classic
@@ -8592,10 +8592,6 @@ pub fn chunking_mode2_available(device: &wgpu::Device) -> bool {
 /// 2026-11-08 laptop crash).
 pub const STORAGE_BUFFERS_PER_STAGE: u32 = 2;
 
-pub fn install_renderer(render_state: &egui_wgpu::RenderState) {
-    install_prepared_renderer(render_state, prepare_renderer(&render_state.device, &render_state.queue, render_state.target_format));
-}
-
 /// The live renderer with its pipelines built, by [`prepare_renderer`], for [`install_prepared_renderer`].
 pub struct PreparedRenderer(Renderer);
 
@@ -8610,11 +8606,6 @@ pub fn prepare_renderer(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu
 /// Give the window the renderer [`prepare_renderer`] built: from here on its paint callbacks draw.
 pub fn install_prepared_renderer(render_state: &egui_wgpu::RenderState, prepared: PreparedRenderer) {
     render_state.renderer.write().callback_resources.insert(prepared.0);
-}
-
-/// Whether the window has its renderer yet ([`install_prepared_renderer`]).
-pub fn renderer_installed(render_state: &egui_wgpu::RenderState) -> bool {
-    render_state.renderer.read().callback_resources.get::<Renderer>().is_some()
 }
 
 /// A custom formula's pipelines, compiled off the render thread by [`compile_custom_async`].

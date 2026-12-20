@@ -20,6 +20,10 @@ on:
 
 permissions:
   contents: write # needed to create the release + upload assets
+env:
+  # The dispatch input reaches the shell as an environment variable, never as expanded text
+  # (hygiene stage 6, SEC-11); each step that reads it checks its shape.
+  TAG_INPUT: ${{ github.event.inputs.tag }}
 
 jobs:
   # Create the release FIRST, as a draft, so neither build job races the other to call
@@ -33,11 +37,12 @@ jobs:
     name: Create draft release
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # Checked out only for `.github/release-notes-preamble.md` — the "which download?" guide the
       # next step prepends to the generated notes. Nothing else here reads the tree, and `gh` would
       # normally infer the repo from the git remote, so GH_REPO still supplies it.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Create draft release
         env:
@@ -101,8 +106,9 @@ jobs:
     # and still build an artifact, so a *skipped* dependency must not skip this job.
     if: ${{ !cancelled() && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped') }}
     runs-on: windows-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Use stable Rust
         run: rustup default stable
@@ -112,7 +118,7 @@ jobs:
       - name: NASM
         shell: pwsh
         run: |
-          choco install nasm --no-progress -y
+          choco install nasm --version=2.16.03 --no-progress -y
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $d = @("$env:ProgramFiles\NASM", "$env:LOCALAPPDATA\bin\NASM") | Where-Object { Test-Path "$_\nasm.exe" } | Select-Object -First 1
           if (-not $d) { Write-Host "::error::nasm.exe not found after installing it."; exit 1 }
@@ -129,8 +135,9 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           # Named as the Linux jobs name a manual build: the tag input when given, "/" made "-".
-          if ("${{ github.ref_type }}" -ne "tag" -and -not [string]::IsNullOrWhiteSpace("${{ github.event.inputs.tag }}")) {
-            $tag = "${{ github.event.inputs.tag }}"
+          if ("${{ github.ref_type }}" -ne "tag" -and -not [string]::IsNullOrWhiteSpace($env:TAG_INPUT)) {
+            $tag = $env:TAG_INPUT
+            if ($tag -notmatch '^[A-Za-z0-9._-]+$') { throw "the tag input must be letters, digits, dots, dashes or underscores" }
           } elseif ($tag -eq "main") {
             $tag = ""
           }
@@ -195,7 +202,7 @@ jobs:
 
       - name: Upload artifact (manual/test runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fractadyne-windows-x64
           path: |
@@ -211,8 +218,9 @@ jobs:
     needs: create-release
     if: ${{ !cancelled() && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped') }}
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Use stable Rust
         run: rustup default stable
@@ -234,8 +242,9 @@ jobs:
           # A manual (workflow_dispatch) build takes its name from the tag input when one is
           # given, and a "/" becomes "-": a branch such as diag/foo otherwise made the package a
           # subfolder, and the artifact upload found nothing to upload (2026-09-24).
-          if [ "${{ github.ref_type }}" != "tag" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
-            tag="${{ github.event.inputs.tag }}"
+          if [ "${{ github.ref_type }}" != "tag" ] && [ -n "$TAG_INPUT" ]; then
+            tag="$TAG_INPUT"
+            [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "the tag input must be letters, digits, dots, dashes or underscores"; exit 1; }
           elif [ "$tag" = "main" ]; then
             tag=""
           fi
@@ -290,7 +299,7 @@ jobs:
 
       - name: Upload artifact (manual/test runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fractadyne-linux-x64
           path: |
@@ -313,8 +322,9 @@ jobs:
     # must not skip this job (without this line no manual run ever built this package).
     if: ${{ !cancelled() && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped') }}
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Use the GNU Rust toolchain
         # MPFR needs the GNU target; the standard Windows job uses MSVC and cannot build this.
@@ -341,8 +351,9 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           # Named as the Linux jobs name a manual build: the tag input when given, "/" made "-".
-          if ("${{ github.ref_type }}" -ne "tag" -and -not [string]::IsNullOrWhiteSpace("${{ github.event.inputs.tag }}")) {
-            $tag = "${{ github.event.inputs.tag }}"
+          if ("${{ github.ref_type }}" -ne "tag" -and -not [string]::IsNullOrWhiteSpace($env:TAG_INPUT)) {
+            $tag = $env:TAG_INPUT
+            if ($tag -notmatch '^[A-Za-z0-9._-]+$') { throw "the tag input must be letters, digits, dots, dashes or underscores" }
           } elseif ($tag -eq "main") {
             $tag = ""
           }
@@ -378,7 +389,7 @@ jobs:
 
       - name: Upload artifact (manual/test runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fractadyne-windows-x64-accelerated
           path: |
@@ -420,8 +431,9 @@ jobs:
     needs: create-release
     if: ${{ !cancelled() && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Use stable Rust
         run: rustup default stable
@@ -441,8 +453,9 @@ jobs:
           # A manual (workflow_dispatch) build takes its name from the tag input when one is
           # given, and a "/" becomes "-": a branch such as diag/foo otherwise made the package a
           # subfolder, and the artifact upload found nothing to upload (2026-09-24).
-          if [ "${{ github.ref_type }}" != "tag" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
-            tag="${{ github.event.inputs.tag }}"
+          if [ "${{ github.ref_type }}" != "tag" ] && [ -n "$TAG_INPUT" ]; then
+            tag="$TAG_INPUT"
+            [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "the tag input must be letters, digits, dots, dashes or underscores"; exit 1; }
           elif [ "$tag" = "main" ]; then
             tag=""
           fi
@@ -467,7 +480,7 @@ jobs:
 
       - name: Upload artifact (manual/test runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fractadyne-linux-x64-accelerated
           path: |
@@ -484,6 +497,7 @@ jobs:
     needs: [create-release, windows, linux, windows-accelerated, linux-accelerated]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Undraft the release
         env:

@@ -31,6 +31,9 @@ accepted = [
     "OFL-1.1",
     "Ubuntu-font-1.0",
 ]
-targets = ["x86_64-pc-windows-msvc"]
+# Every shipped target, so the Linux and accelerated packages' notices name the crates only they
+# link (x11, wayland, xkbcommon through eframe) (hygiene stage 6, SCR-36). Regenerate after a
+# dependency change:  cargo about generate about.hbs -o THIRD-PARTY-NOTICES.md
+targets = ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu", "x86_64-unknown-linux-gnu"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true

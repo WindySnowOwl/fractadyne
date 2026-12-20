@@ -1069,7 +1069,6 @@ app-share-saved-thumb-failed = Disimpan, tetapi gambar mini tidak dapat ditambah
 app-share-loaded-into-box = Dimuat ke dalam kotak — tinjau, lalu Terapkan.
 # Reading a file failed (a location or a palette). $error: the system's reason (often in English).
 app-read-failed = Gagal membaca: { $error }
-app-share-too-large = Berkas terlalu besar (bukan lokasi .fdn?).
 
 ## File-dialog filter names (the extensions are added by the code)
 
@@ -4021,9 +4020,6 @@ autopilot-on-misi =
     Autopilot aktif — mencari titik Misiurewicz terdekat…
     Masukan apa pun menghentikannya
 # $seconds: how long the search has run, in whole seconds.
-autopilot-misi-finding =
-    Autopilot: mencari titik Misiurewicz terdekat…
-    { $seconds } s · masukan apa pun menghentikannya
 autopilot-misi-detecting = Autopilot: mencari titik Misiurewicz terdekat… { $percent }% dari orbit
     { $seconds } s · masukan apa pun menghentikannya
 autopilot-misi-solving = Autopilot: menghitung Misiurewicz ({ $preperiod },{ $period }) hingga { $depth }

@@ -121,6 +121,24 @@ pub(crate) fn external(name: &str) -> Option<PathBuf> {
     from_env(name).or_else(|| search_path(name))
 }
 
+/// A Windows system program by its System32 path (`%SystemRoot%\\System32\\<exe>`), so a same-named
+/// file beside the exe or on PATH cannot stand in for it (hygiene stage 6, SEC-08). Off Windows the
+/// bare name, for the one caller that is compiled there too.
+pub(crate) fn system32(exe: &str) -> std::path::PathBuf {
+    if cfg!(windows) {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| std::ffi::OsString::from("C:\\Windows"));
+        std::path::PathBuf::from(root).join("System32").join(exe)
+    } else {
+        std::path::PathBuf::from(exe)
+    }
+}
+
+/// `external(name)` when PATH has it, else the bare name (what every caller spawned before; the
+/// shell then resolves it, or the spawn fails as it did).
+pub(crate) fn external_or_bare(name: &str) -> std::path::PathBuf {
+    external(name).unwrap_or_else(|| std::path::PathBuf::from(name))
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/exec_resolve/tests.rs"]
 mod tests;

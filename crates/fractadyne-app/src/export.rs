@@ -2387,7 +2387,7 @@ impl FractadyneApp {
     /// the thread owning the device; it falls back to the plain render for aux coloring / oversized
     /// views / when nothing is glitched. The correction loop is wall-clock bounded by
     /// the correction work budget (its dispatches are tiled; see `render::CorrectionBudget`).
-    #[allow(clippy::too_many_arguments)] // REFACTOR-PLAN Phase 2/4: fold the request params into a struct
+    #[allow(clippy::too_many_arguments)] // TODO (hygiene stage 7c): fold the request params into a struct
     fn render_export_view(
         &self,
         device: &eframe::wgpu::Device,

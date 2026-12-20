@@ -1073,7 +1073,6 @@ app-share-saved-thumb-failed = Kaydedildi, ancak küçük resim eklenemedi: { $e
 app-share-loaded-into-box = Kutuya yüklendi — gözden geçirin, ardından Uygula düğmesine basın.
 # Reading a file failed (a location or a palette). $error: the system's reason (often in English).
 app-read-failed = Okunamadı: { $error }
-app-share-too-large = Dosya çok büyük (bir .fdn konumu değil mi?).
 
 ## File-dialog filter names (the extensions are added by the code)
 
@@ -4136,9 +4135,6 @@ autopilot-on-misi =
     Otopilot açık — en yakın Misiurewicz noktası aranıyor…
     Herhangi bir girdi durdurur
 # $seconds: how long the search has run, in whole seconds.
-autopilot-misi-finding =
-    Otopilot: en yakın Misiurewicz noktası aranıyor…
-    { $seconds } s · herhangi bir girdi durdurur
 autopilot-misi-detecting = Otopilot: en yakın Misiurewicz noktası aranıyor… yörüngenin %{ $percent } kadarı
     { $seconds } s · herhangi bir girdi durdurur
 autopilot-misi-solving = Otopilot: Misiurewicz ({ $preperiod },{ $period }) noktası { $depth } derinliğine kadar çözülüyor

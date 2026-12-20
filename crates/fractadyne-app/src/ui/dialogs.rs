@@ -1,5 +1,5 @@
 //! Modal dialog surfaces — `impl FractadyneApp` blocks moved verbatim out of `main.rs`
-//! (REFACTOR-PLAN Phase 3, intra-crate UI split). Each `draw_*_dialog(ctx)` is a no-op
+//! (the 2026 UI split out of main.rs). Each `draw_*_dialog(ctx)` is a no-op
 //! unless its `*_open` flag is set; the event loop calls them as a flat sequence.
 
 use crate::*;
@@ -33,19 +33,19 @@ fn elide_middle(s: &str, max: usize) -> String {
 pub(crate) fn open_in_file_manager(dir: &std::path::Path) -> std::io::Result<()> {
     #[cfg(windows)]
     let mut cmd = {
-        let mut c = std::process::Command::new("explorer");
+        let mut c = std::process::Command::new(crate::exec_resolve::system32("explorer.exe"));
         c.arg(dir);
         c
     };
     #[cfg(target_os = "macos")]
     let mut cmd = {
-        let mut c = std::process::Command::new("open");
+        let mut c = std::process::Command::new(crate::exec_resolve::external_or_bare("open"));
         c.arg(dir);
         c
     };
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut cmd = {
-        let mut c = std::process::Command::new("xdg-open");
+        let mut c = std::process::Command::new(crate::exec_resolve::external_or_bare("xdg-open"));
         c.arg(dir);
         c
     };

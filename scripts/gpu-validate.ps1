@@ -230,7 +230,7 @@ if ($tag) {
     # [IO.Path]::Combine, not Join-Path: Join-Path fails on a drive this machine does not have
     # ("Cannot find drive. A drive with the name 'D' does not exist." - the RX 6800 XT box, beta.113),
     # and every candidate is only ever tested with Test-Path below.
-    foreach ($s in @($Out, $env:FRACTADYNE_SHARE, "D:\share\Fractadyne") | Where-Object { $_ }) {
+    foreach ($s in @($Out, $env:FRACTADYNE_SHARE, "D:\share\Fractadyne") | Where-Object { $_ }) {  # the same order as scripts/lib/share.ps1
         $candidates += [IO.Path]::Combine($s, "builds", $tag, "BUILD-ID.txt")
     }
 }

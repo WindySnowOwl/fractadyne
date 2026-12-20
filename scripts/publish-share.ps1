@@ -58,11 +58,8 @@ if (-not $Tag) {
     if (-not $line) { throw "could not read the version from Cargo.toml" }
     $Tag = "v" + $line.Matches[0].Groups[1].Value
 }
-if (-not $Share) {
-    foreach ($c in @("D:\share\Fractadyne", $env:FRACTADYNE_SHARE) | Where-Object { $_ }) {
-        if (Test-Path -LiteralPath $c) { $Share = $c; break }
-    }
-}
+. (Join-Path $PSScriptRoot "lib\share.ps1")
+$Share = Resolve-FractadyneShare $Share
 if (-not $Share) { throw "no share found; pass -Share" }
 
 # ---------------------------------------------------------------- identity, checked BEFORE copying

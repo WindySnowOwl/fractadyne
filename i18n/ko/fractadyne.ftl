@@ -1069,7 +1069,6 @@ app-share-saved-thumb-failed = 저장했지만 썸네일을 추가할 수 없었
 app-share-loaded-into-box = 상자에 불러왔습니다 — 검토한 뒤 적용을 누르십시오.
 # Reading a file failed (a location or a palette). $error: the system's reason (often in English).
 app-read-failed = 읽기 실패: { $error }
-app-share-too-large = 파일이 너무 큽니다(.fdn 위치가 아닐 수 있습니다).
 
 ## File-dialog filter names (the extensions are added by the code)
 
@@ -4021,9 +4020,6 @@ autopilot-on-misi =
     자동 조종 켜짐 — 가장 가까운 Misiurewicz 점을 찾는 중…
     아무 입력이나 하면 멈춤
 # $seconds: how long the search has run, in whole seconds.
-autopilot-misi-finding =
-    자동 조종: 가장 가까운 Misiurewicz 점을 찾는 중…
-    { $seconds } s · 아무 입력이나 하면 멈춤
 autopilot-misi-detecting = 자동 조종: 가장 가까운 Misiurewicz 점을 찾는 중… 궤도의 { $percent }%
     { $seconds } s · 아무 입력이나 하면 멈춤
 autopilot-misi-solving = 자동 조종: Misiurewicz ({ $preperiod },{ $period })을(를) { $depth }까지 구하는 중

@@ -107,6 +107,9 @@ function Install-GitDirect {
     if (-not (Test-Path $exe)) { Die "the Git installer did not download" }
     Ok "downloaded $([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB"
 
+    # Git for Windows signs its installer; a file that is not theirs is not run (hygiene stage 6, SCR-05).
+    $sig = Get-AuthenticodeSignature -FilePath $exe
+    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*Johannes Schindelin*') { Die "the Git installer is not validly signed by Git for Windows ($($sig.Status); $($sig.SignerCertificate.Subject)); not running it" }
     Say "Running the installer silently (no dialogs; it does not report progress either)"
     $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT', '/NORESTART', '/NOCANCEL', '/SP-',
                                                     '/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS' -PassThru

@@ -1082,7 +1082,6 @@ app-share-saved-thumb-failed = Enregistré, mais la miniature n’a pas pu être
 app-share-loaded-into-box = Chargé dans le champ — vérifiez, puis cliquez sur Appliquer.
 # Reading a file failed (a location or a palette). $error: the system's reason (often in English).
 app-read-failed = Échec de la lecture : { $error }
-app-share-too-large = Fichier trop volumineux (ce n’est pas un emplacement .fdn ?).
 
 ## File-dialog filter names (the extensions are added by the code)
 
@@ -4145,9 +4144,6 @@ autopilot-on-misi =
     Pilote automatique activé — recherche du point de Misiurewicz le plus proche…
     Toute action l’arrête
 # $seconds: how long the search has run, in whole seconds.
-autopilot-misi-finding =
-    Pilote automatique : recherche du point de Misiurewicz le plus proche…
-    { $seconds } s · toute action l’arrête
 autopilot-misi-detecting = Pilote automatique : recherche du point de Misiurewicz le plus proche… { $percent } % de l’orbite
     { $seconds } s · toute action l’arrête
 autopilot-misi-solving = Pilote automatique : calcul de Misiurewicz ({ $preperiod },{ $period }) jusqu’à { $depth }

@@ -1070,7 +1070,6 @@ app-share-saved-thumb-failed = 已保存，但无法添加缩略图：{ $error }
 app-share-loaded-into-box = 已载入框中——请检查后单击“应用”。
 # Reading a file failed (a location or a palette). $error: the system's reason (often in English).
 app-read-failed = 读取失败：{ $error }
-app-share-too-large = 文件过大（不是 .fdn 位置？）。
 
 ## File-dialog filter names (the extensions are added by the code)
 
@@ -4022,9 +4021,6 @@ autopilot-on-misi =
     自动巡航已开启——正在查找最近的 Misiurewicz 点…
     任何输入都会使其停止
 # $seconds: how long the search has run, in whole seconds.
-autopilot-misi-finding =
-    自动巡航：正在查找最近的 Misiurewicz 点…
-    { $seconds } s · 任何输入都会使其停止
 autopilot-misi-detecting = 自动巡航：正在查找最近的 Misiurewicz 点… 轨道已完成 { $percent }%
     { $seconds } s · 任何输入都会使其停止
 autopilot-misi-solving = 自动巡航：正在将 Misiurewicz ({ $preperiod },{ $period }) 求解到 { $depth }

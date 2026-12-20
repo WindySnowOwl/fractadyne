@@ -1,4 +1,4 @@
-//! Top menu bar / toolbar and the bottom status bar (REFACTOR-PLAN Phase 3, intra-crate UI split).
+//! Top menu bar / toolbar and the bottom status bar (the 2026 UI split out of main.rs).
 //! `impl FractadyneApp` blocks moved verbatim from `main.rs`.
 use crate::*;
 use crate::ui::command_palette::Cmd;

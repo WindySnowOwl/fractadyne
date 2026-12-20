@@ -165,6 +165,9 @@ impl RefBackend for Float {
             let raw = self.as_raw();
             let limb_bits = 8 * std::mem::size_of::<gmp_mpfr_sys::gmp::limb_t>();
             let limbs = ((*raw).prec as usize).div_ceil(limb_bits);
+            // A precision is at least 1 bit, so at least one limb is allocated; the zero value
+            // returned above is the only one without a most significant word to read.
+            debug_assert!(limbs >= 1);
             (*(*raw).d.as_ptr().add(limbs - 1) as u64, (*raw).exp)
         };
         let m = (msw as f64) / 18446744073709551616.0; // ÷2^64 — m ∈ [0.5, 1)

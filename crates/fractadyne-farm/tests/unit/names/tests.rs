@@ -64,3 +64,15 @@ fn a_share_folder_is_built_from_checked_names_only() {
     let d = share_dir(root, "j", "../../etc").unwrap();
     assert_eq!(d.parent().unwrap(), root.join("fractadyne-farm").join("j"));
 }
+
+#[test]
+fn a_machine_name_with_an_invisible_formatting_character_is_refused() {
+    // A right-to-left override makes "ABC" read as "CBA" in a table; a zero-width space makes two
+    // names look like one. Each is refused with the reason, as a control character is.
+    for bad in ["STUDIO\u{202E}PC", "STUDIO\u{200B}PC", "\u{FEFF}STUDIO"] {
+        let err = check_display_name(bad).unwrap_err();
+        assert!(err.contains("invisible formatting"), "{bad:?}: {err}");
+    }
+    assert!(check_display_name("STUDIO-PC").is_ok());
+    assert!(check_display_name("Atelier Zoë").is_ok(), "an accented letter is not a formatting character");
+}

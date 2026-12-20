@@ -3,7 +3,7 @@ name = "fractadyne-color"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Palettes and coloring algorithms (planned — DESIGN.md §6)."
+description = "Palettes and coloring algorithms (DESIGN.md §6)."
 
 [dependencies]
 fractadyne-text.workspace = true

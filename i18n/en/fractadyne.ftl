@@ -1102,7 +1102,6 @@ app-share-saved-thumb-failed = Saved, but the thumbnail could not be added: { $e
 app-share-loaded-into-box = Loaded into the box — review, then Apply.
 # Reading a file failed (a location or a palette). $error: the system's reason (often in English).
 app-read-failed = Read failed: { $error }
-app-share-too-large = File too large (not a .fdn location?).
 
 ## File-dialog filter names (the extensions are added by the code)
 
@@ -4266,9 +4265,6 @@ autopilot-on-misi =
     Autopilot on — finding the nearest Misiurewicz point…
     Any input stops
 # $seconds: how long the search has run, in whole seconds.
-autopilot-misi-finding =
-    Autopilot: finding the nearest Misiurewicz point…
-    { $seconds } s · any input stops
 # $percent: how much of the critical orbit the finder has walked; $seconds: how long it has run, in whole seconds.
 autopilot-misi-detecting =
     Autopilot: finding the nearest Misiurewicz point… { $percent }% of the orbit

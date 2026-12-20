@@ -1,4 +1,4 @@
-//! Formula-step abstraction (REFACTOR-PLAN Phase 5 — narrow `Field`-generic-step PoC).
+//! Formula-step abstraction (the `Field`-generic step every perturbation family shares).
 //!
 //! A single `Field`-generic per-family `step<F>` serves BOTH the `f64` orbit overlay
 //! ([`crate::orbit_points`]) and the `BigFloat` reference orbit ([`step_bf`](crate::step_bf)),

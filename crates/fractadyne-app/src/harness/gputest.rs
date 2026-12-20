@@ -74,7 +74,7 @@ fn check_rows(w: u32, h: u32, px: &[f32]) -> Vec<OpCheck> {
         (1u32, "two_prod", "two_prod (exact EFT — fma canary)"),
         (10u32, "armored_two_sum", "two_sum, bitcast-armored (reassociation discriminator)"),
         (11u32, "quick_two_sum", "quick_two_sum (exact EFT — df_mul/df_div depend on it)"),
-        // Rows 19/20: the same EFTs behind the uniform-derived barrier (WGSL `ub`, TODO PR-A1).
+        // Rows 19/20: the same EFTs behind the uniform-derived barrier (WGSL `ub`; the barrier shipped in beta.5).
         (19u32, "ub_two_sum", "two_sum, uniform-derived barrier (PR-A1)"),
         (20u32, "ub_quick_two_sum", "quick_two_sum, uniform-derived barrier (PR-A1)"),
     ] {
