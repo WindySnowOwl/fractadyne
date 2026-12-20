@@ -365,14 +365,8 @@ impl FractadyneApp {
                     if ui.selectable_label(self.coloring.interior_palette.is_none(), tr!(panel_inside_palette_same)).clicked() {
                         self.coloring.interior_palette = None;
                     }
-                    for (i, p) in presets.iter().enumerate() {
-                        Self::palette_preset_heading(ui, i);
-                        let g = fractadyne_color::segment::Gradient::from_stops(p.name, p.stops);
-                        let chosen = self.coloring.interior_palette == Some(i);
-                        let row = Self::palette_menu_row(ui, &g, p.name, chosen);
-                        if row.clicked {
-                            self.coloring.interior_palette = Some(i);
-                        }
+                    if let Some(i) = self.preset_palette_rows(ui, self.coloring.interior_palette, false) {
+                        self.coloring.interior_palette = Some(i);
                     }
                         })
                 })

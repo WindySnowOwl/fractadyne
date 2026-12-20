@@ -24,7 +24,7 @@ pub(crate) mod color_hook_dialog;
 pub(crate) mod sheet_fill;
 pub(crate) mod sheet_render;
 pub(crate) mod textbook;
-mod menus;
+pub(crate) mod menus;
 pub(crate) mod language;
 mod panels;
 mod settings_window;
