@@ -719,7 +719,7 @@ impl Cmd {
 
 /// A coloring method's message, for its English name (`ColoringLabel::label` gives it in the
 /// language in use). A method added to the table without one here does not compile.
-fn method_msg(m: ColorMethod) -> Msg {
+pub(crate) fn method_msg(m: ColorMethod) -> Msg {
     match m {
         ColorMethod::Smooth => id::color_method_smooth,
         ColorMethod::Stripe => id::color_method_stripe,
@@ -734,7 +734,7 @@ fn method_msg(m: ColorMethod) -> Msg {
 
 /// The English text of `m`, or "" when the language in use is English (so it is not searched
 /// twice).
-fn english_of(m: Msg) -> String {
+pub(crate) fn english_of(m: Msg) -> String {
     if crate::i18n::active().tag == "en" {
         String::new()
     } else {
