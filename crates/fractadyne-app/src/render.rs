@@ -157,6 +157,36 @@ pub(crate) mod speed_probe;
 /// under `src/harness/`, attached here because it needs `render`'s private machinery.
 #[path = "harness/render/selfcheck.rs"]
 pub(crate) mod selfcheck;
+mod types;
+pub(crate) use types::*;
+mod reference;
+pub(crate) use reference::*;
+mod pre_switch;
+pub(crate) use pre_switch::*;
+mod install;
+pub(crate) use install::*;
+mod prefetch;
+pub(crate) use prefetch::*;
+mod norm;
+pub(crate) use norm::*;
+mod export_request;
+pub(crate) use export_request::*;
+mod corrected;
+pub(crate) use corrected::*;
+mod settle;
+pub(crate) use settle::*;
+mod frame_budget;
+pub(crate) use frame_budget::*;
+mod chunk_walk;
+pub(crate) use chunk_walk::*;
+mod build_params;
+pub(crate) use build_params::*;
+mod pin;
+pub(crate) use pin::*;
+mod live_refresh;
+pub(crate) use live_refresh::*;
+mod series;
+pub(crate) use series::*;
 
 /// A completed reference recompute (orbit + series-approximation + BLA), ready to install into a
 /// view's reference cache. Produced by [`recompute_worker`], off the render thread, so the slow
@@ -3536,7 +3566,9 @@ impl FractadyneApp {
             (&self.viewport, self.julia_mode && !self.dual)
         }
     }
+}
 
+impl FractadyneApp {
     /// ⭐BEFORE A DIVE REACHES FLOATEXP, MEASURE IT (`PRE_SWITCH_PROBE`, 2026-10-18). At the 2^93
     /// switch the frame budget is unmeasured in the new mode and opens at df32's rate ÷
     /// `MODE_RATE_UNKNOWN_MARGIN` (256): ~4e6 steps on the RTX 3080, 8 iterations a pass at 813×606,
@@ -3786,7 +3818,9 @@ impl FractadyneApp {
             // stays on screen, and the full stage lands through the still-open channel.
         }
     }
+}
 
+impl FractadyneApp {
     /// Script-playback reference LOOKAHEAD: a tour knows its whole future camera path, so build the
     /// references the dive is ABOUT to need on otherwise-idle cores while the current one serves the
     /// view. A small QUEUE of slots covers the next `PREFETCH_SLOTS × PREFETCH_OCT` octaves
@@ -4353,7 +4387,9 @@ impl FractadyneApp {
     pub(crate) fn hold_prefetch_pending_for(&self, t: f64) -> bool {
         self.hold_prefetch.iter().any(|h| t >= h.at && t <= h.until)
     }
+}
 
+impl FractadyneApp {
     /// Pick a reference point and compute its high-precision orbit for the current
     /// formula, arranging `Z₀`/`c` for Mandelbrot vs Julia mode. Returns the orbit,
     /// its length, and the chosen reference point (for the δ-offset).
@@ -7238,7 +7274,9 @@ impl FractadyneApp {
         self.record_decision("iter", vb, &climb_in, &climb);
         BudgetPlan { px, is_pert, budget, iter_cap, gpu_iter: climb.gpu_iter }
     }
+}
 
+impl FractadyneApp {
     /// `build_params` stage: the iteration-range (chunked) walk — price-serialized pass
     /// sizing, the walk cursor/signature bookkeeping, the every-mode cost trace, and the
     /// budget-climb probe. Body moved verbatim from `build_params`; outs are the dispatch
@@ -7907,7 +7945,9 @@ impl FractadyneApp {
         let probe_fired = probe.fired;
         ChunkPlan { chunk_range, chunk_idx, probe_fired, pass: chunk_pass || probe_fired }
     }
+}
 
+impl FractadyneApp {
     /// `build_params` stage: present-gating ("prefer detail", stage B) — decide whether
     /// this frame's display serves the held snapshot while compose work runs underneath,
     /// arm the settled-cost probe, and choose the color-pass AA widening; outs in
@@ -8025,7 +8065,9 @@ impl FractadyneApp {
         self.record_decision("present", vsub, &inputs, &d);
         PresentGate { hold_copy: d.hold_copy, display_hold: d.display_hold, pin_gate: d.pin_gate, aa_filter: d.aa_filter }
     }
+}
 
+impl FractadyneApp {
     /// The generated shader module `fractal` renders with: the custom formula's for
     /// `FractalKind::Custom`, none for a built-in.
     /// The coloring hook a frame of `fractal` colors through (coloring plan B10): the session's, for
@@ -9093,7 +9135,9 @@ impl FractadyneApp {
         }
         params
     }
+}
 
+impl FractadyneApp {
     /// The held frame's display transform on view `v` (`frame_plan::hold_transform`):
     /// `[uv_off.x, uv_off.y, uv_scale]` for `gap_oct` octaves of zoom since it was rendered
     /// (`frozen − now`) and the view's center `off` from the held frame's, in spans of the view now
@@ -9178,7 +9222,9 @@ impl FractadyneApp {
             );
         }
     }
+}
 
+impl FractadyneApp {
     /// [`Self::build_params_drawing`], which see, of the custom formula the view draws. With
     /// `VALUE_REFRESH` on, that can be other than the one set (`value_refresh`): it is `self.custom`
     /// while the frame is built, and at no other time.
