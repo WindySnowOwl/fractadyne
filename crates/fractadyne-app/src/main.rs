@@ -876,7 +876,7 @@ impl FractadyneApp {
     /// advances `accum_*` and stores `accum_cmd[view]`, which `build_params` hands the GPU. The fold
     /// and the re-arm are split across two frames so the fold reads the completed frame before a
     /// re-arm re-iterates over it.
-    fn drive_accumulation(
+    pub(crate) fn drive_accumulation(
         &mut self,
         ctx: &egui::Context,
         view: usize,
@@ -1184,7 +1184,7 @@ impl FractadyneApp {
     /// The next supersampling sample index for view `view` (a given-back one first), or `None` when
     /// the run's goal is handed out — all `accum_target()`, or as many as are folded once the time cap
     /// (`accum_time_capped`) ends the run here, between samples.
-    fn accum_take_index(&mut self, view: usize) -> Option<u32> {
+    pub(crate) fn accum_take_index(&mut self, view: usize) -> Option<u32> {
         let count = self.perf.accum_count[view];
         if self.perf.accum_goal(view) > count {
             let elapsed = diag::elapsed_ms().saturating_sub(self.perf.accum_begin_ms[view]);
