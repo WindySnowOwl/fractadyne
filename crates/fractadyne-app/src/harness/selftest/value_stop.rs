@@ -18,6 +18,7 @@ use crate::render::value_refresh::{seen, DrawnFormula};
 use crate::render::WalkSig;
 use crate::{ColorMethod, FractalKind};
 use std::sync::Arc;
+use super::{push_check, Suite};
 
 /// As small as the live experiments were, though nothing is drawn.
 pub(super) const PANEL: [u32; 2] = [32, 24];
@@ -345,5 +346,14 @@ impl crate::FractadyneApp {
             threshold: "off, a walk and a split refresh go on and mix; on, all three stop and nothing mixes; kept values never stop one; on one whole reference",
             pass,
         }]
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a pinned refresh stops before a pass on other values than its own: `value_stop` ----
+    pub(super) fn group_value_stop(&mut self, _device: &eframe::wgpu::Device, _queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.value_stop_checks() {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

@@ -10,6 +10,7 @@
 //! session, the check fails.
 
 use super::SelfCheck;
+use super::{push_check, Suite};
 
 /// The frame's size: a 200x100 dual frame, each pane 100 px tall.
 const W: u32 = 200;
@@ -166,5 +167,15 @@ impl crate::FractadyneApp {
             threshold: "dual=1; the script's split, Julia center, scale and turn (not the session's); the main view's center",
             pass,
         }]
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- A tour frame's PNG carries the frame's own view (2026-12-16) ----
+    // The dual split and the Julia pane the script framed, not the session's: `tour_frame_view`.
+    pub(super) fn group_tour_frame_view(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.tour_frame_view_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

@@ -16,6 +16,7 @@ use crate::harness::corpus_view::{corpus_view, SEAHORSE_4E12};
 use crate::render::value_refresh::{seen, VALUE_WAIT_FRAMES};
 use crate::render::{IterBudget, RecomputeResult};
 use std::sync::Arc;
+use super::{push_check, Suite};
 
 const NAME: &str = "a moving deep view draws one set of values, by its own reference";
 /// How many things each half asks, so that one that is skipped is not a pass.
@@ -305,5 +306,14 @@ impl crate::FractadyneApp {
             }
         };
         vec![check(NAME.into(), on, ASKED_ON), check(format!("{NAME}: the setting off, as today"), off, ASKED_OFF)]
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a moving deep view draws one set of values, by its own reference: `value_drawn` ----
+    pub(super) fn group_value_drawn(&mut self, _device: &eframe::wgpu::Device, _queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.value_drawn_checks() {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

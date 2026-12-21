@@ -15,6 +15,7 @@ use crate::harness::corpus_view::{corpus_view, CorpusView, DEEP_9E43, SEAHORSE_4
 use crate::FractalKind;
 use fractadyne_core::Viewport;
 use std::sync::Arc;
+use super::{push_check, Suite};
 
 /// Small: a custom formula skips nothing, so a deep frame costs all its iterations.
 const SIZE: [u32; 2] = [96, 72];
@@ -170,5 +171,14 @@ impl crate::FractadyneApp {
         (self.fractal, self.julia_mode, self.custom, self.coloring.color_method) = (fractal, julia, custom, method);
         (self.render_cfg.max_iter, self.render_cfg.auto_iter) = (iters, auto);
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a custom formula's parameters, read from the uniform: `formula_params` ----
+    pub(super) fn group_formula_params(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.formula_params_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

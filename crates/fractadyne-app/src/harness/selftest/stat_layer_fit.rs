@@ -17,6 +17,7 @@ use crate::{ColorMethod, FractalKind};
 use fractadyne_core::coloring::{BandTexture, StatFit, LAYER_CONTRAST_DEFAULT};
 use fractadyne_core::Viewport;
 use fractadyne_gpu::{StatHistRange, StatReading, CTR_STAT_HIST, STAT_HIST_BUCKETS};
+use super::{push_check, Suite};
 
 /// The frames' size.
 const W: u32 = 320;
@@ -237,5 +238,15 @@ impl crate::FractadyneApp {
             (self.render_cfg.max_iter, self.render_cfg.auto_iter),
         ) = saved;
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- The statistics layer fitted to each picture (2026-12-09) ----
+    // A star-shaped target the fixed layer drew white: `stat_layer_fit`.
+    pub(super) fn group_stat_layer_fit(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.stat_layer_fit_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

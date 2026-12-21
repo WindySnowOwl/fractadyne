@@ -17,6 +17,7 @@ use super::SelfCheck;
 use crate::{ColorMethod, FractalKind, InteriorMode, TrapPlace, TrapType};
 use fractadyne_core::outline::Outline;
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 const W: u32 = 192;
 const H: u32 = 144;
@@ -400,6 +401,15 @@ impl crate::FractadyneApp {
             result,
             threshold: "direct; the longest list 192; every tile chunked, at least 2 passes a tile; the longest pass at most 400 ms",
             pass,
+        }
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a trap frame's export in iteration windows: `trap_windows` ----
+    pub(super) fn group_trap_windows(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.trap_windows_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
         }
     }
 }

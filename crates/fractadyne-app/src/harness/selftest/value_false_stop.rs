@@ -28,6 +28,7 @@ use crate::custom_formula::CustomFormula;
 use crate::render::frame_plan::FrameKind;
 use crate::render::value_refresh::seen;
 use std::sync::Arc;
+use super::{push_check, Suite};
 
 const NAME: &str = "a drag taken as stopped again and again: no refresh sends a second pass while it moves";
 /// The RX 6800 XT's drag, a letter a frame: `m` moving, `s` taken as stopped, a capital for new
@@ -154,5 +155,14 @@ impl crate::FractadyneApp {
                 }
             })
             .collect()
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a drag whose frames are slow, so that it is taken as stopped: `value_false_stop` ----
+    pub(super) fn group_value_false_stop(&mut self, _device: &eframe::wgpu::Device, _queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.value_false_stop_checks() {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

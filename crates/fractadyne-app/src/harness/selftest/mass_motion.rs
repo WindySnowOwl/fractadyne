@@ -9,6 +9,7 @@ use super::SelfCheck;
 use fractadyne_core::masses::motion::{Motion, Preset};
 use fractadyne_core::masses::Masses;
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 /// The frames' size.
 const W: u32 = 160;
@@ -284,5 +285,14 @@ impl crate::FractadyneApp {
         (self.coloring.interior, self.coloring.color_method) = (interior, method);
         (self.render_cfg.max_iter, self.render_cfg.auto_iter) = (iters, auto);
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- the masses' motion (design/masses.md §18): `mass-motion` ----
+    pub(super) fn group_mass_motion(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.mass_motion_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

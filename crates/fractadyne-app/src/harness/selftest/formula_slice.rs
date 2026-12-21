@@ -19,6 +19,7 @@ use crate::harness::corpus_view::{corpus_field, corpus_view, DEEP_9E43, SEAHORSE
 use crate::FractalKind;
 use fractadyne_core::Viewport;
 use std::sync::Arc;
+use super::{push_check, Suite};
 
 /// Small: a custom formula skips nothing, so a deep frame costs all its iterations.
 const SIZE: [u32; 2] = [96, 72];
@@ -410,4 +411,13 @@ fn difference(a: &[f32], b: &[f32]) -> Difference {
     let over = one + d.iter().filter(|v| **v > 0.1).count();
     d.sort_by(f64::total_cmp);
     Difference { median: d.get(d.len() / 2).copied().unwrap_or(f64::NAN), one: share(one), over: share(over) }
+}
+
+impl crate::FractadyneApp {
+    // ---- a custom formula along a slice: `formula_slice` ----
+    pub(super) fn group_formula_slice(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.formula_slice_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
+    }
 }

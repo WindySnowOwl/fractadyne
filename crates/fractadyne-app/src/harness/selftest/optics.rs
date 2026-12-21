@@ -17,6 +17,7 @@ use super::SelfCheck;
 use fractadyne_core::masses::Masses;
 use fractadyne_core::optics::{Element, Optics, Shape, Side, SOFTNESS_DEFAULT};
 use fractadyne_core::{BigFloat, Viewport};
+use super::{push_check, Suite};
 
 /// The prototype's elements (design §14's checks), each at strength 1.
 const LINE: Shape = Shape::Line {
@@ -633,6 +634,15 @@ impl crate::FractadyneApp {
                 threshold: "99.8% or more of 1000 or more steady pixels right, direct mode (1); without the element 10 or more wrong",
                 pass,
             });
+        }
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- mirrors and lenses (design/optics.md §19): `optics` ----
+    pub(super) fn group_optics(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.optics_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
         }
     }
 }

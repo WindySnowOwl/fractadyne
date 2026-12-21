@@ -14,6 +14,7 @@ use super::SelfCheck;
 use crate::FractalKind;
 use fractadyne_core::Viewport;
 use fractadyne_gpu::CountBase;
+use super::{push_check, Suite};
 
 /// The frames' size.
 const W: u32 = 160;
@@ -384,5 +385,16 @@ impl crate::FractadyneApp {
             (self.render_cfg.max_iter, self.render_cfg.auto_iter, self.render_cfg.series_approx, self.render_cfg.use_bla),
         ) = saved;
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- the count base (coloring plan D2): `count_base` ----
+    // A count stored less a base keeps its fraction past 2^21; its colors, lanes and the base
+    // the render chooses, at a view of each render path.
+    pub(super) fn group_count_base(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.count_base_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

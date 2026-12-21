@@ -26,6 +26,7 @@ use crate::FractalKind;
 use fractadyne_core::coloring::{angle_turn, binary_below, grid_weight, ray_weight, AngleForm, StatSet};
 use fractadyne_core::Viewport;
 use fractadyne_gpu::{AngleColoring, ExportRequest, GridLines};
+use super::{push_check, Suite};
 
 /// The frames' size.
 const W: u32 = 160;
@@ -660,5 +661,14 @@ fn phase_footprint(device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, f
         result: lines.join("; "),
         threshold: "by the distance at most 0.9 of point sampled, by the next pixels at most 0.95, at both frames",
         pass: ok && picked.len() == 2,
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- the angle colorings and the rays (coloring plan D1): `angle_colorings` ----
+    pub(super) fn group_angle_colorings(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.angle_coloring_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

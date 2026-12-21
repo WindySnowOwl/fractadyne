@@ -28,6 +28,7 @@ use crate::render::value_refresh::{seen, CUT_OUT_MS, PASS_TARGET_MS};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::Arc;
+use super::{push_check, Suite};
 
 const NAME: &str = "a moving deep view draws the values it is at, within its limits";
 /// How long past the pin gate's wait a value refresh may still run with its pass in flight, µs: the
@@ -702,5 +703,14 @@ impl crate::FractadyneApp {
                 }
             })
             .collect()
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- stage 3: a moving deep view draws the values it is at, with a made-up GPU: `value_motion` ----
+    pub(super) fn group_value_motion(&mut self, _device: &eframe::wgpu::Device, _queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.value_motion_checks() {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

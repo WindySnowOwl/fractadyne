@@ -16,6 +16,7 @@ use super::SelfCheck;
 use crate::harness::corpus_view::{corpus_view, DEEP_8E500, DIVE_1E77};
 use crate::trap_fit;
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 impl crate::FractadyneApp {
     /// The group's checks (see the module).
@@ -147,5 +148,14 @@ impl crate::FractadyneApp {
         (self.coloring.trap_type, self.coloring.trap_place, self.coloring.trap_tail, self.coloring.trap_tail_len) = (ty, place, on, len);
         (self.render_cfg.max_iter, self.render_cfg.auto_iter, self.render_cfg.use_bla) = (iters, auto, bla);
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- "Fit to view", the trap's tail fitted to a deep view: `trap_fit_view` ----
+    pub(super) fn group_trap_fit_view(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.trap_fit_view_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

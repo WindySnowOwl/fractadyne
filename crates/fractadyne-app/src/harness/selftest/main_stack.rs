@@ -4,6 +4,7 @@
 //! overflowed (the RX 6800 XT, `round-trip`, 2026-11-28).
 
 use super::SelfCheck;
+use super::{push_check, Suite};
 
 /// The least reserve the check accepts.
 const MAIN_STACK_MIN: u64 = 16 << 20;
@@ -73,4 +74,12 @@ pub(super) fn main_stack_checks() -> Vec<SelfCheck> {
         threshold: "at least 16 MB (the linker's default 1 MB overflowed on the RX 6800 XT, 2026-11-28)",
         pass: reserve.is_some_and(|r| r >= MAIN_STACK_MIN),
     }]
+}
+
+impl crate::FractadyneApp {
+    pub(super) fn group_main_stack(&mut self, _device: &eframe::wgpu::Device, _queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in main_stack_checks() {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
+    }
 }

@@ -14,6 +14,7 @@
 use super::SelfCheck;
 use crate::render::WalkSig;
 use crate::{ColorMethod, FractalKind};
+use super::{push_check, Suite};
 
 /// The frames' panel and iterations: more than `SMALL` allows one dispatch and less than `BIG` does.
 const PANEL: [u32; 2] = [320, 200];
@@ -225,5 +226,14 @@ impl crate::FractadyneApp {
                 pass: usable && costs_lost.is_empty(),
             },
         ]
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a walk whose state another calculation freed starts again: `walk_state` ----
+    pub(super) fn group_walk_state(&mut self, _device: &eframe::wgpu::Device, _queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.walk_state_checks() {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

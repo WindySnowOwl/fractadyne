@@ -12,6 +12,7 @@
 use super::{frame, SelfCheck};
 use crate::{ColorMethod, FractalKind, InteriorMode, TrapPlace, TrapType};
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 /// The frames' size.
 const W: u32 = 320;
@@ -289,5 +290,16 @@ impl crate::FractadyneApp {
         (self.fractal, self.julia_mode, self.dual, self.render_cfg.max_iter, self.render_cfg.auto_iter, self.export.ss) = saved;
         self.apply_coloring_spec(&saved_spec);
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- A tour frame fits the orbit trap's palettes to its own values (2026-11-26) ----
+    // As the live view fits them to the screen's ("Always fit range", the inside's fit):
+    // `tour_trap_fit`.
+    pub(super) fn group_tour_trap_fit(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.tour_trap_fit_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

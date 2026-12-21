@@ -14,6 +14,7 @@
 
 use super::SelfCheck;
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 /// The square frames' side.
 const N: u32 = 160;
@@ -299,5 +300,14 @@ impl crate::FractadyneApp {
             (self.render_cfg.max_iter, self.render_cfg.auto_iter),
         ) = saved;
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a Julia set's basins (coloring plan D4): `basins` ----
+    pub(super) fn group_basins(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.basins_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

@@ -10,6 +10,7 @@
 use super::{SelfCheck, FOLD_DEEP, MULTIBROT_DEEP};
 use crate::{ColorMethod, FractalKind};
 use fractadyne_gpu::{GBuffer, LiveTwin, MandelbrotParams, WalkPricer, WalkStats};
+use super::{push_check, Suite};
 
 /// The frames' size and iterations (the deep points' own, as the `bla` group runs them).
 const LW: u32 = 96;
@@ -200,5 +201,14 @@ impl crate::FractadyneApp {
             });
         }
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a worker draws every family as the window does: `worker_families` ----
+    pub(super) fn group_worker_families(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.worker_family_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }
