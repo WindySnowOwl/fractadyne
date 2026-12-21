@@ -792,7 +792,7 @@ pub(crate) use fractadyne_core::coloring::{
 
 
 impl FractadyneApp {
-    fn autosave(&mut self, ctx: &egui::Context) {
+    pub(crate) fn autosave(&mut self, ctx: &egui::Context) {
         // After a state reset the user chose not to persist this session — don't recreate the
         // file we just deleted (on the idle timer or on close).
         if self.suppress_autosave {
