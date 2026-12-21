@@ -9148,7 +9148,7 @@ impl FractadyneApp {
     /// into the frame record (`hold_floor`, U39: whether a jump clamp put the held frame on screen at
     /// a smaller magnification than the view's). `full`: at full size at most, and centered, as
     /// during a stepped Home.
-    fn hold_transform_for(
+    pub(crate) fn hold_transform_for(
         &mut self,
         v: usize,
         gap_oct: f64,
@@ -9184,7 +9184,7 @@ impl FractadyneApp {
     /// Unmoved when nothing has been drawn: the first picture is this view's. `direct`: the view
     /// now is (`frame_plan::direct_hold_full_size`).
     #[allow(clippy::too_many_arguments)]
-    fn place_held(
+    pub(crate) fn place_held(
         &mut self,
         v: usize,
         held: Option<&crate::DrawnView>,
@@ -9210,7 +9210,7 @@ impl FractadyneApp {
     /// A moving df32 frame of view `lr` did not render live, for `why`: remember it, and under
     /// `FRACTADYNE_TRACE=live` say so once when that reason starts to apply (`detail` is built only
     /// then).
-    fn note_live_no(&mut self, lr: usize, why: LiveNo, detail: impl FnOnce() -> String) {
+    pub(crate) fn note_live_no(&mut self, lr: usize, why: LiveNo, detail: impl FnOnce() -> String) {
         if self.perf.live_no[lr] == why as u8 {
             return;
         }
