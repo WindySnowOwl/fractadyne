@@ -4,7 +4,7 @@
 numbers are `--zoomtest` runs (`DIAGNOSTICS.md`); the JSON logs and the trace transcripts are in
 the session scratchpad, the target files are `misi-49-3.fdn` (the hero Misiurewicz (49,3) spiral
 center, `max_iter=500000`, auto-iter on) and `mini-p1411.fdn` (the period-1411 island at 1.2e123,
-`validation/dive-to-minibrot-1.6e123.toml`). Predecessor: `local/live-zoom-pipeline-analysis-2026-09-15.md`
+`validation/dive-to-minibrot-1.6e123.toml`). Predecessor: `local/docs/live-zoom-pipeline-analysis-2026-09-15.md`
 (the interactive lookahead, P1, is now shipped in `b194e51`).*
 
 ## 1. Summary

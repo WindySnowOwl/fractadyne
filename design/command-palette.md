@@ -835,7 +835,7 @@ onto a second row in Life; in an L-system the tour's ▶, full screen and the la
   `lsystem-draw-on` too; the new `life-auto-zoom` presses A on the gun and expects no dive, the view
   where it was framed, and the reason both as A's toast (which shows the key arrived) and as auto-zoom's
   entry; it starts a dive on the Mandelbrot set first, which must stop when the view turns to Life.
-  Sabotage (`local/ui-review-2026-12-17/sabotage_lifebar.py`), each caught: the two buttons kept (the
+  Sabotage (`archive/2026-12-21/local/ui-review-2026-12-17/sabotage_lifebar.py`), each caught: the two buttons kept (the
   unit test; `top-bar-one-row` on both L-system steps, the bar 43 px tall), A starting a dive (the toast
   read "Autopilot on"), a dive carrying on into Life (the view moved; A then stopped it: "Autopilot
   off") and the entry not grayed (no reason). ⚠With the two buttons kept, Life's steps still had one
@@ -871,7 +871,7 @@ the wordmark to its "Fd" mark when tight, an overflow menu, or two rows.
 - **The language menu counts at its icon's width**, whether or not its name shows: it shows the name
   only in the room the row has left, so that choice cannot feed back into the gaps. The L-system's
   stepper keeps its own 2-point gaps, tallied as fixed room.
-- **Measured** (`local/ui-review-2026-12-17/langfit1/`): one row on every step in all fifteen. Gaps
+- **Measured** (`archive/2026-12-21/local/ui-review-2026-12-17/langfit1/`): one row on every step in all fifteen. Gaps
   chosen: 8 in en, ja, ko, zh-Hans and zh-Hant everywhere, and on every Life step; on the escape-time
   bar 7 (de, es, id, it, pl, pt-BR, ru, tr) or 6 (fr, uk); on an L-system's 7 (pl), 6 (de, es, fr, id,
   it, pt-BR, ru, tr) or 5 (uk). No language needed the tightest step. The tally and the row as drawn
@@ -882,7 +882,7 @@ the wordmark to its "Fd" mark when tight, an overflow menu, or two rows.
   Walk: the new `top-bar-tally` beside `top-bar-one-row` on the same steps: the row's width from the
   tally at the gaps drawn is its width on screen to a point, and the language menu, where it shows its
   icon alone, is the width the tally counts it at. Sabotage
-  (`local/ui-review-2026-12-17/sabotage_topfit.py`), each caught: `choose` never tightening (both unit
+  (`archive/2026-12-21/local/ui-review-2026-12-17/sabotage_topfit.py`), each caught: `choose` never tightening (both unit
   tests; French `home` and both L-system steps on two rows again); ▶ left out of the tally
   (`top-bar-tally` on every English step, 29 points apart: the button and a gap); the language menu
   tallied at its drawn width (`top-bar-tally` on `life-draw`, where its name shows). The L-system
