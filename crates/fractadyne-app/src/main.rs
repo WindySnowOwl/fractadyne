@@ -799,7 +799,7 @@ pub(crate) use fractadyne_core::coloring::{
 impl FractadyneApp {
 
     /// Default Pictures directory (fallback: current dir).
-    fn pictures_dir() -> std::path::PathBuf {
+    pub(crate) fn pictures_dir() -> std::path::PathBuf {
         directories::UserDirs::new()
             .and_then(|u| u.picture_dir().map(|p| p.to_path_buf()))
             .unwrap_or_else(|| std::path::PathBuf::from("."))
@@ -811,7 +811,7 @@ impl FractadyneApp {
 
     /// Load the saved gradient library, and the notice when it did not read whole
     /// ([`load_library`]: a copy is kept first, review finding 1).
-    fn load_saved_gradients() -> (Vec<SavedGradient>, Option<String>) {
+    pub(crate) fn load_saved_gradients() -> (Vec<SavedGradient>, Option<String>) {
         load_library(
             Self::gradients_path(),
             "gradient",
@@ -824,7 +824,7 @@ impl FractadyneApp {
     /// may have changed it, finding 16) and written atomically (finding 2). Returns whether it was
     /// saved: a failure loses durable user data, so it is a toast, and the caller must not then
     /// say it saved (finding 10).
-    fn save_gradient_library(&mut self) -> bool {
+    pub(crate) fn save_gradient_library(&mut self) -> bool {
         use fractadyne_state::durable::{merge3, read_entries_on_disk, write_atomic, OnDisk};
         let Some(path) = Self::gradients_path() else {
             return false;
@@ -864,7 +864,7 @@ impl FractadyneApp {
     ///
     /// ⚠**Replace, not append.** Saving twice under one name must mean "update it"; appending would
     /// grow a list of identically-named entries the picker could not tell apart.
-    fn save_gradient_as(&mut self, name: &str) {
+    pub(crate) fn save_gradient_as(&mut self, name: &str) {
         let name = name.trim();
         if name.is_empty() || self.coloring.custom_segments.is_empty() {
             return;
@@ -892,7 +892,7 @@ impl FractadyneApp {
     /// copy of that is exactly where one of those flags gets forgotten.
     ///
     /// `store_segments` bumps `palette_rev`, so the view rebakes without a separate nudge here.
-    fn apply_saved_gradient(&mut self, i: usize) {
+    pub(crate) fn apply_saved_gradient(&mut self, i: usize) {
         let Some(sg) = self.saved_gradients.get(i).cloned() else {
             return;
         };
@@ -911,7 +911,7 @@ impl FractadyneApp {
 
     /// Begin a rotation drag, latching the gradient as it is now as the baseline. `at` is the
     /// gradient position under the **press origin**.
-    fn rotate_drag_start(&mut self, at: f32) {
+    pub(crate) fn rotate_drag_start(&mut self, at: f32) {
         self.coloring.rot_drag = Some(RotDrag {
             prev: at,
             accum: 0.0,
@@ -921,7 +921,7 @@ impl FractadyneApp {
 
     /// One frame of a rotation drag: `at` is where the pointer is now, in gradient position.
     /// Returns whether the gradient moved. A no-op when no rotation drag is in progress.
-    fn rotate_drag_to(&mut self, at: f32) -> bool {
+    pub(crate) fn rotate_drag_to(&mut self, at: f32) -> bool {
         let Some(mut d) = self.coloring.rot_drag.clone() else {
             return false;
         };
@@ -939,7 +939,7 @@ impl FractadyneApp {
     }
 
     /// Which saved gradient the view is currently showing, if any. See [`live_saved_index`].
-    fn live_saved_gradient(&self) -> Option<usize> {
+    pub(crate) fn live_saved_gradient(&self) -> Option<usize> {
         live_saved_index(
             &self.saved_gradients,
             self.coloring.use_custom_palette,
@@ -950,7 +950,7 @@ impl FractadyneApp {
     /// Directory to open a file dialog in: the last one the user browsed to (if it still exists),
     /// else `fallback`. Gives every open/save dialog a shared, persisted memory. `fallback` is a
     /// closure so the per-category default (e.g. Pictures) is only computed on a fresh install.
-    fn dialog_dir(&self, fallback: impl FnOnce() -> std::path::PathBuf) -> std::path::PathBuf {
+    pub(crate) fn dialog_dir(&self, fallback: impl FnOnce() -> std::path::PathBuf) -> std::path::PathBuf {
         self.last_dir
             .as_ref()
             .filter(|d| d.is_dir())
@@ -966,14 +966,14 @@ impl FractadyneApp {
 
     /// [`Self::dialog_dir`] with the neutral current-directory fallback — for dialogs with no
     /// category-specific default.
-    fn dialog_dir_default(&self) -> std::path::PathBuf {
+    pub(crate) fn dialog_dir_default(&self) -> std::path::PathBuf {
         self.dialog_dir(Self::cwd_dir)
     }
 
     /// Record the directory a dialog just landed in, so the next one opens there. `picked` may be
     /// a chosen file (remember its parent) or a chosen folder (remember it directly); a save
     /// target need not exist yet, so a non-directory path is treated as a file.
-    fn remember_dir(&mut self, picked: &std::path::Path) {
+    pub(crate) fn remember_dir(&mut self, picked: &std::path::Path) {
         let dir = if picked.is_dir() {
             Some(picked.to_path_buf())
         } else {
@@ -993,7 +993,7 @@ impl FractadyneApp {
     /// copy is kept first, review finding 1). A thumbnail id that could not have come from the
     /// app is dropped (finding 19); the bookmark keeps its view and gets a new picture on its next
     /// jump.
-    fn load_bookmarks() -> (Vec<Bookmark>, Option<String>) {
+    pub(crate) fn load_bookmarks() -> (Vec<Bookmark>, Option<String>) {
         let (mut list, note) = load_library::<Bookmark>(
             Self::bookmarks_path(),
             "bookmark",
@@ -1013,7 +1013,7 @@ impl FractadyneApp {
     /// added or deleted some, review finding 16) and written atomically (finding 2). A failure loses
     /// durable user data, so it's surfaced as a toast (queued, since this runs from contexts without
     /// an `egui::Context`).
-    fn save_bookmarks(&mut self) {
+    pub(crate) fn save_bookmarks(&mut self) {
         use fractadyne_state::durable::{merge3, read_entries_on_disk, write_atomic, OnDisk};
         let Some(path) = Self::bookmarks_path() else {
             return;
@@ -1052,7 +1052,7 @@ impl FractadyneApp {
     }
 
     /// Add a bookmark of the current view (auto-names it if `name` is blank).
-    fn add_bookmark(&mut self, name: &str) {
+    pub(crate) fn add_bookmark(&mut self, name: &str) {
         let name = if name.trim().is_empty() {
             format!(
                 "{} {}×",
@@ -1077,7 +1077,7 @@ impl FractadyneApp {
         fractadyne_state::config_dir().map(|d| d.join("bookmark_thumbs"))
     }
 
-    fn bookmark_thumb_path(id: &str) -> Option<std::path::PathBuf> {
+    pub(crate) fn bookmark_thumb_path(id: &str) -> Option<std::path::PathBuf> {
         Self::bookmark_thumbs_dir().map(|d| d.join(format!("{id}.png")))
     }
 
@@ -1088,7 +1088,7 @@ impl FractadyneApp {
     /// seconds of storm-priced tiles racing the live walk, which lost the device
     /// (crash-1787194989). Two-phase: request the shot this frame, harvest it the next
     /// (`ViewportCommand::Screenshot` replies as `egui::Event::Screenshot` — the uitest idiom).
-    fn process_pending_thumb(&mut self, ctx: &egui::Context) {
+    pub(crate) fn process_pending_thumb(&mut self, ctx: &egui::Context) {
         // Harvest first: a reply may be waiting from last frame's request.
         if let Some(key) = self.thumb_shot.clone() {
             let shot = ctx.input(|inp| {
@@ -1193,7 +1193,7 @@ impl FractadyneApp {
     /// view is no longer exactly the bookmark's (any pan/zoom -- a healed thumbnail must show
     /// the bookmarked view, never wherever the user wandered next). Settled = the same
     /// [`Self::spinner_busy`] inputs the working cue uses, both panes in dual view.
-    fn process_thumb_heal(&mut self, ctx: &egui::Context) {
+    pub(crate) fn process_thumb_heal(&mut self, ctx: &egui::Context) {
         let Some((ref key, ref tx, ref ty, tl2)) = self.heal_thumb else { return };
         let Some(i) = bookmark_index(&self.bookmarks, key) else {
             self.heal_thumb = None;
@@ -1232,7 +1232,7 @@ impl FractadyneApp {
     }
 
     /// Fetch (lazily loading + caching) the texture for a bookmark thumbnail id.
-    fn bookmark_thumb_texture(&mut self, ctx: &egui::Context, id: &str) -> Option<egui::TextureHandle> {
+    pub(crate) fn bookmark_thumb_texture(&mut self, ctx: &egui::Context, id: &str) -> Option<egui::TextureHandle> {
         if id.is_empty() {
             return None;
         }
@@ -1255,7 +1255,7 @@ impl FractadyneApp {
 
     /// Scan the gallery folder for exported PNG/EXR files with Fractadyne metadata,
     /// newest first. Thumbnails load lazily afterward.
-    fn scan_gallery(&mut self) {
+    pub(crate) fn scan_gallery(&mut self) {
         self.gallery.entries.clear();
         for (path, m) in scan_gallery_dir(&self.gallery.dir) {
             let zoom = gallery_zoom_label(&meta_get(&m, "zoom"));
