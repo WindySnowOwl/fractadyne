@@ -3127,7 +3127,7 @@ impl FractadyneApp {
     /// Install a finished reference build — unless it would abort a young pinned refresh, in
     /// which case it is parked and lands when the pin ends (`flush_deferred_install`). A build at
     /// the pin's own point only extends it and installs at once (the pin re-keys and continues).
-    fn install_recompute(&mut self, vi: usize, res: RecomputeResult) {
+    pub(crate) fn install_recompute(&mut self, vi: usize, res: RecomputeResult) {
         let vb = vi.min(1);
         let limit = self.install_defer_frames();
         let defer = self.perf.pin[vb].as_ref().is_some_and(|pin| {
@@ -3559,7 +3559,7 @@ impl FractadyneApp {
     /// The viewport view `v` renders and whether it is a Julia plane, as the live frame draws it:
     /// a dual view's Julia panel (1), or the main viewport (0) — the Mandelbrot plane in a dual
     /// view (its left panel, `nav_and_draw`), else whatever the single view shows.
-    fn view_and_plane(&self, v: usize) -> (&Viewport, bool) {
+    pub(crate) fn view_and_plane(&self, v: usize) -> (&Viewport, bool) {
         if v == 1 {
             (&self.julia_viewport, true)
         } else {
