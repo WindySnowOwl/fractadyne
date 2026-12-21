@@ -993,6 +993,8 @@ impl Expr<'_> {
     }
 }
 
+mod locations;
+pub use locations::*;
 /// A location parsed from a Kalles Fraktaler `.kfr` file: full-precision center, zoom
 /// (magnification), and optional iteration count.
 pub struct KfrView {
