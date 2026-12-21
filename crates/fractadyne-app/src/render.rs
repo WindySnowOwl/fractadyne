@@ -6685,7 +6685,7 @@ pub(crate) fn glitch_build_price(iter: u32, precision: usize) -> u64 {
 
 /// One frame's work-budget decisions — `build_params`'s budget stage output
 /// (`bp_frame_budget`): the affordable pixel/iteration shape before tiling and path select.
-struct BudgetPlan {
+pub(crate) struct BudgetPlan {
     /// Native-resolution texel count of the ask (before `res_scale`).
     px: u64,
     /// Perturbation-priced frame (df32/floatexp) rather than direct.
@@ -6735,7 +6735,7 @@ impl FractadyneApp {
     /// `decide::decide_iter` over a recorded inputs struct; this gathers its inputs, applies the
     /// state it writes, runs the drains between its traces and records it.
     #[allow(clippy::too_many_arguments)]
-    fn bp_frame_budget(
+    pub(crate) fn bp_frame_budget(
         &mut self,
         center: (f64, f64),
         magnification: f64,
