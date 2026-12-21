@@ -166,3 +166,51 @@ pub(crate) fn issue_mailto_url(subject: &str) -> String {
         ),
     )
 }
+
+/// State for the "Report an issue" dialog: the classification, description, which artifacts to
+/// include, and the last status line. The report is assembled on demand from these + live
+/// diagnostics ([`FractadyneApp::build_report`]); nothing is sent until the user acts.
+pub(crate) struct ReportState {
+    pub(crate) open: bool,
+    pub(crate) kind: IssueKind,
+    pub(crate) severity: Severity,
+    pub(crate) repro: Repro,
+    pub(crate) description: String,
+    pub(crate) include_sysinfo: bool,
+    pub(crate) include_location: bool,
+    pub(crate) include_log: bool,
+    /// Include the frame record: the session header, the last minute of per-second summaries,
+    /// and the last 40 frames. The log tail's 48 KB was about 12 s of a failing session.
+    pub(crate) include_frames: bool,
+    pub(crate) include_crash: bool,
+    /// Include the newest `crash-view-*.fdn` — the exact location a crash happened at. Its own
+    /// artifact because the crash report omits the coordinates and a device-loss relaunch reopens at
+    /// Home, so neither "Current location" nor "Latest crash report" carries the reproducing view.
+    pub(crate) include_crash_view: bool,
+    /// Include the most recent Diagnostics test result. Off unless a test has actually been run
+    /// and the user chose to attach it — an issue that claims a test result it doesn't have is
+    /// worse than one that claims nothing.
+    pub(crate) include_test: bool,
+    pub(crate) msg: Option<String>,
+}
+
+impl Default for ReportState {
+    fn default() -> Self {
+        // Include everything by default (crash auto-drops when there's none); system info is opt-out.
+        Self {
+            open: false,
+            kind: IssueKind::Other,
+            severity: Severity::Unspecified,
+            repro: Repro::Unspecified,
+            description: String::new(),
+            include_sysinfo: true,
+            include_location: true,
+            include_log: true,
+            include_frames: true,
+            include_crash: true,
+            include_crash_view: true,
+            include_test: false,
+            msg: None,
+        }
+    }
+}
