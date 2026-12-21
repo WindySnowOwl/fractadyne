@@ -940,7 +940,7 @@ pub(crate) fn trap_place_of(s: &fractadyne_state::ColoringSpec) -> TrapPlace {
 
 /// A pivot a spec carries ([`TrapPlace::pivot`]), clamped into the panel's range; an unreadable number
 /// takes 0.
-fn trap_pivot_from(x: f32, y: f32) -> [f32; 2] {
+pub(crate) fn trap_pivot_from(x: f32, y: f32) -> [f32; 2] {
     let r = slider_range::TRAP_PIVOT;
     let c = |v: f32| {
         if v.is_finite() {
@@ -999,7 +999,7 @@ fn trap_place_from(x: f32, y: f32, rotation: f32, size: f32, phase: f32, counts:
 /// `waves` with the vibrating ring's options given after `prefix` (`--trap` or `--interior-trap`):
 /// `-wave standing|running`, `-lobes N` (2 to 24) and `-amplitude A` (0 to 0.9), each clamped into its
 /// range; an unreadable value is fatal, as every option's is (`arg_parse`).
-fn cli_trap_waves<'a>(
+pub(crate) fn cli_trap_waves<'a>(
     val: &impl Fn(&str) -> Option<&'a String>,
     prefix: &str,
     waves: fractadyne_core::coloring::TrapWaves,
@@ -1187,7 +1187,7 @@ pub(crate) fn iterations_per_palette(rate: f32) -> Option<f64> {
 
 /// Palette animation mode (continuously shifts the color offset).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum PaletteAnim {
+pub(crate) enum PaletteAnim {
     Off,
     Forward,
     Reverse,
@@ -1204,7 +1204,7 @@ impl PaletteAnim {
         PaletteAnim::Random,
     ];
     /// The mode's name in the language in use.
-    fn name(self) -> String {
+    pub(crate) fn name(self) -> String {
         match self {
             PaletteAnim::Off => tr!(palette_anim_off),
             PaletteAnim::Forward => tr!(palette_anim_forward),
