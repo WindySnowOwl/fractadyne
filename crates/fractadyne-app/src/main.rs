@@ -773,48 +773,48 @@ pub(crate) use fractadyne_core::coloring::{
 /// speed + live phase & hue), `show_orbits` and the tour-scripted `tour_orbit` that feed the same
 /// overlay, and palette cycling (mode / speed / ping-pong dir) + the `RandomPalette` morphing
 /// generator. Distinct from the static [`ColoringConfig`]. (Phase 2a.)
-struct AnimationState {
+pub(crate) struct AnimationState {
     /// Draw the iteration orbit of the point under the cursor.
-    show_orbits: bool,
+    pub(crate) show_orbits: bool,
     /// A tour-scripted orbit point (complex) to draw when there's no cursor (during playback);
     /// `None` = use the cursor. Set each frame by `advance_playback` (transient).
-    tour_orbit: Option<(f64, f64)>,
+    pub(crate) tour_orbit: Option<(f64, f64)>,
     /// How the tour draws that orbit, and how many beside it (transient, as the point).
-    tour_orbit_look: orbit_marks::OrbitLook,
+    pub(crate) tour_orbit_look: orbit_marks::OrbitLook,
     /// Fit the orbit into a fixed inset (good view at any zoom) instead of overlaying it on the
     /// fractal through the viewport.
-    orbit_normalize: bool,
+    pub(crate) orbit_normalize: bool,
     /// Animate a dot racing out along the orbit, with a cycling color.
-    orbit_anim: bool,
+    pub(crate) orbit_anim: bool,
     /// Racing-dot speed (iterates per second along the path).
-    orbit_anim_speed: f32,
+    pub(crate) orbit_anim_speed: f32,
     /// Position along the orbit path (segment units) and the dot's hue (0..1) — transient.
-    orbit_phase: f32,
-    orbit_hue: f32,
+    pub(crate) orbit_phase: f32,
+    pub(crate) orbit_hue: f32,
     /// Palette animation mode + speed (offset cycles/sec), and the ping-pong direction.
-    palette_anim: PaletteAnim,
-    palette_anim_speed: f32,
-    anim_dir: f32,
+    pub(crate) palette_anim: PaletteAnim,
+    pub(crate) palette_anim_speed: f32,
+    pub(crate) anim_dir: f32,
     /// The other animations' own speeds, cycles per second (stage B5): the relief light's turns
     /// (Rotate light), the distance glow's bands (Animate glow), a trap's phase (Animate the phase).
     /// Until B5 all three ran at `palette_anim_speed`.
-    light_spin_speed: f32,
-    glow_flow_speed: f32,
-    trap_phase_speed: f32,
+    pub(crate) light_spin_speed: f32,
+    pub(crate) glow_flow_speed: f32,
+    pub(crate) trap_phase_speed: f32,
     /// State for the randomized morphing-gradient palette mode (transient, seeded generator).
-    random_palette: RandomPalette,
+    pub(crate) random_palette: RandomPalette,
     /// The trap phase animation's last step: the finished pictures it stepped from (each view's
     /// `Perf::grid_done` then) and when (egui seconds; NaN after Resume: from the next frame). See
     /// `trap_phase_step`.
-    phase_stepped: [Option<render::GridKey>; 2],
-    phase_step_at: f64,
+    pub(crate) phase_stepped: [Option<render::GridKey>; 2],
+    pub(crate) phase_step_at: f64,
     /// Pause all (stage B10, `animating`): the animations it holds. Not saved.
-    held: animating::Held,
+    pub(crate) held: animating::Held,
     /// The status bar's Animating list while it is open: what it shows (the ones on, and any it
     /// switched off since it opened, so they can be switched on again there), and the palette
     /// animation's kind when the list turned it off.
-    listed: Vec<animating::Animation>,
-    listed_palette: Option<PaletteAnim>,
+    pub(crate) listed: Vec<animating::Animation>,
+    pub(crate) listed_palette: Option<PaletteAnim>,
 }
 
 /// State for the "Report an issue" dialog: the classification, description, which artifacts to
