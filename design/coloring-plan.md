@@ -1688,7 +1688,7 @@ Julia set at its α point, 1280x800, RTX 3080): about 70% of the frame inside at
 7,260 ms at 5,000, 20,000 and 80,000 iterations; 1e30: 320, 1,183, 4,860): ⛔the exact-repeat check
 never fires in a deep Julia view (the reference is no cycle), so the inside ran to the limit in df32
 too, not only in floatexp. ⛔The first measurement was of an all-inside view: centered on the α point
-of the DECIMAL constant, which the app's f64 constant moves by 1e-17 (`local/julia-deep-export-2026-12-07/`).
+of the DECIMAL constant, which the app's f64 constant moves by 1e-17 (`archive/2026-12-21/local/julia-deep-export-2026-12-07/`).
 
 - `fractadyne_core::cycle::stop_radius`: a disk about the cycle's first point that the period's map
   sends into `q` times itself, `q` halfway between |λ| and 1, checked on 128 samples of its edge

@@ -161,7 +161,7 @@ Render tour window's *Use all graphics cards (N)* (shown for two or more cards, 
     against a frame-to-frame motion of 42 and 50/255 (38 and 40): about a ninth, as pixel speckle
     in the filaments, which the zoom rearranges on every frame anyway. The farm's change into the
     switch frame equals the single card's to 0.1%, and the amplified change images of the two
-    sequences look the same (`local/l2-ab/switch/switch-00817.png`; clips of a second either side,
+    sequences look the same (`archive/2026-12-21/local/l2-ab/switch/switch-00817.png`; clips of a second either side,
     farm and single card, beside it).
   So no shimmer to expect at these switches. The risky case would be a switch in a slow or held
   stretch, and the farm keeps holds on one card; the 6 fps run's one-frame switch came from its

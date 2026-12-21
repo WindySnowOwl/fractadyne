@@ -24,33 +24,33 @@ most editors; sections are the `##` headings the items live under.
 | yellow |     | The first jump to a deep view shows a few black frames (2026-11-29, seen in frame-by-frame …                  | Open bugs                                                     | 1329  |
 | yellow |     | BLA IS SLOWER THAN NONE AT THE FOLDS JUST PAST 1e28x (2026-11-23, seen in coloring plan …                     | Open bugs                                                     | 1347  |
 | yellow |     | The coloring matrix's `gbuffer` check fails on the RTX 3070 in floatexp (2026-12-10, …                        | Coloring plan follow-ups                                      | 8555  |
-| yellow |     | Relative-performance benchmark kit — F3 + Imagina + FractalShark, public (user, …                             | Proposed feature set — reconciled backlog (2026-08-06)        | 11801 |
+| yellow |     | Relative-performance benchmark kit — F3 + Imagina + FractalShark, public (user, …                             | Proposed feature set — reconciled backlog (2026-08-06)        | 11814 |
 | green  |     | PARKED (user, 2026-11-10: "note it as a limitation and stop work on this for now. it's very …                 | Open bugs                                                     | 2219  |
 | green  |     | Peer-renderer adoption list — reconciled (2026-08-18). Sources: `5E-324/Imagina` (+ Imagina 2), …             | Open bugs                                                     | 5354  |
-| green  |     | The trap tail's exact-repeat speed check sits at its limit on the RX 6800 XT (2026-12-14).                    | Requested 2026-12-08 (user)                                   | 9082  |
-| green  |     | A custom formula's first compile may be getting slower on the RX 6800 XT (2026-12-13, …                       | Requested 2026-12-08 (user)                                   | 9088  |
+| green  |     | The trap tail's exact-repeat speed check sits at its limit on the RX 6800 XT (2026-12-14).                    | Requested 2026-12-08 (user)                                   | 9095  |
+| green  |     | A custom formula's first compile may be getting slower on the RX 6800 XT (2026-12-13, …                       | Requested 2026-12-08 (user)                                   | 9101  |
 | -      | 2   | ▶⭐⭐PALETTE IMPORT — THE PLANNED ORDER IS COMPLETE: LUT + segment model (beta.23), `.map` (beta.24), `.ugr`… | Open bugs                                                     | 2706  |
 | -      | 2   | T2c. Restructure the acceleration table along MipLA lines — the converged recommendation of …                 | Open bugs                                                     | 5438  |
 | -      | 2   | T3. Julia-mipmap early termination (Imagina's renormalization trick): once a pixel's tail …                   | Open bugs                                                     | 5486  |
-| -      | 2   | PR-A2. Measure the interior share before building any interior shortcut. Add a step …                         | Performance & throughput (M7)                                 | 12258 |
-| -      | 2   | PR-A3. Subgroup support on our backends. Log whether the adapter offers …                                     | Performance & throughput (M7)                                 | 12263 |
-| -      | 2   | PR-A4. Ask for the adapter's full storage-binding size. `main.rs` asks for at most …                          | Performance & throughput (M7)                                 | 12270 |
-| -      | 2   | PR-A5. Check for CPU oversubscription during deep dives. Two lookahead references …                           | Performance & throughput (M7)                                 | 12276 |
-| -      | 2   | PR-A6. Estimate what adaptive supersampling would save. From 4- and 24-sample settle …                        | Performance & throughput (M7)                                 | 12282 |
+| -      | 2   | PR-A2. Measure the interior share before building any interior shortcut. Add a step …                         | Performance & throughput (M7)                                 | 12271 |
+| -      | 2   | PR-A3. Subgroup support on our backends. Log whether the adapter offers …                                     | Performance & throughput (M7)                                 | 12276 |
+| -      | 2   | PR-A4. Ask for the adapter's full storage-binding size. `main.rs` asks for at most …                          | Performance & throughput (M7)                                 | 12283 |
+| -      | 2   | PR-A5. Check for CPU oversubscription during deep dives. Two lookahead references …                           | Performance & throughput (M7)                                 | 12289 |
+| -      | 2   | PR-A6. Estimate what adaptive supersampling would save. From 4- and 24-sample settle …                        | Performance & throughput (M7)                                 | 12295 |
 | -      | 1   | RX 6800 XT under Linux (Mesa RADV): df32 and floatexp disagree on 4–6% of pixels — dig in …                   | Open bugs                                                     | 2422  |
 | -      | 1   | T2a. Derive BLA level-0 in-shader. `a = 2Z_n`, `b = one`, `r = \|2Z_n\|·eps`, `span = 1`, all …               | Open bugs                                                     | 5426  |
 | -      | 1   | Runtime EFT / fused-fma capability probe that derates mode thresholds. Buried in a …                          | Open bugs                                                     | 5502  |
 | -      | 1   | 0.4.0-beta.2 TARGET: standing waves as trap shapes, round and polygonal (the user, 2026-12-08: "Consider …    | Coloring plan follow-ups                                      | 8516  |
 | -      | 1   | 0.4.0-beta.1 TARGET: finish the coloring work, with the orbit-shape colorings (the user, …                    | Coloring plan follow-ups                                      | 8563  |
-| -      | 1   | 0.4.0-beta.2 TARGET: masses, points that pull, push or swirl the orbits (the user, …                          | Requested 2026-12-08 (user)                                   | 8858  |
-| -      | 1   | PR-B1. Period-synchronized LA stages — retargets T2c, absorbs T2a and T2b. Our own …                          | Performance & throughput (M7)                                 | 12289 |
-| -      | 1   | PR-B2. A native in-place bignum kernel for the standard build. Most users run …                               | Performance & throughput (M7)                                 | 12302 |
-| -      | 1   | PR-B3. Adaptive supersampling at settle — the "DE-adaptive anti-aliasing" backlog item.                       | Performance & throughput (M7)                                 | 12312 |
-| -      | 1   | PR-B4. A lattice-aligned tile pyramid with a RAM tile cache — `design/xaos-reuse.md` …                        | Performance & throughput (M7)                                 | 12318 |
-| -      | 1   | PR-B5. Packed live settle walks, then a compute work list. The live renderer still …                          | Performance & throughput (M7)                                 | 12327 |
-| -      | 1   | PR-B6. A live exponential-map cache for autopilot dives and tours. A dive toward a …                          | Performance & throughput (M7)                                 | 12336 |
-| -      | 1   | PR-B7. Julia-mipmap early termination — T3, after PR-B1. PR-B1's step counters will …                         | Performance & throughput (M7)                                 | 12341 |
-| -      | 1   | Attempt a Fractadyne render of an ultradeep minibrot shared by the FractalShark author.                       | ▶ Render the ultradeep view34 location (someday) (2026-09-12) | 12980 |
+| -      | 1   | 0.4.0-beta.2 TARGET: masses, points that pull, push or swirl the orbits (the user, …                          | Requested 2026-12-08 (user)                                   | 8871  |
+| -      | 1   | PR-B1. Period-synchronized LA stages — retargets T2c, absorbs T2a and T2b. Our own …                          | Performance & throughput (M7)                                 | 12302 |
+| -      | 1   | PR-B2. A native in-place bignum kernel for the standard build. Most users run …                               | Performance & throughput (M7)                                 | 12315 |
+| -      | 1   | PR-B3. Adaptive supersampling at settle — the "DE-adaptive anti-aliasing" backlog item.                       | Performance & throughput (M7)                                 | 12325 |
+| -      | 1   | PR-B4. A lattice-aligned tile pyramid with a RAM tile cache — `design/xaos-reuse.md` …                        | Performance & throughput (M7)                                 | 12331 |
+| -      | 1   | PR-B5. Packed live settle walks, then a compute work list. The live renderer still …                          | Performance & throughput (M7)                                 | 12340 |
+| -      | 1   | PR-B6. A live exponential-map cache for autopilot dives and tours. A dive toward a …                          | Performance & throughput (M7)                                 | 12349 |
+| -      | 1   | PR-B7. Julia-mipmap early termination — T3, after PR-B1. PR-B1's step counters will …                         | Performance & throughput (M7)                                 | 12354 |
+| -      | 1   | Attempt a Fractadyne render of an ultradeep minibrot shared by the FractalShark author.                       | ▶ Render the ultradeep view34 location (someday) (2026-09-12) | 12993 |
 
 ### Unflagged backlog (127)
 
@@ -84,105 +84,105 @@ most editors; sections are the `##` headings the items live under.
 | The deep LIVE view is strongly hardware/OS-dependent — same view, very different render …                 | Open bugs                                                                                               | 7242  |
 | The plane's Basins frames accumulate the trap for nothing (2026-12-07). The Basins inside …               | Coloring plan follow-ups                                                                                | 8666  |
 | The period's walk returns a multiple of the period for a few samples (seen 2026-12-07, …                  | Coloring plan follow-ups                                                                                | 8673  |
-| Left by the hygiene round: restructures, each its own commit (`design/code-hygiene.md`, the stage rows …  | Requested 2026-12-18 (user)                                                                             | 8719  |
-| Doc comments stranded above the wrong item, outside main.rs. Stage 7d found 19 in main.rs: an item …      | Requested 2026-12-18 (user)                                                                             | 8741  |
-| Faster deep zooms (the user, 2026-12-18: "yes, add these as next up"). The five cheap measurements …      | Requested 2026-12-18 (user)                                                                             | 8745  |
-| A tour recorder (the user, 2026-12-18, same answer). While exploring, a key at each view adds it as a …   | Requested 2026-12-18 (user)                                                                             | 8747  |
-| Undo for coloring and settings (the user, 2026-12-18, same answer). Ctrl+Z covers only the view …         | Requested 2026-12-18 (user)                                                                             | 8750  |
-| A 1000-second film of the user's three-body session, in the dual view (the user, 2026-12-14: "using the … | Requested 2026-12-14 (user)                                                                             | 8791  |
-| Then the film: the render on the RTX 3080 alone, `nvidia-smi` logged; LOOK at frames across it; music …   | Requested 2026-12-14 (user)                                                                             | 8813  |
-| 0.4.0-beta.2: Life's own colorings (the user, 2026-12-11: "For Life, the Coloring methods …               | Requested 2026-12-11 (user)                                                                             | 8843  |
-| A tour render leaves the graphics card half idle (2026-12-14, found comparing one card with …             | Requested 2026-12-08 (user)                                                                             | 9004  |
-| A farm's runs each cost a new process's start (2026-12-14, the same comparison): 2.3 s from …             | Requested 2026-12-08 (user)                                                                             | 9015  |
-| A view file reads a short decimal center at 64 bits; `--center` at the depth's (found …                   | Requested 2026-12-08 (user)                                                                             | 9098  |
-| UI screenshots overlaid on a render, for tutorials, how-tos and walk-throughs (the user, …                | Requested 2026-12-08 (user)                                                                             | 9111  |
-| Simulations: chaotic and stochastic systems as picture sources — PROPOSAL, not started …                  | Requested 2026-12-06 (user)                                                                             | 9141  |
-| `misiurewicz-jump` FAILED once in a full UI test walk, not reproduced (2026-11-22, the …                  | Requested 2026-11-22 (user)                                                                             | 9252  |
-| RX 6800 XT: a new build's first windowed run stalls one frame for 1.6-1.9 s (2026-11-24, …                | Requested 2026-11-22 (user)                                                                             | 9263  |
-| RTX 3070 on PLUTO: the method sheet calculates nothing in a UI walk (2026-11-25, found …                  | Requested 2026-11-22 (user)                                                                             | 9286  |
-| The RX 6800 XT's field battery says UNEXPECTED for `gputest` and `settle` (2026-11-30, …                  | Requested 2026-11-22 (user)                                                                             | 9339  |
-| RTX 3070 on PLUTO: now and then a walk's screenshots stop arriving (2026-11-28, seen …                    | Requested 2026-11-22 (user)                                                                             | 9346  |
-| OBS's capture hook crashed a test window one second in (2026-11-25, launching the sine …                  | Requested 2026-11-22 (user)                                                                             | 9367  |
-| Other grayed-out controls that give no reason on hover (2026-11-21, found with the …                      | Requested 2026-11-21 (user)                                                                             | 9441  |
-| 127 messages have no translation in any of the 14 languages (2026-11-21, found checking …                 | Requested 2026-11-21 (user)                                                                             | 9454  |
-| Cowbell: sound from the orbits (user, 2026-11-21: "cowbell feature: generate audio based …                | Requested 2026-11-21 (user)                                                                             | 9462  |
-| A histogram chart, as Photoshop has (user, 2026-11-19: "Histogram chart like Photoshop").                 | Requested 2026-11-19 (user)                                                                             | 9481  |
-| A curves editor for contrast (user, 2026-11-19: "curves editor for contrast"). As …                       | Requested 2026-11-19 (user)                                                                             | 9492  |
-| Thumbnails in the custom formula library (user, 2026-11-19: "thumbnail renders of the …                   | Requested 2026-11-19 (user)                                                                             | 9506  |
-| Built-in families: tilt between the Mandelbrot and Julia planes natively (same thread).                   | Requested 2026-11-16 (user)                                                                             | 9634  |
-| Find minibrot center (M) frames Multibrot 3-8 minibrots too (found 2026-11-16 by me, while …              | Requested 2026-11-16 (user)                                                                             | 9688  |
-| Independent coloring controls for the inside and the outside, and for the Mandelbrot and …                | Requested 2026-11-15 (user)                                                                             | 9723  |
-| Julia stroll: the Julia constant drifts smoothly through interesting places, as a relaxing …              | Requested 2026-11-15 (user)                                                                             | 9772  |
-| A tour cannot carry a trap outline (found 2026-11-26, F4 part 4). A keyframe can choose …                 | Requested 2026-11-14 (user)                                                                             | 9815  |
-| Export Life and L-system generations as animated GIFs (user, 2026-11-13). A Life …                        | Requested 2026-11-13 (user)                                                                             | 9824  |
-| Redact the user name from paths in the log files, on by default in every release published …              | Requested 2026-11-01 (user)                                                                             | 9837  |
-| A walk step that sees a held frame turned on screen: a capture mid-gesture at a deep view.                | Requested 2026-11-01 (user)                                                                             | 9872  |
-| More coloring algorithms (user, 2026-11-01). Six methods ship: smooth iteration, stripe …                 | Requested 2026-11-01 (user)                                                                             | 9875  |
-| CSV point list → generated tour (user, 2026-08-13): import a set of points from a CSV …                   | Script format — requested extensions (user, 2026-08-09)                                                 | 9886  |
-| Tour files should be able to set every rendering parameter the UI can. Today `[render]` …                 | Script format — requested extensions (user, 2026-08-09)                                                 | 9927  |
-| Tour-driven debug logging for remote diagnosis. The ability to annotate a tour with …                     | Script format — requested extensions (user, 2026-08-09)                                                 | 9937  |
-| Prefer Misiurewicz targets as the other good class. λ guarantees the descent never runs …                 | Autopilot / auto-zoom — target selection & path planning (user spec, 2026-08-07)                        | 10279 |
-| Fly it with Van Wijk & Nuij (2003), "Smooth and efficient zooming and panning" — the …                    | Autopilot / auto-zoom — target selection & path planning (user spec, 2026-08-07)                        | 10285 |
-| L-systems, cellular automata (1-D & 2-D).                                                                 | Milestone M3/M4 — Fractal variety & dual view (in progress)                                             | 10696 |
-| Tour editor (visual timeline) — an in-app editor for camera tours: a scrubbing timeline …                 | Tooling, scripting & versioning (M7)                                                                    | 10830 |
-| Benchmark presets — multiple scenes (Julia deep, Multibrot, dual) + CSV/JSON …                            | Tooling, scripting & versioning (M7)                                                                    | 10850 |
-| In-app editor for the authorable files — a text/TOML editor (probably a Tools → …                         | Tooling, scripting & versioning (M7)                                                                    | 10900 |
-| Command palette and control regrouping (user, 2026-12-17: "Would it make sense to have a …                | Branding & UI (M7)                                                                                      | 10914 |
-| Theme polish — optional light/preset themes, custom font, accent picker.                                  | Branding & UI (M7)                                                                                      | 10992 |
-| Layers + blend modes (Ultra Fractal-style compositing).                                                   | Survey-driven roadmap (2026-06-28)                                                                      | 11110 |
-| 3D fractals (Mandelbulb / Mandelbox, ray-marched).                                                        | Survey-driven roadmap (2026-06-28)                                                                      | 11211 |
-| Flame / IFS fractals; L-systems; cellular automata.                                                       | Survey-driven roadmap (2026-06-28)                                                                      | 11212 |
-| Shallow-view resize pacing — the direct-mode path re-iterates + reallocates the …                         | UI test automation                                                                                      | 11237 |
-| Custom formula / coloring scripting — Ultra Fractal's killer feature (user-written …                      | Feature gaps vs. peer renderers (survey 2026-08-05: KF2 / Fraktaler-3 / Ultra Fractal / XaoS / Imagina) | 11259 |
-| Huge tiled exports — KF renders wall-sized images by tiling; we cap at the GPU texture …                  | Feature gaps vs. peer renderers (survey 2026-08-05: KF2 / Fraktaler-3 / Ultra Fractal / XaoS / Imagina) | 11266 |
-| Glitch correction robustness at depth — KF's Pauldelbrot correction is mature; ours has …                 | Feature gaps vs. peer renderers (survey 2026-08-05: KF2 / Fraktaler-3 / Ultra Fractal / XaoS / Imagina) | 11273 |
-| Ecosystem/platform — no plugin system; ~~Windows-only release builds~~ Windows + Linux …                  | Feature gaps vs. peer renderers (survey 2026-08-05: KF2 / Fraktaler-3 / Ultra Fractal / XaoS / Imagina) | 11276 |
-| WYSIWYG coordinate-expression editor (user, 2026-09-11). The Go-to fields take the …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11350 |
-| Newton-Raphson zoom follow-ups — (a) run the refine off-thread; a period-100k atom at …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11388 |
-| Landmark library expansion (P1, §4.3 partial) — we ship 12 curated points; add the …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11400 |
-| Automated tour-frame verdict harness — render `grand-tour.toml` (low fps/size) and …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11430 |
-| Original grand-tour spec (superseded, kept for the unbuilt parts) — one tour that visits the known …      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11437 |
-| Complete the G-buffer (P0, §1.1 partial) — the iterate target already carries smooth …                    | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11456 |
-| Method switching without re-iterating (P0, §1.2 partial) — palette, cycle, offset and …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11472 |
-| Raw-channel EXR export (P1, §1.3 partial) — we write a linear *color* EXR with embedded …                 | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11486 |
-| Zoom video: hold the inner strips coarser (the third high-resolution fix, …                               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11493 |
-| Resumable/checkpointed tiled export (P2, §1.5 partial) — tiled iterate exists; see …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11503 |
-| Log-scaled + histogram/percentile palette mapping (P0, §2.4 partial) — `--normalize` and …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11591 |
-| Curvature-average coloring (P1, §2.5 gap) — stripe, triangle-inequality and orbit traps …                 | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11601 |
-| Layer compositing (P1, §2.7 absent) — multiple colorings over one G-buffer with masks and …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11610 |
-| DE-adaptive anti-aliasing (P1, §2.8 absent) — supersample only where DE says the boundary …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11613 |
-| Interior colorings (P2, §2.10 absent) — period coloring, atom domains, interior-coordinate …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11618 |
-| (2) Bifurcation-measure coloring mode — μ_bif = Δ G(c), and the G-buffer already holds …                  | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11629 |
-| (1) Galois orbits of PCF parameters — the flagship. For fixed (k,n) the PCF parameters …                  | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11637 |
-| (4) Unlikely-intersection explorer (DeMarco–Krieger–Ye) — two parameters c₁, c₂; …                        | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11650 |
-| (3) Exact rational critical-orbit arithmetic — for c ∈ ℚ iterate the critical orbit in …                  | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11657 |
-| (5) Special curves / PCF loci in two-parameter families (André–Oort setting) — the …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11668 |
-| Embedded-Julia size/orientation estimates (P1, §3.5 absent) — shape-stacking navigation; …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11687 |
-| Orbit cycle detection + multipliers (P1, §3.6 partial) — the cursor-point orbit plot, …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11689 |
-| Critical-orbit overlay in the Julia panel (P2, §3.7 gap) — the dual linked view otherwise …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11692 |
-| Guided descent modes (P1, §4.4 partial) — approach-nucleus, λ-stepped Misiurewicz …                       | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11695 |
-| External angles and rays (P2, §3.8 absent) — landing angles, parameter rays, equipotentials.              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11699 |
-| Internal addresses and tuning navigation (P2, §3.9 absent) — "go to p/q bulb", display the …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11701 |
-| Verified computation mode (P2, §3.10 absent) — interval/ball arithmetic for certified …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11704 |
-| Numeric egress (P2, §3.11 absent) — iteration grids, orbits, ray data as CSV/NumPy via the …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11706 |
-| Auto-stretch (P2, §4.5 absent) — unskew sheared deep locations from iteration histograms …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11713 |
-| `.kfr` export / `.kfb` support (§4.2 gap) — `.kfr` import ships (hardened + fuzzed); …                    | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11715 |
-| F3 goldens for the tours' key steps (user, 2026-08-10). The grand tour's regression …                     | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 12168 |
-| Landmark benchmark regimes (P1, §5.2 partial) — `--bench-matrix` covers zoom bands, …                     | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 12186 |
-| λ-scaling zoom-loop test (P1, §5.3 absent) — a Misiurewicz-centered zoom must become …                    | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 12191 |
-| Per-channel cross-tool differential testing (P2, §5.4 partial) — the F3 corpus (20 …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 12194 |
-| PR-C1. Faster double-word arithmetic (Zhang & Aiken 2025 add; Yang et al. 2024 …                          | Performance & throughput (M7)                                                                           | 12346 |
-| PR-C3. BLA for Julia views. `bla_eligible` excludes Julia; with δc = 0 the B terms …                      | Performance & throughput (M7)                                                                           | 12418 |
-| PR-C4. Certified interior: a per-pixel attracting-cycle test (Tucker & Wilczak 2009) and …                | Performance & throughput (M7)                                                                           | 12421 |
-| PR-C5. Speculative work along the camera path, with camera prediction (L4 in …                            | Performance & throughput (M7)                                                                           | 12425 |
-| PR-C6. Split orbit and tree bindings; 8-byte orbit samples. Raises the orbit cap past …                   | Performance & throughput (M7)                                                                           | 12428 |
-| PR-C7. Temporal accumulation during slow motion. Needs PR-B4's lattice. M.                                | Performance & throughput (M7)                                                                           | 12431 |
-| PR-C8. Second-order BLA. One report: 21× at 2.8e40, from a single pull request …                          | Performance & throughput (M7)                                                                           | 12432 |
-| PR-C9. Foveation during motion (the zoom center as the fovea): a modest gain in motion, …                 | Performance & throughput (M7)                                                                           | 12434 |
-| PR-C10. An NTT with transform reuse for the complex square, above ~100k bits. 1.5–3× …                    | Performance & throughput (M7)                                                                           | 12436 |
-| PR-C11. The precision cascade (Level 3 below), with the literature's ceiling. The cost …                  | Performance & throughput (M7)                                                                           | 12439 |
-| GPU-assisted reference-candidate scoring (the practical "bignum on GPU"). Full GPU bignum …               | Performance & throughput (M7)                                                                           | 12607 |
-| Tile-level export pipeline — overlap tile N+1 iterate with tile N async readback + …                      | Performance & throughput (M7)                                                                           | 12737 |
+| Left by the hygiene round: restructures, each its own commit (`design/code-hygiene.md`, the stage rows …  | Requested 2026-12-18 (user)                                                                             | 8732  |
+| Doc comments stranded above the wrong item, outside main.rs. Stage 7d found 19 in main.rs: an item …      | Requested 2026-12-18 (user)                                                                             | 8754  |
+| Faster deep zooms (the user, 2026-12-18: "yes, add these as next up"). The five cheap measurements …      | Requested 2026-12-18 (user)                                                                             | 8758  |
+| A tour recorder (the user, 2026-12-18, same answer). While exploring, a key at each view adds it as a …   | Requested 2026-12-18 (user)                                                                             | 8760  |
+| Undo for coloring and settings (the user, 2026-12-18, same answer). Ctrl+Z covers only the view …         | Requested 2026-12-18 (user)                                                                             | 8763  |
+| A 1000-second film of the user's three-body session, in the dual view (the user, 2026-12-14: "using the … | Requested 2026-12-14 (user)                                                                             | 8804  |
+| Then the film: the render on the RTX 3080 alone, `nvidia-smi` logged; LOOK at frames across it; music …   | Requested 2026-12-14 (user)                                                                             | 8826  |
+| 0.4.0-beta.2: Life's own colorings (the user, 2026-12-11: "For Life, the Coloring methods …               | Requested 2026-12-11 (user)                                                                             | 8856  |
+| A tour render leaves the graphics card half idle (2026-12-14, found comparing one card with …             | Requested 2026-12-08 (user)                                                                             | 9017  |
+| A farm's runs each cost a new process's start (2026-12-14, the same comparison): 2.3 s from …             | Requested 2026-12-08 (user)                                                                             | 9028  |
+| A view file reads a short decimal center at 64 bits; `--center` at the depth's (found …                   | Requested 2026-12-08 (user)                                                                             | 9111  |
+| UI screenshots overlaid on a render, for tutorials, how-tos and walk-throughs (the user, …                | Requested 2026-12-08 (user)                                                                             | 9124  |
+| Simulations: chaotic and stochastic systems as picture sources — PROPOSAL, not started …                  | Requested 2026-12-06 (user)                                                                             | 9154  |
+| `misiurewicz-jump` FAILED once in a full UI test walk, not reproduced (2026-11-22, the …                  | Requested 2026-11-22 (user)                                                                             | 9265  |
+| RX 6800 XT: a new build's first windowed run stalls one frame for 1.6-1.9 s (2026-11-24, …                | Requested 2026-11-22 (user)                                                                             | 9276  |
+| RTX 3070 on PLUTO: the method sheet calculates nothing in a UI walk (2026-11-25, found …                  | Requested 2026-11-22 (user)                                                                             | 9299  |
+| The RX 6800 XT's field battery says UNEXPECTED for `gputest` and `settle` (2026-11-30, …                  | Requested 2026-11-22 (user)                                                                             | 9352  |
+| RTX 3070 on PLUTO: now and then a walk's screenshots stop arriving (2026-11-28, seen …                    | Requested 2026-11-22 (user)                                                                             | 9359  |
+| OBS's capture hook crashed a test window one second in (2026-11-25, launching the sine …                  | Requested 2026-11-22 (user)                                                                             | 9380  |
+| Other grayed-out controls that give no reason on hover (2026-11-21, found with the …                      | Requested 2026-11-21 (user)                                                                             | 9454  |
+| 127 messages have no translation in any of the 14 languages (2026-11-21, found checking …                 | Requested 2026-11-21 (user)                                                                             | 9467  |
+| Cowbell: sound from the orbits (user, 2026-11-21: "cowbell feature: generate audio based …                | Requested 2026-11-21 (user)                                                                             | 9475  |
+| A histogram chart, as Photoshop has (user, 2026-11-19: "Histogram chart like Photoshop").                 | Requested 2026-11-19 (user)                                                                             | 9494  |
+| A curves editor for contrast (user, 2026-11-19: "curves editor for contrast"). As …                       | Requested 2026-11-19 (user)                                                                             | 9505  |
+| Thumbnails in the custom formula library (user, 2026-11-19: "thumbnail renders of the …                   | Requested 2026-11-19 (user)                                                                             | 9519  |
+| Built-in families: tilt between the Mandelbrot and Julia planes natively (same thread).                   | Requested 2026-11-16 (user)                                                                             | 9647  |
+| Find minibrot center (M) frames Multibrot 3-8 minibrots too (found 2026-11-16 by me, while …              | Requested 2026-11-16 (user)                                                                             | 9701  |
+| Independent coloring controls for the inside and the outside, and for the Mandelbrot and …                | Requested 2026-11-15 (user)                                                                             | 9736  |
+| Julia stroll: the Julia constant drifts smoothly through interesting places, as a relaxing …              | Requested 2026-11-15 (user)                                                                             | 9785  |
+| A tour cannot carry a trap outline (found 2026-11-26, F4 part 4). A keyframe can choose …                 | Requested 2026-11-14 (user)                                                                             | 9828  |
+| Export Life and L-system generations as animated GIFs (user, 2026-11-13). A Life …                        | Requested 2026-11-13 (user)                                                                             | 9837  |
+| Redact the user name from paths in the log files, on by default in every release published …              | Requested 2026-11-01 (user)                                                                             | 9850  |
+| A walk step that sees a held frame turned on screen: a capture mid-gesture at a deep view.                | Requested 2026-11-01 (user)                                                                             | 9885  |
+| More coloring algorithms (user, 2026-11-01). Six methods ship: smooth iteration, stripe …                 | Requested 2026-11-01 (user)                                                                             | 9888  |
+| CSV point list → generated tour (user, 2026-08-13): import a set of points from a CSV …                   | Script format — requested extensions (user, 2026-08-09)                                                 | 9899  |
+| Tour files should be able to set every rendering parameter the UI can. Today `[render]` …                 | Script format — requested extensions (user, 2026-08-09)                                                 | 9940  |
+| Tour-driven debug logging for remote diagnosis. The ability to annotate a tour with …                     | Script format — requested extensions (user, 2026-08-09)                                                 | 9950  |
+| Prefer Misiurewicz targets as the other good class. λ guarantees the descent never runs …                 | Autopilot / auto-zoom — target selection & path planning (user spec, 2026-08-07)                        | 10292 |
+| Fly it with Van Wijk & Nuij (2003), "Smooth and efficient zooming and panning" — the …                    | Autopilot / auto-zoom — target selection & path planning (user spec, 2026-08-07)                        | 10298 |
+| L-systems, cellular automata (1-D & 2-D).                                                                 | Milestone M3/M4 — Fractal variety & dual view (in progress)                                             | 10709 |
+| Tour editor (visual timeline) — an in-app editor for camera tours: a scrubbing timeline …                 | Tooling, scripting & versioning (M7)                                                                    | 10843 |
+| Benchmark presets — multiple scenes (Julia deep, Multibrot, dual) + CSV/JSON …                            | Tooling, scripting & versioning (M7)                                                                    | 10863 |
+| In-app editor for the authorable files — a text/TOML editor (probably a Tools → …                         | Tooling, scripting & versioning (M7)                                                                    | 10913 |
+| Command palette and control regrouping (user, 2026-12-17: "Would it make sense to have a …                | Branding & UI (M7)                                                                                      | 10927 |
+| Theme polish — optional light/preset themes, custom font, accent picker.                                  | Branding & UI (M7)                                                                                      | 11005 |
+| Layers + blend modes (Ultra Fractal-style compositing).                                                   | Survey-driven roadmap (2026-06-28)                                                                      | 11123 |
+| 3D fractals (Mandelbulb / Mandelbox, ray-marched).                                                        | Survey-driven roadmap (2026-06-28)                                                                      | 11224 |
+| Flame / IFS fractals; L-systems; cellular automata.                                                       | Survey-driven roadmap (2026-06-28)                                                                      | 11225 |
+| Shallow-view resize pacing — the direct-mode path re-iterates + reallocates the …                         | UI test automation                                                                                      | 11250 |
+| Custom formula / coloring scripting — Ultra Fractal's killer feature (user-written …                      | Feature gaps vs. peer renderers (survey 2026-08-05: KF2 / Fraktaler-3 / Ultra Fractal / XaoS / Imagina) | 11272 |
+| Huge tiled exports — KF renders wall-sized images by tiling; we cap at the GPU texture …                  | Feature gaps vs. peer renderers (survey 2026-08-05: KF2 / Fraktaler-3 / Ultra Fractal / XaoS / Imagina) | 11279 |
+| Glitch correction robustness at depth — KF's Pauldelbrot correction is mature; ours has …                 | Feature gaps vs. peer renderers (survey 2026-08-05: KF2 / Fraktaler-3 / Ultra Fractal / XaoS / Imagina) | 11286 |
+| Ecosystem/platform — no plugin system; ~~Windows-only release builds~~ Windows + Linux …                  | Feature gaps vs. peer renderers (survey 2026-08-05: KF2 / Fraktaler-3 / Ultra Fractal / XaoS / Imagina) | 11289 |
+| WYSIWYG coordinate-expression editor (user, 2026-09-11). The Go-to fields take the …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11363 |
+| Newton-Raphson zoom follow-ups — (a) run the refine off-thread; a period-100k atom at …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11401 |
+| Landmark library expansion (P1, §4.3 partial) — we ship 12 curated points; add the …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11413 |
+| Automated tour-frame verdict harness — render `grand-tour.toml` (low fps/size) and …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11443 |
+| Original grand-tour spec (superseded, kept for the unbuilt parts) — one tour that visits the known …      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11450 |
+| Complete the G-buffer (P0, §1.1 partial) — the iterate target already carries smooth …                    | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11469 |
+| Method switching without re-iterating (P0, §1.2 partial) — palette, cycle, offset and …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11485 |
+| Raw-channel EXR export (P1, §1.3 partial) — we write a linear *color* EXR with embedded …                 | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11499 |
+| Zoom video: hold the inner strips coarser (the third high-resolution fix, …                               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11506 |
+| Resumable/checkpointed tiled export (P2, §1.5 partial) — tiled iterate exists; see …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11516 |
+| Log-scaled + histogram/percentile palette mapping (P0, §2.4 partial) — `--normalize` and …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11604 |
+| Curvature-average coloring (P1, §2.5 gap) — stripe, triangle-inequality and orbit traps …                 | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11614 |
+| Layer compositing (P1, §2.7 absent) — multiple colorings over one G-buffer with masks and …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11623 |
+| DE-adaptive anti-aliasing (P1, §2.8 absent) — supersample only where DE says the boundary …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11626 |
+| Interior colorings (P2, §2.10 absent) — period coloring, atom domains, interior-coordinate …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11631 |
+| (2) Bifurcation-measure coloring mode — μ_bif = Δ G(c), and the G-buffer already holds …                  | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11642 |
+| (1) Galois orbits of PCF parameters — the flagship. For fixed (k,n) the PCF parameters …                  | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11650 |
+| (4) Unlikely-intersection explorer (DeMarco–Krieger–Ye) — two parameters c₁, c₂; …                        | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11663 |
+| (3) Exact rational critical-orbit arithmetic — for c ∈ ℚ iterate the critical orbit in …                  | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11670 |
+| (5) Special curves / PCF loci in two-parameter families (André–Oort setting) — the …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11681 |
+| Embedded-Julia size/orientation estimates (P1, §3.5 absent) — shape-stacking navigation; …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11700 |
+| Orbit cycle detection + multipliers (P1, §3.6 partial) — the cursor-point orbit plot, …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11702 |
+| Critical-orbit overlay in the Julia panel (P2, §3.7 gap) — the dual linked view otherwise …               | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11705 |
+| Guided descent modes (P1, §4.4 partial) — approach-nucleus, λ-stepped Misiurewicz …                       | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11708 |
+| External angles and rays (P2, §3.8 absent) — landing angles, parameter rays, equipotentials.              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11712 |
+| Internal addresses and tuning navigation (P2, §3.9 absent) — "go to p/q bulb", display the …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11714 |
+| Verified computation mode (P2, §3.10 absent) — interval/ball arithmetic for certified …                   | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11717 |
+| Numeric egress (P2, §3.11 absent) — iteration grids, orbits, ray data as CSV/NumPy via the …              | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11719 |
+| Auto-stretch (P2, §4.5 absent) — unskew sheared deep locations from iteration histograms …                | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11726 |
+| `.kfr` export / `.kfb` support (§4.2 gap) — `.kfr` import ships (hardened + fuzzed); …                    | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 11728 |
+| F3 goldens for the tours' key steps (user, 2026-08-10). The grand tour's regression …                     | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 12181 |
+| Landmark benchmark regimes (P1, §5.2 partial) — `--bench-matrix` covers zoom bands, …                     | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 12199 |
+| λ-scaling zoom-loop test (P1, §5.3 absent) — a Misiurewicz-centered zoom must become …                    | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 12204 |
+| Per-channel cross-tool differential testing (P2, §5.4 partial) — the F3 corpus (20 …                      | Proposed feature set — reconciled backlog (2026-08-06)                                                  | 12207 |
+| PR-C1. Faster double-word arithmetic (Zhang & Aiken 2025 add; Yang et al. 2024 …                          | Performance & throughput (M7)                                                                           | 12359 |
+| PR-C3. BLA for Julia views. `bla_eligible` excludes Julia; with δc = 0 the B terms …                      | Performance & throughput (M7)                                                                           | 12431 |
+| PR-C4. Certified interior: a per-pixel attracting-cycle test (Tucker & Wilczak 2009) and …                | Performance & throughput (M7)                                                                           | 12434 |
+| PR-C5. Speculative work along the camera path, with camera prediction (L4 in …                            | Performance & throughput (M7)                                                                           | 12438 |
+| PR-C6. Split orbit and tree bindings; 8-byte orbit samples. Raises the orbit cap past …                   | Performance & throughput (M7)                                                                           | 12441 |
+| PR-C7. Temporal accumulation during slow motion. Needs PR-B4's lattice. M.                                | Performance & throughput (M7)                                                                           | 12444 |
+| PR-C8. Second-order BLA. One report: 21× at 2.8e40, from a single pull request …                          | Performance & throughput (M7)                                                                           | 12445 |
+| PR-C9. Foveation during motion (the zoom center as the fovea): a modest gain in motion, …                 | Performance & throughput (M7)                                                                           | 12447 |
+| PR-C10. An NTT with transform reuse for the complex square, above ~100k bits. 1.5–3× …                    | Performance & throughput (M7)                                                                           | 12449 |
+| PR-C11. The precision cascade (Level 3 below), with the literature's ceiling. The cost …                  | Performance & throughput (M7)                                                                           | 12452 |
+| GPU-assisted reference-candidate scoring (the practical "bignum on GPU"). Full GPU bignum …               | Performance & throughput (M7)                                                                           | 12620 |
+| Tile-level export pipeline — overlap tile N+1 iterate with tile N async readback + …                      | Performance & throughput (M7)                                                                           | 12750 |
 <!-- TODO-INDEX:END -->
 
 ## ▶ Offline render path: the fixed cost in the shallow/mid band (2026-08-21)
@@ -334,8 +334,8 @@ most editors; sections are the `##` headings the items live under.
 
 ## ▶ Image rendering path rework (2026-09-15)
 
-From `local/image-rendering-path-analysis-2026-09-14.md` (source-inspection analysis); full plan +
-per-phase gates + checkpoint log in `local/image-rendering-implementation-plan-2026-09-15.md`.
+From `local/docs/image-rendering-path-analysis-2026-09-14.md` (source-inspection analysis); full plan +
+per-phase gates + checkpoint log in `local/docs/image-rendering-implementation-plan-2026-09-15.md`.
 Shipped set is byte-neutral (goldens 19/19 + bench-matrix 0 drift throughout) and on `main`.
 
 - [x] ✅⭐**A — bounded, cancellable, device-loss-aware readback + telemetry recovery** (merge
@@ -918,7 +918,7 @@ Mockups: [design/mockups/](design/mockups/).
   `⚠WALK STATE GONE`, a logcheck rule) and the walk starts again; `Perf::walk_again` keeps a still
   view to its walk after that, so a swinging budget cannot keep it calculating. The UI walk's "frame
   not blank" now reads the canvas alone and fails. Evidence:
-  `local/black-after-method-switch-2026-11-29/`.
+  `archive/2026-12-21/local/black-after-method-switch-2026-11-29/`.
 - [x] 🔴**Zooming a fold family flashed another picture: the worker walked families its passes cannot
   draw** (user, 2026-11-29, Burning Ship 3 at 2^65 to 2^75 with an RTX 3070 as the second card;
   fixed the same day on `fix/worker-families`). `walkable` (fractadyne-gpu `twin.rs`) did not ask
@@ -929,7 +929,7 @@ Mockups: [design/mockups/](design/mockups/).
   Live, replaying the user's session (`--zoomtest`, wheel taps from 2^66): 202 and 25 of those frames
   adopted in two runs before, none after; frame intervals the same (mean 8.3-8.4 ms). Now
   `MandelbrotParams::resumable` is asked by `walkable` and by the offer (`worker_draws`). Settled
-  samples take the export renderer, which always asked. Evidence: `local/wheel-zoom-flash-2026-11-29/`.
+  samples take the export renderer, which always asked. Evidence: `archive/2026-12-21/local/wheel-zoom-flash-2026-11-29/`.
 - [x] 🔴**Home could be drawn 8 times too large: a direct view's held picture was placed by the last
   deep one's** (2026-11-29, first seen at the UI walk's `method-list` and
   `method-tooltip-recalculates` on PLUTO's RTX 3070; fixed on `fix/direct-hold-transform`). A settled
@@ -957,7 +957,7 @@ Mockups: [design/mockups/](design/mockups/).
   a kept hold again, drew Home at 8x in both. Full UI walks: the RTX 3080 and PLUTO's RX 6800 XT
   235/5/0; PLUTO's RTX 3070 233/5/2 (231/5/4 before), both steps passing with Home at its own size
   while it is calculated, and only its two older failures left (`method-cost-df32-trap`,
-  `method-sheet`). Evidence: `local/home-8x-2026-11-29/`.
+  `method-sheet`). Evidence: `archive/2026-12-21/local/home-8x-2026-11-29/`.
 - [x] 🟠**The wall-clock cap was cut by jobs that had only waited** (2026-11-29; fixed on
   `fix/wall-cap-waited`). A view's cap is priced by how long its work takes to come back, which
   counts the wait. 33 of the 34 full UI walks on PLUTO's RTX 3070 that reach `palette-browser-dual`
@@ -982,7 +982,7 @@ Mockups: [design/mockups/](design/mockups/).
   only when the queue is next polled, and one while eframe paints. On PLUTO (dev.37) the RTX 3070's walk has
   the same stall (753 ms): both views' 7.9e6-step jobs, back after 750 ms, are excused, and no cap
   binds all walk; 233/5/2, its two older failures. The RX 6800 XT's is 235/5/0, no cap either.
-  Evidence: `local/wall-cap-2026-11-29/`.
+  Evidence: `archive/2026-12-21/local/wall-cap-2026-11-29/`.
 - [x] **Opening the palette browser over the dual view stops the app for 0.6 to 1.0 s on an RTX
   3070** (2026-11-29, found with the entry above; a 0.69 s sheet in the log of the walk with the fix).
   ✅**FIXED 2026-11-30 (`fix/browser-sheet-batches`).** It was the GPU: timed by itself (timestamps
@@ -1029,7 +1029,7 @@ Mockups: [design/mockups/](design/mockups/).
   a pass in flight past the lethal band, and 976 ms on the RTX 3080. Now 16 to 39 and 32 to 111 ms,
   and no slow frame while the thumbnails are drawn. Not done: no thumbnails from a texture the
   view has not drawn since it was shown. A pane's first thumbnails can still show its old picture
-  for a moment. Evidence: `local/browser-stall-2026-11-30/`. What the entry said:
+  for a moment. Evidence: `archive/2026-12-21/local/browser-stall-2026-11-30/`. What the entry said:
   Each refresh draws about 190 cells of 320x502 a pane (31 million pixels), each pane's in one
   submission, and the dual view has two panes. In the trace the app stopped just after the two sheets
   were sent, the Julia pane's from its old texture, 5730x6612 at ss 6 from an earlier dual view. ⚠Not
@@ -1384,7 +1384,7 @@ Mockups: [design/mockups/](design/mockups/).
   the factor is 0 and D restarts at 1 (untested). Everything that reads the distance or the slope
   normal is affected there: the Distance and Fringe methods, the glow, edge shading (C3), the
   palette's distance footprint (C8), the equipotential lines (C10), and probably relief lighting.
-  Scripts: `local/de-minibrot-2026-11-21/` (`de_ladder.ps1`, `de_bracket.ps1`, `de_views.py`,
+  Scripts: `archive/2026-12-21/local/de-minibrot-2026-11-21/` (`de_ladder.ps1`, `de_bracket.ps1`, `de_views.py`,
   `de_truth.py`, `lanes_grad.py`). A kernel change: time it warm, PLUTO first.
 
 - [ ] **Multibrot 3–8's floatexp δz step reads an extended dip as 0** (2026-11-21, code reading
@@ -1476,7 +1476,7 @@ Mockups: [design/mockups/](design/mockups/).
   against a pixel spacing of ~2^-25 at the rebase. Neighbors merge; the pixels one near-zero pass
   (|Z_137| = 3e-5) sends back form a half-plane, since |Z + δz| < |δz| is linear in δz — hence the
   straight edge. ⛔float64 hides it: an f64 emulation of the same loop was 0.1% wrong, f32 95.8% of
-  the half-plane (`local/julia-critical-2026-11-19/emu.py`, exact 240-bit ground truth `gt.py`, the app's
+  the half-plane (`archive/2026-12-21/local/julia-critical-2026-11-19/emu.py`, exact 240-bit ground truth `gt.py`, the app's
   reference pick from `FRACTADYNE_TRACE=ref`). ✅**FIXED 2026-11-19 (`fix/julia-critical-rebase`):** a
   Julia view carries the CRITICAL ORBIT (W_0 = 0, the same map; `render::critical_orbit`, memoized,
   0.2–0.4 ms here) after its reference (`fractadyne_gpu::crit_span`, the fold row's two spare words
@@ -1488,7 +1488,7 @@ Mockups: [design/mockups/](design/mockups/).
   17.2% of graded pixels wrong in df32, in floatexp and in floatexp with the df32 tail off, with it
   0, and 64-iteration walks match the single pass bit for bit in all three; mutants J1–J8 killed
   (⛔J2 survived until the tail-off cases: at 2^34 the tail runs EVERY mode-2 step, so floatexp's
-  own rebase sites never ran). Evidence + scripts: `local/julia-critical-2026-11-19/`. Not covered: custom formulas (next
+  own rebase sites never ran). Evidence + scripts: `archive/2026-12-21/local/julia-critical-2026-11-19/`. Not covered: custom formulas (next
   item) and Phoenix (a rebased δz_{n-1} is the full previous value onto either start).
 - [ ] **A custom formula's Julia view still rebases onto Z_0 only** (2026-11-19, from the item above).
   Its generated module replaces the `@@CUSTOM_REBASE` / `@@CUSTOM_CHUNK_REBASE` / `@@CUSTOM_FE`
@@ -1665,7 +1665,7 @@ Mockups: [design/mockups/](design/mockups/).
   `--render --rotate -126.7`. Not checked: a normal window (`--shot` resizes the window from
   1280x800 to 1920x1200 just after the first frame), other places at their own axis-aligning turn,
   whether it recovers after 22 s. First: reproduce it outside `--shot`. The gallery uses -127.0.
-  Evidence: `local/gallery-rotation-hold-2026-12-09/` (`mb-solid.fdn`, `mb-solid-up8.fdn`,
+  Evidence: `archive/2026-12-21/local/gallery-rotation-hold-2026-12-09/` (`mb-solid.fdn`, `mb-solid-up8.fdn`,
   `README.md`).
   **Fixed 2026-12-09** (`fix/turned-view-hold`). Not the renderer: the view stayed "interacting" on
   every frame (tile trace: 224 of 224 frames; the dual pane's own activity terms fired only for the
@@ -1688,7 +1688,7 @@ Mockups: [design/mockups/](design/mockups/).
   `--stripe-tail 16` it draws, and well (the gallery's `spiral-e500-layer`). Bump and gloss read the
   same stripe statistic at 2^1661 and draw. An average over the whole orbit would be expected to
   give an even gray, not black. Evidence:
-  `local/gallery-rotation-hold-2026-12-09/stripe-layer-depth-bracket.jpg`.
+  `archive/2026-12-21/local/gallery-rotation-hold-2026-12-09/stripe-layer-depth-bracket.jpg`.
   **Measured 2026-12-09** (`--render-lanes`, the stripe lane over the escaped pixels, 480x270): the
   layer's gray is `clamp(0.5 + 4·(s − center))` with the center FIXED (0.5 stripe, 0.34 triangle,
   `BandTexture::center`) and contrast 4, the prototype's 1st-99th percentile stretch as measured in
@@ -1728,7 +1728,7 @@ Mockups: [design/mockups/](design/mockups/).
   freed`, the logcheck rule from the 2026-11-29 fix (Back to Smooth after Orbit trap, at the top of
   this section), so the run exits 1. The picture still converged (24 samples) and matches the
   gallery render. Not known: why a walk lost its state here with no setting touched. Evidence:
-  `local/gallery-rotation-hold-2026-12-09/` (`walk-state-gone-e4000.log`,
+  `archive/2026-12-21/local/gallery-rotation-hold-2026-12-09/` (`walk-state-gone-e4000.log`,
   `spiral-e4000-relief.fdn`).
   **A repro from a file in the repo** (2026-12-09, RTX 3080): `validation/e4000-misiurewicz.fdn`
   (the same spiral, 2,008,192 iterations, Smooth, Ember) opened by `--shot` with `--size
@@ -1737,7 +1737,7 @@ Mockups: [design/mockups/](design/mockups/).
   render change at 48 s (frame 2586; that change leaves the GUI path as it was). Both captured at
   the shot's 179 s budget with supersampling at 1 of 24 samples, so the picture had not settled
   either. Command: `fractadyne --shot validation/e4000-misiurewicz.fdn --out shot.png --size
-  1280x800`. Evidence: `local/walk-state-gone-2026-12-09/` (both logs and pictures).
+  1280x800`. Evidence: `archive/2026-12-21/local/walk-state-gone-2026-12-09/` (both logs and pictures).
   **Fixed 2026-12-09** (`fix/stale-walk-hold`, `frame_plan::hold_stale_walk`). Traced
   (`FRACTADYNE_TRACE=gpu,tile`, a third failing run at 37 s): the view held a finished walk (cursor
   at 2,008,192, frames planned `reproj=true`) while the full-length reference built; the frame in
@@ -2005,7 +2005,7 @@ Mockups: [design/mockups/](design/mockups/).
   the watchdog's `max_ss_tdr`); a complete frame at another ss restarts the run instead of waiting.
   `--shot` now names what it waited for at its deadline. After: 24 samples at 5.4–5.5 s, 0 folds
   withheld, 3 frames in the 35 s after (normal window, worker off). Evidence + scripts:
-  `local/accum-shot/`. Untested live: the restart path (needs the watchdog bound to fall below
+  `archive/2026-12-21/local/accum-shot/`. Untested live: the restart path (needs the watchdog bound to fall below
   the run's ss mid-run); a unit test pins `accum_run_ss`.
   Original report: **The live view's progressive supersampling never converges under `--shot` at a
   1e12x seahorse view** (found 2026-11-14, preparing the beta.27 release; the user asked to track it). `--shot` of a
@@ -2017,7 +2017,7 @@ Mockups: [design/mockups/](design/mockups/).
   anti-aliasing; never converging is the open question (a view stopped at its target logs
   `converged at N samples`). Not seen by a user yet: the supersampling runs only past 2^33 and
   never under a harness but `--shot`. The view file and both logs (the C8 build's with
-  FRACTADYNE_TRACE=accum) are in `local/bug-evidence/accum-shot-2026-11-14/`; start by tracing
+  FRACTADYNE_TRACE=accum) are in `archive/2026-12-21/local/bug-evidence/accum-shot-2026-11-14/`; start by tracing
   `accum` and `glide` past the last restart, and the Julia pane's state (the dual view's second
   pane may be what stays "in flight").
 - [x] **FIXED 2026-11-15 (`fix/selftest-strip-window-shared`).** Two things changed on the evening
@@ -2055,7 +2055,7 @@ Mockups: [design/mockups/](design/mockups/).
   choose it (dev.49, `20261201-100720-bg9v`), that card passes all 10: 4.12x (3.89 to 4.38), the
   least of 50 rounds 3.64x. At 4x, 2 would have failed. With the check planted never to turn on,
   an RTX 3080 and an RTX 3070 both read 1.00x, and the check fails. Full self-test on an RTX 3080:
-  778 of 778, goldens 31 of 31. Evidence: `local/exact-repeat-2026-12-01/`.
+  778 of 778, goldens 31 of 31. Evidence: `archive/2026-12-21/local/exact-repeat-2026-12-01/`.
 - [x] **MEASURED 2026-11-15: the margin is small but steady; threshold left at 4x.** Five more PLUTO
   runs of the released 0.3.0-beta.27 (`--selftest --selftest-filter cycle-check`, field request
   `20261115-180743-ymq9`): 6.61/30.21, 6.91/30.60, 6.82/30.17, 6.05/28.26, 5.74/28.32 ms, ratios
@@ -2079,7 +2079,7 @@ Mockups: [design/mockups/](design/mockups/).
   with the two steps moved back (4 walks of 4 failed `budget-blind`). The 1-second frame dispatched
   8.8e7 steps a pane and iterated nothing; the GPU ran at 100% for ~1.6 s (nvidia-smi, 200 ms)
   with memory at 8.0 of 10.2 GB. Resetting the Julia pane's budget when the dual view comes on
-  changed nothing (the patch is in `local/dual-budget/`). Not opening the browser in that step,
+  changed nothing (the patch is in `archive/2026-12-21/local/dual-budget/`). Not opening the browser in that step,
   or running `pan-drag` at 1x AA, each removed it. Cause: the palette browser colored the Julia
   pane's thumbnails from its last texture, `pan-drag`'s 8x frame (5096x5880, ss 8: the single-view
   steps after it never redraw that pane), and the color pass averaged every sample, 64 a thumbnail
@@ -2148,7 +2148,7 @@ Mockups: [design/mockups/](design/mockups/).
   and nearest approaches are defined). Then `newton-overview/*` `flat` leaves [[known]].
 
 - [x] ✅**FIXED 2026-11-15 (`fix/bla-aux-ext-dip`), ON A CPU ORACLE: THE BLA RENDER WAS WRONG.** A
-  1,000-bit CPU run of three pixels (`local/trap-minibrot/oracle.py`) puts every orbit within
+  1,000-bit CPU run of three pixels (`archive/2026-12-21/local/trap-minibrot/oracle.py`) puts every orbit within
   ~1e-40 of the point (2.3e-40 to 1.7e-39) and of the axes (7e-41 to 2e-40), far under the trap
   map's 1e-20 floor, so the true picture is one color at palette coordinate 0.4421. Read back
   through a 256-gray `.map`: the default render (BLA + series) gave 0.775 (as if ~1e-10), BLA off
@@ -2204,7 +2204,7 @@ Mockups: [design/mockups/](design/mockups/).
 - [x] **MEASURED 2026-11-15: it does not matter at 1080p; what is left belongs to "Cache the export
   `ShaderModule` per device".** RTX 3080, the seahorse at 2e3 (direct, 2,000 iterations), Smooth
   (the chunked walk) against Stripe (one dispatch, more work), alternated 3 times each
-  (`local/direct-walk/`): at 1920x1080 the tiles' wall time is the same, 31.9 against 30.6 ms
+  (`archive/2026-12-21/local/direct-walk/`): at 1920x1080 the tiles' wall time is the same, 31.9 against 30.6 ms
   (the GPU iterate sums 18.9 against 8.2 ms); at 320x200 it is 10.4 against 2.4 ms. The difference is
   ~8 ms once a render, nearly all in the walk's FIRST chunk (7.8 ms, the next 1.5): most likely the
   chunk pipelines every export creates again (not checked), which only a small image notices.
@@ -3001,7 +3001,7 @@ Mockups: [design/mockups/](design/mockups/).
   ACTUATOR.** `--chunk-sweep` (new, `chunksweep.rs`) replays the field view from the session the
   crash preserved and times each chunk window **alone in the queue against its own `poll(Wait)`** —
   the only cost signal here that is neither right-censored at wgpu-core's `FRAME_TIMEOUT_MS = 1000`
-  nor deferred two frames. Raw run in `local/sweep-6.log`.
+  nor deferred two frames. Raw run in `archive/2026-12-21/local/sweep-6.log`.
 
   | window            | 64     | 128    | 256    | 512     | 1024    | 2048    |
   | ----------------- | ------ | ------ | ------ | ------- | ------- | ------- |
@@ -3881,8 +3881,8 @@ Mockups: [design/mockups/](design/mockups/).
   | `local/post-1-announcement.bbcode.txt`       | ~1,300 | BBCode, fact-checked against `v0.2.41-beta.78` (2026-09-09: 183+18 self-test, 39-row corpus to 5.6e18003×, orbit cache, palette import, `.fdn` as a document, "not finished" rewritten); re-pointed the same day at `v0.2.41-beta.79`, the ONLY release left on GitHub (every earlier release incl. stable v0.2.40 withdrawn; tags kept) |
   | `local/post-2-df32.bbcode.txt`               | ~800   | BBCode, df32 request; 2026-09-09 adds the RTX 3070/Linux row                                                                                                                                                                                                                                                                             |
   | `local/fractalforums-announce-2026-08-16.md` | ~3,000 | the long markdown original — STAMPED superseded / do-not-post 2026-09-09, deliberately NOT updated                                                                                                                                                                                                                                       |
-  | `local/announce-images/hero-6.6e43.png`      | —      | 1600×900 offline render                                                                                                                                                                                                                                                                                                                  |
-  | `local/announce-images/depth-ladder.png`     | —      | 1e6 / 6.6e43 / 6.1e500 / 4.6e1105, captioned                                                                                                                                                                                                                                                                                             |
+  | `archive/2026-12-21/local/announce-images/hero-6.6e43.png`      | —      | 1600×900 offline render                                                                                                                                                                                                                                                                                                                  |
+  | `archive/2026-12-21/local/announce-images/depth-ladder.png`     | —      | 1e6 / 6.6e43 / 6.1e500 / 4.6e1105, captioned                                                                                                                                                                                                                                                                                             |
 
   ⭐**Why two posts**: the forum is SMF and renders **BBCode**, so the markdown original would have
   shown its `##` and `**` literally; and the df32 corroboration request — the one ask with a
@@ -4569,7 +4569,7 @@ Mockups: [design/mockups/](design/mockups/).
     `ref_n` integers well inside f32's exact-integer range at corpus sizes.
 
   ✅⭐⭐**A FIX IS BUILT AND VALIDATED — BUT IT NEEDS A RE-BLESS DECISION, SO IT IS NOT LANDED.**
-  Patch saved at `local/patches/consistent-chunker.patch` (52 lines, `render_export_impl` only).
+  Patch saved at `archive/2026-12-21/local/patches/consistent-chunker.patch` (52 lines, `render_export_impl` only).
 
   **What it does**: build the `TileChunker` UP FRONT whenever the render is in chunk scope, so
   every tile takes the same entry point, instead of lazily on the first tile that splits.
@@ -4971,7 +4971,7 @@ Mockups: [design/mockups/](design/mockups/).
   ✅⭐⭐**MEASURED 2026-08-23 — IT IS PARITY, IT IS THE CHUNKED PATH ONLY, AND THE PENALTY GROWS AS
   THE TARGET SHRINKS.** New **height axis** in `--chunk-sweep` (`chunksweep.rs`): sweeps h-4..h+4
   around three height scales, each height run BOTH chunked (`render_iter_chunked_timed`) and
-  unchunked (`render_iter`) as a control. Raw run in `local/sweep-height.log`, view 2^45.52,
+  unchunked (`render_iter`) as a control. Raw run in `archive/2026-12-21/local/sweep-height.log`, view 2^45.52,
   1280 wide, window 256, bracket [0,8192) = 32 windows.
 
   | height scale | even mean | odd mean | ratio     | unchunked control |
@@ -5277,7 +5277,7 @@ Mockups: [design/mockups/](design/mockups/).
   ✅**RE-BLESSED**: `--torture live/home/glide-from-depth` **PASS, 7 lethal readings** (pre-change
   runs: 6 on beta.128, 2 on beta.127 — the criterion is stochastic but has never been <1), peak
   1142.0 ms vs 1141.3 ms, 3/3 home glides, 360.5 s vs 379.4 s. Pre/post logs kept in
-  `local/rebless-autopilot-probe/`. Also green: selftest 131/131 + 17/17, workspace 234, livetest
+  `archive/2026-12-21/local/rebless-autopilot-probe/`. Also green: selftest 131/131 + 17/17, workspace 234, livetest
   24/24 0 drifted, F3 corpus 20/20 maxD 0, **`--motiontest` VERDICT PASS (no device loss)** and
   **`--bench-matrix` 0 algorithmic drift** — both added after the fact, since `render.rs` is shared
   with the live path and `--livetest` is structurally blind to motion-only regressions.
@@ -8679,6 +8679,19 @@ Mockups: [design/mockups/](design/mockups/).
   `PERIOD_TOL` over which |λ| < 1; why it misses the return at 2 there is not known (the export ran
   in chunk passes, whose kept repeat check compares the high words only). Reproduce, then find
   where the walk starts and what it compares.
+  **A fix is built and held** (2026-12-10, branch `fix/period-walk-floor`, `7020cf9c`; the evidence
+  and a float32 model of the loop and walk in `local/period-walk-2026-12-10/`). Reproduced exactly.
+  CAUSE: the direct loop's arithmetic is f32 in practice (`df_add` and `df_mul` return one rounded
+  word), so a cycle point near 0 beside one near 1 misses the return within `PERIOD_TOL` of its own
+  size. It is not a few samples: a period-4 component at 3000x (`--center -0.1565 1.0322`) read
+  1,952 of 36,000 wrong. The fix also counts a return within 2^-14 of the largest |w| the walk has
+  seen (`PERIOD_FLOOR2`). HELD because it regresses the `period-inside` golden by 32 px: at its view
+  (-0.5, zoom 1, 2,000 iterations) 10 samples change, each to a divisor, and a 2M-step float64 walk
+  (`long_truth.py`) says the fix is wrong there (-0.161+1.035i is period 8, the fix reads 4). They
+  are slow orbits just past a period doubling, whose returns sit right at 2^-14; the floor sweep
+  scored only samples whose float64 period was known at the frame's iterations, the exact blind
+  spot. Next: score both directions against long truth, then try floors 2^-16 to 2^-18, or accept a
+  period p only if 2p does not return markedly closer.
 - [x] ✅**BUILT 2026-12-07** (`feat/julia-early-stop`): **Basins: stop an interior orbit at the
   cycle** (coloring plan D4 point 3, 2026-11-28). Measured first: in a deep Julia view the inside ran
   to the limit in df32 as well as floatexp (the exact-repeat check never fires there), nearly all of
@@ -9206,7 +9219,7 @@ additions, then the hygiene round, then the three items after it.
   custom formula compiles that export's pipelines on the UI thread: with a cold cache the first
   one took 1.1 s, which the log check read as a blind frame budget. That time is the harness's
   own, and goes to `startup_probe_ms` (⛔not `ui_compile_ms`: the harness runs before the frame's
-  interval is measured). Evidence: `local/formula-sliders-2026-11-30/`. What the entry said (user, 2026-11-30: "for
+  interval is measured). Evidence: `archive/2026-12-21/local/formula-sliders-2026-11-30/`. What the entry said (user, 2026-11-30: "for
   functions, allow specifying some fields that should have sliders. the sliders would then appear
   and be draggable/adjustable when the custom function is loaded"). Today a formula reads `p1` to
   `p5`, each typed as two numbers in the formula dialog, and nothing changes until Apply. Wanted: the
@@ -9604,7 +9617,7 @@ additions, then the hygiene round, then the three items after it.
   ("A tilted start written as a formula draws wrong deep pictures", under Open bugs). Entries
   under Slices: Mandelbrot tilted toward its Julia sets (p1 = 0.5), the same with a complex slope
   (0.35 + 0.35i), and the cubic family z³ + 3a·z² + c with a = p1 + p2·c. The Help's collection
-  count, stale at 45, now 56 in 15 languages. Renders in `local/slices/`.
+  count, stale at 45, now 56 in 15 languages. Renders in `archive/2026-12-21/local/slices/`.
 - [x] **A Slice tool: tilt any custom formula's parameter, or its start, into a plane through
   parameter space** (from the same thread). Deferred to after 0.3.0 stable (feature freeze); the user
   said yes to the full tool on 2026-11-30. ✅**DONE 2026-12-01 (`feat/slice-tool`):** the core rewrite
@@ -9675,7 +9688,7 @@ additions, then the hygiene round, then the three items after it.
   `formula_params` at keyframes (TOURS.md) because each value is a shader of its own: the custom shader
   bakes `Param(k)` in as constants (`fractadyne-gpu/src/custom.rs`, `Op::Param` →
   `cset(df(re), df(im))`). So the slices video needed a keyframe per frame for its sweeps (1003 in a
-  104 s tour, `local/slices/video/make_tour.py`) and spent ~1.25 s per sweep frame compiling — about
+  104 s tour, `archive/2026-12-21/local/slices/video/make_tour.py`) and spent ~1.25 s per sweep frame compiling — about
   20 min of the hour-long render. And the formula panel recompiles on every parameter edit
   (`ui/formula_dialog.rs`, `CustomFormula::compile`). Read the parameters from a uniform instead
   (df32 hi/lo pairs, as `julia_c` is passed); then (1) tours interpolate `formula_params` between
@@ -11305,8 +11318,8 @@ for fun, informative value, and ease of use.
 
 ## Proposed feature set — reconciled backlog (2026-08-06)
 
-Source: `local/fractadyne-proposed-features-2026-08-05.md` (competitive synthesis), reconciled
-against the implementation in `local/fractadyne-proposals-reconciliation-2026-08-06.md` — that
+Source: `local/docs/fractadyne-proposed-features-2026-08-05.md` (competitive synthesis), reconciled
+against the implementation in `local/docs/fractadyne-proposals-reconciliation-2026-08-06.md` — that
 document carries file:line evidence for every status below. 44 proposed items: 3 already done,
 17 partial, 24 absent. Priorities are the proposal's own tiers (**P0** core differentiator,
 **P1** high-value follow-on, **P2** niche/research).
