@@ -809,7 +809,7 @@ pub(crate) use fractadyne_core::coloring::{
 impl FractadyneApp {
     /// Begin a smooth zoom-out back to the home view. If already at (or near) home,
     /// just snaps via `reset_view`. `now` is the current app time (`ctx.input.time`).
-    fn zoom_home(&mut self, now: f64) {
+    pub(crate) fn zoom_home(&mut self, now: f64) {
         // A universe has no 1× to glide back to: Home frames the pattern (and a drawing, the
         // drawing).
         if matches!(self.fractal, FractalKind::Life | FractalKind::LSystem) {
@@ -944,7 +944,7 @@ impl FractadyneApp {
 
     /// Advance the active zoom-home animation by one frame. Returns true while it is
     /// still running (so the caller can keep requesting repaints).
-    fn advance_home_anim(&mut self, ctx: &egui::Context) -> bool {
+    pub(crate) fn advance_home_anim(&mut self, ctx: &egui::Context) -> bool {
         let Some(mut anim) = self.home_anim.take() else {
             return false;
         };
