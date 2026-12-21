@@ -3459,6 +3459,8 @@ pub fn wrap_coord(t: f64, wrap: Wrap, steps: u32) -> f64 {
     }
 }
 
+mod edge;
+pub use edge::*;
 /// How edge shading (coloring plan C3) fades out with the distance to the set. A texel `d` output
 /// pixels from the set takes the edge color at the weight [`edge_weight`], `strength · (1 − f(x))`
 /// with x = min(d / width, 1): all of it at the set, none `width` pixels out. Linear is Chéritat's
