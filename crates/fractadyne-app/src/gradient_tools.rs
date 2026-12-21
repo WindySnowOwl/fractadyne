@@ -657,3 +657,141 @@ pub(crate) fn gradient_preview_color(lut: &fractadyne_color::segment::Lut, t: f3
     let g = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
     egui::Color32::from_rgb(g(c[0]), g(c[1]), g(c[2]))
 }
+
+impl FractadyneApp {
+    /// Rebuild `custom_segments` from the stop list / band list beside it.
+    ///
+    /// ⭐⭐**P1: `custom_segments` is the source of truth for a custom gradient.** `custom_palette`
+    /// (+ `custom_palette_flat`) is now an INPUT — what a legacy session, a `.map` band import or
+    /// the paste box provides — and every path that writes one calls this so the segment list is
+    /// what actually renders and what the editor edits.
+    ///
+    /// ⚠**Lossless by construction, which is the whole reason this migration is safe**:
+    /// `from_stops` produces `Linear`/`Rgb` segments with centered midpoints, and that is exactly
+    /// what the old stop-walking path rendered. `a_legacy_stop_session_migrates_without_moving`
+    /// asserts it rather than trusting the argument.
+    pub(crate) fn rebuild_segments_from_palette(&mut self) {
+        if self.coloring.custom_palette.is_empty() {
+            self.coloring.custom_segments.clear();
+            return;
+        }
+        let g = self.palette_as_gradient();
+        self.store_segments(&g);
+    }
+
+    /// The stop/band list as a gradient — the conversion the migration and the bands toggle share.
+    fn palette_as_gradient(&self) -> fractadyne_color::segment::Gradient {
+        use fractadyne_color::segment::Gradient;
+        if self.coloring.custom_palette_flat {
+            // A `.map` is a LOOKUP TABLE: entries in file order, positions not consulted.
+            let colors: Vec<[f32; 3]> =
+                self.coloring.custom_palette.iter().map(|s| [s[1], s[2], s[3]]).collect();
+            Gradient::from_bands("Imported", &colors)
+        } else {
+            let stops: Vec<(f32, [f32; 3])> = self
+                .coloring
+                .custom_palette
+                .iter()
+                .map(|s| (s[0], [s[1], s[2], s[3]]))
+                .collect();
+            Gradient::from_stops("Custom", &stops)
+        }
+    }
+
+    /// The custom gradient the editor mutates. `None` when there is none (a preset is showing).
+    pub(crate) fn editable_gradient(&self) -> Option<fractadyne_color::segment::Gradient> {
+        (!self.coloring.custom_segments.is_empty()).then(|| self.custom_gradient())
+    }
+
+    /// Write an edited gradient back, keeping the derived stop list in step.
+    ///
+    /// ⚠The stop list is kept in sync so a session stays readable by a build that predates P1, and
+    /// so "Convert to editable stops" and `.ggr` export have something to read. It is DERIVED —
+    /// nothing reads it back while segments exist.
+    pub(crate) fn store_segments(&mut self, g: &fractadyne_color::segment::Gradient) {
+        self.coloring.custom_segments = g
+            .segments
+            .iter()
+            .map(|s| fractadyne_state::PaletteSegment {
+                left: s.left,
+                mid: s.mid,
+                right: s.right,
+                left_color: s.left_color,
+                right_color: s.right_color,
+                blend: s.blend.as_u8(),
+                space: s.space.as_u8(),
+                blend_params: s.blend.params(),
+            })
+            .collect();
+        self.coloring.custom_palette =
+            g.to_stops().into_iter().map(|(pos, c)| [pos, c[0], c[1], c[2]]).collect();
+    }
+
+    /// Store a gradient as segments (the lossless path), and keep a stop-list approximation beside
+    /// it so "Convert to editable stops" has something to hand the editor.
+    pub(crate) fn set_custom_segments(&mut self, g: &fractadyne_color::segment::Gradient) {
+        self.coloring.custom_segments = g
+            .segments
+            .iter()
+            .map(|s| fractadyne_state::PaletteSegment {
+                left: s.left,
+                mid: s.mid,
+                right: s.right,
+                left_color: s.left_color,
+                right_color: s.right_color,
+                blend: s.blend.as_u8(),
+                space: s.space.as_u8(),
+                blend_params: s.blend.params(),
+            })
+            .collect();
+        self.coloring.custom_palette =
+            g.to_stops().into_iter().map(|(pos, c)| [pos, c[0], c[1], c[2]]).collect();
+        self.coloring.custom_palette_flat = false;
+        self.coloring.use_custom_palette = true;
+        self.coloring.palette_rev = self.coloring.palette_rev.wrapping_add(1);
+    }
+
+    pub(crate) fn custom_gradient(&self) -> fractadyne_color::segment::Gradient {
+        use fractadyne_color::segment::Gradient;
+        // ⭐**Since P1 the SEGMENTS are the custom gradient.** Every path that can reach the editor
+        // — session load, the GUI imports, paste, preset copy — calls
+        // `rebuild_segments_from_palette` (or `store_segments`) so this branch is the one taken.
+        //
+        // ⚠**The stop/band branches below stay as a SAFETY NET, deliberately.** A render-only path
+        // that sets `custom_palette` without rebuilding (the `--palette-*` CLI flags, which exit
+        // before any editor exists) still renders correctly, and so would a future path that forgot.
+        // They produce exactly what building segments from the same list produces — that is what
+        // makes the migration lossless — so the net can never disagree with the branch above.
+        if !self.coloring.custom_segments.is_empty() {
+            return segments_to_gradient("Imported", &self.coloring.custom_segments);
+        }
+        if self.coloring.custom_palette.is_empty() {
+            let p = &fractadyne_color::PRESETS[self.coloring.palette_idx];
+            return Gradient::from_stops(p.name, p.stops);
+        }
+        if self.coloring.custom_palette_flat {
+            // ⭐A `.map` import: the entries are a LOOKUP TABLE, so they become one flat band each
+            // in file order and the stored positions are not consulted. Blending them would smear
+            // exactly the hard steps the format is defined by.
+            let colors: Vec<[f32; 3]> =
+                self.coloring.custom_palette.iter().map(|s| [s[1], s[2], s[3]]).collect();
+            return Gradient::from_bands("Imported", &colors);
+        }
+        let stops: Vec<(f32, [f32; 3])> = self
+            .coloring
+            .custom_palette
+            .iter()
+            .map(|s| (s[0], [s[1], s[2], s[3]]))
+            .collect();
+        Gradient::from_stops("Custom", &stops)
+    }
+
+    /// The given preset's stops as editable `[pos, r, g, b]` rows (to seed the editor).
+    pub(crate) fn preset_as_stops(&self, idx: usize) -> Vec<[f32; 4]> {
+        fractadyne_color::PRESETS[idx.min(fractadyne_color::PRESETS.len() - 1)]
+            .stops
+            .iter()
+            .map(|(pos, c)| [*pos, c[0], c[1], c[2]])
+            .collect()
+    }
+}
