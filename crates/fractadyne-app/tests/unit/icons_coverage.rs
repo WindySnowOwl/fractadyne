@@ -68,7 +68,6 @@ const SOURCES: &[(&str, &str)] = &[
     ("nav_history.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/nav_history.rs"))),
     ("home_anim.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/home_anim.rs"))),
     ("feature_solve.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/feature_solve.rs"))),
-    ("central_input.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/central_input.rs"))),
     ("share.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/share.rs"))),
     ("app_state.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/app_state.rs"))),
     ("construct.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/construct.rs"))),

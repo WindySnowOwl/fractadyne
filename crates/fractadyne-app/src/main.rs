@@ -43,8 +43,9 @@
 //! `accum`, `worker_pump`); coloring (`coloring_state`, `gradient_tools`, `gradient_editor`,
 //! `palette_io`); readouts, locations and exports (`readouts`, `locations`, `minimap`,
 //! `export_job`, `libraries`, `report`); navigation (`navigation`, `nav_history`, `home_anim`,
-//! `feature_solve`, `central_input`, `share`); and [`FractadyneApp`] itself (`app_state`, then
-//! `construct`, `cli_render`, `frame_readings`, `perf_hud`), ending in the `eframe::App` frame
+//! `feature_solve`, `share`; the views' pointer input is in `ui/central.rs`); and
+//! [`FractadyneApp`] itself (`app_state`, then `construct`, `cli_render`, `frame_readings`,
+//! `perf_hud`), ending in the `eframe::App` frame
 //! loop (`frame_loop`). All but five of them (`startup`, `window_policy`, `perf_state`,
 //! `locations`, `app_state`) carry part of `impl FractadyneApp`. Moving items between modules in
 //! one crate has no runtime cost (no added indirection; inlining is unaffected).
@@ -173,7 +174,6 @@ mod home_anim;
 pub(crate) use home_anim::*;
 mod feature_solve;
 pub(crate) use feature_solve::*;
-mod central_input;
 mod share;
 pub(crate) use share::*;
 mod app_state;
