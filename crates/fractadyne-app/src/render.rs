@@ -2501,7 +2501,7 @@ impl IterBudget {
 /// Where an export request's reference comes from. Existing callers use `Fresh`/`Precomputed`
 /// exactly as before; `Live` exists for the autopilot's steering probe, which needs a *picture*
 /// rather than an export.
-enum RefSource {
+pub(crate) enum RefSource {
     /// Build one now, synchronously. The export default: correct at any depth, and slow — at
     /// extreme depth `pick_reference` alone is ~7 s of a ~15 s render.
     Fresh,
@@ -5274,7 +5274,7 @@ impl FractadyneApp {
 
     /// The shared body of the three request builders above; `src` selects where the reference comes
     /// from and changes NOTHING else.
-    fn build_export_request(
+    pub(crate) fn build_export_request(
         &self,
         vp: &Viewport,
         julia: bool,
