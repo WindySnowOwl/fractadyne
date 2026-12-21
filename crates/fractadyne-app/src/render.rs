@@ -6700,7 +6700,7 @@ struct BudgetPlan {
 
 /// `bp_chunk_tiling`'s output: this frame's chunked-walk dispatch (if the frame is
 /// chunk-governed) and whether the budget-climb probe forced a re-measure.
-struct ChunkPlan {
+pub(crate) struct ChunkPlan {
     /// The iteration range `[cursor, end)` this frame dispatches; `None` = not chunk-governed.
     chunk_range: Option<[u32; 2]>,
     /// The walk's pass index (dedupe key for the GPU).
@@ -7282,7 +7282,7 @@ impl FractadyneApp {
     /// budget-climb probe. Body moved verbatim from `build_params`; outs are the dispatch
     /// range/index and whether the probe forced a re-measure ([`ChunkPlan`]).
     #[allow(clippy::too_many_arguments)]
-    fn bp_chunk_tiling(
+    pub(crate) fn bp_chunk_tiling(
         &mut self,
         center: (f64, f64),
         magnification: f64,
