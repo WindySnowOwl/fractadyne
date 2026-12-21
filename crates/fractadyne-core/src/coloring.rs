@@ -821,6 +821,8 @@ pub fn shape_term(
     }
 }
 
+mod trap;
+pub use trap::*;
 /// One orbit-trap shape's row of the table.
 #[derive(Debug)]
 pub struct TrapSpec {
@@ -1042,7 +1044,7 @@ pub enum TrapType {
     Drum,
 }
 
-const TRAPS: [TrapSpec; 16] = [
+pub(crate) const TRAPS: [TrapSpec; 16] = [
     TrapSpec { key: "point", wgsl: "TRAP_POINT", turns: false, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
     TrapSpec { key: "cross", wgsl: "TRAP_CROSS", turns: true, sized: false, closed: false, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 90.0 },
     TrapSpec { key: "circle", wgsl: "TRAP_CIRCLE", turns: false, sized: true, closed: true, tier: TrapTier::Base, phased: false, harmonic: false, overlaid: false, period: 0.0 },
