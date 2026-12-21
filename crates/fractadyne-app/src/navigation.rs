@@ -287,3 +287,166 @@ pub(crate) struct GotoDialog {
     pub(crate) feat_k: String,
     pub(crate) feat_p: String,
 }
+
+impl FractadyneApp {
+
+    /// Switch fractal type, resetting to that fractal's default view.
+    pub(crate) fn set_fractal(&mut self, kind: FractalKind) {
+        if self.fractal == kind {
+            return;
+        }
+        if kind == FractalKind::Custom && self.custom.is_none() {
+            // Nothing to render: Custom is entered through `apply_custom_formula`, which sets the
+            // formula first. Refused rather than drawing some other formula under its name.
+            diag::log_line("formula", "switch to Custom refused: no custom formula has been applied");
+            return;
+        }
+        self.fractal = kind;
+        if !kind.supports_julia() {
+            self.julia_mode = false;
+            self.dual = false; // no Julia counterpart → dual view is meaningless
+        }
+        let (cx, cy) = kind.default_center();
+        self.viewport.reset();
+        self.viewport.center_x = fractadyne_core::BigFloat::from_f64(cx, 64);
+        self.viewport.center_y = fractadyne_core::BigFloat::from_f64(cy, 64);
+        self.pointer.zoom_vel = 0.0;
+        self.invalidate_refs(); // dynamics changed → drop the cached reference orbits
+        if kind == FractalKind::Life {
+            self.life_home(); // a universe's home frames its pattern, not the Mandelbrot 1×
+        }
+        if kind == FractalKind::LSystem {
+            self.lsystem_home(); // and a drawing's frames the drawing
+        }
+    }
+
+    /// Drop the references built for other values of the custom formula's parameters, as a slider
+    /// changes one. Unlike [`Self::invalidate_refs`], a build in flight is left to finish: its thread
+    /// runs on either way, so dropping it on every frame of a drag would pile up bignum builds. Its
+    /// result is for other values, and is thrown away when it is in (`RecomputeResult::custom`); the
+    /// next build starts then. Nor is what the view has learned (its iterations, its color range)
+    /// reset: the picture changes little from one frame of a drag to the next.
+    /// With `VALUE_REFRESH`, a view keeps the reference of the values it draws, and drops it as it
+    /// takes up others (`drop_refs_of_other_values`). Only those built ahead go here.
+    pub(crate) fn drop_other_values_refs(&mut self) {
+        if !self.perf.value_refresh {
+            for cache in &mut self.ref_cache {
+                cache.ref_pt = None;
+            }
+            self.pending_coarse = [None, None];
+            self.pending_install = [None, None];
+        }
+        self.ref_prefetch.clear();
+        self.hold_prefetch.clear();
+    }
+
+    /// Drop both per-view reference caches (call when the formula/mode/center changes
+    /// such that the cached references no longer apply).
+    pub(crate) fn invalidate_refs(&mut self) {
+        self.ref_cache[0].ref_pt = None;
+        self.ref_cache[1].ref_pt = None;
+        // A new view's reference may escape where the old one didn't — retry extensions there.
+        // Drop any in-flight recompute — its result is for the old fractal/mode and must not
+        // install (would render the wrong formula until the next recompute).
+        self.recompute_rx = [None, None];
+        // ...and a parked coarse preview is a result from that same dropped pipeline.
+        self.pending_coarse = [None, None];
+        self.pending_install = [None, None];
+        // Same for the playback lookahead: a prefetched reference for the old fractal/params
+        // must never install after a change.
+        self.ref_prefetch.clear();
+        self.hold_prefetch.clear();
+        // A new view's iteration needs are unrelated — restart the adaptive budget probe.
+        self.perf.iter_boost = [1.0, 1.0];
+        self.perf.iter_probe = [None, None];
+        self.perf.iter_plateau = [false, false];
+        self.perf.iter_stall = [0, 0];
+        self.perf.iter_stall_base = [1.0, 1.0];
+        self.perf.iter_repicked = [false, false];
+        self.perf.iter_verdict = [None, None];
+        self.perf.capped_frac = [None, None];
+        self.perf.iter_exhausted = [false, false];
+        self.perf.norm_range = [None, None];
+        self.perf.norm_pal = [None, None];
+        self.perf.count_base = [0, 0];
+        self.perf.eq_fed = [None, None];
+        self.perf.trap_pal = [None, None];
+        self.perf.trap_shown = [None, None];
+        self.perf.trap_sig = [0, 0];
+        self.perf.trap_eq_fed = [None, None];
+        self.perf.inside_pal = [None, None];
+        self.perf.inside_shown = [None, None];
+        self.perf.inside_sig = [0, 0];
+        self.perf.esc_hist = [None, None];
+        self.perf.esc_top = [None, None];
+        self.perf.reading_pool = [render::ReadingPool::default(); 2];
+        self.perf.norm_sig = [0, 0];
+        self.perf.norm_locked = [false, false];
+    }
+
+    /// Zoom the main viewport about its center (factor < 1 zooms in).
+    pub(crate) fn zoom_center(&mut self, factor: f64) {
+        let (cx, cy) = (self.viewport.width_px * 0.5, self.viewport.height_px * 0.5);
+        self.viewport.zoom_at(cx, cy, factor);
+    }
+
+    /// Click-to-zoom action (single view): recenter on a canvas point (`px`/`py` in device pixels)
+    /// and dive in by `render_cfg.click_zoom_factor`, or back out by it when `out`. Reuses the
+    /// box-zoom recenter idiom (pan the point to center, then scale via the bignum viewport, so it
+    /// stays deep-zoom-correct). Records a nav step so each click is Backspace-undoable, and marks
+    /// the view interacting so it settles to full quality afterward. `now` = `ctx.input(|i| i.time)`.
+    pub(crate) fn click_zoom_at(&mut self, px: f64, py: f64, out: bool, now: f64) {
+        self.click_zoom_at_view(px, py, out, now, false);
+    }
+
+    /// The single view's click, as the user makes it: the jump (`click_zoom_at`), then — with
+    /// "Snap to nearest center" on — the nucleus solve that settles the center onto the nearest
+    /// minibrot (`start_snap_solve`; it declines a Julia view or a family without the solvers).
+    ///
+    /// ⛔The single view jumped and never snapped. The snap was added to the dual-view panels' click
+    /// (`nav_and_draw`) alone, and `draw_central` called `click_zoom_at`, so the setting did nothing
+    /// in single view from the day it shipped (c1b1fea4) — the 2026-10-31 user report: "fix the
+    /// snap to center so it works if enabled". ⭐One method for the click AND its snap, which the
+    /// click harness (`--zoomtest-click`) calls too, so it cannot drift from the UI's click again.
+    pub(crate) fn click_zoom_and_snap(&mut self, ctx: &egui::Context, px: f64, py: f64, out: bool) {
+        let aim = self.viewport.pixel_to_complex(px, py);
+        self.click_zoom_at(px, py, out, ctx.input(|i| i.time));
+        // The line the dual-view panels write for every click (`nav_and_draw`): how far the clicked
+        // point landed from the center, which separates a mis-landing from aim error × factor.
+        let vp = &self.viewport;
+        let dx = fractadyne_core::sub_f64(&vp.center_x, &aim.0, vp.precision);
+        let dy = fractadyne_core::sub_f64(&vp.center_y, &aim.1, vp.precision);
+        let dist = (dx * dx + dy * dy).sqrt();
+        let err_px = if dist > 0.0 { (dist.log2() - vp.units_per_pixel.log2()).exp2() } else { 0.0 };
+        let f = self.render_cfg.click_zoom_factor.max(1.01);
+        crate::diag::log_line(
+            "view",
+            &format!(
+                "click-zoom view 0: clicked ({px:.1},{py:.1}) of {:.0}x{:.0} px, factor {}{f:.0}× — the \
+                 clicked point landed {err_px:.2} px from center (anything near 0 means the click was \
+                 exact and what moved is your aim, magnified {f:.0}×)",
+                vp.width_px,
+                vp.height_px,
+                if out { "1/" } else { "" },
+            ),
+        );
+        if self.click_zoom_snap {
+            self.start_snap_solve(ctx);
+        }
+    }
+
+    /// Click-to-zoom on a named panel. `px`/`py` are physical pixels within THAT panel's rect, not
+    /// the window — in dual view the two panels have different origins and different viewports, and
+    /// feeding one panel's pixels to the other's viewport lands somewhere else entirely.
+    fn click_zoom_at_view(&mut self, px: f64, py: f64, out: bool, now: f64, is_julia: bool) {
+        let f = self.render_cfg.click_zoom_factor.max(1.01) as f64;
+        let factor = if out { f } else { 1.0 / f }; // zoom_at: factor < 1 ⇒ zoom in
+        let vp = if is_julia { &mut self.julia_viewport } else { &mut self.viewport };
+        vp.recenter_and_zoom(px, py, factor);
+        self.pointer.zoom_vel = 0.0; // cancel any continuous-zoom glide so the jump lands clean
+        // ⭐The code that moves a view marks it moving — the same rule `draw_dual`'s glide and the
+        // minimap follow. Without it everything keyed on `interacting` reads the wrong state.
+        self.pointer.settle_t[is_julia as usize] = now;
+        self.record_nav();
+    }
+}
