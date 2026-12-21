@@ -196,54 +196,54 @@ pub(crate) use series::*;
 /// result to render a 56×56 verdict frame before deciding whether to install the original.
 #[derive(Clone)]
 pub(crate) struct RecomputeResult {
-    orbit: std::sync::Arc<Vec<[f32; 4]>>,
+    pub(crate) orbit: std::sync::Arc<Vec<[f32; 4]>>,
     pub(crate) orbit_len: u32,
     /// A Julia view's CRITICAL ORBIT ([`critical_orbit`]); empty for every other build.
-    crit: std::sync::Arc<Vec<[f32; 4]>>,
-    rp: [fractadyne_core::BigFloat; 2],
-    sa: fractadyne_core::SeriesSkip,
+    pub(crate) crit: std::sync::Arc<Vec<[f32; 4]>>,
+    pub(crate) rp: [fractadyne_core::BigFloat; 2],
+    pub(crate) sa: fractadyne_core::SeriesSkip,
     /// The worst-case log₂ |δc| `sa` was validated for (`NEG_INFINITY` without one): see
     /// `RefCache::sa_log2_dc`.
-    sa_log2_dc: f64,
+    pub(crate) sa_log2_dc: f64,
     /// Whether `sa` keeps to the orbit's shape's cap at `sa_log2_dc` (`RefCache::sa_shape_ok`).
-    sa_shape_ok: bool,
+    pub(crate) sa_shape_ok: bool,
     /// THE RENORMALIZED STEP for this reference (`fractadyne_core::RenormStep`); `None` unless the
     /// orbit is periodic, Mandelbrot, not Julia, and a step holds near it.
-    rn: Option<fractadyne_core::RenormStep>,
+    pub(crate) rn: Option<fractadyne_core::RenormStep>,
     /// The u-space BLA for `rn` (`fractadyne_core::renorm_bla_gpu`), built with the BLA's `dc_max`;
     /// empty without one.
-    rn_bla: std::sync::Arc<Vec<[f32; 4]>>,
-    bla: std::sync::Arc<Vec<[f32; 4]>>,
+    pub(crate) rn_bla: std::sync::Arc<Vec<[f32; 4]>>,
+    pub(crate) bla: std::sync::Arc<Vec<[f32; 4]>>,
     /// With the masses' momentum (design/masses.md §17), the reference's velocity beside each
     /// sample (core `reference_orbit_masses_vt`), where the tree would go; empty otherwise (and then
     /// `bla` is empty: a frame with momentum takes no tree).
     pub(crate) masses_v: std::sync::Arc<Vec<[f32; 4]>>,
-    bla_dc_max_log2: f64,
+    pub(crate) bla_dc_max_log2: f64,
     /// Stripe frequency the BLA's `agg_stripe` lane was built with, so the live path can detect a
     /// frequency-slider change against it and rebuild (see `RefCache::bla_stripe_freq`).
-    bla_stripe_freq: f64,
+    pub(crate) bla_stripe_freq: f64,
     /// Stripe tail's α the `agg_stripe` lane was built with (0 = the plain sum; same purpose).
-    bla_stripe_tail: f64,
+    pub(crate) bla_stripe_tail: f64,
     /// The trap (shape and placement) the BLA's `agg_trap` lane was built with (same
     /// rebuild-on-change purpose).
-    bla_trap: crate::Trap,
+    pub(crate) bla_trap: crate::Trap,
     /// Precision the orbit was BUILT at — `req_prec + REF_PREC_HEADROOM` on a fresh build, or the
     /// (already headroom-inflated) precision of the orbit a reuse extended.
-    prec: usize,
+    pub(crate) prec: usize,
     /// ⭐Precision this build was REQUESTED at, i.e. the caller's `vp.precision`. Recorded because
     /// `prec` is a DERIVED value — see [`precomputed_matches`], whose predecessor compared `prec`
     /// against the request and was therefore unsatisfiable for four years' worth of callers.
-    req_prec: usize,
-    iter: u32,
-    ref_ms: f64,
+    pub(crate) req_prec: usize,
+    pub(crate) iter: u32,
+    pub(crate) ref_ms: f64,
     /// Per-stage timings (for the export `--profile` breakdown; the live path uses only `ref_ms`).
-    series_ms: f64,
-    bla_ms: f64,
+    pub(crate) series_ms: f64,
+    pub(crate) bla_ms: f64,
     /// True when the orbit was TRUNCATED (built to a coarse iteration cap without escaping) — i.e.
     /// a progressive cold-start's fast first stage. The render then caps `max_iter` to the orbit
     /// length so it never rebases past the short reference (which would glitch at extreme depth).
     /// False for a full or escaped orbit.
-    partial: bool,
+    pub(crate) partial: bool,
     /// True ONLY for the throwaway first stage of a progressive cold start — the 16,384-iteration
     /// preview `recompute_worker_staged` sends ahead of the full build. The install path parks
     /// these for a usefulness probe instead of installing them sight-unseen: at a deep Misiurewicz
@@ -251,19 +251,19 @@ pub(crate) struct RecomputeResult {
     /// image, held for the minutes the full build takes (field report at 2.37e4000×: 283 s of
     /// black). A coarse build that ESCAPED within the cap is complete, serves as the final result,
     /// and carries `false` here.
-    coarse_stage: bool,
+    pub(crate) coarse_stage: bool,
     /// Full-precision running state at the orbit's end, cached so a deeper same-point rebuild can
     /// extend it (see [`RefCache::orbit_tail`]). `None` when the orbit escaped (complete) or is empty.
     /// (The precision it was built at — depth precision + reuse HEADROOM — travels in `prec`.)
-    orbit_tail: Option<fractadyne_core::OrbitTail>,
+    pub(crate) orbit_tail: Option<fractadyne_core::OrbitTail>,
     /// The view's `orbit_id` when this build was spawned (see `RecomputeInputs::spawn_orbit_id`).
-    spawn_orbit_id: u64,
+    pub(crate) spawn_orbit_id: u64,
     /// What its step read besides the formula id ([`reference_step_key`]): the picture key of the
     /// custom formula it was built for, its parameters' values included, and the masses (0 for a
     /// built-in without them): its orbit serves no other value's.
-    custom: u64,
+    pub(crate) custom: u64,
     /// The live-render panel's (role, build id) for this build (see `RecomputeInputs::blinken`).
-    blinken: (u32, u32),
+    pub(crate) blinken: (u32, u32),
     /// True when this came from EXTENDING a cached reference ([`try_reuse_reference`]) rather than
     /// picking and building a fresh one.
     ///
@@ -272,24 +272,24 @@ pub(crate) struct RecomputeResult {
     /// render the same" is trivially true when the reused arm never reused anything. Every check
     /// that compares the two must assert this first. (The same rule the chunking A/Bs learned:
     /// assert the mechanism RAN before believing a null result.)
-    reused: bool,
+    pub(crate) reused: bool,
     /// True when the reused reference came from the ON-DISK orbit cache (`refcache_persist`)
     /// rather than from the live view's memory — the same non-vacuity purpose as `reused`, for
     /// the `orbit-cache` selftest: "the worker found the entry unaided" must be asserted, not
     /// assumed, because a lookup that silently misses falls back to a fresh build that renders
     /// the same picture.
-    from_disk: bool,
+    pub(crate) from_disk: bool,
     /// What became of the speculative CENTER build [`pick_and_build`] runs beside the pick:
     /// `"centre"` (the pick was the center, and this is that build), `"discarded"` (another point
     /// won), `""` (no speculation — every other path). The same non-vacuity purpose as `reused`.
-    spec_build: &'static str,
+    pub(crate) spec_build: &'static str,
     /// The pick took its walks of the center (phase 2's deep walk and its samples) off that
     /// speculative build instead of walking the center again (`RefPickDiag::centre_from_build`).
     /// The same non-vacuity purpose as `spec_build`.
-    pick_centre_from_build: bool,
+    pub(crate) pick_centre_from_build: bool,
     /// Where the series skip came from: `"overlap"` (the walk that ran beside the build, kept
     /// under `series_skip_holds_for`), `"walk"` (walked after the build), `""` (no SA).
-    sa_from: &'static str,
+    pub(crate) sa_from: &'static str,
 }
 
 /// A cached reference the worker may EXTEND instead of rebuilding from scratch: the prior orbit's
@@ -452,9 +452,9 @@ pub(crate) fn interactive_prefetch_allowed() -> bool {
 /// tagged with the log2 magnification it targets so the queue spaces targets without duplicates.
 /// See [`FractadyneApp::playback_ref_prefetch`].
 pub(crate) struct RefPrefetchSlot {
-    rx: Option<std::sync::mpsc::Receiver<RecomputeResult>>,
-    ready: Option<RecomputeResult>,
-    target_l2: f64,
+    pub(crate) rx: Option<std::sync::mpsc::Receiver<RecomputeResult>>,
+    pub(crate) ready: Option<RecomputeResult>,
+    pub(crate) target_l2: f64,
 }
 
 /// The NEXT HOLD keyframe's reference, building at the hold's own explicit ask and destination
@@ -462,9 +462,9 @@ pub(crate) struct RefPrefetchSlot {
 pub(crate) struct HoldPrefetch {
     /// The hold's window `[at, until]` in tour seconds: the build installs from `at` (or as soon
     /// as it lands inside the window) and is orphaned once `until` passes unserved.
-    at: f64,
-    until: f64,
-    slot: RefPrefetchSlot,
+    pub(crate) at: f64,
+    pub(crate) until: f64,
+    pub(crate) slot: RefPrefetchSlot,
 }
 
 /// Owned, `Send` inputs for an off-thread reference recompute.
@@ -473,65 +473,65 @@ pub(crate) struct RecomputeInputs {
     /// Every build logs the same line, so a runaway shows up as thousands of indistinguishable
     /// entries — naming the caller is the difference between reading a 5 MB log and knowing which
     /// queue is spinning.
-    origin: &'static str,
+    pub(crate) origin: &'static str,
     /// The live-render panel's (role, build id): `blinken::events::RefRole` as u32 and an id from
     /// `next_build_id`, so the panel can follow a build from launch to install or drop.
     /// `bl::NO_PANEL_ROLE` for builds the panel does not show (exports).
-    blinken: (u32, u32),
-    center_bf: [fractadyne_core::BigFloat; 2],
-    span: (fractadyne_core::FloatExp, fractadyne_core::FloatExp),
-    span_mantissa: fractadyne_core::SpanMantissa,
-    delta_exp: i32,
-    gpu_iter: u32,
+    pub(crate) blinken: (u32, u32),
+    pub(crate) center_bf: [fractadyne_core::BigFloat; 2],
+    pub(crate) span: (fractadyne_core::FloatExp, fractadyne_core::FloatExp),
+    pub(crate) span_mantissa: fractadyne_core::SpanMantissa,
+    pub(crate) delta_exp: i32,
+    pub(crate) gpu_iter: u32,
     /// Ceiling on the reference-orbit LENGTH (samples) for THIS build, on top of the global
     /// device-buffer cap. The LIVE path sets it to `LIVE_REF_CAP` so the reference + BLA stay
     /// small (freeze-safe) while pixels iterate PAST it to `gpu_iter` by rebasing — decoupling the
     /// preview's iteration depth from the reference size. Export sets `u32::MAX` (full appetite;
     /// only the device buffer bounds it). See `build_reference_from_point`.
-    orbit_len_cap: u32,
-    precision: usize,
-    julia: bool,
-    formula: u32,
+    pub(crate) orbit_len_cap: u32,
+    pub(crate) precision: usize,
+    pub(crate) julia: bool,
+    pub(crate) formula: u32,
     /// The custom formula the orbit is built from when `formula` is `formula::CUSTOM` (the id
     /// alone names no step). Such a build takes its own path — see [`center_reference`].
-    custom: Option<std::sync::Arc<crate::custom_formula::CustomFormula>>,
+    pub(crate) custom: Option<std::sync::Arc<crate::custom_formula::CustomFormula>>,
     /// The masses every step of the orbit adds (design/masses.md step 4; `masses_now`: only ones
     /// that move an orbit, on a fractal that takes them). Such a build takes the custom formula's
     /// path ([`center_reference`]): none of the shortcuts that assume the fractal's own step.
-    masses: Option<fractadyne_core::masses::Masses>,
-    julia_c: (f64, f64),
-    do_sa: bool,
-    bla_dc_max: Option<fractadyne_core::FloatExp>,
+    pub(crate) masses: Option<fractadyne_core::masses::Masses>,
+    pub(crate) julia_c: (f64, f64),
+    pub(crate) do_sa: bool,
+    pub(crate) bla_dc_max: Option<fractadyne_core::FloatExp>,
     /// Stripe-average frequency to bake into the BLA `agg_stripe` lane (the aggregate is
     /// freq-specific). Irrelevant unless the stripe coloring rides BLA, but always carried.
-    stripe_freq: f64,
+    pub(crate) stripe_freq: f64,
     /// The stripe tail's α to bake into the same lane (`fc::stripe_tail_alpha`; 0 = tail off): with
     /// the tail on the lane is the window-weighted sum, not the plain one (`fc::merge_stripe`).
-    stripe_tail_alpha: f64,
+    pub(crate) stripe_tail_alpha: f64,
     /// The orbit trap (shape and placement) to bake into the BLA `agg_trap` lane (the aggregate
     /// is the trap's own). Irrelevant unless orbit-trap rides BLA, but always carried.
-    trap: crate::Trap,
+    pub(crate) trap: crate::Trap,
     /// The view's outline, which an Outline trap's lane measures from (F4 part 4).
-    outline: Option<std::sync::Arc<fractadyne_core::outline::Outline>>,
+    pub(crate) outline: Option<std::sync::Arc<fractadyne_core::outline::Outline>>,
     /// A prior reference the worker may extend instead of rebuilding (deeper zoom, same in-view
     /// point). `None` forces a fresh best-reference pick + full orbit build.
-    reuse: Option<ReuseRef>,
+    pub(crate) reuse: Option<ReuseRef>,
     /// A cap the build obeys if it is LOWERED while the build runs (Mandelbrot builds only; see
     /// `fractadyne_core::reference_orbit_periodic_until`). Only the early `--render` reference
     /// carries one: it starts before the device's orbit cap is known.
-    stop_at: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
+    pub(crate) stop_at: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
     /// The view's `orbit_id` when this build was SPAWNED — its staleness stamp. A deep build runs
     /// for seconds while other builders (lookahead, hold prefetch) finish and install, so a result
     /// can land against a reference that is already BETTER than the one it started from. Measured
     /// at the 6.5e94× hold: the hold's 4,008,193-sample reference installed, and **97 ms later** an
     /// in-flight reactive build landed 2,008,236 samples on top of it and threw it away. See
     /// `install_recompute`, which drops exactly that: older stamp AND shorter orbit.
-    spawn_orbit_id: u64,
+    pub(crate) spawn_orbit_id: u64,
     /// The pick may take a nucleus in the view as the reference
     /// (`fractadyne_core::best_reference_diag_nucleus`): an export while the tunable `NUCLEUS_REF`
     /// is on and no audit has turned it off ([`nucleus_pick_enabled`]); the live view's builds
     /// while `NUCLEUS_REF_LIVE` is on as well ([`nucleus_pick_live_enabled`]).
-    nucleus: bool,
+    pub(crate) nucleus: bool,
 }
 
 impl RecomputeResult {
