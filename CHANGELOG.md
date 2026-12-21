@@ -12,6 +12,32 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A right-drag zooms by a box in the dual view too.** In the view that shows the set and its
+  Julia set side by side, a drag with the right button did nothing, though the README lists
+  right-drag as a box zoom and the single view has it. On either pane it now draws the same box as
+  Shift+drag and zooms to it on release.
+- **Lighter frames with a palette list or the command palette open.** The preset palettes are
+  baked once and kept rather than again every frame, so with the panel's Palette list open its
+  CPU time drops from about 3.3 to 1.5 ms a frame (the holidays and the collections lists
+  likewise, measured on an RTX 3080 machine). The command palette builds its list when it opens and ranks it again only when what
+  is typed changes, and the status bar keeps its center readout until the view moves, which
+  matters at deep zooms.
+- **A formula nested too deep is refused instead of crashing the app.** A custom formula nested
+  more than 64 levels (parentheses, bars, calls or signs) used to overflow the stack and close
+  Fractadyne, from a view file, a PNG's saved view, a pasted location or a render farm's bundle;
+  it now gets a formula error like any other.
+- **A session value this version does not know is named at start-up.** A session file holding a
+  choice this build does not recognize (a misspelled trap shape, say) used to load that setting as
+  its default without a word. It now loads as a partial load, named in the start-up notice and the
+  log, and the file is left as it was.
+- **EXR files are written whole.** The EXR writer now writes to a temporary name and renames it
+  when done, as the PNG writer does, so a killed render, or a second farm machine reading the
+  folder, never sees a half-written frame.
+- **Smaller fixes.** Folders and files whose path holds `#`, `%` or `?` open from the app (the
+  `file:` links it hands the system are escaped). A malformed `.ggr` gradient can no longer ask for
+  a huge allocation by its segment count. The render farm's controller holds at most 32 connections
+  waiting for their handshake, 4 per address. `--selftest` counts a render that fails with a GPU
+  error as a failed check on every card, rather than leaving the check out.
 - **Path length, Mean step, the inside by the orbit's shape, and the Dawn Meadow palette.** Orbit
   shape's Shape list gains Mean step, how far each orbit moves a step on average, and Path length,
   the whole distance it travels, colored by its log. The Inside list gains Orbit shape: with the
