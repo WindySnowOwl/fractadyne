@@ -805,7 +805,7 @@ pub(crate) use fractadyne_core::coloring::{
 impl FractadyneApp {
     /// Stash the main view for the crash-view `.fdn` (see [`CrashView`]). Cheap — two `BigFloat`
     /// clones and a lock; called every frame so the device-lost handler always has the CURRENT view.
-    fn stash_crash_view(&self) {
+    pub(crate) fn stash_crash_view(&self) {
         if let Ok(mut g) = CRASH_VIEW.lock() {
             *g = Some(CrashView {
                 fractal: self.fractal,
