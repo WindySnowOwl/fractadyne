@@ -836,7 +836,7 @@ impl FractadyneApp {
     /// Two states, because the honest thing to show depends on which binary is running, and that
     /// is taken from `fractadyne_core::available_backends()` -- a compile-time fact of THIS binary
     /// rather than a flag or a setting that could disagree with it.
-    fn accelerated_window(&mut self, ctx: &egui::Context) {
+    pub(crate) fn accelerated_window(&mut self, ctx: &egui::Context) {
         if !self.dialogs.accelerated_open {
             return;
         }
@@ -973,7 +973,7 @@ impl FractadyneApp {
     }
 
     /// The Help window: a left-hand table of contents + a scrollable content pane.
-    fn help_window(&mut self, ctx: &egui::Context) {
+    pub(crate) fn help_window(&mut self, ctx: &egui::Context) {
         if !self.dialogs.help_open {
             return;
         }
@@ -1068,7 +1068,7 @@ impl FractadyneApp {
     }
 
     /// Set a transient status toast (auto-fades after a few seconds).
-    fn set_toast(&mut self, msg: impl Into<String>, ctx: &egui::Context) {
+    pub(crate) fn set_toast(&mut self, msg: impl Into<String>, ctx: &egui::Context) {
         self.toast = Some((msg.into(), ctx.input(|i| i.time)));
     }
 
@@ -1089,7 +1089,7 @@ impl FractadyneApp {
     /// process, so it takes effect on the next launch (`mpfr_found_message`). `mpfr_recovery` is
     /// `None` whenever we started on MPFR or this is not the accelerated build, so this is a cheap
     /// early return in the common case.
-    fn poll_mpfr_recovery(&mut self, ctx: &egui::Context) {
+    pub(crate) fn poll_mpfr_recovery(&mut self, ctx: &egui::Context) {
         let announce = match &mut self.mpfr_recovery {
             Some(rec) if !rec.announced && std::time::Instant::now() >= rec.next_probe => {
                 if fractadyne_core::mpfr_runtime_available() {
@@ -1120,7 +1120,7 @@ impl FractadyneApp {
     /// Kick off an update check on a background thread (non-blocking). `manual` = user-initiated
     /// (toast every outcome); the launch check passes `false` (toast only when an update exists).
     /// No-op if a check is already running.
-    fn start_update_check(&mut self, manual: bool) {
+    pub(crate) fn start_update_check(&mut self, manual: bool) {
         if self.update_rx.is_some() {
             return;
         }
@@ -1137,7 +1137,7 @@ impl FractadyneApp {
 
     /// Poll the in-flight update check; on completion keep the status (for the Help menu) and toast
     /// the outcome — a manual check reports all outcomes, the silent launch check only an update.
-    fn poll_update_check(&mut self, ctx: &egui::Context) {
+    pub(crate) fn poll_update_check(&mut self, ctx: &egui::Context) {
         let done = self.update_rx.as_ref().and_then(|rx| rx.try_recv().ok());
         if let Some(status) = done {
             self.update_rx = None;
@@ -1162,7 +1162,7 @@ impl FractadyneApp {
     /// The "Update available" prompt: shows the new version + a direct **Download from GitHub**
     /// link (opens the release page). Dismissable ("Remind me later"); the Help menu keeps the
     /// same link afterwards. No auto-install.
-    fn draw_update_dialog(&mut self, ctx: &egui::Context) {
+    pub(crate) fn draw_update_dialog(&mut self, ctx: &egui::Context) {
         if !self.update_prompt_open {
             return;
         }
