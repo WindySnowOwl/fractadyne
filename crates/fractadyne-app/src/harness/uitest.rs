@@ -1272,6 +1272,15 @@ fn value_grid_diff(a: &[f64], b: &[f64], res: [u32; 2]) -> Option<f64> {
 #[cfg(test)]
 #[path = "../../tests/unit/harness/uitest/value_grid_tests.rs"]
 mod value_grid_tests;
+// The screens' setup, one family a file (hygiene stage 7f, HRN-02).
+mod open_windows;
+mod open_export;
+mod open_views;
+mod open_formula;
+mod open_masses;
+mod open_coloring;
+mod open_traps;
+mod open_palettes;
 
 /// A value refresh's picture on screen while the values moved (stage 3): its formula, its resolution,
 /// the frame its capture was asked on, the screenshot, the grid and color that frame was drawn with,
@@ -2800,560 +2809,560 @@ impl FractadyneApp {
 
         match ut.phase {
             Phase::Setup => {
-                if let Some(tag) = ut.restore_language.take() {
-                    self.language.choose(&tag);
+                self.uitest_phase_setup(ctx, &mut ut);
+            }
+            Phase::Settle => {
+                self.uitest_phase_settle(ctx, &mut ut);
+            }
+            Phase::Shot => {
+                self.uitest_phase_shot(ctx, &mut ut);
+            }
+            Phase::Done => {
+                self.uitest_phase_done(&mut ut);
+            }
+        }
+
+        self.harness.uitest = Some(ut);
+    }
+
+    /// Set the next step up: put back what the last step changed, apply this one (its screen or
+    /// action), then on to Settle.
+    fn uitest_phase_setup(&mut self, ctx: &egui::Context, ut: &mut UiTest) {
+        if let Some(tag) = ut.restore_language.take() {
+            self.language.choose(&tag);
+        }
+        if let Some(i) = ut.restore_palette.take() {
+            self.coloring.palette_idx = i;
+        }
+        let step = ut.steps[ut.idx].clone();
+        if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen)) {
+            let c = &self.render_cfg;
+            ut.restore_render.get_or_insert((c.auto_iter, c.max_iter, c.aa));
+            ut.pane_step = self.perf.frame_idx;
+            if let Some((.., trips)) = ut.pane_closed.as_mut() {
+                *trips = self.perf.starve_trips;
+            }
+        } else if let Some((auto, iter, aa)) = ut.restore_render.take() {
+            (self.render_cfg.auto_iter, self.render_cfg.max_iter, self.render_cfg.aa) = (auto, iter, aa);
+            self.set_show_mode(crate::ShowMode::Set);
+        }
+        if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass)) {
+            ut.pane_closed = None;
+        }
+        let palette_before = self.coloring.palette_idx;
+        // No key held over from the step before (`turned-ctrl-drag` holds Ctrl).
+        self.harness.uitest_modifiers = egui::Modifiers::NONE;
+        // A tour the last step played stays up once it ends, and holds its settings.
+        if self.playback.is_some() {
+            self.stop_playback();
+        }
+        self.uitest_apply(ctx, &step);
+        ut.tour_seen = None;
+        ut.tour_text = match step.kind {
+            StepKind::Screen(Screen::TourValuesHome) => Some(uitest_values_tour(false)),
+            StepKind::Screen(Screen::TourValuesDeep) => Some(uitest_values_tour(true)),
+            _ => None,
+        };
+        ut.long_drag = matches!(
+            step.kind,
+            StepKind::Screen(
+                Screen::FormulaSliderLong
+                    | Screen::FormulaSliderDeepLong
+                    | Screen::FormulaSliderDeepInside
+                    | Screen::FormulaSliderDeepFe
+                    | Screen::FormulaSliderDeepSlow
+                    | Screen::FormulaSliderDeepHeld
+                    | Screen::FormulaSliderDeepDual
+            )
+        );
+        self.harness.uitest_hold = None;
+        ut.first_export = None;
+        ut.second_value =
+            matches!(step.kind, StepKind::Screen(Screen::FormulaValue | Screen::FormulaValueSections)).then_some(UITEST_SECOND_VALUE);
+        if matches!(step.kind, StepKind::Screen(Screen::PanDrag)) {
+            ut.pan_rec_from = crate::diag::frame_record::since(0).1;
+        }
+        if matches!(
+            step.kind,
+            StepKind::Screen(
+                Screen::TurnedDrag
+                    | Screen::TurnedClick
+                    | Screen::TurnedCtrlDrag
+                    | Screen::MassMarkerDrag
+                    | Screen::MassMarkerDragTurned
+                    | Screen::MassMarkerDragDeep
+                    | Screen::MassMotionDrag
+                    | Screen::ElementDrag
+                    | Screen::ElementDragEnd
+                    | Screen::ElementDragShape
+                    | Screen::ElementDragDeep
+                    | Screen::MassesPickMarker
+                    | Screen::LifeAutoZoom
+            )
+        ) {
+            ut.turned_before = Some(self.viewport.clone());
+        }
+        if matches!(
+            step.kind,
+            StepKind::Screen(
+                Screen::PaletteDropdown
+                    | Screen::PaletteDropdownHolidays
+                    | Screen::PaletteDropdownCollections
+                    | Screen::PaletteBrowser
+                    | Screen::PaletteBrowserTags
+                    | Screen::PalettePreview
+                    | Screen::PalettePreviewRevert
+                    | Screen::PaletteEditCurrent
+                    | Screen::PaletteEditCancel
+            )
+        ) {
+            ut.restore_palette = Some(palette_before);
+        }
+        // Under the panel the previous step left drawn: Japanese, whose system font
+        // rebuilds the font atlas (English when the walk is in Japanese).
+        if matches!(step.kind, StepKind::Screen(Screen::LivePanelLanguage)) {
+            ut.restore_language = Some(self.language.tag.clone());
+            let other = if crate::i18n::active().script == "Jpan" { "en" } else { "ja" };
+            self.language.choose(other);
+        }
+        // The command palette in German: a German word, then an English one.
+        if matches!(
+            step.kind,
+            StepKind::Screen(Screen::PaletteLanguage | Screen::PaletteEnglish)
+        ) {
+            ut.restore_language = Some(self.language.tag.clone());
+            self.language.choose("de");
+        }
+        // Screens settle fast; a live view must build its reference + settle its tiles; a
+        // window resize needs a few frames for winit to apply the new size and egui to
+        // re-lay-out. Hard caps keep a wedged build from ever hanging the harness.
+        let (settle_ms, hard_ms) = match step.kind {
+            // The minimap trio renders an expensive view on purpose; give its grid time
+            // to finish, or the capture races the settle (see the `settling` gate below).
+            StepKind::Screen(
+                Screen::MinimapBase
+                | Screen::MinimapPan
+                | Screen::MinimapPanVerify
+                | Screen::PanDragBase
+                | Screen::PanDrag
+                | Screen::TurnedLiveBase
+                | Screen::TurnedLive
+                | Screen::TurnedDrag
+                | Screen::TurnedClick
+                | Screen::TurnedMinimap
+                | Screen::TurnedDial
+                | Screen::TurnedDialReset
+                | Screen::TurnedCtrlDrag
+                | Screen::TurnedKeys
+                | Screen::MassMarkerBase
+                | Screen::MassMarkerDrag
+                | Screen::MassMarkerDragTurned
+                | Screen::MassMarkerDragDeep
+                | Screen::MassMotionEight
+                | Screen::MassTrailComet
+                | Screen::MassMotionDrag
+                | Screen::MassGrid
+                | Screen::ElementPanel
+                | Screen::ElementDrag
+                | Screen::ElementDragEnd
+                | Screen::ElementDragShape
+                | Screen::MassesFolded
+                | Screen::MassesPickMarker
+                | Screen::MassesPickHeader
+                | Screen::MassesFoldHeader
+                | Screen::WalkBackSmooth
+                | Screen::WalkBackTrap
+                | Screen::WalkBackAgain,
+            ) => (500u64, 30_000u64),
+            // The first deep frame with an element waits for the mirrors' deep pipelines, which a
+            // worker builds once a shallow one is drawn (design/optics.md §15): on a cold driver
+            // cache over a minute, which the drag's events wait behind.
+            StepKind::Screen(Screen::ElementDragDeep) => (500u64, 150_000u64),
+            // A dive never settles: capture after this long.
+            StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
+            // Nor do masses playing: two seconds of play. A tour's hold, for as long.
+            StepKind::Screen(
+                Screen::MassMotionPlay
+                | Screen::MassTourMarkers
+                | Screen::MassTourDual
+                | Screen::MassTourOrbits
+                | Screen::MassOrbitCursor
+                | Screen::ElementOrbitCursor
+                // Nor do three animations: two seconds of them. Nor does Pause all's step
+                // (two seconds held: nothing must move) or a resume (two seconds running),
+                // from its last key (`timed_after_keys`).
+                | Screen::AnimationSpeeds
+                | Screen::AnimatingPause
+                | Screen::AnimatingResume
+                | Screen::AnimatingMasses
+                | Screen::AnimatingLife,
+            ) => (2_000u64, 2_000u64),
+            // Turn off extras (stage B11): the two pictures the later steps are held against
+            // wait for the finished picture; a step that presses keys waits for them to be
+            // fed and for the picture they lead to; animations running again never settle,
+            // so those take three seconds, after both presses.
+            StepKind::Screen(Screen::ExtrasPlain | Screen::ExtrasOn | Screen::ExtrasPalette) => (500u64, 20_000u64),
+            // A menu opened by a click (stage A3): after the click's events and the picture.
+            StepKind::Screen(Screen::Menu(_) | Screen::MenuSwitch | Screen::MenuCommand) => (500u64, 20_000u64),
+            StepKind::Screen(Screen::ExtrasOff | Screen::ExtrasBackOn | Screen::ExtrasDropped) => {
+                (1_500u64, 20_000u64)
+            }
+            StepKind::Screen(Screen::ExtrasAnimations | Screen::ExtrasLife) => (3_000u64, 3_000u64),
+            // The explorer generates its gallery (a threaded Newton sweep) and then
+            // renders one thumbnail per frame; the capture waits for the populated
+            // gallery (`misi_gallery_ready` joins the busy condition below).
+            StepKind::Screen(Screen::MisiurewiczExplorer | Screen::MisiurewiczJump) => {
+                (1_000u64, 60_000u64)
+            }
+            // The turning phase: long enough for several finished pictures, each its grid.
+            StepKind::Screen(Screen::TrapPhaseAnimating) => (8_000u64, 12_000u64),
+            // The method sheet calculates its cells after the view has held still: 15 since
+            // the sinc and the square wave, 2.6 s on the RX 6800 XT, which the 3 s cap cut
+            // short at 9-11 (PLUTO dev.11/dev.12, 2026-11-26). It captures once they are done.
+            StepKind::Screen(Screen::MethodSheet) => (250u64, 10_000u64),
+            // The palette browser draws its thumbnails a few at a time, the next once the last
+            // are seen to be back (`ui::sheet_fill`). Where frames are slow that is slow too:
+            // on PLUTO's RTX 3070 (2026-11-30) the 3 s cap came first. With that card's delays
+            // on an RTX 3080 and the panes at 6 to 8 times supersampling it took 12.5 s.
+            StepKind::Screen(
+                Screen::PaletteBrowser
+                | Screen::PaletteBrowserTags
+                | Screen::PaletteBrowserDeep
+                | Screen::PaletteBrowserDual
+                | Screen::PaletteBrowserDualJulia
+                | Screen::InsidePaletteBrowser,
+            ) => (250u64, 20_000u64),
+            // Its view's reference and picture, then a device of its own and eleven pictures.
+            StepKind::Screen(Screen::TrapTailFit) => (500u64, 60_000u64),
+            StepKind::Screen(
+                Screen::FormulaSliderBase
+                | Screen::FormulaSlider
+                | Screen::FormulaSliderDeepBase
+                | Screen::FormulaSliderDeep
+                | Screen::FormulaValue
+                | Screen::FormulaValueSections
+                | Screen::TourValuesHome
+                | Screen::TourValuesDeep
+                | Screen::FormulaSliderLong
+                | Screen::FormulaSliderDeepLong
+                | Screen::FormulaSliderDeepInside
+                | Screen::FormulaSliderDeepFe
+                | Screen::FormulaSliderDeepSlow
+                | Screen::FormulaSliderDeepHeld
+                | Screen::FormulaSliderDeepDual
+                | Screen::FormulaSliceFlat
+                | Screen::FormulaSliceParam
+                | Screen::FormulaSliceStart,
+            ) => (1_500u64, 60_000u64),
+            // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
+            StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
+            StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen) => (500u64, 20_000u64),
+            // Their deep view at its full size (see `busy`): `method-sheet-preview`, the next
+            // step, counts every pass from here on. On PLUTO's RTX 3070 the 3 s cap came while
+            // it was still smaller, and the redraw at full size counted against the preview (4
+            // of 13 walks that reached it, 2026-11-30).
+            StepKind::Screen(Screen::MethodSheetDeep) => (500u64, 30_000u64),
+            // At least as long as its old 3 s cap gave it: ended 0.8 s in, once the view was
+            // already done, its `sheet-cell-is-the-view` check once read the view before its own
+            // colors had settled (1 of 3 runs on PLUTO's RTX 3070, dev.44, 2026-11-30).
+            StepKind::Screen(Screen::MethodSheetDeepTriangle) => (2_500u64, 30_000u64),
+            StepKind::Screen(_) => (250u64, 3_000u64),
+            // Live: a generous hard cap so even a slow box's progressive reference build can
+            // finish (ref-settled gate) before the cap forces a capture.
+            StepKind::Live(_) => (2_500, 30_000),
+            StepKind::Window(_) => (1_800, 5_000),
+        };
+        ut.step_start = Instant::now();
+        ut.input_seen = [0, 0];
+        ut.settle_until = ut.step_start + std::time::Duration::from_millis(settle_ms);
+        ut.hard_until = ut.step_start + std::time::Duration::from_millis(hard_ms);
+        // ⭐A timed step that presses keys times what the keys lead to, so its windows start
+        // once the last batch is fed (one a frame): from the step's start, slower cards fed
+        // them inside the windows or never (PLUTO's RTX 3070 and RX 6800 XT, 0.4.0-beta.5:
+        // 48 batches in 2 s wants 24 frames a second). The feeding has its own cap.
+        ut.after_keys = None;
+        if timed_after_keys(&ut.steps[ut.idx].kind) {
+            ut.after_keys = Some((settle_ms, hard_ms));
+            ut.settle_until = ut.step_start + std::time::Duration::from_millis(UITEST_KEYS_FED_MS);
+            ut.hard_until = ut.settle_until;
+        }
+        ut.sb_min = f32::INFINITY;
+        ut.sb_max = 0.0;
+        ut.ref_len_seen = 0;
+        ut.ref_changed_at = ut.step_start;
+        ut.quiet_since = ut.step_start;
+        (ut.frames_seen, ut.frames_shrunk) = (0, 0);
+        ut.panel_w = None;
+        ut.max_gap_ms = 0.0;
+        ut.last_tick = ut.step_start;
+        ut.phase = Phase::Settle;
+    }
+
+    /// Wait until the step's frame has settled (or its time is up), then ask for the shot.
+    fn uitest_phase_settle(&mut self, ctx: &egui::Context, ut: &mut UiTest) {
+        let now = Instant::now();
+        // A timed step's windows, from the frame its last key batch went in.
+        if let Some((settle_ms, hard_ms)) = ut.after_keys {
+            if self.harness.uitest_keys.is_empty() {
+                ut.after_keys = None;
+                ut.settle_until = now + std::time::Duration::from_millis(settle_ms);
+                ut.hard_until = now + std::time::Duration::from_millis(hard_ms);
+            }
+        }
+        // A case 7 step's holds are its own, not the app's (`UiHold`): left out of the gap.
+        let held = self
+            .harness
+            .uitest_hold
+            .as_mut()
+            .map_or(0.0, |h| std::mem::take(&mut h.unseen_ms));
+        ut.max_gap_ms = ut
+            .max_gap_ms
+            .max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0 - held);
+        ut.last_tick = now;
+        // The frame the live view last put on screen, against its panel: one drawn smaller
+        // and shown as it was drawn (not a held finished picture while the next one forms).
+        let rec = &self.perf.rec[0];
+        let panel = [self.viewport.width_px.round() as u32, self.viewport.height_px.round() as u32];
+        ut.frames_seen += 1;
+        if rec.present == crate::diag::frame_record::present::LIVE
+            && rec.res_w > 0
+            && (rec.res_w < panel[0] || rec.res_h < panel[1])
+        {
+            ut.frames_shrunk += 1;
+        }
+        // Track the status-bar height range, but ONLY after a transition guard: a window
+        // resize legitimately changes the height for a frame or two while winit applies the
+        // new size, and that must not count as a waver. Past the guard, the width is fixed,
+        // so any remaining spread is a genuine one-line/two-line oscillation at a constant
+        // width (the repaint-storm the user reported).
+        let sb = self.perf.status_bar_h;
+        if sb > 0.0 && now >= ut.step_start + std::time::Duration::from_millis(700) {
+            ut.sb_min = ut.sb_min.min(sb);
+            ut.sb_max = ut.sb_max.max(sb);
+        }
+        // Track the progressive reference build: note when its length last changed, so we
+        // can tell when it has stopped growing (build finished).
+        let ol = self.perf.last_orbit_len;
+        if ol != ut.ref_len_seen {
+            ut.ref_len_seen = ol;
+            ut.ref_changed_at = now;
+        }
+        // A step is ready to screenshot once its minimum settle has elapsed AND, for a
+        // perturbation live view, the reference orbit has FINISHED building — its length
+        // has held steady for ~700ms. Waiting on build completeness (not on capped
+        // fraction) makes the deep bands machine-independent: a slower box just takes longer
+        // to reach the same resolved frame instead of screenshotting a half-built black one.
+        // Direct mode has no reference and escapes immediately; screens/windows just wait
+        // out the settle. The hard cap forces progress so a wedge can never hang the harness.
+        // "Length stopped changing" is NOT sufficient on its own, and believing it was
+        // produced the long-running "the deep view is hardware-dependent" mystery. The
+        // reference build is PROGRESSIVE: it installs a coarse preview capped at
+        // `COARSE_ITER` (16,384) and then keeps building the full orbit in the worker. At
+        // 1e30x the full build takes many seconds, so the length sits at exactly 16,385
+        // for far longer than this quiet period — the gate fires, and the harness
+        // screenshots the ITERATION-CAPPED PREVIEW, which at a deep interior field is
+        // solid black. Which stage you capture is then a race between one machine's build
+        // speed and a fixed 700 ms window, which is exactly what "same view, different
+        // result per machine" looked like. (Measured: 3070/Linux captured len 16,385 and
+        // scored the band black; the 3080 captured 32,117 and scored it rich.)
+        // So also require that NO reference build is in flight for this view — the worker
+        // channel is the authoritative "still working" signal, the same lesson as the
+        // beta.88 pacer fix (an in-flight build is progress the quiet-period can't see).
+        // The control-panel toggle: once the OPEN layout has been drawn, record the two
+        // widths and hide the panel. The rest of the settle then measures the reflow.
+        if let StepKind::Window(w) = &ut.steps[ut.idx].kind {
+            if w.action == WindowAction::TogglePanel && ut.panel_w.is_none() {
+                if let (Some(p), Some(c)) =
+                    (self.perf.layout.right_panel, self.perf.layout.central)
+                {
+                    ut.panel_w = Some(p.width());
+                    self.harness.uitest_panel_w = Some(p.width());
+                    self.harness.uitest_central_w = Some(c.width());
+                    self.dialogs.right_panel_open = false;
+                    // Give the hidden layout its own settle rather than screenshotting
+                    // the frame the toggle happened on.
+                    ut.settle_until = now + std::time::Duration::from_millis(800);
                 }
-                if let Some(i) = ut.restore_palette.take() {
-                    self.coloring.palette_idx = i;
-                }
-                let step = ut.steps[ut.idx].clone();
-                if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen)) {
-                    let c = &self.render_cfg;
-                    ut.restore_render.get_or_insert((c.auto_iter, c.max_iter, c.aa));
-                    ut.pane_step = self.perf.frame_idx;
-                    if let Some((.., trips)) = ut.pane_closed.as_mut() {
-                        *trips = self.perf.starve_trips;
+            }
+        }
+        // The gradient editor's Cancel, pressed once the editor has opened and taken its
+        // baseline (its first frame), through the function the button itself calls. Once:
+        // Cancel closes it.
+        if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::PaletteEditCancel))
+            && self.coloring.palette_editor_open
+            && self.coloring.editor_baseline.is_some()
+        {
+            self.cancel_gradient_edit();
+            ctx.request_repaint();
+            ut.settle_until = now + std::time::Duration::from_millis(400);
+        }
+        let deep_values = deep_value_step(&ut.steps[ut.idx].kind);
+        if let Some(seen) = ut.tour_seen.as_mut() {
+            self.uitest_watch_tour(seen, now);
+            if deep_values {
+                self.uitest_watch_value_pictures(ctx, seen);
+            }
+        }
+        // This runs after the frame's readings were checked and before its panes are drawn.
+        if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::DualCloseMidPass)) && ut.pane_closed.is_none() {
+            let (ran, read) = (self.uitest_second_pane_pass(), self.perf.ts_reading_frame[1]);
+            if ran > ut.pane_step && ran == self.perf.frame_idx && ran > read {
+                ut.pane_closed = Some((self.perf.frame_idx, ran, self.perf.starve_trips));
+                self.set_show_mode(crate::ShowMode::Set);
+            }
+        }
+        let ref_building = self.recompute_rx[0].is_some();
+        let ref_settled = ol > 0
+            && !ref_building
+            && now.duration_since(ut.ref_changed_at) >= std::time::Duration::from_millis(700);
+        // ⚠A SCREEN STEP MUST NOT SCREENSHOT MID-SETTLE. The minimap-pan pair renders a
+        // deliberately expensive view (an explicit 400,000 iterations at 2x AA), whose
+        // tiled settle takes far longer than the 250 ms minimum — so the capture landed
+        // on whatever fraction of the grid had completed, and a check comparing two such
+        // frames read 2.8, 3.1 and 17.8 on successive runs of the SAME build. A flaky
+        // gate is worse than no gate. Wait for the grid to drain (bounded, as ever, by
+        // the hard cap, so a wedge still cannot hang the harness).
+        //
+        // ⚠⚠AND A CLEARED PENDING FLAG IS NOT "FULLY RESOLVED". The AA ramp
+        // (`aa_ramp`) advances only between grids: the frame a grid drains, both
+        // pending flags read false while the next, SHARPER stage has not yet
+        // dispatched — and the ramp then re-arms a fresh grid one frame later. A
+        // capture firing inside that gap lands on a mid-ramp frame (ss=1 against the
+        // other step's ss=2), which is the meanD-9.9-under-load false red
+        // minimap-pan-redraws produced (its fixed population is 0.0–2.2 against a
+        // 9.5 gate; machine load WIDENS the gap, it does not create it). So
+        // "resolved" means: no grid pending AND the AA ramp at target on every
+        // rendered view — held for a QUIET PERIOD, so no stage handoff the flags
+        // cannot see slips a capture through (the same lesson as the reference
+        // gate's 700 ms). The remedy quiets the measurement; the 9.5 gate stands.
+        let ramp_done = |v: usize| {
+            crate::aa_ramp(self.pointer.settle_frame[v], self.render_cfg.aa)
+                >= self.render_cfg.aa.max(1)
+        };
+        let busy = self.perf.tile_pending[0]
+            || self.perf.chunk_pending[0]
+            || self.perf.tile_pending[1]
+            || self.perf.chunk_pending[1]
+            || !ramp_done(0)
+            || (self.dual && !ramp_done(1))
+            // …and its COLORS settled: a settled view's normalization is decided on its
+            // completed walk, so the switch it makes can start a 0.4 s dissolve just as the
+            // grid drains, and a capture inside it held a blend of two palettes (the
+            // minimap pan read 11.3 and 13.8 against the 9.5 gate, 2026-10-21).
+            || self.palette_moving(0)
+            || (self.dual && self.palette_moving(1))
+            || !self.misi_gallery_ready()
+            || self.misi_jump_busy()
+            || self.formula_dialog.pending.is_some()
+            || !self.harness.uitest_pointer.is_empty()
+            || !self.harness.uitest_keys.is_empty()
+            // An L-system walk still on its thread: the picture is the last walk's.
+            || (self.fractal == crate::FractalKind::LSystem && self.lsystem.busy())
+            // The method sheet's cells that calculate by themselves (B7 step 4), but in the
+            // steps that capture one in progress: the rest step waits for its cell to start.
+            || (self.method_sheet.open
+                && match ut.steps[ut.idx].kind {
+                    StepKind::Screen(Screen::MethodSheetDeepAsked) => false,
+                    StepKind::Screen(Screen::MethodSheetDeepRest) => !self.method_sheet.render.rest_in_flight(),
+                    _ => {
+                        let s = self.sheet_cell_size();
+                        self.method_sheet.render.busy(s[0] as u64 * s[1] as u64, self.sheet_budget_s())
                     }
-                } else if let Some((auto, iter, aa)) = ut.restore_render.take() {
-                    (self.render_cfg.auto_iter, self.render_cfg.max_iter, self.render_cfg.aa) = (auto, iter, aa);
-                    self.set_show_mode(crate::ShowMode::Set);
+                })
+            // The thumbnails of both windows, drawn a few at a time.
+            || self.browser_filling()
+            || self.method_sheet_filling()
+            // The steps before `method-sheet-preview`: their view drawn below its full size,
+            // which a redraw at full size follows.
+            || (matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::MethodSheetDeep | Screen::MethodSheetDeepTriangle))
+                && {
+                    let (rec, vp) = (&self.perf.rec[0], &self.viewport);
+                    rec.res_w > 0 && (rec.res_w < vp.width_px.round() as u32 || rec.res_h < vp.height_px.round() as u32)
+                })
+            // "Fit to view", which waits for the view and then tries eleven settings.
+            || self.trap_fit.busy()
+            // Past the frames the check for lost readings waits (30), twice over; a pane opened
+            // again, its reading too.
+            || match &ut.steps[ut.idx].kind {
+                StepKind::Screen(Screen::DualCloseMidPass) => {
+                    !ut.pane_closed.is_some_and(|(f, ..)| self.perf.frame_idx >= f + 60)
                 }
-                if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass)) {
-                    ut.pane_closed = None;
+                StepKind::Screen(Screen::DualReopen) => {
+                    self.perf.frame_idx < ut.pane_step + 60 || self.perf.ts_reading_frame[1] <= ut.pane_step
                 }
-                let palette_before = self.coloring.palette_idx;
-                // No key held over from the step before (`turned-ctrl-drag` holds Ctrl).
-                self.harness.uitest_modifiers = egui::Modifiers::NONE;
-                // A tour the last step played stays up once it ends, and holds its settings.
-                if self.playback.is_some() {
-                    self.stop_playback();
-                }
-                self.uitest_apply(ctx, &step);
-                ut.tour_seen = None;
-                ut.tour_text = match step.kind {
-                    StepKind::Screen(Screen::TourValuesHome) => Some(uitest_values_tour(false)),
-                    StepKind::Screen(Screen::TourValuesDeep) => Some(uitest_values_tour(true)),
-                    _ => None,
-                };
-                ut.long_drag = matches!(
-                    step.kind,
-                    StepKind::Screen(
-                        Screen::FormulaSliderLong
-                            | Screen::FormulaSliderDeepLong
-                            | Screen::FormulaSliderDeepInside
-                            | Screen::FormulaSliderDeepFe
-                            | Screen::FormulaSliderDeepSlow
-                            | Screen::FormulaSliderDeepHeld
-                            | Screen::FormulaSliderDeepDual
-                    )
-                );
-                self.harness.uitest_hold = None;
-                ut.first_export = None;
-                ut.second_value =
-                    matches!(step.kind, StepKind::Screen(Screen::FormulaValue | Screen::FormulaValueSections)).then_some(UITEST_SECOND_VALUE);
-                if matches!(step.kind, StepKind::Screen(Screen::PanDrag)) {
-                    ut.pan_rec_from = crate::diag::frame_record::since(0).1;
-                }
-                if matches!(
-                    step.kind,
-                    StepKind::Screen(
-                        Screen::TurnedDrag
-                            | Screen::TurnedClick
-                            | Screen::TurnedCtrlDrag
-                            | Screen::MassMarkerDrag
-                            | Screen::MassMarkerDragTurned
-                            | Screen::MassMarkerDragDeep
-                            | Screen::MassMotionDrag
-                            | Screen::ElementDrag
-                            | Screen::ElementDragEnd
-                            | Screen::ElementDragShape
-                            | Screen::ElementDragDeep
-                            | Screen::MassesPickMarker
-                            | Screen::LifeAutoZoom
-                    )
-                ) {
-                    ut.turned_before = Some(self.viewport.clone());
-                }
-                if matches!(
-                    step.kind,
-                    StepKind::Screen(
-                        Screen::PaletteDropdown
-                            | Screen::PaletteDropdownHolidays
-                            | Screen::PaletteDropdownCollections
-                            | Screen::PaletteBrowser
-                            | Screen::PaletteBrowserTags
-                            | Screen::PalettePreview
-                            | Screen::PalettePreviewRevert
-                            | Screen::PaletteEditCurrent
-                            | Screen::PaletteEditCancel
-                    )
-                ) {
-                    ut.restore_palette = Some(palette_before);
-                }
-                // Under the panel the previous step left drawn: Japanese, whose system font
-                // rebuilds the font atlas (English when the walk is in Japanese).
-                if matches!(step.kind, StepKind::Screen(Screen::LivePanelLanguage)) {
-                    ut.restore_language = Some(self.language.tag.clone());
-                    let other = if crate::i18n::active().script == "Jpan" { "en" } else { "ja" };
-                    self.language.choose(other);
-                }
-                // The command palette in German: a German word, then an English one.
-                if matches!(
-                    step.kind,
-                    StepKind::Screen(Screen::PaletteLanguage | Screen::PaletteEnglish)
-                ) {
-                    ut.restore_language = Some(self.language.tag.clone());
-                    self.language.choose("de");
-                }
-                // Screens settle fast; a live view must build its reference + settle its tiles; a
-                // window resize needs a few frames for winit to apply the new size and egui to
-                // re-lay-out. Hard caps keep a wedged build from ever hanging the harness.
-                let (settle_ms, hard_ms) = match step.kind {
-                    // The minimap trio renders an expensive view on purpose; give its grid time
-                    // to finish, or the capture races the settle (see the `settling` gate below).
-                    StepKind::Screen(
-                        Screen::MinimapBase
-                        | Screen::MinimapPan
-                        | Screen::MinimapPanVerify
-                        | Screen::PanDragBase
-                        | Screen::PanDrag
-                        | Screen::TurnedLiveBase
-                        | Screen::TurnedLive
-                        | Screen::TurnedDrag
-                        | Screen::TurnedClick
-                        | Screen::TurnedMinimap
-                        | Screen::TurnedDial
-                        | Screen::TurnedDialReset
-                        | Screen::TurnedCtrlDrag
-                        | Screen::TurnedKeys
-                        | Screen::MassMarkerBase
-                        | Screen::MassMarkerDrag
-                        | Screen::MassMarkerDragTurned
-                        | Screen::MassMarkerDragDeep
-                        | Screen::MassMotionEight
-                        | Screen::MassTrailComet
-                        | Screen::MassMotionDrag
-                        | Screen::MassGrid
-                        | Screen::ElementPanel
-                        | Screen::ElementDrag
-                        | Screen::ElementDragEnd
-                        | Screen::ElementDragShape
-                        | Screen::MassesFolded
-                        | Screen::MassesPickMarker
-                        | Screen::MassesPickHeader
-                        | Screen::MassesFoldHeader
-                        | Screen::WalkBackSmooth
-                        | Screen::WalkBackTrap
-                        | Screen::WalkBackAgain,
-                    ) => (500u64, 30_000u64),
-                    // The first deep frame with an element waits for the mirrors' deep pipelines, which a
-                    // worker builds once a shallow one is drawn (design/optics.md §15): on a cold driver
-                    // cache over a minute, which the drag's events wait behind.
-                    StepKind::Screen(Screen::ElementDragDeep) => (500u64, 150_000u64),
-                    // A dive never settles: capture after this long.
-                    StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
-                    // Nor do masses playing: two seconds of play. A tour's hold, for as long.
-                    StepKind::Screen(
-                        Screen::MassMotionPlay
-                        | Screen::MassTourMarkers
-                        | Screen::MassTourDual
-                        | Screen::MassTourOrbits
-                        | Screen::MassOrbitCursor
-                        | Screen::ElementOrbitCursor
-                        // Nor do three animations: two seconds of them. Nor does Pause all's step
-                        // (two seconds held: nothing must move) or a resume (two seconds running),
-                        // from its last key (`timed_after_keys`).
-                        | Screen::AnimationSpeeds
-                        | Screen::AnimatingPause
-                        | Screen::AnimatingResume
-                        | Screen::AnimatingMasses
-                        | Screen::AnimatingLife,
-                    ) => (2_000u64, 2_000u64),
-                    // Turn off extras (stage B11): the two pictures the later steps are held against
-                    // wait for the finished picture; a step that presses keys waits for them to be
-                    // fed and for the picture they lead to; animations running again never settle,
-                    // so those take three seconds, after both presses.
-                    StepKind::Screen(Screen::ExtrasPlain | Screen::ExtrasOn | Screen::ExtrasPalette) => (500u64, 20_000u64),
-                    // A menu opened by a click (stage A3): after the click's events and the picture.
-                    StepKind::Screen(Screen::Menu(_) | Screen::MenuSwitch | Screen::MenuCommand) => (500u64, 20_000u64),
-                    StepKind::Screen(Screen::ExtrasOff | Screen::ExtrasBackOn | Screen::ExtrasDropped) => {
-                        (1_500u64, 20_000u64)
-                    }
-                    StepKind::Screen(Screen::ExtrasAnimations | Screen::ExtrasLife) => (3_000u64, 3_000u64),
-                    // The explorer generates its gallery (a threaded Newton sweep) and then
-                    // renders one thumbnail per frame; the capture waits for the populated
-                    // gallery (`misi_gallery_ready` joins the busy condition below).
-                    StepKind::Screen(Screen::MisiurewiczExplorer | Screen::MisiurewiczJump) => {
-                        (1_000u64, 60_000u64)
-                    }
-                    // The turning phase: long enough for several finished pictures, each its grid.
-                    StepKind::Screen(Screen::TrapPhaseAnimating) => (8_000u64, 12_000u64),
-                    // The method sheet calculates its cells after the view has held still: 15 since
-                    // the sinc and the square wave, 2.6 s on the RX 6800 XT, which the 3 s cap cut
-                    // short at 9-11 (PLUTO dev.11/dev.12, 2026-11-26). It captures once they are done.
-                    StepKind::Screen(Screen::MethodSheet) => (250u64, 10_000u64),
-                    // The palette browser draws its thumbnails a few at a time, the next once the last
-                    // are seen to be back (`ui::sheet_fill`). Where frames are slow that is slow too:
-                    // on PLUTO's RTX 3070 (2026-11-30) the 3 s cap came first. With that card's delays
-                    // on an RTX 3080 and the panes at 6 to 8 times supersampling it took 12.5 s.
-                    StepKind::Screen(
-                        Screen::PaletteBrowser
-                        | Screen::PaletteBrowserTags
-                        | Screen::PaletteBrowserDeep
-                        | Screen::PaletteBrowserDual
-                        | Screen::PaletteBrowserDualJulia
-                        | Screen::InsidePaletteBrowser,
-                    ) => (250u64, 20_000u64),
-                    // Its view's reference and picture, then a device of its own and eleven pictures.
-                    StepKind::Screen(Screen::TrapTailFit) => (500u64, 60_000u64),
-                    StepKind::Screen(
-                        Screen::FormulaSliderBase
-                        | Screen::FormulaSlider
-                        | Screen::FormulaSliderDeepBase
+                _ => false,
+            }
+            // A `tour-values-*` step's tour, until it ends.
+            || (ut.tour_seen.is_some() && self.playback.as_ref().is_some_and(|p| !p.finished))
+            // A long drag, until its release is fed.
+            || (ut.tour_seen.is_some() && !self.harness.uitest_pointer.is_empty())
+            // A deep view after its formula's values moved: the reference for the last ones.
+            || (matches!(
+                ut.steps[ut.idx].kind,
+                StepKind::Screen(
+                    Screen::FormulaSliderDeepBase
                         | Screen::FormulaSliderDeep
-                        | Screen::FormulaValue
-                        | Screen::FormulaValueSections
-                        | Screen::TourValuesHome
                         | Screen::TourValuesDeep
-                        | Screen::FormulaSliderLong
                         | Screen::FormulaSliderDeepLong
                         | Screen::FormulaSliderDeepInside
                         | Screen::FormulaSliderDeepFe
                         | Screen::FormulaSliderDeepSlow
                         | Screen::FormulaSliderDeepHeld
                         | Screen::FormulaSliderDeepDual
-                        | Screen::FormulaSliceFlat
-                        | Screen::FormulaSliceParam
-                        | Screen::FormulaSliceStart,
-                    ) => (1_500u64, 60_000u64),
-                    // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
-                    StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
-                    StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen) => (500u64, 20_000u64),
-                    // Their deep view at its full size (see `busy`): `method-sheet-preview`, the next
-                    // step, counts every pass from here on. On PLUTO's RTX 3070 the 3 s cap came while
-                    // it was still smaller, and the redraw at full size counted against the preview (4
-                    // of 13 walks that reached it, 2026-11-30).
-                    StepKind::Screen(Screen::MethodSheetDeep) => (500u64, 30_000u64),
-                    // At least as long as its old 3 s cap gave it: ended 0.8 s in, once the view was
-                    // already done, its `sheet-cell-is-the-view` check once read the view before its own
-                    // colors had settled (1 of 3 runs on PLUTO's RTX 3070, dev.44, 2026-11-30).
-                    StepKind::Screen(Screen::MethodSheetDeepTriangle) => (2_500u64, 30_000u64),
-                    StepKind::Screen(_) => (250u64, 3_000u64),
-                    // Live: a generous hard cap so even a slow box's progressive reference build can
-                    // finish (ref-settled gate) before the cap forces a capture.
-                    StepKind::Live(_) => (2_500, 30_000),
-                    StepKind::Window(_) => (1_800, 5_000),
-                };
-                ut.step_start = Instant::now();
-                ut.input_seen = [0, 0];
-                ut.settle_until = ut.step_start + std::time::Duration::from_millis(settle_ms);
-                ut.hard_until = ut.step_start + std::time::Duration::from_millis(hard_ms);
-                // ⭐A timed step that presses keys times what the keys lead to, so its windows start
-                // once the last batch is fed (one a frame): from the step's start, slower cards fed
-                // them inside the windows or never (PLUTO's RTX 3070 and RX 6800 XT, 0.4.0-beta.5:
-                // 48 batches in 2 s wants 24 frames a second). The feeding has its own cap.
-                ut.after_keys = None;
-                if timed_after_keys(&ut.steps[ut.idx].kind) {
-                    ut.after_keys = Some((settle_ms, hard_ms));
-                    ut.settle_until = ut.step_start + std::time::Duration::from_millis(UITEST_KEYS_FED_MS);
-                    ut.hard_until = ut.settle_until;
-                }
-                ut.sb_min = f32::INFINITY;
-                ut.sb_max = 0.0;
-                ut.ref_len_seen = 0;
-                ut.ref_changed_at = ut.step_start;
-                ut.quiet_since = ut.step_start;
-                (ut.frames_seen, ut.frames_shrunk) = (0, 0);
-                ut.panel_w = None;
-                ut.max_gap_ms = 0.0;
-                ut.last_tick = ut.step_start;
-                ut.phase = Phase::Settle;
-            }
-            Phase::Settle => {
-                let now = Instant::now();
-                // A timed step's windows, from the frame its last key batch went in.
-                if let Some((settle_ms, hard_ms)) = ut.after_keys {
-                    if self.harness.uitest_keys.is_empty() {
-                        ut.after_keys = None;
-                        ut.settle_until = now + std::time::Duration::from_millis(settle_ms);
-                        ut.hard_until = now + std::time::Duration::from_millis(hard_ms);
-                    }
-                }
-                // A case 7 step's holds are its own, not the app's (`UiHold`): left out of the gap.
-                let held = self
-                    .harness
-                    .uitest_hold
-                    .as_mut()
-                    .map_or(0.0, |h| std::mem::take(&mut h.unseen_ms));
-                ut.max_gap_ms = ut
-                    .max_gap_ms
-                    .max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0 - held);
-                ut.last_tick = now;
-                // The frame the live view last put on screen, against its panel: one drawn smaller
-                // and shown as it was drawn (not a held finished picture while the next one forms).
-                let rec = &self.perf.rec[0];
-                let panel = [self.viewport.width_px.round() as u32, self.viewport.height_px.round() as u32];
-                ut.frames_seen += 1;
-                if rec.present == crate::diag::frame_record::present::LIVE
-                    && rec.res_w > 0
-                    && (rec.res_w < panel[0] || rec.res_h < panel[1])
-                {
-                    ut.frames_shrunk += 1;
-                }
-                // Track the status-bar height range, but ONLY after a transition guard: a window
-                // resize legitimately changes the height for a frame or two while winit applies the
-                // new size, and that must not count as a waver. Past the guard, the width is fixed,
-                // so any remaining spread is a genuine one-line/two-line oscillation at a constant
-                // width (the repaint-storm the user reported).
-                let sb = self.perf.status_bar_h;
-                if sb > 0.0 && now >= ut.step_start + std::time::Duration::from_millis(700) {
-                    ut.sb_min = ut.sb_min.min(sb);
-                    ut.sb_max = ut.sb_max.max(sb);
-                }
-                // Track the progressive reference build: note when its length last changed, so we
-                // can tell when it has stopped growing (build finished).
-                let ol = self.perf.last_orbit_len;
-                if ol != ut.ref_len_seen {
-                    ut.ref_len_seen = ol;
-                    ut.ref_changed_at = now;
-                }
-                // A step is ready to screenshot once its minimum settle has elapsed AND, for a
-                // perturbation live view, the reference orbit has FINISHED building — its length
-                // has held steady for ~700ms. Waiting on build completeness (not on capped
-                // fraction) makes the deep bands machine-independent: a slower box just takes longer
-                // to reach the same resolved frame instead of screenshotting a half-built black one.
-                // Direct mode has no reference and escapes immediately; screens/windows just wait
-                // out the settle. The hard cap forces progress so a wedge can never hang the harness.
-                // "Length stopped changing" is NOT sufficient on its own, and believing it was
-                // produced the long-running "the deep view is hardware-dependent" mystery. The
-                // reference build is PROGRESSIVE: it installs a coarse preview capped at
-                // `COARSE_ITER` (16,384) and then keeps building the full orbit in the worker. At
-                // 1e30x the full build takes many seconds, so the length sits at exactly 16,385
-                // for far longer than this quiet period — the gate fires, and the harness
-                // screenshots the ITERATION-CAPPED PREVIEW, which at a deep interior field is
-                // solid black. Which stage you capture is then a race between one machine's build
-                // speed and a fixed 700 ms window, which is exactly what "same view, different
-                // result per machine" looked like. (Measured: 3070/Linux captured len 16,385 and
-                // scored the band black; the 3080 captured 32,117 and scored it rich.)
-                // So also require that NO reference build is in flight for this view — the worker
-                // channel is the authoritative "still working" signal, the same lesson as the
-                // beta.88 pacer fix (an in-flight build is progress the quiet-period can't see).
-                // The control-panel toggle: once the OPEN layout has been drawn, record the two
-                // widths and hide the panel. The rest of the settle then measures the reflow.
-                if let StepKind::Window(w) = &ut.steps[ut.idx].kind {
-                    if w.action == WindowAction::TogglePanel && ut.panel_w.is_none() {
-                        if let (Some(p), Some(c)) =
-                            (self.perf.layout.right_panel, self.perf.layout.central)
-                        {
-                            ut.panel_w = Some(p.width());
-                            self.harness.uitest_panel_w = Some(p.width());
-                            self.harness.uitest_central_w = Some(c.width());
-                            self.dialogs.right_panel_open = false;
-                            // Give the hidden layout its own settle rather than screenshotting
-                            // the frame the toggle happened on.
-                            ut.settle_until = now + std::time::Duration::from_millis(800);
-                        }
-                    }
-                }
-                // The gradient editor's Cancel, pressed once the editor has opened and taken its
-                // baseline (its first frame), through the function the button itself calls. Once:
-                // Cancel closes it.
-                if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::PaletteEditCancel))
-                    && self.coloring.palette_editor_open
-                    && self.coloring.editor_baseline.is_some()
-                {
-                    self.cancel_gradient_edit();
-                    ctx.request_repaint();
-                    ut.settle_until = now + std::time::Duration::from_millis(400);
-                }
-                let deep_values = deep_value_step(&ut.steps[ut.idx].kind);
-                if let Some(seen) = ut.tour_seen.as_mut() {
-                    self.uitest_watch_tour(seen, now);
-                    if deep_values {
-                        self.uitest_watch_value_pictures(ctx, seen);
-                    }
-                }
-                // This runs after the frame's readings were checked and before its panes are drawn.
-                if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::DualCloseMidPass)) && ut.pane_closed.is_none() {
-                    let (ran, read) = (self.uitest_second_pane_pass(), self.perf.ts_reading_frame[1]);
-                    if ran > ut.pane_step && ran == self.perf.frame_idx && ran > read {
-                        ut.pane_closed = Some((self.perf.frame_idx, ran, self.perf.starve_trips));
-                        self.set_show_mode(crate::ShowMode::Set);
-                    }
-                }
-                let ref_building = self.recompute_rx[0].is_some();
-                let ref_settled = ol > 0
-                    && !ref_building
-                    && now.duration_since(ut.ref_changed_at) >= std::time::Duration::from_millis(700);
-                // ⚠A SCREEN STEP MUST NOT SCREENSHOT MID-SETTLE. The minimap-pan pair renders a
-                // deliberately expensive view (an explicit 400,000 iterations at 2x AA), whose
-                // tiled settle takes far longer than the 250 ms minimum — so the capture landed
-                // on whatever fraction of the grid had completed, and a check comparing two such
-                // frames read 2.8, 3.1 and 17.8 on successive runs of the SAME build. A flaky
-                // gate is worse than no gate. Wait for the grid to drain (bounded, as ever, by
-                // the hard cap, so a wedge still cannot hang the harness).
-                //
-                // ⚠⚠AND A CLEARED PENDING FLAG IS NOT "FULLY RESOLVED". The AA ramp
-                // (`aa_ramp`) advances only between grids: the frame a grid drains, both
-                // pending flags read false while the next, SHARPER stage has not yet
-                // dispatched — and the ramp then re-arms a fresh grid one frame later. A
-                // capture firing inside that gap lands on a mid-ramp frame (ss=1 against the
-                // other step's ss=2), which is the meanD-9.9-under-load false red
-                // minimap-pan-redraws produced (its fixed population is 0.0–2.2 against a
-                // 9.5 gate; machine load WIDENS the gap, it does not create it). So
-                // "resolved" means: no grid pending AND the AA ramp at target on every
-                // rendered view — held for a QUIET PERIOD, so no stage handoff the flags
-                // cannot see slips a capture through (the same lesson as the reference
-                // gate's 700 ms). The remedy quiets the measurement; the 9.5 gate stands.
-                let ramp_done = |v: usize| {
-                    crate::aa_ramp(self.pointer.settle_frame[v], self.render_cfg.aa)
-                        >= self.render_cfg.aa.max(1)
-                };
-                let busy = self.perf.tile_pending[0]
-                    || self.perf.chunk_pending[0]
-                    || self.perf.tile_pending[1]
-                    || self.perf.chunk_pending[1]
-                    || !ramp_done(0)
-                    || (self.dual && !ramp_done(1))
-                    // …and its COLORS settled: a settled view's normalization is decided on its
-                    // completed walk, so the switch it makes can start a 0.4 s dissolve just as the
-                    // grid drains, and a capture inside it held a blend of two palettes (the
-                    // minimap pan read 11.3 and 13.8 against the 9.5 gate, 2026-10-21).
-                    || self.palette_moving(0)
-                    || (self.dual && self.palette_moving(1))
-                    || !self.misi_gallery_ready()
-                    || self.misi_jump_busy()
-                    || self.formula_dialog.pending.is_some()
-                    || !self.harness.uitest_pointer.is_empty()
-                    || !self.harness.uitest_keys.is_empty()
-                    // An L-system walk still on its thread: the picture is the last walk's.
-                    || (self.fractal == crate::FractalKind::LSystem && self.lsystem.busy())
-                    // The method sheet's cells that calculate by themselves (B7 step 4), but in the
-                    // steps that capture one in progress: the rest step waits for its cell to start.
-                    || (self.method_sheet.open
-                        && match ut.steps[ut.idx].kind {
-                            StepKind::Screen(Screen::MethodSheetDeepAsked) => false,
-                            StepKind::Screen(Screen::MethodSheetDeepRest) => !self.method_sheet.render.rest_in_flight(),
-                            _ => {
-                                let s = self.sheet_cell_size();
-                                self.method_sheet.render.busy(s[0] as u64 * s[1] as u64, self.sheet_budget_s())
-                            }
-                        })
-                    // The thumbnails of both windows, drawn a few at a time.
-                    || self.browser_filling()
-                    || self.method_sheet_filling()
-                    // The steps before `method-sheet-preview`: their view drawn below its full size,
-                    // which a redraw at full size follows.
-                    || (matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::MethodSheetDeep | Screen::MethodSheetDeepTriangle))
-                        && {
-                            let (rec, vp) = (&self.perf.rec[0], &self.viewport);
-                            rec.res_w > 0 && (rec.res_w < vp.width_px.round() as u32 || rec.res_h < vp.height_px.round() as u32)
-                        })
-                    // "Fit to view", which waits for the view and then tries eleven settings.
-                    || self.trap_fit.busy()
-                    // Past the frames the check for lost readings waits (30), twice over; a pane opened
-                    // again, its reading too.
-                    || match &ut.steps[ut.idx].kind {
-                        StepKind::Screen(Screen::DualCloseMidPass) => {
-                            !ut.pane_closed.is_some_and(|(f, ..)| self.perf.frame_idx >= f + 60)
-                        }
-                        StepKind::Screen(Screen::DualReopen) => {
-                            self.perf.frame_idx < ut.pane_step + 60 || self.perf.ts_reading_frame[1] <= ut.pane_step
-                        }
-                        _ => false,
-                    }
-                    // A `tour-values-*` step's tour, until it ends.
-                    || (ut.tour_seen.is_some() && self.playback.as_ref().is_some_and(|p| !p.finished))
-                    // A long drag, until its release is fed.
-                    || (ut.tour_seen.is_some() && !self.harness.uitest_pointer.is_empty())
-                    // A deep view after its formula's values moved: the reference for the last ones.
-                    || (matches!(
-                        ut.steps[ut.idx].kind,
-                        StepKind::Screen(
-                            Screen::FormulaSliderDeepBase
-                                | Screen::FormulaSliderDeep
-                                | Screen::TourValuesDeep
-                                | Screen::FormulaSliderDeepLong
-                                | Screen::FormulaSliderDeepInside
-                                | Screen::FormulaSliderDeepFe
-                                | Screen::FormulaSliderDeepSlow
-                                | Screen::FormulaSliderDeepHeld
-                                | Screen::FormulaSliderDeepDual
-                        )
+                )
+            )
+                && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
+            // ⭐The switch-cost steps also wait for a reference build: a method switch that
+            // changes the statistics set rebuilds the reference's tree in the background
+            // (`same_reference` asks the set), and its pass, landing after the capture, was
+            // counted against the NEXT step's switch (Smooth to Distance read "forced 1",
+            // 2026-11-13).
+            || (self.recompute_rx[0].is_some()
+                && matches!(
+                    ut.steps[ut.idx].kind,
+                    StepKind::Screen(
+                        Screen::MethodCostStripe
+                            | Screen::MethodCostTrap
+                            | Screen::MethodCostSmooth
+                            | Screen::MethodCostDistance
+                            | Screen::MethodCostDf32Stripe
+                            | Screen::MethodCostDf32Trap
                     )
-                        && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
-                    // ⭐The switch-cost steps also wait for a reference build: a method switch that
-                    // changes the statistics set rebuilds the reference's tree in the background
-                    // (`same_reference` asks the set), and its pass, landing after the capture, was
-                    // counted against the NEXT step's switch (Smooth to Distance read "forced 1",
-                    // 2026-11-13).
-                    || (self.recompute_rx[0].is_some()
-                        && matches!(
-                            ut.steps[ut.idx].kind,
-                            StepKind::Screen(
-                                Screen::MethodCostStripe
-                                    | Screen::MethodCostTrap
-                                    | Screen::MethodCostSmooth
-                                    | Screen::MethodCostDistance
-                                    | Screen::MethodCostDf32Stripe
-                                    | Screen::MethodCostDf32Trap
-                            )
-                        ));
-                if busy {
-                    ut.quiet_since = now;
+                ));
+        if busy {
+            ut.quiet_since = now;
+        }
+        ctx.input(|i| {
+            for e in &i.events {
+                match e {
+                    egui::Event::MouseWheel { .. } => ut.input_seen[0] += 1,
+                    egui::Event::PointerButton { pressed: true, .. } => ut.input_seen[1] += 1,
+                    _ => {}
                 }
-                ctx.input(|i| {
-                    for e in &i.events {
-                        match e {
-                            egui::Event::MouseWheel { .. } => ut.input_seen[0] += 1,
-                            egui::Event::PointerButton { pressed: true, .. } => ut.input_seen[1] += 1,
-                            _ => {}
-                        }
-                    }
-                });
-                let hold = self.harness.uitest_hold.as_ref();
-                let settling = busy || quiet_ms(now, ut.quiet_since, hold) < UITEST_QUIET_MS;
-                if !settling && now >= ut.settle_until {
-                    if let Some(v) = ut.second_value.take() {
-                        let exporting = Instant::now();
-                        ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
-                        self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
-                        match self.custom.clone().map(|c| c.with_params(&[(v, 0.0)])) {
-                            Some(Ok(c)) => self.apply_custom_formula_async(c, None),
-                            other => self.pending_toast = Some(format!("formula-value: {:?}", other.map(|o| o.err()))),
-                        }
-                        ut.settle_until = now + std::time::Duration::from_millis(1_500);
-                        ut.quiet_since = now;
-                    }
-                    // The first value's picture is up: export it, then play the tour.
-                    if let Some(text) = ut.tour_text.take() {
-                        let exporting = Instant::now();
-                        ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
-                        self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
-                        match crate::scripting::parse_tour_text(&text) {
-                            Ok(pb) => {
-                                self.begin_playback(pb);
-                                let why = self.perf.gpu_ran_why[0];
-                                ut.tour_seen = Some(TourSeen {
-                                    started: Some(Instant::now()),
-                                    passes: (why[0] + why[1]),
-                                    first_formula: self.custom.clone(),
-                                    ..Default::default()
-                                });
-                            }
-                            Err(e) => self.pending_toast = Some(format!("tour-values: {e}")),
-                        }
-                        (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
-                        ut.settle_until = now + std::time::Duration::from_millis(1_500);
-                        ut.quiet_since = now;
-                    }
-                    if std::mem::take(&mut ut.long_drag) {
-                        let exporting = Instant::now();
-                        ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
-                        self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
-                        self.uitest_queue_long_drag();
-                        self.harness.uitest_hold = UiHold::for_step(&ut.steps[ut.idx].kind);
-                        ctx.request_repaint();
+            }
+        });
+        let hold = self.harness.uitest_hold.as_ref();
+        let settling = busy || quiet_ms(now, ut.quiet_since, hold) < UITEST_QUIET_MS;
+        if !settling && now >= ut.settle_until {
+            if let Some(v) = ut.second_value.take() {
+                let exporting = Instant::now();
+                ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
+                self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
+                match self.custom.clone().map(|c| c.with_params(&[(v, 0.0)])) {
+                    Some(Ok(c)) => self.apply_custom_formula_async(c, None),
+                    other => self.pending_toast = Some(format!("formula-value: {:?}", other.map(|o| o.err()))),
+                }
+                ut.settle_until = now + std::time::Duration::from_millis(1_500);
+                ut.quiet_since = now;
+            }
+            // The first value's picture is up: export it, then play the tour.
+            if let Some(text) = ut.tour_text.take() {
+                let exporting = Instant::now();
+                ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
+                self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
+                match crate::scripting::parse_tour_text(&text) {
+                    Ok(pb) => {
+                        self.begin_playback(pb);
                         let why = self.perf.gpu_ran_why[0];
                         ut.tour_seen = Some(TourSeen {
                             started: Some(Instant::now()),
@@ -3361,85 +3370,106 @@ impl FractadyneApp {
                             first_formula: self.custom.clone(),
                             ..Default::default()
                         });
-                        (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
-                        ut.settle_until = now + std::time::Duration::from_millis(1_500);
-                        ut.quiet_since = now;
                     }
+                    Err(e) => self.pending_toast = Some(format!("tour-values: {e}")),
                 }
-                let ready = now >= ut.settle_until
-                    && match &ut.steps[ut.idx].kind {
-                        // ⚠**A SETTLED REFERENCE IS NOT A FINISHED PICTURE.** This waited only on
-                        // `ref_settled`, which says the bignum orbit has stopped changing — it says
-                        // nothing about whether the chunked PIXEL walk has drawn anything yet. At
-                        // 1e6 the walk needs minutes when the budget is wrong (see the adaptive-seed
-                        // bug in TODO.md, found by this very step), so the capture landed on a frame
-                        // where almost nothing had escaped: one flat color, graded "looks flat",
-                        // red on every build for weeks. The walk's own flags are already in `busy`,
-                        // so a live step now waits for the same quiet period every other step does —
-                        // still bounded by the hard cap, so a genuinely slow view still captures and
-                        // is still graded.
-                        StepKind::Live(v) => {
-                            (v.expect == RenderMode::Direct || ref_settled) && !settling
-                        }
-                        _ => !settling,
-                    };
-                if ready || now >= ut.hard_until {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
-                    ut.hard_until = now + std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS);
-                    ut.phase = Phase::Shot;
-                    // The screenshot shows THIS frame: its text is read once it is drawn.
-                    ut.capture_text = true;
-                    ut.text_items = None;
-                    ut.panel_atlas = None;
-                }
+                (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
+                ut.settle_until = now + std::time::Duration::from_millis(1_500);
+                ut.quiet_since = now;
             }
-            Phase::Shot => {
-                let shot = ctx.input(|i| {
-                    i.events.iter().find_map(|e| match e {
-                        egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                        _ => None,
-                    })
+            if std::mem::take(&mut ut.long_drag) {
+                let exporting = Instant::now();
+                ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
+                self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
+                self.uitest_queue_long_drag();
+                self.harness.uitest_hold = UiHold::for_step(&ut.steps[ut.idx].kind);
+                ctx.request_repaint();
+                let why = self.perf.gpu_ran_why[0];
+                ut.tour_seen = Some(TourSeen {
+                    started: Some(Instant::now()),
+                    passes: (why[0] + why[1]),
+                    first_formula: self.custom.clone(),
+                    ..Default::default()
                 });
-                if let Some(image) = shot {
-                    let step = ut.steps[ut.idx].clone();
-                    let recording = Instant::now();
-                    self.uitest_value_exports(&mut ut, &step);
-                    let res = self.uitest_record(&ut, &step, &image);
-                    self.uitest_save_value_pictures(&mut ut);
-                    // ⚠The formula steps' record exports the view, here on the UI thread, and an export
-                    // of a custom formula compiles its own pipelines first: over a second when
-                    // the driver has none of them cached. The app does neither, so that time is left
-                    // out of its frame, as its own compiles are. (Counted, a build's first walk
-                    // failed the log check: an RTX 3070's frame budget saw a 1.1 s frame its GPU
-                    // timing could not explain, 2026-11-30.) ⛔Not `ui_compile_ms` itself: this runs
-                    // before the frame's interval is measured, so that came off the one before.
-                    if step_exports_a_formula(&step.kind) {
-                        self.perf.startup_probe_ms += recording.elapsed().as_secs_f64() * 1000.0;
-                    }
-                    ut.results.push(res);
-                    ut.advance();
-                } else if Instant::now()
-                    >= shot_deadline(ut.hard_until, self.harness.uitest_hold.as_ref())
-                {
-                    // Reply never came — record a timeout (no image) and move on rather than hang.
-                    let step = ut.steps[ut.idx].clone();
-                    ut.results.push(timeout_result(&step));
-                    ut.advance();
-                }
-            }
-            Phase::Done => {
-                // The probe reads the bookmark the dual-formula-a step adds: a walk filtered by
-                // FRACTADYNE_UITEST_ONLY without that step has nothing for it to read.
-                if ut.steps.iter().any(|s| s.name == "dual-formula-a") {
-                    let probe = self.uitest_thumb_probe_result();
-                    ut.results.push(probe);
-                }
-                let code = self.uitest_finish(&ut);
-                crate::exit(code);
+                (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
+                ut.settle_until = now + std::time::Duration::from_millis(1_500);
+                ut.quiet_since = now;
             }
         }
+        let ready = now >= ut.settle_until
+            && match &ut.steps[ut.idx].kind {
+                // ⚠**A SETTLED REFERENCE IS NOT A FINISHED PICTURE.** This waited only on
+                // `ref_settled`, which says the bignum orbit has stopped changing — it says
+                // nothing about whether the chunked PIXEL walk has drawn anything yet. At
+                // 1e6 the walk needs minutes when the budget is wrong (see the adaptive-seed
+                // bug in TODO.md, found by this very step), so the capture landed on a frame
+                // where almost nothing had escaped: one flat color, graded "looks flat",
+                // red on every build for weeks. The walk's own flags are already in `busy`,
+                // so a live step now waits for the same quiet period every other step does —
+                // still bounded by the hard cap, so a genuinely slow view still captures and
+                // is still graded.
+                StepKind::Live(v) => {
+                    (v.expect == RenderMode::Direct || ref_settled) && !settling
+                }
+                _ => !settling,
+            };
+        if ready || now >= ut.hard_until {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            ut.hard_until = now + std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS);
+            ut.phase = Phase::Shot;
+            // The screenshot shows THIS frame: its text is read once it is drawn.
+            ut.capture_text = true;
+            ut.text_items = None;
+            ut.panel_atlas = None;
+        }
+    }
 
-        self.harness.uitest = Some(ut);
+    /// Capture the settled frame and record the step.
+    fn uitest_phase_shot(&mut self, ctx: &egui::Context, ut: &mut UiTest) {
+        let shot = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        });
+        if let Some(image) = shot {
+            let step = ut.steps[ut.idx].clone();
+            let recording = Instant::now();
+            self.uitest_value_exports(ut, &step);
+            let res = self.uitest_record(ut, &step, &image);
+            self.uitest_save_value_pictures(ut);
+            // ⚠The formula steps' record exports the view, here on the UI thread, and an export
+            // of a custom formula compiles its own pipelines first: over a second when
+            // the driver has none of them cached. The app does neither, so that time is left
+            // out of its frame, as its own compiles are. (Counted, a build's first walk
+            // failed the log check: an RTX 3070's frame budget saw a 1.1 s frame its GPU
+            // timing could not explain, 2026-11-30.) ⛔Not `ui_compile_ms` itself: this runs
+            // before the frame's interval is measured, so that came off the one before.
+            if step_exports_a_formula(&step.kind) {
+                self.perf.startup_probe_ms += recording.elapsed().as_secs_f64() * 1000.0;
+            }
+            ut.results.push(res);
+            ut.advance();
+        } else if Instant::now()
+            >= shot_deadline(ut.hard_until, self.harness.uitest_hold.as_ref())
+        {
+            // Reply never came — record a timeout (no image) and move on rather than hang.
+            let step = ut.steps[ut.idx].clone();
+            ut.results.push(timeout_result(&step));
+            ut.advance();
+        }
+    }
+
+    /// The walk's end: the thumbnail probe's result, then the report and the exit.
+    fn uitest_phase_done(&mut self, ut: &mut UiTest) {
+        // The probe reads the bookmark the dual-formula-a step adds: a walk filtered by
+        // FRACTADYNE_UITEST_ONLY without that step has nothing for it to read.
+        if ut.steps.iter().any(|s| s.name == "dual-formula-a") {
+            let probe = self.uitest_thumb_probe_result();
+            ut.results.push(probe);
+        }
+        let code = self.uitest_finish(ut);
+        crate::exit(code);
     }
 
     /// The `sheet-cell-is-the-view` probe: one atlas over view 0's texture at one size, three cells
@@ -7625,2667 +7655,103 @@ impl FractadyneApp {
     }
 
     fn uitest_open_screen(&mut self, ctx: &egui::Context, s: Screen) {
+        // One method a family of screens, each in harness/uitest/open_<family>.rs (hygiene stage
+        // 7f, HRN-02). Exhaustive: a screen with no arm fails to compile here.
         match s {
-            Screen::Home => {
-                // Reset to the full set — a fresh, recognizable home. Without this, a step after a
-                // deep live dive would inherit that (often black) camera instead of the fractal.
-                self.reset_view();
-                self.render_cfg.auto_iter = true;
-                self.dialogs.right_panel_open = false;
-                self.dialogs.minimap = false;
-            }
-            Screen::RightPanel => self.dialogs.right_panel_open = true,
-            Screen::Settings => {
-                self.dialogs.settings_open = true;
-                let other = "AMD Radeon RX 6800 XT".to_string();
-                self.worker_cards = Some(vec![(1, self.gpu_name.clone()), (2, other.clone())]);
-                self.worker_cards_rx = None;
-                // The same-card choice (the one every one-card machine can take), as the setting shows it in use.
-                self.render_cfg.worker_gpu = crate::gpu_worker::SAME_CARD.into();
-                self.worker_state =
-                    crate::gpu_worker::WorkerState::Running(tr!(app_worker_same_card, name = format!("{} · Vulkan", self.gpu_name)));
-            }
-            Screen::Minimap => self.dialogs.minimap = true,
-            Screen::LivePanelStrip | Screen::LivePanel | Screen::LivePanelFull | Screen::LivePanelHelp | Screen::LivePanelLanguage => {
-                self.uitest_set_live(ctx, 30.0);
-                self.blinken.size = match s {
-                    Screen::LivePanelStrip => crate::blinken::Size::Strip,
-                    Screen::LivePanel | Screen::LivePanelHelp => crate::blinken::Size::Panel,
-                    _ => crate::blinken::Size::Full,
-                };
-                if matches!(s, Screen::LivePanelHelp) {
-                    // The longest card (1,478 characters in English, 1,838 in German): the one that
-                    // could run off the screen in some language, which the text check would catch.
-                    self.blinken.pinned_help = Some("tiles");
-                }
-            }
-            Screen::Help => self.dialogs.help_open = true,
-            // The command palette, driven by its keys (design/command-palette.md §6): Ctrl+P, a
-            // frame for the field to take the focus, then what is typed, then Enter where the step
-            // runs one. Empty batches keep the window counted as focused between them.
-            Screen::PaletteOpen
-            | Screen::PaletteFind
-            | Screen::PaletteRun
-            | Screen::PaletteUnavailable
-            | Screen::PaletteLanguage
-            | Screen::PaletteEnglish
-            | Screen::PaletteReveal
-            | Screen::PaletteRevealInstead
-            | Screen::PaletteFlip
-            | Screen::PaletteRevealAutozoom
-            | Screen::PaletteRevealSettings
-            | Screen::PaletteRevealExport
-            | Screen::PaletteRevealOverlay
-            | Screen::PaletteRevealSpeed => {
-                let key = |k: egui::Key, modifiers: egui::Modifiers| egui::Event::Key {
-                    key: k,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers,
-                };
-                let typed = match s {
-                    Screen::PaletteFind => "minibrot",
-                    Screen::PaletteRun => "export im",
-                    Screen::PaletteUnavailable => "auto-zoom",
-                    Screen::PaletteLanguage => "galerie",
-                    Screen::PaletteEnglish => "gallery",
-                    Screen::PaletteReveal => "relief lighting",
-                    Screen::PaletteRevealInstead => "trap shape",
-                    Screen::PaletteFlip => "sound when",
-                    Screen::PaletteRevealAutozoom => "dive limit",
-                    Screen::PaletteRevealSettings => "series approx",
-                    Screen::PaletteRevealExport => "glitch",
-                    Screen::PaletteRevealOverlay => "opacity",
-                    // Its switch's name and its own: three other rows say "Speed" too.
-                    Screen::PaletteRevealSpeed => "glow speed",
-                    _ => "",
-                };
-                if matches!(
-                    s,
-                    Screen::PaletteReveal
-                        | Screen::PaletteRevealInstead
-                        | Screen::PaletteRevealAutozoom
-                        | Screen::PaletteRevealOverlay
-                        | Screen::PaletteRevealSpeed
-                ) {
-                    // The sections as they are, put back once the step is done (`uitest_close_all`).
-                    self.harness.uitest_sections = Some(self.panel_sections.open.clone());
-                    self.dialogs.right_panel_open = true;
-                }
-                if let Screen::PaletteRevealAutozoom | Screen::PaletteRevealOverlay | Screen::PaletteRevealSpeed = s {
-                    // The section the row now lives in closed, applied at the panel's next
-                    // drawing, so the reveal has to open it.
-                    use crate::ui::command_palette::Section;
-                    let sec = match s {
-                        Screen::PaletteRevealAutozoom => Section::Navigate,
-                        Screen::PaletteRevealOverlay => Section::Overlays,
-                        _ => Section::Effects,
-                    };
-                    self.panel_sections.open.insert(sec.key().to_string(), false);
-                    self.panel_sections.applied = false;
-                }
-                if matches!(s, Screen::PaletteFlip) {
-                    self.harness.uitest_finish_sound = Some(self.render_cfg.finish_sound);
-                }
-                if matches!(s, Screen::PaletteOpen) {
-                    // Two recent entries, so the screen shows the list an empty field opens on.
-                    self.cmd_palette.recent =
-                        vec!["file.export".into(), "tools.find-minibrot".into()];
-                }
-                if matches!(s, Screen::PaletteUnavailable) {
-                    // Auto-zoom steers one view: in the dual view it cannot run, and says why.
-                    self.set_show_mode(crate::ShowMode::Both);
-                }
-                let q = &mut self.harness.uitest_keys;
-                q.push_back(vec![key(egui::Key::P, egui::Modifiers::COMMAND)]);
-                q.push_back(Vec::new());
-                q.push_back(Vec::new());
-                if !typed.is_empty() {
-                    q.push_back(vec![egui::Event::Text(typed.into())]);
-                    q.push_back(Vec::new());
-                }
-                if matches!(
-                    s,
-                    Screen::PaletteRun
-                        | Screen::PaletteUnavailable
-                        | Screen::PaletteReveal
-                        | Screen::PaletteRevealInstead
-                        | Screen::PaletteRevealAutozoom
-                        | Screen::PaletteRevealSettings
-                        | Screen::PaletteRevealExport
-                        | Screen::PaletteRevealOverlay
-                        | Screen::PaletteRevealSpeed
-                ) {
-                    q.push_back(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
-                    q.push_back(Vec::new());
-                }
-                if matches!(s, Screen::PaletteFlip) {
-                    q.push_back(vec![key(egui::Key::Enter, egui::Modifiers::COMMAND)]);
-                    q.push_back(Vec::new());
-                }
-                q.push_back(Vec::new());
-            }
-            // Three animations at once, each at its own speed (stage B5): the relief light turning at
-            // 0.04 turns a second, the glow's bands flowing at 0.02 cycles, the palette at 0.01, each
-            // from 0 so what each has run reads back whole. Effects open on their Speed rows.
-            Screen::AnimationSpeeds => {
-                self.harness.uitest_animations.get_or_insert(crate::harness::modes::HeldAnimations {
-                    palette: (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset),
-                    light: (
-                        self.effects.light,
-                        self.effects.light_anim,
-                        self.effects.light_angle,
-                        self.anim.light_spin_speed,
-                    ),
-                    glow: (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed),
-                    orbit: None,
-                    trap: None,
-                });
-                self.dialogs.right_panel_open = true;
-                self.dialogs.uitest_effects_open = Some(true);
-                self.dialogs.uitest_effects_scroll = true;
-                (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset) =
-                    (crate::PaletteAnim::Forward, 0.01, 0.0);
-                (self.effects.light, self.effects.light_anim, self.effects.light_angle, self.anim.light_spin_speed) =
-                    (true, true, 0.0, 0.04);
-                (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed) =
-                    (true, true, 0.0, 0.02);
-            }
-            // Pause all (stage B10, design/command-palette.md §4.10): animations running a moment, P,
-            // held for the rest of the step (`animating-pause`), or for 30 frames and then P again
-            // (the others). One key batch a frame, as the palette steps feed theirs.
-            Screen::AnimatingPause | Screen::AnimatingResume | Screen::AnimatingMasses | Screen::AnimatingLife => {
-                self.harness.uitest_held_clocks = None;
-                self.anim.held = crate::animating::Held::default();
-                match s {
-                    Screen::AnimatingMasses => {
-                        // The figure eight playing on the home view, as `mass-motion-play` has it.
-                        use fractadyne_core::masses::motion::{Motion, Preset};
-                        self.set_show_mode(crate::ShowMode::Set);
-                        self.set_fractal(crate::FractalKind::Mandelbrot);
-                        let eight = Preset::Eight.setup();
-                        let motion = Motion { t: MASS_MOTION_T, ..*eight.motion() };
-                        self.masses = Some(eight.with_motion(motion));
-                        self.mass_play.speed = crate::mass_motion::SPEED_DEFAULT;
-                        self.play_masses(true);
-                        self.invalidate_refs();
-                    }
-                    Screen::AnimatingLife => {
-                        self.life_open_library("Gosper glider gun");
-                        self.life.playing = true;
-                    }
-                    _ => {
-                        // Five at once, from 0: the palette, the light, the glow, the orbit's dot, and
-                        // the sine wave trap's phase under the Orbit trap method.
-                        self.harness.uitest_animations.get_or_insert(crate::harness::modes::HeldAnimations {
-                            palette: (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset),
-                            light: (
-                                self.effects.light,
-                                self.effects.light_anim,
-                                self.effects.light_angle,
-                                self.anim.light_spin_speed,
-                            ),
-                            glow: (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed),
-                            orbit: Some((self.anim.show_orbits, self.anim.orbit_anim)),
-                            trap: Some((
-                                self.coloring.color_method,
-                                self.coloring.trap_type,
-                                self.coloring.trap_place,
-                                self.coloring.trap_phase_anim,
-                                self.anim.trap_phase_speed,
-                            )),
-                        });
-                        (self.anim.palette_anim, self.anim.palette_anim_speed, self.coloring.offset) =
-                            (crate::PaletteAnim::Forward, 0.15, 0.0);
-                        (self.effects.light, self.effects.light_anim, self.effects.light_angle, self.anim.light_spin_speed) =
-                            (true, true, 0.0, 0.15);
-                        (self.effects.de, self.effects.de_anim, self.effects.de_phase, self.anim.glow_flow_speed) =
-                            (true, true, 0.0, 0.15);
-                        (self.anim.show_orbits, self.anim.orbit_anim, self.anim.orbit_phase) = (true, true, 0.0);
-                        self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                        self.coloring.trap_type = crate::TrapType::Sine;
-                        self.coloring.trap_place = crate::TrapPlace::DEFAULT;
-                        (self.coloring.trap_phase_anim, self.anim.trap_phase_speed) = (true, 0.15);
-                    }
-                }
-                self.dialogs.right_panel_open = true;
-                // The status bar's list open on the paused step, so its screenshot shows it.
-                if matches!(s, Screen::AnimatingPause) {
-                    ctx.memory_mut(|m| m.open_popup(egui::Id::new("fractadyne.animating")));
-                }
-                let p = || {
-                    vec![egui::Event::Key {
-                        key: egui::Key::P,
-                        physical_key: None,
-                        pressed: true,
-                        repeat: false,
-                        modifiers: egui::Modifiers::NONE,
-                    }]
-                };
-                let q = &mut self.harness.uitest_keys;
-                q.extend(std::iter::repeat_with(Vec::new).take(15));
-                q.push_back(p());
-                if !matches!(s, Screen::AnimatingPause) {
-                    q.extend(std::iter::repeat_with(Vec::new).take(30));
-                    q.push_back(p());
-                }
-                q.push_back(Vec::new());
-            }
-            // Turn off extras (stage B11, design/command-palette.md §4.11).
-            Screen::ExtrasPlain
-            | Screen::ExtrasOn
-            | Screen::ExtrasOff
-            | Screen::ExtrasBackOn
-            | Screen::ExtrasAnimations
-            | Screen::ExtrasLife
-            | Screen::ExtrasDropped
-            | Screen::ExtrasPalette => self.uitest_extras_setup(s),
-            // A menu of the bar, opened by a click on its title once the bar has been drawn (stage
-            // A3): the title's place is the last frame's, and an event aimed at one not drawn yet is
-            // dropped.
-            Screen::Menu(_) | Screen::MenuSwitch | Screen::MenuCommand => {
-                use crate::life_view::PanelSpot::{MenuItem, MenuTitle};
-                use crate::ui::command_palette::Cmd;
-                use crate::UiPointer::{Gone, SpotMove, SpotPress, SpotRelease};
-                self.uitest_open_screen(ctx, Screen::Home);
-                let (title, item) = match s {
-                    Screen::Menu(i) => (i, None),
-                    Screen::MenuSwitch => (2, Some(Cmd::Minimap)),
-                    _ => (6, Some(Cmd::Diagnostics)),
-                };
-                self.dialogs.minimap = false;
-                self.harness.uitest_menu_target = item;
-                self.perf.layout.menu_item = None;
-                let mut q: std::collections::VecDeque<_> = std::iter::repeat_n(Gone, 10).collect();
-                q.extend([SpotMove(MenuTitle(title)), SpotPress(MenuTitle(title)), SpotRelease(MenuTitle(title))]);
-                if item.is_some() {
-                    // Once the menu has drawn the item where the click goes.
-                    q.extend(std::iter::repeat_n(Gone, 10));
-                    q.extend([SpotMove(MenuItem), SpotPress(MenuItem), SpotRelease(MenuItem)]);
-                }
-                self.harness.uitest_pointer = q;
-            }
-            // A section the session kept closed: as at start-up, the panel's first drawing applies
-            // it (design/command-palette.md §4.7). Navigate is open before the step.
-            Screen::PanelSectionsKept => {
-                self.harness.uitest_sections = Some(self.panel_sections.open.clone());
-                self.dialogs.right_panel_open = true;
-                self.panel_sections.open.insert(
-                    crate::ui::command_palette::Section::Navigate
-                        .key()
-                        .to_string(),
-                    false,
-                );
-                self.panel_sections.applied = false;
-            }
-            Screen::HelpExpressions => {
-                self.dialogs.help_section =
-                    crate::help::section_index(crate::help::EXPRESSIONS_SECTION);
-                self.dialogs.help_open = true;
-            }
-            Screen::HelpMasses => {
-                self.dialogs.help_section =
-                    crate::help::section_index(crate::help::FRACTALS_SECTION);
-                self.dialogs.help_scroll_to_end = true;
-                self.dialogs.help_open = true;
-            }
-            Screen::HelpAcknowledgments => {
-                self.dialogs.help_section =
-                    crate::help::section_index(crate::help::ACKNOWLEDGMENTS_SECTION);
-                self.dialogs.help_scroll_to_end = true;
-                self.dialogs.help_open = true;
-            }
-            Screen::Welcome => self.dialogs.welcome_open = true,
-            Screen::SecondDevicePrompt => {
-                self.dialogs.second_device_prompt = Some(tr!(app_worker_same_card, name = format!("{} · Vulkan", self.gpu_name)));
-            }
-            Screen::IterationQuarantine => {
-                // The 2026-09-10 shape: auto-iterations from a base of 10,000,000 at a deep minibrot.
-                // Through the one path a launch takes, then the walk's own setting put back.
-                let saved = (self.render_cfg.max_iter, self.render_cfg.auto_iter);
-                let _ = self.apply_session_outcome(crate::session_outcome::SessionOutcome {
-                    end: crate::session_outcome::SessionEnd::DeviceLost,
-                    at_log2mag: 269.0,
-                    ask: crate::session_outcome::Ask { max_iter: 10_000_000, auto_iter: true },
-                    admitted_budget: Some(400_000_000),
-                    mode_rate: None,
-                });
-                (self.render_cfg.max_iter, self.render_cfg.auto_iter) = saved;
-            }
-            Screen::Bookmarks => self.dialogs.bookmarks_open = true,
-            Screen::BenchConfig => self.dialogs.bench_dialog_open = true,
-            Screen::BenchResults => {
-                // Synthetic fixture so the populated results layout (Copy/Save/Run-again) renders.
-                self.bench.report = Some(
-                    "Fractadyne benchmark (synthetic UI-test fixture)\n\
-                     iterate  12.3 ms   color  1.1 ms   1920x1080 ss1\n\
-                     (values are placeholder — this screen validates layout, not perf)"
-                        .to_string(),
-                );
-                self.dialogs.bench_open = true;
-            }
-            Screen::Gallery => {
-                // ⚠**Opening the window is not opening the gallery.** `scan_gallery` runs from the
-                // menu item, the toolbar button and Refresh — every real way in — but not from
-                // setting `open`, so this step screenshotted an empty pane reading "No Fractadyne
-                // images in this folder" even on a machine with a folder full of them. It could
-                // not have caught a regression in the entry list, the thumbnails, the sort or the
-                // metadata filter: the only state it ever rendered was the empty one.
-                self.gallery.open = true;
-                self.scan_gallery();
-            }
-            Screen::Goto => {
-                self.goto.open = true;
-                // Show the POLAR entry mode — the newer, busier half of the dialog (mode toggle +
-                // offset/radius/angle fields + unit selector); the plain x/y mode is trivial.
-                self.goto.polar = true;
-                self.goto.polar_x0 = "-0.5".into();
-                self.goto.polar_r = "0.25".into();
-                self.goto.polar_theta = "45".into();
-            }
-            Screen::GotoError => {
-                self.goto.open = true;
-                self.goto.polar = false;
-                self.goto.x = "\u{2212}0.5 + 0,25\u{d7}cos(pi/4)".into(); // − and , and ×
-                self.goto.y = "0.25i".into();
-                self.goto.zoom = "abc".into();
-                self.apply_goto(); // fails, and leaves its verdict in the dialog
-            }
-            Screen::SnapshotChoice => self.dialogs.snapshot_choice_open = true,
-            Screen::BackendNotice => {
-                let dir = std::path::Path::new("C:\\Users\\you\\Downloads\\fractadyne-accelerated");
-                self.dialogs.backend_notice = Some(fractadyne_core::mpfr_missing_message(Some(dir)));
-                self.dialogs.backend_notice_suppress = false;
-            }
-            Screen::SnapshotScreen => {
-                let dir = std::env::temp_dir().join("fractadyne-uitest-snapshots");
-                let _ = std::fs::create_dir_all(&dir);
-                self.export.last_dir = Some(dir);
-                self.quick_screenshot();
-            }
-            Screen::MisiurewiczExplorer => self.open_misiurewicz_explorer(),
-            Screen::MisiurewiczJump => {
-                self.open_misiurewicz_explorer();
-                self.misi.uitest_jump = true;
-            }
-            // ⚠⚠**Through `open_share`, not by flipping the flag.** Setting `share.open`
-            // directly opened the window with an EMPTY text box, so every walk since this step
-            // existed has photographed the chrome around a control carrying no data — the one
-            // failure a screenshot gate is least able to notice, because the window IS there.
-            Screen::Share => self.open_share(),
-            Screen::Report => self.report.open = true,
-            // Opened only — the walk must NOT start a test. A self-test child inside the UI walk
-            // would contend for the same GPU the walk is rendering with, and turn a UI check into
-            // a flaky performance test.
-            Screen::Diagnostics => self.diagnostics.open = true,
-            Screen::Export | Screen::ExportJpg | Screen::ExportAvif | Screen::ExportGif => {
-                self.export.open = true;
-                self.export.format = match s {
-                    Screen::ExportJpg => crate::ExportFormat::Jpeg,
-                    Screen::ExportAvif => crate::ExportFormat::Avif,
-                    Screen::ExportGif => crate::ExportFormat::Gif,
-                    _ => crate::ExportFormat::Png,
-                };
-                // A two-card machine, so the walk photographs "Use all graphics cards".
-                self.worker_cards = Some(vec![(1, self.gpu_name.clone()), (2, "AMD Radeon RX 6800 XT".into())]);
-                self.worker_cards_rx = None;
-            }
-            Screen::ScriptExport => self.dialogs.script_export_open = true,
-            // ⚠⚠Seeded: opening the flag alone photographed an EMPTY screen and passed — the
-            // dialog read its tour from the player, and the walk plays none (found 2026-10-04).
-            Screen::TourRender => self.uitest_seed_tour_render(),
-            Screen::ZoomVideo => self.uitest_seed_zoom_video(),
-            Screen::ZoomVideoRefused => self.uitest_seed_zoom_video_refused(),
-            Screen::ZoomVideoAbout => self.uitest_seed_zoom_video_about(),
-            Screen::ZoomVideoStats => self.uitest_seed_zoom_video_stats(),
-            Screen::ZoomVideoPeriod => self.uitest_seed_zoom_video_period(),
-            Screen::ZoomVideoAngle => self.uitest_seed_zoom_video_angle(),
-            Screen::FarmClient => self.uitest_seed_farm_client(),
-            Screen::FarmClientGpus => self.uitest_seed_farm_client_gpus(),
-            Screen::FarmClientFind => self.uitest_seed_farm_client_find(),
-            Screen::FarmController => self.uitest_seed_farm_controller(),
-            Screen::FarmControllerZoom => self.uitest_seed_farm_controller_zoom(false),
-            Screen::FarmControllerZoomAssembling => self.uitest_seed_farm_controller_zoom(true),
-            Screen::ResetConfirm => self.dialogs.reset_confirm_open = true,
-            Screen::TxtChoice => self.dialogs.pending_txt = Some(txt_seed(true)),
-            Screen::TxtUnreadable => self.dialogs.pending_txt = Some(txt_seed(false)),
-            Screen::Languages => self.language.window_open = true,
-            Screen::OrbitCache => {
-                // The walk runs as a task invocation, so the cache is OFF and empty. Point it at
-                // a scratch directory holding one real (shallow) orbit for the duration, so the
-                // window photographs the populated layout. `uitest_close_all` restores nothing
-                // here on purpose: the walk's config dir is a throwaway, and the store is put
-                // back when the process ends.
-                let scratch = std::env::temp_dir().join("fractadyne-uitest-orbits");
-                let _ = std::fs::remove_dir_all(&scratch);
-                crate::refcache_persist::set_dir_override(Some(scratch));
-                crate::refcache_persist::set_enabled(true);
-                let mut vp = fractadyne_core::Viewport::new(256.0, 256.0);
-                vp.set_center_log2mag(
-                    fractadyne_core::parse_bf(crate::harness::corpus_view::SEAHORSE_RE_37).unwrap(),
-                    fractadyne_core::parse_bf(crate::harness::corpus_view::SEAHORSE_IM).unwrap(),
-                    100.0,
-                );
-                if let Some(inp) = self.export_reference_inputs_for(
-                    &vp,
-                    false,
-                    crate::render::IterBudget { max_iter: 20_000, auto_iter: false },
-                ) {
-                    crate::render::selfcheck::seed_orbit_cache_for_uitest(inp);
-                }
-                self.dialogs.orbit_cache_open = true;
-            }
-            Screen::Notice => {
-                self.dialogs.notice = Some((
-                    "UI-test notice".to_string(),
-                    "This is the generic titled-message dialog, shown by the UI walk.".to_string(),
-                ));
-            }
-            Screen::SpeedNotice => {
-                self.dialogs.speed_notice = Some(crate::render::speed_probe::SpeedNotice::Checking);
-            }
-            Screen::ExportNotice => {
-                self.dialogs.export_notice = true;
-            }
-            // Dual view, first formula. `set_fractal` resets the view to that formula's own
-            // default center, which is the state a user is in after picking from the dropdown.
-            Screen::DualFormulaA => {
-                // The REPORTER'S SETTINGS, not the defaults. This matters: the settle grid arms
-                // far more eagerly under an EXPLICIT iteration count ("an explicit count arms
-                // whenever the view is settled, converged or not"), and a completed grid is the
-                // precondition for a pane that holds instead of redrawing. Auto-iter — the
-                // harness default — waits for budget convergence and so may never be sitting in
-                // the state the report describes.
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 30_000;
-                self.render_cfg.aa = 2;
-                self.coloring.normalize_live = true;
-                self.coloring.transfer = fractadyne_core::coloring::Transfer::Log;
-                self.set_fractal(crate::FractalKind::BurningShip);
-                self.set_show_mode(crate::ShowMode::Both);
-                // Regression probe (field report 2026-09-01): a bookmark added IN DUAL VIEW must
-                // still capture a real thumbnail. The dual path used to return before writing
-                // `central_rect_px`, so a dual-since-launch session cropped every thumbnail to a
-                // 1x1 chrome pixel. The capture rides this step's ordinary frames; the verdict
-                // (file exists, decodes, is not degenerate) and the cleanup happen at finish.
-                self.add_bookmark("uitest-thumb-probe");
-            }
-            // ...and now switch the formula WITHOUT touching the canvas. Nothing else changes:
-            // still dual, still settled. This is the reported gesture exactly.
-            Screen::DualFormulaB => self.set_fractal(crate::FractalKind::Celtic),
-            // Both panes at home at `dual-formula-a`'s iterations and anti-aliasing: the second has
-            // passes to run. (`uitest_frame` closes it, on the frame after one ran.)
-            Screen::DualCloseMidPass => {
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 30_000;
-                self.render_cfg.aa = 2;
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.set_show_mode(crate::ShowMode::Both);
-                self.perf.view_gen = [self.perf.frame_idx + 1, self.perf.frame_idx + 1];
-            }
-            Screen::DualReopen => {
-                self.set_show_mode(crate::ShowMode::Both);
-                self.perf.view_gen = [self.perf.frame_idx + 1, self.perf.frame_idx + 1];
-            }
-            // A detailed single view, reached the ordinary way, and left to settle completely —
-            // a COMPLETED tile grid is the precondition for the bug.
-            Screen::MinimapBase => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Buffalo);
-                // ⚠⚠A TILED SETTLE IS THE PRECONDITION, and forcing it took two attempts.
-                // The default budget rendered the frame in one cheap dispatch — `tiling=false,
-                // geo=None` under FRACTADYNE_TRACE=tile — so no grid existed to go stale and the
-                // check passed at meanD 0.0 while proving nothing. Raising the budget under
-                // AUTO-iter did not help either: the live cap held the dispatch at gpu_iter=3173,
-                // and an auto-budgeted view only arms a grid once its budget has CONVERGED.
-                // An EXPLICIT count arms whenever the view is settled, which is the state the
-                // report was in. `tiled` below asserts it actually happened.
-                // ⚠What arms the grid is the EXPLICIT count, not a large one: `!auto_iter` arms
-                // whenever the view is settled. The reporter's 400,000 made the settle so long it
-                // could not finish inside the step's cap, so the capture raced it and the check
-                // read 2.8, 3.1, 6.6 and 14.6 across runs of one build. 50,000 still tiles (the
-                // `tiled` assertion proves it) and settles with room to spare.
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 50_000;
-                self.render_cfg.aa = 2;
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(-0.139_634_789_365_238, 64),
-                    fractadyne_core::BigFloat::from_f64(0.450_279_899_250_188, 64),
-                    24.0,
-                );
-                self.pointer.settle_t = [-1.0e9, -1.0e9]; // settled, not interacting
-            }
-            // EXACTLY what the minimap's drag does, and nothing else: move the center, cancel the
-            // glide. No settle_t, no invalidate — that omission IS the bug under test.
-            Screen::MinimapPan => {
-                // THE REAL ACTION, not a copy of it: `minimap_pan` is what a drag on the overview
-                // map calls. Re-implementing the gesture here would have tested the harness.
-                let (cw, _) = self.viewport.complex_span();
-                // ⚠The SAME clock `settle_t` is compared against — `ctx.input().time`, seconds
-                // since start. A frame counter would read as an interaction that never ends.
-                let now = ctx.input(|i| i.time);
-                self.minimap_pan(cw * 0.35, 0.0, now);
-            }
-            // Same viewport, but now say the view was touched, which forces an honest full
-            // re-render. Whatever this draws is what the step before it SHOULD have drawn.
-            Screen::MinimapPanVerify => {
-                self.perf.view_gen = [self.perf.frame_idx + 1, self.perf.frame_idx + 1];
-            }
-            // The maintainer's settings, but Stripe where the maintainer had Decomposition (orbit
-            // statistics: no chunked walk; Decomposition walks since coloring plan B8, and then the
-            // settle needs no grid and the step tests nothing), AUTO
-            // iterations; 8× AA where the maintainer had 4×. ⚠Auto, as the maintainer's were: an explicit count bounds every
-            // dispatch by its own ceiling (`EXPLICIT_STEPS_CEIL`), the held texture's too, and a
-            // build with the defect passed under it. ⚠Seahorse valley at the period-2 cusp, not the
-            // maintainer's spot: there the auto count settled near 3,300, the budget reached the
-            // dispatch ceiling (7.48e10 on the RTX 3080) in the full walk, the 16-sample settle fit
-            // one dispatch, the grid stepped aside, and the check had nothing to test. Here the
-            // cusp's slow pixels take the count to ~8,100, and at 64 samples a pixel the settle
-            // (~1.9e11) stays past the ceiling whatever the budget learned (at 16 it was ~4.6e10).
-            // A drag frame takes one sample, so the AA costs the drag nothing. The check asserts the
-            // grid at the press.
-            // ⚠The grid must STILL be in force at the drag: the held texture's budget is unbounded
-            // only while the settled frame exceeds the budget. At 2× AA the budget grew to cover
-            // the whole frame, the grid stepped aside, and a build with the defect passed. The
-            // maintainer's 4× keeps the settle (16 samples a pixel) far past the explicit ceiling;
-            // a drag frame takes one sample, so even the defect's unbounded drag passes stay small.
-            // ⚠IN THE DUAL VIEW, as the maintainer's was: a single view's first drag frame is not yet
-            // a reprojection (its `interacting` is the frame before's), so it renders, and its
-            // finite admission replaces the grid's unbounded `frozen_budget` before any drag frame
-            // reads it; the dual view's drag reprojects from its first frame (`nav_and_draw`).
-            Screen::PanDragBase => {
-                self.set_show_mode(crate::ShowMode::Both);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.auto_iter = true;
-                self.render_cfg.max_iter = 20_000;
-                self.render_cfg.aa = 8;
-                self.coloring.color_method = crate::ColorMethod::Stripe;
-                // `palette-aa` left its map fixed (the default is live).
-                self.coloring.normalize_live = true;
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(-0.75, 64),
-                    fractadyne_core::BigFloat::from_f64(0.02, 64),
-                    30.0,
-                );
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-            }
-            // A drag across the set's pane (the dual view's left) through egui's input, one event a
-            // frame: down, 30 moves left and down (the maintainer's dx -52, dy 138 a frame, scaled),
-            // up.
-            Screen::PanDrag => {
-                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
-                let at = |k: usize| (0.25 - 0.004 * k as f32, 0.35 + 0.01 * k as f32);
-                let mut q = std::collections::VecDeque::new();
-                q.push_back(ViewMove(0.25, 0.35));
-                q.push_back(ViewPress(0.25, 0.35));
-                for k in 1..=30 {
-                    let (x, y) = at(k);
-                    q.push_back(ViewMove(x, y));
-                }
-                let (x, y) = at(30);
-                q.push_back(ViewRelease(x, y));
-                self.harness.uitest_pointer = q;
-            }
-            Screen::TrapTailFit => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.dialogs.right_panel_open = true;
-                self.viewport.rotation = 0.0;
-                self.render_cfg.aa = 1;
-                let v = crate::harness::corpus_view::corpus_view(crate::harness::corpus_view::DIVE_1E77);
-                (self.render_cfg.auto_iter, self.render_cfg.max_iter) = (false, v.iters);
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.trap_type = crate::TrapType::Point;
-                self.coloring.trap_place = crate::TrapPlace::DEFAULT;
-                (self.coloring.trap_tail, self.coloring.trap_tail_len) = (true, 256);
-                self.viewport.set_center_log2mag(v.re, v.im, v.log2mag);
-                self.invalidate_refs();
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-                self.ask_trap_fit();
-            }
-            // From the bottom of the panel, as someone left it there: the formula's sliders, at its
-            // top, must come into view with the formula. (The full walk's earlier steps leave the panel
-            // scrolled, and all four steps failed in it with nothing on screen to drag, 2026-11-30.)
-            Screen::FormulaSliderBase | Screen::FormulaSliderDeepBase => {
-                let deep = matches!(s, Screen::FormulaSliderDeepBase);
-                self.uitest_scroll_panel_down(ctx);
-                self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
-            }
-            Screen::FormulaValue => {
-                self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false);
-                self.render_cfg.max_iter = 20_000;
-            }
-            Screen::FormulaSliderEditor => {
-                self.open_formula_dialog();
-                self.formula_dialog.textbook = false;
-                self.formula_dialog.source = UITEST_SLIDER_EDITOR.into();
-                self.formula_dialog.params[0] = ("0.2".into(), "0".into());
-                self.formula_dialog.params[1] = ("1".into(), "0".into());
-            }
-            Screen::FormulaValueSections => self.uitest_show_slider_formula(UITEST_VALUE_SECTIONS, false),
-            // The tour's first picture; `uitest_frame` starts the tour once it is up.
-            Screen::TourValuesHome => self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false),
-            Screen::TourValuesDeep => self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true),
-            // The same for a long drag, with the sliders in view (see `FormulaSliderBase`).
-            Screen::FormulaSliderLong | Screen::FormulaSliderDeepLong => {
-                let deep = matches!(s, Screen::FormulaSliderDeepLong);
-                self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
-            }
-            Screen::FormulaSliderDeepInside => self.uitest_show_slider_formula(UITEST_SLIDER_INSIDE, true),
-            Screen::FormulaSliderDeepSlow | Screen::FormulaSliderDeepHeld => {
-                self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true)
-            }
-            Screen::FormulaSliderDeepDual => {
-                self.uitest_show_slider_formula(UITEST_SLIDER_DEEP, true);
-                self.set_show_mode(crate::ShowMode::Both);
-            }
-            Screen::FormulaSliderDeepFe => {
-                self.uitest_show_slider_formula(UITEST_SLIDER_FE, true);
-                let v = crate::harness::corpus_view::corpus_view(crate::harness::corpus_view::DEEP_9E43);
-                self.render_cfg.max_iter = v.iters;
-                self.viewport.set_center_log2mag(v.re, v.im, v.log2mag);
-                self.invalidate_refs();
-            }
-            Screen::FormulaSliceFlat | Screen::FormulaSliceParam | Screen::FormulaSliceStart => {
-                use fractadyne_core::ir::slice::Axis;
-                self.uitest_show_slider_formula(UITEST_SLIDER_HOME, false);
-                let axis = if matches!(s, Screen::FormulaSliceStart) { Axis::Start } else { Axis::Param(0) };
-                let mut slice = crate::formula_slice::Slice::flat(axis, self.center_anchor());
-                if !matches!(s, Screen::FormulaSliceFlat) {
-                    slice.slope = UITEST_SLICE_SLOPE;
-                }
-                let params = self.custom.as_ref().map(|c| c.params.clone()).unwrap_or_default();
-                self.set_formula_slice(Some(slice), &params, ctx);
-            }
-            // Down on the track where its value is, 20 small moves, one long one to where it is let go.
-            // ⚠The base's formula and view again: every step begins on Mandelbrot
-            // (`uitest_close_all`), and a drag without them drew that instead.
-            Screen::FormulaSlider | Screen::FormulaSliderDeep => {
-                use crate::UiPointer::{FormulaTrackMove, FormulaTrackPress, FormulaTrackRelease};
-                // (Not from the panel's bottom: the same formula again doesn't scroll it, by design.)
-                let deep = matches!(s, Screen::FormulaSliderDeep);
-                self.uitest_show_slider_formula(if deep { UITEST_SLIDER_DEEP } else { UITEST_SLIDER_HOME }, deep);
-                let (from, to) = UITEST_SLIDER_DRAG;
-                let mut q: std::collections::VecDeque<_> = [FormulaTrackMove(from), FormulaTrackPress(from)].into_iter().collect();
-                q.extend((1..=20).map(|k| FormulaTrackMove(from - 0.01 * k as f32)));
-                q.extend([FormulaTrackMove(to), FormulaTrackRelease(to)]);
-                self.harness.uitest_dial_seen = None;
-                self.harness.uitest_dial_waits = 0;
-                self.harness.uitest_pointer = q;
-            }
-            Screen::TurnedLiveBase | Screen::TurnedLive => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                // One sample a pixel, a fixed count, Smooth on the fixed map, no light: the live
-                // frame and an export of it then differ only by how each is drawn.
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 2_000;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.normalize_live = false;
-                self.effects.light = false;
-                self.dialogs.minimap = false;
-                self.click_zoom = false;
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(-0.743_643_887_037_158_7, 64),
-                    fractadyne_core::BigFloat::from_f64(0.131_825_904_205_311_9, 64),
-                    300.0,
-                );
-                self.viewport.rotation = if matches!(s, Screen::TurnedLive) { TURNED_DEG } else { 0.0 };
-                self.invalidate_refs();
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-            }
-            Screen::TurnedDrag => {
-                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
-                let ((x0, y0), (x1, y1)) = TURNED_DRAG;
-                let mut q = std::collections::VecDeque::new();
-                q.push_back(ViewMove(x0, y0));
-                q.push_back(ViewPress(x0, y0));
-                for k in 1..=15 {
-                    let f = k as f32 / 15.0;
-                    q.push_back(ViewMove(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
-                }
-                q.push_back(ViewRelease(x1, y1));
-                self.harness.uitest_pointer = q;
-            }
-            Screen::TurnedClick => {
-                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
-                self.click_zoom = true;
-                self.click_zoom_snap = false;
-                self.render_cfg.snap_zoom = false;
-                self.render_cfg.click_zoom_factor = TURNED_CLICK_FACTOR;
-                let (x, y) = TURNED_CLICK;
-                self.harness.uitest_pointer = [ViewMove(x, y), ViewPress(x, y), ViewRelease(x, y)].into_iter().collect();
-            }
-            Screen::TurnedDial | Screen::TurnedDialReset => {
-                use crate::UiPointer::{ViewDialMove as M, ViewDialPress as P, ViewDialRelease as R};
-                self.dialogs.right_panel_open = true;
-                self.dialogs.uitest_navigate_scroll = true;
-                self.dialogs.minimap = false;
-                let mut q = Vec::new();
-                if matches!(s, Screen::TurnedDial) {
-                    self.viewport.rotation = 0.0;
-                    q.extend([M(0.02, 0.5); 6]);
-                    q.extend([P(0.02, 0.5), R(0.02, 0.5)]);
-                } else {
-                    q.extend([M(0.9, 0.5); 6]);
-                    q.extend([P(0.9, 0.5), R(0.9, 0.5), P(0.9, 0.5), R(0.9, 0.5)]);
-                }
-                self.harness.uitest_pointer = q.into_iter().collect();
-                self.harness.uitest_dial_seen = None;
-                self.harness.uitest_dial_waits = 0;
-            }
-            Screen::TurnedCtrlDrag => {
-                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
-                self.harness.uitest_modifiers = egui::Modifiers::COMMAND;
-                let ((x0, y0), (x1, y1)) = TURNED_CTRL_DRAG;
-                let mut q = std::collections::VecDeque::new();
-                q.push_back(ViewMove(x0, y0));
-                q.push_back(ViewPress(x0, y0));
-                for k in 1..=20 {
-                    let f = k as f32 / 20.0;
-                    q.push_back(ViewMove(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
-                }
-                q.push_back(ViewRelease(x1, y1));
-                self.harness.uitest_pointer = q;
-            }
-            // One mass where the drag starts, on a plain view of the set: the home view, or 1e9x at
-            // the turned steps' point, unturned but for its own step; the base without the drag.
-            Screen::MassMarkerBase
-            | Screen::MassMarkerDrag
-            | Screen::MassMarkerDragTurned
-            | Screen::MassMarkerDragDeep => {
-                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
-                use fractadyne_core::masses::{Falloff, Mass, Masses};
-                let deep = matches!(s, Screen::MassMarkerDragDeep);
-                self.uitest_plain_home();
-                let (cx, cy, mag) = if deep {
-                    (
-                        -0.743_643_887_037_158_7,
-                        0.131_825_904_205_311_9,
-                        MASS_DRAG_DEEP_MAG,
-                    )
-                } else {
-                    (-0.5, 0.0, 1.0)
-                };
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(cx, 64),
-                    fractadyne_core::BigFloat::from_f64(cy, 64),
-                    mag,
-                );
-                self.viewport.rotation = if matches!(s, Screen::MassMarkerDragTurned) {
-                    MASS_TURN
-                } else {
-                    0.0
-                };
-                let ((x0, y0), (x1, y1)) = MASS_DRAG;
-                let (mx, my) = self.viewport.complex_at_pixel_f64(
-                    f64::from(x0) * self.viewport.width_px,
-                    f64::from(y0) * self.viewport.height_px,
-                );
-                self.masses = Some(Masses::new(
-                    vec![Mass {
-                        x: mx,
-                        y: my,
-                        ..Mass::NEW
-                    }],
-                    Falloff::Plane,
-                    0.0,
-                ));
-                self.invalidate_refs();
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-                if !matches!(s, Screen::MassMarkerBase) {
-                    let mut q = std::collections::VecDeque::new();
-                    q.push_back(ViewMove(x0, y0));
-                    q.push_back(ViewPress(x0, y0));
-                    for k in 1..=15 {
-                        let f = k as f32 / 15.0;
-                        q.push_back(ViewMove(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
-                    }
-                    q.push_back(ViewRelease(x1, y1));
-                    self.harness.uitest_pointer = q;
-                }
-            }
-            // The mirrors and lenses (design/optics.md step 6): one of each kind and a mass for the
-            // panel, or one element where the drag starts, on the home view (1e9x for the deep step).
-            Screen::ElementPanel
-            | Screen::ElementDrag
-            | Screen::ElementDragEnd
-            | Screen::ElementDragShape
-            | Screen::ElementDragDeep => {
-                use crate::ui::optics_panel::new_element;
-                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
-                use fractadyne_core::masses::{Falloff, Mass, Masses};
-                use fractadyne_core::optics::{Element, Kind, Optics, Side};
-                let deep = matches!(s, Screen::ElementDragDeep);
-                self.uitest_plain_home();
-                let (cx, cy, mag) = if deep {
-                    (
-                        -0.743_643_887_037_158_7,
-                        0.131_825_904_205_311_9,
-                        MASS_DRAG_DEEP_MAG,
-                    )
-                } else {
-                    (-0.5, 0.0, 1.0)
-                };
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(cx, 64),
-                    fractadyne_core::BigFloat::from_f64(cy, 64),
-                    mag,
-                );
-                self.viewport.rotation = 0.0;
-                let ((x0, y0), (x1, y1)) = MASS_DRAG;
-                let list = element_drag_setup(s, &self.viewport);
-                let list = if matches!(s, Screen::ElementPanel) {
-                    let mut l = Vec::new();
-                    for (k, side) in [
-                        (Kind::Line, Side::Front),
-                        (Kind::Arc, Side::Both),
-                        (Kind::Parabola, Side::Back),
-                        (Kind::Lens, Side::Both),
-                    ] {
-                        let e = new_element(k, &l);
-                        l.push(Element { side, ..e });
-                    }
-                    l
-                } else {
-                    list
-                };
-                let masses = if matches!(s, Screen::ElementPanel) {
-                    Masses::new(
-                        [Mass {
-                            x: 0.35,
-                            y: 0.0,
-                            ..Mass::NEW
-                        }],
-                        Falloff::Plane,
-                        0.0,
-                    )
-                } else {
-                    Masses::default()
-                };
-                self.masses = Some(masses.with_optics(Optics::new(list, 0.25)));
-                // The panel's section open at the elements' rows, for the eye: the parabolic mirror's
-                // open, the rest folded to their header rows (stage B8).
-                self.dialogs.uitest_masses_scroll = matches!(s, Screen::ElementPanel);
-                if matches!(s, Screen::ElementPanel) {
-                    self.masses_selected = Some(crate::ui::mass_pick::Pick::Element(2));
-                }
-                self.invalidate_refs();
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-                if !matches!(s, Screen::ElementPanel) {
-                    let mut q = std::collections::VecDeque::new();
-                    q.push_back(ViewMove(x0, y0));
-                    q.push_back(ViewPress(x0, y0));
-                    for k in 1..=15 {
-                        let f = k as f32 / 15.0;
-                        q.push_back(ViewMove(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
-                    }
-                    q.push_back(ViewRelease(x1, y1));
-                    self.harness.uitest_pointer = q;
-                }
-            }
-            // One mass or mirror open at a time (stage B8).
-            Screen::MassesFolded | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader => {
-                self.uitest_masses_pick_setup(s);
-            }
-            // The distortion grid round a pull, a push and a swirl standing, on the home view.
-            Screen::MassGrid => {
-                use fractadyne_core::masses::{Falloff, Mass, Masses};
-                self.uitest_plain_home();
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(-0.5, 64),
-                    fractadyne_core::BigFloat::from_f64(0.0, 64),
-                    1.0,
-                );
-                self.viewport.rotation = 0.0;
-                let mass = |x: f64, y: f64, pull: f64, swirl: f64| Mass {
-                    x,
-                    y,
-                    pull,
-                    swirl,
-                    soft: 0.05,
-                };
-                self.masses = Some(Masses::new(
-                    [
-                        mass(-0.1, 0.55, 0.05, 0.0),
-                        mass(-1.1, -0.3, -0.04, 0.0),
-                        mass(0.2, -0.5, 0.0, 0.05),
-                    ],
-                    Falloff::Plane,
-                    0.0,
-                ));
-                self.mass_play.grid = true;
-                self.mass_play.grid_strength = 3.0;
-                self.invalidate_refs();
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-            }
-            // A tour held on the figure eight, its markers on: with its grid, or on the turned dual view.
-            Screen::MassTourMarkers | Screen::MassTourDual => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.render_cfg.aa = 1;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.normalize_live = false;
-                self.effects.light = false;
-                self.masses = None;
-                let rest = if matches!(s, Screen::MassTourDual) {
-                    format!(
-                        "rotate = {MASS_TURN:?}\ndual = true\njulia_re = -0.4\njulia_im = 0.55\n"
-                    )
-                } else {
-                    "mass_grid = 3\n".to_string()
-                };
-                let text = format!(
-                    "format_version = 9\nname = \"Marked masses\"\n\
-                     [[keyframe]]\nt = 0\nre = \"-0.5\"\nim = \"0\"\nzoom = 1\nmax_iter = 2000\n\
-                     masses_preset = \"eight\"\nmasses_time = {MASS_MOTION_T:?}\nmass_markers = true\n{rest}hold = 600\n"
-                );
-                match crate::scripting::parse_tour_text(&text) {
-                    Ok(pb) => self.begin_playback(pb),
-                    Err(e) => self.pending_toast = Some(format!("mass-tour-markers: {e}")),
-                }
-            }
-            // A tour held on a Siegel disk's orbits under a pull, as dots.
-            Screen::MassTourOrbits => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.normalize_live = false;
-                self.effects.light = false;
-                self.dialogs.minimap = false;
-                self.masses = None;
-                let ((cr, ci), (a, b), (c, d)) = (MASS_ORBITS_C, MASS_ORBITS_FROM, MASS_ORBITS_TO);
-                let ((n, steps), [x, y, pull]) = (MASS_ORBITS, MASS_ORBITS_MASS);
-                let text = format!(
-                    "format_version = 10\nname = \"Bent orbits\"\n\
-                     [[keyframe]]\nt = 0\nre = \"-0.36\"\nim = \"-0.33\"\nzoom = 2.9\nmax_iter = 2000\n\
-                     julia = true\njulia_re = {cr:?}\njulia_im = {ci:?}\nmasses = [[{x:?}, {y:?}, {pull:?}]]\n\
-                     orbits = true\norbit_re = {a:?}\norbit_im = {b:?}\norbit_to = [{c:?}, {d:?}]\n\
-                     orbit_count = {n}\norbit_steps = {steps}\norbit_style = \"dots\"\nhold = 600\n"
-                );
-                match crate::scripting::parse_tour_text(&text) {
-                    Ok(pb) => self.begin_playback(pb),
-                    Err(e) => self.pending_toast = Some(format!("mass-tour-orbits: {e}")),
-                }
-            }
-            // The window's own orbit overlay, the pointer on a point whose orbit a mass bends.
-            Screen::MassOrbitCursor | Screen::ElementOrbitCursor => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.julia_mode = false;
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 2_000;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.normalize_live = false;
-                self.effects.light = false;
-                self.dialogs.minimap = false;
-                self.click_zoom = false;
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(-0.1, 64),
-                    fractadyne_core::BigFloat::from_f64(0.25, 64),
-                    1.6,
-                );
-                self.viewport.rotation = 0.0;
-                self.masses = Some(if matches!(s, Screen::ElementOrbitCursor) {
-                    element_cursor_masses()
-                } else {
-                    puller(MASS_CURSOR_MASS)
-                });
-                (self.anim.show_orbits, self.anim.orbit_normalize, self.anim.orbit_anim) = (true, false, false);
-                let (x, y) = self.viewport.pixel_of_f64(MASS_CURSOR_AT);
-                let at = ((x / self.viewport.width_px) as f32, (y / self.viewport.height_px) as f32);
-                self.harness.uitest_pointer = [crate::UiPointer::ViewMove(at.0, at.1)].into_iter().collect();
-                self.invalidate_refs();
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-            }
-            // The masses in orbit (design/masses.md §18): the figure eight on the home view, at a time,
-            // trails on; playing from it; or at time 5 with mass 1's marker dragged.
-            Screen::MassMotionEight
-            | Screen::MassMotionPlay
-            | Screen::MassMotionDrag
-            | Screen::MassTrailComet => {
-                use crate::UiPointer::{ViewMove, ViewPress, ViewRelease};
-                use fractadyne_core::masses::motion::{Motion, Preset};
-                self.uitest_plain_home();
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(-0.5, 64),
-                    fractadyne_core::BigFloat::from_f64(0.0, 64),
-                    1.0,
-                );
-                self.viewport.rotation = 0.0;
-                let t = if matches!(s, Screen::MassMotionDrag) {
-                    MASS_MOTION_DRAG_T
-                } else {
-                    MASS_MOTION_T
-                };
-                let eight = Preset::Eight.setup();
-                let motion = Motion {
-                    t,
-                    ..*eight.motion()
-                };
-                self.masses = Some(eight.with_motion(motion));
-                self.mass_play.speed = crate::mass_motion::SPEED_DEFAULT;
-                self.mass_play.trails = true;
-                // The comet in Ice, fading; the other steps the window's plain line.
-                self.mass_play.trail_look = if matches!(s, Screen::MassTrailComet) {
-                    crate::mass_motion::TrailLook {
-                        colors: crate::mass_motion::TrailColors::Preset(
-                            fractadyne_color::preset_by_spec("ice").unwrap_or(0),
-                        ),
-                        fade: MASS_TRAIL_FADE,
-                        width: MASS_TRAIL_WIDTH,
-                        comet: true,
-                    }
-                } else {
-                    crate::mass_motion::TrailLook::default()
-                };
-                // The comet's check reads the picture on both sides of each trail, so the step sets the
-                // coloring it was measured on: the session's default map, in Ember. In a full walk the
-                // julia-linked steps leave a cycle of 1.0 (a whole palette in 16 iterations), and the
-                // trails then cross bands too busy to read: 8 points of the 30 the check needs, 0 straight
-                // after those steps, 33 with the step alone (2026-12-16).
-                if matches!(s, Screen::MassTrailComet) {
-                    let d = fractadyne_state::ColoringSpec::default();
-                    self.coloring.use_custom_palette = false;
-                    self.coloring.use_duotone = false;
-                    self.coloring.use_binary = false;
-                    self.coloring.palette_idx =
-                        fractadyne_color::preset_by_id("ember").unwrap_or(0);
-                    self.coloring.cycle = d.cycle;
-                    self.coloring.iter_div = d.iter_div;
-                    self.coloring.offset = d.offset;
-                    self.coloring.normalize_fit = d.normalize_fit;
-                    self.coloring.palette_aa = d.palette_aa;
-                    self.anim.palette_anim = crate::PaletteAnim::Off;
-                }
-                self.play_masses(matches!(s, Screen::MassMotionPlay));
-                // The panel's Masses section open at its Motion rows, for the eye.
-                self.dialogs.uitest_masses_scroll = matches!(s, Screen::MassMotionEight);
-                self.invalidate_refs();
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-                if matches!(s, Screen::MassMotionDrag) {
-                    let ((x0, y0), (x1, y1)) = mass_motion_drag(&self.viewport);
-                    let mut q = std::collections::VecDeque::new();
-                    q.push_back(ViewMove(x0, y0));
-                    q.push_back(ViewPress(x0, y0));
-                    for k in 1..=15 {
-                        let f = k as f32 / 15.0;
-                        q.push_back(ViewMove(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
-                    }
-                    q.push_back(ViewRelease(x1, y1));
-                    self.harness.uitest_pointer = q;
-                }
-            }
-            Screen::MisiDiveA => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.dialogs.minimap = false;
-                self.render_cfg.auto_iter = true;
-                self.viewport.rotation = 0.0;
-                self.viewport.set_center_mag(fractadyne_core::BigFloat::from_f64(0.004, 64), fractadyne_core::BigFloat::from_f64(1.003, 64), 64.0);
-                self.invalidate_refs();
-                self.autopilot.target = crate::autopilot::AutopilotTarget::Misiurewicz;
-                if !self.autopilot.active {
-                    self.toggle_autopilot(ctx);
-                }
-            }
-            // The dive goes on.
-            Screen::MisiDiveB => {}
-            Screen::TurnedKeys => {
-                use crate::UiPointer::Key;
-                self.viewport.rotation = 0.0;
-                let (none, shift) = (egui::Modifiers::NONE, egui::Modifiers::SHIFT);
-                self.harness.uitest_pointer =
-                    [Key(egui::Key::OpenBracket, none), Key(egui::Key::OpenBracket, none), Key(egui::Key::CloseBracket, shift)].into_iter().collect();
-            }
-            Screen::TurnedMinimap => {
-                self.click_zoom = false;
-                self.dialogs.minimap = true;
-                // Shallow enough that the minimap draws the view's frame (a turned quad), not the
-                // deep view's crosshair.
-                self.viewport.set_center_mag(fractadyne_core::BigFloat::from_f64(-0.75, 64), fractadyne_core::BigFloat::from_f64(0.1, 64), 4.0);
-                self.invalidate_refs();
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-            }
-            Screen::StripeTailOff => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                // ⚠Anti-aliasing OFF: progressive supersampling puts a jitter in the GPU key, and
-                // the restart a coloring change causes would re-iterate for that reason alone,
-                // hiding the defect. An explicit count, so the steps cannot differ by an
-                // auto-scaled budget.
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 1_000;
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.color_method = crate::ColorMethod::Stripe;
-                self.coloring.stripe_tail = false;
-                // The shortest tail, so tail on and off look clearly different.
-                self.coloring.stripe_tail_len = 4;
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(STRIPE_TAIL_AT.0, 64),
-                    fractadyne_core::BigFloat::from_f64(STRIPE_TAIL_AT.1, 64),
-                    2.0e3,
-                );
-                self.pointer.settle_t = [-1.0e9, -1.0e9]; // settled, not interacting
-            }
-            // EXACTLY what the "Tail only" checkbox does (`ui/panels.rs`): flip the setting.
-            Screen::StripeTailToggle => self.coloring.stripe_tail = true,
-            Screen::StripeTailAway => self.viewport.pan_complex(STRIPE_TAIL_PAN, 0.0),
-            Screen::StripeTailOn => self.viewport.pan_complex(-STRIPE_TAIL_PAN, 0.0),
-            // The stripe tail's setup and view, with Smooth (anti-aliasing off for the same reason).
-            Screen::DistanceRecolorSmooth => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 1_000;
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(STRIPE_TAIL_AT.0, 64),
-                    fractadyne_core::BigFloat::from_f64(STRIPE_TAIL_AT.1, 64),
-                    2.0e3,
-                );
-                self.pointer.settle_t = [-1.0e9, -1.0e9]; // settled, not interacting
-            }
-            // EXACTLY what the method box does (`ui/panels.rs`): set the method.
-            Screen::DistanceRecolorSwitch => self.coloring.color_method = crate::ColorMethod::Distance,
-            Screen::DistanceRecolorAway => self.viewport.pan_complex(STRIPE_TAIL_PAN, 0.0),
-            Screen::DistanceRecolorOn => self.viewport.pan_complex(-STRIPE_TAIL_PAN, 0.0),
-            Screen::FringeRecolors => self.coloring.color_method = crate::ColorMethod::Fringe,
-            // The stripe tail's setup at the floatexp view (the count the matrix gives it), with the
-            // point trap.
-            Screen::TrapRecolorStripe => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 25_000;
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.color_method = crate::ColorMethod::Stripe;
-                self.coloring.stripe_tail = false;
-                self.coloring.trap_type = crate::TrapType::Point;
-                let (cx, cy) = crate::arg_center("uitest", TRAP_RECOLOR_AT.0, TRAP_RECOLOR_AT.1, TRAP_RECOLOR_LOG2MAG);
-                self.viewport.set_center_log2mag(cx, cy, TRAP_RECOLOR_LOG2MAG);
-                self.pointer.settle_t = [-1.0e9, -1.0e9]; // settled, not interacting
-            }
-            // EXACTLY what the trap-shape box does (`ui/panels.rs`): set the shape.
-            Screen::TrapRecolorShape => self.coloring.trap_type = crate::TrapType::Cross,
-            Screen::TrapRecolorSwitch => self.coloring.color_method = crate::ColorMethod::OrbitTrap,
-            Screen::TrapRecolorAway => self.viewport.pan_complex(TRAP_RECOLOR_PAN, 0.0),
-            Screen::TrapRecolorOn => self.viewport.pan_complex(-TRAP_RECOLOR_PAN, 0.0),
-            Screen::TrapRecolorPoint => self.coloring.trap_type = crate::TrapType::Point,
-            Screen::NoDerivative => {
-                self.dialogs.right_panel_open = true;
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::BurningShip);
-                self.coloring.color_method = crate::ColorMethod::Distance;
-                self.effects.light = true;
-                self.effects.de = true;
-                self.dialogs.uitest_effects_open = Some(true);
-            }
-            // The same restore as NoDerivative's (`uitest_effects_open`, in `uitest_close_all`).
-            Screen::NoStatistics => {
-                self.dialogs.right_panel_open = true;
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Newton);
-                self.coloring.color_method = crate::ColorMethod::Stripe;
-                self.dialogs.uitest_effects_open = Some(true);
-            }
-            Screen::AutopilotDualTooltip => {
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.set_show_mode(crate::ShowMode::Both);
-                self.reset_view();
-                self.render_cfg.auto_iter = true;
-                self.dialogs.uitest_autopilot_tooltip = true;
-            }
-            Screen::PaletteBrowserDual | Screen::PaletteBrowserDualJulia => {
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.set_show_mode(crate::ShowMode::Both);
-                self.reset_view();
-                self.render_cfg.auto_iter = true;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.use_custom_palette = false;
-                self.coloring.use_duotone = false;
-                self.coloring.use_binary = false;
-                self.coloring.palette_idx = fractadyne_color::preset_by_id("diwali").unwrap_or(0);
-                self.palette_browser.panes = if matches!(s, Screen::PaletteBrowserDualJulia) {
-                    crate::ui::palette_browser::BrowserPanes::Julia
-                } else {
-                    crate::ui::palette_browser::BrowserPanes::Both
-                };
-                self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Outside);
-                self.perf.other_work.take_worst_ms();
-            }
-            Screen::MethodList | Screen::MethodListNoDerivative | Screen::MethodTooltipRecalculates => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(if matches!(s, Screen::MethodListNoDerivative) {
-                    crate::FractalKind::BurningShip
-                } else {
-                    crate::FractalKind::Mandelbrot
-                });
-                self.reset_view();
-                self.render_cfg.auto_iter = true;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.dialogs.right_panel_open = true;
-                self.dialogs.open_method_list = true;
-                if matches!(s, Screen::MethodTooltipRecalculates) {
-                    self.dialogs.uitest_method_tooltip = Some(crate::ColorMethod::Decomposition);
-                }
-            }
-            Screen::MethodSheet => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.reset_view();
-                self.render_cfg.auto_iter = true;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.method_sheet.open = true;
-            }
-            // The home view as `method-sheet` left it, colored by Triangle: calculated again live.
-            Screen::MethodSheetCalculated => {
-                self.coloring.color_method = crate::ColorMethod::TriangleIneq;
-                self.method_sheet.open = true;
-            }
-            // The deep view as the steps before left it, with a budget of 0; the Decomposition
-            // cell's Render, through the function the button calls.
-            Screen::InsideSolid => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.reset_view();
-                // Fixed iterations for the inside steps, not automatic ones: on PLUTO's two cards the
-                // automatic budget was still moving across these steps (the RX 6800 XT 8192 at
-                // inside-solid, 2000 at inside-color; the RTX 3070 5120, then 8192), each move a pass
-                // of its own, which inside-color's recolor check (no pass) counted against the color
-                // on every walk (2026-11-26). 2000 is what the automatic budget is here on the RTX
-                // 3080 in a full walk (the earlier steps' count is its floor at this depth), so its
-                // pictures are unchanged.
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 2_000;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.use_binary = false;
-                self.coloring.use_duotone = false;
-                self.coloring.trap_type = crate::TrapType::Point;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.dialogs.right_panel_open = true;
-            }
-            // The view as the step before left it.
-            Screen::InsideColor => {
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.interior_color = UITEST_INSIDE_COLOR;
-                self.dialogs.right_panel_open = true;
-            }
-            Screen::InsideTrap | Screen::InsidePalette | Screen::InsideFit => {
-                self.coloring.interior = Some(crate::InteriorMode::Trap);
-                if matches!(s, Screen::InsidePalette | Screen::InsideFit) {
-                    self.coloring.interior_palette = fractadyne_color::preset_by_id("ice");
-                }
-                self.coloring.interior_fit = matches!(s, Screen::InsideFit);
-                self.dialogs.right_panel_open = true;
-            }
-            Screen::InsideSolidUnderTrap => {
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.dialogs.right_panel_open = true;
-            }
-            // The home view as inside-solid draws it (its fixed iterations; the default inside color,
-            // which the inside's mask is keyed to), under Orbit shape's Path length (§15).
-            Screen::InsideShapeSolid => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.reset_view();
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 2_000;
-                self.coloring.color_method = crate::ColorMethod::OrbitShape;
-                self.coloring.orbit_shape = fractadyne_core::coloring::ShapeKind::Path;
-                self.coloring.shape_tail = false;
-                self.coloring.use_binary = false;
-                self.coloring.use_duotone = false;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.interior_color = fractadyne_state::default_interior_color();
-                self.coloring.interior_palette = None;
-                self.dialogs.right_panel_open = true;
-            }
-            // ...and only the inside changed to the orbit's shape.
-            Screen::InsideShape => {
-                self.coloring.interior = Some(crate::InteriorMode::Shape);
-                self.dialogs.right_panel_open = true;
-            }
-            // The view as the steps before left it, as inside-palette colored it (Smooth, the trap
-            // inside in Ice), with the browser choosing the inside's palette.
-            Screen::InsidePaletteBrowser => {
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Trap);
-                self.coloring.interior_palette = fractadyne_color::preset_by_id("ice");
-                self.coloring.interior_fit = false;
-                self.dialogs.right_panel_open = true;
-                // No tag filter (palette-browser-tags leaves "warm" on, which hides Mondrian's tile:
-                // the pointer then had nothing to rest on in the full walk), on the set's pane.
-                self.palette_browser.filter.clear();
-                self.palette_browser.panes = crate::ui::palette_browser::BrowserPanes::Set;
-                self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Inside);
-                // Onto Mondrian's tile, as palette-preview does onto Ice's row: several events, the
-                // first land before the tiles have drawn.
-                if let Some(m) = fractadyne_color::preset_by_id("mondrian") {
-                    use crate::palette_preview::InsideRow;
-                    self.harness.uitest_pointer = std::iter::repeat_n(crate::UiPointer::OnInsideRow(InsideRow::Preset(m)), 30).collect();
-                }
-            }
-            // The rabbit's Julia set filling the window at 1x, as `inside-solid` sets its view up
-            // (fixed iterations, Smooth; the inside in the outside palette, as a user first sees
-            // the basins): the control, then the basins.
-            Screen::BasinSolid | Screen::Basin => {
-                if matches!(s, Screen::BasinSolid) {
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    self.set_show_mode(crate::ShowMode::Julia);
-                    self.julia_pin = None;
-                    self.julia_c = UITEST_BASIN_C;
-                    self.viewport.reset_to(0.0, 0.0);
-                    self.invalidate_refs();
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 2_000;
-                    self.coloring.color_method = crate::ColorMethod::Smooth;
-                    self.coloring.use_binary = false;
-                    self.coloring.use_duotone = false;
-                    self.coloring.interior_fit = false;
-                }
-                self.coloring.interior = Some(if matches!(s, Screen::Basin) {
-                    crate::InteriorMode::Basin
-                } else {
-                    crate::InteriorMode::Solid
-                });
-                self.dialogs.right_panel_open = true;
-            }
-            // The home view (fixed iterations, Smooth, the inside in the outside palette): the
-            // control, then the period under the multiplier's shading, then under the trap's.
-            Screen::PeriodSolid | Screen::Period | Screen::PeriodTrap | Screen::PeriodDistance => {
-                if matches!(s, Screen::PeriodSolid) {
-                    self.set_show_mode(crate::ShowMode::Set);
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    self.reset_view();
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 2_000;
-                    self.coloring.color_method = crate::ColorMethod::Smooth;
-                    self.coloring.use_binary = false;
-                    self.coloring.use_duotone = false;
-                    self.coloring.interior_palette = None;
-                    self.coloring.period_strength =
-                        fractadyne_core::coloring::PERIOD_STRENGTH_DEFAULT;
-                }
-                self.coloring.interior = Some(match s {
-                    Screen::PeriodSolid => crate::InteriorMode::Solid,
-                    // The inside by its distance (coloring plan G1), which the same walk finds.
-                    Screen::PeriodDistance => crate::InteriorMode::Distance,
-                    _ => crate::InteriorMode::Period,
-                });
-                self.coloring.period_shade = if matches!(s, Screen::PeriodTrap) {
-                    fractadyne_core::coloring::PeriodShade::Trap
-                } else {
-                    fractadyne_core::coloring::PeriodShade::Multiplier
-                };
-                self.dialogs.right_panel_open = true;
-            }
-            // The seahorse valley (the palette-aa steps' view) under the orbit's spikes, then its
-            // area, then the area over a short tail; the inside solid.
-            Screen::OrbitShapeSpike | Screen::OrbitShapeArea | Screen::OrbitShapeTail => {
-                use fractadyne_core::coloring::ShapeKind;
-                if matches!(s, Screen::OrbitShapeSpike) {
-                    self.set_show_mode(crate::ShowMode::Set);
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    self.viewport.set_center_mag(
-                        fractadyne_core::BigFloat::from_f64(-0.7435, 64),
-                        fractadyne_core::BigFloat::from_f64(0.1315, 64),
-                        800.0,
-                    );
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 6000;
-                    self.coloring.use_binary = false;
-                    self.coloring.use_duotone = false;
-                }
-                self.coloring.color_method = crate::ColorMethod::OrbitShape;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.orbit_shape = if matches!(s, Screen::OrbitShapeSpike) {
-                    ShapeKind::Spike
-                } else {
-                    ShapeKind::Area
-                };
-                self.coloring.shape_tail = matches!(s, Screen::OrbitShapeTail);
-                self.coloring.shape_tail_len = 16;
-                self.dialogs.right_panel_open = true;
-            }
-            // The parameter plane at home under Basins.
-            Screen::BasinPlane => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.reset_view();
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 2_000;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Basin);
-                self.dialogs.right_panel_open = true;
-            }
-            // By the seahorse valley, where the palette aliases at the default density (the self-test
-            // `palette-aa`'s view): the control, then the palette anti-aliased.
-            Screen::PaletteAaBase | Screen::PaletteAa => {
-                if matches!(s, Screen::PaletteAaBase) {
-                    self.set_show_mode(crate::ShowMode::Set);
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    self.viewport.set_center_mag(
-                        fractadyne_core::BigFloat::from_f64(-0.7435, 64),
-                        fractadyne_core::BigFloat::from_f64(0.1315, 64),
-                        800.0,
-                    );
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 6000;
-                }
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                // A fixed palette map: with "Normalize deep colors" on, the window was still gliding
-                // after the jump here when the control was captured, and the background's change
-                // passed for the anti-aliasing's (2026-11-13).
-                self.coloring.normalize_live = false;
-                self.coloring.palette_aa = matches!(s, Screen::PaletteAa);
-                self.dialogs.right_panel_open = true;
-            }
-            // Custom coloring (B10). Point sampled: a hook's `palette()` is not anti-aliased, so with
-            // the palette's anti-aliasing on the Smooth example would not be the method's Smooth.
-            Screen::ColorHookOff | Screen::ColorHookSmooth | Screen::ColorHookFringe | Screen::ColorHookError | Screen::ColorHookTurnedOff => {
-                if matches!(s, Screen::ColorHookOff) {
-                    self.set_show_mode(crate::ShowMode::Set);
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    self.reset_view();
-                    self.render_cfg.auto_iter = true;
-                }
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                // ⛔The classic map, set here: inherited from julia-linked-fit, "Always fit range"
-                // engaged at the home view or not by timing (C2), and color-hook-off could show a
-                // carried fit that the later steps had lost (2026-11-21: 4.2 levels in a full walk,
-                // 39.8 in a subset), failing a comparison of two identical colorings.
-                self.coloring.normalize_fit = false;
-                self.coloring.palette_aa = false;
-                self.dialogs.right_panel_open = true;
-                self.color_hook_dialog.open = true;
-                let example = |n: &str| fractadyne_gpu::color_hook::EXAMPLES.iter().find(|(f, _)| *f == n).map_or("", |(_, t)| *t);
-                match s {
-                    Screen::ColorHookSmooth => {
-                        let _ = self.coloring.hook.set_text(example("smooth.wgsl"), None, None);
-                    }
-                    Screen::ColorHookFringe => {
-                        let _ = self.coloring.hook.set_text(example("fringe.wgsl"), None, None);
-                    }
-                    Screen::ColorHookError => {
-                        let _ = self.coloring.hook.set_text(example("fringe.wgsl"), None, None);
-                        let _ = self.coloring.hook.set_text(UITEST_BROKEN_HOOK, None, None);
-                    }
-                    _ => self.coloring.hook.turn_off(),
-                }
-            }
-            // C2: the Julia-link steps' point as a single view (at the home view no gradient reading
-            // lands in a step's time, so "Always fit range" never engages: `[fd-palette]` drawn=None),
-            // its range always fitted so the curve applies; then the curve, then the wrap and steps,
-            // each step one change from the one before.
-            Screen::PaletteScaleLinear | Screen::PaletteScale | Screen::PaletteWrapSteps | Screen::Equalize => {
-                if matches!(s, Screen::PaletteScaleLinear) {
-                    let (cx, cy) = UITEST_JULIA_LINK_C;
-                    self.set_show_mode(crate::ShowMode::Set);
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    let at = |v: f64| fractadyne_core::BigFloat::from_f64(v, 64);
-                    self.viewport.set_center_mag(at(cx), at(cy), 100.0);
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 2_000;
-                    self.coloring.use_custom_palette = false;
-                    self.coloring.use_duotone = false;
-                    self.coloring.use_binary = false;
-                    self.coloring.palette_idx = fractadyne_color::preset_by_id("ember").unwrap_or(0);
-                }
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = true;
-                self.coloring.palette_aa = false;
-                self.dialogs.right_panel_open = true;
-                self.coloring.transfer = if matches!(s, Screen::PaletteScaleLinear | Screen::Equalize) { fractadyne_core::coloring::Transfer::Linear } else { fractadyne_core::coloring::Transfer::Sqrt };
-                // C6: the PaletteScaleLinear view with Equalize colors at 75%.
-                self.coloring.equalize = if matches!(s, Screen::Equalize) { 0.75 } else { 0.0 };
-                if matches!(s, Screen::PaletteWrapSteps) {
-                    self.coloring.wrap = fractadyne_core::coloring::Wrap::Mirror;
-                    self.coloring.steps = 6;
-                }
-            }
-            // C6c: the equalize step's view under the orbit trap, its values fitted by "Always fit
-            // range", point sampled, linear; then Equalize colors at 75%.
-            Screen::TrapFit | Screen::EqualizeTrap => {
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = true;
-                self.coloring.palette_aa = false;
-                self.coloring.transfer = fractadyne_core::coloring::Transfer::Linear;
-                self.coloring.equalize = if matches!(s, Screen::EqualizeTrap) { 0.75 } else { 0.0 };
-                self.dialogs.right_panel_open = true;
-            }
-            // F4: the same view under a placed trap, Equalize off; the cross moved and turned, then
-            // the circle moved and sized.
-            Screen::TrapPlaceCross | Screen::TrapPlaceCircle => {
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.equalize = 0.0;
-                let d = crate::TrapPlace::DEFAULT;
-                (self.coloring.trap_type, self.coloring.trap_place) = if matches!(s, Screen::TrapPlaceCross) {
-                    (crate::TrapType::Cross, crate::TrapPlace { center: [-0.2, 0.15], rotation: 35.0, ..d })
-                } else {
-                    (crate::TrapType::Circle, crate::TrapPlace { center: [0.1, 0.4], size: 0.3, ..d })
-                };
-                self.dialogs.right_panel_open = true;
-            }
-            // F4 part 2: view U, the point trap coloring the inside, Place on the cycle pressed once.
-            Screen::TrapOnCycle => {
-                let at = |v: f64| fractadyne_core::BigFloat::from_f64(v, 64);
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.viewport.set_center_mag(at(-0.9173735445860097), at(0.22966943698602013), 45.7);
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 3_000;
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.trap_type = crate::TrapType::Point;
-                self.coloring.trap_place = crate::TrapPlace::DEFAULT;
-                let placed = self.place_trap_on_cycle();
-                let msg = self.trap_cycle_message(placed);
-                self.queue_toast(msg);
-                self.dialogs.right_panel_open = true;
-            }
-            // The same view: the method's trap a cross at the origin, the inside's own a point placed
-            // on the cycle.
-            Screen::InsideOwnTrap => {
-                self.coloring.trap_type = crate::TrapType::Cross;
-                self.coloring.trap_place = crate::TrapPlace::DEFAULT;
-                self.coloring.interior = None;
-                self.coloring.interior_trap = Some(crate::TrapType::Point);
-                self.coloring.interior_trap_place = crate::TrapPlace::DEFAULT;
-                let placed = self.place_trap_on_cycle_for(true);
-                self.dialogs.uitest_inside_trap_scroll = true;
-                let msg = self.trap_cycle_message(placed);
-                self.queue_toast(msg);
-                self.dialogs.right_panel_open = true;
-            }
-            // F4 part 3: the overview under the point trap, then the star.
-            Screen::TrapShapePoint | Screen::TrapShapeStar => {
-                if matches!(s, Screen::TrapShapePoint) {
-                    let at = |v: f64| fractadyne_core::BigFloat::from_f64(v, 64);
-                    self.viewport.set_center_mag(at(-0.6), at(0.0), 1.0);
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 1_000;
-                }
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.interior_trap = None;
-                self.coloring.trap_place = crate::TrapPlace::DEFAULT;
-                self.coloring.trap_type = if matches!(s, Screen::TrapShapeStar) { crate::TrapType::Star } else { crate::TrapType::Point };
-                self.dialogs.right_panel_open = true;
-            }
-            // The star's view, the sine wave at phase 0 and then a quarter wave on; the animation off
-            // (a clock: the step must settle).
-            Screen::TrapSinePhase0 | Screen::TrapSinePhase => {
-                // The tail `trap-tail` turned on, off again.
-                self.coloring.trap_tail = false;
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.interior_trap = None;
-                self.coloring.trap_type = crate::TrapType::Sine;
-                let phase = if matches!(s, Screen::TrapSinePhase) { 90.0 } else { 0.0 };
-                self.coloring.trap_place = crate::TrapPlace { phase, ..crate::TrapPlace::DEFAULT };
-                self.coloring.trap_phase_anim = false;
-                self.dialogs.right_panel_open = true;
-            }
-            // The sine wave turning: Animate the phase at the default Speed, as the user's session that
-            // looked blocky had it (2026-11-25): automatic iterations from 400 and supersampling 4x.
-            // An automatic count holds no finished picture while its budget settles, and stepped
-            // every frame the phase showed a shrunk one each time (1042x632 of 1575x956).
-            Screen::TrapPhaseAnimating => {
-                self.render_cfg.auto_iter = true;
-                self.render_cfg.max_iter = 400;
-                self.harness.uitest_held_aa.get_or_insert(self.render_cfg.aa);
-                self.render_cfg.aa = 4;
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.interior_trap = None;
-                self.coloring.trap_type = crate::TrapType::Sine;
-                self.coloring.trap_place = crate::TrapPlace::DEFAULT;
-                self.coloring.trap_phase_anim = true;
-                self.anim.trap_phase_speed = 0.15;
-                self.dialogs.right_panel_open = true;
-            }
-            // The sine wave's view with four harmonics overlaid; the phase at 0, its animation off.
-            Screen::TrapSineHarmonics => {
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.interior_trap = None;
-                self.coloring.trap_type = crate::TrapType::Sine;
-                self.coloring.trap_place = crate::TrapPlace { sine_harmonics: 4, ..crate::TrapPlace::DEFAULT };
-                self.coloring.trap_phase_anim = false;
-                self.dialogs.right_panel_open = true;
-            }
-            // The standing-wave shapes' view (coloring plan §12): the point, then each shape at its
-            // defaults, the drum also as a square plate and with a second mode at an even blend (45°).
-            Screen::TrapWavePoint | Screen::TrapWaveShape(..) => {
-                use fractadyne_core::coloring::{DrumShape, TrapWaves, DRUM_MODE2_DEFAULT};
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.interior_trap = None;
-                let (shape, waves, phase) = match s {
-                    Screen::TrapWaveShape(t, WaveShapeKind::Square) => {
-                        (t, TrapWaves { drum: DrumShape::Square, ..TrapWaves::DEFAULT }, 0.0)
-                    }
-                    Screen::TrapWaveShape(t, WaveShapeKind::TwoModes) => {
-                        (t, TrapWaves { mode2: Some(DRUM_MODE2_DEFAULT), ..TrapWaves::DEFAULT }, 45.0)
-                    }
-                    Screen::TrapWaveShape(t, WaveShapeKind::Plain) => (t, TrapWaves::DEFAULT, 0.0),
-                    _ => (crate::TrapType::Point, TrapWaves::DEFAULT, 0.0),
-                };
-                self.coloring.trap_type = shape;
-                self.coloring.trap_place = crate::TrapPlace { phase, waves, ..crate::TrapPlace::DEFAULT };
-                self.coloring.trap_phase_anim = false;
-                self.dialogs.right_panel_open = true;
-            }
-            // The same view under the square wave, of one harmonic and then of twelve; the phase's
-            // animation off (a clock).
-            Screen::TrapSquareWave1 | Screen::TrapSquareWave => {
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.interior_trap = None;
-                self.coloring.trap_type = crate::TrapType::SquareWave;
-                let harmonics = if matches!(s, Screen::TrapSquareWave) { 12 } else { 1 };
-                self.coloring.trap_place = crate::TrapPlace { harmonics, ..crate::TrapPlace::DEFAULT };
-                self.coloring.trap_phase_anim = false;
-                self.dialogs.right_panel_open = true;
-            }
-            // F4 part 4: the star's view, the outline of a heart-like drawing (two arcs as polylines
-            // and a point), as an SVG file's would be set.
-            Screen::TrapShapeOutline => {
-                let arc = |cx: f64, a0: f64| -> Vec<[f64; 2]> {
-                    (0..=12).map(|k| a0 + std::f64::consts::PI * k as f64 / 12.0).map(|a| [cx + 0.5 * a.cos(), 0.5 * a.sin()]).collect()
-                };
-                let paths = [arc(0.5, 0.0), arc(-0.5, 0.0), vec![[-1.0, 0.0], [0.0, -1.2], [1.0, 0.0]]];
-                let o = fractadyne_core::outline::Outline::from_paths(&paths).expect("the walk's outline");
-                self.coloring.set_outline(Some(o), "heart.svg".into());
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.interior_trap = None;
-                self.coloring.trap_place = crate::TrapPlace::DEFAULT;
-                self.coloring.trap_type = crate::TrapType::Outline;
-                self.coloring.trap_phase_anim = false;
-                self.dialogs.right_panel_open = true;
-            }
-            // The drawing's view and trap, with text's outline as the Text… window's Use sets it.
-            Screen::TrapShapeText => {
-                self.trap_text_dialog.text = "Fd".into();
-                self.trap_text_dialog.font = crate::trap_text::FontChoice::default();
-                let (o, name) =
-                    crate::trap_text::text_outline_in("Fd", &self.trap_text_dialog.font)
-                        .expect("the walk's text");
-                self.coloring.set_outline(Some(o), name);
-                self.coloring.trap_type = crate::TrapType::Outline;
-                self.trap_text_dialog.open = true;
-                self.dialogs.right_panel_open = true;
-            }
-            // F4 part 5: the point at the same view with the trap's tail on, the shortest, to show at
-            // this depth: most orbits here escape within a few dozen iterations, and at 8 the frame
-            // moved 2.9 levels, the inside most (RTX 3080, 2026-11-26).
-            Screen::TrapTail => {
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-                self.coloring.interior = None;
-                self.coloring.interior_trap = None;
-                self.coloring.trap_place = crate::TrapPlace::DEFAULT;
-                self.coloring.trap_type = crate::TrapType::Point;
-                self.coloring.trap_tail = true;
-                self.coloring.trap_tail_len = 4;
-                self.coloring.trap_phase_anim = false;
-                self.dialogs.right_panel_open = true;
-            }
-            // C3: the Julia-link point again (filaments enough to shade), Smooth, point sampled; the
-            // shading off, on toward white, then toward the inside's near-black, one change a step.
-            // E1: Smooth at the edge-shading steps' view, then with the stripe band texture.
-            Screen::BandTextureOff | Screen::BandTexture => {
-                // The phase animation `trap-phase-animating` turned on, off again, and its
-                // supersampling back.
-                self.coloring.trap_phase_anim = false;
-                if let Some(aa) = self.harness.uitest_held_aa.take() {
-                    self.render_cfg.aa = aa;
-                }
-                if matches!(s, Screen::BandTextureOff) {
-                    let (cx, cy) = UITEST_JULIA_LINK_C;
-                    self.set_show_mode(crate::ShowMode::Set);
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    let at = |v: f64| fractadyne_core::BigFloat::from_f64(v, 64);
-                    self.viewport.set_center_mag(at(cx), at(cy), 100.0);
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 2_000;
-                    self.coloring.use_custom_palette = false;
-                    self.coloring.use_duotone = false;
-                    self.coloring.use_binary = false;
-                    self.coloring.palette_idx = fractadyne_color::preset_by_id("ember").unwrap_or(0);
-                    self.coloring.stripe_freq = 5.0;
-                    self.coloring.band_texture_amount = 2.0;
-                }
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.effects.edge = false;
-                self.coloring.band_texture = if matches!(s, Screen::BandTexture) {
-                    fractadyne_core::coloring::BandTexture::Stripe
-                } else {
-                    fractadyne_core::coloring::BandTexture::None
-                };
-                self.coloring.stat_layer = fractadyne_core::coloring::BandTexture::None;
-                self.coloring.stat_bump = fractadyne_core::coloring::BandTexture::None;
-                self.dialogs.right_panel_open = true;
-            }
-            // E4: the same view, no layer, the stripe bump lit alone.
-            Screen::StatBump => {
-                self.coloring.band_texture = fractadyne_core::coloring::BandTexture::None;
-                self.coloring.stat_layer = fractadyne_core::coloring::BandTexture::None;
-                self.coloring.stat_bump = fractadyne_core::coloring::BandTexture::Stripe;
-                self.coloring.stat_bump_height = fractadyne_core::coloring::BUMP_HEIGHT_DEFAULT;
-                self.effects.light = false;
-                self.dialogs.right_panel_open = true;
-            }
-            // E5: the same view, no bump, the relief light with its slope from the distance and the
-            // highlight at their defaults; no gloss, then the stripe gloss. (The slope is set by each
-            // step: `uitest_close_all` turns it off before every step.)
-            Screen::StatGlossOff | Screen::StatGloss => {
-                self.coloring.band_texture = fractadyne_core::coloring::BandTexture::None;
-                self.coloring.stat_layer = fractadyne_core::coloring::BandTexture::None;
-                self.coloring.stat_bump = fractadyne_core::coloring::BandTexture::None;
-                let d = fractadyne_state::ColoringSpec::default();
-                self.effects.light = true;
-                self.effects.light_anim = false;
-                self.effects.light_angle = d.light_angle;
-                self.effects.light_height = d.light_height;
-                self.effects.light_steep = true;
-                self.effects.light_steep_px = d.light_steep_px;
-                self.effects.light_highlight = d.light_highlight;
-                self.effects.light_shininess = d.light_shininess;
-                self.effects.light_highlight_color = d.light_highlight_color;
-                self.coloring.stat_gloss = if matches!(s, Screen::StatGloss) { fractadyne_core::coloring::BandTexture::Stripe } else { fractadyne_core::coloring::BandTexture::None };
-                self.coloring.stat_gloss_amount = fractadyne_core::coloring::GLOSS_AMOUNT_DEFAULT;
-                self.dialogs.right_panel_open = true;
-            }
-            // E3: the same view, no band texture, the stripe layer in hard light, then in Multiply.
-            Screen::StatLayer | Screen::StatLayerBlend => {
-                self.coloring.band_texture = fractadyne_core::coloring::BandTexture::None;
-                self.coloring.stat_layer = fractadyne_core::coloring::BandTexture::Stripe;
-                self.coloring.stat_layer_contrast = fractadyne_core::coloring::LAYER_CONTRAST_DEFAULT;
-                self.coloring.stat_layer_opacity = 1.0;
-                self.coloring.stat_layer_blend = if matches!(s, Screen::StatLayerBlend) {
-                    fractadyne_core::coloring::BlendMode::Multiply
-                } else {
-                    fractadyne_core::coloring::BlendMode::HardLight
-                };
-                self.dialogs.right_panel_open = true;
-            }
-            Screen::EdgeShadeOff | Screen::EdgeShade | Screen::EdgeShadeInside | Screen::EdgeShadePanel => {
-                // The phase animation `trap-phase-animating` turned on, off again, and its
-                // supersampling back.
-                self.coloring.trap_phase_anim = false;
-                if let Some(aa) = self.harness.uitest_held_aa.take() {
-                    self.render_cfg.aa = aa;
-                }
-                // The band texture `band-texture` turned on, off again; and the relief light and
-                // gloss `stat-gloss` turned on (E5), off again.
-                self.coloring.band_texture = fractadyne_core::coloring::BandTexture::None;
-                self.coloring.stat_layer = fractadyne_core::coloring::BandTexture::None;
-                self.coloring.stat_bump = fractadyne_core::coloring::BandTexture::None;
-                self.coloring.stat_gloss = fractadyne_core::coloring::BandTexture::None;
-                self.effects.light = false;
-                if matches!(s, Screen::EdgeShadeOff) {
-                    let (cx, cy) = UITEST_JULIA_LINK_C;
-                    self.set_show_mode(crate::ShowMode::Set);
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    let at = |v: f64| fractadyne_core::BigFloat::from_f64(v, 64);
-                    self.viewport.set_center_mag(at(cx), at(cy), 100.0);
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 2_000;
-                    self.coloring.use_custom_palette = false;
-                    self.coloring.use_duotone = false;
-                    self.coloring.use_binary = false;
-                    self.coloring.palette_idx = fractadyne_color::preset_by_id("ember").unwrap_or(0);
-                    self.effects.edge_width = 2.0;
-                    self.effects.edge_strength = 1.0;
-                    self.effects.edge_curve = fractadyne_core::coloring::EdgeCurve::Linear;
-                    self.effects.edge_color = [1.0, 1.0, 1.0];
-                }
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.palette_aa = false;
-                self.dialogs.right_panel_open = true;
-                self.effects.edge = !matches!(s, Screen::EdgeShadeOff);
-                self.effects.edge_inside = matches!(s, Screen::EdgeShadeInside | Screen::EdgeShadePanel);
-                if matches!(s, Screen::EdgeShadePanel) {
-                    self.dialogs.uitest_effects_open = Some(true);
-                    self.dialogs.uitest_effects_scroll = true;
-                }
-            }
-            // C10: the Julia-link point again, Smooth, point sampled; the lines off, then on at their
-            // defaults, then the Effects section open for the rows.
-            Screen::EquipotentialsOff | Screen::Equipotentials | Screen::EquipotentialsPanel => {
-                if matches!(s, Screen::EquipotentialsOff) {
-                    let (cx, cy) = UITEST_JULIA_LINK_C;
-                    self.set_show_mode(crate::ShowMode::Set);
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    let at = |v: f64| fractadyne_core::BigFloat::from_f64(v, 64);
-                    self.viewport.set_center_mag(at(cx), at(cy), 100.0);
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 2_000;
-                    self.coloring.use_custom_palette = false;
-                    self.coloring.use_duotone = false;
-                    self.coloring.use_binary = false;
-                    self.coloring.palette_idx = fractadyne_color::preset_by_id("ember").unwrap_or(0);
-                    let d = fractadyne_state::ColoringSpec::default();
-                    self.effects.grid_spacing = d.equipotential_spacing;
-                    self.effects.grid_width = d.equipotential_width;
-                    self.effects.grid_strength = d.equipotential_strength;
-                    self.effects.grid_color = d.equipotential_color;
-                }
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.palette_aa = false;
-                self.dialogs.right_panel_open = true;
-                self.effects.edge = false;
-                self.effects.grid = !matches!(s, Screen::EquipotentialsOff);
-                if matches!(s, Screen::EquipotentialsPanel) {
-                    self.dialogs.uitest_effects_open = Some(true);
-                    self.dialogs.uitest_effects_scroll = true;
-                }
-            }
-            // D1: the equipotential steps' view, none of their lines; each angle coloring in turn, then
-            // all three with the Effects section open for the rows.
-            Screen::AngleOff | Screen::AnglePhase | Screen::AngleBinary | Screen::AngleRays | Screen::AngleNoteClick | Screen::AnglePanel => {
-                let all = matches!(s, Screen::AnglePanel);
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.palette_aa = false;
-                self.dialogs.right_panel_open = true;
-                self.effects.edge = false;
-                self.coloring.angle_phase = if all || matches!(s, Screen::AnglePhase | Screen::AngleNoteClick) { 1.0 } else { 0.0 };
-                self.coloring.binary_decomposition = all || matches!(s, Screen::AngleBinary);
-                self.coloring.binary_strength = fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT;
-                self.coloring.rays = all || matches!(s, Screen::AngleRays);
-                if matches!(s, Screen::AngleNoteClick) {
-                    use crate::life_view::PanelSpot::PhaseNote;
-                    use crate::UiPointer::{SpotMove, SpotPress, SpotRelease};
-                    let (m, p, r) = (SpotMove(PhaseNote), SpotPress(PhaseNote), SpotRelease(PhaseNote));
-                    // The steps before can leave the panel scrolled past the line.
-                    self.dialogs.uitest_angle_scroll = true;
-                    self.harness.uitest_pointer = [m, m, m, m, m, m, p, r].into_iter().collect();
-                    self.harness.uitest_dial_seen = None;
-                    self.harness.uitest_dial_waits = 0;
-                }
-                if all {
-                    self.dialogs.uitest_effects_open = Some(true);
-                    self.dialogs.uitest_effects_scroll = true;
-                }
-            }
-            // Down on the track's middle, where the phase is 0, then small moves to where it is let go.
-            Screen::AnglePhaseDrag => {
-                use crate::UiPointer::{AngleTrackMove, AngleTrackPress, AngleTrackRelease};
-                self.coloring.color_method = crate::ColorMethod::TriangleIneq;
-                self.coloring.angle_phase = 0.0;
-                self.coloring.binary_decomposition = false;
-                self.coloring.rays = false;
-                self.dialogs.right_panel_open = true;
-                self.dialogs.uitest_angle_scroll = true;
-                let (from, to) = UITEST_ANGLE_DRAG;
-                let mut q: std::collections::VecDeque<_> =
-                    [AngleTrackMove(from), AngleTrackPress(from)]
-                        .into_iter()
-                        .collect();
-                q.extend((1..=15).map(|k| AngleTrackMove(from + (to - from) * k as f32 / 15.0)));
-                q.push_back(AngleTrackRelease(to));
-                self.harness.uitest_dial_seen = None;
-                self.harness.uitest_dial_waits = 0;
-                self.harness.uitest_pointer = q;
-            }
-            // The angle steps' view, in each method; both boxes as a new session has them.
-            Screen::NormalizeBoxesDistance | Screen::NormalizeBoxesTrap | Screen::NormalizeBoxesSmooth => {
-                use crate::life_view::PanelSpot::{FitRange, Normalize};
-                use crate::UiPointer::{SpotMove, SpotPress, SpotRelease};
-                self.coloring.color_method = match s {
-                    Screen::NormalizeBoxesDistance => crate::ColorMethod::Distance,
-                    Screen::NormalizeBoxesTrap => crate::ColorMethod::OrbitTrap,
-                    _ => crate::ColorMethod::Smooth,
-                };
-                (self.coloring.normalize_live, self.coloring.normalize_fit) = (true, false);
-                self.dialogs.right_panel_open = true;
-                self.dialogs.uitest_normalize_scroll = true;
-                let click = |spot| [SpotMove(spot); 6].into_iter().chain([SpotPress(spot), SpotRelease(spot)]);
-                self.harness.uitest_pointer = click(Normalize).chain(click(FitRange)).collect();
-                self.harness.uitest_dial_seen = None;
-                self.harness.uitest_dial_waits = 0;
-            }
-            // Onto the control from another: egui shows a tooltip only once the pointer has moved
-            // since its last click, then rested.
-            Screen::PanelTip(t) => {
-                use crate::life_view::PanelSpot::{FitRange, Normalize};
-                use crate::UiPointer::SpotMove;
-                self.coloring.color_method = t.method;
-                (self.coloring.normalize_live, self.coloring.normalize_fit) = t.boxes;
-                self.dialogs.right_panel_open = true;
-                self.dialogs.uitest_normalize_scroll = true;
-                let from = if t.spot == FitRange { Normalize } else { FitRange };
-                self.harness.uitest_pointer = [SpotMove(from); 6].into_iter().chain([SpotMove(t.spot); 6]).collect();
-                self.harness.uitest_dial_seen = None;
-                self.harness.uitest_dial_waits = 0;
-            }
-            Screen::ScaleClick(method) => {
-                use crate::life_view::PanelSpot::Scale;
-                use crate::UiPointer::{SpotMove, SpotPress, SpotRelease};
-                self.coloring.color_method = method;
-                (self.coloring.normalize_live, self.coloring.normalize_fit) = (true, true);
-                self.dialogs.right_panel_open = true;
-                self.dialogs.uitest_normalize_scroll = true;
-                self.harness.uitest_pointer =
-                    [SpotMove(Scale); 6].into_iter().chain([SpotPress(Scale), SpotRelease(Scale)]).collect();
-                self.harness.uitest_dial_seen = None;
-                self.harness.uitest_dial_waits = 0;
-            }
-            // C5: the Julia-link point again, Smooth, point sampled; the classic relief, then its slope
-            // from the distance with the default highlight, then the Effects section open for the rows.
-            Screen::ReliefClassic | Screen::ReliefSteep | Screen::ReliefPanel => {
-                if matches!(s, Screen::ReliefClassic) {
-                    let (cx, cy) = UITEST_JULIA_LINK_C;
-                    self.set_show_mode(crate::ShowMode::Set);
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    let at = |v: f64| fractadyne_core::BigFloat::from_f64(v, 64);
-                    self.viewport.set_center_mag(at(cx), at(cy), 100.0);
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 2_000;
-                    self.coloring.use_custom_palette = false;
-                    self.coloring.use_duotone = false;
-                    self.coloring.use_binary = false;
-                    self.coloring.palette_idx = fractadyne_color::preset_by_id("ember").unwrap_or(0);
-                    let d = fractadyne_state::ColoringSpec::default();
-                    self.effects.light_angle = d.light_angle;
-                    self.effects.light_height = d.light_height;
-                    self.effects.light_steep_px = d.light_steep_px;
-                    self.effects.light_highlight = d.light_highlight;
-                    self.effects.light_shininess = d.light_shininess;
-                    self.effects.light_highlight_color = d.light_highlight_color;
-                }
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.palette_aa = false;
-                self.dialogs.right_panel_open = true;
-                self.effects.edge = false;
-                self.effects.grid = false;
-                self.effects.de = false;
-                self.effects.light = true;
-                self.effects.light_anim = false;
-                self.effects.light_steep = !matches!(s, Screen::ReliefClassic);
-                if matches!(s, Screen::ReliefPanel) {
-                    self.dialogs.uitest_effects_open = Some(true);
-                    self.dialogs.uitest_effects_scroll = true;
-                }
-            }
-            // The light's dial: the view as relief-panel left it (the slider steps change only Cycle),
-            // the Effects section open again.
-            Screen::LightDialDrag | Screen::LightDialDoubleClick => {
-                use crate::UiPointer::{LightDialMove as M, LightDialPress as P, LightDialRelease as R};
-                self.dialogs.right_panel_open = true;
-                self.dialogs.uitest_effects_open = Some(true);
-                self.dialogs.uitest_effects_scroll = true;
-                self.effects.light = true;
-                self.effects.light_anim = false;
-                let mut q = Vec::new();
-                if matches!(s, Screen::LightDialDrag) {
-                    self.effects.light_angle = 0.0;
-                    q.extend([M(0.1, 0.9); 6]);
-                    q.extend([P(0.1, 0.9), M(0.3, 0.5), M(0.5, 0.1), M(0.5, 0.1), R(0.5, 0.1)]);
-                } else {
-                    q.extend([M(0.9, 0.5); 6]);
-                    q.extend([P(0.9, 0.5), R(0.9, 0.5), P(0.9, 0.5), R(0.9, 0.5)]);
-                }
-                self.harness.uitest_pointer = q.into_iter().collect();
-                self.harness.uitest_dial_seen = None;
-                self.harness.uitest_dial_waits = 0;
-            }
-            // The view as palette-aa left it, the palette's saturation at 0.
-            Screen::PaletteAdjust => {
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                self.coloring.palette_aa = true;
-                self.coloring.palette_adjust =
-                    fractadyne_color::adjust::PaletteAdjust { saturation: 0.0, ..fractadyne_color::adjust::PaletteAdjust::NEUTRAL };
-                self.dialogs.right_panel_open = true;
-            }
-            // The view as palette-aa left it (the adjustment neutral again), Blend in OKLab on (C7).
-            Screen::PaletteOklab => {
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.interior = Some(crate::InteriorMode::Solid);
-                self.coloring.normalize_live = false;
-                self.coloring.palette_aa = true;
-                self.coloring.palette_adjust = fractadyne_color::adjust::PaletteAdjust::NEUTRAL;
-                self.coloring.palette_oklab = true;
-                self.dialogs.right_panel_open = true;
-            }
-            // One event a frame. The moves first: the slider's rect is the last frame's, and a
-            // press sent before the panel drew is dropped (so the check fails rather than passes).
-            // Each step changes one thing from the one before: the view and the classic map, then the
-            // link, then the fitted range.
-            Screen::JuliaLinkedOff | Screen::JuliaLinked | Screen::JuliaLinkedFit => {
-                if matches!(s, Screen::JuliaLinkedOff) {
-                    let (cx, cy) = UITEST_JULIA_LINK_C;
-                    self.set_fractal(crate::FractalKind::Mandelbrot);
-                    self.set_show_mode(crate::ShowMode::Both);
-                    self.julia_pin = None;
-                    self.julia_c = UITEST_JULIA_LINK_C;
-                    self.ref_cache[1].ref_pt = None;
-                    let at = |v: f64| fractadyne_core::BigFloat::from_f64(v, 64);
-                    self.viewport.set_center_mag(at(cx), at(cy), 100.0);
-                    self.julia_viewport.set_center_mag(at(cx), at(cy), 100.0);
-                    self.render_cfg.auto_iter = false;
-                    self.render_cfg.max_iter = 2_000;
-                    self.render_cfg.aa = 1;
-                    self.coloring.color_method = crate::ColorMethod::Smooth;
-                    self.coloring.use_custom_palette = false;
-                    self.coloring.use_duotone = false;
-                    self.coloring.use_binary = false;
-                    self.coloring.palette_idx = fractadyne_color::preset_by_id("ember").unwrap_or(0);
-                    // A whole palette in 16 iterations: one iteration is a clear step of it.
-                    self.coloring.cycle = 1.0;
-                    self.coloring.iter_div = 1;
-                    self.coloring.offset = 0.1;
-                    self.coloring.normalize_live = false;
-                    self.coloring.normalize_fit = false;
-                    self.coloring.transfer = fractadyne_core::coloring::Transfer::Linear;
-                    self.coloring.palette_aa = false;
-                    self.anim.palette_anim = crate::PaletteAnim::Off;
-                    self.pointer.settle_t = [-1.0e9, -1.0e9];
-                }
-                self.coloring.julia_linked = !matches!(s, Screen::JuliaLinkedOff);
-                if matches!(s, Screen::JuliaLinkedFit) {
-                    self.coloring.normalize_fit = true;
-                }
-                self.harness.uitest_pointer = [crate::UiPointer::Gone].into_iter().collect();
-            }
-            Screen::SliderClick | Screen::SliderDoubleClick => {
-                use crate::UiPointer::{CycleTrackMove, CycleTrackPress, CycleTrackRelease};
-                self.dialogs.right_panel_open = true;
-                self.coloring.cycle = UITEST_SLIDER_FROM;
-                let clicks = if matches!(s, Screen::SliderClick) { 1 } else { 2 };
-                let mut q: std::collections::VecDeque<_> = std::iter::repeat_n(CycleTrackMove, 6).collect();
-                for _ in 0..clicks {
-                    q.push_back(CycleTrackPress);
-                    q.push_back(CycleTrackRelease);
-                }
-                self.harness.uitest_pointer = q;
-            }
-            Screen::MethodSheetDeepAsked | Screen::MethodSheetDeepAskedDone => {
-                self.method_sheet.open = true;
-                self.harness.uitest_sheet_budget = Some(0.0);
-                if matches!(s, Screen::MethodSheetDeepAsked) {
-                    self.method_sheet.render.ask(UITEST_ASKED_CELL);
-                    // Its answer waits until the next step: this one captures it calculating.
-                    self.harness.uitest_sheet_hold = true;
-                }
-            }
-            // The pointer onto the sheet's first cell that needs its own calculation, top left and
-            // in sight, and resting there (several events, all to the same place: the first land
-            // before the sheet has drawn). ⚠Not the asked cell: it is below the window's edge until
-            // scrolled to, and a pointer sent there is off the window (the first run, 2026-12-07).
-            // Held, as the asked step.
-            Screen::MethodSheetDeepRest => {
-                use crate::ui::method_sheet::{sheet_plan, CellSource};
-                self.method_sheet.open = true;
-                self.harness.uitest_sheet_budget = Some(0.0);
-                self.harness.uitest_sheet_hold = true;
-                let first = sheet_plan(self.fractal.caps(), self.sheet_frame())
-                    .into_iter()
-                    .flat_map(|(_, cs)| cs)
-                    .find(|(_, s)| *s == CellSource::Render)
-                    .map_or(UITEST_ASKED_CELL, |(c, _)| c);
-                self.harness.uitest_pointer =
-                    std::iter::repeat_n(crate::UiPointer::OnSheetCell(first), 6).collect();
-            }
-            // The deep step's setup is the trap-recolor view's, below; the sheet stays open across
-            // the switch to Triangle.
-            Screen::MethodSheetDeepTriangle => {
-                self.coloring.color_method = crate::ColorMethod::TriangleIneq;
-                self.method_sheet.open = true;
-            }
-            // The view stays as the steps before left it (a move would calculate it again).
-            Screen::MethodSheetPreview | Screen::MethodSheetPreviewRender => {
-                use crate::ui::method_sheet::SheetCell;
-                self.coloring.color_method = crate::ColorMethod::Stripe;
-                self.method_sheet.open = true;
-                let on = if matches!(s, Screen::MethodSheetPreview) {
-                    crate::ColorMethod::TriangleIneq
-                } else {
-                    crate::ColorMethod::Decomposition
-                };
-                let cell = SheetCell {
-                    method: on,
-                    trap: None,
-                    stripe_freq: None,
-                    shape: None,
-                };
-                // One event a frame, and the first land before the sheet has drawn (as the palette
-                // preview's): several, all to the same place.
-                self.harness.uitest_pointer = std::iter::repeat_n(crate::UiPointer::OnSheetCell(cell), 6).collect();
-            }
-            // Nothing open (`uitest_apply` closed the sheet): the pointer leaves as well.
-            Screen::MethodSheetPreviewRevert => {
-                self.harness.uitest_pointer = [crate::UiPointer::Gone].into_iter().collect();
-            }
-            // The trap-recolor steps' deep view (floatexp with BLA), under Stripe.
-            Screen::MethodTooltipRecolors | Screen::MethodCostStripe | Screen::MethodSheetDeep | Screen::MethodSheetDeepPriced => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 25_000;
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.color_method = crate::ColorMethod::Stripe;
-                self.coloring.stripe_tail = false;
-                self.coloring.trap_type = crate::TrapType::Point;
-                let (cx, cy) = crate::arg_center("uitest", TRAP_RECOLOR_AT.0, TRAP_RECOLOR_AT.1, TRAP_RECOLOR_LOG2MAG);
-                self.viewport.set_center_log2mag(cx, cy, TRAP_RECOLOR_LOG2MAG);
-                self.pointer.settle_t = [-1.0e9, -1.0e9]; // settled, not interacting
-                if matches!(s, Screen::MethodTooltipRecolors) {
-                    self.dialogs.right_panel_open = true;
-                    self.dialogs.open_method_list = true;
-                    self.dialogs.uitest_method_tooltip = Some(crate::ColorMethod::OrbitTrap);
-                }
-                if matches!(s, Screen::MethodSheetDeep | Screen::MethodSheetDeepPriced) {
-                    self.method_sheet.open = true;
-                }
-                if matches!(s, Screen::MethodSheetDeepPriced) {
-                    self.harness.uitest_sheet_budget = Some(0.0);
-                }
-            }
-            // The trap-recolor steps' deep view under Smooth, at half as many steps again as the most
-            // any explicit count's dispatch may carry, whatever the budget has learned.
-            Screen::WalkBackSmooth => {
-                // The pointer leaves where `method-sheet-deep-rest` left it, on the sheet.
-                self.harness.uitest_pointer = [crate::UiPointer::Gone].into_iter().collect();
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                let px = (self.viewport.width_px * self.viewport.height_px).max(1.0);
-                let ask = 1.5 * crate::tunables::cost().explicit_steps_ceil as f64 / px;
-                self.render_cfg.max_iter = (ask.ceil() as u32).clamp(25_000, crate::MAX_ITER_LIMIT);
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.color_method = crate::ColorMethod::Smooth;
-                self.coloring.trap_type = crate::TrapType::Point;
-                let (cx, cy) = crate::arg_center("uitest", TRAP_RECOLOR_AT.0, TRAP_RECOLOR_AT.1, TRAP_RECOLOR_LOG2MAG);
-                self.viewport.set_center_log2mag(cx, cy, TRAP_RECOLOR_LOG2MAG);
-                self.pointer.settle_t = [-1.0e9, -1.0e9]; // settled, not interacting
-            }
-            // EXACTLY what the method list does (`ui::method_list`): set the method.
-            Screen::MethodCostTrap | Screen::MethodCostDf32Trap | Screen::WalkBackTrap => {
-                self.coloring.color_method = crate::ColorMethod::OrbitTrap;
-            }
-            Screen::MethodCostSmooth | Screen::WalkBackAgain => self.coloring.color_method = crate::ColorMethod::Smooth,
-            Screen::MethodCostDistance => self.coloring.color_method = crate::ColorMethod::Distance,
-            // The stripe tail's point at 1e8x: the df32 band, where a statistics frame takes neither
-            // series nor BLA and accumulates only what its method reads.
-            Screen::MethodCostDf32Stripe => {
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                self.render_cfg.aa = 1;
-                self.render_cfg.auto_iter = false;
-                self.render_cfg.max_iter = 5_000;
-                self.coloring.normalize_live = false;
-                self.coloring.normalize_fit = false;
-                self.coloring.color_method = crate::ColorMethod::Stripe;
-                self.coloring.stripe_tail = false;
-                self.viewport.set_center_mag(
-                    fractadyne_core::BigFloat::from_f64(STRIPE_TAIL_AT.0, 64),
-                    fractadyne_core::BigFloat::from_f64(STRIPE_TAIL_AT.1, 64),
-                    1.0e8,
-                );
-                self.pointer.settle_t = [-1.0e9, -1.0e9];
-            }
-            Screen::PaletteEditor => {
-                self.coloring.palette_editor_open = true;
-                // ⭐⭐**Seed a real custom gradient, or this step screenshots the EMPTY STATE.**
-                // It did exactly that until P3′: with no custom palette the editor has nothing to
-                // select, so the strip, the segment ribbon and the selected-segment canvas — the
-                // whole surface this screen exists to review — were all absent from the one
-                // screenshot that was supposed to show them, and the walk still passed.
-                self.coloring.custom_palette = self.preset_as_stops(0);
-                self.coloring.custom_palette_flat = false;
-                self.rebuild_segments_from_palette();
-                self.coloring.use_custom_palette = true;
-                // ⚠Kept CONSISTENT: segment `i`'s left endpoint is stop `i`, and the click
-                // handlers maintain that. Seeding them apart would screenshot a state the UI
-                // cannot actually reach — "Segment 3" over a stop belonging to neither of its
-                // ends, which is the very incoherence beta.42 fixed.
-                self.coloring.sel_stop = 1;
-                self.coloring.sel_segment = 1;
-                // Non-default curves on a few segments, so the ribbon shows VARIETY rather than a
-                // row of identical diagonals — a ribbon of linear cells cannot show whether the
-                // per-segment curve is being drawn at all.
-                // ⚠Segment 2 is kind 5 (Bézier) with hand-set control points, so the walk
-                // screenshots the CONTROL POINTS and not only the five named curves — the two
-                // handles are a different widget, and a canvas showing a midpoint ring says
-                // nothing about whether they draw or where they sit.
-                for (i, (blend, space, params)) in [
-                    (2u8, 0u8, [0.0; 4]),
-                    (5, 0, [0.15, 0.95, 0.7, 0.25]),
-                    (1, 1, [0.0; 4]),
-                    (4, 0, [0.0; 4]),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    if let Some(s) = self.coloring.custom_segments.get_mut(i) {
-                        s.blend = blend;
-                        s.space = space;
-                        s.blend_params = params;
-                    }
-                }
-                // Select the Bézier segment, so the detail panel below the strip is showing the
-                // thing this step was extended to cover, and keep the stop selection on that
-                // segment's own left endpoint — the invariant the click handlers maintain.
-                self.coloring.sel_segment = 1;
-                self.coloring.sel_stop = 1;
-                // Expand the paste-import section and seed it, so the walk covers that UI too
-                // rather than only the stop rows it shares with every other run.
-                self.coloring.paste_open = true;
-                self.coloring.paste_text = "#000000, #8b1a1a, #ff8800, #ffe6b3".to_string();
-                self.coloring.ring_view = false;
-                self.coloring.gradient_name = "Ember rework".to_string();
-                // ⚠**Seed the LIBRARY too, or "Saved (0) ▾" is all this walk has ever shown of
-                // it** — the same empty-state trap that let this step photograph an editor with no
-                // gradient in it for months. In memory only: `save_gradient_library` is not called,
-                // so the harness writes nothing to the user's config.
-                //
-                // ⚠⚠**Promote FIRST, through the editor's own call.** Opening the editor promotes
-                // Linear segments to identity Béziers, so a library entry cloned from the
-                // pre-promotion segments would not match the live gradient a frame later — and the
-                // "which saved gradient is this?" tick, which compares SEGMENTS, would correctly
-                // report none. Seeding the post-promotion state is what makes this step show a
-                // library entry that is actually selected; going through
-                // `promote_linear_to_bezier` rather than hand-writing the result means the seed
-                // cannot drift from what the editor does.
-                //
-                // ⚠**Unconditional, both halves.** Guarding on "the library is empty" made this
-                // seed correct only on the FIRST editor step: every later one rebuilds
-                // `custom_segments` from the preset again (unpromoted), so the promoted library
-                // entry no longer matched and the ring step photographed "Custom" where the bar
-                // step showed the gradient's name.
-                if let Some(mut g) = self.editable_gradient() {
-                    g.promote_linear_to_bezier();
-                    self.store_segments(&g);
-                }
-                self.saved_gradients = vec![crate::SavedGradient {
-                    name: "Ember rework".to_string(),
-                    segment: self.coloring.custom_segments.clone(),
-                    tags: vec!["favorites".to_string(), "aesthetic".to_string()],
-                }];
-            }
-            // The same seeded gradient, shown as a ring. ⚠The paste box stays SHUT here so the
-            // ring is what the screenshot is of — the bar step already covers that section, and a
-            // step that shows two things at once reviews neither.
-            Screen::PaletteEditorRing => {
-                self.uitest_open_screen(ctx, Screen::PaletteEditor);
-                self.coloring.paste_open = false;
-                self.coloring.ring_view = true;
-            }
-            // ⭐The color picker is a POPUP — nothing in the walk can click a swatch, so
-            // the one surface whose labels this step exists to review would never appear.
-            // Opened directly by its (deliberately stable) id.
-            Screen::ColorPicker => {
-                self.uitest_open_screen(ctx, Screen::PaletteEditor);
-                self.coloring.paste_open = false;
-                ctx.memory_mut(|m| {
-                    m.open_popup(egui::Id::new("stop_color").with("popup"));
-                });
-            }
-            Screen::Formula => {
-                // Applied the direct way (as a session, a view file or `--formula` does), with a
-                // per-run nonce as `formula-apply-async` has, so its pipelines compile COLD on
-                // every run: with the driver's own shader cache warm this step compiled in ~20 ms,
-                // and only the first run of a build showed the 1.6 s compile the live stall guards
-                // then read as a GPU pass in the lethal band (`Perf::ui_compile_ms`).
-                let nonce = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |d| d.subsec_nanos() % 1_000_000) as f64
-                    * 1.0e-12;
-                let src = "z = z^3 - p1*z + c";
-                self.open_formula_dialog();
-                self.formula_dialog.source = src.into();
-                self.formula_dialog.params[0] = ("0.5".into(), "0".into());
-                match crate::custom_formula::CustomFormula::compile(src, &[(0.5 + nonce, 0.0)]) {
-                    Ok(c) => self.apply_custom_formula(c),
-                    Err(e) => self.formula_dialog.error = Some(e),
-                }
-            }
-            Screen::FormulaError => {
-                self.open_formula_dialog();
-                self.formula_dialog.source = "z = z^3 - p1*z +\nfn1(z)".into();
-            }
-            Screen::FormulaFunctions => {
-                self.open_formula_dialog();
-                self.formula_dialog.source = "z = sin(z) + cos(z)*cos(z) + c".into();
-                self.formula_dialog.tab = crate::ui::formula_keypad::Tab::Functions;
-            }
-            Screen::FormulaApplyAsync => {
-                // A number in the TEXT that no step and NO EARLIER RUN used, so this module has never
-                // been compiled: the driver keeps its own on-disk shader cache, and with a fixed
-                // formula a second walk recompiled the module in ~20 ms — measured when a
-                // planted render-thread compile passed the freeze check below. A per-run nonce
-                // (sub-1e-6, invisible) changes a literal in it, hence the module. ⛔Not a
-                // parameter's value: the module holds none (2026-11-30).
-                let nonce = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |d| d.subsec_nanos() % 1_000_000) as f64
-                    * 1.0e-12;
-                let (src, p) = (format!("z = z^4 - p1*z + {:?}*c", 1.0 + nonce), [(0.3125, -0.0625)]);
-                let src = src.as_str();
-                self.open_formula_dialog();
-                self.formula_dialog.source = src.into();
-                self.formula_dialog.params[0] = (p[0].0.to_string(), p[0].1.to_string());
-                match crate::custom_formula::CustomFormula::compile(src, &p) {
-                    Ok(c) => {
-                        self.harness.uitest_async_key = Some(c.shader.key);
-                        self.apply_custom_formula_async(c, None);
-                    }
-                    Err(e) => self.formula_dialog.error = Some(e),
-                }
-            }
-            Screen::FormulaParens | Screen::FormulaComplete => {
-                let parens = matches!(s, Screen::FormulaParens);
-                let src = if parens {
-                    "t = sqr((z + p1)*(z - c)) ; a (comment)\nz = flip(abs(t)) + (c"
-                } else {
-                    "t = sqr(z)\nz = t*co"
-                };
-                self.open_formula_dialog();
-                self.formula_dialog.source = src.into();
-                // The cursor just past `sqr(…)`'s closing parenthesis, or at the end after `co`.
-                let at = if parens { src.find("))").map_or(0, |i| i + 2) } else { src.chars().count() };
-                let id = egui::Id::new("formula_source");
-                crate::ui::formula_editor::store_cursor(ctx, id, at);
-                ctx.memory_mut(|m| m.request_focus(id));
-            }
-            Screen::TextbookSpecimen => self.formula_dialog.specimen = true,
-            Screen::FormulaTextbook => {
-                self.open_formula_dialog();
-                self.formula_dialog.source = "; a hybrid, typeset\nt = sqr(z), w = (t - p1*conj(t))/(t^2 + 1)\n\
-                     z = w + sqrt(|t| + cabs(z)) - exp(-z/2) + (0.25, -0.1)*c\nz = z + ("
-                    .into();
-                self.formula_dialog.textbook = true;
-            }
-            Screen::FormulaTextbookCaret | Screen::FormulaTextbookSelect => {
-                use crate::ui::textbook::edit::{Dir, Editor};
-                self.open_formula_dialog();
-                let src = "t = sqr(z) ; square\nz = t + c";
-                let mut ed = Editor::new(src);
-                ed.place_at(src.len());
-                if matches!(s, Screen::FormulaTextbookCaret) {
-                    // c/(1 + p1), out of the parentheses, then ^: the caret in the empty exponent.
-                    for ch in "/(1+p1".chars() {
-                        ed.type_char(ch);
-                    }
-                    ed.step(Dir::Right, false);
-                    ed.type_char('^');
-                } else {
-                    for ch in "/(1+p1".chars() {
-                        ed.type_char(ch);
-                    }
-                    ed.step(Dir::Right, false);
-                    ed.step(Dir::Right, false);
-                    for ch in "+pix".chars() {
-                        ed.type_char(ch);
-                    }
-                    // Back over `pix` and the `+`, then the fraction whole.
-                    for _ in 0..5 {
-                        ed.step(Dir::Left, true);
-                    }
-                }
-                self.formula_dialog.source = ed.synced.clone();
-                self.formula_dialog.editor = ed;
-                self.formula_dialog.textbook = true;
-                ctx.memory_mut(|m| m.request_focus(egui::Id::new("formula_textbook")));
-            }
-            Screen::FormulaTextbookComplete => {
-                self.open_formula_dialog();
-                let src = "t = sqr(z)\nz = t*co";
-                let mut ed = crate::ui::textbook::edit::Editor::new(src);
-                ed.place_at(src.len());
-                self.formula_dialog.source = ed.synced.clone();
-                self.formula_dialog.editor = ed;
-                self.formula_dialog.textbook = true;
-                ctx.memory_mut(|m| m.request_focus(egui::Id::new("formula_textbook")));
-            }
-            Screen::FormulaCollection => {
-                self.saved_formulas = Vec::new();
-                self.formula_library.shelf = Some(crate::ui::formula_library::Shelf::Collection);
-                self.formula_library.open = true;
-            }
-            Screen::FormulaLibraryFrm | Screen::FormulaLibraryFiltered => {
-                // A `.frm` file of our own, imported as Import does, then 150 more entries: past the
-                // row cap. In memory only: nothing is saved.
-                let frm = b"; a sample, written for this screen\n\
-                    Mandel (XAXIS) { z = 0: z = sqr(z) + pixel, |z| <= 4 }\n\
-                    Trig { z = pixel: z = fn1(z)*fn2(z) + pixel, |z| < 64 }\n\
-                    Newt { z = pixel: f1 = z^3 - 1, z = z - f1/(3*z^2 - f3*f1), |f1| > 1e-10 }\n\
-                    Screen { z = pixel: z = z*z + whitesq, |z| <= 4 }\n";
-                let got = crate::formula_library::from_frm(frm, "sample.frm");
-                self.saved_formulas = Vec::new();
-                crate::formula_library::merge(&mut self.saved_formulas, got.formulas.clone());
-                let many: Vec<_> = (1..=150)
-                    .map(|k| crate::formula_library::SavedFormula {
-                        name: format!("Power {k:03}"),
-                        source: format!("z = z^{} + c", k + 1),
-                        ..Default::default()
-                    })
-                    .collect();
-                crate::formula_library::merge(&mut self.saved_formulas, many);
-                self.pending_toast = got.sentence();
-                self.formula_dialog.textbook = false;
-                self.formula_library.shelf = Some(crate::ui::formula_library::Shelf::Mine);
-                if matches!(s, Screen::FormulaLibraryFiltered) {
-                    self.formula_library.set_filter("power 12");
-                }
-                self.formula_library.open = true;
-            }
-            Screen::FractalDropdown => {
-                self.set_fractal(crate::FractalKind::BurningShip4);
-                self.dialogs.open_fractal_dropdown = true;
-            }
-            // The view stays as the live step before left it: only the browser opens.
-            Screen::PaletteBrowserDeep => self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Outside),
-            Screen::PaletteBrowser | Screen::PaletteBrowserTags => {
-                self.coloring.use_custom_palette = false;
-                self.coloring.use_duotone = false;
-                self.coloring.use_binary = false;
-                if matches!(s, Screen::PaletteBrowser) {
-                    self.coloring.palette_idx = fractadyne_color::preset_by_id("diwali").unwrap_or(0);
-                } else {
-                    self.palette_browser.filter = vec!["warm".to_string()];
-                    // The editor steps leave one saved gradient, tagged by hand (in memory only).
-                    if !self.saved_gradients.is_empty() {
-                        self.apply_saved_gradient(0);
-                    }
-                }
-                self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Outside);
-            }
-            Screen::PaletteDropdown | Screen::PaletteDropdownHolidays | Screen::PaletteDropdownCollections => {
-                self.dialogs.right_panel_open = true;
-                self.coloring.palette_idx = match s {
-                    Screen::PaletteDropdownHolidays => fractadyne_color::HOLIDAY_PRESETS.start + 3, // Holi: past the first screenful
-                    Screen::PaletteDropdownCollections => fractadyne_color::preset_by_id("amethyst").unwrap_or(0),
-                    _ => 10, // Mondrian: a banded swatch, part way down the list
-                };
-                self.coloring.use_custom_palette = false;
-                self.coloring.use_duotone = false;
-                self.coloring.use_binary = false;
-                self.dialogs.open_palette_dropdown = true;
-            }
-            Screen::PalettePreview | Screen::PalettePreviewRevert => {
-                self.dialogs.right_panel_open = true;
-                self.coloring.palette_idx = 10; // Mondrian chosen, as the step before
-                self.coloring.use_custom_palette = false;
-                self.coloring.use_duotone = false;
-                self.coloring.use_binary = false;
-                use crate::palette_preview::PaletteRow;
-                use crate::UiPointer::{Gone, OnPaletteRow};
-                if matches!(s, Screen::PalettePreview) {
-                    self.dialogs.open_palette_dropdown = true;
-                    // Onto Ice, the list's second row: a cool ramp against Mondrian's primaries.
-                    // One event a frame, and the first land before the list has drawn and are
-                    // dropped (`life_pointer_event`), hence several; they all put the pointer in
-                    // the same place, and the step's quiet period outlasts the preview's pause.
-                    self.harness.uitest_pointer = std::iter::repeat_n(OnPaletteRow(PaletteRow::Preset(1)), 6).collect();
-                } else {
-                    // Nothing open (`uitest_apply` closed the list): the pointer leaves as well.
-                    self.harness.uitest_pointer = [Gone].into_iter().collect();
-                }
-            }
-            Screen::PaletteEditCurrent | Screen::PaletteEditCancel => {
-                // An older custom gradient, NOT on screen: Ice, saved under a name. Ember chosen.
-                let ice = &fractadyne_color::PRESETS[1];
-                self.store_segments(&fractadyne_color::segment::Gradient::from_stops(ice.name, ice.stops));
-                self.coloring.custom_palette_flat = false;
-                self.coloring.gradient_name = "Old ice".into();
-                self.coloring.palette_idx = 0;
-                self.coloring.use_custom_palette = false;
-                self.coloring.use_duotone = false;
-                self.coloring.use_binary = false;
-                self.coloring.palette_rev = self.coloring.palette_rev.wrapping_add(1);
-                self.dialogs.right_panel_open = true;
-                // What both "Edit gradient…" buttons do, and all they do. The Cancel step's Cancel
-                // is pressed by the step driver once the editor has taken its baseline.
-                self.coloring.palette_editor_open = true;
-            }
-            Screen::LifeDraw => {
-                // The gun at generation 0, 12 px a cell, the Draw tool on, the panel open.
-                self.life_open_library("Gosper glider gun");
-                self.life.tool = crate::life_view::LifeTool::Draw;
-                self.dialogs.right_panel_open = true;
-                self.viewport.reset_to(14.5, 3.5);
-                self.viewport.units_per_pixel = fractadyne_core::FloatExp::from_f64(1.0 / 12.0);
-                // A drag from cell (2, −6) to (6, −6), then a click on (2, −6). One event a frame.
-                // Then it leaves: every later step was written for a harness with no pointer.
-                use crate::UiPointer::{Gone, Move, Press, Release};
-                self.harness.uitest_pointer =
-                    [Move(2, -6), Press(2, -6), Move(4, -6), Move(6, -6), Release(6, -6), Move(2, -6), Press(2, -6), Release(2, -6), Gone]
-                        .into_iter()
-                        .collect();
-            }
-            Screen::LifeAutoZoom => {
-                // A dive started on the Mandelbrot set, then the view turned to a Life universe: the
-                // dive stops there (`autopilot_step`). The gun, framed, the Pan tool, the panel open;
-                // a moment, then A, then a moment for a dive to show if one started. One key batch a
-                // frame, as the palette steps feed theirs.
-                // (One view: the dual view would stop the dive itself.)
-                self.set_show_mode(crate::ShowMode::Set);
-                self.set_fractal(crate::FractalKind::Mandelbrot);
-                if !self.autopilot.active {
-                    self.toggle_autopilot(ctx);
-                }
-                self.life_open_library("Gosper glider gun");
-                self.life.tool = crate::life_view::LifeTool::Pan;
-                self.dialogs.right_panel_open = true;
-                let q = &mut self.harness.uitest_keys;
-                q.extend(std::iter::repeat_with(Vec::new).take(10));
-                q.push_back(vec![egui::Event::Key {
-                    key: egui::Key::A,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::NONE,
-                }]);
-                q.extend(std::iter::repeat_with(Vec::new).take(30));
-            }
-            Screen::LSystem => {
-                // The dragon, framed, the order following the zoom; the panel open.
-                self.lsystem_open_library("Heighway dragon");
-                self.dialogs.right_panel_open = true;
-            }
-            Screen::LSystemDrawOn => {
-                // ABOP's fractal plant, drawn on to 45% (paused there: a still to judge).
-                self.lsystem_open_library("Plant (ABOP 1.24f)");
-                self.lsystem.progress = 0.45;
-                self.dialogs.right_panel_open = true;
-            }
-            Screen::FormulaClassicApplied => {
-                let e = crate::formula_library::collection().iter().find(|e| e.name == "Magnet I").cloned();
-                match e.map(|e| (crate::custom_formula::CustomFormula::compile(&e.source, &[]), e.view)) {
-                    Some((Ok(c), Some(view))) => {
-                        self.apply_custom_formula(c);
-                        self.apply_start_view(&view);
-                    }
-                    other => self.pending_toast = Some(format!("formula-classic-applied: {:?}", other.map(|o| o.0.err()))),
-                }
-            }
-            Screen::FormulaCollectionApplied => {
-                // At once, not off the render thread as Apply does: the step's settle then waits on
-                // the render as for any view.
-                let e = crate::formula_library::collection().iter().find(|e| e.name == "Celtic Julia").cloned();
-                match e.map(|e| (crate::custom_formula::CustomFormula::compile(&e.source, &[]), e.view)) {
-                    Some((Ok(c), Some(view))) => {
-                        self.apply_custom_formula(c);
-                        self.apply_start_view(&view);
-                    }
-                    other => self.pending_toast = Some(format!("formula-collection-applied: {:?}", other.map(|o| o.0.err()))),
-                }
-            }
-            Screen::FormulaRespell => {
-                self.open_formula_dialog();
-                self.formula_dialog.source = "; ln as a textbook writes it\nz = ln(z^2 + c) + cot(z)*p1".into();
-            }
-            Screen::FormulaLibrary | Screen::FormulaLibraryTypeset => {
-                self.formula_dialog.textbook = matches!(s, Screen::FormulaLibraryTypeset);
-                // In memory only, as the gradient screen seeds its library: nothing is saved.
-                let entry = |name: &str, source: &str, params: &[(&str, &str)]| crate::formula_library::SavedFormula {
-                    name: name.into(),
-                    source: source.into(),
-                    params: params.iter().map(|(re, im)| [re.to_string(), im.to_string()]).collect(),
-                    ..Default::default()
-                };
-                self.saved_formulas = vec![
-                    entry("Cubic with a parameter", "z = z^3 - p1*z + c", &[("0.5", "0")]),
-                    entry("From a newer build", "z = z^2 + fn9(z) + c", &[]),
-                    entry("Hybrid square", "t = sqr(z)\nz = t + p1*conj(t) + c ; hybrid", &[("0.25", "-0.125")]),
-                    entry(
-                        "Perpendicular Burning Ship, the variant with the flipped imaginary part and a long name",
-                        "z = (real(z) - flip(abs(imag(z))))^2 + c",
-                        &[],
-                    ),
-                    entry("Sine", "z = sin(z) + c", &[]),
-                ];
-                crate::formula_library::sort(&mut self.saved_formulas);
-                match crate::custom_formula::CustomFormula::compile("z = z^3 - p1*z + c", &[(0.5, 0.0)]) {
-                    Ok(c) => self.apply_custom_formula(c),
-                    Err(e) => self.formula_dialog.error = Some(e),
-                }
-                self.formula_library.open = true;
-            }
+            Screen::Home | Screen::RightPanel | Screen::Settings | Screen::Minimap | Screen::LivePanelStrip
+            | Screen::LivePanel | Screen::LivePanelFull | Screen::LivePanelHelp | Screen::LivePanelLanguage
+            | Screen::Help | Screen::PaletteOpen | Screen::PaletteFind | Screen::PaletteRun
+            | Screen::PaletteUnavailable | Screen::PaletteLanguage | Screen::PaletteEnglish
+            | Screen::PaletteReveal | Screen::PaletteRevealInstead | Screen::PaletteFlip
+            | Screen::PaletteRevealAutozoom | Screen::PaletteRevealSettings | Screen::PaletteRevealExport
+            | Screen::PaletteRevealOverlay | Screen::PaletteRevealSpeed | Screen::AnimationSpeeds
+            | Screen::AnimatingPause | Screen::AnimatingResume | Screen::AnimatingMasses
+            | Screen::AnimatingLife | Screen::ExtrasPlain | Screen::ExtrasOn | Screen::ExtrasOff
+            | Screen::ExtrasBackOn | Screen::ExtrasAnimations | Screen::ExtrasLife | Screen::ExtrasDropped
+            | Screen::ExtrasPalette | Screen::Menu(..) | Screen::MenuSwitch | Screen::MenuCommand
+            | Screen::PanelSectionsKept | Screen::HelpExpressions | Screen::HelpMasses
+            | Screen::HelpAcknowledgments | Screen::Welcome | Screen::SecondDevicePrompt
+            | Screen::IterationQuarantine | Screen::Bookmarks | Screen::BenchConfig | Screen::BenchResults
+            | Screen::Gallery | Screen::Goto | Screen::GotoError | Screen::SnapshotChoice
+            | Screen::BackendNotice | Screen::SnapshotScreen | Screen::MisiurewiczExplorer
+            | Screen::MisiurewiczJump | Screen::Share | Screen::Report | Screen::Diagnostics
+            | Screen::ResetConfirm | Screen::TxtChoice | Screen::TxtUnreadable | Screen::Languages
+            | Screen::OrbitCache | Screen::Notice | Screen::SpeedNotice | Screen::ExportNotice => self.open_windows(ctx, s),
+            Screen::Export | Screen::ExportJpg | Screen::ExportAvif | Screen::ExportGif | Screen::ScriptExport
+            | Screen::TourRender | Screen::ZoomVideo | Screen::ZoomVideoRefused | Screen::ZoomVideoAbout
+            | Screen::ZoomVideoStats | Screen::ZoomVideoPeriod | Screen::ZoomVideoAngle | Screen::FarmClient
+            | Screen::FarmClientGpus | Screen::FarmClientFind | Screen::FarmController
+            | Screen::FarmControllerZoom | Screen::FarmControllerZoomAssembling => self.open_export(ctx, s),
+            Screen::DualFormulaA | Screen::DualFormulaB | Screen::DualCloseMidPass | Screen::DualReopen
+            | Screen::MinimapBase | Screen::MinimapPan | Screen::MinimapPanVerify | Screen::PanDragBase
+            | Screen::PanDrag | Screen::TurnedLiveBase | Screen::TurnedLive | Screen::TurnedDrag
+            | Screen::TurnedClick | Screen::TurnedDial | Screen::TurnedDialReset | Screen::TurnedCtrlDrag
+            | Screen::MisiDiveA | Screen::MisiDiveB | Screen::TurnedKeys | Screen::TurnedMinimap
+            | Screen::AutopilotDualTooltip => self.open_views(ctx, s),
+            Screen::FormulaSliderBase | Screen::FormulaSliderDeepBase | Screen::FormulaValue
+            | Screen::FormulaSliderEditor | Screen::FormulaValueSections | Screen::TourValuesHome
+            | Screen::TourValuesDeep | Screen::FormulaSliderLong | Screen::FormulaSliderDeepLong
+            | Screen::FormulaSliderDeepInside | Screen::FormulaSliderDeepSlow | Screen::FormulaSliderDeepHeld
+            | Screen::FormulaSliderDeepDual | Screen::FormulaSliderDeepFe | Screen::FormulaSliceFlat
+            | Screen::FormulaSliceParam | Screen::FormulaSliceStart | Screen::FormulaSlider
+            | Screen::FormulaSliderDeep | Screen::Formula | Screen::FormulaError | Screen::FormulaFunctions
+            | Screen::FormulaApplyAsync | Screen::FormulaParens | Screen::FormulaComplete
+            | Screen::TextbookSpecimen | Screen::FormulaTextbook | Screen::FormulaTextbookCaret
+            | Screen::FormulaTextbookSelect | Screen::FormulaTextbookComplete | Screen::FormulaCollection
+            | Screen::FormulaLibraryFrm | Screen::FormulaLibraryFiltered | Screen::FractalDropdown
+            | Screen::LifeDraw | Screen::LifeAutoZoom | Screen::LSystem | Screen::LSystemDrawOn
+            | Screen::FormulaClassicApplied | Screen::FormulaCollectionApplied | Screen::FormulaRespell
+            | Screen::FormulaLibrary | Screen::FormulaLibraryTypeset => self.open_formula(ctx, s),
+            Screen::MassMarkerBase | Screen::MassMarkerDrag | Screen::MassMarkerDragTurned
+            | Screen::MassMarkerDragDeep | Screen::ElementPanel | Screen::ElementDrag | Screen::ElementDragEnd
+            | Screen::ElementDragShape | Screen::ElementDragDeep | Screen::MassesFolded
+            | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader
+            | Screen::MassGrid | Screen::MassTourMarkers | Screen::MassTourDual | Screen::MassTourOrbits
+            | Screen::MassOrbitCursor | Screen::ElementOrbitCursor | Screen::MassMotionEight
+            | Screen::MassMotionPlay | Screen::MassMotionDrag | Screen::MassTrailComet => self.open_masses(ctx, s),
+            Screen::NoDerivative | Screen::NoStatistics | Screen::MethodList | Screen::MethodListNoDerivative
+            | Screen::MethodTooltipRecalculates | Screen::MethodSheet | Screen::MethodSheetCalculated
+            | Screen::InsideSolid | Screen::InsideColor | Screen::InsideTrap | Screen::InsidePalette
+            | Screen::InsideFit | Screen::InsideSolidUnderTrap | Screen::InsideShapeSolid
+            | Screen::InsideShape | Screen::InsidePaletteBrowser | Screen::BasinSolid | Screen::Basin
+            | Screen::PeriodSolid | Screen::Period | Screen::PeriodTrap | Screen::PeriodDistance
+            | Screen::OrbitShapeSpike | Screen::OrbitShapeArea | Screen::OrbitShapeTail | Screen::BasinPlane
+            | Screen::InsideOwnTrap | Screen::BandTextureOff | Screen::BandTexture | Screen::StatBump
+            | Screen::StatGlossOff | Screen::StatGloss | Screen::StatLayer | Screen::StatLayerBlend
+            | Screen::EdgeShadeOff | Screen::EdgeShade | Screen::EdgeShadeInside | Screen::EdgeShadePanel
+            | Screen::EquipotentialsOff | Screen::Equipotentials | Screen::EquipotentialsPanel
+            | Screen::AngleOff | Screen::AnglePhase | Screen::AngleBinary | Screen::AngleRays
+            | Screen::AngleNoteClick | Screen::AnglePanel | Screen::AnglePhaseDrag
+            | Screen::NormalizeBoxesDistance | Screen::NormalizeBoxesTrap | Screen::NormalizeBoxesSmooth
+            | Screen::PanelTip(..) | Screen::ScaleClick(..) | Screen::ReliefClassic | Screen::ReliefSteep
+            | Screen::ReliefPanel | Screen::LightDialDrag | Screen::LightDialDoubleClick
+            | Screen::JuliaLinkedOff | Screen::JuliaLinked | Screen::JuliaLinkedFit | Screen::SliderClick
+            | Screen::SliderDoubleClick | Screen::MethodSheetDeepAsked | Screen::MethodSheetDeepAskedDone
+            | Screen::MethodSheetDeepRest | Screen::MethodSheetDeepTriangle | Screen::MethodSheetPreview
+            | Screen::MethodSheetPreviewRender | Screen::MethodSheetPreviewRevert
+            | Screen::MethodTooltipRecolors | Screen::MethodCostStripe | Screen::MethodSheetDeep
+            | Screen::MethodSheetDeepPriced | Screen::WalkBackSmooth | Screen::MethodCostTrap
+            | Screen::MethodCostDf32Trap | Screen::WalkBackTrap | Screen::MethodCostSmooth
+            | Screen::WalkBackAgain | Screen::MethodCostDistance | Screen::MethodCostDf32Stripe => self.open_coloring(ctx, s),
+            Screen::TrapTailFit | Screen::StripeTailOff | Screen::StripeTailToggle | Screen::StripeTailAway
+            | Screen::StripeTailOn | Screen::DistanceRecolorSmooth | Screen::DistanceRecolorSwitch
+            | Screen::DistanceRecolorAway | Screen::DistanceRecolorOn | Screen::FringeRecolors
+            | Screen::TrapRecolorStripe | Screen::TrapRecolorShape | Screen::TrapRecolorSwitch
+            | Screen::TrapRecolorAway | Screen::TrapRecolorOn | Screen::TrapRecolorPoint | Screen::TrapFit
+            | Screen::EqualizeTrap | Screen::TrapPlaceCross | Screen::TrapPlaceCircle | Screen::TrapOnCycle
+            | Screen::TrapShapePoint | Screen::TrapShapeStar | Screen::TrapSinePhase0 | Screen::TrapSinePhase
+            | Screen::TrapPhaseAnimating | Screen::TrapSineHarmonics | Screen::TrapWavePoint
+            | Screen::TrapWaveShape(..) | Screen::TrapSquareWave1 | Screen::TrapSquareWave
+            | Screen::TrapShapeOutline | Screen::TrapShapeText | Screen::TrapTail => self.open_traps(ctx, s),
+            Screen::PaletteBrowserDual | Screen::PaletteBrowserDualJulia | Screen::PaletteAaBase
+            | Screen::PaletteAa | Screen::ColorHookOff | Screen::ColorHookSmooth | Screen::ColorHookFringe
+            | Screen::ColorHookError | Screen::ColorHookTurnedOff | Screen::PaletteScaleLinear
+            | Screen::PaletteScale | Screen::PaletteWrapSteps | Screen::Equalize | Screen::PaletteAdjust
+            | Screen::PaletteOklab | Screen::PaletteEditor | Screen::PaletteEditorRing | Screen::ColorPicker
+            | Screen::PaletteBrowserDeep | Screen::PaletteBrowser | Screen::PaletteBrowserTags
+            | Screen::PaletteDropdown | Screen::PaletteDropdownHolidays | Screen::PaletteDropdownCollections
+            | Screen::PalettePreview | Screen::PalettePreviewRevert | Screen::PaletteEditCurrent
+            | Screen::PaletteEditCancel => self.open_palettes(ctx, s),
         }
     }
 
