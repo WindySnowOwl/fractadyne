@@ -606,84 +606,7 @@ impl FractadyneApp {
                             self.menu_cmd(ui, ctx, c);
                         }
                         ui.menu_button(tr!(menu_color_palette), |ui| {
-                            let is_preset = !self.coloring.use_custom_palette
-                                && !self.coloring.use_duotone
-                                && !self.coloring.use_binary;
-                            let live_saved = self.live_saved_gradient();
-                            // ⭐Rest the pointer on a row and the view previews it; close the menu
-                            // without choosing and it goes back (`crate::palette_preview`). Reported
-                            // from INSIDE the submenu, so it counts only while the submenu is open.
-                            self.coloring.palette_preview.picker_open();
-                            // The presets are taller than a small window: the list scrolls, as
-                            // the saved gradients' below does (egui clips a menu that does not fit
-                            // rather than scrolling it).
-                            let mut pick = None;
-                            egui::ScrollArea::vertical().id_salt("palette_presets").max_height(430.0).show(ui, |ui| {
-                                pick = self.preset_palette_rows(ui, is_preset.then_some(self.coloring.palette_idx), true);
-                            });
-                            if let Some(i) = pick {
-                                self.coloring.palette_idx = i;
-                                self.coloring.use_custom_palette = false;
-                                self.coloring.use_duotone = false;
-                                self.coloring.use_binary = false;
-                                ui.close_menu();
-                            }
-                            // ⭐**The user's own gradients belong beside the built-in ones.** A
-                            // gradient saved in the editor used to be reachable only from inside
-                            // the editor, so choosing one meant opening a modal to pick a palette
-                            // while the four presets sat one click away in this menu. Saving it was
-                            // already the act of saying "I want this again".
-                            if !self.saved_gradients.is_empty() {
-                                ui.separator();
-                                let mut apply = None;
-                                // ⚠A library has no size limit, so the list scrolls. egui clips a
-                                // menu that does not fit the screen rather than scrolling it, and
-                                // the entries it clips are simply gone.
-                                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                                    apply = self.saved_gradient_rows(ui, live_saved);
-                                });
-                                if let Some(i) = apply {
-                                    self.apply_saved_gradient(i);
-                                    ui.close_menu();
-                                }
-                            }
-                            ui.separator();
-                            // ⚠Ticked only when the custom palette is NOT one of the saved entries
-                            // above — otherwise picking a saved gradient would put a check mark on
-                            // two rows, since a saved gradient IS the custom palette. "Custom" here
-                            // means the unsaved one.
-                            if ui
-                                .selectable_label(self.coloring.use_custom_palette && live_saved.is_none(), format!("{} {}", tr!(menu_color_custom), crate::icons::EDIT))
-                                .clicked()
-                            {
-                                if self.coloring.custom_palette.is_empty() {
-                                    self.coloring.custom_palette =
-                                        self.preset_as_stops(self.coloring.palette_idx);
-                                }
-                                self.coloring.use_custom_palette = true;
-                                self.coloring.use_duotone = false;
-                                self.coloring.use_binary = false;
-                                ui.close_menu();
-                            }
-                            if ui
-                                .selectable_label(self.coloring.use_duotone, tr!(menu_color_duotone))
-                                .clicked()
-                            {
-                                self.coloring.use_duotone = true;
-                                self.coloring.use_custom_palette = false;
-                                self.coloring.use_binary = false;
-                                ui.close_menu();
-                            }
-                            if ui
-                                .selectable_label(self.coloring.use_binary, tr!(menu_color_binary))
-                                .on_hover_text(tr!(menu_color_binary_hover))
-                                .clicked()
-                            {
-                                self.coloring.use_binary = true;
-                                self.coloring.use_custom_palette = false;
-                                self.coloring.use_duotone = false;
-                                ui.close_menu();
-                            }
+                            self.palette_menu(ui);
                         });
                         // Edit gradient only OPENS the editor: it starts from the gradient on
                         // screen, and takes its Cancel point first (`palette_editor_window`).
@@ -796,66 +719,7 @@ impl FractadyneApp {
                     self.perf.layout.menu_titles[5] = Some(title.response.rect);
                     fit.item(title.response.rect.width());
                     let title = ui.menu_button(tr!(menu_help), |ui| {
-                        self.perf.layout.menu_open = Some(6);
-                        self.menu_cmd(ui, ctx, Cmd::HelpReference);
-                        // The command palette (design/command-palette.md): where to look for anything
-                        // the menus hold, so it is offered where someone stuck goes first.
-                        if ui
-                            .button(format!(
-                                "{}  {}  (Ctrl+P)",
-                                crate::icons::SEARCH,
-                                tr!(menu_help_find)
-                            ))
-                            .on_hover_text(tr!(menu_help_find_hover))
-                            .clicked()
-                        {
-                            self.open_command_palette();
-                            ui.close_menu();
-                        }
-                        // Accelerated is named for the BENEFIT, not the implementation: nobody is
-                        // looking for "MPFR". The dialog itself explains what it actually is.
-                        for c in [Cmd::Welcome, Cmd::Diagnostics, Cmd::Report, Cmd::Accelerated, Cmd::CheckUpdates] {
-                            self.menu_cmd(ui, ctx, c);
-                        }
-                        match &self.update_status {
-                            Some(crate::update::UpdateStatus::Available { version, url, prerelease }) => {
-                                let url = url.clone();
-                                let channel = crate::update::channel_word(*prerelease);
-                                if ui
-                                    .button(
-                                        egui::RichText::new(format!("\u{2B06} {}", tr!(menu_help_update_available, version = version.as_str(), channel = channel)))
-                                            .color(egui::Color32::from_rgb(0x5C, 0xC0, 0x6C)),
-                                    )
-                                    .clicked()
-                                {
-                                    // F-07: never open update metadata verbatim — require https +
-                                    // github.com, else fall back to the canonical releases page.
-                                    ctx.open_url(egui::OpenUrl::new_tab(
-                                        crate::update::safe_release_url(&url),
-                                    ));
-                                    ui.close_menu();
-                                }
-                            }
-                            Some(crate::update::UpdateStatus::UpToDate) => {
-                                ui.label(egui::RichText::new(tr!(menu_help_up_to_date)).weak().small());
-                            }
-                            _ => {}
-                        }
-                        ui.separator();
-                        ui.label(format!("Fractadyne v{}", version_string()));
-                        ui.label(egui::RichText::new(tr!(menu_help_tagline)).weak().small());
-                        ui.separator();
-                        ui.label(egui::RichText::new(tr!(menu_help_license)).weak().small());
-                        ui.label("MIT OR Apache-2.0"); // i18n: keep (the license's SPDX expression)
-                        ui.label(
-                            egui::RichText::new(tr!(menu_help_copyright, year = "2026", holder = "Rithea Hong"))
-                                .weak()
-                                .small(),
-                        );
-                        ui.hyperlink_to(
-                            format!("{} \u{2197}", tr!(menu_help_source)),
-                            "https://github.com/WindySnowOwl/fractadyne",
-                        );
+                        self.help_menu(ui, ctx);
                     });
                     self.perf.layout.menu_titles[6] = Some(title.response.rect);
                     fit.item(title.response.rect.width());
@@ -869,229 +733,7 @@ impl FractadyneApp {
 
                 top_bar_sep(ui, &mut fit, sep);
 
-                // Fractal picker (the name, as a dropdown).
-                let prev = self.fractal;
-                let mut sel = self.fractal;
-                // egui caps a ComboBox popup at `spacing.combo_height` (200 px by default) and puts
-                // a ScrollArea inside it. Ten formulas overflow that by a few pixels, so the list
-                // showed a scrollbar while every entry was already visible.
-                //
-                // Derived from the row metrics rather than set to a constant: a hardcoded height
-                // would be wrong again the moment a formula is added, the UI scale moves, or a text
-                // size changes — and it would fail by silently reintroducing the scrollbar.
-                // Over-estimating is FREE — the popup's ScrollArea shrinks to fit its content, so a
-                // too-large bound simply means no scrollbar. Under-estimating is what puts one
-                // back, so the margin is deliberate rather than sloppy. (A row is a `SelectableLabel`:
-                // button text plus padding, ~17 px at the default 12.5 px button font, which is why
-                // ten of them land within a few pixels of the 200 px cap.)
-                //
-                // ⚠The popup now also carries the "Show" group and, since the power families
-                // (design/power-families.md), a grid of them under a heading — taller than 400 px,
-                // and 400 is a SECOND cap that `height` cannot lift: egui lays a new popup's area
-                // out within `spacing.default_area_size` (600×400) on its first frame, the area
-                // remembers that size for the session, and the ScrollArea inside never grows past
-                // it. (The uitest's `fractal-dropdown` showed the list cut off at the "Show"
-                // heading with any `height`, the window's own included.) So the bound is the room
-                // below the button, and the area default is raised to it for this one call — the
-                // style is the context's, so it is put back straight after.
-                let popup_h = (ui.ctx().screen_rect().bottom()
-                    - ui.next_widget_position().y
-                    - 2.0 * ui.spacing().interact_size.y)
-                    .max(ui.spacing().combo_height);
-                let area_default = ui.ctx().style().spacing.default_area_size;
-                ui.ctx().style_mut(|s| s.spacing.default_area_size.y = popup_h);
-                let mut open_formula = false;
-                let custom = self.cmd_entry(Cmd::CustomFormula);
-                if std::mem::take(&mut self.dialogs.open_fractal_dropdown) {
-                    // The combo box's own id rule (egui 0.31): `from_id_salt` wraps the salt in an
-                    // `Id`, the button is the parent's persistent id of THAT, and the popup sits
-                    // beside it ("popup"). (Of the bare string it is another id: nothing opened.)
-                    let popup = ui.make_persistent_id(egui::Id::new("fractal_dropdown")).with("popup");
-                    ui.memory_mut(|m| m.open_popup(popup));
-                }
-                // A combo box is a nested `Ui`, which the wrapping row places as one unit and cannot
-                // move to the next line: where it no longer fits it is clipped at the window's edge
-                // instead (the pseudo-language's longer menu titles did that at 1020 px, as a
-                // translation's can). So the row is ended by hand when the room left is too small.
-                let combo_w = ui.fonts(|f| {
-                    f.layout_no_wrap(self.fractal.display_name(), egui::TextStyle::Button.resolve(ui.style()), egui::Color32::WHITE).size().x
-                }) + ui.spacing().icon_width
-                    + 3.0 * ui.spacing().button_padding.x
-                    + ui.spacing().item_spacing.x;
-                if ui.available_size_before_wrap().x < combo_w {
-                    ui.end_row();
-                }
-                // An escape-time family's picker keeps egui's one width (a longer name widens it), so
-                // the toolbar after it stays put from formula to formula. A Life universe's and an
-                // L-system's bar is laid out apart (their own group takes Julia's slot), so their
-                // picker fits its short name: their bar has one row at 1280 px only with that room.
-                let picker_w = if self.fractal.is_escape_time() { ui.spacing().combo_width } else { 0.0 };
-                let picker = egui::ComboBox::from_id_salt("fractal_dropdown")
-                    .height(popup_h)
-                    .width(picker_w)
-                    .selected_text(self.fractal.display_name())
-                    .show_ui(ui, |ui| {
-                        if let Some(k) = self.family_list(ui) {
-                            sel = k;
-                        }
-                        ui.separator();
-                        // As the Fractal menu's: a pick, its name and hover text from the table.
-                        if ui
-                            .selectable_label(self.fractal == FractalKind::Custom, &custom.name)
-                            .on_hover_text(&custom.hint)
-                            .clicked()
-                        {
-                            open_formula = true;
-                        }
-                        // The picker is where someone goes looking for "Julia", so this is where
-                        // it has to be — next to the formula it belongs to, not in a menu they
-                        // have not thought to open.
-                        ui.separator();
-                        self.show_mode_group(ui);
-                    });
-                fit.item(picker.response.rect.width());
-                ui.ctx().style_mut(|s| s.spacing.default_area_size = area_default);
-                if sel != prev {
-                    self.set_fractal(sel);
-                }
-                if open_formula {
-                    self.open_formula_dialog();
-                }
-                top_bar_sep(ui, &mut fit, sep);
-                // The two toolbar toggles are the FAST path for someone who already knows what a
-                // Julia set is; the picker's "Show" group is where someone finds that out. Both
-                // go through `set_show_mode`, so the three surfaces cannot disagree about what
-                // state a click lands in — clicking Julia while dual is on now leaves dual
-                // rather than being grayed out, which is what the button appears to promise.
-                // ⚠⚠**`add_enabled` on the widget, NOT `add_enabled_ui` around it.** The whole top
-                // bar is one `horizontal_wrapped`, but `add_enabled_ui` builds a nested `Ui` that
-                // the parent places as a single unit — so at a width where this button no longer
-                // fits, it is CLIPPED at the window edge instead of wrapping to the next line
-                // (user-reported, 2026-09-07). `add_enabled` adds one widget to the row that is
-                // doing the wrapping, so it wraps like everything beside it.
-                // A Life universe has no Julia set and no dual view; its own controls take their
-                // slot — beside the picker, as what the picture is doing, and apart from the tour
-                // ▶ further along, which plays something else.
-                if self.fractal == FractalKind::Life {
-                    self.life_toolbar(ui, &mut fit);
-                } else if self.fractal == FractalKind::LSystem {
-                    self.lsystem_toolbar(ui, &mut fit);
-                } else {
-                let julia = ui
-                    .add_enabled(
-                        self.fractal.supports_julia(),
-                        egui::SelectableLabel::new(self.julia_mode, tr!(menu_toolbar_julia)),
-                    )
-                    .on_hover_text(tr!(menu_toolbar_julia_hover))
-                    .on_disabled_hover_text(tr!(menu_show_julia_none, name = self.fractal.display_name()));
-                fit.item(julia.rect.width());
-                if julia.clicked() {
-                    let m = if self.julia_mode { crate::ShowMode::Set } else { crate::ShowMode::Julia };
-                    self.set_show_mode(m);
-                }
-                // Dual pairs a formula with its Julia set, so it's only meaningful where a Julia
-                // exists (Newton has no free parameter → no Julia → no dual).
-                let dual = ui
-                    .add_enabled(
-                        self.fractal.supports_julia(),
-                        egui::SelectableLabel::new(self.dual, crate::icons::DUAL),
-                    )
-                    .on_hover_text(tr!(menu_toolbar_dual_hover))
-                    .on_disabled_hover_text(tr!(menu_show_both_none, name = self.fractal.display_name()));
-                fit.item(dual.rect.width());
-                if dual.clicked() {
-                    let m = if self.dual { crate::ShowMode::Set } else { crate::ShowMode::Both };
-                    self.set_show_mode(m);
-                }
-                }
-                top_bar_sep(ui, &mut fit, sep);
-                // The toolbar's command buttons are drawn from the command palette's table too
-                // (stage A3): `tool_cmd` gives each its icon, its lit state, its reason when grayed
-                // and the toolbar's own hover text (`tool_hint`), and runs it as the palette does.
-                // ── File / I-O: open & browse, then save ──────────────────────────────
-                // ⭐Share location sits with the FILE actions, not with navigation, even though
-                // its menu entry lives under Navigate (a location is a PLACES concern there). On
-                // the toolbar the neighboring verbs are open / browse / save, and this is the
-                // fourth of those — it writes and reads a `.fdn`.
-                for c in [Cmd::OpenView, Cmd::Gallery, Cmd::Export, Cmd::Snapshot, Cmd::Share] {
-                    self.top_bar_tool(ui, ctx, c, &mut fit);
-                }
-                top_bar_sep(ui, &mut fit, sep);
-                // ── Navigation / location: zoom, reset/home, bookmark ─────────────────
-                // Click-to-zoom (single view): arm left-click = dive into the point, right-click =
-                // back out; drag still pans. Auto-zoom is lit while it runs, and grayed in "Both,
-                // linked" with the reason and the way back on hover. A Life universe's and an
-                // L-system's bar has neither Auto-zoom nor Reset view (`Cmd::off_toolbar_for`).
-                for c in [Cmd::ZoomIn, Cmd::ZoomOut, Cmd::ClickZoom] {
-                    self.top_bar_tool(ui, ctx, c, &mut fit);
-                }
-                if let Some(autopilot) = self.top_bar_tool(ui, ctx, Cmd::AutoZoom, &mut fit) {
-                    if self.dual && self.dialogs.uitest_autopilot_tooltip {
-                        autopilot.show_tooltip_text(tr!(menu_autopilot_dual_hover)); // the UI test's screenshot
-                    }
-                }
-                for c in [Cmd::ResetView, Cmd::ZoomHome] {
-                    self.top_bar_tool(ui, ctx, c, &mut fit);
-                }
-                // A DROPDOWN, not a one-shot add: the button used to save silently on click,
-                // which gave no way to reach a saved view from the toolbar and no feedback that
-                // anything had happened. Same menu as Navigate > Bookmarks, via one helper.
-                let marks = ui
-                    .menu_button(crate::icons::BOOKMARK, |ui| {
-                        self.bookmarks_menu(ui, ctx);
-                    })
-                    .response
-                    .on_hover_text(tr!(menu_toolbar_bookmarks_hover));
-                fit.item(marks.rect.width());
-                top_bar_sep(ui, &mut fit, sep);
-                // ── Appearance / display ──────────────────────────────────────────────
-                for c in [Cmd::NextPalette, Cmd::PerfPanel] {
-                    self.top_bar_tool(ui, ctx, c, &mut fit);
-                }
-                top_bar_sep(ui, &mut fit, sep);
-                // ── Tours: play a script, then a speed control while one runs ─────────────
-                // The tours are the most demo-able thing in the app and nothing on screen used to
-                // suggest they exist. ▶ replays the last script in one click (falling back to the
-                // picker); the hover names it.
-                let play_hover = match self.last_script.as_ref() {
-                    Some(p) => tr!(menu_toolbar_play_last_hover, file = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
-                    None => tr!(menu_toolbar_play_hover),
-                };
-                let play = ui
-                    .add_enabled(!self.tour_playing(), egui::Button::new(crate::icons::PLAY))
-                    .on_hover_text(play_hover);
-                fit.item(play.rect.width());
-                if play.clicked() {
-                    self.play_last_or_pick_script();
-                }
-                // Speed picker: only meaningful while a tour plays. A direct picker (not the
-                // transport's cycle button) so the whole set is one click away. The transport's
-                // own `1×` button still exists and stays in sync (both read/write `pb.speed`).
-                if let Some(pb) = self.playback.as_mut() {
-                    // A combo box is a nested `Ui` the wrapping row cannot move to the next line, so
-                    // where it no longer fits the row is ended by hand, as for the fractal's (above).
-                    // Without it the French, Spanish and Ukrainian bars put the picker past the
-                    // window's right edge while a tour played at 1280 px (the 0.4.0-beta.1 walks).
-                    let speed_w = 52.0
-                        + ui.spacing().icon_width
-                        + 3.0 * ui.spacing().button_padding.x
-                        + ui.spacing().item_spacing.x;
-                    if ui.available_size_before_wrap().x < speed_w {
-                        ui.end_row();
-                    }
-                    let speed = egui::ComboBox::from_id_salt("toolbar_tour_speed")
-                        .selected_text(format!("{}×", crate::fmt_speed(pb.speed)))
-                        .width(52.0)
-                        .show_ui(ui, |ui| {
-                            for &sp in &[0.25f64, 0.5, 1.0, 2.0, 4.0, 8.0] {
-                                ui.selectable_value(&mut pb.speed, sp, format!("{}×", crate::fmt_speed(sp)));
-                            }
-                        })
-                        .response
-                        .on_hover_text(tr!(menu_toolbar_speed_hover));
-                    fit.item(speed.rect.width());
-                }
-                self.top_bar_tool(ui, ctx, Cmd::Fullscreen, &mut fit);
+                self.draw_toolbar(ui, ctx, &mut fit, sep);
                 // The language menu ends the bar, in every mode: nobody is stuck in a language they
                 // cannot read (design/multilingual.md §8). No mode may hide it. It counts at its
                 // icon's width: its name shows only in the room the row has left (`TopBarFit`).
@@ -1122,6 +764,379 @@ impl FractadyneApp {
             });
         });
         self.perf.layout.top_bar = Some(top.response.rect);
+    }
+
+    /// Color ▸ Palette: the presets and the saved gradients, each previewed while the pointer rests on its row.
+    fn palette_menu(&mut self, ui: &mut egui::Ui) {
+        let is_preset = !self.coloring.use_custom_palette
+            && !self.coloring.use_duotone
+            && !self.coloring.use_binary;
+        let live_saved = self.live_saved_gradient();
+        // ⭐Rest the pointer on a row and the view previews it; close the menu
+        // without choosing and it goes back (`crate::palette_preview`). Reported
+        // from INSIDE the submenu, so it counts only while the submenu is open.
+        self.coloring.palette_preview.picker_open();
+        // The presets are taller than a small window: the list scrolls, as
+        // the saved gradients' below does (egui clips a menu that does not fit
+        // rather than scrolling it).
+        let mut pick = None;
+        egui::ScrollArea::vertical().id_salt("palette_presets").max_height(430.0).show(ui, |ui| {
+            pick = self.preset_palette_rows(ui, is_preset.then_some(self.coloring.palette_idx), true);
+        });
+        if let Some(i) = pick {
+            self.coloring.palette_idx = i;
+            self.coloring.use_custom_palette = false;
+            self.coloring.use_duotone = false;
+            self.coloring.use_binary = false;
+            ui.close_menu();
+        }
+        // ⭐**The user's own gradients belong beside the built-in ones.** A
+        // gradient saved in the editor used to be reachable only from inside
+        // the editor, so choosing one meant opening a modal to pick a palette
+        // while the four presets sat one click away in this menu. Saving it was
+        // already the act of saying "I want this again".
+        if !self.saved_gradients.is_empty() {
+            ui.separator();
+            let mut apply = None;
+            // ⚠A library has no size limit, so the list scrolls. egui clips a
+            // menu that does not fit the screen rather than scrolling it, and
+            // the entries it clips are simply gone.
+            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                apply = self.saved_gradient_rows(ui, live_saved);
+            });
+            if let Some(i) = apply {
+                self.apply_saved_gradient(i);
+                ui.close_menu();
+            }
+        }
+        ui.separator();
+        // ⚠Ticked only when the custom palette is NOT one of the saved entries
+        // above — otherwise picking a saved gradient would put a check mark on
+        // two rows, since a saved gradient IS the custom palette. "Custom" here
+        // means the unsaved one.
+        if ui
+            .selectable_label(self.coloring.use_custom_palette && live_saved.is_none(), format!("{} {}", tr!(menu_color_custom), crate::icons::EDIT))
+            .clicked()
+        {
+            if self.coloring.custom_palette.is_empty() {
+                self.coloring.custom_palette =
+                    self.preset_as_stops(self.coloring.palette_idx);
+            }
+            self.coloring.use_custom_palette = true;
+            self.coloring.use_duotone = false;
+            self.coloring.use_binary = false;
+            ui.close_menu();
+        }
+        if ui
+            .selectable_label(self.coloring.use_duotone, tr!(menu_color_duotone))
+            .clicked()
+        {
+            self.coloring.use_duotone = true;
+            self.coloring.use_custom_palette = false;
+            self.coloring.use_binary = false;
+            ui.close_menu();
+        }
+        if ui
+            .selectable_label(self.coloring.use_binary, tr!(menu_color_binary))
+            .on_hover_text(tr!(menu_color_binary_hover))
+            .clicked()
+        {
+            self.coloring.use_binary = true;
+            self.coloring.use_custom_palette = false;
+            self.coloring.use_duotone = false;
+            ui.close_menu();
+        }
+    }
+
+    /// The Help menu's items.
+    fn help_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        self.perf.layout.menu_open = Some(6);
+        self.menu_cmd(ui, ctx, Cmd::HelpReference);
+        // The command palette (design/command-palette.md): where to look for anything
+        // the menus hold, so it is offered where someone stuck goes first.
+        if ui
+            .button(format!(
+                "{}  {}  (Ctrl+P)",
+                crate::icons::SEARCH,
+                tr!(menu_help_find)
+            ))
+            .on_hover_text(tr!(menu_help_find_hover))
+            .clicked()
+        {
+            self.open_command_palette();
+            ui.close_menu();
+        }
+        // Accelerated is named for the BENEFIT, not the implementation: nobody is
+        // looking for "MPFR". The dialog itself explains what it actually is.
+        for c in [Cmd::Welcome, Cmd::Diagnostics, Cmd::Report, Cmd::Accelerated, Cmd::CheckUpdates] {
+            self.menu_cmd(ui, ctx, c);
+        }
+        match &self.update_status {
+            Some(crate::update::UpdateStatus::Available { version, url, prerelease }) => {
+                let url = url.clone();
+                let channel = crate::update::channel_word(*prerelease);
+                if ui
+                    .button(
+                        egui::RichText::new(format!("\u{2B06} {}", tr!(menu_help_update_available, version = version.as_str(), channel = channel)))
+                            .color(egui::Color32::from_rgb(0x5C, 0xC0, 0x6C)),
+                    )
+                    .clicked()
+                {
+                    // F-07: never open update metadata verbatim — require https +
+                    // github.com, else fall back to the canonical releases page.
+                    ctx.open_url(egui::OpenUrl::new_tab(
+                        crate::update::safe_release_url(&url),
+                    ));
+                    ui.close_menu();
+                }
+            }
+            Some(crate::update::UpdateStatus::UpToDate) => {
+                ui.label(egui::RichText::new(tr!(menu_help_up_to_date)).weak().small());
+            }
+            _ => {}
+        }
+        ui.separator();
+        ui.label(format!("Fractadyne v{}", version_string()));
+        ui.label(egui::RichText::new(tr!(menu_help_tagline)).weak().small());
+        ui.separator();
+        ui.label(egui::RichText::new(tr!(menu_help_license)).weak().small());
+        ui.label("MIT OR Apache-2.0"); // i18n: keep (the license's SPDX expression)
+        ui.label(
+            egui::RichText::new(tr!(menu_help_copyright, year = "2026", holder = "Rithea Hong"))
+                .weak()
+                .small(),
+        );
+        ui.hyperlink_to(
+            format!("{} \u{2197}", tr!(menu_help_source)),
+            "https://github.com/WindySnowOwl/fractadyne",
+        );
+    }
+
+    /// The top bar after the menus: the fractal picker and the toolbar's buttons to Fullscreen, each tallied into the row's fit.
+    fn draw_toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, fit: &mut TopBarFit, sep: f32) {
+        // Fractal picker (the name, as a dropdown).
+        let prev = self.fractal;
+        let mut sel = self.fractal;
+        // egui caps a ComboBox popup at `spacing.combo_height` (200 px by default) and puts
+        // a ScrollArea inside it. Ten formulas overflow that by a few pixels, so the list
+        // showed a scrollbar while every entry was already visible.
+        //
+        // Derived from the row metrics rather than set to a constant: a hardcoded height
+        // would be wrong again the moment a formula is added, the UI scale moves, or a text
+        // size changes — and it would fail by silently reintroducing the scrollbar.
+        // Over-estimating is FREE — the popup's ScrollArea shrinks to fit its content, so a
+        // too-large bound simply means no scrollbar. Under-estimating is what puts one
+        // back, so the margin is deliberate rather than sloppy. (A row is a `SelectableLabel`:
+        // button text plus padding, ~17 px at the default 12.5 px button font, which is why
+        // ten of them land within a few pixels of the 200 px cap.)
+        //
+        // ⚠The popup now also carries the "Show" group and, since the power families
+        // (design/power-families.md), a grid of them under a heading — taller than 400 px,
+        // and 400 is a SECOND cap that `height` cannot lift: egui lays a new popup's area
+        // out within `spacing.default_area_size` (600×400) on its first frame, the area
+        // remembers that size for the session, and the ScrollArea inside never grows past
+        // it. (The uitest's `fractal-dropdown` showed the list cut off at the "Show"
+        // heading with any `height`, the window's own included.) So the bound is the room
+        // below the button, and the area default is raised to it for this one call — the
+        // style is the context's, so it is put back straight after.
+        let popup_h = (ui.ctx().screen_rect().bottom()
+            - ui.next_widget_position().y
+            - 2.0 * ui.spacing().interact_size.y)
+            .max(ui.spacing().combo_height);
+        let area_default = ui.ctx().style().spacing.default_area_size;
+        ui.ctx().style_mut(|s| s.spacing.default_area_size.y = popup_h);
+        let mut open_formula = false;
+        let custom = self.cmd_entry(Cmd::CustomFormula);
+        if std::mem::take(&mut self.dialogs.open_fractal_dropdown) {
+            // The combo box's own id rule (egui 0.31): `from_id_salt` wraps the salt in an
+            // `Id`, the button is the parent's persistent id of THAT, and the popup sits
+            // beside it ("popup"). (Of the bare string it is another id: nothing opened.)
+            let popup = ui.make_persistent_id(egui::Id::new("fractal_dropdown")).with("popup");
+            ui.memory_mut(|m| m.open_popup(popup));
+        }
+        // A combo box is a nested `Ui`, which the wrapping row places as one unit and cannot
+        // move to the next line: where it no longer fits it is clipped at the window's edge
+        // instead (the pseudo-language's longer menu titles did that at 1020 px, as a
+        // translation's can). So the row is ended by hand when the room left is too small.
+        let combo_w = ui.fonts(|f| {
+            f.layout_no_wrap(self.fractal.display_name(), egui::TextStyle::Button.resolve(ui.style()), egui::Color32::WHITE).size().x
+        }) + ui.spacing().icon_width
+            + 3.0 * ui.spacing().button_padding.x
+            + ui.spacing().item_spacing.x;
+        if ui.available_size_before_wrap().x < combo_w {
+            ui.end_row();
+        }
+        // An escape-time family's picker keeps egui's one width (a longer name widens it), so
+        // the toolbar after it stays put from formula to formula. A Life universe's and an
+        // L-system's bar is laid out apart (their own group takes Julia's slot), so their
+        // picker fits its short name: their bar has one row at 1280 px only with that room.
+        let picker_w = if self.fractal.is_escape_time() { ui.spacing().combo_width } else { 0.0 };
+        let picker = egui::ComboBox::from_id_salt("fractal_dropdown")
+            .height(popup_h)
+            .width(picker_w)
+            .selected_text(self.fractal.display_name())
+            .show_ui(ui, |ui| {
+                if let Some(k) = self.family_list(ui) {
+                    sel = k;
+                }
+                ui.separator();
+                // As the Fractal menu's: a pick, its name and hover text from the table.
+                if ui
+                    .selectable_label(self.fractal == FractalKind::Custom, &custom.name)
+                    .on_hover_text(&custom.hint)
+                    .clicked()
+                {
+                    open_formula = true;
+                }
+                // The picker is where someone goes looking for "Julia", so this is where
+                // it has to be — next to the formula it belongs to, not in a menu they
+                // have not thought to open.
+                ui.separator();
+                self.show_mode_group(ui);
+            });
+        fit.item(picker.response.rect.width());
+        ui.ctx().style_mut(|s| s.spacing.default_area_size = area_default);
+        if sel != prev {
+            self.set_fractal(sel);
+        }
+        if open_formula {
+            self.open_formula_dialog();
+        }
+        top_bar_sep(ui, fit, sep);
+        // The two toolbar toggles are the FAST path for someone who already knows what a
+        // Julia set is; the picker's "Show" group is where someone finds that out. Both
+        // go through `set_show_mode`, so the three surfaces cannot disagree about what
+        // state a click lands in — clicking Julia while dual is on now leaves dual
+        // rather than being grayed out, which is what the button appears to promise.
+        // ⚠⚠**`add_enabled` on the widget, NOT `add_enabled_ui` around it.** The whole top
+        // bar is one `horizontal_wrapped`, but `add_enabled_ui` builds a nested `Ui` that
+        // the parent places as a single unit — so at a width where this button no longer
+        // fits, it is CLIPPED at the window edge instead of wrapping to the next line
+        // (user-reported, 2026-09-07). `add_enabled` adds one widget to the row that is
+        // doing the wrapping, so it wraps like everything beside it.
+        // A Life universe has no Julia set and no dual view; its own controls take their
+        // slot — beside the picker, as what the picture is doing, and apart from the tour
+        // ▶ further along, which plays something else.
+        if self.fractal == FractalKind::Life {
+            self.life_toolbar(ui, fit);
+        } else if self.fractal == FractalKind::LSystem {
+            self.lsystem_toolbar(ui, fit);
+        } else {
+        let julia = ui
+            .add_enabled(
+                self.fractal.supports_julia(),
+                egui::SelectableLabel::new(self.julia_mode, tr!(menu_toolbar_julia)),
+            )
+            .on_hover_text(tr!(menu_toolbar_julia_hover))
+            .on_disabled_hover_text(tr!(menu_show_julia_none, name = self.fractal.display_name()));
+        fit.item(julia.rect.width());
+        if julia.clicked() {
+            let m = if self.julia_mode { crate::ShowMode::Set } else { crate::ShowMode::Julia };
+            self.set_show_mode(m);
+        }
+        // Dual pairs a formula with its Julia set, so it's only meaningful where a Julia
+        // exists (Newton has no free parameter → no Julia → no dual).
+        let dual = ui
+            .add_enabled(
+                self.fractal.supports_julia(),
+                egui::SelectableLabel::new(self.dual, crate::icons::DUAL),
+            )
+            .on_hover_text(tr!(menu_toolbar_dual_hover))
+            .on_disabled_hover_text(tr!(menu_show_both_none, name = self.fractal.display_name()));
+        fit.item(dual.rect.width());
+        if dual.clicked() {
+            let m = if self.dual { crate::ShowMode::Set } else { crate::ShowMode::Both };
+            self.set_show_mode(m);
+        }
+        }
+        top_bar_sep(ui, fit, sep);
+        // The toolbar's command buttons are drawn from the command palette's table too
+        // (stage A3): `tool_cmd` gives each its icon, its lit state, its reason when grayed
+        // and the toolbar's own hover text (`tool_hint`), and runs it as the palette does.
+        // ── File / I-O: open & browse, then save ──────────────────────────────
+        // ⭐Share location sits with the FILE actions, not with navigation, even though
+        // its menu entry lives under Navigate (a location is a PLACES concern there). On
+        // the toolbar the neighboring verbs are open / browse / save, and this is the
+        // fourth of those — it writes and reads a `.fdn`.
+        for c in [Cmd::OpenView, Cmd::Gallery, Cmd::Export, Cmd::Snapshot, Cmd::Share] {
+            self.top_bar_tool(ui, ctx, c, fit);
+        }
+        top_bar_sep(ui, fit, sep);
+        // ── Navigation / location: zoom, reset/home, bookmark ─────────────────
+        // Click-to-zoom (single view): arm left-click = dive into the point, right-click =
+        // back out; drag still pans. Auto-zoom is lit while it runs, and grayed in "Both,
+        // linked" with the reason and the way back on hover. A Life universe's and an
+        // L-system's bar has neither Auto-zoom nor Reset view (`Cmd::off_toolbar_for`).
+        for c in [Cmd::ZoomIn, Cmd::ZoomOut, Cmd::ClickZoom] {
+            self.top_bar_tool(ui, ctx, c, fit);
+        }
+        if let Some(autopilot) = self.top_bar_tool(ui, ctx, Cmd::AutoZoom, fit) {
+            if self.dual && self.dialogs.uitest_autopilot_tooltip {
+                autopilot.show_tooltip_text(tr!(menu_autopilot_dual_hover)); // the UI test's screenshot
+            }
+        }
+        for c in [Cmd::ResetView, Cmd::ZoomHome] {
+            self.top_bar_tool(ui, ctx, c, fit);
+        }
+        // A DROPDOWN, not a one-shot add: the button used to save silently on click,
+        // which gave no way to reach a saved view from the toolbar and no feedback that
+        // anything had happened. Same menu as Navigate > Bookmarks, via one helper.
+        let marks = ui
+            .menu_button(crate::icons::BOOKMARK, |ui| {
+                self.bookmarks_menu(ui, ctx);
+            })
+            .response
+            .on_hover_text(tr!(menu_toolbar_bookmarks_hover));
+        fit.item(marks.rect.width());
+        top_bar_sep(ui, fit, sep);
+        // ── Appearance / display ──────────────────────────────────────────────
+        for c in [Cmd::NextPalette, Cmd::PerfPanel] {
+            self.top_bar_tool(ui, ctx, c, fit);
+        }
+        top_bar_sep(ui, fit, sep);
+        // ── Tours: play a script, then a speed control while one runs ─────────────
+        // The tours are the most demo-able thing in the app and nothing on screen used to
+        // suggest they exist. ▶ replays the last script in one click (falling back to the
+        // picker); the hover names it.
+        let play_hover = match self.last_script.as_ref() {
+            Some(p) => tr!(menu_toolbar_play_last_hover, file = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+            None => tr!(menu_toolbar_play_hover),
+        };
+        let play = ui
+            .add_enabled(!self.tour_playing(), egui::Button::new(crate::icons::PLAY))
+            .on_hover_text(play_hover);
+        fit.item(play.rect.width());
+        if play.clicked() {
+            self.play_last_or_pick_script();
+        }
+        // Speed picker: only meaningful while a tour plays. A direct picker (not the
+        // transport's cycle button) so the whole set is one click away. The transport's
+        // own `1×` button still exists and stays in sync (both read/write `pb.speed`).
+        if let Some(pb) = self.playback.as_mut() {
+            // A combo box is a nested `Ui` the wrapping row cannot move to the next line, so
+            // where it no longer fits the row is ended by hand, as for the fractal's (above).
+            // Without it the French, Spanish and Ukrainian bars put the picker past the
+            // window's right edge while a tour played at 1280 px (the 0.4.0-beta.1 walks).
+            let speed_w = 52.0
+                + ui.spacing().icon_width
+                + 3.0 * ui.spacing().button_padding.x
+                + ui.spacing().item_spacing.x;
+            if ui.available_size_before_wrap().x < speed_w {
+                ui.end_row();
+            }
+            let speed = egui::ComboBox::from_id_salt("toolbar_tour_speed")
+                .selected_text(format!("{}×", crate::fmt_speed(pb.speed)))
+                .width(52.0)
+                .show_ui(ui, |ui| {
+                    for &sp in &[0.25f64, 0.5, 1.0, 2.0, 4.0, 8.0] {
+                        ui.selectable_value(&mut pb.speed, sp, format!("{}×", crate::fmt_speed(sp)));
+                    }
+                })
+                .response
+                .on_hover_text(tr!(menu_toolbar_speed_hover));
+            fit.item(speed.rect.width());
+        }
+        self.top_bar_tool(ui, ctx, Cmd::Fullscreen, fit);
     }
 
     /// The DIRECT path's precision wall, for the status-bar diagnostic (design/custom-formulas.md
