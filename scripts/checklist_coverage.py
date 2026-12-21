@@ -210,7 +210,16 @@ def main():
     )
     if not harness_files:
         sys.exit("checklist_coverage: crates/fractadyne-app/src/harness/ has no .rs file - a moved source tree must be followed here")
-    argparse_src = "".join(source(f"crates/fractadyne-app/src/{f}") for f in ("main.rs", "cli.rs", "harness.rs")) + "".join(
+    # main.rs's argument parsing sits in the modules split out of it (hygiene stage 7d).
+    main_split = (
+        "startup.rs", "crash_guard.rs", "window_policy.rs", "session.rs", "app_windows.rs",
+        "perf_state.rs", "accum.rs", "worker_pump.rs", "coloring_state.rs", "gradient_tools.rs",
+        "gradient_editor.rs", "palette_io.rs", "readouts.rs", "locations.rs", "minimap.rs",
+        "export_job.rs", "libraries.rs", "report.rs", "navigation.rs", "nav_history.rs",
+        "home_anim.rs", "feature_solve.rs", "central_input.rs", "share.rs", "app_state.rs",
+        "construct.rs", "cli_render.rs", "frame_readings.rs", "perf_hud.rs", "frame_loop.rs",
+    )
+    argparse_src = "".join(source(f"crates/fractadyne-app/src/{f}") for f in ("main.rs", "cli.rs", "harness.rs") + main_split) + "".join(
         source(f) for f in harness_files
     )
     listed = cargo_test_names() if args.cargo else None

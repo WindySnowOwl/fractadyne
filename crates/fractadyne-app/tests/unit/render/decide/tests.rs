@@ -98,6 +98,16 @@ fn every_recorded_session_replays_to_its_decisions() {
 fn a_lifted_decision_reads_no_global() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut sources = vec![root.join("render.rs"), root.join("main.rs")];
+    // main.rs's free functions, now in the modules split out of it (hygiene stage 7d).
+    for m in [
+        "startup", "crash_guard", "window_policy", "session", "app_windows", "perf_state", "accum",
+        "worker_pump", "coloring_state", "gradient_tools", "gradient_editor", "palette_io",
+        "readouts", "locations", "minimap", "export_job", "libraries", "report", "navigation",
+        "nav_history", "home_anim", "feature_solve", "central_input", "share", "app_state",
+        "construct", "cli_render", "frame_readings", "perf_hud", "frame_loop",
+    ] {
+        sources.push(root.join(format!("{m}.rs")));
+    }
     for e in std::fs::read_dir(root.join("render")).expect("render/").flatten() {
         if e.path().extension().is_some_and(|x| x == "rs") {
             sources.push(e.path());

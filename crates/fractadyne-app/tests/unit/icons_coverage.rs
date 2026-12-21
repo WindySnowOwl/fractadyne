@@ -44,6 +44,38 @@ const SOURCES: &[(&str, &str)] = &[
     // recently-written glyphs was the one file this check could not see. Adding it is the whole
     // point of the module: a glyph is only safe if something looked for a font that can draw it.
     ("main.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs"))),
+    // main.rs's code, gradient editor included, now sits in the modules split out of it (hygiene
+    // stage 7d), one entry each.
+    ("startup.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/startup.rs"))),
+    ("crash_guard.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/crash_guard.rs"))),
+    ("window_policy.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/window_policy.rs"))),
+    ("session.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/session.rs"))),
+    ("app_windows.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/app_windows.rs"))),
+    ("perf_state.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/perf_state.rs"))),
+    ("accum.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/accum.rs"))),
+    ("worker_pump.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/worker_pump.rs"))),
+    ("coloring_state.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/coloring_state.rs"))),
+    ("gradient_tools.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/gradient_tools.rs"))),
+    ("gradient_editor.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/gradient_editor.rs"))),
+    ("palette_io.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/palette_io.rs"))),
+    ("readouts.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/readouts.rs"))),
+    ("locations.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/locations.rs"))),
+    ("minimap.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/minimap.rs"))),
+    ("export_job.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/export_job.rs"))),
+    ("libraries.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/libraries.rs"))),
+    ("report.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/report.rs"))),
+    ("navigation.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/navigation.rs"))),
+    ("nav_history.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/nav_history.rs"))),
+    ("home_anim.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/home_anim.rs"))),
+    ("feature_solve.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/feature_solve.rs"))),
+    ("central_input.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/central_input.rs"))),
+    ("share.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/share.rs"))),
+    ("app_state.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/app_state.rs"))),
+    ("construct.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/construct.rs"))),
+    ("cli_render.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/cli_render.rs"))),
+    ("frame_readings.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/frame_readings.rs"))),
+    ("perf_hud.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/perf_hud.rs"))),
+    ("frame_loop.rs", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/frame_loop.rs"))),
 ];
 
 /// The interface's text itself (design/multilingual.md): most of what the windows draw is here,
