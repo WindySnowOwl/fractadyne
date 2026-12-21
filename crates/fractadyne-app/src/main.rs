@@ -836,7 +836,7 @@ impl FractadyneApp {
     /// Whether the picture shows a trap with a phase (the sine wave, the square wave): the coloring
     /// reads the trap (the Orbit trap method, or an inside colored by the trap) and its shape, or the
     /// inside's own, has one. What the phase animation needs to be worth a frame.
-    fn phased_trap_drawn(&self) -> bool {
+    pub(crate) fn phased_trap_drawn(&self) -> bool {
         let c = &self.coloring;
         let reads = c.color_method == ColorMethod::OrbitTrap || c.inside_reads_trap(c.color_method);
         let t = c.trap();
@@ -850,7 +850,7 @@ impl FractadyneApp {
     /// Advance the palette animation for this frame (offset shift, or random morph), and the glow's,
     /// the light's and a trap phase's. One held by Pause all (stage B10, `animating`) neither moves
     /// nor asks for a frame.
-    fn advance_palette_anim(&mut self, ctx: &egui::Context) {
+    pub(crate) fn advance_palette_anim(&mut self, ctx: &egui::Context) {
         use animating::Animation as A;
         let dt = (ctx.input(|i| i.stable_dt) as f64).clamp(0.0, 0.1) as f32;
         // Distance-estimate glow cycling — flows the contour bands (independent of the
@@ -918,7 +918,7 @@ impl FractadyneApp {
     }
 
     /// Advance the orbit racing-dot animation (position along the path + hue).
-    fn advance_orbit_anim(&mut self, ctx: &egui::Context) {
+    pub(crate) fn advance_orbit_anim(&mut self, ctx: &egui::Context) {
         use animating::Animation as A;
         if !self.animation_on(A::OrbitDot) || self.animation_held(A::OrbitDot) {
             return;
