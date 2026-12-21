@@ -819,7 +819,7 @@ impl FractadyneApp {
     /// file size and delegates to the hardened `parse_kfr`. (KF's zoom and ours are both
     /// linear magnification from the home view — close enough that the location lands at
     /// essentially the right place and scale.)
-    fn load_kfr_file(&mut self, path: &std::path::Path) -> Result<String, crate::error::AppError> {
+    pub(crate) fn load_kfr_file(&mut self, path: &std::path::Path) -> Result<String, crate::error::AppError> {
         let d = read_location_file(path)?;
         // A failure also says how the file was read: an encoding or line endings nobody expected
         // are the usual reason a `.kfr` that looks fine in an editor does not parse.
@@ -870,7 +870,7 @@ impl FractadyneApp {
     /// layout and GMP `mpf` raw streams, which are not documented in the source available to read, and
     /// a guessed binary parser is worse than none — it imports a plausible wrong location silently.
     /// Telling the user to re-save as text is the honest outcome.
-    fn load_imagina_file(&mut self, path: &std::path::Path) -> Result<String, crate::error::AppError> {
+    pub(crate) fn load_imagina_file(&mut self, path: &std::path::Path) -> Result<String, crate::error::AppError> {
         use crate::error::AppError;
         let meta = std::fs::metadata(path)?;
         if meta.len() > 4_000_000 {
@@ -906,7 +906,7 @@ impl FractadyneApp {
     }
 
     /// File-dialog import of a Kalles Fraktaler `.kfr` location.
-    fn import_kfr(&mut self, ctx: &egui::Context) {
+    pub(crate) fn import_kfr(&mut self, ctx: &egui::Context) {
         let Some(path) = crate::diag::modal(|| rfd::FileDialog::new()
             .add_filter(tr!(app_filter_kfr), &["kfr", "txt"])
             .set_directory(self.dialog_dir_default())
@@ -936,7 +936,7 @@ impl FractadyneApp {
 
 
     /// Open the Share-location dialog, pre-filled with the current view as `.fdn` text.
-    fn open_share(&mut self) {
+    pub(crate) fn open_share(&mut self) {
         self.rebuild_share_text();
         self.share.msg = None;
         self.share.open = true;
@@ -944,7 +944,7 @@ impl FractadyneApp {
 
     /// Apply the Share dialog's text as a location (hardened: bounded, allow-list parse via
     /// `load_view_metadata`, every field validated/clamped — no paths or code).
-    fn apply_share_text(&mut self, ctx: &egui::Context) {
+    pub(crate) fn apply_share_text(&mut self, ctx: &egui::Context) {
         let t = self.share.text.trim();
         if let Err(why) = location_text_verdict(t) {
             self.share.msg = Some(why);
@@ -979,7 +979,7 @@ impl FractadyneApp {
     /// writer, with its thumbnail; when it holds another location, that location is written as it
     /// is, wrapped if it is bare; when it holds no location, nothing is written and the box's
     /// problem is said.
-    fn save_share_file(&mut self) {
+    pub(crate) fn save_share_file(&mut self) {
         let boxed = self.share.text.trim().to_string();
         let other = if boxed.is_empty() || crate::export::same_view(&boxed, &self.view_metadata()) {
             None
@@ -1060,7 +1060,7 @@ impl FractadyneApp {
 
     /// Load a `.fdn` file into the Share dialog's text box (size-bounded; not auto-applied,
     /// so the user can review before jumping).
-    fn load_share_file(&mut self) {
+    pub(crate) fn load_share_file(&mut self) {
         let Some(path) = crate::diag::modal(|| rfd::FileDialog::new()
             .add_filter(tr!(app_filter_fdn), &["fdn", "txt"])
             .set_directory(self.dialog_dir_default())
