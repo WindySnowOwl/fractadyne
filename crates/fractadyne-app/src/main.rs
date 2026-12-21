@@ -841,7 +841,7 @@ impl FractadyneApp {
     /// Export image height (px) for the current width + aspect setting. "window" matches the live
     /// view's pixel aspect (same as the render); a fixed key uses that ratio. Uses the pixel aspect,
     /// not `complex_span` (which saturates to 0 past ~1e308× → a bogus 1-px height).
-    fn export_height(&self) -> u32 {
+    pub(crate) fn export_height(&self) -> u32 {
         export_height_for(self.export.width, &self.export.aspect, self.viewport.width_px, self.viewport.height_px)
     }
 
@@ -884,7 +884,7 @@ pub(crate) fn contain_span(sx: f64, sy: f64, w: f64, h: f64) -> (f64, f64) {
 impl FractadyneApp {
     /// Build the export job for the current state (single view, or dual per the chosen
     /// layout).
-    fn build_export_job(&self) -> ExportJob {
+    pub(crate) fn build_export_job(&self) -> ExportJob {
         // Apply the chosen aspect: override the request height (the render centers the extra/fewer
         // rows on the same center; width stays `export_width`). For "window" this equals the height
         // the request already derived, so it's a no-op.
