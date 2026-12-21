@@ -774,53 +774,53 @@ pub(crate) use fractadyne_core::coloring::{
 
 /// A band texture's strength as read (a session, a view, the command line): in its range, and the
 /// default for a value that is not a number.
-fn band_texture_amount_of(a: f32) -> f32 {
+pub(crate) fn band_texture_amount_of(a: f32) -> f32 {
     let r = slider_range::BAND_TEXTURE_AMOUNT;
     if a.is_finite() { a.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::BAND_TEXTURE_AMOUNT_DEFAULT }
 }
 
 /// The band texture's distance from the set as read (E2): in its range, and 0 (everywhere) for a
 /// value that is not a number.
-fn band_texture_near_of(d: f32) -> f32 {
+pub(crate) fn band_texture_near_of(d: f32) -> f32 {
     let r = slider_range::BAND_TEXTURE_NEAR;
     if d.is_finite() { d.clamp(*r.start(), *r.end()) } else { 0.0 }
 }
 
 /// The statistic layer's contrast as read (E3): in its range, and the default for a value that is
 /// not a number.
-fn stat_layer_contrast_of(c: f32) -> f32 {
+pub(crate) fn stat_layer_contrast_of(c: f32) -> f32 {
     let r = slider_range::STAT_LAYER_CONTRAST;
     if c.is_finite() { c.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::LAYER_CONTRAST_DEFAULT }
 }
 
 /// The statistic bump's height as read (E4): in its range, and the default for a value that is not
 /// a number.
-fn stat_bump_height_of(h: f32) -> f32 {
+pub(crate) fn stat_bump_height_of(h: f32) -> f32 {
     let r = slider_range::STAT_BUMP_HEIGHT;
     if h.is_finite() { h.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::BUMP_HEIGHT_DEFAULT }
 }
 
 /// The gloss's amount as read (E5): 0 to 1, and the default for a value that is not a number.
-fn stat_gloss_amount_of(a: f32) -> f32 {
+pub(crate) fn stat_gloss_amount_of(a: f32) -> f32 {
     let r = slider_range::STAT_GLOSS_AMOUNT;
     if a.is_finite() { a.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::GLOSS_AMOUNT_DEFAULT }
 }
 
 /// Angle phase as read (D1): within its slider's range, and off for a value that is not a number.
-fn angle_phase_of(p: f32) -> f32 {
+pub(crate) fn angle_phase_of(p: f32) -> f32 {
     let r = slider_range::ANGLE_PHASE;
     if p.is_finite() { p.clamp(*r.start(), *r.end()) } else { 0.0 }
 }
 
 /// Binary decomposition's strength as read (D1): 0 to 1, and the default for a value that is not a
 /// number.
-fn binary_strength_of(s: f32) -> f32 {
+pub(crate) fn binary_strength_of(s: f32) -> f32 {
     let r = slider_range::BINARY_STRENGTH;
     if s.is_finite() { s.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT }
 }
 
 /// The period's shading strength (D3), in its range; not a number, the default.
-fn period_strength_of(s: f32) -> f32 {
+pub(crate) fn period_strength_of(s: f32) -> f32 {
     let r = slider_range::PERIOD_STRENGTH;
     if s.is_finite() {
         s.clamp(*r.start(), *r.end())
@@ -830,7 +830,7 @@ fn period_strength_of(s: f32) -> f32 {
 }
 
 /// The statistic layer's opacity as read (E3): 0 to 1, and 1 for a value that is not a number.
-fn stat_layer_opacity_of(o: f32) -> f32 {
+pub(crate) fn stat_layer_opacity_of(o: f32) -> f32 {
     if o.is_finite() { o.clamp(0.0, 1.0) } else { 1.0 }
 }
 
@@ -839,7 +839,7 @@ fn stat_layer_opacity_of(o: f32) -> f32 {
 /// `round-trip` takes a coloring through this same reader (2026-11-25). The whole session, for the
 /// trap phase's animation, kept beside the other animations' switches. `args` for `--normalize`
 /// and `--log-palette`.
-fn coloring_from_session(s: &fractadyne_state::SessionState, args: &[String]) -> ColoringConfig {
+pub(crate) fn coloring_from_session(s: &fractadyne_state::SessionState, args: &[String]) -> ColoringConfig {
     let c = &s.coloring;
     // The view's outline from its saved text (one that is not one is set aside, logged).
     let outline = crate::trap_outline::outline_from_text(&c.trap_outline, &c.trap_outline_name).map(std::sync::Arc::new);
@@ -960,7 +960,7 @@ fn coloring_from_session(s: &fractadyne_state::SessionState, args: &[String]) ->
 }
 
 /// The effects a session restores (see [`coloring_from_session`]).
-fn effects_from_session(s: &fractadyne_state::SessionState) -> EffectsConfig {
+pub(crate) fn effects_from_session(s: &fractadyne_state::SessionState) -> EffectsConfig {
     EffectsConfig {
         light: s.coloring.light,
         light_angle: s.coloring.light_angle,
