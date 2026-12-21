@@ -2525,17 +2525,17 @@ pub(crate) enum RefSource {
 /// Shared by the synchronous export path and the pipelined (precomputed) tour path so both derive
 /// these fields identically.
 pub(crate) struct RefFields {
-    ref_offset: RefOffset,
-    orbit: std::sync::Arc<Vec<[f32; 4]>>,
-    orbit_len: u32,
-    crit: std::sync::Arc<Vec<[f32; 4]>>,
-    sa: fractadyne_core::SeriesSkip,
-    rn: Option<fractadyne_core::RenormStep>,
-    rn_bla: std::sync::Arc<Vec<[f32; 4]>>,
-    bla: std::sync::Arc<Vec<[f32; 4]>>,
-    bla_on: u32,
+    pub(crate) ref_offset: RefOffset,
+    pub(crate) orbit: std::sync::Arc<Vec<[f32; 4]>>,
+    pub(crate) orbit_len: u32,
+    pub(crate) crit: std::sync::Arc<Vec<[f32; 4]>>,
+    pub(crate) sa: fractadyne_core::SeriesSkip,
+    pub(crate) rn: Option<fractadyne_core::RenormStep>,
+    pub(crate) rn_bla: std::sync::Arc<Vec<[f32; 4]>>,
+    pub(crate) bla: std::sync::Arc<Vec<[f32; 4]>>,
+    pub(crate) bla_on: u32,
     /// The masses' momentum's V samples (`RecomputeResult::masses_v`); empty without momentum.
-    masses_v: std::sync::Arc<Vec<[f32; 4]>>,
+    pub(crate) masses_v: std::sync::Arc<Vec<[f32; 4]>>,
 }
 
 impl Default for RefFields {
@@ -2557,13 +2557,13 @@ impl Default for RefFields {
 
 /// THE RENORMALIZED STEP's uniform (off for `None`). Each pixel checks its own `|δc|` against the
 /// model in the shader, so a panned or zoomed view can keep the step its reference chose.
-fn renorm_uniform(step: Option<&fractadyne_core::RenormStep>) -> fractadyne_gpu::Renorm {
+pub(crate) fn renorm_uniform(step: Option<&fractadyne_core::RenormStep>) -> fractadyne_gpu::Renorm {
     step.map(fractadyne_gpu::Renorm::from_step).unwrap_or_default()
 }
 
 /// Turn a completed reference recompute into the GPU request's reference fields: the δ-offset of the
 /// view center from the reference, the orbit, the series-approximation skip, and the BLA table.
-fn assemble_ref_fields(vp: &Viewport, precision: usize, delta_exp: i32, res: RecomputeResult) -> RefFields {
+pub(crate) fn assemble_ref_fields(vp: &Viewport, precision: usize, delta_exp: i32, res: RecomputeResult) -> RefFields {
     let dx = fractadyne_core::ref_offset_mantissa(&vp.center_x, &res.rp[0], delta_exp, precision);
     let dy = fractadyne_core::ref_offset_mantissa(&vp.center_y, &res.rp[1], delta_exp, precision);
     let bla_on = if res.bla.is_empty() { 0 } else { 1 };
