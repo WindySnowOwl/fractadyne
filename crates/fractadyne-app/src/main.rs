@@ -782,7 +782,7 @@ pub(crate) enum AngleUnit {
 
 impl AngleUnit {
     /// The unit's name in the language in use.
-    fn label(self) -> String {
+    pub(crate) fn label(self) -> String {
         match self {
             AngleUnit::Degrees => tr!(angle_degrees),
             AngleUnit::Radians => tr!(angle_radians),
@@ -884,7 +884,7 @@ pub(crate) fn polar_field_error(x0: &str, y0: &str, r: &str, theta: &str) -> Opt
 /// naming the field and quoting the evaluator's reason (which carries the character position) —
 /// so the message says WHAT to fix, where "Invalid input" used to make the user guess. `zoom` is
 /// the zoom text when THAT failed, `None` when it read fine.
-fn goto_error_message(
+pub(crate) fn goto_error_message(
     re: Option<&fractadyne_core::ExprError>,
     im: Option<&fractadyne_core::ExprError>,
     zoom: Option<&str>,
@@ -924,14 +924,14 @@ fn goto_error_message(
 /// moment the center is moved off the expression's point (a pan, drag, or feature jump), detected by
 /// comparing the live center to the value this last produced — no need to instrument every move site.
 pub(crate) struct CenterExpr {
-    re: String,
-    im: String,
+    pub(crate) re: String,
+    pub(crate) im: String,
     /// The last values this expression produced — equal to the viewport center until the user moves
     /// it (a pure zoom leaves the center untouched; a pan/jump replaces it).
-    res_re: fractadyne_core::BigFloat,
-    res_im: fractadyne_core::BigFloat,
+    pub(crate) res_re: fractadyne_core::BigFloat,
+    pub(crate) res_im: fractadyne_core::BigFloat,
     /// The working precision `res_*` were derived at; re-derived when the view comes to need more.
-    prec: usize,
+    pub(crate) prec: usize,
 }
 
 impl CenterExpr {
