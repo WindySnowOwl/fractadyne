@@ -719,7 +719,7 @@ pub(crate) fn exit(code: i32) -> ! {
 /// The mirrors and lenses of the command line (design/optics.md): `--element KIND,...` up to four,
 /// `--element-softness S`. A value `Element::held` or `Optics::new` would repair is refused instead:
 /// a typed setting is never changed without a word.
-fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
+pub(crate) fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
     use fractadyne_core::optics::{
         Optics, Shape, BOUNCE_MAX, BOUNCE_MIN, BULGE_MAX, BULGE_MIN, ELEMENTS_MAX, LENGTH_MIN,
         SOFTNESS_DEFAULT, SOFTNESS_MAX,
@@ -832,7 +832,7 @@ fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
 /// reason it was ever noticed is that somebody looked at the picture. Every option that steers a
 /// render or a comparison goes through here now, so an unreadable value is a message, not a
 /// plausible-looking result.
-fn arg_parse<T: std::str::FromStr>(name: &str, s: &str, expect: &str) -> T {
+pub(crate) fn arg_parse<T: std::str::FromStr>(name: &str, s: &str, expect: &str) -> T {
     match s.parse::<T>() {
         Ok(v) => v,
         Err(_) => {
@@ -846,7 +846,7 @@ fn arg_parse<T: std::str::FromStr>(name: &str, s: &str, expect: &str) -> T {
 /// unreadable. Same reason as [`arg_parse`]: a benchmark handed an unrecognized preset
 /// silently ran a DIFFERENT workload and still printed a complete, plausible report, with
 /// the preset it actually used named in the output where nobody rereads it.
-fn arg_token<T>(name: &str, s: &str, parse: impl Fn(&str) -> Option<T>, expect: &str) -> T {
+pub(crate) fn arg_token<T>(name: &str, s: &str, parse: impl Fn(&str) -> Option<T>, expect: &str) -> T {
     match parse(s) {
         Some(v) => v,
         None => {
@@ -859,7 +859,7 @@ fn arg_token<T>(name: &str, s: &str, parse: impl Fn(&str) -> Option<T>, expect: 
 /// `--size` as `WIDTH` or `WIDTHxHEIGHT`, fatal when supplied and unreadable. A silent fallback
 /// here renders at the WRONG RESOLUTION and says nothing — the exact shape of the benchmark-kit
 /// defect where one renderer was handed 1280x720 while every other lane ran 1920x1080.
-fn arg_size(name: &str, s: &str) -> (Option<u32>, Option<u32>) {
+pub(crate) fn arg_size(name: &str, s: &str) -> (Option<u32>, Option<u32>) {
     let parsed = parse_size(s);
     // A bare width is legitimate, but ONLY when there was no separator for a height to have
     // failed on. `parse_size` parses the halves independently and returns (Some(w), None) for
@@ -891,7 +891,7 @@ fn arg_size(name: &str, s: &str) -> (Option<u32>, Option<u32>) {
 /// itself — the cusp at 1e-14 counted 31,415,920, the same text padded to 55 digits 31,415,925,
 /// and π's law says 31,415,926.5 less about 2. `--truth` shares this parser, so it agreed with the
 /// shifted render, and only the law could see it. Callers therefore read the zoom FIRST.
-fn arg_center(name: &str, xs: &str, ys: &str, log2mag: f64) -> (fractadyne_core::BigFloat, fractadyne_core::BigFloat) {
+pub(crate) fn arg_center(name: &str, xs: &str, ys: &str, log2mag: f64) -> (fractadyne_core::BigFloat, fractadyne_core::BigFloat) {
     let octaves = if log2mag.is_finite() { log2mag.max(0.0).ceil() as u64 } else { 0 };
     let prec = fractadyne_core::precision_for_octaves(octaves);
     let one = |t: &str| match fractadyne_core::parse_real_expr(t, prec) {
@@ -954,7 +954,7 @@ fn tokenize_args_file(text: &str) -> Vec<String> {
 /// an entire command line can be kept in a text file. Each referenced file's tokens are spliced in
 /// place; every other argument passes through untouched. `#` comments and quoting are supported.
 /// A missing/unreadable file is a hard error (the `@`/`--args-file` sigil is an explicit request).
-fn expand_arg_files(raw: &[String]) -> Result<Vec<String>, String> {
+pub(crate) fn expand_arg_files(raw: &[String]) -> Result<Vec<String>, String> {
     // F-02: depth alone does not bound expansion — a single huge file, an over-long token, or
     // exponential fan-out through repeated includes can each exhaust memory/startup time before
     // diagnostics exist. Bound every axis: per-file bytes, cumulative bytes, expanded-token count,
@@ -1050,7 +1050,7 @@ fn expand_arg_files(raw: &[String]) -> Result<Vec<String>, String> {
 mod arg_files;
 
 /// The command line after `@file` / `--args-file` expansion, set once at the top of `main`.
-static EFFECTIVE_ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+pub(crate) static EFFECTIVE_ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 
 /// This process's arguments AFTER args-file expansion (`argv[0]` first). Anything that asks what
 /// the process was launched to do reads this, never `std::env::args()`: the raw list of
