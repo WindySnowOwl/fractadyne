@@ -214,3 +214,120 @@ impl Default for ReportState {
         }
     }
 }
+
+impl FractadyneApp {
+    /// Compact, PII-free system-info block for issue reports (version, OS, CPU, GPU, VRAM).
+    fn system_info_block(&self) -> String {
+        let si = &self.sysinfo;
+        let cache = match (si.l2_kb, si.l3_kb) {
+            (0, 0) => "—".to_string(),
+            (l2, 0) => format!("L2 {l2} KB"),
+            (l2, l3) => format!("L2 {l2} KB / L3 {l3} KB"),
+        };
+        let vram = if si.vram_mb > 0 { format!("{} MB", si.vram_mb) } else { "unknown".to_string() };
+        format!(
+            "Fractadyne v{}\n{}\nOS:   {} / {}\nCPU:  {} ({} physical / {} logical, {})\nGPU:  {} ({})\nVRAM: {}\nBignum: {} (built with: {})\n",
+            version_string(),
+            now_utc_string(),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            if si.cpu.is_empty() { "unknown" } else { si.cpu.as_str() },
+            si.physical,
+            si.logical,
+            cache,
+            self.gpu_name,
+            self.gpu_backend,
+            vram,
+            // Both halves matter in a bug report: which backend this session actually iterated in,
+            // and which ones the build could have used. A deep-zoom report without them cannot be
+            // reproduced once more than one backend ships.
+            fractadyne_core::backend_status_line(),
+            fractadyne_core::built_in_backends(),
+        )
+    }
+
+    /// Email subject line for the issue report — the issue type, so it triages in the inbox.
+    pub(crate) fn report_subject(&self) -> String {
+        format!("Fractadyne issue: {}", self.report.kind.label())
+    }
+
+    /// Assemble the full issue-report text from the dialog state + live diagnostics — exactly what
+    /// the preview shows and what Copy/Save/Email use. Nothing is transmitted here.
+    pub(crate) fn build_report(&self) -> String {
+        let mut s = String::new();
+        s.push_str("Fractadyne issue report\n");
+        s.push_str(&format!("To: {REPORT_EMAIL}\n"));
+        s.push_str(&format!("Type: {}\n", self.report.kind.label()));
+        if self.report.severity != Severity::Unspecified {
+            s.push_str(&format!("Severity: {}\n", self.report.severity.label()));
+        }
+        if self.report.repro != Repro::Unspecified {
+            s.push_str(&format!("Reproducibility: {}\n", self.report.repro.label()));
+        }
+        s.push('\n');
+        s.push_str("== Description ==\n");
+        let d = self.report.description.trim();
+        s.push_str(if d.is_empty() { "(none provided)" } else { d });
+        s.push_str("\n\n");
+        if self.report.include_sysinfo {
+            s.push_str("== System ==\n");
+            s.push_str(&self.system_info_block());
+            s.push('\n');
+            // The machine profile (`machine`): OS build, CPU, every GPU with its driver, Windows' GPU
+            // timeout settings, the driver resets in the event log. Names neither user nor computer.
+            if let Some(m) = crate::machine::cached_text() {
+                s.push_str("== Machine ==\n");
+                s.push_str(&m);
+                s.push('\n');
+            }
+        }
+        if self.report.include_location {
+            s.push_str("== Current location (.fdn) ==\n");
+            s.push_str(&crate::export::wrap_view_text(&self.view_metadata()));
+            s.push('\n');
+        }
+        if self.report.include_crash {
+            if let Some((name, body)) = crate::diag::latest_crash() {
+                s.push_str(&format!("== Latest crash report ({name}) ==\n"));
+                s.push_str(body.trim_end());
+                s.push_str("\n\n");
+            }
+        }
+        // The exact location the crash happened at — the crash report's manifest omits the
+        // coordinates, and after a device-loss relaunch "Current location" above is Home, so this is
+        // the only artifact that lets a maintainer reproduce the loss.
+        if self.report.include_crash_view {
+            if let Some((name, body)) = crate::diag::latest_crash_view() {
+                s.push_str(&format!("== Latest crash view ({name}) — the location that crashed ==\n"));
+                s.push_str(body.trim_end());
+                s.push_str("\n\n");
+            }
+        }
+        // Before the log, so a reader meets the machine-validated verdict before the raw tail.
+        if self.report.include_test {
+            if let Some(block) = self.test_result_block() {
+                s.push_str("== Diagnostics test result ==\n");
+                s.push_str(block.trim_end());
+                s.push_str("\n\n");
+            }
+        }
+        if self.report.include_frames {
+            if let Some(block) = crate::diag::frame_record::report_section() {
+                s.push_str(&block);
+                s.push('\n');
+            }
+        }
+        if self.report.include_log {
+            if let Some(log) = crate::diag::recent_log(48 * 1024) {
+                s.push_str("== Recent log (tail) ==\n");
+                s.push_str(log.trim_end());
+                s.push('\n');
+            }
+        }
+        // ⚠Issues are PUBLIC and the home directory's path is the account name. Every section is
+        // redacted — the log tail names paths under it (logs dir, share, config), and so can a
+        // crash report. The session id, version, commit, adapter and tunables are kept: they are
+        // what makes a report attributable, and none of them names the user.
+        crate::diag::redact_home(&s)
+    }
+}
