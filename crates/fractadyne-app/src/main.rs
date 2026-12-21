@@ -744,16 +744,16 @@ pub(crate) use fractadyne_core::coloring::{
 
 
 /// One exported image discovered by the gallery browser.
-struct GalleryEntry {
-    path: std::path::PathBuf,
-    meta: String,
-    fractal: String,
-    zoom: String,
-    saved: String,
-    notes: String,
-    app_version: String,
-    thumb: Option<egui::TextureHandle>,
-    thumb_tried: bool,
+pub(crate) struct GalleryEntry {
+    pub(crate) path: std::path::PathBuf,
+    pub(crate) meta: String,
+    pub(crate) fractal: String,
+    pub(crate) zoom: String,
+    pub(crate) saved: String,
+    pub(crate) notes: String,
+    pub(crate) app_version: String,
+    pub(crate) thumb: Option<egui::TextureHandle>,
+    pub(crate) thumb_tried: bool,
 }
 
 /// Scan a folder for exported images carrying Fractadyne view metadata: `(path, metadata blob)`,
