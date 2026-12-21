@@ -768,13 +768,13 @@ pub(crate) use fractadyne_core::coloring::{
 /// A saved view (bookmark). `meta` is the same key=value view-metadata blob used by
 /// exports, restorable via `load_view_metadata`.
 #[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
-struct Bookmark {
-    name: String,
-    meta: String,
+pub(crate) struct Bookmark {
+    pub(crate) name: String,
+    pub(crate) meta: String,
     /// Thumbnail id — a small PNG preview lives at `bookmark_thumbs/<thumb>.png`. Empty when
     /// none (older bookmarks, or the render hasn't happened yet).
     #[serde(default)]
-    thumb: String,
+    pub(crate) thumb: String,
 }
 
 /// Remove bookmark `i`, returning the thumbnail id whose file must now be deleted (`None` when
@@ -794,7 +794,7 @@ mod bookmark_thumb_crop;
 /// the 1x1 class: before 0.2.41-beta.3 a dual-view session never wrote `central_rect_px`, and
 /// the old inline clamp turned [0,0,0,0] into a 1x1 crop of the window's top-left chrome pixel
 /// -- an invisible thumbnail. A whole-window thumb is imperfect; a 1x1 one is a lie.
-fn thumb_crop(rect: [u32; 4], iw: u32, ih: u32) -> (u32, u32, u32, u32) {
+pub(crate) fn thumb_crop(rect: [u32; 4], iw: u32, ih: u32) -> (u32, u32, u32, u32) {
     let [cx, cy, cw, chh] = rect;
     if cw == 0 || chh == 0 || iw == 0 || ih == 0 {
         return (0, 0, iw.max(1), ih.max(1));
@@ -806,21 +806,21 @@ fn thumb_crop(rect: [u32; 4], iw: u32, ih: u32) -> (u32, u32, u32, u32) {
 
 /// What identifies a bookmark while a thumbnail capture is in flight: its name and its view. Its
 /// index moves when another bookmark is deleted or merged in (review finding 17).
-type BookmarkKey = (String, String);
+pub(crate) type BookmarkKey = (String, String);
 
-fn bookmark_key(b: &Bookmark) -> BookmarkKey {
+pub(crate) fn bookmark_key(b: &Bookmark) -> BookmarkKey {
     (b.name.clone(), b.meta.clone())
 }
 
 /// Where the bookmark `k` is in `list` now.
-fn bookmark_index(list: &[Bookmark], k: &BookmarkKey) -> Option<usize> {
+pub(crate) fn bookmark_index(list: &[Bookmark], k: &BookmarkKey) -> Option<usize> {
     list.iter().position(|b| b.name == k.0 && b.meta == k.1)
 }
 
 /// Whether `id` can name a thumbnail file: the app's own ids are digits and a dash. Anything else —
 /// a hand-edited or damaged bookmarks file — must never become a path, or deleting the bookmark
 /// would delete `..\..\x.png` (review finding 19).
-fn sane_thumb_id(id: &str) -> bool {
+pub(crate) fn sane_thumb_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
@@ -836,7 +836,7 @@ fn sane_thumb_id(id: &str) -> bool {
 /// A file that exists but cannot be read at all right now (locked) reads as empty and is left
 /// alone: nothing is lost, because each save merges with the file as it is then, and refuses to
 /// write over a file it cannot read.
-fn load_library<T: serde::de::DeserializeOwned>(
+pub(crate) fn load_library<T: serde::de::DeserializeOwned>(
     path: Option<std::path::PathBuf>,
     key: &str,
     partial: impl Fn(usize) -> String,
@@ -888,8 +888,8 @@ fn load_library<T: serde::de::DeserializeOwned>(
 /// two running copies do not erase each other's bookmarks, gradients or formulas (finding 16).
 #[derive(Default)]
 pub(crate) struct LibraryBase {
-    bookmarks: Vec<Bookmark>,
-    gradients: Vec<SavedGradient>,
+    pub(crate) bookmarks: Vec<Bookmark>,
+    pub(crate) gradients: Vec<SavedGradient>,
     pub(crate) formulas: Vec<formula_library::SavedFormula>,
 }
 
@@ -909,9 +909,9 @@ pub(crate) fn take_bookmark(list: &mut Vec<Bookmark>, i: usize) -> Option<String
 
 /// TOML wrapper for the bookmarks file (`[[bookmark]]` array).
 #[derive(Default, serde::Serialize, serde::Deserialize)]
-struct BookmarkFile {
+pub(crate) struct BookmarkFile {
     #[serde(default)]
-    bookmark: Vec<Bookmark>,
+    pub(crate) bookmark: Vec<Bookmark>,
 }
 
 /// One entry in the user's gradient library.
@@ -921,23 +921,23 @@ struct BookmarkFile {
 /// trap `custom_segments` exists to avoid. `PaletteSegment` already round-trips through a session
 /// file, so the library inherits that guarantee rather than inventing a second encoding.
 #[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
-struct SavedGradient {
-    name: String,
+pub(crate) struct SavedGradient {
+    pub(crate) name: String,
     #[serde(default)]
-    segment: Vec<fractadyne_state::PaletteSegment>,
+    pub(crate) segment: Vec<fractadyne_state::PaletteSegment>,
     /// The tags the user gave it — words from `fractadyne_color::tags::TAGS` or their own — on top
     /// of the ones its colors earn (`tags::computed_tags`, measured, never stored). Absent in a
     /// library saved before tags, and in this build's file when there are none, so an older build
     /// reads the file as it always did.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    tags: Vec<String>,
+    pub(crate) tags: Vec<String>,
 }
 
 /// TOML wrapper for the gradient library (`[[gradient]]` array), beside `bookmarks.toml`.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
-struct GradientFile {
+pub(crate) struct GradientFile {
     #[serde(default)]
-    gradient: Vec<SavedGradient>,
+    pub(crate) gradient: Vec<SavedGradient>,
 }
 
 /// Everything **Cancel** puts back — the gradient exactly as it stood when the editor opened.
@@ -946,14 +946,14 @@ struct GradientFile {
 /// editor on a preset, the duotone ramp or Binary copies it in as a custom gradient, so restoring
 /// only the gradient would leave the view on a custom palette the user had canceled out of.
 #[derive(Clone)]
-struct GradientBaseline {
-    segments: Vec<fractadyne_state::PaletteSegment>,
-    palette: Vec<[f32; 4]>,
-    flat: bool,
-    use_custom: bool,
-    use_duotone: bool,
-    use_binary: bool,
-    name: String,
+pub(crate) struct GradientBaseline {
+    pub(crate) segments: Vec<fractadyne_state::PaletteSegment>,
+    pub(crate) palette: Vec<[f32; 4]>,
+    pub(crate) flat: bool,
+    pub(crate) use_custom: bool,
+    pub(crate) use_duotone: bool,
+    pub(crate) use_binary: bool,
+    pub(crate) name: String,
 }
 
 /// A navigation history entry (location only) for undo/redo.
