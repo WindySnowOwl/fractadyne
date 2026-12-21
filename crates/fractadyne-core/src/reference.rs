@@ -5547,6 +5547,8 @@ pub fn find_misiurewicz_with(
     Ok(Misiurewicz { preperiod, period, cx, cy })
 }
 
+mod multiref_f64;
+pub use multiref_f64::*;
 // ============================================================================
 // Multi-reference glitch correction (phase 1: CPU reference algorithm, Mandelbrot).
 //
