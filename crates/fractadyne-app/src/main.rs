@@ -788,7 +788,7 @@ impl FractadyneApp {
     /// Attach the window's GPU and egui context to an app built by [`Self::new_state`]: the
     /// renderer, the device's limits and fault handlers, fonts, theme, and the adapter facts.
     /// Called from eframe's creation callback, once the window and device exist.
-    fn attach_gpu(&mut self, cc: &eframe::CreationContext<'_>) {
+    pub(crate) fn attach_gpu(&mut self, cc: &eframe::CreationContext<'_>) {
         // A missing wgpu render state means the GPU backend failed to initialize. Report it
         // plainly and exit cleanly rather than surfacing a Rust panic + backtrace to the user.
         let render_state = match cc.wgpu_render_state.as_ref() {
@@ -1017,7 +1017,7 @@ impl FractadyneApp {
     /// [`Self::attach_gpu`] adds. `main` builds it BEFORE eframe creates the window and device, so
     /// a `--render` can start its reference build while they come up
     /// ([`Self::start_early_cli_reference`]; window + device creation is ~0.7 s).
-    fn new_state(args: &[String]) -> Self {
+    pub(crate) fn new_state(args: &[String]) -> Self {
         // CLI modes (headless, for automation / debugging):
         //   --benchmark [--out PATH]                    run the built-in benchmark, save, quit
         //   --render --out IMG [view options]           render one image, save, quit
