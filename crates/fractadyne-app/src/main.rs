@@ -773,11 +773,6 @@ pub(crate) use fractadyne_core::coloring::{
 
 
 
-/// What the overview map was drawn for: the formula id, the custom formula's key (every custom
-/// formula is id 1000), the palette (an index or a sentinel), the method, the palette's revision,
-/// the inside's coloring (`inside_coloring_sig`), the palette's adjustments, and the whole coloring
-/// (`minimap_coloring_sig`). See `FractadyneApp::minimap_key_now`.
-pub(crate) type MinimapKey = (u32, u64, usize, u32, u32, u64, u64, u64);
 
 // ================================================================================================
 // FractadyneApp - all application state
