@@ -510,6 +510,8 @@ pub struct OrbitTail {
 // since 2026-10-11, design/precision-schedule.md P1); an extension resumes the
 // schedule from its tail.
 
+mod orbit_schedule;
+pub use orbit_schedule::*;
 /// Bits the schedule keeps above the need: the injected error stays 2^-112 under a pixel's own δz,
 /// i.e. 64 bits under the finest sample a walk stores (the pick's 64-bit floatexp; the build's df32
 /// is 48), so a stored sample has a ~2^-48 chance of a different last bit, never a different value.
@@ -598,11 +600,11 @@ impl SchedState {
 }
 
 /// The 2×2 identity, row-major.
-const MAT_ID: [FloatExp; 4] = [FloatExp { m: 1.0, e: 0 }, FloatExp::ZERO, FloatExp::ZERO, FloatExp { m: 1.0, e: 0 }];
+pub(crate) const MAT_ID: [FloatExp; 4] = [FloatExp { m: 1.0, e: 0 }, FloatExp::ZERO, FloatExp::ZERO, FloatExp { m: 1.0, e: 0 }];
 
 /// A fold family's shape and power (design/precision-schedule.md P3): the power-2 originals and the
 /// power families' fold shapes. `None` for the `z^d + c` families and everything else.
-fn fold_kind(formula: u32) -> Option<(formula::Shape, u32)> {
+pub(crate) fn fold_kind(formula: u32) -> Option<(formula::Shape, u32)> {
     use formula::Shape;
     match formula {
         formula::TRICORN => Some((Shape::Tricorn, 2)),
@@ -621,7 +623,7 @@ fn fold_kind(formula: u32) -> Option<(formula::Shape, u32)> {
 /// factor is a similarity or a reflection, so the product is a similarity of scale `|d·u^{d−1}|`.
 /// The signs come from the floatexp `Z`: exact for `x`, `y`; for `z^d` they can only differ from the
 /// bignum step's where that coordinate is within 2^-53 of zero, which the margin covers.
-fn fold_step_jacobian(shape: formula::Shape, d: u32, z: CFloatExp) -> [FloatExp; 4] {
+pub(crate) fn fold_step_jacobian(shape: formula::Shape, d: u32, z: CFloatExp) -> [FloatExp; 4] {
     use formula::Shape;
     let one = CFloatExp { re: FloatExp::from_f64(1.0), im: FloatExp::ZERO };
     let sgn = |v: FloatExp| if v.m < 0.0 { -1.0 } else { 1.0 };
@@ -648,14 +650,14 @@ fn fold_step_jacobian(shape: formula::Shape, d: u32, z: CFloatExp) -> [FloatExp;
 }
 
 /// `a·b` for row-major 2×2 floatexp matrices.
-fn mat_mul(a: [FloatExp; 4], b: [FloatExp; 4]) -> [FloatExp; 4] {
+pub(crate) fn mat_mul(a: [FloatExp; 4], b: [FloatExp; 4]) -> [FloatExp; 4] {
     [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3]]
 }
 
 /// A lower bound on `log2 σ_min(J)`, the least a rounding error is shrunk on its way back to the
 /// parameter: `σ_min = |det J| / σ_max ≥ |det J| / ‖J‖_F`. A determinant that cancels (under 2^-40
 /// of its two products) is not trusted: −∞, so the step runs at full precision.
-fn log2_sigma_min(j: [FloatExp; 4]) -> f64 {
+pub(crate) fn log2_sigma_min(j: [FloatExp; 4]) -> f64 {
     let (p, q) = (j[0] * j[3], j[1] * j[2]);
     let det = (p - q).abs();
     let fro2 = j[0] * j[0] + j[1] * j[1] + j[2] * j[2] + j[3] * j[3];
