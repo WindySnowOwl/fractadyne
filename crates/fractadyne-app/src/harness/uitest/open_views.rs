@@ -145,6 +145,30 @@ impl crate::FractadyneApp {
                 q.push_back(ViewRelease(x, y));
                 self.harness.uitest_pointer = q;
             }
+            // A right-drag box (hygiene stage 8, UI-14) through egui's input, one event a frame:
+            // the secondary button down, twelve moves, up. In the single view a fifth of its
+            // width; in the dual view three tenths of the set's pane (the left half).
+            Screen::RightBoxSingle | Screen::RightBoxDual => {
+                use crate::UiPointer::{ViewMove, ViewSecondaryPress, ViewSecondaryRelease};
+                let dual = matches!(s, Screen::RightBoxDual);
+                self.set_show_mode(if dual { crate::ShowMode::Both } else { crate::ShowMode::Set });
+                self.set_fractal(crate::FractalKind::Mandelbrot);
+                self.viewport.set_center_mag(
+                    fractadyne_core::BigFloat::from_f64(-0.75, 64),
+                    fractadyne_core::BigFloat::from_f64(0.0, 64),
+                    1.0,
+                );
+                let ((x0, y0), (x1, y1)) = if dual { ((0.15, 0.35), (0.30, 0.55)) } else { ((0.40, 0.40), (0.60, 0.60)) };
+                let mut q = std::collections::VecDeque::new();
+                q.push_back(ViewMove(x0, y0));
+                q.push_back(ViewSecondaryPress(x0, y0));
+                for k in 1..=12 {
+                    let t = k as f32 / 12.0;
+                    q.push_back(ViewMove(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t));
+                }
+                q.push_back(ViewSecondaryRelease(x1, y1));
+                self.harness.uitest_pointer = q;
+            }
             Screen::TurnedLiveBase | Screen::TurnedLive => {
                 self.set_show_mode(crate::ShowMode::Set);
                 self.set_fractal(crate::FractalKind::Mandelbrot);

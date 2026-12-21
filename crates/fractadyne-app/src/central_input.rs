@@ -17,9 +17,13 @@ impl FractadyneApp {
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let shift = ctx.input(|i| i.modifiers.shift);
 
-        // Zoom box (Shift+drag): rubber-band a rectangle; on release, zoom so it fills the
-        // panel. Handled before borrowing `vp` (uses the separate `self.pointer.zoom_box` field).
-        if resp.drag_started() && shift {
+        // Zoom box (Shift+drag, or a right-drag): rubber-band a rectangle; on release, zoom so it
+        // fills the panel. Handled before borrowing `vp` (uses the separate `self.pointer.zoom_box`
+        // field). The right-drag was the single view's alone until hygiene stage 8 (UI-14): in the
+        // dual view it did nothing while the README and the click-zoom notes promised it. Here it
+        // is the same box as Shift's (`zoom_box_step`, any button's release applies it); the pane
+        // pans only on a primary drag, and its click zoom wants a click, so neither takes it.
+        if (resp.drag_started() && shift) || resp.drag_started_by(egui::PointerButton::Secondary) {
             if let Some(p) = resp.interact_pointer_pos() {
                 self.pointer.zoom_box = Some(ZoomBox { start: p, end: p, is_julia });
             }
