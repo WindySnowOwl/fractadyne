@@ -829,7 +829,7 @@ impl FractadyneApp {
     ///   jump, no toast, no log line — nothing to distinguish "declined" from "dead". ⛔**A feature
     ///   that can decline must say that it declined**, and it must leave a trace in the log, or the
     ///   next report about it has no evidence to work from (this one arrived with none).
-    fn find_minibrot(&mut self, ctx: &egui::Context) {
+    pub(crate) fn find_minibrot(&mut self, ctx: &egui::Context) {
         let formula = self.fractal.formula_id();
         if !self.caps_now().nucleus_finder {
             // With masses the family has a finder, but the plain set's minibrots are not these.
@@ -885,7 +885,7 @@ impl FractadyneApp {
     /// plenty to pick the destination depth; the second re-solves the center at that depth's
     /// precision and re-sizes from it. Returns the refined center and the framing depth (`None`
     /// when the family has no size estimate).
-    fn newton_raphson_target(
+    pub(crate) fn newton_raphson_target(
         &self,
         cx0: fractadyne_core::BigFloat,
         cy0: fractadyne_core::BigFloat,
@@ -943,7 +943,7 @@ impl FractadyneApp {
     /// paint "(Not Responding)" on the title bar — and a frozen window cannot even show that it is
     /// working. The worker runs the pure core calls; everything needing `&self` waits for
     /// [`poll_feature_solve`](Self::poll_feature_solve).
-    fn goto_feature(&mut self, ctx: &egui::Context) {
+    pub(crate) fn goto_feature(&mut self, ctx: &egui::Context) {
         if !self.caps_now().feature_solvers {
             // With masses: the plain set's features are not this picture's (`caps_now`).
             let why = if self.fractal.caps().feature_solvers {
@@ -1071,7 +1071,7 @@ impl FractadyneApp {
     /// octaves below a point already on screen, so the resident reference covers it — the same
     /// reasoning the autopilot's steering probe runs on, and the reason this can follow a cursor
     /// at 1e29× at all. Building a reference here instead would be seconds per cursor move.
-    fn update_reticle(
+    pub(crate) fn update_reticle(
         &mut self,
         ctx: &egui::Context,
         gpu: &Option<(eframe::wgpu::Device, eframe::wgpu::Queue)>,
@@ -1182,7 +1182,7 @@ impl FractadyneApp {
 
     /// Start the nucleus solve behind "snap to nearest center", seeded at the view the click just
     /// landed on. Never blocks; a solve already running wins (one at a time).
-    fn start_snap_solve(&mut self, ctx: &egui::Context) {
+    pub(crate) fn start_snap_solve(&mut self, ctx: &egui::Context) {
         if self.snap_solve.is_some() || !self.caps_now().feature_solvers || self.julia_mode {
             return; // Mandelbrot-only, like every other nucleus solve in the app, and not with masses
         }
@@ -1204,7 +1204,7 @@ impl FractadyneApp {
     /// ⭐The zoom is NOT changed — the click already chose the depth, and the snap only decides
     /// where the center sits. Re-aiming and re-zooming at once would make a click unpredictable in
     /// two ways instead of one.
-    fn poll_snap_solve(&mut self, ctx: &egui::Context) {
+    pub(crate) fn poll_snap_solve(&mut self, ctx: &egui::Context) {
         let Some(solve) = &self.snap_solve else { return };
         self.schedule_repaint(ctx); // keep frames coming while it runs
         let Ok(outcome) = solve.rx.try_recv() else { return };
@@ -1249,7 +1249,7 @@ impl FractadyneApp {
     }
 
     /// Collect a finished feature solve and act on it. Called once per frame from `update`.
-    fn poll_feature_solve(&mut self, ctx: &egui::Context) {
+    pub(crate) fn poll_feature_solve(&mut self, ctx: &egui::Context) {
         let Some(solve) = &self.feature_solve else { return };
         // Closing the dialog ABANDONS the search. Without this, a solve started and then dismissed
         // would land minutes later and jump the view out from under whatever the user had moved on
