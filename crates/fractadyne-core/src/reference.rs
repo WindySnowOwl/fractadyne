@@ -1519,6 +1519,8 @@ pub fn extend_reference_orbit(
     (out, len, new_tail)
 }
 
+mod sa;
+pub use sa::*;
 /// Series-approximation skip: how many initial perturbation iterations can be replaced by a
 /// polynomial, plus the order-3 coefficients at that point (as floatexp components for the
 /// GPU). `δz_n ≈ A_n·δc + B_n·δc² + C_n·δc³`; the GPU seeds δz from this and starts iterating
