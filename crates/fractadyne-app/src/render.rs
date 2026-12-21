@@ -6447,7 +6447,7 @@ impl FractadyneApp {
     /// on a BLA-effective view would submit a multi-second dispatch the instant the view panned
     /// into an interior where BLA cannot skip. A tile COUNT carries no such hazard: a costly tile
     /// measures slow, and the next grid is smaller.
-    fn settle_max_tiles(&self, vidx: usize, frame_px: u64, gpu_iter: u32, tdr_steps: u64) -> u64 {
+    pub(crate) fn settle_max_tiles(&self, vidx: usize, frame_px: u64, gpu_iter: u32, tdr_steps: u64) -> u64 {
         // While the budget is still CLIMBING, keep the allowance at the old fixed count. Not for
         // safety — each tile is budget-sized either way — but for feedback: a short grid completes
         // quickly, and completing is what lets the geometry pin step aside and re-form sharper at
@@ -6470,7 +6470,7 @@ impl FractadyneApp {
         need.clamp(crate::tunables::cost().tdr_max_tiles, crate::tunables::cost().tdr_tiles_ceil)
     }
 
-    fn next_settle_tile(
+    pub(crate) fn next_settle_tile(
         &mut self,
         vidx: usize,
         resolution: Resolution,
