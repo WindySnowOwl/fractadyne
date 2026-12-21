@@ -203,29 +203,23 @@ const RUN_ORDER: &[(&str, Gate, Group)] = &[
     ("checklist", Gate::Always, crate::FractadyneApp::group_checklist),
 ];
 
-/// The check groups `--selftest-list` prints: every `want("…")` tag in this file
-/// (`every_want_group_is_listed`), so a group can be found and run on its own. Kept compact by hand
-/// (rustfmt would set every tag on a line of its own, a hundred lines).
-#[rustfmt::skip]
-pub(crate) const GROUPS: &[&str] = &[
-    "numeric", "symmetry", "abs-family", "custom-formula", "custom-dip", "life", "lsystem", "multibrot-sa", "bla", "aux-bla", "aux-series", "angle", "trap-place",
-    "consistency", "counters", "iter-budget", "iter-chunk", "renorm", "live-split", "worker", "nr-zoom", "coords",
-    "curated-poi", "ref-pick", "ref-reuse", "ref-overlap", "orbit-cache", "script", "metadata", "view-coloring",
-    "display", "catalog", "goldens", "bench-matrix", "live-res", "appearance", "band-seams", "palette-aa",
-    "checklist", "replay", "settings-quarantine", "expmap", "assemble", "de-pixels", "de-dip",
-    "colour-box", "cycle-check", "export-contain", "honest-step", "julia-critical", "palette-fade", "retreat", "view-thumb",
-    "width-independence", "coloring-matrix-quick", "color-sig", "coloring-reset", "julia-link", "fringe", "round-trip",
-    "lanes", "hook", "transfer", "edges", "equipotentials", "relief", "equalize", "palette-oklab",
-    "tour-equalize", "video-equalize", "trap-equalize", "lossy-formats", "tour-trap-fit", "tour-frame-view", "trap-tail",
-    "band-texture",
-    "stat-layer", "stat-layer-fit", "stat-bump", "stat-gloss", "count-base", "view-rotation", "basins", "main-stack",
-    "angle-colorings", "walk-state", "worker-families", "hold-view", "trap-tail-zero", "trap-fit-view",
-    "trap-tail-repeat", "formula-params", "tour-formula-values", "formula-slice", "value-stop", "value-drawn",
-    "value-false-stop", "value-motion", "trap-windows", "trap-walk",
-    "period-inside", "orbit-shape", "speed-probe", "palette-adjust", "tour-coloring",
-    "settled-basins",
-    "mass-motion", "optics",
-];
+/// The groups `run_selftest` runs itself, after RUN_ORDER's: their `want("…")` calls are the only
+/// ones left in this file (`every_want_group_is_listed`).
+const AFTER_GROUPS: &[&str] = &["goldens", "bench-matrix"];
+
+/// The check groups `--selftest-list` prints, in the order a full run runs them: RUN_ORDER's
+/// that run in a bare `--selftest` (a tag that runs as several blocks, once), then AFTER_GROUPS.
+/// Derived (hygiene stage 7e, HRN-28): until then a list kept by hand, in no particular order.
+pub(crate) fn groups() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for &(tag, gate, _) in RUN_ORDER {
+        if gate == Gate::Always && !out.contains(&tag) {
+            out.push(tag);
+        }
+    }
+    out.extend_from_slice(AFTER_GROUPS);
+    out
+}
 
 /// A Multibrot 7 minibrot with the reference inside it, for the df32 loop's exact-repeat checks:
 /// its center, and the height of a view that frames it (the minibrot is 3.3e-8 across).
@@ -235,11 +229,11 @@ const MB7_MINIBROT_SPAN: f64 = 5.54e-8;
 /// checks that time the exact-repeat check there.
 const MB4_JULIA_C: (f64, f64) = (0.3229505482631078, 0.9832962099634425);
 
-/// Groups that run ONLY when named. ⛔Kept out of `GROUPS` so a bare `--selftest` never pays for
+/// Groups that run ONLY when named. ⛔Kept out of `groups()` so a bare `--selftest` never pays for
 /// them — each costs minutes, not milliseconds. Which means a full run never runs them either: it
 /// says so at its end (`opt_in_not_run`), and the release checklist requires each to have been run
-/// once per release (its Release gates rows, `run:--selftest --selftest-filter NAME`). Every `opt_in("…")` in
-/// this file must be named here (`every_opt_in_group_is_registered`).
+/// once per release (its Release gates rows, `run:--selftest --selftest-filter NAME`). Every
+/// `Gate::OptIn` group in RUN_ORDER must be named here (`every_opt_in_group_is_registered`).
 pub(crate) const OPT_IN_GROUPS: &[(&str, &str)] = &[
     (
         "deep-location",
@@ -1169,7 +1163,7 @@ impl FractadyneApp {
         let filter: Option<String> = self.selftest.filter.clone();
         if self.selftest.list {
             println!("selftest groups (use with --selftest-filter <substr>):");
-            for g in GROUPS {
+            for g in groups() {
                 println!("  {g}");
             }
             println!("opt-in groups (run ONLY when named, and NOT part of a bare --selftest):");
