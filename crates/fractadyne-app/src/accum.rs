@@ -161,3 +161,378 @@ pub(crate) fn accum_jitter_seq(i: u32) -> [f32; 2] {
     }
     [radical_inverse(i, 2) - 0.5, radical_inverse(i, 3) - 0.5]
 }
+
+impl FractadyneApp {
+
+    /// Whether view `v` currently holds a tiled settle grid — the precondition a check about
+    /// stale tiles has to assert rather than assume.
+    pub(crate) fn tile_state_present(&self, v: usize) -> bool {
+        self.perf.tile_state.get(v).is_some_and(|g| g.is_some())
+    }
+
+    /// Whether progressive on-settle supersampling may run at all: off under every harness / task
+    /// (so `--livetest`, `--uitest`, tours, autopilot, headless renders and the corpus stay
+    /// deterministic and unperturbed — the same "off for tasks" stance as the orbit cache), and
+    /// off when `FRACTADYNE_NO_ACCUM` is set.
+    pub(crate) fn accumulation_allowed(&self) -> bool {
+        std::env::var_os("FRACTADYNE_NO_ACCUM").is_none()
+            // Off under EVERY task invocation, by the process's own flags rather than by listing
+            // harnesses: `--motiontest` / `--autodive` are single-view GUI dives, and once the
+            // single view drove accumulation (2026-09-15) their settled depths would have
+            // accumulated and moved their baselines. `--shot` is the one exception — it exists to
+            // capture the converged, de-speckled result and its gate waits for convergence.
+            && (!launched_as_task() || self.harness.shot.is_some() || self.zoomtest_settling())
+            && self.playback.is_none()
+            && !self.autopilot.active
+            && !self.uitest_active()
+            && !self.render_cli.run
+            && self.render_cli.tour.is_none()
+            && !self.selftest.run
+            && !self.profile.run
+    }
+
+    /// Progressive on-settle supersampling state machine (deep-zoom despeckle). Called once per view
+    /// per frame with this view's motion / `busy` state (`busy` = a settle grid, chunk progression or
+    /// reference build is still in flight, so the current sample is not yet a complete frame). It
+    /// advances `accum_*` and stores `accum_cmd[view]`, which `build_params` hands the GPU. The fold
+    /// and the re-arm are split across two frames so the fold reads the completed frame before a
+    /// re-arm re-iterates over it.
+    pub(crate) fn drive_accumulation(
+        &mut self,
+        ctx: &egui::Context,
+        view: usize,
+        interacting: bool,
+        busy: bool,
+        log2mag: f64,
+    ) {
+        // The average is a COLOR image: a run started under one coloring must not present or
+        // extend under another (field report 2026-09-15: toggling Distance glow in dual view
+        // changed the shallow Julia pane only — the deep Mandelbrot pane sat in the converged
+        // state presenting its stale average, never repainting). Any change restarts the run;
+        // an ANIMATED coloring (glow phase, palette cycling) changes every frame and so simply
+        // keeps accumulation off, which is right — a moving image has no fixed mean.
+        self.pump_worker();
+        let sig = self.accum_color_sig(view);
+        let stale = self.perf.accum_active[view] && sig != self.perf.accum_sig[view];
+        let qualifies =
+            self.accumulation_allowed() && !interacting && !self.tour_playing() && !self.trap_phase_animating() && log2mag >= ACCUM_MIN_LOG2;
+        let allowed = qualifies && !stale;
+        // Due whenever the view qualifies and no run is under way, INCLUDING the frame that restarts
+        // a stale run: that frame passes through the `!allowed` arm below with no run active, and a
+        // `--shot` gate that read "not due" there captured one unaveraged sample (2026-10-07: three
+        // restarts in 75 ms as live normalization settled the map, and the shot taken at the third).
+        self.perf.accum_due[view] = qualifies && (stale || !self.perf.accum_active[view]);
+        if !allowed {
+            self.perf.accum_gate_wait[view] = 0;
+            self.perf.accum_gate_since[view] = None;
+            if self.perf.accum_active[view] {
+                if stale && crate::diag::trace_on("accum") {
+                    // What the color signature is made of, at the restart: which part moved.
+                    let p = &self.perf;
+                    crate::diag::trace(
+                        "accum",
+                        format!(
+                            "view {view}: restart f={} — trap pal {:?} shown {:?}; norm pal {:?} shown {:?} drawn {:?}; \
+                             fade {} phase debt {} norm_sig {:x} locked {}",
+                            p.frame_idx,
+                            p.trap_pal[view],
+                            p.trap_shown[view],
+                            p.norm_pal[view],
+                            p.norm_shown[view],
+                            p.norm_drawn[view].map(|d| d.win),
+                            p.palette_fade[view].weight(),
+                            p.palette_phase[view].debt(),
+                            p.norm_sig[view],
+                            p.norm_locked[view],
+                        ),
+                    );
+                }
+                self.accum_worker_reset(view);
+                self.perf.accum_end_why[view] = Some(if stale {
+                    if self.accum_norm_sig(view) != self.perf.accum_norm_sig[view] {
+                        // The window that colors this frame: the trap's own under the orbit trap.
+                        let win = if render::fits_own_values(self.shown_method()) {
+                            self.perf.trap_shown[view].or(self.perf.trap_pal[view])
+                        } else {
+                            self.perf.norm_shown[view].or(self.perf.norm_pal[view])
+                        };
+                        let inside = self.inside_windows(view)[1].or(self.inside_windows(view)[0]);
+                        format!(
+                            "the normalization range moved (now {}{})",
+                            win.map_or("unset".to_string(), |(lo, hi)| format!("{lo:.2}..{hi:.2}")),
+                            inside.map_or(String::new(), |(lo, hi)| format!(", inside {lo:.2}..{hi:.2}"))
+                        )
+                    } else {
+                        "the coloring changed (palette, its animation, effects or settings)".to_string()
+                    }
+                } else if interacting {
+                    "the view moved".to_string()
+                } else if self.tour_playing() {
+                    "a tour played".to_string()
+                } else if self.trap_phase_animating() {
+                    "the trap's phase is turning".to_string()
+                } else if log2mag < ACCUM_MIN_LOG2 {
+                    "the view is too shallow".to_string()
+                } else {
+                    "supersampling was turned off".to_string()
+                });
+            }
+            self.perf.accum_active[view] = false;
+            self.perf.accum_committed[view] = false;
+            self.perf.accum_cmd[view] = AccumCmd::default();
+            self.perf.accum_sig[view] = sig;
+            if stale {
+                self.schedule_repaint(ctx); // show the freshly colored classic frame, then restart
+            }
+            return;
+        }
+        // `accum_count` = samples FOLDED so far; `accum_committed` = the current sample has been
+        // folded and the next frame should advance (re-arm the grid at the next jitter). The fold
+        // and the re-arm are on separate frames so the fold reads the completed `tex_view` before a
+        // re-arm re-iterates over it.
+        let mut cmd = AccumCmd { present: true, ..Default::default() };
+        // ⭐⭐**PROVENANCE IS A PER-FRAME QUESTION, NOT AN OPENING ONE.** Checking it only before
+        // sample 0 left the ghost's last door open: once a run is under way `cmd.present` is true
+        // every frame, so the GPU keeps blitting the running AVERAGE. If the view then changes
+        // without `interacting` being set for a single frame that reaches here, the average of the
+        // OLD view stays on screen under the NEW view's coordinates, and nothing complains —
+        // `accum_confirm`'s viewport tripwire only speaks when a fold is ATTEMPTED, and a fold is
+        // withheld while a grid or a reprojection is in flight, which is exactly when this happens.
+        // Field report 2026-09-17, second round: the opening gate fired 11 times and the tripwire
+        // stayed silent, and the ghosts kept coming. So ask every frame, and when the answer is no,
+        // abandon the run rather than keep presenting it.
+        let asked = self.perf.content_stamp_asked[view];
+        let told = self.perf.content_stamp[view].load(std::sync::atomic::Ordering::Relaxed);
+        let content_clean = told != u64::MAX && told == asked;
+        if self.perf.accum_active[view] && !content_clean {
+            if let Some(held) = self.perf.accum_abandon_line[view].admit(diag::elapsed_ms(), ACCUM_LINE_GAP_MS) {
+                crate::diag::log_line(
+                    "accum",
+                    &format!(
+                        "view {view}: abandoned at sample {} — the texture stopped being this view \
+                         (reported {told:#x}, asked {asked:#x}){}",
+                        self.perf.accum_count[view],
+                        held_note(held)
+                    ),
+                );
+            }
+            self.accum_worker_reset(view);
+            self.perf.accum_end_why[view] = Some("the texture stopped being this view".to_string());
+            self.perf.accum_active[view] = false;
+            self.perf.accum_due[view] = true; // a fresh run starts once the texture is this view's
+            self.perf.accum_committed[view] = false;
+            self.perf.accum_cmd[view] = AccumCmd::default(); // present the live frame, not the average
+            self.schedule_repaint(ctx);
+            return;
+        }
+        if !self.perf.accum_active[view] {
+            // Not yet accumulating. Wait for the ordinary settle to finish — its grids drained AND
+            // the AA ramp at its target (between ramp stages both pending flags read false for a
+            // frame while the next, sharper stage has not yet dispatched; see the same trap in
+            // `--uitest`'s capture gate) — so sample 0 is the complete, unjittered, full-AA frame.
+            // Present the classic frame until then.
+            let ramp_done =
+                aa_ramp(self.pointer.settle_frame[view], self.render_cfg.aa) >= self.render_cfg.aa.max(1);
+            // ⭐⭐**AND THE PIXELS MUST BE THIS VIEW'S.** Everything above rules on the FRAME and
+            // the tripwire in `accum_confirm` rules on the VIEWPORT; neither can see that the
+            // texture the frame drew into still holds an earlier location underneath, which is
+            // what a resize carried across a view change used to leave there. The GPU stamps the
+            // texture with the view its pixels were drawn at and reports it back here; anything
+            // but a clean match waits rather than making it sample 0, because sample 0 enters the
+            // average at FULL weight and is then carried through every later sample.
+            if busy || !ramp_done || !content_clean {
+                if busy {
+                    self.perf.accum_gate_wait[view] = 0; // the waiver counts IDLE frames only
+                }
+                self.perf.accum_cmd[view] = AccumCmd::default();
+                if !busy && ramp_done && !content_clean && !self.perf.content_wait_logged[view] {
+                    // Always on, like the fold tripwire, but once per episode: if a ghost is still
+                    // reaching the screen this is the line that says whether this path caught it.
+                    self.perf.content_wait_logged[view] = true;
+                    crate::diag::log_line(
+                        "accum",
+                        &format!(
+                            "view {view}: waiting — texture is not wholly this view \
+                             (reported {told:#x}, asked {asked:#x})"
+                        ),
+                    );
+                }
+                self.schedule_repaint(ctx);
+                return;
+            }
+            // ⭐⭐**AND THE ITERATION LIMIT AND THE COLOR RANGE MUST BE DECIDED** — see
+            // `accum_inputs_pending`. Both decide on the finished walk's complete reading, a few
+            // frames after the walk ends; until then the classic frame stays on screen.
+            if let Some(what) = accum_inputs_pending(
+                self.perf.chunk_governed[view],
+                self.render_cfg.auto_iter,
+                self.perf.iter_plateau[view],
+                self.perf.iter_verdict[view],
+                self.perf.iter_planned[view],
+                self.perf.walk_read_sig[view],
+                self.perf.norm_sig_submit[view],
+            ) {
+                self.perf.accum_gate_since[view].get_or_insert(diag::elapsed_ms());
+                if self.perf.accum_gate_wait[view] < ACCUM_DECIDE_WAIT_FRAMES {
+                    self.perf.accum_gate_wait[view] += 1;
+                    self.perf.accum_cmd[view] = AccumCmd::default();
+                    self.schedule_repaint(ctx);
+                    return;
+                }
+                crate::diag::log_line(
+                    "accum",
+                    &format!(
+                        "⚠view {view}: beginning with {what:?} undecided — no complete reading in \
+                         {ACCUM_DECIDE_WAIT_FRAMES} settled frames (verdict {:?}, planned {}, read {:#x}, \
+                         submitted {:#x})",
+                        self.perf.iter_verdict[view],
+                        self.perf.iter_planned[view],
+                        self.perf.walk_read_sig[view],
+                        self.perf.norm_sig_submit[view],
+                    ),
+                );
+            }
+            self.perf.accum_gate_wait[view] = 0;
+            let waited = self.perf.accum_gate_since[view].take().map_or(String::new(), |t0| {
+                format!(
+                    ", limit {} after {:.1} s",
+                    self.perf.iter_planned[view],
+                    diag::elapsed_ms().saturating_sub(t0) as f64 / 1000.0
+                )
+            });
+            self.accum_worker_reset(view);
+            self.perf.accum_next[view] = 1; // sample 0 (unjittered) is this device's
+            self.perf.accum_active[view] = true;
+            self.perf.accum_due[view] = false;
+            self.perf.content_wait_logged[view] = false; // arm the next episode's single line
+            self.perf.accum_count[view] = 0;
+            self.perf.accum_goal[view] = accum_target();
+            self.perf.accum_begin_ms[view] = diag::elapsed_ms();
+            self.perf.accum_folds_checked[view] = false;
+            self.perf.accum_committed[view] = false;
+            self.perf.accum_jitter[view] = [0.0, 0.0];
+            self.perf.accum_sample[view] = 0;
+            self.perf.accum_sig[view] = sig;
+            self.perf.accum_norm_sig[view] = self.accum_norm_sig(view);
+            // Every begin counts in the record; the LINE is rate-limited (it was ~65% of a crashing
+            // session's log). A run that keeps restarting shows as a count on the next line, and the
+            // line says why the run before it ended.
+            self.perf.rec[view].accum_begins = self.perf.rec[view].accum_begins.saturating_add(1);
+            let after = self.perf.accum_end_why[view].take();
+            if let Some(held) = self.perf.accum_begin_line[view].admit(diag::elapsed_ms(), ACCUM_LINE_GAP_MS) {
+                crate::diag::log_line(
+                    "accum",
+                    &format!(
+                        "view {view}: begin (2^{log2mag:.1}, target {}{waited}){}{}",
+                        accum_target(),
+                        after.map_or(String::new(), |w| format!(" after the last run ended: {w}")),
+                        held_note(held)
+                    ),
+                );
+            }
+        }
+        let count = self.perf.accum_count[view];
+        cmd.jitter = self.perf.accum_jitter[view];
+        cmd.sample = self.perf.accum_sample[view];
+        if count >= self.perf.accum_goal(view) {
+            // Converged: keep presenting the average, request no repaint → the view quiesces. The
+            // last fold ran in the previous frame's prepare, so the GPU's count is final here.
+            if !self.perf.accum_folds_checked[view] {
+                self.perf.accum_folds_checked[view] = true;
+                let gpu = self.perf.accum_gpu_folds[view].load(std::sync::atomic::Ordering::Relaxed);
+                if gpu != count {
+                    crate::diag::log_line(
+                        "accum",
+                        &format!("⚠view {view}: converged at {count} samples, but the average holds {gpu}"),
+                    );
+                } else if self.gpu_worker.is_some() && crate::diag::trace_on("accum") {
+                    crate::diag::trace("accum", format!("view {view}: the average holds all {gpu} samples"));
+                }
+            }
+        } else if busy {
+            self.schedule_repaint(ctx); // this sample is still rendering
+        } else if !self.perf.accum_committed[view] {
+            // The current sample's (jittered) frame looks complete → PROPOSE folding it, WITHOUT
+            // re-arming this frame (so `tex_view` is not overwritten before the fold reads it).
+            // ⚠Provisional: `busy` is read from the PREVIOUS frame's flags, and `build_params`
+            // may yet start a tile grid / chunk progression, decide to reproject a held frame, or
+            // gate the display behind a pin — none of which is a foldable sample. `accum_confirm`
+            // rules on the frame actually built, and only IT advances the count. Folding on the
+            // pre-build flags alone is what put a faint SHIFTED copy of the previous view into
+            // every later average (field report 2026-09-15, dual view at 3.7e144×): sample 0 was
+            // the held reprojection of the pre-pan frame with the new view's first tiles over it.
+            cmd.commit = true;
+            cmd.reset = count == 0;
+        } else if let Some(index) = self.accum_take_index(view) {
+            // Folded — advance to the next sample: re-arm the settle grid at the next jitter.
+            // (One GPU: `index == count`, the sequence it always took.)
+            self.perf.accum_committed[view] = false;
+            self.perf.accum_jitter[view] = accum_jitter_seq(index);
+            self.perf.accum_sample[view] = index;
+            self.perf.view_gen[view] = self.perf.frame_idx;
+            cmd.jitter = self.perf.accum_jitter[view];
+            cmd.sample = index;
+            self.schedule_repaint(ctx);
+        } else {
+            // Every sample is handed out and this device's are folded: the rest are the worker's.
+            // Stay committed (re-folding this frame would count it twice) and look again.
+            self.schedule_repaint(ctx);
+        }
+        // The worker's samples: fold a finished one on a frame that does not fold its own (the two
+        // folds would share the accumulator's weight uniform), and keep the worker busy.
+        if self.perf.accum_count[view] < self.perf.accum_goal(view) {
+            if !cmd.commit && !self.perf.accum_ext_ready[view].is_empty() {
+                let sample = self.perf.accum_ext_ready[view].remove(0);
+                self.perf.accum_ext_attach[view] = Some(sample);
+                let folded = self.perf.accum_count[view] + 1;
+                self.perf.accum_count[view] = folded;
+                crate::blinken::events::emit(view, crate::blinken::events::Kind::SsaaSample, folded, 0, 0.0);
+                if folded >= self.perf.accum_goal(view) {
+                    if let Some(held) = self.perf.accum_converged_line[view].admit(diag::elapsed_ms(), ACCUM_LINE_GAP_MS) {
+                        crate::diag::log_line(
+                            "accum",
+                            &format!("view {view}: converged at {folded} samples (with the worker GPU){}", held_note(held)),
+                        );
+                    }
+                }
+                self.schedule_repaint(ctx);
+            }
+            self.dispatch_worker_sample(view);
+        }
+        self.perf.accum_cmd[view] = cmd;
+    }
+
+    /// The next supersampling sample index for view `view` (a given-back one first), or `None` when
+    /// the run's goal is handed out — all `accum_target()`, or as many as are folded once the time cap
+    /// (`accum_time_capped`) ends the run here, between samples.
+    pub(crate) fn accum_take_index(&mut self, view: usize) -> Option<u32> {
+        let count = self.perf.accum_count[view];
+        if self.perf.accum_goal(view) > count {
+            let elapsed = diag::elapsed_ms().saturating_sub(self.perf.accum_begin_ms[view]);
+            if accum_time_capped(count, elapsed, tunables::cost().accum_time_cap_ms) {
+                let job = self.perf.accum_cap(view, count);
+                self.cancel_worker_job(job);
+                if let Some(held) = self.perf.accum_converged_line[view].admit(diag::elapsed_ms(), ACCUM_LINE_GAP_MS) {
+                    crate::diag::log_line(
+                        "accum",
+                        &format!(
+                            "view {view}: converged at {count} samples (time cap: {:.1} s, {} ms allowed){}",
+                            elapsed as f64 / 1000.0,
+                            tunables::cost().accum_time_cap_ms,
+                            held_note(held)
+                        ),
+                    );
+                }
+                return None;
+            }
+        }
+        if let Some(i) = self.perf.accum_free[view].pop() {
+            return Some(i);
+        }
+        let i = self.perf.accum_next[view];
+        (i < self.perf.accum_goal(view)).then(|| {
+            self.perf.accum_next[view] = i + 1;
+            i
+        })
+    }
+}
