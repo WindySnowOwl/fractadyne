@@ -3463,13 +3463,15 @@ fn perturb_scoring_supported(formula: u32, julia: bool) -> bool {
     !julia && formula_power(formula).is_some()
 }
 
+mod pick;
+pub use pick::*;
 /// Auto-engage floor for [`RefDeepScore::Perturb`]: both view spans must be below `2^-44`
 /// (≈5.7e-14) — past f64 pixel resolution, where every candidate is a small δ off the center
 /// and the perturbation regime is unambiguous. Shallower views keep the bignum walk: it is
 /// cheap there (low precision), and shallow candidates diverge fast enough that the two
 /// arithmetics' rounding could plausibly order near-ties differently. A deterministic input
 /// gate (the span), never a cost or wall-clock gate.
-const REF_PICK_PERTURB_SPAN_LOG2: f64 = -44.0;
+pub(crate) const REF_PICK_PERTURB_SPAN_LOG2: f64 = -44.0;
 
 /// Which engine scores phase 2 (deep-ranking the phase-1 survivors) of the reference pick.
 ///
@@ -4201,7 +4203,7 @@ const NUCLEUS_NEWTON_WALKS: usize = 3;
 /// INSIDE THE VIEW, not merely near it: the reference may sit anywhere the pick's own candidates
 /// do (the grid reaches the view's edges), and the BLA tree's radius is sized for that. A nucleus
 /// past the edge is left alone, and so are the views where it is.
-fn nucleus_in_view(
+pub(crate) fn nucleus_in_view(
     hints: &[NucleusHint],
     center: &[BigFloat; 2],
     span: [FloatExp; 2],
@@ -4290,7 +4292,7 @@ pub fn best_reference_dual(
 /// byte-identical to a sequential scan; only the wall-clock changes. Threads get their own clones
 /// of the shared scoring constants, so this needs `BigFloat: Send` only.
 #[allow(clippy::too_many_arguments)]
-fn par_orbit_scores(
+pub(crate) fn par_orbit_scores(
     cands: &[[BigFloat; 2]],
     idxs: &[usize],
     cap: u32,
