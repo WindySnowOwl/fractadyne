@@ -130,6 +130,66 @@ mod tunables;
 mod txt_location;
 mod ui;
 mod zoom_snap;
+mod startup;
+pub(crate) use startup::*;
+mod crash_guard;
+pub(crate) use crash_guard::*;
+mod window_policy;
+pub(crate) use window_policy::*;
+mod session;
+pub(crate) use session::*;
+mod app_windows;
+pub(crate) use app_windows::*;
+mod perf_state;
+pub(crate) use perf_state::*;
+mod accum;
+pub(crate) use accum::*;
+mod worker_pump;
+pub(crate) use worker_pump::*;
+mod coloring_state;
+pub(crate) use coloring_state::*;
+mod gradient_tools;
+pub(crate) use gradient_tools::*;
+mod gradient_editor;
+pub(crate) use gradient_editor::*;
+mod palette_io;
+pub(crate) use palette_io::*;
+mod readouts;
+pub(crate) use readouts::*;
+mod locations;
+pub(crate) use locations::*;
+mod minimap;
+pub(crate) use minimap::*;
+mod export_job;
+pub(crate) use export_job::*;
+mod libraries;
+pub(crate) use libraries::*;
+mod report;
+pub(crate) use report::*;
+mod navigation;
+pub(crate) use navigation::*;
+mod nav_history;
+pub(crate) use nav_history::*;
+mod home_anim;
+pub(crate) use home_anim::*;
+mod feature_solve;
+pub(crate) use feature_solve::*;
+mod central_input;
+pub(crate) use central_input::*;
+mod share;
+pub(crate) use share::*;
+mod app_state;
+pub(crate) use app_state::*;
+mod construct;
+pub(crate) use construct::*;
+mod cli_render;
+pub(crate) use cli_render::*;
+mod frame_readings;
+pub(crate) use frame_readings::*;
+mod perf_hud;
+pub(crate) use perf_hud::*;
+mod frame_loop;
+pub(crate) use frame_loop::*;
 
 // ⭐The tunables live in ONE module now (a user requirement — see `tunables.rs`), and are
 // re-exported from here and from `render` so that every existing `crate::NAME` /
@@ -10655,7 +10715,9 @@ impl FractadyneApp {
             }
         }
     }
+}
 
+impl FractadyneApp {
     /// Configure the view from `--render` CLI options (fractal / center / zoom / size
     /// / iterations / julia / palette). The actual render happens on the first frame.
     fn apply_cli_render(&mut self, args: &[String]) {
@@ -11750,7 +11812,9 @@ impl FractadyneApp {
             self.schedule_repaint(ctx);
         }
     }
+}
 
+impl FractadyneApp {
     /// The coloring as saved and sent ([`fractadyne_state::ColoringSpec`], coloring plan B4): the
     /// one place the app's live settings (`ColoringConfig`, `EffectsConfig`) become it. The session
     /// saves it, and a farm job carries it.
@@ -12058,7 +12122,9 @@ impl FractadyneApp {
         e.grid_strength = s.equipotential_strength;
         e.grid_color = s.equipotential_color;
     }
+}
 
+impl FractadyneApp {
     fn autosave(&mut self, ctx: &egui::Context) {
         // After a state reset the user chose not to persist this session — don't recreate the
         // file we just deleted (on the idle timer or on close).
@@ -12903,7 +12969,9 @@ impl FractadyneApp {
         self.pointer.settle_t[is_julia as usize] = now;
         self.record_nav();
     }
+}
 
+impl FractadyneApp {
     /// Stash the main view for the crash-view `.fdn` (see [`CrashView`]). Cheap — two `BigFloat`
     /// clones and a lock; called every frame so the device-lost handler always has the CURRENT view.
     fn stash_crash_view(&self) {
@@ -12924,7 +12992,9 @@ impl FractadyneApp {
             });
         }
     }
+}
 
+impl FractadyneApp {
     /// Keep an expression-defined center exact as the view zooms deeper.
     ///
     /// A center entered as an expression ([`CenterExpr`]) is resolved to a `BigFloat` at the depth it
@@ -12966,7 +13036,9 @@ impl FractadyneApp {
         ce.prec = target;
         self.invalidate_refs();
     }
+}
 
+impl FractadyneApp {
     /// Snapshot the current location for navigation history.
     fn snapshot_view(&self) -> ViewSnapshot {
         ViewSnapshot {
@@ -13112,7 +13184,9 @@ impl FractadyneApp {
         self.invalidate_refs();
         self.record_nav();
     }
+}
 
+impl FractadyneApp {
     /// Turn the main view by `deg` degrees, positive counterclockwise (design/view-rotation.md R4: the
     /// keys and the Navigate dial), as a gesture: the view is in motion until it settles.
     pub(crate) fn turn_view(&mut self, ctx: &egui::Context, deg: f64) {
@@ -13145,7 +13219,9 @@ impl FractadyneApp {
         self.invalidate_refs();
         self.record_nav();
     }
+}
 
+impl FractadyneApp {
     /// Begin a smooth zoom-out back to the home view. If already at (or near) home,
     /// just snaps via `reset_view`. `now` is the current app time (`ctx.input.time`).
     fn zoom_home(&mut self, now: f64) {
@@ -13324,7 +13400,9 @@ impl FractadyneApp {
         self.home_anim = Some(anim);
         true
     }
+}
 
+impl FractadyneApp {
     /// Toggle the dual linked view, framing the Julia panel when turning it on.
     fn toggle_dual(&mut self) {
         if !self.fractal.supports_julia() {
@@ -13545,7 +13623,9 @@ impl FractadyneApp {
             }
         }
     }
+}
 
+impl FractadyneApp {
     /// Render one fractal panel: navigation (drag-pan, wheel-zoom) + draw. Returns
     /// the panel's response (so the caller can read hover for the dual-view link).
     fn nav_and_draw(
@@ -14650,7 +14730,9 @@ impl FractadyneApp {
             }
         }
     }
+}
 
+impl FractadyneApp {
     /// Load a Kalles Fraktaler `.kfr` location file and jump to it. Defensive: bounds the
     /// file size and delegates to the hardened `parse_kfr`. (KF's zoom and ours are both
     /// linear magnification from the home view — close enough that the location lands at
@@ -14915,7 +14997,9 @@ impl FractadyneApp {
             Err(e) => read_error_message(&e, &shown_path(&path)),
         });
     }
+}
 
+impl FractadyneApp {
     /// Compact, PII-free system-info block for issue reports (version, OS, CPU, GPU, VRAM).
     fn system_info_block(&self) -> String {
         let si = &self.sysinfo;
@@ -15405,7 +15489,9 @@ impl FractadyneApp {
             self.interior_color()
         }
     }
+}
 
+impl FractadyneApp {
     /// The custom gradient as a [`Gradient`](fractadyne_color::segment::Gradient), for the editor's
     /// preview bar. Falls back to the selected preset when the editor is empty, so the preview
     /// shows what would actually render.
@@ -15731,7 +15817,9 @@ impl FractadyneApp {
             }
         }
     }
+}
 
+impl FractadyneApp {
     /// Rebuild `custom_segments` from the stop list / band list beside it.
     ///
     /// ⭐⭐**P1: `custom_segments` is the source of truth for a custom gradient.** `custom_palette`
@@ -15867,7 +15955,9 @@ impl FractadyneApp {
             .map(|(pos, c)| [*pos, c[0], c[1], c[2]])
             .collect()
     }
+}
 
+impl FractadyneApp {
     /// Whether a wave trap's phase is turning on screen: Animate the phase on, at a Speed above 0,
     /// with a trap that has a phase drawn, and not held by Pause all (stage B10). Each step is a new
     /// picture to calculate, so the settle's supersampling stays at 1x meanwhile, as during a tour
@@ -15972,7 +16062,9 @@ impl FractadyneApp {
         self.anim.orbit_hue = (self.anim.orbit_hue + 0.22 * dt).fract(); // ~4.5 s per color cycle
         self.schedule_repaint(ctx);
     }
+}
 
+impl FractadyneApp {
     /// Advance an in-progress eyedropper pick by one frame, and draw the picking overlay.
     ///
     /// ⭐⭐**The full-screen overlay is not decoration — it is the INPUT GUARD.** While picking,
@@ -18379,7 +18471,9 @@ impl FractadyneApp {
         sink.0.write_u64(self.coloring.outline_for(self.coloring.trap()).map_or(0, |o| o.key()));
         sink.0.finish()
     }
+}
 
+impl FractadyneApp {
     /// The "Faster deep zoom" dialog: what the accelerated build is, and where to get it.
     ///
     /// Two states, because the honest thing to show depends on which binary is running, and that
@@ -18798,7 +18892,9 @@ impl FractadyneApp {
             self.update_prompt_open = false;
         }
     }
+}
 
+impl FractadyneApp {
     /// One readout row: a fixed-width monospace label column, the value, and a tooltip on
     /// both halves. Returns the row so a caller can chain.
     ///
@@ -19707,7 +19803,9 @@ impl FractadyneApp {
             i
         })
     }
+}
 
+impl FractadyneApp {
     /// Forget view `view`'s worker samples: a run starts or stops. The job in flight, if it is this
     /// view's, is canceled; its answer arrives under the old run id and is dropped.
     fn accum_worker_reset(&mut self, view: usize) {
@@ -19976,7 +20074,9 @@ impl FractadyneApp {
             self.gpu_worker = None;
         }
     }
+}
 
+impl FractadyneApp {
     /// Rule on the fold `drive_accumulation` proposed, now that `build_params` has built THIS
     /// frame: fold only a real (non-reprojected, non-held, un-pinned) frame with no grid, chunk
     /// progression or reference build in flight, at the same `ss` as sample 0. Anything else
@@ -20404,7 +20504,9 @@ impl FractadyneApp {
         }
         h.finish()
     }
+}
 
+impl FractadyneApp {
     /// The live-render work budget (`WORK_BUDGET`) scaled by the user's `work_budget_scale`. Higher
     /// lets deep/large frames render at fuller resolution (crisper) before the color pass falls back
     /// to a box-filtered upscale — at the cost of frame-rate and GPU-watchdog margin. Export is
