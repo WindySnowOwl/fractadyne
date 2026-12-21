@@ -765,24 +765,24 @@ pub(crate) use fractadyne_core::coloring::{
 /// State of the "Go to location" dialog (transient — not persisted). One of the field groups
 /// (from the completed refactor) that break up the flat `FractadyneApp` struct.
 #[derive(Default)]
-struct GotoDialog {
-    open: bool,
-    x: String,
-    y: String,
-    zoom: String,
-    msg: Option<String>,
+pub(crate) struct GotoDialog {
+    pub(crate) open: bool,
+    pub(crate) x: String,
+    pub(crate) y: String,
+    pub(crate) zoom: String,
+    pub(crate) msg: Option<String>,
     /// Polar entry mode: the center is composed from `x0, y0 + r∠θ` instead of typed as x/y. The
     /// `x`/`y` fields above still receive the resolved expression on Go, so Copy / apply are unchanged.
-    polar: bool,
-    polar_x0: String,
-    polar_y0: String,
-    polar_r: String,
-    polar_theta: String,
-    polar_unit: AngleUnit,
+    pub(crate) polar: bool,
+    pub(crate) polar_x0: String,
+    pub(crate) polar_y0: String,
+    pub(crate) polar_r: String,
+    pub(crate) polar_theta: String,
+    pub(crate) polar_unit: AngleUnit,
     /// Feature-finder inputs (parameterized "go to feature").
-    feat_kind: FeatureKind,
-    feat_k: String,
-    feat_p: String,
+    pub(crate) feat_kind: FeatureKind,
+    pub(crate) feat_k: String,
+    pub(crate) feat_p: String,
 }
 
 /// State of the "Share location" (`.fdn`) dialog (transient).
