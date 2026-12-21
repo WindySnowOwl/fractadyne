@@ -871,7 +871,7 @@ impl FractadyneApp {
     }
 
     /// UTC `YYYY-MM-DD HH:MM:SS` from a Unix timestamp.
-    fn utc_date_string(secs: u64) -> String {
+    pub(crate) fn utc_date_string(secs: u64) -> String {
         let (y, m, d, hh, mm, sss) = Self::civil_utc(secs);
         format!("{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}:{sss:02} UTC")
     }
@@ -879,7 +879,7 @@ impl FractadyneApp {
     /// Frame size for a headless harness: `--size W|WxH` (with `--height` overriding the height)
     /// when given, else the harness's own default. Shares the tour flags so every harness takes
     /// the same size options.
-    fn tour_size_or(&self, dw: u32, dh: u32) -> (u32, u32) {
+    pub(crate) fn tour_size_or(&self, dw: u32, dh: u32) -> (u32, u32) {
         let w = self.render_cli.tour_cfg.width.unwrap_or(dw).clamp(16, 16384);
         let h = self
             .render_cli.tour_cfg
@@ -890,7 +890,7 @@ impl FractadyneApp {
     }
 
     /// Filename-safe `YYYYMMDD_HHMMSS` stamp (local-readable, sorts chronologically).
-    fn file_stamp(secs: u64) -> String {
+    pub(crate) fn file_stamp(secs: u64) -> String {
         let (y, m, d, hh, mm, sss) = Self::civil_utc(secs);
         format!("{y:04}{m:02}{d:02}_{hh:02}{mm:02}{sss:02}")
     }
