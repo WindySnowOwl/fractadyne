@@ -4761,7 +4761,7 @@ impl FractadyneApp {
         }
     }
 
-    fn export_reference_inputs(
+    pub(crate) fn export_reference_inputs(
         &self,
         vp: &Viewport,
         julia: bool,
