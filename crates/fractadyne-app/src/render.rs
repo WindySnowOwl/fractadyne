@@ -5000,7 +5000,7 @@ impl FractadyneApp {
 }
 
 /// An export reference build on a worker thread ([`FractadyneApp::spawn_export_reference`]).
-fn spawn_reference_build(inputs: RecomputeInputs) -> std::sync::mpsc::Receiver<RecomputeResult> {
+pub(crate) fn spawn_reference_build(inputs: RecomputeInputs) -> std::sync::mpsc::Receiver<RecomputeResult> {
     let (tx, rx) = std::sync::mpsc::channel();
     // Fire-and-forget deep-export reference build (see the live-path note above): if the caller
     // drops the returned `rx` (export canceled) the worker finishes and its send is discarded —
