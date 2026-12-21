@@ -806,7 +806,7 @@ pub(crate) use fractadyne_core::coloring::{
 
 impl FractadyneApp {
     /// Snapshot the current location for navigation history.
-    fn snapshot_view(&self) -> ViewSnapshot {
+    pub(crate) fn snapshot_view(&self) -> ViewSnapshot {
         ViewSnapshot {
             cx: self.viewport.center_x.clone(),
             cy: self.viewport.center_y.clone(),
@@ -832,7 +832,7 @@ impl FractadyneApp {
 
     /// Record the current location onto the undo history (deduped vs. the top), and
     /// clear the redo stack. Called when the view settles and after discrete jumps.
-    fn record_nav(&mut self) {
+    pub(crate) fn record_nav(&mut self) {
         let snap = self.snapshot_view();
         self.nav.record(snap);
         // Every DELIBERATE jump goes through here — click-zoom, box-zoom, a bookmark, Go-to, the
@@ -852,7 +852,7 @@ impl FractadyneApp {
     /// Depth limit, stated rather than hidden: the center delta comes back through `sub_f64`, so
     /// past ~1e300× it underflows to zero and this reports nothing. That is the safe direction —
     /// silence rather than a false alarm — and the magnification half keeps working at any depth.
-    fn track_view_jump(&mut self, view: usize, ctx: &egui::Context) {
+    pub(crate) fn track_view_jump(&mut self, view: usize, ctx: &egui::Context) {
         // ⛔**Do not enumerate the gestures that may legitimately move the view — invert it.**
         // The first draft suppressed only `record_nav`, and `minimap_pan` does not call it, so a
         // minimap drag would have reported itself as a mystery jump every frame. A rule that has
@@ -915,7 +915,7 @@ impl FractadyneApp {
     /// minibrot period still describes what is displayed: it changes only when the user moves the
     /// view (settling re-renders the same center and zoom, so the readout doesn't flicker), and it
     /// carries the family so a period never bleeds across a fractal or Julia switch.
-    fn view_key(&self) -> String {
+    pub(crate) fn view_key(&self) -> String {
         format!(
             "{}/{:x}:{}|{}|{}|{}",
             self.fractal.formula_id(),
@@ -928,14 +928,14 @@ impl FractadyneApp {
     }
 
     /// Step back / forward through visited locations.
-    fn undo_view(&mut self) {
+    pub(crate) fn undo_view(&mut self) {
         if let Some(prev) = self.nav.undo() {
             self.apply_snapshot(&prev);
             self.nav.was_interacting = false;
         }
     }
 
-    fn redo_view(&mut self) {
+    pub(crate) fn redo_view(&mut self) {
         if let Some(s) = self.nav.redo() {
             self.apply_snapshot(&s);
             self.nav.was_interacting = false;
@@ -943,7 +943,7 @@ impl FractadyneApp {
     }
 
     /// Shared tail of a navigation jump: stop any glide, drop cached references, push history.
-    fn finish_nav_jump(&mut self) {
+    pub(crate) fn finish_nav_jump(&mut self) {
         // A feature jump (minibrot snap/solve) lands on a solved coordinate, not an expression.
         self.center_expr = None;
         self.pointer.zoom_vel = 0.0;
