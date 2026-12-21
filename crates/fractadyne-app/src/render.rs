@@ -6687,42 +6687,42 @@ pub(crate) fn glitch_build_price(iter: u32, precision: usize) -> u64 {
 /// (`bp_frame_budget`): the affordable pixel/iteration shape before tiling and path select.
 pub(crate) struct BudgetPlan {
     /// Native-resolution texel count of the ask (before `res_scale`).
-    px: u64,
+    pub(crate) px: u64,
     /// Perturbation-priced frame (df32/floatexp) rather than direct.
-    is_pert: bool,
+    pub(crate) is_pert: bool,
     /// The per-frame step budget the watchdog controller granted.
-    budget: u64,
+    pub(crate) budget: u64,
     /// Hard iteration ceiling for the ask (`MAX_ITER_LIMIT` on both branches).
-    iter_cap: u32,
+    pub(crate) iter_cap: u32,
     /// This frame's live iteration ask (budget-capped, boost-applied).
-    gpu_iter: u32,
+    pub(crate) gpu_iter: u32,
 }
 
 /// `bp_chunk_tiling`'s output: this frame's chunked-walk dispatch (if the frame is
 /// chunk-governed) and whether the budget-climb probe forced a re-measure.
 pub(crate) struct ChunkPlan {
     /// The iteration range `[cursor, end)` this frame dispatches; `None` = not chunk-governed.
-    chunk_range: Option<[u32; 2]>,
+    pub(crate) chunk_range: Option<[u32; 2]>,
     /// The walk's pass index (dedupe key for the GPU).
-    chunk_idx: u32,
+    pub(crate) chunk_idx: u32,
     /// The budget-climb probe fired: this frame re-measures under an unchanged key.
-    probe_fired: bool,
+    pub(crate) probe_fired: bool,
     /// A real pass was planned here: a chunk pass or the probe. Whether it DISPATCHES is decided
     /// once, after the freeze verdict (`bp_finish_params`, the one `fe_dispatch_frame` stamp).
-    pass: bool,
+    pub(crate) pass: bool,
 }
 
 /// `bp_present_gate`'s output: the frame's hold/reveal decision plus the settled-cost
 /// bootstrap flag and the color-pass AA widening.
 pub(crate) struct PresentGate {
     /// Take the hold snapshot THIS frame (first gated frame of a compose).
-    hold_copy: bool,
+    pub(crate) hold_copy: bool,
     /// Serve the held snapshot instead of the live texture.
-    display_hold: bool,
+    pub(crate) display_hold: bool,
     /// The hold is a pin-continue/dirty-texture hold, not a compose hold.
-    pin_gate: bool,
+    pub(crate) pin_gate: bool,
     /// Color-pass box-filter width when true supersampling wasn't affordable.
-    aa_filter: u32,
+    pub(crate) aa_filter: u32,
 }
 
 
