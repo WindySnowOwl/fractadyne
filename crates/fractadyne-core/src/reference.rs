@@ -2251,6 +2251,8 @@ pub(crate) const SA_PIPELINE_MIN_STEPS: u32 = 1024;
 /// when the walk stops (a validity break, a cancel) to this many reference steps.
 pub(crate) const SA_PIPELINE_DEPTH: usize = 256;
 
+mod bla;
+pub use bla::*;
 // ---------------- BLA (bilinear approximation) -----------------------------------
 // Skips iterations *throughout* the orbit (series approximation only skips the start). While
 // |δz| is small the Mandelbrot step δz' = 2Zδz + δz² + δc is ≈ linear: δz' ≈ Aδz + Bδc with
@@ -2478,7 +2480,7 @@ fn bla_merge(
 /// the output either way. 8192 is where the per-level work (~1 µs/node) clears scoped-thread spawn
 /// overhead on this class of machine; a mid-deep orbit's first couple of levels clear it, a shallow
 /// build stays entirely serial.
-const BLA_PAR_THRESHOLD: usize = 8_192;
+pub(crate) const BLA_PAR_THRESHOLD: usize = 8_192;
 
 /// The BLA tree above its level 0: each level merges disjoint adjacent pairs of the one below
 /// (`next[k]` from `prev[2k]` and `prev[2k+1]`; an odd tail carries up unchanged, a smaller span
@@ -2486,7 +2488,7 @@ const BLA_PAR_THRESHOLD: usize = 8_192;
 /// `par_threshold` (byte-identical to the serial loop, as `par_fill` is), levels sequential with a
 /// barrier between them. One loop for the Mandelbrot, aux-lane and fold trees (hygiene stage 4a,
 /// CORE-02); the evaluation order per node is the loops' own.
-fn merge_levels<T: Copy + Send + Sync>(lvl0: Vec<T>, par_threshold: usize, merge: impl Fn(T, T) -> T + Sync) -> Vec<Vec<T>> {
+pub(crate) fn merge_levels<T: Copy + Send + Sync>(lvl0: Vec<T>, par_threshold: usize, merge: impl Fn(T, T) -> T + Sync) -> Vec<Vec<T>> {
     let mut levels = vec![lvl0];
     while levels.last().unwrap().len() > 1 {
         let prev = levels.last().unwrap();
@@ -2510,7 +2512,7 @@ fn merge_levels<T: Copy + Send + Sync>(lvl0: Vec<T>, par_threshold: usize, merge
 /// index via the same deterministic `f`; there is no reduction and no reassociation, so the result
 /// is bit-for-bit what the serial `for i { out[i] = f(i) }` produces. The corpus + IterChunk/BLA
 /// goldens gate that. Mirrors [`par_orbit_scores`]'s scoped-thread chunking.
-fn par_fill<T: Send>(out: &mut [T], par_threshold: usize, f: impl Fn(usize) -> T + Sync) {
+pub(crate) fn par_fill<T: Send>(out: &mut [T], par_threshold: usize, f: impl Fn(usize) -> T + Sync) {
     let n = out.len();
     let threads = std::thread::available_parallelism().map_or(1, |x| x.get()).min(n.max(1));
     if threads <= 1 || n < par_threshold {
@@ -2540,7 +2542,7 @@ fn par_fill<T: Send>(out: &mut [T], par_threshold: usize, f: impl Fn(usize) -> T
 /// [`build_bla_mandel`] so [`par_fill`] can build every node independently. Byte-identical to the
 /// former inline loop body.
 #[inline]
-fn bla_level0_node(
+pub(crate) fn bla_level0_node(
     n: usize,
     orbit: &[[f32; 4]],
     eps: f64,
@@ -2618,7 +2620,7 @@ pub fn build_bla(orbit: &[[f32; 4]], dc_max: FloatExp, eps: f64, aux: AuxAggPara
 
 /// The body of [`build_bla_mandel`], with the parallel-fill threshold exposed so a test can force
 /// the serial (`usize::MAX`) and parallel (`0`) paths on the same orbit and assert byte-identity.
-fn build_bla_mandel_impl(
+pub(crate) fn build_bla_mandel_impl(
     orbit: &[[f32; 4]],
     dc_max: FloatExp,
     eps: f64,
@@ -2698,7 +2700,7 @@ pub fn bla_to_gpu(levels: &[Vec<BlaNode>]) -> Vec<[f32; 4]> {
 /// half of [`bla_level0_node`], with no geometry. Kept in lockstep with it so the two produce
 /// identical `agg_*`.
 #[inline]
-fn bla_level0_aux(n: usize, orbit: &[[f32; 4]], aux: &AuxAggParams) -> [f64; 5] {
+pub(crate) fn bla_level0_aux(n: usize, orbit: &[[f32; 4]], aux: &AuxAggParams) -> [f64; 5] {
     let (zr, zi) = sample_xy(&orbit[n]);
     // ⛔`sample_xy`, never the lane sums `z[0] + z[2]`: where the orbit dips under f32's range the
     // sample is stored extended ([0, k, m_re + 4, m_im], `pack_sample`), and its lane sums read as
@@ -2817,7 +2819,7 @@ pub fn apply_bla_aux(gpu: &mut [[f32; 4]], orbit: &[[f32; 4]], aux: AuxAggParams
 }
 
 /// Full value `z = Zₘ + δz` (f64) for a df32 reference orbit — for bailout / escape tests.
-fn bla_full_z(orbit: &[[f32; 4]], m: u32, dz: &CFloatExp) -> (f64, f64) {
+pub(crate) fn bla_full_z(orbit: &[[f32; 4]], m: u32, dz: &CFloatExp) -> (f64, f64) {
     let (zr, zi) = sample_xy(&orbit[m as usize]);
     (zr + dz.re.to_f64(), zi + dz.im.to_f64())
 }
