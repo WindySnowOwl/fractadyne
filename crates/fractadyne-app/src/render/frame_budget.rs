@@ -88,3 +88,123 @@ impl FractadyneApp {
         }
     }
 }
+
+impl FractadyneApp {
+    /// `build_params` stage: present-gating ("prefer detail", stage B) — decide whether
+    /// this frame's display serves the held snapshot while compose work runs underneath,
+    /// arm the settled-cost probe, and choose the color-pass AA widening; outs in
+    /// [`PresentGate`]. W5: the decision is the pure `decide::decide_present` (the notes moved
+    /// with it); this gathers its inputs, applies the state it writes and records it for replay.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn bp_present_gate(
+        &mut self,
+        chunk_mode: RenderMode,
+        chunk_over: bool,
+        chunk_range: Option<[u32; 2]>,
+        probe_fired: bool,
+        tile_work: bool,
+        res_scale: f64,
+        interacting: bool,
+        offscreen: bool,
+        will_reproject: bool,
+        key_changed: bool,
+        gpu_iter: u32,
+        ss: u32,
+        spx: u64,
+        vidx: usize,
+        vs: usize,
+        vsub: usize,
+    ) -> PresentGate {
+        // W5: every value the gate reads, gathered — the decision is the pure
+        // `decide::decide_present` (its notes moved with it), so a recording replays it exactly.
+        let inputs = crate::render::decide::PresentInputs {
+            direct: chunk_mode.is_direct(),
+            chunk_over,
+            chunk_range,
+            probe_fired,
+            tile_work,
+            grid_composing: self.perf.tile_state[vidx].as_ref().is_some_and(|g| match g.geo {
+                None => true, // armed — the coarse arm frame is about to render
+                Some((gres, _, side)) => {
+                    let total = gres[0].div_ceil(side).max(1) * gres[1].div_ceil(side).max(1);
+                    g.next < total
+                }
+            }),
+            res_scale,
+            interacting,
+            offscreen,
+            will_reproject,
+            key_changed,
+            gpu_iter,
+            ss,
+            spx,
+            prefer_detail: self.render_cfg.prefer_detail,
+            tour_playing: self.tour_playing(),
+            aa: self.render_cfg.aa,
+            hold_active: self.perf.hold_active[vs],
+            pin_active: self.perf.pin[vsub].is_some(),
+            chunk_dirty: self.perf.chunk_dirty[vsub],
+            live_verified: self.perf.content[vs.min(1)].live_verified(),
+            aa_unmeasured: self.perf.aa_measured[vs].is_none() && self.perf.aa_probe[vs].is_none(),
+            frame: self.perf.frame_idx,
+            // A held jump picture waits for the new view's palette window: only under normalized
+            // coloring — the held picture's, or the live view's (a snap wipes the live one until
+            // the new view's readings return) — until the view's mapping is adopted, and no longer
+            // than `JUMP_MAP_WAIT_S` once the compose is done.
+            await_map: {
+                let vb = vs.min(1);
+                self.perf.jump_win[vb].is_some_and(|(w, _)| w.is_some() || self.live_norm_window(vb).is_some())
+                    && !self.perf.norm_locked[vb]
+                    && self.perf.jump_map_until[vb].is_none_or(|t| crate::app_micros() < t)
+            },
+        };
+        let d = crate::render::decide::decide_present(&inputs);
+        // The state the decision writes.
+        let vb = vs.min(1);
+        self.perf.jump_map_until[vb] = d.awaiting_map.then(|| {
+            self.perf.jump_map_until[vb]
+                .unwrap_or_else(|| crate::app_micros() + (crate::tunables::JUMP_MAP_WAIT_S * 1.0e6) as u64)
+        });
+        if d.awaiting_map && crate::diag::trace_on("tile") {
+            crate::diag::trace(
+                "tile",
+                format!("hold-for-map v={vs} f={}: the held jump picture waits for the new view's palette window", self.perf.frame_idx),
+            );
+        }
+        self.perf.hold_active[vs] = d.hold_active;
+        if let Some(v) = d.hold_verified {
+            self.perf.content[vs.min(1)].hold_verified = v;
+        }
+        // ⭐Stage 3 (the user, 2026-12-02): a walk at rest that keeps a value refresh's picture shows its
+        // own once that has converged (`value_refresh::walk_converged`), and goes on underneath: the GPU
+        // serves the snapshot only while it is verified, and shows the walk live without it. ⛔Only a
+        // reading of a pass sent at rest counts: one of a moving pass after the snapshot would reveal a
+        // texture the drag left half drawn. So a moving frame moves the mark on (a frame planned as
+        // moving at the stop, `Limits::settling`, is one).
+        if let Some(since) = self.perf.hold_value_pic[vs] {
+            let ct = &mut self.perf.content[vs.min(1)];
+            let ready = ct.last.as_ref().is_some_and(|r| {
+                crate::render::value_refresh::walk_converged(r.tag, r.cursor, r.escaped, r.px, r.esc_max_bits, since)
+            });
+            if !d.display_hold {
+                self.perf.hold_value_pic[vs] = None;
+            } else if interacting {
+                self.perf.hold_value_pic[vs] = Some(self.perf.frame_idx);
+            } else if ready && ct.hold_verified {
+                ct.hold_verified = false;
+                self.perf.hold_value_pic[vs] = None;
+                if crate::diag::trace_on("tile") {
+                    crate::diag::trace(
+                        "tile",
+                        format!("value-hold-reveal v={vs} f={}: the walk at rest has converged; shown over the value picture", self.perf.frame_idx),
+                    );
+                }
+            }
+        }
+        if let Some(p) = d.aa_probe {
+            self.perf.aa_probe[vs] = Some((p.ss, p.frame, 0.0, p.steps));
+        }
+        self.record_decision("present", vsub, &inputs, &d);
+        PresentGate { hold_copy: d.hold_copy, display_hold: d.display_hold, pin_gate: d.pin_gate, aa_filter: d.aa_filter }
+    }
+}
