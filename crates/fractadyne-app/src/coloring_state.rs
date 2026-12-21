@@ -1078,3 +1078,221 @@ impl ColoringConfig {
         self.orbit_stats(RenderMode::Direct).accumulates()
     }
 }
+
+/// A band texture's strength as read (a session, a view, the command line): in its range, and the
+/// default for a value that is not a number.
+pub(crate) fn band_texture_amount_of(a: f32) -> f32 {
+    let r = slider_range::BAND_TEXTURE_AMOUNT;
+    if a.is_finite() { a.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::BAND_TEXTURE_AMOUNT_DEFAULT }
+}
+
+/// The band texture's distance from the set as read (E2): in its range, and 0 (everywhere) for a
+/// value that is not a number.
+pub(crate) fn band_texture_near_of(d: f32) -> f32 {
+    let r = slider_range::BAND_TEXTURE_NEAR;
+    if d.is_finite() { d.clamp(*r.start(), *r.end()) } else { 0.0 }
+}
+
+/// The statistic layer's contrast as read (E3): in its range, and the default for a value that is
+/// not a number.
+pub(crate) fn stat_layer_contrast_of(c: f32) -> f32 {
+    let r = slider_range::STAT_LAYER_CONTRAST;
+    if c.is_finite() { c.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::LAYER_CONTRAST_DEFAULT }
+}
+
+/// The statistic bump's height as read (E4): in its range, and the default for a value that is not
+/// a number.
+pub(crate) fn stat_bump_height_of(h: f32) -> f32 {
+    let r = slider_range::STAT_BUMP_HEIGHT;
+    if h.is_finite() { h.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::BUMP_HEIGHT_DEFAULT }
+}
+
+/// The gloss's amount as read (E5): 0 to 1, and the default for a value that is not a number.
+pub(crate) fn stat_gloss_amount_of(a: f32) -> f32 {
+    let r = slider_range::STAT_GLOSS_AMOUNT;
+    if a.is_finite() { a.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::GLOSS_AMOUNT_DEFAULT }
+}
+
+/// Angle phase as read (D1): within its slider's range, and off for a value that is not a number.
+pub(crate) fn angle_phase_of(p: f32) -> f32 {
+    let r = slider_range::ANGLE_PHASE;
+    if p.is_finite() { p.clamp(*r.start(), *r.end()) } else { 0.0 }
+}
+
+/// Binary decomposition's strength as read (D1): 0 to 1, and the default for a value that is not a
+/// number.
+pub(crate) fn binary_strength_of(s: f32) -> f32 {
+    let r = slider_range::BINARY_STRENGTH;
+    if s.is_finite() { s.clamp(*r.start(), *r.end()) } else { fractadyne_core::coloring::BINARY_STRENGTH_DEFAULT }
+}
+
+/// The period's shading strength (D3), in its range; not a number, the default.
+pub(crate) fn period_strength_of(s: f32) -> f32 {
+    let r = slider_range::PERIOD_STRENGTH;
+    if s.is_finite() {
+        s.clamp(*r.start(), *r.end())
+    } else {
+        fractadyne_core::coloring::PERIOD_STRENGTH_DEFAULT
+    }
+}
+
+/// The statistic layer's opacity as read (E3): 0 to 1, and 1 for a value that is not a number.
+pub(crate) fn stat_layer_opacity_of(o: f32) -> f32 {
+    if o.is_finite() { o.clamp(0.0, 1.0) } else { 1.0 }
+}
+
+/// The coloring a session restores: at start-up, and a farm child's from its job's session
+/// (`fractadyne_farm::RenderSettings::to_session`). Split out of `new_state` so the self-test
+/// `round-trip` takes a coloring through this same reader (2026-11-25). The whole session, for the
+/// trap phase's animation, kept beside the other animations' switches. `args` for `--normalize`
+/// and `--log-palette`.
+pub(crate) fn coloring_from_session(s: &fractadyne_state::SessionState, args: &[String]) -> ColoringConfig {
+    let c = &s.coloring;
+    // The view's outline from its saved text (one that is not one is set aside, logged).
+    let outline = crate::trap_outline::outline_from_text(&c.trap_outline, &c.trap_outline_name).map(std::sync::Arc::new);
+    ColoringConfig {
+        // By id; a session saved before ids (or by a newer build, with a palette this one
+        // lacks) falls back to its number, read through the frozen table.
+        palette_idx: fractadyne_color::preset_by_id(&c.palette_id)
+            .or_else(|| fractadyne_color::preset_by_legacy_number(c.palette_idx))
+            .unwrap_or(0),
+        cycle: c.cycle,
+        iter_div: c.iter_div.clamp(1, fractadyne_state::ITER_DIV_MAX),
+        offset: c.offset,
+        custom_palette: c.custom_palette.clone(),
+        custom_palette_flat: c.custom_palette_flat,
+        // ⚠Migrated below by `rebuild_segments_from_palette` when a legacy session
+        // carries stops but no segments — see that method.
+        custom_segments: c.custom_segments.clone(),
+        use_custom_palette: c.use_custom_palette,
+        palette_editor_open: false,
+        sel_stop: 0,
+        sel_segment: 0,
+        drag_stop: None,
+        rot_drag: None,
+        drag_handle: None,
+        eyedrop: None,
+        eyedrop_into: None,
+        seamless: false,
+        ring_view: false,
+        gradient_name: String::new(),
+        editor_baseline: None,
+        paste_open: false,
+        paste_text: String::new(),
+        paste_msg: None,
+        ugr_choices: Vec::new(),
+        ugr_file: String::new(),
+        palette_rev: 0,
+        palette_preview: Default::default(),
+        interior_preview: Default::default(),
+        use_duotone: c.use_duotone,
+        use_binary: c.use_binary,
+        duotone_lo: c.duotone_lo,
+        duotone_hi: c.duotone_hi,
+        color_method: ColorMethod::from_key(&c.color_method),
+        stripe_freq: c.stripe_freq,
+        stripe_tail: c.stripe_tail,
+        stripe_tail_len: c.stripe_tail_len.clamp(4, 1 << 20),
+        orbit_shape: fractadyne_core::coloring::ShapeKind::parse_key(&c.orbit_shape)
+            .unwrap_or_default(),
+        shape_tail: c.shape_tail,
+        shape_tail_len: c.shape_tail_len.clamp(4, 1 << 20),
+        trap_type: TrapType::from_key(&c.trap_type),
+        trap_place: trap_place_of(c),
+        interior_trap: TrapType::parse_key(&c.interior_trap),
+        interior_trap_place: interior_trap_place_of(c),
+        trap_phase_anim: s.trap_phase_anim,
+        // The same drawing packed for the GPU, once per drawing.
+        trap_outline_gpu: outline.as_deref().map(|o| std::sync::Arc::new(fractadyne_gpu::OutlineGpu::of(o))),
+        trap_outline: outline,
+        trap_outline_name: c.trap_outline_name.clone(),
+        trap_tail: c.trap_tail,
+        trap_tail_len: c.trap_tail_len.clamp(*slider_range::TRAP_TAIL_LEN.start(), *slider_range::TRAP_TAIL_LEN.end()),
+        interior: InteriorMode::parse_key(&c.interior),
+        interior_palette: fractadyne_color::preset_by_id(&c.interior_palette),
+        interior_color: c.interior_color,
+        interior_fit: c.interior_fit,
+        period_shade: PeriodShade::parse_key(&c.interior_period_shade).unwrap_or_default(),
+        period_strength: period_strength_of(c.interior_period_strength),
+        palette_aa: c.palette_aa,
+        palette_adjust: fractadyne_color::adjust::PaletteAdjust {
+            brightness: c.palette_brightness,
+            contrast: c.palette_contrast,
+            saturation: c.palette_saturation,
+        }
+        .clamped(),
+        palette_oklab: c.palette_oklab,
+        julia_linked: c.julia_linked,
+        normalize: args.iter().any(|a| a == "--normalize"),
+        normalize_live: c.normalize_live,
+        normalize_fit: c.normalize_fit,
+        transfer: {
+            let asked = args.iter().any(|a| a == "--log-palette");
+            // ⚠`--log-palette` only chooses HOW the normalized mapping spreads the
+            // palette; with no normalization there is no mapping and it changes nothing.
+            // Say so rather than letting a supplied option be silently inert — the same
+            // rule the silent-CLI-defaults audit applied to every other option.
+            if asked
+                && !args.iter().any(|a| a == "--normalize")
+                && !c.normalize_live
+            {
+                eprintln!(
+                    "fractadyne: --log-palette has no effect without normalization — \
+                     add --normalize (or enable Color ▸ Normalize deep colors)."
+                );
+            }
+            if asked { fractadyne_core::coloring::Transfer::Log } else { transfer_of_spec(c) }
+        },
+        wrap: fractadyne_core::coloring::Wrap::parse_key(&c.wrap).unwrap_or_default(),
+        band_texture: fractadyne_core::coloring::BandTexture::parse_key(&c.band_texture).unwrap_or_default(),
+        band_texture_amount: band_texture_amount_of(c.band_texture_amount),
+        band_texture_near: band_texture_near_of(c.band_texture_near),
+        stat_layer: fractadyne_core::coloring::BandTexture::parse_key(&c.stat_layer).unwrap_or_default(),
+        stat_layer_blend: fractadyne_core::coloring::BlendMode::parse_key(&c.stat_layer_blend).unwrap_or_default(),
+        stat_layer_contrast: stat_layer_contrast_of(c.stat_layer_contrast),
+        stat_layer_opacity: stat_layer_opacity_of(c.stat_layer_opacity),
+        stat_bump: fractadyne_core::coloring::BandTexture::parse_key(&c.stat_bump).unwrap_or_default(),
+        stat_bump_height: stat_bump_height_of(c.stat_bump_height),
+        stat_gloss: fractadyne_core::coloring::BandTexture::parse_key(&c.stat_gloss).unwrap_or_default(),
+        stat_gloss_amount: stat_gloss_amount_of(c.stat_gloss_amount),
+        angle_phase: angle_phase_of(c.angle_phase),
+        binary_decomposition: c.binary_decomposition,
+        binary_strength: binary_strength_of(c.binary_decomposition_strength),
+        rays: c.equipotential_rays,
+        steps: c.steps.min(fractadyne_core::coloring::MAX_STEPS),
+        equalize: equalize_of(c.equalize),
+        orbit_stats_override: None,
+        hook: Default::default(),
+    }
+}
+
+/// The effects a session restores (see [`coloring_from_session`]).
+pub(crate) fn effects_from_session(s: &fractadyne_state::SessionState) -> EffectsConfig {
+    EffectsConfig {
+        light: s.coloring.light,
+        light_angle: s.coloring.light_angle,
+        light_height: s.coloring.light_height,
+        light_anim: s.light_anim,
+        light_steep: s.coloring.light_steep,
+        light_steep_px: s.coloring.light_steep_px.clamp(*slider_range::RELIEF_STEEP_PX.start(), *slider_range::RELIEF_STEEP_PX.end()),
+        light_highlight: s.coloring.light_highlight.clamp(*slider_range::RELIEF_HIGHLIGHT.start(), *slider_range::RELIEF_HIGHLIGHT.end()),
+        light_shininess: s.coloring.light_shininess.clamp(*slider_range::RELIEF_SHININESS.start(), *slider_range::RELIEF_SHININESS.end()),
+        light_highlight_color: s.coloring.light_highlight_color,
+        de: s.coloring.de,
+        de_strength: s.coloring.de_strength,
+        de_width: s.coloring.de_width,
+        de_anim: s.de_anim,
+        de_phase: 0.0,
+        edge: s.coloring.edge,
+        edge_inside: s.coloring.edge_inside,
+        edge_width: s.coloring.edge_width.clamp(*slider_range::EDGE_WIDTH.start(), *slider_range::EDGE_WIDTH.end()),
+        edge_strength: s.coloring.edge_strength.clamp(0.0, 1.0),
+        edge_curve: fractadyne_core::coloring::EdgeCurve::parse_key(&s.coloring.edge_curve).unwrap_or_default(),
+        edge_color: s.coloring.edge_color,
+        grid: s.coloring.equipotentials,
+        grid_spacing: s.coloring.equipotential_spacing.clamp(*slider_range::GRID_SPACING.start(), *slider_range::GRID_SPACING.end()),
+        grid_width: s.coloring.equipotential_width.clamp(*slider_range::GRID_WIDTH.start(), *slider_range::GRID_WIDTH.end()),
+        grid_strength: s.coloring.equipotential_strength.clamp(0.0, 1.0),
+        grid_color: s.coloring.equipotential_color,
+    }
+}
