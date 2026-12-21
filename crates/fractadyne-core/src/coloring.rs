@@ -571,6 +571,8 @@ impl std::fmt::Display for StatSet {
     }
 }
 
+mod shape;
+pub use shape::*;
 /// What the orbit-shape method colors by (coloring plan F3; the prototype's definitions and
 /// checks, `local/research_notes/Fractal coloring methods/prototype/orbitshape/`). With the step
 /// `d_n = z_n − z_{n−1}` and the turn `θ_n = arg(d_n · conj d_{n−1})`, each a mean over the orbit
