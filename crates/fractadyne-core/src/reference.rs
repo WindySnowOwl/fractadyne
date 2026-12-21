@@ -830,6 +830,8 @@ impl Schedule {
     }
 }
 
+mod orbit;
+pub use orbit::*;
 /// Append `Z_{n+1..max_iter}` (df64 samples) to `out`, which already holds `Z_0..Z_n`, iterating from
 /// the running state `(zx, zy)` with previous iterate `(zpx, zpy)`. Returns the final [`OrbitTail`].
 /// Shared by the fresh build and the extend path so both emit **byte-identical** samples. `fe`,
