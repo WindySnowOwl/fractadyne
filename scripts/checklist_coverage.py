@@ -196,7 +196,14 @@ def main():
         for fn in sorted(os.listdir(selftest_dir))
         if fn.endswith(".rs")
     )
-    uitest = source("crates/fractadyne-app/src/harness/uitest.rs")
+    # The walk's steps are in uitest.rs and, since hygiene stage 7f, the screens' setup in its own
+    # modules (harness/uitest/open_<family>.rs).
+    uitest_dir = os.path.join(ROOT, "crates", "fractadyne-app", "src", "harness", "uitest")
+    uitest = source("crates/fractadyne-app/src/harness/uitest.rs") + "".join(
+        source(os.path.relpath(os.path.join(uitest_dir, fn), ROOT).replace(os.sep, "/"))
+        for fn in (sorted(os.listdir(uitest_dir)) if os.path.isdir(uitest_dir) else [])
+        if fn.endswith(".rs")
+    )
     # Flags are parsed in main.rs (windowed modes), cli.rs (headless), harness.rs and, since the
     # test-code separation (main 510c3796), the harness modes under src/harness/ (harness/modes.rs
     # parses --autodive-home and the other harness flags): without them step 32 read as a broken
