@@ -624,3 +624,259 @@ pub(crate) fn params_to_request_exact(p: &fractadyne_gpu::MandelbrotParams, jitt
         ..params_to_request(p)
     }
 }
+
+impl FractadyneApp {
+
+    /// Owned, `Send` inputs for the reference recompute of an **export** view (single view or one
+    /// panel of the dual). Mirrors the live path's `RecomputeInputs`, but with export-appropriate
+    /// choices: the orbit is built to exactly `eff_iter` (no live-style spare headroom), and the BLA
+    /// `dc_max` is the per-frame-tight bound (no `×2` pan-reuse margin). `None` for the direct path
+    /// (`mode == 1`), which iterates from 0 with no reference. Series approximation applies to the
+    /// holomorphic polynomial families (Mandelbrot / Multibrot 3-8) with a non-aux coloring method.
+    #[allow(clippy::too_many_arguments)] // TODO (hygiene stage 7c): fold into a reference-inputs struct
+    /// What an export reference's BLA tree folds into its aggregate lanes now ([`BlaAux`]).
+    pub(crate) fn bla_aux(&self) -> BlaAux {
+        BlaAux {
+            stripe_freq: self.bla_lane_freq(),
+            stripe_tail_alpha: self.bla_tail_alpha(),
+            trap: self.coloring.trap(),
+        }
+    }
+
+    pub(crate) fn export_reference_inputs(
+        &self,
+        vp: &Viewport,
+        julia: bool,
+        mode: RenderMode,
+        eff_iter: u32,
+        precision: usize,
+        span_mantissa: fractadyne_core::SpanMantissa,
+        delta_exp: i32,
+    ) -> RecomputeInputs {
+        let bla_dc_max = self
+            .bla_eligible(mode, julia)
+            .then(|| Self::bla_dc_max(span_mantissa, delta_exp));
+        // BLA subsumes SA: when a BLA tree is built for this render it skips the same initial
+        // iterations the series seed would (measured: gpu-it 22→27 ms at 1e1105×), while the SA
+        // coefficient pass is the DOMINANT deep build cost (~9.4 s of a ~10.8 s build at 1e1105×,
+        // ~8× the whole build). So compute SA only when no BLA tree will exist for this view
+        // (df32-pert mode 0, Multibrot, BLA off/aux-gated) — there it remains the only skip.
+        let do_sa = (!mode.is_direct())
+            && !julia
+            && self.fractal.caps().series_approximation
+            && !self.coloring.orbit_stats(mode).blocks_iter_skip()
+            && self.render_cfg.series_approx
+            && bla_dc_max.is_none();
+        let aux = self.bla_aux();
+        RecomputeInputs {
+            origin: "export",
+            blinken: (bl::NO_PANEL_ROLE, 0),
+            center_bf: [vp.center_x.clone(), vp.center_y.clone()],
+            span: vp.complex_span_fe(),
+            span_mantissa,
+            delta_exp,
+            gpu_iter: eff_iter,
+            orbit_len_cap: u32::MAX, // export: full appetite (only the device buffer bounds it)
+            precision,
+            julia,
+            formula: self.fractal.formula_id(),
+            custom: self.custom_reference_formula_for(self.fractal),
+            masses: self.masses_now(),
+            julia_c: self.julia_c,
+            do_sa,
+            bla_dc_max,
+            stripe_freq: aux.stripe_freq,
+            stripe_tail_alpha: aux.stripe_tail_alpha,
+            trap: aux.trap,
+            outline: self.coloring.outline_for(aux.trap),
+            // ⭐⭐**MEASURED, and deliberately left OFF.** A GUI export could hand the worker the
+            // live view's resident reference and EXTEND it instead of picking and building a
+            // fresh one — `try_reuse_reference` does exactly that for the live path, and the
+            // saving looked large because `pick_reference` is documented as ~7 s of a ~15 s
+            // extreme-depth render.
+            //
+            // It is not, for an export. Measured by the `RefReuse` selftest case on a 200k-iter
+            // orbit: **175 ms fresh vs 159 ms extend at 1e30x, 218 vs 195 at 1e100x** — about a
+            // tenth of the REFERENCE build, which is itself a fraction of an export. The pick is
+            // the only part reuse skips, and next to iterating 180,000 bignum steps it is small;
+            // the 7-of-15-seconds case is one where the pick dominates, not a deep export.
+            //
+            // ⚠A fresh build is also the SIMPLER contract: an export then depends on nothing but
+            // its own request, so a GUI export and a headless `--render` of the same location
+            // cannot diverge. Buying ~10% of one phase is not worth giving that up.
+            //
+            // ⭐The plumbing and the gate both exist, so flipping this is a one-line experiment
+            // with a check standing under it — see `selfcheck_reference_reuse`.
+            reuse: None,
+            stop_at: None,
+            spawn_orbit_id: 0, // export never installs into a live cache
+            nucleus: nucleus_pick_enabled(),
+        }
+    }
+
+    /// Can the LIVE view lend its reference orbit for `vp`, right now, with no bignum work?
+    ///
+    /// ⭐Asks by CALLING `live_ref_fields`, the same function `build_export_request` will call,
+    /// rather than by re-deriving its preconditions — a cheaper copy of that test would
+    /// eventually disagree with it, and the failure mode is the one below.
+    pub(crate) fn live_ref_can_serve(&self, vp: &Viewport, julia: bool) -> bool {
+        let eff_iter = self.export_eff_iter(vp, julia);
+        let delta_exp = vp.gpu_scale().delta_exp;
+        self.live_ref_fields(vp, julia, eff_iter, delta_exp, vp.precision)
+            .is_some()
+    }
+
+    /// Render the current view small, as a base64 PNG for embedding in a saved view.
+    ///
+    /// ⭐**Why a `.fdn` wants a picture.** A folder of deep locations is a folder of coordinate
+    /// files that look identical; with a thumbnail the same folder becomes a catalog.
+    ///
+    /// ⛔⭐⭐**IT MUST NEVER BUILD A REFERENCE ORBIT.** The first version called
+    /// `current_export_request_for`, which builds a FRESH one synchronously on the UI thread.
+    /// At shallow depth that is milliseconds and invisible. At 9.98e60205× with 2,000,000
+    /// iterations it is minutes of arbitrary-precision arithmetic, and the app goes
+    /// "(Not Responding)" the moment you press Save .fdn — reported from a real session, and
+    /// the deeper the view the more certain the hang, which is exactly backwards from where a
+    /// user most wants their location saved.
+    ///
+    /// ⭐So it BORROWS the live view's already-resident orbit (`RefSource::Live`) — no bignum at
+    /// all — and returns `None` rather than falling back to building one. ⚠⚠That fallback is
+    /// inside `build_export_request` and is silent, so the guard has to happen BEFORE the call:
+    /// `RefSource::Live` degrades to a fresh build when the cache cannot serve it.
+    ///
+    /// ⚠Unlike the Misiurewicz explorer's tiles, this KEEPS the live normalization. That code
+    /// documents why a FOREIGN view must not wear the live palette mapping — but this is not a
+    /// foreign view, it is the view itself, and the thumbnail's job is to look like the screen.
+    pub(crate) fn render_view_thumbnail(
+        &self,
+        dev: &eframe::wgpu::Device,
+        q: &eframe::wgpu::Queue,
+    ) -> Option<String> {
+        use std::sync::atomic::{AtomicBool, AtomicU32};
+        let vp = self.viewport.clone();
+        let julia = self.julia_mode;
+        // Direct mode needs no reference at all; perturbation modes need one we can borrow.
+        let mode = self.render_mode(self.fractal, julia, vp.magnification());
+        if !mode.is_direct() && !self.live_ref_can_serve(&vp, julia) {
+            crate::diag::log_line(
+                "view",
+                "thumbnail skipped: no resident reference to borrow, and building one here \
+                 would freeze the UI",
+            );
+            return None;
+        }
+        let mut req = self.build_export_request(&vp, julia, RefSource::Live);
+        req.width = crate::VIEW_THUMB_W;
+        req.height = crate::VIEW_THUMB_H;
+        // ⭐Supersampled: at 128×96 a deep view is mostly filigree, and one sample per texel
+        // turns it into noise that is both uglier and (being noise) markedly larger as a PNG.
+        req.ss = 2;
+        let (sx, sy) = crate::contain_span(
+            req.span_mantissa.x,
+            req.span_mantissa.y,
+            crate::VIEW_THUMB_W as f64,
+            crate::VIEW_THUMB_H as f64,
+        );
+        req.span_mantissa = fractadyne_core::SpanMantissa::new(sx, sy);
+        let progress = AtomicU32::new(0);
+        let cancel = AtomicBool::new(false);
+        let res = fractadyne_gpu::render_export(dev, q, &req, &progress, &cancel).ok()?;
+        // ⚠`to_srgb8`, NOT `to_srgb8_dithered`. The dither exists to hide banding in a big
+        // export; here it is per-pixel noise PNG cannot compress, and measured it made the
+        // encoded thumbnail LARGER THAN RAW RGB.
+        let bytes = fractadyne_export::to_srgb8(&res.pixels);
+        let png = fractadyne_export::encode_png_rgba8(res.width, res.height, &bytes).ok()?;
+        // ⚠A thumbnail that would dominate the file it rides in is not worth carrying.
+        if png.len() > crate::VIEW_THUMB_MAX_BYTES {
+            crate::diag::log_line(
+                "view",
+                &format!(
+                    "thumbnail dropped: {} bytes exceeds the {}-byte cap",
+                    png.len(),
+                    crate::VIEW_THUMB_MAX_BYTES
+                ),
+            );
+            return None;
+        }
+        Some(fractadyne_text::base64::encode(&png))
+    }
+
+    /// The reference-recompute inputs for an export view, or `None` for the direct path (`mode == 1`,
+    /// no reference). Computes `mode` / `eff_iter` / `precision` / scale exactly as
+    /// The auto-iter zoom cap for exports, scaled by the view's live adaptive `iter_boost`: a GUI
+    /// export of a view whose live budget was raised (near-Misiurewicz dense fields escape past
+    /// the cap's 256/octave slope — a capped export renders them interior-black, the "black
+    /// export" of the 1.7e55× spar view) gets at least the iterations the SCREEN resolved.
+    /// Headless CLI runs never adapt (boost stays 1.0), so `--render`/tour/corpus semantics are
+    /// unchanged; still bounded by `recommended_max_iter`'s appetite at the call sites.
+    fn export_auto_iter_cap(&self, log2mag: f64, julia: bool) -> u32 {
+        // A TOUR render has no on-screen view to match, and no live probe ever runs, so the boost
+        // stays 1.0 and this "match the screen" cap collapses to the bare `zoom_iter_cap` — the
+        // very under-budget the live probe exists to correct. Measured: every deep frame of
+        // tours/grand-tour.toml rendered FLAT at iter=82,627 (the cap at 1e94×) while the same
+        // view resolves at 545k (maxiter=11 of 129,600 px). Offline video is exactly where the
+        // full appetite matters, so the cap does not apply there.
+        if self.render_cli.tour.is_some() {
+            return u32::MAX;
+        }
+        let vi = (self.dual && julia) as usize;
+        ((zoom_iter_cap(log2mag).max(256) as f64) * self.perf.iter_boost[vi]) as u32
+    }
+
+    /// [`current_export_request_with_ref`], so a result built from these inputs matches that frame's
+    /// synchronous reference. Used by the tour pipeline to precompute the next frame's reference.
+    pub(crate) fn export_reference_inputs_for(
+        &self,
+        vp: &Viewport,
+        julia: bool,
+        budget: IterBudget,
+    ) -> Option<RecomputeInputs> {
+        let log2mag = vp.log2_magnification();
+        let mag = vp.magnification();
+        let mode = self.render_mode(self.fractal, julia, mag);
+        if mode.is_direct() {
+            return None;
+        }
+        let eff_iter = if budget.auto_iter {
+            vp.recommended_max_iter(budget.max_iter)
+                .min(self.export_auto_iter_cap(log2mag, julia))
+        } else {
+            // Auto-iter OFF is an explicit instruction — honor the count verbatim. The cap is an
+            // auto-mode nicety; applied here it silently rendered deep validation-corpus locations
+            // interior-black (their structure escapes above the cap) while Fraktaler-3 used the
+            // full count, breaking the corpus contract of "same iterations, both apps".
+            budget.max_iter
+        };
+        let scale = vp.gpu_scale();
+        Some(self.export_reference_inputs(vp, julia, mode, eff_iter, vp.precision, scale.span_mantissa, scale.delta_exp))
+    }
+
+    /// Kick off an export reference recompute on a worker thread, returning a channel to await it.
+    /// The tour renderer spawns frame N+1's reference here while frame N renders on the GPU, then
+    /// feeds the result to [`current_export_request_with_ref`]. `None` for the direct path.
+    pub(crate) fn spawn_export_reference(
+        &self,
+        vp: &Viewport,
+        julia: bool,
+        budget: IterBudget,
+    ) -> Option<std::sync::mpsc::Receiver<RecomputeResult>> {
+        Some(spawn_reference_build(self.export_reference_inputs_for(vp, julia, budget)?))
+    }
+
+    /// [`Self::spawn_export_reference`], keeping the request to watch the orbit cache with while it
+    /// builds ([`PendingReference::wait`]) — a tour's lookahead — and handed `reuse`, references it
+    /// may take instead of building (the tour's deepest frame's, `scripting::DeepReference`, and in
+    /// deepest-first order the deeper frames' already rendered, `scripting::RefChain`): the one
+    /// [`pick_reuse`] chooses is taken where the reuse gates admit it for this view
+    /// ([`try_reuse_reference`]: its point in the view, its precision enough) and extended where the
+    /// view wants more iterations; a fresh one is built where none is admitted.
+    pub(crate) fn spawn_export_reference_reusing(&self, vp: &Viewport, julia: bool, budget: IterBudget, reuse: &[&ReuseRef]) -> Option<PendingReference> {
+        let watch = self.export_reference_inputs_for(vp, julia, budget);
+        let known = watch.as_ref().and_then(cache_best);
+        let mut inputs = self.export_reference_inputs_for(vp, julia, budget)?;
+        if let Some(r) = pick_reuse(&inputs, reuse) {
+            inputs = inputs.with_reuse(r.clone());
+        }
+        Some(PendingReference { rx: spawn_reference_build(inputs), watch, known })
+    }
+}
