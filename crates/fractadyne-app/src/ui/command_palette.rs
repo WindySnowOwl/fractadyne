@@ -18,6 +18,14 @@ use crate::fractal::FractalKind;
 use crate::i18n::{id, Msg};
 use crate::{ColorMethod, ColoringLabel, FractadyneApp, ShowMode};
 use fractadyne_core::coloring::Lacks;
+mod commands;
+pub(crate) use commands::*;
+mod app;
+pub(crate) use app::*;
+mod settings;
+pub(crate) use settings::*;
+mod reveal;
+pub(crate) use reveal::*;
 
 /// How many recently used entries are kept (design §3.5).
 pub(crate) const RECENT_MAX: usize = 8;
