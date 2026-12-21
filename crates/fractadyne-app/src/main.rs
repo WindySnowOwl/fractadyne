@@ -847,13 +847,13 @@ impl FractadyneApp {
     }
 
     /// Email subject line for the issue report — the issue type, so it triages in the inbox.
-    fn report_subject(&self) -> String {
+    pub(crate) fn report_subject(&self) -> String {
         format!("Fractadyne issue: {}", self.report.kind.label())
     }
 
     /// Assemble the full issue-report text from the dialog state + live diagnostics — exactly what
     /// the preview shows and what Copy/Save/Email use. Nothing is transmitted here.
-    fn build_report(&self) -> String {
+    pub(crate) fn build_report(&self) -> String {
         let mut s = String::new();
         s.push_str("Fractadyne issue report\n");
         s.push_str(&format!("To: {REPORT_EMAIL}\n"));
