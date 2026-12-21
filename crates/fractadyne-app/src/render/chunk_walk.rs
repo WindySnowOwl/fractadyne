@@ -752,3 +752,674 @@ pub(crate) enum LiveRefresh {
     /// Too dear, or nothing safe to go on: the reuse hold and the pinned walk, as before.
     No,
 }
+
+impl FractadyneApp {
+    /// `build_params` stage: the iteration-range (chunked) walk — price-serialized pass
+    /// sizing, the walk cursor/signature bookkeeping, the every-mode cost trace, and the
+    /// budget-climb probe. Body moved verbatim from `build_params`; outs are the dispatch
+    /// range/index and whether the probe forced a re-measure ([`ChunkPlan`]).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn bp_chunk_tiling(
+        &mut self,
+        center: (f64, f64),
+        magnification: f64,
+        pos_sig: u64,
+        interacting: bool,
+        resolution: Resolution,
+        gpu_iter: u32,
+        ss: u32,
+        spx: u64,
+        tdr_steps: u64,
+        tdr_allowed: u64,
+        max_tiles: u64,
+        chunk_over: bool,
+        fe_walk: bool,
+        pin_frame: bool,
+        key_changed: bool,
+        tile: Option<[u32; 4]>,
+        will_reproject: bool,
+        can_tile: bool,
+        tiling: bool,
+        fresh_res: Resolution,
+        view_key: (u64, u32, u64, [u32; 2], u64),
+        offscreen: bool,
+        vidx: usize,
+        vs: usize,
+        // Stage 3: this is a value refresh's frame, and the steps its pass, or the frame that opens
+        // one, may carry (0 = no cap; `value_refresh::Limits`).
+        value_pin: bool,
+        value_cap: u64,
+        // What one of the frame's steps costs in plain steps (`priced_px`): `spx` is priced already,
+        // and the occupancy knee and the walk's running pixels are priced here to match.
+        pw: f64,
+    ) -> ChunkPlan {
+        // This frame's pass is uncounted and charged for the whole frame until the walk below
+        // says otherwise.
+        self.perf.chunk_count_walk[vs] = 0;
+        self.perf.chunk_charged_px[vs] = 0;
+        self.perf.chunk_step_cap_now[vs] = 0;
+        // A settled mode-2 walk runs step-bounded passes (`WALK_STEPS`, `decide_walk_dispatch`).
+        let step_walk = crate::tunables::cost().walk_steps == 1;
+        // ---- iteration-range tiling (direct + df32-perturbation; see `chunk_over` above) ----
+        // One bounded resumable pass over [cursor, cursor+step) per frame at FULL resolution; the
+        // cursor advances while the view holds still and restarts on any view change or
+        // interaction. Escaped pixels appear progressively (a moving frame shows everything that
+        // escapes within one step — visually what a capped render would show); a settled view runs
+        // the cursor to max_iter and is then EXACT, honoring the explicit count across frames
+        // instead of in one watchdog-tripping dispatch.
+        let mut chunk_range: Option<[u32; 2]> = None;
+        let mut chunk_idx = 0u32;
+        // A bounded chunk pass is planned this frame (stamped, if it survives the freeze verdict,
+        // in `bp_finish_params`).
+        let mut chunk_pass = false;
+        // An unchunked pass iterates every pixel to the ask, so its reading covers the whole frame;
+        // the chunked block below decides for itself.
+        self.perf.norm_complete_submit[vs] = true;
+        self.perf.chunk_pending[vs] = false;
+        self.perf.chunk_governed[vs] = chunk_over;
+        if chunk_over {
+            // The iteration axis owns this compose (see the eligibility above): a settle grid
+            // must not stay ARMED underneath it — its tiles can never form (emission requires
+            // `!chunk_over`), and an armed-forever grid pins the present gate's `composing` true,
+            // which is the beta.103 never-reveals shape through a third door. Caught by the
+            // "a completed tiled settle REVEALS" selftest the moment the eligibility widened.
+            if !interacting {
+                self.perf.tile_state[vidx] = None;
+                self.perf.tile_pending[vidx] = false;
+            }
+            // The escape onset belongs to the VIEW (`WALK_ONSET`, `Perf::walk_onset`): a new center,
+            // magnification or settings forgets it. A new resolution, ask or supersampling sample
+            // does not — the next sample's pixels escape where the last one's did.
+            let onset_key = center.0.to_bits()
+                ^ center.1.to_bits().rotate_left(17)
+                ^ magnification.to_bits().rotate_left(34)
+                ^ view_key.4.rotate_left(29);
+            if self.perf.walk_onset_key[vs] != onset_key {
+                self.perf.walk_onset_key[vs] = onset_key;
+                self.perf.walk_onset[vs] = 0;
+                self.perf.walk_onset_from[vs] = self.perf.frame_idx;
+            }
+            // …and while none has been seen, an ESCAPED reference's length stands in: past it every
+            // pixel rebases (the pin floor's "rebase storm at the end of an escaped reference"), and
+            // at the 2^704 view the cost cliff (~220k) sat just short of the reference's end
+            // (247,533). Before this, a view's first walk met that cliff with an octave band's license
+            // earned on the cheap front (one ~900 ms pass a fresh view). A partial reference is still
+            // growing, and an un-escaped one has no end short of the ask.
+            let onset_start = if crate::tunables::cost().walk_onset == 1 {
+                let rc = &self.ref_cache[vidx];
+                let ref_end = if rc.ref_pt.is_some() && !rc.partial && rc.orbit_len > 0 && rc.orbit_len < gpu_iter {
+                    rc.orbit_len
+                } else {
+                    0
+                };
+                walk_onset_start(self.perf.walk_onset[vs], ref_end)
+            } else {
+                0
+            };
+            // Has the settled pass in flight COMPLETED (`WALK_SERIALIZE`)? Every registration of this
+            // view's work confirmed by its callback (the settle tiles' signal, `settle_tile_waits`), or
+            // the completion overdue: a callback that late is a lost device or one that is not coming,
+            // and the walk must not wedge on it. ⚠Registrations, not `view_reg_pending`: `update` arms
+            // the last frame's before this runs, and a harness that drives `build_params` without an
+            // event loop arms none — waiting on its pending flag wedged the self-test's walks after one
+            // pass ("a STALE budget chunks inside the admission", "a completed tiled settle REVEALS").
+            let walk_done = (crate::tunables::cost().walk_serialize == 1).then(|| {
+                let outstanding = self.perf.view_outstanding(vs);
+                let age = crate::app_micros().saturating_sub(self.perf.view_reg_at[vs]);
+                outstanding == 0 || age > crate::tunables::SETTLE_COMPLETION_TIMEOUT_US
+            });
+            // The pass's PRICING and SIZING: the pure `decide::decide_walk_price` (its notes moved
+            // with it), so a recording replays it exactly.
+            let price_in = decide::WalkPriceInputs {
+                interacting,
+                pin_frame,
+                auto_iter: self.render_cfg.auto_iter,
+                spx,
+                ss,
+                tdr_steps,
+                gpu_iter,
+                budget_measured: self.perf.fe_budget[vidx] != 0,
+                worst_rate: self.perf.worst_rate_steps_per_ms(vidx),
+                motion_rate: self.perf.motion_rate_now(vidx),
+                frame_rate: self.perf.frame_rate_now(vidx),
+                last_dt_ms: self.perf.last_dt_ms,
+                frame_period_ms: self.perf.frame_period_ms,
+                present_throttle: self.perf.present_throttle,
+                frame: self.perf.frame_idx,
+                pin_pass_gpu_ms: self.perf.pin_pass_gpu_ms[vs],
+                pin_pass_frame: self.perf.pin_pass_frame[vs],
+                pin_inflight: self.perf.pin_inflight[vs],
+                pin_done_at: self.perf.pin_done_at[vs].load(std::sync::atomic::Ordering::Relaxed),
+                pin_dispatch_at: self.perf.pin_dispatch_at[vs],
+                late_readings: self.perf.late_readings[vs].clone(),
+                // One pass at a time for a value refresh (`value_refresh` limit 1).
+                pin_inflight_max: if value_pin { 1 } else { crate::tunables::pin_inflight_max(self.perf.ts_supported) },
+                // A value refresh's passes record their pixels with the licenses they earn.
+                value_px: if value_pin { u32::try_from(spx.saturating_mul(u64::from(ss).pow(2))).unwrap_or(u32::MAX) } else { 0 },
+                no_timestamps: !self.perf.ts_supported,
+                growth_in_work: crate::tunables::cost().growth_in_work == 1,
+                pin_growth_lane: crate::tunables::cost().pin_growth_lane == 1,
+                knee_px: priced_px(crate::calibration::knee_px(), pw),
+                span_priced: crate::tunables::cost().pin_span_priced == 1,
+                orbit_len: self.ref_cache[vidx].orbit_len,
+                walk_done,
+                inflight_lo: self.perf.chunk_inflight_lo[vs],
+                inflight_px: self.perf.chunk_inflight_px[vs],
+                onset_start,
+                ledger: decide::WalkLedger {
+                    inflight: self.perf.chunk_inflight[vs],
+                    bands: self.perf.chunk_bands[vs],
+                    pass_dt: self.perf.chunk_pass_dt[vs],
+                    motion_step_last: self.perf.motion_step_last[vs],
+                    motion_work_last: self.perf.motion_work_last[vs],
+                    late: self.perf.chunk_late[vs],
+                    band_ms: self.perf.chunk_band_ms[vs],
+                    band_ms_iters: self.perf.chunk_band_ms_iters[vs],
+                    band_ms_len: self.perf.chunk_band_ms_len[vs],
+                    band_ms_px: self.perf.chunk_band_ms_px[vs],
+                    late_px: self.perf.chunk_late_px[vs],
+                    late_value_px: self.perf.chunk_late_value_px[vs],
+                    onset_work: self.perf.chunk_onset_work[vs],
+                    band_px: self.perf.chunk_band_px[vs],
+                    step_cap_last: self.perf.chunk_step_cap_last[vs],
+                    step_wall_last: self.perf.chunk_step_wall_last[vs],
+                },
+                tdr_budget_ms: crate::tunables::cost().tdr_budget_ms,
+                tdr_explicit_budget_ms: crate::tunables::cost().tdr_explicit_budget_ms,
+                tdr_lethal_ms: crate::tunables::cost().tdr_lethal_ms,
+                tdr_bootstrap_steps: crate::tunables::cost().tdr_bootstrap_steps,
+                admission: crate::tunables::cost().admission,
+                pass_fixed_ms: crate::calibration::pass_fixed_ms(),
+            };
+            let price = decide::decide_walk_price(&price_in);
+            self.perf.chunk_inflight[vs] = price.ledger.inflight;
+            self.perf.chunk_bands[vs] = price.ledger.bands;
+            self.perf.chunk_pass_dt[vs] = price.ledger.pass_dt;
+            self.perf.motion_step_last[vs] = price.ledger.motion_step_last;
+            self.perf.motion_work_last[vs] = price.ledger.motion_work_last;
+            self.perf.chunk_band_ms[vs] = price.ledger.band_ms;
+            self.perf.chunk_band_ms_iters[vs] = price.ledger.band_ms_iters;
+            self.perf.chunk_band_ms_len[vs] = price.ledger.band_ms_len;
+            self.perf.chunk_band_ms_px[vs] = price.ledger.band_ms_px;
+            self.perf.chunk_late_px[vs] = price.ledger.late_px;
+            self.perf.chunk_late_value_px[vs] = price.ledger.late_value_px;
+            self.perf.chunk_onset_work[vs] = price.ledger.onset_work;
+            self.perf.chunk_band_px[vs] = price.ledger.band_px;
+            self.perf.chunk_step_cap_last[vs] = price.ledger.step_cap_last;
+            self.perf.chunk_step_wall_last[vs] = price.ledger.step_wall_last;
+            // Readings keep only while their pass is still parked.
+            self.perf.chunk_late[vs] = price.ledger.late;
+            let parked = price.ledger.late;
+            self.perf.late_readings[vs].retain(|r| parked.iter().flatten().any(|l| l.2 == r.0));
+            if let Some(outcome) = price.retreat {
+                self.perf.retreat_last[vs] = Some(outcome);
+                self.perf.retreat_pending[vs] = self.perf.retreat_pending[vs].max(outcome.code());
+            }
+            for e in &price.events {
+                match *e {
+                    decide::WalkPriceEvent::LethalShed { size, band, acc, floor, outcome } => {
+                        let band = span_band_label(band);
+                        crate::diag::log_line(
+                            "render",
+                            &format!(
+                                "⚠IN-FLIGHT PASS IN THE LETHAL BAND: view={vs} size={size} band={band} acc={acc:.0}ms (band ≥{:.0}ms, no drain yet) — chunk-band licenses shed{}",
+                                price_in.tdr_lethal_ms,
+                                match outcome {
+                                    crate::render::RetreatOutcome::Applied { .. } => String::new(),
+                                    crate::render::RetreatOutcome::NoActuatorReachable { .. } => format!(
+                                        " — ⚠RETREAT REACHED NOTHING: the pass was {size} iterations and the walk's floor is {floor}"
+                                    ),
+                                }
+                            ),
+                        );
+                    }
+                    decide::WalkPriceEvent::PinDeferred { band, size, stand_in } => {
+                        if crate::diag::trace_on("tile") {
+                            let band = span_band_label(band);
+                            crate::diag::trace(
+                                "tile",
+                                format!(
+                                    "pin-defer v={vs} f={} band={band} size={size} {} (priced by its reading)",
+                                    self.perf.frame_idx,
+                                    if stand_in >= 0.0 {
+                                        format!("released, stand_in={stand_in:.1}ms")
+                                    } else {
+                                        "still in flight".to_string()
+                                    },
+                                ),
+                            );
+                        }
+                    }
+                    decide::WalkPriceEvent::PinUnpriced { band, size } => {
+                        if crate::diag::trace_on("tile") {
+                            let band = span_band_label(band);
+                            crate::diag::trace(
+                                "tile",
+                                format!("pin-unpriced v={vs} f={} band={band} size={size} (no reading came)", self.perf.frame_idx),
+                            );
+                        }
+                    }
+                    decide::WalkPriceEvent::PinPriced { band, size, price: p, acc } => {
+                        if crate::diag::trace_on("tile") {
+                            // The license of each band the pass ran in, after its price.
+                            let (a, z) = span_band_decode(band);
+                            let licence = (a..=z)
+                                .map(|k| self.perf.chunk_bands[vs][k.min(crate::tunables::CHUNK_BANDS - 1)].to_string())
+                                .collect::<Vec<_>>()
+                                .join("/");
+                            let band = span_band_label(band);
+                            crate::diag::trace(
+                                "tile",
+                                format!(
+                                    "pin-price v={vs} f={} band={band} size={size} price={p:.1}ms acc={acc:.1} licence={licence}",
+                                    self.perf.frame_idx,
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+            self.record_decision("walk-price", vs, &price_in, &price);
+            let (floor, pass_steps, budget_step) = (price.floor, price.pass_steps, price.budget_step);
+            // The walk's IDENTITY: the pure `decide::decide_walk_id` (its notes moved with it), so a
+            // recording replays the signature's composition and the restart rule exactly.
+            let id_in = decide::WalkIdInputs {
+                interacting,
+                pin_frame,
+                fe_walk,
+                center: [center.0, center.1],
+                magnification,
+                pos_sig,
+                settings_hash: view_key.4,
+                series_seed: series_seed_bits(&self.ref_cache[vidx].sa),
+                jitter_bits: self.perf.accum_cmd[vs.min(1)].jitter.map(f32::to_bits),
+                gpu_iter,
+                resolution,
+                ss,
+                pass_steps,
+                has_ref: self.ref_cache[vidx].ref_pt.is_some(),
+                orbit_len: self.ref_cache[vidx].orbit_len,
+                sa_skip: self.ref_cache[vidx].sa.skip,
+                partial: self.ref_cache[vidx].partial,
+                chunk_charge: crate::tunables::cost().chunk_charge,
+                step_walk,
+                state_gone: self.perf.walk_state_gone[vs],
+                state: decide::WalkState {
+                    sig: self.perf.chunk_sig[vs],
+                    walk_view: self.perf.chunk_walk_view[vs],
+                    epoch: self.perf.chunk_walk_epoch[vs],
+                    running: self.perf.chunk_running[vs],
+                    tail_retries: self.perf.tail_retries[vs],
+                    cursor: self.perf.chunk_cursor[vs],
+                    idx: self.perf.chunk_idx[vs],
+                    last_range: self.perf.chunk_last_range[vs],
+                    walk_end: self.perf.chunk_walk_end[vs],
+                    restarts: self.perf.walk_restarts[vs],
+                    restart_pending: self.perf.walk_restart_pending[vs],
+                    count_walk: self.perf.chunk_count_walk[vs],
+                    motion_pass_steps_last: self.perf.motion_pass_steps_last[vs],
+                    motion_frames: self.perf.chunk_motion_frames[vs],
+                },
+            };
+            let id = decide::decide_walk_id(&id_in);
+            // A4's split: the first walk decision after a superseded pin restarts that pin's walk.
+            if std::mem::take(&mut self.perf.pin_superseded_pending[vs]) && id.restart_lost.is_some() {
+                self.perf.walk_restarts_superseded[vs] = self.perf.walk_restarts_superseded[vs].wrapping_add(1);
+            }
+            if let Some((lost, of, from)) = id.restart_lost {
+                if crate::diag::trace_on("tile") {
+                    crate::diag::trace(
+                        "tile",
+                        format!(
+                            "walk-restart v={vs} f={} lost cur={lost} of {of} interacting={interacting} \
+                             sig {:016x} -> {:016x}",
+                            self.perf.frame_idx,
+                            from.word(),
+                            id.sig.word(),
+                        ),
+                    );
+                }
+            }
+            // The same still view calculating again: it keeps to its walk now (`Perf::walk_again`).
+            if id.restarted && !interacting && id_in.state_gone && id_in.state.sig == id.sig {
+                self.perf.walk_again[vs] = Some(view_key);
+            }
+            if id.clear_ledger {
+                self.perf.chunk_bands[vs] = [0; crate::tunables::CHUNK_BANDS];
+                self.perf.chunk_band_ms[vs] = [0.0; crate::tunables::CHUNK_BANDS];
+                self.perf.chunk_pass_dt[vs] = 0.0;
+                self.perf.chunk_onset_work[vs] = 0;
+                self.perf.chunk_band_px[vs] = [0; crate::tunables::CHUNK_BANDS];
+                self.perf.chunk_step_cap_last[vs] = 0;
+                self.perf.chunk_step_wall_last[vs] = 0.0;
+                // A parked price belongs to the ledger it was earned in.
+                self.perf.chunk_late[vs] = [None; decide::LATE_MAX];
+                self.perf.chunk_late_px[vs] = [0; decide::LATE_MAX];
+                self.perf.chunk_late_value_px[vs] = [0; decide::LATE_MAX];
+                self.perf.late_readings[vs].clear();
+            }
+            if id.restarted {
+                self.perf.chunk_inflight[vs] = None;
+            }
+            {
+                let (p, s) = (&mut self.perf, &id.state);
+                p.chunk_sig[vs] = s.sig;
+                p.chunk_walk_view[vs] = s.walk_view;
+                p.chunk_walk_epoch[vs] = s.epoch;
+                p.chunk_running[vs] = s.running;
+                p.tail_retries[vs] = s.tail_retries;
+                p.chunk_cursor[vs] = s.cursor;
+                p.chunk_idx[vs] = s.idx;
+                p.chunk_last_range[vs] = s.last_range;
+                p.chunk_walk_end[vs] = s.walk_end;
+                p.walk_restarts[vs] = s.restarts;
+                p.walk_restart_pending[vs] = s.restart_pending;
+                p.chunk_count_walk[vs] = s.count_walk;
+                p.motion_pass_steps_last[vs] = s.motion_pass_steps_last;
+                p.chunk_motion_frames[vs] = s.motion_frames;
+            }
+            self.record_decision("walk-id", vs, &id_in, &id);
+            let (sig, cur, walk_floor, walk_end) = (id.sig, id.cur, id.walk_floor, id.walk_end);
+            if crate::diag::trace_on("tile") {
+                crate::diag::trace(
+                    "tile",
+                    format!(
+                        "chunk f={} vs={vs} cur={cur} step={budget_step} gpu_iter={gpu_iter} \
+                         walk=[{walk_floor},{walk_end}) \
+                         sig=({:x},{},{}x{},{}) interacting={interacting} pin={pin_frame}",
+                        self.perf.frame_idx,
+                        sig.word(),
+                        sig.ask(),
+                        sig.res()[0],
+                        sig.res()[1],
+                        sig.ss()
+                    ),
+                );
+            }
+            // The DISPATCH: the pure `decide::decide_walk_dispatch` (its notes moved with it), so a
+            // recording replays the serialized hold, the license and the cursor exactly.
+            let dispatch_in = decide::WalkDispatchInputs {
+                interacting,
+                pin_frame,
+                fe_walk,
+                cur,
+                walk_floor,
+                walk_end,
+                floor,
+                pass_steps,
+                budget_step,
+                gpu_iter,
+                spx,
+                ss,
+                frame: self.perf.frame_idx,
+                now_us: crate::app_micros(),
+                last_dt_ms: self.perf.last_dt_ms,
+                worst_rate: self.perf.worst_rate_steps_per_ms(vidx),
+                bands: self.perf.chunk_bands[vs],
+                orbit_len: self.ref_cache[vidx].orbit_len,
+                epoch: self.perf.chunk_walk_epoch[vs],
+                // The GPU's count of running pixels, priced as `spx` is.
+                running: self.perf.chunk_running[vs].map(|(w, at, n)| (w, at, priced_u32(n, pw))),
+                knee_px: priced_px(crate::calibration::knee_px(), pw),
+                accum_active: self.perf.accum_active[vs],
+                walk_read_sig: self.perf.walk_read_sig[vs],
+                norm_sig_submit: self.perf.norm_sig_submit[vs],
+                pin_inflight_max: if value_pin { 1 } else { crate::tunables::pin_inflight_max(self.perf.ts_supported) },
+                pin_span_share: crate::tunables::cost().pin_band_span,
+                pin_span_priced: crate::tunables::cost().pin_span_priced == 1,
+                band_ms: self.perf.chunk_band_ms[vs],
+                band_ms_iters: self.perf.chunk_band_ms_iters[vs],
+                band_ms_len: self.perf.chunk_band_ms_len[vs],
+                band_ms_px: self.perf.chunk_band_ms_px[vs],
+                onset_start,
+                onset_work: self.perf.chunk_onset_work[vs],
+                band_px: if crate::tunables::cost().walk_onset == 1 { self.perf.chunk_band_px[vs] } else { [0; crate::tunables::CHUNK_BANDS] },
+                pin_timeout_scaled: crate::tunables::cost().pin_timeout_scaled,
+                chunk_charge: crate::tunables::cost().chunk_charge,
+                chunk_shuffle: crate::tunables::cost().chunk_shuffle,
+                step_walk,
+                step_target_ms: crate::tunables::WALK_STEP_TARGET_SHARE
+                    * if self.render_cfg.auto_iter {
+                        crate::tunables::cost().tdr_budget_ms
+                    } else {
+                        crate::tunables::cost().tdr_explicit_budget_ms
+                    },
+                step_cap_last: self.perf.chunk_step_cap_last[vs],
+                step_wall_last: self.perf.chunk_step_wall_last[vs],
+                card_ms_per_step: fractadyne_gpu::card_step_ms(RenderMode::Floatexp.to_u32()).unwrap_or(0.0),
+                no_escape: value_pin,
+                value_cap_iters: value_refresh::cap_iters(value_cap, spx.saturating_mul(u64::from(ss).pow(2))),
+                state: decide::DispatchState {
+                    pin_inflight: self.perf.pin_inflight[vs],
+                    pin_reg_pending: self.perf.pin_reg_pending[vs],
+                    pin_dispatch_at: self.perf.pin_dispatch_at[vs],
+                    pin_escapes: self.perf.pin_escapes[vs],
+                    pin_pass_steps: self.perf.pin_pass_steps[vs],
+                    pin_pass_frame: self.perf.pin_pass_frame[vs],
+                    pin_pass_gpu_ms: self.perf.pin_pass_gpu_ms[vs],
+                    last_range: self.perf.chunk_last_range[vs],
+                    inflight: self.perf.chunk_inflight[vs],
+                    idx: self.perf.chunk_idx[vs],
+                    cursor: self.perf.chunk_cursor[vs],
+                    pending: self.perf.chunk_pending[vs],
+                    charged_px: self.perf.chunk_charged_px[vs],
+                    fe_steps_last: self.perf.fe_steps_last[vs],
+                    tail_retries: self.perf.tail_retries[vs],
+                    probe_nonce: self.perf.probe_nonce[vs],
+                    norm_complete_submit: self.perf.norm_complete_submit[vs],
+                    inflight_lo: self.perf.chunk_inflight_lo[vs],
+                    inflight_px: self.perf.chunk_inflight_px[vs],
+                    step_cap: self.perf.walk_step_cap[vs],
+                    step_sum: self.perf.walk_step_sum[vs],
+                },
+            };
+            let dispatch = decide::decide_walk_dispatch(&dispatch_in);
+            if dispatch.step_cap > 0 && dispatch.pass && crate::diag::trace_on("tile") {
+                crate::diag::trace(
+                    "tile",
+                    format!(
+                        "walk-steps v={vs} f={} {:?} cap={} active={} last=({}, {:.1}ms)",
+                        self.perf.frame_idx,
+                        dispatch.chunk_range,
+                        dispatch.step_cap,
+                        dispatch.state.charged_px,
+                        dispatch_in.step_cap_last,
+                        dispatch_in.step_wall_last,
+                    ),
+                );
+            }
+            if let (Some((budget, band, onset, charged)), Some([lo, hi])) = (dispatch.bounds, dispatch.chunk_range) {
+                if dispatch.pass && crate::diag::trace_on("tile") {
+                    crate::diag::trace(
+                        "tile",
+                        format!(
+                            "walk-bounds v={vs} f={} [{lo},{hi}) step={} budget={budget} band={band} onset={onset} (from {}) charged={charged}",
+                            self.perf.frame_idx,
+                            hi.saturating_sub(lo.max(dispatch_in.walk_floor)),
+                            dispatch_in.onset_start,
+                        ),
+                    );
+                }
+            }
+            {
+                let (p, s) = (&mut self.perf, &dispatch.state);
+                p.pin_inflight[vs] = s.pin_inflight;
+                p.pin_reg_pending[vs] = s.pin_reg_pending;
+                p.pin_escapes[vs] = s.pin_escapes;
+                p.pin_pass_steps[vs] = s.pin_pass_steps;
+                p.pin_pass_frame[vs] = s.pin_pass_frame;
+                p.pin_pass_gpu_ms[vs] = s.pin_pass_gpu_ms;
+                p.chunk_last_range[vs] = s.last_range;
+                p.chunk_inflight[vs] = s.inflight;
+                p.chunk_idx[vs] = s.idx;
+                p.chunk_cursor[vs] = s.cursor;
+                p.chunk_pending[vs] = s.pending;
+                p.chunk_charged_px[vs] = s.charged_px;
+                p.fe_steps_last[vs] = s.fe_steps_last;
+                p.tail_retries[vs] = s.tail_retries;
+                p.probe_nonce[vs] = s.probe_nonce;
+                p.norm_complete_submit[vs] = s.norm_complete_submit;
+                p.chunk_inflight_lo[vs] = s.inflight_lo;
+                p.chunk_inflight_px[vs] = s.inflight_px;
+                p.walk_step_cap[vs] = s.step_cap;
+                p.walk_step_sum[vs] = s.step_sum;
+                p.chunk_step_cap_now[vs] = dispatch.step_cap;
+            }
+            // The live panel's radar follows a still view's walk as it does a pin's: the walk's start
+            // (the cursor at 0: the settle's walk, or a supersampling sample's) and each pass.
+            if dispatch.pass && !interacting && !pin_frame {
+                if let Some([_, hi]) = dispatch.chunk_range {
+                    if dispatch_in.cur == 0 {
+                        let [w, h] = resolution.get();
+                        let ssaa = self.perf.accum_cmd[vs.min(1)].jitter != [0.0, 0.0];
+                        bl::emit(vs, bl::Kind::WalkStart, dispatch_in.walk_end, bl::pack_res(w, h), if ssaa { 1.0 } else { 0.0 });
+                    }
+                    let lo = dispatch_in.cur.max(dispatch_in.walk_floor);
+                    bl::emit(vs, bl::Kind::WalkPass, lo, hi, crate::tunables::cost().tdr_budget_ms as f32);
+                }
+            }
+            if dispatch.pin_dispatched {
+                self.perf.pin_dispatch_at[vs] = crate::app_micros();
+                // …and a value refresh's pass is kept until its time comes (`value_refresh::Limits`).
+                if value_pin {
+                    let (frame, steps, at) = (self.perf.frame_idx, self.perf.pin_pass_steps[vs], self.perf.pin_dispatch_at[vs]);
+                    let px = spx.saturating_mul(u64::from(ss).pow(2));
+                    self.perf.value_limits[vs.min(1)].sent(frame, steps, px, at);
+                }
+                if let (Some([_, to]), Some((size, ..))) = (dispatch.chunk_range, dispatch.state.inflight) {
+                    bl::emit(vs, bl::Kind::PinPass, to.saturating_sub(size), to, 0.0);
+                }
+                if crate::diag::trace_on("tile") {
+                    if let (Some([_, to]), Some((size, band, _, _))) = (dispatch.chunk_range, dispatch.state.inflight) {
+                        // A priced span's predicted cost (`PIN_SPAN_PRICED`), against the price its
+                        // `pin-price` line reports when it comes back.
+                        let pred = dispatch
+                            .events
+                            .iter()
+                            .find_map(|e| match *e {
+                                decide::DispatchEvent::PricedSpan { pred_ms, .. } => Some(format!(" pred={pred_ms:.1}ms")),
+                                _ => None,
+                            })
+                            .unwrap_or_default();
+                        crate::diag::trace(
+                            "tile",
+                            format!(
+                                "pin-pass v={vs} f={} to={to} size={size} band={}{pred}",
+                                self.perf.frame_idx,
+                                span_band_label(band)
+                            ),
+                        );
+                    }
+                }
+            }
+            for e in &dispatch.events {
+                match *e {
+                    decide::DispatchEvent::PinEscape { age_us, limit_us, registered, n } => {
+                        if n == 1 {
+                            crate::diag::log_line(
+                                "render",
+                                &format!(
+                                    "pin gate escaped on the wall clock: view={vs} pass in flight {:.0} ms \
+                                     (timeout {:.0} ms), completion callback {} — the next pin pass is \
+                                     released onto a queue that may still be running it (U3/U47; \
+                                     record `pin_escapes` counts every one)",
+                                    age_us as f64 / 1000.0,
+                                    limit_us as f64 / 1000.0,
+                                    if registered { "registered" } else { "never registered" },
+                                ),
+                            );
+                        } else if crate::diag::trace_on("tile") {
+                            crate::diag::trace(
+                                "tile",
+                                format!(
+                                    "pin-escape v={vs} f={} age={:.0}ms registered={registered} n={n}",
+                                    self.perf.frame_idx,
+                                    age_us as f64 / 1000.0,
+                                ),
+                            );
+                        }
+                    }
+                    decide::DispatchEvent::Charge { running, charged, all_px, from, to } => {
+                        if crate::diag::trace_on("tile") {
+                            crate::diag::trace(
+                                "tile",
+                                format!(
+                                    "chunk-charge f={} vs={vs} running={running} charged={charged} of {all_px} step {from} -> {to}",
+                                    self.perf.frame_idx,
+                                ),
+                            );
+                        }
+                    }
+                    // A priced span vouches for its size: the growth limiter remembers it.
+                    decide::DispatchEvent::PricedSpan { size, work, .. } => {
+                        self.perf.motion_step_last[vs] = self.perf.motion_step_last[vs].max(size);
+                        self.perf.motion_work_last[vs] = self.perf.motion_work_last[vs].max(work);
+                    }
+                }
+            }
+            self.record_decision("walk-dispatch", vs, &dispatch_in, &dispatch);
+            (chunk_range, chunk_idx, chunk_pass) = (dispatch.chunk_range, dispatch.chunk_idx, dispatch.pass);
+        }
+        // Every mode — this trace is how a frame's cost bound is inspected, and the df32 path is
+        // now budgeted and tileable too, so hiding it there would hide the case that crashed.
+        if crate::diag::trace_on("tile") {
+            let steps = spx
+                .saturating_mul((ss as u64).saturating_mul(ss as u64))
+                .saturating_mul(gpu_iter.max(1) as u64);
+            crate::diag::trace(
+                "tile",
+                format!(
+                    "f={} view={vs} res={}x{} ss={ss} gpu_iter={gpu_iter} steps={:.3e} \
+                     budget={:.3e} reproj={will_reproject} iterates={key_changed} tile={:?} pending={} \
+                     interacting={interacting} can_tile={can_tile} tiling={tiling} \
+                     fresh={}x{} geo={:?} max_tiles={max_tiles} ok={} allowed={:.3e} \
+                     key={view_key:?} allow={} offs={offscreen}",
+                    self.perf.frame_idx,
+                    resolution[0],
+                    resolution[1],
+                    steps as f64,
+                    tdr_steps as f64,
+                    tile,
+                    self.perf.tile_pending[vs],
+                    fresh_res[0],
+                    fresh_res[1],
+                    self.perf.tile_state[vidx].as_ref().and_then(|g| g.geo),
+                    self.perf.fe_budget_ok[vidx],
+                    tdr_allowed as f64,
+                    self.allow_tiled_settle,
+                ),
+            );
+        }
+        // Budget-climb probe: the pure `decide::decide_probe` (its notes moved with it), so a
+        // recording replays it exactly.
+        let probe_in = decide::ProbeInputs {
+            interacting,
+            offscreen,
+            will_reproject,
+            tour_playing: self.tour_playing(),
+            key_changed,
+            tile: tile.is_some(),
+            chunk_range,
+            budget_ok: self.perf.fe_budget_ok[vidx],
+            frame: self.perf.frame_idx,
+            dispatch_frame: self.perf.fe_dispatch_frame[vs],
+            spx,
+            ss,
+            gpu_iter,
+            fe_budget: self.perf.fe_budget[vidx],
+            bootstrap_steps: self.perf.bootstrap_steps(vidx),
+            explicit_dispatch_cap: crate::tunables::cost().explicit_dispatch_cap,
+            tdr_min_steps: pricing::tdr_min_steps(),
+            tdr_steps_ceil: crate::tunables::cost().tdr_steps_ceil,
+        };
+        let probe = decide::decide_probe(&probe_in);
+        if probe.fired {
+            self.perf.probe_nonce[vs] = self.perf.probe_nonce[vs].wrapping_add(1);
+            self.perf.fe_steps_last[vs] = probe.steps;
+            self.perf.fe_iter_frame[vs] = self.perf.frame_idx;
+        }
+        self.record_decision("probe", vs, &probe_in, &probe);
+        let probe_fired = probe.fired;
+        ChunkPlan { chunk_range, chunk_idx, probe_fired, pass: chunk_pass || probe_fired }
+    }
+}
