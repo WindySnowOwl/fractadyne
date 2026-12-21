@@ -736,21 +736,6 @@ pub(crate) use fractadyne_core::coloring::{
 // ================================================================================================
 
 
-// ---- minimap overview ----
-/// Fixed complex region the minimap thumbnail covers (center + half-extents), so the
-/// "you are here" marker projects consistently regardless of the screen aspect.
-pub(crate) const MINIMAP_CX: f64 = -0.5;
-
-pub(crate) const MINIMAP_CY: f64 = 0.0;
-
-pub(crate) const MINIMAP_HX: f64 = 1.6;
-
-pub(crate) const MINIMAP_HY: f64 = 1.2;
-
-/// Thumbnail render resolution (display size is scaled down in the overlay).
-pub(crate) const MINIMAP_TW: u32 = 240;
-
-pub(crate) const MINIMAP_TH: u32 = 180;
 
 // ================================================================================================
 // Export + gallery helpers
