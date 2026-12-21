@@ -13,6 +13,7 @@
 
 use super::SelfCheck;
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 /// The square frame's side: odd, so that the middle column is the view's center.
 const N: u32 = 65;
@@ -103,5 +104,14 @@ impl crate::FractadyneApp {
         (self.coloring.trap_type, self.coloring.trap_place, self.coloring.trap_tail, self.coloring.trap_tail_len) = (ty, place, on, len);
         (self.render_cfg.max_iter, self.render_cfg.auto_iter) = (iters, auto);
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- the orbit trap's tail forgets a hit of exactly 0: `trap_tail_zero` ----
+    pub(super) fn group_trap_tail_zero(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.trap_tail_zero_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

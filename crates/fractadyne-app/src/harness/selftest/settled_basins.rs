@@ -9,6 +9,7 @@
 use super::SelfCheck;
 use fractadyne_core::ir;
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 /// The frames' size.
 const N: u32 = 96;
@@ -219,5 +220,14 @@ impl crate::FractadyneApp {
             (self.render_cfg.max_iter, self.render_cfg.auto_iter),
         ) = saved;
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a custom formula's settled orbits (design/custom-formulas.md §12): `settled-basins` ----
+    pub(super) fn group_settled_basins(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.settled_basins_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

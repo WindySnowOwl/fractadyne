@@ -15,6 +15,7 @@ use super::SelfCheck;
 use crate::render::WalkSig;
 use crate::{ColorMethod, FractalKind};
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 const PANEL: [u32; 2] = [320, 200];
 /// Iterations and budgets: a whole frame in one dispatch, and one that has to walk. A direct view
@@ -422,5 +423,14 @@ impl crate::FractadyneApp {
             check("a direct view's held picture is placed by the view that drew it", direct),
             check("a deep view after a direct one places the direct view's picture", deep),
         ]
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a held picture is placed by the view that drew it, direct or deep: `hold_view` ----
+    pub(super) fn group_hold_view(&mut self, _device: &eframe::wgpu::Device, _queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.hold_view_checks() {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

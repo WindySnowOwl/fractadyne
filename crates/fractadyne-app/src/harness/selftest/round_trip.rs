@@ -26,6 +26,7 @@ use crate::{ColorMethod, ExportFormat, FractalKind, InteriorMode, TrapType};
 use fractadyne_core::masses::{Falloff, Mass, Masses};
 use fractadyne_core::optics::{Element, Optics, Shape, Side};
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 /// The pictures' size: big enough to show every effect, small enough for 400 renders.
 const W: u32 = 160;
@@ -919,5 +920,16 @@ impl crate::FractadyneApp {
         (self.render_cfg.max_iter, self.render_cfg.auto_iter, self.render_cfg.aa) = was_cfg;
         self.masses = was_masses;
         checks
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- round-trip: every drawing and its coloring out and back in by every way (2026-11-25) ----
+    // Judged by the picture after each way, read back onto a session scrambled away from it in
+    // every setting (`round_trip`).
+    pub(super) fn group_round_trip(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.round_trip_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

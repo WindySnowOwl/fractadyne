@@ -13,6 +13,7 @@
 use super::SelfCheck;
 use crate::{ColorMethod, FractalKind, TrapPlace, TrapType};
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 /// One frame: its name, its family, the Julia constant if it is a Julia set, the viewport, its
 /// iterations, and the inside's own trap if it has one.
@@ -186,6 +187,15 @@ impl crate::FractadyneApp {
             result: format!("mode {}; {on:.2} ms with the check on, {off:.2} ms off", r.mode),
             threshold: "direct; on < off / 4",
             pass: r.mode == 1 && on < off / 4.0,
+        }
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- the trap's tail past an orbit's exact repeat: `trap_tail_repeat` ----
+    pub(super) fn group_trap_tail_repeat(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.trap_tail_repeat_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
         }
     }
 }

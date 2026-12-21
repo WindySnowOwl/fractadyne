@@ -16,6 +16,7 @@
 use super::trap_windows::{ring, star, view};
 use super::SelfCheck;
 use crate::{ColorMethod, FractalKind, InteriorMode, RenderMode, Stat, TrapPlace, TrapType};
+use super::{push_check, Suite};
 
 const LW: u32 = 192;
 const LH: u32 = 120;
@@ -573,6 +574,15 @@ impl crate::FractadyneApp {
                         of two whole lists' price; \
                         the bundle carries a circle and not an outline; the deep trap frame the trap alone",
             pass,
+        }
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- a live trap frame's walk in passes, and its price: `trap_walk` ----
+    pub(super) fn group_trap_walk(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.trap_walk_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
         }
     }
 }

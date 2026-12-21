@@ -13,6 +13,7 @@
 use super::SelfCheck;
 use crate::FractalKind;
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 /// The square frames' side.
 const N: u32 = 160;
@@ -328,6 +329,15 @@ impl crate::FractadyneApp {
             result: format!("turned round trip {turned_ok} (came back {back:?}), unturned writes none {plain_ok}, missing key unturns {missing_ok}, unreadable unturns and says so {bad_ok}"),
             threshold: "format 7 only when turned; both angles restored; a missing or unreadable key opens unturned",
             pass: turned_ok && plain_ok && missing_ok && bad_ok,
+        }
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- the view's rotation (design/view-rotation.md): `view_rotation` ----
+    pub(super) fn group_view_rotation(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.view_rotation_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
         }
     }
 }

@@ -12,6 +12,7 @@ use super::SelfCheck;
 use crate::FractalKind;
 use fractadyne_core::coloring::{ShapeKind, ShapeSum};
 use fractadyne_core::{add_floatexp, FloatExp, Viewport};
+use super::{push_check, Suite};
 
 /// The frames' size, and the sampled pixels across and down.
 const W: u32 = 160;
@@ -606,5 +607,14 @@ impl crate::FractadyneApp {
             sa_skip: req.sa_skip,
             note,
         })
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- the orbit's shape (coloring plan F3): `orbit_shape` ----
+    pub(super) fn group_orbit_shape(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.orbit_shape_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }

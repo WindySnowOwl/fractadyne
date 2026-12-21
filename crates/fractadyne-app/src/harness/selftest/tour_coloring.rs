@@ -14,6 +14,7 @@ use crate::harness::corpus_view::{corpus_field, corpus_view, SEAHORSE_4E12};
 use crate::FractalKind;
 use crate::{TrapPlace, TrapType};
 use fractadyne_core::Viewport;
+use super::{push_check, Suite};
 
 const SIZE: [u32; 2] = [160, 90];
 
@@ -264,5 +265,15 @@ impl crate::FractadyneApp {
             threshold: "a perturbed view; at most 2% of the pixels from its own coloring's still, 25% or more from the frame before's",
             pass,
         }]
+    }
+}
+
+impl crate::FractadyneApp {
+    // ---- A rendered tour's frames are drawn in their keyframes' coloring (format 6, 0.4.0) ----
+    // Smooth, the stripe average, the trap's star, then the palette half a cycle on: `tour_coloring`.
+    pub(super) fn group_tour_coloring(&mut self, device: &eframe::wgpu::Device, queue: &eframe::wgpu::Queue, suite: &mut Suite) {
+        for c in self.tour_coloring_checks(device, queue) {
+            push_check(&mut suite.checks, &mut suite.last_check_t, c);
+        }
     }
 }
