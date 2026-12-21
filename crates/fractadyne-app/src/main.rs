@@ -725,30 +725,6 @@ pub(crate) use fractadyne_core::coloring::{
 
 
 
-/// One frame of palette animation: the new `(offset, direction)` for `mode` after advancing by
-/// `step` cycles. Split out of the per-frame update so "animates smoothly and stops cleanly when
-/// disabled" (checklist step 59) can be checked over many simulated frames without a clock.
-///
-/// The offset stays inside `0..=1` in every mode — it is a palette PHASE, and a value that walked
-/// out of range would either wrap visibly or freeze the animation at an end stop.
-pub(crate) fn palette_anim_step(mode: PaletteAnim, offset: f32, dir: f32, step: f32) -> (f32, f32) {
-    match mode {
-        PaletteAnim::Forward => ((offset + step).fract(), dir),
-        PaletteAnim::Reverse => ((offset - step).rem_euclid(1.0), dir),
-        PaletteAnim::PingPong => {
-            let o = offset + dir * step;
-            if o >= 1.0 {
-                (1.0, -1.0)
-            } else if o <= 0.0 {
-                (0.0, 1.0)
-            } else {
-                (o, dir)
-            }
-        }
-        // Random walks its own state; Off holds still — the caller's business, not a phase step.
-        PaletteAnim::Random | PaletteAnim::Off => (offset, dir),
-    }
-}
 
 // ================================================================================================
 // Readouts + number/coordinate formatting (status bar, share, exports)
