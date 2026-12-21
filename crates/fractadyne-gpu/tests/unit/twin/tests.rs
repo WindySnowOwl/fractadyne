@@ -69,7 +69,7 @@ fn a_step_bounded_walk_is_priced_under_the_pass_target_and_follows_its_last_wall
 #[test]
 fn headless_drops_every_sink_the_params_carry() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("src/lib.rs");
+    let lib = std::fs::read_to_string(root.join("src/params.rs")).expect("src/params.rs");
     let mut sinks = Vec::new();
     let mut inside = false;
     for line in lib.lines() {
