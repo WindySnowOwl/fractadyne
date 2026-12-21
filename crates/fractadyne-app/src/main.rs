@@ -737,7 +737,7 @@ pub(crate) use fractadyne_core::coloring::{
 
 /// Curated famous Mandelbrot locations: (name, center_x, center_y, magnification).
 /// Coordinates are full-precision strings so deep entries land exactly.
-const FAMOUS: &[(&str, &str, &str, f64)] = &[
+pub(crate) const FAMOUS: &[(&str, &str, &str, f64)] = &[
     ("Seahorse Valley", "-0.74364388703", "0.13182590421", 2.667e3),
     ("Elephant Valley", "0.2925755", "-0.0149977", 2.0e3),
     ("Triple Spiral", "-0.088643135", "0.654461185", 1.6e3),
@@ -763,13 +763,13 @@ const FAMOUS: &[(&str, &str, &str, f64)] = &[
 /// re-derive it: `(famous_index, seed_log2_mag, period)`. Split out (rather than widening the whole
 /// `FAMOUS` tuple with a mostly-unused period column) because only minibrot nuclei have a period —
 /// the valleys and spirals above are regions, not atoms.
-const FAMOUS_DEEP_NUCLEI: &[(usize, f64, u32)] = &[(7, 50.5, 998)];
+pub(crate) const FAMOUS_DEEP_NUCLEI: &[(usize, f64, u32)] = &[(7, 50.5, 998)];
 
 /// Curated well-known Misiurewicz points of interest: (name, center_re, center_im, magnification).
 /// Every center is an exact pre-periodic point (verified by Newton solve); the name carries its
 /// `(preperiod, period)`. Selecting one jumps there — and the parameterized finder re-derives any
 /// such point near the current view to arbitrary precision. Mandelbrot only.
-const MISIUREWICZ_POI: &[(&str, &str, &str, f64)] = &[
+pub(crate) const MISIUREWICZ_POI: &[(&str, &str, &str, f64)] = &[
     ("Antenna tip — Misiurewicz (2,1)", "-2.0", "0.0", 8.0),
     ("Upper boundary c=i — Misiurewicz (2,2)", "0.0", "1.0", 8.0),
     (
@@ -804,7 +804,7 @@ const MISIUREWICZ_POI: &[(&str, &str, &str, f64)] = &[
 /// the root at any depth. The two rational cases (`θ = 0` cusp → ¼, `θ = π` period-2 → −¾) are
 /// written as the plain fractions they are. Mandelbrot only; jumped to via [`goto_expression`], which
 /// preserves the expression (unlike [`goto_location`], whose entries are fixed decimals).
-const EXPRESSION_POI: &[(&str, &str, &str, f64)] = &[
+pub(crate) const EXPRESSION_POI: &[(&str, &str, &str, f64)] = &[
     ("Cardioid cusp (c = 1/4)", "1/4", "0", 20.0),
     ("Period-2 root (c = -3/4)", "-3/4", "0", 20.0),
     (
@@ -843,7 +843,7 @@ const EXPRESSION_POI: &[(&str, &str, &str, f64)] = &[
 /// works in log magnification — but a sanity bound: its working precision grows with the ask, so
 /// a mistyped 1e1000000× would grind for hours producing a point no renderer could use. 200,000
 /// octaves is ~1e60000×, past anything this app has rendered.
-const MAX_SOLVE_OCTAVES: f64 = 200_000.0;
+pub(crate) const MAX_SOLVE_OCTAVES: f64 = 200_000.0;
 
 /// Pick a detail-rich location: bisect between an interior anchor and a random exterior
 /// direction to land ON the set boundary, then choose a magnification in 1e2..1e6. Returns
