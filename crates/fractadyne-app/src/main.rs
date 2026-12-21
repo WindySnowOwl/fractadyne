@@ -728,7 +728,7 @@ pub(crate) use fractadyne_core::coloring::{
 /// `to`) of fixed 6 stops and blends between them; on reaching `to` it becomes the
 /// new `from` and a fresh random `to` is synthesized. Stops are HSV-random with the
 /// endpoints equal so the gradient still cycles seamlessly.
-struct RandomPalette {
+pub(crate) struct RandomPalette {
     rng: u32,
     from: [[f32; 4]; fractadyne_color::MAX_STOPS],
     to: [[f32; 4]; fractadyne_color::MAX_STOPS],
@@ -745,14 +745,14 @@ const RAND_STOPS: usize = 6;
 /// ⭐32 since P3′ (was 24): the strip is ~490 px wide, so 32 stops sit ~15 px apart — tight but
 /// reachable, because `pick_stop` picks the NEAREST marker rather than the first one in range, and
 /// the selected stop always has a numeric position field beside it.
-const EDITOR_MAX_STOPS: usize = 32;
+pub(crate) const EDITOR_MAX_STOPS: usize = 32;
 
 /// Most colors the paste box keeps from one paste (a `.map` body is 256).
-const PASTE_MAX_COLORS: usize = 256;
+pub(crate) const PASTE_MAX_COLORS: usize = 256;
 
 /// Short UI names for the blend kinds. ⚠The NUMBERS are a file format (GIMP's `.ggr` numbering,
 /// also written into sessions); these labels are not, and may be reworded freely.
-fn blend_label(k: u8) -> String {
+pub(crate) fn blend_label(k: u8) -> String {
     match k {
         1 => tr!(app_gradient_blend_curved),
         2 => tr!(app_gradient_blend_sine),
@@ -764,7 +764,7 @@ fn blend_label(k: u8) -> String {
 }
 
 /// Short UI names for the color spaces — the arrows are the direction round the hue wheel.
-fn space_label(k: u8) -> &'static str {
+pub(crate) fn space_label(k: u8) -> &'static str {
     match k {
         1 => "HSV ↺",
         2 => "HSV ↻",
@@ -785,13 +785,13 @@ fn space_label(k: u8) -> &'static str {
 // fractions while doing it. A second clamp here would be a second answer to the same question.
 
 /// Where position `pos` (`0..1`) sits on a strip spanning `x0 .. x0 + w`.
-fn strip_x(pos: f32, x0: f32, w: f32) -> f32 {
+pub(crate) fn strip_x(pos: f32, x0: f32, w: f32) -> f32 {
     x0 + pos.clamp(0.0, 1.0) * w.max(0.0)
 }
 
 /// The position a pointer at `x` names, clamped into `0..1`. A degenerate strip reports `0` rather
 /// than dividing by zero.
-fn strip_pos(x: f32, x0: f32, w: f32) -> f32 {
+pub(crate) fn strip_pos(x: f32, x0: f32, w: f32) -> f32 {
     if w <= 0.0 { 0.0 } else { ((x - x0) / w).clamp(0.0, 1.0) }
 }
 
@@ -801,7 +801,7 @@ fn strip_pos(x: f32, x0: f32, w: f32) -> f32 {
 /// strip, so their catch radii overlap; "the first one close enough" would make the left-hand
 /// marker of every close pair unreachable. Ties keep the LOWER index, which is stable as stops are
 /// added around them.
-fn pick_stop(positions: &[f32], x: f32, x0: f32, w: f32, radius: f32) -> Option<usize> {
+pub(crate) fn pick_stop(positions: &[f32], x: f32, x0: f32, w: f32, radius: f32) -> Option<usize> {
     positions
         .iter()
         .enumerate()
@@ -823,7 +823,7 @@ fn pick_stop(positions: &[f32], x: f32, x0: f32, w: f32, radius: f32) -> Option<
 /// saying what pays for it: position is already carried by the bar, by the markers on it, and by
 /// the bracket marking the selected span — three times over. The ribbon's job is "pick a segment
 /// and see its curve", and proportional width serves neither.
-fn ribbon_cell(x: f32, x0: f32, w: f32, n: usize) -> Option<usize> {
+pub(crate) fn ribbon_cell(x: f32, x0: f32, w: f32, n: usize) -> Option<usize> {
     if n == 0 || w <= 0.0 {
         return None;
     }
@@ -836,7 +836,7 @@ fn ribbon_cell(x: f32, x0: f32, w: f32, n: usize) -> Option<usize> {
 /// ⚠A position outside the covered range resolves to the nearest END segment rather than to
 /// nothing: a click a pixel past the right edge of the ribbon plainly means the last segment, and
 /// returning `None` there would make the last cell's own edge dead.
-fn pick_segment(boundaries: &[f32], pos: f32) -> Option<usize> {
+pub(crate) fn pick_segment(boundaries: &[f32], pos: f32) -> Option<usize> {
     let n = boundaries.len().checked_sub(1)?;
     if n == 0 {
         return None;
@@ -855,7 +855,7 @@ fn pick_segment(boundaries: &[f32], pos: f32) -> Option<usize> {
 /// ⚠Deleting a stop BELOW the selection shifts it down by one, or the selection silently jumps to
 /// a different stop; deleting at or above it leaves it alone. Either way it must end up inside the
 /// shortened list, which is the clamp that stops a stale index from reading a stop that is gone.
-fn sel_after_remove(sel: usize, removed: usize, new_count: usize) -> usize {
+pub(crate) fn sel_after_remove(sel: usize, removed: usize, new_count: usize) -> usize {
     if new_count == 0 {
         return 0;
     }
@@ -865,7 +865,7 @@ fn sel_after_remove(sel: usize, removed: usize, new_count: usize) -> usize {
 
 /// The segment a stop selection lights up: the one to its RIGHT, except for the last stop, which
 /// has no segment to its right and takes the one to its left.
-fn segment_for_stop(stop: usize, n_segments: usize) -> usize {
+pub(crate) fn segment_for_stop(stop: usize, n_segments: usize) -> usize {
     stop.min(n_segments.saturating_sub(1))
 }
 
@@ -873,7 +873,7 @@ fn segment_for_stop(stop: usize, n_segments: usize) -> usize {
 ///
 /// ⭐The coarse step is ~5 px on the strip and the fine one is sub-pixel — the reason the numeric
 /// route exists is that a 15 px marker spacing makes the last few thousandths undraggable.
-fn nudge_step(fine: bool) -> f32 {
+pub(crate) fn nudge_step(fine: bool) -> f32 {
     if fine { 0.001 } else { 0.01 }
 }
 
@@ -899,7 +899,7 @@ fn wrapped_distance(a: f32, b: f32) -> f32 {
 /// ⚠A step of exactly half a turn in one frame is genuinely ambiguous — no information distinguishes
 /// the two directions — and resolves positive. It needs a pointer to cross half the gradient between
 /// two frames, at which point the user is flicking, not aiming.
-fn wrapped_step(prev: f32, now: f32) -> f32 {
+pub(crate) fn wrapped_step(prev: f32, now: f32) -> f32 {
     let mut step = now - prev;
     if step > 0.5 {
         step -= 1.0;
@@ -915,7 +915,7 @@ fn wrapped_step(prev: f32, now: f32) -> f32 {
 /// it puts the palette's seam — the `1.0 → 0.0` join that a cycled palette crosses on every
 /// sweep — at the top where it can be seen. Showing that seam is the entire point of the ring
 /// view. The center itself has no angle and reports `0`.
-fn ring_pos(cx: f32, cy: f32, x: f32, y: f32) -> f32 {
+pub(crate) fn ring_pos(cx: f32, cy: f32, x: f32, y: f32) -> f32 {
     let (dx, dy) = (x - cx, y - cy);
     if dx == 0.0 && dy == 0.0 {
         return 0.0;
@@ -926,7 +926,7 @@ fn ring_pos(cx: f32, cy: f32, x: f32, y: f32) -> f32 {
 }
 
 /// Position → the point on a ring of radius `r`. Inverse of [`ring_pos`].
-fn ring_point(cx: f32, cy: f32, r: f32, pos: f32) -> (f32, f32) {
+pub(crate) fn ring_point(cx: f32, cy: f32, r: f32, pos: f32) -> (f32, f32) {
     let a = pos.rem_euclid(1.0) * std::f32::consts::TAU;
     (cx + r * a.sin(), cy - r * a.cos())
 }
@@ -937,7 +937,7 @@ fn ring_point(cx: f32, cy: f32, r: f32, pos: f32) -> (f32, f32) {
 /// disc test: a disc would swallow every click inside it, which on this layout is the whole
 /// gradient wheel and both hole buttons. The track is a line you click ON, not an area you click
 /// IN.
-fn on_ring_track(cx: f32, cy: f32, r: f32, x: f32, y: f32, tol: f32) -> bool {
+pub(crate) fn on_ring_track(cx: f32, cy: f32, r: f32, x: f32, y: f32, tol: f32) -> bool {
     let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
     (d - r).abs() <= tol
 }
@@ -947,7 +947,7 @@ fn on_ring_track(cx: f32, cy: f32, r: f32, x: f32, y: f32, tol: f32) -> bool {
 /// ⚠Measured as ARC LENGTH at the marker radius, not as an angle, so the catch zone is the same
 /// physical size as the bar's and does not shrink when the ring does. Nearest-wins and
 /// lower-index-on-tie, for the same reasons as [`pick_stop`].
-fn pick_stop_ring(
+pub(crate) fn pick_stop_ring(
     positions: &[f32],
     cx: f32,
     cy: f32,
@@ -978,7 +978,7 @@ mod gradient_strip;
 ///
 /// ⭐Shared so the strip, the selected-segment detail and the `.ugr` picker cannot drift from the
 /// bake the GPU actually fetches from — the same reason `Segment::factor` is public.
-fn paint_gradient(
+pub(crate) fn paint_gradient(
     painter: &egui::Painter,
     rect: egui::Rect,
     lut: &fractadyne_color::segment::Lut,
@@ -999,7 +999,7 @@ fn paint_gradient(
 /// ⚠The `blend`/`space` numbers are a FILE FORMAT (GIMP's `.ggr` numbering, also written into our
 /// sessions and now into the gradient library), so this conversion goes through `Blend::from_u8` /
 /// `Space::from_u8` rather than casting — those two are where the mapping is pinned by a test.
-fn segments_to_gradient(
+pub(crate) fn segments_to_gradient(
     name: &str,
     segments: &[fractadyne_state::PaletteSegment],
 ) -> fractadyne_color::segment::Gradient {
@@ -1034,7 +1034,7 @@ fn segments_to_gradient(
 ///
 /// ⚠Two entries saved with identical segments under different names report the first. There is
 /// nothing to tell them apart by — they render the same, and the tick is a claim about the picture.
-fn live_saved_index(
+pub(crate) fn live_saved_index(
     saved: &[SavedGradient],
     use_custom: bool,
     live: &[fractadyne_state::PaletteSegment],
@@ -1049,13 +1049,13 @@ fn live_saved_index(
 ///
 /// ⚠**Rounded, not truncated.** `(v * 255.0) as u8` turns 0.5 into 127 and makes the hex a user
 /// types differ from the hex the editor shows back, which reads as the field losing their input.
-fn rgb_bytes(rgb: [f32; 3]) -> [u8; 3] {
+pub(crate) fn rgb_bytes(rgb: [f32; 3]) -> [u8; 3] {
     let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
     [b(rgb[0]), b(rgb[1]), b(rgb[2])]
 }
 
 /// `#rrggbb`, upper-case-free and always six digits.
-fn hex_of(rgb: [f32; 3]) -> String {
+pub(crate) fn hex_of(rgb: [f32; 3]) -> String {
     let [r, g, b] = rgb_bytes(rgb);
     format!("#{r:02x}{g:02x}{b:02x}")
 }
@@ -1065,7 +1065,7 @@ fn hex_of(rgb: [f32; 3]) -> String {
 /// ⭐**Three-digit shorthand expands by DUPLICATION (`f80` → `ff8800`), not by padding**, which is
 /// the CSS rule and the only one that keeps `#fff` white. Padding with zeros would give `f0 80 00`
 /// — a different color that still looks plausible, which is the worst kind of wrong.
-fn parse_hex_rgb(s: &str) -> Option<[f32; 3]> {
+pub(crate) fn parse_hex_rgb(s: &str) -> Option<[f32; 3]> {
     let h = s.trim().trim_start_matches('#');
     if !h.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
@@ -1090,7 +1090,7 @@ mod color_values;
 /// into three different ideas of how a color is edited.
 /// ⚠The hex field keeps its half-typed text in `Ui` memory while focused, or the next frame would
 /// re-render the current color's full hex over what the user is in the middle of typing.
-fn color_field(
+pub(crate) fn color_field(
     ui: &mut egui::Ui,
     id: egui::Id,
     rgb: [f32; 3],
@@ -1192,7 +1192,7 @@ pub(crate) fn color_swatch(ui: &mut egui::Ui, id: egui::Id, rgb: [f32; 3], tip: 
 /// ⚠**No gamma transform**, for the reason [`gradient_preview_color`] spells out: the renderer
 /// writes these values straight into a non-sRGB framebuffer, so the channel value already IS the
 /// byte the monitor shows.
-fn stop_color32(rgb: [f32; 3]) -> egui::Color32 {
+pub(crate) fn stop_color32(rgb: [f32; 3]) -> egui::Color32 {
     let g = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
     egui::Color32::from_rgb(g(rgb[0]), g(rgb[1]), g(rgb[2]))
 }
@@ -1203,7 +1203,7 @@ fn stop_color32(rgb: [f32; 3]) -> egui::Color32 {
 /// deliberately not midpoint-symmetric (sphere-increasing reads 0.866 at halfway, pinned by a
 /// test), so a prettified curve would misrepresent them. Sharing the evaluator with the renderer is
 /// also why a preview/render drift here has no code path to occur in.
-fn paint_factor_curve(
+pub(crate) fn paint_factor_curve(
     painter: &egui::Painter,
     rect: egui::Rect,
     seg: &fractadyne_color::segment::Segment,
@@ -1229,13 +1229,13 @@ fn paint_factor_curve(
 /// its range to show that; clamping the value instead would draw a curve flatter than the one the
 /// handles describe — the preview lying about the model, which is the failure `Segment::factor`
 /// being public exists to prevent.
-fn curve_y(rect: egui::Rect, (lo, hi): (f32, f32), v: f32) -> f32 {
+pub(crate) fn curve_y(rect: egui::Rect, (lo, hi): (f32, f32), v: f32) -> f32 {
     let t = ((v - lo) / (hi - lo).max(1.0e-6)).clamp(0.0, 1.0);
     rect.max.y - t * rect.height()
 }
 
 /// The inverse of [`curve_y`] — what value a pointer at `y` names.
-fn curve_value(rect: egui::Rect, (lo, hi): (f32, f32), y: f32) -> f32 {
+pub(crate) fn curve_value(rect: egui::Rect, (lo, hi): (f32, f32), y: f32) -> f32 {
     let t = ((rect.max.y - y) / rect.height().max(1.0)).clamp(0.0, 1.0);
     lo + t * (hi - lo)
 }
@@ -1244,7 +1244,7 @@ fn curve_value(rect: egui::Rect, (lo, hi): (f32, f32), y: f32) -> f32 {
 ///
 /// ⭐A Bézier gets headroom above and below so an overshooting handle is VISIBLE; kinds 0–4 cannot
 /// leave `0..1`, so giving them the same headroom would only shrink the curve for no reason.
-fn curve_y_range(blend: fractadyne_color::segment::Blend) -> (f32, f32) {
+pub(crate) fn curve_y_range(blend: fractadyne_color::segment::Blend) -> (f32, f32) {
     match blend {
         fractadyne_color::segment::Blend::Bezier(_) => (-0.3, 1.3),
         _ => (0.0, 1.0),
@@ -1252,7 +1252,7 @@ fn curve_y_range(blend: fractadyne_color::segment::Blend) -> (f32, f32) {
 }
 
 impl RandomPalette {
-    fn new(seed: u32) -> Self {
+    pub(crate) fn new(seed: u32) -> Self {
         let mut s = RandomPalette {
             rng: seed | 1,
             from: [[0.0; 4]; fractadyne_color::MAX_STOPS],
@@ -1301,7 +1301,7 @@ impl RandomPalette {
         out
     }
     /// Advance the blend; `speed` is gradient-changes per second.
-    fn advance(&mut self, dt: f32, speed: f32) {
+    pub(crate) fn advance(&mut self, dt: f32, speed: f32) {
         self.t += dt * speed;
         while self.t >= 1.0 {
             self.t -= 1.0;
@@ -1310,13 +1310,13 @@ impl RandomPalette {
         }
     }
     /// Snap to a brand-new pair of gradients.
-    fn reshuffle(&mut self) {
+    pub(crate) fn reshuffle(&mut self) {
         self.from = self.gen_stops();
         self.to = self.gen_stops();
         self.t = 0.0;
     }
     /// Current blended stops for GPU upload.
-    fn current(&self) -> ([[f32; 4]; fractadyne_color::MAX_STOPS], u32) {
+    pub(crate) fn current(&self) -> ([[f32; 4]; fractadyne_color::MAX_STOPS], u32) {
         let mut out = self.from;
         // Per-channel lerp of two parallel stop arrays (from/to) into out; explicit indices read
         // clearer here than a double `enumerate`, so the range-loop lint is allowed locally.
@@ -1353,7 +1353,7 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> [f32; 3] {
 
 /// Plain-f64 Mandelbrot escape test: `Some(iter)` if it escapes within `max`, else
 /// `None` (treated as interior). Used by the random-location boundary search.
-fn mandel_escapes(cx: f64, cy: f64, max: u32) -> Option<u32> {
+pub(crate) fn mandel_escapes(cx: f64, cy: f64, max: u32) -> Option<u32> {
     let (mut zx, mut zy) = (0.0_f64, 0.0_f64);
     for i in 0..max {
         let (x2, y2) = (zx * zx, zy * zy);
@@ -1374,7 +1374,7 @@ fn mandel_escapes(cx: f64, cy: f64, max: u32) -> Option<u32> {
 /// at 186, rendered at 128). The renderer writes stop values straight into a non-sRGB framebuffer,
 /// so the preview is the value × 255 and nothing else. Sampling goes through the same `Lut` the
 /// GPU fetches from, so a preview cannot drift from a render by construction.
-fn gradient_preview_color(lut: &fractadyne_color::segment::Lut, t: f32) -> egui::Color32 {
+pub(crate) fn gradient_preview_color(lut: &fractadyne_color::segment::Lut, t: f32) -> egui::Color32 {
     let c = lut.sample(t);
     let g = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
     egui::Color32::from_rgb(g(c[0]), g(c[1]), g(c[2]))
