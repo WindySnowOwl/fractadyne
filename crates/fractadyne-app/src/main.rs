@@ -804,7 +804,7 @@ pub(crate) use fractadyne_core::coloring::{
 impl FractadyneApp {
 
     /// Switch fractal type, resetting to that fractal's default view.
-    fn set_fractal(&mut self, kind: FractalKind) {
+    pub(crate) fn set_fractal(&mut self, kind: FractalKind) {
         if self.fractal == kind {
             return;
         }
@@ -841,7 +841,7 @@ impl FractadyneApp {
     /// reset: the picture changes little from one frame of a drag to the next.
     /// With `VALUE_REFRESH`, a view keeps the reference of the values it draws, and drops it as it
     /// takes up others (`drop_refs_of_other_values`). Only those built ahead go here.
-    fn drop_other_values_refs(&mut self) {
+    pub(crate) fn drop_other_values_refs(&mut self) {
         if !self.perf.value_refresh {
             for cache in &mut self.ref_cache {
                 cache.ref_pt = None;
@@ -855,7 +855,7 @@ impl FractadyneApp {
 
     /// Drop both per-view reference caches (call when the formula/mode/center changes
     /// such that the cached references no longer apply).
-    fn invalidate_refs(&mut self) {
+    pub(crate) fn invalidate_refs(&mut self) {
         self.ref_cache[0].ref_pt = None;
         self.ref_cache[1].ref_pt = None;
         // A new view's reference may escape where the old one didn't — retry extensions there.
@@ -898,7 +898,7 @@ impl FractadyneApp {
     }
 
     /// Zoom the main viewport about its center (factor < 1 zooms in).
-    fn zoom_center(&mut self, factor: f64) {
+    pub(crate) fn zoom_center(&mut self, factor: f64) {
         let (cx, cy) = (self.viewport.width_px * 0.5, self.viewport.height_px * 0.5);
         self.viewport.zoom_at(cx, cy, factor);
     }
@@ -908,7 +908,7 @@ impl FractadyneApp {
     /// box-zoom recenter idiom (pan the point to center, then scale via the bignum viewport, so it
     /// stays deep-zoom-correct). Records a nav step so each click is Backspace-undoable, and marks
     /// the view interacting so it settles to full quality afterward. `now` = `ctx.input(|i| i.time)`.
-    fn click_zoom_at(&mut self, px: f64, py: f64, out: bool, now: f64) {
+    pub(crate) fn click_zoom_at(&mut self, px: f64, py: f64, out: bool, now: f64) {
         self.click_zoom_at_view(px, py, out, now, false);
     }
 
