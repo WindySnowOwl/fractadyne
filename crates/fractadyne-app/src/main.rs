@@ -811,7 +811,7 @@ pub(crate) use fractadyne_core::coloring::{
 impl FractadyneApp {
     /// Render one fractal panel: navigation (drag-pan, wheel-zoom) + draw. Returns
     /// the panel's response (so the caller can read hover for the dual-view link).
-    fn nav_and_draw(
+    pub(crate) fn nav_and_draw(
         &mut self,
         ui: &mut egui::Ui,
         ctx: &egui::Context,
@@ -1221,7 +1221,7 @@ impl FractadyneApp {
 
     /// Screen position (points) of a complex coordinate in the Mandelbrot viewport,
     /// within the given panel rect. Inverse of `complex_at_pixel_f64`.
-    fn complex_screen_pos(&self, c: (f64, f64), rect: egui::Rect, ppp: f64) -> egui::Pos2 {
+    pub(crate) fn complex_screen_pos(&self, c: (f64, f64), rect: egui::Rect, ppp: f64) -> egui::Pos2 {
         let (px, py) = self.viewport.pixel_of_f64(c);
         egui::pos2(
             rect.min.x + (px / ppp) as f32,
