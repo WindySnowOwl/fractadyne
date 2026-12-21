@@ -194,6 +194,8 @@ pub fn is_decimal_literal(t: &str) -> bool {
     i == b.len()
 }
 
+mod expr;
+pub use expr::*;
 /// Working precision for expression arithmetic: enough bits to hold every digit typed, with
 /// headroom for division rounding, but never below `floor` (a caller passing the target zoom's
 /// precision keeps an inexact rational usable at that depth).
