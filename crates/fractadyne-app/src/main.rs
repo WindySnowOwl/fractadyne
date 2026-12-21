@@ -875,7 +875,7 @@ impl FractadyneApp {
 
     /// Refresh the cached minimap thumbnail if its key (formula / palette / method)
     /// changed. No-op when the minimap is hidden.
-    fn update_minimap(
+    pub(crate) fn update_minimap(
         &mut self,
         ctx: &egui::Context,
         gpu: &Option<(eframe::wgpu::Device, eframe::wgpu::Queue)>,
