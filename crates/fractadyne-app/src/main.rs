@@ -834,7 +834,7 @@ impl FractadyneApp {
     /// `from_stops` produces `Linear`/`Rgb` segments with centered midpoints, and that is exactly
     /// what the old stop-walking path rendered. `a_legacy_stop_session_migrates_without_moving`
     /// asserts it rather than trusting the argument.
-    fn rebuild_segments_from_palette(&mut self) {
+    pub(crate) fn rebuild_segments_from_palette(&mut self) {
         if self.coloring.custom_palette.is_empty() {
             self.coloring.custom_segments.clear();
             return;
@@ -863,7 +863,7 @@ impl FractadyneApp {
     }
 
     /// The custom gradient the editor mutates. `None` when there is none (a preset is showing).
-    fn editable_gradient(&self) -> Option<fractadyne_color::segment::Gradient> {
+    pub(crate) fn editable_gradient(&self) -> Option<fractadyne_color::segment::Gradient> {
         (!self.coloring.custom_segments.is_empty()).then(|| self.custom_gradient())
     }
 
@@ -872,7 +872,7 @@ impl FractadyneApp {
     /// ⚠The stop list is kept in sync so a session stays readable by a build that predates P1, and
     /// so "Convert to editable stops" and `.ggr` export have something to read. It is DERIVED —
     /// nothing reads it back while segments exist.
-    fn store_segments(&mut self, g: &fractadyne_color::segment::Gradient) {
+    pub(crate) fn store_segments(&mut self, g: &fractadyne_color::segment::Gradient) {
         self.coloring.custom_segments = g
             .segments
             .iter()
@@ -893,7 +893,7 @@ impl FractadyneApp {
 
     /// Store a gradient as segments (the lossless path), and keep a stop-list approximation beside
     /// it so "Convert to editable stops" has something to hand the editor.
-    fn set_custom_segments(&mut self, g: &fractadyne_color::segment::Gradient) {
+    pub(crate) fn set_custom_segments(&mut self, g: &fractadyne_color::segment::Gradient) {
         self.coloring.custom_segments = g
             .segments
             .iter()
@@ -915,7 +915,7 @@ impl FractadyneApp {
         self.coloring.palette_rev = self.coloring.palette_rev.wrapping_add(1);
     }
 
-    fn custom_gradient(&self) -> fractadyne_color::segment::Gradient {
+    pub(crate) fn custom_gradient(&self) -> fractadyne_color::segment::Gradient {
         use fractadyne_color::segment::Gradient;
         // ⭐**Since P1 the SEGMENTS are the custom gradient.** Every path that can reach the editor
         // — session load, the GUI imports, paste, preset copy — calls
@@ -951,7 +951,7 @@ impl FractadyneApp {
     }
 
     /// The given preset's stops as editable `[pos, r, g, b]` rows (to seed the editor).
-    fn preset_as_stops(&self, idx: usize) -> Vec<[f32; 4]> {
+    pub(crate) fn preset_as_stops(&self, idx: usize) -> Vec<[f32; 4]> {
         fractadyne_color::PRESETS[idx.min(fractadyne_color::PRESETS.len() - 1)]
             .stops
             .iter()
