@@ -828,7 +828,7 @@ impl FractadyneApp {
     /// disabled while dual was on). Naming the three states directly is what lets the picker
     /// present them as one choice — and one choice is what can be worded to explain that a Julia
     /// set is a point of the parameter plane rather than a separate fractal.
-    fn show_mode(&self) -> ShowMode {
+    pub(crate) fn show_mode(&self) -> ShowMode {
         show_mode_of(self.dual, self.julia_mode)
     }
 
@@ -839,7 +839,7 @@ impl FractadyneApp {
     /// means" is exactly how the old toolbar/menu pair drifted apart. `julia_mode` is also
     /// NORMALIZED here (cleared when entering dual), so the flag a session saves always matches
     /// the picture on screen; it used to keep a stale `true` underneath a dual view.
-    fn set_show_mode(&mut self, m: ShowMode) {
+    pub(crate) fn set_show_mode(&mut self, m: ShowMode) {
         if self.show_mode() == m {
             return;
         }
@@ -868,13 +868,13 @@ impl FractadyneApp {
 
     /// Depth that frames a minibrot of the given `log₂` size — the destination of a
     /// Newton-Raphson zoom.
-    fn atom_frame_log2mag(log2_size: f64) -> f64 {
+    pub(crate) fn atom_frame_log2mag(log2_size: f64) -> f64 {
         Viewport::REFERENCE_HEIGHT.log2() + Self::ATOM_FILL.log2() - log2_size
     }
 
     /// Jump to a Mandelbrot location (full-precision center strings + magnification),
     /// e.g. a famous-locations entry. Switches to Mandelbrot, single view.
-    fn goto_location(&mut self, cx: &str, cy: &str, mag: f64, name: &str, ctx: &egui::Context) {
+    pub(crate) fn goto_location(&mut self, cx: &str, cy: &str, mag: f64, name: &str, ctx: &egui::Context) {
         let (Some(x), Some(y)) =
             (fractadyne_core::parse_bf(cx), fractadyne_core::parse_bf(cy))
         else {
@@ -895,7 +895,7 @@ impl FractadyneApp {
     /// center's anchor so a deeper zoom re-derives it exactly ([`CenterExpr`]) — the opposite of
     /// [`goto_location`], whose entries are fixed decimals. Used by the [`EXPRESSION_POI`] menu: the
     /// cardioid bulb roots are transcendental, so a decimal would drift off the point at depth.
-    fn goto_expression(&mut self, re: &str, im: &str, mag: f64, name: &str, ctx: &egui::Context) {
+    pub(crate) fn goto_expression(&mut self, re: &str, im: &str, mag: f64, name: &str, ctx: &egui::Context) {
         let prec = fractadyne_core::precision_for_magnification(mag);
         let (Some(x), Some(y)) =
             (fractadyne_core::parse_bf_prec(re, prec), fractadyne_core::parse_bf_prec(im, prec))
@@ -925,7 +925,7 @@ impl FractadyneApp {
     /// Jump to a random interesting location: find a point on the set boundary by
     /// bisecting between an interior anchor and a random exterior direction, then zoom in
     /// a random amount. Boundary points are always detail-rich.
-    fn random_location(&mut self, ctx: &egui::Context) {
+    pub(crate) fn random_location(&mut self, ctx: &egui::Context) {
         let seed = ctx.input(|i| i.time).to_bits();
         let (cx, cy, mag) = random_boundary_location(seed);
         self.fractal = FractalKind::Mandelbrot;
@@ -949,7 +949,7 @@ impl FractadyneApp {
     /// EXPRESSION rather than its resolved decimal — so the user sees the exact `1/3` or
     /// `-0.5 + 0.25*cos(pi/4)` they typed, and Go re-preserves it. Falls back to the decimal once
     /// the center has been moved off the point (the expression alone would then be the wrong place).
-    fn open_goto(&mut self) {
+    pub(crate) fn open_goto(&mut self) {
         let on_expr = self.center_expr.as_ref().filter(|ce| {
             let p = self.viewport.precision;
             fractadyne_core::bf_sub(&self.viewport.center_x, &ce.res_re, p).is_zero()
@@ -972,7 +972,7 @@ impl FractadyneApp {
     }
 
     /// Apply the go-to-location dialog: parse + validate, then jump (recording history).
-    fn apply_goto(&mut self) {
+    pub(crate) fn apply_goto(&mut self) {
         // Zoom first: it sets the precision the coordinates are parsed at, so an inexact
         // rational like 37/100 carries enough digits to be viewed at the requested depth.
         // Clamp to a sane octave bound so a pasted absurd zoom can't request runaway precision.
