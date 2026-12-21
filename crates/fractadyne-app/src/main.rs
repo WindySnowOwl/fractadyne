@@ -813,7 +813,7 @@ impl FractadyneApp {
     /// expression at the precision the current magnification needs, so an exact landmark stays exact
     /// all the way down. Once the center is panned off the point, this is a two-comparison no-op and
     /// the plain center carries the exploration (the offset is materialized only when saving).
-    fn refresh_center_expr(&mut self) {
+    pub(crate) fn refresh_center_expr(&mut self) {
         let Some(ce) = self.center_expr.as_ref() else { return };
         // On-point iff the live center equals what the expression last produced (an exact-value
         // check via subtraction: a center-preserving zoom re-sizes the value but does not change it).
