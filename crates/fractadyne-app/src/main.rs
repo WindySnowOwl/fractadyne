@@ -787,7 +787,7 @@ pub(crate) use fractadyne_core::coloring::{
 impl FractadyneApp {
     /// Configure the view from `--render` CLI options (fractal / center / zoom / size
     /// / iterations / julia / palette). The actual render happens on the first frame.
-    fn apply_cli_render(&mut self, args: &[String]) {
+    pub(crate) fn apply_cli_render(&mut self, args: &[String]) {
         let val = |name: &str| -> Option<&String> {
             args.iter().position(|a| a == name).and_then(|i| args.get(i + 1))
         };
