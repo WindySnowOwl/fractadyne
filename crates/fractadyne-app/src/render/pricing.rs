@@ -1815,3 +1815,7 @@ mod unread_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/render/pricing/price_weight_tests.rs"]
 mod price_weight_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/render/pricing/chunk_band_end_tests.rs"]
+mod chunk_band_end_tests;
