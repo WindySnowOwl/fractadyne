@@ -772,23 +772,23 @@ pub(crate) use fractadyne_core::coloring::{
 /// duotone / binary), the cycle-density & offset sliders, the two-color lo/hi endpoints, and the
 /// coloring method + its per-method params. `palette_editor_open` / `palette_rev` are the editor's
 /// transient UI + cache-invalidation companions; the rest persist via `SessionState`. (Phase 2a.)
-struct ColoringConfig {
+pub(crate) struct ColoringConfig {
     /// Selected palette: its position in `fractadyne_color::PRESETS` in THIS build. A runtime
     /// handle only; what is saved is the preset's id (`Palette::id`) and its old number.
-    palette_idx: usize,
+    pub(crate) palette_idx: usize,
     /// Color cycle density slider (0..1; mapped to a shader multiplier).
-    cycle: f32,
+    pub(crate) cycle: f32,
     /// "Divide iterations" (`1..=ITER_DIV_MAX`, 1 = off): the Smooth method's iteration count is
     /// divided by this before coloring. See [`smooth_color_rate`].
-    iter_div: u32,
+    pub(crate) iter_div: u32,
     /// Palette offset slider (0..1).
-    offset: f32,
+    pub(crate) offset: f32,
     /// Custom gradient (editor): stops as `[pos, r, g, b]` (DISPLAY-space RGB). When `use_custom_palette`
     /// is set, this overrides the preset selection.
-    custom_palette: Vec<[f32; 4]>,
+    pub(crate) custom_palette: Vec<[f32; 4]>,
     /// Read `custom_palette` as BANDS (flat, no interpolation) instead of gradient stops — what a
     /// Fractint `.map` import sets. See `fractadyne_color::import::MapPalette::bands`.
-    custom_palette_flat: bool,
+    pub(crate) custom_palette_flat: bool,
     /// A full segment gradient (a `.ggr` import), which WINS over `custom_palette` when non-empty.
     /// See `fractadyne_state::PaletteSegment` for why a stop list is not enough.
     ///
@@ -797,10 +797,10 @@ struct ColoringConfig {
     /// nothing: the UI responds and the picture does not, which is the most confusing failure
     /// available. The editor also refuses to pretend, showing a "Convert to editable stops" button
     /// that says what it discards instead of silently flattening the gradient on the first click.
-    custom_segments: Vec<fractadyne_state::PaletteSegment>,
-    use_custom_palette: bool,
+    pub(crate) custom_segments: Vec<fractadyne_state::PaletteSegment>,
+    pub(crate) use_custom_palette: bool,
     /// Palette editor window open (transient UI).
-    palette_editor_open: bool,
+    pub(crate) palette_editor_open: bool,
     /// ⭐⭐**P3′: the selection the whole editor is organized around.** Before it, every parameter
     /// of every segment was resident at once — 6 segments × 3 widgets — so nothing could be drawn
     /// large enough to read, which is what made the editor hard to use. The stop and the segment
@@ -809,8 +809,8 @@ struct ColoringConfig {
     /// the other to match via `segment_for_stop`.
     /// ⚠Transient, and clamped against the live stop count on every frame — an import can shorten
     /// the gradient under a stale index.
-    sel_stop: usize,
-    sel_segment: usize,
+    pub(crate) sel_stop: usize,
+    pub(crate) sel_segment: usize,
     /// Which marker the pointer grabbed, for the length of one drag. `None` between drags, and set
     /// only on `drag_started` — re-hit-testing every frame would let a fast drag hand the pointer
     /// to whichever marker it swept past.
@@ -820,11 +820,11 @@ struct ColoringConfig {
     /// so hit-testing where it currently is grabs the neighboring stop, or, on a gradient with
     /// few widely-spaced stops, nothing at all, which cancels the drag silently. That was the
     /// reported "drag points sometimes hang up where they stop moving".
-    drag_stop: Option<usize>,
+    pub(crate) drag_stop: Option<usize>,
     /// Which Bézier control point the pointer grabbed on the curve canvas (0 or 1), for the
     /// length of one drag. Latched from the press origin like `drag_stop`, and for the same
     /// reason.
-    drag_handle: Option<u8>,
+    pub(crate) drag_handle: Option<u8>,
     /// A rotation drag in progress: the gradient position the pointer grabbed, and the segments as
     /// they were when it did.
     ///
@@ -839,16 +839,16 @@ struct ColoringConfig {
     /// into hundreds of segments. Rotating the ORIGINAL by the total delta splits at most once, no
     /// matter how long the drag lasts. ⚠Latched from the PRESS ORIGIN for the same reason
     /// `drag_stop` is.
-    rot_drag: Option<RotDrag>,
+    pub(crate) rot_drag: Option<RotDrag>,
     /// An eyedropper pick in progress: sample the screen under the OS cursor until the user
     /// clicks or presses Escape. `None` when not picking.
     ///
     /// ⭐The colors people want in a palette are usually somewhere ELSE — a photo, another
     /// fractal program, a palette on a web page — so this reaches outside our own window.
-    eyedrop: Option<crate::eyedropper::Pick>,
+    pub(crate) eyedrop: Option<crate::eyedropper::Pick>,
     /// Which color field asked for the pick, if not the selected stop. The sampled color is
     /// handed back through `Ui` memory at `<id>.with("picked")`.
-    eyedrop_into: Option<egui::Id>,
+    pub(crate) eyedrop_into: Option<egui::Id>,
     /// Keep the gradient SEAMLESS: the color at 1.0 held equal to the color at 0.0.
     ///
     /// ⭐The renderer takes `fract()` of the palette coordinate, so 1 and 0 are adjacent pixels on
@@ -857,192 +857,192 @@ struct ColoringConfig {
     /// otherwise re-open the seam silently.
     /// ⚠Transient by design: the fix lives in the COLORS, which persist. A stored flag would
     /// claim authority over a gradient that may since have been edited elsewhere.
-    seamless: bool,
+    pub(crate) seamless: bool,
     /// Show the gradient as a RING rather than a bar.
     ///
     /// ⭐A palette is *cycled*, so it is topologically a circle: the ring is the only view in which
     /// the seam — the `1.0 → 0.0` join the renderer crosses on every sweep — is visible at all. A
     /// gradient that looks fine on a bar can have a hard edge there.
-    ring_view: bool,
+    pub(crate) ring_view: bool,
     /// The name in the Save field (transient; the saved copy carries its own).
-    gradient_name: String,
+    pub(crate) gradient_name: String,
     /// What **Cancel** restores. Captured the first frame the editor is open and cleared when it
     /// closes, so it is always "as it was when you opened it" rather than "as of some earlier edit".
-    editor_baseline: Option<GradientBaseline>,
+    pub(crate) editor_baseline: Option<GradientBaseline>,
     /// Gradient editor's "Paste…" section: expanded, the pasted text, and the last result
     /// message. Session-transient by design — a half-typed import is not worth persisting.
-    paste_open: bool,
-    paste_text: String,
-    paste_msg: Option<String>,
+    pub(crate) paste_open: bool,
+    pub(crate) paste_text: String,
+    pub(crate) paste_msg: Option<String>,
     /// Gradients read from an imported `.ugr`, waiting for the user to pick one.
     ///
     /// ⭐A `.ugr` holds MANY named gradients, so import cannot mean "load the gradient" the way
     /// `.map` can — it has to present a list. Transient by design: once a choice is applied it
     /// lives in `custom_palette` like any other, and a half-finished import is not worth
     /// persisting.
-    ugr_choices: Vec<fractadyne_color::import::UgrGradient>,
-    ugr_file: String,
+    pub(crate) ugr_choices: Vec<fractadyne_color::import::UgrGradient>,
+    pub(crate) ugr_file: String,
     /// Bumps on every gradient/duotone edit so caches (e.g. the minimap thumbnail) refresh (transient).
-    palette_rev: u32,
+    pub(crate) palette_rev: u32,
     /// The gradient a palette picker is previewing, shown in place of the chosen palette while the
     /// pointer rests on its row (transient). See [`crate::palette_preview`].
-    palette_preview: crate::palette_preview::PalettePreview,
+    pub(crate) palette_preview: crate::palette_preview::PalettePreview,
     /// The inside's palette the palette browser is previewing while it chooses for the inside
     /// (transient): the screen shows it in place of `interior_palette`, exports never do.
-    interior_preview: crate::palette_preview::InsidePreview,
+    pub(crate) interior_preview: crate::palette_preview::InsidePreview,
     /// Two-color palette modes sharing the `lo`/`hi` colors (DISPLAY-space RGB), overriding preset/custom:
     /// **duotone** maps the value to a smooth `lo → hi → lo` ramp; **binary** paints a flat `hi`
     /// exterior with a flat `lo` interior (just in-set vs out-of-set).
-    use_duotone: bool,
-    use_binary: bool,
-    duotone_lo: [f32; 3],
-    duotone_hi: [f32; 3],
+    pub(crate) use_duotone: bool,
+    pub(crate) use_binary: bool,
+    pub(crate) duotone_lo: [f32; 3],
+    pub(crate) duotone_hi: [f32; 3],
     /// Coloring method (smooth / stripe / triangle-ineq / orbit-trap / distance / decomposition).
-    color_method: ColorMethod,
-    stripe_freq: f32,
+    pub(crate) color_method: ColorMethod,
+    pub(crate) stripe_freq: f32,
     /// Stripe average over the tail only — an exponential window over the last `stripe_tail_len`
     /// iterations instead of the whole orbit; restores stripe contrast at extreme depth. Persisted.
-    stripe_tail: bool,
-    stripe_tail_len: u32,
+    pub(crate) stripe_tail: bool,
+    pub(crate) stripe_tail_len: u32,
     /// The orbit-shape method's kind (coloring plan F3). Persisted.
-    orbit_shape: fractadyne_core::coloring::ShapeKind,
+    pub(crate) orbit_shape: fractadyne_core::coloring::ShapeKind,
     /// Its tail window, as the stripe's ([`Self::lane_tail`]): the last `shape_tail_len`
     /// iterations weigh most. Off by default. Persisted.
-    shape_tail: bool,
-    shape_tail_len: u32,
-    trap_type: TrapType,
+    pub(crate) shape_tail: bool,
+    pub(crate) shape_tail_len: u32,
+    pub(crate) trap_type: TrapType,
     /// Where the trap sits, turned and sized (coloring plan F4), as set: the panel's rows edit it.
     /// What the iteration measures is [`ColoringConfig::trap`], which drops what the shape ignores.
     /// Persisted.
-    trap_place: TrapPlace,
+    pub(crate) trap_place: TrapPlace,
     /// The inside's own trap, when the trap method's inside is colored by a trap: its shape, or
     /// `None` for the method's trap. Effective only then ([`ColoringConfig::inside_trap_on`]).
     /// Persisted, with its placement.
-    interior_trap: Option<TrapType>,
-    interior_trap_place: TrapPlace,
+    pub(crate) interior_trap: Option<TrapType>,
+    pub(crate) interior_trap_place: TrapPlace,
     /// Cycle the sine wave trap's phase (the method's and the inside's) over time, at the palette's
     /// Speed (`advance_palette_anim`). Persisted.
-    trap_phase_anim: bool,
+    pub(crate) trap_phase_anim: bool,
     /// The view's trap outline (coloring plan F4, part 4): the drawing an Outline trap, the
     /// method's or the inside's, measures from ([`ColoringConfig::outline_for`]), the same drawing
     /// packed for the GPU (built once per drawing), and what it was loaded from. Persisted, as
     /// its text and name ([`ColoringConfig::set_outline`]).
-    trap_outline: Option<std::sync::Arc<fractadyne_core::outline::Outline>>,
-    trap_outline_gpu: Option<std::sync::Arc<fractadyne_gpu::OutlineGpu>>,
-    trap_outline_name: String,
+    pub(crate) trap_outline: Option<std::sync::Arc<fractadyne_core::outline::Outline>>,
+    pub(crate) trap_outline_gpu: Option<std::sync::Arc<fractadyne_gpu::OutlineGpu>>,
+    pub(crate) trap_outline_name: String,
     /// The trap's tail (coloring plan F4, part 5): its hits aged by their distance from the orbit's
     /// end, the method's trap and the inside's alike ([`ColoringConfig::trap`]), and its length in
     /// iterations. Persisted.
-    trap_tail: bool,
-    trap_tail_len: u32,
+    pub(crate) trap_tail: bool,
+    pub(crate) trap_tail_len: u32,
     /// What colors the inside of the set (coloring plan B5); `None`: the method's own
     /// (`InteriorMode::of_method`: the orbit trap its trap, every other method one color), so a view
     /// that never chose keeps its look whichever method it takes. Persisted.
-    interior: Option<InteriorMode>,
+    pub(crate) interior: Option<InteriorMode>,
     /// The interior palette, a preset; `None`: the outside palette. Persisted by its id.
-    interior_palette: Option<usize>,
+    pub(crate) interior_palette: Option<usize>,
     /// The color of a solid inside, display-space RGB (C1): every palette's but Duotone's and
     /// Binary's, which keep their dark color there. Persisted.
-    interior_color: [f32; 3],
+    pub(crate) interior_color: [f32; 3],
     /// Fit the inside's palette to the trap values measured inside the set (C4, "Fit to the
     /// inside's range"): `Perf::inside_pal`. Persisted.
-    interior_fit: bool,
+    pub(crate) interior_fit: bool,
     /// What shades the period's colors when the period colors the inside (coloring plan D3), and
     /// how much, 0 (flat) to 1. Persisted.
-    period_shade: PeriodShade,
-    period_strength: f32,
+    pub(crate) period_shade: PeriodShade,
+    pub(crate) period_strength: f32,
     /// Anti-alias the palette (C8): the distance-sized footprint ([`FractadyneApp::palette_aa`]).
     /// Persisted.
-    palette_aa: bool,
+    pub(crate) palette_aa: bool,
     /// The palette's brightness, contrast and saturation, applied to every baked palette that
     /// colors a picture ([`FractadyneApp::bake_palette`]). Persisted.
-    palette_adjust: fractadyne_color::adjust::PaletteAdjust,
+    pub(crate) palette_adjust: fractadyne_color::adjust::PaletteAdjust,
     /// Blend in OKLab (coloring plan C7): every palette that colors a picture baked with its RGB
     /// segments blended in OKLab ([`FractadyneApp::bake_palette`]). Persisted.
-    palette_oklab: bool,
+    pub(crate) palette_oklab: bool,
     /// The dual view's Julia pane on the Mandelbrot pane's palette map, one iteration on (C11,
     /// [`FractadyneApp::julia_linked`]). Persisted.
-    julia_linked: bool,
+    pub(crate) julia_linked: bool,
     /// Auto-normalize the palette cycle to the frame's escape-value range on export (`--normalize`).
     /// At extreme depth the smooth-iter counts are ~1e5–1e6 and a fixed `cycle` aliases a correct
     /// escape field into speckle; normalize maps the range to `cycle`-many palette sweeps. Export
     /// path only (transient; not persisted). See `render_export_normalized`.
-    normalize: bool,
+    pub(crate) normalize: bool,
     /// LIVE auto-normalization: when a settled deep frame's escaped smooth-iter RANGE (read back
     /// from the GPU escape-range counters) is huge, remap the palette so the range spans
     /// `0.5 + cycle·6` sweeps — the live analog of `--normalize`, killing the "noise pools"
     /// a fixed cycle makes of dense 1e5-scale escape fields. Only active for the Smooth method
     /// and only past a range threshold, so ordinary views keep classic coloring. Persisted.
-    normalize_live: bool,
+    pub(crate) normalize_live: bool,
     /// Fit the palette to the measured escape range REGARDLESS of whether the view aliases — the
     /// range-fit half of what users mean by "normalize". `normalize_live` above is a Nyquist
     /// aliasing guard and declines on a smooth view by design; this asks for the remap outright.
     /// Still needs a valid measured range, so it does nothing until a reading lands. Persisted.
-    normalize_fit: bool,
+    pub(crate) normalize_fit: bool,
     /// The palette map's curve (coloring plan C2), wherever normalization is active (live or
     /// `--normalize`): escape values crowd towards the high end at depth, so a linear map spends
     /// most of the palette on a thin shell. Log is what "Log color scale" was. Persisted.
-    transfer: fractadyne_core::coloring::Transfer,
+    pub(crate) transfer: fractadyne_core::coloring::Transfer,
     /// How the palette continues past its end, and the flat bands a palette cycle is cut into (0:
     /// none), coloring plan C2. Persisted.
-    wrap: fractadyne_core::coloring::Wrap,
-    steps: u32,
+    pub(crate) wrap: fractadyne_core::coloring::Wrap,
+    pub(crate) steps: u32,
     /// The Smooth method's band texture and its strength (coloring plan E1): a statistic of each
     /// orbit moves the band edges along its texture ([`fractadyne_core::coloring::BandTexture`]); the
     /// frame then accumulates it ([`ColoringConfig::orbit_stats_with`]). Persisted.
-    band_texture: fractadyne_core::coloring::BandTexture,
-    band_texture_amount: f32,
+    pub(crate) band_texture: fractadyne_core::coloring::BandTexture,
+    pub(crate) band_texture_amount: f32,
     /// The band texture only near the set (coloring plan E2): the distance in output pixels over
     /// which it fades into plain bands, 0 everywhere. Persisted.
-    band_texture_near: f32,
+    pub(crate) band_texture_near: f32,
     /// The Smooth method's statistic layer (coloring plan E3): a gray from an orbit statistic merged
     /// over the palette's colors by a blend mode, at a contrast and an opacity
     /// ([`fractadyne_gpu::StatLayering`]); the frame then accumulates the statistic
     /// ([`ColoringConfig::orbit_stats_with`]). Persisted.
-    stat_layer: fractadyne_core::coloring::BandTexture,
-    stat_layer_blend: fractadyne_core::coloring::BlendMode,
-    stat_layer_contrast: f32,
-    stat_layer_opacity: f32,
+    pub(crate) stat_layer: fractadyne_core::coloring::BandTexture,
+    pub(crate) stat_layer_blend: fractadyne_core::coloring::BlendMode,
+    pub(crate) stat_layer_contrast: f32,
+    pub(crate) stat_layer_opacity: f32,
     /// The Smooth method's statistic bump (coloring plan E4): a statistic read as a height, its
     /// slope lit by the relief light ([`fractadyne_gpu::StatBump`]); the frame then accumulates the
     /// statistic. Persisted.
-    stat_bump: fractadyne_core::coloring::BandTexture,
-    stat_bump_height: f32,
+    pub(crate) stat_bump: fractadyne_core::coloring::BandTexture,
+    pub(crate) stat_bump_height: f32,
     /// The Smooth method's gloss (coloring plan E5): a statistic's gray scaling the relief light's
     /// highlight ([`fractadyne_gpu::StatGloss`]); the frame then accumulates the statistic, as the
     /// bump's does, whether or not the highlight is drawn. Persisted.
-    stat_gloss: fractadyne_core::coloring::BandTexture,
-    stat_gloss_amount: f32,
+    pub(crate) stat_gloss: fractadyne_core::coloring::BandTexture,
+    pub(crate) stat_gloss_amount: f32,
     /// The colorings by the escaping orbit's angle, over any method (coloring plan D1): Angle phase
     /// in palette cycles a turn (0 off), Binary decomposition and how much it darkens its half
     /// ([`Self::angle_coloring`]). Any of them, and the rays, has the frame carry the final angle.
     /// Persisted.
-    angle_phase: f32,
-    binary_decomposition: bool,
-    binary_strength: f32,
+    pub(crate) angle_phase: f32,
+    pub(crate) binary_decomposition: bool,
+    pub(crate) binary_strength: f32,
     /// The rays among the equipotential lines (coloring plan D1). An effect by its place in the panel
     /// (beside [`EffectsConfig::grid`], whose settings it shares), here because the iteration carries
     /// the final angle for it. Persisted.
-    rays: bool,
+    pub(crate) rays: bool,
     /// Equalize colors (coloring plan C6): the share of histogram coloring, 0 to 1, mixed into the
     /// fitted map wherever the Smooth palette is normalized ([`FractadyneApp::norm_map_for`]): each
     /// color then takes about the same area of the picture. 0 is the fitted map alone. Persisted.
-    equalize: f32,
+    pub(crate) equalize: f32,
     /// What a harness's comparison render accumulates instead of the session's own choice: the
     /// coloring matrix's `gbuffer` check sets it around building ONE request and clears it at once.
     /// The method's own statistic is added regardless ([`Self::orbit_stats`]). Transient: never
     /// stored, never set by the UI.
-    orbit_stats_override: Option<StatSet>,
+    pub(crate) orbit_stats_override: Option<StatSet>,
     /// The coloring hook (coloring plan B10): a WGSL `custom_color` colors the view in place of the
     /// method, and the statistics it reads are accumulated whatever the method.
-    hook: coloring_hook::HookState,
+    pub(crate) hook: coloring_hook::HookState,
 }
 
 impl ColoringConfig {
     /// The orbit trap the iteration measures: the shape and its placement as the shape uses it
     /// (coloring plan F4). Every key, BLA lane and GPU request takes this, never the raw setting, so
     /// a turn or size the shape ignores re-iterates nothing.
-    fn trap(&self) -> Trap {
+    pub(crate) fn trap(&self) -> Trap {
         let t = Trap::new(self.trap_type, self.trap_place);
         let t = match self.interior_trap {
             Some(shape) if self.inside_trap_on(self.color_method) => t.with_inside(shape, self.interior_trap_place),
@@ -1053,7 +1053,7 @@ impl ColoringConfig {
     }
 
     /// The Smooth method's band texture as the GPU draws it (E1, E2).
-    fn band_texturing(&self) -> fractadyne_gpu::BandTexturing {
+    pub(crate) fn band_texturing(&self) -> fractadyne_gpu::BandTexturing {
         fractadyne_gpu::BandTexturing {
             texture: self.band_texture,
             amount: self.band_texture_amount,
@@ -1062,7 +1062,7 @@ impl ColoringConfig {
     }
 
     /// The Smooth method's statistic layer as the GPU draws it (E3).
-    fn stat_layering(&self) -> fractadyne_gpu::StatLayering {
+    pub(crate) fn stat_layering(&self) -> fractadyne_gpu::StatLayering {
         fractadyne_gpu::StatLayering {
             statistic: self.stat_layer,
             blend: self.stat_layer_blend,
@@ -1072,17 +1072,17 @@ impl ColoringConfig {
     }
 
     /// The Smooth method's statistic bump as the GPU draws it (E4).
-    fn stat_bumping(&self) -> fractadyne_gpu::StatBump {
+    pub(crate) fn stat_bumping(&self) -> fractadyne_gpu::StatBump {
         fractadyne_gpu::StatBump { statistic: self.stat_bump, height: self.stat_bump_height }
     }
 
     /// The Smooth method's gloss as the GPU draws it (E5).
-    fn stat_glossing(&self) -> fractadyne_gpu::StatGloss {
+    pub(crate) fn stat_glossing(&self) -> fractadyne_gpu::StatGloss {
         fractadyne_gpu::StatGloss { statistic: self.stat_gloss, amount: self.stat_gloss_amount }
     }
 
     /// The angle colorings as the GPU draws them (D1).
-    fn angle_coloring(&self) -> fractadyne_gpu::AngleColoring {
+    pub(crate) fn angle_coloring(&self) -> fractadyne_gpu::AngleColoring {
         fractadyne_gpu::AngleColoring {
             phase: self.angle_phase,
             binary: if self.binary_decomposition { self.binary_strength } else { 0.0 },
@@ -1090,11 +1090,11 @@ impl ColoringConfig {
     }
 
     /// The view's outline, when `trap` (the method's or the inside's) measures from it.
-    fn outline_for(&self, trap: Trap) -> Option<std::sync::Arc<fractadyne_core::outline::Outline>> {
+    pub(crate) fn outline_for(&self, trap: Trap) -> Option<std::sync::Arc<fractadyne_core::outline::Outline>> {
         self.trap_outline.clone().filter(|_| trap.uses_outline())
     }
     /// [`Self::outline_for`], packed for the GPU.
-    fn outline_gpu_for(&self, trap: Trap) -> Option<std::sync::Arc<fractadyne_gpu::OutlineGpu>> {
+    pub(crate) fn outline_gpu_for(&self, trap: Trap) -> Option<std::sync::Arc<fractadyne_gpu::OutlineGpu>> {
         self.trap_outline_gpu.clone().filter(|_| trap.uses_outline())
     }
     /// ⭐What one step of a live frame in `mode` costs in plain steps (the live half of the trap
@@ -1124,7 +1124,7 @@ impl ColoringConfig {
         self.trap_outline.is_some() && self.trap().uses_outline()
     }
     /// Make `outline` the view's, under `name` (a file's or a text's); `None` clears it.
-    fn set_outline(&mut self, outline: Option<fractadyne_core::outline::Outline>, name: String) {
+    pub(crate) fn set_outline(&mut self, outline: Option<fractadyne_core::outline::Outline>, name: String) {
         self.trap_outline_gpu = outline.as_ref().map(|o| std::sync::Arc::new(fractadyne_gpu::OutlineGpu::of(o)));
         self.trap_outline = outline.map(std::sync::Arc::new);
         self.trap_outline_name = name;
@@ -1144,7 +1144,7 @@ impl ColoringConfig {
     /// none of the frame's rules, but every key and every check of the reference's BLA lanes must
     /// ask with the frame's own band, or a trap-shape change under a stripe frame would leave a
     /// stale trap lane for the switch to find.
-    fn orbit_stats(&self, mode: RenderMode) -> StatSet {
+    pub(crate) fn orbit_stats(&self, mode: RenderMode) -> StatSet {
         self.orbit_stats_of(self.color_method, mode)
     }
     /// What a frame colored with `method` would accumulate in `mode`, everything else as it is: the
@@ -1294,7 +1294,7 @@ impl ColoringConfig {
     /// only joins a frame that already accumulates one. The walks in passes and band BLA refuse
     /// such a frame (their state carries no statistics), and so do the corrector and the normalized
     /// export, which patch and read the main lane, and beside it the final angle alone.
-    fn accumulates_as_it_runs(&self) -> bool {
+    pub(crate) fn accumulates_as_it_runs(&self) -> bool {
         self.orbit_stats(RenderMode::Direct).accumulates()
     }
 }
