@@ -979,7 +979,7 @@ impl FractadyneApp {
     ///
     /// ⚠**No model change lives here.** Every edit goes through the same `Gradient` operations P1
     /// introduced, so the editor must not move a pixel of any existing gradient.
-    fn palette_editor_window(&mut self, ctx: &egui::Context) {
+    pub(crate) fn palette_editor_window(&mut self, ctx: &egui::Context) {
         self.poll_eyedropper(ctx);
         if !self.coloring.palette_editor_open {
             // A pick cannot outlive the window it feeds — otherwise the overlay would keep the
@@ -3020,7 +3020,7 @@ impl FractadyneApp {
     /// ⭐**It restores the baseline wholesale**, the palette MODE included: opening the editor on a
     /// preset, the duotone ramp or Binary copies it in as a custom gradient, so putting back only
     /// the gradient would strand the view on a custom palette the user canceled out of.
-    fn cancel_gradient_edit(&mut self) {
+    pub(crate) fn cancel_gradient_edit(&mut self) {
         if let Some(b) = self.coloring.editor_baseline.clone() {
             self.coloring.custom_segments = b.segments;
             self.coloring.custom_palette = b.palette;
@@ -3041,7 +3041,7 @@ impl FractadyneApp {
     /// ⚠The baseline is dropped whenever the window closes — by ✕, by Cancel, by OK — so the next
     /// open captures the state as it is THEN. A baseline that outlived one session of the window
     /// would make Cancel undo edits the user had already accepted by closing it.
-    fn close_gradient_editor(&mut self) {
+    pub(crate) fn close_gradient_editor(&mut self) {
         self.coloring.palette_editor_open = false;
         self.coloring.editor_baseline = None;
         self.coloring.drag_stop = None;
