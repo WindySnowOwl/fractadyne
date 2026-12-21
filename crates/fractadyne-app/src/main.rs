@@ -845,13 +845,13 @@ pub(crate) use fractadyne_core::coloring::{
 impl FractadyneApp {
     /// Forget view `view`'s worker samples: a run starts or stops. The job in flight, if it is this
     /// view's, is canceled; its answer arrives under the old run id and is dropped.
-    fn accum_worker_reset(&mut self, view: usize) {
+    pub(crate) fn accum_worker_reset(&mut self, view: usize) {
         let job = self.perf.accum_worker_stop(view);
         self.cancel_worker_job(job);
     }
 
     /// Cancels the worker's job (view, run), if there is one.
-    fn cancel_worker_job(&self, job: Option<(usize, u64)>) {
+    pub(crate) fn cancel_worker_job(&self, job: Option<(usize, u64)>) {
         if let (Some((v, run)), Some(w)) = (job, &self.gpu_worker) {
             w.cancel(v, run);
         }
@@ -859,7 +859,7 @@ impl FractadyneApp {
 
     /// Give the worker its next sample of view `view`'s run, when it is idle and the run has a
     /// settled frame to render from.
-    fn dispatch_worker_sample(&mut self, view: usize) {
+    pub(crate) fn dispatch_worker_sample(&mut self, view: usize) {
         if self.perf.worker_job.is_some()
             || self.perf.accum_template[view].is_none()
             || !self.gpu_worker.as_ref().is_some_and(|w| w.alive())
@@ -913,7 +913,7 @@ impl FractadyneApp {
     /// not be retried in a loop. `--worker-gpu` pins the worker, and the setting is then left alone.
     /// Off for tasks other than `--shot`, the same stance as `accumulation_allowed`: harnesses stay
     /// on one GPU whatever the session says.
-    fn drive_worker_setting(&mut self, ctx: &egui::Context) {
+    pub(crate) fn drive_worker_setting(&mut self, ctx: &egui::Context) {
         if self.worker_pinned {
             return;
         }
@@ -998,7 +998,7 @@ impl FractadyneApp {
 
     /// Size the reference the second device `w` may copy (`gpu_worker::reference_budget`) from its
     /// card's memory. Test hook: `FRACTADYNE_WORKER_REF_BUDGET_MB=n` sets it.
-    fn worker_budget_for(w: &gpu_worker::Worker, same_card: bool) -> u64 {
+    pub(crate) fn worker_budget_for(w: &gpu_worker::Worker, same_card: bool) -> u64 {
         let vram = crate::sysinfo::gpu_vram_bytes(Some(&w.adapter));
         let hook = std::env::var_os("FRACTADYNE_WORKER_REF_BUDGET_MB")
             .map(|_| crate::tunables::env_parse::<u64>("FRACTADYNE_WORKER_REF_BUDGET_MB", 0))
@@ -1019,7 +1019,7 @@ impl FractadyneApp {
 
     /// Open the cards `--render … --gpus SPEC` names beside the window's (`export_extra`). Vulkan
     /// only, as the setting opens them. A card that will not open is logged and left out.
-    fn open_export_cards(&mut self, window: &eframe::wgpu::AdapterInfo) {
+    pub(crate) fn open_export_cards(&mut self, window: &eframe::wgpu::AdapterInfo) {
         let args = effective_args();
         let Some(spec) = args.windows(2).find(|w| w[0] == crate::farm::local::FLAG).map(|w| w[1].clone()) else { return };
         let gpus = match crate::farm::local::parse_gpus(&spec) {
@@ -1064,7 +1064,7 @@ impl FractadyneApp {
 
     /// Collect the worker's finished jobs: a current run's sample waits to fold; a failed or
     /// canceled one gives its index back; an old run's is dropped. A lost worker is dropped.
-    fn pump_worker(&mut self) {
+    pub(crate) fn pump_worker(&mut self) {
         self.pump_live();
         let Some(w) = self.gpu_worker.as_ref() else { return };
         while let Some(d) = w.try_recv() {
