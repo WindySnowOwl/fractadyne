@@ -21,11 +21,9 @@ use fractadyne_core::coloring::Lacks;
 mod commands;
 pub(crate) use commands::*;
 mod app;
-pub(crate) use app::*;
 mod settings;
 pub(crate) use settings::*;
 mod reveal;
-pub(crate) use reveal::*;
 
 /// How many recently used entries are kept (design §3.5).
 pub(crate) const RECENT_MAX: usize = 8;
@@ -118,7 +116,6 @@ pub(crate) fn cached_order(
     *cache = Some(OrderCache { key, query: query.to_string(), order: order.clone() });
     order
 }
-
 
 // ---- matching (design §3.4) -------------------------------------------------------------------
 
@@ -544,13 +541,6 @@ fn entry_row(ui: &mut egui::Ui, e: &Entry, selected: bool) -> egui::Response {
     );
     resp
 }
-
-// ---- the app's side -----------------------------------------------------------------------------
-
-
-// ---- the control panel's settings (stage A2, design §3.6, §4.7) ---------------------------------
-
-
 
 #[cfg(test)]
 #[path = "../../tests/unit/ui/command_palette/tests.rs"]
