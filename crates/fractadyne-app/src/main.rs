@@ -849,7 +849,7 @@ impl FractadyneApp {
     /// progression or reference build in flight, at the same `ss` as sample 0. Anything else
     /// withdraws the fold from `params` (the presented average is untouched) and retries next
     /// frame. Advances the sample count on a confirmed fold.
-    fn accum_confirm(
+    pub(crate) fn accum_confirm(
         &mut self,
         ctx: &egui::Context,
         view: usize,
@@ -1057,7 +1057,7 @@ impl FractadyneApp {
     /// the effects, and the AA level — and a palette picker's hover preview, which the screen shows
     /// in place of the chosen palette (`view_lut`; left out until 2026-11-19, the same stale
     /// average as the inside's). See `Perf::accum_sig`.
-    fn accum_color_sig(&self, view: usize) -> u64 {
+    pub(crate) fn accum_color_sig(&self, view: usize) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.chosen_color_sig(view).hash(&mut h);
