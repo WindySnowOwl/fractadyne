@@ -494,3 +494,38 @@ impl FractadyneApp {
         self.invalidate_refs();
     }
 }
+
+impl FractadyneApp {
+    /// Turn the main view by `deg` degrees, positive counterclockwise (design/view-rotation.md R4: the
+    /// keys and the Navigate dial), as a gesture: the view is in motion until it settles.
+    pub(crate) fn turn_view(&mut self, ctx: &egui::Context, deg: f64) {
+        self.viewport.rotation = fractadyne_core::wrap_rotation(self.viewport.rotation + deg);
+        self.view_turned(ctx);
+    }
+
+    /// The main view's rotation was just changed (the dial, the keys): stamp the motion clock as a
+    /// pan does, so the change renders as one and the view settles after it.
+    pub(crate) fn view_turned(&mut self, ctx: &egui::Context) {
+        self.pointer.settle_t[0] = ctx.input(|i| i.time);
+        self.schedule_repaint(ctx);
+    }
+
+    /// Reset the current view to the fractal's default (both panels in dual view).
+    pub(crate) fn reset_view(&mut self) {
+        let (cx, cy) = self.fractal.default_center();
+        self.viewport.reset_to(cx, cy);
+        if self.fractal == FractalKind::Life {
+            self.life_home();
+        }
+        if self.fractal == FractalKind::LSystem {
+            self.lsystem_home();
+        }
+        if self.dual {
+            self.julia_viewport.reset_to(0.0, 0.0);
+        }
+        self.center_expr = None; // home is a fixed default, not an expression anchor
+        self.pointer.zoom_vel = 0.0;
+        self.invalidate_refs();
+        self.record_nav();
+    }
+}
