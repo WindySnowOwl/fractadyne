@@ -763,12 +763,12 @@ pub(crate) use fractadyne_core::coloring::{
 
 /// Diameter of the precision reticle, in physical pixels. Kept modest: it is rendered live at the
 /// post-click magnification, and it has to be cheap enough to follow a moving cursor.
-const RETICLE_PX: u32 = 224;
+pub(crate) const RETICLE_PX: u32 = 224;
 
 /// How many frames at the opening of a glide report what was actually presented
 /// ([`Perf::glide_probe_left`]) — about a third of a second at 60 fps, which is the window the
 /// "goes black when pressing space" report is about.
-const GLIDE_PROBE_FRAMES: u32 = 20;
+pub(crate) const GLIDE_PROBE_FRAMES: u32 = 20;
 
 /// How much of the hand's movement the reticle's aim point takes while Shift is held: a quarter, so
 /// aiming is 4× finer than the cursor.
@@ -782,12 +782,12 @@ const GLIDE_PROBE_FRAMES: u32 = 20;
 /// down. ⭐Absolute rather than accumulated on purpose — an integrating version drifts away from
 /// the hand and can never be walked back, while this one is exactly reversible: return the cursor
 /// to where Shift was pressed and the aim returns with it.
-const RETICLE_AIM_GAIN: f32 = 0.25;
+pub(crate) const RETICLE_AIM_GAIN: f32 = 0.25;
 
 /// What part of the reticle's crosshair a pixel belongs to. `Core` and `Outline` take OPPOSITE
 /// inks, so the mark contrasts with its own edge as well as with the fractal under it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum ReticleMark {
+pub(crate) enum ReticleMark {
     None,
     Core,
     Outline,
@@ -799,7 +799,7 @@ enum ReticleMark {
 /// ⭐**The arms stop at `GAP` so the pixel under test is never painted over.** The whole purpose of
 /// the reticle is to show what is at that point; a crosshair that covers it defeats the feature.
 /// The ring is what marks it, which is also why the ring is worth having at all.
-fn reticle_mark(dx: f32, dy: f32, r: f32) -> ReticleMark {
+pub(crate) fn reticle_mark(dx: f32, dy: f32, r: f32) -> ReticleMark {
     const GAP: f32 = 9.0; // arms start here
     const RING: f32 = 5.0; // radius of the ring around the exact point
     const CORE: f32 = 1.0; // half-thickness of the mark (≈2 px wide)
@@ -828,21 +828,21 @@ mod reticle_mark_tests;
 
 /// What the draw phase saw under the cursor, for the update phase to render a reticle from.
 #[derive(Clone)]
-struct ReticleAt {
+pub(crate) struct ReticleAt {
     /// Full-precision complex point under the cursor. An f64 center is useless past ~1e240×, and
     /// the whole point of this feature is aiming at depth.
-    cx: fractadyne_core::BigFloat,
-    cy: fractadyne_core::BigFloat,
+    pub(crate) cx: fractadyne_core::BigFloat,
+    pub(crate) cy: fractadyne_core::BigFloat,
     /// Magnification to render the reticle AT — the view's, times the click factor, so what the
     /// reticle shows is literally what the click is about to give you.
-    log2mag: f64,
-    precision: usize,
+    pub(crate) log2mag: f64,
+    pub(crate) precision: usize,
     /// The AIM point in egui points — the damped position the click will take, which the bubble is
     /// placed beside and the connector line runs to.
-    screen: egui::Pos2,
+    pub(crate) screen: egui::Pos2,
     /// Where the hand actually is. Kept separately because [`RETICLE_AIM_GAIN`] holds the two
     /// apart, and a magnifier that does not show the user which of the two it obeys is a trap.
-    cursor: egui::Pos2,
+    pub(crate) cursor: egui::Pos2,
 }
 
 /// A nucleus solve started by a snapping click-to-zoom. Deliberately NOT [`FeatureSolve`]: that one
@@ -850,12 +850,12 @@ struct ReticleAt {
 /// the dialog's message line. A click has no dialog to report into and must never block, so it gets
 /// its own channel and fails silently — the user keeps the view the click gave them, which is a
 /// perfectly good answer, just not a snapped one.
-struct SnapSolve {
-    rx: std::sync::mpsc::Receiver<Option<fractadyne_core::Nucleus>>,
+pub(crate) struct SnapSolve {
+    pub(crate) rx: std::sync::mpsc::Receiver<Option<fractadyne_core::Nucleus>>,
     /// The view the click landed on. If the user has moved since, the answer is stale and is
     /// dropped rather than yanking them somewhere they have already left.
-    at_sig: u64,
-    started: Instant,
+    pub(crate) at_sig: u64,
+    pub(crate) started: Instant,
 }
 
 /// A feature solve (Go-to ▸ nearest minibrot / Misiurewicz) running OFF the UI thread.
@@ -868,17 +868,17 @@ struct SnapSolve {
 /// The worker runs only the pure `fractadyne-core` calls; everything that needs `&self` — the
 /// Newton-Raphson zoom target, the label, the navigation — happens on the main thread when the
 /// result arrives.
-struct FeatureSolve {
-    rx: std::sync::mpsc::Receiver<FeatureOutcome>,
-    started: Instant,
+pub(crate) struct FeatureSolve {
+    pub(crate) rx: std::sync::mpsc::Receiver<FeatureOutcome>,
+    pub(crate) started: Instant,
     /// The zoom the user asked to land at, carried across so the reply does not have to re-parse.
-    zoom_to: Option<f64>,
+    pub(crate) zoom_to: Option<f64>,
     /// Set when the requested depth is past what the solver can express, so the reply can say so
     /// instead of navigating to a depth the answer is not accurate for.
-    depth_capped: Option<f64>,
+    pub(crate) depth_capped: Option<f64>,
     /// The formula the search ran against, so the reply sizes the atom with the same family it was
     /// found in rather than with whatever is selected when it lands.
-    formula: u32,
+    pub(crate) formula: u32,
     /// Whether the Go-to dialog is waiting for this answer.
     ///
     /// ⛔**A solve with no dialog must not be judged by the dialog's state.** `poll_feature_solve`
@@ -886,11 +886,11 @@ struct FeatureSolve {
     /// `M` key, whose request never opens one: the answer was dropped on arrival, every time, with
     /// no jump and no message. It also decides where a FAILURE goes, since there is no message line
     /// to write into when nobody opened the dialog.
-    from_dialog: bool,
+    pub(crate) from_dialog: bool,
 }
 
 /// What a [`FeatureSolve`] worker computed.
-enum FeatureOutcome {
+pub(crate) enum FeatureOutcome {
     Nucleus(Option<fractadyne_core::Nucleus>),
     Misiurewicz {
         /// The pair used: detected from the orbit when the user left the boxes blank.
