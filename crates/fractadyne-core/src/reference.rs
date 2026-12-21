@@ -2923,6 +2923,8 @@ pub fn bla_iterate_power(
     }
 }
 
+mod scoring;
+pub use scoring::*;
 /// Iterations before escape (or `max_iter`) in **arbitrary precision** — ranks
 /// candidate references at deep zoom, where `orbit_length`'s `f64` coordinates would
 /// all collapse to the same value and make the ranking meaningless.
@@ -2934,7 +2936,7 @@ pub fn bla_iterate_power(
 /// build's end-to-end win once measured 1.07×: the pick's walks diluted the orbit build's
 /// 2.5–6.4×.)
 #[allow(clippy::too_many_arguments)]
-fn orbit_length_bf(
+pub(crate) fn orbit_length_bf(
     z0x: &BigFloat,
     z0y: &BigFloat,
     cx: &BigFloat,
@@ -3115,7 +3117,7 @@ fn orbit_length_probed(
 /// walking the whole budget (the pick's walk was 365 s of a 1e10000× render). Mandelbrot from
 /// `Z_0 = 0` only; otherwise the plain walk. Returns the length and whether a period was found.
 #[allow(clippy::too_many_arguments)]
-fn orbit_length_periodic(
+pub(crate) fn orbit_length_periodic(
     cx: &BigFloat,
     cy: &BigFloat,
     formula: u32,
@@ -3221,7 +3223,7 @@ fn orbit_length_gen<B: RefBackend>(
 /// dips (|Z| ~ 1e-71 in corpus 11–15, arbitrarily small deeper), and an `f64` sample would flush
 /// exactly the values the perturbation scorer's rebase test needs. Polynomial families only
 /// (no Phoenix two-term state — the callers gate on [`formula_power`]).
-fn orbit_length_bf_recorded(
+pub(crate) fn orbit_length_bf_recorded(
     z0x: &BigFloat,
     z0y: &BigFloat,
     cx: &BigFloat,
@@ -3250,7 +3252,7 @@ fn orbit_length_bf_recorded(
 const SCORE_POWER_MAX: usize = 8;
 
 /// `C(k, j)` for the `z^k + c` δ-step, `k ≤` [`SCORE_POWER_MAX`]: small integers, exact in `f64`.
-fn binom(k: usize, j: usize) -> f64 {
+pub(crate) fn binom(k: usize, j: usize) -> f64 {
     (0..j).fold(1.0, |acc, i| acc * (k - i) as f64 / (i + 1) as f64)
 }
 
@@ -3299,7 +3301,7 @@ const PERTURB_POST_REBASE_TRUST: u32 = 256;
 /// `dc` must be the EXACT bignum difference `c_cand − c_ref` rounded once to floatexp: the
 /// candidates agree in all leading bits, so `sub` at working precision is exact and the only
 /// loss is the single 53-bit rounding. Deterministic: a pure sequential loop, budgeted in steps.
-fn perturb_orbit_length(
+pub(crate) fn perturb_orbit_length(
     orbit: &[CFloatExp],
     dc: CFloatExp,
     power: u32,
@@ -3365,7 +3367,7 @@ fn perturb_orbit_length(
 /// per-candidate counts — is byte-identical to a sequential scan; threading changes wall-clock only.
 /// (At ~1,700 bits the sequential version measured SLOWER than the old engine's parallel bignum
 /// batch — the δ-walk win must not be given back to the wall.) Returns `(score, rebases)` each.
-fn par_perturb_lengths(samples: &[CFloatExp], dcs: &[CFloatExp], power: u32, max_iter: u32) -> Vec<(Option<u32>, u32)> {
+pub(crate) fn par_perturb_lengths(samples: &[CFloatExp], dcs: &[CFloatExp], power: u32, max_iter: u32) -> Vec<(Option<u32>, u32)> {
     let mut per: Vec<(Option<u32>, u32)> = vec![(None, 0); dcs.len()];
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(dcs.len().max(1));
     let chunk = dcs.len().div_ceil(threads).max(1);
@@ -3386,12 +3388,12 @@ fn par_perturb_lengths(samples: &[CFloatExp], dcs: &[CFloatExp], power: u32, max
 }
 
 /// Phase 1's scores ([`pick_pass`]): every candidate's orbit length, capped at `quick`.
-struct ScanScores {
-    scores: Vec<u32>,
+pub(crate) struct ScanScores {
+    pub(crate) scores: Vec<u32>,
     /// Scored by [`perturb_scan`] (else every candidate was walked in bignum).
-    perturb: bool,
+    pub(crate) perturb: bool,
     /// Candidates [`perturb_scan`] walked in bignum after all (near the threshold, or untrusted).
-    rewalked: u32,
+    pub(crate) rewalked: u32,
 }
 
 /// How far either side of phase 1's threshold a perturbed score must land before it decides the
@@ -3411,7 +3413,7 @@ const SCAN_BAND: u32 = 64;
 /// reads from phase 1 — is the bignum scan's unless a trusted δ score is off by more than
 /// `SCAN_BAND` steps. (Escapers' scores matter only when nothing survives, and then the caller
 /// re-scans in bignum.) `None` when the center's walk is too short to perturb against.
-fn perturb_scan(
+pub(crate) fn perturb_scan(
     cands: &[[BigFloat; 2]],
     quick: u32,
     julia: bool,
@@ -3459,7 +3461,7 @@ fn perturb_scan(
 /// table covers the polynomial `z^k + c` families, and candidates must vary `c` with `z₀`
 /// fixed at the critical point (a Julia view varies `z₀` instead — unvalidated there, so it
 /// keeps the walk). Everything else scores exactly as before.
-fn perturb_scoring_supported(formula: u32, julia: bool) -> bool {
+pub(crate) fn perturb_scoring_supported(formula: u32, julia: bool) -> bool {
     !julia && formula_power(formula).is_some()
 }
 
