@@ -2913,6 +2913,8 @@ pub fn wgsl_ids() -> String {
     s
 }
 
+mod transfer;
+pub use transfer::*;
 /// How a palette map shapes a value before the palette (coloring plan C2): the value's height above
 /// the map's floor `lo`, d = max(v − lo, 0), becomes T(d), which the map's rate and Offset then place
 /// on the palette. Every T is 0 at 0, so the floor keeps its color whatever the curve. A normalized
