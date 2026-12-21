@@ -816,7 +816,7 @@ impl FractadyneApp {
     /// `stage` naming it: the first call to find a pane's view unusable says which stage and what
     /// the frame knew, stops the motion that may carry the poison, and restores the last view that
     /// passed. With `save`, a view that passes becomes that view.
-    fn view_guard(&mut self, ctx: &egui::Context, stage: &str, save: bool) {
+    pub(crate) fn view_guard(&mut self, ctx: &egui::Context, stage: &str, save: bool) {
         for pane in 0..2 {
             let vp = if pane == 0 { &self.viewport } else { &self.julia_viewport };
             if vp.is_usable() {
