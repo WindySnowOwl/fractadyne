@@ -167,6 +167,11 @@ impl crate::FractadyneApp {
                     q.push_back(ViewMove(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t));
                 }
                 q.push_back(ViewSecondaryRelease(x1, y1));
+                // ⚠Then back where the pan drag left the pointer, so the steps after these start as
+                // they did before them: the method sheet previews the cell the pointer rests on, and
+                // right-box-dual's end sat on the Stripe cell, so `method-sheet-deep-triangle` read
+                // the view as Stripe ("too alike to tell", both walks of the first try).
+                q.push_back(ViewMove(0.13, 0.65));
                 self.harness.uitest_pointer = q;
             }
             Screen::TurnedLiveBase | Screen::TurnedLive => {
