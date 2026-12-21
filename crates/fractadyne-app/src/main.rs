@@ -696,15 +696,6 @@ fn main() -> eframe::Result<()> {
 
 
 
-/// Ask for the next redraw while the window waits on a background export: after
-/// `EXPORT_POLL_MS` (see `tunables::EXPORT_POLL_MS_DEFAULT` for why not every frame), or every
-/// frame when it is 0.
-pub(crate) fn request_export_poll(ctx: &egui::Context) {
-    match crate::tunables::cost().export_poll_ms {
-        0 => ctx.request_repaint(),
-        ms => crate::diag::repaint_after(ctx, std::time::Duration::from_millis(ms)),
-    }
-}
 
 /// Progressive on-settle supersampling (deep-zoom despeckle) tunables.
 /// Only accumulate deeper than `ACCUM_MIN_LOG2` (≈1e10×), where the escape field is undersampled
