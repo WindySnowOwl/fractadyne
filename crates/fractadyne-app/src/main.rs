@@ -939,33 +939,33 @@ pub(crate) const DUAL_SPLIT_MIN: f32 = 0.15;
 
 pub(crate) const DUAL_SPLIT_MAX: f32 = 0.85;
 
-const EASE_TAU: f64 = 0.15; // ease-in/out time constant (seconds)
+pub(crate) const EASE_TAU: f64 = 0.15; // ease-in/out time constant (seconds)
 
 /// The zoom factors the click-to-zoom tool offers (Settings ▸ Navigation). Named rather than
 /// written inline at the one control that draws them, because checklist step 17 asks a tester to
 /// try each one by name: the row, the buttons and the test that pins their arithmetic all have to
 /// be talking about the same list.
-const CLICK_ZOOM_FACTORS: [f32; 6] = [2.0, 4.0, 10.0, 25.0, 50.0, 100.0];
+pub(crate) const CLICK_ZOOM_FACTORS: [f32; 6] = [2.0, 4.0, 10.0, 25.0, 50.0, 100.0];
 
 /// The toolbar magnifier buttons' step, as a `zoom_at` factor (< 1 zooms IN). Exact reciprocals,
 /// so in-then-out returns to the magnification you started at rather than drifting a little
 /// deeper on every pair of clicks.
-const TOOLBAR_ZOOM_IN_FACTOR: f64 = 0.5;
+pub(crate) const TOOLBAR_ZOOM_IN_FACTOR: f64 = 0.5;
 
-const TOOLBAR_ZOOM_OUT_FACTOR: f64 = 2.0;
+pub(crate) const TOOLBAR_ZOOM_OUT_FACTOR: f64 = 2.0;
 
 /// An in-progress **zoom box** (Shift+drag): rubber-band rectangle from `start` to `end`
 /// (egui points) that, on release, zooms so the box fills the panel. `is_julia` tags which
 /// panel it belongs to (dual view).
-struct ZoomBox {
-    start: egui::Pos2,
-    end: egui::Pos2,
-    is_julia: bool,
+pub(crate) struct ZoomBox {
+    pub(crate) start: egui::Pos2,
+    pub(crate) end: egui::Pos2,
+    pub(crate) is_julia: bool,
 }
 
 /// Constrain a free drag (`start`→`end`) to the panel's aspect ratio, anchored at `start` and
 /// clamped inside `rect`, so the resulting box zooms to fill without distortion.
-fn aspect_zoom_box(start: egui::Pos2, end: egui::Pos2, rect: egui::Rect) -> egui::Rect {
+pub(crate) fn aspect_zoom_box(start: egui::Pos2, end: egui::Pos2, rect: egui::Rect) -> egui::Rect {
     let aspect = (rect.width() / rect.height().max(1.0)).max(1e-3);
     let (dx, dy) = ((end.x - start.x).abs(), (end.y - start.y).abs());
     let sx = if end.x >= start.x { 1.0 } else { -1.0 };
