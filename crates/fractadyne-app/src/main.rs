@@ -802,28 +802,6 @@ pub(crate) use fractadyne_core::coloring::{
 // ================================================================================================
 
 
-impl FractadyneApp {
-    /// Stash the main view for the crash-view `.fdn` (see [`CrashView`]). Cheap — two `BigFloat`
-    /// clones and a lock; called every frame so the device-lost handler always has the CURRENT view.
-    pub(crate) fn stash_crash_view(&self) {
-        if let Ok(mut g) = CRASH_VIEW.lock() {
-            *g = Some(CrashView {
-                fractal: self.fractal,
-                custom: self.custom.clone().filter(|_| self.fractal == FractalKind::Custom),
-                julia: self.julia_mode,
-                julia_c: self.julia_c,
-                cx: self.viewport.center_x.clone(),
-                cy: self.viewport.center_y.clone(),
-                upp_log2: self.viewport.units_per_pixel.log2(),
-                log2mag: self.viewport.log2_magnification(),
-                rotation: self.viewport.rotation,
-                max_iter: self.render_cfg.max_iter,
-                auto_iter: self.render_cfg.auto_iter,
-                masses: self.masses_now(),
-            });
-        }
-    }
-}
 
 impl FractadyneApp {
     /// Keep an expression-defined center exact as the view zooms deeper.
