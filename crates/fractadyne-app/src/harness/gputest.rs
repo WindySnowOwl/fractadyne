@@ -809,6 +809,78 @@ fn probe(sink: &mut Sink, w: u32, h: u32, exact: &[f32], dropped: &[f32]) {
     sink.line(format!("  probe dropped max rel err: {}", errs.join(", ")));
 }
 
+/// The subgroup report's lines (TODO PR-A3): offered, which WGSL forms this build compiles, and
+/// what a fragment pass got. Information only: it never fails the backend.
+pub(crate) fn subgroup_lines(r: &fractadyne_gpu::subgroups::SubgroupReport) -> Vec<String> {
+    let yn = |b: bool| if b { "yes" } else { "no" };
+    if !r.feature {
+        return vec![format!(
+            "  subgroups: NOT offered by this adapter (sizes {}..{}; vertex {}, barrier {})",
+            r.min_size,
+            r.max_size,
+            yn(r.vertex),
+            yn(r.barrier)
+        )];
+    }
+    let mut out = vec![format!(
+        "  subgroups: offered — sizes {}..{}; vertex {}, barrier {}",
+        r.min_size,
+        r.max_size,
+        yn(r.vertex),
+        yn(r.barrier)
+    )];
+    for (name, verdict) in &r.forms {
+        out.push(match verdict {
+            Ok(()) => format!("    WGSL {name}: compiles"),
+            Err(e) => format!("    WGSL {name}: refused — {e}"),
+        });
+    }
+    out.push(match &r.run {
+        None => "    fragment pass: not run (no form compiled)".to_string(),
+        Some(Err(e)) => format!("    fragment pass: failed — {e}"),
+        Some(Ok(s)) => format!(
+            "    fragment pass, {} px: subgroup_size {:?}; lanes active {}..{} (mean {:.1}); {:.1}% of pixels in a full subgroup; ballot {}",
+            s.pixels,
+            s.sizes,
+            s.active_min,
+            s.active_max,
+            s.active_mean,
+            100.0 * s.full_share,
+            if s.ballot_agrees { "agrees with subgroupAdd" } else { "DISAGREES with subgroupAdd" }
+        ),
+    });
+    out
+}
+
+/// The adapter's storage limits beside what the app takes of them (TODO PR-A4): the app asks for at
+/// most `ORBIT_BINDING_WANT` (1 GiB), which caps a reference orbit near 7.4M samples; wgpu's binding
+/// limit is a u32, so an adapter may offer up to 4 GiB − 1. Information only.
+pub(crate) fn storage_limit_line(binding: u32, buffer: u64) -> String {
+    let want = crate::render::ORBIT_BINDING_WANT;
+    // NVIDIA's Vulkan driver reports a buffer limit of ~2^64 (no limit at all); say so.
+    let gib = |b: u64| {
+        if b >= 1 << 50 {
+            "none".to_string()
+        } else {
+            format!("{:.2} GiB", b as f64 / (1u64 << 30) as f64)
+        }
+    };
+    let samples = |limit: u64| format!("{:.2}M", crate::render::orbit_len_cap_for(limit) as f64 / 1e6);
+    let taken = binding.min(want) as u64;
+    format!(
+        "  storage: binding limit {} (buffer limit {}); the app takes {} ⇒ orbit cap {} samples; the whole binding would allow {}",
+        gib(binding as u64),
+        gib(buffer),
+        gib(taken),
+        samples(taken),
+        samples(binding as u64)
+    )
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/harness/gputest/subgroup_line_tests.rs"]
+mod subgroup_line_tests;
+
 #[cfg(test)]
 #[path = "../../tests/unit/harness/gputest/probe_tests.rs"]
 mod probe_tests;
@@ -1009,6 +1081,13 @@ pub(crate) fn run_gputest_sweep(out: Option<&std::path::Path>) -> usize {
                 failed += 1;
             }
         }
+        // TODO PR-A3: on a device of its own, since this one was made without the feature.
+        for l in subgroup_lines(&fractadyne_gpu::subgroups::subgroup_probe(&adapter)) {
+            sink.line(l);
+        }
+        // TODO PR-A4: what the adapter offers, not what this device asked for.
+        let al = adapter.limits();
+        sink.line(storage_limit_line(al.max_storage_buffer_binding_size, al.max_buffer_size));
         sink.line(String::new());
     }
     if ran == 0 {

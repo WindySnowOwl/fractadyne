@@ -469,13 +469,25 @@ pub(crate) fn aux_agg_from_orbit(
 /// Unset (tests / before device init) ⇒ `u32::MAX`, i.e. no cap.
 static ORBIT_LEN_CAP: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
-/// Record the orbit-length ceiling from the GPU's storage-buffer binding limit (bytes). Called once
-/// at startup from the render state. Orbit + BLA share one binding and total ~9× the orbit at 16 B
-/// each, so the orbit budget is `limit / 16 / 9`, less a margin for the BLA's exact ratio varying a
-/// little above 8×. First value wins (idempotent).
+/// The most storage-binding (and buffer) size the app asks a device for: 1 GiB, ≈7.4M orbit samples
+/// (`orbit_len_cap_for`). The window's device (main.rs) and the worker's (gpu_worker.rs) both ask
+/// for this, and `--gputest` reports each adapter's full limit beside it (TODO PR-A4: wgpu's limit
+/// is a u32, so an adapter can offer up to 4 GiB − 1).
+pub(crate) const ORBIT_BINDING_WANT: u32 = 1 << 30;
+
+/// The orbit-length budget a storage binding of `limit` bytes allows. Orbit + BLA share one binding
+/// and total ~9× the orbit at 16 B each, so the budget is `limit / 16 / 9`, less a margin for the
+/// BLA's exact ratio varying a little above 8×.
+pub(crate) fn orbit_len_cap_for(limit: u64) -> u32 {
+    (limit / 16 / 9).saturating_sub(4096).clamp(4096, u32::MAX as u64) as u32
+}
+
+/// Record the orbit-length ceiling from the GPU's storage-buffer binding limit (bytes)
+/// (`orbit_len_cap_for`). Called once at startup from the render state. First value wins
+/// (idempotent).
 pub(crate) fn init_orbit_len_cap(max_storage_buffer_binding_size: u32) {
     let limit = max_storage_buffer_binding_size as u64;
-    let device_cap = (limit / 16 / 9).saturating_sub(4096).clamp(4096, u32::MAX as u64) as u32;
+    let device_cap = orbit_len_cap_for(limit);
     // `--set ORBIT_LEN_CAP=N` pins the cap (a render farm passes its smallest machine's, so every
     // machine truncates a deep reference at the same length). More than this GPU holds is refused:
     // lowering it quietly would bring back the per-machine difference the setting exists to remove.

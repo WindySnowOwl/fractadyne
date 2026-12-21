@@ -306,9 +306,10 @@ pub fn frame_bytes(frame: [u32; 2], ss: u32, angle: bool) -> u64 {
     w * ss * h * ss * 16 * grids + w * h * 16 + row * h
 }
 
-/// Wait on a wgpu future. On native every one this module awaits (an error scope's pop) is ready
-/// at once, so a poll with a no-op waker is enough and the crate needs no async runtime.
-fn block_on<F: std::future::Future>(fut: F) -> F::Output {
+/// Wait on a wgpu future. On native every one this crate awaits (an error scope's pop, a device
+/// request) is ready at once, so a poll with a no-op waker is enough and the crate needs no async
+/// runtime.
+pub(crate) fn block_on<F: std::future::Future>(fut: F) -> F::Output {
     let mut fut = std::pin::pin!(fut);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     loop {
