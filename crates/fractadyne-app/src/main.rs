@@ -620,10 +620,6 @@ fn main() -> eframe::Result<()> {
     r
 }
 
-/// Terminate the process, disarming the unclean-exit marker first. EVERY `std::process::exit` in
-/// this crate goes through here: `exit` runs no destructors and no hooks, so a marker left armed
-/// by a deliberate quit would be reported as a crash on the next launch. One choke point is the
-/// only way to be sure none was missed.
 /// The start log's line for a device's product-fusion verdict (`fractadyne_gpu::detect_product_fusion`).
 pub(crate) fn log_product_fusion(which: &str, fusion: &Result<fractadyne_gpu::FusionVerdict, fractadyne_gpu::GpuError>) {
     let line = match fusion {
@@ -646,6 +642,10 @@ pub(crate) fn log_iter_split(which: &str, device: &eframe::wgpu::Device) {
     }
 }
 
+/// Terminate the process, disarming the unclean-exit marker first. EVERY `std::process::exit` in
+/// this crate goes through here: `exit` runs no destructors and no hooks, so a marker left armed
+/// by a deliberate quit would be reported as a crash on the next launch. One choke point is the
+/// only way to be sure none was missed.
 pub(crate) fn exit(code: i32) -> ! {
     // A task logs its exit code and holds its own log to `validation/logcheck-rules.toml`; a rule
     // it broke turns a 0 into a 1 (`harness::logcheck::at_exit`).
@@ -656,17 +656,6 @@ pub(crate) fn exit(code: i32) -> ! {
     std::process::exit(code)
 }
 
-/// Parse the value of an option that WAS SUPPLIED, or exit saying so.
-///
-/// Replaces the `val("--x").and_then(|s| s.parse::<T>().ok())` idiom, which conflates two things
-/// that are not alike: the option is ABSENT (fall back to the default — correct, and still what
-/// happens, because the caller only reaches here inside `Some`), and the option is PRESENT with a
-/// value we cannot read (fall back to the default — a bug, because the program then does real,
-/// expensive, wrong work and exits 0). `--zoom` shipped in the second state long enough for the
-/// benchmark kit to measure a whole-set frame against a deep one and report a ratio; the only
-/// reason it was ever noticed is that somebody looked at the picture. Every option that steers a
-/// render or a comparison goes through here now, so an unreadable value is a message, not a
-/// plausible-looking result.
 /// The mirrors and lenses of the command line (design/optics.md): `--element KIND,...` up to four,
 /// `--element-softness S`. A value `Element::held` or `Optics::new` would repair is refused instead:
 /// a typed setting is never changed without a word.
@@ -772,6 +761,17 @@ fn cli_optics(args: &[String]) -> fractadyne_core::optics::Optics {
     Optics::new(list, softness)
 }
 
+/// Parse the value of an option that WAS SUPPLIED, or exit saying so.
+///
+/// Replaces the `val("--x").and_then(|s| s.parse::<T>().ok())` idiom, which conflates two things
+/// that are not alike: the option is ABSENT (fall back to the default — correct, and still what
+/// happens, because the caller only reaches here inside `Some`), and the option is PRESENT with a
+/// value we cannot read (fall back to the default — a bug, because the program then does real,
+/// expensive, wrong work and exits 0). `--zoom` shipped in the second state long enough for the
+/// benchmark kit to measure a whole-set frame against a deep one and report a ratio; the only
+/// reason it was ever noticed is that somebody looked at the picture. Every option that steers a
+/// render or a comparison goes through here now, so an unreadable value is a message, not a
+/// plausible-looking result.
 fn arg_parse<T: std::str::FromStr>(name: &str, s: &str, expect: &str) -> T {
     match s.parse::<T>() {
         Ok(v) => v,
@@ -1463,11 +1463,6 @@ impl RenderMode {
     }
 }
 
-/// Lightweight per-frame performance/diagnostic tracking, shown in an overlay.
-///
-/// ⚠**`enabled` is OFF by default and persisted** (`SessionState::perf_panel`) — the real value is
-/// resolved where the app is built, from the session plus `--perf` / `--no-perf`. Toggle it from
-/// View ▸ Performance panel or the toolbar button.
 /// Per-frame progressive-SSAA command the app computes (`drive_accumulation`) and hands the GPU
 /// through `MandelbrotParams`. All-default = accumulation off (classic live frame).
 #[derive(Clone, Copy, Default)]
@@ -1516,6 +1511,11 @@ pub(crate) struct ReadShape {
     pub(crate) samples: u64,
 }
 
+/// Lightweight per-frame performance/diagnostic tracking, shown in an overlay.
+///
+/// ⚠**`enabled` is OFF by default and persisted** (`SessionState::perf_panel`) — the real value is
+/// resolved where the app is built, from the session plus `--perf` / `--no-perf`. Toggle it from
+/// View ▸ Performance panel or the toolbar button.
 struct Perf {
     enabled: bool,
     /// Height (px) of the bottom status bar as of the last frame — instrumentation for `--uitest`,
@@ -3617,12 +3617,6 @@ pub(crate) fn accum_jitter_seq(i: u32) -> [f32; 2] {
 // Coloring methods, palettes, palette animation
 // ================================================================================================
 
-// Version / system-info / time helpers moved to `sysinfo.rs` (re-exported below).
-
-// ---- Fractadyne branding (matches design/Fractadyne.dc.html) ----
-// Branding (BRAND_ACCENT/BRAND_TEXT, apply_brand_theme, brand_wordmark, brand_icon) moved
-// to `theme.rs` (re-exported below).
-
 // ---- coloring methods / orbit-trap shapes ----
 // One table each in `fractadyne_core::coloring` (coloring plan A10): the persisted key, the GPU
 // number for this build (`gpu_id`, never stored), and what each needs (`reads`, `bounded_value`,
@@ -4081,6 +4075,12 @@ pub(crate) fn transfer_of_spec(s: &fractadyne_state::ColoringSpec) -> fractadyne
     }
 }
 
+/// The fringe's palette sweeps a turn of the slope's direction (coloring plan C9): a whole number,
+/// so a turn closes on itself with no seam, one at the default Cycle and up to four.
+pub(crate) fn fringe_sweeps(cycle: f32) -> f32 {
+    (cycle * 4.0).round().clamp(1.0, 4.0)
+}
+
 /// The Smooth method's palette rate — palettes per iteration, what the shader multiplies the
 /// smooth iteration count by — for Cycle slider `cycle` and "Divide iterations" `div`.
 ///
@@ -4090,12 +4090,6 @@ pub(crate) fn transfer_of_spec(s: &fractadyne_state::ColoringSpec) -> fractadyne
 /// neighboring pixels (kaludix's Dinkydau's Flake, escapes 29,000–34,000, at the default ~50
 /// iterations per palette) is moiré at every slider position. Dividing scales the rate the slider
 /// chose, by any factor, without changing what the slider means.
-/// The fringe's palette sweeps a turn of the slope's direction (coloring plan C9): a whole number,
-/// so a turn closes on itself with no seam, one at the default Cycle and up to four.
-pub(crate) fn fringe_sweeps(cycle: f32) -> f32 {
-    (cycle * 4.0).round().clamp(1.0, 4.0)
-}
-
 pub(crate) fn smooth_color_rate(cycle: f32, div: u32) -> f32 {
     (0.004 + cycle * 0.06) / div.max(1) as f32
 }
@@ -4781,8 +4775,6 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> [f32; 3] {
     }
 }
 
-// Self-test helpers + run_selftest moved to selftest.rs.
-
 /// Plain-f64 Mandelbrot escape test: `Some(iter)` if it escapes within `max`, else
 /// `None` (treated as interior). Used by the random-location boundary search.
 fn mandel_escapes(cx: f64, cy: f64, max: u32) -> Option<u32> {
@@ -4841,16 +4833,16 @@ pub(crate) fn palette_anim_step(mode: PaletteAnim, offset: f32, dir: f32, step: 
 // Readouts + number/coordinate formatting (status bar, share, exports)
 // ================================================================================================
 
-/// Parse a `--size` value as either a bare width (`1920`) or `WIDTHxHEIGHT` (`5120x2160`,
-/// case-insensitive `x`/`X`/`×`). Returns `(width, height)` where each is `Some` when present and
-/// parseable. This lets callers accept both forms; a bare width leaves the height to `--height` or
-/// an aspect-ratio default.
 /// The separators `parse_size` splits on. Shared so a caller can ask "was a height SUPPLIED?"
 /// without re-listing the characters and drifting from the parser.
 pub(crate) fn size_has_separator(s: &str) -> bool {
     s.contains(['x', 'X', '×'])
 }
 
+/// Parse a `--size` value as either a bare width (`1920`) or `WIDTHxHEIGHT` (`5120x2160`,
+/// case-insensitive `x`/`X`/`×`). Returns `(width, height)` where each is `Some` when present and
+/// parseable. This lets callers accept both forms; a bare width leaves the height to `--height` or
+/// an aspect-ratio default.
 pub(crate) fn parse_size(s: &str) -> (Option<u32>, Option<u32>) {
     let sep = |c: char| c == 'x' || c == 'X' || c == '×';
     match s.split_once(sep) {
@@ -4957,8 +4949,6 @@ fn fmt_zoom(mag: f64) -> String {
     }
 }
 
-/// Format magnification from `log2(magnification)` — stays correct past `f64`'s 1e308×
-/// (where `magnification()` saturates to `∞`), formatting `2^log2mag` via base-10.
 /// A count carried as `log2`, written the way a person would say it: `23`, `1,400`, `3.7e12`.
 ///
 /// ⚠**Not [`fmt_zoom_field`]**, which is for magnifications and renders 23 as `2.3184272282471518e1`
@@ -5113,6 +5103,8 @@ mod status_bar_slots;
 #[path = "../tests/unit/status_center_cache_tests.rs"]
 mod status_center_cache_tests;
 
+/// Format magnification from `log2(magnification)` — stays correct past `f64`'s 1e308×
+/// (where `magnification()` saturates to `∞`), formatting `2^log2mag` via base-10.
 pub(crate) fn fmt_zoom_log2(log2mag: f64) -> String {
     if log2mag <= 1020.0 {
         fmt_zoom(2f64.powf(log2mag.max(0.0)))
@@ -5447,9 +5439,6 @@ pub(crate) fn location_text_verdict(t: &str) -> Result<(), String> {
     Ok(())
 }
 
-// ---------------- Help content -------------------------------------------------
-// In-app Help content lives in help.rs (the help_* section fns; imported via use help::*).
-
 // ---- minimap overview ----
 /// Fixed complex region the minimap thumbnail covers (center + half-extents), so the
 /// "you are here" marker projects consistently regardless of the screen aspect.
@@ -5470,13 +5459,6 @@ const MINIMAP_TH: u32 = 180;
 // Export + gallery helpers
 // ================================================================================================
 
-/// Fixed export aspect ratios (key, width ÷ height). "window" (not listed) matches the live view.
-///
-/// The keys are EXACT ratios, not marketing names, because [`aspect_key_for`] has to reproduce a
-/// preset's stated height to within half a pixel. "21:9" is the trap: no ultrawide display is
-/// actually 21:9 (2.333) — 2560×1080 is 64:27 (2.370) and 3440×1440 is 43:18 (2.389) — so a single
-/// "21:9" entry would render both at the wrong height. They get one key each, and the friendly
-/// names live in [`STANDARD_SIZES`] where users actually pick a size.
 /// The embedded view thumbnail. 4:3 at 128×96 — big enough to recognize a place, small enough
 /// that a `.fdn` stays a file you can open in a text editor.
 ///
@@ -5489,6 +5471,13 @@ pub(crate) const VIEW_THUMB_H: u32 = 96;
 /// can paste. Generous against the ~35 KB measurement, so it only ever catches the pathological.
 pub(crate) const VIEW_THUMB_MAX_BYTES: usize = 128 * 1024;
 
+/// Fixed export aspect ratios (key, width ÷ height). "window" (not listed) matches the live view.
+///
+/// The keys are EXACT ratios, not marketing names, because [`aspect_key_for`] has to reproduce a
+/// preset's stated height to within half a pixel. "21:9" is the trap: no ultrawide display is
+/// actually 21:9 (2.333) — 2560×1080 is 64:27 (2.370) and 3440×1440 is 43:18 (2.389) — so a single
+/// "21:9" entry would render both at the wrong height. They get one key each, and the friendly
+/// names live in [`STANDARD_SIZES`] where users actually pick a size.
 const EXPORT_ASPECTS: [(&str, f64); 12] = [
     ("16:9", 16.0 / 9.0),
     ("16:10", 16.0 / 10.0),
@@ -5694,7 +5683,6 @@ pub(crate) fn export_file_name(fractal: &str, secs: u64, ext: &str) -> String {
     format!("fractadyne_{}_{}.{ext}", fractal.replace(' ', ""), FractadyneApp::file_stamp(secs))
 }
 
-/// One exported image discovered by the gallery browser.
 /// A location file's text for the `.kfr` importer: the `.txt` reader (bounded, encoding inferred,
 /// binary refused — `txt_location`), a failure saying why (the size and the limit, where the binary
 /// data is and what it looks like, or the system's error).
@@ -5728,6 +5716,7 @@ pub(crate) struct PendingView {
     pub(crate) computed: String,
 }
 
+/// One exported image discovered by the gallery browser.
 struct GalleryEntry {
     path: std::path::PathBuf,
     meta: String,
@@ -5791,8 +5780,6 @@ pub(crate) fn scan_gallery_dir(dir: &std::path::Path) -> Vec<(std::path::PathBuf
 // Issue reporting (Help -> Report an issue)
 // ================================================================================================
 
-/// Scattered window/panel open-flags plus two small chrome selections — pure UI-visibility state the
-/// egui layer reads. Only `right_panel_open` & `minimap` persist; the rest are transient. (Phase 2a.)
 /// Where the issue reporter sends to (Help → Report an issue…). The project's own support mailbox
 /// as of 2026-08-15, confirmed live before this was changed — a dead support address is worse than
 /// none, which is why the TODO entry for it waited on the mailbox actually existing.
@@ -6148,8 +6135,6 @@ pub(crate) const DUAL_SPLIT_MIN: f32 = 0.15;
 
 pub(crate) const DUAL_SPLIT_MAX: f32 = 0.85;
 
-// `lerp_color` moved to `theme.rs` (re-exported below).
-
 const EASE_TAU: f64 = 0.15; // ease-in/out time constant (seconds)
 
 /// The zoom factors the click-to-zoom tool offers (Settings ▸ Navigation). Named rather than
@@ -6164,8 +6149,6 @@ const CLICK_ZOOM_FACTORS: [f32; 6] = [2.0, 4.0, 10.0, 25.0, 50.0, 100.0];
 const TOOLBAR_ZOOM_IN_FACTOR: f64 = 0.5;
 
 const TOOLBAR_ZOOM_OUT_FACTOR: f64 = 2.0;
-
-// `FractalInfo` / `FractalKind` moved to `fractal.rs` (re-exported at the top of this file).
 
 /// An in-progress **zoom box** (Shift+drag): rubber-band rectangle from `start` to `end`
 /// (egui points) that, on release, zooms so the box fills the panel. `is_julia` tags which
@@ -6334,8 +6317,6 @@ struct OrbitCacheEntry {
     corners: Vec<Vec<(f64, f64)>>,
 }
 
-/// State of the "Go to location" dialog (transient — not persisted). One of the field groups
-/// (from the completed refactor) that break up the flat `FractadyneApp` struct.
 /// Which parameterized feature the Go-to dialog's finder solves for (Mandelbrot only).
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum FeatureKind {
@@ -6544,27 +6525,6 @@ impl CenterExpr {
     }
 }
 
-// System-facts helpers (process_memory, SysInfo, gather_system_info, CPU/VRAM probes)
-// moved to sysinfo.rs (re-exported below).
-// ---- Scripting: keyframe camera tours (also drives the benchmark) ----
-
-// Scripting/benchmark types + helpers moved to scripting.rs.
-
-/// A feature solve (Go-to ▸ nearest minibrot / Misiurewicz) running OFF the UI thread.
-///
-/// ⭐These are arbitrary-precision Newton solves whose cost grows with depth, and at depth they
-/// are not "slow", they are *seconds to minutes*: a field report at 2.63e58899× (precision 195,724
-/// bits) froze the window hard enough for Windows to paint "(Not Responding)" on the title bar. A
-/// modal that stops repainting cannot even show progress, so the work has to leave the UI thread.
-///
-/// The worker runs only the pure `fractadyne-core` calls; everything that needs `&self` — the
-/// Newton-Raphson zoom target, the label, the navigation — happens on the main thread when the
-/// result arrives.
-/// A nucleus solve started by a snapping click-to-zoom. Deliberately NOT [`FeatureSolve`]: that one
-/// is owned by the Go-to dialog, is abandoned when the dialog closes, and writes its failures into
-/// the dialog's message line. A click has no dialog to report into and must never block, so it gets
-/// its own channel and fails silently — the user keeps the view the click gave them, which is a
-/// perfectly good answer, just not a snapped one.
 /// Diameter of the precision reticle, in physical pixels. Kept modest: it is rendered live at the
 /// post-click magnification, and it has to be cheap enough to follow a moving cursor.
 const RETICLE_PX: u32 = 224;
@@ -6649,6 +6609,11 @@ struct ReticleAt {
     cursor: egui::Pos2,
 }
 
+/// A nucleus solve started by a snapping click-to-zoom. Deliberately NOT [`FeatureSolve`]: that one
+/// is owned by the Go-to dialog, is abandoned when the dialog closes, and writes its failures into
+/// the dialog's message line. A click has no dialog to report into and must never block, so it gets
+/// its own channel and fails silently — the user keeps the view the click gave them, which is a
+/// perfectly good answer, just not a snapped one.
 struct SnapSolve {
     rx: std::sync::mpsc::Receiver<Option<fractadyne_core::Nucleus>>,
     /// The view the click landed on. If the user has moved since, the answer is stale and is
@@ -6657,6 +6622,16 @@ struct SnapSolve {
     started: Instant,
 }
 
+/// A feature solve (Go-to ▸ nearest minibrot / Misiurewicz) running OFF the UI thread.
+///
+/// ⭐These are arbitrary-precision Newton solves whose cost grows with depth, and at depth they
+/// are not "slow", they are *seconds to minutes*: a field report at 2.63e58899× (precision 195,724
+/// bits) froze the window hard enough for Windows to paint "(Not Responding)" on the title bar. A
+/// modal that stops repainting cannot even show progress, so the work has to leave the UI thread.
+///
+/// The worker runs only the pure `fractadyne-core` calls; everything that needs `&self` — the
+/// Newton-Raphson zoom target, the label, the navigation — happens on the main thread when the
+/// result arrives.
 struct FeatureSolve {
     rx: std::sync::mpsc::Receiver<FeatureOutcome>,
     started: Instant,
@@ -6693,6 +6668,8 @@ enum FeatureOutcome {
     NoPairDetected,
 }
 
+/// State of the "Go to location" dialog (transient — not persisted). One of the field groups
+/// (from the completed refactor) that break up the flat `FractadyneApp` struct.
 #[derive(Default)]
 struct GotoDialog {
     open: bool,
@@ -8224,6 +8201,8 @@ impl Default for ReportState {
     }
 }
 
+/// Scattered window/panel open-flags plus two small chrome selections — pure UI-visibility state the
+/// egui layer reads. Only `right_panel_open` & `minimap` persist; the rest are transient. (Phase 2a.)
 /// (`palette_editor_open` stays in [`ColoringConfig`]; the minimap *cache* — `minimap_tex` /
 /// `minimap_key` — stays flat; only the minimap enable *toggle* joins here.)
 #[derive(Default)]
@@ -12738,7 +12717,6 @@ impl FractadyneApp {
         Some(tex)
     }
 
-    // view_metadata / load_view_metadata / open_view moved to export.rs.
     /// Scan the gallery folder for exported PNG/EXR files with Fractadyne metadata,
     /// newest first. Thumbnails load lazily afterward.
     fn scan_gallery(&mut self) {
@@ -12796,8 +12774,6 @@ impl FractadyneApp {
         }
     }
 
-    /// Drop both per-view reference caches (call when the formula/mode/center changes
-    /// such that the cached references no longer apply).
     /// Drop the references built for other values of the custom formula's parameters, as a slider
     /// changes one. Unlike [`Self::invalidate_refs`], a build in flight is left to finish: its thread
     /// runs on either way, so dropping it on every frame of a drag would pile up bignum builds. Its
@@ -12818,6 +12794,8 @@ impl FractadyneApp {
         self.hold_prefetch.clear();
     }
 
+    /// Drop both per-view reference caches (call when the formula/mode/center changes
+    /// such that the cached references no longer apply).
     fn invalidate_refs(&mut self) {
         self.ref_cache[0].ref_pt = None;
         self.ref_cache[1].ref_pt = None;
@@ -15060,10 +15038,6 @@ impl FractadyneApp {
 
 impl FractadyneApp {
 
-    // export_ext / start_export / quick_export / render_to_file(_iter) / start_export_to moved to export.rs.
-
-    // build_params moved to render.rs.
-
     /// Palette-cycle scaling for the GPU. The bounded statistical methods (stripe /
     /// triangle-inequality / decomposition) produce a 0..1 value, so they want a few
     /// cycles across the palette; the unbounded ones (iteration / trap / distance) use
@@ -15107,8 +15081,6 @@ impl FractadyneApp {
     pub(crate) fn iter_div_applies(&self) -> bool {
         self.coloring.color_method == ColorMethod::Smooth && !self.coloring.normalize_fit
     }
-
-    // Autopilot (toggle_autopilot / autopilot_step / autopilot_pick_target) moved to autopilot.rs.
 
     /// The palette in play, as a segment gradient.
     ///
@@ -15760,8 +15732,6 @@ impl FractadyneApp {
         }
     }
 
-    /// Store a gradient as segments (the lossless path), and keep a stop-list approximation beside
-    /// it so "Convert to editable stops" has something to hand the editor.
     /// Rebuild `custom_segments` from the stop list / band list beside it.
     ///
     /// ⭐⭐**P1: `custom_segments` is the source of truth for a custom gradient.** `custom_palette`
@@ -15830,6 +15800,8 @@ impl FractadyneApp {
             g.to_stops().into_iter().map(|(pos, c)| [pos, c[0], c[1], c[2]]).collect();
     }
 
+    /// Store a gradient as segments (the lossless path), and keep a stop-list approximation beside
+    /// it so "Convert to editable stops" has something to hand the editor.
     fn set_custom_segments(&mut self, g: &fractadyne_color::segment::Gradient) {
         self.coloring.custom_segments = g
             .segments
@@ -15989,8 +15961,6 @@ impl FractadyneApp {
         self.schedule_repaint(ctx);
     }
 
-    // start_benchmark / load_script / advance_playback / format_bench moved to scripting.rs.
-
     /// Advance the orbit racing-dot animation (position along the path + hue).
     fn advance_orbit_anim(&mut self, ctx: &egui::Context) {
         use animating::Animation as A;
@@ -16003,23 +15973,6 @@ impl FractadyneApp {
         self.schedule_repaint(ctx);
     }
 
-    /// The custom-gradient editor window.
-    ///
-    /// ⭐⭐**P3′ — the editor is organized around a SELECTION** (`design/gradient-curves.md` §9).
-    /// Before this it drew one row per stop and one row per segment, so every parameter of every
-    /// segment was resident at once and nothing could be drawn large enough to read — the curve
-    /// preview that exists to compensate for undecodable blend names was **30×16 px**, and the two
-    /// lists could only be aligned by counting. Now the surfaces share **one axis**: the baked
-    /// gradient, the markers that sit on it, and a ribbon of per-segment curves; clicking either a
-    /// marker or a cell selects, and the selection alone gets full-size controls.
-    ///
-    /// ⭐**P3″ adds the four things the author asked for after using it**: a RING view (a palette
-    /// is cycled, so it is topologically a circle and the seam only exists in that view), an ADD
-    /// lane above the bar whose line is itself the click target, a REMOVE control under the
-    /// selection, and Save / Cancel over a named gradient library.
-    ///
-    /// ⚠**No model change lives here.** Every edit goes through the same `Gradient` operations P1
-    /// introduced, so the editor must not move a pixel of any existing gradient.
     /// Advance an in-progress eyedropper pick by one frame, and draw the picking overlay.
     ///
     /// ⭐⭐**The full-screen overlay is not decoration — it is the INPUT GUARD.** While picking,
@@ -16157,6 +16110,23 @@ impl FractadyneApp {
         }
     }
 
+    /// The custom-gradient editor window.
+    ///
+    /// ⭐⭐**P3′ — the editor is organized around a SELECTION** (`design/gradient-curves.md` §9).
+    /// Before this it drew one row per stop and one row per segment, so every parameter of every
+    /// segment was resident at once and nothing could be drawn large enough to read — the curve
+    /// preview that exists to compensate for undecodable blend names was **30×16 px**, and the two
+    /// lists could only be aligned by counting. Now the surfaces share **one axis**: the baked
+    /// gradient, the markers that sit on it, and a ribbon of per-segment curves; clicking either a
+    /// marker or a cell selects, and the selection alone gets full-size controls.
+    ///
+    /// ⭐**P3″ adds the four things the author asked for after using it**: a RING view (a palette
+    /// is cycled, so it is topologically a circle and the seam only exists in that view), an ADD
+    /// lane above the bar whose line is itself the click target, a REMOVE control under the
+    /// selection, and Save / Cancel over a named gradient library.
+    ///
+    /// ⚠**No model change lives here.** Every edit goes through the same `Gradient` operations P1
+    /// introduced, so the editor must not move a pixel of any existing gradient.
     fn palette_editor_window(&mut self, ctx: &egui::Context) {
         self.poll_eyedropper(ctx);
         if !self.coloring.palette_editor_open {
@@ -18410,7 +18380,6 @@ impl FractadyneApp {
         sink.0.finish()
     }
 
-    /// The Help window: a left-hand table of contents + a scrollable content pane.
     /// The "Faster deep zoom" dialog: what the accelerated build is, and where to get it.
     ///
     /// Two states, because the honest thing to show depends on which binary is running, and that
@@ -18552,6 +18521,7 @@ impl FractadyneApp {
         self.dialogs.accelerated_open = open && !close;
     }
 
+    /// The Help window: a left-hand table of contents + a scrollable content pane.
     fn help_window(&mut self, ctx: &egui::Context) {
         if !self.dialogs.help_open {
             return;
@@ -18829,8 +18799,6 @@ impl FractadyneApp {
         }
     }
 
-    /// Performance diagnostics, rendered into a docked panel section (FPS, CPU/GPU
-    /// split, reference-recompute cost, and current render state).
     /// One readout row: a fixed-width monospace label column, the value, and a tooltip on
     /// both halves. Returns the row so a caller can chain.
     ///
@@ -18943,6 +18911,8 @@ impl FractadyneApp {
         render::render_quiescent(views, self.on_a_clock(), rates_clear)
     }
 
+    /// Performance diagnostics, rendered into a docked panel section (FPS, CPU/GPU
+    /// split, reference-recompute cost, and current render state).
     fn perf_section(&self, ui: &mut egui::Ui) {
         let p = &self.perf;
         let fps = if p.frame_ms > 0.0 { 1000.0 / p.frame_ms } else { 0.0 };
@@ -19268,10 +19238,6 @@ impl FractadyneApp {
 
 impl FractadyneApp {
 
-    // compute_reference / series_skip_for / current_export_request_for moved to render.rs.
-
-    /// Build the export job for the current state (single view, or dual per the chosen
-    /// layout).
     /// Export image height (px) for the current width + aspect setting. "window" matches the live
     /// view's pixel aspect (same as the render); a fixed key uses that ratio. Uses the pixel aspect,
     /// not `complex_span` (which saturates to 0 past ~1e308× → a bogus 1-px height).
@@ -19316,6 +19282,8 @@ pub(crate) fn contain_span(sx: f64, sy: f64, w: f64, h: f64) -> (f64, f64) {
 }
 
 impl FractadyneApp {
+    /// Build the export job for the current state (single view, or dual per the chosen
+    /// layout).
     fn build_export_job(&self) -> ExportJob {
         // Apply the chosen aspect: override the request height (the render centers the extra/fewer
         // rows on the same center; width stays `export_width`). For "window" this equals the height
@@ -20348,9 +20316,6 @@ impl FractadyneApp {
         h.finish()
     }
 
-    /// The palette windows, fed and shown, that color view `view`'s frame — the ones an average
-    /// must restart for ([`accum_color_sig`](Self::accum_color_sig)); the rule is
-    /// [`render::coloring_windows`].
     /// The distributions Equalize colors maps view `view` by, fed and shown (coloring plan C6,
     /// C6c): the escape count's, or under the orbit trap its own values' while "Always fit range"
     /// fits them, as [`accum_windows`](Self::accum_windows) picks the windows; none when nothing is
@@ -20370,6 +20335,9 @@ impl FractadyneApp {
         [p.eq_fed[view].as_deref(), p.eq_shown[view].as_deref()]
     }
 
+    /// The palette windows, fed and shown, that color view `view`'s frame — the ones an average
+    /// must restart for ([`accum_color_sig`](Self::accum_color_sig)); the rule is
+    /// [`render::coloring_windows`].
     fn accum_windows(&self, view: usize) -> [Option<(f32, f32)>; 2] {
         let p = &self.perf;
         render::coloring_windows(
