@@ -598,474 +598,501 @@ impl FractadyneApp {
         let now = Instant::now();
         let in_phase = zt.phase_t0.elapsed().as_secs_f64();
 
-        let advance = |zt: &mut ZoomTest, p: Phase| {
-            crate::diag::log_line(
-                "zoomtest",
-                &format!("phase {:?} -> {:?} at +{:.1}s", zt.phase, p, zt.t0.elapsed().as_secs_f64()),
-            );
-            zt.phase = p;
-            zt.phase_t0 = Instant::now();
-        };
-
         match zt.phase {
             Phase::Jump => {
-                // The start view, in-process. A `.fdn` when given (the same allow-listed loader the
-                // Open dialog and `--shot` use), the session's own view for `session`, else the
-                // corpus-07 deep center `--motiontest` drives.
-                match &zt.location {
-                    StartView::File(loc) => match std::fs::read_to_string(loc) {
-                        Ok(text) => {
-                            let load = self.load_view_metadata(&text);
-                            // `--mass` wins over the file's masses, or its having none.
-                            self.keep_cli_masses();
-                            if !load.clamped.is_empty() {
-                                eprintln!("--zoomtest: clamped {}", load.clamped.join(", "));
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!("fractadyne: --zoomtest: cannot read {}: {e}", loc.display());
-                            self.zoomtest_abort(zt, "start location unreadable");
-                        }
-                    },
-                    // Nothing to load: this is the first frame, so nothing has been dispatched at
-                    // the session's view yet, and a `--zoomtest-start-log2` below moves off it
-                    // before anything is.
-                    StartView::Session => {}
-                    StartView::Corpus => {
-                        let cx = fractadyne_core::parse_bf_prec(crate::harness::motiontest::CX, 192);
-                        let cy = fractadyne_core::parse_bf_prec(crate::harness::motiontest::CY, 192);
-                        let (Some(cx), Some(cy)) = (cx, cy) else {
-                            self.zoomtest_abort(zt, "internal: corpus center failed to parse");
-                        };
-                        self.viewport.set_center_log2mag(cx, cy, crate::harness::motiontest::LOG2_MAG);
-                    }
-                }
-                if let Some(l2) = zt.start_log2 {
-                    // Keep the location's center (the TARGET of a centered glide) and start the
-                    // descent at 2^l2 — `0` = the 1× home framing of that point.
-                    let (cx, cy) = (self.viewport.center_x.clone(), self.viewport.center_y.clone());
-                    let session_l2 = self.viewport.log2_magnification();
-                    crate::diag::log_line(
-                        "zoomtest",
-                        &format!(
-                            "at the jump: upp 2^{:.3}, height {:.0} px, 2^{session_l2:.2}",
-                            self.viewport.units_per_pixel.log2(),
-                            self.viewport.height_px
-                        ),
-                    );
-                    self.viewport.set_center_log2mag(cx, cy, l2);
-                    // Zooming INTO a staged view: without an explicit OCTAVES the glide ends on
-                    // arriving at the session view's own depth. Both magnifications are read here,
-                    // before the first layout sizes the panel, so the size change that follows
-                    // (0.4–0.6 oct at 1000–1280 pt wide, measured) moves them together and their
-                    // difference is the distance to the staged view's scale. A tap COUNT cannot
-                    // promise that: that shift depends on the window, and the pacer shortens taps
-                    // on a card that renders slowly.
-                    if matches!(zt.location, StartView::Session) && !zt.octaves_given {
-                        zt.octaves = (session_l2 - l2).max(1.0);
-                        crate::diag::log_line(
-                            "zoomtest",
-                            &format!("the glide ends at the session view's depth: {:.2} octaves", zt.octaves),
-                        );
-                    }
-                }
-                self.render_cfg.zoom_rate = zt.rate;
-                self.pointer.zoom_vel = 0.0;
-                self.pointer.last_cursor = None; // a centered glide, like a user with the mouse parked
-                // `FRACTADYNE_ZOOMTEST_PROFILE=user`: the reporting user's settings that shape
-                // the refresh path (their 2026-09-16 session): native-resolution refreshes while
-                // zooming, 2× AA, the dual view, a high motion-resolution floor, live
-                // normalization. A ghost seen under those settings must be reproduced under them.
-                if std::env::var("FRACTADYNE_ZOOMTEST_PROFILE").is_ok_and(|p| p == "user") {
-                    self.render_cfg.prefer_detail = true;
-                    self.render_cfg.aa = 2;
-                    self.render_cfg.min_motion_res = 0.83;
-                    self.coloring.normalize_live = true;
-                    self.coloring.transfer = fractadyne_core::coloring::Transfer::Log; // "Log color scale", as the report's screenshots show
-                    self.dual = self.fractal.supports_julia();
-                    self.dual_split = 0.588;
-                    crate::diag::log_line(
-                        "zoomtest",
-                        "profile 'user': prefer_detail, aa=2, min_motion_res=0.83, normalize_live, dual (split 0.588)",
-                    );
-                }
-                self.invalidate_refs();
-                crate::diag::log_line(
-                    "zoomtest",
-                    &format!(
-                        "start 2^{:.1} on {} · {} octaves at zoom rate {:.2}x ({:.2} oct/s) · prefetch {}",
-                        self.viewport.log2_magnification(),
-                        zt.location.describe(),
-                        zt.octaves,
-                        zt.rate,
-                        crate::ZOOM_RATE * zt.rate as f64 / std::f64::consts::LN_2,
-                        if crate::render::no_prefetch() { "OFF (FRACTADYNE_NO_PREFETCH)" } else { "on" }
-                    ),
-                );
-                advance(&mut zt, Phase::WaitRef);
+                zt = self.zoomtest_phase_jump(zt);
             }
             Phase::WaitRef => {
-                // A start at 1× renders DIRECT — no reference is ever built there, so requiring
-                // one would wait forever (it did: 180 s aborts on the first 1× → 1e100 runs).
-                // Demand a reference only where the start view is a perturbation view.
-                let needs_ref = !self.render_mode(self.fractal, false, self.viewport.magnification()).is_direct();
-                // Likewise the frozen-frame latch belongs to the perturbation freeze machinery
-                // (`render.rs`, the reuse-hold/pin block) and is never written for a direct view.
-                let rc = &self.ref_cache[0];
-                let ready = (!needs_ref || (rc.ref_pt.is_some() && rc.frozen_center.is_some()))
-                    && self.recompute_rx[0].is_none()
-                    && zt.frames_total > 30;
-                if ready {
-                    crate::diag::log_line(
-                        "zoomtest",
-                        &format!("reference ready (orbit_len={} partial={}) — settling", rc.orbit_len, rc.partial),
-                    );
-                    advance(&mut zt, Phase::Quiet);
-                } else if in_phase > WAIT_REF_S {
-                    self.zoomtest_abort(zt, "boot never completed: no start reference");
-                }
+                zt = self.zoomtest_phase_wait_ref(zt, in_phase);
             }
             Phase::Quiet => {
-                if in_phase > zt.quiet_s {
-                    zt.start_l2 = self.viewport.log2_magnification();
-                    crate::diag::log_line(
-                        "zoomtest",
-                        &format!(
-                            "glide starts: upp 2^{:.3}, height {:.0} px, 2^{:.2}",
-                            self.viewport.units_per_pixel.log2(),
-                            self.viewport.height_px,
-                            zt.start_l2
-                        ),
-                    );
-                    zt.prev_l2 = zt.start_l2;
-                    zt.last_frame = None;
-                    match zt.home {
-                        // No OCTAVES before a Home click: straight to the rest at the start view.
-                        Some((HomeLeg::Zoom, rest)) if !zt.octaves_given => zt.home = Some((HomeLeg::Rest(now), rest)),
-                        // `--zoomtest-click` alone: the click is made on this leg's first frame.
-                        None if zt.click.is_some() => zt.click_at = Some(now),
-                        _ => zt.driving = true, // the virtual key goes down THIS frame
-                    }
-                    if let Some((n, _, _)) = zt.taps {
-                        zt.taps_left = n;
-                        zt.tap_start_l2 = zt.start_l2;
-                        crate::diag::log_line("zoomtest", &format!("tap 1 of {n} begins at 2^{:.2}", zt.start_l2));
-                    }
-                    advance(&mut zt, Phase::Glide);
-                }
+                zt = self.zoomtest_phase_quiet(zt, now, in_phase);
             }
             Phase::Glide => {
-                let l2 = self.viewport.log2_magnification();
-                // The interval that ends now belongs to the frame just presented — the one whose
-                // params `prev_real` describes and whose zoom step is l2 − prev_l2.
-                if let Some(prev) = zt.last_frame {
-                    let dt_ms = now.duration_since(prev).as_secs_f64() * 1000.0;
-                    // The mapping as the color pass would take it this frame (None = the raw
-                    // palette, i.e. "Normalize deep colors" is on but not engaged).
-                    let nm = self.live_norm_cycle_offset(0);
-                    let rc = &self.ref_cache[0];
-                    let gap_oct = if rc.frozen_center.is_some() { (l2 - rc.frozen_l2).max(0.0) } else { 0.0 };
-                    let v = self.pointer.zoom_vel;
-                    let vel_frac = if v > 1e-6 { self.paced_zoom_vel() / v } else { 1.0 };
-                    zt.records.push(Frame {
-                        t: zt.phase_t0.elapsed().as_secs_f64(),
-                        dt_ms,
-                        l2,
-                        dl2: l2 - zt.prev_l2,
-                        real: self.perf.prev_real[0],
-                        gap_oct,
-                        lag: rc.last_depth_lag,
-                        orbit_id: rc.orbit_id,
-                        look: self.perf.lookahead_installs,
-                        overtaken: self.perf.overtaken_installs[0],
-                        vel_frac,
-                        res: self.perf.motion_res[0],
-                        res_px: self.perf.last_res_v[0],
-                        oct_s: self.perf.zoom_oct_s,
-                        adopts: self.perf.adopt_complete[0],
-                        converged: self.perf.adopt_converged[0],
-                        blank: self.perf.blank_walks_total[0],
-                        worker: self.perf.live_adopted_total[0],
-                        snap: self.perf.hold_active[0],
-                        // The window the color pass USES (`norm_shown`), not the fed target:
-                        // the glide sits between them, and it is the shown one the eye sees.
-                        norm_lo: self.perf.norm_shown[0].map_or(f32::NAN, |r| r.0),
-                        norm_hi: self.perf.norm_shown[0].map_or(f32::NAN, |r| r.1),
-                        norm_grad: self.perf.norm_grad[0].unwrap_or(f32::NAN),
-                        norm_on: nm.is_some(),
-                        norm_map: nm.map_or(2, |m| m.mode as u8),
-                        mode: self.perf.last_mode,
-                        gui_dt_ms: self.perf.last_dt_ms,
-                    });
-                }
-                zt.last_frame = Some(now);
-                zt.prev_l2 = l2;
-                // The tap pattern: release after `<octaves>`, rest, press again. The rest is
-                // long enough for the view to settle and the accumulation to BEGIN, and the
-                // next tap interrupts it — the field log's shape (six begins in 15 s).
-                // Where the glide goes when it ends: the hold, the settle tail, or the report.
-                let after = if zt.hold_s > 0.0 {
-                    Some(Phase::Hold)
-                } else if zt.settle.is_some() {
-                    Some(Phase::Settle)
-                } else {
-                    None
-                };
-                // Taps stop at N taps or OCTAVES, whichever comes first.
-                let arrived = l2 - zt.start_l2 >= zt.octaves;
-                if let Some((leg, rest)) = zt.home {
-                    // `--zoomtest-home`: the Space glide (if any), the rest, the Home click, and the
-                    // run's zoom ends with the Home animation.
-                    if let (HomeLeg::Glide, Some(every)) = (leg, zt.home_shot_every) {
-                        if harvest_window_shot(ctx, "home-shot", zt.home_shots_taken, self.perf.frame_idx) {
-                            zt.home_shots_taken += 1;
-                        }
-                        if zt.home_shot_next.is_none_or(|t| now >= t) {
-                            zt.home_shot_next = Some(now + std::time::Duration::from_secs_f64(every));
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
-                        }
-                    }
-                    match leg {
-                        HomeLeg::Zoom if arrived || in_phase > GLIDE_MAX_S => {
-                            zt.driving = false;
-                            zt.home = Some((HomeLeg::Rest(now), rest));
-                            crate::diag::log_line("zoomtest", &format!("arrived at 2^{l2:.2}; resting {rest:.1} s before Home"));
-                        }
-                        HomeLeg::Rest(since) if now.duration_since(since).as_secs_f64() >= rest => {
-                            crate::diag::log_line("zoomtest", &format!("Home clicked at 2^{l2:.2}"));
-                            if std::env::var_os("FRACTADYNE_ZOOMTEST_HOME_SNAP").is_some() {
-                                // The path `zoom_home` takes when it judges the view already home,
-                                // which a NaN scale makes it do from any depth (the user's
-                                // 2026-10-25 session: an unusable view at 2^1214, then Home).
-                                self.reset_view();
-                            } else {
-                                self.zoom_home(ctx.input(|i| i.time));
-                            }
-                            zt.home = Some((HomeLeg::Glide, rest));
-                        }
-                        HomeLeg::Glide if self.home_anim.is_none() || in_phase > GLIDE_MAX_S => {
-                            crate::diag::log_line("zoomtest", &format!("Home glide ended at 2^{l2:.2}"));
-                            if zt.click.is_some() {
-                                // `--zoomtest-click` after Home: rest as long again, then click.
-                                zt.home = None;
-                                zt.click_at = Some(now + std::time::Duration::from_secs_f64(rest));
-                            } else {
-                                match after {
-                                    Some(p) => advance(&mut zt, p),
-                                    None => self.zoomtest_report(zt), // exits
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
-                } else if let Some((factor, at)) = zt.click {
-                    let due = zt.click_at.is_some_and(|due| now >= due);
-                    let want_pre = zt.click_shots_left > 0;
-                    if due && want_pre && !zt.click_pre_shot {
-                        // The picture the click starts from (`000`). The click waits until that
-                        // capture is back: a reply lands frames after its request, not always one.
-                        zt.click_pre_shot = true;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
-                    } else if due && (!want_pre || zt.click_shots_taken > 0) {
-                        zt.click_at = None;
-                        if !self.zoomtest_click(factor, at, ctx) {
-                            self.zoomtest_abort(zt, "the click target is outside the view");
-                        }
-                        zt.click_t0 = Some(now);
-                    }
-                    // The window captures: a reply lands a frame after its request, as `--shot`'s
-                    // does, so each frame harvests the previous one's and asks for its own.
-                    if harvest_window_shot(ctx, "click-shot", zt.click_shots_taken, self.perf.frame_idx) {
-                        zt.click_shots_taken += 1;
-                    }
-                    if zt.click_t0.is_some() && zt.click_shots_left > 0 {
-                        zt.click_shots_left -= 1;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
-                    }
-                    let watched = zt.click_t0.map_or(0.0, |t0| now.duration_since(t0).as_secs_f64());
-                    if watched >= CLICK_WATCH_S {
-                        crate::diag::log_line("zoomtest", &format!("click watched {watched:.1} s, at 2^{l2:.2}"));
-                        match after {
-                            Some(p) => advance(&mut zt, p),
-                            None => self.zoomtest_report(zt), // exits
-                        }
-                    }
-                } else if let Some((n, oct, pause)) = zt.taps {
-                    if let Some(until) = zt.pause_until {
-                        if now >= until {
-                            zt.pause_until = None;
-                            zt.taps_left = zt.taps_left.saturating_sub(1);
-                            if zt.taps_left == 0 || arrived {
-                                crate::diag::log_line(
-                                    "zoomtest",
-                                    &format!("taps done at 2^{l2:.2} ({} of {n})", n - zt.taps_left),
-                                );
-                                match after {
-                                    Some(p) => advance(&mut zt, p),
-                                    None => self.zoomtest_report(zt), // exits
-                                }
-                            } else {
-                                zt.tap_start_l2 = l2;
-                                zt.driving = true;
-                                crate::diag::log_line(
-                                    "zoomtest",
-                                    &format!("tap {} of {n} begins at 2^{l2:.2}", n + 1 - zt.taps_left),
-                                );
-                            }
-                        }
-                    } else if zt.driving && (l2 - zt.tap_start_l2 >= oct || arrived || in_phase > GLIDE_MAX_S) {
-                        zt.driving = false; // the key comes up; the glide eases out during the rest
-                        crate::diag::log_line(
-                            "zoomtest",
-                            &format!("tap {} of {n} released at 2^{l2:.2}, resting {pause:.1} s", n + 1 - zt.taps_left),
-                        );
-                        if zt.taps_left <= 1 && zt.settle.is_some() && zt.hold_s == 0.0 {
-                            // The last release goes straight to the settle tail, so its
-                            // one-sample capture can catch the average before it grows.
-                            zt.taps_left = 0;
-                            advance(&mut zt, Phase::Settle);
-                        } else {
-                            zt.pause_until = Some(now + std::time::Duration::from_secs_f64(pause));
-                        }
-                    }
-                } else if (arrived || in_phase > GLIDE_MAX_S)
-                    && zt.then_log2.is_some()
-                    && self.perf.pin[0].is_none()
-                    && in_phase <= GLIDE_MAX_S
-                {
-                    // Keep the key down until a pinned refresh is IN FLIGHT: the state under test
-                    // is a pin the jump abandons (it leaves `chunk_dirty` set). Jumping between
-                    // pins reproduced it once in two runs; waiting for one makes it every run.
-                } else if arrived || in_phase > GLIDE_MAX_S {
-                    zt.driving = false; // the virtual key comes up THIS frame; the glide eases out
-                    if let Some(l2_then) = zt.then_log2.take() {
-                        // The second leg: JUMP while still moving — the view lands at 2^l2_then on
-                        // the same center mid-glide, as a user's zoom-out step does — then rest and
-                        // glide again. Only the second leg's frames are reported.
-                        let (cx, cy) = (self.viewport.center_x.clone(), self.viewport.center_y.clone());
-                        crate::diag::log_line(
-                            "zoomtest",
-                            &format!(
-                                "second leg: jump from 2^{l2:.2} to 2^{l2_then:.2} while moving (zoom_vel {:.3}, pin in flight: {})",
-                                self.pointer.zoom_vel,
-                                self.perf.pin[0].is_some()
-                            ),
-                        );
-                        self.viewport.set_center_log2mag(cx, cy, l2_then);
-                        zt.records.clear();
-                        zt.last_frame = None;
-                        advance(&mut zt, Phase::Quiet);
-                    } else {
-                        match after {
-                            Some(p) => advance(&mut zt, p),
-                            None => self.zoomtest_report(zt), // exits
-                        }
-                    }
-                }
+                zt = self.zoomtest_phase_glide(ctx, zt, now, in_phase);
             }
             Phase::Hold => {
-                if in_phase >= zt.hold_s {
-                    crate::diag::log_line(
-                        "zoomtest",
-                        &format!("held {:.1} s at 2^{:.2}", in_phase, self.viewport.log2_magnification()),
-                    );
-                    if zt.settle.is_some() {
-                        advance(&mut zt, Phase::Settle);
-                    } else {
-                        self.zoomtest_report(zt); // exits
-                    }
-                }
+                zt = self.zoomtest_phase_hold(zt, in_phase);
             }
             Phase::Settle => {
-                // Two captures of the SAME view: `<png>-s0.png` when the average holds exactly
-                // one sample (the classic settled frame, presented through the accumulator),
-                // and `<png>` once it has converged. Their difference is the de-speckle change
-                // — high-frequency, canceling under a blur — plus any ghost, which does not.
-                // Capturing a control in a second run does not work: the tap sequence lands at
-                // a slightly different depth each run and the whole image shifts.
-                let no_accum = std::env::var_os("FRACTADYNE_NO_ACCUM").is_some();
-                // Harvest a capture already in flight (the `--shot` idiom: the reply lands a
-                // frame later as `Event::Screenshot`).
-                if zt.settle_pending {
-                    let image = ctx.input(|i| {
-                        i.events.iter().find_map(|e| match e {
-                            egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                            _ => None,
-                        })
-                    });
-                    if let Some(image) = image {
-                        let (w, h) = (image.size[0] as u32, image.size[1] as u32);
-                        let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
-                        for px in &image.pixels {
-                            bytes.extend_from_slice(&[px.r(), px.g(), px.b(), px.a()]);
-                        }
-                        let final_stage = zt.settle_stage == 1 || no_accum;
-                        let out = {
-                            let p = zt.settle.clone().unwrap();
-                            if final_stage {
-                                p
-                            } else {
-                                let mut s = p.with_extension("").into_os_string();
-                                s.push("-s0.png");
-                                std::path::PathBuf::from(s)
-                            }
-                        };
-                        if let Some(dir) = out.parent() {
-                            let _ = std::fs::create_dir_all(dir);
-                        }
-                        match fractadyne_export::write_png_rgba8(&out, w, h, &bytes, None) {
-                            Ok(()) => {
-                                let msg = format!(
-                                    "settle capture → {} ({w}x{h}) at 2^{:.4}, accumulated {} sample(s)",
-                                    out.display(),
-                                    self.viewport.log2_magnification(),
-                                    self.perf.accum_count[0]
-                                );
-                                crate::diag::log_line("zoomtest", &msg);
-                                eprintln!("--zoomtest: {msg}");
-                            }
-                            Err(e) => eprintln!("--zoomtest: settle capture write failed: {e}"),
-                        }
-                        zt.settle_pending = false;
-                        if final_stage {
-                            self.zoomtest_report(zt); // exits
-                        }
-                        zt.settle_stage = 1;
-                    }
-                } else {
-                    let count = self.perf.accum_count[0];
-                    let active = self.perf.accum_active[0];
-                    let converged = active && count >= self.perf.accum_goal(0);
-                    // With accumulation off (`FRACTADYNE_NO_ACCUM=1`) there is nothing to
-                    // converge: capture once the settled render has been quiet for a while.
-                    let quiet_single = no_accum
-                        && in_phase > 6.0
-                        && !self.perf.tile_pending[0]
-                        && !self.perf.chunk_pending[0]
-                        && self.recompute_rx[0].is_none();
-                    // Stage 0 fires on the first folded sample this tail observes (ideally the
-                    // one-sample average; the log line says how many it actually holds).
-                    let due = match zt.settle_stage {
-                        0 if !no_accum => active && count >= 1 && self.perf.accum_committed[0],
-                        _ => converged || quiet_single,
-                    };
-                    if due || in_phase > SETTLE_MAX_S {
-                        if !due {
-                            eprintln!(
-                                "--zoomtest: settle stage {} did not complete within {SETTLE_MAX_S:.0} s (accum active {active}, {count} sample(s)) — capturing anyway",
-                                zt.settle_stage
-                            );
-                            zt.settle_stage = 1;
-                        }
-                        zt.settle_pending = true;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
-                    }
-                }
+                zt = self.zoomtest_phase_settle(ctx, zt, in_phase);
             }
         }
 
         self.harness.zoomtest = Some(zt);
         ctx.request_repaint();
+    }
+
+    /// Jump: go to the start view (a .fdn, the session's view, or the corpus-07 deep center).
+    fn zoomtest_phase_jump(&mut self, mut zt: ZoomTest) -> ZoomTest {
+        // The start view, in-process. A `.fdn` when given (the same allow-listed loader the
+        // Open dialog and `--shot` use), the session's own view for `session`, else the
+        // corpus-07 deep center `--motiontest` drives.
+        match &zt.location {
+            StartView::File(loc) => match std::fs::read_to_string(loc) {
+                Ok(text) => {
+                    let load = self.load_view_metadata(&text);
+                    // `--mass` wins over the file's masses, or its having none.
+                    self.keep_cli_masses();
+                    if !load.clamped.is_empty() {
+                        eprintln!("--zoomtest: clamped {}", load.clamped.join(", "));
+                    }
+                }
+                Err(e) => {
+                    eprintln!("fractadyne: --zoomtest: cannot read {}: {e}", loc.display());
+                    self.zoomtest_abort(zt, "start location unreadable");
+                }
+            },
+            // Nothing to load: this is the first frame, so nothing has been dispatched at
+            // the session's view yet, and a `--zoomtest-start-log2` below moves off it
+            // before anything is.
+            StartView::Session => {}
+            StartView::Corpus => {
+                let cx = fractadyne_core::parse_bf_prec(crate::harness::motiontest::CX, 192);
+                let cy = fractadyne_core::parse_bf_prec(crate::harness::motiontest::CY, 192);
+                let (Some(cx), Some(cy)) = (cx, cy) else {
+                    self.zoomtest_abort(zt, "internal: corpus center failed to parse");
+                };
+                self.viewport.set_center_log2mag(cx, cy, crate::harness::motiontest::LOG2_MAG);
+            }
+        }
+        if let Some(l2) = zt.start_log2 {
+            // Keep the location's center (the TARGET of a centered glide) and start the
+            // descent at 2^l2 — `0` = the 1× home framing of that point.
+            let (cx, cy) = (self.viewport.center_x.clone(), self.viewport.center_y.clone());
+            let session_l2 = self.viewport.log2_magnification();
+            crate::diag::log_line(
+                "zoomtest",
+                &format!(
+                    "at the jump: upp 2^{:.3}, height {:.0} px, 2^{session_l2:.2}",
+                    self.viewport.units_per_pixel.log2(),
+                    self.viewport.height_px
+                ),
+            );
+            self.viewport.set_center_log2mag(cx, cy, l2);
+            // Zooming INTO a staged view: without an explicit OCTAVES the glide ends on
+            // arriving at the session view's own depth. Both magnifications are read here,
+            // before the first layout sizes the panel, so the size change that follows
+            // (0.4–0.6 oct at 1000–1280 pt wide, measured) moves them together and their
+            // difference is the distance to the staged view's scale. A tap COUNT cannot
+            // promise that: that shift depends on the window, and the pacer shortens taps
+            // on a card that renders slowly.
+            if matches!(zt.location, StartView::Session) && !zt.octaves_given {
+                zt.octaves = (session_l2 - l2).max(1.0);
+                crate::diag::log_line(
+                    "zoomtest",
+                    &format!("the glide ends at the session view's depth: {:.2} octaves", zt.octaves),
+                );
+            }
+        }
+        self.render_cfg.zoom_rate = zt.rate;
+        self.pointer.zoom_vel = 0.0;
+        self.pointer.last_cursor = None; // a centered glide, like a user with the mouse parked
+        // `FRACTADYNE_ZOOMTEST_PROFILE=user`: the reporting user's settings that shape
+        // the refresh path (their 2026-09-16 session): native-resolution refreshes while
+        // zooming, 2× AA, the dual view, a high motion-resolution floor, live
+        // normalization. A ghost seen under those settings must be reproduced under them.
+        if std::env::var("FRACTADYNE_ZOOMTEST_PROFILE").is_ok_and(|p| p == "user") {
+            self.render_cfg.prefer_detail = true;
+            self.render_cfg.aa = 2;
+            self.render_cfg.min_motion_res = 0.83;
+            self.coloring.normalize_live = true;
+            self.coloring.transfer = fractadyne_core::coloring::Transfer::Log; // "Log color scale", as the report's screenshots show
+            self.dual = self.fractal.supports_julia();
+            self.dual_split = 0.588;
+            crate::diag::log_line(
+                "zoomtest",
+                "profile 'user': prefer_detail, aa=2, min_motion_res=0.83, normalize_live, dual (split 0.588)",
+            );
+        }
+        self.invalidate_refs();
+        crate::diag::log_line(
+            "zoomtest",
+            &format!(
+                "start 2^{:.1} on {} · {} octaves at zoom rate {:.2}x ({:.2} oct/s) · prefetch {}",
+                self.viewport.log2_magnification(),
+                zt.location.describe(),
+                zt.octaves,
+                zt.rate,
+                crate::ZOOM_RATE * zt.rate as f64 / std::f64::consts::LN_2,
+                if crate::render::no_prefetch() { "OFF (FRACTADYNE_NO_PREFETCH)" } else { "on" }
+            ),
+        );
+        advance(&mut zt, Phase::WaitRef);
+        zt
+    }
+
+    /// WaitRef: wait for the start view's reference where it is a perturbation view.
+    fn zoomtest_phase_wait_ref(&mut self, mut zt: ZoomTest, in_phase: f64) -> ZoomTest {
+        // A start at 1× renders DIRECT — no reference is ever built there, so requiring
+        // one would wait forever (it did: 180 s aborts on the first 1× → 1e100 runs).
+        // Demand a reference only where the start view is a perturbation view.
+        let needs_ref = !self.render_mode(self.fractal, false, self.viewport.magnification()).is_direct();
+        // Likewise the frozen-frame latch belongs to the perturbation freeze machinery
+        // (`render.rs`, the reuse-hold/pin block) and is never written for a direct view.
+        let rc = &self.ref_cache[0];
+        let ready = (!needs_ref || (rc.ref_pt.is_some() && rc.frozen_center.is_some()))
+            && self.recompute_rx[0].is_none()
+            && zt.frames_total > 30;
+        if ready {
+            crate::diag::log_line(
+                "zoomtest",
+                &format!("reference ready (orbit_len={} partial={}) — settling", rc.orbit_len, rc.partial),
+            );
+            advance(&mut zt, Phase::Quiet);
+        } else if in_phase > WAIT_REF_S {
+            self.zoomtest_abort(zt, "boot never completed: no start reference");
+        }
+        zt
+    }
+
+    /// Quiet: the start view left alone for the quiet seconds before the glide starts.
+    fn zoomtest_phase_quiet(&mut self, mut zt: ZoomTest, now: Instant, in_phase: f64) -> ZoomTest {
+        if in_phase > zt.quiet_s {
+            zt.start_l2 = self.viewport.log2_magnification();
+            crate::diag::log_line(
+                "zoomtest",
+                &format!(
+                    "glide starts: upp 2^{:.3}, height {:.0} px, 2^{:.2}",
+                    self.viewport.units_per_pixel.log2(),
+                    self.viewport.height_px,
+                    zt.start_l2
+                ),
+            );
+            zt.prev_l2 = zt.start_l2;
+            zt.last_frame = None;
+            match zt.home {
+                // No OCTAVES before a Home click: straight to the rest at the start view.
+                Some((HomeLeg::Zoom, rest)) if !zt.octaves_given => zt.home = Some((HomeLeg::Rest(now), rest)),
+                // `--zoomtest-click` alone: the click is made on this leg's first frame.
+                None if zt.click.is_some() => zt.click_at = Some(now),
+                _ => zt.driving = true, // the virtual key goes down THIS frame
+            }
+            if let Some((n, _, _)) = zt.taps {
+                zt.taps_left = n;
+                zt.tap_start_l2 = zt.start_l2;
+                crate::diag::log_line("zoomtest", &format!("tap 1 of {n} begins at 2^{:.2}", zt.start_l2));
+            }
+            advance(&mut zt, Phase::Glide);
+        }
+        zt
+    }
+
+    /// Glide: the zoom itself, each presented frame's interval and step recorded, to the target depth.
+    fn zoomtest_phase_glide(&mut self, ctx: &egui::Context, mut zt: ZoomTest, now: Instant, in_phase: f64) -> ZoomTest {
+        let l2 = self.viewport.log2_magnification();
+        // The interval that ends now belongs to the frame just presented — the one whose
+        // params `prev_real` describes and whose zoom step is l2 − prev_l2.
+        if let Some(prev) = zt.last_frame {
+            let dt_ms = now.duration_since(prev).as_secs_f64() * 1000.0;
+            // The mapping as the color pass would take it this frame (None = the raw
+            // palette, i.e. "Normalize deep colors" is on but not engaged).
+            let nm = self.live_norm_cycle_offset(0);
+            let rc = &self.ref_cache[0];
+            let gap_oct = if rc.frozen_center.is_some() { (l2 - rc.frozen_l2).max(0.0) } else { 0.0 };
+            let v = self.pointer.zoom_vel;
+            let vel_frac = if v > 1e-6 { self.paced_zoom_vel() / v } else { 1.0 };
+            zt.records.push(Frame {
+                t: zt.phase_t0.elapsed().as_secs_f64(),
+                dt_ms,
+                l2,
+                dl2: l2 - zt.prev_l2,
+                real: self.perf.prev_real[0],
+                gap_oct,
+                lag: rc.last_depth_lag,
+                orbit_id: rc.orbit_id,
+                look: self.perf.lookahead_installs,
+                overtaken: self.perf.overtaken_installs[0],
+                vel_frac,
+                res: self.perf.motion_res[0],
+                res_px: self.perf.last_res_v[0],
+                oct_s: self.perf.zoom_oct_s,
+                adopts: self.perf.adopt_complete[0],
+                converged: self.perf.adopt_converged[0],
+                blank: self.perf.blank_walks_total[0],
+                worker: self.perf.live_adopted_total[0],
+                snap: self.perf.hold_active[0],
+                // The window the color pass USES (`norm_shown`), not the fed target:
+                // the glide sits between them, and it is the shown one the eye sees.
+                norm_lo: self.perf.norm_shown[0].map_or(f32::NAN, |r| r.0),
+                norm_hi: self.perf.norm_shown[0].map_or(f32::NAN, |r| r.1),
+                norm_grad: self.perf.norm_grad[0].unwrap_or(f32::NAN),
+                norm_on: nm.is_some(),
+                norm_map: nm.map_or(2, |m| m.mode as u8),
+                mode: self.perf.last_mode,
+                gui_dt_ms: self.perf.last_dt_ms,
+            });
+        }
+        zt.last_frame = Some(now);
+        zt.prev_l2 = l2;
+        // The tap pattern: release after `<octaves>`, rest, press again. The rest is
+        // long enough for the view to settle and the accumulation to BEGIN, and the
+        // next tap interrupts it — the field log's shape (six begins in 15 s).
+        // Where the glide goes when it ends: the hold, the settle tail, or the report.
+        let after = if zt.hold_s > 0.0 {
+            Some(Phase::Hold)
+        } else if zt.settle.is_some() {
+            Some(Phase::Settle)
+        } else {
+            None
+        };
+        // Taps stop at N taps or OCTAVES, whichever comes first.
+        let arrived = l2 - zt.start_l2 >= zt.octaves;
+        if let Some((leg, rest)) = zt.home {
+            // `--zoomtest-home`: the Space glide (if any), the rest, the Home click, and the
+            // run's zoom ends with the Home animation.
+            if let (HomeLeg::Glide, Some(every)) = (leg, zt.home_shot_every) {
+                if harvest_window_shot(ctx, "home-shot", zt.home_shots_taken, self.perf.frame_idx) {
+                    zt.home_shots_taken += 1;
+                }
+                if zt.home_shot_next.is_none_or(|t| now >= t) {
+                    zt.home_shot_next = Some(now + std::time::Duration::from_secs_f64(every));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+                }
+            }
+            match leg {
+                HomeLeg::Zoom if arrived || in_phase > GLIDE_MAX_S => {
+                    zt.driving = false;
+                    zt.home = Some((HomeLeg::Rest(now), rest));
+                    crate::diag::log_line("zoomtest", &format!("arrived at 2^{l2:.2}; resting {rest:.1} s before Home"));
+                }
+                HomeLeg::Rest(since) if now.duration_since(since).as_secs_f64() >= rest => {
+                    crate::diag::log_line("zoomtest", &format!("Home clicked at 2^{l2:.2}"));
+                    if std::env::var_os("FRACTADYNE_ZOOMTEST_HOME_SNAP").is_some() {
+                        // The path `zoom_home` takes when it judges the view already home,
+                        // which a NaN scale makes it do from any depth (the user's
+                        // 2026-10-25 session: an unusable view at 2^1214, then Home).
+                        self.reset_view();
+                    } else {
+                        self.zoom_home(ctx.input(|i| i.time));
+                    }
+                    zt.home = Some((HomeLeg::Glide, rest));
+                }
+                HomeLeg::Glide if self.home_anim.is_none() || in_phase > GLIDE_MAX_S => {
+                    crate::diag::log_line("zoomtest", &format!("Home glide ended at 2^{l2:.2}"));
+                    if zt.click.is_some() {
+                        // `--zoomtest-click` after Home: rest as long again, then click.
+                        zt.home = None;
+                        zt.click_at = Some(now + std::time::Duration::from_secs_f64(rest));
+                    } else {
+                        match after {
+                            Some(p) => advance(&mut zt, p),
+                            None => self.zoomtest_report(zt), // exits
+                        }
+                    }
+                }
+                _ => {}
+            }
+        } else if let Some((factor, at)) = zt.click {
+            let due = zt.click_at.is_some_and(|due| now >= due);
+            let want_pre = zt.click_shots_left > 0;
+            if due && want_pre && !zt.click_pre_shot {
+                // The picture the click starts from (`000`). The click waits until that
+                // capture is back: a reply lands frames after its request, not always one.
+                zt.click_pre_shot = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            } else if due && (!want_pre || zt.click_shots_taken > 0) {
+                zt.click_at = None;
+                if !self.zoomtest_click(factor, at, ctx) {
+                    self.zoomtest_abort(zt, "the click target is outside the view");
+                }
+                zt.click_t0 = Some(now);
+            }
+            // The window captures: a reply lands a frame after its request, as `--shot`'s
+            // does, so each frame harvests the previous one's and asks for its own.
+            if harvest_window_shot(ctx, "click-shot", zt.click_shots_taken, self.perf.frame_idx) {
+                zt.click_shots_taken += 1;
+            }
+            if zt.click_t0.is_some() && zt.click_shots_left > 0 {
+                zt.click_shots_left -= 1;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            }
+            let watched = zt.click_t0.map_or(0.0, |t0| now.duration_since(t0).as_secs_f64());
+            if watched >= CLICK_WATCH_S {
+                crate::diag::log_line("zoomtest", &format!("click watched {watched:.1} s, at 2^{l2:.2}"));
+                match after {
+                    Some(p) => advance(&mut zt, p),
+                    None => self.zoomtest_report(zt), // exits
+                }
+            }
+        } else if let Some((n, oct, pause)) = zt.taps {
+            if let Some(until) = zt.pause_until {
+                if now >= until {
+                    zt.pause_until = None;
+                    zt.taps_left = zt.taps_left.saturating_sub(1);
+                    if zt.taps_left == 0 || arrived {
+                        crate::diag::log_line(
+                            "zoomtest",
+                            &format!("taps done at 2^{l2:.2} ({} of {n})", n - zt.taps_left),
+                        );
+                        match after {
+                            Some(p) => advance(&mut zt, p),
+                            None => self.zoomtest_report(zt), // exits
+                        }
+                    } else {
+                        zt.tap_start_l2 = l2;
+                        zt.driving = true;
+                        crate::diag::log_line(
+                            "zoomtest",
+                            &format!("tap {} of {n} begins at 2^{l2:.2}", n + 1 - zt.taps_left),
+                        );
+                    }
+                }
+            } else if zt.driving && (l2 - zt.tap_start_l2 >= oct || arrived || in_phase > GLIDE_MAX_S) {
+                zt.driving = false; // the key comes up; the glide eases out during the rest
+                crate::diag::log_line(
+                    "zoomtest",
+                    &format!("tap {} of {n} released at 2^{l2:.2}, resting {pause:.1} s", n + 1 - zt.taps_left),
+                );
+                if zt.taps_left <= 1 && zt.settle.is_some() && zt.hold_s == 0.0 {
+                    // The last release goes straight to the settle tail, so its
+                    // one-sample capture can catch the average before it grows.
+                    zt.taps_left = 0;
+                    advance(&mut zt, Phase::Settle);
+                } else {
+                    zt.pause_until = Some(now + std::time::Duration::from_secs_f64(pause));
+                }
+            }
+        } else if (arrived || in_phase > GLIDE_MAX_S)
+            && zt.then_log2.is_some()
+            && self.perf.pin[0].is_none()
+            && in_phase <= GLIDE_MAX_S
+        {
+            // Keep the key down until a pinned refresh is IN FLIGHT: the state under test
+            // is a pin the jump abandons (it leaves `chunk_dirty` set). Jumping between
+            // pins reproduced it once in two runs; waiting for one makes it every run.
+        } else if arrived || in_phase > GLIDE_MAX_S {
+            zt.driving = false; // the virtual key comes up THIS frame; the glide eases out
+            if let Some(l2_then) = zt.then_log2.take() {
+                // The second leg: JUMP while still moving — the view lands at 2^l2_then on
+                // the same center mid-glide, as a user's zoom-out step does — then rest and
+                // glide again. Only the second leg's frames are reported.
+                let (cx, cy) = (self.viewport.center_x.clone(), self.viewport.center_y.clone());
+                crate::diag::log_line(
+                    "zoomtest",
+                    &format!(
+                        "second leg: jump from 2^{l2:.2} to 2^{l2_then:.2} while moving (zoom_vel {:.3}, pin in flight: {})",
+                        self.pointer.zoom_vel,
+                        self.perf.pin[0].is_some()
+                    ),
+                );
+                self.viewport.set_center_log2mag(cx, cy, l2_then);
+                zt.records.clear();
+                zt.last_frame = None;
+                advance(&mut zt, Phase::Quiet);
+            } else {
+                match after {
+                    Some(p) => advance(&mut zt, p),
+                    None => self.zoomtest_report(zt), // exits
+                }
+            }
+        }
+        zt
+    }
+
+    /// Hold: the view resting where the glide ended for the hold's seconds, then the report or Settle.
+    fn zoomtest_phase_hold(&mut self, mut zt: ZoomTest, in_phase: f64) -> ZoomTest {
+        if in_phase >= zt.hold_s {
+            crate::diag::log_line(
+                "zoomtest",
+                &format!("held {:.1} s at 2^{:.2}", in_phase, self.viewport.log2_magnification()),
+            );
+            if zt.settle.is_some() {
+                advance(&mut zt, Phase::Settle);
+            } else {
+                self.zoomtest_report(zt); // exits
+            }
+        }
+        zt
+    }
+
+    /// Settle: the key up, the view settling and its average converging; the captures, then the report.
+    fn zoomtest_phase_settle(&mut self, ctx: &egui::Context, mut zt: ZoomTest, in_phase: f64) -> ZoomTest {
+        // Two captures of the SAME view: `<png>-s0.png` when the average holds exactly
+        // one sample (the classic settled frame, presented through the accumulator),
+        // and `<png>` once it has converged. Their difference is the de-speckle change
+        // — high-frequency, canceling under a blur — plus any ghost, which does not.
+        // Capturing a control in a second run does not work: the tap sequence lands at
+        // a slightly different depth each run and the whole image shifts.
+        let no_accum = std::env::var_os("FRACTADYNE_NO_ACCUM").is_some();
+        // Harvest a capture already in flight (the `--shot` idiom: the reply lands a
+        // frame later as `Event::Screenshot`).
+        if zt.settle_pending {
+            let image = ctx.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                    _ => None,
+                })
+            });
+            if let Some(image) = image {
+                let (w, h) = (image.size[0] as u32, image.size[1] as u32);
+                let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
+                for px in &image.pixels {
+                    bytes.extend_from_slice(&[px.r(), px.g(), px.b(), px.a()]);
+                }
+                let final_stage = zt.settle_stage == 1 || no_accum;
+                let out = {
+                    let p = zt.settle.clone().unwrap();
+                    if final_stage {
+                        p
+                    } else {
+                        let mut s = p.with_extension("").into_os_string();
+                        s.push("-s0.png");
+                        std::path::PathBuf::from(s)
+                    }
+                };
+                if let Some(dir) = out.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                match fractadyne_export::write_png_rgba8(&out, w, h, &bytes, None) {
+                    Ok(()) => {
+                        let msg = format!(
+                            "settle capture → {} ({w}x{h}) at 2^{:.4}, accumulated {} sample(s)",
+                            out.display(),
+                            self.viewport.log2_magnification(),
+                            self.perf.accum_count[0]
+                        );
+                        crate::diag::log_line("zoomtest", &msg);
+                        eprintln!("--zoomtest: {msg}");
+                    }
+                    Err(e) => eprintln!("--zoomtest: settle capture write failed: {e}"),
+                }
+                zt.settle_pending = false;
+                if final_stage {
+                    self.zoomtest_report(zt); // exits
+                }
+                zt.settle_stage = 1;
+            }
+        } else {
+            let count = self.perf.accum_count[0];
+            let active = self.perf.accum_active[0];
+            let converged = active && count >= self.perf.accum_goal(0);
+            // With accumulation off (`FRACTADYNE_NO_ACCUM=1`) there is nothing to
+            // converge: capture once the settled render has been quiet for a while.
+            let quiet_single = no_accum
+                && in_phase > 6.0
+                && !self.perf.tile_pending[0]
+                && !self.perf.chunk_pending[0]
+                && self.recompute_rx[0].is_none();
+            // Stage 0 fires on the first folded sample this tail observes (ideally the
+            // one-sample average; the log line says how many it actually holds).
+            let due = match zt.settle_stage {
+                0 if !no_accum => active && count >= 1 && self.perf.accum_committed[0],
+                _ => converged || quiet_single,
+            };
+            if due || in_phase > SETTLE_MAX_S {
+                if !due {
+                    eprintln!(
+                        "--zoomtest: settle stage {} did not complete within {SETTLE_MAX_S:.0} s (accum active {active}, {count} sample(s)) — capturing anyway",
+                        zt.settle_stage
+                    );
+                    zt.settle_stage = 1;
+                }
+                zt.settle_pending = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            }
+        }
+        zt
     }
 
     fn zoomtest_abort(&mut self, zt: ZoomTest, msg: &str) -> ! {
@@ -1272,6 +1299,16 @@ impl FractadyneApp {
         }
         crate::exit(crate::harness::verdict::PASS);
     }
+}
+
+/// Move the run on to phase `p`, logging the change and starting the phase's clock.
+fn advance(zt: &mut ZoomTest, p: Phase) {
+    crate::diag::log_line(
+        "zoomtest",
+        &format!("phase {:?} -> {:?} at +{:.1}s", zt.phase, p, zt.t0.elapsed().as_secs_f64()),
+    );
+    zt.phase = p;
+    zt.phase_t0 = Instant::now();
 }
 
 #[cfg(test)]
