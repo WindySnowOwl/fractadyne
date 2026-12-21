@@ -529,3 +529,226 @@ impl FractadyneApp {
         self.record_nav();
     }
 }
+
+impl FractadyneApp {
+    /// Toggle the dual linked view, framing the Julia panel when turning it on.
+    fn toggle_dual(&mut self) {
+        if !self.fractal.supports_julia() {
+            self.dual = false; // no Julia → no dual (guards any non-UI caller)
+            return;
+        }
+        self.dual = !self.dual;
+        if self.dual {
+            self.julia_viewport.reset_to(0.0, 0.0);
+        }
+        self.invalidate_refs();
+    }
+
+    /// Which of the three pictures the current formula is being shown as.
+    ///
+    /// `julia_mode` and `dual` are two booleans, but only THREE of their four combinations are
+    /// legal, and the UI already spent effort suppressing the fourth (the Julia checkbox was
+    /// disabled while dual was on). Naming the three states directly is what lets the picker
+    /// present them as one choice — and one choice is what can be worded to explain that a Julia
+    /// set is a point of the parameter plane rather than a separate fractal.
+    pub(crate) fn show_mode(&self) -> ShowMode {
+        show_mode_of(self.dual, self.julia_mode)
+    }
+
+    /// Move to one of the three states, whatever the current one is.
+    ///
+    /// Goes through `toggle_dual` rather than assigning `dual`, because that is where the Julia
+    /// panel's framing and the reference invalidation live — two copies of "what entering dual
+    /// means" is exactly how the old toolbar/menu pair drifted apart. `julia_mode` is also
+    /// NORMALIZED here (cleared when entering dual), so the flag a session saves always matches
+    /// the picture on screen; it used to keep a stale `true` underneath a dual view.
+    pub(crate) fn set_show_mode(&mut self, m: ShowMode) {
+        if self.show_mode() == m {
+            return;
+        }
+        if m != ShowMode::Set && !self.fractal.supports_julia() {
+            return; // no free parameter → no Julia, and no dual either
+        }
+        let (want_dual, want_julia) = show_mode_flags(m);
+        if want_dual != self.dual {
+            self.toggle_dual();
+        }
+        if want_julia != self.julia_mode {
+            self.julia_mode = want_julia;
+            self.invalidate_refs();
+        }
+    }
+
+    /// Newton-Raphson zoom framing: the minibrot's own width occupies this fraction of the view
+    /// height after the jump.
+    ///
+    /// Chosen by measurement, not taste. The visible copy — cardioid, bulbs, and the embedded
+    /// Julia decoration that reads as part of it — runs about 1.6× the bare size estimate at high
+    /// period, so 0.25 puts roughly 40% of the frame on the minibrot and leaves the rest as
+    /// context. It also makes the degenerate case exact: period 1 (the whole set, size 1) frames
+    /// at magnification 1 — precisely the home view.
+    const ATOM_FILL: f64 = 0.25;
+
+    /// Depth that frames a minibrot of the given `log₂` size — the destination of a
+    /// Newton-Raphson zoom.
+    pub(crate) fn atom_frame_log2mag(log2_size: f64) -> f64 {
+        Viewport::REFERENCE_HEIGHT.log2() + Self::ATOM_FILL.log2() - log2_size
+    }
+
+    /// Jump to a Mandelbrot location (full-precision center strings + magnification),
+    /// e.g. a famous-locations entry. Switches to Mandelbrot, single view.
+    pub(crate) fn goto_location(&mut self, cx: &str, cy: &str, mag: f64, name: &str, ctx: &egui::Context) {
+        let (Some(x), Some(y)) =
+            (fractadyne_core::parse_bf(cx), fractadyne_core::parse_bf(cy))
+        else {
+            return;
+        };
+        self.fractal = FractalKind::Mandelbrot;
+        self.julia_mode = false;
+        self.viewport.set_center_mag(x, y, mag.max(1.0));
+        self.viewport.precision = fractadyne_core::precision_for_magnification(mag);
+        self.center_expr = None; // a discrete jump to a fixed coordinate — no anchor to re-derive
+        self.pointer.zoom_vel = 0.0;
+        self.invalidate_refs();
+        self.record_nav();
+        self.set_toast(format!("{name} · {}×", fmt_zoom(mag)), ctx);
+    }
+
+    /// Jump to a Mandelbrot point given as coordinate EXPRESSIONS, PRESERVING the expression as the
+    /// center's anchor so a deeper zoom re-derives it exactly ([`CenterExpr`]) — the opposite of
+    /// [`goto_location`], whose entries are fixed decimals. Used by the [`EXPRESSION_POI`] menu: the
+    /// cardioid bulb roots are transcendental, so a decimal would drift off the point at depth.
+    pub(crate) fn goto_expression(&mut self, re: &str, im: &str, mag: f64, name: &str, ctx: &egui::Context) {
+        let prec = fractadyne_core::precision_for_magnification(mag);
+        let (Some(x), Some(y)) =
+            (fractadyne_core::parse_bf_prec(re, prec), fractadyne_core::parse_bf_prec(im, prec))
+        else {
+            self.set_toast(tr!(app_toast_coordinates_failed, name = name), ctx);
+            return;
+        };
+        self.fractal = FractalKind::Mandelbrot;
+        self.julia_mode = false;
+        self.viewport.set_center_mag(x, y, mag.max(1.0));
+        self.viewport.precision = prec;
+        // Capture against the live center (post-set) so it reads as on-point immediately, and the
+        // next zoom re-derives the expression at the deeper precision.
+        self.center_expr = CenterExpr::capture(
+            re,
+            im,
+            self.viewport.center_x.clone(),
+            self.viewport.center_y.clone(),
+            self.viewport.precision,
+        );
+        self.pointer.zoom_vel = 0.0;
+        self.invalidate_refs();
+        self.record_nav();
+        self.set_toast(format!("{name} · {}×", fmt_zoom(mag)), ctx);
+    }
+
+    /// Jump to a random interesting location: find a point on the set boundary by
+    /// bisecting between an interior anchor and a random exterior direction, then zoom in
+    /// a random amount. Boundary points are always detail-rich.
+    pub(crate) fn random_location(&mut self, ctx: &egui::Context) {
+        let seed = ctx.input(|i| i.time).to_bits();
+        let (cx, cy, mag) = random_boundary_location(seed);
+        self.fractal = FractalKind::Mandelbrot;
+        self.julia_mode = false;
+        self.viewport.set_center_mag(
+            fractadyne_core::BigFloat::from_f64(cx, 64),
+            fractadyne_core::BigFloat::from_f64(cy, 64),
+            mag,
+        );
+        self.viewport.precision = fractadyne_core::precision_for_magnification(mag);
+        self.viewport.rotation = 0.0; // a new place, unturned (design/view-rotation.md, jump sites)
+        self.center_expr = None; // a discrete jump to a fixed coordinate — no anchor to re-derive
+        self.pointer.zoom_vel = 0.0;
+        self.invalidate_refs();
+        self.record_nav();
+        self.set_toast(tr!(app_toast_random_location, zoom = fmt_zoom(mag)), ctx);
+    }
+
+    /// Open the go-to-location dialog, pre-filled with the current view. When the center is still
+    /// sitting on a coordinate expression (entered as one and not yet panned off), show the
+    /// EXPRESSION rather than its resolved decimal — so the user sees the exact `1/3` or
+    /// `-0.5 + 0.25*cos(pi/4)` they typed, and Go re-preserves it. Falls back to the decimal once
+    /// the center has been moved off the point (the expression alone would then be the wrong place).
+    pub(crate) fn open_goto(&mut self) {
+        let on_expr = self.center_expr.as_ref().filter(|ce| {
+            let p = self.viewport.precision;
+            fractadyne_core::bf_sub(&self.viewport.center_x, &ce.res_re, p).is_zero()
+                && fractadyne_core::bf_sub(&self.viewport.center_y, &ce.res_im, p).is_zero()
+        });
+        match on_expr {
+            Some(ce) => {
+                self.goto.x = ce.re.clone();
+                self.goto.y = ce.im.clone();
+                self.goto.polar = false; // show the composed expression in the x/y fields
+            }
+            None => {
+                self.goto.x = fractadyne_core::to_decimal_string(&self.viewport.center_x);
+                self.goto.y = fractadyne_core::to_decimal_string(&self.viewport.center_y);
+            }
+        }
+        self.goto.zoom = fmt_zoom_field(self.viewport.log2_magnification());
+        self.goto.msg = None;
+        self.goto.open = true;
+    }
+
+    /// Apply the go-to-location dialog: parse + validate, then jump (recording history).
+    pub(crate) fn apply_goto(&mut self) {
+        // Zoom first: it sets the precision the coordinates are parsed at, so an inexact
+        // rational like 37/100 carries enough digits to be viewed at the requested depth.
+        // Clamp to a sane octave bound so a pasted absurd zoom can't request runaway precision.
+        let log2mag = parse_zoom_to_log2(&self.goto.zoom)
+            .filter(|l| l.is_finite())
+            .map(|l| l.clamp(0.0, 1.0e6));
+        let prec = fractadyne_core::precision_for_octaves(log2mag.unwrap_or(0.0) as u64);
+        // The real field also accepts a whole complex expression — `(37+16i)/100` fills both
+        // coordinates at once. Both fields are rewritten to the resolved decimals so what was
+        // applied is visible rather than implied.
+        // A whole-complex value (`(37+16i)/100`) fills both coordinates and is rewritten to
+        // decimals; the separate-fields branch is the one that can carry a re-derivable expression.
+        // The fields are passed UNTRIMMED: the evaluator trims, and its error positions count
+        // characters of the text as typed, which is what the user sees in the box.
+        let (cx, cy, separate) = match fractadyne_core::parse_complex_expr(&self.goto.x, prec) {
+            Ok((re, im)) if !im.is_zero() => {
+                self.goto.x = fractadyne_core::to_decimal_string(&re);
+                self.goto.y = fractadyne_core::to_decimal_string(&im);
+                (Ok(re), Ok(im), false)
+            }
+            _ => (
+                fractadyne_core::parse_real_expr(&self.goto.x, prec),
+                fractadyne_core::parse_real_expr(&self.goto.y, prec),
+                true,
+            ),
+        };
+        match (cx, cy, log2mag) {
+            (Ok(cx), Ok(cy), Some(l)) => {
+                self.viewport.set_center_log2mag(cx, cy, l);
+                // Preserve a re-derivable coordinate expression so a deeper zoom can recompute the
+                // center at the precision it then needs — a fixed decimal is capped at its digits.
+                // Captured against the LIVE center (post-set), so it reads as on-point immediately.
+                self.center_expr = if separate {
+                    CenterExpr::capture(
+                        &self.goto.x,
+                        &self.goto.y,
+                        self.viewport.center_x.clone(),
+                        self.viewport.center_y.clone(),
+                        self.viewport.precision,
+                    )
+                } else {
+                    None
+                };
+                self.pointer.zoom_vel = 0.0;
+                self.invalidate_refs();
+                self.record_nav();
+                self.goto.msg = None;
+                self.goto.open = false;
+            }
+            (cx, cy, l) => {
+                let zoom = l.is_none().then_some(self.goto.zoom.as_str());
+                self.goto.msg = Some(goto_error_message(cx.err().as_ref(), cy.err().as_ref(), zoom));
+            }
+        }
+    }
+}
