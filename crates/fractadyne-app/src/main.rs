@@ -783,7 +783,7 @@ const HOME_MIN_SECONDS: f64 = 1.5;
 const HOME_MAX_SECONDS: f64 = 9.0;
 
 /// How long a Home glide over `logmag` (natural log of the magnification) takes.
-fn home_glide_seconds(logmag: f64) -> f64 {
+pub(crate) fn home_glide_seconds(logmag: f64) -> f64 {
     (logmag * HOME_SECONDS_PER_LOGMAG).clamp(HOME_MIN_SECONDS, HOME_MAX_SECONDS)
 }
 
@@ -834,39 +834,39 @@ pub(crate) fn home_stop_done(now: f64, arrived: f64, finished: Option<f64>) -> b
 
 /// An in-progress zoom-out to the home view (started by the Home button): the stops of a stepped
 /// Home, if any, then a smooth glide.
-struct HomeAnim {
-    start_time: f64,
-    duration: f64,
+pub(crate) struct HomeAnim {
+    pub(crate) start_time: f64,
+    pub(crate) duration: f64,
     /// Mandelbrot/main view: center when the animation began + its ln(magnification).
-    m_start_center: (fractadyne_core::BigFloat, fractadyne_core::BigFloat),
-    m_start_logmag: f64,
+    pub(crate) m_start_center: (fractadyne_core::BigFloat, fractadyne_core::BigFloat),
+    pub(crate) m_start_logmag: f64,
     /// The views' rotations when Home was pressed: they turn back to 0 along the way.
-    m_start_rot: f64,
-    j_start_rot: f64,
+    pub(crate) m_start_rot: f64,
+    pub(crate) j_start_rot: f64,
     /// Dual Julia view (only used when `dual`).
-    j_start_center: (fractadyne_core::BigFloat, fractadyne_core::BigFloat),
-    j_start_logmag: f64,
-    dual: bool,
+    pub(crate) j_start_center: (fractadyne_core::BigFloat, fractadyne_core::BigFloat),
+    pub(crate) j_start_logmag: f64,
+    pub(crate) dual: bool,
     /// The share of the start's log magnification the glide starts from: 1, or the last stop's
     /// after a stepped Home (the center still lerps from the start's, so the two phases join).
-    glide_from: f64,
+    pub(crate) glide_from: f64,
     /// A stepped Home's stops still to make (`None` once the glide has begun).
-    steps: Option<HomeSteps>,
+    pub(crate) steps: Option<HomeSteps>,
 }
 
 /// The stops of a stepped Home ([`home_stops`]): each a still view the app renders before the next.
-struct HomeSteps {
+pub(crate) struct HomeSteps {
     /// The deepest of the two views' log₂ magnifications at the start, and the stops (log₂, deepest
     /// first); each view stops at its own share of the start's depth.
-    deepest_l2: f64,
-    stops: Vec<f64>,
+    pub(crate) deepest_l2: f64,
+    pub(crate) stops: Vec<f64>,
     /// The stop on screen, or next.
-    next: usize,
+    pub(crate) next: usize,
     /// When the view reached it and the frame that rendered it first: a picture of the stop is a
     /// render tagged at or after that frame.
-    arrived: Option<(f64, u64)>,
+    pub(crate) arrived: Option<(f64, u64)>,
     /// When that picture was complete.
-    finished: Option<f64>,
+    pub(crate) finished: Option<f64>,
 }
 
 /// Cache key for the interactive orbit (recompute only when these change).
