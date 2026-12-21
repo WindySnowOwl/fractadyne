@@ -256,3 +256,97 @@ pub(crate) struct PendingView {
     pub(crate) found: String,
     pub(crate) computed: String,
 }
+
+impl FractadyneApp {
+
+    /// Export image height (px) for the current width + aspect setting. "window" matches the live
+    /// view's pixel aspect (same as the render); a fixed key uses that ratio. Uses the pixel aspect,
+    /// not `complex_span` (which saturates to 0 past ~1e308× → a bogus 1-px height).
+    pub(crate) fn export_height(&self) -> u32 {
+        export_height_for(self.export.width, &self.export.aspect, self.viewport.width_px, self.viewport.height_px)
+    }
+
+    /// How much more of the plane the export will show than the window, as `(axis, percent)`, or
+    /// `None` when the framing is identical (the "Match window" default, and any aspect that
+    /// happens to equal the window's).
+    ///
+    /// ⭐Derived from the SAME `max` that `build_export_job` applies, not from a second copy of the
+    /// rule — a readout that can disagree with the thing it describes is worse than no readout.
+    pub(crate) fn export_extra_view(&self) -> Option<(&'static str, f64)> {
+        let (w, h) = (self.export.width.max(1) as f64, self.export_height().max(1) as f64);
+        let (cw, ch) = (self.viewport.width_px, self.viewport.height_px.max(1.0));
+        let (aspect, canvas_aspect) = (w / h, cw / ch);
+        // Contain grows exactly one axis, and which one is decided by the same comparison.
+        let grow = if aspect > canvas_aspect {
+            ("width", aspect / canvas_aspect)
+        } else {
+            ("height", canvas_aspect / aspect)
+        };
+        // Below a quarter of a percent this is rounding in the aspect table, not a framing change.
+        (grow.1 > 1.0025).then_some((grow.0, (grow.1 - 1.0) * 100.0))
+    }
+}
+
+/// The complex span a `w`×`h` frame needs in order to CONTAIN the span `(sx, sy)` — the
+/// smallest rectangle of the frame's aspect that loses nothing.
+///
+/// ⭐⭐**One rule, every caller.** The export dialog and the saved-view thumbnail both reframe a
+/// view into a different aspect, and two copies of this arithmetic would eventually disagree —
+/// with the symptom being a thumbnail that does not show what the export shows.
+///
+/// ⚠`max` picks the binding axis without a branch, and returns `(sx, sy)` unchanged when the
+/// aspects already match, so this is an exact identity in the common case.
+pub(crate) fn contain_span(sx: f64, sy: f64, w: f64, h: f64) -> (f64, f64) {
+    let aspect = w / h.max(1.0e-12);
+    let y = sy.max(sx / aspect);
+    (y * aspect, y)
+}
+
+impl FractadyneApp {
+    /// Build the export job for the current state (single view, or dual per the chosen
+    /// layout).
+    pub(crate) fn build_export_job(&self) -> ExportJob {
+        // Apply the chosen aspect: override the request height (the render centers the extra/fewer
+        // rows on the same center; width stays `export_width`). For "window" this equals the height
+        // the request already derived, so it's a no-op.
+        let h = self.export_height();
+        let fit = |mut req: fractadyne_gpu::ExportRequest| {
+            req.height = h;
+            // ⭐⭐**CONTAIN.** The exported frame is the SMALLEST rectangle of the chosen aspect that
+            // still holds the whole window view: everything composed on screen survives the export,
+            // and the aspect difference is paid for by revealing MORE plane on one axis — never by
+            // cropping. For a fractal that is free, because the revealed area is more fractal, not
+            // an empty letterbox bar.
+            //
+            // ⛔**This replaces a WIDTH-anchored rule** (`span.y = span.x · h/w`), which held the
+            // horizontal extent and let the vertical follow. That is contain in one direction and a
+            // silent crop in the other: exporting 16:9 from a taller window cut the top and bottom
+            // off the composition with nothing said. The two rules agree exactly whenever the
+            // export is NARROWER than the window — that branch was already the tight fit — and
+            // "Match window" is a no-op under both, which is why the default never showed it.
+            //
+            // ⚠Both axes are scaled from the SAME target, so the per-texel step stays isotropic
+            // (the GPU derives step = span/resolution per axis); a stretched fractal is the other
+            // way to get this wrong.
+            let (sx, sy) = contain_span(
+                req.span_mantissa.x,
+                req.span_mantissa.y,
+                req.width.max(1) as f64,
+                h.max(1) as f64,
+            );
+            req.span_mantissa = fractadyne_core::SpanMantissa::new(sx, sy);
+            req
+        };
+        if self.dual {
+            let map = fit(self.current_export_request_for(&self.viewport, false));
+            let jul = fit(self.current_export_request_for(&self.julia_viewport, true));
+            match self.export.dual_mode {
+                DualExport::SideBySide => ExportJob::SideBySide(map, jul),
+                DualExport::Separate => ExportJob::Separate(map, jul),
+                DualExport::ActiveOnly => ExportJob::Single(map),
+            }
+        } else {
+            ExportJob::Single(fit(self.current_export_request_for(&self.viewport, self.julia_mode)))
+        }
+    }
+}
