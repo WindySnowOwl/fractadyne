@@ -684,8 +684,8 @@ fn main() -> eframe::Result<()> {
 
 
 /// The `[` and `]` keys' turn, degrees (design/view-rotation.md R4), and with Shift.
-const VIEW_TURN_STEP: f64 = 15.0;
-const VIEW_TURN_FINE: f64 = 1.0;
+pub(crate) const VIEW_TURN_STEP: f64 = 15.0;
+pub(crate) const VIEW_TURN_FINE: f64 = 1.0;
 
 /// Format the last-stashed view as a minimal, loadable `.fdn`. Called by the crash / device-lost
 /// handler (`diag::write_crash_report_at`). `None` before the first frame stashed one.
