@@ -3119,3 +3119,1073 @@ impl FractadyneApp {
         params
     }
 }
+
+impl FractadyneApp {
+    /// The generated shader module `fractal` renders with: the custom formula's for
+    /// `FractalKind::Custom`, none for a built-in.
+    /// The coloring hook a frame of `fractal` colors through (coloring plan B10): the session's, for
+    /// an escape-time family (a Life universe or an L-system colors its own way).
+    pub(crate) fn color_hook_for(&self, fractal: FractalKind) -> Option<std::sync::Arc<fractadyne_gpu::color_hook::ColorHook>> {
+        self.coloring.hook.active.clone().filter(|_| fractal.is_escape_time())
+    }
+
+    pub(crate) fn custom_shader_for(
+        &self,
+        fractal: FractalKind,
+        julia: bool,
+    ) -> Option<std::sync::Arc<fractadyne_gpu::custom::CustomShader>> {
+        if fractal != FractalKind::Custom {
+            return None;
+        }
+        let c = self.custom.as_ref()?;
+        // Inside ▸ Distance for a formula whose orbits settle: the module carrying the derivative
+        // (design/custom-formulas.md §12), which a frame's caches tell apart by its own picture key.
+        if c.settles()
+            && self.coloring.interior_of(self.coloring.color_method)
+                == crate::InteriorMode::Distance
+        {
+            if let Some(s) = c.settled_shader_for(julia) {
+                return Some(s);
+            }
+        }
+        Some(c.shader_for(julia).clone())
+    }
+
+    /// The key that tells two renders of `fractal` apart where `formula_id` cannot: every custom
+    /// formula is id 1000, so caches keyed on the id alone would serve one formula's frame for
+    /// another's, or one parameter value's for another's. 0 for a built-in.
+    /// ⛔`CustomShader::picture`, never its `key`: a new value is the same module.
+    ///
+    /// A view of `c`'s, for a Julia view too: there it tells apart all that differ, and more.
+    pub(crate) fn custom_key_for(&self, fractal: FractalKind) -> u64 {
+        self.custom_shader_for(fractal, false).map_or(0, |s| s.picture)
+    }
+
+    /// [`Self::custom_key_for`] the fractal on screen, with the masses' key (`Masses::key`, 0 without
+    /// any that moves an orbit): what a cache of the picture changes with besides the view (the ambient
+    /// period readout's view, the overview map; design/masses.md §15).
+    pub(crate) fn values_key_now(&self) -> u64 {
+        self.custom_key_for(self.fractal) ^ self.masses_now().map_or(0, |m| m.key())
+    }
+
+    /// The custom formula a reference orbit for `fractal` is built from: `Some` only for a
+    /// `FractalKind::Custom` whose step has a perturbed form (otherwise it renders direct, with
+    /// no reference).
+    pub(crate) fn custom_reference_formula_for(
+        &self,
+        fractal: FractalKind,
+    ) -> Option<std::sync::Arc<crate::custom_formula::CustomFormula>> {
+        (fractal == FractalKind::Custom)
+            .then(|| self.custom.clone().filter(|c| c.shader.perturbation.is_ok()))
+            .flatten()
+    }
+
+    /// What [`RecomputeResult::custom`] must be for a reference to serve the view as it is now, live
+    /// or exported: the custom formula's values and the masses ([`Self::masses_now`]), which the live
+    /// view's references carry too (design/masses.md §14). A reference built for other masses is
+    /// dropped before a frame draws (`drop_refs_of_other_values`).
+    pub(crate) fn custom_reference_key(&self) -> u64 {
+        reference_step_key(
+            self.custom_reference_formula_for(self.fractal)
+                .map_or(0, |c| c.shader.picture),
+            self.masses_now().as_ref(),
+        )
+    }
+
+    /// Whether `fractal` renders by perturbation past the direct range: a built-in by its spec, a
+    /// custom formula when `ir::perturb` derived its perturbed step.
+    pub(crate) fn perturbs(&self, fractal: FractalKind) -> bool {
+        if fractal == FractalKind::Custom {
+            self.custom_reference_formula_for(fractal).is_some()
+        } else {
+            fractal.supports_perturbation()
+        }
+    }
+
+    /// ⭐The arithmetic mode for `fractal` at `mag` — [`RenderMode::select`] with what the family
+    /// can do. Every mode decision goes through here, so a custom formula can never be handed a
+    /// mode its generated module lacks: one without a perturbed step renders direct at any depth;
+    /// one with it has both perturbation paths (df32, and floatexp past `PERT_FE_THRESHOLD`).
+    pub(crate) fn render_mode(&self, fractal: FractalKind, julia: bool, mag: f64) -> RenderMode {
+        match RenderMode::select(self.perturbs(fractal), julia, mag) {
+            // A zoom-video strip in the df32 band (`render_strip` sets the flag).
+            RenderMode::Df32Pert if self.strip_floatexp => RenderMode::Floatexp,
+            m => m,
+        }
+    }
+
+    /// ⭐The LIVE VIEW's arithmetic mode: [`Self::render_mode`], except that the df32 perturbation
+    /// band (`1e4×` to `PERT_FE_THRESHOLD`) renders as floatexp with BLA wherever the BLA applies
+    /// (`BAND_FLOATEXP`, [`Self::band_bla`]). Mode 0 has no BLA, so the band iterates every step:
+    /// the user's dive at 2^70 settled in 6.4–7.6 s on the RTX 3070 and 11 s on the RX 6800 XT, against
+    /// 2.0–2.2 and 2.9–3.5 s as floatexp with BLA walked by step-bounded passes (`WALK_STEPS`, PLUTO,
+    /// 2026-10-30). Exports, export references, thumbnails and zoom-video strips keep
+    /// [`Self::render_mode`]: an export is the same picture it was.
+    pub(crate) fn live_render_mode(&self, fractal: FractalKind, julia: bool, mag: f64) -> RenderMode {
+        match self.render_mode(fractal, julia, mag) {
+            RenderMode::Df32Pert if self.band_bla(fractal, julia) => RenderMode::Floatexp,
+            m => m,
+        }
+    }
+
+    /// Does the live view's df32 band render as floatexp with BLA (`BAND_FLOATEXP`)? Only where the BLA
+    /// applies and the floatexp walk can serve the frame: floatexp WITHOUT the BLA iterates every step
+    /// at several times df32's cost. So: a built-in family with BLA and resumable passes (not a custom
+    /// formula, whose floatexp loop has no BLA), not a Julia view (the BLA is Mandelbrot-mode only),
+    /// the BLA on, no coloring that accumulates orbit statistics as the orbit runs (neither walk
+    /// serves one; decomposition's final angle alone, the resolve writes, B8), and a device
+    /// that granted floatexp's fourth state target — without it a floatexp frame cannot be split, and
+    /// a df32 one can.
+    pub(crate) fn band_bla(&self, fractal: FractalKind, julia: bool) -> bool {
+        self.band_bla_if(fractal, julia, self.coloring.accumulates_as_it_runs())
+    }
+
+    /// [`Self::band_bla`] for a frame that does or does not accumulate orbit statistics, whatever
+    /// the method in use: the method list asks what a method that carries none would get here
+    /// (coloring plan B6).
+    pub(crate) fn band_bla_if(&self, fractal: FractalKind, julia: bool, accumulates: bool) -> bool {
+        let caps = fractal.caps();
+        crate::tunables::cost().band_floatexp == 1
+            && !julia
+            && fractal != FractalKind::Custom
+            && caps.bla
+            && self.resumable(fractal)
+            && self.render_cfg.use_bla
+            && !accumulates
+            && actuators::can_chunk(self.perf.actuators.as_ref(), RenderMode::Floatexp)
+            // Not with masses, though they have their own 2×2 tree (design/masses.md §16): in the
+            // band the live view took a boundary view with them 67% longer in floatexp with the tree
+            // than in df32 (view B at 1e10x, 6,000 iterations: 35.5 s against 21.3), and an inside
+            // one only 19% less (27.0 s against 33.4), so the band stays df32.
+            && self.masses_now().is_none()
+            // ⛔Nor an inside colored by the period or its distance (coloring plans D3, G1): only the
+            // df32 loop walks the cycle, so in floatexp the inside's lanes held what the BLA left
+            // there, drawn as the period's hue (one flat color) or, as the distance, nested squares
+            // (a period-159 minibrot at 3e6x, 2026-12-12; the export, df32, drew it right).
+            && !self.coloring.interior_of(self.coloring.color_method).walks()
+    }
+
+    /// ⭐Whether a live walk can carry this frame's statistics (the live half of the trap windows,
+    /// 2026-12-08): none accumulated as the orbit runs, as before, or the trap alone in a frame the
+    /// trap walk takes (`MandelbrotParams::trap_walks`): only where a trap draws the outline (any other
+    /// shape keeps its tiles, which show the picture as they finish), not with the trap's tail, not a custom
+    /// formula's, not the inside's own trap with the basins, not an inside colored by the period or
+    /// the plane's basins (their walk keeps its one pass), and only on a device with the four state
+    /// targets a trap walk takes in every mode. The GPU asks the same of the params it gets and refuses
+    /// a walk it cannot carry (`prepare`), so a disagreement costs a clamped pass, never a picture
+    /// resolved without its lanes.
+    pub(crate) fn walk_carries_stats(
+        &self,
+        fractal: FractalKind,
+        julia: bool,
+        band: RenderMode,
+    ) -> bool {
+        if !self.coloring.accumulates_as_it_runs() {
+            return true;
+        }
+        let trap = self.coloring.trap();
+        let basin = self.basin_for(julia);
+        fractal != FractalKind::Custom
+            && self.coloring.orbit_stats(band).accumulates_trap_alone()
+            && self.coloring.trap_draws_outline()
+            && trap.tail == 0
+            && !(trap.inside.is_some() && basin.is_some())
+            && !basin.is_some_and(|b| b.plane)
+            && !self
+                .coloring
+                .interior_of(self.coloring.color_method)
+                .walks()
+            && actuators::can_chunk(self.perf.actuators.as_ref(), RenderMode::Floatexp)
+    }
+
+    /// ⭐What one step of this view's frames costs in plain steps (the live half of the trap windows,
+    /// 2026-12-08): 1 without a trap; with one, `ColoringConfig::trap_price_weight` along the view's
+    /// sample orbits (`sample_orbits`: centered at `center`, `span` wide and tall, a Julia set's at the
+    /// view's c, asking `iters` steps). Every pixel count the live budget prices is this many pixels.
+    pub(crate) fn trap_price(
+        &self,
+        band: RenderMode,
+        center: (f64, f64),
+        span: (fractadyne_core::FloatExp, fractadyne_core::FloatExp),
+        julia: bool,
+        iters: u32,
+    ) -> f64 {
+        // The masses' extra over the band's own step (`fractadyne_gpu::masses_step_weight`), added to a
+        // trap's, in every band (design/masses.md §14).
+        let masses =
+            fractadyne_gpu::masses_step_weight(band.to_u32(), self.masses_now().as_ref()) - 1.0;
+        if !self.coloring.orbit_stats(band).has(crate::Stat::Trap) {
+            return 1.0 + masses;
+        }
+        let half = (0.5 * span.0.to_f64(), 0.5 * span.1.to_f64());
+        let orbits = sample_orbits(center, half, julia.then_some(self.julia_c), iters);
+        // The trap's weight is 1 + its extra over the card's step in the band; the masses' extra joins it.
+        let trap = self.coloring.trap_price_weight(band, &orbits);
+        trap + masses
+    }
+
+    /// Whether `fractal`'s frames may be spread over chunked passes: the family's capability, and
+    /// for a custom formula its module's — not one with Fractint's sections, whose init and
+    /// persistent variables live only in the single-pass loop. With masses too (design/masses.md §14):
+    /// the live walks' chunk passes compile their term in as an export's do (`prepare_masses_chunk_now`,
+    /// the trap walk's pairs with it), and only iteration windows bound a frame with them, whose chain
+    /// is latency bound (up to ~23 us a step on the RTX 3080, §13 item 7).
+    pub(crate) fn resumable(&self, fractal: FractalKind) -> bool {
+        fractal.caps().resumable_passes
+            && (fractal != FractalKind::Custom || self.custom.as_ref().is_none_or(|c| c.shader.resumable))
+    }
+
+    /// `build_params` epilogue: the no-reference placeholder guard on the iteration ask,
+    /// the LIVE manifest + per-frame cost stamps + motion-jam accounting, and the final
+    /// [`MandelbrotParams`] assembly. Body moved verbatim from `build_params`.
+    #[allow(clippy::too_many_arguments)]
+    fn bp_finish_params(
+        &mut self,
+        center_df: [f32; 4],
+        julia_c: [f32; 4],
+        span_mantissa: fractadyne_core::SpanMantissa,
+        delta_exp: i32,
+        lut: std::sync::Arc<Vec<[f32; 4]>>,
+        lut_smooth: bool,
+        sa: fractadyne_core::SeriesSkip,
+        bla: std::sync::Arc<Vec<[f32; 4]>>,
+        bla_on: u32,
+        ref_offset: RefOffset,
+        reproject: Option<[f32; 2]>,
+        reproject_scale: f32,
+        reproject_turn: [f32; 2],
+        view_rot: f64,
+        mode: RenderMode,
+        fractal: FractalKind,
+        julia: bool,
+        eff_iter: u32,
+        gpu_iter: u32,
+        interacting: bool,
+        will_reproject: bool,
+        key_changed: bool,
+        resolution: [u32; 2],
+        ss: u32,
+        spx: u64,
+        tdr_steps: u64,
+        tile: Option<[u32; 4]>,
+        chunk_range: Option<[u32; 2]>,
+        chunk_idx: u32,
+        aa_filter: u32,
+        hold_copy: bool,
+        display_hold: bool,
+        view_id: u32,
+        pos_sig: u64,
+        vi: usize,
+        vs: usize,
+        vidx: usize,
+        vsub: usize,
+        pin_frame: bool,
+        split: [u32; 2],
+        // A chunk pass, the climb probe or a settle tile was planned upstream (`ChunkPlan::pass`,
+        // `tile_work`); whether it dispatches is decided below, after the freeze verdict.
+        planned_pass: bool,
+        // What one of the frame's steps costs in plain steps (`priced_px`); `spx` is priced already.
+        pw: f64,
+    ) -> MandelbrotParams {
+        // The shader's count and the skip it applies (`shader_series`: the no-reference placeholder,
+        // the partial-reference cap, the inversion rescue).
+        let rc = &self.ref_cache[vi];
+        let (base_iter, shader_iter, sa_skip_eff) =
+            shader_series(mode.is_direct(), rc.ref_pt.is_some(), rc.partial, gpu_iter, rc.orbit_len, sa.skip);
+        if shader_iter != base_iter && crate::diag::trace_on("tile") {
+            crate::diag::trace(
+                "tile",
+                format!(
+                    "sa-skip inversion averted: budget {base_iter} < sa_skip {} ⇒ raised to \
+                     {shader_iter} (post-skip window {} iters)",
+                    sa.skip,
+                    shader_iter.saturating_sub(sa.skip),
+                ),
+            );
+        }
+
+        // LIVE MANIFEST. A frame that re-iterates is the only thing here that can lose the device,
+        // and until now the crash report's `manifest:` line was EMPTY for every live crash — it is
+        // set by the EXPORT request builder, so an on-screen death recorded nothing about the frame
+        // that caused it. State the dispatch: this is the record that says whether a TDR came from
+        // resolution, supersampling, or the iteration budget. Only on re-iterating frames, so a
+        // reproject/cached frame costs nothing.
+        // `sa_skip` and `bla_on` ride along because a chunk window is NOT priced by its width:
+        // `fs_iterate_chunk` seeds `iter = sa_skip`, so every window ending at or below the skip
+        // breaks on its first test and costs ~0 ms (`--chunk-sweep` measures exactly that). Without
+        // the skip stamped, `chunk=[768,1792)` in a death manifest cannot say whether the ladder
+        // that led there was climbing FREE windows — the fast lane doubles the license on each —
+        // or real ones, and that is the open question in the field device-loss item. `bla_on=0` is
+        // the other silent multiplier: the e100 crash was a pass running an empty tree at 0.04
+        // Gsteps/s beside a 174 Gsteps/s pass in the SAME frame.
+        // A chunked frame's real dispatch is its RANGE, not the full-frame nominal — the
+        // same honesty rule the fe_steps stamp follows. The 985x735 "steps=1.810e11 vs
+        // budget=6.000e10" manifest in crash-1787275348-0 read as a frame that ignored its
+        // budget; it was a budget-sized chunk pass wearing the whole frame's price tag.
+        // The first pass runs start_iter=0 through the SA skip, but the shader seeds at
+        // `sa_skip_eff` and iterates only past it — so the real range is [max(s, sa_skip_eff),
+        // e). Pricing the free [0, sa_skip) prefix would restore the very over-count this stamp
+        // exists to avoid, in a second place (a frame that did 256 iters reading as 256k).
+        // Computed once, here, for both the LIVE manifest and the frame record, so the two
+        // cannot state different costs for one dispatch.
+        let steps = match chunk_range {
+            Some([s, e]) => spx
+                .saturating_mul((ss as u64).saturating_mul(ss as u64))
+                .saturating_mul(u64::from(e.saturating_sub(s.max(sa_skip_eff))).max(1)),
+            None => spx
+                .saturating_mul((ss as u64).saturating_mul(ss as u64))
+                .saturating_mul(shader_iter.max(1) as u64),
+        };
+        if !will_reproject {
+            let chunk_note = match chunk_range {
+                Some([s, e]) => format!(" chunk=[{s},{e})"),
+                None => String::new(),
+            };
+            // Per-view, for the LETHAL-BAND line in `update`: that line is ALWAYS logged, so it
+            // is what a field report carries when nobody had a trace enabled. Recorded on
+            // dispatching frames only — a reprojected frame prices nothing.
+            // ⚠Record and report the EFFECTIVE skip — the number actually sent to the shader —
+            // not `sa.skip`. The raw value is what the reference happens to carry; the shader may
+            // be refusing it (see `usable_sa_skip`). A manifest printing the raw one says
+            // `sa_skip=266796` on a frame whose shader was handed 0, which is exactly the question
+            // this line exists to answer. Effective first, raw in parentheses.
+            self.perf.last_sa_skip_v[vs.min(1)] = sa_skip_eff;
+            // The regime the budget's next readings will measure (`series_collapse`): only a frame
+            // that really iterates, since a held one prices nothing.
+            if reproject.is_none() {
+                let rc = &self.ref_cache[vi];
+                self.perf.series_share[vs.min(1)] = (!mode.is_direct() && rc.ref_pt.is_some())
+                    .then(|| (series_share(shader_iter, rc.orbit_len, sa_skip_eff), sa_skip_eff));
+            }
+            // The ask this view was planned at, for the complete-walk test at the reading drain.
+            self.perf.planned_ask[vs.min(1)] = gpu_iter;
+            self.perf.last_res_v[vs.min(1)] = [resolution[0], resolution[1]];
+            let manifest = format!(
+                "LIVE view={vs} mode={} {}x{} ss={ss} iter={shader_iter} (gpu_iter={gpu_iter}, \
+                 eff={eff_iter}, boost={:.2}) steps={steps:.3e}{chunk_note} sa_skip={} (raw {}) \
+                 bla_on={bla_on} budget={tdr_steps:.3e} tile={} orbit_len={} partial={} \
+                 settled={} since_mode_switch={}",
+                mode.to_u32(),
+                resolution[0],
+                resolution[1],
+                self.perf.iter_boost[vs.min(1)],
+                sa_skip_eff,
+                sa.skip,
+                tile.is_some(),
+                self.ref_cache[vi].orbit_len,
+                self.ref_cache[vi].partial,
+                !interacting,
+                match self.perf.mode_switch_frame[vidx] {
+                    u64::MAX => "never".to_string(),
+                    f => format!("{} frames", self.perf.frame_idx.saturating_sub(f)),
+                },
+            );
+            // Also emit it under `req`, the same category the export builder traces its manifest
+            // under. A crash report only ever shows the LAST frame; the field question — did the
+            // chunk ladder climb windows that sat inside the SA skip — is about the frames BEFORE
+            // it, and this is the only way to read them without waiting for another device loss.
+            if crate::diag::trace_on("req") {
+                crate::diag::trace("req", manifest.clone());
+            }
+            crate::diag::set_manifest(manifest);
+        }
+
+        // Record the nominal cost of a frame that will actually re-iterate, so `update` can price the
+        // measurement that comes back for it. Only such frames run the pass, so only they arm a
+        // timestamp — but the SINK must be attached on EVERY frame: the readback lands a couple of
+        // frames later, by which time the view is usually serving cached/reproject frames, and a
+        // sink-less pump would silently discard the reading.
+        // Every mode: the controller in `update` SKIPS a view whose `fe_steps_last` is zero, so
+        // leaving this floatexp-only would have armed df32 probes above that could never resolve
+        // into a budget — measurement in name only.
+        //
+        // Keyed on `key_changed` ALONE. `&& !will_reproject` looked right — a reprojecting frame
+        // re-samples the frozen texture instead of iterating — but it is not what the GPU actually
+        // dispatches on, and on a view that reaches its final state during the reproject window it
+        // meant the number was NEVER written: measured at the 6.6e18× df32 view as
+        // `no reading (bits=true, ms=0.28, steps=0)` — a real timing thrown away for want of the
+        // step count to price it against, on every frame, forever. With nothing to price, the
+        // budget stays at the bootstrap floor, and once that floor drives the resolution shrink the
+        // view is pinned at 205x162 upscaled to a 1431x1134 panel. The timing itself only ever
+        // arrives from a dispatch that really ran, so pairing it with the last key change is safe;
+        // a stale pairing costs one mis-priced measurement, which the ratio search corrects.
+        // ⚠NOT on chunked frames. The chunk block has already paired this frame's dispatch
+        // with its RANGE cost, and overwriting that with the full-frame count priced readings
+        // against ~250× too many steps — Radeon autodive, 2026-08-20 (crash-1787261212-0): the
+        // saved session booted DEEP, reference installs re-keyed a chunked dive frame every
+        // ~300 ms, each stamped 1.838e11 against a ~210 ms bounded pass, and the budget rocketed
+        // 6.8e9 → 6.0e10 in three seconds on rates the hardware never produced — every margin on
+        // the Home glide's shallow side was then sized from that fantasy, and the device died at
+        // the re-dive. The stamp still applies to un-chunked frames (R12: key on `key_changed`
+        // alone, never `!will_reproject`); a chunked frame's completed-tail re-key goes unstamped
+        // on purpose — one stale pairing costs one mis-priced measurement, which the ratio
+        // search corrects, exactly as the paragraph above records.
+        // ⚠Nor as the whole frame on a settle TILE: the tile block has paired it with its rect, and
+        // the first tile of every grid is a key change (`key_change_steps`).
+        let key_pass = key_changed && chunk_range.is_none();
+        if key_pass {
+            // A tile's steps are its rect's, priced here; the whole frame's, through `spx`.
+            let steps = key_change_steps(spx, ss, gpu_iter, tile);
+            let steps = if tile.is_some_and(|r| r[2] > 0 && r[3] > 0) {
+                priced_steps(steps, pw)
+            } else {
+                steps
+            };
+            self.perf.fe_steps_last[vs] = steps;
+            self.perf.fe_iter_frame[vs] = self.perf.frame_idx;
+        }
+        // The sink is what carries the GPU timestamp back at all. Attaching it only on floatexp was
+        // the root of the whole floatexp-only budget: with no sink there is no measurement, so no
+        // budget, so nothing for the shrink or the tiled settle to size a frame against — and those
+        // were then gated on `is_fe` to match. Every mode measures now.
+        let iterate_ms = Some(self.perf.iterate_ms[vs].clone());
+        let iterate_steps = Some(self.perf.iterate_steps[vs].clone());
+        let iterate_frame = Some(self.perf.iterate_frame[vs].clone());
+        let iterate_armed_us = Some(self.perf.iterate_armed[vs].clone());
+        // The GPU self-arms the maxiter-fraction readback on full-frame iterates and computes the
+        // fraction itself (count and pixel denominator always from the same frame).
+        let maxiter_count = Some(self.perf.maxiter_sink[vs.min(1)].clone());
+        let norm_range = Some(self.perf.norm_sink[vs.min(1)].clone());
+        let grad_range = Some(self.perf.grad_sink[vs.min(1)].clone());
+        let grad_hist = Some(self.perf.hist_sink[vs.min(1)].clone());
+        let work_counters = Some(self.perf.work_sink[vs.min(1)].clone());
+        // LIVE palette auto-normalization (see `live_norm_cycle_offset`): when the frame's escaped
+        // smooth-iter range is huge, a fixed cycle wraps the palette thousands of times between
+        // adjacent pixels and a CORRECT dense escape field reads as speckle "noise pools" (the
+        // corpus-14/15 aliasing, now surfacing live since the adaptive budget resolves these
+        // fields). Smooth method only; range-thresholded so ordinary views keep classic coloring.
+        let live_win = self.live_norm_window(vs);
+        // ⭐W6 (U43): a HELD snapshot keeps the color map it was seen under. The map follows the
+        // escape-range readings, and while a hold is served those readings are the composing walk's
+        // — a picture nobody sees yet — so the snapshot was recolored every frame under another
+        // picture's window; under the log map every value below the new `norm_lo` collapsed to one
+        // color. The snapshot is of the frame the screen last showed live (`hold_copy` fires only
+        // with no hold up), so its map is frozen at the copy. The user's own coloring still applies
+        // at once: a change to it un-freezes (`norm_user_sig`).
+        let user_sig = self.norm_user_sig();
+        // ⭐…the window ITS PICTURE wants — the live one at the moment of the copy, which describes
+        // the texture just copied — not the window the screen was last drawn under. While the drawn
+        // window is still gliding after a change of picture, that is part of the way back to an
+        // older picture's, and the next hold froze it again: on the 2026-10-25 path the run's first
+        // window (1,210..1,415) came back at 2^88.8 for a picture escaping at 1,580..1,840, every
+        // pixel wrapped several palette cycles. Drawn, the change of want glides like any other
+        // (`drawn_norm_step`).
+        if hold_copy {
+            self.perf.hold_norm[vs] = Some((live_win, user_sig));
+        }
+        // ⭐A held picture that stood across a JUMP gives way to the new view's as a CUT: the drawn
+        // window, the dissolve and the carried phase start afresh at the new picture's own window.
+        // Each exists to keep ONE picture's colors steady from frame to frame; across a jump the
+        // picture itself changes, and the old view's window drew the new picture as one pale color
+        // that dissolved into it over 0.4 s (2026-10-31, a 100× click at 2^429). The hold waits for
+        // that window first (`decide::PresentInputs::await_map`).
+        let shown_held = display_hold || reproject.is_some();
+        let vb = vs.min(1);
+        if self.perf.jump_win[vb].is_some() && self.perf.shown_held[vb] && !shown_held {
+            self.perf.jump_win[vb] = None;
+            self.perf.jump_map_until[vb] = None;
+            self.perf.norm_drawn[vs] = None;
+            self.perf.palette_fade[vs] = PaletteFadeState::default();
+            self.perf.palette_phase[vs] = PhaseCarry::default();
+            if crate::diag::trace_on("palette") || crate::diag::trace_on("tile") {
+                crate::diag::trace(
+                    "tile",
+                    format!(
+                        "jump-reveal v={vs} f={}: the new picture arrives as a cut, window {live_win:?} locked={}",
+                        self.perf.frame_idx, self.perf.norm_locked[vb]
+                    ),
+                );
+            }
+        }
+        self.perf.shown_held[vb] = shown_held;
+        // The held picture's own window, while one is served (inside, `None`: classic colors).
+        // ⭐A picture held across a jump keeps the window it had when the jump came
+        // (`Perf::jump_win`), reprojected or snapshotted alike: a snap to the nearest nucleus wipes
+        // the live window (`invalidate_refs`), and the held picture, its escapes near 190,000 at
+        // 2^40, was drawn under the classic map — the palette wrapping every few iterations, a field
+        // of speckle for the second the snapped view took (2026-10-31).
+        let jump_map = self.perf.jump_win[vb].filter(|&(_, u)| shown_held && u == user_sig).map(|(w, _)| w);
+        let held_map = jump_map
+            .or_else(|| self.perf.hold_norm[vs].filter(|&(_, u)| display_hold && u == user_sig).map(|(w, _)| w));
+        // ⭐…REACHED BY GLIDING: a picture of another source wants another window, and drawing it at
+        // once snapped the palette (`drawn_norm_step`).
+        self.perf.norm_drawn[vs] = drawn_norm_step(
+            self.perf.norm_drawn[vs],
+            held_map.unwrap_or(live_win),
+            held_map.is_some(),
+            self.norm_pace(vs),
+        );
+        let drawn = self.perf.norm_drawn[vs].map(|d| d.win);
+        let nm = drawn.map_or(NormMap { cycle: self.color_cycle(), offset: self.coloring.offset, mode: 0, lo: 0.0, eq: None }, |(mn, mx)| {
+            self.norm_map_view(vs, mn, mx)
+        });
+        // ⭐…with its PHASE CARRIED: a window that slides with the zoom keeps every color where it
+        // was, and a view at rest gives the carried phase back (`phase_carry_step`).
+        let (carry, phase) =
+            phase_carry_step(self.perf.palette_phase[vs], nm, drawn, user_sig, !interacting, (self.perf.last_dt_ms / 1000.0) as f32);
+        self.perf.palette_phase[vs] = carry;
+        let nm = NormMap { offset: nm.offset + phase, ..nm };
+        // ⭐C11: a linked Julia pane is drawn under the set's map of this frame (the set's pane draws
+        // first, `ui/central.rs`), one iteration on, so the Julia point z = c shows the color of the
+        // set's point c. The set's window and phase come with it, and the dissolve below fades to it
+        // as to any other map.
+        let (nm, drawn) = match self.perf.view_map[0] {
+            Some((set_map, set_drawn)) if vs == 1 && self.julia_linked() => (set_map.one_iteration_on(), set_drawn),
+            _ => (nm, drawn),
+        };
+        self.perf.view_map[vs.min(1)] = Some((nm, drawn));
+        // ⭐…and a change of map KIND (the normalization on or off, linear or log) DISSOLVES from the
+        // last frame's map: no window glides from one kind to the other (`palette_fade_step`).
+        let (fade_state, palette_fade) =
+            palette_fade_step(self.perf.palette_fade[vs], nm, drawn.is_some(), user_sig, (self.perf.last_dt_ms / 1000.0) as f32, drawn);
+        self.perf.palette_fade[vs] = fade_state;
+        if !display_hold {
+            self.perf.hold_norm[vs] = None;
+        }
+        // ⭐THE COLOR BOX IS THE SHOWN PICTURE'S, NOT THIS FRAME'S PASS'S. The decision sizes
+        // `aa_filter` for the pass this frame renders, before the pin and freeze verdicts, and the
+        // color pass applied it to whatever the frame SHOWS: a pin composing under the hold at a
+        // quarter or an eighth of the resolution asked for a 4-texel box and blurred the held,
+        // full-resolution picture for the pin's whole walk (40 of 735 moving frames of a 16-octave
+        // glide with a same-card worker, 2026-10-21), and a frame expected to render that then froze
+        // stretched the old picture under the new pass's box. So a picture shown again — held, or
+        // re-sampled by a reprojection — is point-sampled while the view moves, as every held and
+        // reprojected frame already was by the decision's own rule; on a still view a held picture
+        // keeps the box it was seen with (U43's rule for the box), so composing the next tile or
+        // sample under it never changes how it looks. A worker frame is a held one (`live_take`).
+        if hold_copy {
+            self.perf.hold_aa[vs] = self.perf.shown_aa[vs];
+        }
+        let aa_filter = if !(display_hold || reproject.is_some()) {
+            aa_filter
+        } else if interacting {
+            1
+        } else if display_hold {
+            self.perf.hold_aa[vs].unwrap_or(1)
+        } else {
+            self.perf.shown_aa[vs].unwrap_or(1)
+        };
+        if !display_hold {
+            self.perf.shown_aa[vs] = Some(aa_filter);
+        }
+        // The color map and box this frame is drawn under, for judging how the picture moves frame to frame.
+        if crate::diag::trace_on("palette") {
+            crate::diag::trace(
+                "palette",
+                format!(
+                    "map v={vs} f={} interacting={interacting} held={} mode={} cycle={:.6e} offset={:.6} lo={:.3} shown={:?} fade={:.3} box={aa_filter} \
+                     l2={:.4} drawn={:?} from=[{:.6e} {:.6} {} {:.3}] carry={:.4}",
+                    self.perf.frame_idx,
+                    u8::from(held_map.is_some()),
+                    nm.mode,
+                    nm.cycle,
+                    nm.offset,
+                    nm.lo,
+                    self.perf.norm_shown[vs.min(1)],
+                    palette_fade.weight,
+                    // The depth, and the map a dissolve under way fades from (cycle, offset, mode,
+                    // lo), so a reader can color any escape value exactly as this frame drew it.
+                    if julia { &self.julia_viewport } else { &self.viewport }.log2_magnification(),
+                    drawn,
+                    palette_fade.cycle,
+                    palette_fade.offset,
+                    palette_fade.mode,
+                    palette_fade.lo,
+                    phase,
+                ),
+            );
+        }
+        let (cycle_eff, offset_eff) = (nm.cycle, nm.offset);
+
+        // This dispatch's nominal cost: the TILE's pixels under a settle grid, the whole frame
+        // otherwise; a CHUNKED frame's cost is the whole frame over its iteration RANGE, not the
+        // full count. Travels with the pass so the timing comes back already paired.
+        // A step-bounded pass's (`WALK_STEPS`): its running pixels × its step cap, the most it can
+        // execute — its window `[·, walk_end)` says nothing of its cost.
+        let step_cap = self.perf.chunk_step_cap_now[vs.min(1)];
+        let nominal_steps = match (chunk_range, tile) {
+            (Some([cs, ce]), _) => {
+                let px = match self.perf.chunk_charged_px[vs.min(1)] {
+                    0 => spx.saturating_mul((ss as u64).saturating_mul(ss as u64)),
+                    charged => charged,
+                };
+                let iters = if step_cap > 0 { step_cap } else { ce.saturating_sub(cs).max(1) };
+                px.saturating_mul(u64::from(iters))
+            }
+            (None, Some(r)) => priced_steps(tile_steps(r, ss, gpu_iter), pw),
+            (None, None) => full_pass_steps(spx, ss, gpu_iter, split[0]),
+        };
+        // Display-honesty tripwire (`--motiontest` A3): an interacting frame whose live texture
+        // diverges from the frozen bookkeeping must be serving the hold snapshot. If this ever
+        // counts, some path displayed under-iterated content — the exact defect the pin exists to
+        // prevent. (Pan-reproject frames display the snapshot too; their transform can lag the
+        // pan by design — a recorded edge, not a defect.)
+        if interacting && self.perf.chunk_dirty[vsub] && !display_hold {
+            self.perf.dirty_shown[vsub] = self.perf.dirty_shown[vsub].wrapping_add(1);
+        }
+        // The render this frame's pixels belong to: a pinned refresh's passes all carry the
+        // pin's tag (the frame it started on — the pin-START frame is not yet a pin frame but has
+        // just created the pin with this very index), any other frame its own. The content
+        // reading comes back with it (`ContentTrack`).
+        let content_tag = match self.perf.pin[vsub].as_ref() {
+            Some(p) if pin_frame || p.started_frame == self.perf.frame_idx => p.started_frame,
+            _ => self.perf.frame_idx,
+        };
+        // W6: were the live texture's pixels the view the app believes, as this frame began? (For
+        // the record; `live_stamp` moves to this frame's own pass further down.)
+        let live_pixels_ok = self.perf.content[vsub]
+            .live_pixels_ok(self.perf.pixels_stamp[vsub].load(std::sync::atomic::Ordering::SeqCst));
+        let mut params = MandelbrotParams {
+            iterate_ms,
+            iterate_steps,
+            iterate_frame,
+            iterate_armed_us,
+            iterate_prov: Some(self.perf.iterate_prov[vs].clone()),
+            live_timing: self.perf.live_pass[vs.min(1)] && chunk_range.is_none() && tile.is_none(),
+            timer_slots: crate::tunables::cost().timer_slots as u32,
+            extra_ms: Some(self.perf.extra_ms[vs].clone()),
+            extra_steps: Some(self.perf.extra_steps[vs].clone()),
+            extra_frame: Some(self.perf.extra_frame[vs].clone()),
+            live_ms: Some(self.perf.live_ms[vs.min(1)].clone()),
+            live_steps: Some(self.perf.live_steps[vs.min(1)].clone()),
+            live_frame: Some(self.perf.live_frame[vs.min(1)].clone()),
+            live_prov: Some(self.perf.live_prov[vs.min(1)].clone()),
+            split,
+            now_us: Some(crate::app_micros),
+            nominal_steps,
+            pass_clock: (crate::tunables::instrument("FRACTADYNE_PASS_CLOCK") > 0)
+                .then(|| self.perf.pass_clock_sink[vs.min(1)].clone()),
+            pass_frame: self.perf.frame_idx,
+            maxiter_count,
+            norm_range,
+            grad_range,
+            grad_hist,
+            work_counters,
+            step_out: Some(self.perf.step_stats[vs.min(1)].clone()),
+            norm_sig_out: Some(self.perf.norm_sig_sink[vs.min(1)].clone()),
+            norm_sig: self.perf.norm_sig_submit[vs.min(1)],
+            norm_complete: self.perf.norm_complete_submit[vs.min(1)],
+            norm_complete_out: Some(self.perf.norm_complete_sink[vs.min(1)].clone()),
+            norm_base: self.perf.norm_base[vs.min(1)],
+            count_base: self.perf.count_base[vs.min(1)],
+            norm_hist_out: Some(self.perf.norm_hist_sink[vs.min(1)].clone()),
+            trap_window_out: Some(self.perf.trap_sink[vs.min(1)].clone()),
+            trap_dist_out: Some(self.perf.trap_dist_sink[vs.min(1)].clone()),
+            inside_window_out: Some(self.perf.inside_sink[vs.min(1)].clone()),
+            content_tag,
+            content_out: Some(self.perf.content_sink[vs.min(1)].clone()),
+            chunk_walk: self.perf.chunk_count_walk[vs.min(1)],
+            // The window's settled mode-2 walk under `WALK_STEPS` is step-bounded, as a worker GPU's
+            // walks are (`LiveTwin::walk`); every other window pass cuts an iteration window.
+            step_cap,
+            tile,
+            chunk_range,
+            chunk_idx,
+            probe_nonce: self.perf.probe_nonce[vs],
+            orbit: self.ref_cache[vi].orbit.clone(),
+            // A Julia view's critical orbit, for its rebases (`render::critical_orbit`).
+            crit: self.ref_cache[vi].crit.clone(),
+            rn: renorm_uniform(self.ref_cache[vi].rn.as_ref()),
+            // The live view takes plain u-steps: its tree upload is keyed on `orbit_id` alone, and
+            // a u-space tree is rebuilt with the BLA's `dc_max`, which that key does not see.
+            rn_bla: std::sync::Arc::new(Vec::new()),
+            orbit_id: self.ref_cache[vi].orbit_id,
+            orbit_len: self.ref_cache[vi].orbit_len,
+            bla,
+            bla_on,
+            // The masses' momentum's V samples (design/masses.md §17), which come with the orbit.
+            masses_v: self.ref_cache[vi].masses_v.clone(),
+            ref_offset,
+            delta_exp,
+            sa_skip: sa_skip_eff,
+            sa_a: sa.a,
+            sa_a_exp: sa.a_exp,
+            sa_b: sa.b,
+            sa_b_exp: sa.b_exp,
+            sa_c: sa.c,
+            sa_c_exp: sa.c_exp,
+            center: center_df,
+            julia_c,
+            mode: mode.to_u32(),
+            formula: fractal.formula_id(),
+            custom: self.custom_shader_for(fractal, julia),
+            color_hook: self.color_hook_for(fractal),
+            hook_params: self.coloring.hook.gpu_params(),
+            wrap: self.coloring.wrap.gpu_id(),
+            band_texture: self.coloring.band_texturing(),
+            stat_layer: self.coloring.stat_layering(),
+            stat_bump: self.coloring.stat_bumping(),
+            stat_gloss: self.coloring.stat_glossing(),
+            // The statistics' fit (`layer_fit`): the range this frame bins them over, where it
+            // publishes what they read, and the fit it colors by.
+            stat_hist: self.stat_hist_for(vs.min(1)),
+            stat_fit_out: Some(self.perf.stat_sink[vs.min(1)].clone()),
+            stat_fit: self.stat_fits_shown(vs.min(1)),
+            steps: self.coloring.steps as f32,
+            edge: self.effects.edge_shade(),
+            grid: self.effects.grid_lines(self.coloring.rays),
+            angle: self.coloring.angle_coloring(),
+            relief: self.effects.relief_light(),
+            life: None, // Life frames are built by `build_life_params`, not here
+            lsystem: None, // nor L-system frames (`build_lsystem_params`)
+            julia: julia as u32,
+            span_mantissa,
+            max_iter: shader_iter,
+            cycle: cycle_eff,
+            offset: offset_eff,
+            norm_mode: nm.mode,
+            norm_lo: nm.lo,
+            equalize: nm.eq,
+            palette_fade,
+            aa_palette: self.palette_aa(),
+            lut,
+            lut_smooth,
+            light: self.effects.light as u32,
+            light_angle: self.effects.light_angle.to_radians(),
+            light_height: self.effects.light_height,
+            de_on: self.effects.de as u32,
+            de_strength: self.effects.de_strength,
+            de_width: self.effects.de_width,
+            de_phase: self.effects.de_phase,
+            // The shown method: a method sheet preview recolors the view (`shown_method`).
+            color_method: self.shown_method().gpu_id(),
+            orbit_stats: self.coloring.orbit_stats(mode),
+            stripe_freq: self.coloring.stripe_freq,
+            // The lane statistic's tail: the stripe's, or the orbit's shape's (F3).
+            stripe_tail: self.coloring.lane_tail(self.shown_method()).0,
+            stripe_tail_len: self.coloring.lane_tail(self.shown_method()).1,
+            shape_kind: self.coloring.orbit_shape,
+            trap_type: self.coloring.trap_type.gpu_id(),
+            trap_place: self.coloring.trap().place,
+            trap_in: self.coloring.trap().inside,
+            outline: self.coloring.outline_gpu_for(self.coloring.trap()),
+            trap_tail: self.coloring.trap().tail,
+            aa_filter,
+            interior_col: self.view_interior_color(),
+            // As shown: a method sheet preview shows that method's interior, and the palette
+            // browser choosing the inside shows the inside palette it previews.
+            interior: self.view_interior_shade(self.shown_method(), vs.min(1)),
+            resolution,
+            // The panel, which `build_params` knows and sets after this returns.
+            display_res: [0, 0],
+            ss,
+            reproject: reproject.is_some() as u32,
+            // A gated frame's DISPLAY samples the hold snapshot with its transform; reproject
+            // frames keep their own. When the two co-assert — a freeze or pan while a PINNED
+            // refresh (or its dirty residue) gates the display — the hold wins: the snapshot is
+            // the last COMPLETE frame, and the live texture it would otherwise reproject is
+            // mid-composition. (The settled gate never co-asserts: it requires a settled view.)
+            uv_offset: if display_hold {
+                [self.perf.hold_uv[vs][0], self.perf.hold_uv[vs][1]]
+            } else {
+                reproject.unwrap_or([0.0, 0.0])
+            },
+            uv_scale: if display_hold { self.perf.hold_uv[vs][2] } else { reproject_scale },
+            uv_turn: if display_hold { self.perf.hold_turn[vs] } else { reproject_turn },
+            hold_copy,
+            display_hold,
+            // Guided-tour spotlight (main view only), anchored to its fractal coordinate.
+            vignette: if view_id == 0 {
+                self.playback
+                    .as_ref()
+                    .map(|pb| crate::scripting::vignette_for(&pb.spotlights, &self.viewport, pb.cur_t))
+                    .unwrap_or_default()
+            } else {
+                Default::default()
+            },
+            view_id,
+            // The pane's own rotation (design/view-rotation.md; the dual view's Julia pane is view 1),
+            // or on a pin frame the pin's (`build_params`).
+            rotation: view_rot,
+            // The cycle a Julia view's inside settles onto, for its basins (D4).
+            basin: self.basin_for(julia),
+            cycle_stop: self.cycle_stop_for(julia),
+            // At any depth (design/masses.md §14): a deep frame's reference carries them too.
+            masses: self.masses_now(),
+            // Progressive on-settle supersampling command for this view (computed in
+            // `drive_accumulation`). All-off on a moving/shallow/harness frame → a classic frame.
+            jitter: self.perf.accum_cmd[vsub].jitter,
+            aa_sample: self.perf.accum_cmd[vsub].sample,
+            accum_present: self.perf.accum_cmd[vsub].present,
+            accum_commit: self.perf.accum_cmd[vsub].commit,
+            accum_reset: self.perf.accum_cmd[vsub].reset,
+            // A still frame's colored picture is kept and blitted rather than colored again
+            // (`fractadyne_gpu::ViewResources::color_keep`): the orbit overlay's animation repaints
+            // a finished view ~90 times a second, and each repaint recolored every supersample.
+            color_keep: crate::tunables::instrument("FRACTADYNE_NO_COLOR_KEEP") == 0,
+            accum_external: self.perf.accum_ext_attach[vsub].take(),
+            accum_folds: Some(self.perf.accum_gpu_folds[vsub].clone()),
+            // The view the GPU stamps this frame's pixels with, and where it reports back which
+            // view the texture is WHOLLY drawn at. `pos_sig` is the right identity because it is
+            // the view's exact position as the shader sees it — the offset from the reference,
+            // the exponent and the span — not the f64 center, which stops telling neighboring
+            // deep views apart. See `ViewResources::content_stamp`.
+            view_stamp: pos_sig,
+            provenance: Default::default(), // completed below, once the frame's kind is classified
+            ran_out: Some({
+                // This frame draws the view (`Perf::view_drawn`).
+                self.perf.view_drawn[vsub] = self.perf.frame_idx;
+                self.perf.gpu_ran[vsub].clone()
+            }),
+            content_stamp_out: Some(self.perf.content_stamp[vsub].clone()),
+            adopt: None,
+            adopt_hold: false,
+            adopt_stamp: 0, // set with `adopt`, below `build_params`' call of this
+            // W6 (U42/U59): a snapshot taken this frame copies the pixels as the frame BEGINS, which
+            // the app believes are `live_stamp` (set by the last real frame, or by an adoption
+            // earlier in this one — it is updated for this frame's own pass only further down);
+            // and the display gate serves a snapshot only with the app's verdict on it.
+            hold_stamp: self.perf.content[vsub].live_stamp,
+            hold_verified: self.perf.content[vsub].hold_verified,
+            pixels_stamp_out: Some(self.perf.pixels_stamp[vsub].clone()),
+            hold_out: Some(self.perf.gpu_hold[vsub].clone()),
+            timer_states_out: Some(self.perf.timer_states[vsub].clone()),
+        };
+        // Record whether THIS frame really re-iterates (vs reprojecting a held frame) — the
+        // motion-res controller adapts only on the interval that FOLLOWS a real frame, since
+        // reprojection frames are ~free and carry no signal about the iterate cost (adapting on
+        // them was the mixed-signal bug that pushed motion res to native between refreshes).
+        self.perf.prev_real[vi.min(1)] = params.reproject == 0;
+        // ⭐⭐THE ONE DISPATCH STAMP (W4; design/live-render-robustness.md §5.3). A pass may have been
+        // PLANNED earlier in this frame — a chunk pass, the climb probe, a settle tile, an
+        // un-chunked key change — but the freeze verdict comes later and can turn the frame into a
+        // reprojection that dispatches nothing. Stamping at each planning site and unstamping here
+        // (rewinding `fe_dispatch_frame` eight frames) left two lies behind: every reader of "frames
+        // since the last dispatch" saw at least 8 after a frozen frame, whatever the truth, and the
+        // registration and motion-jam counts below had already counted a dispatch that never ran
+        // (they keyed on the early `will_reproject`, which the freeze verdict does not set). So the
+        // stamp is taken once, here, from what the frame actually hands the GPU.
+        let planned = planned_pass || key_pass;
+        let dispatches = planned && params.reproject == 0;
+        if dispatches {
+            // W6: the first dispatch since a reading last fed the budget — what `budget_confident`
+            // ages (the newest stays in `fe_dispatch_frame`). A dispatch on the frame a reading
+            // arrived counts as fed, as `budget_confident` has always taken it.
+            if self.perf.fe_dispatch_frame[vs] <= self.perf.fed_frame[vs] {
+                self.perf.first_unfed_dispatch[vs] = self.perf.frame_idx;
+            }
+            self.perf.fe_dispatch_frame[vs] = self.perf.frame_idx;
+        } else if planned {
+            // ⭐Planned, then frozen: nothing ran, so nothing may pair a reading with its steps.
+            // Measured in a user's log at 2^600: a frozen native-resolution `[0,28002]` frame's
+            // never-run step count, priced by the next quick interval, lifted the motion rate ~50×
+            // in one frame, the resolution ladder followed (`1.000 -> 0.125 -> 1.000` within 12 ms,
+            // 49 changes in 80 s), and every change restarted a walk.
+            self.perf.fe_steps_last[vs] = 0;
+        }
+        // SETTLE-TILE SERIALIZATION, counting half (`Perf::view_reg_pending`): every real dispatch of
+        // this view owes a completion registration, whatever its shape, so a grid's first tile also
+        // waits behind the whole frame or arm frame before it. A zero-area hold rect runs nothing.
+        if dispatches && !will_reproject && tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
+            self.perf.view_reg_pending[vs] = true;
+            self.perf.view_dispatch_at[vs] = crate::app_micros();
+            self.perf.view_dispatch_steps[vs] = self.perf.fe_steps_last[vs];
+            self.perf.view_dispatch_moving[vs] = interacting;
+            self.perf.view_dispatch_pin[vs] = self.perf.pin_pass_frame[vs] == self.perf.frame_idx;
+            self.perf.view_dispatch_samples[vs] = resolution[0] as u64 * resolution[1] as u64 * (ss.max(1) as u64).pow(2);
+        }
+        // MOTION-JAM ACCOUNTING — one site, after the one dispatch stamp above.
+        // Whatever shape this frame dispatched (full frame, settle tile, chunk range, climb
+        // probe), `dispatches` says it ran and `fe_steps_last` says what it cost; count it
+        // toward the unpriced backlog when it is full-size against the learned budget. A consumed
+        // full-size reading retires exactly ONE dispatch in `update` — see `Perf::unpriced_full`
+        // for why any looser credit (the original clear-on-any-reading) re-arms the gate off
+        // stale small readings and lets monsters stack anyway (crash-1787275348-0). A
+        // jam-clamped frame stays under the threshold by construction, so a jam never counts
+        // itself.
+        if dispatches && !will_reproject {
+            let learned = budget_base(self.perf.fe_budget[vs], self.perf.bootstrap_steps(vs));
+            if motion_jam_counts(self.perf.fe_steps_last[vs], learned) {
+                self.perf.full_inflight[vs] = self.perf.full_inflight[vs].saturating_add(1);
+                // Retirement is a REAL completion signal, not a reading: `update` registers a
+                // `Queue::on_submitted_work_done` callback for this dispatch on the next frame
+                // (after eframe has submitted this one) and decrements when it fires. Two
+                // reading-based credits were tried and both were unsound — see the field doc on
+                // `Perf::full_inflight` for the incidents.
+                self.perf.full_reg_pending[vs] = self.perf.full_reg_pending[vs].saturating_add(1);
+                let n = self.perf.full_inflight[vs];
+                if interacting && n as u64 == crate::tunables::cost().motion_unpriced_max {
+                    // Logged, not trace-gated (the lethal-band rule): if the field needed this
+                    // gate, the log must already say so. But THROTTLED to one line per 5 s —
+                    // episodes recur every few frames while a heavy dive outruns its readings,
+                    // and a line per episode buried a session under ~1,300 of them.
+                    let due = self
+                        .perf
+                        .jam_log_at
+                        .is_none_or(|at| at.elapsed().as_secs_f64() > 5.0);
+                    if due {
+                        self.perf.jam_log_at = Some(std::time::Instant::now());
+                        crate::diag::log_line(
+                            "render",
+                            &format!(
+                                "motion jam: {n} full-size dispatches unpriced (budget {:.3e}) — motion frames dispatch at bootstrap until a price returns",
+                                learned as f64
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+        // Remember which view we asked the GPU to stamp, so next frame's reading is compared
+        // against the view it actually describes.
+        self.perf.content_stamp_asked[vsub] = pos_sig;
+        // …and which RENDER the live texture holds from here on, so the content reading that
+        // comes back can be matched to it. A frame that is complete for its ask by construction
+        // (unchunked, or a walk's completing pass / tail) with a real reference behind it is
+        // verified without waiting; a pin's passes and a placeholder fill are not.
+        if params.reproject == 0 {
+            let pin_started = self.perf.pin[vsub].as_ref().is_some_and(|p| p.started_frame == self.perf.frame_idx);
+            let has_ref = mode.is_direct() || self.ref_cache[vi].ref_pt.is_some();
+            let ct = &mut self.perf.content[vsub];
+            ct.live_tag = content_tag;
+            ct.live_stamp = pos_sig;
+            ct.live_complete =
+                complete_by_construction(pin_frame || pin_started, chunk_range, gpu_iter, shader_iter, has_ref);
+        }
+        // Whether the GPU holds the state a walk resumes from once it has run this frame
+        // (`Perf::walk_state_gone`): a walk's pass stores it and anything else frees it. A frozen
+        // frame, or a settle grid's zero-area hold, sends nothing and leaves it as it is.
+        if params.reproject == 0 && tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
+            self.perf.walk_state_gone[vs] = chunk_range.is_none();
+        }
+        if crate::diag::trace_on("tile") {
+            let ct = &self.perf.content[vsub];
+            crate::diag::trace(
+                "tile",
+                format!(
+                    "present f={} v={vs} shows={} tag={content_tag} live_ok={} hold_ok={} \
+                     hold_active={}",
+                    self.perf.frame_idx,
+                    if display_hold {
+                        "hold"
+                    } else if params.reproject != 0 {
+                        "reproject"
+                    } else {
+                        "live"
+                    },
+                    ct.live_verified(),
+                    ct.hold_verified,
+                    self.perf.hold_active[vs],
+                ),
+            );
+        }
+        // W4: what this frame IS, decided once, from what it handed the GPU (`frame_plan::classify`).
+        let kind = crate::render::frame_plan::classify(crate::render::frame_plan::FrameFacts {
+            reproject: params.reproject != 0,
+            has_frozen: self.ref_cache[vi].has_drawn(),
+            interacting,
+            pin_pass: pin_frame
+                || self.perf.pin[vsub].as_ref().is_some_and(|p| p.started_frame == self.perf.frame_idx),
+            // This call's pass, or an earlier call's this frame (the one stamp above).
+            dispatches: self.perf.fe_dispatch_frame[vs] == self.perf.frame_idx,
+            tile: tile.is_some(),
+            chunked: chunk_range.is_some(),
+            accum: self.perf.accum_cmd[vsub].jitter != [0.0, 0.0],
+        });
+        // W6: the verdict the display gate is handed this frame, for the provenance gate's check that
+        // the GPU never serves a hold the app has not verified (`ProvTally::unverified_served`).
+        self.perf.hold_verified_sent[vsub] = (self.perf.frame_idx, params.hold_verified);
+        // W6: the dispatch every reading armed this frame carries back (`fractadyne_gpu::Provenance`),
+        // from the values just handed the GPU. The GPU completes it with the pass's own frame, nominal
+        // steps and shader iteration count when it arms the reading.
+        params.provenance = fractadyne_gpu::Provenance {
+            view: vsub.min(u8::MAX as usize) as u8,
+            res: [resolution[0], resolution[1]],
+            ss,
+            kind: kind.code(),
+            walk_sig: if chunk_range.is_some() { self.perf.chunk_sig[vs].word() } else { 0 },
+            view_stamp: pos_sig,
+            ask: gpu_iter,
+            ..Default::default()
+        };
+        // THE FRAME RECORD'S PLAN HALF (diag::frame_record), written from the values this
+        // function just handed the GPU — never re-derived later. A second call in the same frame
+        // (tiled settles can) overwrites the first; `plan_calls` says how many there were.
+        {
+            use crate::diag::frame_record::present;
+            // The values this frame's pass reads (`build_params`' `values_now`).
+            let values_now = self.custom_key_for(fractal);
+            let offscreen = self.render_cli.run;
+            let taken_up = &mut self.perf.value_seq[vsub];
+            if taken_up.0 != values_now {
+                *taken_up = (values_now, taken_up.1.wrapping_add(1));
+            }
+            let val_seq = taken_up.1;
+            let rc = &self.ref_cache[vi];
+            // …of the picture on screen: a held one's while it is shown.
+            let shown =
+                value_refresh::on_screen(display_hold, self.perf.content[vsub].hold_verified, self.perf.hold_values[vs], rc.shown_values);
+            let r = &mut self.perf.rec[vsub];
+            r.val_seq = val_seq;
+            r.val_bits = value_refresh::seen_bits(
+                values_now != 0 && !mode.is_direct() && !offscreen,
+                value_refresh::Values {
+                    set: if self.perf.value_refresh { self.perf.values_set[vsub] } else { values_now },
+                    drawn: values_now,
+                    shown,
+                },
+                self.perf.pin[vsub].as_ref().map(|p| p.values),
+            );
+            if r.val_bits & value_refresh::seen::TRACKED != 0 {
+                let lim = &self.perf.value_limits[vsub];
+                r.val_bits |= value_refresh::motion_bits(
+                    self.perf.pin[vsub].as_ref().is_some_and(|p| p.value),
+                    lim.held_frame > 0 && lim.held_frame == self.perf.frame_idx,
+                    lim.cut_out,
+                );
+            }
+            r.plan_calls = r.plan_calls.saturating_add(1);
+            r.mode = mode.to_u32().min(u8::MAX as u32) as u8;
+            r.res_w = resolution[0];
+            r.res_h = resolution[1];
+            r.ss = ss.min(u8::MAX as u32) as u8;
+            r.iter = shader_iter;
+            r.gpu_iter = gpu_iter;
+            r.eff_iter = eff_iter;
+            r.has_ref = rc.ref_pt.is_some();
+            r.orbit_id = rc.orbit_id;
+            r.ref_len = rc.orbit_len;
+            r.ref_partial = rc.partial;
+            r.ref_prec = rc.orbit_prec.min(u32::MAX as usize) as u32;
+            r.sa_skip = sa_skip_eff;
+            r.sa_skip_raw = sa.skip;
+            r.bla_on = bla_on != 0;
+            r.tdr_steps = tdr_steps;
+            let (admitted, bound, confident) = self.perf.admission[vs.min(1)];
+            r.admitted = admitted;
+            r.admit_bound = bound.code();
+            r.confident = confident;
+            r.steps = steps;
+            r.nominal_steps = nominal_steps;
+            r.chunked = chunk_range.is_some();
+            [r.chunk_lo, r.chunk_hi] = chunk_range.unwrap_or([0, 0]);
+            r.tiled = tile.is_some();
+            [r.tile_w, r.tile_h] = tile.map_or([0, 0], |t| [t[2], t[3]]);
+            // The one stamp above, after the freeze verdict: a frozen frame reads as no dispatch.
+            r.dispatched = self.perf.fe_dispatch_frame[vs] == self.perf.frame_idx;
+            r.key_changed = key_changed;
+            r.interacting = interacting;
+            r.pin_frame = pin_frame;
+            r.hold_copy = hold_copy;
+            r.display_hold = display_hold;
+            r.present = if display_hold {
+                present::HOLD
+            } else if params.reproject != 0 {
+                present::REPROJECT
+            } else {
+                present::LIVE
+            };
+            r.content_tag = content_tag;
+            r.live_complete = self.perf.content[vsub].live_complete;
+            r.live_pixels_ok = live_pixels_ok;
+            r.norm_frozen = held_map.is_some();
+            r.reuse_refused = self.perf.reuse_refused[vsub];
+            r.norm_complete = self.perf.norm_complete_submit[vsub];
+            r.accum_present = self.perf.accum_cmd[vsub].present;
+            r.frame_kind = kind.code();
+            // The walk this frame's pass belongs to; 0 when the frame is not a walk pass.
+            r.walk_sig = if chunk_range.is_some() { self.perf.chunk_sig[vs].word() } else { 0 };
+        }
+        params
+    }
+}
