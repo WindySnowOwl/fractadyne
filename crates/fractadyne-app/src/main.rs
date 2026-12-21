@@ -695,7 +695,7 @@ fn main() -> eframe::Result<()> {
 
 
 /// `--render … --gpus SPEC` on this command line (`FractadyneApp::open_export_cards`).
-fn args_have_render_gpus() -> bool {
+pub(crate) fn args_have_render_gpus() -> bool {
     // The EXPANDED arguments (`effective_args`): `--gpus` in an `@file` was ignored without a word.
     let args = effective_args();
     args.iter().any(|a| a == "--render") && args.iter().any(|a| a == crate::farm::local::FLAG)
