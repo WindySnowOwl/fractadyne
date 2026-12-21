@@ -4349,6 +4349,8 @@ pub fn add_floatexp(a: &BigFloat, b: crate::FloatExp, p: usize) -> BigFloat {
     a.add(&b.to_bf(p), p, RM)
 }
 
+mod solve;
+pub use solve::*;
 // ---------------- period / minibrot-nucleus finder --------------------------------
 // "Zoom to center": from a view center, snap to the exact center (nucleus) of the
 // nearby minibrot and report its period. Mandelbrot/Multibrot only (holomorphic, so
@@ -4363,7 +4365,7 @@ pub struct Nucleus {
 
 /// The integer power `k` of the `z^k + c` families; `None` for the non-holomorphic
 /// formulas (Tricorn, Burning Ship, …) where this method doesn't apply.
-fn formula_power(formula: u32) -> Option<u32> {
+pub(crate) fn formula_power(formula: u32) -> Option<u32> {
     match formula {
         formula::MANDELBROT => Some(2),
         formula::MULTIBROT3 => Some(3),
@@ -4380,7 +4382,7 @@ fn neg_bf(a: &BigFloat, p: usize) -> BigFloat {
 }
 
 /// `z^e` by repeated multiplication (small exponents only); `z^0 = 1`.
-fn cpow_bf(zx: &BigFloat, zy: &BigFloat, e: u32, p: usize) -> (BigFloat, BigFloat) {
+pub(crate) fn cpow_bf(zx: &BigFloat, zy: &BigFloat, e: u32, p: usize) -> (BigFloat, BigFloat) {
     if e == 0 {
         return (bf(1.0, p), bf(0.0, p));
     }
