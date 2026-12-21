@@ -704,7 +704,7 @@ fn main() -> eframe::Result<()> {
 /// works, and the file is useless. The two packages are built by the `windows-accelerated` and
 /// `linux-accelerated` jobs in `release.yml`, which the publish step both waits on, so a
 /// published release always has the asset this returns.
-fn accelerated_asset_url(version: &str) -> String {
+pub(crate) fn accelerated_asset_url(version: &str) -> String {
     let tag = format!("v{}", version.split_whitespace().next().unwrap_or(version));
     // Only these two are built. Anything else (macOS, a BSD) has no accelerated package at all,
     // and the dialog says so rather than offering a link that 404s — see `accelerated_window`.
@@ -719,7 +719,7 @@ fn accelerated_asset_url(version: &str) -> String {
 /// Is there an accelerated package for the platform this build is running on? Only Windows and
 /// Linux x64 are built (`release.yml`), so on anything else the "Faster deep zoom" dialog must
 /// not offer a download link.
-fn accelerated_package_exists_for_platform() -> bool {
+pub(crate) fn accelerated_package_exists_for_platform() -> bool {
     cfg!(any(target_os = "windows", target_os = "linux"))
 }
 
