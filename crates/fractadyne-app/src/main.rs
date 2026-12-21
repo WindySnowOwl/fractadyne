@@ -834,7 +834,7 @@ impl FractadyneApp {
     /// everywhere, and the shader is unchanged: it already multiplies by the rate.
     /// The palette rate the view is colored at: the shown method's (a method sheet preview,
     /// `shown_method`). An export asks [`Self::color_cycle_for`] the chosen method.
-    fn color_cycle(&self) -> f32 {
+    pub(crate) fn color_cycle(&self) -> f32 {
         self.color_cycle_for(self.shown_method())
     }
 
@@ -874,7 +874,7 @@ impl FractadyneApp {
     /// [`Self::active_lut`] bakes into the table the shader fetches from. That is the point of the
     /// design in `design/palette-import.md` §4 — the eight-stop uniform walk is gone, so a
     /// 256-band `.map` or a curved GIMP blend costs exactly what a preset costs.
-    fn active_gradient(&self) -> fractadyne_color::segment::Gradient {
+    pub(crate) fn active_gradient(&self) -> fractadyne_color::segment::Gradient {
         use fractadyne_color::segment::Gradient;
         if self.anim.palette_anim == PaletteAnim::Random {
             let (packed, n) = self.anim.random_palette.current();
@@ -887,7 +887,7 @@ impl FractadyneApp {
     /// The palette the user CHOSE — preset, custom, duotone or binary — whatever the random morph
     /// is doing. What "Edit gradient…" copies in when it opens on something other than a custom
     /// gradient.
-    fn chosen_gradient(&self) -> fractadyne_color::segment::Gradient {
+    pub(crate) fn chosen_gradient(&self) -> fractadyne_color::segment::Gradient {
         use fractadyne_color::segment::Gradient;
         if self.coloring.use_binary {
             // Flat exterior: one color everywhere (interior uses `lo`). A single stop makes a
@@ -906,7 +906,7 @@ impl FractadyneApp {
     }
 
     /// The picker row being previewed, if it still names a gradient (a saved one can go away).
-    fn previewed_row(&self) -> Option<crate::palette_preview::PaletteRow> {
+    pub(crate) fn previewed_row(&self) -> Option<crate::palette_preview::PaletteRow> {
         use crate::palette_preview::PaletteRow;
         self.coloring.palette_preview.shown().filter(|r| match *r {
             PaletteRow::Preset(i) => i < fractadyne_color::PRESETS.len(),
@@ -932,7 +932,7 @@ impl FractadyneApp {
     /// Settle the palette pickers' hover preview for this frame. Called after the menu bar and the
     /// panel have drawn (they are where the pickers report from) and BEFORE the central view builds
     /// its frame, so a preview shows in the frame its pause ran out in.
-    fn settle_palette_preview(&mut self, ctx: &egui::Context) {
+    pub(crate) fn settle_palette_preview(&mut self, ctx: &egui::Context) {
         let now = ctx.input(|i| i.time);
         let s = self.coloring.palette_preview.end_frame(now);
         // The inside's picker (the palette browser choosing for the inside), by the same rules.
@@ -1024,7 +1024,7 @@ impl FractadyneApp {
     /// microseconds, and a cache would have to be invalidated by the random-palette animator, the
     /// editor, every preset swap and every duotone toggle. A stale palette cache is exactly the
     /// class of bug that is invisible until someone reports "the colors don't change".
-    fn active_lut(&self) -> (std::sync::Arc<Vec<[f32; 4]>>, bool) {
+    pub(crate) fn active_lut(&self) -> (std::sync::Arc<Vec<[f32; 4]>>, bool) {
         let lut = self.bake_palette(&self.active_gradient());
         (std::sync::Arc::new(lut.entries), lut.smooth)
     }
@@ -1142,7 +1142,7 @@ impl FractadyneApp {
     /// In-set (interior) color for the GPU. Binary/duotone use the chosen `lo` color so the
     /// set reads as one solid color; otherwise the view's own (C1). ⚠A Life universe and an
     /// L-system draw their background with it, so they keep the near-black they always had.
-    fn interior_color(&self) -> [f32; 4] {
+    pub(crate) fn interior_color(&self) -> [f32; 4] {
         let [r, g, b] = if self.coloring.use_binary || self.coloring.use_duotone {
             self.coloring.duotone_lo
         } else {
