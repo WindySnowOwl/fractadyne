@@ -704,13 +704,13 @@ pub(crate) const ACCUM_MIN_LOG2: f64 = 33.0;
 
 /// The accumulation's `begin` / `abandoned` log lines print at most once per this many ms per
 /// view (`diag::LineLimiter`). Every begin is still counted, in the frame record's `accum_begins`.
-const ACCUM_LINE_GAP_MS: u64 = 5000;
+pub(crate) const ACCUM_LINE_GAP_MS: u64 = 5000;
 
 /// How many settled frames in a row supersampling waits for an undecided iteration limit or color
 /// range (`accum_inputs_pending`) before it begins anyway, with a warning. The reading both decide
 /// on lands a few frames after a walk finishes (the tail is re-sent until it does), so reaching
 /// this means the reading is not coming, and waiting longer would leave the view unaveraged.
-const ACCUM_DECIDE_WAIT_FRAMES: u32 = 120;
+pub(crate) const ACCUM_DECIDE_WAIT_FRAMES: u32 = 120;
 
 /// What a run that is due still waits for (`accum_inputs_pending`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -758,7 +758,7 @@ pub(crate) fn accum_inputs_pending(
 }
 
 /// ` — N more held back …` for a rate-limited line that follows held-back repeats; empty otherwise.
-fn held_note(held: u32) -> String {
+pub(crate) fn held_note(held: u32) -> String {
     if held == 0 {
         String::new()
     } else {
