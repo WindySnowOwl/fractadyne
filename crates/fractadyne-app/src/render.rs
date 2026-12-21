@@ -2524,7 +2524,7 @@ pub(crate) enum RefSource {
 /// The reference-dependent fields of an `ExportRequest`, assembled from a `RecomputeResult`.
 /// Shared by the synchronous export path and the pipelined (precomputed) tour path so both derive
 /// these fields identically.
-struct RefFields {
+pub(crate) struct RefFields {
     ref_offset: RefOffset,
     orbit: std::sync::Arc<Vec<[f32; 4]>>,
     orbit_len: u32,
@@ -4478,7 +4478,7 @@ impl FractadyneApp {
     /// - SA is carried while this view is inside the radius its build validated it for
     ///   ([`series_fits`]): a dived-in view is, and a wider one is refused it, as the live frame is
     ///   ([`Self::drop_series_past_radius`]).
-    fn live_ref_fields(
+    pub(crate) fn live_ref_fields(
         &self,
         vp: &Viewport,
         julia: bool,
@@ -4554,7 +4554,7 @@ impl FractadyneApp {
     /// that BLA would skip). `dx`/`dy` are the reference-offset mantissas and `span_mantissa`
     /// the view span — both scaled by `2^delta_exp` — used for the worst-case `|δc|`.
     /// Whether BLA applies to this render (deep floatexp `z^d + c`, non-Julia, non-aux coloring).
-    fn bla_eligible(&self, mode: RenderMode, julia: bool) -> bool {
+    pub(crate) fn bla_eligible(&self, mode: RenderMode, julia: bool) -> bool {
         // Accumulated statistics block iteration-skipping — EXCEPT those whose per-BLA-node
         // aggregate is folded on each skip (GPU-validated: the fold render matches the full render),
         // which ride BLA at full speed instead of paying full floatexp iterations, and the final
@@ -4629,7 +4629,7 @@ impl FractadyneApp {
     /// jumps and the collapse holds this frame and sends the budget back to the bootstrap, where
     /// the honest readings re-climb it. A fresh series comes with the next reference (the zoom-out
     /// rebuild, `bla_out_of_range`) or, for the same orbit, through its no-op install.
-    fn drop_series_past_radius(
+    pub(crate) fn drop_series_past_radius(
         &mut self,
         vi: usize,
         centre: &[fractadyne_core::BigFloat; 2],
@@ -4667,7 +4667,7 @@ impl FractadyneApp {
     /// A [`series_collapse`] on view `vi`: its budget becomes unmeasured, as at an arithmetic-mode
     /// switch (the pacer's memory and the moving scale with it), and `share` becomes the regime the
     /// next readings measure. Always logged: a collapse is a near miss of the lethal band.
-    fn series_collapse_reset(&mut self, vi: usize, share: f32, skip: u32) {
+    pub(crate) fn series_collapse_reset(&mut self, vi: usize, share: f32, skip: u32) {
         let vb = vi.min(1);
         let (cur, was) = (self.perf.fe_budget[vb], self.perf.series_share[vb]);
         let skip_was = was.map_or(self.perf.last_sa_skip_v[vb], |(_, s)| s);
@@ -4704,7 +4704,7 @@ impl FractadyneApp {
 
     /// Build the BLA tree (GPU-packed) for a reference orbit + worst-case `|δc|`. `None` if BLA
     /// produced no usable levels. Eligibility (`bla_eligible`) is the caller's gate.
-    fn build_bla(
+    pub(crate) fn build_bla(
         &self,
         orbit: &[[f32; 4]],
         dc_max: fractadyne_core::FloatExp,
