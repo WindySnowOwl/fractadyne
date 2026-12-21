@@ -719,11 +719,17 @@ const PANEL_SOURCES: [&str; 5] = [
     include_str!("../../../../src/ui/dialogs.rs"),
 ];
 const ROW_SOURCES: usize = 4;
-/// The functions whose own lines draw the rows, each in its source: the panel's, the Settings
-/// window's, the Export window's. A row in any other function is followed to these through its
-/// callers.
-const ROOTS: [(usize, &str); 3] = [
+/// The functions whose own lines draw the rows, each in its source: the panel and its five
+/// sections (each a method of its own since hygiene stage 7f, UI-01, from its header to where it
+/// notes its state), the Settings window's, the Export window's. A row in any other function is
+/// followed to these through its callers.
+const ROOTS: [(usize, &str); 8] = [
     (0, "draw_right_panel"),
+    (0, "navigate_section"),
+    (0, "quality_section"),
+    (0, "coloring_section"),
+    (0, "effects_section"),
+    (0, "overlays_section"),
     (3, "settings_rows"),
     (4, "draw_export_dialog"),
 ];

@@ -1506,663 +1506,14 @@ impl FractadyneApp {
                 }
                 self.formula_slider_section(ui);
                 self.formula_slice_section(ui);
-                let open = self.section_open(ui, Section::Navigate, None);
-                let section = egui::CollapsingHeader::new(tr!(panel_section_navigate)).id_salt("fractadyne.panel.navigate").default_open(true).open(open).show(ui, |ui| {
-                let r = labelled(ui, &tr!(panel_zoom_speed), |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut self.render_cfg.zoom_rate, 0.25..=4.0)
-                            .suffix("×")
-                            .logarithmic(true),
-                    )
-                })
-                .on_hover_text(tr!(panel_zoom_speed_hover));
-                self.reveal_mark(ui, id::panel_zoom_speed, &r);
-                let r = ui
-                    .checkbox(&mut self.render_cfg.snap_zoom, tr!(panel_snap_zoom))
-                    .on_hover_text(tr!(panel_snap_zoom_hover));
-                self.reveal_mark(ui, id::panel_snap_zoom, &r);
-                // The view's rotation (design/view-rotation.md R4): a dial showing where the picture's
-                // top is, and the degrees; double-click puts it back to 0. Not for Life or an
-                // L-system, whose renderers draw unturned.
-                if self.fractal.is_escape_time() {
-                    let before = self.viewport.rotation;
-                    let (dial, r) = labelled(ui, &tr!(panel_view_rotation), |ui| {
-                        let dial = view_turn_dial(ui, &mut self.viewport.rotation);
-                        let spacing = ui.spacing_mut();
-                        spacing.slider_width = (spacing.slider_width - dial.rect.width() - spacing.item_spacing.x).max(40.0);
-                        // ⛔`kept_slider`: egui's default slider wrote -126.7 back every frame, which
-                        // `wrap_rotation` takes to -126.69999999999999, so a view turned that way
-                        // "turned" every frame, stayed interacting and held a black or coarse frame
-                        // (the gallery's period-159 minibrot, 2026-12-09).
-                        let r = ui.add(kept_slider(&mut self.viewport.rotation, -180.0..=180.0, 1).suffix("°"));
-                        (dial, r)
-                    });
-                    if self.dialogs.uitest_navigate_scroll {
-                        dial.scroll_to_me(Some(egui::Align::Center));
-                    }
-                    self.reveal_mark(ui, id::panel_view_rotation, &dial.union(r.clone()));
-                    self.perf.layout.view_dial = ui.clip_rect().contains_rect(dial.rect).then_some(dial.rect);
-                    dial.on_hover_text(format!("{}\n\n{}", tr!(panel_view_rotation_dial_hover), tr!(panel_double_click_reset)));
-                    if slider_double_clicked(&r) {
-                        self.viewport.rotation = 0.0;
-                    }
-                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_view_rotation_hover), tr!(panel_double_click_reset)));
-                    if self.viewport.rotation != before {
-                        self.viewport.rotation = fractadyne_core::wrap_rotation(self.viewport.rotation);
-                        // A turn only if the angle it wraps to is another: a value written back that
-                        // wraps to the one before is no motion.
-                        if self.viewport.rotation != before {
-                            self.view_turned(ui.ctx());
-                        }
-                    }
-                }
-
-                // Click-to-zoom tool: arm a click to dive into the point by a fixed factor. Off by
-                // default; drag still pans and Shift/right-drag still box-zoom. Works in the dual
-                // view too, on whichever panel the click lands in — where it takes the plain click
-                // and Julia pinning moves to Ctrl+click for as long as the tool is armed.
-                ui.checkbox(&mut self.click_zoom, tr!(panel_click_zoom))
-                    .on_hover_text(tr!(panel_click_zoom_hover));
-                ui.add_enabled_ui(self.click_zoom, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(format!("    {}", tr!(panel_click_zoom_factor)));
-                        for f in crate::CLICK_ZOOM_FACTORS {
-                            ui.selectable_value(
-                                &mut self.render_cfg.click_zoom_factor,
-                                f,
-                                format!("{f:.0}×"),
-                            );
-                        }
-                    });
-                    // Snap: the reason the tool is usually hard to aim is that a miss of d pixels
-                    // becomes d × factor pixels once the scale shrinks, so at 50× a click that
-                    // looked perfect is a third of a panel out. Solving for the nucleus takes the
-                    // aim out of it.
-                    let r = ui.horizontal(|ui| {
-                        ui.add_space(16.0);
-                        ui.checkbox(&mut self.click_zoom_snap, tr!(panel_click_zoom_snap))
-                            .on_hover_text(tr!(panel_click_zoom_snap_hover))
-                    });
-                    self.reveal_mark(ui, id::panel_click_zoom_snap, &r.inner);
-                });
-                // Auto-zoom's settings, in their one home (design/command-palette.md §4.2): how deep it
-                // dives, what it puts first, what it aims at, and its outline. It is started and stopped
-                // by A, the toolbar's helm and Tools ▸ Auto-zoom. Not for a Life universe or an
-                // L-system: they have no fractal edge for it to dive into (`Cmd::off_toolbar_for`).
-                if self.fractal.is_escape_time() {
-                ui.separator();
-                ui.label(egui::RichText::new(tr!(panel_autozoom_group)).weak().small());
-                // Auto-zoom (autopilot) dive limit, edited in decimal orders (1eN×) but stored as log2.
-                let mut dive_log10 = self.autopilot.dive_log2 / std::f64::consts::LOG2_10;
-                let r = labelled(ui, &tr!(panel_dive_limit), |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut dive_log10, 30.0..=5000.0)
-                            .logarithmic(true)
-                            .custom_formatter(|n, _| format!("1e{n:.0}×")),
-                    )
-                })
-                .on_hover_text(tr!(panel_dive_limit_hover));
-                self.reveal_mark(ui, id::panel_dive_limit, &r);
-                if r.changed() {
-                    self.autopilot.dive_log2 = dive_log10 * std::f64::consts::LOG2_10;
-                }
-                // What the auto-zoom puts first. Either way the screen never shows a frame that
-                // has not been proven to hold a picture (design/verified-present.md).
-                let r = labelled(ui, &tr!(panel_autopilot_priority), |ui| {
-                    use crate::autopilot::AutopilotPriority as P;
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.autopilot.priority, P::Speed, tr!(menu_tools_priority_speed))
-                            .on_hover_text(tr!(panel_priority_speed_hover));
-                        ui.selectable_value(&mut self.autopilot.priority, P::Quality, tr!(menu_tools_priority_quality))
-                            .on_hover_text(tr!(panel_priority_quality_hover));
-                    })
-                    .response
-                });
-                self.reveal_mark(ui, id::panel_autopilot_priority, &r);
-                // What the auto-zoom aims at.
-                let r = labelled(ui, &tr!(panel_autopilot_target), |ui| {
-                    use crate::autopilot::AutopilotTarget as T;
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.autopilot.target, T::Detail, tr!(menu_tools_target_detail))
-                            .on_hover_text(tr!(panel_target_detail_hover));
-                        ui.selectable_value(&mut self.autopilot.target, T::Misiurewicz, tr!(menu_tools_target_misiurewicz))
-                            .on_hover_text(tr!(panel_target_misiurewicz_hover));
-                    })
-                    .response
-                });
-                self.reveal_mark(ui, id::panel_autopilot_target, &r);
-                let r = ui
-                    .checkbox(&mut self.render_cfg.show_zoom_target, tr!(menu_view_zoom_target))
-                    .on_hover_text(tr!(menu_view_zoom_target_hover));
-                self.reveal_mark(ui, id::menu_view_zoom_target, &r);
-                }
-                });
-                self.note_section(ui, Section::Navigate, &section);
+                self.navigate_section(ui);
                 // Quality above Coloring (design/command-palette.md §4.6): three rows, so Iterations is on
                 // screen without scrolling past the coloring's. Escape-time settings: a Life universe has
                 // none.
                 if self.fractal.is_escape_time() {
-                let open = self.section_open(ui, Section::Quality, None);
-                let section = egui::CollapsingHeader::new(tr!(panel_section_quality)).id_salt("fractadyne.panel.quality").default_open(true).open(open).show(ui, |ui| {
-                let r = ui.checkbox(&mut self.render_cfg.auto_iter, tr!(panel_auto_iter));
-                self.reveal_mark(ui, id::panel_auto_iter, &r);
-                let label = if self.render_cfg.auto_iter { tr!(panel_iterations_base) } else { tr!(panel_iterations) };
-                let r = labelled(ui, &label, |ui| {
-                    ui.add(
-                        egui::Slider::new(
-                            &mut self.render_cfg.max_iter,
-                            64..=crate::MAX_ITER_LIMIT,
-                        )
-                        .logarithmic(true)
-                        // Comma-grouped (`10,000,000`) — a seven-digit count is easy to misread by
-                        // a factor of ten, which is exactly the setting that can stall the app.
-                        .custom_formatter(|n, _| crate::grouped_count(n))
-                        .custom_parser(crate::parse_grouped_number),
-                    )
-                })
-                .on_hover_text(tr!(panel_iterations_hover));
-                self.reveal_mark(ui, id::panel_iterations, &r);
-                self.perf.layout.iterations_row = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
-                // Detail note: the coarse count only applies while moving. If the view is
-                // settled and still resolution-limited (huge window at extreme depth), an
-                // export renders at full resolution — otherwise the settled preview already
-                // matches it. Show the current effective (settled) count so the user knows
-                // the true detail level once motion stops.
-                let log2mag = self.viewport.log2_magnification();
-                let want_iter = if self.render_cfg.auto_iter {
-                    self.viewport.recommended_max_iter(self.render_cfg.max_iter)
-                } else {
-                    self.render_cfg.max_iter
-                };
-                let settled_iter =
-                    want_iter.min(crate::MAX_ITER_LIMIT).min(zoom_iter_cap(log2mag).max(256));
-                let px = (self.viewport.width_px * self.viewport.height_px).max(1.0) as u64;
-                let res_limited = px.saturating_mul(settled_iter.max(1) as u64)
-                    > self.effective_work_budget().saturating_mul(6);
-                if res_limited {
-                    let accent = theme::ui_accent(ui.ctx());
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "⚠ {}",
-                            tr!(panel_res_limited, count = settled_iter),
-                        ))
-                        .small()
-                        .color(accent),
-                    );
+                self.quality_section(ui);
                 }
-                ui.separator();
-                let r = labelled(ui, &tr!(panel_anti_alias), |ui| {
-                    egui::ComboBox::from_id_salt("panel_anti_alias")
-                        .selected_text(match self.render_cfg.aa {
-                            1 => tr!(panel_anti_alias_off),
-                            2 => "2×".to_string(),
-                            3 => "3×".to_string(),
-                            4 => "4×".to_string(),
-                            _ => "8×".to_string(),
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.render_cfg.aa, 1, tr!(panel_anti_alias_off));
-                            ui.selectable_value(&mut self.render_cfg.aa, 2, "2×");
-                            ui.selectable_value(&mut self.render_cfg.aa, 3, "3×");
-                            ui.selectable_value(&mut self.render_cfg.aa, 4, "4×");
-                            ui.selectable_value(&mut self.render_cfg.aa, 8, "8×");
-                        })
-                        .response
-                        .on_hover_text(tr!(panel_anti_alias_hover))
-                });
-                self.reveal_mark(ui, id::panel_anti_alias, &r);
-
-                });
-                self.note_section(ui, Section::Quality, &section);
-                }
-                let open = self.section_open(ui, Section::Coloring, None);
-                let section = egui::CollapsingHeader::new(tr!(panel_section_coloring)).id_salt("fractadyne.panel.coloring").default_open(true).open(open).show(ui, |ui| {
-                // ⭐A family without a derivative has no distance estimate
-                // (`FormulaCaps::distance_estimate`), so Distance would color the whole view one
-                // color: it is grayed out with the reason. A session that already holds it keeps it
-                // and says why under the box, rather than switching the method on its own.
-                // ⭐Likewise Newton records no orbit statistics, so stripe, triangle, the traps and
-                // decomposition would color it one color: each method says what the family lacks.
-                // ⭐The list is `method_list`'s, shared with Color ▸ Method (coloring plan B6): the
-                // methods under headings, each tooltip saying what it shows and what choosing it
-                // costs here.
-                // A Life view colors its cells its own way (design/automata.md §12): its list in place
-                // of the method rows, and of the rest only what a Life frame reads (the palette and
-                // its look, Offset).
-                let life = self.fractal == FractalKind::Life;
-                if life {
-                    self.life_coloring_rows(ui);
-                } else {
-                // As the view has them: no distance estimate with masses either (`caps_now`).
-                let caps = self.caps_now();
-                let method_row = labelled(ui, &tr!(panel_method), |ui| {
-                    if std::mem::take(&mut self.dialogs.open_method_list) {
-                        // The combo box's own id rule (see the fractal dropdown in menus.rs).
-                        let popup = ui.make_persistent_id(egui::Id::new("panel_method")).with("popup");
-                        ui.memory_mut(|m| m.open_popup(popup));
-                    }
-                    // ⚠**AS WIDE AS THE WIDEST METHOD, whichever is chosen.** A box that fits its
-                    // text grew with "Distance estimate", and with the sheet's button beside it the
-                    // row then outgrew the panel by 2 px: the panel widened, the canvas narrowed, and
-                    // a switch the list calls a recolor calculated the whole view again (the uitest's
-                    // method-switch-cost, 2026-11-13). Sized to the widest name, the row's width
-                    // does not depend on the choice.
-                    let font = egui::TextStyle::Button.resolve(ui.style());
-                    let widest = ColorMethod::ALL
-                        .iter()
-                        .map(|m| ui.fonts(|f| f.layout_no_wrap(m.label(), font.clone(), egui::Color32::WHITE).size().x))
-                        .fold(0.0_f32, f32::max);
-                    let sp = ui.spacing();
-                    let box_w = (widest + sp.icon_width + sp.icon_spacing + 2.0 * sp.button_padding.x).max(sp.combo_width);
-                    let combo = egui::ComboBox::from_id_salt("panel_method")
-                        .width(box_w)
-                        .selected_text(self.coloring.color_method.label())
-                        .height(480.0)
-                        .show_ui(ui, |ui| {
-                            self.method_list(ui);
-                        });
-                    if combo.inner.is_none() {
-                        // The list is closed: a forced tooltip ends with it.
-                        self.dialogs.uitest_method_tooltip = None;
-                    }
-                    let r = combo.response.on_hover_text(tr!(panel_method_hover));
-                    // The method sheet: this view in every method, side by side (B7).
-                    if ui.small_button(crate::icons::GALLERY).on_hover_text(tr!(method_sheet_open_hover)).clicked() {
-                        self.method_sheet.open = true;
-                    }
-                    r
-                });
-                self.reveal_mark(ui, id::panel_method, &method_row);
-                if let Some(l) = self.coloring.color_method.lacks(caps) {
-                    let note = match l {
-                        // The masses' reason where the family has a distance estimate of its own.
-                        fractadyne_core::coloring::Lacks::DistanceEstimate if self.fractal.caps().distance_estimate => {
-                            tr!(masses_method_no_derivative)
-                        }
-                        fractadyne_core::coloring::Lacks::DistanceEstimate => {
-                            tr!(panel_method_no_derivative, family = self.fractal.display_name())
-                        }
-                        fractadyne_core::coloring::Lacks::OrbitStatistics => {
-                            tr!(panel_method_no_statistics, family = self.fractal.display_name())
-                        }
-                    };
-                    ui.label(egui::RichText::new(note).small().color(ui.visuals().warn_fg_color));
-                }
-                // ⭐A coloring hook colors the view in place of the method (B10): said here, under
-                // the method, so a method that seems to change little is explained, and a save of the
-                // hook's file that does not build is seen without the window open. Truncated, so a
-                // long file name never widens the panel (the method row's own rule above).
-                if self.color_hook_for(self.fractal).is_some() {
-                    let name = self
-                        .coloring
-                        .hook
-                        .path
-                        .as_deref()
-                        .and_then(|p| p.file_name())
-                        .map_or_else(|| tr!(color_hook_panel_unnamed), |s| s.to_string_lossy().into_owned());
-                    let accent = ui.visuals().selection.stroke.color;
-                    let line = egui::Label::new(egui::RichText::new(tr!(color_hook_panel, name = name)).small().color(accent))
-                        .truncate()
-                        .sense(egui::Sense::click());
-                    if ui.add(line).on_hover_text(tr!(color_hook_panel_hover)).clicked() {
-                        self.color_hook_dialog.open = true;
-                    }
-                    if self.coloring.hook.error.is_some() {
-                        let warn = egui::RichText::new(tr!(color_hook_panel_error)).small().color(ui.visuals().warn_fg_color);
-                        let hover = format!("{}\n\n{}", tr!(color_hook_error_kept), tr!(color_hook_panel_hover));
-                        if ui.add(egui::Label::new(warn).truncate().sense(egui::Sense::click())).on_hover_text(hover).clicked() {
-                            self.color_hook_dialog.open = true;
-                        }
-                    }
-                }
-                // The Smooth method's band texture (E1): a statistic moves the band edges along its
-                // texture. A family with no orbit statistics has nothing to texture them with.
-                if self.band_rows_shown() {
-                    self.band_texture_rows(ui);
-                    // ...and its statistic layer (E3), bump (E4) and gloss (E5), on the same terms.
-                    self.stat_layer_rows(ui);
-                    self.stat_bump_rows(ui);
-                    self.stat_gloss_rows(ui);
-                }
-                // The stripe average's density and tail: the stripe method's, or a stripe texture's,
-                // layer's, bump's or gloss's.
-                if self.stripe_rows_shown() {
-                    let r = labelled(ui, &tr!(panel_stripe_density), |ui| {
-                        ui.add(
-                            egui::Slider::new(&mut self.coloring.stripe_freq, crate::slider_range::STRIPE_FREQ)
-                                .logarithmic(true),
-                        )
-                    });
-                    self.reveal_mark(ui, id::panel_stripe_density, &r);
-                    if slider_double_clicked(&r) {
-                        self.coloring.stripe_freq = fractadyne_state::ColoringSpec::default().stripe_freq;
-                    }
-                    r.on_hover_text(tr!(panel_double_click_reset));
-                    let r = ui
-                        .checkbox(&mut self.coloring.stripe_tail, tr!(panel_stripe_tail))
-                        .on_hover_text(tr!(panel_stripe_tail_hover));
-                    self.reveal_mark(ui, id::panel_stripe_tail, &r);
-                    if self.coloring.stripe_tail {
-                        reset_row(ui, &tr!(panel_tail_length), id::panel_tail_length_hover, &mut self.coloring.stripe_tail_len, fractadyne_state::ColoringSpec::default().stripe_tail_len, |ui, v| {
-                            ui.add(
-                                egui::Slider::new(v, 4..=1024)
-                                    .logarithmic(true)
-                                    .suffix(format!(" {}", tr!(panel_tail_length_unit)))
-                                    .custom_formatter(|n, _| crate::grouped_count(n))
-                                    .custom_parser(crate::parse_grouped_number),
-                            )
-                        });
-                    }
-                }
-                // What of the orbit's shape colors the outside, and its tail (F3): also for a
-                // coloring hook that reads it (`l.shape`), whatever the method.
-                if self.orbit_shape_rows_shown() {
-                    self.orbit_shape_rows(ui);
-                }
-                // The trap's shape beside the method that uses it. When only the inside uses the
-                // trap, it is with the inside's rows at the end of the section.
-                if self.coloring.color_method == ColorMethod::OrbitTrap {
-                    self.trap_shape_row(ui);
-                }
-                // The angle colorings (D1), over whichever method.
-                if self.angle_rows_shown() {
-                    self.angle_rows(ui);
-                }
-                }
-                // The palette, and how it looks.
-                ui.separator();
-                // ⭐**The collapsed label NAMES a saved gradient rather than saying "Custom".** The
-                // whole reason to save one is to refer to it later; a control that can only report
-                // the slot it occupies makes the library invisible from here.
-                let live_saved = self.live_saved_gradient();
-                let pal_name: String = if self.coloring.use_binary {
-                    tr!(menu_color_binary)
-                } else if self.coloring.use_duotone {
-                    tr!(menu_color_duotone)
-                } else if let Some(i) = live_saved {
-                    self.saved_gradients[i].name.clone()
-                } else if self.coloring.use_custom_palette {
-                    tr!(menu_color_custom)
-                } else {
-                    fractadyne_color::PRESETS[self.coloring.palette_idx].name.to_string()
-                };
-                // The chosen palette's swatch, not a hover preview's: the box names the choice.
-                let pal_swatch = if self.coloring.use_binary || self.coloring.use_duotone || self.coloring.use_custom_palette {
-                    self.chosen_gradient().bake(fractadyne_color::segment::LUT_SIZE)
-                } else {
-                    // A preset's table is baked once (`preset_lut`), not per frame.
-                    crate::ui::menus::preset_lut(self.coloring.palette_idx).clone()
-                };
-                let palette_row = labelled(ui, &tr!(panel_palette), |ui| {
-                    if std::mem::take(&mut self.dialogs.open_palette_dropdown) {
-                        // The combo box's own id rule (see the fractal dropdown in menus.rs).
-                        let popup = ui.make_persistent_id(egui::Id::new("panel_palette")).with("popup");
-                        ui.memory_mut(|m| m.open_popup(popup));
-                        self.coloring.palette_preview.reopened();
-                    }
-                    let combo = egui::ComboBox::from_id_salt("panel_palette")
-                        .selected_text(crate::ui::menus::palette_box_text(ui, &pal_name))
-                        // Tall enough for a good run of the presets; it scrolls past that.
-                        .height(430.0)
-                        .show_ui(ui, |ui| {
-                            let is_preset = !self.coloring.use_custom_palette && !self.coloring.use_duotone && !self.coloring.use_binary;
-                            // The hover preview, as in Color ▸ Palette: reported from inside the
-                            // open list, so closing it any way at all reverts the view.
-                            self.coloring.palette_preview.picker_open();
-                            // Each with its swatch, as Color ▸ Palette shows them: the same
-                            // control on two surfaces (`preset_palette_rows`).
-                            if let Some(i) = self.preset_palette_rows(ui, is_preset.then_some(self.coloring.palette_idx), true) {
-                                self.coloring.palette_idx = i;
-                                self.coloring.use_custom_palette = false;
-                                self.coloring.use_duotone = false;
-                                self.coloring.use_binary = false;
-                            }
-                            // The user's saved gradients, on the same footing as the presets — the
-                            // Color ▸ Palette menu carries the identical list, and the two are the
-                            // same control on two surfaces.
-                            if !self.saved_gradients.is_empty() {
-                                ui.separator();
-                                if let Some(i) = self.saved_gradient_rows(ui, live_saved) {
-                                    self.apply_saved_gradient(i);
-                                }
-                                ui.separator();
-                            }
-                            // ⚠Ticked only when the custom palette is not one of the saved entries
-                            // above, or picking a saved gradient would check two rows at once.
-                            if ui.selectable_label(self.coloring.use_custom_palette && live_saved.is_none(), format!("{} {}", tr!(menu_color_custom), crate::icons::EDIT)).clicked() {
-                                if self.coloring.custom_palette.is_empty() {
-                                    self.coloring.custom_palette = self.preset_as_stops(self.coloring.palette_idx);
-                                }
-                                self.coloring.use_custom_palette = true;
-                                self.coloring.use_duotone = false;
-                                self.coloring.use_binary = false;
-                            }
-                            if ui.selectable_label(self.coloring.use_duotone, tr!(menu_color_duotone)).clicked() {
-                                self.coloring.use_duotone = true;
-                                self.coloring.use_custom_palette = false;
-                                self.coloring.use_binary = false;
-                            }
-                            if ui
-                                .selectable_label(self.coloring.use_binary, tr!(menu_color_binary))
-                                .on_hover_text(tr!(menu_color_binary_hover))
-                                .clicked()
-                            {
-                                self.coloring.use_binary = true;
-                                self.coloring.use_custom_palette = false;
-                                self.coloring.use_duotone = false;
-                            }
-                        });
-                    crate::ui::menus::paint_palette_box_swatch(ui, combo.response.rect, &pal_swatch);
-                    // The palette browser: every palette over this view, side by side, by tag.
-                    if ui.small_button(crate::icons::GALLERY).on_hover_text(tr!(menu_color_browse_hover)).clicked() {
-                        self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Outside);
-                    }
-                    combo.response
-                });
-                self.reveal_mark(ui, id::panel_palette, &palette_row);
-                if self.coloring.use_duotone || self.coloring.use_binary {
-                    // Two shared colors. (Binary: interior/exterior; duotone: shadow/highlight.)
-                    let (lo_lbl, hi_lbl) = if self.coloring.use_binary {
-                        (tr!(panel_in_set), tr!(panel_out_of_set))
-                    } else {
-                        (tr!(panel_shadow), tr!(panel_highlight))
-                    };
-                    // ⭐The hex sits under each swatch rather than beside it: the panel is 298 px
-                    // and two swatches with their labels already fill the row, so an inline value
-                    // would wrap. It is a readout here, not a field — the gradient editor is where
-                    // a color gets typed, and duplicating an editable field in two places would
-                    // duplicate the "which one wins" question with it.
-                    // The app's swatch, which shows a display-space color as it renders (egui's took it
-                    // for linear light and drew it lighter).
-                    ui.horizontal(|ui| {
-                        if let Some(c) = crate::color_swatch(ui, egui::Id::new("panel_duotone_lo"), self.coloring.duotone_lo, &lo_lbl) {
-                            self.coloring.duotone_lo = c;
-                        }
-                        ui.label(lo_lbl.as_str());
-                        if let Some(c) = crate::color_swatch(ui, egui::Id::new("panel_duotone_hi"), self.coloring.duotone_hi, &hi_lbl) {
-                            self.coloring.duotone_hi = c;
-                        }
-                        ui.label(hi_lbl.as_str());
-                    });
-                    ui.horizontal(|ui| {
-                        for c in [self.coloring.duotone_lo, self.coloring.duotone_hi] {
-                            let [r, g, b] = crate::rgb_bytes(c);
-                            ui.label(
-                                egui::RichText::new(format!("{}  {r} {g} {b}", crate::hex_of(c)))
-                                    .monospace()
-                                    .weak()
-                                    .small(),
-                            );
-                        }
-                    });
-                } else if ui.button(tr!(menu_color_edit_gradient)).clicked() {
-                    // Only OPENS it: the editor starts from the gradient on screen, and takes its
-                    // Cancel point first (`palette_editor_window`).
-                    self.coloring.palette_editor_open = true;
-                }
-                // The palette's brightness, contrast and saturation (user request 2026-11-15): the
-                // palette as it colors the view, its stops untouched; a recolor, never a pass. A
-                // double-click puts one back (no reset button: the rows stay as wide as the others).
-                self.palette_adjust_rows(ui);
-                // The palette's anti-aliasing (coloring plan C8): a recolor, no pass.
-                let r = ui.checkbox(&mut self.coloring.palette_aa, tr!(panel_palette_aa)).on_hover_text(tr!(panel_palette_aa_hover));
-                self.reveal_mark(ui, id::panel_palette_aa, &r);
-                // Blend in OKLab (coloring plan C7): every palette baked with its blends in OKLab; a
-                // recolor, no pass.
-                let r = ui.checkbox(&mut self.coloring.palette_oklab, tr!(panel_palette_oklab)).on_hover_text(tr!(panel_palette_oklab_hover));
-                self.reveal_mark(ui, id::panel_palette_oklab, &r);
-                // Where a pixel's value lands on the palette: rate, divisor, offset, the fitted
-                // range, and the animation that moves the offset.
-                ui.separator();
-                // Every slider here resets on a double-click, to a new session's value (user,
-                // 2026-11-20); Color ▸ Reset coloring settings puts the section's numbers back at once.
-                let d = fractadyne_state::ColoringSpec::default();
-                if !life {
-                let r = labelled(ui, &tr!(panel_cycle), |ui| {
-                    ui.add(egui::Slider::new(&mut self.coloring.cycle, crate::slider_range::CYCLE))
-                });
-                self.perf.layout.cycle_slider = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
-                self.reveal_mark(ui, id::panel_cycle, &r);
-                if slider_double_clicked(&r) {
-                    self.coloring.cycle = d.cycle;
-                }
-                r.on_hover_text(tr!(panel_double_click_reset));
-                // "Divide iterations": under Cycle, because it scales what Cycle chose. ⭐Grayed out
-                // where it would change no pixel (another method, or a range fit), with a tooltip
-                // that says why — a live control that does nothing reads as a broken one.
-                let applies = self.iter_div_applies();
-                let per_palette = crate::iterations_per_palette(self.color_cycle()).map_or(0, |n| n.round() as u64);
-                // ⚠The readout is the FIXED palette's. While "Normalize deep colors" is remapping
-                // the view, the screen shows the fitted palette instead, so the tooltip says so
-                // rather than state a rate the picture is not using.
-                let mut hover = tr!(panel_iter_div_hover, count = per_palette);
-                if (0..=self.dual as usize).any(|vi| self.live_norm_window(vi).is_some()) {
-                    hover = format!("{hover}\n\n{}", tr!(panel_iter_div_normalized_note));
-                }
-                hover = format!("{hover}\n\n{}", tr!(panel_double_click_reset));
-                let r = labelled(ui, &tr!(panel_iter_div), |ui| {
-                    ui.add_enabled(
-                        applies,
-                        egui::Slider::new(&mut self.coloring.iter_div, 1..=fractadyne_state::ITER_DIV_MAX)
-                            .logarithmic(true),
-                    )
-                });
-                self.reveal_mark(ui, id::panel_iter_div, &r);
-                if slider_double_clicked(&r) {
-                    self.coloring.iter_div = d.iter_div;
-                }
-                r.on_hover_text(hover)
-                .on_disabled_hover_text(if self.coloring.color_method == crate::ColorMethod::Smooth {
-                    tr!(panel_iter_div_fit_hover)
-                } else {
-                    tr!(panel_iter_div_method_hover)
-                });
-                }
-                let r = labelled(ui, &tr!(panel_offset), |ui| {
-                    ui.add(egui::Slider::new(&mut self.coloring.offset, crate::slider_range::OFFSET))
-                });
-                self.reveal_mark(ui, id::panel_offset, &r);
-                if slider_double_clicked(&r) {
-                    self.coloring.offset = d.offset;
-                }
-                r.on_hover_text(tr!(panel_double_click_reset));
-                if !life {
-                // How the palette continues past its end, and the bands a cycle is cut into (C2).
-                let r = labelled(ui, &tr!(panel_wrap), |ui| {
-                    egui::ComboBox::from_id_salt("panel_wrap")
-                        .selected_text(wrap_label(self.coloring.wrap))
-                        .show_ui(ui, |ui| {
-                            for w in fractadyne_core::coloring::Wrap::ALL {
-                                ui.selectable_value(&mut self.coloring.wrap, w, wrap_label(w));
-                            }
-                        })
-                        .response
-                        .on_hover_text(tr!(panel_wrap_hover))
-                });
-                self.reveal_mark(ui, id::panel_wrap, &r);
-                let r = labelled(ui, &tr!(panel_steps), |ui| {
-                    ui.add(
-                        egui::Slider::new(&mut self.coloring.steps, 0..=fractadyne_core::coloring::MAX_STEPS)
-                            .custom_formatter(|n, _| if n < 0.5 { tr!(panel_steps_off) } else { format!("{n:.0}") }),
-                    )
-                });
-                self.reveal_mark(ui, id::panel_steps, &r);
-                if slider_double_clicked(&r) {
-                    self.coloring.steps = d.steps;
-                }
-                r.on_hover_text(format!("{}\n\n{}", tr!(panel_steps_hover), tr!(panel_double_click_reset)));
-                // ⭐Normalization FIRST, then the mapping it selects. The Scale is read only
-                // inside the normalized path, so with normalization off it changed nothing — and
-                // it sat ABOVE the switch that gives it meaning.
-                let r = self.normalize_checkbox(ui, tr!(panel_normalize_hover));
-                if self.dialogs.uitest_normalize_scroll {
-                    r.scroll_to_me(Some(egui::Align::Center));
-                }
-                self.perf.layout.normalize_box = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
-                self.reveal_mark(ui, id::menu_color_normalize, &r);
-                let r = self.fit_range_checkbox(ui);
-                self.perf.layout.fit_range_box = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
-                self.reveal_mark(ui, id::panel_fit_range, &r);
-                self.scale_row(ui);
-                self.equalize_row(ui);
-                // C11: the Julia pane on the set's map. Only where there is a Julia pane, and grayed
-                // where it would change no pixel (another method: each plane colors its own values).
-                if self.dual {
-                    let r = ui
-                        .add_enabled(
-                            self.coloring.color_method == ColorMethod::Smooth,
-                            egui::Checkbox::new(&mut self.coloring.julia_linked, tr!(panel_julia_linked)),
-                        )
-                        .on_hover_text(tr!(panel_julia_linked_hover))
-                        .on_disabled_hover_text(tr!(panel_julia_linked_method_hover));
-                    self.reveal_mark(ui, id::panel_julia_linked, &r);
-                }
-                let r = labelled(ui, &tr!(panel_animate), |ui| {
-                    egui::ComboBox::from_id_salt("panel_animate")
-                        .selected_text(self.anim.palette_anim.name())
-                        .show_ui(ui, |ui| {
-                            for m in PaletteAnim::ALL {
-                                ui.selectable_value(&mut self.anim.palette_anim, m, m.name());
-                            }
-                        })
-                        .response
-                });
-                self.reveal_mark(ui, id::panel_animate, &r);
-                // The palette's own speed: the light, the glow and a trap's phase each have theirs
-                // under their own switch (stage B5, design/command-palette.md §4.5).
-                let r = labelled(ui, &tr!(panel_anim_speed), |ui| {
-                    ui.add_enabled(
-                        self.anim.palette_anim != PaletteAnim::Off,
-                        speed_slider(&mut self.anim.palette_anim_speed),
-                    )
-                });
-                self.reveal_mark(ui, id::panel_anim_speed, &r);
-                if slider_double_clicked(&r) {
-                    self.anim.palette_anim_speed = ANIM_SPEED_DEFAULT;
-                }
-                let hover = format!("{}\n\n{}", tr!(panel_anim_speed_hover), tr!(panel_double_click_reset));
-                r.on_hover_text(&hover).on_disabled_hover_text(hover);
-                if self.anim.palette_anim == PaletteAnim::Random && ui.button(tr!(panel_shuffle_gradient)).clicked()
-                {
-                    self.anim.random_palette.reshuffle();
-                }
-                // The inside: what colors it, the trap's shape when only the inside uses the trap,
-                // its palette and fit. Last, so the main palette never moves when the inside
-                // changes (user, 2026-11-15 and 2026-11-20).
-                ui.separator();
-                self.inside_rows(ui);
-                if self.coloring.color_method != ColorMethod::OrbitTrap && self.coloring.inside_reads_trap(self.coloring.color_method) {
-                    self.trap_shape_row(ui);
-                } else if self.coloring.color_method == ColorMethod::OrbitTrap
-                    && self.coloring.interior_of(ColorMethod::OrbitTrap) == crate::InteriorMode::Trap
-                {
-                    // The trap method colors the inside by its trap: the same, or one of the inside's own.
-                    self.inside_trap_rows(ui);
-                }
-                self.inside_palette_rows(ui);
-                }
-                });
-                self.note_section(ui, Section::Coloring, &section);
+                self.coloring_section(ui);
                 // Relief and glow are escape-time settings, as Quality's: a Life universe has none.
                 if self.fractal.is_escape_time() {
                 // The masses (design/masses.md §4 point 1, §15) and the mirrors and lenses (design/optics.md
@@ -2189,372 +1540,13 @@ impl FractadyneApp {
                     r.header_response.on_hover_text(tr!(masses_section_all_hover));
                 }
                 // Open at start when an effect is on, unless the session kept it closed (§4.7).
-                let open = self.section_open(ui, Section::Effects, self.dialogs.uitest_effects_open);
-                let effects = egui::CollapsingHeader::new(tr!(panel_section_effects))
-                    .id_salt("fractadyne.panel.effects")
-                    .default_open(self.effects_in_use())
-                    .open(open)
-                    .show(ui, |ui| {
-                // ⭐Relief lighting and the glow read the distance estimate's slope and value, which
-                // a family without a derivative does not have: both are grayed out there with the
-                // reason. A switch already on stays on (it comes back with a family that has one),
-                // and the note says it does nothing here.
-                // Nor with masses (`caps_now`), which say so themselves (design/masses.md §15).
-                let has_de = self.caps_now().distance_estimate;
-                let no_de = self.no_derivative_reason();
-                if !has_de && (self.effects.light || self.effects.de || self.effects.edge || self.effects.grid || self.coloring.rays) {
-                    let note = if self.fractal.caps().distance_estimate {
-                        tr!(masses_effects_no_de)
-                    } else {
-                        tr!(panel_effects_no_de, family = self.fractal.display_name())
-                    };
-                    ui.label(egui::RichText::new(note).small().color(ui.visuals().warn_fg_color));
-                }
-                let r = ui
-                    .add_enabled(has_de, egui::Checkbox::new(&mut self.effects.light, tr!(panel_relief_lighting)))
-                    .on_hover_text(tr!(panel_relief_lighting_hover))
-                    .on_disabled_hover_text(&no_de);
-                self.reveal_mark(ui, id::panel_relief_lighting, &r);
-                ui.add_enabled_ui(has_de && self.effects.light, |ui| {
-                    let d = fractadyne_state::ColoringSpec::default();
-                    // The dial first, the slider shortened by its width: the number stays in line
-                    // with the rows below.
-                    let (dial, r) = labelled(ui, &tr!(panel_light_angle), |ui| {
-                        let dial = light_dial(ui, &mut self.effects.light_angle, d.light_angle);
-                        let spacing = ui.spacing_mut();
-                        spacing.slider_width = (spacing.slider_width - dial.rect.width() - spacing.item_spacing.x).max(40.0);
-                        let r = ui.add(kept_slider(&mut self.effects.light_angle, crate::slider_range::LIGHT_ANGLE, 1).suffix("°"));
-                        (dial, r)
-                    });
-                    self.perf.layout.light_dial = ui.clip_rect().contains_rect(dial.rect).then_some(dial.rect);
-                    self.reveal_mark(ui, id::panel_light_angle, &dial.union(r.clone()));
-                    dial.on_hover_text(format!("{}\n\n{}", tr!(panel_light_angle_dial_hover), tr!(panel_double_click_reset)));
-                    if slider_double_clicked(&r) {
-                        self.effects.light_angle = d.light_angle;
-                    }
-                    r.on_hover_text(tr!(panel_double_click_reset));
-                    let r = labelled(ui, &tr!(panel_relief), |ui| {
-                        ui.add(
-                            egui::Slider::new(&mut self.effects.light_height, crate::slider_range::LIGHT_HEIGHT)
-                                .logarithmic(true),
-                        )
-                    });
-                    self.reveal_mark(ui, id::panel_relief, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.light_height = d.light_height;
-                    }
-                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_relief_hover), tr!(panel_double_click_reset)));
-                    // The surface (coloring plan C5): its slope from the distance, and a highlight on
-                    // it. Each row grayed out without the slope says why.
-                    let r = ui
-                        .checkbox(&mut self.effects.light_steep, tr!(panel_relief_steep))
-                        .on_hover_text(tr!(panel_relief_steep_hover));
-                    self.reveal_mark(ui, id::panel_relief_steep, &r);
-                    let steep = self.effects.light_steep;
-                    let r = ui
-                        .add_enabled_ui(steep, |ui| {
-                            labelled(ui, &tr!(panel_relief_steep_px), |ui| {
-                                ui.add(
-                                    egui::Slider::new(&mut self.effects.light_steep_px, crate::slider_range::RELIEF_STEEP_PX)
-                                        .logarithmic(true)
-                                        .suffix(" px"),
-                                )
-                            })
-                        })
-                        .inner;
-                    self.reveal_mark(ui, id::panel_relief_steep_px, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.light_steep_px = d.light_steep_px;
-                    }
-                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_relief_steep_px_hover), tr!(panel_double_click_reset)))
-                        .on_disabled_hover_text(tr!(panel_relief_steep_off));
-                    let r = ui
-                        .add_enabled_ui(steep, |ui| {
-                            labelled(ui, &tr!(panel_relief_highlight), |ui| {
-                                ui.add(egui::Slider::new(&mut self.effects.light_highlight, crate::slider_range::RELIEF_HIGHLIGHT))
-                            })
-                        })
-                        .inner;
-                    self.reveal_mark(ui, id::panel_relief_highlight, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.light_highlight = d.light_highlight;
-                    }
-                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_relief_highlight_hover), tr!(panel_double_click_reset)))
-                        .on_disabled_hover_text(tr!(panel_relief_highlight_off));
-                    let r = ui
-                        .add_enabled_ui(steep, |ui| {
-                            labelled(ui, &tr!(panel_relief_shininess), |ui| {
-                                ui.add(
-                                    egui::Slider::new(&mut self.effects.light_shininess, crate::slider_range::RELIEF_SHININESS)
-                                        .logarithmic(true),
-                                )
-                            })
-                        })
-                        .inner;
-                    self.reveal_mark(ui, id::panel_relief_shininess, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.light_shininess = d.light_shininess;
-                    }
-                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_relief_shininess_hover), tr!(panel_double_click_reset)))
-                        .on_disabled_hover_text(tr!(panel_relief_highlight_off));
-                    let r = ui
-                        .add_enabled_ui(steep, |ui| {
-                            labelled(ui, &tr!(panel_relief_highlight_color), |ui| {
-                                if let Some(c) = crate::color_swatch(
-                                    ui,
-                                    egui::Id::new("panel_relief_highlight_color"),
-                                    self.effects.light_highlight_color,
-                                    &tr!(panel_relief_highlight_color_hover),
-                                ) {
-                                    self.effects.light_highlight_color = c;
-                                }
-                            })
-                        })
-                        .response
-                        .on_disabled_hover_text(tr!(panel_relief_highlight_off));
-                    self.reveal_mark(ui, id::panel_relief_highlight_color, &r);
-                    let r = ui
-                        .checkbox(&mut self.effects.light_anim, tr!(panel_rotate_light))
-                        .on_hover_text(tr!(panel_rotate_light_hover));
-                    self.reveal_mark(ui, id::panel_rotate_light, &r);
-                    let r = labelled(ui, &tr!(panel_light_spin_speed), |ui| {
-                        ui.add_enabled(self.effects.light_anim, speed_slider(&mut self.anim.light_spin_speed))
-                    });
-                    self.reveal_mark(ui, id::panel_light_spin_speed, &r);
-                    if slider_double_clicked(&r) {
-                        self.anim.light_spin_speed = ANIM_SPEED_DEFAULT;
-                    }
-                    let hover = format!("{}\n\n{}", tr!(panel_light_spin_speed_hover), tr!(panel_double_click_reset));
-                    r.on_hover_text(&hover).on_disabled_hover_text(hover);
-                });
-                let r = ui
-                    .add_enabled(has_de, egui::Checkbox::new(&mut self.effects.de, tr!(panel_distance_glow)))
-                    .on_hover_text(tr!(panel_distance_glow_hover))
-                    .on_disabled_hover_text(&no_de);
-                self.reveal_mark(ui, id::panel_distance_glow, &r);
-                ui.add_enabled_ui(has_de && self.effects.de, |ui| {
-                    let d = fractadyne_state::ColoringSpec::default();
-                    let r = labelled(ui, &tr!(panel_glow), |ui| {
-                        ui.add(egui::Slider::new(&mut self.effects.de_strength, crate::slider_range::GLOW_STRENGTH))
-                    });
-                    self.reveal_mark(ui, id::panel_glow, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.de_strength = d.de_strength;
-                    }
-                    r.on_hover_text(tr!(panel_double_click_reset));
-                    let r = labelled(ui, &tr!(panel_band_width), |ui| {
-                        ui.add(
-                            egui::Slider::new(&mut self.effects.de_width, crate::slider_range::GLOW_WIDTH)
-                                .logarithmic(true),
-                        )
-                    });
-                    self.reveal_mark(ui, id::panel_band_width, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.de_width = d.de_width;
-                    }
-                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_band_width_hover), tr!(panel_double_click_reset)));
-                    let r = ui
-                        .checkbox(&mut self.effects.de_anim, tr!(panel_animate_glow))
-                        .on_hover_text(tr!(panel_animate_glow_hover));
-                    self.reveal_mark(ui, id::panel_animate_glow, &r);
-                    let r = labelled(ui, &tr!(panel_glow_flow_speed), |ui| {
-                        ui.add_enabled(self.effects.de_anim, speed_slider(&mut self.anim.glow_flow_speed))
-                    });
-                    self.reveal_mark(ui, id::panel_glow_flow_speed, &r);
-                    if slider_double_clicked(&r) {
-                        self.anim.glow_flow_speed = ANIM_SPEED_DEFAULT;
-                    }
-                    let hover = format!("{}\n\n{}", tr!(panel_glow_flow_speed_hover), tr!(panel_double_click_reset));
-                    r.on_hover_text(&hover).on_disabled_hover_text(hover);
-                });
-                // Edge shading (coloring plan C3): it reads the distance estimate, as the glow does.
-                let r = ui
-                    .add_enabled(has_de, egui::Checkbox::new(&mut self.effects.edge, tr!(panel_edge_shading)))
-                    .on_hover_text(tr!(panel_edge_shading_hover))
-                    .on_disabled_hover_text(&no_de);
-                self.reveal_mark(ui, id::panel_edge_shading, &r);
-                ui.add_enabled_ui(has_de && self.effects.edge, |ui| {
-                    let d = fractadyne_state::ColoringSpec::default();
-                    let r = labelled(ui, &tr!(panel_edge_width), |ui| {
-                        ui.add(
-                            egui::Slider::new(&mut self.effects.edge_width, crate::slider_range::EDGE_WIDTH)
-                                .logarithmic(true)
-                                .suffix(" px"),
-                        )
-                    });
-                    self.reveal_mark(ui, id::panel_edge_width, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.edge_width = d.edge_width;
-                    }
-                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_edge_width_hover), tr!(panel_double_click_reset)));
-                    let r = labelled(ui, &tr!(panel_edge_strength), |ui| {
-                        ui.add(egui::Slider::new(&mut self.effects.edge_strength, crate::slider_range::EDGE_STRENGTH))
-                    });
-                    self.reveal_mark(ui, id::panel_edge_strength, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.edge_strength = d.edge_strength;
-                    }
-                    r.on_hover_text(tr!(panel_double_click_reset));
-                    let r = labelled(ui, &tr!(panel_edge_curve), |ui| {
-                        egui::ComboBox::from_id_salt("panel_edge_curve")
-                            .selected_text(edge_curve_label(self.effects.edge_curve))
-                            .show_ui(ui, |ui| {
-                                for c in fractadyne_core::coloring::EdgeCurve::ALL {
-                                    ui.selectable_value(&mut self.effects.edge_curve, c, edge_curve_label(c));
-                                }
-                            })
-                            .response
-                            .on_hover_text(tr!(panel_edge_curve_hover))
-                    });
-                    self.reveal_mark(ui, id::panel_edge_curve, &r);
-                    // The color, or the inside's: the set's edge smoothed by the distance.
-                    let r = labelled(ui, &tr!(panel_edge_color), |ui| {
-                        let inside = self.effects.edge_inside;
-                        ui.add_enabled_ui(!inside, |ui| {
-                            if let Some(c) = crate::color_swatch(ui, egui::Id::new("panel_edge_color"), self.effects.edge_color, &tr!(panel_edge_color_hover)) {
-                                self.effects.edge_color = c;
-                            }
-                        });
-                        ui.checkbox(&mut self.effects.edge_inside, tr!(panel_edge_inside))
-                            .on_hover_text(tr!(panel_edge_inside_hover))
-                    });
-                    // One row: the color and the inside's checkbox beside it.
-                    self.reveal_mark(ui, id::panel_edge_color, &r);
-                    self.reveal_mark(ui, id::panel_edge_inside, &r);
-                });
-                // Equipotential lines (coloring plan C10): they read the distance estimate too.
-                let r = ui
-                    .add_enabled(has_de, egui::Checkbox::new(&mut self.effects.grid, tr!(panel_equipotentials)))
-                    .on_hover_text(tr!(panel_equipotentials_hover))
-                    .on_disabled_hover_text(&no_de);
-                self.reveal_mark(ui, id::panel_equipotentials, &r);
-                // The rays (D1): with the lines above, a mesh; alone, rays. The rows below are both's.
-                let r = ui
-                    .add_enabled(has_de, egui::Checkbox::new(&mut self.coloring.rays, tr!(panel_equipotential_rays)))
-                    .on_hover_text(tr!(panel_equipotential_rays_hover))
-                    .on_disabled_hover_text(&no_de);
-                self.reveal_mark(ui, id::panel_equipotential_rays, &r);
-                ui.add_enabled_ui(has_de && (self.effects.grid || self.coloring.rays), |ui| {
-                    let d = fractadyne_state::ColoringSpec::default();
-                    let r = labelled(ui, &tr!(panel_equipotential_spacing), |ui| {
-                        ui.add(
-                            egui::Slider::new(&mut self.effects.grid_spacing, crate::slider_range::GRID_SPACING)
-                                .logarithmic(true)
-                                .suffix(" px"),
-                        )
-                    });
-                    self.reveal_mark(ui, id::panel_equipotential_spacing, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.grid_spacing = d.equipotential_spacing;
-                    }
-                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_equipotential_spacing_hover), tr!(panel_double_click_reset)));
-                    let r = labelled(ui, &tr!(panel_equipotential_width), |ui| {
-                        ui.add(
-                            egui::Slider::new(&mut self.effects.grid_width, crate::slider_range::GRID_WIDTH)
-                                .logarithmic(true)
-                                .suffix(" px"),
-                        )
-                    });
-                    self.reveal_mark(ui, id::panel_equipotential_width, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.grid_width = d.equipotential_width;
-                    }
-                    r.on_hover_text(format!("{}\n\n{}", tr!(panel_equipotential_width_hover), tr!(panel_double_click_reset)));
-                    let r = labelled(ui, &tr!(panel_equipotential_strength), |ui| {
-                        ui.add(egui::Slider::new(&mut self.effects.grid_strength, crate::slider_range::GRID_STRENGTH))
-                    });
-                    self.reveal_mark(ui, id::panel_equipotential_strength, &r);
-                    if slider_double_clicked(&r) {
-                        self.effects.grid_strength = d.equipotential_strength;
-                    }
-                    r.on_hover_text(tr!(panel_double_click_reset));
-                    let r = ui
-                        .scope(|ui| {
-                            labelled(ui, &tr!(panel_equipotential_color), |ui| {
-                                if let Some(c) = crate::color_swatch(ui, egui::Id::new("panel_equipotential_color"), self.effects.grid_color, &tr!(panel_equipotential_color_hover)) {
-                                    self.effects.grid_color = c;
-                                }
-                            })
-                        })
-                        .response;
-                    self.reveal_mark(ui, id::panel_equipotential_color, &r);
-                });
-                });
-                self.note_section(ui, Section::Effects, &effects);
-                if self.dialogs.uitest_effects_scroll && self.dialogs.uitest_effects_open == Some(true) {
-                    effects.header_response.scroll_to_me(Some(egui::Align::Min));
-                }
+                self.effects_section(ui);
                 } // escape-time sections
                 // The orbit overlay's options lived as an indented block inside the View MENU
                 // until 2026-08-13 (UI review: a panel's worth of controls in a dropdown). The
                 // toggle is mirrored in Tools ▸ Orbit overlay. Open at start when an overlay is on,
                 // unless the session kept it closed (design/command-palette.md §4.7).
-                let open = self.section_open(ui, Section::Overlays, None);
-                let overlays_in_use = self.anim.show_orbits
-                    || self.dialogs.minimap
-                    || self.render_cfg.show_timestamp
-                    || self.blinken.size != crate::blinken::Size::Off;
-                let section = egui::CollapsingHeader::new(tr!(panel_section_overlays)).id_salt("fractadyne.panel.overlays").default_open(overlays_in_use).open(open).show(ui, |ui| {
-                self.orbit_overlay_checkbox(ui);
-                ui.add_enabled_ui(self.anim.show_orbits, |ui| {
-                    ui.checkbox(&mut self.anim.orbit_normalize, tr!(menu_tools_orbits_normalize))
-                        .on_hover_text(tr!(menu_tools_orbits_normalize_hover));
-                    let r = ui
-                        .checkbox(&mut self.anim.orbit_anim, tr!(panel_orbit_anim))
-                        .on_hover_text(tr!(panel_orbit_anim_hover));
-                    self.reveal_mark(ui, id::panel_orbit_anim, &r);
-                    let r = labelled(ui, &tr!(panel_orbit_speed), |ui| {
-                        ui.add_enabled(
-                            self.anim.orbit_anim,
-                            egui::Slider::new(&mut self.anim.orbit_anim_speed, 1.0..=40.0)
-                                .suffix("/s"),
-                        )
-                    });
-                    self.reveal_mark(ui, id::panel_orbit_speed, &r);
-                });
-                self.minimap_checkbox(ui);
-                // Every overlay in one place (design/command-palette.md §4.4, stage B4): the
-                // elapsed-time clock, and the live render panel's size and opacity. The View menu
-                // keeps the clock's switch and the panel's sizes; the opacity slider was in its menu,
-                // and a slider does not belong in one.
-                ui.checkbox(&mut self.render_cfg.show_timestamp, tr!(menu_view_timestamp))
-                    .on_hover_text(tr!(menu_view_timestamp_hover));
-                {
-                    use crate::blinken::Size;
-                    let sizes = [
-                        (Size::Off, tr!(menu_view_live_off), tr!(menu_view_live_off_hover)),
-                        (Size::Strip, tr!(menu_view_live_strip), tr!(menu_view_live_strip_hover)),
-                        (Size::Panel, tr!(menu_view_live_panel_size), tr!(menu_view_live_panel_size_hover)),
-                        (Size::Full, tr!(menu_view_live_full), tr!(menu_view_live_full_hover)),
-                    ];
-                    let shown = sizes
-                        .iter()
-                        .find(|(s, ..)| *s == self.blinken.size)
-                        .map(|(_, l, _)| l.clone())
-                        .unwrap_or_default();
-                    labelled(ui, &tr!(menu_view_live_panel), |ui| {
-                        egui::ComboBox::from_id_salt("fractadyne.panel.live_panel")
-                            .selected_text(shown)
-                            .show_ui(ui, |ui| {
-                                for (size, label, tip) in sizes {
-                                    ui.selectable_value(&mut self.blinken.size, size, label)
-                                        .on_hover_text(tip);
-                                }
-                            })
-                            .response
-                    })
-                    .on_hover_text(tr!(menu_view_live_panel_hover));
-                    // Its opacity, under it: grayed while there is no panel to see through.
-                    let r = labelled(ui, &tr!(menu_view_live_opacity), |ui| {
-                        ui.add_enabled(
-                            self.blinken.size != Size::Off,
-                            egui::Slider::new(&mut self.blinken.opacity, 0.3..=1.0),
-                        )
-                    });
-                    self.reveal_mark(ui, id::menu_view_live_opacity, &r);
-                }
-                });
-                self.note_section(ui, Section::Overlays, &section);
+                self.overlays_section(ui);
                 // The Advanced section's rows (the accelerators, the live render budget, the motion
                 // floor, the second card, the finish sound) are in File ▸ Settings… since stage B1
                 // (design/command-palette.md §4.1), and glitch correction in the Export window alone.
@@ -2613,5 +1605,1038 @@ impl FractadyneApp {
                     }
                 });
         }
+    }
+
+    /// The control panel's Navigate section.
+    fn navigate_section(&mut self, ui: &mut egui::Ui) {
+        let open = self.section_open(ui, Section::Navigate, None);
+        let section = egui::CollapsingHeader::new(tr!(panel_section_navigate)).id_salt("fractadyne.panel.navigate").default_open(true).open(open).show(ui, |ui| {
+        let r = labelled(ui, &tr!(panel_zoom_speed), |ui| {
+            ui.add(
+                egui::Slider::new(&mut self.render_cfg.zoom_rate, 0.25..=4.0)
+                    .suffix("×")
+                    .logarithmic(true),
+            )
+        })
+        .on_hover_text(tr!(panel_zoom_speed_hover));
+        self.reveal_mark(ui, id::panel_zoom_speed, &r);
+        let r = ui
+            .checkbox(&mut self.render_cfg.snap_zoom, tr!(panel_snap_zoom))
+            .on_hover_text(tr!(panel_snap_zoom_hover));
+        self.reveal_mark(ui, id::panel_snap_zoom, &r);
+        // The view's rotation (design/view-rotation.md R4): a dial showing where the picture's
+        // top is, and the degrees; double-click puts it back to 0. Not for Life or an
+        // L-system, whose renderers draw unturned.
+        if self.fractal.is_escape_time() {
+            let before = self.viewport.rotation;
+            let (dial, r) = labelled(ui, &tr!(panel_view_rotation), |ui| {
+                let dial = view_turn_dial(ui, &mut self.viewport.rotation);
+                let spacing = ui.spacing_mut();
+                spacing.slider_width = (spacing.slider_width - dial.rect.width() - spacing.item_spacing.x).max(40.0);
+                // ⛔`kept_slider`: egui's default slider wrote -126.7 back every frame, which
+                // `wrap_rotation` takes to -126.69999999999999, so a view turned that way
+                // "turned" every frame, stayed interacting and held a black or coarse frame
+                // (the gallery's period-159 minibrot, 2026-12-09).
+                let r = ui.add(kept_slider(&mut self.viewport.rotation, -180.0..=180.0, 1).suffix("°"));
+                (dial, r)
+            });
+            if self.dialogs.uitest_navigate_scroll {
+                dial.scroll_to_me(Some(egui::Align::Center));
+            }
+            self.reveal_mark(ui, id::panel_view_rotation, &dial.union(r.clone()));
+            self.perf.layout.view_dial = ui.clip_rect().contains_rect(dial.rect).then_some(dial.rect);
+            dial.on_hover_text(format!("{}\n\n{}", tr!(panel_view_rotation_dial_hover), tr!(panel_double_click_reset)));
+            if slider_double_clicked(&r) {
+                self.viewport.rotation = 0.0;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_view_rotation_hover), tr!(panel_double_click_reset)));
+            if self.viewport.rotation != before {
+                self.viewport.rotation = fractadyne_core::wrap_rotation(self.viewport.rotation);
+                // A turn only if the angle it wraps to is another: a value written back that
+                // wraps to the one before is no motion.
+                if self.viewport.rotation != before {
+                    self.view_turned(ui.ctx());
+                }
+            }
+        }
+
+        // Click-to-zoom tool: arm a click to dive into the point by a fixed factor. Off by
+        // default; drag still pans and Shift/right-drag still box-zoom. Works in the dual
+        // view too, on whichever panel the click lands in — where it takes the plain click
+        // and Julia pinning moves to Ctrl+click for as long as the tool is armed.
+        ui.checkbox(&mut self.click_zoom, tr!(panel_click_zoom))
+            .on_hover_text(tr!(panel_click_zoom_hover));
+        ui.add_enabled_ui(self.click_zoom, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(format!("    {}", tr!(panel_click_zoom_factor)));
+                for f in crate::CLICK_ZOOM_FACTORS {
+                    ui.selectable_value(
+                        &mut self.render_cfg.click_zoom_factor,
+                        f,
+                        format!("{f:.0}×"),
+                    );
+                }
+            });
+            // Snap: the reason the tool is usually hard to aim is that a miss of d pixels
+            // becomes d × factor pixels once the scale shrinks, so at 50× a click that
+            // looked perfect is a third of a panel out. Solving for the nucleus takes the
+            // aim out of it.
+            let r = ui.horizontal(|ui| {
+                ui.add_space(16.0);
+                ui.checkbox(&mut self.click_zoom_snap, tr!(panel_click_zoom_snap))
+                    .on_hover_text(tr!(panel_click_zoom_snap_hover))
+            });
+            self.reveal_mark(ui, id::panel_click_zoom_snap, &r.inner);
+        });
+        // Auto-zoom's settings, in their one home (design/command-palette.md §4.2): how deep it
+        // dives, what it puts first, what it aims at, and its outline. It is started and stopped
+        // by A, the toolbar's helm and Tools ▸ Auto-zoom. Not for a Life universe or an
+        // L-system: they have no fractal edge for it to dive into (`Cmd::off_toolbar_for`).
+        if self.fractal.is_escape_time() {
+        ui.separator();
+        ui.label(egui::RichText::new(tr!(panel_autozoom_group)).weak().small());
+        // Auto-zoom (autopilot) dive limit, edited in decimal orders (1eN×) but stored as log2.
+        let mut dive_log10 = self.autopilot.dive_log2 / std::f64::consts::LOG2_10;
+        let r = labelled(ui, &tr!(panel_dive_limit), |ui| {
+            ui.add(
+                egui::Slider::new(&mut dive_log10, 30.0..=5000.0)
+                    .logarithmic(true)
+                    .custom_formatter(|n, _| format!("1e{n:.0}×")),
+            )
+        })
+        .on_hover_text(tr!(panel_dive_limit_hover));
+        self.reveal_mark(ui, id::panel_dive_limit, &r);
+        if r.changed() {
+            self.autopilot.dive_log2 = dive_log10 * std::f64::consts::LOG2_10;
+        }
+        // What the auto-zoom puts first. Either way the screen never shows a frame that
+        // has not been proven to hold a picture (design/verified-present.md).
+        let r = labelled(ui, &tr!(panel_autopilot_priority), |ui| {
+            use crate::autopilot::AutopilotPriority as P;
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.autopilot.priority, P::Speed, tr!(menu_tools_priority_speed))
+                    .on_hover_text(tr!(panel_priority_speed_hover));
+                ui.selectable_value(&mut self.autopilot.priority, P::Quality, tr!(menu_tools_priority_quality))
+                    .on_hover_text(tr!(panel_priority_quality_hover));
+            })
+            .response
+        });
+        self.reveal_mark(ui, id::panel_autopilot_priority, &r);
+        // What the auto-zoom aims at.
+        let r = labelled(ui, &tr!(panel_autopilot_target), |ui| {
+            use crate::autopilot::AutopilotTarget as T;
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.autopilot.target, T::Detail, tr!(menu_tools_target_detail))
+                    .on_hover_text(tr!(panel_target_detail_hover));
+                ui.selectable_value(&mut self.autopilot.target, T::Misiurewicz, tr!(menu_tools_target_misiurewicz))
+                    .on_hover_text(tr!(panel_target_misiurewicz_hover));
+            })
+            .response
+        });
+        self.reveal_mark(ui, id::panel_autopilot_target, &r);
+        let r = ui
+            .checkbox(&mut self.render_cfg.show_zoom_target, tr!(menu_view_zoom_target))
+            .on_hover_text(tr!(menu_view_zoom_target_hover));
+        self.reveal_mark(ui, id::menu_view_zoom_target, &r);
+        }
+        });
+        self.note_section(ui, Section::Navigate, &section);
+    }
+
+    /// The control panel's Quality section (escape-time families; the caller asks).
+    fn quality_section(&mut self, ui: &mut egui::Ui) {
+        let open = self.section_open(ui, Section::Quality, None);
+        let section = egui::CollapsingHeader::new(tr!(panel_section_quality)).id_salt("fractadyne.panel.quality").default_open(true).open(open).show(ui, |ui| {
+        let r = ui.checkbox(&mut self.render_cfg.auto_iter, tr!(panel_auto_iter));
+        self.reveal_mark(ui, id::panel_auto_iter, &r);
+        let label = if self.render_cfg.auto_iter { tr!(panel_iterations_base) } else { tr!(panel_iterations) };
+        let r = labelled(ui, &label, |ui| {
+            ui.add(
+                egui::Slider::new(
+                    &mut self.render_cfg.max_iter,
+                    64..=crate::MAX_ITER_LIMIT,
+                )
+                .logarithmic(true)
+                // Comma-grouped (`10,000,000`) — a seven-digit count is easy to misread by
+                // a factor of ten, which is exactly the setting that can stall the app.
+                .custom_formatter(|n, _| crate::grouped_count(n))
+                .custom_parser(crate::parse_grouped_number),
+            )
+        })
+        .on_hover_text(tr!(panel_iterations_hover));
+        self.reveal_mark(ui, id::panel_iterations, &r);
+        self.perf.layout.iterations_row = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
+        // Detail note: the coarse count only applies while moving. If the view is
+        // settled and still resolution-limited (huge window at extreme depth), an
+        // export renders at full resolution — otherwise the settled preview already
+        // matches it. Show the current effective (settled) count so the user knows
+        // the true detail level once motion stops.
+        let log2mag = self.viewport.log2_magnification();
+        let want_iter = if self.render_cfg.auto_iter {
+            self.viewport.recommended_max_iter(self.render_cfg.max_iter)
+        } else {
+            self.render_cfg.max_iter
+        };
+        let settled_iter =
+            want_iter.min(crate::MAX_ITER_LIMIT).min(zoom_iter_cap(log2mag).max(256));
+        let px = (self.viewport.width_px * self.viewport.height_px).max(1.0) as u64;
+        let res_limited = px.saturating_mul(settled_iter.max(1) as u64)
+            > self.effective_work_budget().saturating_mul(6);
+        if res_limited {
+            let accent = theme::ui_accent(ui.ctx());
+            ui.label(
+                egui::RichText::new(format!(
+                    "⚠ {}",
+                    tr!(panel_res_limited, count = settled_iter),
+                ))
+                .small()
+                .color(accent),
+            );
+        }
+        ui.separator();
+        let r = labelled(ui, &tr!(panel_anti_alias), |ui| {
+            egui::ComboBox::from_id_salt("panel_anti_alias")
+                .selected_text(match self.render_cfg.aa {
+                    1 => tr!(panel_anti_alias_off),
+                    2 => "2×".to_string(),
+                    3 => "3×".to_string(),
+                    4 => "4×".to_string(),
+                    _ => "8×".to_string(),
+                })
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.render_cfg.aa, 1, tr!(panel_anti_alias_off));
+                    ui.selectable_value(&mut self.render_cfg.aa, 2, "2×");
+                    ui.selectable_value(&mut self.render_cfg.aa, 3, "3×");
+                    ui.selectable_value(&mut self.render_cfg.aa, 4, "4×");
+                    ui.selectable_value(&mut self.render_cfg.aa, 8, "8×");
+                })
+                .response
+                .on_hover_text(tr!(panel_anti_alias_hover))
+        });
+        self.reveal_mark(ui, id::panel_anti_alias, &r);
+
+        });
+        self.note_section(ui, Section::Quality, &section);
+    }
+
+    /// The control panel's Coloring section.
+    fn coloring_section(&mut self, ui: &mut egui::Ui) {
+        let open = self.section_open(ui, Section::Coloring, None);
+        let section = egui::CollapsingHeader::new(tr!(panel_section_coloring)).id_salt("fractadyne.panel.coloring").default_open(true).open(open).show(ui, |ui| {
+        // ⭐A family without a derivative has no distance estimate
+        // (`FormulaCaps::distance_estimate`), so Distance would color the whole view one
+        // color: it is grayed out with the reason. A session that already holds it keeps it
+        // and says why under the box, rather than switching the method on its own.
+        // ⭐Likewise Newton records no orbit statistics, so stripe, triangle, the traps and
+        // decomposition would color it one color: each method says what the family lacks.
+        // ⭐The list is `method_list`'s, shared with Color ▸ Method (coloring plan B6): the
+        // methods under headings, each tooltip saying what it shows and what choosing it
+        // costs here.
+        // A Life view colors its cells its own way (design/automata.md §12): its list in place
+        // of the method rows, and of the rest only what a Life frame reads (the palette and
+        // its look, Offset).
+        let life = self.fractal == FractalKind::Life;
+        if life {
+            self.life_coloring_rows(ui);
+        } else {
+        // As the view has them: no distance estimate with masses either (`caps_now`).
+        let caps = self.caps_now();
+        let method_row = labelled(ui, &tr!(panel_method), |ui| {
+            if std::mem::take(&mut self.dialogs.open_method_list) {
+                // The combo box's own id rule (see the fractal dropdown in menus.rs).
+                let popup = ui.make_persistent_id(egui::Id::new("panel_method")).with("popup");
+                ui.memory_mut(|m| m.open_popup(popup));
+            }
+            // ⚠**AS WIDE AS THE WIDEST METHOD, whichever is chosen.** A box that fits its
+            // text grew with "Distance estimate", and with the sheet's button beside it the
+            // row then outgrew the panel by 2 px: the panel widened, the canvas narrowed, and
+            // a switch the list calls a recolor calculated the whole view again (the uitest's
+            // method-switch-cost, 2026-11-13). Sized to the widest name, the row's width
+            // does not depend on the choice.
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let widest = ColorMethod::ALL
+                .iter()
+                .map(|m| ui.fonts(|f| f.layout_no_wrap(m.label(), font.clone(), egui::Color32::WHITE).size().x))
+                .fold(0.0_f32, f32::max);
+            let sp = ui.spacing();
+            let box_w = (widest + sp.icon_width + sp.icon_spacing + 2.0 * sp.button_padding.x).max(sp.combo_width);
+            let combo = egui::ComboBox::from_id_salt("panel_method")
+                .width(box_w)
+                .selected_text(self.coloring.color_method.label())
+                .height(480.0)
+                .show_ui(ui, |ui| {
+                    self.method_list(ui);
+                });
+            if combo.inner.is_none() {
+                // The list is closed: a forced tooltip ends with it.
+                self.dialogs.uitest_method_tooltip = None;
+            }
+            let r = combo.response.on_hover_text(tr!(panel_method_hover));
+            // The method sheet: this view in every method, side by side (B7).
+            if ui.small_button(crate::icons::GALLERY).on_hover_text(tr!(method_sheet_open_hover)).clicked() {
+                self.method_sheet.open = true;
+            }
+            r
+        });
+        self.reveal_mark(ui, id::panel_method, &method_row);
+        if let Some(l) = self.coloring.color_method.lacks(caps) {
+            let note = match l {
+                // The masses' reason where the family has a distance estimate of its own.
+                fractadyne_core::coloring::Lacks::DistanceEstimate if self.fractal.caps().distance_estimate => {
+                    tr!(masses_method_no_derivative)
+                }
+                fractadyne_core::coloring::Lacks::DistanceEstimate => {
+                    tr!(panel_method_no_derivative, family = self.fractal.display_name())
+                }
+                fractadyne_core::coloring::Lacks::OrbitStatistics => {
+                    tr!(panel_method_no_statistics, family = self.fractal.display_name())
+                }
+            };
+            ui.label(egui::RichText::new(note).small().color(ui.visuals().warn_fg_color));
+        }
+        // ⭐A coloring hook colors the view in place of the method (B10): said here, under
+        // the method, so a method that seems to change little is explained, and a save of the
+        // hook's file that does not build is seen without the window open. Truncated, so a
+        // long file name never widens the panel (the method row's own rule above).
+        if self.color_hook_for(self.fractal).is_some() {
+            let name = self
+                .coloring
+                .hook
+                .path
+                .as_deref()
+                .and_then(|p| p.file_name())
+                .map_or_else(|| tr!(color_hook_panel_unnamed), |s| s.to_string_lossy().into_owned());
+            let accent = ui.visuals().selection.stroke.color;
+            let line = egui::Label::new(egui::RichText::new(tr!(color_hook_panel, name = name)).small().color(accent))
+                .truncate()
+                .sense(egui::Sense::click());
+            if ui.add(line).on_hover_text(tr!(color_hook_panel_hover)).clicked() {
+                self.color_hook_dialog.open = true;
+            }
+            if self.coloring.hook.error.is_some() {
+                let warn = egui::RichText::new(tr!(color_hook_panel_error)).small().color(ui.visuals().warn_fg_color);
+                let hover = format!("{}\n\n{}", tr!(color_hook_error_kept), tr!(color_hook_panel_hover));
+                if ui.add(egui::Label::new(warn).truncate().sense(egui::Sense::click())).on_hover_text(hover).clicked() {
+                    self.color_hook_dialog.open = true;
+                }
+            }
+        }
+        // The Smooth method's band texture (E1): a statistic moves the band edges along its
+        // texture. A family with no orbit statistics has nothing to texture them with.
+        if self.band_rows_shown() {
+            self.band_texture_rows(ui);
+            // ...and its statistic layer (E3), bump (E4) and gloss (E5), on the same terms.
+            self.stat_layer_rows(ui);
+            self.stat_bump_rows(ui);
+            self.stat_gloss_rows(ui);
+        }
+        // The stripe average's density and tail: the stripe method's, or a stripe texture's,
+        // layer's, bump's or gloss's.
+        if self.stripe_rows_shown() {
+            let r = labelled(ui, &tr!(panel_stripe_density), |ui| {
+                ui.add(
+                    egui::Slider::new(&mut self.coloring.stripe_freq, crate::slider_range::STRIPE_FREQ)
+                        .logarithmic(true),
+                )
+            });
+            self.reveal_mark(ui, id::panel_stripe_density, &r);
+            if slider_double_clicked(&r) {
+                self.coloring.stripe_freq = fractadyne_state::ColoringSpec::default().stripe_freq;
+            }
+            r.on_hover_text(tr!(panel_double_click_reset));
+            let r = ui
+                .checkbox(&mut self.coloring.stripe_tail, tr!(panel_stripe_tail))
+                .on_hover_text(tr!(panel_stripe_tail_hover));
+            self.reveal_mark(ui, id::panel_stripe_tail, &r);
+            if self.coloring.stripe_tail {
+                reset_row(ui, &tr!(panel_tail_length), id::panel_tail_length_hover, &mut self.coloring.stripe_tail_len, fractadyne_state::ColoringSpec::default().stripe_tail_len, |ui, v| {
+                    ui.add(
+                        egui::Slider::new(v, 4..=1024)
+                            .logarithmic(true)
+                            .suffix(format!(" {}", tr!(panel_tail_length_unit)))
+                            .custom_formatter(|n, _| crate::grouped_count(n))
+                            .custom_parser(crate::parse_grouped_number),
+                    )
+                });
+            }
+        }
+        // What of the orbit's shape colors the outside, and its tail (F3): also for a
+        // coloring hook that reads it (`l.shape`), whatever the method.
+        if self.orbit_shape_rows_shown() {
+            self.orbit_shape_rows(ui);
+        }
+        // The trap's shape beside the method that uses it. When only the inside uses the
+        // trap, it is with the inside's rows at the end of the section.
+        if self.coloring.color_method == ColorMethod::OrbitTrap {
+            self.trap_shape_row(ui);
+        }
+        // The angle colorings (D1), over whichever method.
+        if self.angle_rows_shown() {
+            self.angle_rows(ui);
+        }
+        }
+        // The palette, and how it looks.
+        ui.separator();
+        // ⭐**The collapsed label NAMES a saved gradient rather than saying "Custom".** The
+        // whole reason to save one is to refer to it later; a control that can only report
+        // the slot it occupies makes the library invisible from here.
+        let live_saved = self.live_saved_gradient();
+        let pal_name: String = if self.coloring.use_binary {
+            tr!(menu_color_binary)
+        } else if self.coloring.use_duotone {
+            tr!(menu_color_duotone)
+        } else if let Some(i) = live_saved {
+            self.saved_gradients[i].name.clone()
+        } else if self.coloring.use_custom_palette {
+            tr!(menu_color_custom)
+        } else {
+            fractadyne_color::PRESETS[self.coloring.palette_idx].name.to_string()
+        };
+        // The chosen palette's swatch, not a hover preview's: the box names the choice.
+        let pal_swatch = if self.coloring.use_binary || self.coloring.use_duotone || self.coloring.use_custom_palette {
+            self.chosen_gradient().bake(fractadyne_color::segment::LUT_SIZE)
+        } else {
+            // A preset's table is baked once (`preset_lut`), not per frame.
+            crate::ui::menus::preset_lut(self.coloring.palette_idx).clone()
+        };
+        let palette_row = labelled(ui, &tr!(panel_palette), |ui| {
+            if std::mem::take(&mut self.dialogs.open_palette_dropdown) {
+                // The combo box's own id rule (see the fractal dropdown in menus.rs).
+                let popup = ui.make_persistent_id(egui::Id::new("panel_palette")).with("popup");
+                ui.memory_mut(|m| m.open_popup(popup));
+                self.coloring.palette_preview.reopened();
+            }
+            let combo = egui::ComboBox::from_id_salt("panel_palette")
+                .selected_text(crate::ui::menus::palette_box_text(ui, &pal_name))
+                // Tall enough for a good run of the presets; it scrolls past that.
+                .height(430.0)
+                .show_ui(ui, |ui| {
+                    let is_preset = !self.coloring.use_custom_palette && !self.coloring.use_duotone && !self.coloring.use_binary;
+                    // The hover preview, as in Color ▸ Palette: reported from inside the
+                    // open list, so closing it any way at all reverts the view.
+                    self.coloring.palette_preview.picker_open();
+                    // Each with its swatch, as Color ▸ Palette shows them: the same
+                    // control on two surfaces (`preset_palette_rows`).
+                    if let Some(i) = self.preset_palette_rows(ui, is_preset.then_some(self.coloring.palette_idx), true) {
+                        self.coloring.palette_idx = i;
+                        self.coloring.use_custom_palette = false;
+                        self.coloring.use_duotone = false;
+                        self.coloring.use_binary = false;
+                    }
+                    // The user's saved gradients, on the same footing as the presets — the
+                    // Color ▸ Palette menu carries the identical list, and the two are the
+                    // same control on two surfaces.
+                    if !self.saved_gradients.is_empty() {
+                        ui.separator();
+                        if let Some(i) = self.saved_gradient_rows(ui, live_saved) {
+                            self.apply_saved_gradient(i);
+                        }
+                        ui.separator();
+                    }
+                    // ⚠Ticked only when the custom palette is not one of the saved entries
+                    // above, or picking a saved gradient would check two rows at once.
+                    if ui.selectable_label(self.coloring.use_custom_palette && live_saved.is_none(), format!("{} {}", tr!(menu_color_custom), crate::icons::EDIT)).clicked() {
+                        if self.coloring.custom_palette.is_empty() {
+                            self.coloring.custom_palette = self.preset_as_stops(self.coloring.palette_idx);
+                        }
+                        self.coloring.use_custom_palette = true;
+                        self.coloring.use_duotone = false;
+                        self.coloring.use_binary = false;
+                    }
+                    if ui.selectable_label(self.coloring.use_duotone, tr!(menu_color_duotone)).clicked() {
+                        self.coloring.use_duotone = true;
+                        self.coloring.use_custom_palette = false;
+                        self.coloring.use_binary = false;
+                    }
+                    if ui
+                        .selectable_label(self.coloring.use_binary, tr!(menu_color_binary))
+                        .on_hover_text(tr!(menu_color_binary_hover))
+                        .clicked()
+                    {
+                        self.coloring.use_binary = true;
+                        self.coloring.use_custom_palette = false;
+                        self.coloring.use_duotone = false;
+                    }
+                });
+            crate::ui::menus::paint_palette_box_swatch(ui, combo.response.rect, &pal_swatch);
+            // The palette browser: every palette over this view, side by side, by tag.
+            if ui.small_button(crate::icons::GALLERY).on_hover_text(tr!(menu_color_browse_hover)).clicked() {
+                self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Outside);
+            }
+            combo.response
+        });
+        self.reveal_mark(ui, id::panel_palette, &palette_row);
+        if self.coloring.use_duotone || self.coloring.use_binary {
+            // Two shared colors. (Binary: interior/exterior; duotone: shadow/highlight.)
+            let (lo_lbl, hi_lbl) = if self.coloring.use_binary {
+                (tr!(panel_in_set), tr!(panel_out_of_set))
+            } else {
+                (tr!(panel_shadow), tr!(panel_highlight))
+            };
+            // ⭐The hex sits under each swatch rather than beside it: the panel is 298 px
+            // and two swatches with their labels already fill the row, so an inline value
+            // would wrap. It is a readout here, not a field — the gradient editor is where
+            // a color gets typed, and duplicating an editable field in two places would
+            // duplicate the "which one wins" question with it.
+            // The app's swatch, which shows a display-space color as it renders (egui's took it
+            // for linear light and drew it lighter).
+            ui.horizontal(|ui| {
+                if let Some(c) = crate::color_swatch(ui, egui::Id::new("panel_duotone_lo"), self.coloring.duotone_lo, &lo_lbl) {
+                    self.coloring.duotone_lo = c;
+                }
+                ui.label(lo_lbl.as_str());
+                if let Some(c) = crate::color_swatch(ui, egui::Id::new("panel_duotone_hi"), self.coloring.duotone_hi, &hi_lbl) {
+                    self.coloring.duotone_hi = c;
+                }
+                ui.label(hi_lbl.as_str());
+            });
+            ui.horizontal(|ui| {
+                for c in [self.coloring.duotone_lo, self.coloring.duotone_hi] {
+                    let [r, g, b] = crate::rgb_bytes(c);
+                    ui.label(
+                        egui::RichText::new(format!("{}  {r} {g} {b}", crate::hex_of(c)))
+                            .monospace()
+                            .weak()
+                            .small(),
+                    );
+                }
+            });
+        } else if ui.button(tr!(menu_color_edit_gradient)).clicked() {
+            // Only OPENS it: the editor starts from the gradient on screen, and takes its
+            // Cancel point first (`palette_editor_window`).
+            self.coloring.palette_editor_open = true;
+        }
+        // The palette's brightness, contrast and saturation (user request 2026-11-15): the
+        // palette as it colors the view, its stops untouched; a recolor, never a pass. A
+        // double-click puts one back (no reset button: the rows stay as wide as the others).
+        self.palette_adjust_rows(ui);
+        // The palette's anti-aliasing (coloring plan C8): a recolor, no pass.
+        let r = ui.checkbox(&mut self.coloring.palette_aa, tr!(panel_palette_aa)).on_hover_text(tr!(panel_palette_aa_hover));
+        self.reveal_mark(ui, id::panel_palette_aa, &r);
+        // Blend in OKLab (coloring plan C7): every palette baked with its blends in OKLab; a
+        // recolor, no pass.
+        let r = ui.checkbox(&mut self.coloring.palette_oklab, tr!(panel_palette_oklab)).on_hover_text(tr!(panel_palette_oklab_hover));
+        self.reveal_mark(ui, id::panel_palette_oklab, &r);
+        // Where a pixel's value lands on the palette: rate, divisor, offset, the fitted
+        // range, and the animation that moves the offset.
+        ui.separator();
+        // Every slider here resets on a double-click, to a new session's value (user,
+        // 2026-11-20); Color ▸ Reset coloring settings puts the section's numbers back at once.
+        let d = fractadyne_state::ColoringSpec::default();
+        if !life {
+        let r = labelled(ui, &tr!(panel_cycle), |ui| {
+            ui.add(egui::Slider::new(&mut self.coloring.cycle, crate::slider_range::CYCLE))
+        });
+        self.perf.layout.cycle_slider = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
+        self.reveal_mark(ui, id::panel_cycle, &r);
+        if slider_double_clicked(&r) {
+            self.coloring.cycle = d.cycle;
+        }
+        r.on_hover_text(tr!(panel_double_click_reset));
+        // "Divide iterations": under Cycle, because it scales what Cycle chose. ⭐Grayed out
+        // where it would change no pixel (another method, or a range fit), with a tooltip
+        // that says why — a live control that does nothing reads as a broken one.
+        let applies = self.iter_div_applies();
+        let per_palette = crate::iterations_per_palette(self.color_cycle()).map_or(0, |n| n.round() as u64);
+        // ⚠The readout is the FIXED palette's. While "Normalize deep colors" is remapping
+        // the view, the screen shows the fitted palette instead, so the tooltip says so
+        // rather than state a rate the picture is not using.
+        let mut hover = tr!(panel_iter_div_hover, count = per_palette);
+        if (0..=self.dual as usize).any(|vi| self.live_norm_window(vi).is_some()) {
+            hover = format!("{hover}\n\n{}", tr!(panel_iter_div_normalized_note));
+        }
+        hover = format!("{hover}\n\n{}", tr!(panel_double_click_reset));
+        let r = labelled(ui, &tr!(panel_iter_div), |ui| {
+            ui.add_enabled(
+                applies,
+                egui::Slider::new(&mut self.coloring.iter_div, 1..=fractadyne_state::ITER_DIV_MAX)
+                    .logarithmic(true),
+            )
+        });
+        self.reveal_mark(ui, id::panel_iter_div, &r);
+        if slider_double_clicked(&r) {
+            self.coloring.iter_div = d.iter_div;
+        }
+        r.on_hover_text(hover)
+        .on_disabled_hover_text(if self.coloring.color_method == crate::ColorMethod::Smooth {
+            tr!(panel_iter_div_fit_hover)
+        } else {
+            tr!(panel_iter_div_method_hover)
+        });
+        }
+        let r = labelled(ui, &tr!(panel_offset), |ui| {
+            ui.add(egui::Slider::new(&mut self.coloring.offset, crate::slider_range::OFFSET))
+        });
+        self.reveal_mark(ui, id::panel_offset, &r);
+        if slider_double_clicked(&r) {
+            self.coloring.offset = d.offset;
+        }
+        r.on_hover_text(tr!(panel_double_click_reset));
+        if !life {
+        // How the palette continues past its end, and the bands a cycle is cut into (C2).
+        let r = labelled(ui, &tr!(panel_wrap), |ui| {
+            egui::ComboBox::from_id_salt("panel_wrap")
+                .selected_text(wrap_label(self.coloring.wrap))
+                .show_ui(ui, |ui| {
+                    for w in fractadyne_core::coloring::Wrap::ALL {
+                        ui.selectable_value(&mut self.coloring.wrap, w, wrap_label(w));
+                    }
+                })
+                .response
+                .on_hover_text(tr!(panel_wrap_hover))
+        });
+        self.reveal_mark(ui, id::panel_wrap, &r);
+        let r = labelled(ui, &tr!(panel_steps), |ui| {
+            ui.add(
+                egui::Slider::new(&mut self.coloring.steps, 0..=fractadyne_core::coloring::MAX_STEPS)
+                    .custom_formatter(|n, _| if n < 0.5 { tr!(panel_steps_off) } else { format!("{n:.0}") }),
+            )
+        });
+        self.reveal_mark(ui, id::panel_steps, &r);
+        if slider_double_clicked(&r) {
+            self.coloring.steps = d.steps;
+        }
+        r.on_hover_text(format!("{}\n\n{}", tr!(panel_steps_hover), tr!(panel_double_click_reset)));
+        // ⭐Normalization FIRST, then the mapping it selects. The Scale is read only
+        // inside the normalized path, so with normalization off it changed nothing — and
+        // it sat ABOVE the switch that gives it meaning.
+        let r = self.normalize_checkbox(ui, tr!(panel_normalize_hover));
+        if self.dialogs.uitest_normalize_scroll {
+            r.scroll_to_me(Some(egui::Align::Center));
+        }
+        self.perf.layout.normalize_box = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
+        self.reveal_mark(ui, id::menu_color_normalize, &r);
+        let r = self.fit_range_checkbox(ui);
+        self.perf.layout.fit_range_box = ui.clip_rect().contains_rect(r.rect).then_some(r.rect);
+        self.reveal_mark(ui, id::panel_fit_range, &r);
+        self.scale_row(ui);
+        self.equalize_row(ui);
+        // C11: the Julia pane on the set's map. Only where there is a Julia pane, and grayed
+        // where it would change no pixel (another method: each plane colors its own values).
+        if self.dual {
+            let r = ui
+                .add_enabled(
+                    self.coloring.color_method == ColorMethod::Smooth,
+                    egui::Checkbox::new(&mut self.coloring.julia_linked, tr!(panel_julia_linked)),
+                )
+                .on_hover_text(tr!(panel_julia_linked_hover))
+                .on_disabled_hover_text(tr!(panel_julia_linked_method_hover));
+            self.reveal_mark(ui, id::panel_julia_linked, &r);
+        }
+        let r = labelled(ui, &tr!(panel_animate), |ui| {
+            egui::ComboBox::from_id_salt("panel_animate")
+                .selected_text(self.anim.palette_anim.name())
+                .show_ui(ui, |ui| {
+                    for m in PaletteAnim::ALL {
+                        ui.selectable_value(&mut self.anim.palette_anim, m, m.name());
+                    }
+                })
+                .response
+        });
+        self.reveal_mark(ui, id::panel_animate, &r);
+        // The palette's own speed: the light, the glow and a trap's phase each have theirs
+        // under their own switch (stage B5, design/command-palette.md §4.5).
+        let r = labelled(ui, &tr!(panel_anim_speed), |ui| {
+            ui.add_enabled(
+                self.anim.palette_anim != PaletteAnim::Off,
+                speed_slider(&mut self.anim.palette_anim_speed),
+            )
+        });
+        self.reveal_mark(ui, id::panel_anim_speed, &r);
+        if slider_double_clicked(&r) {
+            self.anim.palette_anim_speed = ANIM_SPEED_DEFAULT;
+        }
+        let hover = format!("{}\n\n{}", tr!(panel_anim_speed_hover), tr!(panel_double_click_reset));
+        r.on_hover_text(&hover).on_disabled_hover_text(hover);
+        if self.anim.palette_anim == PaletteAnim::Random && ui.button(tr!(panel_shuffle_gradient)).clicked()
+        {
+            self.anim.random_palette.reshuffle();
+        }
+        // The inside: what colors it, the trap's shape when only the inside uses the trap,
+        // its palette and fit. Last, so the main palette never moves when the inside
+        // changes (user, 2026-11-15 and 2026-11-20).
+        ui.separator();
+        self.inside_rows(ui);
+        if self.coloring.color_method != ColorMethod::OrbitTrap && self.coloring.inside_reads_trap(self.coloring.color_method) {
+            self.trap_shape_row(ui);
+        } else if self.coloring.color_method == ColorMethod::OrbitTrap
+            && self.coloring.interior_of(ColorMethod::OrbitTrap) == crate::InteriorMode::Trap
+        {
+            // The trap method colors the inside by its trap: the same, or one of the inside's own.
+            self.inside_trap_rows(ui);
+        }
+        self.inside_palette_rows(ui);
+        }
+        });
+        self.note_section(ui, Section::Coloring, &section);
+    }
+
+    /// The control panel's Effects section (escape-time families; the caller asks), scrolled to when the walk asks.
+    fn effects_section(&mut self, ui: &mut egui::Ui) {
+        let open = self.section_open(ui, Section::Effects, self.dialogs.uitest_effects_open);
+        let effects = egui::CollapsingHeader::new(tr!(panel_section_effects))
+            .id_salt("fractadyne.panel.effects")
+            .default_open(self.effects_in_use())
+            .open(open)
+            .show(ui, |ui| {
+        // ⭐Relief lighting and the glow read the distance estimate's slope and value, which
+        // a family without a derivative does not have: both are grayed out there with the
+        // reason. A switch already on stays on (it comes back with a family that has one),
+        // and the note says it does nothing here.
+        // Nor with masses (`caps_now`), which say so themselves (design/masses.md §15).
+        let has_de = self.caps_now().distance_estimate;
+        let no_de = self.no_derivative_reason();
+        if !has_de && (self.effects.light || self.effects.de || self.effects.edge || self.effects.grid || self.coloring.rays) {
+            let note = if self.fractal.caps().distance_estimate {
+                tr!(masses_effects_no_de)
+            } else {
+                tr!(panel_effects_no_de, family = self.fractal.display_name())
+            };
+            ui.label(egui::RichText::new(note).small().color(ui.visuals().warn_fg_color));
+        }
+        let r = ui
+            .add_enabled(has_de, egui::Checkbox::new(&mut self.effects.light, tr!(panel_relief_lighting)))
+            .on_hover_text(tr!(panel_relief_lighting_hover))
+            .on_disabled_hover_text(&no_de);
+        self.reveal_mark(ui, id::panel_relief_lighting, &r);
+        ui.add_enabled_ui(has_de && self.effects.light, |ui| {
+            let d = fractadyne_state::ColoringSpec::default();
+            // The dial first, the slider shortened by its width: the number stays in line
+            // with the rows below.
+            let (dial, r) = labelled(ui, &tr!(panel_light_angle), |ui| {
+                let dial = light_dial(ui, &mut self.effects.light_angle, d.light_angle);
+                let spacing = ui.spacing_mut();
+                spacing.slider_width = (spacing.slider_width - dial.rect.width() - spacing.item_spacing.x).max(40.0);
+                let r = ui.add(kept_slider(&mut self.effects.light_angle, crate::slider_range::LIGHT_ANGLE, 1).suffix("°"));
+                (dial, r)
+            });
+            self.perf.layout.light_dial = ui.clip_rect().contains_rect(dial.rect).then_some(dial.rect);
+            self.reveal_mark(ui, id::panel_light_angle, &dial.union(r.clone()));
+            dial.on_hover_text(format!("{}\n\n{}", tr!(panel_light_angle_dial_hover), tr!(panel_double_click_reset)));
+            if slider_double_clicked(&r) {
+                self.effects.light_angle = d.light_angle;
+            }
+            r.on_hover_text(tr!(panel_double_click_reset));
+            let r = labelled(ui, &tr!(panel_relief), |ui| {
+                ui.add(
+                    egui::Slider::new(&mut self.effects.light_height, crate::slider_range::LIGHT_HEIGHT)
+                        .logarithmic(true),
+                )
+            });
+            self.reveal_mark(ui, id::panel_relief, &r);
+            if slider_double_clicked(&r) {
+                self.effects.light_height = d.light_height;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_relief_hover), tr!(panel_double_click_reset)));
+            // The surface (coloring plan C5): its slope from the distance, and a highlight on
+            // it. Each row grayed out without the slope says why.
+            let r = ui
+                .checkbox(&mut self.effects.light_steep, tr!(panel_relief_steep))
+                .on_hover_text(tr!(panel_relief_steep_hover));
+            self.reveal_mark(ui, id::panel_relief_steep, &r);
+            let steep = self.effects.light_steep;
+            let r = ui
+                .add_enabled_ui(steep, |ui| {
+                    labelled(ui, &tr!(panel_relief_steep_px), |ui| {
+                        ui.add(
+                            egui::Slider::new(&mut self.effects.light_steep_px, crate::slider_range::RELIEF_STEEP_PX)
+                                .logarithmic(true)
+                                .suffix(" px"),
+                        )
+                    })
+                })
+                .inner;
+            self.reveal_mark(ui, id::panel_relief_steep_px, &r);
+            if slider_double_clicked(&r) {
+                self.effects.light_steep_px = d.light_steep_px;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_relief_steep_px_hover), tr!(panel_double_click_reset)))
+                .on_disabled_hover_text(tr!(panel_relief_steep_off));
+            let r = ui
+                .add_enabled_ui(steep, |ui| {
+                    labelled(ui, &tr!(panel_relief_highlight), |ui| {
+                        ui.add(egui::Slider::new(&mut self.effects.light_highlight, crate::slider_range::RELIEF_HIGHLIGHT))
+                    })
+                })
+                .inner;
+            self.reveal_mark(ui, id::panel_relief_highlight, &r);
+            if slider_double_clicked(&r) {
+                self.effects.light_highlight = d.light_highlight;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_relief_highlight_hover), tr!(panel_double_click_reset)))
+                .on_disabled_hover_text(tr!(panel_relief_highlight_off));
+            let r = ui
+                .add_enabled_ui(steep, |ui| {
+                    labelled(ui, &tr!(panel_relief_shininess), |ui| {
+                        ui.add(
+                            egui::Slider::new(&mut self.effects.light_shininess, crate::slider_range::RELIEF_SHININESS)
+                                .logarithmic(true),
+                        )
+                    })
+                })
+                .inner;
+            self.reveal_mark(ui, id::panel_relief_shininess, &r);
+            if slider_double_clicked(&r) {
+                self.effects.light_shininess = d.light_shininess;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_relief_shininess_hover), tr!(panel_double_click_reset)))
+                .on_disabled_hover_text(tr!(panel_relief_highlight_off));
+            let r = ui
+                .add_enabled_ui(steep, |ui| {
+                    labelled(ui, &tr!(panel_relief_highlight_color), |ui| {
+                        if let Some(c) = crate::color_swatch(
+                            ui,
+                            egui::Id::new("panel_relief_highlight_color"),
+                            self.effects.light_highlight_color,
+                            &tr!(panel_relief_highlight_color_hover),
+                        ) {
+                            self.effects.light_highlight_color = c;
+                        }
+                    })
+                })
+                .response
+                .on_disabled_hover_text(tr!(panel_relief_highlight_off));
+            self.reveal_mark(ui, id::panel_relief_highlight_color, &r);
+            let r = ui
+                .checkbox(&mut self.effects.light_anim, tr!(panel_rotate_light))
+                .on_hover_text(tr!(panel_rotate_light_hover));
+            self.reveal_mark(ui, id::panel_rotate_light, &r);
+            let r = labelled(ui, &tr!(panel_light_spin_speed), |ui| {
+                ui.add_enabled(self.effects.light_anim, speed_slider(&mut self.anim.light_spin_speed))
+            });
+            self.reveal_mark(ui, id::panel_light_spin_speed, &r);
+            if slider_double_clicked(&r) {
+                self.anim.light_spin_speed = ANIM_SPEED_DEFAULT;
+            }
+            let hover = format!("{}\n\n{}", tr!(panel_light_spin_speed_hover), tr!(panel_double_click_reset));
+            r.on_hover_text(&hover).on_disabled_hover_text(hover);
+        });
+        let r = ui
+            .add_enabled(has_de, egui::Checkbox::new(&mut self.effects.de, tr!(panel_distance_glow)))
+            .on_hover_text(tr!(panel_distance_glow_hover))
+            .on_disabled_hover_text(&no_de);
+        self.reveal_mark(ui, id::panel_distance_glow, &r);
+        ui.add_enabled_ui(has_de && self.effects.de, |ui| {
+            let d = fractadyne_state::ColoringSpec::default();
+            let r = labelled(ui, &tr!(panel_glow), |ui| {
+                ui.add(egui::Slider::new(&mut self.effects.de_strength, crate::slider_range::GLOW_STRENGTH))
+            });
+            self.reveal_mark(ui, id::panel_glow, &r);
+            if slider_double_clicked(&r) {
+                self.effects.de_strength = d.de_strength;
+            }
+            r.on_hover_text(tr!(panel_double_click_reset));
+            let r = labelled(ui, &tr!(panel_band_width), |ui| {
+                ui.add(
+                    egui::Slider::new(&mut self.effects.de_width, crate::slider_range::GLOW_WIDTH)
+                        .logarithmic(true),
+                )
+            });
+            self.reveal_mark(ui, id::panel_band_width, &r);
+            if slider_double_clicked(&r) {
+                self.effects.de_width = d.de_width;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_band_width_hover), tr!(panel_double_click_reset)));
+            let r = ui
+                .checkbox(&mut self.effects.de_anim, tr!(panel_animate_glow))
+                .on_hover_text(tr!(panel_animate_glow_hover));
+            self.reveal_mark(ui, id::panel_animate_glow, &r);
+            let r = labelled(ui, &tr!(panel_glow_flow_speed), |ui| {
+                ui.add_enabled(self.effects.de_anim, speed_slider(&mut self.anim.glow_flow_speed))
+            });
+            self.reveal_mark(ui, id::panel_glow_flow_speed, &r);
+            if slider_double_clicked(&r) {
+                self.anim.glow_flow_speed = ANIM_SPEED_DEFAULT;
+            }
+            let hover = format!("{}\n\n{}", tr!(panel_glow_flow_speed_hover), tr!(panel_double_click_reset));
+            r.on_hover_text(&hover).on_disabled_hover_text(hover);
+        });
+        // Edge shading (coloring plan C3): it reads the distance estimate, as the glow does.
+        let r = ui
+            .add_enabled(has_de, egui::Checkbox::new(&mut self.effects.edge, tr!(panel_edge_shading)))
+            .on_hover_text(tr!(panel_edge_shading_hover))
+            .on_disabled_hover_text(&no_de);
+        self.reveal_mark(ui, id::panel_edge_shading, &r);
+        ui.add_enabled_ui(has_de && self.effects.edge, |ui| {
+            let d = fractadyne_state::ColoringSpec::default();
+            let r = labelled(ui, &tr!(panel_edge_width), |ui| {
+                ui.add(
+                    egui::Slider::new(&mut self.effects.edge_width, crate::slider_range::EDGE_WIDTH)
+                        .logarithmic(true)
+                        .suffix(" px"),
+                )
+            });
+            self.reveal_mark(ui, id::panel_edge_width, &r);
+            if slider_double_clicked(&r) {
+                self.effects.edge_width = d.edge_width;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_edge_width_hover), tr!(panel_double_click_reset)));
+            let r = labelled(ui, &tr!(panel_edge_strength), |ui| {
+                ui.add(egui::Slider::new(&mut self.effects.edge_strength, crate::slider_range::EDGE_STRENGTH))
+            });
+            self.reveal_mark(ui, id::panel_edge_strength, &r);
+            if slider_double_clicked(&r) {
+                self.effects.edge_strength = d.edge_strength;
+            }
+            r.on_hover_text(tr!(panel_double_click_reset));
+            let r = labelled(ui, &tr!(panel_edge_curve), |ui| {
+                egui::ComboBox::from_id_salt("panel_edge_curve")
+                    .selected_text(edge_curve_label(self.effects.edge_curve))
+                    .show_ui(ui, |ui| {
+                        for c in fractadyne_core::coloring::EdgeCurve::ALL {
+                            ui.selectable_value(&mut self.effects.edge_curve, c, edge_curve_label(c));
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr!(panel_edge_curve_hover))
+            });
+            self.reveal_mark(ui, id::panel_edge_curve, &r);
+            // The color, or the inside's: the set's edge smoothed by the distance.
+            let r = labelled(ui, &tr!(panel_edge_color), |ui| {
+                let inside = self.effects.edge_inside;
+                ui.add_enabled_ui(!inside, |ui| {
+                    if let Some(c) = crate::color_swatch(ui, egui::Id::new("panel_edge_color"), self.effects.edge_color, &tr!(panel_edge_color_hover)) {
+                        self.effects.edge_color = c;
+                    }
+                });
+                ui.checkbox(&mut self.effects.edge_inside, tr!(panel_edge_inside))
+                    .on_hover_text(tr!(panel_edge_inside_hover))
+            });
+            // One row: the color and the inside's checkbox beside it.
+            self.reveal_mark(ui, id::panel_edge_color, &r);
+            self.reveal_mark(ui, id::panel_edge_inside, &r);
+        });
+        // Equipotential lines (coloring plan C10): they read the distance estimate too.
+        let r = ui
+            .add_enabled(has_de, egui::Checkbox::new(&mut self.effects.grid, tr!(panel_equipotentials)))
+            .on_hover_text(tr!(panel_equipotentials_hover))
+            .on_disabled_hover_text(&no_de);
+        self.reveal_mark(ui, id::panel_equipotentials, &r);
+        // The rays (D1): with the lines above, a mesh; alone, rays. The rows below are both's.
+        let r = ui
+            .add_enabled(has_de, egui::Checkbox::new(&mut self.coloring.rays, tr!(panel_equipotential_rays)))
+            .on_hover_text(tr!(panel_equipotential_rays_hover))
+            .on_disabled_hover_text(&no_de);
+        self.reveal_mark(ui, id::panel_equipotential_rays, &r);
+        ui.add_enabled_ui(has_de && (self.effects.grid || self.coloring.rays), |ui| {
+            let d = fractadyne_state::ColoringSpec::default();
+            let r = labelled(ui, &tr!(panel_equipotential_spacing), |ui| {
+                ui.add(
+                    egui::Slider::new(&mut self.effects.grid_spacing, crate::slider_range::GRID_SPACING)
+                        .logarithmic(true)
+                        .suffix(" px"),
+                )
+            });
+            self.reveal_mark(ui, id::panel_equipotential_spacing, &r);
+            if slider_double_clicked(&r) {
+                self.effects.grid_spacing = d.equipotential_spacing;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_equipotential_spacing_hover), tr!(panel_double_click_reset)));
+            let r = labelled(ui, &tr!(panel_equipotential_width), |ui| {
+                ui.add(
+                    egui::Slider::new(&mut self.effects.grid_width, crate::slider_range::GRID_WIDTH)
+                        .logarithmic(true)
+                        .suffix(" px"),
+                )
+            });
+            self.reveal_mark(ui, id::panel_equipotential_width, &r);
+            if slider_double_clicked(&r) {
+                self.effects.grid_width = d.equipotential_width;
+            }
+            r.on_hover_text(format!("{}\n\n{}", tr!(panel_equipotential_width_hover), tr!(panel_double_click_reset)));
+            let r = labelled(ui, &tr!(panel_equipotential_strength), |ui| {
+                ui.add(egui::Slider::new(&mut self.effects.grid_strength, crate::slider_range::GRID_STRENGTH))
+            });
+            self.reveal_mark(ui, id::panel_equipotential_strength, &r);
+            if slider_double_clicked(&r) {
+                self.effects.grid_strength = d.equipotential_strength;
+            }
+            r.on_hover_text(tr!(panel_double_click_reset));
+            let r = ui
+                .scope(|ui| {
+                    labelled(ui, &tr!(panel_equipotential_color), |ui| {
+                        if let Some(c) = crate::color_swatch(ui, egui::Id::new("panel_equipotential_color"), self.effects.grid_color, &tr!(panel_equipotential_color_hover)) {
+                            self.effects.grid_color = c;
+                        }
+                    })
+                })
+                .response;
+            self.reveal_mark(ui, id::panel_equipotential_color, &r);
+        });
+        });
+        self.note_section(ui, Section::Effects, &effects);
+        if self.dialogs.uitest_effects_scroll && self.dialogs.uitest_effects_open == Some(true) {
+            effects.header_response.scroll_to_me(Some(egui::Align::Min));
+        }
+    }
+
+    /// The control panel's Overlays section.
+    fn overlays_section(&mut self, ui: &mut egui::Ui) {
+        let open = self.section_open(ui, Section::Overlays, None);
+        let overlays_in_use = self.anim.show_orbits
+            || self.dialogs.minimap
+            || self.render_cfg.show_timestamp
+            || self.blinken.size != crate::blinken::Size::Off;
+        let section = egui::CollapsingHeader::new(tr!(panel_section_overlays)).id_salt("fractadyne.panel.overlays").default_open(overlays_in_use).open(open).show(ui, |ui| {
+        self.orbit_overlay_checkbox(ui);
+        ui.add_enabled_ui(self.anim.show_orbits, |ui| {
+            ui.checkbox(&mut self.anim.orbit_normalize, tr!(menu_tools_orbits_normalize))
+                .on_hover_text(tr!(menu_tools_orbits_normalize_hover));
+            let r = ui
+                .checkbox(&mut self.anim.orbit_anim, tr!(panel_orbit_anim))
+                .on_hover_text(tr!(panel_orbit_anim_hover));
+            self.reveal_mark(ui, id::panel_orbit_anim, &r);
+            let r = labelled(ui, &tr!(panel_orbit_speed), |ui| {
+                ui.add_enabled(
+                    self.anim.orbit_anim,
+                    egui::Slider::new(&mut self.anim.orbit_anim_speed, 1.0..=40.0)
+                        .suffix("/s"),
+                )
+            });
+            self.reveal_mark(ui, id::panel_orbit_speed, &r);
+        });
+        self.minimap_checkbox(ui);
+        // Every overlay in one place (design/command-palette.md §4.4, stage B4): the
+        // elapsed-time clock, and the live render panel's size and opacity. The View menu
+        // keeps the clock's switch and the panel's sizes; the opacity slider was in its menu,
+        // and a slider does not belong in one.
+        ui.checkbox(&mut self.render_cfg.show_timestamp, tr!(menu_view_timestamp))
+            .on_hover_text(tr!(menu_view_timestamp_hover));
+        {
+            use crate::blinken::Size;
+            let sizes = [
+                (Size::Off, tr!(menu_view_live_off), tr!(menu_view_live_off_hover)),
+                (Size::Strip, tr!(menu_view_live_strip), tr!(menu_view_live_strip_hover)),
+                (Size::Panel, tr!(menu_view_live_panel_size), tr!(menu_view_live_panel_size_hover)),
+                (Size::Full, tr!(menu_view_live_full), tr!(menu_view_live_full_hover)),
+            ];
+            let shown = sizes
+                .iter()
+                .find(|(s, ..)| *s == self.blinken.size)
+                .map(|(_, l, _)| l.clone())
+                .unwrap_or_default();
+            labelled(ui, &tr!(menu_view_live_panel), |ui| {
+                egui::ComboBox::from_id_salt("fractadyne.panel.live_panel")
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        for (size, label, tip) in sizes {
+                            ui.selectable_value(&mut self.blinken.size, size, label)
+                                .on_hover_text(tip);
+                        }
+                    })
+                    .response
+            })
+            .on_hover_text(tr!(menu_view_live_panel_hover));
+            // Its opacity, under it: grayed while there is no panel to see through.
+            let r = labelled(ui, &tr!(menu_view_live_opacity), |ui| {
+                ui.add_enabled(
+                    self.blinken.size != Size::Off,
+                    egui::Slider::new(&mut self.blinken.opacity, 0.3..=1.0),
+                )
+            });
+            self.reveal_mark(ui, id::menu_view_live_opacity, &r);
+        }
+        });
+        self.note_section(ui, Section::Overlays, &section);
     }
 }
