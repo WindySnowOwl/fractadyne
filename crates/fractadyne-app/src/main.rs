@@ -835,7 +835,7 @@ impl FractadyneApp {
     /// ⚠The 6-bit VGA case (`vga_6bit`) is REPORTED, never rescaled: Fractint's files carry
     /// 0-63 written out x4, so their white is 252, and Fractint's own images carry the same 252.
     /// See `fractadyne_color::import::MapPalette`.
-    fn import_map_palette(&mut self) -> bool {
+    pub(crate) fn import_map_palette(&mut self) -> bool {
         let Some(path) = crate::diag::modal(|| rfd::FileDialog::new()
             .add_filter(tr!(app_filter_map), &["map"])
             .add_filter(tr!(app_filter_all), &["*"])
@@ -901,7 +901,7 @@ impl FractadyneApp {
     /// ⭐**A `.ugr` holds many named gradients**, so a single file rarely means a single palette:
     /// one gradient applies immediately, several open a picker. Loading "the" gradient would
     /// silently choose one of dozens.
-    fn import_ugr_palette(&mut self) -> bool {
+    pub(crate) fn import_ugr_palette(&mut self) -> bool {
         let Some(path) = crate::diag::modal(|| rfd::FileDialog::new()
             .add_filter(tr!(app_filter_ugr), &["ugr"])
             .add_filter(tr!(app_filter_all), &["*"])
@@ -962,7 +962,7 @@ impl FractadyneApp {
     /// It lands as STOPS, not bands: unlike a `.map`, a UF gradient interpolates between its
     /// control points. `to_gradient` has already mapped `index / 399` and applied `rotation`, and
     /// `to_stops` carries any hard edge back as a duplicate position.
-    fn apply_ugr_gradient(&mut self, g: &fractadyne_color::import::UgrGradient) {
+    pub(crate) fn apply_ugr_gradient(&mut self, g: &fractadyne_color::import::UgrGradient) {
         self.coloring.custom_palette = g
             .to_gradient()
             .to_stops()
@@ -981,7 +981,7 @@ impl FractadyneApp {
     /// spaced stops with linear blending — a choice made here, not in the file.
     ///
     /// ⚠Binary, and read as bytes: `read_to_string` would reject it as invalid UTF-8.
-    fn import_ase_palette(&mut self) -> bool {
+    pub(crate) fn import_ase_palette(&mut self) -> bool {
         let Some(path) = crate::diag::modal(|| rfd::FileDialog::new()
             .add_filter(tr!(app_filter_ase), &["ase"])
             .add_filter(tr!(app_filter_all), &["*"])
@@ -1043,7 +1043,7 @@ impl FractadyneApp {
     /// ⚠**It says when it approximated.** Bézier segments a user has actually bent have no `.ggr`
     /// number; those are written as linear and the toast names how many. A silent flatten is the
     /// failure this whole area was designed to avoid.
-    fn export_ggr_palette(&mut self) -> bool {
+    pub(crate) fn export_ggr_palette(&mut self) -> bool {
         let Some(g) = self.editable_gradient() else {
             self.coloring.paste_msg = Some(tr!(app_gradient_nothing_to_save));
             self.coloring.paste_open = true;
@@ -1104,7 +1104,7 @@ impl FractadyneApp {
     /// from, so its midpoints, blend curves and HSV sweeps arrive verbatim. That is also why it
     /// stores into `custom_segments` rather than `custom_palette` — a stop list cannot hold any of
     /// the three, and persisting it as stops would flatten every one on the first restart.
-    fn import_ggr_palette(&mut self) -> bool {
+    pub(crate) fn import_ggr_palette(&mut self) -> bool {
         let Some(path) = crate::diag::modal(|| rfd::FileDialog::new()
             .add_filter(tr!(app_filter_ggr), &["ggr"])
             .add_filter(tr!(app_filter_all), &["*"])
