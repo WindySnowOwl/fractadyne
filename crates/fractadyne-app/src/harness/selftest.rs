@@ -809,6 +809,155 @@ struct GoldenResult {
     status: &'static str,
 }
 
+/// Seahorse Valley — detailed at every depth tested; coordinate precise enough.
+const SX: &str = "-0.743643887037151";
+const SY: &str = "0.131825904205330";
+const N: u32 = 220;
+
+/// Validation corpus location 07 (43 digits): structure-rich at 9.3e27×, where it escapes
+/// on every pixel. Used by the df32-ceiling checks and the fe-df32-probe; see (C) below.
+const CRX: &str = crate::harness::corpus_view::CORPUS_07_RE;
+const CRY: &str = crate::harness::corpus_view::CORPUS_07_IM;
+
+/// A square request at the seahorse, then caller overrides the mode. Takes the app
+/// explicitly (no captured `self` borrow) so checks can flip `render_cfg` knobs — e.g.
+/// `use_bla`, which since the SA⊂BLA gate also decides whether SA is computed — between calls.
+/// ⚠`mag` here is NOT the view magnification. This sets units_per_pixel from a 3-unit span
+/// while `Viewport::magnification()` measures against REFERENCE_HEIGHT = 4, so the view
+/// this builds sits at 4/3 × `mag`. Harmless for checks that just want "deep" (the labels
+/// below are nominal), but it silently defeats anything testing a THRESHOLD: a crossover
+/// check written at 7.9e27 renders at 1.06e28 and lands on the far side of the 1e28 switch.
+/// Scale by 3/4 when you need a specific magnification.
+fn make(app: &crate::FractadyneApp, cx: &str, cy: &str, mag: f64) -> fractadyne_gpu::ExportRequest {
+    let mut vp = Viewport::new(N as f64, N as f64);
+    vp.center_x = fractadyne_core::parse_bf(cx).unwrap();
+    vp.center_y = fractadyne_core::parse_bf(cy).unwrap();
+    vp.units_per_pixel = fractadyne_core::FloatExp::from_f64(3.0 / (N as f64 * mag));
+    vp.precision = fractadyne_core::precision_for_magnification(mag);
+    let mut req = app.current_export_request_for(&vp, false);
+    req.width = N;
+    req.height = N;
+    req.ss = 1;
+    req
+}
+
+/// Mean |Δ| of the smooth-iteration channel over pixels that escaped in both, plus
+/// the fraction differing by > 2 iterations (tolerates rare perturbation glitches).
+fn compare(a: &[f32], b: &[f32]) -> (f64, f64) {
+    let (mut sum, mut n, mut big) = (0.0f64, 0u64, 0u64);
+    for i in 0..(a.len() / 4) {
+        let (ra, rb) = (a[i * 4], b[i * 4]);
+        if ra >= 0.0 && rb >= 0.0 {
+            let d = (ra - rb).abs() as f64;
+            sum += d;
+            n += 1;
+            if d > 2.0 {
+                big += 1;
+            }
+        }
+    }
+    if n == 0 { (f64::INFINITY, 1.0) } else { (sum / n as f64, big as f64 / n as f64) }
+}
+
+/// Only the dwell (smooth-iter) channel needs to be finite; DE/normal channels can
+/// legitimately overflow to ±inf when a mode is pushed past its range.
+fn finite(px: &[f32]) -> bool {
+    px.iter().step_by(4).all(|v| v.is_finite())
+}
+
+/// Independent integer-escape (`n`) bignum oracle for one (center, mag) view vs the
+/// GPU `px`, on a sparse grid (slow on purpose). Each sample is classified:
+///   • both interior (CPU None, GPU < 0), or both escaped with the same n (|Δsmooth|<0.5)
+///   • boundary — ±1 iteration, or within a band of max_iter (dwell ill-conditioned)
+///   • mismatch — n off by ≥2, or interior/escaped disagreement away from the boundary.
+/// Returns (checked, agree, boundary, mismatch). `max` MUST equal the GPU's max_iter
+/// and bailout 256² so the integer counts are directly comparable.
+fn oracle(cx_s: &str, cy_s: &str, mag: f64, max: u32, px: &[f32]) -> (u64, u64, u64, u64) {
+    let prec = fractadyne_core::precision_for_magnification(mag);
+    let cx = fractadyne_core::parse_bf(cx_s).unwrap();
+    let cy = fractadyne_core::parse_bf(cy_s).unwrap();
+    let step = (3.0 / mag) / N as f64;
+    let half = N as f64 / 2.0;
+    let nn = N as usize;
+    let at = |ii: usize, jj: usize| px[(jj * nn + ii) * 4];
+    let gstep = (N / 5).max(1) as usize; // ~5×5 sparse grid
+    let (mut checked, mut agree, mut boundary, mut mism) = (0u64, 0u64, 0u64, 0u64);
+    let mut j = 0usize;
+    while j < nn {
+        let mut i = 0usize;
+        while i < nn {
+            let g = at(i, j);
+            // Boundary detection from the GPU texture itself: a sample whose 4-neighbors
+            // flip interior↔exterior or jump in dwell is in an ill-conditioned region,
+            // where a sub-ULP coordinate difference legitimately flips n — exclude it.
+            let mut steep = false;
+            for (di, dj) in [(1isize, 0isize), (-1, 0), (0, 1), (0, -1)] {
+                let (ni, nj) = (i as isize + di, j as isize + dj);
+                if ni >= 0 && nj >= 0 && (ni as usize) < nn && (nj as usize) < nn {
+                    let gn = at(ni as usize, nj as usize);
+                    let flip = (g < 0.0) != (gn < 0.0);
+                    let jump = g >= 0.0 && gn >= 0.0 && (g - gn).abs() > 2.0;
+                    if flip || jump {
+                        steep = true;
+                    }
+                }
+            }
+            checked += 1;
+            if steep {
+                boundary += 1;
+                i += gstep;
+                continue;
+            }
+            let cre = fractadyne_core::add_f64(&cx, ((i as f64 + 0.5) - half) * step, prec);
+            let cim = fractadyne_core::add_f64(&cy, (half - (j as f64 + 0.5)) * step, prec);
+            let cpu = fractadyne_core::naive_dwell_bf(&cre, &cim, max, 65536.0, prec);
+            // Smooth region: GPU and CPU must agree exactly (same n).
+            match (g >= 0.0, cpu) {
+                (false, None) => agree += 1,
+                (true, Some((_n, smooth))) if (g - smooth).abs() < 0.75 => agree += 1,
+                _ => mism += 1,
+            }
+            i += gstep;
+        }
+        j += gstep;
+    }
+    (checked, agree, boundary, mism)
+}
+
+/// The coloring the tour-equalize and video-equalize checks (coloring plan C6b) both run under:
+/// smooth, point sampled, unity, no effects, 2 whole sweeps, Equalize colors at 100%; the
+/// session's restored after.
+fn c6b_setup(app: &mut crate::FractadyneApp) {
+    app.coloring.hook.turn_off();
+    app.coloring.color_method = crate::ColorMethod::Smooth;
+    app.coloring.interior = Some(crate::InteriorMode::Solid);
+    app.coloring.use_custom_palette = false;
+    app.coloring.use_duotone = false;
+    app.coloring.use_binary = false;
+    app.coloring.palette_idx = fractadyne_color::preset_by_id("unity").unwrap_or(0);
+    app.coloring.palette_adjust = fractadyne_color::adjust::PaletteAdjust::NEUTRAL;
+    app.coloring.palette_oklab = false;
+    app.coloring.palette_aa = false;
+    app.coloring.iter_div = 1;
+    app.coloring.normalize_fit = false;
+    app.coloring.transfer = fractadyne_core::coloring::Transfer::Linear;
+    app.coloring.wrap = fractadyne_core::coloring::Wrap::Repeat;
+    app.coloring.steps = 0;
+    app.coloring.cycle = 0.25;
+    app.coloring.offset = 0.0;
+    app.coloring.equalize = 1.0;
+    app.effects.light = false;
+    app.effects.de = false;
+}
+
+/// What the check groups share as they run (hygiene stage 7e): the checks so far, when the last
+/// one was pushed (each check's time is from the one before it), and the card's speed profile.
+struct Suite {
+    checks: Vec<Ran>,
+    last_check_t: std::time::Instant,
+    profile: crate::harness::slow_gpu::SpeedProfile,
+}
+
 impl FractadyneApp {
     /// GPU validation suite (`--selftest`): renders controlled views and cross-checks the
     /// render paths against each other and against invariants. Prints a report; returns
@@ -992,124 +1141,14 @@ impl FractadyneApp {
         if let Some(f) = &filter {
             eprintln!("[selftest] FILTERED RUN (--selftest-filter {f}): group state is shared — use full runs for verdicts");
         }
-        // Seahorse Valley — detailed at every depth tested; coordinate precise enough.
-        const SX: &str = "-0.743643887037151";
-        const SY: &str = "0.131825904205330";
-        const N: u32 = 220;
-        // Validation corpus location 07 (43 digits): structure-rich at 9.3e27×, where it escapes
-        // on every pixel. Used by the df32-ceiling checks and the fe-df32-probe; see (C) below.
-        const CRX: &str = crate::harness::corpus_view::CORPUS_07_RE;
-        const CRY: &str = crate::harness::corpus_view::CORPUS_07_IM;
-
         // Read back the raw iteration texture (smooth_iter, normal.x, normal.y, DE) — far
         // more sensitive than comparing final colors. GPU errors are printed, not swallowed
         // (D2.5): a device-level failure must name itself, not shrink the check count.
         // The numeric group's render, through the self-test's own (hygiene stage 5, HRN-05: this
         // closure was `st_render_iter` copied line for line).
         let render = |req: &fractadyne_gpu::ExportRequest| st_render_iter(device, queue, req);
-        // A square request at the seahorse, then caller overrides the mode. Takes the app
-        // explicitly (no captured `self` borrow) so checks can flip `render_cfg` knobs — e.g.
-        // `use_bla`, which since the SA⊂BLA gate also decides whether SA is computed — between calls.
-        // ⚠`mag` here is NOT the view magnification. This sets units_per_pixel from a 3-unit span
-        // while `Viewport::magnification()` measures against REFERENCE_HEIGHT = 4, so the view
-        // this builds sits at 4/3 × `mag`. Harmless for checks that just want "deep" (the labels
-        // below are nominal), but it silently defeats anything testing a THRESHOLD: a crossover
-        // check written at 7.9e27 renders at 1.06e28 and lands on the far side of the 1e28 switch.
-        // Scale by 3/4 when you need a specific magnification.
-        let make = |app: &Self, cx: &str, cy: &str, mag: f64| -> fractadyne_gpu::ExportRequest {
-            let mut vp = Viewport::new(N as f64, N as f64);
-            vp.center_x = fractadyne_core::parse_bf(cx).unwrap();
-            vp.center_y = fractadyne_core::parse_bf(cy).unwrap();
-            vp.units_per_pixel = fractadyne_core::FloatExp::from_f64(3.0 / (N as f64 * mag));
-            vp.precision = fractadyne_core::precision_for_magnification(mag);
-            let mut req = app.current_export_request_for(&vp, false);
-            req.width = N;
-            req.height = N;
-            req.ss = 1;
-            req
-        };
-        // Mean |Δ| of the smooth-iteration channel over pixels that escaped in both, plus
-        // the fraction differing by > 2 iterations (tolerates rare perturbation glitches).
-        let compare = |a: &[f32], b: &[f32]| -> (f64, f64) {
-            let (mut sum, mut n, mut big) = (0.0f64, 0u64, 0u64);
-            for i in 0..(a.len() / 4) {
-                let (ra, rb) = (a[i * 4], b[i * 4]);
-                if ra >= 0.0 && rb >= 0.0 {
-                    let d = (ra - rb).abs() as f64;
-                    sum += d;
-                    n += 1;
-                    if d > 2.0 {
-                        big += 1;
-                    }
-                }
-            }
-            if n == 0 { (f64::INFINITY, 1.0) } else { (sum / n as f64, big as f64 / n as f64) }
-        };
-        // Only the dwell (smooth-iter) channel needs to be finite; DE/normal channels can
-        // legitimately overflow to ±inf when a mode is pushed past its range.
-        let finite = |px: &[f32]| px.iter().step_by(4).all(|v| v.is_finite());
 
-        // Independent integer-escape (`n`) bignum oracle for one (center, mag) view vs the
-        // GPU `px`, on a sparse grid (slow on purpose). Each sample is classified:
-        //   • both interior (CPU None, GPU < 0), or both escaped with the same n (|Δsmooth|<0.5)
-        //   • boundary — ±1 iteration, or within a band of max_iter (dwell ill-conditioned)
-        //   • mismatch — n off by ≥2, or interior/escaped disagreement away from the boundary.
-        // Returns (checked, agree, boundary, mismatch). `max` MUST equal the GPU's max_iter
-        // and bailout 256² so the integer counts are directly comparable.
-        let oracle = |cx_s: &str, cy_s: &str, mag: f64, max: u32, px: &[f32]| -> (u64, u64, u64, u64) {
-            let prec = fractadyne_core::precision_for_magnification(mag);
-            let cx = fractadyne_core::parse_bf(cx_s).unwrap();
-            let cy = fractadyne_core::parse_bf(cy_s).unwrap();
-            let step = (3.0 / mag) / N as f64;
-            let half = N as f64 / 2.0;
-            let nn = N as usize;
-            let at = |ii: usize, jj: usize| px[(jj * nn + ii) * 4];
-            let gstep = (N / 5).max(1) as usize; // ~5×5 sparse grid
-            let (mut checked, mut agree, mut boundary, mut mism) = (0u64, 0u64, 0u64, 0u64);
-            let mut j = 0usize;
-            while j < nn {
-                let mut i = 0usize;
-                while i < nn {
-                    let g = at(i, j);
-                    // Boundary detection from the GPU texture itself: a sample whose 4-neighbors
-                    // flip interior↔exterior or jump in dwell is in an ill-conditioned region,
-                    // where a sub-ULP coordinate difference legitimately flips n — exclude it.
-                    let mut steep = false;
-                    for (di, dj) in [(1isize, 0isize), (-1, 0), (0, 1), (0, -1)] {
-                        let (ni, nj) = (i as isize + di, j as isize + dj);
-                        if ni >= 0 && nj >= 0 && (ni as usize) < nn && (nj as usize) < nn {
-                            let gn = at(ni as usize, nj as usize);
-                            let flip = (g < 0.0) != (gn < 0.0);
-                            let jump = g >= 0.0 && gn >= 0.0 && (g - gn).abs() > 2.0;
-                            if flip || jump {
-                                steep = true;
-                            }
-                        }
-                    }
-                    checked += 1;
-                    if steep {
-                        boundary += 1;
-                        i += gstep;
-                        continue;
-                    }
-                    let cre = fractadyne_core::add_f64(&cx, ((i as f64 + 0.5) - half) * step, prec);
-                    let cim = fractadyne_core::add_f64(&cy, (half - (j as f64 + 0.5)) * step, prec);
-                    let cpu = fractadyne_core::naive_dwell_bf(&cre, &cim, max, 65536.0, prec);
-                    // Smooth region: GPU and CPU must agree exactly (same n).
-                    match (g >= 0.0, cpu) {
-                        (false, None) => agree += 1,
-                        (true, Some((_n, smooth))) if (g - smooth).abs() < 0.75 => agree += 1,
-                        _ => mism += 1,
-                    }
-                    i += gstep;
-                }
-                j += gstep;
-            }
-            (checked, agree, boundary, mism)
-        };
-
-        let mut checks: Vec<Ran> = Vec::new();
-        let mut last_check_t = std::time::Instant::now();
+        let mut suite = Suite { checks: Vec::new(), last_check_t: std::time::Instant::now(), profile };
 
         // ---- the speed probe reads this card's calibration entry (2026-12-08) ----
         // The probe above prices every pass the slow-GPU guard admits, and the report offers its
@@ -1126,7 +1165,7 @@ impl FractadyneApp {
                 (1u32, "direct", c.costs.direct, 5.0),
                 (0u32, "df32", c.costs.df32_pert, 3.0),
             ] {
-                match profile.cost(mode) {
+                match suite.profile.cost(mode) {
                     Some(read) if entry > 0.0 && read > 0.0 => {
                         let ratio = read / entry;
                         pass &= ratio <= within && ratio >= 1.0 / within;
@@ -1139,7 +1178,7 @@ impl FractadyneApp {
                 }
             }
             if c.own_entry {
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Live budget",
                     name: "the speed probe reads this card's calibration entry".into(),
                     params: format!("{}: all-interior 1024x768, BLA and series off, the exact-repeat check off", self.gpu_name),
@@ -1224,7 +1263,7 @@ impl FractadyneApp {
                 let f = kind.formula_id();
                 let name = kind.name();
                 let Some(at) = family_view(f, 2.0e4, N, 3_000) else {
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "IterChunk",
                         name: "chunked render is bit-identical".into(),
                         params: format!("{name}: a view"),
@@ -1303,7 +1342,7 @@ impl FractadyneApp {
                         _ => (false, "render failed".into()),
                     }
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "IterChunk",
                     name: "chunked render is bit-identical".into(),
                     params: desc.clone(),
@@ -1365,7 +1404,7 @@ impl FractadyneApp {
                         }
                     }
                 }
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "LiveSplit",
                     name: format!("split passes compose the frame bit for bit ({label})"),
                     params: format!("{N}×{N} (not a multiple of 16), 20,000 iter, mode {}", req.mode),
@@ -1408,7 +1447,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "LiveSplit",
                     name: format!("one split set writes only its own tiles ({label})"),
                     params: format!("{N}×{N}, set {j} of {k}"),
@@ -1450,7 +1489,7 @@ impl FractadyneApp {
             let full = best(1, 0);
             let one = best(4, 1);
             let ratio = one / full;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "LiveSplit",
                 name: "one split set costs about its share of the pass".into(),
                 params: format!("{SPLIT_COST_N}×{SPLIT_COST_N} df32 1e8x, set 1 of 4, wall, best of 3"),
@@ -1490,7 +1529,7 @@ impl FractadyneApp {
                         format!("timestamp {ts:.2} ms against wall {wall:.2} ms = {ratio:.2}"),
                     )
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "LiveSplit",
                     name: format!("GPU timestamps describe their own pass ({label})"),
                     params: format!("{SPLIT_COST_N}×{SPLIT_COST_N} df32 1e8x, one pass, median of 3"),
@@ -1529,7 +1568,7 @@ impl FractadyneApp {
                 .collect();
             let spread = pairs.iter().copied().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), r| (lo.min(r), hi.max(r)));
             let geo = if pairs.len() == GEO_PAIRS { median(pairs) } else { f64::NAN };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "LiveSplit",
                 name: "the split tile geometry costs what the full-screen pass does".into(),
                 params: format!("{SPLIT_COST_N}×{SPLIT_COST_N} df32 1e8x, every tile, wall, median of {GEO_PAIRS} back-to-back pairs"),
@@ -1627,7 +1666,7 @@ impl FractadyneApp {
                 }
                 _ => (false, "render failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "IterChunk",
                 name: "exact-repeat check: the same picture, sooner".into(),
                 params: "Multibrot 4 Julia c 0.32295+0.98330i, 256x358, 20k iter, check on/off + 3k windows".into(),
@@ -1727,7 +1766,7 @@ impl FractadyneApp {
                 }
                 _ => (false, "render failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "IterChunk",
                 name: "exact-repeat check in perturbation: the same trap picture, sooner".into(),
                 params: "Multibrot 7 minibrot at 0.7740990+0.2441822i, 7.2e7x, 256x160, 20k iter, trap".into(),
@@ -1807,7 +1846,7 @@ impl FractadyneApp {
                 }
                 _ => (false, "render failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "IterChunk",
                 name: "honest step: a Julia set's orbits past the critical point do not stall".into(),
                 params: "Multibrot 8 Julia c 0.32295+0.98330i, 256x358, 2k iter, step off/on + 300-it windows".into(),
@@ -1938,7 +1977,7 @@ impl FractadyneApp {
                 }
                 _ => (false, format!("render failed (mode {}, julia {}, critical orbit {} samples)", req.mode, req.julia, req.crit.len())),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Glitch",
                 name: "critical orbit: a Julia view's rebases keep their pixels".into(),
                 params: "Julia c 0.42414+0.20713i at 2^33.9 (the 2026-11-19 report's panel), 284x349, 2k iter, df32 + floatexp (tail on, off), with/without, 64-it walks".into(),
@@ -1997,7 +2036,7 @@ impl FractadyneApp {
             if req.mode != 2 {
                 // The case did not test what it is named after (mode-2 fe chunking through the
                 // tile loops) — a bit-identity pass in the wrong mode would be worse than a fail.
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "IterChunk",
                     name: "tiled chunked export is bit-identical".into(),
                     params: "corpus07 1e30x, 4M iter, 16 tiles".into(),
@@ -2045,7 +2084,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "IterChunk",
                     name: "tiled chunked export is bit-identical".into(),
                     params: "corpus07 1e30x, 4M iter, 16 tiles, colored, the palette point sampled and anti-aliased".into(),
@@ -2069,7 +2108,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "IterChunk",
                     name: "tiled chunked iter buffer is bit-identical".into(),
                     params: "corpus07 1e30x, 4M iter, 16 tiles, raw".into(),
@@ -2123,7 +2162,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "IterChunk",
                     name: "occupancy tile: step-bounded passes resume bit-identically".into(),
                     params: "corpus07 1e30x, 4M iter, 512px in one tile".into(),
@@ -2201,7 +2240,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "IterChunk",
                     name: "packed tails: a packed tile matches its unpacked twin".into(),
                     params: "corpus07 1e30x, 4M iter, 1024px in one tile, TILE_PACK 1 vs 0; packed twice more through one cache".into(),
@@ -2292,7 +2331,7 @@ impl FractadyneApp {
                 (_, Err(e)) => (false, format!("the worker did not deliver: {e}")),
                 _ => (false, "render failed, or the sizes differ".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Worker",
                 name: "a twin device's jittered sample is bit-identical".into(),
                 params: format!("corpus07 1e30x, 20k iter, {WW}×{WH} ss 2, jitter (0.31, -0.22), mode {}", req.mode),
@@ -2312,7 +2351,7 @@ impl FractadyneApp {
                 }
                 _ => (false, "render failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Worker",
                 name: "the jitter changes the sample (control)".into(),
                 params: "the case above, jitter (0, 0)".into(),
@@ -2349,7 +2388,7 @@ impl FractadyneApp {
                 }
                 _ => (false, "render failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Worker",
                 name: "a whole-pixel jitter is a whole-pixel shift (control)".into(),
                 params: format!("corpus07 1e30x, {WW}×{WH} ss 1, jitter (1, 0) vs (0, 0)"),
@@ -2377,7 +2416,7 @@ impl FractadyneApp {
                     )
                 }
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Worker",
                 name: "a cancelled run's job answers without a sample; the next run's renders".into(),
                 params: "the twin above, cancel(view 0, run 2) before run 2's job is sent".into(),
@@ -2431,7 +2470,7 @@ impl FractadyneApp {
                     (_, Err(e)) => (false, format!("the split did not render: {e}")),
                     _ => (false, "render failed, or the sizes differ".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Worker",
                     name: name.into(),
                     params: format!("corpus07 1e30x, 20k iter, {WW}×{WH} ss 2, 48-px tiles, mode {}", s.mode),
@@ -2468,7 +2507,7 @@ impl FractadyneApp {
                     (_, Err(e)) => (false, format!("the split did not render: {e}")),
                     _ => (false, "render failed, or the sizes differ".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Worker",
                     name: "an iteration buffer split across this device and a twin is bit-identical, both rendering".into(),
                     params: format!("corpus07 1e30x, 20k iter, {WW}×{WH} ss 1, 48-px tiles, mode {}", s1.mode),
@@ -2536,7 +2575,7 @@ impl FractadyneApp {
                     (_, Err(e)) => (false, format!("the split did not render: {e}")),
                     _ => (false, "the single card's render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Worker",
                     name: "an iteration buffer with the final angle split across this device and a twin is bit-identical, its aux plane too"
                         .into(),
@@ -2589,7 +2628,7 @@ impl FractadyneApp {
                         }
                         _ => (false, "render failed, or the sizes differ".into()),
                     };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Worker",
                         name: format!("a pass target changes no pixel, and shortens the passes ({label})"),
                         params: format!("{WW}×{WH} ss 2, mode {}, pass_ms 1 against the export's own sizing", base.mode),
@@ -2761,7 +2800,7 @@ impl FractadyneApp {
                         (Err(e), _) => (false, format!("this device: {e}")),
                         (_, Err(e)) => (false, format!("the twin: {e}")),
                     };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Worker",
                         name: name.into(),
                         params: params.clone(),
@@ -2801,7 +2840,7 @@ impl FractadyneApp {
                     (Err(e), _) => (false, format!("this device: {e}")),
                     (_, Err(e)) => (false, format!("the twin: {e}")),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Worker",
                     name: "a worker's step-bounded walk is the chunked walk's frame, bit-identical".into(),
                     params: format!("corpus07 1.3e30x, {max_iter} iter, {LW}×{LH}, mode {}; LiveTwin::walk at a 1 ms pass target", base.mode),
@@ -2821,7 +2860,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Worker",
                     name: "the twins drew this view (control)".into(),
                     params: "the one-pass frame above, and it at jitter (1, 0)".into(),
@@ -2862,7 +2901,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "the frames to adopt did not render".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Worker",
                     name: "a twin's frame adopted here reads back unchanged and is not re-iterated".into(),
                     params: "the twin's walk above; the jittered frame adopted under the unjittered params".into(),
@@ -3152,7 +3191,7 @@ impl FractadyneApp {
                         (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, _, Err(e)) => (false, e.clone()),
                         (_, _, Err(e), _) => (false, format!("the worker's walk: {e}")),
                     };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Worker",
                         name: format!("a live chunked walk with masses is its one pass, bit for bit ({label})"),
                         params: format!(
@@ -3227,7 +3266,7 @@ impl FractadyneApp {
                 _ if !engaged => (false, format!("the step did not engage (mode {}, step {})", req.mode, req.rn.len)),
                 _ => (false, "render failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Renorm",
                 name: "renormalized step: chunked export matches its single dispatch".into(),
                 params: "ladder p15248 2.1e57x, 457,440 iter, 192px".into(),
@@ -3252,7 +3291,7 @@ impl FractadyneApp {
                 _ if !engaged => (false, "the step did not engage".into()),
                 _ => (false, "render failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Renorm",
                 name: "renormalized step: pixels paused inside it resume bit-identically".into(),
                 params: "ladder p15248 2.1e57x, 40,000-iteration windows, raw".into(),
@@ -3322,7 +3361,7 @@ impl FractadyneApp {
                 _ if !tree => (false, format!("no u-space tree (mode {}, step {})", ureq.mode, ureq.rn.len)),
                 _ => (false, "render failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Renorm",
                 name: "u-space BLA: chunked export matches its single dispatch, and skips".into(),
                 params: "ladder p121984 1.7e66x, 3,659,520 iter, 1024px in one tile".into(),
@@ -3397,7 +3436,7 @@ impl FractadyneApp {
             let (pass, result) = self.selfcheck_reference_reuse(device, queue, &vp, N, 20_000);
             self.render_cfg.max_iter = saved_iter;
             self.render_cfg.auto_iter = saved_auto;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "RefReuse",
                 name: "a reused reference renders the same as a fresh pick".into(),
                 params: "corpus07 1e30x, 200k iter, extend vs fresh pick".into(),
@@ -3459,7 +3498,7 @@ impl FractadyneApp {
                     }
                     Err(e) => (false, e),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "RefOverlap",
                     name: format!("overlapped pick + build is byte-identical: {label}"),
                     params: format!("{iter} iter, sequential vs overlapped fresh build"),
@@ -3468,7 +3507,7 @@ impl FractadyneApp {
                     pass,
                 });
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "RefOverlap",
                 name: "the overlap engaged (centre build + parallel series skip used)".into(),
                 params: "across the views above".into(),
@@ -3476,7 +3515,7 @@ impl FractadyneApp {
                 threshold: "at least one view took both from the overlap",
                 pass: engaged,
             });
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "RefOverlap",
                 name: "the pick took its walk of the centre from the centre build".into(),
                 params: "across the views above".into(),
@@ -3515,7 +3554,7 @@ impl FractadyneApp {
             let (pass, result) = self.selfcheck_orbit_cache(device, queue, &vp, N, 20_000);
             self.render_cfg.max_iter = saved_iter;
             self.render_cfg.auto_iter = saved_auto;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "OrbitCache",
                 name: "an orbit from the disk cache renders the same as a fresh pick".into(),
                 params: "corpus07 1e30x, 200k iter; written, found, loaded, extended; then unaided".into(),
@@ -3680,7 +3719,7 @@ impl FractadyneApp {
             self.perf.chunk_dirty = saved_chunk.4;
             self.perf.chunk_last_range = saved_chunk.5;
             self.perf.chunk_inflight = saved_chunk.6;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "a thumbnail borrows the live reference, never builds one".into(),
                 params: "1e30x, 128x96, ss=2; refused with none resident, then borrowed".into(),
@@ -3833,7 +3872,7 @@ impl FractadyneApp {
             self.render_cfg.max_iter = saved_iter;
             self.render_cfg.auto_iter = saved_auto;
             self.ref_cache = saved_cache;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Deep location",
                 name: "the deepest tracked location renders, twice the same".into(),
                 params: format!("{DEEP_FDN}, 9.98e60205×, 2,000,000 iter, 96×96"),
@@ -3940,7 +3979,7 @@ impl FractadyneApp {
             self.dual = saved_dual;
             self.viewport.width_px = saved_cw;
             self.viewport.height_px = saved_chh;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Framing",
                 name: "an export CONTAINS the window view at any aspect".into(),
                 params: format!("window {cw:.0}x{ch:.0} (aspect {canvas_aspect:.3}), {checked} aspects"),
@@ -3983,7 +4022,7 @@ impl FractadyneApp {
                 self.render_cfg.max_iter = iter;
                 let (diffs, compared, note) =
                     self.selfcheck_width_independence(device, queue, &vp, h, narrow, wide);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Framing",
                     name: format!("a wider canvas contains the narrower one — {label}"),
                     params: format!(
@@ -4064,7 +4103,7 @@ impl FractadyneApp {
                     (Some(a), Some(b)) => (max_diff(&b, &boxed(a, taps as i32, true)), max_diff(&b, &boxed(a, taps as i32, false))),
                     _ => (f64::INFINITY, f64::INFINITY),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Framing",
                     name: format!("a widened colour box ({taps} texels) is centred on its pixel"),
                     params: format!("seahorse 1e2x, {N}px, ss 1, palette anti-aliasing off"),
@@ -4134,7 +4173,7 @@ impl FractadyneApp {
                     (Some(a), Some(b)) => diff_pcts(&a, &b),
                     _ => [f64::INFINITY; 3],
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "appearance",
                     name: format!("{label} reads the distance per output pixel, not per texel"),
                     params: format!("seahorse 1e2x, {N}px, ss 1 vs ss 3"),
@@ -4217,7 +4256,7 @@ impl FractadyneApp {
                 }
                 (a, b, c) => (false, format!("no distance at the center or no lanes: {a:?}, {b:?}, {c:?}")),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "appearance",
                 name: "the distance estimate holds past an orbit dip".into(),
                 params: format!("the 9.3e78 minibrot's center (validation/minibrot-auto-iter-9.3e78.fdn) at 1e70x and 1e77x, {w}x{h} (the center pixel is the view's center), 2,000,000 iterations, the lanes"),
@@ -4271,7 +4310,7 @@ impl FractadyneApp {
                 },
                 None => (f64::INFINITY, 0.0),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "appearance",
                 name: "a palette dissolve blends the two maps by its weight".to_string(),
                 params: format!("seahorse 1e2x, {N}px, linear map fading from a log map at 0.25"),
@@ -4335,7 +4374,7 @@ impl FractadyneApp {
                     }
                 }
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "IterChunk",
                 name: "mode-0 render uses ONE entry point".into(),
                 params: "corpus06 1e24x, 400k iter, ss2, multi-tile".into(),
@@ -4369,7 +4408,7 @@ impl FractadyneApp {
                 let mut b = a.clone();
                 b.mode = 2;
                 let (Some(aa), Some(bb)) = (render(&a), render(&b)) else {
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Probe",
                         name: format!("fe-df32-probe: {label}"),
                         params: "render mode 0 and mode 2".into(),
@@ -4484,7 +4523,7 @@ impl FractadyneApp {
                 for (path, only) in [("df32 (mode 0)", 0usize), ("floatexp (mode 2)", 1usize)] {
                     let (rs, rt) = (sm[only] + sm[2], st[only] + st[2]);
                     let judged = if sn == 0 { "NOT JUDGED (no smooth samples): " } else { "" };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Probe",
                         name: format!("fe-df32-probe: {path} vs bignum where the paths differ — {label}"),
                         params: format!(
@@ -4497,7 +4536,7 @@ impl FractadyneApp {
                         pass: sn == 0 || rs as f64 >= 0.9 * sn as f64,
                     });
                 }
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Probe",
                     name: format!("fe-df32-probe: control, both paths vs bignum where they agree — {label}"),
                     params: format!("{cn} smooth samples"),
@@ -4536,7 +4575,7 @@ impl FractadyneApp {
                     k += 7;
                 }
                 let frac = if n == 0 { 1.0 } else { big as f64 / n as f64 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Numeric",
                     name: "df32 perturbation vs CPU f64 dwell".into(),
                     params: format!("seahorse, 2e4×, {} iter, n={n}", req.max_iter),
@@ -4544,7 +4583,7 @@ impl FractadyneApp {
                     threshold: "≥90% within 1 iter",
                     pass: frac < 0.10,
                 });
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Finiteness",
                     name: "dwell finite (perturbation @2e4×)".into(),
                     params: "all sampled pixels".into(),
@@ -4561,7 +4600,7 @@ impl FractadyneApp {
             b.mode = 2;
             if let (Some(aa), Some(bb)) = (render(&a), render(&b)) {
                 let (mean, frac) = compare(&aa, &bb);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Numeric",
                     name: "floatexp vs df32 perturbation".into(),
                     params: "seahorse, 1e10×".into(),
@@ -4608,7 +4647,7 @@ impl FractadyneApp {
                 let req = make(self, cx, cy, *mag); // mode chosen by the real depth selector
                 if let Some(px) = render(&req) {
                     let (checked, agree, boundary, mism) = oracle(cx, cy, *mag, req.max_iter, &px);
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Bignum oracle",
                         name: format!("naive bignum dwell vs GPU @{label}"),
                         params: format!("mode {}, {} iter, {checked} samples", req.mode, req.max_iter),
@@ -4617,7 +4656,7 @@ impl FractadyneApp {
                         pass: mism == 0 && checked > 0,
                     });
                 } else {
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Bignum oracle",
                         name: format!("naive bignum dwell vs GPU @{label}"),
                         params: "render".into(),
@@ -4677,7 +4716,7 @@ impl FractadyneApp {
                 let mean_cap = if cross_gpu { 1.0 } else { 0.5 };
                 if let (Some(aa), Some(bb)) = (render(&a), render(&b)) {
                     let (mean, frac) = compare(&aa, &bb);
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Numeric",
                         name: "floatexp vs df32 at the df32 ceiling".into(),
                         params: format!(
@@ -4710,7 +4749,7 @@ impl FractadyneApp {
                 };
                 let below = make(self, CRX, CRY, 7.0e27).mode; // → 9.3e27×
                 let above = make(self, CRX, CRY, 1.0e28).mode; // → 1.3e28×
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Numeric",
                     name: "df32→floatexp crossover brackets ~1e28×".into(),
                     params: format!(
@@ -4756,7 +4795,7 @@ impl FractadyneApp {
                                 maxd = maxd.max((ra - rb).abs() as f64);
                             }
                         }
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Series approximation",
                             name: "SA seed vs full iteration @1e30×".into(),
                             params: format!("Mandelbrot, 1e30×, skip {skip} of {} iter", on.max_iter),
@@ -4765,7 +4804,7 @@ impl FractadyneApp {
                             pass: maxd < 0.05,
                         });
                     }
-                    _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Series approximation",
                         name: "SA seed vs full iteration @1e30×".into(),
                         params: "Mandelbrot, 1e30×".into(),
@@ -4787,7 +4826,7 @@ impl FractadyneApp {
                 let req = make(self, NX, NY, 1.0e30);
                 self.render_cfg.use_bla = saved_bla;
                 self.render_cfg.series_approx = saved_sa;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Series approximation",
                     name: "SA gated off when BLA active @1e30×".into(),
                     params: format!("Mandelbrot mode {}, SA toggle on, BLA on", req.mode),
@@ -4820,7 +4859,7 @@ impl FractadyneApp {
                                 maxd = maxd.max((ra - rb).abs() as f64);
                             }
                         }
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Series approximation",
                             name: "SA seed vs full iteration @1e20× (mode 0)".into(),
                             params: format!("Mandelbrot, 1e20×, mode {mode}, skip {skip} of {} iter", on.max_iter),
@@ -4829,7 +4868,7 @@ impl FractadyneApp {
                             pass: maxd < 0.05,
                         });
                     }
-                    _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Series approximation",
                         name: "SA seed vs full iteration @1e20× (mode 0)".into(),
                         params: format!("Mandelbrot, 1e20×, mode {mode}"),
@@ -4914,7 +4953,7 @@ impl FractadyneApp {
                         }
                     }
                     let frac = (auto_dissent + no_majority) as f64 / smooth.max(1) as f64;
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Glitch",
                         name: "reference independence (3-ref majority)".into(),
                         params: "seahorse, 1e8×, auto vs 2 offset refs (smooth region)".into(),
@@ -4938,7 +4977,7 @@ impl FractadyneApp {
                 if let (Some(pa), Some(pb)) = (render(&g_auto), render(&g_bad)) {
                     let flagged = |px: &[f32]| px.iter().step_by(4).filter(|&&r| r < -1.5).count();
                     let (auto_gl, bad_gl) = (flagged(&pa), flagged(&pb));
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Glitch",
                         name: "glitch detection responds to reference quality".into(),
                         params: "seahorse, 1e8×, auto vs far-offset reference".into(),
@@ -4971,7 +5010,7 @@ impl FractadyneApp {
                             .zip(&t.pixels)
                             .filter(|(a, b)| a.to_bits() != b.to_bits())
                             .count();
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Glitch",
                             name: "chunked glitch detection is bit-identical".into(),
                             params: "seahorse, 1e8×, far-offset ref, tiled+chunked vs single".into(),
@@ -5025,7 +5064,7 @@ impl FractadyneApp {
                         for &i in &idx {
                             seen[class(f.pixels[i * 4])] += 1;
                         }
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Glitch",
                             name: "scattered-gather iterate is bit-identical".into(),
                             params: format!(
@@ -5056,7 +5095,7 @@ impl FractadyneApp {
                         device, queue, &vp, false, N, N, 40, None,
                         crate::render::CorrectionBudget::UNBOUNDED,
                     ) {
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Glitch",
                             name: "multi-reference correction resolves glitches".into(),
                             params: "seahorse, 1e8×, auto seed + correction".into(),
@@ -5102,7 +5141,7 @@ impl FractadyneApp {
                             }
                             _ => (false, "a bounded run returned None".into()),
                         };
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Glitch",
                             name: "work-boxed correction cuts deterministically".into(),
                             params: "seahorse, 1e8×, CPU budget = front + 1 pass, run twice".into(),
@@ -5134,7 +5173,7 @@ impl FractadyneApp {
                         let cor_dark = (0..n).any(|i| cor.pixels[i * 4] < 0.05);
                         let cor_bright = (0..n).any(|i| cor.pixels[i * 4] > 0.2);
                         let interior_plain = (0..n).filter(|&i| plain[i * 4] < 0.0).count();
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Glitch",
                             name: "corrected buffer colors to a valid image".into(),
                             params: "seahorse, 1e8×, render_export_corrected".into(),
@@ -5164,7 +5203,7 @@ impl FractadyneApp {
                     }
                 }
                 let mean = if n == 0 { f64::INFINITY } else { sum / n as f64 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Invariant",
                     name: "real-axis mirror symmetry".into(),
                     params: "home view (-0.5, 0)".into(),
@@ -5174,7 +5213,7 @@ impl FractadyneApp {
                 });
                 let interior = px.iter().step_by(4).any(|&r| r < 0.0);
                 let exterior = px.iter().step_by(4).any(|&r| r >= 0.0);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Invariant",
                     name: "home has interior + exterior".into(),
                     params: "home view".into(),
@@ -5245,7 +5284,7 @@ impl FractadyneApp {
                             }
                         }
                     }
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Symmetry (render)",
                         name: label.into(),
                         params: format!("origin view, span 3, {total} smooth px"),
@@ -5356,7 +5395,7 @@ impl FractadyneApp {
                         ),
                     ),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Glitch",
                     name: "a corrected export keeps its supersampling".into(),
                     params: format!("Burning Ship {mag}× at -1.755, -0.03, {N}×{N}, ss=2, mode {}, correction applies: {applies}", req2.mode),
@@ -5378,7 +5417,7 @@ impl FractadyneApp {
             for kind in FractalKind::ALL.into_iter().filter(|k| k.power_family().is_some()) {
                 match family_view(kind.formula_id(), 1.0e5, N, self.render_cfg.max_iter) {
                     Some(at) => abs_cases.push((kind, format!("{:.17}", at.0), format!("{:.17}", at.1), 1.0e5)),
-                    None => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    None => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Abs-family deep zoom",
                         name: format!("{} perturbation vs CPU", kind.name()),
                         params: String::new(),
@@ -5433,7 +5472,7 @@ impl FractadyneApp {
                     }
                     let mean = if n == 0 { f64::INFINITY } else { sum / n as f64 };
                     let frac = if n == 0 { 1.0 } else { big as f64 / n as f64 };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Abs-family deep zoom",
                         name: format!("{} perturbation vs {against}", fractal.name()),
                         params: format!("{mag:.0e}× at {cx}, {cy}, mode {} vs {against}, n={n}", pert.mode),
@@ -5480,7 +5519,7 @@ impl FractadyneApp {
                     }
                     let mean = if n == 0 { f64::INFINITY } else { sum / n as f64 };
                     let frac = if n == 0 { 1.0 } else { big as f64 / n as f64 };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Abs-family deep zoom",
                         name: format!("{} floatexp vs df32", fractal.name()),
                         params: format!("{mid_mag:.0e}×, mode 2 vs 0, n={n}"),
@@ -5516,7 +5555,7 @@ impl FractadyneApp {
                         }
                     }
                     let spread = if esc > 0 { (hi - lo) as f64 } else { 0.0 };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Abs-family deep zoom",
                         name: format!("{} deep finiteness @1e35×", fractal.name()),
                         params: format!("{deep_mag:.0e}×, mode {}", deep.mode),
@@ -5580,7 +5619,7 @@ impl FractadyneApp {
                 };
                 if let (Some(d), Some(p0), Some(p2)) = (ren(&direct), ren(&m0), ren(&m2)) {
                     let (mean0, frac0, n0) = cmp(&p0, &d);
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Phoenix deep zoom",
                         name: "Phoenix perturbation vs direct".into(),
                         params: format!("1e5×, mode 0 vs 1, n={n0}"),
@@ -5589,7 +5628,7 @@ impl FractadyneApp {
                         pass: n0 > 0 && mean0 < 0.5 && frac0 < 0.02,
                     });
                     let (mean2, frac2, n2) = cmp(&p2, &p0);
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Phoenix deep zoom",
                         name: "Phoenix floatexp vs df32".into(),
                         params: format!("1e5×, mode 2 vs 0, n={n2}"),
@@ -5649,7 +5688,7 @@ impl FractadyneApp {
                 gen.custom = built.as_ref().ok().map(|s| std::sync::Arc::new(s.clone()));
                 let name = format!("generated {} = built-in", fractal.name());
                 if let Err(e) = &built {
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name,
                         params: format!("direct, span {span}"),
@@ -5715,7 +5754,7 @@ impl FractadyneApp {
                         }
                     }
                     let px = (nn * nn) as u64;
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name: format!("{}: direct built-in = CPU interpreter", fractal.name()),
                         params: format!("direct, span {span}, {escaped} escaped px, {early} stable within 20 it"),
@@ -5734,7 +5773,7 @@ impl FractadyneApp {
                         escaped += (a[k * 4] >= 0.0) as u64;
                         differ += (a[k * 4].to_bits() != b[k * 4].to_bits()) as u64;
                     }
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name,
                         params: format!("direct, span {span}, {escaped} escaped px"),
@@ -5860,7 +5899,7 @@ impl FractadyneApp {
             ] {
                 match ir::parse::parse(src) {
                     Ok(f) => cpu_cases.push((label.into(), f, vec![], view_at, kind)),
-                    Err(e) => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    Err(e) => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name: format!("{label}: GPU = CPU interpreter"),
                         params: String::new(),
@@ -5921,8 +5960,8 @@ impl FractadyneApp {
                         ));
                     }
                     Err(e) => push_check(
-                        &mut checks,
-                        &mut last_check_t,
+                        &mut suite.checks,
+                        &mut suite.last_check_t,
                         SelfCheck {
                             category: "Custom formula (GPU)",
                             name: format!("{name} (the collection's): GPU = CPU interpreter"),
@@ -5953,7 +5992,7 @@ impl FractadyneApp {
                 let shader = match fractadyne_gpu::custom::build(&formula, &params) {
                     Ok(s) => s,
                     Err(e) => {
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Custom formula (GPU)",
                             name: format!("{label}: GPU = CPU interpreter"),
                             params: String::new(),
@@ -6072,7 +6111,7 @@ impl FractadyneApp {
                             once_worst = (disagree, label);
                         }
                     }
-                    Kind::Iterated => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    Kind::Iterated => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name: format!("{label}: GPU = CPU interpreter"),
                         params: format!("direct, span {span}, {precision:?}, {escaped} escaped px, {early} within {EARLY} it"),
@@ -6084,7 +6123,7 @@ impl FractadyneApp {
                         threshold: "<1% disagree, 0 early, >10% escaped",
                         pass: frac < 0.01 && early_bad == 0 && early > 0 && escaped * 10 > px,
                     }),
-                    Kind::Stress => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    Kind::Stress => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name: format!("{label}: overflow guard"),
                         params: format!("direct, span {span}, {precision:?}, {escaped} escaped px"),
@@ -6097,7 +6136,7 @@ impl FractadyneApp {
                         threshold: "0 non-finite, <0.1% of stable px disagree, ≥75% stable, >10% escaped",
                         pass: nonfinite == 0 && stable_bad * 1000 < stable && stable * 4 >= px * 3 && escaped * 10 > px,
                     }),
-                    Kind::Chaotic => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    Kind::Chaotic => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name: format!("{label}: GPU = CPU interpreter"),
                         params: format!("direct, span {span}, {precision:?}, {escaped} escaped px"),
@@ -6112,7 +6151,7 @@ impl FractadyneApp {
                 }
             }
             let once_frac = once_bad as f64 / once_n.max(1) as f64;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Custom formula (GPU)",
                 name: "f32-tier functions, each once: GPU = CPU interpreter".into(),
                 params: format!("10 functions, span 12, {once_escaped} of {once_n} px escaped with smooth > 0.5"),
@@ -6150,7 +6189,7 @@ impl FractadyneApp {
                 let shader = match built {
                     Ok(s) => s,
                     Err(e) => {
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Custom formula (GPU)",
                             name,
                             params: String::new(),
@@ -6178,7 +6217,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Custom formula (GPU)",
                     name,
                     params: format!("direct, span {span}, 400 iterations, 64 a pass"),
@@ -6294,8 +6333,8 @@ impl FractadyneApp {
                 match boundary(&ir::Formula::single(step), &[], third, max_iter) {
                     Some(at) => pert_twins.push((fractal, bf(at.0), bf(at.1), 1.0e6)),
                     None => push_check(
-                        &mut checks,
-                        &mut last_check_t,
+                        &mut suite.checks,
+                        &mut suite.last_check_t,
                         no_boundary(format!("generated {} perturbation = built-in", fractal.name()), third),
                     ),
                 }
@@ -6396,7 +6435,7 @@ impl FractadyneApp {
                 let (med_base, med_gen) = (median(&mut err_base), median(&mut err_gen));
                 let px = (nn * nn) as u64;
                 let allowance = 3.0 * ((base_only + gen_only) as f64).sqrt() + 3.0;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Custom formula (GPU)",
                     name: format!("generated {} perturbation = built-in", fractal.name()),
                     params: format!(
@@ -6493,7 +6532,7 @@ impl FractadyneApp {
                 // The ring formulas' tight tolerance; the others' status-and-2-iterations (above).
                 let tol = if budget > 60 { 0.01 } else { 2.0 };
                 let Some(at) = rays.iter().find_map(|&r| boundary(formula, params, r, budget)) else {
-                    push_check(&mut checks, &mut last_check_t, no_boundary(format!("{label}: perturbed GPU = CPU interpreter"), first));
+                    push_check(&mut suite.checks, &mut suite.last_check_t, no_boundary(format!("{label}: perturbed GPU = CPU interpreter"), first));
                     continue;
                 };
                 self.fractal = FractalKind::Mandelbrot;
@@ -6557,7 +6596,7 @@ impl FractadyneApp {
                         missed += (cpu >= 0.0 && cpu < budget as f64 - 10.0 && g < 0.0) as u64;
                     }
                     let frac = disagree as f64 / px as f64;
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name: if mode_text == "mode 0" {
                             format!("{label}: perturbed GPU = CPU interpreter")
@@ -6812,7 +6851,7 @@ impl FractadyneApp {
                     }
                 }
                 let Some((centre, toward, deepest)) = found else {
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name: format!("{label}: deep app pipeline = bignum"),
                         params: String::new(),
@@ -6959,7 +6998,7 @@ impl FractadyneApp {
                     };
                     let tol_text = if budget > 60 { "0.01" } else { "0.25" };
                     let app = judge(&gpu);
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name: format!("{label}: deep app pipeline = bignum at {mag:.0e}×"),
                         params: format!(
@@ -6990,7 +7029,7 @@ impl FractadyneApp {
                             && (mode != 2 || (app_passes.len() >= 2 && app_chunk_diffs == 0)),
                     });
                     let fe = judge(&fe_single);
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Custom formula (GPU)",
                         name: format!("{label}: floatexp step (mode 2 forced, df32 tail off) = bignum at {mag:.0e}×"),
                         params: format!(
@@ -7015,7 +7054,7 @@ impl FractadyneApp {
                 }
             }
             // The fallback above must not quietly drop the floatexp depth for every formula.
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Custom formula (GPU)",
                 name: "deep app pipeline reaches the floatexp depth".into(),
                 params: String::new(),
@@ -7055,7 +7094,7 @@ impl FractadyneApp {
                 // Perturbed cases sit on the formula's boundary (as (b)); direct ones at home.
                 let at = if mag > 1.0e4 { boundary(&formula, &padded, first, max_iter) } else { Some((-0.5, 0.0)) };
                 let Some(at) = at else {
-                    push_check(&mut checks, &mut last_check_t, no_boundary(format!("{label}: chunked = single pass"), first));
+                    push_check(&mut suite.checks, &mut suite.last_check_t, no_boundary(format!("{label}: chunked = single pass"), first));
                     continue;
                 };
                 self.fractal = FractalKind::Custom;
@@ -7112,7 +7151,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Custom formula (GPU)",
                     name: format!("{label}: chunked = single pass"),
                     params: format!("{mag:.0e}×, {max_iter} iter, window {window}"),
@@ -7199,7 +7238,7 @@ impl FractadyneApp {
                 }
                 _ => ("a render failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Custom formula (GPU)",
                 name: "a reference that dips below f32: custom z² + c = built-in (GitHub #5)".into(),
                 params: "validation corpus view 13, 4.9e141×, 600,000 iterations".into(),
@@ -7239,8 +7278,8 @@ impl FractadyneApp {
                         "exact"
                     };
                     push_check(
-                        &mut checks,
-                        &mut last_check_t,
+                        &mut suite.checks,
+                        &mut suite.last_check_t,
                         SelfCheck {
                             category: "Life",
                             name: o.name,
@@ -7252,7 +7291,7 @@ impl FractadyneApp {
                     );
                 }
             } else {
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Life",
                     name: "the device runs the Life stepper".into(),
                     params: "compute shaders, 7 storage buffers".into(),
@@ -7318,7 +7357,7 @@ impl FractadyneApp {
                     }
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "L-system",
                 name: "the culling walk draws what the naive turtle draws".into(),
                 params: format!("{systems} library systems, order ≤ 6, {} segments", crate::commas(&compared.to_string())),
@@ -7358,7 +7397,7 @@ impl FractadyneApp {
                         wrong.push(format!("{name} at {order}: {got:?}, not {want}"));
                     }
                 }
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "L-system",
                     name: "parametric and context-sensitive systems derive as ABOP prints them".into(),
                     params: "equation 1.7 at 4, Figure 1.30a at 2, Figure 1.31a at 5".into(),
@@ -7367,7 +7406,7 @@ impl FractadyneApp {
                     pass: wrong.is_empty(),
                 });
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "L-system",
                 name: "a home view costs what its pixels cost".into(),
                 params: "every library system framed at 600 px, the order that follows the zoom".into(),
@@ -7405,7 +7444,7 @@ impl FractadyneApp {
                     Some((m, w, d)) => (m == w && w > 100, format!("{m} of {w} segments in place to 1e-3 px ({d} drawn deep, {} shallow)", shallow.len())),
                     None => (false, "the deep tables could not be built".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "L-system",
                     name: "the Koch curve zoomed 3^100 about its end is itself".into(),
                     params: format!("order 6 at 300×200 vs order 106 at 5e47×, {p}-bit tables"),
@@ -7419,7 +7458,7 @@ impl FractadyneApp {
                     Ok(s) => (true, s),
                     Err(e) => (false, e),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "L-system",
                     name: o.name,
                     params: o.params,
@@ -7433,7 +7472,7 @@ impl FractadyneApp {
                 Ok(s) => (true, s),
                 Err(e) => (false, e),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "L-system",
                 name: "an image export is the same in tiles as whole".into(),
                 params: "mango leaf, 333×221, 2× supersampled, 64-texel tiles vs one".into(),
@@ -7486,7 +7525,7 @@ impl FractadyneApp {
                 self.fractal = fractal;
                 self.viewport = viewport;
                 self.lsystem = crate::lsystem_view::LSystemState::default();
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "L-system",
                     name: "a tour from an L-system view starts at its home and draws its end".into(),
                     params: "ABOP 1.24a at 30°, order 5, 16× in: Tour from current view, read back".into(),
@@ -7547,7 +7586,7 @@ impl FractadyneApp {
                         let v: Vec<f32> = px.iter().step_by(4).copied().collect();
                         let bad = v.iter().filter(|x| !(x.is_finite() && **x >= 0.0)).count();
                         let engaged = req.sa_skip > 0 && req.orbit_len < req.max_iter;
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Series approximation",
                             name,
                             params,
@@ -7556,7 +7595,7 @@ impl FractadyneApp {
                             pass: engaged && bad == 0,
                         });
                     }
-                    None => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    None => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Series approximation",
                         name,
                         params,
@@ -7607,7 +7646,7 @@ impl FractadyneApp {
             ] {
                 match family_view(kind.formula_id(), 1.0e7, N, self.render_cfg.max_iter) {
                     Some(at) => sa_cases.push((kind, format!("{:.17}", at.0), format!("{:.17}", at.1), true)),
-                    None => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    None => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Series approximation",
                         name: format!("{} SA no worse than SA-off vs CPU @1e7× (boundary)", kind.name()),
                         params: String::new(),
@@ -7655,7 +7694,7 @@ impl FractadyneApp {
                                 }
                             }
                         }
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Series approximation",
                             name,
                             params: format!("mode {mode}, skip {skip} of {} iter, {esc} escaped", on.max_iter),
@@ -7696,7 +7735,7 @@ impl FractadyneApp {
                         // Two draws of the same sensitive set differ by tens (226 against 242);
                         // a seed that is wrong is wrong at thousands of pixels.
                         let bound = off_wrong + off_wrong / 4 + 10;
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Series approximation",
                             name,
                             params: format!(
@@ -7711,7 +7750,7 @@ impl FractadyneApp {
                             pass: finite && esc > 0 && n_sure >= 2_000 && on_wrong <= bound,
                         });
                     }
-                    _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Series approximation",
                         name,
                         params: format!("mode {mode}, skip {skip}"),
@@ -7792,7 +7831,7 @@ impl FractadyneApp {
                             }
                         }
                     }
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "BLA",
                         name: "BLA render == non-BLA @1e30×".into(),
                         params: format!("Mandelbrot mode 2, bla_on {bla_on}, {esc} escaped / {interior} interior"),
@@ -7801,7 +7840,7 @@ impl FractadyneApp {
                         pass: mism == 0 && (esc + interior) > 0,
                     });
                 }
-                _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "BLA",
                     name: "BLA render == non-BLA @1e30×".into(),
                     params: format!("bla_on {bla_on}, mode {mode}"),
@@ -7850,7 +7889,7 @@ impl FractadyneApp {
                             }
                         }
                     }
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "BLA",
                         name: "BLA escape path == non-BLA @1e30× (boundary)".into(),
                         params: format!("seahorse boundary, mode {mode}, bla_on {bon}, {esc} escaped"),
@@ -7940,7 +7979,7 @@ impl FractadyneApp {
                             Some(fl) => (mism <= fl + fl / 4, "bla engaged and skipping, escapers>100, mismatch ≤ 1.25 × a 0.001-px shift's"),
                             None => (mism == 0, "bla engaged and skipping, escapers>100, 0 mismatch"),
                         };
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "BLA",
                             name,
                             params: format!("mode {mode}, bla_on {bon}, {skips} skips, {esc} smooth escapers"),
@@ -7952,7 +7991,7 @@ impl FractadyneApp {
                             pass: bon == 1 && mode == 2 && skips > 0 && esc > 100 && ok,
                         });
                     }
-                    _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "BLA",
                         name,
                         params: format!("mode {mode}, bla_on {bon}"),
@@ -7994,7 +8033,7 @@ impl FractadyneApp {
                         let int_a = ra.pixels.iter().step_by(4).filter(|v| **v < 0.0).count() as u64;
                         let int_b = b.iter().step_by(4).filter(|v| **v < 0.0).count() as u64;
                         let skips = ra.counters[fractadyne_gpu::CTR_BLA_SKIP];
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "BLA",
                             name,
                             params: format!("mode {}, bla_on {}, {skips} skips over {n} px", on.mode, on.bla_on),
@@ -8003,7 +8042,7 @@ impl FractadyneApp {
                             pass: on.bla_on == 1 && on.mode == 2 && int_a == n && int_b == n && skips >= 5 * n,
                         });
                     }
-                    _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "BLA",
                         name,
                         params: format!("mode {}, bla_on {}", on.mode, on.bla_on),
@@ -8294,7 +8333,7 @@ impl FractadyneApp {
                         let moved_ok = !placed || moved.is_some_and(|n| n >= chans / 20);
                         let what = if tail > 0 { "the tail" } else { "the move" };
                         let moved_txt = moved.map_or(String::new(), |n| format!("; {what} changed {n}/{chans} channels >2%"));
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "BLA",
                             name: format!("{label}: BLA-fold == non-BLA @1e30×"),
                             params: format!("bla_on {bla_on}, maxΔ {maxd:.4}{moved_txt}"),
@@ -8309,7 +8348,7 @@ impl FractadyneApp {
                             pass: maxd < 0.1 && nd < chans / 100 && moved_ok,
                         });
                     }
-                    _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "BLA",
                         name: format!("{label}: BLA-fold == non-BLA @1e30×"),
                         params: format!("bla_on {bla_on}, mode {mode}"),
@@ -8431,7 +8470,7 @@ impl FractadyneApp {
                         } else {
                             maxd < 0.1 && nd < chans / 100
                         };
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "BLA",
                             name: format!("{label}: series prefix == every iteration @1e30×"),
                             params: format!("sa_skip {skip} of orbit {orbit_len}, max_iter 20000, maxΔ {maxd:.4}{bla_alone}"),
@@ -8444,7 +8483,7 @@ impl FractadyneApp {
                             pass,
                         });
                     }
-                    _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "BLA",
                         name: format!("{label}: series prefix == every iteration @1e30×"),
                         params: format!("sa_skip {skip}, orbit {orbit_len}, bla_on {bla_on}, mode {mode}"),
@@ -8603,7 +8642,7 @@ impl FractadyneApp {
                     (Ok(_), Ok(_)) => (false, "the two G-buffers differ in size, or carry no aux plane".into()),
                     (Err(e), _) | (_, Err(e)) => (false, format!("render failed: {e}")),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Angle",
                     name: "decomposition's final angle on the live chunked walk is the one pass's, bit for bit".into(),
                     params: format!("corpus07 1.3e30x, {max_iter} iter, {LW}x{LH}, mode {}, the app's params", base.mode),
@@ -8676,7 +8715,7 @@ impl FractadyneApp {
                                 p.chunks_exact(4).map(|v| [0, 1, 2].map(|c| (v[c].clamp(0.0, 1.0) * 255.0) as u8)).collect();
                             colors.sort_unstable();
                             colors.dedup();
-                            push_check(&mut checks, &mut last_check_t, SelfCheck {
+                            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                                 category: "Angle",
                                 name,
                                 params,
@@ -8690,7 +8729,7 @@ impl FractadyneApp {
                                 pass: (bla || skip > 0) && by_accel <= by_nudge && by_nudge >= 0.05 && colors.len() > 100,
                             });
                         }
-                        _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Angle",
                             name,
                             params,
@@ -8786,7 +8825,7 @@ impl FractadyneApp {
                 let alike = shot(self, &vp, B::None, 2.0, true);
                 self.coloring.orbit_stats_override = None;
                 let moved = plain.as_ref().zip(on.as_ref()).map(|(a, b)| frame::distance(&bytes(a), &bytes(b)));
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "consistency",
                     name: format!("the {name} band texture moves Smooth's bands"),
                     params: "the seahorse valley, 0.008 wide, 320x200, strength 2".into(),
@@ -8795,7 +8834,7 @@ impl FractadyneApp {
                     pass: moved.is_some_and(|d| d >= 2.0),
                 });
                 let same = alike.as_ref().zip(zero.as_ref()).map(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "consistency",
                     name: format!("the {name} band texture at strength 0 is plain Smooth to the bit"),
                     params: "the same view; plain Smooth with the same statistic accumulated beside the count".into(),
@@ -8812,7 +8851,7 @@ impl FractadyneApp {
             self.coloring.band_texture_near = 0.0;
             let d = |x: &Option<Vec<f32>>| plain.as_ref().zip(x.as_ref()).map(|(a, b)| frame::distance(&bytes(a), &bytes(b)));
             let (d_all, d_near) = (d(&everywhere), d(&near));
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "the stripe band texture near the set moves less of the picture than everywhere".into(),
                 params: "the same view, strength 2; near: 8 px".into(),
@@ -8836,7 +8875,7 @@ impl FractadyneApp {
                 }
                 _ => (f32::INFINITY, usize::MAX, 0),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "BLA",
                 name: "the stripe band texture through BLA == every iteration @1e30×".into(),
                 params: format!("{N}x{N}, strength 2, series off; maxΔ {maxd:.4}"),
@@ -8917,7 +8956,7 @@ impl FractadyneApp {
                 let alike = shot(self, &vp, B::None, M::HardLight, 4.0, 1.0);
                 self.coloring.orbit_stats_override = None;
                 let moved = dist(&plain, &on);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "consistency",
                     name: format!("the {name} layer in hard light changes Smooth's picture"),
                     params: "the seahorse valley, 0.008 wide, 320x200, contrast 4, opacity 1".into(),
@@ -8926,7 +8965,7 @@ impl FractadyneApp {
                     pass: moved.is_some_and(|d| d >= 2.0),
                 });
                 let same = alike.as_ref().zip(none.as_ref()).map(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "consistency",
                     name: format!("the {name} layer at opacity 0 is plain Smooth to the bit"),
                     params: "the same view; plain Smooth with the same statistic accumulated beside the count".into(),
@@ -8965,7 +9004,7 @@ impl FractadyneApp {
                 }
                 pictures.push((m, shot(self, &vp, B::Stripe, m, 4.0, 1.0)));
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "every blend at the gray's middle is its formula".into(),
                 params: "the same view, the stripe layer at contrast 0 (gray 0.5), each blend against BlendMode::apply on plain Smooth's channels".into(),
@@ -8985,7 +9024,7 @@ impl FractadyneApp {
                     }
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "the five blends draw five pictures".into(),
                 params: "the same view, the stripe layer at contrast 4, opacity 1".into(),
@@ -9005,7 +9044,7 @@ impl FractadyneApp {
         // A star-shaped target the fixed layer drew white: `stat_layer_fit`.
         if want("stat-layer-fit") {
             for c in self.stat_layer_fit_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
@@ -9066,7 +9105,7 @@ impl FractadyneApp {
             for (bump, name) in [(B::Stripe, "stripe"), (B::Triangle, "triangle inequality")] {
                 let on = shot(self, &vp, bump, 6.0, false, None);
                 let moved = dist(&plain, &on);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "consistency",
                     name: format!("the {name} bump lit alone changes Smooth's picture"),
                     params: "the seahorse valley, 0.008 wide, 320x200, height 6, the relief light off".into(),
@@ -9084,7 +9123,7 @@ impl FractadyneApp {
                 self.coloring.orbit_stats_override = None;
                 same.push((lit, bits(&zero, &alike)));
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "the stripe bump at height 0 is plain Smooth to the bit, unlit and lit".into(),
                 params: "the same view; plain Smooth with the stripe accumulated beside the count".into(),
@@ -9095,7 +9134,7 @@ impl FractadyneApp {
             let relief = shot(self, &vp, B::None, 6.0, true, None);
             let bumped = shot(self, &vp, B::Stripe, 6.0, true, None);
             let d = dist(&relief, &bumped);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "the stripe bump changes the relief light's surface".into(),
                 params: "the same view, height 6, the relief light on at its settings".into(),
@@ -9114,7 +9153,7 @@ impl FractadyneApp {
                     _ => (lit, None),
                 });
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "an export with a bump is the same picture however it is tiled".into(),
                 params: format!("the same view, {w}x{h}, ss 1, the stripe bump at 6: tiles of at most 16 and of at most 40 px, the relief light off and on, pixel by pixel"),
@@ -9206,7 +9245,7 @@ impl FractadyneApp {
             let zero = shot(self, &vp, B::Stripe, 0.0, hl, None);
             let unlit = shot(self, &vp, B::Stripe, 1.0, 0.0, None);
             let same = [("amount 0", bits(&zero, &full)), ("highlight 0", bits(&unlit, &none))];
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "the stripe gloss at amount 0, or on no highlight, is the frame without it to the bit".into(),
                 params: "the seahorse valley, 0.008 wide, 320x200, the relief light with its slope from the distance; the frames without a gloss with the stripe accumulated".into(),
@@ -9218,7 +9257,7 @@ impl FractadyneApp {
             for (gloss, name) in [(B::Stripe, "stripe"), (B::Triangle, "triangle inequality")] {
                 let on = if gloss == B::Stripe { stripe.clone() } else { shot(self, &vp, gloss, 1.0, hl, None) };
                 let moved = dist(&full, &on);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "consistency",
                     name: format!("the {name} gloss changes the highlight"),
                     params: format!("the same view, amount 1, the highlight at {hl}"),
@@ -9262,7 +9301,7 @@ impl FractadyneApp {
                 }
                 _ => None,
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "the gloss weighs the highlight between none and all, linearly in the amount".into(),
                 params: "the same view, the stripe gloss at amounts 1 and 0.5 against the frames with no highlight and the whole one, channel by channel (halfway: channels the whole highlight lifts by a level or more, unclamped)".into(),
@@ -9308,7 +9347,7 @@ impl FractadyneApp {
                 }
                 _ => None,
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "the gloss weighs each pixel's highlight by its own statistic's gray".into(),
                 params: "the same view, the stripe gloss at 1: the weight read back from the frames with no, the glossed and the whole highlight, against gloss_weight of the pixel's stripe gray from the frame's lanes, where the whole highlight lifts a channel 8 levels or more".into(),
@@ -9321,7 +9360,7 @@ impl FractadyneApp {
                 (Some(a), Some(b)) if a.len() == b.len() => Some(a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| (x - y).abs() * 255.0 > 0.01)).count()),
                 _ => None,
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "an export with a gloss is the same picture however it is tiled".into(),
                 params: format!("the same view, {w}x{h}, ss 1, the stripe gloss at 1: tiles of at most 16 and of at most 40 px, pixel by pixel"),
@@ -9344,111 +9383,111 @@ impl FractadyneApp {
         // the render chooses, at a view of each render path.
         if want("count-base") {
             for c in self.count_base_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- the view's rotation (design/view-rotation.md): `view_rotation` ----
         if want("view-rotation") {
             for c in self.view_rotation_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- the orbit trap's tail forgets a hit of exactly 0: `trap_tail_zero` ----
         if want("trap-tail-zero") {
             for c in self.trap_tail_zero_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- the trap's tail past an orbit's exact repeat: `trap_tail_repeat` ----
         if want("trap-tail-repeat") {
             for c in self.trap_tail_repeat_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a trap frame's export in iteration windows: `trap_windows` ----
         if want("trap-windows") {
             for c in self.trap_windows_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a live trap frame's walk in passes, and its price: `trap_walk` ----
         if want("trap-walk") {
             for c in self.trap_walk_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a custom formula's parameters, read from the uniform: `formula_params` ----
         if want("formula-params") {
             for c in self.formula_params_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a custom formula along a slice: `formula_slice` ----
         if want("formula-slice") {
             for c in self.formula_slice_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- "Fit to view", the trap's tail fitted to a deep view: `trap_fit_view` ----
         if want("trap-fit-view") {
             for c in self.trap_fit_view_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a Julia set's basins (coloring plan D4): `basins` ----
         if want("basins") {
             for c in self.basins_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
         // ---- the inside by its period (coloring plan D3): `period-inside` ----
         if want("period-inside") {
             for c in self.period_inside_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
         // ---- a custom formula's settled orbits (design/custom-formulas.md §12): `settled-basins` ----
         if want("settled-basins") {
             for c in self.settled_basins_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
         // ---- the masses' motion (design/masses.md §18): `mass-motion` ----
         if want("mass-motion") {
             for c in self.mass_motion_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
         // ---- mirrors and lenses (design/optics.md §19): `optics` ----
         if want("optics") {
             for c in self.optics_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
         // ---- the angle colorings and the rays (coloring plan D1): `angle_colorings` ----
         if want("angle-colorings") {
             for c in self.angle_coloring_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
         // ---- the orbit's shape (coloring plan F3): `orbit_shape` ----
         if want("orbit-shape") {
             for c in self.orbit_shape_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
         if want("main-stack") {
             for c in main_stack::main_stack_checks() {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
@@ -9508,7 +9547,7 @@ impl FractadyneApp {
                 // frame without the tail (the palette's fixed rate here, not fitted: on the RTX 3080 the
                 // line 0.39 to 10.8, the point 0.02 to 4.1).
                 let pass = matches!((off, on), (Some(a), Some(b)) if b >= 2.0 && b >= 4.0 * a.max(0.5));
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "consistency",
                     name: format!("the trap's tail draws the {name} trap at the seahorse at 1e20x, flat without it"),
                     params: "320x200, 12,000 iterations, the tail 256; the frame's luminance spread".into(),
@@ -9724,8 +9763,8 @@ impl FractadyneApp {
                         Ok((o, n)) => self.coloring.set_outline(Some(o), n),
                         Err(e) => {
                             push_check(
-                                &mut checks,
-                                &mut last_check_t,
+                                &mut suite.checks,
+                                &mut suite.last_check_t,
                                 SelfCheck {
                                     category: "Trap",
                                     name: format!(
@@ -9769,7 +9808,7 @@ impl FractadyneApp {
                             p.chunks_exact(4).map(|v| [0, 1, 2].map(|c| (v[c].clamp(0.0, 1.0) * 255.0) as u8)).collect();
                         colors.sort_unstable();
                         colors.dedup();
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Trap",
                             name,
                             params,
@@ -9797,7 +9836,7 @@ impl FractadyneApp {
                             point_plain = Some(p.clone());
                         }
                     }
-                    _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Trap",
                         name,
                         params,
@@ -9870,7 +9909,7 @@ impl FractadyneApp {
                     }
                     _ => (false, "render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Trap",
                     name: "a trap turned about a pivot is the shape turned in place, its center carried round the pivot".into(),
                     params,
@@ -9982,7 +10021,7 @@ impl FractadyneApp {
                 let none_ok = ship == Err(crate::trap_cycle::NoCycle::Family)
                     && outside == Err(crate::trap_cycle::NoCycle::Outside)
                     && self.coloring.trap_place == P::DEFAULT;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Trap",
                     name: "the trap placed on the cycle at the view's center".into(),
                     params: format!(
@@ -10082,7 +10121,7 @@ impl FractadyneApp {
                                     esc_bad += usize::from(z.to_bits() != oa[4 * k + 2].to_bits());
                                 }
                             }
-                            push_check(&mut checks, &mut last_check_t, SelfCheck {
+                            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                                 category: "Trap",
                                 name,
                                 params: format!("{w}x{h}, {iters} iter, method's trap {what}; BLA {}", if bla { "engaged" } else { "off" }),
@@ -10100,7 +10139,7 @@ impl FractadyneApp {
                                     && (!deep || bla),
                             });
                         }
-                        _ => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        _ => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Trap",
                             name,
                             params: format!("{w}x{h}, {iters} iter"),
@@ -10189,7 +10228,7 @@ impl FractadyneApp {
                         }
                     }
                 }
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Consistency",
                     name: "resolution independence (N vs 3N)".into(),
                     params: format!("seahorse, 1e6×, {checked} smooth px"),
@@ -10214,7 +10253,7 @@ impl FractadyneApp {
                         }
                     }
                 }
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Consistency",
                     name: "max-iter monotonic stability".into(),
                     params: format!("seahorse, 1e6×, 500→3000 iter, {checked} escaped px"),
@@ -10249,7 +10288,7 @@ impl FractadyneApp {
                 }
                 // Reference differs between the two zooms, so an isolated boundary pixel may
                 // flip by 1 iteration; a true seam bug would differ over a large region.
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Consistency",
                     name: "zoom-sequence across direct→df32 seam".into(),
                     params: format!("seahorse, 4e3×↔1.2e4×, {checked} overlap px"),
@@ -10281,7 +10320,7 @@ impl FractadyneApp {
                 }
                 // Reference recomputed for the shifted center, so an isolated boundary pixel
                 // may flip by 1; a true offset bug would shift the whole overlap.
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Consistency",
                     name: "pan consistency".into(),
                     params: format!("seahorse, 1e6×, +{shift}px, {checked} overlap px"),
@@ -10297,7 +10336,7 @@ impl FractadyneApp {
             {
                 let identical = p1.len() == p2.len()
                     && p1.iter().zip(&p2).all(|(a, b)| a.to_bits() == b.to_bits());
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Consistency",
                     name: "render determinism (2 runs)".into(),
                     params: "seahorse, 1e6×".into(),
@@ -10340,7 +10379,7 @@ impl FractadyneApp {
                         }
                     }
                 }
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Derivative",
                     name: "distance-estimate self-consistency".into(),
                     params: format!("seahorse, 1e6×, {bnd} boundary px"),
@@ -10383,7 +10422,7 @@ impl FractadyneApp {
                     }
                     j += g;
                 }
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Derivative",
                     name: "DE lower bound (Koebe ¼)".into(),
                     params: format!("seahorse, 1e6×, {checked} sampled exterior px"),
@@ -10419,7 +10458,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::render_iter(device, queue, &req) {
                     Ok(r) => {
                         let c = &r.counters;
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Counters",
                             name: "BLA skips fire @1e30× (execution proof)".into(),
                             params: format!("bla_on={} iter={}", req.bla_on, req.max_iter),
@@ -10435,7 +10474,7 @@ impl FractadyneApp {
                     }
                     Err(e) => {
                         crate::harness::selftest::gpu_error(&e, "render_iter");
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Counters",
                             name: "BLA skips fire @1e30× (execution proof)".into(),
                             params: String::new(),
@@ -10467,7 +10506,7 @@ impl FractadyneApp {
                 match fractadyne_gpu::render_iter(device, queue, &req) {
                     Ok(r) => {
                         let c = &r.counters;
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Counters",
                             name: "extended-range samples + rebases fire on a dip orbit @1.2e148×".into(),
                             params: format!("orbit_len={} render_iter=20000 sa=off bla=off", req.orbit_len),
@@ -10484,7 +10523,7 @@ impl FractadyneApp {
                     }
                     Err(e) => {
                         crate::harness::selftest::gpu_error(&e, "render_iter");
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Counters",
                             name: "extended-range samples + rebases fire on a dip orbit @1.2e148×".into(),
                             params: String::new(),
@@ -10506,15 +10545,15 @@ impl FractadyneApp {
         // against each known answer, so external validation is one command. A missing file
         // is a FAILED check, not a silent skip (D2.6/F12): the check count must not vary
         // with the working directory.
-        let catalog_path = anchored("validation/catalog.toml");
-        // A read FAILURE (not just not-found) is also a FAILED check, not a silent skip
-        // (D2.6/F12): on Windows a sharing violation / ACL denial makes exists() pass while
-        // the read errors — the category must not vanish and let the suite report OK.
-        let catalog_text = if want("catalog") {
-            match std::fs::read_to_string(&catalog_path) {
+        if want("catalog") {
+            let catalog_path = anchored("validation/catalog.toml");
+            // A read FAILURE (not just not-found) is also a FAILED check, not a silent skip
+            // (D2.6/F12): on Windows a sharing violation / ACL denial makes exists() pass while
+            // the read errors — the category must not vanish and let the suite report OK.
+            let catalog_text = match std::fs::read_to_string(&catalog_path) {
                 Ok(t) => Some(t),
                 Err(e) => {
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Catalog",
                         name: "load validation/catalog.toml".into(),
                         params: format!("{}", catalog_path.display()),
@@ -10526,90 +10565,88 @@ impl FractadyneApp {
                     });
                     None
                 }
-            }
-        } else {
-            None
-        };
-        if let Some(text) = catalog_text {
-            match toml::from_str::<Catalog>(&text) {
-                Ok(cat) => {
-                    for e in &cat.nucleus {
-                        let formula = e.fractal.as_deref()
-                            .and_then(FractalKind::from_name)
-                            .map_or(0, |k| k.formula_id());
-                        let (Some(sx), Some(sy)) =
-                            (fractadyne_core::parse_bf(&e.center_x), fractadyne_core::parse_bf(&e.center_y))
-                        else {
-                            continue;
-                        };
-                        match fractadyne_core::find_nucleus(&[sx, sy], e.zoom.log2(), formula, 100_000) {
-                            Some(n) => {
-                                let mut pass = n.period == e.period;
-                                let mut detail = format!("period {} (want {})", n.period, e.period);
-                                if let (Some(nx), Some(ny)) = (&e.nucleus_x, &e.nucleus_y) {
-                                    if let (Some(ex), Some(ey)) =
-                                        (fractadyne_core::parse_bf(nx), fractadyne_core::parse_bf(ny))
-                                    {
-                                        let prec = fractadyne_core::precision_for_magnification(e.zoom * 1.0e3);
-                                        let dx = fractadyne_core::sub_f64(&n.cx, &ex, prec);
-                                        let dy = fractadyne_core::sub_f64(&n.cy, &ey, prec);
-                                        let dist = (dx * dx + dy * dy).sqrt();
-                                        let tol = (1.0e-10 / e.zoom).max(1.0e-25);
-                                        pass = pass && dist < tol;
-                                        detail = format!("{detail}, nucleus Δ={dist:.1e}");
+            };
+            if let Some(text) = catalog_text {
+                match toml::from_str::<Catalog>(&text) {
+                    Ok(cat) => {
+                        for e in &cat.nucleus {
+                            let formula = e.fractal.as_deref()
+                                .and_then(FractalKind::from_name)
+                                .map_or(0, |k| k.formula_id());
+                            let (Some(sx), Some(sy)) =
+                                (fractadyne_core::parse_bf(&e.center_x), fractadyne_core::parse_bf(&e.center_y))
+                            else {
+                                continue;
+                            };
+                            match fractadyne_core::find_nucleus(&[sx, sy], e.zoom.log2(), formula, 100_000) {
+                                Some(n) => {
+                                    let mut pass = n.period == e.period;
+                                    let mut detail = format!("period {} (want {})", n.period, e.period);
+                                    if let (Some(nx), Some(ny)) = (&e.nucleus_x, &e.nucleus_y) {
+                                        if let (Some(ex), Some(ey)) =
+                                            (fractadyne_core::parse_bf(nx), fractadyne_core::parse_bf(ny))
+                                        {
+                                            let prec = fractadyne_core::precision_for_magnification(e.zoom * 1.0e3);
+                                            let dx = fractadyne_core::sub_f64(&n.cx, &ex, prec);
+                                            let dy = fractadyne_core::sub_f64(&n.cy, &ey, prec);
+                                            let dist = (dx * dx + dy * dy).sqrt();
+                                            let tol = (1.0e-10 / e.zoom).max(1.0e-25);
+                                            pass = pass && dist < tol;
+                                            detail = format!("{detail}, nucleus Δ={dist:.1e}");
+                                        }
                                     }
+                                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
+                                        category: "Catalog",
+                                        name: e.name.clone(),
+                                        params: format!("zoom {:.0e}", e.zoom),
+                                        result: detail,
+                                        threshold: "period + nucleus",
+                                        pass,
+                                    });
                                 }
-                                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                                None => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                                     category: "Catalog",
                                     name: e.name.clone(),
-                                    params: format!("zoom {:.0e}", e.zoom),
-                                    result: detail,
+                                    params: "find_nucleus".into(),
+                                    result: "no nucleus found".into(),
                                     threshold: "period + nucleus",
-                                    pass,
-                                });
+                                    pass: false,
+                                }),
                             }
-                            None => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        }
+                        // Membership: the independent arbitrary-precision oracle decides whether the
+                        // (full-precision) point is interior, and must match the catalog's known
+                        // answer. (GPU-vs-oracle agreement over full views is covered by the oracle
+                        // battery; a 1×1 render at the exact δc=0 center is an unrepresentative edge
+                        // case.) Precision is generous so deep points aren't truncated.
+                        let prec = fractadyne_core::precision_for_magnification(1.0e40);
+                        for e in &cat.membership {
+                            let (Some(cx), Some(cy)) =
+                                (fractadyne_core::parse_bf(&e.center_x), fractadyne_core::parse_bf(&e.center_y))
+                            else {
+                                continue;
+                            };
+                            let oracle_interior =
+                                fractadyne_core::naive_dwell_bf(&cx, &cy, 200_000, 65536.0, prec).is_none();
+                            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                                 category: "Catalog",
                                 name: e.name.clone(),
-                                params: "find_nucleus".into(),
-                                result: "no nucleus found".into(),
-                                threshold: "period + nucleus",
-                                pass: false,
-                            }),
+                                params: format!("interior expected {}", e.interior),
+                                result: format!("oracle says interior={oracle_interior}"),
+                                threshold: "matches catalog",
+                                pass: oracle_interior == e.interior,
+                            });
                         }
                     }
-                    // Membership: the independent arbitrary-precision oracle decides whether the
-                    // (full-precision) point is interior, and must match the catalog's known
-                    // answer. (GPU-vs-oracle agreement over full views is covered by the oracle
-                    // battery; a 1×1 render at the exact δc=0 center is an unrepresentative edge
-                    // case.) Precision is generous so deep points aren't truncated.
-                    let prec = fractadyne_core::precision_for_magnification(1.0e40);
-                    for e in &cat.membership {
-                        let (Some(cx), Some(cy)) =
-                            (fractadyne_core::parse_bf(&e.center_x), fractadyne_core::parse_bf(&e.center_y))
-                        else {
-                            continue;
-                        };
-                        let oracle_interior =
-                            fractadyne_core::naive_dwell_bf(&cx, &cy, 200_000, 65536.0, prec).is_none();
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
-                            category: "Catalog",
-                            name: e.name.clone(),
-                            params: format!("interior expected {}", e.interior),
-                            result: format!("oracle says interior={oracle_interior}"),
-                            threshold: "matches catalog",
-                            pass: oracle_interior == e.interior,
-                        });
-                    }
+                    Err(err) => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
+                        category: "Catalog",
+                        name: "parse validation/catalog.toml".into(),
+                        params: "TOML".into(),
+                        result: format!("parse error: {err}"),
+                        threshold: "valid",
+                        pass: false,
+                    }),
                 }
-                Err(err) => push_check(&mut checks, &mut last_check_t, SelfCheck {
-                    category: "Catalog",
-                    name: "parse validation/catalog.toml".into(),
-                    params: "TOML".into(),
-                    result: format!("parse error: {err}"),
-                    threshold: "valid",
-                    pass: false,
-                }),
             }
         }
 
@@ -10714,7 +10751,7 @@ impl FractadyneApp {
             let (arm_w, arm_h, arm_ss, arm_iter) = build(self);
             let arm_steps =
                 (arm_w as u64) * (arm_h as u64) * (arm_ss as u64).pow(2) * arm_iter as u64;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Live budget",
                 name: "unmeasured budget bounds the FIRST dispatch".into(),
                 params: format!("{}×{} panel, {ITER} iter, fe_budget=0", PANEL[0], PANEL[1]),
@@ -10732,7 +10769,7 @@ impl FractadyneApp {
                 best_w = best_w.max(w);
             }
             let frac = best_w as f64 / PANEL[0] as f64;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Live budget",
                 name: "unmeasured budget does NOT bind settled resolution".into(),
                 params: format!("{}×{} panel, {ITER} iter, fe_budget=0", PANEL[0], PANEL[1]),
@@ -10752,7 +10789,7 @@ impl FractadyneApp {
             // threshold in this suite, every golden and every blessed baseline assumes the
             // defaults. A run with an override is measuring a build nobody ships, so say so here
             // rather than letting the summary read as a clean bill of health.
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Live budget",
                 name: "tunables are stock (no --set overrides)".into(),
                 params: "the suite's thresholds, goldens and baselines all assume the defaults"
@@ -10769,7 +10806,7 @@ impl FractadyneApp {
             // sets — not a flag, an env var or a config field, any of which can disagree with what
             // actually ran. `MIXED` fails: one suite must not be half-credited to two backends.
             let backends = fractadyne_core::observed_backends();
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Live budget",
                 name: "one bignum backend produced this run".into(),
                 params: "goldens and baselines are the output of a single arithmetic backend"
@@ -10850,7 +10887,7 @@ impl FractadyneApp {
                     deep_best = deep_best.max(deep_build(self, DEEP_ITER).0[0]);
                 }
                 let deep_frac = deep_best as f64 / DEEP[0] as f64;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Live budget",
                     name: "tile allowance does NOT bind settled resolution".into(),
                     params: format!(
@@ -10909,7 +10946,7 @@ impl FractadyneApp {
                         break;
                     }
                 }
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Live budget",
                     name: "a completed tiled settle REVEALS (present gate drops)".into(),
                     params: format!(
@@ -10980,7 +11017,7 @@ impl FractadyneApp {
                     }
                 }
                 let within_one_budget = worst_pass_steps <= FIELD_BUDGET;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Live budget",
                     name: "a growing chunk band license never outgrows one dispatch budget".into(),
                     params: format!(
@@ -11065,7 +11102,7 @@ impl FractadyneApp {
                         });
                         disp = disp.max(d);
                     }
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Live budget",
                         name: "a settled chunked pass stays inside ONE dispatch budget".into(),
                         params: format!(
@@ -11176,7 +11213,7 @@ impl FractadyneApp {
                         }
                     }
                     let recovered = back_learned && grown > stale_adm.saturating_mul(4);
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Live budget",
                         name: "a STALE budget chunks inside the admission, and recovers".into(),
                         params: format!(
@@ -11230,7 +11267,7 @@ impl FractadyneApp {
                     PANEL, 0, None,
                 )
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Live budget",
                 name: "explicit iteration count honoured verbatim".into(),
                 params: "auto off, 10,000,000 iterations, direct mode @10×".into(),
@@ -11287,7 +11324,7 @@ impl FractadyneApp {
             self.perf.witness_pending[0] = saved.6;
             let floor_ok = matches!(at_floor, Some(crate::render::RetreatOutcome::NoActuatorReachable { .. }));
             let control_ok = matches!(control, Some(crate::render::RetreatOutcome::Applied { from, to }) if to < from);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Live budget",
                 name: "a retreat that reaches nothing says so".into(),
                 params: format!(
@@ -11304,49 +11341,49 @@ impl FractadyneApp {
         // ---- a worker draws every family as the window does: `worker_families` ----
         if want("worker-families") {
             for c in self.worker_family_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a walk whose state another calculation freed starts again: `walk_state` ----
         if want("walk-state") {
             for c in self.walk_state_checks() {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a pinned refresh stops before a pass on other values than its own: `value_stop` ----
         if want("value-stop") {
             for c in self.value_stop_checks() {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a moving deep view draws one set of values, by its own reference: `value_drawn` ----
         if want("value-drawn") {
             for c in self.value_drawn_checks() {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a drag whose frames are slow, so that it is taken as stopped: `value_false_stop` ----
         if want("value-false-stop") {
             for c in self.value_false_stop_checks() {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- stage 3: a moving deep view draws the values it is at, with a made-up GPU: `value_motion` ----
         if want("value-motion") {
             for c in self.value_motion_checks() {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
         // ---- a held picture is placed by the view that drew it, direct or deep: `hold_view` ----
         if want("hold-view") {
             for c in self.hold_view_checks() {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
@@ -11399,7 +11436,7 @@ impl FractadyneApp {
                     ),
                     Err(e) => (format!("could not render: {e}"), false),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Zoom video",
                     name: format!("a {regime} strip matches the oracle where the geometry puts it"),
                     params: format!(
@@ -11434,7 +11471,7 @@ impl FractadyneApp {
                 ),
                 Err(e) => (format!("could not render: {e}"), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Zoom video",
                 name: "a df32-band strip with BLA is the strip without it".into(),
                 params: format!("strip {k} of a dive into ({SX}, {SY}), 160x90 frames from 1x, cap {cap}, on the dive's reference"),
@@ -11480,7 +11517,7 @@ impl FractadyneApp {
                 ),
                 Err(e) => (format!("could not assemble: {e}"), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Zoom video",
                 name: "an assembled frame reads the texel the geometry names".into(),
                 params: "synthetic strips (each texel holds its own number, and its number over 2^24 as its angle) of a 96x54 dive, 24 strips; frames at 2^0, 2^2.37, 2^7.5, 2^11.91 turned 0.137, 2^18.25 and past the end, each at 1x1 and 2x2 samples, the window's strips whole and in 3 pieces (116, 116, 114 texels), each without and with the angle"
@@ -11511,7 +11548,7 @@ impl FractadyneApp {
                 ),
                 Err(e) => (format!("could not assemble: {e}"), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Zoom video",
                 name: "a window holding only what the colouring reads, in pieces, makes the same frames".into(),
                 params: format!("a dive into ({SX}, {SY}), 160x90 frames from 1x to 2^12, cap 2000; frames at 2^0, 2^3.3, 2^7.9 turned 0.21 and 2^12, smooth and distance coloring with and without glow and relief, smooth with the palette point sampled and anti-aliased, edge shading under a point-sampled smooth and under distance, equipotential lines under a point-sampled smooth, the relief's slope from the distance with a highlight under a point-sampled smooth; and by the final angle: Angle phase, Binary decomposition and the rays over smooth, and decomposition, each with the palette anti-aliased and point sampled; each in the window `WindowTexels::for_request` gives it (with the angle where `WindowLayout::reads_angle`); strips in 3 pieces (193, 193, 191)"),
@@ -11523,7 +11560,7 @@ impl FractadyneApp {
             match self.assemble_flat_check(device, queue, SX, SY, (160, 90), 20.0, 3_000, &depths) {
                 Ok(v) => {
                     for c in v {
-                        push_check(&mut checks, &mut last_check_t, SelfCheck {
+                        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                             category: "Zoom video",
                             name: format!("an assembled frame at 2^{} is the flat render's picture", c.log2mag),
                             params: format!("a dive into ({SX}, {SY}), 160x90 frames from 1x to 2^20, cap 3000, 1x1 samples"),
@@ -11545,7 +11582,7 @@ impl FractadyneApp {
                         });
                     }
                 }
-                Err(e) => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                Err(e) => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Zoom video",
                     name: "an assembled frame is the flat render's picture".into(),
                     params: format!("a dive into ({SX}, {SY}), 160x90 frames from 1x to 2^20"),
@@ -11600,7 +11637,7 @@ impl FractadyneApp {
                     (named || reachable) && after == Ok(true),
                 )
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Zoom video",
                 name: "a strip window the card cannot hold is an error, not a crash".into(),
                 params: format!("{layers} strips of {w}x{rows} (twice the card's memory)"),
@@ -11653,7 +11690,7 @@ impl FractadyneApp {
                 results.push(format!("{name}: {} {}", if moved { "set aside" } else { "kept" }, if notice { "(notice)" } else { "" }));
             }
             (self.render_cfg.max_iter, self.render_cfg.auto_iter, self.dialogs.iteration_quarantine) = saved;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Settings",
                 name: "a relaunch sets a lethal iteration setting aside, and says so".into(),
                 params: "four previous-session outcomes, through apply_session_outcome".into(),
@@ -11703,7 +11740,7 @@ impl FractadyneApp {
             self.render_cfg.max_iter = saved_iter;
             self.render_cfg.auto_iter = saved_auto;
             let pass = starved.is_some_and(|s| s > 0.99) && resolved.is_some_and(|r| r < 0.10);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Iter-budget",
                 name: "probe reach resolves a starved spar".into(),
                 params: format!("3.3e61× three-spar, cap {base} → reach {reach}"),
@@ -11744,7 +11781,7 @@ impl FractadyneApp {
             if home.abs() > 1.0e-9 {
                 bad.push(format!("period-1 frames at 2^{home:.6}, want 2^0"));
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "NR-zoom",
                 name: "atom size vs exactly-known components".into(),
                 params: "period 1, 2 + home-view identity".into(),
@@ -11790,7 +11827,7 @@ impl FractadyneApp {
                         && (sz + 50.5).abs() < 0.5
                         && residual.is_some_and(|r| r < sz - 100.0)
                         && moved < sz.exp2() * 1.0e-3;
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "NR-zoom",
                         name: "deep minibrot: size, framing, center accuracy".into(),
                         params: format!("seahorse 1e6× → period {}", n.period),
@@ -11803,7 +11840,7 @@ impl FractadyneApp {
                         pass,
                     });
                 }
-                None => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                None => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "NR-zoom",
                     name: "deep minibrot: size, framing, center accuracy".into(),
                     params: "seahorse 1e6×".into(),
@@ -11841,7 +11878,7 @@ impl FractadyneApp {
                     None => bad.push(format!("{name}: no multiplier")),
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "NR-zoom",
                 name: "Misiurewicz multiplier vs closed forms".into(),
                 params: "c=-2 (lambda=4), c=i (lambda=4(1+i))".into(),
@@ -11883,7 +11920,7 @@ impl FractadyneApp {
                 78,     // the observed scoring precision — deep inside the cliff
             );
             let picked_centre = pick[0] == cx && pick[1] == cy;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "RefPick",
                 name: "cliff rescue picks the surviving centre".into(),
                 params: "three-spar @2^14, ask 13607, scored @78 bits".into(),
@@ -11908,7 +11945,7 @@ impl FractadyneApp {
                 286,
             );
             let picked_centre2 = pick2[0] == cx && pick2[1] == cy;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "RefPick",
                 name: "healthy pick unchanged (no rescue)".into(),
                 params: "same view, scored @286 bits".into(),
@@ -11932,7 +11969,7 @@ impl FractadyneApp {
                     None => bad.push(format!("{src} → rejected")),
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Coords",
                 name: "exact rational entry".into(),
                 params: format!("{} expressions", exact.len()),
@@ -11958,7 +11995,7 @@ impl FractadyneApp {
                     }
                     None => (false, false, 1.0),
                 };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Coords",
                 name: "complex rational (37+16i)/100".into(),
                 params: format!("{prec}-bit floor"),
@@ -11975,7 +12012,7 @@ impl FractadyneApp {
                 .copied()
                 .filter(|s| fractadyne_core::parse_bf(s).is_some())
                 .collect();
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Coords",
                 name: "malformed coordinates rejected".into(),
                 params: format!("{} inputs", malformed.len()),
@@ -12019,7 +12056,7 @@ impl FractadyneApp {
                 .copied()
                 .filter(|s| fractadyne_core::parse_complex_prec(s, 64).is_some())
                 .collect();
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Coords",
                 name: "expression functions & constants".into(),
                 params: format!("{} identities, {} refusals, {prec}-bit floor", idents.len(), refuse.len()),
@@ -12034,7 +12071,7 @@ impl FractadyneApp {
 
             // Full-precision decimal round-trip must be untouched by the expression path.
             let deep = fractadyne_core::deep_roundtrip_bits(4096);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Coords",
                 name: "deep decimal round-trip intact".into(),
                 params: "4096-bit coordinate".into(),
@@ -12077,7 +12114,7 @@ impl FractadyneApp {
                     None => bad.push(format!("{name}: no nucleus")),
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Curated",
                 name: "deep minibrot menu entries re-solve to their period".into(),
                 params: format!("{} nucleus entries", crate::FAMOUS_DEEP_NUCLEI.len()),
@@ -12122,7 +12159,7 @@ impl FractadyneApp {
                     None => mbad.push(format!("{name}: not detected")),
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Curated",
                 name: "Misiurewicz menu entries re-derive their (k,p)".into(),
                 params: format!("{} points", crate::MISIUREWICZ_POI.len()),
@@ -12159,7 +12196,7 @@ impl FractadyneApp {
                     Err(e) => bad.push(format!("{name}: {}", e.lines().next().unwrap_or(&e))),
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "shipped tours resolve".into(),
                 params: format!("{} scripts", TOURS.len()),
@@ -12198,7 +12235,7 @@ impl FractadyneApp {
                 when = format!("hold@2s=1e{held:.1}, mid@4s=1e{mid:.3}, end=1e{end:.1}");
                 budget = format!(", iter mid={mid_iter} end={end_iter}");
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "absolute times + geometric iteration ramp".into(),
                 params: "hold 0–2s, glide 2–6s to 1e12×".into(),
@@ -12229,7 +12266,7 @@ impl FractadyneApp {
                     }
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "export size presets round-trip through the aspect model".into(),
                 params: format!("{} presets", crate::STANDARD_SIZES.len()),
@@ -12255,7 +12292,7 @@ impl FractadyneApp {
             // not the shallowest, and is not blocked by the still-building slot at 101.5.
             let leapt = crate::render::prefetch_reached(102.0, &slots);
             let hold_ok = early.is_none() && arrived == Some(0) && leapt == Some(3);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "lookahead holds slots the dive hasn't reached".into(),
                 params: "queue at +0.5/+1.0/+1.5(building)/+2.0 octaves".into(),
@@ -12274,7 +12311,7 @@ impl FractadyneApp {
                 crate::render::prefetch_slots_for(oct(2.0)),
                 crate::render::prefetch_slots_for(oct(4.0)),
             );
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "interactive lookahead queue scales with zoom rate".into(),
                 params: format!("zoom rate 1×/2×/4× · runway {}s", crate::PREFETCH_RUNWAY_S),
@@ -12289,7 +12326,7 @@ impl FractadyneApp {
             let deep_l10 = crate::scripting::parse_tour_text(DEEP)
                 .map(|pb| pb.sample(0.0).logmag / std::f64::consts::LN_10)
                 .unwrap_or(0.0);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "deep zoom string survives f64 range".into(),
                 params: "zoom = \"3.0938e1216\"".into(),
@@ -12319,7 +12356,7 @@ impl FractadyneApp {
                 .filter(|(_, s)| crate::scripting::parse_tour_text(s).is_ok())
                 .map(|(n, _)| *n)
                 .collect();
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "malformed scripts rejected".into(),
                 params: format!("{} scripts", bad_scripts.len()),
@@ -12353,7 +12390,7 @@ impl FractadyneApp {
             )
             .map(|pb| pb.pace == crate::scripting::Pace::Adaptive)
             .unwrap_or(false);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "playback pacing".into(),
                 params: "pace = settled / default".into(),
@@ -12418,7 +12455,7 @@ impl FractadyneApp {
                 }
                 Err(e) => (false, e.lines().next().unwrap_or("error").to_string()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "palette definition + morph".into(),
                 params: "custom stops → Ember over 2s".into(),
@@ -12455,7 +12492,7 @@ impl FractadyneApp {
                     Err(e) => (false, e.lines().next().unwrap_or("error").to_string()),
                 };
                 (self.viewport, self.render_cfg.max_iter) = saved;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Script",
                     name: "generated dive script round-trips".into(),
                     params: format!("\"Script to current view\" at 2^{octaves}× (1e{want_l10:.0}×)"),
@@ -12501,7 +12538,7 @@ zoom = \"1e94\"
                 }
                 _ => (1.0, false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "shallow keyframe keeps deep-neighbour precision".into(),
                 params: "rational center on a 1e8× keyframe, tour reaches 1e94×".into(),
@@ -12532,7 +12569,7 @@ zoom = \"1e94\"
                 ),
                 _ => (false, "segment lookup failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "segment lookup".into(),
                 params: "grand-tour chapters".into(),
@@ -12575,7 +12612,7 @@ zoom = \"1e94\"
                 && (cx + 0.743643887037151).abs() < 1.0e-12
                 && pal_back == pal
                 && blob.contains("\npalette_id=matariki\n");
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "metadata round-trips a deep view".into(),
                 params: "serialize → scramble → load".into(),
@@ -12624,7 +12661,7 @@ zoom = \"1e94\"
                 let rate_ok = (rate8 * 8.0 - rate1).abs() <= 1.0e-6 * rate1;
                 (self.coloring.iter_div, self.coloring.color_method, self.coloring.normalize_fit) =
                     (div_was, method_was, fit_was);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "a view carries its iteration divisor".into(),
                     params: "iter_div 8 → scramble → load; 1; an older view; a bare location; 0 and 99999".into(),
@@ -12665,7 +12702,7 @@ zoom = \"1e94\"
                 let rb = self.load_view_metadata(&broken);
                 let refused = self.fractal == FractalKind::Mandelbrot
                     && rb.problems.iter().any(|p| p.contains("does not compile"));
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "a_custom_view_round_trips_its_formula".into(),
                     params: "Custom view → scramble → load; then a broken formula line".into(),
@@ -12698,7 +12735,7 @@ zoom = \"1e94\"
                 let later = blob.lines().map(|l| if l.starts_with("generation=") { "generation=500" } else { l }).collect::<Vec<_>>().join("\n");
                 let rl = self.load_view_metadata(&later);
                 let runs_on = rl.note().is_none() && self.life.target == 500 && self.life.loaded.generation() == 37;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "a_life_view_round_trips_its_universe".into(),
                     params: "Life view (Star Wars, 3 states, x < 0) → scramble → load; then generation=500".into(),
@@ -12716,7 +12753,7 @@ zoom = \"1e94\"
                     && self.fractal == FractalKind::Mandelbrot
                     && self.life.loaded.cells() == want
                     && self.life.loaded.rule().canonical() == "B2/S345/C4";
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "the session keeps the Life universe".into(),
                     params: "life_lines → scramble → apply (not shown)".into(),
@@ -12753,7 +12790,7 @@ zoom = \"1e94\"
                     && l.angle == Some(61.5)
                     && l.width == 2.5
                     && l.colour == Some(fractadyne_core::lsystem::Colouring::Heading);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "an_lsystem_view_round_trips_its_system".into(),
                     params: "L-system view (every command, order 5, angle 61.5°, width 2.5, heading colors) → scramble → load".into(),
@@ -12766,7 +12803,7 @@ zoom = \"1e94\"
                 self.fractal = FractalKind::Mandelbrot;
                 let restored = self.apply_lsystem_lines(&saved, false);
                 let kept = restored.is_ok() && self.fractal == FractalKind::Mandelbrot && self.lsystem.system == want;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "the session keeps the L-system".into(),
                     params: "lsystem_lines → scramble → apply (not shown)".into(),
@@ -12847,7 +12884,7 @@ zoom = \"1e94\"
                 let unwritten = !self.view_metadata().contains("julia_c_re=");
                 self.julia_c = c_was;
                 (self.dual, self.julia_mode, self.julia_c, self.dual_split, self.viewport, self.julia_viewport) = saved;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "a dual view carries both panes".into(),
                     params: "dual view → scramble → load; Separate export; a pressed view; NaN zoom and inf constant".into(),
@@ -12887,7 +12924,7 @@ zoom = \"1e94\"
                     }
                 }
                 let _ = std::fs::remove_dir_all(&dir);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "an imported location keeps its iteration count".into(),
                     params: ".kfr and Imagina text files asking 800,000, 5,000,000 and 20 iterations".into(),
@@ -12959,7 +12996,7 @@ zoom = \"1e94\"
                 };
                 self.fractal = FractalKind::Mandelbrot;
                 let plain1 = self.view_metadata().lines().any(|l| l == "format_version=1");
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "a_custom_view_travels_in_every_format".into(),
                     params: "formula with a √ / é / emoji comment: view text, PNG, EXR, JPG, AVIF, GIF, tour".into(),
@@ -12997,7 +13034,7 @@ zoom = \"1e94\"
             )).abs();
             let expr_rt_ok =
                 xr.note().is_none() && has_expr_key && self.center_expr.is_some() && x_err < 1.0e-30;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "coordinate expression round-trips".into(),
                 params: "center_re_expr=1/3 → save → scramble → load".into(),
@@ -13032,7 +13069,7 @@ zoom = \"1e94\"
             // A shallow decimal center sits ~1e-10 from 1/3, and a dropped offset ~1e-40 away — both
             // far above these bars, so a regression to either shows up here.
             let deep_ok = deep_err < 1.0e-40 && off_err < 1.0e-60;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "expression re-derived at view precision + offset".into(),
                 params: "deep view, 10-digit center_re, exact expr; anchor + 1e-40 offset".into(),
@@ -13069,7 +13106,7 @@ zoom = \"1e94\"
             self.refresh_center_expr();
             let held = self.center_expr.is_some()
                 && fractadyne_core::bf_sub(&self.viewport.center_x, &moved, 700).is_zero();
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "live zoom re-derives on-point, holds off-point".into(),
                 params: "on-point deep zoom, then pan; refresh_center_expr()".into(),
@@ -13099,7 +13136,7 @@ zoom = \"1e94\"
                 poi_all_expr &=
                     crate::CenterExpr::capture(re, im, z0.clone(), z0.clone(), 64).is_some();
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "exact bulb-root expressions land on the cardioid".into(),
                 params: format!("{} EXPRESSION_POI entries; |2z| at each", crate::EXPRESSION_POI.len()),
@@ -13112,7 +13149,7 @@ zoom = \"1e94\"
             // A newer format_version must be detected (not silently consumed).
             let newer = "app=Fractadyne\nformat_version=999\ncenter_re=-0.5\ncenter_im=0\nupp_log2=-3\n";
             let nr = self.load_view_metadata(newer);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "newer format_version flagged".into(),
                 params: "format_version=999".into(),
@@ -13136,7 +13173,7 @@ zoom = \"1e94\"
                 // ⭐The report now names the LINE too ("bogus_field (line 10)"), so match the
                 // key rather than the whole rendered string.
                 && hr.unknown.iter().any(|u| u.starts_with("bogus_field"));
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "hostile fields clamped + reported".into(),
                 params: "upp_log2=-1e30, max_iter=4e9, aa=9999, cycle=inf, bogus_field".into(),
@@ -13215,7 +13252,7 @@ zoom = \"1e94\"
                 });
             let embed_ok = cr.note().is_none() && same && self.coloring.use_custom_palette
                 && !self.coloring.custom_palette.is_empty();
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "custom gradient round-trips in the view".into(),
                 params: "2 segments: off-center mid, Bézier blend, HSV space, alpha".into(),
@@ -13244,7 +13281,7 @@ zoom = \"1e94\"
                 .map(|(k, _)| k.to_string())
                 .filter(|k| !crate::export::KNOWN_VIEW_KEYS.contains(&k.as_str()))
                 .collect();
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "every emitted key is a known key".into(),
                 params: format!("{} keys written", cblob.lines().count()),
@@ -13263,7 +13300,7 @@ zoom = \"1e94\"
             self.coloring.use_custom_palette = false;
             let preset_blob = self.view_metadata();
             let absent = !preset_blob.contains("palette_custom");
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "preset views carry no embedded gradient".into(),
                 params: "use_custom_palette = false".into(),
@@ -13281,7 +13318,7 @@ zoom = \"1e94\"
             let br = self.load_view_metadata(bad);
             let kept = self.coloring.custom_segments == rich
                 && br.clamped.contains(&"custom palette");
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "a corrupt gradient is refused, not applied".into(),
                 params: "palette_custom spanning 0.3..0.9".into(),
@@ -13307,7 +13344,7 @@ zoom = \"1e94\"
         if want("display") {
             // Zoom mantissa is space-grouped in 5s; exponent untouched.
             let zg = crate::group_sci_mantissa("3.38050027227e15");
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Formatting",
                 name: "zoom mantissa grouped".into(),
                 params: "3.38050027227e15".into(),
@@ -13321,7 +13358,7 @@ zoom = \"1e94\"
             let ds = crate::fmt_coord_deep(&deep, 100.0);
             let short = crate::fmt_coord_deep(&fractadyne_core::parse_bf("-0.5").unwrap(), 1.0);
             let ok = ds.contains('…') && ds.starts_with("-0.74364") && short == "-0.5";
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Formatting",
                 name: "deep coordinate elides middle".into(),
                 params: "32-digit center @ ~1e30×; and -0.5".into(),
@@ -13556,7 +13593,7 @@ zoom = \"1e94\"
             self.set_view_coloring(&scrambled);
             self.load_view_metadata("center_re=-0.75\ncenter_im=0.1\n");
             let bare_keeps = self.view_coloring() == scrambled;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "a view carries its coloring".into(),
                 params: format!("{} colorings → a different session → load; a default view; an older view; a bare location", colorings.len()),
@@ -13585,7 +13622,7 @@ zoom = \"1e94\"
                 self.load_view_metadata(&older);
                 let then = self.view_coloring().light_angle;
                 self.set_view_coloring(&d);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "View format",
                     name: "the light's angle reads in degrees, an older view's in radians".into(),
                     params: "the light at 200 degrees, saved; the same view as format 1 with light_angle=3.4906585 (radians)".into(),
@@ -13636,7 +13673,7 @@ zoom = \"1e94\"
                 (Some(a), Some(s), Some(b)) => (frame::distance(a, b), frame::distance(a, s), frame::coherent(a)),
                 _ => (f64::INFINITY, 0.0, false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "a saved view renders the same after a reload".into(),
                 params: format!("{rw}x{rh} seahorse 2e3×: orbit trap (cross), relief, glow, Duotone"),
@@ -13835,7 +13872,7 @@ zoom = \"1e94\"
             }
             self.apply_coloring_spec(&before);
             let restored = self.coloring_spec() == before;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "the whole coloring goes in and comes back out".into(),
                 params: "every ColoringSpec field away from its default (two specs: Duotone, then Binary) → apply_coloring_spec → coloring_spec".into(),
@@ -13870,7 +13907,7 @@ zoom = \"1e94\"
             let c = self.chosen_gradient().eval(0.5);
             let shows = c[0] > 0.9 && c[1] < 0.1 && c[2] < 0.1;
             self.apply_coloring_spec(&before);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "View format",
                 name: "a tour's palette morph shows over a custom gradient".into(),
                 params: "a green custom gradient's segments; a tour morph to red stops".into(),
@@ -14023,7 +14060,7 @@ zoom = \"1e94\"
                 .iter()
                 .filter(|t| t.0 != 2.0)
                 .all(|(_, m, sh)| control(*m).is_some_and(|c| *sh <= 1.6 * c + 0.02));
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "appearance",
                 name: "stripe and triangle inequality have no seams at the band edges".into(),
                 params: format!("{N}x{N} overview, Mandelbrot (control) / Multibrot 3 / Multibrot 8; pixel pairs across a band or smooth-count line stepping 0.004 past both neighbors"),
@@ -14105,7 +14142,7 @@ zoom = \"1e94\"
                 _ => false,
             };
             let show = |e: Option<f64>| e.map_or("render failed".to_string(), |v| format!("{v:.4}"));
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "appearance",
                 name: "the distance-sized palette anti-aliasing comes closest to the supersampled picture".into(),
                 params: format!("{W}x{H}, Mandelbrot at -0.7435+0.1315i, 800x, 6000 iterations, Smooth, ember at Cycle 1.0; mean absolute linear error against 8x8 samples, point sampled"),
@@ -14182,7 +14219,7 @@ zoom = \"1e94\"
             self.coloring.palette_oklab = !self.coloring.palette_oklab;
             let pass = stable && rows.iter().all(|(_, a, m)| *a && *m);
             let yn = |b: bool| if b { "yes" } else { "NO" };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "a change to the inside's coloring restarts a deep view's average and redraws the overview map".into(),
                 params: "Smooth, the inside by the orbit trap; then its palette (ice), its fit, solid, a solid inside's color, the palette's saturation and brightness, and Blend in OKLab".into(),
@@ -14280,7 +14317,7 @@ zoom = \"1e94\"
             (self.coloring.trap_type, self.coloring.trap_place, self.coloring.trap_phase_anim) = was_phase;
             let all_moved = rows.iter().all(|(_, m)| *m);
             let yn = |b: bool| if b { "yes" } else { "NO" };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "the overview map redraws for every coloring setting, and holds while an animation turns one".into(),
                 params: "the map's key before and after each change".into(),
@@ -14308,7 +14345,7 @@ zoom = \"1e94\"
         // every setting (`round_trip`).
         if want("round-trip") {
             for c in self.round_trip_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
@@ -14388,7 +14425,7 @@ zoom = \"1e94\"
                 && c.julia_linked == !d.julia_linked
                 && c.wrap == fractadyne_core::coloring::Wrap::Mirror
                 && c.steps == 8;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "Reset coloring settings puts the tuned values back and keeps the choices".into(),
                 params: "Cycle, Divide iterations, Offset, the palette's adjustment, the normalization switches, the Scale (square root) and Equalize (60%), Blend in OKLab, anti-aliasing and animation set away from their defaults; method stripe, palette ice, the inside by the trap in ember, trap cross, the Julia link on, Wrap mirror, 8 Steps".into(),
@@ -14525,7 +14562,7 @@ zoom = \"1e94\"
                 }
                 _ => (false, "a render failed".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "appearance",
                 name: "the fringe colors each pixel as the CPU twin does".into(),
                 params: "seahorse valley 800x, 160x100, ss 1, Unity, Cycle 0.27, point sampled, no relief or glow".into(),
@@ -14611,7 +14648,7 @@ zoom = \"1e94\"
                         }
                         _ => (false, "a render failed".into()),
                     };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "export",
                         name: format!("lanes with no statistic are --render-iter's ({name})"),
                         params: format!("the coloring-method tour's point, {w}x{h}, {}", band(&req)),
@@ -14678,7 +14715,7 @@ zoom = \"1e94\"
                     }
                     _ => (false, "a render failed, or the aux plane was not read".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "export",
                     name: format!("lanes colored are the export ({name})"),
                     params: format!("the coloring-method tour's point, {w}x{h}, ss 1, point sampled, {}", band(&req)),
@@ -14742,7 +14779,7 @@ zoom = \"1e94\"
                 }
                 None => (false, "the stripe render failed, nothing to write".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "the lanes files hold the planes they were given".into(),
                 params: "the stripe 1e10x + gbuffer render's lanes, written and read back".into(),
@@ -14846,7 +14883,7 @@ zoom = \"1e94\"
                     }
                     _ => (false, "a hook did not build or a render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "export",
                     name: format!("a Smooth hook is the Smooth method ({mag:.0e}x)"),
                     params: format!("the coloring-method tour's point, {w}x{h}, ss 1, point sampled, {}; hooks/smooth.wgsl", band(&plain)),
@@ -14865,7 +14902,7 @@ zoom = \"1e94\"
                     }
                     _ => (false, "the hook did not build or a render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "export",
                     name: "the fringe hook is the Fringe method".into(),
                     params: format!("the coloring-method tour's point at 1e32x, {w}x{h}, ss 1, point sampled, {}; hooks/fringe.wgsl under Smooth", band(&method)),
@@ -14885,7 +14922,7 @@ zoom = \"1e94\"
                     }
                     _ => (false, "the hook did not build or a render failed".into()),
                 };
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "export",
                     name: "a hook that reads the stripe statistic gets it, whatever the method".into(),
                     params: format!("the tour's point at 1e10x, {w}x{h}, ss 1, point sampled, {}; palette(l.stripe * 1.5 + palette_offset()) under Smooth against the Stripe method at Cycle 0.25", band(&method)),
@@ -14982,7 +15019,7 @@ zoom = \"1e94\"
                 };
                 let drew = drew && render(&under_smooth).is_some();
                 self.coloring.orbit_shape = saved_kind;
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "export",
                     name: "a hook that reads the orbit's shape gets each kind's own mean".into(),
                     params: format!("the tour's point at 1e10x, {w}x{h}, ss 1, point sampled, {band_seen}; palette(palette_map(the kind's map of l.shape)) under Orbit shape against the method; mean-z.wgsl under Smooth"),
@@ -15044,7 +15081,7 @@ zoom = \"1e94\"
                 let off = self.coloring.hook.active.is_none();
                 self.coloring.hook.turn_off();
                 let pass = ok_set && format5 && carried && back && refused && off && notes.is_empty();
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "metadata",
                     name: "a view carries its coloring hook".into(),
                     params: "hooks/darken-near-set.wgsl with p1 = 3, p2 = 0.25; written, read back; a broken one; one without".into(),
@@ -15206,7 +15243,7 @@ zoom = \"1e94\"
                 slot.0 &= ok;
                 slot.1.push(line);
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "every palette map curve is its definition".into(),
                 params: format!("the coloring-method tour's point at 1e10x, {w}x{h}, ss 1, point sampled, unity; the frame's escape range [{lo:.1}, {hi:.1}] fitted to {sweeps} sweeps; each against `Transfer::apply` over the count lane, the next curve's as the control"),
@@ -15214,7 +15251,7 @@ zoom = \"1e94\"
                 threshold: "at most 0.5% of the escaped pixels more than 1 level apart; the control 5% or more",
                 pass: curves.0,
             });
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "the palette's wraps and steps are their definitions".into(),
                 params: "as above; mirror and clamp under sqrt, 6 steps under linear, 4 steps of a mirrored log map; `wrap_coord` over the count lane, Repeat or no steps as the control".to_string(),
@@ -15341,7 +15378,7 @@ zoom = \"1e94\"
                 }
                 _ => (false, "no render, or no count lane".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "brightness, contrast and saturation are each color put through the adjustment".into(),
                 params: format!(
@@ -15481,7 +15518,7 @@ zoom = \"1e94\"
                     def.1.push(line);
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "Equalize colors is its definition".into(),
                 params: format!("the coloring-method tour's point at 1e10x, {w}x{h}, ss 1, point sampled, unity; the frame's escape range [{lo:.1}, {hi:.1}] at 2.5 sweeps, its own distribution; each against `equalized` over the count lane, the same map with no share as the control"),
@@ -15499,7 +15536,7 @@ zoom = \"1e94\"
                 bins.iter().copied().max().unwrap_or(0) as f64 / sorted.len().max(1) as f64
             };
             let areas: Vec<(Transfer, f64, f64)> = [Transfer::Linear, Transfer::Log].iter().map(|&t| (t, fullest(1.0, t), fullest(0.0, t))).collect();
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "Equalize colors gives each color about the same area".into(),
                 params: "as above, 2 whole sweeps, share 1, linear and log; the fitted map alone as the control".into(),
@@ -15516,30 +15553,6 @@ zoom = \"1e94\"
         }
 
         // ---- Equalize colors in tours and zoom videos (coloring plan C6b) ----
-        // The coloring both run under: smooth, point sampled, unity, no effects, 2 whole sweeps,
-        // Equalize colors at 100%; the session's restored after.
-        let c6b_setup = |app: &mut Self| {
-            app.coloring.hook.turn_off();
-            app.coloring.color_method = crate::ColorMethod::Smooth;
-            app.coloring.interior = Some(crate::InteriorMode::Solid);
-            app.coloring.use_custom_palette = false;
-            app.coloring.use_duotone = false;
-            app.coloring.use_binary = false;
-            app.coloring.palette_idx = fractadyne_color::preset_by_id("unity").unwrap_or(0);
-            app.coloring.palette_adjust = fractadyne_color::adjust::PaletteAdjust::NEUTRAL;
-            app.coloring.palette_oklab = false;
-            app.coloring.palette_aa = false;
-            app.coloring.iter_div = 1;
-            app.coloring.normalize_fit = false;
-            app.coloring.transfer = fractadyne_core::coloring::Transfer::Linear;
-            app.coloring.wrap = fractadyne_core::coloring::Wrap::Repeat;
-            app.coloring.steps = 0;
-            app.coloring.cycle = 0.25;
-            app.coloring.offset = 0.0;
-            app.coloring.equalize = 1.0;
-            app.effects.light = false;
-            app.effects.de = false;
-        };
         if want("tour-equalize") {
             let saved_spec = self.coloring_spec();
             let saved = (self.fractal, self.julia_mode, self.dual, self.julia_c, self.viewport.clone(), self.render_cfg.max_iter, self.render_cfg.auto_iter);
@@ -15572,7 +15585,7 @@ zoom = \"1e94\"
                 ),
                 Err(e) => (format!("could not render the tour: {e}"), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Script",
                 name: "a tour's frames are equalized by their keyframes' distributions, blended at their time".into(),
                 params: "Seahorse Valley 2x to 200x in 2 s, 7 frames at 160x90, normalized, Equalize colors 100%, 2 sweeps, unity, point sampled; \
@@ -15607,7 +15620,7 @@ zoom = \"1e94\"
                     let at = readings.iter().max_by(|a, b| a.max.total_cmp(&b.max)).map_or(0.0, |x| x.log2mag);
                     let cat = readings.iter().max_by(|a, b| a.control_max.total_cmp(&b.control_max)).map_or(0.0, |x| x.log2mag);
                     let ms = readings.iter().map(|x| x.ms).fold(0.0f64, f64::max);
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Zoom video",
                         name: "a frame's distribution read from its strips is the frame's own".into(),
                         params: format!(
@@ -15638,7 +15651,7 @@ zoom = \"1e94\"
                             c.log_weight
                         )
                     };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "Zoom video",
                         name: "an equalized video frame between two octaves is its definition".into(),
                         params: format!(
@@ -15655,7 +15668,7 @@ zoom = \"1e94\"
                             && colors.iter().any(|c| c.fullest_fit > 1.5 / 16.0),
                     });
                 }
-                Err(e) => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                Err(e) => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Zoom video",
                     name: "a frame's distribution read from its strips is the frame's own".into(),
                     params: format!("a dive into ({SX}, {SY}), 640x360 frames from 1x to 2^20"),
@@ -15670,7 +15683,7 @@ zoom = \"1e94\"
         // Not the frame before's, whose reference the frame after it was given: `tour_formula_values`.
         if want("tour-formula-values") {
             for c in self.tour_formula_values_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
@@ -15678,7 +15691,7 @@ zoom = \"1e94\"
         // Smooth, the stripe average, the trap's star, then the palette half a cycle on: `tour_coloring`.
         if want("tour-coloring") {
             for c in self.tour_coloring_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
@@ -15687,7 +15700,7 @@ zoom = \"1e94\"
         // `tour_trap_fit`.
         if want("tour-trap-fit") {
             for c in self.tour_trap_fit_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
@@ -15695,7 +15708,7 @@ zoom = \"1e94\"
         // The dual split and the Julia pane the script framed, not the session's: `tour_frame_view`.
         if want("tour-frame-view") {
             for c in self.tour_frame_view_checks(device, queue) {
-                push_check(&mut checks, &mut last_check_t, c);
+                push_check(&mut suite.checks, &mut suite.last_check_t, c);
             }
         }
 
@@ -15846,7 +15859,7 @@ zoom = \"1e94\"
                 area_lines.push(format!("{name}: the fullest of 16 colors {:.1}% equalized, {:.1}% fitted", eq * 100.0, fit * 100.0));
             }
             let params = "Seahorse Valley at 20x, 320x180, 5,000 iterations, the point and cross traps, the trap coloring its inside; one render: the trap lane and the GPU's histogram of it (the 4x4 grid, as the live view reads it); 2 sweeps";
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "the orbit trap's distribution from the GPU's histogram is its values' own".into(),
                 params: params.into(),
@@ -15854,7 +15867,7 @@ zoom = \"1e94\"
                 threshold: "Equalize's remap from it at most 0.04 of a sweep from the exact distribution's anywhere in the window, 0.01 on average, linear and sqrt",
                 pass: read_ok && read_lines.len() == views.len(),
             });
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "Equalize colors the orbit trap by its definition".into(),
                 params: format!("{params}; the trap's fitted window and its histogram's distribution, linear and sqrt, shares 0.5 and 1; each pixel against `equalized` over the trap lane, the same map with no share as the control"),
@@ -15862,7 +15875,7 @@ zoom = \"1e94\"
                 threshold: "at most 0.5% of the pixels more than 1 level apart; the control 5% or more",
                 pass: def_ok && def_lines.len() == 4 * views.len(),
             });
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "Equalize colors gives the orbit trap's colors about the same area each".into(),
                 params: format!("{params}; the window's pixels, share 1, linear; the fitted map alone as the control"),
@@ -15973,7 +15986,7 @@ zoom = \"1e94\"
             }
             let _ = std::fs::remove_dir_all(&dir);
             (self.fractal, self.julia_mode, self.dual, self.render_cfg.max_iter, self.render_cfg.auto_iter, self.export.format) = saved;
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "JPG, AVIF and GIF exports are the picture within what their settings keep".into(),
                 params: "the seahorse at 20x, 480x270, 5,000 iterations; written through ExportEncoding::write as JPG 90 and 40, GIF 256 and 16 colors (dithered), AVIF 85 and 50; read back with the view's metadata (an AVIF's pixels are scored outside the app: no AV1 decoder ships)".into(),
@@ -16037,7 +16050,7 @@ zoom = \"1e94\"
             let g = Gradient::from_stops(p.name, p.stops);
             let (lab_table, srgb_table) = (g.bake_oklab(LUT_SIZE).entries, g.bake(LUT_SIZE).entries);
             let tables = (req.lut.as_slice() == lab_table.as_slice(), off.lut.as_slice() == srgb_table.as_slice(), lab_table != srgb_table);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "Blend in OKLab bakes the palette in OKLab, and off the bake is as it was".into(),
                 params: "the request the app builds for an export, palette nebula, the switch on and off".into(),
@@ -16097,7 +16110,7 @@ zoom = \"1e94\"
                 Some(_) => (false, format!("only {} escaped pixels", escaped.len())),
                 None => (false, "no render".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "Blend in OKLab colors every pixel from the OKLab table".into(),
                 params: format!("the coloring-method tour's point at 1e10x, {w}x{h}, ss 1, point sampled, nebula, the classic map at 2.5 sweeps over [{lo:.1}, {hi:.1}]; each escaped pixel against the table read at its count"),
@@ -16244,7 +16257,7 @@ zoom = \"1e94\"
                 ok_all &= ok;
                 lines.push(line);
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "edge shading is its definition".into(),
                 params: format!("the coloring-method tour's point at 1e10x, {w}x{h}, ss 1, point sampled, unity, a yellow inside; every curve at width 4 px toward black, a half-strength blue, the inside's color at 1 px; each against `edge_weight` of the distance lane mixed into the export without it ({near} escaped pixels within 4 px of the set); the next curve, another width or black as the control"),
@@ -16277,7 +16290,7 @@ zoom = \"1e94\"
                 }
                 None => (false, "no render".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "edge shading's width is in output pixels".into(),
                 params: "as above, linear toward black at 2 px: the frame's mean darkening against the plain frame of the same supersampling, ss 1 and ss 2; 4 px at ss 1 as the control".to_string(),
@@ -16414,7 +16427,7 @@ zoom = \"1e94\"
                 ok_all &= ok;
                 lines.push(line);
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "equipotential lines are their definition".into(),
                 params: format!("the coloring-method tour's point at 1e10x, {w}x{h}, ss 1, point sampled, unity, a yellow inside; three spacings, widths, strengths and colors, each against `grid_weight` of the count and distance lanes mixed into the export without them ({far} escaped pixels 4 px or more from the set); twice the spacing, half the width or black as the control"),
@@ -16447,7 +16460,7 @@ zoom = \"1e94\"
                 }
                 None => (false, "no render".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "equipotential lines' width is in output pixels".into(),
                 params: "as above, 16 px apart and 1.5 px wide toward black at full strength: the frame's mean darkening against the plain frame of the same supersampling, ss 1 and ss 2; 3 px wide at ss 1 as the control".to_string(),
@@ -16495,7 +16508,7 @@ zoom = \"1e94\"
                 ok_all &= ok;
                 lines.push(format!("{name}: {share:.3} of width / spacing over {n} pixels (whole counts {fixed_share:.3})"));
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "equipotential lines keep their spacing at every depth".into(),
                 params: format!("the overview (1,000 iterations), the tour's point at 1e10x (8,000) and 1e30x (40,000), {w}x{h}, ss 1; 16 px apart and 1.5 px wide toward black at full strength; the picture's coverage 1 − lined / plain on the brightest channel, over escaped pixels 4 px or more from the set whose count's f32 step is under 0.1 px; lines at whole counts from the same lanes as the control"),
@@ -16716,7 +16729,7 @@ zoom = \"1e94\"
                 ("lit, anti-aliased by neighbors", tilings(fractadyne_gpu::PaletteAa::Neighbors, true, false)),
                 ("a spotlight, unlit", tilings(fractadyne_gpu::PaletteAa::Off, false, true)),
             ];
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "an export is the same picture however it is tiled (the relief, a spotlight)".into(),
                 params: format!("the same view, {w}x{h}, ss 1: the relief at 8 px with its highlight, and a tour's spotlight; tiles of at most {TILE} and of at most 40 px (the card may cut smaller), pixel by pixel"),
@@ -16731,7 +16744,7 @@ zoom = \"1e94\"
                 threshold: "no pixel more than 0.01 levels apart",
                 pass: ready && seams.iter().all(|(_, r)| matches!(r, Some((0, _)))),
             });
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "relief lighting is its definition".into(),
                 params: format!("the coloring-method tour's point at 1e10x, {w}x{h}, ss 1, point sampled, unity, the default light (angle, Relief); the classic relief and three slopes and highlights, each against `relief_slope`, `relief_diffuse` and `relief_highlight` of the normal lanes (the pixel's own mixed 1:3 with its 3x3 neighborhood's mean, as the shader does) and the distance lane, applied to the export without the light ({near} escaped pixels within 64 px of the set); {TILE}-px tiles, every pixel judged, those beside a tile's edge too; another slope, shininess or color as the control"),
@@ -16786,7 +16799,7 @@ zoom = \"1e94\"
                 }
                 None => (false, "no render".into()),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "export",
                 name: "relief slope from the distance is in output pixels".into(),
                 params: format!("the overview (1,000 iterations), {w}x{h}, the slope from the distance at 8 px with a full white highlight, shininess 64: where the highlight sits, its brightening against the same slope without it, above 0.1 (the rim, not the flat background's sheen), weighting each pixel's distance from the set (the ss 1 distance lane), at ss 1 and ss 2; 16 px at ss 1 as the control"),
@@ -16870,7 +16883,7 @@ zoom = \"1e94\"
             (self.fractal, self.julia_mode, self.julia_c, self.dual, self.render_cfg.max_iter, self.render_cfg.auto_iter) = saved;
             self.apply_coloring_spec(&saved_spec);
             let ok = |(linked, unlinked): (Option<u8>, Option<u8>)| linked.is_some_and(|l| l <= 3) && unlinked.is_some_and(|u| u >= 12);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "consistency",
                 name: "a linked Julia pane colors z = c as the set colors c".into(),
                 params: "dual view, Julia c = -0.75+0.2i, both panes centered on c at 1e5x, 33x33, ember, Cycle 1; the classic map, then fitted ranges 10..40 (set) and 0..400 (Julia), linear and square root".into(),
@@ -16906,7 +16919,7 @@ zoom = \"1e94\"
             };
             let v = self.run_coloring_matrix(None, device, queue, &cli);
             self.coloring_matrix_restore(saved);
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "appearance",
                 name: "coloring matrix --quick: no new red cell".into(),
                 params: format!("{} (quick views)", super::coloring_matrix::VIEWS_FILE),
@@ -16961,7 +16974,7 @@ zoom = \"1e94\"
                 self.coloring.color_method = m;
                 match render(self, device, queue) {
                     Some(px) => frames.push((m.label().to_string(), px)),
-                    None => push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    None => push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "appearance",
                         name: format!("method renders — {}", m.label()),
                         params: format!("{aw}x{ah}"),
@@ -16973,7 +16986,7 @@ zoom = \"1e94\"
             }
             for (name, px) in &frames {
                 let (sd, b) = frame::coherence(px);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "appearance",
                     name: format!("method coherent — {name}"),
                     params: format!("{aw}x{ah}"),
@@ -16994,7 +17007,7 @@ zoom = \"1e94\"
                 }
             }
             if !frames.is_empty() {
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "appearance",
                     name: "colour methods are all different".into(),
                     params: format!("{} methods, {} pairs", frames.len(), frames.len() * (frames.len() - 1) / 2),
@@ -17034,7 +17047,7 @@ zoom = \"1e94\"
                     }
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "appearance",
                 name: "palettes are all different and coherent".into(),
                 params: format!("{} of {presets} palettes rendered", pal.len()),
@@ -17098,7 +17111,7 @@ zoom = \"1e94\"
                         }
                         None => ("render_export failed".to_string(), false),
                     };
-                    push_check(&mut checks, &mut last_check_t, SelfCheck {
+                    push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                         category: "appearance",
                         name: format!("control changes the image — {name}"),
                         params: format!("{aw}x{ah}, both frames must be coherent"),
@@ -17119,7 +17132,7 @@ zoom = \"1e94\"
             self.render_cfg.max_iter = iter_was;
             if let Some(px) = flat {
                 let (sd, b) = frame::coherence(&px);
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "appearance",
                     name: "the flat-frame control is rejected".into(),
                     params: "max_iter = 1, so every pixel escapes immediately".into(),
@@ -17147,7 +17160,7 @@ zoom = \"1e94\"
             self.export.ss = ss_was;
             if let (Some(a), Some(b)) = (aa1, aa2) {
                 let (e1, e2) = (frame::neighbour_step(&a, aw), frame::neighbour_step(&b, aw));
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "appearance",
                     name: "supersampling softens edges".into(),
                     params: format!("{aw}x{ah}, export ss 1x vs 2x"),
@@ -17192,7 +17205,7 @@ zoom = \"1e94\"
                         adapters.push(a.clone());
                     }
                 }
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "Replay",
                     name: format!("{name} replays to its decisions"),
                     params: format!("{} decisions ({} of a moving frame)", rep.decisions, rep.moving),
@@ -17212,7 +17225,7 @@ zoom = \"1e94\"
             let cov = fixture_coverage(texts.iter().map(String::as_str));
             let missing: Vec<String> =
                 cov.iter().filter(|c| c.hits == 0).map(|c| format!("{}: {}", c.stage, c.term)).collect();
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Replay",
                 name: "every branch of every lifted decision is replayed".into(),
                 params: format!("{} terms over {} recording(s) in {}", cov.len(), files.len(), dir.display()),
@@ -17226,7 +17239,7 @@ zoom = \"1e94\"
                 threshold: "every term at least once",
                 pass: !files.is_empty() && missing.is_empty(),
             });
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Replay",
                 name: "a recording entered the §6.7 escaped-reference regime".into(),
                 params: "the soak's predicate over the recordings' regime lines".into(),
@@ -17234,7 +17247,7 @@ zoom = \"1e94\"
                 threshold: "at least one recording",
                 pass: !entered.is_empty(),
             });
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "Replay",
                 name: "the recordings come from more than one card".into(),
                 params: "the adapters the recordings' headers name".into(),
@@ -17379,7 +17392,7 @@ zoom = \"1e94\"
                     }
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "depth-ladder-coherent".into(),
                 params: format!("{} rungs, 1x -> 1.3e24x, {cw}x{ch}", LADDER.len()),
@@ -17429,7 +17442,7 @@ zoom = \"1e94\"
                 }
                 None => ("render_export failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "extreme-depth-coherent".into(),
                 params: format!("6.1e500x, 150,000 iterations, {cw}x{ch}"),
@@ -17463,7 +17476,7 @@ zoom = \"1e94\"
                 }
                 _ => ("render failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "normalize-reduces-speckle".into(),
                 params: format!("1.3e24x, 20,000 iterations, {cw}x{ch}, both frames must be coherent"),
@@ -17484,7 +17497,7 @@ zoom = \"1e94\"
                 }
                 _ => ("render failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "log-scale-changes-the-image".into(),
                 params: "normalized mapping, log off vs on".into(),
@@ -17522,7 +17535,7 @@ zoom = \"1e94\"
                 }
                 _ => ("render failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "gradient-edit-changes-the-image".into(),
                 params: format!("{cw}x{ch}, custom gradient vs preset, then one stop moved"),
@@ -17625,7 +17638,7 @@ zoom = \"1e94\"
                 }
                 _ => ("render failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "map-bands-are-exact".into(),
                 params: format!("{cw}x{ch}, {n}-entry .map as bands, then the same file smoothed"),
@@ -17662,7 +17675,7 @@ zoom = \"1e94\"
                 }
                 _ => ("render failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "ugr-color-is-bgr".into(),
                 params: "color=255 must render RED and color=16711680 BLUE (red is the LOW byte)".into(),
@@ -17690,7 +17703,7 @@ zoom = \"1e94\"
                 }
                 _ => ("render failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "ggr-colour-space-is-per-segment".into(),
                 params: "one segment, red at both ends, coloring column 0 vs 1".into(),
@@ -17724,7 +17737,7 @@ zoom = \"1e94\"
                 }
                 _ => ("render failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "julia-coherent".into(),
                 params: "c = -0.743644 + 0.131826i, whole-plane framing".into(),
@@ -17758,7 +17771,7 @@ zoom = \"1e94\"
                     None => bad.push(format!("seed {seed} failed to render")),
                 }
             }
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "random-locations-coherent".into(),
                 params: format!("{} seeds, 1e2..1e6x, {cw}x{ch}", SEEDS.len()),
@@ -17808,7 +17821,7 @@ zoom = \"1e94\"
                 }
                 None => ("render_export failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "snapshot-matches-the-view".into(),
                 params: format!("{cw}x{ch} PNG written, decoded, compared byte for byte"),
@@ -17858,7 +17871,7 @@ zoom = \"1e94\"
                 }
                 None => ("render_export failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "export-4k-complete".into(),
                 params: "3840x2160, ss 2x, 1.3e6x".into(),
@@ -17887,7 +17900,7 @@ zoom = \"1e94\"
                 }
                 None => ("render_export failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "deep-export-matches-the-view".into(),
                 params: "6.6e43x, 60,000 iterations, 960x540".into(),
@@ -17952,7 +17965,7 @@ zoom = \"1e94\"
                 }
                 _ => ("render failed".to_string(), false),
             };
-            push_check(&mut checks, &mut last_check_t, SelfCheck {
+            push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                 category: "checklist",
                 name: "rapid-switching-settles-on-the-final-choice".into(),
                 params: format!("{} switches of formula x method x palette", order.len() * 3),
@@ -17972,7 +17985,7 @@ zoom = \"1e94\"
                     .filter(|(_, v)| !text.contains(*v))
                     .map(|(n, _)| *n)
                     .collect();
-                push_check(&mut checks, &mut last_check_t, SelfCheck {
+                push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
                     category: "checklist",
                     name: "deep centres still match the comparison corpus".into(),
                     params: "validation/corpus/locations.toml".into(),
@@ -17996,6 +18009,8 @@ zoom = \"1e94\"
             self.coloring.color_method = crate::ColorMethod::Smooth;
             self.invalidate_refs();
         }
+
+        let Suite { mut checks, mut last_check_t, .. } = suite;
 
         // ---- golden-image regression ----
         // Every render-affecting field is pinned explicitly below (per spec + hard-coded coloring
