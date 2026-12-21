@@ -65,6 +65,10 @@ pub(crate) enum UiPointer {
     ViewMove(f32, f32),
     ViewPress(f32, f32),
     ViewRelease(f32, f32),
+    /// The secondary button pressed and released at a point of the central view, the same way (the
+    /// right-drag zoom box steps).
+    ViewSecondaryPress(f32, f32),
+    ViewSecondaryRelease(f32, f32),
     /// The pointer on the Coloring section's Cycle slider, on its track 12 points in from the left
     /// end, where the last frame drew it (`LayoutRects::cycle_slider`): moved there, the primary
     /// button pressed there, released there. Nothing when it did not draw on screen.
@@ -686,6 +690,16 @@ impl FractadyneApp {
                     },
                 });
             }
+            UiPointer::ViewSecondaryPress(fx, fy) | UiPointer::ViewSecondaryRelease(fx, fy) => {
+                let r = self.perf.layout.central?;
+                let pos = r.min + egui::vec2(r.width() * fx, r.height() * fy);
+                return Some(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Secondary,
+                    pressed: matches!(p, UiPointer::ViewSecondaryPress(..)),
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
             _ => {}
         }
         let rect = self.perf.layout.central?;
@@ -714,6 +728,8 @@ impl FractadyneApp {
             | UiPointer::ViewMove(..)
             | UiPointer::ViewPress(..)
             | UiPointer::ViewRelease(..)
+            | UiPointer::ViewSecondaryPress(..)
+            | UiPointer::ViewSecondaryRelease(..)
             | UiPointer::CycleTrackMove
             | UiPointer::CycleTrackPress
             | UiPointer::CycleTrackRelease

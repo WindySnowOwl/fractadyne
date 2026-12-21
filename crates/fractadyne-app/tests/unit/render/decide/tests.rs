@@ -103,7 +103,7 @@ fn a_lifted_decision_reads_no_global() {
         "startup", "crash_guard", "window_policy", "session", "app_windows", "perf_state", "accum",
         "worker_pump", "coloring_state", "gradient_tools", "gradient_editor", "palette_io",
         "readouts", "locations", "minimap", "export_job", "libraries", "report", "navigation",
-        "nav_history", "home_anim", "feature_solve", "central_input", "share", "app_state",
+        "nav_history", "home_anim", "feature_solve", "ui/central", "share", "app_state",
         "construct", "cli_render", "frame_readings", "perf_hud", "frame_loop",
     ] {
         sources.push(root.join(format!("{m}.rs")));

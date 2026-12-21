@@ -223,7 +223,7 @@ def main():
         "perf_state.rs", "accum.rs", "worker_pump.rs", "coloring_state.rs", "gradient_tools.rs",
         "gradient_editor.rs", "palette_io.rs", "readouts.rs", "locations.rs", "minimap.rs",
         "export_job.rs", "libraries.rs", "report.rs", "navigation.rs", "nav_history.rs",
-        "home_anim.rs", "feature_solve.rs", "central_input.rs", "share.rs", "app_state.rs",
+        "home_anim.rs", "feature_solve.rs", "share.rs", "app_state.rs",
         "construct.rs", "cli_render.rs", "frame_readings.rs", "perf_hud.rs", "frame_loop.rs",
     )
     argparse_src = "".join(source(f"crates/fractadyne-app/src/{f}") for f in ("main.rs", "cli.rs", "harness.rs") + main_split) + "".join(

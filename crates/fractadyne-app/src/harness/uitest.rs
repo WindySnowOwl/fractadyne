@@ -356,6 +356,11 @@ enum Screen {
     /// second, not seconds.
     PanDragBase,
     PanDrag,
+    /// A right-drag across the single view, through egui's input: the zoom box (hygiene stage 8,
+    /// UI-14; no step covered it before).
+    RightBoxSingle,
+    /// The same across the dual view's set pane, which had no right-drag box until then.
+    RightBoxDual,
     /// "Fit to view", from the panel's own code, at a deep view in the point trap: it waits for the
     /// view, tries every length on its thread, and takes 32 (`selftest`'s `trap-fit-view` has the rest).
     TrapTailFit,
@@ -1925,6 +1930,10 @@ pub(crate) struct UiTest {
     /// The frame record's next sequence number when the pan-drag step queued its drag: the check
     /// reads the records from here (`frame_record::since`).
     pan_rec_from: u64,
+    /// The set view's log2 magnification and the Julia view's center when a right-drag box step
+    /// queued its drag: the check reads how far each moved. (The Julia view's center, not its
+    /// magnification: switching to the dual view resizes its pane, which moves the magnification.)
+    box_from: Option<(f64, (f64, f64))>,
     /// The view before a turned step's gesture (its drag or click), for its check.
     turned_before: Option<crate::Viewport>,
     /// A `formula-value*` step: the value still to apply once the first one's picture is
@@ -2026,6 +2035,7 @@ impl UiTest {
             restore_language: None,
             restore_palette: None,
             pan_rec_from: 0,
+            box_from: None,
             turned_before: None,
             second_value: None,
             first_export: None,
@@ -2575,6 +2585,8 @@ fn build_steps() -> Vec<Step> {
         // log-check failure in every walk (4 of 4, 2026-11-13..15). The walk is what catches it.
         screen("pan-drag-base", Screen::PanDragBase),
         screen("pan-drag", Screen::PanDrag),
+        screen("right-box-single", Screen::RightBoxSingle),
+        screen("right-box-dual", Screen::RightBoxDual),
         screen("stripe-tail-off", Screen::StripeTailOff),
         screen("stripe-tail-toggle", Screen::StripeTailToggle),
         screen("stripe-tail-away", Screen::StripeTailAway),
@@ -2882,6 +2894,8 @@ impl FractadyneApp {
         if matches!(step.kind, StepKind::Screen(Screen::PanDrag)) {
             ut.pan_rec_from = crate::diag::frame_record::since(0).1;
         }
+        ut.box_from = matches!(step.kind, StepKind::Screen(Screen::RightBoxSingle | Screen::RightBoxDual))
+            .then(|| (self.viewport.log2_magnification(), center_f64(&self.julia_viewport)));
         if matches!(
             step.kind,
             StepKind::Screen(
@@ -2945,6 +2959,8 @@ impl FractadyneApp {
                 | Screen::MinimapPanVerify
                 | Screen::PanDragBase
                 | Screen::PanDrag
+                | Screen::RightBoxSingle
+                | Screen::RightBoxDual
                 | Screen::TurnedLiveBase
                 | Screen::TurnedLive
                 | Screen::TurnedDrag
@@ -7684,7 +7700,7 @@ impl FractadyneApp {
             | Screen::FarmControllerZoom | Screen::FarmControllerZoomAssembling => self.open_export(ctx, s),
             Screen::DualFormulaA | Screen::DualFormulaB | Screen::DualCloseMidPass | Screen::DualReopen
             | Screen::MinimapBase | Screen::MinimapPan | Screen::MinimapPanVerify | Screen::PanDragBase
-            | Screen::PanDrag | Screen::TurnedLiveBase | Screen::TurnedLive | Screen::TurnedDrag
+            | Screen::PanDrag | Screen::RightBoxSingle | Screen::RightBoxDual | Screen::TurnedLiveBase | Screen::TurnedLive | Screen::TurnedDrag
             | Screen::TurnedClick | Screen::TurnedDial | Screen::TurnedDialReset | Screen::TurnedCtrlDrag
             | Screen::MisiDiveA | Screen::MisiDiveB | Screen::TurnedKeys | Screen::TurnedMinimap
             | Screen::AutopilotDualTooltip => self.open_views(ctx, s),
@@ -8687,6 +8703,29 @@ impl FractadyneApp {
                 Check { name: "pan-drag-bounded".into(), verdict: Verdict::Fail, detail }
             } else {
                 pass("pan-drag-bounded", detail)
+            });
+        }
+
+        // ---- a right-drag zooms by its box in the single view and the dual view's set pane ----
+        // (hygiene stage 8, UI-14): the pane had no right-drag box until then, while the README
+        // offered it. The box is a fifth of the single view's width and three tenths of the pane's,
+        // so either view should come out at least twice as deep; the Julia view's center stays.
+        let right_box = matches!(step.kind, StepKind::Screen(Screen::RightBoxSingle | Screen::RightBoxDual));
+        if let (true, Some((m0, (jx, jy)))) = (right_box, ut.box_from) {
+            let dual = matches!(step.kind, StepKind::Screen(Screen::RightBoxDual));
+            let dm = self.viewport.log2_magnification() - m0;
+            let (jx1, jy1) = center_f64(&self.julia_viewport);
+            let dj = (jx1 - jx).hypot(jy1 - jy);
+            let detail = format!(
+                "the set's view zoomed by 2^{dm:.2}, the Julia view's center moved {dj:.3e}{}",
+                if dual { " (the box drawn on the set's pane)" } else { "" }
+            );
+            checks.push(if dm < 1.0 {
+                Check { name: "right-box-zooms".into(), verdict: Verdict::Fail, detail: format!("the right-drag did not zoom in: {detail}") }
+            } else if dual && dj > 1e-12 {
+                Check { name: "right-box-zooms".into(), verdict: Verdict::Fail, detail: format!("the box on the set's pane moved the Julia view: {detail}") }
+            } else {
+                pass("right-box-zooms", detail)
             });
         }
 
@@ -10414,6 +10453,11 @@ fn text_layout_checks(screen: egui::Rect, items: &[crate::harness::text_layout::
     out.sort();
     out.dedup();
     out
+}
+
+/// A view's center as two f64s (the right-drag box steps compare the Julia view's before and after).
+fn center_f64(vp: &crate::Viewport) -> (f64, f64) {
+    (fractadyne_core::to_f64(&vp.center_x), fractadyne_core::to_f64(&vp.center_y))
 }
 
 /// Luma statistics over the central 60% of the image (crops out menu/status-bar chrome), so a
