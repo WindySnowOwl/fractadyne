@@ -2809,560 +2809,560 @@ impl FractadyneApp {
 
         match ut.phase {
             Phase::Setup => {
-                if let Some(tag) = ut.restore_language.take() {
-                    self.language.choose(&tag);
+                self.uitest_phase_setup(ctx, &mut ut);
+            }
+            Phase::Settle => {
+                self.uitest_phase_settle(ctx, &mut ut);
+            }
+            Phase::Shot => {
+                self.uitest_phase_shot(ctx, &mut ut);
+            }
+            Phase::Done => {
+                self.uitest_phase_done(&mut ut);
+            }
+        }
+
+        self.harness.uitest = Some(ut);
+    }
+
+    /// Set the next step up: put back what the last step changed, apply this one (its screen or
+    /// action), then on to Settle.
+    fn uitest_phase_setup(&mut self, ctx: &egui::Context, ut: &mut UiTest) {
+        if let Some(tag) = ut.restore_language.take() {
+            self.language.choose(&tag);
+        }
+        if let Some(i) = ut.restore_palette.take() {
+            self.coloring.palette_idx = i;
+        }
+        let step = ut.steps[ut.idx].clone();
+        if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen)) {
+            let c = &self.render_cfg;
+            ut.restore_render.get_or_insert((c.auto_iter, c.max_iter, c.aa));
+            ut.pane_step = self.perf.frame_idx;
+            if let Some((.., trips)) = ut.pane_closed.as_mut() {
+                *trips = self.perf.starve_trips;
+            }
+        } else if let Some((auto, iter, aa)) = ut.restore_render.take() {
+            (self.render_cfg.auto_iter, self.render_cfg.max_iter, self.render_cfg.aa) = (auto, iter, aa);
+            self.set_show_mode(crate::ShowMode::Set);
+        }
+        if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass)) {
+            ut.pane_closed = None;
+        }
+        let palette_before = self.coloring.palette_idx;
+        // No key held over from the step before (`turned-ctrl-drag` holds Ctrl).
+        self.harness.uitest_modifiers = egui::Modifiers::NONE;
+        // A tour the last step played stays up once it ends, and holds its settings.
+        if self.playback.is_some() {
+            self.stop_playback();
+        }
+        self.uitest_apply(ctx, &step);
+        ut.tour_seen = None;
+        ut.tour_text = match step.kind {
+            StepKind::Screen(Screen::TourValuesHome) => Some(uitest_values_tour(false)),
+            StepKind::Screen(Screen::TourValuesDeep) => Some(uitest_values_tour(true)),
+            _ => None,
+        };
+        ut.long_drag = matches!(
+            step.kind,
+            StepKind::Screen(
+                Screen::FormulaSliderLong
+                    | Screen::FormulaSliderDeepLong
+                    | Screen::FormulaSliderDeepInside
+                    | Screen::FormulaSliderDeepFe
+                    | Screen::FormulaSliderDeepSlow
+                    | Screen::FormulaSliderDeepHeld
+                    | Screen::FormulaSliderDeepDual
+            )
+        );
+        self.harness.uitest_hold = None;
+        ut.first_export = None;
+        ut.second_value =
+            matches!(step.kind, StepKind::Screen(Screen::FormulaValue | Screen::FormulaValueSections)).then_some(UITEST_SECOND_VALUE);
+        if matches!(step.kind, StepKind::Screen(Screen::PanDrag)) {
+            ut.pan_rec_from = crate::diag::frame_record::since(0).1;
+        }
+        if matches!(
+            step.kind,
+            StepKind::Screen(
+                Screen::TurnedDrag
+                    | Screen::TurnedClick
+                    | Screen::TurnedCtrlDrag
+                    | Screen::MassMarkerDrag
+                    | Screen::MassMarkerDragTurned
+                    | Screen::MassMarkerDragDeep
+                    | Screen::MassMotionDrag
+                    | Screen::ElementDrag
+                    | Screen::ElementDragEnd
+                    | Screen::ElementDragShape
+                    | Screen::ElementDragDeep
+                    | Screen::MassesPickMarker
+                    | Screen::LifeAutoZoom
+            )
+        ) {
+            ut.turned_before = Some(self.viewport.clone());
+        }
+        if matches!(
+            step.kind,
+            StepKind::Screen(
+                Screen::PaletteDropdown
+                    | Screen::PaletteDropdownHolidays
+                    | Screen::PaletteDropdownCollections
+                    | Screen::PaletteBrowser
+                    | Screen::PaletteBrowserTags
+                    | Screen::PalettePreview
+                    | Screen::PalettePreviewRevert
+                    | Screen::PaletteEditCurrent
+                    | Screen::PaletteEditCancel
+            )
+        ) {
+            ut.restore_palette = Some(palette_before);
+        }
+        // Under the panel the previous step left drawn: Japanese, whose system font
+        // rebuilds the font atlas (English when the walk is in Japanese).
+        if matches!(step.kind, StepKind::Screen(Screen::LivePanelLanguage)) {
+            ut.restore_language = Some(self.language.tag.clone());
+            let other = if crate::i18n::active().script == "Jpan" { "en" } else { "ja" };
+            self.language.choose(other);
+        }
+        // The command palette in German: a German word, then an English one.
+        if matches!(
+            step.kind,
+            StepKind::Screen(Screen::PaletteLanguage | Screen::PaletteEnglish)
+        ) {
+            ut.restore_language = Some(self.language.tag.clone());
+            self.language.choose("de");
+        }
+        // Screens settle fast; a live view must build its reference + settle its tiles; a
+        // window resize needs a few frames for winit to apply the new size and egui to
+        // re-lay-out. Hard caps keep a wedged build from ever hanging the harness.
+        let (settle_ms, hard_ms) = match step.kind {
+            // The minimap trio renders an expensive view on purpose; give its grid time
+            // to finish, or the capture races the settle (see the `settling` gate below).
+            StepKind::Screen(
+                Screen::MinimapBase
+                | Screen::MinimapPan
+                | Screen::MinimapPanVerify
+                | Screen::PanDragBase
+                | Screen::PanDrag
+                | Screen::TurnedLiveBase
+                | Screen::TurnedLive
+                | Screen::TurnedDrag
+                | Screen::TurnedClick
+                | Screen::TurnedMinimap
+                | Screen::TurnedDial
+                | Screen::TurnedDialReset
+                | Screen::TurnedCtrlDrag
+                | Screen::TurnedKeys
+                | Screen::MassMarkerBase
+                | Screen::MassMarkerDrag
+                | Screen::MassMarkerDragTurned
+                | Screen::MassMarkerDragDeep
+                | Screen::MassMotionEight
+                | Screen::MassTrailComet
+                | Screen::MassMotionDrag
+                | Screen::MassGrid
+                | Screen::ElementPanel
+                | Screen::ElementDrag
+                | Screen::ElementDragEnd
+                | Screen::ElementDragShape
+                | Screen::MassesFolded
+                | Screen::MassesPickMarker
+                | Screen::MassesPickHeader
+                | Screen::MassesFoldHeader
+                | Screen::WalkBackSmooth
+                | Screen::WalkBackTrap
+                | Screen::WalkBackAgain,
+            ) => (500u64, 30_000u64),
+            // The first deep frame with an element waits for the mirrors' deep pipelines, which a
+            // worker builds once a shallow one is drawn (design/optics.md §15): on a cold driver
+            // cache over a minute, which the drag's events wait behind.
+            StepKind::Screen(Screen::ElementDragDeep) => (500u64, 150_000u64),
+            // A dive never settles: capture after this long.
+            StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
+            // Nor do masses playing: two seconds of play. A tour's hold, for as long.
+            StepKind::Screen(
+                Screen::MassMotionPlay
+                | Screen::MassTourMarkers
+                | Screen::MassTourDual
+                | Screen::MassTourOrbits
+                | Screen::MassOrbitCursor
+                | Screen::ElementOrbitCursor
+                // Nor do three animations: two seconds of them. Nor does Pause all's step
+                // (two seconds held: nothing must move) or a resume (two seconds running),
+                // from its last key (`timed_after_keys`).
+                | Screen::AnimationSpeeds
+                | Screen::AnimatingPause
+                | Screen::AnimatingResume
+                | Screen::AnimatingMasses
+                | Screen::AnimatingLife,
+            ) => (2_000u64, 2_000u64),
+            // Turn off extras (stage B11): the two pictures the later steps are held against
+            // wait for the finished picture; a step that presses keys waits for them to be
+            // fed and for the picture they lead to; animations running again never settle,
+            // so those take three seconds, after both presses.
+            StepKind::Screen(Screen::ExtrasPlain | Screen::ExtrasOn | Screen::ExtrasPalette) => (500u64, 20_000u64),
+            // A menu opened by a click (stage A3): after the click's events and the picture.
+            StepKind::Screen(Screen::Menu(_) | Screen::MenuSwitch | Screen::MenuCommand) => (500u64, 20_000u64),
+            StepKind::Screen(Screen::ExtrasOff | Screen::ExtrasBackOn | Screen::ExtrasDropped) => {
+                (1_500u64, 20_000u64)
+            }
+            StepKind::Screen(Screen::ExtrasAnimations | Screen::ExtrasLife) => (3_000u64, 3_000u64),
+            // The explorer generates its gallery (a threaded Newton sweep) and then
+            // renders one thumbnail per frame; the capture waits for the populated
+            // gallery (`misi_gallery_ready` joins the busy condition below).
+            StepKind::Screen(Screen::MisiurewiczExplorer | Screen::MisiurewiczJump) => {
+                (1_000u64, 60_000u64)
+            }
+            // The turning phase: long enough for several finished pictures, each its grid.
+            StepKind::Screen(Screen::TrapPhaseAnimating) => (8_000u64, 12_000u64),
+            // The method sheet calculates its cells after the view has held still: 15 since
+            // the sinc and the square wave, 2.6 s on the RX 6800 XT, which the 3 s cap cut
+            // short at 9-11 (PLUTO dev.11/dev.12, 2026-11-26). It captures once they are done.
+            StepKind::Screen(Screen::MethodSheet) => (250u64, 10_000u64),
+            // The palette browser draws its thumbnails a few at a time, the next once the last
+            // are seen to be back (`ui::sheet_fill`). Where frames are slow that is slow too:
+            // on PLUTO's RTX 3070 (2026-11-30) the 3 s cap came first. With that card's delays
+            // on an RTX 3080 and the panes at 6 to 8 times supersampling it took 12.5 s.
+            StepKind::Screen(
+                Screen::PaletteBrowser
+                | Screen::PaletteBrowserTags
+                | Screen::PaletteBrowserDeep
+                | Screen::PaletteBrowserDual
+                | Screen::PaletteBrowserDualJulia
+                | Screen::InsidePaletteBrowser,
+            ) => (250u64, 20_000u64),
+            // Its view's reference and picture, then a device of its own and eleven pictures.
+            StepKind::Screen(Screen::TrapTailFit) => (500u64, 60_000u64),
+            StepKind::Screen(
+                Screen::FormulaSliderBase
+                | Screen::FormulaSlider
+                | Screen::FormulaSliderDeepBase
+                | Screen::FormulaSliderDeep
+                | Screen::FormulaValue
+                | Screen::FormulaValueSections
+                | Screen::TourValuesHome
+                | Screen::TourValuesDeep
+                | Screen::FormulaSliderLong
+                | Screen::FormulaSliderDeepLong
+                | Screen::FormulaSliderDeepInside
+                | Screen::FormulaSliderDeepFe
+                | Screen::FormulaSliderDeepSlow
+                | Screen::FormulaSliderDeepHeld
+                | Screen::FormulaSliderDeepDual
+                | Screen::FormulaSliceFlat
+                | Screen::FormulaSliceParam
+                | Screen::FormulaSliceStart,
+            ) => (1_500u64, 60_000u64),
+            // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
+            StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
+            StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen) => (500u64, 20_000u64),
+            // Their deep view at its full size (see `busy`): `method-sheet-preview`, the next
+            // step, counts every pass from here on. On PLUTO's RTX 3070 the 3 s cap came while
+            // it was still smaller, and the redraw at full size counted against the preview (4
+            // of 13 walks that reached it, 2026-11-30).
+            StepKind::Screen(Screen::MethodSheetDeep) => (500u64, 30_000u64),
+            // At least as long as its old 3 s cap gave it: ended 0.8 s in, once the view was
+            // already done, its `sheet-cell-is-the-view` check once read the view before its own
+            // colors had settled (1 of 3 runs on PLUTO's RTX 3070, dev.44, 2026-11-30).
+            StepKind::Screen(Screen::MethodSheetDeepTriangle) => (2_500u64, 30_000u64),
+            StepKind::Screen(_) => (250u64, 3_000u64),
+            // Live: a generous hard cap so even a slow box's progressive reference build can
+            // finish (ref-settled gate) before the cap forces a capture.
+            StepKind::Live(_) => (2_500, 30_000),
+            StepKind::Window(_) => (1_800, 5_000),
+        };
+        ut.step_start = Instant::now();
+        ut.input_seen = [0, 0];
+        ut.settle_until = ut.step_start + std::time::Duration::from_millis(settle_ms);
+        ut.hard_until = ut.step_start + std::time::Duration::from_millis(hard_ms);
+        // ⭐A timed step that presses keys times what the keys lead to, so its windows start
+        // once the last batch is fed (one a frame): from the step's start, slower cards fed
+        // them inside the windows or never (PLUTO's RTX 3070 and RX 6800 XT, 0.4.0-beta.5:
+        // 48 batches in 2 s wants 24 frames a second). The feeding has its own cap.
+        ut.after_keys = None;
+        if timed_after_keys(&ut.steps[ut.idx].kind) {
+            ut.after_keys = Some((settle_ms, hard_ms));
+            ut.settle_until = ut.step_start + std::time::Duration::from_millis(UITEST_KEYS_FED_MS);
+            ut.hard_until = ut.settle_until;
+        }
+        ut.sb_min = f32::INFINITY;
+        ut.sb_max = 0.0;
+        ut.ref_len_seen = 0;
+        ut.ref_changed_at = ut.step_start;
+        ut.quiet_since = ut.step_start;
+        (ut.frames_seen, ut.frames_shrunk) = (0, 0);
+        ut.panel_w = None;
+        ut.max_gap_ms = 0.0;
+        ut.last_tick = ut.step_start;
+        ut.phase = Phase::Settle;
+    }
+
+    /// Wait until the step's frame has settled (or its time is up), then ask for the shot.
+    fn uitest_phase_settle(&mut self, ctx: &egui::Context, ut: &mut UiTest) {
+        let now = Instant::now();
+        // A timed step's windows, from the frame its last key batch went in.
+        if let Some((settle_ms, hard_ms)) = ut.after_keys {
+            if self.harness.uitest_keys.is_empty() {
+                ut.after_keys = None;
+                ut.settle_until = now + std::time::Duration::from_millis(settle_ms);
+                ut.hard_until = now + std::time::Duration::from_millis(hard_ms);
+            }
+        }
+        // A case 7 step's holds are its own, not the app's (`UiHold`): left out of the gap.
+        let held = self
+            .harness
+            .uitest_hold
+            .as_mut()
+            .map_or(0.0, |h| std::mem::take(&mut h.unseen_ms));
+        ut.max_gap_ms = ut
+            .max_gap_ms
+            .max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0 - held);
+        ut.last_tick = now;
+        // The frame the live view last put on screen, against its panel: one drawn smaller
+        // and shown as it was drawn (not a held finished picture while the next one forms).
+        let rec = &self.perf.rec[0];
+        let panel = [self.viewport.width_px.round() as u32, self.viewport.height_px.round() as u32];
+        ut.frames_seen += 1;
+        if rec.present == crate::diag::frame_record::present::LIVE
+            && rec.res_w > 0
+            && (rec.res_w < panel[0] || rec.res_h < panel[1])
+        {
+            ut.frames_shrunk += 1;
+        }
+        // Track the status-bar height range, but ONLY after a transition guard: a window
+        // resize legitimately changes the height for a frame or two while winit applies the
+        // new size, and that must not count as a waver. Past the guard, the width is fixed,
+        // so any remaining spread is a genuine one-line/two-line oscillation at a constant
+        // width (the repaint-storm the user reported).
+        let sb = self.perf.status_bar_h;
+        if sb > 0.0 && now >= ut.step_start + std::time::Duration::from_millis(700) {
+            ut.sb_min = ut.sb_min.min(sb);
+            ut.sb_max = ut.sb_max.max(sb);
+        }
+        // Track the progressive reference build: note when its length last changed, so we
+        // can tell when it has stopped growing (build finished).
+        let ol = self.perf.last_orbit_len;
+        if ol != ut.ref_len_seen {
+            ut.ref_len_seen = ol;
+            ut.ref_changed_at = now;
+        }
+        // A step is ready to screenshot once its minimum settle has elapsed AND, for a
+        // perturbation live view, the reference orbit has FINISHED building — its length
+        // has held steady for ~700ms. Waiting on build completeness (not on capped
+        // fraction) makes the deep bands machine-independent: a slower box just takes longer
+        // to reach the same resolved frame instead of screenshotting a half-built black one.
+        // Direct mode has no reference and escapes immediately; screens/windows just wait
+        // out the settle. The hard cap forces progress so a wedge can never hang the harness.
+        // "Length stopped changing" is NOT sufficient on its own, and believing it was
+        // produced the long-running "the deep view is hardware-dependent" mystery. The
+        // reference build is PROGRESSIVE: it installs a coarse preview capped at
+        // `COARSE_ITER` (16,384) and then keeps building the full orbit in the worker. At
+        // 1e30x the full build takes many seconds, so the length sits at exactly 16,385
+        // for far longer than this quiet period — the gate fires, and the harness
+        // screenshots the ITERATION-CAPPED PREVIEW, which at a deep interior field is
+        // solid black. Which stage you capture is then a race between one machine's build
+        // speed and a fixed 700 ms window, which is exactly what "same view, different
+        // result per machine" looked like. (Measured: 3070/Linux captured len 16,385 and
+        // scored the band black; the 3080 captured 32,117 and scored it rich.)
+        // So also require that NO reference build is in flight for this view — the worker
+        // channel is the authoritative "still working" signal, the same lesson as the
+        // beta.88 pacer fix (an in-flight build is progress the quiet-period can't see).
+        // The control-panel toggle: once the OPEN layout has been drawn, record the two
+        // widths and hide the panel. The rest of the settle then measures the reflow.
+        if let StepKind::Window(w) = &ut.steps[ut.idx].kind {
+            if w.action == WindowAction::TogglePanel && ut.panel_w.is_none() {
+                if let (Some(p), Some(c)) =
+                    (self.perf.layout.right_panel, self.perf.layout.central)
+                {
+                    ut.panel_w = Some(p.width());
+                    self.harness.uitest_panel_w = Some(p.width());
+                    self.harness.uitest_central_w = Some(c.width());
+                    self.dialogs.right_panel_open = false;
+                    // Give the hidden layout its own settle rather than screenshotting
+                    // the frame the toggle happened on.
+                    ut.settle_until = now + std::time::Duration::from_millis(800);
                 }
-                if let Some(i) = ut.restore_palette.take() {
-                    self.coloring.palette_idx = i;
-                }
-                let step = ut.steps[ut.idx].clone();
-                if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen)) {
-                    let c = &self.render_cfg;
-                    ut.restore_render.get_or_insert((c.auto_iter, c.max_iter, c.aa));
-                    ut.pane_step = self.perf.frame_idx;
-                    if let Some((.., trips)) = ut.pane_closed.as_mut() {
-                        *trips = self.perf.starve_trips;
+            }
+        }
+        // The gradient editor's Cancel, pressed once the editor has opened and taken its
+        // baseline (its first frame), through the function the button itself calls. Once:
+        // Cancel closes it.
+        if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::PaletteEditCancel))
+            && self.coloring.palette_editor_open
+            && self.coloring.editor_baseline.is_some()
+        {
+            self.cancel_gradient_edit();
+            ctx.request_repaint();
+            ut.settle_until = now + std::time::Duration::from_millis(400);
+        }
+        let deep_values = deep_value_step(&ut.steps[ut.idx].kind);
+        if let Some(seen) = ut.tour_seen.as_mut() {
+            self.uitest_watch_tour(seen, now);
+            if deep_values {
+                self.uitest_watch_value_pictures(ctx, seen);
+            }
+        }
+        // This runs after the frame's readings were checked and before its panes are drawn.
+        if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::DualCloseMidPass)) && ut.pane_closed.is_none() {
+            let (ran, read) = (self.uitest_second_pane_pass(), self.perf.ts_reading_frame[1]);
+            if ran > ut.pane_step && ran == self.perf.frame_idx && ran > read {
+                ut.pane_closed = Some((self.perf.frame_idx, ran, self.perf.starve_trips));
+                self.set_show_mode(crate::ShowMode::Set);
+            }
+        }
+        let ref_building = self.recompute_rx[0].is_some();
+        let ref_settled = ol > 0
+            && !ref_building
+            && now.duration_since(ut.ref_changed_at) >= std::time::Duration::from_millis(700);
+        // ⚠A SCREEN STEP MUST NOT SCREENSHOT MID-SETTLE. The minimap-pan pair renders a
+        // deliberately expensive view (an explicit 400,000 iterations at 2x AA), whose
+        // tiled settle takes far longer than the 250 ms minimum — so the capture landed
+        // on whatever fraction of the grid had completed, and a check comparing two such
+        // frames read 2.8, 3.1 and 17.8 on successive runs of the SAME build. A flaky
+        // gate is worse than no gate. Wait for the grid to drain (bounded, as ever, by
+        // the hard cap, so a wedge still cannot hang the harness).
+        //
+        // ⚠⚠AND A CLEARED PENDING FLAG IS NOT "FULLY RESOLVED". The AA ramp
+        // (`aa_ramp`) advances only between grids: the frame a grid drains, both
+        // pending flags read false while the next, SHARPER stage has not yet
+        // dispatched — and the ramp then re-arms a fresh grid one frame later. A
+        // capture firing inside that gap lands on a mid-ramp frame (ss=1 against the
+        // other step's ss=2), which is the meanD-9.9-under-load false red
+        // minimap-pan-redraws produced (its fixed population is 0.0–2.2 against a
+        // 9.5 gate; machine load WIDENS the gap, it does not create it). So
+        // "resolved" means: no grid pending AND the AA ramp at target on every
+        // rendered view — held for a QUIET PERIOD, so no stage handoff the flags
+        // cannot see slips a capture through (the same lesson as the reference
+        // gate's 700 ms). The remedy quiets the measurement; the 9.5 gate stands.
+        let ramp_done = |v: usize| {
+            crate::aa_ramp(self.pointer.settle_frame[v], self.render_cfg.aa)
+                >= self.render_cfg.aa.max(1)
+        };
+        let busy = self.perf.tile_pending[0]
+            || self.perf.chunk_pending[0]
+            || self.perf.tile_pending[1]
+            || self.perf.chunk_pending[1]
+            || !ramp_done(0)
+            || (self.dual && !ramp_done(1))
+            // …and its COLORS settled: a settled view's normalization is decided on its
+            // completed walk, so the switch it makes can start a 0.4 s dissolve just as the
+            // grid drains, and a capture inside it held a blend of two palettes (the
+            // minimap pan read 11.3 and 13.8 against the 9.5 gate, 2026-10-21).
+            || self.palette_moving(0)
+            || (self.dual && self.palette_moving(1))
+            || !self.misi_gallery_ready()
+            || self.misi_jump_busy()
+            || self.formula_dialog.pending.is_some()
+            || !self.harness.uitest_pointer.is_empty()
+            || !self.harness.uitest_keys.is_empty()
+            // An L-system walk still on its thread: the picture is the last walk's.
+            || (self.fractal == crate::FractalKind::LSystem && self.lsystem.busy())
+            // The method sheet's cells that calculate by themselves (B7 step 4), but in the
+            // steps that capture one in progress: the rest step waits for its cell to start.
+            || (self.method_sheet.open
+                && match ut.steps[ut.idx].kind {
+                    StepKind::Screen(Screen::MethodSheetDeepAsked) => false,
+                    StepKind::Screen(Screen::MethodSheetDeepRest) => !self.method_sheet.render.rest_in_flight(),
+                    _ => {
+                        let s = self.sheet_cell_size();
+                        self.method_sheet.render.busy(s[0] as u64 * s[1] as u64, self.sheet_budget_s())
                     }
-                } else if let Some((auto, iter, aa)) = ut.restore_render.take() {
-                    (self.render_cfg.auto_iter, self.render_cfg.max_iter, self.render_cfg.aa) = (auto, iter, aa);
-                    self.set_show_mode(crate::ShowMode::Set);
+                })
+            // The thumbnails of both windows, drawn a few at a time.
+            || self.browser_filling()
+            || self.method_sheet_filling()
+            // The steps before `method-sheet-preview`: their view drawn below its full size,
+            // which a redraw at full size follows.
+            || (matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::MethodSheetDeep | Screen::MethodSheetDeepTriangle))
+                && {
+                    let (rec, vp) = (&self.perf.rec[0], &self.viewport);
+                    rec.res_w > 0 && (rec.res_w < vp.width_px.round() as u32 || rec.res_h < vp.height_px.round() as u32)
+                })
+            // "Fit to view", which waits for the view and then tries eleven settings.
+            || self.trap_fit.busy()
+            // Past the frames the check for lost readings waits (30), twice over; a pane opened
+            // again, its reading too.
+            || match &ut.steps[ut.idx].kind {
+                StepKind::Screen(Screen::DualCloseMidPass) => {
+                    !ut.pane_closed.is_some_and(|(f, ..)| self.perf.frame_idx >= f + 60)
                 }
-                if matches!(step.kind, StepKind::Screen(Screen::DualCloseMidPass)) {
-                    ut.pane_closed = None;
+                StepKind::Screen(Screen::DualReopen) => {
+                    self.perf.frame_idx < ut.pane_step + 60 || self.perf.ts_reading_frame[1] <= ut.pane_step
                 }
-                let palette_before = self.coloring.palette_idx;
-                // No key held over from the step before (`turned-ctrl-drag` holds Ctrl).
-                self.harness.uitest_modifiers = egui::Modifiers::NONE;
-                // A tour the last step played stays up once it ends, and holds its settings.
-                if self.playback.is_some() {
-                    self.stop_playback();
-                }
-                self.uitest_apply(ctx, &step);
-                ut.tour_seen = None;
-                ut.tour_text = match step.kind {
-                    StepKind::Screen(Screen::TourValuesHome) => Some(uitest_values_tour(false)),
-                    StepKind::Screen(Screen::TourValuesDeep) => Some(uitest_values_tour(true)),
-                    _ => None,
-                };
-                ut.long_drag = matches!(
-                    step.kind,
-                    StepKind::Screen(
-                        Screen::FormulaSliderLong
-                            | Screen::FormulaSliderDeepLong
-                            | Screen::FormulaSliderDeepInside
-                            | Screen::FormulaSliderDeepFe
-                            | Screen::FormulaSliderDeepSlow
-                            | Screen::FormulaSliderDeepHeld
-                            | Screen::FormulaSliderDeepDual
-                    )
-                );
-                self.harness.uitest_hold = None;
-                ut.first_export = None;
-                ut.second_value =
-                    matches!(step.kind, StepKind::Screen(Screen::FormulaValue | Screen::FormulaValueSections)).then_some(UITEST_SECOND_VALUE);
-                if matches!(step.kind, StepKind::Screen(Screen::PanDrag)) {
-                    ut.pan_rec_from = crate::diag::frame_record::since(0).1;
-                }
-                if matches!(
-                    step.kind,
-                    StepKind::Screen(
-                        Screen::TurnedDrag
-                            | Screen::TurnedClick
-                            | Screen::TurnedCtrlDrag
-                            | Screen::MassMarkerDrag
-                            | Screen::MassMarkerDragTurned
-                            | Screen::MassMarkerDragDeep
-                            | Screen::MassMotionDrag
-                            | Screen::ElementDrag
-                            | Screen::ElementDragEnd
-                            | Screen::ElementDragShape
-                            | Screen::ElementDragDeep
-                            | Screen::MassesPickMarker
-                            | Screen::LifeAutoZoom
-                    )
-                ) {
-                    ut.turned_before = Some(self.viewport.clone());
-                }
-                if matches!(
-                    step.kind,
-                    StepKind::Screen(
-                        Screen::PaletteDropdown
-                            | Screen::PaletteDropdownHolidays
-                            | Screen::PaletteDropdownCollections
-                            | Screen::PaletteBrowser
-                            | Screen::PaletteBrowserTags
-                            | Screen::PalettePreview
-                            | Screen::PalettePreviewRevert
-                            | Screen::PaletteEditCurrent
-                            | Screen::PaletteEditCancel
-                    )
-                ) {
-                    ut.restore_palette = Some(palette_before);
-                }
-                // Under the panel the previous step left drawn: Japanese, whose system font
-                // rebuilds the font atlas (English when the walk is in Japanese).
-                if matches!(step.kind, StepKind::Screen(Screen::LivePanelLanguage)) {
-                    ut.restore_language = Some(self.language.tag.clone());
-                    let other = if crate::i18n::active().script == "Jpan" { "en" } else { "ja" };
-                    self.language.choose(other);
-                }
-                // The command palette in German: a German word, then an English one.
-                if matches!(
-                    step.kind,
-                    StepKind::Screen(Screen::PaletteLanguage | Screen::PaletteEnglish)
-                ) {
-                    ut.restore_language = Some(self.language.tag.clone());
-                    self.language.choose("de");
-                }
-                // Screens settle fast; a live view must build its reference + settle its tiles; a
-                // window resize needs a few frames for winit to apply the new size and egui to
-                // re-lay-out. Hard caps keep a wedged build from ever hanging the harness.
-                let (settle_ms, hard_ms) = match step.kind {
-                    // The minimap trio renders an expensive view on purpose; give its grid time
-                    // to finish, or the capture races the settle (see the `settling` gate below).
-                    StepKind::Screen(
-                        Screen::MinimapBase
-                        | Screen::MinimapPan
-                        | Screen::MinimapPanVerify
-                        | Screen::PanDragBase
-                        | Screen::PanDrag
-                        | Screen::TurnedLiveBase
-                        | Screen::TurnedLive
-                        | Screen::TurnedDrag
-                        | Screen::TurnedClick
-                        | Screen::TurnedMinimap
-                        | Screen::TurnedDial
-                        | Screen::TurnedDialReset
-                        | Screen::TurnedCtrlDrag
-                        | Screen::TurnedKeys
-                        | Screen::MassMarkerBase
-                        | Screen::MassMarkerDrag
-                        | Screen::MassMarkerDragTurned
-                        | Screen::MassMarkerDragDeep
-                        | Screen::MassMotionEight
-                        | Screen::MassTrailComet
-                        | Screen::MassMotionDrag
-                        | Screen::MassGrid
-                        | Screen::ElementPanel
-                        | Screen::ElementDrag
-                        | Screen::ElementDragEnd
-                        | Screen::ElementDragShape
-                        | Screen::MassesFolded
-                        | Screen::MassesPickMarker
-                        | Screen::MassesPickHeader
-                        | Screen::MassesFoldHeader
-                        | Screen::WalkBackSmooth
-                        | Screen::WalkBackTrap
-                        | Screen::WalkBackAgain,
-                    ) => (500u64, 30_000u64),
-                    // The first deep frame with an element waits for the mirrors' deep pipelines, which a
-                    // worker builds once a shallow one is drawn (design/optics.md §15): on a cold driver
-                    // cache over a minute, which the drag's events wait behind.
-                    StepKind::Screen(Screen::ElementDragDeep) => (500u64, 150_000u64),
-                    // A dive never settles: capture after this long.
-                    StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
-                    // Nor do masses playing: two seconds of play. A tour's hold, for as long.
-                    StepKind::Screen(
-                        Screen::MassMotionPlay
-                        | Screen::MassTourMarkers
-                        | Screen::MassTourDual
-                        | Screen::MassTourOrbits
-                        | Screen::MassOrbitCursor
-                        | Screen::ElementOrbitCursor
-                        // Nor do three animations: two seconds of them. Nor does Pause all's step
-                        // (two seconds held: nothing must move) or a resume (two seconds running),
-                        // from its last key (`timed_after_keys`).
-                        | Screen::AnimationSpeeds
-                        | Screen::AnimatingPause
-                        | Screen::AnimatingResume
-                        | Screen::AnimatingMasses
-                        | Screen::AnimatingLife,
-                    ) => (2_000u64, 2_000u64),
-                    // Turn off extras (stage B11): the two pictures the later steps are held against
-                    // wait for the finished picture; a step that presses keys waits for them to be
-                    // fed and for the picture they lead to; animations running again never settle,
-                    // so those take three seconds, after both presses.
-                    StepKind::Screen(Screen::ExtrasPlain | Screen::ExtrasOn | Screen::ExtrasPalette) => (500u64, 20_000u64),
-                    // A menu opened by a click (stage A3): after the click's events and the picture.
-                    StepKind::Screen(Screen::Menu(_) | Screen::MenuSwitch | Screen::MenuCommand) => (500u64, 20_000u64),
-                    StepKind::Screen(Screen::ExtrasOff | Screen::ExtrasBackOn | Screen::ExtrasDropped) => {
-                        (1_500u64, 20_000u64)
-                    }
-                    StepKind::Screen(Screen::ExtrasAnimations | Screen::ExtrasLife) => (3_000u64, 3_000u64),
-                    // The explorer generates its gallery (a threaded Newton sweep) and then
-                    // renders one thumbnail per frame; the capture waits for the populated
-                    // gallery (`misi_gallery_ready` joins the busy condition below).
-                    StepKind::Screen(Screen::MisiurewiczExplorer | Screen::MisiurewiczJump) => {
-                        (1_000u64, 60_000u64)
-                    }
-                    // The turning phase: long enough for several finished pictures, each its grid.
-                    StepKind::Screen(Screen::TrapPhaseAnimating) => (8_000u64, 12_000u64),
-                    // The method sheet calculates its cells after the view has held still: 15 since
-                    // the sinc and the square wave, 2.6 s on the RX 6800 XT, which the 3 s cap cut
-                    // short at 9-11 (PLUTO dev.11/dev.12, 2026-11-26). It captures once they are done.
-                    StepKind::Screen(Screen::MethodSheet) => (250u64, 10_000u64),
-                    // The palette browser draws its thumbnails a few at a time, the next once the last
-                    // are seen to be back (`ui::sheet_fill`). Where frames are slow that is slow too:
-                    // on PLUTO's RTX 3070 (2026-11-30) the 3 s cap came first. With that card's delays
-                    // on an RTX 3080 and the panes at 6 to 8 times supersampling it took 12.5 s.
-                    StepKind::Screen(
-                        Screen::PaletteBrowser
-                        | Screen::PaletteBrowserTags
-                        | Screen::PaletteBrowserDeep
-                        | Screen::PaletteBrowserDual
-                        | Screen::PaletteBrowserDualJulia
-                        | Screen::InsidePaletteBrowser,
-                    ) => (250u64, 20_000u64),
-                    // Its view's reference and picture, then a device of its own and eleven pictures.
-                    StepKind::Screen(Screen::TrapTailFit) => (500u64, 60_000u64),
-                    StepKind::Screen(
-                        Screen::FormulaSliderBase
-                        | Screen::FormulaSlider
-                        | Screen::FormulaSliderDeepBase
+                _ => false,
+            }
+            // A `tour-values-*` step's tour, until it ends.
+            || (ut.tour_seen.is_some() && self.playback.as_ref().is_some_and(|p| !p.finished))
+            // A long drag, until its release is fed.
+            || (ut.tour_seen.is_some() && !self.harness.uitest_pointer.is_empty())
+            // A deep view after its formula's values moved: the reference for the last ones.
+            || (matches!(
+                ut.steps[ut.idx].kind,
+                StepKind::Screen(
+                    Screen::FormulaSliderDeepBase
                         | Screen::FormulaSliderDeep
-                        | Screen::FormulaValue
-                        | Screen::FormulaValueSections
-                        | Screen::TourValuesHome
                         | Screen::TourValuesDeep
-                        | Screen::FormulaSliderLong
                         | Screen::FormulaSliderDeepLong
                         | Screen::FormulaSliderDeepInside
                         | Screen::FormulaSliderDeepFe
                         | Screen::FormulaSliderDeepSlow
                         | Screen::FormulaSliderDeepHeld
                         | Screen::FormulaSliderDeepDual
-                        | Screen::FormulaSliceFlat
-                        | Screen::FormulaSliceParam
-                        | Screen::FormulaSliceStart,
-                    ) => (1_500u64, 60_000u64),
-                    // The pointer waits for the panel's scroll, then rests half a second (egui's delay).
-                    StepKind::Screen(Screen::PanelTip(_)) => (2_500u64, 6_000u64),
-                    StepKind::Screen(Screen::DualCloseMidPass | Screen::DualReopen) => (500u64, 20_000u64),
-                    // Their deep view at its full size (see `busy`): `method-sheet-preview`, the next
-                    // step, counts every pass from here on. On PLUTO's RTX 3070 the 3 s cap came while
-                    // it was still smaller, and the redraw at full size counted against the preview (4
-                    // of 13 walks that reached it, 2026-11-30).
-                    StepKind::Screen(Screen::MethodSheetDeep) => (500u64, 30_000u64),
-                    // At least as long as its old 3 s cap gave it: ended 0.8 s in, once the view was
-                    // already done, its `sheet-cell-is-the-view` check once read the view before its own
-                    // colors had settled (1 of 3 runs on PLUTO's RTX 3070, dev.44, 2026-11-30).
-                    StepKind::Screen(Screen::MethodSheetDeepTriangle) => (2_500u64, 30_000u64),
-                    StepKind::Screen(_) => (250u64, 3_000u64),
-                    // Live: a generous hard cap so even a slow box's progressive reference build can
-                    // finish (ref-settled gate) before the cap forces a capture.
-                    StepKind::Live(_) => (2_500, 30_000),
-                    StepKind::Window(_) => (1_800, 5_000),
-                };
-                ut.step_start = Instant::now();
-                ut.input_seen = [0, 0];
-                ut.settle_until = ut.step_start + std::time::Duration::from_millis(settle_ms);
-                ut.hard_until = ut.step_start + std::time::Duration::from_millis(hard_ms);
-                // ⭐A timed step that presses keys times what the keys lead to, so its windows start
-                // once the last batch is fed (one a frame): from the step's start, slower cards fed
-                // them inside the windows or never (PLUTO's RTX 3070 and RX 6800 XT, 0.4.0-beta.5:
-                // 48 batches in 2 s wants 24 frames a second). The feeding has its own cap.
-                ut.after_keys = None;
-                if timed_after_keys(&ut.steps[ut.idx].kind) {
-                    ut.after_keys = Some((settle_ms, hard_ms));
-                    ut.settle_until = ut.step_start + std::time::Duration::from_millis(UITEST_KEYS_FED_MS);
-                    ut.hard_until = ut.settle_until;
-                }
-                ut.sb_min = f32::INFINITY;
-                ut.sb_max = 0.0;
-                ut.ref_len_seen = 0;
-                ut.ref_changed_at = ut.step_start;
-                ut.quiet_since = ut.step_start;
-                (ut.frames_seen, ut.frames_shrunk) = (0, 0);
-                ut.panel_w = None;
-                ut.max_gap_ms = 0.0;
-                ut.last_tick = ut.step_start;
-                ut.phase = Phase::Settle;
-            }
-            Phase::Settle => {
-                let now = Instant::now();
-                // A timed step's windows, from the frame its last key batch went in.
-                if let Some((settle_ms, hard_ms)) = ut.after_keys {
-                    if self.harness.uitest_keys.is_empty() {
-                        ut.after_keys = None;
-                        ut.settle_until = now + std::time::Duration::from_millis(settle_ms);
-                        ut.hard_until = now + std::time::Duration::from_millis(hard_ms);
-                    }
-                }
-                // A case 7 step's holds are its own, not the app's (`UiHold`): left out of the gap.
-                let held = self
-                    .harness
-                    .uitest_hold
-                    .as_mut()
-                    .map_or(0.0, |h| std::mem::take(&mut h.unseen_ms));
-                ut.max_gap_ms = ut
-                    .max_gap_ms
-                    .max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0 - held);
-                ut.last_tick = now;
-                // The frame the live view last put on screen, against its panel: one drawn smaller
-                // and shown as it was drawn (not a held finished picture while the next one forms).
-                let rec = &self.perf.rec[0];
-                let panel = [self.viewport.width_px.round() as u32, self.viewport.height_px.round() as u32];
-                ut.frames_seen += 1;
-                if rec.present == crate::diag::frame_record::present::LIVE
-                    && rec.res_w > 0
-                    && (rec.res_w < panel[0] || rec.res_h < panel[1])
-                {
-                    ut.frames_shrunk += 1;
-                }
-                // Track the status-bar height range, but ONLY after a transition guard: a window
-                // resize legitimately changes the height for a frame or two while winit applies the
-                // new size, and that must not count as a waver. Past the guard, the width is fixed,
-                // so any remaining spread is a genuine one-line/two-line oscillation at a constant
-                // width (the repaint-storm the user reported).
-                let sb = self.perf.status_bar_h;
-                if sb > 0.0 && now >= ut.step_start + std::time::Duration::from_millis(700) {
-                    ut.sb_min = ut.sb_min.min(sb);
-                    ut.sb_max = ut.sb_max.max(sb);
-                }
-                // Track the progressive reference build: note when its length last changed, so we
-                // can tell when it has stopped growing (build finished).
-                let ol = self.perf.last_orbit_len;
-                if ol != ut.ref_len_seen {
-                    ut.ref_len_seen = ol;
-                    ut.ref_changed_at = now;
-                }
-                // A step is ready to screenshot once its minimum settle has elapsed AND, for a
-                // perturbation live view, the reference orbit has FINISHED building — its length
-                // has held steady for ~700ms. Waiting on build completeness (not on capped
-                // fraction) makes the deep bands machine-independent: a slower box just takes longer
-                // to reach the same resolved frame instead of screenshotting a half-built black one.
-                // Direct mode has no reference and escapes immediately; screens/windows just wait
-                // out the settle. The hard cap forces progress so a wedge can never hang the harness.
-                // "Length stopped changing" is NOT sufficient on its own, and believing it was
-                // produced the long-running "the deep view is hardware-dependent" mystery. The
-                // reference build is PROGRESSIVE: it installs a coarse preview capped at
-                // `COARSE_ITER` (16,384) and then keeps building the full orbit in the worker. At
-                // 1e30x the full build takes many seconds, so the length sits at exactly 16,385
-                // for far longer than this quiet period — the gate fires, and the harness
-                // screenshots the ITERATION-CAPPED PREVIEW, which at a deep interior field is
-                // solid black. Which stage you capture is then a race between one machine's build
-                // speed and a fixed 700 ms window, which is exactly what "same view, different
-                // result per machine" looked like. (Measured: 3070/Linux captured len 16,385 and
-                // scored the band black; the 3080 captured 32,117 and scored it rich.)
-                // So also require that NO reference build is in flight for this view — the worker
-                // channel is the authoritative "still working" signal, the same lesson as the
-                // beta.88 pacer fix (an in-flight build is progress the quiet-period can't see).
-                // The control-panel toggle: once the OPEN layout has been drawn, record the two
-                // widths and hide the panel. The rest of the settle then measures the reflow.
-                if let StepKind::Window(w) = &ut.steps[ut.idx].kind {
-                    if w.action == WindowAction::TogglePanel && ut.panel_w.is_none() {
-                        if let (Some(p), Some(c)) =
-                            (self.perf.layout.right_panel, self.perf.layout.central)
-                        {
-                            ut.panel_w = Some(p.width());
-                            self.harness.uitest_panel_w = Some(p.width());
-                            self.harness.uitest_central_w = Some(c.width());
-                            self.dialogs.right_panel_open = false;
-                            // Give the hidden layout its own settle rather than screenshotting
-                            // the frame the toggle happened on.
-                            ut.settle_until = now + std::time::Duration::from_millis(800);
-                        }
-                    }
-                }
-                // The gradient editor's Cancel, pressed once the editor has opened and taken its
-                // baseline (its first frame), through the function the button itself calls. Once:
-                // Cancel closes it.
-                if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::PaletteEditCancel))
-                    && self.coloring.palette_editor_open
-                    && self.coloring.editor_baseline.is_some()
-                {
-                    self.cancel_gradient_edit();
-                    ctx.request_repaint();
-                    ut.settle_until = now + std::time::Duration::from_millis(400);
-                }
-                let deep_values = deep_value_step(&ut.steps[ut.idx].kind);
-                if let Some(seen) = ut.tour_seen.as_mut() {
-                    self.uitest_watch_tour(seen, now);
-                    if deep_values {
-                        self.uitest_watch_value_pictures(ctx, seen);
-                    }
-                }
-                // This runs after the frame's readings were checked and before its panes are drawn.
-                if matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::DualCloseMidPass)) && ut.pane_closed.is_none() {
-                    let (ran, read) = (self.uitest_second_pane_pass(), self.perf.ts_reading_frame[1]);
-                    if ran > ut.pane_step && ran == self.perf.frame_idx && ran > read {
-                        ut.pane_closed = Some((self.perf.frame_idx, ran, self.perf.starve_trips));
-                        self.set_show_mode(crate::ShowMode::Set);
-                    }
-                }
-                let ref_building = self.recompute_rx[0].is_some();
-                let ref_settled = ol > 0
-                    && !ref_building
-                    && now.duration_since(ut.ref_changed_at) >= std::time::Duration::from_millis(700);
-                // ⚠A SCREEN STEP MUST NOT SCREENSHOT MID-SETTLE. The minimap-pan pair renders a
-                // deliberately expensive view (an explicit 400,000 iterations at 2x AA), whose
-                // tiled settle takes far longer than the 250 ms minimum — so the capture landed
-                // on whatever fraction of the grid had completed, and a check comparing two such
-                // frames read 2.8, 3.1 and 17.8 on successive runs of the SAME build. A flaky
-                // gate is worse than no gate. Wait for the grid to drain (bounded, as ever, by
-                // the hard cap, so a wedge still cannot hang the harness).
-                //
-                // ⚠⚠AND A CLEARED PENDING FLAG IS NOT "FULLY RESOLVED". The AA ramp
-                // (`aa_ramp`) advances only between grids: the frame a grid drains, both
-                // pending flags read false while the next, SHARPER stage has not yet
-                // dispatched — and the ramp then re-arms a fresh grid one frame later. A
-                // capture firing inside that gap lands on a mid-ramp frame (ss=1 against the
-                // other step's ss=2), which is the meanD-9.9-under-load false red
-                // minimap-pan-redraws produced (its fixed population is 0.0–2.2 against a
-                // 9.5 gate; machine load WIDENS the gap, it does not create it). So
-                // "resolved" means: no grid pending AND the AA ramp at target on every
-                // rendered view — held for a QUIET PERIOD, so no stage handoff the flags
-                // cannot see slips a capture through (the same lesson as the reference
-                // gate's 700 ms). The remedy quiets the measurement; the 9.5 gate stands.
-                let ramp_done = |v: usize| {
-                    crate::aa_ramp(self.pointer.settle_frame[v], self.render_cfg.aa)
-                        >= self.render_cfg.aa.max(1)
-                };
-                let busy = self.perf.tile_pending[0]
-                    || self.perf.chunk_pending[0]
-                    || self.perf.tile_pending[1]
-                    || self.perf.chunk_pending[1]
-                    || !ramp_done(0)
-                    || (self.dual && !ramp_done(1))
-                    // …and its COLORS settled: a settled view's normalization is decided on its
-                    // completed walk, so the switch it makes can start a 0.4 s dissolve just as the
-                    // grid drains, and a capture inside it held a blend of two palettes (the
-                    // minimap pan read 11.3 and 13.8 against the 9.5 gate, 2026-10-21).
-                    || self.palette_moving(0)
-                    || (self.dual && self.palette_moving(1))
-                    || !self.misi_gallery_ready()
-                    || self.misi_jump_busy()
-                    || self.formula_dialog.pending.is_some()
-                    || !self.harness.uitest_pointer.is_empty()
-                    || !self.harness.uitest_keys.is_empty()
-                    // An L-system walk still on its thread: the picture is the last walk's.
-                    || (self.fractal == crate::FractalKind::LSystem && self.lsystem.busy())
-                    // The method sheet's cells that calculate by themselves (B7 step 4), but in the
-                    // steps that capture one in progress: the rest step waits for its cell to start.
-                    || (self.method_sheet.open
-                        && match ut.steps[ut.idx].kind {
-                            StepKind::Screen(Screen::MethodSheetDeepAsked) => false,
-                            StepKind::Screen(Screen::MethodSheetDeepRest) => !self.method_sheet.render.rest_in_flight(),
-                            _ => {
-                                let s = self.sheet_cell_size();
-                                self.method_sheet.render.busy(s[0] as u64 * s[1] as u64, self.sheet_budget_s())
-                            }
-                        })
-                    // The thumbnails of both windows, drawn a few at a time.
-                    || self.browser_filling()
-                    || self.method_sheet_filling()
-                    // The steps before `method-sheet-preview`: their view drawn below its full size,
-                    // which a redraw at full size follows.
-                    || (matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::MethodSheetDeep | Screen::MethodSheetDeepTriangle))
-                        && {
-                            let (rec, vp) = (&self.perf.rec[0], &self.viewport);
-                            rec.res_w > 0 && (rec.res_w < vp.width_px.round() as u32 || rec.res_h < vp.height_px.round() as u32)
-                        })
-                    // "Fit to view", which waits for the view and then tries eleven settings.
-                    || self.trap_fit.busy()
-                    // Past the frames the check for lost readings waits (30), twice over; a pane opened
-                    // again, its reading too.
-                    || match &ut.steps[ut.idx].kind {
-                        StepKind::Screen(Screen::DualCloseMidPass) => {
-                            !ut.pane_closed.is_some_and(|(f, ..)| self.perf.frame_idx >= f + 60)
-                        }
-                        StepKind::Screen(Screen::DualReopen) => {
-                            self.perf.frame_idx < ut.pane_step + 60 || self.perf.ts_reading_frame[1] <= ut.pane_step
-                        }
-                        _ => false,
-                    }
-                    // A `tour-values-*` step's tour, until it ends.
-                    || (ut.tour_seen.is_some() && self.playback.as_ref().is_some_and(|p| !p.finished))
-                    // A long drag, until its release is fed.
-                    || (ut.tour_seen.is_some() && !self.harness.uitest_pointer.is_empty())
-                    // A deep view after its formula's values moved: the reference for the last ones.
-                    || (matches!(
-                        ut.steps[ut.idx].kind,
-                        StepKind::Screen(
-                            Screen::FormulaSliderDeepBase
-                                | Screen::FormulaSliderDeep
-                                | Screen::TourValuesDeep
-                                | Screen::FormulaSliderDeepLong
-                                | Screen::FormulaSliderDeepInside
-                                | Screen::FormulaSliderDeepFe
-                                | Screen::FormulaSliderDeepSlow
-                                | Screen::FormulaSliderDeepHeld
-                                | Screen::FormulaSliderDeepDual
-                        )
+                )
+            )
+                && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
+            // ⭐The switch-cost steps also wait for a reference build: a method switch that
+            // changes the statistics set rebuilds the reference's tree in the background
+            // (`same_reference` asks the set), and its pass, landing after the capture, was
+            // counted against the NEXT step's switch (Smooth to Distance read "forced 1",
+            // 2026-11-13).
+            || (self.recompute_rx[0].is_some()
+                && matches!(
+                    ut.steps[ut.idx].kind,
+                    StepKind::Screen(
+                        Screen::MethodCostStripe
+                            | Screen::MethodCostTrap
+                            | Screen::MethodCostSmooth
+                            | Screen::MethodCostDistance
+                            | Screen::MethodCostDf32Stripe
+                            | Screen::MethodCostDf32Trap
                     )
-                        && (self.recompute_rx[0].is_some() || self.ref_cache[0].ref_pt.is_none()))
-                    // ⭐The switch-cost steps also wait for a reference build: a method switch that
-                    // changes the statistics set rebuilds the reference's tree in the background
-                    // (`same_reference` asks the set), and its pass, landing after the capture, was
-                    // counted against the NEXT step's switch (Smooth to Distance read "forced 1",
-                    // 2026-11-13).
-                    || (self.recompute_rx[0].is_some()
-                        && matches!(
-                            ut.steps[ut.idx].kind,
-                            StepKind::Screen(
-                                Screen::MethodCostStripe
-                                    | Screen::MethodCostTrap
-                                    | Screen::MethodCostSmooth
-                                    | Screen::MethodCostDistance
-                                    | Screen::MethodCostDf32Stripe
-                                    | Screen::MethodCostDf32Trap
-                            )
-                        ));
-                if busy {
-                    ut.quiet_since = now;
+                ));
+        if busy {
+            ut.quiet_since = now;
+        }
+        ctx.input(|i| {
+            for e in &i.events {
+                match e {
+                    egui::Event::MouseWheel { .. } => ut.input_seen[0] += 1,
+                    egui::Event::PointerButton { pressed: true, .. } => ut.input_seen[1] += 1,
+                    _ => {}
                 }
-                ctx.input(|i| {
-                    for e in &i.events {
-                        match e {
-                            egui::Event::MouseWheel { .. } => ut.input_seen[0] += 1,
-                            egui::Event::PointerButton { pressed: true, .. } => ut.input_seen[1] += 1,
-                            _ => {}
-                        }
-                    }
-                });
-                let hold = self.harness.uitest_hold.as_ref();
-                let settling = busy || quiet_ms(now, ut.quiet_since, hold) < UITEST_QUIET_MS;
-                if !settling && now >= ut.settle_until {
-                    if let Some(v) = ut.second_value.take() {
-                        let exporting = Instant::now();
-                        ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
-                        self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
-                        match self.custom.clone().map(|c| c.with_params(&[(v, 0.0)])) {
-                            Some(Ok(c)) => self.apply_custom_formula_async(c, None),
-                            other => self.pending_toast = Some(format!("formula-value: {:?}", other.map(|o| o.err()))),
-                        }
-                        ut.settle_until = now + std::time::Duration::from_millis(1_500);
-                        ut.quiet_since = now;
-                    }
-                    // The first value's picture is up: export it, then play the tour.
-                    if let Some(text) = ut.tour_text.take() {
-                        let exporting = Instant::now();
-                        ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
-                        self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
-                        match crate::scripting::parse_tour_text(&text) {
-                            Ok(pb) => {
-                                self.begin_playback(pb);
-                                let why = self.perf.gpu_ran_why[0];
-                                ut.tour_seen = Some(TourSeen {
-                                    started: Some(Instant::now()),
-                                    passes: (why[0] + why[1]),
-                                    first_formula: self.custom.clone(),
-                                    ..Default::default()
-                                });
-                            }
-                            Err(e) => self.pending_toast = Some(format!("tour-values: {e}")),
-                        }
-                        (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
-                        ut.settle_until = now + std::time::Duration::from_millis(1_500);
-                        ut.quiet_since = now;
-                    }
-                    if std::mem::take(&mut ut.long_drag) {
-                        let exporting = Instant::now();
-                        ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
-                        self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
-                        self.uitest_queue_long_drag();
-                        self.harness.uitest_hold = UiHold::for_step(&ut.steps[ut.idx].kind);
-                        ctx.request_repaint();
+            }
+        });
+        let hold = self.harness.uitest_hold.as_ref();
+        let settling = busy || quiet_ms(now, ut.quiet_since, hold) < UITEST_QUIET_MS;
+        if !settling && now >= ut.settle_until {
+            if let Some(v) = ut.second_value.take() {
+                let exporting = Instant::now();
+                ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
+                self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
+                match self.custom.clone().map(|c| c.with_params(&[(v, 0.0)])) {
+                    Some(Ok(c)) => self.apply_custom_formula_async(c, None),
+                    other => self.pending_toast = Some(format!("formula-value: {:?}", other.map(|o| o.err()))),
+                }
+                ut.settle_until = now + std::time::Duration::from_millis(1_500);
+                ut.quiet_since = now;
+            }
+            // The first value's picture is up: export it, then play the tour.
+            if let Some(text) = ut.tour_text.take() {
+                let exporting = Instant::now();
+                ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
+                self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
+                match crate::scripting::parse_tour_text(&text) {
+                    Ok(pb) => {
+                        self.begin_playback(pb);
                         let why = self.perf.gpu_ran_why[0];
                         ut.tour_seen = Some(TourSeen {
                             started: Some(Instant::now()),
@@ -3370,85 +3370,106 @@ impl FractadyneApp {
                             first_formula: self.custom.clone(),
                             ..Default::default()
                         });
-                        (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
-                        ut.settle_until = now + std::time::Duration::from_millis(1_500);
-                        ut.quiet_since = now;
                     }
+                    Err(e) => self.pending_toast = Some(format!("tour-values: {e}")),
                 }
-                let ready = now >= ut.settle_until
-                    && match &ut.steps[ut.idx].kind {
-                        // ⚠**A SETTLED REFERENCE IS NOT A FINISHED PICTURE.** This waited only on
-                        // `ref_settled`, which says the bignum orbit has stopped changing — it says
-                        // nothing about whether the chunked PIXEL walk has drawn anything yet. At
-                        // 1e6 the walk needs minutes when the budget is wrong (see the adaptive-seed
-                        // bug in TODO.md, found by this very step), so the capture landed on a frame
-                        // where almost nothing had escaped: one flat color, graded "looks flat",
-                        // red on every build for weeks. The walk's own flags are already in `busy`,
-                        // so a live step now waits for the same quiet period every other step does —
-                        // still bounded by the hard cap, so a genuinely slow view still captures and
-                        // is still graded.
-                        StepKind::Live(v) => {
-                            (v.expect == RenderMode::Direct || ref_settled) && !settling
-                        }
-                        _ => !settling,
-                    };
-                if ready || now >= ut.hard_until {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
-                    ut.hard_until = now + std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS);
-                    ut.phase = Phase::Shot;
-                    // The screenshot shows THIS frame: its text is read once it is drawn.
-                    ut.capture_text = true;
-                    ut.text_items = None;
-                    ut.panel_atlas = None;
-                }
+                (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
+                ut.settle_until = now + std::time::Duration::from_millis(1_500);
+                ut.quiet_since = now;
             }
-            Phase::Shot => {
-                let shot = ctx.input(|i| {
-                    i.events.iter().find_map(|e| match e {
-                        egui::Event::Screenshot { image, .. } => Some(image.clone()),
-                        _ => None,
-                    })
+            if std::mem::take(&mut ut.long_drag) {
+                let exporting = Instant::now();
+                ut.first_export = self.uitest_export_view(self.uitest_canvas_size());
+                self.perf.startup_probe_ms += exporting.elapsed().as_secs_f64() * 1000.0;
+                self.uitest_queue_long_drag();
+                self.harness.uitest_hold = UiHold::for_step(&ut.steps[ut.idx].kind);
+                ctx.request_repaint();
+                let why = self.perf.gpu_ran_why[0];
+                ut.tour_seen = Some(TourSeen {
+                    started: Some(Instant::now()),
+                    passes: (why[0] + why[1]),
+                    first_formula: self.custom.clone(),
+                    ..Default::default()
                 });
-                if let Some(image) = shot {
-                    let step = ut.steps[ut.idx].clone();
-                    let recording = Instant::now();
-                    self.uitest_value_exports(&mut ut, &step);
-                    let res = self.uitest_record(&ut, &step, &image);
-                    self.uitest_save_value_pictures(&mut ut);
-                    // ⚠The formula steps' record exports the view, here on the UI thread, and an export
-                    // of a custom formula compiles its own pipelines first: over a second when
-                    // the driver has none of them cached. The app does neither, so that time is left
-                    // out of its frame, as its own compiles are. (Counted, a build's first walk
-                    // failed the log check: an RTX 3070's frame budget saw a 1.1 s frame its GPU
-                    // timing could not explain, 2026-11-30.) ⛔Not `ui_compile_ms` itself: this runs
-                    // before the frame's interval is measured, so that came off the one before.
-                    if step_exports_a_formula(&step.kind) {
-                        self.perf.startup_probe_ms += recording.elapsed().as_secs_f64() * 1000.0;
-                    }
-                    ut.results.push(res);
-                    ut.advance();
-                } else if Instant::now()
-                    >= shot_deadline(ut.hard_until, self.harness.uitest_hold.as_ref())
-                {
-                    // Reply never came — record a timeout (no image) and move on rather than hang.
-                    let step = ut.steps[ut.idx].clone();
-                    ut.results.push(timeout_result(&step));
-                    ut.advance();
-                }
-            }
-            Phase::Done => {
-                // The probe reads the bookmark the dual-formula-a step adds: a walk filtered by
-                // FRACTADYNE_UITEST_ONLY without that step has nothing for it to read.
-                if ut.steps.iter().any(|s| s.name == "dual-formula-a") {
-                    let probe = self.uitest_thumb_probe_result();
-                    ut.results.push(probe);
-                }
-                let code = self.uitest_finish(&ut);
-                crate::exit(code);
+                (ut.max_gap_ms, ut.last_tick) = (0.0, Instant::now());
+                ut.settle_until = now + std::time::Duration::from_millis(1_500);
+                ut.quiet_since = now;
             }
         }
+        let ready = now >= ut.settle_until
+            && match &ut.steps[ut.idx].kind {
+                // ⚠**A SETTLED REFERENCE IS NOT A FINISHED PICTURE.** This waited only on
+                // `ref_settled`, which says the bignum orbit has stopped changing — it says
+                // nothing about whether the chunked PIXEL walk has drawn anything yet. At
+                // 1e6 the walk needs minutes when the budget is wrong (see the adaptive-seed
+                // bug in TODO.md, found by this very step), so the capture landed on a frame
+                // where almost nothing had escaped: one flat color, graded "looks flat",
+                // red on every build for weeks. The walk's own flags are already in `busy`,
+                // so a live step now waits for the same quiet period every other step does —
+                // still bounded by the hard cap, so a genuinely slow view still captures and
+                // is still graded.
+                StepKind::Live(v) => {
+                    (v.expect == RenderMode::Direct || ref_settled) && !settling
+                }
+                _ => !settling,
+            };
+        if ready || now >= ut.hard_until {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+            ut.hard_until = now + std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS);
+            ut.phase = Phase::Shot;
+            // The screenshot shows THIS frame: its text is read once it is drawn.
+            ut.capture_text = true;
+            ut.text_items = None;
+            ut.panel_atlas = None;
+        }
+    }
 
-        self.harness.uitest = Some(ut);
+    /// Capture the settled frame and record the step.
+    fn uitest_phase_shot(&mut self, ctx: &egui::Context, ut: &mut UiTest) {
+        let shot = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        });
+        if let Some(image) = shot {
+            let step = ut.steps[ut.idx].clone();
+            let recording = Instant::now();
+            self.uitest_value_exports(ut, &step);
+            let res = self.uitest_record(ut, &step, &image);
+            self.uitest_save_value_pictures(ut);
+            // ⚠The formula steps' record exports the view, here on the UI thread, and an export
+            // of a custom formula compiles its own pipelines first: over a second when
+            // the driver has none of them cached. The app does neither, so that time is left
+            // out of its frame, as its own compiles are. (Counted, a build's first walk
+            // failed the log check: an RTX 3070's frame budget saw a 1.1 s frame its GPU
+            // timing could not explain, 2026-11-30.) ⛔Not `ui_compile_ms` itself: this runs
+            // before the frame's interval is measured, so that came off the one before.
+            if step_exports_a_formula(&step.kind) {
+                self.perf.startup_probe_ms += recording.elapsed().as_secs_f64() * 1000.0;
+            }
+            ut.results.push(res);
+            ut.advance();
+        } else if Instant::now()
+            >= shot_deadline(ut.hard_until, self.harness.uitest_hold.as_ref())
+        {
+            // Reply never came — record a timeout (no image) and move on rather than hang.
+            let step = ut.steps[ut.idx].clone();
+            ut.results.push(timeout_result(&step));
+            ut.advance();
+        }
+    }
+
+    /// The walk's end: the thumbnail probe's result, then the report and the exit.
+    fn uitest_phase_done(&mut self, ut: &mut UiTest) {
+        // The probe reads the bookmark the dual-formula-a step adds: a walk filtered by
+        // FRACTADYNE_UITEST_ONLY without that step has nothing for it to read.
+        if ut.steps.iter().any(|s| s.name == "dual-formula-a") {
+            let probe = self.uitest_thumb_probe_result();
+            ut.results.push(probe);
+        }
+        let code = self.uitest_finish(ut);
+        crate::exit(code);
     }
 
     /// The `sheet-cell-is-the-view` probe: one atlas over view 0's texture at one size, three cells
