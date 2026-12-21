@@ -450,3 +450,47 @@ impl FractadyneApp {
         self.record_nav();
     }
 }
+
+impl FractadyneApp {
+    /// Keep an expression-defined center exact as the view zooms deeper.
+    ///
+    /// A center entered as an expression ([`CenterExpr`]) is resolved to a `BigFloat` at the depth it
+    /// was entered. A pure zoom-in never refreshes that value (it only pads it with zeros), so past
+    /// the entered precision the center would silently drift. While the live center still sits
+    /// EXACTLY on the expression's point — i.e. only zoom, no pan, has happened since — re-derive the
+    /// expression at the precision the current magnification needs, so an exact landmark stays exact
+    /// all the way down. Once the center is panned off the point, this is a two-comparison no-op and
+    /// the plain center carries the exploration (the offset is materialized only when saving).
+    pub(crate) fn refresh_center_expr(&mut self) {
+        let Some(ce) = self.center_expr.as_ref() else { return };
+        // On-point iff the live center equals what the expression last produced (an exact-value
+        // check via subtraction: a center-preserving zoom re-sizes the value but does not change it).
+        let p = self.viewport.precision;
+        let on_point = fractadyne_core::bf_sub(&self.viewport.center_x, &ce.res_re, p).is_zero()
+            && fractadyne_core::bf_sub(&self.viewport.center_y, &ce.res_im, p).is_zero();
+        if !on_point {
+            return;
+        }
+        let needed =
+            fractadyne_core::precision_for_octaves(self.viewport.log2_magnification().max(0.0).ceil() as u64);
+        if needed <= ce.prec {
+            return; // the current derivation already carries enough precision for this depth
+        }
+        // Re-derive with headroom so a slow zoom doesn't re-parse (and rebuild the reference) every
+        // frame — only when the depth crosses past the precision we last derived at.
+        let target = needed + 64;
+        let (Some(re), Some(im)) = (
+            fractadyne_core::parse_bf_prec(&ce.re, target),
+            fractadyne_core::parse_bf_prec(&ce.im, target),
+        ) else {
+            return;
+        };
+        self.viewport.center_x = re.clone();
+        self.viewport.center_y = im.clone();
+        let ce = self.center_expr.as_mut().unwrap();
+        ce.res_re = re;
+        ce.res_im = im;
+        ce.prec = target;
+        self.invalidate_refs();
+    }
+}
