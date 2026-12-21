@@ -855,19 +855,19 @@ impl FractadyneApp {
 
     /// Request the next animation frame. Frame pacing (the cap) is enforced at the end
     /// of `update`; this just keeps the animation loop alive.
-    fn schedule_repaint(&self, ctx: &egui::Context) {
+    pub(crate) fn schedule_repaint(&self, ctx: &egui::Context) {
         ctx.request_repaint();
     }
 
     /// `src` tag for a reading that came from a real GPU timestamp query. The wall-clock fallback
     /// uses a different tag, and the difference is load-bearing for `record_mode_rate` — see there.
-    const SRC_GPU_ITERATE: &'static str = "gpu_iterate";
+    pub(crate) const SRC_GPU_ITERATE: &'static str = "gpu_iterate";
 
     /// Put a judged reading into this frame's record for view `v` — the typed twin of the
     /// `budget_note` line written beside it (which stays one release as the adapter, design
     /// §5.10 M0). Several readings in one frame keep the last and count all of them.
     #[allow(clippy::too_many_arguments)]
-    fn note_reading(
+    pub(crate) fn note_reading(
         &mut self,
         v: usize,
         src: &str,
@@ -903,7 +903,7 @@ impl FractadyneApp {
     /// One row per frame for view 0 ALWAYS, and for view 1 in dual view — a view not built this
     /// frame still gets its row, with `plan_calls == 0`, so "record count == frame count" is a
     /// check that can be made. The blind-tripwire counters are per view (finding U15).
-    fn emit_frame_records(&mut self, ctx: &egui::Context, body_ms: f64) {
+    pub(crate) fn emit_frame_records(&mut self, ctx: &egui::Context, body_ms: f64) {
         let t0 = Instant::now();
         let (wheel, zoom, drag, primary_down, primary_pressed, pointer, space, keys) =
             ctx.input(|i| {
@@ -1040,7 +1040,7 @@ impl FractadyneApp {
     /// `FRACTADYNE_PASS_CLOCK`), one `[fd-passclock]` line each, in GPU order. `gap` is this pass's
     /// start minus the previous logged pass's end on the same view: NEGATIVE means it began before
     /// that one had finished. Observation only — nothing here feeds a decision.
-    fn drain_pass_clock(&mut self) {
+    pub(crate) fn drain_pass_clock(&mut self) {
         for v in 0..2 {
             let mut got = match self.perf.pass_clock_sink[v].lock() {
                 Ok(mut g) if !g.is_empty() => std::mem::take(&mut *g),
@@ -1096,7 +1096,7 @@ impl FractadyneApp {
     /// moved. The caller owns the pairing: `steps` must be the count that `ms` actually priced.
     /// `shape`: what a GPU reading timed, from its provenance (W8 rung 1c, `Meter::frame_rate`);
     /// `ReadShape::default()` where none is known.
-    fn apply_iterate_measurement(&mut self, v: usize, ms: f64, steps: u64, src: &str, shape: ReadShape) -> bool {
+    pub(crate) fn apply_iterate_measurement(&mut self, v: usize, ms: f64, steps: u64, src: &str, shape: ReadShape) -> bool {
         // THE TIMING WITNESS GUARD (beta.129; `timing_witness`). A GPU reading LONGER than the
         // CPU-side window its pass ran inside did not happen. On the RX 6800 XT, 2 of 1,505 budget
         // readings were, both a walk's empty tail. It prices nothing: not the budget, not the
@@ -1324,7 +1324,7 @@ impl FractadyneApp {
     /// Live `(rebase, bla_skip)` from the last counter readback, or `(0, 0)` if none has landed.
     /// Both are stored biased by one so a genuine zero is distinguishable from "never published" —
     /// and a genuine zero is the interesting reading here, not a missing one.
-    fn live_work_counters(&self, v: usize) -> (u64, u64) {
+    pub(crate) fn live_work_counters(&self, v: usize) -> (u64, u64) {
         let packed = self.perf.work_sink[v].load(std::sync::atomic::Ordering::SeqCst);
         if packed == 0 {
             return (0, 0);
@@ -1345,7 +1345,7 @@ impl FractadyneApp {
     /// A dispatch that fits inside a vsync cannot be distinguished from a much cheaper one, but
     /// that only means the climb keeps growing at `TDR_GROW_MAX` until a frame is genuinely slow,
     /// which is exactly the intended search.
-    fn wall_clock_budget_tick(&mut self, dt_ms: f64) {
+    pub(crate) fn wall_clock_budget_tick(&mut self, dt_ms: f64) {
         if !self.perf.wall_fallback || !(dt_ms > 0.01) {
             return;
         }
