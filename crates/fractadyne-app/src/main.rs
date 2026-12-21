@@ -821,7 +821,7 @@ impl FractadyneApp {
     }
 
     /// Reset the current view to the fractal's default (both panels in dual view).
-    fn reset_view(&mut self) {
+    pub(crate) fn reset_view(&mut self) {
         let (cx, cy) = self.fractal.default_center();
         self.viewport.reset_to(cx, cy);
         if self.fractal == FractalKind::Life {
