@@ -36,16 +36,18 @@
 //!   (`--selftest`, `--uitest`, `--gputest`, `--livetest`, …), their mode state and the hooks
 //!   `update()` drives them through; `harness.rs` is the index.
 //!
-//! `main.rs` itself holds, in banner-sectioned reading order: `fn main` + startup; the
-//! render-regime/perf bookkeeping types (`Perf`, `RenderMode`); coloring + palette types;
-//! readout formatting; locations; export/gallery and issue-report helpers; UI geometry;
-//! the app-state types; and [`FractadyneApp`] — its behavior split across topical `impl`
-//! blocks (construction, persistence, bookmarks, navigation, features, coloring, windows,
-//! measurement), ending in the `eframe::App` frame loop.
-//!
-//! Modularization is ongoing — navigation, scripting, and coloring remain extraction
-//! candidates. Moving items between modules in one crate has no runtime cost (no added
-//! indirection; inlining is unaffected) — purely an organization/readability change.
+//! `main.rs` itself holds the process entry: the allocator, the start-up statics, `fn main` and
+//! the coloring re-exports. What it also held until hygiene stage 7d now sits in modules beside
+//! it, one topic each and re-exported from here, in this order: start-up (`startup`,
+//! `crash_guard`, `window_policy`, `session`, `app_windows`); render bookkeeping (`perf_state`,
+//! `accum`, `worker_pump`); coloring (`coloring_state`, `gradient_tools`, `gradient_editor`,
+//! `palette_io`); readouts, locations and exports (`readouts`, `locations`, `minimap`,
+//! `export_job`, `libraries`, `report`); navigation (`navigation`, `nav_history`, `home_anim`,
+//! `feature_solve`, `central_input`, `share`); and [`FractadyneApp`] itself (`app_state`, then
+//! `construct`, `cli_render`, `frame_readings`, `perf_hud`), ending in the `eframe::App` frame
+//! loop (`frame_loop`). All but five of them (`startup`, `window_policy`, `perf_state`,
+//! `locations`, `app_state`) carry part of `impl FractadyneApp`. Moving items between modules in
+//! one crate has no runtime cost (no added indirection; inlining is unaffected).
 //!
 //! Test layout: nothing under `src/` is test code. The unit tests for `src/<path>.rs` live in
 //! `tests/unit/<path>/`, each declared at the bottom of the file it tests with
@@ -139,7 +141,6 @@ pub(crate) use window_policy::*;
 mod session;
 pub(crate) use session::*;
 mod app_windows;
-pub(crate) use app_windows::*;
 mod perf_state;
 pub(crate) use perf_state::*;
 mod accum;
@@ -151,9 +152,7 @@ pub(crate) use coloring_state::*;
 mod gradient_tools;
 pub(crate) use gradient_tools::*;
 mod gradient_editor;
-pub(crate) use gradient_editor::*;
 mod palette_io;
-pub(crate) use palette_io::*;
 mod readouts;
 pub(crate) use readouts::*;
 mod locations;
@@ -175,21 +174,15 @@ pub(crate) use home_anim::*;
 mod feature_solve;
 pub(crate) use feature_solve::*;
 mod central_input;
-pub(crate) use central_input::*;
 mod share;
 pub(crate) use share::*;
 mod app_state;
 pub(crate) use app_state::*;
 mod construct;
-pub(crate) use construct::*;
 mod cli_render;
-pub(crate) use cli_render::*;
 mod frame_readings;
-pub(crate) use frame_readings::*;
 mod perf_hud;
-pub(crate) use perf_hud::*;
 mod frame_loop;
-pub(crate) use frame_loop::*;
 
 // ⭐The tunables live in ONE module now (a user requirement — see `tunables.rs`), and are
 // re-exported from here and from `render` so that every existing `crate::NAME` /
@@ -680,29 +673,10 @@ fn main() -> eframe::Result<()> {
     r
 }
 
-
-
-
-
-
-
-
-
 // ================================================================================================
-// Render regimes + frame/perf bookkeeping
+// Coloring methods + orbit-trap shapes (re-exported from fractadyne_core)
 // ================================================================================================
 
-
-
-
-
-
-
-// ================================================================================================
-// Coloring methods, palettes, palette animation
-// ================================================================================================
-
-// ---- coloring methods / orbit-trap shapes ----
 // One table each in `fractadyne_core::coloring` (coloring plan A10): the persisted key, the GPU
 // number for this build (`gpu_id`, never stored), and what each needs (`reads`, `bounded_value`,
 // `needs_distance_estimate`). The GPU crate and the shader read the same table.
@@ -722,138 +696,6 @@ pub(crate) use fractadyne_core::coloring::{
     Capability, ColorMethod, InteriorMode, InteriorShading, PeriodShade, Stat, StatSet, Trap,
     TrapPlace, TrapType,
 };
-
-
-
-
-// ================================================================================================
-// Readouts + number/coordinate formatting (status bar, share, exports)
-// ================================================================================================
-
-
-// ================================================================================================
-// Locations + points of interest
-// ================================================================================================
-
-
-
-// ================================================================================================
-// Export + gallery helpers
-// ================================================================================================
-
-
-
-
-// ================================================================================================
-// Issue reporting (Help -> Report an issue)
-// ================================================================================================
-
-
-// ================================================================================================
-// UI geometry + interaction helpers
-// ================================================================================================
-
-
-// ================================================================================================
-// The state FractadyneApp stores (field types, grouped by domain)
-// ================================================================================================
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// ================================================================================================
-// FractadyneApp - all application state
-// ================================================================================================
-
-
-// ================================================================================================
-// impl FractadyneApp - Construction + applying the parsed CLI
-// ================================================================================================
-
-
-
-// ================================================================================================
-// impl FractadyneApp - Session persistence + autosave
-// ================================================================================================
-
-
-
-
-// ================================================================================================
-// impl FractadyneApp - Bookmarks, thumbnails + the gallery
-// ================================================================================================
-
-
-// ================================================================================================
-// impl FractadyneApp - Navigation, view control + pointer input
-// ================================================================================================
-
-
-
-
-
-
-
-
-
-// ================================================================================================
-// impl FractadyneApp - Feature solve (minibrot / Misiurewicz) + location exchange (.fdn/.kfr, issue reports)
-// ================================================================================================
-
-
-
-
-// ================================================================================================
-// impl FractadyneApp - Coloring + animation
-// ================================================================================================
-
-
-
-
-
-
-// ================================================================================================
-// impl FractadyneApp - Windows, overlays + the update check
-// ================================================================================================
-
-
-
-
-// ================================================================================================
-// impl FractadyneApp - Export glue
-// ================================================================================================
-
-
-// ================================================================================================
-// impl FractadyneApp - Frame measurement + budget plumbing
-// ================================================================================================
-
-
-
-
-
-// ================================================================================================
-// impl FractadyneApp - Small utilities
-// ================================================================================================
-
-
-// ================================================================================================
-// The frame loop
-// ================================================================================================
-
 
 #[cfg(test)]
 #[path = "../tests/unit/tests.rs"]

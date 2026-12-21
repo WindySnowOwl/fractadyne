@@ -52,11 +52,16 @@ ALLOWED_ITEMS = {}
 # Functional file (repo-relative) -> how many times it may name `harness::`: the product's hooks
 # into the harnesses (src/harness.rs lists them). Exact, so the list shrinks as hooks go.
 HARNESS_HOOKS = {
-    # logcheck at start and exit, --oomtest, FractadyneApp's harness fields (the four mode states and
-    # the profiler's timings: type, doc, initializer), --render's --glitch-audit kind, the windowed
-    # harnesses' flags (one call to harness::modes::Windowed::from_args), the banner's policy and
-    # --coloring-matrix's flags (harness::coloring_matrix::Cli::from_args).
-    'crates/fractadyne-app/src/main.rs': 23,
+    # --oomtest and logcheck at start.
+    'crates/fractadyne-app/src/main.rs': 2,
+    # logcheck at exit (the call and its comment).
+    'crates/fractadyne-app/src/startup.rs': 2,
+    # FractadyneApp's harness fields: the four mode states and the profiler's timings (type and doc).
+    'crates/fractadyne-app/src/app_state.rs': 9,
+    # FractadyneApp::new: --render's --glitch-audit kind, --coloring-matrix's flags
+    # (harness::coloring_matrix::Cli::from_args), the windowed harnesses' flags (one call to
+    # harness::modes::Windowed::from_args), the banner's policy, and the harness fields' initializers.
+    'crates/fractadyne-app/src/construct.rs': 10,
     # the headless dispatch: --torture, --logcheck, --gputest, --replay, one call per developer
     # mode (--truth, then --gl-link-bisect / --gl-link-probe the newest), and RenderCli's
     # --glitch-audit kind.
