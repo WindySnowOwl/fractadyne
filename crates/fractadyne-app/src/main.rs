@@ -694,12 +694,6 @@ fn main() -> eframe::Result<()> {
 
 
 
-/// `--render … --gpus SPEC` on this command line (`FractadyneApp::open_export_cards`).
-pub(crate) fn args_have_render_gpus() -> bool {
-    // The EXPANDED arguments (`effective_args`): `--gpus` in an `@file` was ignored without a word.
-    let args = effective_args();
-    args.iter().any(|a| a == "--render") && args.iter().any(|a| a == crate::farm::local::FLAG)
-}
 
 /// Anti-alias supersampling for progressive-settle stage `frame`, ramping 1→2→4→… up to `target`.
 /// A settled view refines from an instant coarse frame to full AA over a few frames, rather than
