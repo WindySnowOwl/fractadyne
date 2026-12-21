@@ -177,7 +177,8 @@ performed because something moved, fix the step — do not skip it.
   file's primary entry (`fn main`, the main API) → types with their `impl`s immediately
   adjacent (never separated) → helpers next to their callers, grouped by topic. Big files
   use `// ====` section banners, and a large type's methods split into one bannered
-  `impl` block per topic (see `main.rs` / `render.rs`). A `#[cfg(test)] mod x;` decl sits
+  `impl` block per topic; past a few thousand lines, give each topic its own module (as
+  `main.rs` and `render.rs` were split). A `#[cfg(test)] mod x;` decl sits
   directly after its subject; whole-file test decls go last.
 - **Don't use `\` line-continuations inside Rust string literals here.** Files are checked out with
   CRLF on Windows, and a continuation followed by `\r\n` does not strip the next line's indentation

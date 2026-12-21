@@ -49,9 +49,12 @@ lands — its intended responsibility currently lives in `fractadyne-app`.)
 | `fractadyne-farm`   | ✅     | The render farm's pure half: farm key and identities, the closed protocol, the Noise_XXpsk3 channel over TCP (`snow`), the scheduler (a state machine with an injected clock), the job manifest in `<out>/farm/`, the job's render settings. No GPU or UI. See [`design/remote-rendering.md`](design/remote-rendering.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `fractadyne-app`    | ✅     | **Everything else** — app struct, UI, input, scripting, CLI, autopilot, coloring/mode logic, `FractalKind`. Split into modules (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-**`fractadyne-app` modules:** `main.rs` (entry + app struct + `update()` frame loop, in
-banner-sectioned reading order), `render.rs` (mode select + reference recompute / reuse /
-freeze-reproject + export requests + the staged `build_params` frame builder), `autopilot.rs`
+**`fractadyne-app` modules:** `main.rs` (the process entry and `fn main`) with the modules
+split out of it beside it, one topic each: start-up, render bookkeeping, coloring, readouts and
+exports, navigation, and the app itself (`app_state.rs` the struct, `construct.rs` building it,
+`frame_loop.rs` the `update()` frame loop; `main.rs`'s module doc lists them all), `render.rs`
++ `render/` (mode select + reference recompute / reuse / freeze-reproject + export requests +
+the staged `build_params` frame builder, one module per stage), `autopilot.rs`
 (auto-zoom + `--autodive`), `scripting.rs` (tours + `render_tour_to_dir`), `help.rs`
 (`CLI_REFERENCE` + Help window), `cli.rs` (headless commands, the CLI-launched mode-state
 structs, and `update()`'s harness hooks + mode ladder), `export.rs` (view-metadata / `.fdn`),
@@ -125,7 +128,7 @@ remains a possible future step.)
 Perturbation: a bignum **reference orbit** `Zₙ` is computed on the CPU near the view center; every
 pixel `c = c₀ + δc` iterates the perturbed recurrence `δz' = 2Z·δz + δz² + δc` (per-formula variant)
 on the GPU in low precision. The engine switches representation by **depth** (`build_params` /
-`current_export_request_for` in `render.rs`; `PERT_FE_THRESHOLD = 1e28`):
+`current_export_request_for` in `render/`; `PERT_FE_THRESHOLD = 1e28`):
 
 - **mode 1 — direct df32:** `< 1e4×`, or any non-perturbation formula (Newton). Glitch-free.
 - **mode 0 — df32 perturbation:** `1e4× … 1e28×` (the common deep range).
@@ -166,14 +169,14 @@ session resumes in seconds and any later view near that point reuses the orbit.
 
 **Script-playback reference lookahead + pacing.** A tour knows its future camera path, so during
 playback a small queue of workers pre-builds the references the dive is about to need
-(`playback_ref_prefetch` in `render.rs`: targets bisected onto the script's future zoom curve,
+(`playback_ref_prefetch` in `render/prefetch.rs`: targets bisected onto the script's future zoom curve,
 0.5-octave spacing so the active reference's lag never clips the pacer/freeze thresholds), and each
 installs seamlessly as the dive reaches its validity window. When the pipeline still lags
 (`last_depth_lag`), the tour clock **dilates** and interactive zoom-in velocity damps
 (`PACE_LAG_LO..HI`) — the dive slows rather than blurring into stale reprojection.
 
 **Freeze / reproject on motion.** While the reference is stale for the current depth (`depth_lag`)
-or a fast dive would spin the mode-2 shader, `render.rs` holds the last good iteration texture and
+or a fast dive would spin the mode-2 shader, `render/` holds the last good iteration texture and
 **reprojects** it (scale + translate in the color pass, `uv_scale`/`uv_off`) so the view keeps
 moving smoothly until the fresh reference snaps in. This replaced the "Not Responding" hang; it is
 frame-level, not tile-level. The reuse-hold expires on **0.5 octaves of zoom or ~150 ms, whichever
@@ -411,10 +414,13 @@ only), live-view multi-reference glitch correction, and autopilot steering modes
   iterate + color shaders; `Cdf` (df32) + `Fe` (floatexp) helpers; the 3-mode formula branches.
 - [`crates/fractadyne-gpu/src/lib.rs`](crates/fractadyne-gpu/src/lib.rs) — renderer, per-view
   resources, `ExportRequest`, `render_export` (tiled).
-- [`crates/fractadyne-app/src/render.rs`](crates/fractadyne-app/src/render.rs) — mode select,
-  reference recompute + freeze/reproject, export-request builders.
+- [`crates/fractadyne-app/src/render.rs`](crates/fractadyne-app/src/render.rs) and
+  [`render/`](crates/fractadyne-app/src/render/) — mode select, reference recompute +
+  freeze/reproject, export-request builders.
 - [`crates/fractadyne-app/src/fractal.rs`](crates/fractadyne-app/src/fractal.rs) — `FractalKind`.
-- [`crates/fractadyne-app/src/main.rs`](crates/fractadyne-app/src/main.rs) — app struct + `update()`.
+- [`crates/fractadyne-app/src/main.rs`](crates/fractadyne-app/src/main.rs) — `fn main`;
+  [`app_state.rs`](crates/fractadyne-app/src/app_state.rs) — the app struct;
+  [`frame_loop.rs`](crates/fractadyne-app/src/frame_loop.rs) — `update()`.
 - Each crate's `src/harness/` holds the code that exists only to test it and ships in the binary
   (the app's harnesses; the gpu crate's test entry points and check modules; core's bignum
   oracles), attached with `#[path]` to the module whose private parts it needs, so public paths do
