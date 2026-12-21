@@ -751,7 +751,7 @@ pub(crate) fn parse_size(s: &str) -> (Option<u32>, Option<u32>) {
 /// Group a number string with commas every 3 digits of its INTEGER part (handles a leading `-`):
 /// `257280` → `257,280`, `92151.25` → `92,151.25`. Digits after a `.` are left alone — grouping
 /// those is the coordinate readouts' job, in 5s with spaces (`fmt_coord`).
-fn commas(s: &str) -> String {
+pub(crate) fn commas(s: &str) -> String {
     let neg = s.starts_with('-');
     let body = s.trim_start_matches('-');
     let (digits, frac) = match body.split_once('.') {
@@ -805,7 +805,7 @@ mod number_grouping_tests;
 /// Space-group the fractional digits of a scientific-notation string's mantissa (in 5s),
 /// matching the coordinate readout: `3.38050027227e15` → `3.38050 02722 7e15`. The exponent
 /// is left intact. For display only — `parse_zoom_to_log2` strips spaces, so it round-trips.
-fn group_sci_mantissa(s: &str) -> String {
+pub(crate) fn group_sci_mantissa(s: &str) -> String {
     let (mant, exp) = match s.split_once(['e', 'E']) {
         Some((m, e)) => (m, Some(e)),
         None => (s, None),
@@ -830,7 +830,7 @@ fn group_sci_mantissa(s: &str) -> String {
 }
 
 /// Magnification with comma-grouped integer part + 2 decimals, e.g. `1,805,359.12`.
-fn fmt_zoom(mag: f64) -> String {
+pub(crate) fn fmt_zoom(mag: f64) -> String {
     if mag > 1.0e12 {
         // Deep zoom: scientific notation, 12 significant digits (a 30-digit integer is
         // unreadable). `{:.11e}` → e.g. `3.38050027227e15`, with the mantissa space-grouped.
@@ -1073,7 +1073,7 @@ pub(crate) fn parse_zoom_to_log2(s: &str) -> Option<f64> {
 
 /// Coordinate with fractional digits grouped in 5s by spaces, e.g.
 /// `-0.64939 71837 00000`.
-fn fmt_coord(v: f64) -> String {
+pub(crate) fn fmt_coord(v: f64) -> String {
     let sign = if v.is_sign_negative() { "-" } else { "+" };
     let s = format!("{:.15}", v.abs());
     match s.split_once('.') {
