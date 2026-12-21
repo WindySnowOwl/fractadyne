@@ -6714,7 +6714,7 @@ struct ChunkPlan {
 
 /// `bp_present_gate`'s output: the frame's hold/reveal decision plus the settled-cost
 /// bootstrap flag and the color-pass AA widening.
-struct PresentGate {
+pub(crate) struct PresentGate {
     /// Take the hold snapshot THIS frame (first gated frame of a compose).
     hold_copy: bool,
     /// Serve the held snapshot instead of the live texture.
@@ -7954,7 +7954,7 @@ impl FractadyneApp {
     /// [`PresentGate`]. W5: the decision is the pure `decide::decide_present` (the notes moved
     /// with it); this gathers its inputs, applies the state it writes and records it for replay.
     #[allow(clippy::too_many_arguments)]
-    fn bp_present_gate(
+    pub(crate) fn bp_present_gate(
         &mut self,
         chunk_mode: RenderMode,
         chunk_over: bool,
