@@ -749,7 +749,7 @@ pub(crate) use fractadyne_core::coloring::{
 /// actually 21:9 (2.333) — 2560×1080 is 64:27 (2.370) and 3440×1440 is 43:18 (2.389) — so a single
 /// "21:9" entry would render both at the wrong height. They get one key each, and the friendly
 /// names live in [`STANDARD_SIZES`] where users actually pick a size.
-const EXPORT_ASPECTS: [(&str, f64); 12] = [
+pub(crate) const EXPORT_ASPECTS: [(&str, f64); 12] = [
     ("16:9", 16.0 / 9.0),
     ("16:10", 16.0 / 10.0),
     ("3:2", 3.0 / 2.0),
@@ -881,7 +881,7 @@ impl ExportFormat {
 
 /// How the dual view is exported.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum DualExport {
+pub(crate) enum DualExport {
     /// Both panels stitched into one image (Mandelbrot | Julia).
     SideBySide,
     /// Two files (`…_map` and `…_julia`).
@@ -933,7 +933,7 @@ pub(crate) fn separate_paths(path: &std::path::Path) -> (std::path::PathBuf, std
 }
 
 /// Read one `key=value` line out of an embedded metadata blob.
-fn meta_get(meta: &str, key: &str) -> String {
+pub(crate) fn meta_get(meta: &str, key: &str) -> String {
     meta.lines()
         .find_map(|l| {
             l.split_once('=')
