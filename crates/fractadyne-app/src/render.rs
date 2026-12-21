@@ -802,7 +802,7 @@ pub(crate) fn holding_for_reference(view: usize, autopilot_active: bool, ref_wai
 /// skip, and an export takes the reference's skip as it is: until 2026-12-08 a tour whose keyframe
 /// switched Smooth to the stripe average drew that frame about the reference built for Smooth, its
 /// skipped iterations missing from every pixel's average (the self-test `tour-coloring`).
-fn precomputed_matches(
+pub(crate) fn precomputed_matches(
     r: &RecomputeResult,
     eff_iter: u32,
     precision: usize,
@@ -964,7 +964,7 @@ fn center_reference(inp: &RecomputeInputs) -> RecomputeResult {
 /// cancels the series walk, drops the build, and builds as before. The result is therefore
 /// byte-identical to `overlap = false`; only the wall-clock changes (`ref-overlap-identical`
 /// selftest).
-fn pick_and_build(inp: &RecomputeInputs, overlap: bool) -> RecomputeResult {
+pub(crate) fn pick_and_build(inp: &RecomputeInputs, overlap: bool) -> RecomputeResult {
     use fractadyne_core as fc;
     use std::sync::atomic::{AtomicBool, Ordering};
     // The rescue scores at the pick's precision + REF_RESCUE_EXTRA_BITS and the build runs at
@@ -1116,7 +1116,7 @@ fn pick_and_build(inp: &RecomputeInputs, overlap: bool) -> RecomputeResult {
 }
 
 /// Exact equality of two bignum points (the pick returns a clone of the center when it picks it).
-fn same_point(a: &[fractadyne_core::BigFloat; 2], b: &[fractadyne_core::BigFloat; 2]) -> bool {
+pub(crate) fn same_point(a: &[fractadyne_core::BigFloat; 2], b: &[fractadyne_core::BigFloat; 2]) -> bool {
     let eq = |x: &fractadyne_core::BigFloat, y: &fractadyne_core::BigFloat| x.cmp(y).is_some_and(|o| o == 0);
     eq(&a[0], &b[0]) && eq(&a[1], &b[1])
 }
@@ -1160,10 +1160,10 @@ const WATCH_EVERY: Duration = Duration::from_secs(2);
 /// A reference building on another thread, and the same request, kept to watch the orbit cache
 /// with while it builds ([`wait_reference_watching`]). A tour's lookahead.
 pub(crate) struct PendingReference {
-    rx: std::sync::mpsc::Receiver<RecomputeResult>,
-    watch: Option<RecomputeInputs>,
+    pub(crate) rx: std::sync::mpsc::Receiver<RecomputeResult>,
+    pub(crate) watch: Option<RecomputeInputs>,
     /// What the cache held for the request when its build began ([`cache_best`]).
-    known: Option<(std::path::PathBuf, u32)>,
+    pub(crate) known: Option<(std::path::PathBuf, u32)>,
 }
 
 impl PendingReference {
@@ -1176,7 +1176,7 @@ impl PendingReference {
 
 /// The cache's best entry for `inp` right now (path and orbit length), as the build's own lookup
 /// would choose it — without reading the orbit.
-fn cache_best(inp: &RecomputeInputs) -> Option<(std::path::PathBuf, u32)> {
+pub(crate) fn cache_best(inp: &RecomputeInputs) -> Option<(std::path::PathBuf, u32)> {
     if !crate::refcache_persist::enabled() || inp.custom.is_some() {
         return None;
     }
@@ -1318,7 +1318,7 @@ pub(crate) fn build_reference_watching(name: &'static str, inputs: RecomputeInpu
     wait_reference_watching(&rx, watch, known, WATCH_EVERY).unwrap_or_else(|| panic!("{name}: the reference worker died"))
 }
 
-fn take_early_reference(inputs: &RecomputeInputs) -> Option<RecomputeResult> {
+pub(crate) fn take_early_reference(inputs: &RecomputeInputs) -> Option<RecomputeResult> {
     let early = EARLY_REF.lock().ok()?.take()?;
     let why = early_inputs_differ(&early.inputs, inputs);
     // The device's orbit cap was unknown when the early build started. If it binds, TELL the
@@ -1396,7 +1396,7 @@ impl FractadyneApp {
     /// The reference inputs a fresh single-view export of `vp` builds from — the prefix of
     /// `build_export_request`, which uses this too, so the two cannot drift. `None` for a
     /// direct-mode view (no reference).
-    fn export_fresh_reference_inputs(&self, vp: &Viewport, julia: bool) -> Option<RecomputeInputs> {
+    pub(crate) fn export_fresh_reference_inputs(&self, vp: &Viewport, julia: bool) -> Option<RecomputeInputs> {
         let eff_iter = self.export_eff_iter(vp, julia);
         let mode = self.render_mode(self.fractal, julia, vp.magnification());
         if mode.is_direct() {
@@ -1445,7 +1445,7 @@ impl FractadyneApp {
 /// The identity of the orbit `inp` would build: formula, Julia c, and the backend a fresh build
 /// would run in. (An EXTENDED orbit keeps the backend of its tail; `offer_to_orbit_cache`
 /// substitutes that.)
-fn orbit_key_for(inp: &RecomputeInputs) -> orbit_blob::OrbitKey {
+pub(crate) fn orbit_key_for(inp: &RecomputeInputs) -> orbit_blob::OrbitKey {
     orbit_blob::OrbitKey {
         formula_id: inp.formula,
         julia: inp.julia,
@@ -1504,7 +1504,7 @@ pub(crate) fn reuse_fit(ask: u32, orbit_len: u32, escaped: bool, max_wraps: f64)
 
 /// Look for an orbit on disk this build could reuse. `None` when the cache is off, holds nothing
 /// admissible, or the chosen entry failed to verify (in which case it has been removed).
-fn orbit_cache_lookup(inp: &RecomputeInputs, key: orbit_blob::OrbitKey) -> Option<ReuseRef> {
+pub(crate) fn orbit_cache_lookup(inp: &RecomputeInputs, key: orbit_blob::OrbitKey) -> Option<ReuseRef> {
     if !crate::refcache_persist::enabled() {
         return None;
     }
@@ -2187,7 +2187,7 @@ fn finish_reference(
 /// reference every ~0.16 octave made the view "jump" on zoom, since the render isn't perfectly
 /// invariant there). Perturbation is invariant to *which* valid in-view reference is used, so a
 /// reused reference renders the same image as a fresh one — the drift gate keeps it valid.
-fn try_reuse_reference(inp: &RecomputeInputs) -> Option<RecomputeResult> {
+pub(crate) fn try_reuse_reference(inp: &RecomputeInputs) -> Option<RecomputeResult> {
     use fractadyne_core as fc;
     let reuse = inp.reuse.as_ref()?;
     if reuse.prefix.is_empty() {
@@ -2287,7 +2287,7 @@ fn try_reuse_reference(inp: &RecomputeInputs) -> Option<RecomputeResult> {
 /// the FULL orbit for final detail, both from the SAME reference point so the refine doesn't shift.
 /// A non-progressive call (a drift/dive refresh, which already draws real content) just sends the
 /// single full build. The receiver installs each stage and keeps the channel open until this returns.
-fn recompute_worker_staged(
+pub(crate) fn recompute_worker_staged(
     inp: RecomputeInputs,
     tx: std::sync::mpsc::Sender<RecomputeResult>,
     progressive: bool,
@@ -2358,7 +2358,7 @@ fn recompute_worker_staged(
 /// `DROPPED` (receiver gone before the result could be sent) from the worker thread — each with the
 /// build's CPU cost in ms, so a dive's log sums to useful-vs-wasted reference CPU. Pure diagnostics;
 /// gated off unless `FRACTADYNE_TRACE=refwaste` (or `=1`).
-fn refwaste_log(origin: &str, outcome: &str, cost_ms: f64) {
+pub(crate) fn refwaste_log(origin: &str, outcome: &str, cost_ms: f64) {
     if crate::diag::trace_on("refwaste") {
         crate::diag::trace("refwaste", format!("[{origin}] {outcome} cost={cost_ms:.0}ms"));
     }
