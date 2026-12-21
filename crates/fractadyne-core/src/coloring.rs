@@ -3197,6 +3197,8 @@ pub fn equalized(x: f64, share: f64, sweeps: f64, k: &[f32; EQ_KNOTS + 1]) -> f6
     (1.0 - share) * x + share * sweeps * eq_remap(k, x / sweeps)
 }
 
+mod layer;
+pub use layer::*;
 /// How the palette continues past its end (coloring plan C2). Repeat starts it again; Mirror runs
 /// it back the other way, so a palette whose two ends differ has no seam; Clamp holds the last
 /// color (and the first below 0), so every color is used once across the map's range.
