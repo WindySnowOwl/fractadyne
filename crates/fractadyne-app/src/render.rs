@@ -12513,7 +12513,7 @@ pub(crate) fn reactive_build_overtaken(
 #[path = "../tests/unit/render/overtaken_tests.rs"]
 mod overtaken_tests;
 
-fn same_reference(vc: &crate::RefCache, res: &RecomputeResult, orbit_stats: crate::StatSet) -> bool {
+pub(crate) fn same_reference(vc: &crate::RefCache, res: &RecomputeResult, orbit_stats: crate::StatSet) -> bool {
     vc.ref_pt.as_ref() == Some(&res.rp)
         // ⛔A custom formula's values are another orbit, though they leave the point and often the
         // length as they were. Until `VALUE_REFRESH` a change of them always dropped the reference
