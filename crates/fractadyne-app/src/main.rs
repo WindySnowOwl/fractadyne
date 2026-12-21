@@ -889,7 +889,7 @@ impl FractadyneApp {
     /// frame anyway: a tour HOLD sits on a settled view and still has to advance its clock to
     /// reach the next keyframe, which is precisely a state that looks quiescent from the
     /// renderer's side. Naming them here is what keeps a hold from stalling.
-    fn on_a_clock(&self) -> bool {
+    pub(crate) fn on_a_clock(&self) -> bool {
         // One held by Pause all (stage B10) is not: the point of the pause is that it asks for none.
         let running = |a| self.animation_on(a) && !self.animation_held(a);
         use animating::Animation as A;
@@ -927,7 +927,7 @@ impl FractadyneApp {
 
     /// Nothing rendering, refining, building or animating in EITHER view — see
     /// [`render::render_quiescent`] for why this is one predicate with two readers.
-    fn render_quiescent(&self) -> bool {
+    pub(crate) fn render_quiescent(&self) -> bool {
         let p = &self.perf;
         let views = [0usize, 1].map(|v| render::ViewActivity {
             tile_pending: p.tile_pending[v],
@@ -946,7 +946,7 @@ impl FractadyneApp {
 
     /// Performance diagnostics, rendered into a docked panel section (FPS, CPU/GPU
     /// split, reference-recompute cost, and current render state).
-    fn perf_section(&self, ui: &mut egui::Ui) {
+    pub(crate) fn perf_section(&self, ui: &mut egui::Ui) {
         let p = &self.perf;
         let fps = if p.frame_ms > 0.0 { 1000.0 / p.frame_ms } else { 0.0 };
         let gpu_idle = (p.frame_ms - p.cpu_ms).max(0.0);
