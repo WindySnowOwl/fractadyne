@@ -220,10 +220,6 @@ pub(crate) fn install_collapse(old_len: u32, new_len: u32, new_partial: bool) ->
     old_len > 0 && !new_partial && (new_len as u64) * 3 < (old_len as u64) * 2
 }
 
-#[cfg(test)]
-#[path = "../../tests/unit/render/chunk_walk/install_derate_tests.rs"]
-mod install_derate_tests;
-
 /// Which discontinuity a reference install is (`install_recompute`'s three triggers).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DerateTrigger {

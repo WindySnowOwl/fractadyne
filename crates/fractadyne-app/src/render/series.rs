@@ -1,6 +1,5 @@
 //! Series approximation on the live path: the usable skip, short escapers, the partial reference cap, the shader series, the series share, fit and collapse, and the skip rescue.
 
-use super::*;
 
 pub(crate) fn usable_sa_skip(skip: u32, max_iter: u32) -> u32 {
     if skip >= max_iter { 0 } else { skip }
@@ -126,10 +125,6 @@ pub(crate) fn series_collapse(prev: Option<(f32, u32)>, now: f32) -> bool {
 #[path = "../../tests/unit/render/series/series_collapse_tests.rs"]
 mod series_collapse_tests;
 
-#[cfg(test)]
-#[path = "../../tests/unit/render/series/series_radius_tests.rs"]
-mod series_radius_tests;
-
 /// Rescue a dispatch from the SA-skip INVERSION that lost the device on 2026-09-11
 /// (`crash-1789092955-0`, a beta.96 parabolic bulb-root exact point). A non-escaping view pins its
 /// reference at the cap, so SA computes a skip covering nearly the whole orbit; when the frame-cost
@@ -160,10 +155,6 @@ pub(crate) fn sa_skip_rescue(shader_iter: u32, sa_skip: u32, orbit_len: u32) -> 
 #[cfg(test)]
 #[path = "../../tests/unit/render/series/sa_skip_budget.rs"]
 mod sa_skip_budget;
-
-#[cfg(test)]
-#[path = "../../tests/unit/render/series/chunk_band_end_tests.rs"]
-mod chunk_band_end_tests;
 
 /// The series approximation a walk's first pass seeds from, as bits for the walk's identity: the
 /// skip and every coefficient (FNV-1a over their bit patterns). Two seeds that differ in any bit

@@ -500,3 +500,7 @@ impl FractadyneApp {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/render/install/install_derate_tests.rs"]
+mod install_derate_tests;

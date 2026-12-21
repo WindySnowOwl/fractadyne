@@ -2158,3 +2158,7 @@ pub(crate) fn refwaste_log(origin: &str, outcome: &str, cost_ms: f64) {
         crate::diag::trace("refwaste", format!("[{origin}] {outcome} cost={cost_ms:.0}ms"));
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/render/reference/series_radius_tests.rs"]
+mod series_radius_tests;
