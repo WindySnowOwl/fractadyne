@@ -2661,6 +2661,8 @@ impl Trap {
     }
 }
 
+mod interior;
+pub use interior::*;
 /// What colors the inside of the set (coloring plan B5): a persisted choice, known by its key.
 /// A view that makes none takes its method's own ([`InteriorMode::of_method`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
