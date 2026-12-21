@@ -769,107 +769,107 @@ pub(crate) use fractadyne_core::coloring::{
 
 /// Gallery-browser dialog state (transient): open flag, scanned folder, and its entries.
 #[derive(Default)]
-struct GalleryState {
-    open: bool,
-    dir: std::path::PathBuf,
-    entries: Vec<GalleryEntry>,
+pub(crate) struct GalleryState {
+    pub(crate) open: bool,
+    pub(crate) dir: std::path::PathBuf,
+    pub(crate) entries: Vec<GalleryEntry>,
 }
 
 /// Export-dialog state: the dialog's options, the in-flight background export, and the persisted
 /// target folder. Grouped from the former flat `export_*` fields (Phase 2a).
-struct ExportState {
-    open: bool,
-    width: u32,
-    ss: u32,
-    format: ExportFormat,
+pub(crate) struct ExportState {
+    pub(crate) open: bool,
+    pub(crate) width: u32,
+    pub(crate) ss: u32,
+    pub(crate) format: ExportFormat,
     /// A JPG's quality, 1 to 100 (persisted; `--jpeg-quality`).
-    jpeg_quality: u8,
+    pub(crate) jpeg_quality: u8,
     /// An AVIF's quality, 1 to 100 (persisted; `--avif-quality`).
-    avif_quality: u8,
+    pub(crate) avif_quality: u8,
     /// A GIF's palette size, 2 to 256, and its dither (persisted; `--gif-colors`, `--gif-no-dither`).
-    gif_colors: u16,
-    gif_dither: bool,
-    dual_mode: DualExport,
+    pub(crate) gif_colors: u16,
+    pub(crate) gif_dither: bool,
+    pub(crate) dual_mode: DualExport,
     /// Aspect ratio: "window" (match the live view) or a fixed key ("16:9", "1:1", …).
-    aspect: String,
+    pub(crate) aspect: String,
     /// The size dropdown is on "Custom…", so the width/aspect fields are shown for direct editing.
     /// Sticky rather than derived: a custom size that happens to equal a preset would otherwise
     /// snap the dialog back to preset mode mid-edit and hide the field being typed into.
-    custom_size: bool,
-    notes: String,
-    status: Option<String>,
+    pub(crate) custom_size: bool,
+    pub(crate) notes: String,
+    pub(crate) status: Option<String>,
     /// In-flight background export; receives the final status message when done.
     /// A background export's outcome: the notice to show, as `Ok` when the file was written.
-    task: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    pub(crate) task: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     /// Deep single-view export whose reference orbit is building off-thread (before the render).
-    prep: Option<crate::export::ExportPrep>,
+    pub(crate) prep: Option<crate::export::ExportPrep>,
     /// An export waiting to render on the UI thread (OpenGL, `run_export_work`).
-    on_ui_thread: Option<crate::export::OnUiThread>,
+    pub(crate) on_ui_thread: Option<crate::export::OnUiThread>,
     /// Progress in permille (0–1000) and a cooperative cancel flag.
-    progress: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) progress: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    pub(crate) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Last directory an export was saved to (persisted; defaults the Save dialog).
-    last_dir: Option<std::path::PathBuf>,
+    pub(crate) last_dir: Option<std::path::PathBuf>,
     /// When the in-flight export began (deep exports: at the reference build). Drives the live
     /// "elapsed" readout and the final total-time report.
-    started: Option<std::time::Instant>,
+    pub(crate) started: Option<std::time::Instant>,
     /// Open the finished image in the system viewer once the export succeeds (persisted).
-    open_after: bool,
+    pub(crate) open_after: bool,
     /// Render on every graphics card of this machine (persisted; off by default): the export's
     /// thread opens the other cards and splits the image by tile (`render_export_multi`).
-    all_gpus: bool,
+    pub(crate) all_gpus: bool,
     /// Where the in-flight export is being written. ⭐Captured at START, not parsed back out
     /// of the status message — the message is prose for a human and its shape is free to
     /// change; the path is the fact.
-    dest: Option<std::path::PathBuf>,
+    pub(crate) dest: Option<std::path::PathBuf>,
     /// A finished file waiting to be handed to the system viewer. ⚠The completion hook runs
     /// where there is no `egui::Context`, and `open_url` needs one, so the request parks here
     /// and the export window spends it on the next frame.
-    pending_open: Option<std::path::PathBuf>,
+    pub(crate) pending_open: Option<std::path::PathBuf>,
 }
 
 /// Relief-lighting + distance-estimate-glow effect settings (mostly persisted; `de_phase` is
 /// runtime animation state). Grouped from the former flat `light_*` / `de_*` fields (Phase 2a).
-struct EffectsConfig {
+pub(crate) struct EffectsConfig {
     /// Distance-estimate relief lighting (slope shading from the derivative).
-    light: bool,
-    light_angle: f32,  // degrees, counterclockwise from the right (radians only for the GPU)
-    light_height: f32, // relief strength (smaller = sharper)
-    light_anim: bool,  // rotate the light direction over time
+    pub(crate) light: bool,
+    pub(crate) light_angle: f32,  // degrees, counterclockwise from the right (radians only for the GPU)
+    pub(crate) light_height: f32, // relief strength (smaller = sharper)
+    pub(crate) light_anim: bool,  // rotate the light direction over time
     /// The relief's surface and highlight (coloring plan C5): the slope from the distance, 45
     /// degrees `light_steep_px` output pixels from the set; the highlight's strength, shininess and
     /// color (drawn only with the slope from the distance).
-    light_steep: bool,
-    light_steep_px: f32,
-    light_highlight: f32,
-    light_shininess: f32,
-    light_highlight_color: [f32; 3],
+    pub(crate) light_steep: bool,
+    pub(crate) light_steep_px: f32,
+    pub(crate) light_highlight: f32,
+    pub(crate) light_shininess: f32,
+    pub(crate) light_highlight_color: [f32; 3],
     /// Distance-estimate glow (contour bands near the boundary), + animation.
-    de: bool,
-    de_strength: f32,
-    de_width: f32,
-    de_anim: bool,
-    de_phase: f32, // runtime (animated)
+    pub(crate) de: bool,
+    pub(crate) de_strength: f32,
+    pub(crate) de_width: f32,
+    pub(crate) de_anim: bool,
+    pub(crate) de_phase: f32, // runtime (animated)
     /// Edge shading (coloring plan C3): on; toward the inside's color instead of `edge_color`;
     /// its width in output pixels, strength and curve.
-    edge: bool,
-    edge_inside: bool,
-    edge_width: f32,
-    edge_strength: f32,
-    edge_curve: fractadyne_core::coloring::EdgeCurve,
-    edge_color: [f32; 3],
+    pub(crate) edge: bool,
+    pub(crate) edge_inside: bool,
+    pub(crate) edge_width: f32,
+    pub(crate) edge_strength: f32,
+    pub(crate) edge_curve: fractadyne_core::coloring::EdgeCurve,
+    pub(crate) edge_color: [f32; 3],
     /// Equipotential lines (coloring plan C10): on; their spacing and width in output pixels, their
     /// strength and color.
-    grid: bool,
-    grid_spacing: f32,
-    grid_width: f32,
-    grid_strength: f32,
-    grid_color: [f32; 3],
+    pub(crate) grid: bool,
+    pub(crate) grid_spacing: f32,
+    pub(crate) grid_width: f32,
+    pub(crate) grid_strength: f32,
+    pub(crate) grid_color: [f32; 3],
 }
 
 impl EffectsConfig {
     /// The edge shading the color pass draws (coloring plan C3).
-    fn edge_shade(&self) -> fractadyne_gpu::EdgeShade {
+    pub(crate) fn edge_shade(&self) -> fractadyne_gpu::EdgeShade {
         fractadyne_gpu::EdgeShade {
             mode: match (self.edge, self.edge_inside) {
                 (false, _) => fractadyne_gpu::EDGE_OFF,
@@ -885,7 +885,7 @@ impl EffectsConfig {
 
     /// The equipotential lines the color pass draws (coloring plan C10), and the `rays` among them
     /// ([`ColoringConfig::rays`], D1).
-    fn grid_lines(&self, rays: bool) -> fractadyne_gpu::GridLines {
+    pub(crate) fn grid_lines(&self, rays: bool) -> fractadyne_gpu::GridLines {
         fractadyne_gpu::GridLines {
             on: self.grid,
             rays,
@@ -898,7 +898,7 @@ impl EffectsConfig {
 
     /// The relief light's surface and highlight (coloring plan C5): the classic relief (45 degrees
     /// everywhere, no highlight) unless the slope comes from the distance.
-    fn relief_light(&self) -> fractadyne_gpu::ReliefLight {
+    pub(crate) fn relief_light(&self) -> fractadyne_gpu::ReliefLight {
         fractadyne_gpu::ReliefLight {
             steep_px: if self.light_steep { self.light_steep_px } else { 0.0 },
             highlight: self.light_highlight,
@@ -910,144 +910,144 @@ impl EffectsConfig {
 
 /// Auto-zoom autopilot state (transient except `dive_log2`, which is persisted). Grouped from the
 /// former flat `autopilot*` fields (Phase 2a).
-struct AutopilotState {
+pub(crate) struct AutopilotState {
     /// Continuously diving toward the detail-richest region.
-    active: bool,
+    pub(crate) active: bool,
     /// Screen-fraction point (0..1) the dive is zooming about; eases onto `goal`. Carried through
     /// every zoom and pan like `goal`, so it stays on its content.
-    aim: (f64, f64),
+    pub(crate) aim: (f64, f64),
     /// Intermediate point between `goal` and `aim` (two cascaded eases keep the camera's velocity
     /// continuous through a retarget — see `autopilot::glide_step`). Carried like `aim`.
-    lead: (f64, f64),
+    pub(crate) lead: (f64, f64),
     /// The boundary point being dived toward (screen fraction), carried through every zoom and
     /// pan so it stays on its CONTENT between evaluations; `None` until the first evaluation.
-    goal: Option<(f64, f64)>,
+    pub(crate) goal: Option<(f64, f64)>,
     /// Current zoom speed (nepers/s), eased toward the rate the dive wants.
-    speed: f64,
+    pub(crate) speed: f64,
     /// App-time of the last retarget to a different region (starts the cooldown).
-    retarget_t: f64,
+    pub(crate) retarget_t: f64,
     /// App-time of the last target re-evaluation.
-    eval_t: f64,
+    pub(crate) eval_t: f64,
     /// True during the deep *stepped* dive (past the smooth regime) — see autopilot.rs / render.rs.
-    stepping: bool,
+    pub(crate) stepping: bool,
     /// The steering cadence and pace in force this frame, recorded because the COST loop sets them
     /// (design/live-render-robustness.md U53): seconds between target re-evaluations (stretched by
     /// slow frames, `autopilot::steering_eval_interval`) and the Quality priority's zoom-speed cap,
     /// nepers/s (`INFINITY` = uncapped: Speed, or nothing measured yet). `cadence_stretched` makes
     /// the stretch a log line once per episode instead of a silent change.
-    eval_interval: f64,
-    speed_cap: f64,
-    cadence_stretched: bool,
+    pub(crate) eval_interval: f64,
+    pub(crate) speed_cap: f64,
+    pub(crate) cadence_stretched: bool,
     /// Dive limit as log2(magnification); persisted.
-    dive_log2: f64,
+    pub(crate) dive_log2: f64,
     /// Speed or Quality first (see `autopilot::AutopilotPriority`); persisted.
-    priority: crate::autopilot::AutopilotPriority,
+    pub(crate) priority: crate::autopilot::AutopilotPriority,
     /// Detail or the nearest Misiurewicz point (see `autopilot::AutopilotTarget`); persisted.
-    target: crate::autopilot::AutopilotTarget,
+    pub(crate) target: crate::autopilot::AutopilotTarget,
     /// The Misiurewicz point this dive is locked onto (Misiurewicz target, once solved).
-    misi: Option<crate::autopilot::MisiTarget>,
+    pub(crate) misi: Option<crate::autopilot::MisiTarget>,
     /// The view's rotation and depth (log2 magnification) when the dive locked onto `misi`: its
     /// counter-rotation turns from there (`autopilot::misi_counter_turn`, design/view-rotation.md R4b).
-    misi_turn_anchor: Option<(f64, f64)>,
+    pub(crate) misi_turn_anchor: Option<(f64, f64)>,
     /// The off-thread search for it, while it runs; the dive holds still meanwhile.
-    misi_solve: Option<crate::autopilot::MisiSolve>,
+    pub(crate) misi_solve: Option<crate::autopilot::MisiSolve>,
     /// App-time a hold for the reference began (`autopilot::RefWait`): the view read empty while
     /// its reference was clamped (`RefCache::growth_deferred`), so the dive holds still while the
     /// reference grows, instead of calling it a dead end. `None` = diving.
-    ref_wait: Option<f64>,
+    pub(crate) ref_wait: Option<f64>,
     /// App-time a STEPPED dive began waiting for a frame at its depth (`autopilot::step_stalled`),
     /// and whether that wait has been logged as a stall. `None` = not waiting.
-    step_wait: Option<f64>,
-    step_wait_logged: bool,
+    pub(crate) step_wait: Option<f64>,
+    pub(crate) step_wait_logged: bool,
 }
 
 /// Transient pointer / zoom / pan interaction state (not persisted): the in-progress zoom-box and
 /// box-zoom gestures, pan reprojection, eased continuous-zoom, cursor tracking, and the per-view
 /// settle-quality timers.
 #[derive(Default)]
-struct PointerState {
+pub(crate) struct PointerState {
     /// In-progress Shift+drag zoom box (rubber-band → zoom to fill); `None` when not dragging.
-    zoom_box: Option<ZoomBox>,
+    pub(crate) zoom_box: Option<ZoomBox>,
     /// Box-zoom (right-drag) start position in screen points; `None` when idle.
-    box_start: Option<egui::Pos2>,
+    pub(crate) box_start: Option<egui::Pos2>,
     /// Pan reprojection: accumulated device-pixel drag offset since the current pan began, and
     /// which view (0 = main/left, 1 = julia) is being panned. While a pan is pending the frozen
     /// iteration texture is translated by `pan_px` instead of re-rendered; cleared on settle.
-    pan_px: egui::Vec2,
-    pan_view: Option<u32>,
+    pub(crate) pan_px: egui::Vec2,
+    pub(crate) pan_view: Option<u32>,
     /// Eased continuous-zoom velocity (log-rate per second; + = in, - = out, 0 = idle).
-    zoom_vel: f64,
+    pub(crate) zoom_vel: f64,
     /// Last cursor position over the canvas, for cursor-anchored continuous zoom.
-    last_cursor: Option<egui::Pos2>,
+    pub(crate) last_cursor: Option<egui::Pos2>,
     /// Complex coordinate under the cursor (for the status bar); `None` when off-canvas.
-    pointer_complex: Option<(f64, f64)>,
+    pub(crate) pointer_complex: Option<(f64, f64)>,
     /// App-time of the last interaction, **per view** (`[0]` = main/Mandelbrot, `[1]` = Julia); each
     /// view stays at the coarse "moving" quality until `SETTLE_DELAY` after its own last change. Kept
     /// per-view so the dual view's Julia `c` cursor-drag doesn't force the Mandelbrot panel to
     /// re-render at low resolution.
-    settle_t: [f64; 2],
+    pub(crate) settle_t: [f64; 2],
     /// Progressive-AA settle stage, per view. On settle the anti-aliasing ramps 1×→2×→4×→… up to the
     /// chosen level over consecutive frames (each schedules the next); reset to 0 while interacting.
-    settle_frame: [u32; 2],
+    pub(crate) settle_frame: [u32; 2],
     /// Per-view cold-start spinner debounce (see `draw_recompute_spinner`). `spin_since` = app-time
     /// the current contiguous placeholder-build streak began; `spin_last` = the last frame that view
     /// had such a build in flight (a >50 ms gap re-arms the streak). Together they impose a show-delay
     /// so a build too quick to notice never flashes the spinner. Not persisted; `[0.0; 2]` = idle.
-    spin_since: [f64; 2],
-    spin_last: [f64; 2],
+    pub(crate) spin_since: [f64; 2],
+    pub(crate) spin_last: [f64; 2],
     /// The mouse wheel's recent rate in notches a second, signed by direction (`wheel_rate_step`),
     /// and the app-time it was last advanced: the wheel zooms further per notch the faster it turns
     /// (`wheel_gain`).
-    wheel_rate: f64,
-    wheel_t: f64,
+    pub(crate) wheel_rate: f64,
+    pub(crate) wheel_t: f64,
     /// A mass whose marker is being dragged (design/masses.md §4 point 2; `ui::masses_panel`,
     /// `mass_marker_drag`).
-    mass_drag: Option<ui::masses_panel::MassDrag>,
+    pub(crate) mass_drag: Option<ui::masses_panel::MassDrag>,
     /// A mirror or lens being dragged (design/optics.md step 6; `ui::optics_panel`,
     /// `element_marker_drag`).
-    element_drag: Option<ui::optics_panel::ElementDrag>,
+    pub(crate) element_drag: Option<ui::optics_panel::ElementDrag>,
 }
 
 /// How the fractal is *computed* (not colored): iteration budget + auto-scale, the perturbation
 /// accelerators, continuous-zoom speed, the live work-budget, and anti-aliasing. All persisted —
 /// round-trips 1:1 through `SessionState`. Grouped from the former flat compute fields (Phase 2a).
-struct RenderConfig {
+pub(crate) struct RenderConfig {
     /// Iteration budget ceiling.
-    max_iter: u32,
+    pub(crate) max_iter: u32,
     /// Auto-scale iteration count with zoom depth (else use `max_iter` as-is).
-    auto_iter: bool,
+    pub(crate) auto_iter: bool,
     /// Series approximation (iteration-skipping) for deep Mandelbrot renders. Default on.
-    series_approx: bool,
+    pub(crate) series_approx: bool,
     /// Multi-reference glitch correction for exports (multi-pass, glitch-free). Default off.
-    glitch_correct: bool,
+    pub(crate) glitch_correct: bool,
     /// BLA (bilinear approximation): skips iterations throughout the orbit for deep floatexp
     /// Mandelbrot renders. Off by default while it's validated; enable to accelerate.
-    use_bla: bool,
+    pub(crate) use_bla: bool,
     /// Continuous-zoom speed multiplier (1.0 = default `ZOOM_RATE`).
-    zoom_rate: f32,
+    pub(crate) zoom_rate: f32,
     /// Snap zooming in (wheel and Space) toward a nearby feature (`zoom_snap`). Default on.
-    snap_zoom: bool,
+    pub(crate) snap_zoom: bool,
     /// Magnification applied per click-to-zoom click (the `click_zoom` tool). 2–100×.
-    click_zoom_factor: f32,
+    pub(crate) click_zoom_factor: f32,
     /// Live-render work-budget multiplier (× `WORK_BUDGET`); persisted. Higher = crisper live deep
     /// zoom (fuller resolution) at lower FPS / less GPU-watchdog margin. Exports are unaffected.
-    work_budget_scale: f64,
+    pub(crate) work_budget_scale: f64,
     /// Floor on the adaptive motion resolution (0.30–1.0): the lowest fraction of native resolution
     /// a moving/frozen deep-zoom frame may shrink to. Higher caps blockiness during a continuous
     /// zoom (sharper) at the cost of frame rate. Default 0.30 (matches the old fixed floor).
-    min_motion_res: f32,
+    pub(crate) min_motion_res: f32,
     /// Prefer detail over motion smoothness while zooming: motion frames REPROJECT the last fully
     /// detailed frame (geometrically tracked — the existing freeze path) instead of re-iterating
     /// at reduced quality; the view re-renders in full when motion pauses. KF-style stepping.
     /// Default off (today's coarse-but-live motion). Stage A of the "prefer detail" mode: the
     /// settle composite is still visible as it lands; present-gating (back-buffer swap) is the
     /// follow-up stage.
-    prefer_detail: bool,
+    pub(crate) prefer_detail: bool,
     /// Settings ▸ Rendering ▸ Second graphics card: the `--list-adapters` number of another card
     /// that renders some of the settle's supersampling samples (`gpu_worker`), or empty for off (the
     /// default).
     /// Applied by `drive_worker_setting`; `--worker-gpu` overrides it.
-    worker_gpu: String,
+    pub(crate) worker_gpu: String,
     /// Draw the elapsed-time overlay over the view (View ▸ Show timestamp, or `--show-timestamp`).
     ///
     /// ⭐It reads the SAME clock the log stamps every line with (`diag::elapsed_s`), which is the
@@ -1055,34 +1055,34 @@ struct RenderConfig {
     /// log to the frame. Asked for by the user 2026-09-20 while chasing a pan that only shows
     /// itself in motion — "add an option to display a large timestamp on screen and use that when
     /// doing live testing to help isolate issues". Off by default.
-    show_timestamp: bool,
+    pub(crate) show_timestamp: bool,
     /// Outline the region the auto-zoom is heading into while it runs (View ▸ Show auto-zoom
     /// target, or `--show-zoom-target`): the box that fills the screen after a few more
     /// magnifications, joined corner to corner with the screen, and a ring on the steering goal.
     /// Asked for 2026-09-20 once the dive's motion at extreme depth had become hard to read. Off
     /// by default.
-    show_zoom_target: bool,
+    pub(crate) show_zoom_target: bool,
     /// Supersampling / anti-alias factor (1 = off, 2 = 2×2, 3 = 3×3).
-    aa: u32,
+    pub(crate) aa: u32,
     /// Play a sound when a render/export finishes (FRACTINT played a distinct tone; user
     /// request 2026-08-16). Fires on GUI export completion, tour-render completion, and CLI
     /// `--render` — never in harnesses, which don't reach those sites (and the uitest walk is
     /// explicitly excluded where it could).
-    finish_sound: bool,
+    pub(crate) finish_sound: bool,
 }
 
 /// A rotation drag in progress. See [`ColoringConfig::rot_drag`].
 #[derive(Clone)]
-struct RotDrag {
+pub(crate) struct RotDrag {
     /// Where the pointer was last frame, as a gradient position in `0..1`.
-    prev: f32,
+    pub(crate) prev: f32,
     /// Total turn since the press, **unwrapped** — so a drag can go round the ring more than once,
     /// and past the seam in either direction, without the rotation snapping back half a turn.
-    accum: f32,
+    pub(crate) accum: f32,
     /// The gradient as it was when the drag began. `accum` is applied to THIS every frame, never to
     /// last frame's result: rotating splits the segment left straddling the seam, so accumulating
     /// would split once per frame.
-    base: Vec<fractadyne_state::PaletteSegment>,
+    pub(crate) base: Vec<fractadyne_state::PaletteSegment>,
 }
 
 /// How a pixel is *colored* (not animated): the active palette (preset index / custom gradient /
