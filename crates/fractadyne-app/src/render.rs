@@ -116,7 +116,7 @@ pub(crate) struct CorrectedIter {
 }
 
 /// The four floats of each listed texel of a plane, in the list's order (none for an empty plane).
-fn texels_at(plane: &[f32], list: &[usize]) -> Vec<f32> {
+pub(crate) fn texels_at(plane: &[f32], list: &[usize]) -> Vec<f32> {
     if plane.is_empty() {
         return Vec::new();
     }
