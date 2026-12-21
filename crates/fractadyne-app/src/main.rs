@@ -540,7 +540,7 @@ fn main() -> eframe::Result<()> {
                         // Ask the ADAPTER for up to 1 GiB (≈7.4M samples); a lesser adapter grants
                         // what it has, and `init_orbit_len_cap` sizes the cap from whatever was
                         // actually granted, so nothing here assumes a big GPU.
-                        let want_binding: u32 = 1 << 30;
+                        let want_binding: u32 = render::ORBIT_BINDING_WANT;
                         let binding = adapter_limits.max_storage_buffer_binding_size.min(want_binding);
                         let buffer = adapter_limits.max_buffer_size.min(want_binding as u64);
                         // Iteration-range tiling writes Rgba32Float state attachments per chunk

@@ -852,6 +852,31 @@ pub(crate) fn subgroup_lines(r: &fractadyne_gpu::subgroups::SubgroupReport) -> V
     out
 }
 
+/// The adapter's storage limits beside what the app takes of them (TODO PR-A4): the app asks for at
+/// most `ORBIT_BINDING_WANT` (1 GiB), which caps a reference orbit near 7.4M samples; wgpu's binding
+/// limit is a u32, so an adapter may offer up to 4 GiB − 1. Information only.
+pub(crate) fn storage_limit_line(binding: u32, buffer: u64) -> String {
+    let want = crate::render::ORBIT_BINDING_WANT;
+    // NVIDIA's Vulkan driver reports a buffer limit of ~2^64 (no limit at all); say so.
+    let gib = |b: u64| {
+        if b >= 1 << 50 {
+            "none".to_string()
+        } else {
+            format!("{:.2} GiB", b as f64 / (1u64 << 30) as f64)
+        }
+    };
+    let samples = |limit: u64| format!("{:.2}M", crate::render::orbit_len_cap_for(limit) as f64 / 1e6);
+    let taken = binding.min(want) as u64;
+    format!(
+        "  storage: binding limit {} (buffer limit {}); the app takes {} ⇒ orbit cap {} samples; the whole binding would allow {}",
+        gib(binding as u64),
+        gib(buffer),
+        gib(taken),
+        samples(taken),
+        samples(binding as u64)
+    )
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/harness/gputest/subgroup_line_tests.rs"]
 mod subgroup_line_tests;
@@ -1060,6 +1085,9 @@ pub(crate) fn run_gputest_sweep(out: Option<&std::path::Path>) -> usize {
         for l in subgroup_lines(&fractadyne_gpu::subgroups::subgroup_probe(&adapter)) {
             sink.line(l);
         }
+        // TODO PR-A4: what the adapter offers, not what this device asked for.
+        let al = adapter.limits();
+        sink.line(storage_limit_line(al.max_storage_buffer_binding_size, al.max_buffer_size));
         sink.line(String::new());
     }
     if ran == 0 {

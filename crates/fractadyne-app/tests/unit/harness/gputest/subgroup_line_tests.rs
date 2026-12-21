@@ -66,3 +66,27 @@ fn a_disagreeing_ballot_and_a_failed_pass_are_loud() {
     let l = subgroup_lines(&offered(vec![("ops + built-ins", Err("x".into()))], None));
     assert!(l.last().unwrap().contains("no form compiled"), "{l:?}");
 }
+
+#[test]
+fn the_storage_line_says_what_the_app_takes_and_what_the_whole_binding_allows() {
+    // A Vulkan adapter offering the u32 maximum: the app takes 1 GiB.
+    let l = storage_limit_line(u32::MAX, u64::MAX);
+    assert!(l.contains("binding limit 4.00 GiB (buffer limit none)"), "{l}");
+    assert!(l.contains("the app takes 1.00 GiB"), "{l}");
+    // 1 GiB / 16 B / 9, less 4096: the cap the app logs at startup.
+    assert!(l.contains(&format!("orbit cap {:.2}M", ((1u64 << 30) / 16 / 9 - 4096) as f64 / 1e6)), "{l}");
+    assert!(l.contains(&format!("would allow {:.2}M", ((u32::MAX as u64) / 16 / 9 - 4096) as f64 / 1e6)), "{l}");
+    // A lesser adapter: the app takes all of it, and the two caps agree.
+    let small = storage_limit_line(128 << 20, 256 << 20);
+    assert!(small.contains("the app takes 0.12 GiB"), "{small}");
+    let caps: Vec<&str> = small.split(" samples").collect();
+    assert!(small.ends_with(caps[0].rsplit(' ').next().unwrap()), "{small}");
+}
+
+#[test]
+fn the_orbit_cap_formula_is_the_one_the_app_starts_with() {
+    use crate::render::orbit_len_cap_for;
+    assert_eq!(orbit_len_cap_for(1 << 30), ((1u64 << 30) / 16 / 9 - 4096) as u32);
+    // The floor holds on a tiny limit.
+    assert_eq!(orbit_len_cap_for(1024), 4096);
+}

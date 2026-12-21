@@ -295,7 +295,7 @@ pub(crate) fn open_headless(spec: &str, window: &wgpu::AdapterInfo, backends: wg
     // the adapter's full texture size, and 64 attachment bytes for the chunked iterate.
     let al = adapter.limits();
     let base = wgpu::Limits::default();
-    let want: u32 = 1 << 30;
+    let want: u32 = crate::render::ORBIT_BINDING_WANT;
     let limits = wgpu::Limits {
         max_texture_dimension_2d: al.max_texture_dimension_2d.max(base.max_texture_dimension_2d),
         max_storage_buffer_binding_size: al
