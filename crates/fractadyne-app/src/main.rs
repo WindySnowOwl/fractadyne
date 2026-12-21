@@ -695,7 +695,7 @@ fn main() -> eframe::Result<()> {
 /// exceeds the adapter's, so the old hard-coded 8192 would have refused to start at all on an
 /// adapter that only does 4096. Taking the adapter's own figure cannot do that, and on every device
 /// that used to work it is ≥ what we asked for before.
-fn requested_texture_dim(adapter_max: u32) -> u32 {
+pub(crate) fn requested_texture_dim(adapter_max: u32) -> u32 {
     adapter_max
 }
 
@@ -707,11 +707,11 @@ fn requested_texture_dim(adapter_max: u32) -> u32 {
 /// every **40–110 ms** while the window straddles the edge — but those bursts contain *gaps of up to
 /// ~500 ms*, so 0.35 s still fired mid-bounce. A full second clears the longest observed gap and
 /// lands the single correction after the window has been dropped.
-const DPI_SETTLE_SECS: f64 = 1.0;
+pub(crate) const DPI_SETTLE_SECS: f64 = 1.0;
 
 /// Give up on an anchor this old. A burst that never settles has outlived its usefulness, and
 /// restoring a size from a minute ago would be its own surprise.
-const DPI_ANCHOR_MAX_SECS: f64 = 20.0;
+pub(crate) const DPI_ANCHOR_MAX_SECS: f64 = 20.0;
 
 /// How much growth counts as the doubled scale rather than a user drag.
 ///
@@ -719,7 +719,7 @@ const DPI_ANCHOR_MAX_SECS: f64 = 20.0;
 /// the correction still fires on a closer pair — 1.5 / 1.25 is the tightest common Windows
 /// combination, but 1.25 / 1.0 would be 1.25 and 2.0 / 1.75 only 1.14 — while staying far enough
 /// above zero that ordinary layout jitter never reaches it.
-const DPI_GROWTH_TRIP: f32 = 1.06;
+pub(crate) const DPI_GROWTH_TRIP: f32 = 1.06;
 
 #[cfg(test)]
 #[path = "../tests/unit/wgpu_error_policy.rs"]
