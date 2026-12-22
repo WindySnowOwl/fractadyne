@@ -12,6 +12,17 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A view that needs a very long reference no longer closes the app.** Since 0.3.0, a live view
+  whose reference orbit passed about 6.1 million iterations wrote past the end of a graphics buffer
+  and Fractadyne closed; so did a saved orbit of that length, on opening it again. The live view now
+  stops the reference at the length the graphics card can hold (about 6.1 million with a 1 GiB
+  buffer, less on cards that allow less), and the status bar says "depth limit" where that cuts the
+  view short.
+- **A deep view finishes smoothing instead of starting over without end.** A deep view is first
+  drawn with a shortened reference while the whole one is computed. The colors measured from that
+  first picture could pass for the finished picture's, and the smoothing then started over many
+  times a second for as long as the view stayed open. At one test view (1e148, 800,000 iterations)
+  this happened in 6 of 10 openings, and now in none of 10.
 - **A right-drag zooms by a box in the dual view too.** In the view that shows the set and its
   Julia set side by side, a drag with the right button did nothing, though the README lists
   right-drag as a box zoom and the single view has it. On either pane it now draws the same box as
