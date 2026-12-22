@@ -486,7 +486,7 @@ impl FractadyneApp {
                 eff_iter,
             ),
         );
-        let BudgetPlan { px, is_pert, budget, iter_cap, gpu_iter } = self.bp_frame_budget(
+        let BudgetPlan { px, is_pert, budget, iter_cap, gpu_iter, sig_ask } = self.bp_frame_budget(
             center,
             magnification,
             log2mag,
@@ -1989,6 +1989,16 @@ impl FractadyneApp {
                         Err(std::sync::mpsc::TryRecvError::Disconnected) => break, // done → leaves None
                     }
                 }
+                // An install may have moved where this frame's pixels stop, and with it the
+                // signature the budget stage made. A frame that runs its whole count in one pass is
+                // the new reference's picture: under the old signature its reading would be dropped,
+                // and a still view sends no other. ⛔Not a walk's pass: it was planned on the old
+                // reference, and an empty tail of that walk would pass for the new one's finished
+                // reading.
+                if chunk_range.is_none() {
+                    self.perf.norm_sig_submit[vi.min(1)] =
+                        self.view_norm_sig(vi.min(1), center, log2mag, sig_ask, is_pert);
+                }
             }
             // Drift = |center − reference| / span, both as 2^-delta_exp mantissas so the
             // ratio is exact at any depth (raw f64 differences underflow past ~1e308×).
@@ -2068,7 +2078,7 @@ impl FractadyneApp {
                 self.ref_cache[vi].orbit_len,
             );
             // The device cap bounds what any build can store: without it in the comparison, a
-            // budget above the hardware limit (e.g. 2M at extreme depth vs the ~928k binding cap)
+            // budget above the hardware limit (e.g. 10M at extreme depth vs the ~6.1M binding cap)
             // re-fires forever against an orbit that can never get longer. The extension ask uses
             // `ref_build_iter` (the settled build target, appetite-based), not `gpu_iter`: at a
             // clamped view the budget is pinned by the clamp itself, and an ask that waits for the

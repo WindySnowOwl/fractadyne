@@ -387,11 +387,11 @@ impl FractadyneApp {
             // from flickering frame to frame.
             // Local-gradient drain: `(Σ×16) << 32 | (n + 1)`; 0 = never published this frame.
             // Decide-once-and-hold for the live normalization mapping (`norm_feed_decision`):
-            // the signature is the view + the iteration ask. Computed here, applied to BOTH
-            // drains below, and the lock is taken when the RANGE adopts (the gradient may
-            // arrive on its own; it must not lock a mapping whose range is still the old view's).
-            let rot = if vb == 1 { self.julia_viewport.rotation } else { self.viewport.rotation };
-            let nsig = norm_signature(center.0, center.1, log2mag, budget_now, fractadyne_core::rotation_bits(rot));
+            // the signature is the view + the count its pixels run to (`view_norm_sig`). Computed
+            // here, applied to BOTH drains below, and the lock is taken when the RANGE adopts (the
+            // gradient may arrive on its own; it must not lock a mapping whose range is still the
+            // old view's).
+            let nsig = self.view_norm_sig(vb, center, log2mag, budget_now, is_pert);
             // This frame's signature travels WITH the render it is about to submit and comes back
             // attached to that render's reading — see `MandelbrotParams::norm_sig`. Stashed here
             // because `bp_finish_params` (which builds the params) runs later in this same frame.
@@ -756,6 +756,6 @@ impl FractadyneApp {
             e.trace();
         }
         self.record_decision("iter", vb, &climb_in, &climb);
-        BudgetPlan { px, is_pert, budget, iter_cap, gpu_iter: climb.gpu_iter }
+        BudgetPlan { px, is_pert, budget, iter_cap, gpu_iter: climb.gpu_iter, sig_ask: climb.budget_now }
     }
 }

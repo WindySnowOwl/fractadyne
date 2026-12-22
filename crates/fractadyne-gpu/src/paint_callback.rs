@@ -612,6 +612,9 @@ impl CallbackTrait for MandelbrotParams {
         let crit_ptr = if self.crit.is_empty() { 0 } else { std::sync::Arc::as_ptr(&self.crit) as usize };
         let limit_slots = (device.limits().max_storage_buffer_binding_size as u64 / 16).max(1);
         let crit = self.crit_span(limit_slots);
+        // Which of the parts after the orbit this GPU's buffer holds whole; the uniform below turns
+        // the others off.
+        let fits = self.ref_fits(limit_slots);
         let new_orbit = self.orbit_id != view.last_orbit_id;
         let new_tree = self.bla_on == 1 && bla_ptr != 0 && bla_ptr != view.last_bla_ptr;
         let new_crit = crit_ptr != view.last_crit_ptr;
@@ -631,37 +634,48 @@ impl CallbackTrait for MandelbrotParams {
             && (!self.orbit.is_empty() || outline.is_some() || tables_len > 0)
         {
             let rn_bla: &[[f32; 4]] = if self.rn_bla_k() > 0 { self.rn_bla.as_slice() } else { &[] };
-            let total = tables_base + tables_len;
+            let want = (tables_base + tables_len) as u64;
+            if want > limit_slots {
+                // The app sizes a reference to its buffer (`orbit_len_cap_for`), so this says that
+                // sizing is wrong. `fits` below switches off what the shader must not walk cut short.
+                eprintln!(
+                    "[fd-gpu] the reference needs {want} buffer slots and this GPU holds {limit_slots}: orbit {}, tree {} ({}), u-space tree {} ({}), outline ({})",
+                    self.orbit.len(),
+                    self.after_orbit().len(),
+                    if fits.tree { "in" } else { "left out" },
+                    rn_bla.len(),
+                    if fits.rn_tree { "in" } else { "left out" },
+                    if fits.outline { "in" } else { "left out" },
+                );
+            }
+            let total = want.min(limit_slots) as u32;
             // A grown buffer is a new, empty one: the orbit goes in again too.
-            let grows = total as u32 > view.orbit_cap;
-            view.ensure_orbit_capacity(device, iter_bgl, total as u32);
-            if (new_orbit || grows) && !self.orbit.is_empty() {
-                queue.write_buffer(&view.orbit_buf, 0, bytemuck::cast_slice(self.orbit.as_slice()));
+            let grows = total > view.orbit_cap;
+            view.ensure_orbit_capacity(device, iter_bgl, total);
+            // ⛔Every write goes through here: one past the buffer's end is a validation error, which
+            // closes the app.
+            let (buf, cap) = (&view.orbit_buf, u64::from(view.orbit_cap));
+            let put = |at: usize, data: &[[f32; 4]]| {
+                let n = slots_that_fit(at, data.len(), cap);
+                if n > 0 {
+                    queue.write_buffer(buf, at as u64 * 16, bytemuck::cast_slice(&data[..n])); // 16 B per [f32;4]
+                }
+            };
+            if new_orbit || grows {
+                put(0, self.orbit.as_slice());
             }
             // The tree, or the masses' momentum's V samples (`after_orbit`; they come with the orbit).
             let after = self.after_orbit();
-            if !after.is_empty() {
-                let off = (self.orbit.len() * 16) as u64; // 16 B per [f32;4]
-                queue.write_buffer(&view.orbit_buf, off, bytemuck::cast_slice(after));
-            }
-            if !rn_bla.is_empty() {
-                let off = ((self.orbit.len() + after.len()) * 16) as u64;
-                queue.write_buffer(&view.orbit_buf, off, bytemuck::cast_slice(rn_bla));
-            }
+            put(self.orbit.len(), after);
+            put(self.orbit.len() + after.len(), rn_bla);
             if crit[1] > 0 {
-                let off = crit[0] as u64 * 16;
-                queue.write_buffer(&view.orbit_buf, off, bytemuck::cast_slice(&self.crit[..crit[1] as usize]));
+                put(crit[0] as usize, &self.crit[..crit[1] as usize]);
             }
             if let Some(o) = outline {
-                queue.write_buffer(&view.orbit_buf, outline_base as u64 * 16, bytemuck::cast_slice(o.data.as_slice()));
+                put(outline_base, o.data.as_slice());
             }
             if tables_len > 0 {
-                let data = drum_tables(table_modes);
-                queue.write_buffer(
-                    &view.orbit_buf,
-                    tables_base as u64 * 16,
-                    bytemuck::cast_slice(data.as_slice()),
-                );
+                put(tables_base, drum_tables(table_modes).as_slice());
             }
             view.last_drum_tables = tables_key;
             view.last_orbit_id = self.orbit_id;
@@ -782,7 +796,7 @@ impl CallbackTrait for MandelbrotParams {
                 sa_a_exp: self.sa_a_exp,
                 sa_b_exp: self.sa_b_exp,
                 sa_c_exp: self.sa_c_exp,
-                bla_on: self.bla_on,
+                bla_on: if fits.tree { self.bla_on } else { 0 },
                 start_iter: 0,
                 end_iter: 0,
                 gather: [0; 2],
@@ -791,13 +805,13 @@ impl CallbackTrait for MandelbrotParams {
                     self.interior.shading.walks_distance(),
                     self.settled_lanes(),
                 ),
-                rn: self.rn_uniform(),
+                rn: self.rn_uniform(fits.rn_tree),
                 map: StripMap::default(),
                 fold,
                 trap: trap_uniform(self.trap_place),
                 trap_in: trap_in_uniform(self.trap_type, self.trap_place, self.trap_in, self.iter_stats().has(fractadyne_core::coloring::Stat::Trap)).0,
                 trap_in_row: trap_in_uniform(self.trap_type, self.trap_place, self.trap_in, self.iter_stats().has(fractadyne_core::coloring::Stat::Trap)).1,
-                outline_row: outline_row(self.outline_base(), self.outline.as_deref(), true),
+                outline_row: outline_row(self.outline_base(), self.outline.as_deref(), fits.outline),
                 trap_tail: trap_tail_row(self.trap_tail, self.iter_stats().has(fractadyne_core::coloring::Stat::Trap)),
                 count_row: count_row(0),
                 view_rot: view_rot_row(self.rotation),

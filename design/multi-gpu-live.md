@@ -56,9 +56,9 @@ each of the 24 samples is a whole walk of the frame.
      `avg + (frame − avg)·inv_weight`, with the weight in a uniform (lib.rs:3582-3634;
      wgsl:3553-3559).
 5. **The reference on the GPU** is one buffer per view: the orbit, then the BLA tree (16 B a
-   sample, 64 B a node, ≈9× the orbit). It is uploaded when `orbit_id` or the BLA tree changes
-   (lib.rs:3081-3104). A moving reference is capped at `LIVE_REF_CAP` = 256k samples (≈37 MB with
-   its BLA tree). The device cap is ≈7.45M samples (1 GiB).
+   sample, 80 B a node, ≈11× the orbit). It is uploaded when `orbit_id` or the BLA tree changes
+   (lib.rs:3081-3104). A moving reference is capped at `LIVE_REF_CAP` = 256k samples (≈45 MB with
+   its BLA tree). The device cap is ≈6.1M samples (1 GiB).
 6. **Learned state is per VIEW, and implicitly this one device.** That covers the step budget,
    mode rates, refresh prices, chunk band ledger, dispatch ceiling (one adapter's calibration,
    calibration.rs:70-185), dead-man and timing witness (main.rs:1120-1823,

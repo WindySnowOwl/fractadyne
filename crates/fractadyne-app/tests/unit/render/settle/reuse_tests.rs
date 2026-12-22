@@ -150,28 +150,39 @@ fn reuse_gates_reject_invalid_references() {
     assert!(try_reuse_reference(&mk(drift)).is_none(), "a drifted point must not reuse");
 }
 
-// The orbit-length cap must fit the orbit + BLA (~9× the orbit at 16 B/sample) inside the GPU
-// storage-binding limit, yet stay ABOVE every escaping corpus reference so those views build
-// unchanged. Loc 15's 918 516-sample reference is the deepest such orbit (right at the 128 MB
-// edge) and is the binding invariant: the cap must clear it, or the deep-dendrite corpus render
-// regresses. (The cap only ever truncates a NON-escaping deep-interior reference.)
+/// The longest orbit a binding allows must fit it WITH its BLA tree, as a real build lays them out.
+/// ⛔Judged on a built tree, never on a ratio written here: the test before this one multiplied by the
+/// same 9 slots a sample the formula divided by, so it went on passing when the tree's nodes grew to
+/// make it 11, and every live reference past ~6.1M samples closed the app (2026-11-15 to 12-22).
 #[test]
-fn orbit_len_cap_fits_binding_and_clears_corpus() {
+fn an_orbit_at_the_length_cap_fits_its_binding_with_its_tree() {
+    // A small binding, so that the orbit builds quickly: the budget is linear in the limit.
+    const LIMIT: u64 = 4 << 20;
+    let cap = orbit_len_cap_for(LIMIT);
+    let mut inp = inputs_for(SX, SY, L2, cap, None);
+    inp.bla_dc_max = Some(fractadyne_core::FloatExp::from_f64(1e-8));
+    let r = recompute_worker(inp);
+    assert_eq!(r.orbit_len, cap + 1, "the point escaped early: this would judge a shorter orbit");
+    assert!(r.bla.len() > r.orbit.len(), "no tree was built: this would judge the orbit alone");
+    let bytes = (r.orbit.len() + r.bla.len()) as u64 * 16;
+    assert!(bytes <= LIMIT, "an orbit at the cap of {cap} takes {bytes} B with its tree, over the binding's {LIMIT}");
+    // …and the room is used: the margin is 4,096 samples, not a multiple of the orbit.
+    let slots = (r.orbit.len() + r.bla.len()) as u64 / u64::from(r.orbit_len);
+    assert!(bytes + (4096 + 1024) * slots * 16 > LIMIT, "the cap of {cap} leaves {} B unused", LIMIT - bytes);
+}
+
+/// What the cap is on the bindings devices offer, and what it means for the corpus: at the 1 GiB the
+/// app asks for, every reference there fits (loc 15's 918,516 samples are the longest that escapes).
+/// At wgpu's 128 MiB default loc 15's does not, and must be truncated rather than overrun.
+#[test]
+fn orbit_len_cap_clears_the_corpus_at_the_binding_the_app_asks_for() {
     const LIMIT_128MB: u32 = 134_217_728; // wgpu default max_storage_buffer_binding_size
-    const LOC15_ORBIT: u64 = 918_516; // deepest escaping corpus reference (v0.2.18 dendrites)
+    const LOC15_ORBIT: u32 = 918_516; // deepest escaping corpus reference (v0.2.18 dendrites)
+    assert_eq!(orbit_len_cap_for(u64::from(ORBIT_BINDING_WANT)), 6_096_709);
+    assert!(orbit_len_cap_for(u64::from(ORBIT_BINDING_WANT)) > LOC15_ORBIT);
     init_orbit_len_cap(LIMIT_128MB);
-    let cap = orbit_len_cap() as u64;
-    // Orbit + BLA (~9×) at 16 B/sample must fit the binding.
-    assert!(cap * 9 * 16 <= LIMIT_128MB as u64, "cap {cap} + BLA overruns the 128 MB binding");
-    // …and clear the deepest escaping corpus reference so it is never truncated.
-    assert!(cap > LOC15_ORBIT, "cap {cap} must exceed loc 15's {LOC15_ORBIT}-sample orbit");
-    // At the 1 GiB binding the app now REQUESTS from capable adapters (the e82 spar's
-    // reference does not escape within the 128 MB default's ~928k samples), the same formula
-    // must yield multi-million-sample room while still fitting orbit + BLA in the binding.
-    const LIMIT_1GIB: u32 = 1 << 30;
-    let cap_1g = ((LIMIT_1GIB as u64) / 16 / 9).saturating_sub(4096);
-    assert!(cap_1g > 7_000_000, "1 GiB binding should afford >7M samples, got {cap_1g}");
-    assert!(cap_1g * 9 * 16 <= LIMIT_1GIB as u64, "1 GiB cap math overruns the binding");
+    assert_eq!(orbit_len_cap(), 758_504, "the process's cap is the device's");
+    assert!(orbit_len_cap() < LOC15_ORBIT);
 }
 
 /// The 6.3e63× spar "blobs" contract: a SETTLED live build's orbit cap must follow the

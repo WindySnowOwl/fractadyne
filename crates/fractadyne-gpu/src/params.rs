@@ -743,11 +743,23 @@ impl MandelbrotParams {
         )
     }
 
+    /// Which parts of this frame's reference upload a buffer of `limit_slots` holds ([`ref_fits`]).
+    pub(crate) fn ref_fits(&self, limit_slots: u64) -> RefFits {
+        ref_fits(
+            self.orbit.len(),
+            self.after_orbit().len(),
+            if self.rn_bla_k() > 0 { self.rn_bla.len() } else { 0 },
+            (self.outline_base(), self.outline.as_deref().map_or(0, |o| o.data.len())),
+            limit_slots,
+        )
+    }
+
     /// The renormalized step's uniform, pointing at the u-space tree uploaded after the BLA tree
-    /// (as `ExportRequest::rn_uniform` does).
-    pub(crate) fn rn_uniform(&self) -> Renorm {
+    /// (as `ExportRequest::rn_uniform` does), or at none when the buffer had no room for it
+    /// (`tree_fits`).
+    pub(crate) fn rn_uniform(&self, tree_fits: bool) -> Renorm {
         let mut rn = self.rn;
-        let k = self.rn_bla_k();
+        let k = if tree_fits { self.rn_bla_k() } else { 0 };
         rn.bla_k = k;
         rn.bla_off = if k > 0 {
             1 + (self.orbit.len() + self.after_orbit().len())

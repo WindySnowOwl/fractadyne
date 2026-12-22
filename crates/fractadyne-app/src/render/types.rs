@@ -75,6 +75,9 @@ pub(crate) struct BudgetPlan {
     pub(crate) iter_cap: u32,
     /// This frame's live iteration ask (budget-capped, boost-applied).
     pub(crate) gpu_iter: u32,
+    /// The ask the frame's normalization signature was made from (`view_norm_sig`), for the frame
+    /// that installs a reference after it to make it again.
+    pub(crate) sig_ask: u32,
 }
 
 /// `bp_chunk_tiling`'s output: this frame's chunked-walk dispatch (if the frame is

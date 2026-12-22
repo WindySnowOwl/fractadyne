@@ -5,13 +5,21 @@ use super::*;
 /// The live half of "the palette mapping moves while the image resolves": decide the
 /// mapping ONCE per view and hold it while that view refines. The signature is the set of
 /// inputs whose change makes it a genuinely different picture (view center, depth, and the
-/// iteration ask — a budget raise extends real escapes, so re-deciding there is honest);
+/// count its pixels run to — a longer run extends real escapes, so re-deciding there is honest);
 /// everything else that produces a fresh reading — supersampling stages, tiles, walk
 /// refreshes — shares the signature and is held. Pure, so the state machine is testable
 /// without a GPU. Rhymes with the offline sequence fix: decide from the VIEW, never from
 /// render history.
-/// The live-normalization view signature: center, depth, the iteration ask and the rotation's
-/// bits (`fractadyne_core::rotation_bits`: 0 unturned, which leaves the signature as it was).
+/// The live-normalization view signature: center, depth, the count the pixels run to and the
+/// rotation's bits (`fractadyne_core::rotation_bits`: 0 unturned, which leaves the signature as it
+/// was).
+///
+/// ⭐**The count they RUN to (`pixels_run_to`), not the ask.** A deep view opens on a truncated
+/// reference and gets the whole one seconds later, under one ask. With the ask in the signature the
+/// first walk's finished reading (at corpus 14, 256,000 of 564,914 iterations: no escapes at all)
+/// passed for the view's, so the averaging began the moment the whole reference arrived; averaging
+/// re-sends no missed reading, the color range never locked, and every shift of it restarted the
+/// average — 350 times in 20 s, for as long as the view was open (2026-12-22).
 ///
 /// ⭐**ONE definition, used by BOTH the frame that submits a reading and the frame that drains it.**
 /// Two hand-rolled copies of this expression is how a producer and a consumer come to disagree
@@ -20,11 +28,11 @@ use super::*;
 /// ⚠Never returns 0, because `0` is the "nothing echoed back yet" sentinel on the readback sink.
 /// The cost is that one signature value in 2^64 collides with another; the benefit is that a real
 /// signature can never be mistaken for "no reading".
-pub(crate) fn norm_signature(cx: f64, cy: f64, log2mag: f64, budget: u32, rot_bits: u64) -> u64 {
+pub(crate) fn norm_signature(cx: f64, cy: f64, log2mag: f64, run_to: u32, rot_bits: u64) -> u64 {
     let sig = cx.to_bits()
         ^ cy.to_bits().rotate_left(17)
         ^ log2mag.to_bits().rotate_left(34)
-        ^ (budget as u64).rotate_left(51)
+        ^ (run_to as u64).rotate_left(51)
         ^ rot_bits.rotate_left(7);
     if sig == 0 { 1 } else { sig }
 }
@@ -1069,6 +1077,14 @@ mod norm_map_tests;
 // ================================================================================================
 
 impl FractadyneApp {
+    /// The [`norm_signature`] of view `vb` at an ask of `ask`, as its reference stands now: made by
+    /// the budget stage, and again by a frame that installs a reference after it.
+    pub(crate) fn view_norm_sig(&self, vb: usize, center: (f64, f64), log2mag: f64, ask: u32, is_pert: bool) -> u64 {
+        let rot = if vb == 1 { self.julia_viewport.rotation } else { self.viewport.rotation };
+        let rc = &self.ref_cache[vb];
+        let run_to = pixels_run_to(!is_pert, rc.ref_pt.is_some(), rc.partial, ask, rc.orbit_len);
+        norm_signature(center.0, center.1, log2mag, run_to, fractadyne_core::rotation_bits(rot))
+    }
 
     /// The live auto-normalized `(cycle, offset)` for view `vi`, when active: "Normalize deep
     /// colors" on, Smooth method, and a live-measured escaped smooth-iter range wider than the

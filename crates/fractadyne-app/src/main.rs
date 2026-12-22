@@ -534,10 +534,10 @@ fn main() -> eframe::Result<()> {
                             features |= eframe::wgpu::Features::from_bits_truncate(bits & bits.wrapping_neg());
                         }
                         // Reference-orbit headroom: the default 128 MB storage-binding limit caps
-                        // the orbit+BLA buffer at ~928k samples — a wall the Misiurewicz spar
+                        // the orbit+BLA buffer at ~758k samples — a wall the Misiurewicz spar
                         // family hits by ~1e82× (its reference needs >928k iterations to escape,
                         // so the view renders black there while shallower spar depths resolve).
-                        // Ask the ADAPTER for up to 1 GiB (≈7.4M samples); a lesser adapter grants
+                        // Ask the ADAPTER for up to 1 GiB (≈6.1M samples); a lesser adapter grants
                         // what it has, and `init_orbit_len_cap` sizes the cap from whatever was
                         // actually granted, so nothing here assumes a big GPU.
                         let want_binding: u32 = render::ORBIT_BINDING_WANT;

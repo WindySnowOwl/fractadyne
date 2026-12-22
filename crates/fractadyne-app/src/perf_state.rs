@@ -1089,7 +1089,7 @@ pub(crate) struct Perf {
     /// toward `norm_pal`. Smooth's windows are escape counts; these are the trap's own values.
     pub(crate) trap_pal: [Option<(f32, f32)>; 2],
     pub(crate) trap_shown: [Option<(f32, f32)>; 2],
-    /// The view (`norm_sig`: center, depth and iteration ask) `trap_pal` was last taken at. At
+    /// The view (`norm_sig`: center, depth and iterations run) `trap_pal` was last taken at. At
     /// rest on that same view the window is held (`render::trap_window_feed`'s `at_rest`).
     pub(crate) trap_sig: [u64; 2],
     /// Equalize colors for the orbit trap (coloring plan C6c): the distribution of the trap's values

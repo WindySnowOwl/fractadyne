@@ -1171,6 +1171,40 @@ pub(crate) fn crit_span(julia: u32, orbit_samples: usize, tables: usize, crit: u
 #[path = "../tests/unit/iter_uniform/crit_span_tests.rs"]
 mod crit_span_tests;
 
+/// How many of `len` slots placed at slot `at` a reference buffer of `cap` slots holds.
+pub(crate) fn slots_that_fit(at: usize, len: usize, cap: u64) -> usize {
+    cap.saturating_sub(at as u64).min(len as u64) as usize
+}
+
+/// Which parts of a reference upload the buffer holds WHOLE ([`ref_fits`]). ⛔The shader takes its
+/// next index and its step from a tree's nodes and an outline's cells, so a part cut short is one it
+/// must not read at all: a node of zeros is a step of no iterations, taken forever.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RefFits {
+    /// What follows the orbit: the BLA tree.
+    pub(crate) tree: bool,
+    /// The u-space tree after it.
+    pub(crate) rn_tree: bool,
+    /// The trap outline, at `outline_base`.
+    pub(crate) outline: bool,
+}
+
+/// Which parts fit a buffer of `cap` slots, given each part's length and where the outline starts:
+/// the uniform turns off the others, and the frame draws without them (more slowly without a tree,
+/// round a point without an outline).
+pub(crate) fn ref_fits(orbit: usize, tree: usize, rn_tree: usize, outline: (usize, usize), cap: u64) -> RefFits {
+    let whole = |at: usize, len: usize| slots_that_fit(at, len, cap) == len;
+    RefFits {
+        tree: whole(orbit, tree),
+        rn_tree: whole(orbit + tree, rn_tree),
+        outline: whole(outline.0, outline.1),
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/iter_uniform/ref_fits_tests.rs"]
+mod ref_fits_tests;
+
 impl Renorm {
     /// The uniform for `step`.
     pub fn from_step(step: &fractadyne_core::RenormStep) -> Renorm {

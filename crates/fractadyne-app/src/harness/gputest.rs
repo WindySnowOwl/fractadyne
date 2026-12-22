@@ -853,7 +853,7 @@ pub(crate) fn subgroup_lines(r: &fractadyne_gpu::subgroups::SubgroupReport) -> V
 }
 
 /// The adapter's storage limits beside what the app takes of them (TODO PR-A4): the app asks for at
-/// most `ORBIT_BINDING_WANT` (1 GiB), which caps a reference orbit near 7.4M samples; wgpu's binding
+/// most `ORBIT_BINDING_WANT` (1 GiB), which caps a reference orbit near 6.1M samples; wgpu's binding
 /// limit is a u32, so an adapter may offer up to 4 GiB − 1. Information only.
 pub(crate) fn storage_limit_line(binding: u32, buffer: u64) -> String {
     let want = crate::render::ORBIT_BINDING_WANT;
