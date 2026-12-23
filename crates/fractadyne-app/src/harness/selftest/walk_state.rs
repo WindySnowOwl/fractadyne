@@ -10,6 +10,12 @@
 //! on. And a still view comes to rest whatever its budget does: swinging between one dispatch and a
 //! walk, it calculates again once, then keeps to its walk. What the GPU itself does with a walk's
 //! state is the UI walk's `walk-back` steps' to check.
+//!
+//! And a pass that was planned and not sent does not count (2026-12-23: `⚠WALK STATE GONE` in every
+//! small window). A frame that holds the last picture sends nothing; its walk had been moved on before
+//! the hold was decided, so a walk held long enough "finished" with no pass run, and the first frame
+//! after the hold sent its empty tail. Held for a reference too shallow for the view until a fitting one
+//! lands, and by the caller (a tour's render) with half the walk run: both must start again at 0.
 
 use super::SelfCheck;
 use crate::render::WalkSig;
@@ -27,6 +33,11 @@ const CY: &str = crate::harness::corpus_view::CORPUS_07_IM;
 const LOG2MAG: f64 = 99.657_842_846_620_87;
 /// How many times the budget swings up past the frame's cost and back down.
 const SWINGS: u32 = 10;
+/// Held frames: far more than the walk has passes.
+const HELD: u32 = 40;
+/// How far past its reference the held view is zoomed, octaves: past `DEEP_LAG_HOLD`, still inside the
+/// reference's precision.
+const PAST: f64 = 2.5;
 /// The last band, far past the walks' own passes, and the license it is given: what a kept ledger
 /// still holds.
 const BAND: usize = crate::tunables::CHUNK_BANDS - 1;
@@ -88,6 +99,72 @@ impl crate::FractadyneApp {
         self.perf.chunk_cursor[0] = if done { end } else { (end / 2).max(1) };
         self.perf.chunk_bands[0][BAND] = LICENSE;
         first == Sent::Start && end > 1
+    }
+
+    /// `n` frames that must hold the last picture, each pass they plan counted as run (its price taken
+    /// in, as the event loop does by the wall). How many held.
+    #[inline(never)]
+    fn walk_state_held(&mut self, n: u32, by_caller: bool) -> u32 {
+        let mut held = 0;
+        for _ in 0..n {
+            held += u32::from(self.walk_state_frame(ColorMethod::Smooth, SMALL, by_caller) == Sent::Held);
+            self.perf.chunk_inflight[0] = None;
+            self.perf.chunk_running[0] = None;
+        }
+        held
+    }
+
+    /// The walk of a view held by the caller, half of it run; then of a view held because its reference
+    /// is too shallow for it, until one that fits lands. The last case: it moves the view.
+    #[inline(never)]
+    fn walk_state_unsent(&mut self) -> SelfCheck {
+        let begun = self.walk_state_begin(false);
+        let by_caller = self.walk_state_held(HELD, true);
+        let asks = self.perf.chunk_pending[0];
+        let after_caller = self.walk_state_frame(ColorMethod::Smooth, SMALL, false);
+
+        // Zoomed in past the reference. A build that never lands keeps another from starting.
+        let (never, rx) = std::sync::mpsc::channel();
+        self.recompute_rx[0] = Some(rx);
+        let at = |s: &str| fractadyne_core::parse_bf_prec(s, 256).expect("the view's own coordinates parse");
+        self.viewport.set_center_log2mag(at(CX), at(CY), LOG2MAG + PAST);
+        let shallow = self.walk_state_held(HELD, false);
+        drop(never);
+        self.recompute_rx[0] = None;
+        // The next frames start one that fits, and hold until it is in.
+        let orbit = self.ref_cache[0].orbit_id;
+        let t0 = std::time::Instant::now();
+        let mut after_shallow = Sent::Held;
+        while after_shallow == Sent::Held && t0.elapsed().as_secs() < 30 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            after_shallow = self.walk_state_frame(ColorMethod::Smooth, SMALL, false);
+            if after_shallow == Sent::Held {
+                self.perf.chunk_inflight[0] = None;
+                self.perf.chunk_running[0] = None;
+            }
+        }
+        let landed = self.ref_cache[0].orbit_id != orbit;
+        SelfCheck {
+            category: "Live budget",
+            name: "a walk's pass that was planned and not sent does not count".into(),
+            params: format!(
+                "{}x{}, {ITER} iterations @1e30x (floatexp), planned and not drawn; {HELD} frames held by the caller \
+                 with half the walk run, then {HELD} at {PAST} octaves past the reference",
+                PANEL[0], PANEL[1]
+            ),
+            result: format!(
+                "by the caller: begun {begun}, {by_caller} held, asking for more frames {asks}, then {after_caller:?}; \
+                 past the reference: {shallow} held, another landed {landed}, then {after_shallow:?}"
+            ),
+            threshold: "all held, no frames asked for under the caller's hold, then a walk's first pass each time",
+            pass: begun
+                && by_caller == HELD
+                && !asks
+                && after_caller == Sent::Start
+                && shallow == HELD
+                && landed
+                && after_shallow == Sent::Start,
+        }
     }
 
     /// The group's checks (see the module).
@@ -172,6 +249,7 @@ impl crate::FractadyneApp {
         }
         let again = self.perf.chunk_walk_epoch[0].wrapping_sub(epoch);
         let same_ref = orbit == (self.ref_cache[0].orbit_id, self.ref_cache[0].orbit_len);
+        let unsent = self.walk_state_unsent();
 
         // Everything above was planned for another view: nothing of it may go on into the next group.
         self.perf.chunk_sig[0] = WalkSig::NONE;
@@ -225,6 +303,7 @@ impl crate::FractadyneApp {
                 threshold: "lost in none",
                 pass: usable && costs_lost.is_empty(),
             },
+            unsent,
         ]
     }
 }

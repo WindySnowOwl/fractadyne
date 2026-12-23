@@ -12,6 +12,11 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **A deep view in a small window opens without a blank picture.** In a small window (640x480, say)
+  a deep view could open on a blank picture, which stayed until the view had been calculated a
+  second time. The app had counted parts of the calculation that were never sent to the graphics
+  card. The same slip could leave an unfinished picture passing for the finished one when a tour or
+  video render started while the view was still calculating.
 - **Turning a setting off and on again redraws the whole picture.** While the app is still finding
   how much the graphics card can draw in a frame, a costly picture is drawn in tiles. Changing it to
   one that needs no tiles and then back (Turn off extras, then Turn extras back on) could redraw only

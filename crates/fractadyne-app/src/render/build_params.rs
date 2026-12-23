@@ -3035,6 +3035,11 @@ impl FractadyneApp {
             chunk_pass || tile_work,
             pw,
         );
+        // Held after its walk's pass was planned: the pass was not sent. (A pin's is taken back at its
+        // commit point above, and a moving frame's walk starts anew each frame.)
+        if params.reproject != 0 && chunk_pass && !interacting && !pin_frame {
+            self.walk_pass_unsent(vs, !caller_pan);
+        }
         // The panel the color pass fills, not this frame's (possibly motion-shrunk) iteration
         // size: the stored distance estimate is per texel, and the color pass reads it per PANEL
         // pixel from this, so Distance colors and the glow do not move with the motion
