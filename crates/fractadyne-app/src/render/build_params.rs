@@ -3773,7 +3773,13 @@ impl FractadyneApp {
             work_counters,
             step_out: Some(self.perf.step_stats[vs.min(1)].clone()),
             norm_sig_out: Some(self.perf.norm_sig_sink[vs.min(1)].clone()),
-            norm_sig: self.perf.norm_sig_submit[vs.min(1)],
+            // A preview's only while it is one: a frame that starts a pin runs the pin's first pass
+            // (`norm_complete_submit` false), a part of the pinned view's own walk.
+            norm_sig: if self.perf.norm_preview_submit[vs.min(1)] && self.perf.norm_complete_submit[vs.min(1)] {
+                norm_preview_sig(self.perf.norm_sig_submit[vs.min(1)])
+            } else {
+                self.perf.norm_sig_submit[vs.min(1)]
+            },
             norm_complete: self.perf.norm_complete_submit[vs.min(1)],
             norm_complete_out: Some(self.perf.norm_complete_sink[vs.min(1)].clone()),
             norm_base: self.perf.norm_base[vs.min(1)],

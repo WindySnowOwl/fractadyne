@@ -811,6 +811,7 @@ impl FractadyneApp {
         // An unchunked pass iterates every pixel to the ask, so its reading covers the whole frame;
         // the chunked block below decides for itself.
         self.perf.norm_complete_submit[vs] = true;
+        self.perf.norm_preview_submit[vs] = false;
         self.perf.chunk_pending[vs] = false;
         self.perf.chunk_governed[vs] = chunk_over;
         if chunk_over {
@@ -1255,6 +1256,7 @@ impl FractadyneApp {
                 p.tail_retries[vs] = s.tail_retries;
                 p.probe_nonce[vs] = s.probe_nonce;
                 p.norm_complete_submit[vs] = s.norm_complete_submit;
+                p.norm_preview_submit[vs] = norm_short_preview(interacting && !pin_frame, dispatch.chunk_range, walk_end);
                 p.chunk_inflight_lo[vs] = s.inflight_lo;
                 p.chunk_inflight_px[vs] = s.inflight_px;
                 p.walk_step_cap[vs] = s.step_cap;

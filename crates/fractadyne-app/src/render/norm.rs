@@ -62,6 +62,33 @@ pub(crate) fn norm_reading_is_current(read_sig: u64, live_sig: u64, interacting:
     interacting || read_sig == 0 || read_sig == live_sig
 }
 
+/// Whether a frame is a moving view's one-pass preview that stops short of its walk's end.
+pub(crate) fn norm_short_preview(moving: bool, chunk_range: Option<[u32; 2]>, walk_end: u32) -> bool {
+    moving && chunk_range.is_some_and(|[_, end]| end < walk_end)
+}
+
+/// The signature the readings of a short preview ([`norm_short_preview`]) of the view `view_sig`
+/// ([`norm_signature`]) go out under: one of its own, which no still view has.
+///
+/// ⭐**A preview's reading is complete, and still not the view's.** It IS what the moving view shows,
+/// and feeds the colors while it moves. But a reading lands two frames after its pass, so the last
+/// preview's can land on the first still frame, under the same center, depth and ask: that view then
+/// took it for its own and locked on it. The Julia pane beside corpus 14 opened on the range of a
+/// 241x311 preview stopped at 256 iterations (its palette's top at 139 for the picture's 192) in 11 of
+/// 12 runs, and a plain 1e4 view of 1,500 iterations with its top at 236 for 455 (2026-12-22).
+/// ⚠Only for one that stops short: the still view must then run further, so a range of its own is
+/// sure to follow. A preview that ran the whole walk may be the last pass there is.
+/// ⚠The step between neighbors is NOT sure to follow: only a chunked walk's resolve measures it, and a
+/// still view that finishes in one pass has none. So that much of its own preview's reading is kept
+/// (`frame_budget`): thrown away, the alias guard ran on the moving frames' average, and 1 opening in
+/// 4 of that 1e4 view came out unnormalized.
+pub(crate) fn norm_preview_sig(view_sig: u64) -> u64 {
+    const MARK: u64 = 0x5052_4556_4945_57A5;
+    // Never the view's own (the mark is not 0), and never 0, "nothing echoed".
+    let sig = view_sig ^ MARK;
+    if sig == 0 { !view_sig } else { sig }
+}
+
 pub(crate) fn norm_feed_decision(sig: u64, prev_sig: u64, locked: bool, interacting: bool) -> NormFeed {
     if interacting {
         return NormFeed::Chase;

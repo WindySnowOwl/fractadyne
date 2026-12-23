@@ -75,6 +75,47 @@ fn the_signature_moves_only_with_what_the_pixels_run_to() {
     assert_ne!(sig(false, 588_000, 564_915), sig(false, 700_000, 564_915));
 }
 
+/// ⭐**The Julia pane beside corpus 14, 2026-12-22.** The opening's last moving frame drew it at
+/// 241x311 in one pass of 256 iterations out of 800,000. Its reading, complete because that was the
+/// picture on screen, landed on the first still frame of the same view and ask, and was locked on.
+#[test]
+fn a_moving_previews_reading_is_not_the_still_views() {
+    assert!(norm_short_preview(true, Some([0, 256]), 800_000));
+    let view = norm_signature(0.0, 0.0, 0.0, 800_000, 0);
+    let preview = norm_preview_sig(view);
+    assert!(!norm_reading_is_current(preview, view, false), "the preview's reading was accepted");
+    // While the view moves it still feeds the colors.
+    assert!(norm_reading_is_current(preview, view, true));
+    // The still view's own passes, whole or part, are not previews.
+    for range in [None, Some([0, 256]), Some([256, 800_000]), Some([800_000, 800_000])] {
+        assert!(!norm_short_preview(false, range, 800_000), "{range:?}");
+    }
+}
+
+/// ⚠A preview that runs the whole walk keeps the view's signature: the still view may have nothing
+/// left to draw, and then no other reading comes.
+#[test]
+fn a_preview_of_the_whole_walk_is_the_views() {
+    assert!(!norm_short_preview(true, Some([0, 200]), 200));
+    assert!(!norm_short_preview(true, None, 200), "an unchunked frame runs to the ask");
+    assert!(norm_short_preview(true, Some([0, 199]), 200));
+}
+
+/// A preview's signature is never the view's nor the no-reading sentinel, and says whose it is: the
+/// view's own preview keeps its step between neighbors, another's does not.
+#[test]
+fn a_previews_signature_is_its_views_alone() {
+    let view = norm_signature(-0.75, 0.1, 20.0, 4096, 0);
+    let other = norm_signature(-0.75, 0.1, 20.5, 4096, 0);
+    // The one the mark would cancel to 0 is among them.
+    let mark = norm_preview_sig(view) ^ view;
+    for v in [view, other, 1, u64::MAX, mark] {
+        let sig = norm_preview_sig(v);
+        assert!(sig != v && sig != 0, "{v:#x}");
+    }
+    assert_ne!(norm_preview_sig(view), norm_preview_sig(other));
+}
+
 /// ⚠**While interacting every reading counts.** The view changes each frame, so a signature match
 /// would essentially never happen and the normalization would starve exactly when it is chasing.
 /// Motion already uses an EMA because its readings are approximate by nature.
