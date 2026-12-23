@@ -452,34 +452,40 @@ pub(crate) fn aux_agg_from_orbit(
 
 /// Device-derived ceiling on the stored reference-orbit LENGTH (in samples), set once at startup
 /// from `max_storage_buffer_binding_size`. The orbit and its BLA tree upload together as one storage
-/// buffer sized ~9× the orbit (16 B/sample).
+/// buffer of [`REF_SLOTS_PER_SAMPLE`] slots a sample (16 B each).
 ///
-/// ⭐This is a BUILD BUDGET, not the hard safety boundary (audit F-05). The hard boundary is the
-/// EXACT clamp in `ensure_orbit_capacity` (`fractadyne-gpu::lib`), which clamps the orbit buffer to
-/// `max_storage_buffer_binding_size / 16` slots so the bind can NEVER exceed the GPU limit — and
-/// because WGSL storage reads are bounds-checked, an under-margined build yields at worst a
-/// truncated orbit (wrong pixels), never a `create_bind_group` panic. (Export's analogous exact
-/// guard is `check_orbit_binding`, which returns `OrbitTooLarge` rather than clamping.) This cap
-/// only keeps the app from spending time BUILDING an orbit that would then be clamped away.
+/// ⭐This is what keeps a reference within its buffer; the render crate has its own last resort
+/// behind it. `ensure_orbit_capacity` (`fractadyne-gpu::lib`) clamps the BUFFER to the binding
+/// limit, and the upload leaves out what a clamped buffer cannot hold (`slots_that_fit`): a tree
+/// that does not fit whole is switched off, an orbit that does not is cut. Until 2026-12-22 the
+/// upload was not clipped, so a reference past the budget wrote beyond its buffer and the app
+/// closed: with the budget at 9 slots a sample against the tree's real 11, that was every live
+/// reference of more than ~6.1M samples at 1 GiB (ladder scene 59). (Export's guard is
+/// `check_orbit_binding`, which returns `OrbitTooLarge`.)
 ///
-/// We cap the orbit BUILD, never the render's `max_iter`: a deep INTERIOR reference that never
-/// escapes is truncated to fit, while pixels still iterate to the full count by REBASING past the
-/// truncated orbit. An escaping reference shorter than the cap (every corpus location — loc 15's
-/// 918 516-sample orbit sits just under the ~928 k cap on a 128 MB device) is therefore untouched.
+/// We cap the orbit BUILD: a reference the cap truncates is `partial`, and its pixels stop where it
+/// does (`partial_ref_cap`), so what escapes later draws as interior. At 1 GiB every corpus
+/// location's reference is well inside the cap; at the 128 MiB default (~758k samples) loc 15's
+/// 918,516-sample orbit is not, and never fitted there with its whole tree.
 /// Unset (tests / before device init) ⇒ `u32::MAX`, i.e. no cap.
 static ORBIT_LEN_CAP: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
-/// The most storage-binding (and buffer) size the app asks a device for: 1 GiB, ≈7.4M orbit samples
+/// The most storage-binding (and buffer) size the app asks a device for: 1 GiB, ≈6.1M orbit samples
 /// (`orbit_len_cap_for`). The window's device (main.rs) and the worker's (gpu_worker.rs) both ask
 /// for this, and `--gputest` reports each adapter's full limit beside it (TODO PR-A4: wgpu's limit
 /// is a u32, so an adapter can offer up to 4 GiB − 1).
 pub(crate) const ORBIT_BINDING_WANT: u32 = 1 << 30;
 
-/// The orbit-length budget a storage binding of `limit` bytes allows. Orbit + BLA share one binding
-/// and total ~9× the orbit at 16 B each, so the budget is `limit / 16 / 9`, less a margin for the
-/// BLA's exact ratio varying a little above 8×.
+/// The buffer slots (16 B each) one orbit sample takes: its own, and those of the BLA tree's nodes,
+/// about two a sample. ⛔Taken from the node's size, never written out: the size went from 4 slots to
+/// 5 on 2026-11-15 and the 9 that stood here did not follow.
+const REF_SLOTS_PER_SAMPLE: u64 = 1 + 2 * fractadyne_core::BLA_NODE_VEC4S as u64;
+
+/// The orbit-length budget a storage binding of `limit` bytes allows: orbit and BLA tree share the
+/// binding at [`REF_SLOTS_PER_SAMPLE`], less a margin of 4,096 samples for the tree's odd levels and
+/// for the small tables that follow it (a trap's outline, a drum's).
 pub(crate) fn orbit_len_cap_for(limit: u64) -> u32 {
-    (limit / 16 / 9).saturating_sub(4096).clamp(4096, u32::MAX as u64) as u32
+    (limit / 16 / REF_SLOTS_PER_SAMPLE).saturating_sub(4096).clamp(4096, u32::MAX as u64) as u32
 }
 
 /// Record the orbit-length ceiling from the GPU's storage-buffer binding limit (bytes)
@@ -556,7 +562,7 @@ pub(crate) fn live_orbit_cap(interacting: bool, ref_build_iter: u32, have_len: u
     if interacting {
         // ⚠The floor is `have_len` capped by THIS view's ask, not `have_len` outright. Zooming OUT
         // lowers the ask, and a bare floor would make every re-anchor on the way out rebuild the
-        // deepest orbit the session ever held (up to the ~7.4M device cap ≈ 10 s of bignum) to
+        // deepest orbit the session ever held (up to the ~6.1M device cap ≈ 10 s of bignum) to
         // serve a view that needs a fraction of it. The truncation this guards against is always
         // `ask > have_len` (the view wants MORE than it has), so the min leaves it untouched.
         crate::LIVE_REF_CAP.max(have_len.min(ref_build_iter))
@@ -1995,6 +2001,12 @@ fn finish_reference(
 /// invariant there). Perturbation is invariant to *which* valid in-view reference is used, so a
 /// reused reference renders the same image as a fresh one — the drift gate keeps it valid.
 pub(crate) fn try_reuse_reference(inp: &RecomputeInputs) -> Option<RecomputeResult> {
+    try_reuse_within(inp, orbit_len_cap())
+}
+
+/// [`try_reuse_reference`] on a GPU whose buffer holds an orbit of `device_cap` (`orbit_len_cap`,
+/// which is set once a process: a parameter here so a test can ask of another GPU).
+fn try_reuse_within(inp: &RecomputeInputs, device_cap: u32) -> Option<RecomputeResult> {
     use fractadyne_core as fc;
     let reuse = inp.reuse.as_ref()?;
     if reuse.prefix.is_empty() {
@@ -2032,7 +2044,7 @@ pub(crate) fn try_reuse_reference(inp: &RecomputeInputs) -> Option<RecomputeResu
     // Same caps as the fresh build (see `orbit_len_cap`): don't extend a reused orbit past this
     // build's length cap (LIVE freeze safety) or the GPU buffer. `inp.gpu_iter` (the render
     // budget) still flows to `finish_reference` below unchanged — only the stored length is bounded.
-    let target = inp.gpu_iter.min(inp.orbit_len_cap).min(orbit_len_cap());
+    let target = inp.gpu_iter.min(inp.orbit_len_cap).min(device_cap);
     // A period found for another view may not be exact enough for this one (a deeper view has
     // smaller pixels): then it is not the whole orbit here, and the true orbit continues from the
     // tail — which is the state at that step, so the extension is the fresh build's.
@@ -2064,11 +2076,24 @@ pub(crate) fn try_reuse_reference(inp: &RecomputeInputs) -> Option<RecomputeResu
                 len,
                 inp.gpu_iter,
                 inp.orbit_len_cap,
-                orbit_len_cap(),
+                device_cap,
                 if len <= reuse.prefix.len() as u32 { "  ⚠DID NOT GROW" } else { "" }
             ),
         );
     }
+    let cut = cut_to_cap(o, tail, device_cap);
+    let (o, tail, was_cut) = (cut.orbit, cut.tail, cut.was_cut);
+    if was_cut {
+        crate::diag::log_line(
+            "ref",
+            &format!(
+                "reuse CUT [{}]: the cached orbit has {len} samples, this GPU's cap keeps {} - truncated, as a build here would be",
+                inp.origin,
+                o.len()
+            ),
+        );
+    }
+    let len = o.len() as u32;
     let ref_ms = t.elapsed().as_secs_f64() * 1000.0;
     let mut res = finish_reference(
         reuse.point.clone(),
@@ -2084,9 +2109,45 @@ pub(crate) fn try_reuse_reference(inp: &RecomputeInputs) -> Option<RecomputeResu
         // A reused orbit is never the masses' (their references are built afresh, `center_reference`).
         Vec::new(),
     );
+    if was_cut {
+        // The tail is the state at the orbit's old end, not at the cut: nothing may extend from it,
+        // nor put this orbit on disk with it.
+        res.orbit_tail = None;
+    }
     res.reused = true;
     Some(res)
 }
+
+/// A reused orbit as the length cap leaves it ([`cut_to_cap`]).
+struct CutOrbit {
+    orbit: Vec<[f32; 4]>,
+    tail: fractadyne_core::OrbitTail,
+    was_cut: bool,
+}
+
+/// `orbit` cut to what a fresh build under `cap` would have stored: Z_0 to Z_cap, truncated, with no
+/// period and no nucleus hints (they lie past its end). An orbit within the cap comes back as it was.
+///
+/// `extend_reference_orbit` never grows an orbit past its target but returns a longer one whole, and
+/// a cached orbit can be longer than this run may hold: written before the cap was corrected, by a
+/// run on a larger GPU, or under another `ORBIT_LEN_CAP` (a farm pins it so that every machine
+/// truncates alike). ⛔The returned tail is good for `finish_reference` only: its state is the old end's.
+fn cut_to_cap(mut orbit: Vec<[f32; 4]>, mut tail: fractadyne_core::OrbitTail, cap: u32) -> CutOrbit {
+    let most = cap as usize + 1;
+    let was_cut = orbit.len() > most;
+    if was_cut {
+        orbit.truncate(most);
+        orbit.shrink_to_fit();
+        tail.escaped = false;
+        tail.period = None;
+        tail.hints.clear();
+    }
+    CutOrbit { orbit, tail, was_cut }
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/render/reference/cut_to_cap_tests.rs"]
+mod cut_to_cap_tests;
 
 /// Off-thread cold-start build with a PROGRESSIVE fast path. Picks the reference once, then — when
 /// `progressive` and the full build is deep enough to be slow — sends a COARSE truncated orbit first

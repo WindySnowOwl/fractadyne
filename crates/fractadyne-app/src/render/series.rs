@@ -74,6 +74,13 @@ pub(crate) fn shader_series(direct: bool, has_ref: bool, partial: bool, gpu_iter
     (base, shader_iter, usable_sa_skip(sa_skip, shader_iter))
 }
 
+/// The count a frame's pixels really run to for an ask of `ask` ([`shader_series`]'s first, which no
+/// series skip moves): the ask, the end of a truncated reference, or the placeholder's few without
+/// a reference. It is part of what makes two frames of a view the same picture (`norm_signature`).
+pub(crate) fn pixels_run_to(direct: bool, has_ref: bool, partial: bool, ask: u32, orbit_len: u32) -> u32 {
+    shader_series(direct, has_ref, partial, ask, orbit_len, 0).0
+}
+
 /// The share of a frame's nominal iterations its pixels can really run past the series skip: the
 /// span from the skip to the end of the reference (or of the shader's count, if that is sooner),
 /// over the shader's count. Near 1 without a skip; tiny when the skip lands just short of an

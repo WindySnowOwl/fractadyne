@@ -2,7 +2,7 @@ use super::*;
 
 /// The signature is what makes "the same view" mean the same thing to the frame that SUBMITS a
 /// reading and the frame that drains it, so it must key on everything that changes the escape
-/// range: where you are, how deep, how many iterations were asked for, and how the view is turned.
+/// range: where you are, how deep, how many iterations the pixels run, and how the view is turned.
 #[test]
 fn the_signature_keys_on_view_and_ask() {
     let base = norm_signature(-0.75, 0.1, 20.0, 4096, 0);
@@ -11,7 +11,7 @@ fn the_signature_keys_on_view_and_ask() {
         ("center x", norm_signature(-0.7500001, 0.1, 20.0, 4096, 0)),
         ("center y", norm_signature(-0.75, 0.1000001, 20.0, 4096, 0)),
         ("depth", norm_signature(-0.75, 0.1, 20.5, 4096, 0)),
-        ("iteration ask", norm_signature(-0.75, 0.1, 20.0, 8192, 0)),
+        ("iterations run", norm_signature(-0.75, 0.1, 20.0, 8192, 0)),
         ("rotation", norm_signature(-0.75, 0.1, 20.0, 4096, 30f64.to_bits())),
     ] {
         assert_ne!(base, other, "{what} did not change the signature");
@@ -40,6 +40,39 @@ fn a_reading_from_the_view_before_a_jump_is_not_current() {
     assert!(!norm_reading_is_current(before, after, false), "the stale reading was accepted");
     // The reading that actually belongs to this view is.
     assert!(norm_reading_is_current(after, after, false));
+}
+
+/// ⭐⭐**Corpus 14 in the window, 2026-12-22.** The view opens on the first 256,001 samples of its
+/// reference and gets all 564,915 a second later, under one ask of 588,000. The first walk finishes
+/// with no escapes; credited to the view, its reading let the averaging begin at once, the color
+/// range then never locked, and every shift of it restarted the average.
+#[test]
+fn a_reading_of_a_truncated_walk_is_not_the_whole_ones() {
+    let sig = |has_ref, partial, ask, orbit_len| {
+        norm_signature(-0.75, 0.1, 199.0, pixels_run_to(false, has_ref, partial, ask, orbit_len), 0)
+    };
+    let first = sig(true, true, 588_000, 256_001);
+    let whole = sig(true, false, 588_000, 564_915);
+    assert!(!norm_reading_is_current(first, whole, false), "the truncated walk's reading was accepted");
+    assert!(norm_reading_is_current(whole, whole, false));
+    // Nor is a placeholder's, drawn before any reference: 256 iterations, and just as complete.
+    assert!(!norm_reading_is_current(sig(false, false, 588_000, 0), whole, false));
+    // Each longer stage of a truncated reference is another picture.
+    assert_ne!(first, sig(true, true, 588_000, 508_193));
+}
+
+/// A view whose reference stays truncated (at the graphics card's limit) must still settle: one
+/// signature, frame after frame, and the same one whatever ask it cannot reach. A complete
+/// reference's length is no part of it: its pixels run to the ask either way.
+#[test]
+fn the_signature_moves_only_with_what_the_pixels_run_to() {
+    let sig = |partial, ask, orbit_len| {
+        norm_signature(-0.75, 0.1, 199.0, pixels_run_to(false, true, partial, ask, orbit_len), 0)
+    };
+    assert_eq!(sig(true, 9_000_000, 6_096_710), sig(true, 10_000_000, 6_096_710));
+    assert_eq!(sig(true, 100_000, 256_001), sig(true, 100_000, 508_193), "an ask inside both");
+    assert_eq!(sig(false, 588_000, 951_095), sig(false, 588_000, 564_915));
+    assert_ne!(sig(false, 588_000, 564_915), sig(false, 700_000, 564_915));
 }
 
 /// ⚠**While interacting every reading counts.** The view changes each frame, so a signature match

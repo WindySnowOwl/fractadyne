@@ -1867,7 +1867,7 @@ pub(crate) const TILE_OCCUPANCY_DEFAULT: u64 = 1;
 pub(crate) const LIVE_REFRESH_DEFAULT: u64 = 1;
 
 /// 0 = the reference-orbit length cap is derived from this GPU's storage-binding limit
-/// (`render::init_orbit_len_cap`) — ~7.4 M samples on a large adapter, ~928 k at 128 MB. Any other
+/// (`render::init_orbit_len_cap`) — ~6.1 M samples on a large adapter, ~758 k at 128 MB. Any other
 /// value pins the cap to exactly that many samples, and a value above what this GPU can hold is
 /// REFUSED at startup rather than quietly lowered.
 ///

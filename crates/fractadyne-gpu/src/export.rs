@@ -68,7 +68,7 @@ pub enum GpuError {
 
 /// Guard the reference-orbit storage binding against the GPU's max binding size. The orbit and its
 /// BLA tree share one storage buffer — `(orbit_len + bla_len) * 16` bytes — and an interior reference
-/// at a very high `max_iter` can exceed `max_storage_buffer_binding_size` (128 MB default ⇒ ~932k
+/// at a very high `max_iter` can exceed `max_storage_buffer_binding_size` (128 MB default ⇒ ~762k
 /// orbit samples once the BLA is included), which panics in `create_bind_group`. Returning an error
 /// lets the export fail cleanly instead of crashing the app.
 fn check_orbit_binding(device: &wgpu::Device, orbit_len: usize, bla_len: usize) -> Result<(), GpuError> {
