@@ -3803,6 +3803,8 @@ impl FractadyneApp {
                 self.perf.norm_sig_submit[vs.min(1)]
             },
             norm_complete: self.perf.norm_complete_submit[vs.min(1)],
+            // Not while moving: a moving frame is judged as it always was, by its previews' walks.
+            measure_step: !interacting,
             norm_complete_out: Some(self.perf.norm_complete_sink[vs.min(1)].clone()),
             norm_base: self.perf.norm_base[vs.min(1)],
             count_base: self.perf.count_base[vs.min(1)],

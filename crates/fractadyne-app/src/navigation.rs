@@ -382,6 +382,7 @@ impl FractadyneApp {
         self.perf.reading_pool = [render::ReadingPool::default(); 2];
         self.perf.norm_sig = [0, 0];
         self.perf.norm_locked = [false, false];
+        self.perf.norm_rested = [false, false];
     }
 
     /// Zoom the main viewport about its center (factor < 1 zooms in).

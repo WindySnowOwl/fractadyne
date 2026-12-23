@@ -50,6 +50,8 @@ pub mod pipeline_compile;
 mod strip;
 /// Whether a device's shader compiler fuses `two_prod`'s product (TODO PR-C2): asked once per device.
 mod fusion;
+/// The step between neighboring pixels, measured on a finished picture.
+mod pixel_step;
 /// The iterate pipelines split by precision mode, for a compiler that cannot take them whole (OpenGL).
 pub mod iter_split;
 /// The palette browser's thumbnails: the view recolored through every palette.
@@ -474,6 +476,9 @@ struct Renderer {
     life: Option<life::LifeRenderer>,
     /// The L-system segment pass, created on the first L-system frame.
     lsystem: Option<lsystem::LSystemRenderer>,
+    /// The pass that measures the step between neighboring pixels, created on the first still
+    /// one-pass frame on a device that can run it (`pixel_step::available`).
+    pixel_step: Option<pixel_step::PixelStep>,
 }
 
 /// A color pipeline (`fs_color`) and its twin with Binary decomposition and the rays compiled in
@@ -914,6 +919,7 @@ impl Renderer {
             custom: None,
             life: None,
             lsystem: None,
+            pixel_step: None,
         }
     }
 }

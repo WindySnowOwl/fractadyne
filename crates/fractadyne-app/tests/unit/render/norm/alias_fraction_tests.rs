@@ -1,7 +1,8 @@
 //! The live-normalization guard's statistic: the share of pixel pairs whose palette step passes
 //! Nyquist, read from a log₂ step histogram against the cycle in force.
 
-use crate::render::alias_fraction;
+use crate::render::{alias_fraction, alias_limit};
+use crate::tunables::{ALIAS_FRACTION_KEEP, ALIAS_FRACTION_LIMIT};
 use fractadyne_gpu::GRAD_HIST_BUCKETS as N;
 
 /// A histogram with everything in one bucket.
@@ -21,6 +22,18 @@ fn steps_well_past_nyquist_all_alias_and_steps_well_below_do_not() {
     assert_eq!(alias_fraction(&one(2), c, 0.5), 0.0);
     // Bucket 0 = [0, 1): the smooth exterior of a shallow panel.
     assert_eq!(alias_fraction(&one(0), c, 0.5), 0.0);
+}
+
+#[test]
+fn a_moving_view_keeps_the_verdict_it_rested_with_and_a_still_one_does_not() {
+    // At rest the limit is one, whatever came before: a still picture's colors are its own.
+    assert_eq!(alias_limit(true, true), ALIAS_FRACTION_LIMIT);
+    assert_eq!(alias_limit(true, false), ALIAS_FRACTION_LIMIT);
+    // Moving, a view that rested classic needs the full limit too...
+    assert_eq!(alias_limit(false, false), ALIAS_FRACTION_LIMIT);
+    // ...and one that rested normalized stays so at the lowest a preview of it reads: 0.70 of the limit.
+    assert_eq!(alias_limit(false, true), ALIAS_FRACTION_KEEP);
+    assert!(0.70 * ALIAS_FRACTION_LIMIT > ALIAS_FRACTION_KEEP);
 }
 
 #[test]

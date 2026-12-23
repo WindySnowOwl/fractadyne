@@ -50,6 +50,10 @@ impl CallbackTrait for MandelbrotParams {
         if self.lsystem.is_some() && r.lsystem.is_none() {
             r.lsystem = Some(lsystem::LSystemRenderer::new(device, &r.iter_bgl));
         }
+        if self.measure_step && r.pixel_step.is_none() && pixel_step::available(device) {
+            r.pixel_step = Some(pixel_step::PixelStep::new(device));
+        }
+        let pixel_step = r.pixel_step.as_ref();
         let life_r = &mut r.life;
         let lsystem_r = &mut r.lsystem;
         let iter_bgl = &r.iter_bgl;
@@ -1227,6 +1231,13 @@ impl CallbackTrait for MandelbrotParams {
                 t.prov = self.armed_provenance();
                 t.armed_us = witness_stamp(device, self.now_us);
                 t.state = TimingState::Recorded;
+            }
+            // The picture's step between neighboring pixels, which a single pass cannot measure as it
+            // draws: into the counters it has just written, before they are copied.
+            if self.measure_step && arm_ctr && chunk.is_none() && !split_on && !life_on && !lsystem_on {
+                if let Some(m) = pixel_step {
+                    m.measure(device, encoder, &view.tex_view, &view.counters_buf, size, ss);
+                }
             }
             if arm_ctr {
                 encoder.copy_buffer_to_buffer(

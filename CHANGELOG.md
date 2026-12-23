@@ -12,6 +12,12 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **"Normalize deep colors" judges the finished picture at shallow depth too.** The setting steps in
+  where the palette would turn to speckle. A quickly drawn view was judged by the rough preview shown
+  while it opened, so the same Julia set could come out normalized beside one Mandelbrot view and
+  speckled beside another. It now gets the same colors at any depth, and the dual view's opening
+  picture shows it: the Julia set's spirals are clean rings. A view near the limit also keeps its
+  colors while it moves, where it could change them at each start and stop.
 - **A deep view in a small window opens without a blank picture.** In a small window (640x480, say)
   a deep view could open on a blank picture, which stayed until the view had been calculated a
   second time. The app had counted parts of the calculation that were never sent to the graphics

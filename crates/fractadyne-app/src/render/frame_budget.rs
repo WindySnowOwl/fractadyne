@@ -407,6 +407,11 @@ impl FractadyneApp {
             // Is the window already fed describing THIS view (or, while moving, its neighbor)?
             let same_view = interacting || self.perf.norm_sig[vb] == nsig;
             if self.perf.norm_sig[vb] != nsig {
+                // Leaving a view that had rested: the verdict it rested with (`alias_limit`), at the
+                // palette rate it has now, the slider moved since or not.
+                if self.perf.norm_locked[vb] {
+                    self.perf.norm_rested[vb] = self.norm_aliases(vb);
+                }
                 self.perf.norm_sig[vb] = nsig;
                 self.perf.norm_locked[vb] = false;
             }
@@ -415,8 +420,8 @@ impl FractadyneApp {
                 self.perf.rec[vb].norm_discard = true;
                 // Drop it rather than feed it: it describes a view that is no longer on screen.
                 // Clearing (not peeking) so the next frame sees a genuinely fresh one.
-                // …but this view's own short preview keeps its step between neighbors: a still view
-                // that finishes in one pass never measures one (`norm_preview_sig`).
+                // …but this view's own short preview keeps its step between neighbors: not every still
+                // view measures its own (`norm_preview_sig`).
                 let own_preview = read_sig == norm_preview_sig(nsig);
                 if !own_preview {
                     self.perf.grad_sink[vb].store(0, SeqCst);
