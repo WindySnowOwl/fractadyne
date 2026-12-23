@@ -1152,6 +1152,9 @@ pub(crate) struct Perf {
     /// walk — not a pinned refresh's or a settled walk's earlier passes), decided where the chunk
     /// window and the pin are chosen and carried to the GPU with the params like `norm_sig_submit`.
     pub(crate) norm_complete_submit: [bool; 2],
+    /// Whether this frame's pass is a moving view's preview of part of its walk
+    /// (`render::norm_short_preview`): its readings go out under a signature of their own.
+    pub(crate) norm_preview_submit: [bool; 2],
     /// Echo sink for that flag, stored with `norm_sig_sink`. ⭐A mid-walk reading's top is only as
     /// high as the walk has reached, so it may widen the palette window but never narrow it, and it
     /// may never decide a settled view's mapping — see the drain in render.rs.
@@ -1936,6 +1939,7 @@ impl Default for Perf {
             walk_read_sig: [0; 2],
             tail_retries: [0; 2],
             norm_complete_submit: [true; 2],
+            norm_preview_submit: [false; 2],
             norm_complete_sink: [
                 std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
                 std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),

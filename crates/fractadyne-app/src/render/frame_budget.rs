@@ -415,22 +415,31 @@ impl FractadyneApp {
                 self.perf.rec[vb].norm_discard = true;
                 // Drop it rather than feed it: it describes a view that is no longer on screen.
                 // Clearing (not peeking) so the next frame sees a genuinely fresh one.
-                self.perf.grad_sink[vb].store(0, SeqCst);
+                // …but this view's own short preview keeps its step between neighbors: a still view
+                // that finishes in one pass never measures one (`norm_preview_sig`).
+                let own_preview = read_sig == norm_preview_sig(nsig);
+                if !own_preview {
+                    self.perf.grad_sink[vb].store(0, SeqCst);
+                    if let Ok(mut h) = self.perf.hist_sink[vb].lock() {
+                        *h = None; // same reading, same verdict: it was measured somewhere else
+                    }
+                }
                 self.perf.norm_sink[vb].store(u64::MAX, SeqCst);
                 self.perf.trap_sink[vb].store(u64::MAX, SeqCst);
                 self.perf.inside_sink[vb].store(u64::MAX, SeqCst);
                 if let Ok(mut h) = self.perf.stat_sink[vb].lock() {
                     *h = None;
                 }
-                if let Ok(mut h) = self.perf.hist_sink[vb].lock() {
-                    *h = None; // same reading, same verdict: it was measured somewhere else
-                }
                 if let Ok(mut h) = self.perf.norm_hist_sink[vb].lock() {
                     *h = None;
                 }
                 crate::diag::trace(
                     "req",
-                    format!("norm reading discarded: view={vb} measured at a different view (sig {read_sig:016x} != {nsig:016x})"),
+                    if own_preview {
+                        format!("norm reading discarded: view={vb} a short preview of this view (its step between neighbors kept)")
+                    } else {
+                        format!("norm reading discarded: view={vb} measured at a different view (sig {read_sig:016x} != {nsig:016x})")
+                    },
                 );
             }
             let gr = self.perf.grad_sink[vb].swap(0, SeqCst);
@@ -592,6 +601,7 @@ impl FractadyneApp {
             // "complete" (it IS what is displayed), and at startup the settle's first drain read the
             // [0, 253) preview of the same view — no escapes yet — as this view's reading, so the
             // tail stopped re-sending and the walk's real reading never came (2.3e11×, 2026-10-07).
+            // Such a preview has its own signature now (`norm_preview_sig`), so it is not `reading_current`.
             if nr != u64::MAX && reached_ask && read_complete && reading_current && !interacting {
                 self.perf.walk_read_sig[vb] = nsig;
             }

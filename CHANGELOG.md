@@ -12,6 +12,12 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The dual view opens in its right colors.** As the dual view opens, it first shows a quick
+  preview that stops after a few hundred iterations. The color range measured from that preview
+  could pass for the finished picture's, and the colors stayed squeezed into too short a range,
+  with bands that should not be there, until the view moved. One saved view at 1e4 opened with
+  the wrong range in both panes in all 12 tries, and the Julia pane beside a view at 1e148 in most.
+  The range now comes from the finished picture.
 - **A view that needs a very long reference no longer closes the app.** Since 0.3.0, a live view
   whose reference orbit passed about 6.1 million iterations wrote past the end of a graphics buffer
   and Fractadyne closed; so did a saved orbit of that length, on opening it again. The live view now
