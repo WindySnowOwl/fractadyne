@@ -1462,7 +1462,16 @@ impl FractadyneApp {
                         Some(TileGrid { key: view_key, geo: None, next: 0, row: 0, last: [0; 4] });
                     false
                 }
-                _ => false,
+                // Another picture, drawn whole: a grid still held is of the one it replaces, and ends
+                // here. Kept, it took itself for finished (or part-way) once its own picture was asked
+                // for again, and drew one tile over the other picture: Turn off extras, then Turn
+                // extras back on, left a gray view with one right corner (PLUTO's RTX 3070,
+                // 2026-12-19; self-test `grid-replaced`).
+                _ => {
+                    self.perf.tile_state[vidx] = None;
+                    self.perf.tile_pending[vidx] = false;
+                    false
+                }
             };
         if !can_tile && !will_reproject {
             // Leaving settle: drop the grid so the next settle re-arms from a fresh coarse frame.

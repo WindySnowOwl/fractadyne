@@ -12,6 +12,10 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Turning a setting off and on again redraws the whole picture.** While the app is still finding
+  how much the graphics card can draw in a frame, a costly picture is drawn in tiles. Changing it to
+  one that needs no tiles and then back (Turn off extras, then Turn extras back on) could redraw only
+  the last tile, and the rest kept the other picture, gray and half done, until the view moved.
 - **The "working" spinner stops when a shallow view is finished.** A view that started building a
   reference orbit and then no longer needed one (shallower than about 1e4) went on counting as
   busy: the spinner kept turning over a finished picture, and the app kept redrawing it. A saved
