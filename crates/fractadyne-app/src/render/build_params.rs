@@ -1919,6 +1919,14 @@ impl FractadyneApp {
         let mut bla_on = 0u32;
         if mode.is_direct() {
             self.ref_cache[vi].growth_deferred = false; // no reference to clamp anything
+            // ...and none to wait for. Only a frame that uses a reference collects a finished build
+            // (below), so one still held here counted as running for good: the spinner turned and the
+            // app repainted without end. Corpus 02 did so at every opening in the dual view, which
+            // narrows its pane from 13,333x to 9,266x (2026-12-22). The worker ends by itself, as
+            // after `invalidate_refs`.
+            if self.recompute_rx[vi].take().is_some() && crate::diag::trace_on("ref") {
+                crate::diag::trace("ref", format!("build let go v{vi}: the view draws without a reference now"));
+            }
         }
         if !mode.is_direct() && reproject.is_none() {
             // Install a finished off-thread recompute (if any) before deciding whether another is
