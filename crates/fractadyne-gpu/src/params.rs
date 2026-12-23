@@ -239,6 +239,10 @@ pub struct MandelbrotParams {
     /// `norm_sig`; the app decides it, because only the app knows where its walk ends and what it
     /// displays meanwhile.
     pub norm_complete: bool,
+    /// Measure the step between neighboring pixels ([`CTR_GRAD_HIST`]) on the picture a whole-frame
+    /// single pass leaves (`pixel_step`): asked for by a still view, which has no later pass to do it. A
+    /// chunked walk's resolve measures its own; a tile, a split pass, Life and an L-system measure none.
+    pub measure_step: bool,
     /// Sink for the `norm_complete` of the frame that submitted the norm/gradient readings, stored
     /// before them exactly like `norm_sig_out`. `None` disables it.
     pub norm_complete_out: Option<Arc<std::sync::atomic::AtomicBool>>,
@@ -813,6 +817,7 @@ impl Default for MandelbrotParams {
             norm_sig_out: None,
             norm_sig: 0,
             norm_complete: true,
+            measure_step: false,
             norm_complete_out: None,
             norm_base: 0.0,
             count_base: 0,

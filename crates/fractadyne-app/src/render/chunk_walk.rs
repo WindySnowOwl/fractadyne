@@ -750,6 +750,29 @@ pub(crate) enum LiveRefresh {
 }
 
 impl FractadyneApp {
+    /// A still view's frame planned a pass of its walk (`bp_chunk_tiling`), then held the last picture:
+    /// the pass was never sent, and the walk's bookkeeping is ahead of the state the GPU holds. The walk
+    /// starts again at 0; its bands' prices stay.
+    ///
+    /// ⛔The hold is decided after the pass is counted. A view held for long (a reference too shallow for
+    /// it, as every small window's first one was: built for the window's first, larger layout) counted
+    /// pass after pass, its walk "finished", and the first frame after the hold sent an empty tail to a
+    /// GPU that had run nothing: `⚠WALK STATE GONE` and a blank frame (2026-12-23). With part of the walk
+    /// run before the hold (a tour's render starting) there was no warning, and the part-way picture
+    /// passed for the finished one. Self-test `walk-state`.
+    ///
+    /// `again`: ask for the next frame, which owes the pass. Not under a caller's hold: a tour's render
+    /// lasts minutes, and its end draws a frame by itself.
+    pub(crate) fn walk_pass_unsent(&mut self, vs: usize, again: bool) {
+        self.perf.chunk_cursor[vs] = 0;
+        self.perf.chunk_walk_epoch[vs] = self.perf.chunk_walk_epoch[vs].wrapping_add(1).max(1);
+        self.perf.chunk_running[vs] = None;
+        self.perf.chunk_idx[vs] = 0;
+        self.perf.chunk_last_range[vs] = None;
+        self.perf.chunk_inflight[vs] = None;
+        self.perf.chunk_pending[vs] = again;
+    }
+
     /// `build_params` stage: the iteration-range (chunked) walk — price-serialized pass
     /// sizing, the walk cursor/signature bookkeeping, the every-mode cost trace, and the
     /// budget-climb probe. Body moved verbatim from `build_params`; outs are the dispatch

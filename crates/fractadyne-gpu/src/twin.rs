@@ -766,6 +766,7 @@ impl MandelbrotParams {
         p.norm_range = None;
         p.grad_range = None;
         p.grad_hist = None;
+        p.measure_step = false; // nobody reads it
         p.work_counters = None;
         p.step_out = None;
         p.norm_sig_out = None;

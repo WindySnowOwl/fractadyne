@@ -1462,7 +1462,16 @@ impl FractadyneApp {
                         Some(TileGrid { key: view_key, geo: None, next: 0, row: 0, last: [0; 4] });
                     false
                 }
-                _ => false,
+                // Another picture, drawn whole: a grid still held is of the one it replaces, and ends
+                // here. Kept, it took itself for finished (or part-way) once its own picture was asked
+                // for again, and drew one tile over the other picture: Turn off extras, then Turn
+                // extras back on, left a gray view with one right corner (PLUTO's RTX 3070,
+                // 2026-12-19; self-test `grid-replaced`).
+                _ => {
+                    self.perf.tile_state[vidx] = None;
+                    self.perf.tile_pending[vidx] = false;
+                    false
+                }
             };
         if !can_tile && !will_reproject {
             // Leaving settle: drop the grid so the next settle re-arms from a fresh coarse frame.
@@ -3026,6 +3035,11 @@ impl FractadyneApp {
             chunk_pass || tile_work,
             pw,
         );
+        // Held after its walk's pass was planned: the pass was not sent. (A pin's is taken back at its
+        // commit point above, and a moving frame's walk starts anew each frame.)
+        if params.reproject != 0 && chunk_pass && !interacting && !pin_frame {
+            self.walk_pass_unsent(vs, !caller_pan);
+        }
         // The panel the color pass fills, not this frame's (possibly motion-shrunk) iteration
         // size: the stored distance estimate is per texel, and the color pass reads it per PANEL
         // pixel from this, so Distance colors and the glow do not move with the motion
@@ -3789,6 +3803,8 @@ impl FractadyneApp {
                 self.perf.norm_sig_submit[vs.min(1)]
             },
             norm_complete: self.perf.norm_complete_submit[vs.min(1)],
+            // Not while moving: a moving frame is judged as it always was, by its previews' walks.
+            measure_step: !interacting,
             norm_complete_out: Some(self.perf.norm_complete_sink[vs.min(1)].clone()),
             norm_base: self.perf.norm_base[vs.min(1)],
             count_base: self.perf.count_base[vs.min(1)],

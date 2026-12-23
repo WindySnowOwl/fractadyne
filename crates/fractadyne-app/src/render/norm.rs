@@ -78,8 +78,9 @@ pub(crate) fn norm_short_preview(moving: bool, chunk_range: Option<[u32; 2]>, wa
 /// 12 runs, and a plain 1e4 view of 1,500 iterations with its top at 236 for 455 (2026-12-22).
 /// ⚠Only for one that stops short: the still view must then run further, so a range of its own is
 /// sure to follow. A preview that ran the whole walk may be the last pass there is.
-/// ⚠The step between neighbors is NOT sure to follow: only a chunked walk's resolve measures it, and a
-/// still view that finishes in one pass has none. So that much of its own preview's reading is kept
+/// ⚠The step between neighbors is NOT sure to follow: a walk's resolve measures it, and a still one-pass
+/// frame has it measured (`MandelbrotParams::measure_step`), but a view drawn in tiles has none, nor one
+/// on a card that cannot run the measuring pass. So that much of its own preview's reading is kept
 /// (`frame_budget`): thrown away, the alias guard ran on the moving frames' average, and 1 opening in
 /// 4 of that 1e4 view came out unnormalized.
 pub(crate) fn norm_preview_sig(view_sig: u64) -> u64 {
@@ -609,6 +610,23 @@ pub(crate) fn alias_fraction(
         (b, above)
     };
     hist[b] * above_in_b + hist[b + 1..].iter().sum::<f32>()
+}
+
+/// The aliasing share a view must pass to be normalized: `at_rest`, its colors decided from its own
+/// finished picture; `was_normalized`, the verdict it last rested with.
+///
+/// ⭐**A moving view keeps the verdict it rested with** until its readings fall clearly below the limit
+/// ([`ALIAS_FRACTION_KEEP`](crate::tunables::ALIAS_FRACTION_KEEP)). A moving frame is a preview, reduced
+/// and cut short, and reads 0.7 to 0.8 of what its view does at rest: at one limit for both, a view just
+/// over it took the classic colors as each motion began and gave them back as it ended (2026-12-23: 3
+/// changes in 8 short taps of zoom). At rest the limit is the limit, so a still picture's colors never
+/// depend on how the view was reached.
+pub(crate) fn alias_limit(at_rest: bool, was_normalized: bool) -> f32 {
+    if was_normalized && !at_rest {
+        crate::tunables::ALIAS_FRACTION_KEEP
+    } else {
+        crate::tunables::ALIAS_FRACTION_LIMIT
+    }
 }
 
 #[cfg(test)]
@@ -1143,6 +1161,13 @@ impl FractadyneApp {
             .map(|h| alias_fraction(&h, self.color_cycle(), ALIAS_PHASE_LIMIT))
     }
 
+    /// Whether "Normalize deep colors" finds that view `vi` aliases ([`alias_limit`]).
+    pub(crate) fn norm_aliases(&self, vi: usize) -> bool {
+        let vi = vi.min(1);
+        let limit = alias_limit(self.perf.norm_locked[vi], self.perf.norm_rested[vi]);
+        self.norm_alias_fraction(vi).is_some_and(|f| f > limit)
+    }
+
     pub(crate) fn live_norm_cycle_offset(&self, vi: usize) -> Option<NormMap> {
         self.live_norm_window(vi).map(|(mn, mx)| self.norm_map_view(vi, mn, mx))
     }
@@ -1296,10 +1321,7 @@ impl FractadyneApp {
                     // ⭐**Two questions, two controls.** "Always fit range" asks for the remap
                     // outright and skips the aliasing test entirely; `normalize_live` is the guard
                     // that decides for itself. Both still need a MEASURED range — neither invents one.
-                    && (self.coloring.normalize_fit
-                        || self
-                            .norm_alias_fraction(vi)
-                            .is_some_and(|f| f > crate::tunables::ALIAS_FRACTION_LIMIT)) =>
+                    && (self.coloring.normalize_fit || self.norm_aliases(vi)) =>
             {
                 // ⭐⭐**A HEAVY-TAILED RANGE TAKES THE LOG MAPPING EVEN IF THE USER DID NOT ASK
                 // FOR IT.** Normalizing LINEARLY is right when the escaped values sit in a narrow

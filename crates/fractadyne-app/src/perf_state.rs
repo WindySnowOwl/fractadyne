@@ -1181,6 +1181,8 @@ pub(crate) struct Perf {
     /// see `norm_feed_decision` (render.rs) for the whole story.
     pub(crate) norm_sig: [u64; 2],
     pub(crate) norm_locked: [bool; 2],
+    /// Whether the view last rested normalized: a moving one keeps that verdict (`render::alias_limit`).
+    pub(crate) norm_rested: [bool; 2],
     /// EMA-smoothed MEAN |Δ smooth-iter| between neighboring escaped pixels, per view. Kept for the
     /// trace and the harness fields; the guard no longer DECIDES on it (see `norm_hist`).
     pub(crate) norm_grad: [Option<f32>; 2],
@@ -1954,6 +1956,7 @@ impl Default for Perf {
             norm_pal: [None, None],
             norm_sig: [0, 0],
             norm_locked: [false, false],
+            norm_rested: [false, false],
             norm_grad: [None, None],
             view_map: [None, None],
             norm_hist: [None, None],

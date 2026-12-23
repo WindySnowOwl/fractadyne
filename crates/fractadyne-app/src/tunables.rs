@@ -1976,6 +1976,12 @@ pub(crate) const JUMP_MAP_WAIT_S: f64 = 0.25;
 /// under this statistic). Save a `.fdn` with the next report.
 pub(crate) const ALIAS_FRACTION_LIMIT: f32 = 0.04;
 
+/// The share under which a MOVING view that last rested normalized gives that up (`render::alias_limit`).
+/// Its previews read 0.70 to 0.80 of what the view reads at rest (0.032 for 0.046, 0.035 for 0.045, 0.039
+/// for 0.049; `--shot` and `--zoomtest` traces, 2026-12-23), so a view just over the limit moves at 0.028.
+/// No lower than the highest reading of a view that must decline (0.025, in the table above).
+pub(crate) const ALIAS_FRACTION_KEEP: f32 = 0.025;
+
 /// A refresh may take at most this long regardless of zoom rate, seconds — at slow rates the
 /// octave budget alone would allow multi-second pins (0.17 oct/s at the slider's bottom = 3 s),
 /// and a refresh cadence below ~4/s reads as stepping even when nothing is magnified much.

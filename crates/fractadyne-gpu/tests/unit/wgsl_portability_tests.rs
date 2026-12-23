@@ -11,6 +11,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("life.wgsl", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/life.wgsl"))),
     ("life_display.wgsl", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/life_display.wgsl"))),
     ("lsystem.wgsl", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lsystem.wgsl"))),
+    ("pixel_step.wgsl", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/pixel_step.wgsl"))),
 ];
 
 /// ⛔No function returns an array. naga's HLSL for `fn f(..) -> array<vec3<f32>, 2>` declared `f` as
