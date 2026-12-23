@@ -12,6 +12,11 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **The "working" spinner stops when a shallow view is finished.** A view that started building a
+  reference orbit and then no longer needed one (shallower than about 1e4) went on counting as
+  busy: the spinner kept turning over a finished picture, and the app kept redrawing it. A saved
+  view just past that depth did so every time it opened in the dual view, whose narrower pane shows
+  it a little shallower.
 - **The dual view opens in its right colors.** As the dual view opens, it first shows a quick
   preview that stops after a few hundred iterations. The color range measured from that preview
   could pass for the finished picture's, and the colors stayed squeezed into too short a range,

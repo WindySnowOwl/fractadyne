@@ -26,6 +26,8 @@ const REF_QUIET: Duration = Duration::from_millis(900);
 /// Floor on how long to let the picture settle, even when nothing is building. Also covers
 /// the frame or two winit takes to apply the requested window size.
 const MIN_SETTLE: Duration = Duration::from_millis(2_000);
+/// How long a finished picture's colors may still move before the shot is taken all the same.
+const COLORS_ARRIVE_MAX: Duration = Duration::from_secs(6);
 
 pub(crate) struct Shot {
     pub(crate) location: PathBuf,
@@ -38,6 +40,8 @@ pub(crate) struct Shot {
     ref_len_seen: u32,
     ref_changed_at: Instant,
     pending: bool,
+    /// Since when everything but the colors was ready (`None` until then).
+    colors_since: Option<Instant>,
     /// `--svg`: an L-system view's SVG drawing, written when the shot is taken.
     pub(crate) svg: Option<PathBuf>,
     /// `--image`: the view's image export (File ▸ Export image), written when the shot is taken.
@@ -70,6 +74,7 @@ impl Shot {
             ref_len_seen: 0,
             ref_changed_at: now,
             pending: false,
+            colors_since: None,
             svg: None,
             image: None,
             export_live: None,
@@ -275,6 +280,10 @@ impl crate::FractadyneApp {
             waiting.push("supersampling to begin".into());
         }
         let building = !waiting.is_empty();
+        // The colors fade to a finished picture's range over a second or two, and a view that is not
+        // averaged is done before that: a shot at 1e4 was written half-way between two palettes
+        // (2026-12-22).
+        let colors_moving = self.palette_moving(0) || (self.dual && self.palette_moving(1));
         let s = self.harness.shot.as_mut().unwrap();
         if orbit != s.ref_len_seen {
             s.ref_len_seen = orbit;
@@ -285,6 +294,10 @@ impl crate::FractadyneApp {
             && !building
             && now >= s.ref_changed_at + REF_QUIET;
         if !(settled || out_of_time) {
+            s.colors_since = None;
+            return;
+        }
+        if colors_moving && !out_of_time && now < *s.colors_since.get_or_insert(now) + COLORS_ARRIVE_MAX {
             return;
         }
         if out_of_time {
