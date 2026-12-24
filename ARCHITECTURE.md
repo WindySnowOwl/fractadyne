@@ -1,6 +1,6 @@
 # Fractadyne — Architecture (as-built)
 
-**Version:** 0.2.41 (unreleased) · **Updated:** 2026-09-02
+**Version:** 0.4.0 (pre-release) · **Updated:** 2026-12-24 (§1–§3, §6, §7 and §14; the other sections as last revised)
 
 This document describes the system **as it is actually implemented**. It is the counterpart to
 [`DESIGN.md`](DESIGN.md), which is the *original design intent* (2026-06-25) and has diverged from
@@ -13,22 +13,22 @@ state; [`CHANGELOG.md`](CHANGELOG.md) is the running per-version log.
 > retired (render orchestration lives in `fractadyne-app`; UI is split under
 > `fractadyne-app/src/ui/`); the live view
 > uses **full-frame render + reprojection freeze**, not a per-tile
-> RAM cache; `rayon` is not used (off-thread work is `std::thread`); and the programmable formula
-> DSL, L-systems, cellular automata, and histogram coloring are **not implemented** (roadmap).
+> RAM cache; and `rayon` is not used (off-thread work is `std::thread`). The programmable formula DSL
+> became **custom formulas** (Fractint-style expressions, [`design/custom-formulas.md`](design/custom-formulas.md)).
 
 ---
 
 ## 1. What it is
 
-A native **Windows** desktop fractal explorer (Rust + `wgpu`/`egui`/`eframe` 0.31), focused on
+A native **Windows and Linux** desktop fractal explorer (Rust + `wgpu`/`egui`/`eframe` 0.31), focused on
 **extreme deep zoom** of escape-time fractals and on **correctness you can verify**. Binary:
 `fractadyne` (crate `fractadyne-app`).
 
 Deep zoom is bounded by coordinate precision + iteration/compute budget, not a fixed wall:
 renders match **Fraktaler-3** across a 39-location reference corpus, the deepest at
 **5.63e18003×** (the 38 non-extreme rows are the routine `--check` gate, to **6.13e1105×**)
-(pixel-exact against F3's raw iteration counts where directly comparable), a bundled tour dives
-live to ~1e838× (and generated dives beyond 1e1200×), and the arbitrary-precision core is
+(pixel-exact against F3's raw iteration counts where directly comparable), bundled tours dive
+to ~3e1216×, and the arbitrary-precision core is
 self-consistency-validated to 1e1000000×.
 
 ---
@@ -47,6 +47,7 @@ lands — its intended responsibility currently lives in `fractadyne-app`.)
 | `fractadyne-state`  | ✅     | Session persistence (`session.toml`), versioned state, `config_dir()` + `FRACTADYNE_CONFIG_DIR`, reset.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `fractadyne-export` | ✅     | PNG/OpenEXR encode/decode + embedded view metadata; NumPy `.npy` (f32) for `--render-lanes`; atomic writes (`<name>.part` + rename).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `fractadyne-farm`   | ✅     | The render farm's pure half: farm key and identities, the closed protocol, the Noise_XXpsk3 channel over TCP (`snow`), the scheduler (a state machine with an injected clock), the job manifest in `<out>/farm/`, the job's render settings. No GPU or UI. See [`design/remote-rendering.md`](design/remote-rendering.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `fractadyne-text`   | ✅     | Line endings and copy-paste hygiene for the text formats (`.fdn`, `.toml`, formulas): repair rather than reject. No dependencies.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `fractadyne-app`    | ✅     | **Everything else** — app struct, UI, input, scripting, CLI, autopilot, coloring/mode logic, `FractalKind`. Split into modules (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 **`fractadyne-app` modules:** `main.rs` (the process entry and `fn main`) with the modules
@@ -117,9 +118,16 @@ representation, all keyed on the formula id — this is the irreducible cost of 
 
 Adding a formula means editing all of these (plus the SPECS row). An authoritative **"Adding a new
 formula" checklist** — mapping every edit site across app → core numerics → shader — lives in the
-`fractal.rs` and `core` module docs. (A formula DSL that would generate all paths from one definition
-is designed in `DESIGN.md` §8 but **not built**; a `Fractal` trait unifying the two CPU step paths
-remains a possible future step.)
+`fractal.rs` and `core` module docs. (A `Fractal` trait unifying the two CPU step paths remains a
+possible future step.)
+
+**Custom formulas** take the other way: one Fractint-style definition is parsed into an expression
+tree (`core::ir`), and every path (reference orbit, direct step, both perturbation modes) is generated
+from it, the shader's by [`custom.rs`](crates/fractadyne-gpu/src/custom.rs). See
+[`design/custom-formulas.md`](design/custom-formulas.md). **Life** ([`design/automata.md`](design/automata.md)) and
+**L-systems** ([`design/lsystems.md`](design/lsystems.md)) are not escape-time fractals and have their own renderers.
+**Masses** ([`design/masses.md`](design/masses.md)) and **mirrors and lenses** ([`design/optics.md`](design/optics.md))
+bend each step of an orbit, for the Mandelbrot and Multibrot sets, Burning Ship and their Julia sets.
 
 ---
 
@@ -212,18 +220,24 @@ and growing gently when real frames run cheap, floored at the user's `min_motion
   to a "smooth regime" (log₂ 900 ≈ 1e271×); past that it switches to a **stepped dive** (jump ×4 →
   render a real frame → hold it while the next computes) with adaptive re-evaluation, so it reaches
   extreme depth without blanking. A user **dive limit** (Navigate ▸ Auto-zoom slider, persisted, 1e30×–1e5000×)
-  sets where it stops; A / 🛸 toolbar button / Esc control it.
+  sets where it stops; A, the toolbar's helm and Esc control it.
 
 ---
 
 ## 6. Coloring
 
-Compute↔coloring split (§5). Implemented methods (`color_method`, 6): **smooth**, **stripe
-average**, **triangle-inequality average (TIA)**, **orbit trap** (point/cross/circle, moved, turned and sized), **distance
-estimate**, **decomposition**. Plus **duotone** and **binary** two-color modes. Palettes: preset
-gradients (`fractadyne-color`), a custom multi-stop gradient editor, and import from a Fractint /
-Kalles Fraktaler `.map` file (`--palette-map`); cyclic with cycle/offset, plus palette animation
-(Off / Forward / Reverse / Ping-pong / **Random gradients**).
+Compute↔coloring split (§5). Implemented methods (`core::coloring::ColorMethod`, 8): **smooth**, **stripe
+average**, **triangle-inequality average (TIA)**, **orbit trap** (16 shapes, moved, turned, sized and
+animated), **distance estimate**, **fringe**, **decomposition** and **orbit shape** (seven measures).
+Plus **duotone** and **binary** two-color modes. The inside (`InteriorMode`, 6): one color, the trap,
+the basins, the period, the distance from the edge, or the orbit's shape. Over the method: angle phase,
+binary decomposition, edge shading, equipotential lines and rays, and, under smooth, a layer, bump,
+gloss or band texture from an orbit statistic. The reasoning and measurements are in
+[`design/coloring-plan.md`](design/coloring-plan.md). Palettes: preset
+gradients (`fractadyne-color`), a custom multi-stop gradient editor, and import from Fractint /
+Kalles Fraktaler `.map`, Ultra Fractal `.ugr`, GIMP `.ggr` and Adobe `.ase` files; cyclic with cycle/offset,
+a transfer curve (**Scale**), **Wrap**, **Steps** and **Equalize** (histogram coloring mixed into a fitted
+palette), plus palette animation (Off / Forward / Reverse / Ping-pong / **Random gradients**).
 
 ⭐**Every palette goes through one representation.** `fractadyne-color::segment` holds GIMP's
 segment model — per-segment colors, midpoint, blend function and color space — and bakes it into
@@ -247,13 +261,11 @@ reads join what the frame accumulates. Its pipeline is built off the paint callb
 module, and every color path (live, atlas, export, assembler, farm) picks it by that key. A view
 carries its text (format 5), never its file.
 
-*Not built:* histogram/equalized coloring (needs new GPU compute infra) (`DESIGN.md` §6.4/§8).
-
 ---
 
 ## 7. Dual linked views
 
-`View → Dual view` renders Mandelbrot (left) ↔ its Julia (right) with per-view resources
+Fractal ▸ Show ▸ *Both, linked* renders Mandelbrot (left) ↔ its Julia (right) with per-view resources
 (texture/uniforms/orbit/reference cache keyed by `view_id`). Hovering the map drives the Julia `c`
 live; click pins it. Each panel pans / wheel-zooms / deep-zooms independently; a draggable splitter
 sets the split. This is hard-wired to Mandelbrot↔Julia (no generic `PlaneLinkage` abstraction).
@@ -286,7 +298,7 @@ a rename — `fractadyne_export::write_png`). For rendering on several machines,
 `--norm-anchors` carry a normalized tour's measured palette ranges between machines
 (`scripting/anchor_file.rs`), and `--farm-child` is the preset a render-farm client runs
 ([`design/remote-rendering.md`](design/remote-rendering.md)). Helper scripts: `scripts/{render-spiral-dive,render-deepest,
-setup}.ps1`. **Tools → "Script to current view…"** generates a dive tour to the current view (deep
+setup}.ps1`. Tools ▸ *Tour from current view…* generates a dive tour to the current view (deep
 targets get a pan-shallow-then-dive structure so every deep frame stays centered on the target).
 Live playback is **pipeline-paced** (clock dilation on reference lag) and feeds the reference
 **lookahead queue** — see §4.
@@ -308,7 +320,7 @@ Stored in the OS per-user config dir (`FRACTADYNE_CONFIG_DIR` overrides it):
 - **`.fdn` share files** — self-contained key=value locations (copy/paste/save/load); parsed through
   the hardened, fuzzed metadata reader (allow-list, every field validated/clamped).
 
-**Reset:** `File → Reset application state` (confirmation dialog) or `--reset-state` (terminal
+**Reset:** File ▸ Settings… ▸ *Reset application state…* (confirmation dialog) or `--reset-state` (terminal
 confirm) removes the whole config dir.
 
 ---
@@ -392,8 +404,7 @@ aspirationally) — the scoped-thread fan-outs above are plain `std::thread`.
 ## 14. Not built / roadmap
 
 Present in `DESIGN.md` as intent, **not implemented**: the `Fractal`/`RenderStrategy` trait
-abstraction; the programmable **formula DSL** + auto-derived perturbation + guided/raw authoring
-(M6); **L-systems** and **cellular automata**; **histogram/equalized** coloring; layers/compositing;
+abstraction; layers/compositing;
 3D (Mandelbulb/box); a live **tile cache** (a future render-orchestration crate). Also open (`TODO.md`): XaoS-style
 prior-frame **pixel-reuse** during zoom (the frame-reprojection foundation exists as a stall fallback
 only), live-view multi-reference glitch correction, and autopilot steering modes. Newton stays direct

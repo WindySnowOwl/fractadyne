@@ -3,9 +3,9 @@
 A fractal explorer for Windows and Linux in Rust (wgpu + egui/eframe), built for
 **ultra-deep zoom** and performance.
 
-![Fractadyne showing a Misiurewicz spiral at 9.85e499x in dual Mandelbrot/Julia view](assets/hero.jpg)
+![Fractadyne showing a Misiurewicz spiral at 1.06e500x, lit as relief, in the dual Mandelbrot/Julia view with the control panel](assets/hero.jpg)
 
-<sub>A Misiurewicz (49,3) point at ~1e500x. Regenerate with `fractadyne --shot <location.fdn> --out hero.png --size 1920x1280`.</sub>
+<sub>A Misiurewicz (49,3) point at 1.06e500x. Regenerate with `fractadyne --shot <location.fdn> --out hero.png --size 1920x1200`.</sub>
 
 ## Highlights
 
@@ -18,24 +18,48 @@ A fractal explorer for Windows and Linux in Rust (wgpu + egui/eframe), built for
   renders match **Fraktaler-3** across a 39-location reference corpus, the deepest at
   **5.63e18003×** (the 38 non-extreme rows run as the routine gate, to **6.13e1105×**)
   (pixel-exact against F3's raw iteration counts where directly comparable) and are
-  self-consistency-validated far deeper (to 1e1000000×); a bundled tour dives to **~1e838×**. **Series
-  approximation** (order-3) skips the early iterations of deep Mandelbrot renders by seeding
-  the perturbation from a polynomial — validated to reproduce full iteration exactly.
+  self-consistency-validated far deeper (to 1e1000000×); the deepest bundled tour goes to
+  **~3e1216×**. **Series approximation** (order-3) skips the early iterations of deep Mandelbrot
+  renders by seeding the perturbation from a polynomial — validated to reproduce full iteration
+  exactly.
 - **Smooth live deep dives** — scripted dives stay fluid to extreme depth: reference-candidate
   scoring fans out across **all CPU cores** (~12–14× faster picks), a **lookahead queue**
   pre-builds the references a tour is about to need on idle cores, the playback clock
   **self-paces** when the pipeline lags (the dive slows instead of blurring), and an adaptive
-  motion-resolution controller keeps detail refreshes within a vsync (floor configurable —
-  Rendering → *Min motion resolution*).
-- **Fractal variety** — Mandelbrot, Multibrot 3–8, Tricorn, Burning Ship, Celtic and
-  Buffalo at powers 2–5, Phoenix, Newton — each with an info panel; Julia mode for any family.
+  motion-resolution controller keeps detail refreshes within a vsync (its floor is
+  File ▸ Settings… ▸ *Min motion resolution*).
+- **Fractal variety** — 25 built-in families: Mandelbrot, Multibrot 3–8, Tricorn, Burning Ship,
+  Celtic and Buffalo at powers 2–5, Phoenix and Newton — each with an info panel, and all but
+  Newton with a Julia mode.
+- **Your own formulas** — Fractint-style expressions, typed as text or edited typeset, that
+  deep-zoom like the built-in families. A formula can have sliders of its own that redraw a deep
+  view as you drag them, *Slice* tilts its picture into one of its parameters, Fractint `.frm`
+  files import, and a collection of 65 comes with the app.
+- **Beyond escape time** — Conway's Game of Life and its relatives on an unbounded plane, with
+  colorings of their own, and L-systems whose detail follows the zoom without limit.
 - **Dual linked view** — Mandelbrot ↔ Julia, with click-to-pin Julia `c`.
-- **Coloring** — preset palettes, cycle/offset, animated cycling, and harmonious
-  randomized morphing gradients. Six methods (smooth, stripe, triangle-inequality, orbit trap,
-  distance estimate, decomposition), a custom gradient editor that **imports a pasted palette**
-  (hex, or the 0–255 triples Fractint/KF `.map` files use), and two mappings for deep views:
-  **normalize** fits the gradient to the escape range actually present, and **log scale** spreads
-  it by the logarithm so the palette isn't spent on a thin shell at the boundary.
+- **Coloring** — eight methods (smooth iteration, stripe average, triangle inequality, orbit trap,
+  distance estimate, fringe, decomposition, orbit shape), compared side by side on your own view
+  under Color ▸ *Preview methods*. The inside of the set can be one color, or colored by its
+  period, its basins, the distance from the edge, the orbit trap or the orbit's shape. On top go
+  relief lighting with a highlight, edge shading, equipotential lines and rays, and a layer, bump,
+  gloss or band texture made from each orbit's statistics. Orbit traps come in 16 shapes, among
+  them vibrating rings and drums, and an outline from your own drawing or text.
+- **Custom coloring** — a short WGSL function of your own colors the view at any depth and recolors
+  it each time you save the file. See [COLORING-HOOKS.md](COLORING-HOOKS.md).
+- **Palettes** — 191 of them, in a browser that shows your view in every one at once, and a gradient
+  editor that opens Fractint and Kalles Fraktaler `.map`, Ultra Fractal `.ugr`, GIMP `.ggr` and Adobe
+  `.ase` files or a pasted list of colors. For deep views, **Normalize deep colors** fits the palette
+  to the escape range actually present, **Scale** sets the curve it follows, and **Equalize** gives
+  each color its share of the picture.
+- **Masses, mirrors and lenses** — place up to four masses that pull, push or swirl every orbit, and
+  up to four mirrors and lenses that reflect or bend it, and the set grows hooks and buds, or is
+  mirrored and magnified behind them. The masses can move in each other's pull. For the Mandelbrot
+  and Multibrot sets, Burning Ship and their Julia sets, at any depth.
+- **Find anything (Ctrl+P)** — type a few letters to find any command, fractal, coloring method,
+  palette, place, bookmark, setting or Help topic, in the language in use or in English.
+- **Turn the view** — a dial, Ctrl+drag or the `[` and `]` keys; exports, tours and zoom videos
+  turn with it.
 - **8-bit output without banding** — every PNG is ordered-dithered on the way to 8 bits, so the
   vast smooth gradients of a fractal exterior don't quantize into visible contours. The dither is
   positional, not random, so renders stay bit-identical run to run and the pattern never crawls
@@ -46,34 +70,42 @@ A fractal explorer for Windows and Linux in Rust (wgpu + egui/eframe), built for
   nucleus** (period auto-detected) or a **Misiurewicz point** (parameterized by preperiod
   `k` + period `p`) near the current view, in bignum — then dive arbitrarily deep with zero
   drift. A curated list of well-known Misiurewicz points is one click away
-  (Navigate → "Go to location…"; nearest minibrot also on **M**).
-- **Exact points from expressions** — the "Go to location" fields accept fractions and
+  (Navigate ▸ *Go to location…*; nearest minibrot also on **M**), and Navigate ▸ *Misiurewicz
+  explorer…* shows what the small types look like.
+- **Exact points from expressions** — the *Go to location* fields accept fractions and
   expressions (`pi`, `tau`, `e`, `sqrt`, `sin`/`cos`/`tan`), with a polar `offset + r ∠ θ`
   mode; the expression is kept with the view and re-evaluated at each depth's precision, so a
-  point stays exact however far you zoom. Navigate → "Exact points (expressions)" collects the
+  point stays exact however far you zoom. Navigate ▸ *Exact points (expressions)* collects the
   main-cardioid bulb roots (`cos`/`sin` of a fraction of 2π) as a ready-made showcase. The full
   grammar — examples, every constant and function, what is refused and why — is the "Coordinate
   expressions" section of the in-app Help (the `?` in the dialog opens it), and a coordinate that
   does not parse says which field, which character, and what to type instead.
 - **High-res export** — tiled PNG / JPG / AVIF / GIF / OpenEXR with reloadable view metadata, a gallery
   browser, background rendering with progress + cancel.
+- **Zoom videos** — Tools ▸ *Render zoom video…* makes a video of a dive from the whole set into the
+  current view, computing each part of the plane once rather than once for every frame it appears in.
+- **Several graphics cards, several machines** — a second device helps the live view, a still image or
+  a tour can be split across every card in the machine, and a render farm splits a tour or a zoom
+  video across machines over an encrypted connection (Tools ▸ *Render on farm…*).
 - **Bookmarks** — save and instantly return to favorite (deep) locations.
 - **Shareable locations** — copy/paste or save/load a self-contained `.fdn` location
-  (File → "Share location…") to reproduce an exact spot/look; hardened, fuzzed parser.
+  (Navigate ▸ *Share location…*) to reproduce an exact spot/look; hardened, fuzzed parser.
 - **Guided tours & movie export** — TOML keyframe scripts with eased camera moves, timed
-  captions, coordinate-anchored callouts, and spotlight vignettes (full field reference:
-  [TOURS.md](TOURS.md)). Play them live, or render a tour headless to a PNG frame sequence and
+  captions, coordinate-anchored callouts, spotlight vignettes, and coloring, masses, mirrors and
+  orbits that change along the way (full field reference: [TOURS.md](TOURS.md)). Play them live, or
+  render a tour headless to a PNG frame sequence and
   (with ffmpeg) straight to an **mp4**. Deep dives overlap the bignum reference, GPU render, and
-  PNG encode across frames for throughput. **Tools → "Script to current view…"** generates a
+  PNG encode across frames for throughput. Showcase tours of the coloring methods, the masses, and
+  the mirrors and lenses are in `tours/`. Tools ▸ *Tour from current view…* generates a
   ready-to-play dive tour from the full set down to wherever you are (deep targets get the
   proven pan-shallow-then-dive structure; duration defaults from the zoom depth).
-- **Watermark & location HUD** — a subtle "Fd" watermark (on by default, toggleable) and an
-  optional burned-in zoom/coordinate HUD (`--show-location`) on live view and renders.
+- **Watermark & location HUD** — a subtle "Fd" watermark (on by default; File ▸ *Settings…*) and an
+  optional burned-in zoom/coordinate HUD (`--show-location`) on renders.
 - **Tooling** — a built-in benchmark (FPS / CPU / GPU / RAM + system info), with a **standardized**
   mode (pinned resolution + settings, comparable across machines) and a **burn-in** loop for
   stability/thermal checks, plus headless CLI modes (`fractadyne --help` for the full reference).
-- **Auto-zoom (autopilot)** — hands-free dive toward detail (the **A** key or the 🛸 toolbar
-  button, which stays highlighted while running). Its settings sit under **Auto-zoom** at the end
+- **Auto-zoom (autopilot)** — hands-free dive toward detail (the **A** key or the helm on the
+  toolbar, which stays highlighted while running). Its settings sit under **Auto-zoom** at the end
   of the control panel's Navigate section: a **Dive limit** slider (1e30×–1e5000×; past ~1e271× it
   switches to a stepped dive to reach extreme depth), **Priority**, **Target** and **Show target**.
   **Esc** stops it. The **Priority** switch chooses **Speed** (zoom at the set
@@ -83,19 +115,19 @@ A fractal explorer for Windows and Linux in Rust (wgpu + egui/eframe), built for
   stays hidden behind the last one that did. The **Target** switch chooses **Detail**
   (the richest edge in view, re-chosen as the dive goes) or **Misiurewicz point** (the nearest
   Misiurewicz point, solved to the dive limit's depth and then dived into exactly — its structure
-  repeats forever, so that dive never dead-ends).
-- **Session & state** — the session auto-saves; **File → Reset application state** (or
+  repeats forever, so that dive never dead-ends, and the view turns to hold the spiral still).
+- **Session & state** — the session auto-saves; File ▸ *Settings…* ▸ *Reset application state…* (or
   `--reset-state`) wipes the session, bookmarks, and thumbnails after a confirmation. The session
   file is versioned (it warns if written by a newer build), and `FRACTADYNE_CONFIG_DIR` overrides
   where state is stored (portable / sandboxed installs).
 - **Restartable renders** — a long `--render-tour` can be resumed with `--resume` (re-renders only
   the missing frames); `scripts/render-spiral-dive.ps1` detects a prior run and offers Resume / Over.
-- **Updates & issue reporting** — an in-app update check (Help → "Check for updates", or on
+- **Updates & issue reporting** — an in-app update check (Help ▸ *Check for updates*, or on
   launch if enabled) against GitHub Releases, with a persisted **Stable / Beta** track choice
-  (View → Settings → Updates; a pre-release build starts on Beta and a stable build on Stable,
+  (File ▸ *Settings…* ▸ *Updates*; a pre-release build starts on Beta and a stable build on Stable,
   and a Beta user is always offered the newest of either channel) and a direct download link —
-  no auto-install. **Help → "Report an issue…"** pre-fills an email
-  (type picker, optional system info, log/`.fdn`/screenshot attach notes).
+  no auto-install. Help ▸ *Report an issue…* opens a prefilled GitHub issue, or an email, with
+  the system details and the log or location to attach.
 - **Fifteen languages** — the interface and Help in English, Spanish, French, German, Italian,
   Portuguese (Brazil), Polish, Turkish, Indonesian, Ukrainian, Russian, Japanese, Korean and
   Chinese (Simplified and Traditional), chosen from the language menu at the end of the toolbar
@@ -104,16 +136,18 @@ A fractal explorer for Windows and Linux in Rust (wgpu + egui/eframe), built for
   corrections are welcome — see `i18n/README.md`. A decimal-mark setting (the language's own, a
   point or a comma) sits in the same menu.
 - **Open-source notices** — the bundled dependency licenses are reproduced in
-  `THIRD-PARTY-NOTICES.md` (shipped with each release) and in-app under **Help → Licenses**.
+  `THIRD-PARTY-NOTICES.md` (shipped with each release) and in-app under Help ▸ *Help & reference…* ▸
+  *Licenses*.
 
 ## Download
 
-Prebuilt Windows (x64) binaries are attached to each [GitHub
-Release](../../releases) — grab the latest `fractadyne-vX.Y.Z-windows-x64.zip`, verify it
-against the accompanying `.sha256` if you like, unzip, and run `fractadyne.exe` (no install,
-no toolchain needed). Releases are built automatically from a tagged commit by
-[`.github/workflows/release.yml`](.github/workflows/release.yml); tags with a `-` suffix
-(e.g. `v0.2.40-beta.1`) publish as **pre-releases** — the app's Beta update track.
+Prebuilt Windows and Linux (x64) binaries are attached to each [GitHub
+Release](../../releases) — grab the latest `fractadyne-vX.Y.Z-windows-x64.zip` or
+`fractadyne-vX.Y.Z-linux-x64.tar.gz`, verify it against the accompanying `.sha256` if you like,
+unpack, and run `fractadyne.exe` (`./fractadyne` on Linux; no install, no toolchain needed). The
+Linux build is less tested than the Windows one. Releases are built automatically from a tagged
+commit by [`.github/workflows/release.yml`](.github/workflows/release.yml); tags with a `-` suffix
+(e.g. `v0.4.0-beta.6`) publish as **pre-releases** — the app's Beta update track.
 
 ### Optional: the accelerated build
 
@@ -123,7 +157,7 @@ Each release also carries an accelerated package for **both platforms**:
 reference orbits with MPFR/GMP instead of the pure-Rust library, which is **2.5–6.4× faster** at
 that step — the CPU pause before a deep view starts resolving. Settings, saved session and
 locations are shared with the standard build, so you can switch freely. In the app:
-**Help → Faster deep zoom**, which offers the package for the platform you are running.
+Help ▸ *Faster deep zoom…*, which offers the package for the platform you are running.
 
 - **Windows** — extract and run `fractadyne.exe` from that folder, keeping the `.dll` files
   beside it; GMP and MPFR ship inside the package.
@@ -175,7 +209,7 @@ Pinned to egui / eframe **0.31** (wgpu backend). Handy scripts live in [`scripts
 ### Headless CLI
 
 Run `fractadyne --help` for the complete, always-current reference (the same list shown in
-the in-app **Help → Command line** window). The common modes:
+the *Command line* section of the in-app Help). The common modes:
 
 ```sh
 fractadyne --help                            # print the full command-line reference and quit
@@ -184,9 +218,11 @@ fractadyne --benchmark-std [--res 720p|1080p|4k|5k] [--burnin N] [--out report.t
                                              # standardized benchmark: pinned resolution + settings,
                                              # comparable across machines; --burnin N repeats it (stability/throttle)
 fractadyne --render --out img.png [--fractal Mandelbrot --center X Y --zoom M \
-           --zoom-log2 L --size W|WxH --ss N --iter K --julia --julia-c RE IM --palette ID \
-           --method stripe --stripe-freq N --stripe-tail N --trap point|cross|circle --light --de \
+           --zoom-log2 L --rotate DEG --size W|WxH --ss N --iter K --julia --julia-c RE IM \
+           --palette ID --method orbit-shape --orbit-shape path --interior period --light --edge \
            --show-location]
+           # the format follows the extension: .png, .jpg, .avif, .gif or .exr
+           # --method: smooth, stripe, triangle, trap, distance, fringe, decomposition, orbit-shape
            # --zoom-log2 L sets magnification 2^L for depths past f64 range (≥ ~1e308×)
            # --palette ID names a built-in palette: lunar-new-year, "Lunar New Year", or an old number
 fractadyne --render-tour tour.toml --out frames [--fps N --size WxH --height H --ss N \
@@ -195,6 +231,8 @@ fractadyne --render-tour tour.toml --out frames [--fps N --size WxH --height H -
            # frames are <prefix>_00000.png (prefix defaults to the script name); prompts before
            # overwriting existing frames unless --overwrite/-y. --resume continues an interrupted
            # render (keeps existing frames, renders only the missing ones). Prints live progress.
+fractadyne --render-zoom-video dive.mp4 --center X Y --zoom M [--size WxH]
+           # a video of the dive from the whole set into the view (needs ffmpeg)
 fractadyne --find-minibrot --center X Y --zoom M   # print nearby minibrot period + nucleus
 fractadyne --selftest [--bless] [--out report.md]  # validation suite; exit 0 = all passed
 fractadyne --gputest                                # check this GPU's shader compiler preserves the
@@ -238,21 +276,27 @@ Fractadyne uses **standard extensions** (for editor/tooling interop) except for 
 self-contained *location* format, `.fdn`. App-generated outputs are named predictably — images
 carry a `fractadyne_` brand prefix + timestamp; a tour's frames/movie take the tour script's name.
 
-| Purpose               | Ext                                | Produced / consumed          | Notes                                                                                                                  |
-| --------------------- | ---------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Exported image        | `.png` `.exr`                      | Export, `--render`           | **Reloadable** — embeds view metadata; reopen to return to the spot. In-app default `fractadyne_<Fractal>_<stamp>.ext` |
-| Raw iteration data    | `.exr`                             | `--render-iter`              | Four float channels, for review / diffing (no coloring)                                                                |
-| Shareable location    | `.fdn`                             | File → Share location        | Compact self-contained text snippet of the exact view + look                                                           |
-| Session state         | `.toml`                            | auto (config dir)            | `session.toml` — persisted preferences, bookmarks                                                                      |
-| Keyframe tour         | `.toml`                            | `--render-tour`, Play script | Guided-tour script — schema in [TOURS.md](TOURS.md); examples in `tours/`                                              |
-| Profiling regions     | `.toml`                            | `--profile --regions`        | Benchmark region list                                                                                                  |
-| Response file         | *any text* (`.args` by convention) | `@FILE`, `--args-file`       | Command-line arguments in a file                                                                                       |
-| Tour frames           | `.png`                             | `--render-tour`              | `<prefix>_00000.png` (prefix defaults to the tour name)                                                                |
-| Tour movie            | `.mp4`                             | `--render-tour --mp4`        | `<prefix>.mp4` via ffmpeg                                                                                              |
-| Benchmark report      | `.txt`                             | `--benchmark[-std] --out`    | FPS/CPU/GPU/RAM + system info (+ pinned settings for standardized)                                                     |
-| Validation report     | `.md`                              | `--selftest`                 | `validation/report.md`                                                                                                 |
-| Profile log           | `.json`                            | `--profile`                  | Per-stage timings under `logs/`                                                                                        |
-| Kalles Fraktaler loc. | `.kfr`                             | `--import-kfr`               | External location import                                                                                               |
+| Purpose               | Ext                                 | Produced / consumed                                                                 | Notes                                                                                                                  |
+| --------------------- | ----------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Exported image        | `.png` `.jpg` `.avif` `.gif` `.exr` | Export, `--render`                                                                  | **Reloadable** — embeds view metadata; reopen to return to the spot. In-app default `fractadyne_<Fractal>_<stamp>.ext` |
+| Raw iteration data    | `.exr`                              | `--render-iter`                                                                     | Four float channels, for review / diffing (no coloring)                                                                |
+| Shareable location    | `.fdn`                              | Navigate ▸ Share location                                                           | Compact self-contained text snippet of the exact view + look                                                           |
+| Coloring hook         | `.wgsl`                             | Color ▸ Custom coloring                                                             | A coloring of your own — see [COLORING-HOOKS.md](COLORING-HOOKS.md)                                                    |
+| Palette               | `.map` `.ugr` `.ggr` `.ase`         | Gradient editor, `--palette-map`, `--palette-ugr`, `--palette-ggr`, `--palette-ase` | Other programs' palettes, imported; the editor also saves `.ggr`                                                       |
+| Custom formula        | `.toml` `.frm`                      | Fractal ▸ Formula library                                                           | Fractadyne's own formula files, and Fractint's (import)                                                                |
+| Life pattern          | `.rle` `.cells` `.lif`              | File ▸ Open Life pattern                                                            | Saved as `.rle`                                                                                                        |
+| L-system              | `.l` `.lsys`                        | File ▸ Open L-system                                                                | Fractint's `.l` files open; saved as `.lsys`, or drawn to `.svg`                                                       |
+| Session state         | `.toml`                             | auto (config dir)                                                                   | `session.toml` — persisted preferences, bookmarks                                                                      |
+| Keyframe tour         | `.toml`                             | Tools ▸ Play tour, `--render-tour`                                                  | Guided-tour script — schema in [TOURS.md](TOURS.md); examples in `tours/`                                              |
+| Profiling regions     | `.toml`                             | `--profile --regions`                                                               | Benchmark region list                                                                                                  |
+| Response file         | *any text* (`.args` by convention)  | `@FILE`, `--args-file`                                                              | Command-line arguments in a file                                                                                       |
+| Tour frames           | `.png`                              | `--render-tour`                                                                     | `<prefix>_00000.png` (prefix defaults to the tour name)                                                                |
+| Tour movie            | `.mp4`                              | `--render-tour --mp4`                                                               | `<prefix>.mp4` via ffmpeg                                                                                              |
+| Zoom video            | `.mp4` `.mkv` `.mov`                | Tools ▸ Render zoom video, `--render-zoom-video`                                    | Via ffmpeg                                                                                                             |
+| Benchmark report      | `.txt`                              | `--benchmark[-std] --out`                                                           | FPS/CPU/GPU/RAM + system info (+ pinned settings for standardized)                                                     |
+| Validation report     | `.md`                               | `--selftest`                                                                        | `validation/report.md`                                                                                                 |
+| Profile log           | `.json`                             | `--profile`                                                                         | Per-stage timings under `logs/`                                                                                        |
+| Kalles Fraktaler loc. | `.kfr`                              | Navigate ▸ Import .kfr, `--import-kfr`                                              | External location import                                                                                               |
 
 ## Validation
 
@@ -275,7 +319,7 @@ or internal cross-checks):
   and on any other it uses a wider, measured tolerance, because cross-vendor floating point
   legitimately disagrees and a check that cries wolf on every other GPU teaches people to
   ignore it.
-- **Validation on your own hardware** — **Help → "Diagnostics…"** runs the self-test, the UI
+- **Validation on your own hardware** — Help ▸ *Diagnostics…* runs the self-test, the UI
   test, and a GPU arithmetic check (the shader's double-float primitives on every backend, the
   one-click form of the df32 corroboration request) from the interface, streams progress, and can
   attach the result to an issue report, so a bug report carries a machine-validated verdict rather
@@ -308,21 +352,50 @@ or internal cross-checks):
 
 ## Controls
 
-- **Pan** left-drag · **Zoom** wheel (cursor-centered) · **Box-zoom** right-drag or Shift+drag
-- **Continuous zoom** hold Space (in) / Shift+Space (out) · **Click-to-zoom** optional 🎯 tool (left-click dives into the point by a set factor, right-click backs out; drag still pans; works in either panel of the dual view, where Ctrl+click pins the Julia parameter). Options: factor 2×–100×, **Snap to nearest center** (settles onto the nearest minibrot nucleus), and hold **Shift** for a magnifier that previews the landing view with 4× finer aim — Shift+click takes its point
-- **Normalize deep colors** remaps the palette when a dense field would read as speckle; **Always fit range** remaps it to the view's escape range regardless
-- **A** auto-zoom (autopilot) · **M** find nearest minibrot · **Ctrl+S** quick-save · **★** bookmark · **🏠** zoom-home · **Backspace** undo view · **Esc** stop / exit fullscreen
-- **Go to a feature** — Navigate → "Go to location…": jump to a well-known point, type a coordinate or an expression (`1/3`, `-0.5 + 0.25*cos(pi/4)`, or polar `offset + r ∠ θ`), or Newton-snap onto an exact **Misiurewicz** (preperiod, period) / **minibrot** center near the view.
-- Menus grouped by intent: **File** (open/export/share/snapshot), **Fractal** (family + Julia), **View** (display + Settings incl. update track), **Color** (method / palette), **Tools** (benchmark / autopilot / play script / script to current view), **Navigate** (go-to / exact points / famous / find / bookmarks), **Help** (help / report an issue / check for updates). Right panel: **Coloring · Effects · Rendering · Navigation · Performance**.
+| Input                     | What it does                                                             |
+| ------------------------- | ------------------------------------------------------------------------ |
+| Left-drag                 | Pan                                                                      |
+| Wheel                     | Zoom at the cursor                                                       |
+| Right-drag, or Shift+drag | Box zoom, in either pane of the dual view too                            |
+| Ctrl+drag                 | Turn the view                                                            |
+| `[` / `]`                 | Turn the view 15° counterclockwise / clockwise (1° with Shift)           |
+| Hold Space / Shift+Space  | Zoom in / out continuously                                               |
+| Backspace or Ctrl+Z       | Undo the view (Ctrl+Y or Shift+Backspace: redo)                          |
+| **Ctrl+P**                | Find a command, fractal, coloring, palette, place, setting or Help topic |
+| **A**                     | Auto-zoom                                                                |
+| **M**                     | Find the nearest minibrot and zoom to it                                 |
+| **P**                     | Pause or resume every animation                                          |
+| **B**                     | Live render panel: off, strip, panel, full                               |
+| Ctrl+S                    | Snapshot                                                                 |
+| **F1** or `?`             | Help                                                                     |
+| Esc                       | Stop the auto-zoom or a tour, or leave full screen                       |
+
+- **Click-to-zoom**, the target button on the toolbar: a left-click dives into the point by a set
+  factor (2×–100×) and a right-click backs out. Dragging still pans, and in the dual view Ctrl+click
+  pins the Julia parameter. *Snap to nearest center* settles onto the nearest minibrot nucleus, and
+  holding **Shift** shows a magnifier of the landing view with 4× finer aim (Shift+click takes its
+  point).
+- **Go to a feature** — Navigate ▸ *Go to location…*: jump to a well-known point, type a coordinate or
+  an expression (`1/3`, `-0.5 + 0.25*cos(pi/4)`, or polar `offset + r ∠ θ`), or Newton-snap onto an
+  exact **Misiurewicz** (preperiod, period) / **minibrot** center near the view.
+- **Menus:** **File** (open, gallery, export, snapshot, Life and L-system files, render client,
+  settings), **Fractal** (family, custom formulas, the set or its Julia set or both), **View** (home,
+  undo, panels and overlays), **Color** (method, custom coloring, palette, turn off extras), **Tools**
+  (minibrot finder, auto-zoom, orbits, tours, zoom videos, farm, benchmark), **Navigate** (go to,
+  places, exact points, share, bookmarks) and **Help**.
+- **The control panel,** on the right: Navigate · Quality · Coloring · Masses, mirrors and lenses ·
+  Effects · Overlays · About the fractal, with a custom formula's sliders above them and Performance
+  under them when it is on.
 
 ## Layout
 
-Cargo workspace under `crates/` (6 crates): `fractadyne-core` (numerics / viewport),
+Cargo workspace under `crates/` (8 crates): `fractadyne-core` (numerics / viewport),
 `fractadyne-gpu` (wgpu pipelines + WGSL shaders), `fractadyne-color` (palettes),
-`fractadyne-state` (session / bookmarks), `fractadyne-export` (PNG/JPG/AVIF/GIF/EXR + reloadable metadata), and
-`fractadyne-app` (the binary — app logic, UI split under `src/ui/`, scripting, CLI, all in modules).
-Render orchestration (tile scheduler / cache) is planned to become its own crate one day; that logic
-currently lives in `fractadyne-app`. (The earlier stub crates were retired rather than left empty.)
+`fractadyne-state` (session / bookmarks), `fractadyne-export` (PNG/JPG/AVIF/GIF/EXR + reloadable
+metadata), `fractadyne-farm` (the render farm's protocol and scheduler), `fractadyne-text` (the text
+formats' line-ending and paste handling), and `fractadyne-app` (the binary — app logic, UI split under
+`src/ui/`, scripting, CLI, all in modules). Render orchestration (tile scheduler / cache) lives in
+`fractadyne-app`.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the system as built (authoritative),
 [DESIGN.md](DESIGN.md) for the original design intent, and [UI-DESIGN.md](UI-DESIGN.md),
@@ -342,9 +415,9 @@ at your option.
 Fractadyne is distributed as a statically-linked binary that includes many open-source
 Rust crates and bundled fonts. Their license texts and attributions are reproduced in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (generated with `cargo-about`) and are also
-viewable in-app under **Help → Licenses**. One dependency (`option-ext`) is MPL-2.0; its
+viewable in the in-app Help under *Licenses*. One dependency (`option-ext`) is MPL-2.0; its
 unmodified source is at <https://crates.io/crates/option-ext>. The algorithms and prior art
-Fractadyne builds on are credited under **Help → Acknowledgments**.
+Fractadyne builds on are credited in the in-app Help under *Acknowledgments*.
 
 Toolbar and menu icons are [Lucide](https://lucide.dev/) (ISC), bundled as a subset containing
 only the icons the UI uses — regenerate with `scripts/subset_lucide.py`.

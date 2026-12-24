@@ -30,7 +30,7 @@ location's full compute details.
 Every location ships as a `locations/<slug>.fdn` — Fractadyne's native "Share location" file. To open
 one in the app:
 
-- **File ▸ Share location ▸ Load .fdn…** and pick the file, or
+- **Navigate ▸ Share location… ▸ Load .fdn…** and pick the file, or
 - copy its text (the catalog's **Copy .fdn** button, or the `.fdn` file) and paste it into the same
   Share-location dialog.
 

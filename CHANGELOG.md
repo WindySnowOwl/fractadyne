@@ -12,6 +12,75 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+0.4.0 rolls up its pre-releases, `v0.4.0-beta.1` to `v0.4.0-beta.6`. The themes:
+
+- **New ways to color the outside.** Orbit shape, a new method, colors each point by one of seven
+  measures of the path its orbit takes, such as how sharply it turns, the area it sweeps or how far
+  it travels. Fringe, another, draws dark lines along the set on a light field whose colors turn once
+  around every feature. Angle phase, Binary decomposition and Rays color by the angle at which each
+  orbit escapes, over other methods. Under Smooth iteration, a statistic of each orbit can light and
+  shade the colors (Layer), be lit as a surface (Bump), break up the highlight (Gloss) or feather the
+  bands (Band texture). Custom coloring runs a short program of your own on the graphics card and
+  recolors the view each time you save it.
+- **New ways to color the inside.** By the period of the cycle each orbit settles onto, by how
+  quickly it settles (Basins), by the distance from the edge, or by the orbit's shape. In the
+  Mandelbrot set the first three work to about 1e28×; beyond that the inside keeps one color.
+- **Orbit traps.** Thirteen new shapes join the point, the cross and the circle: a line, polygons, a
+  star, waves, ripples, a vibrating ring, polygon and drum, and Outline, made from your own drawing
+  or text. A trap can be moved, turned and sized, and its phase animated. Tail only lets a trap draw
+  in deep views, which used to come out one color, and the inside can have a trap of its own.
+- **More control over the colors.** Scale, Wrap, Steps and Equalize set where the palette's colors
+  fall; Brightness, Contrast, Saturation and Blend in OKLab change how they look. Edge shading
+  outlines the set, equipotential lines draw contours that hold at every depth, and relief lighting
+  gains a highlight. The dual view can color its Julia set to match the set beside it. Every slider
+  in Coloring and Effects goes back to its default on a double-click. One new palette, Dawn Meadow,
+  brings them to 191.
+- **Masses, mirrors and lenses.** Up to four masses pull or push the orbits, so the set grows hooks,
+  curls and buds, and they can move in each other's pull while you watch. Up to four mirrors and
+  lenses reflect or bend the orbits, so the set is mirrored, folded or magnified behind them. Both
+  work at depth, more slowly, with the Mandelbrot set, the Multibrot sets, Burning Ship and their
+  Julia sets.
+- **Turn the view.** A dial, Ctrl+drag or the `[` and `]` keys turn the picture about its center, and
+  exports, tours and zoom videos turn with it. An auto-zoom that aims at a Misiurewicz point turns the
+  view as it goes down, so the spiral holds still on the screen.
+- **Find anything with Ctrl+P.** One field finds every command, fractal, coloring method, palette,
+  place, bookmark, setting and Help topic by name, and shows a setting where it lives. The app's own
+  settings are one window, File ▸ Settings. The status bar lists what is animating, P pauses it all,
+  and Color ▸ Turn off extras switches every effect and overlay off and back on.
+- **Tours.** A tour can change the coloring, turn the view, cycle the colors, move the masses, mirrors
+  and lenses, draw orbits step by step, and frame the dual view's Julia pane. Three new showcase tours show
+  every coloring method, the masses, and the mirrors and lenses.
+- **Formulas and Life.** A custom formula can have sliders of its own that redraw even a deep view as
+  you drag them, and its parameters can glide in a tour. Slice tilts a formula's picture into one of
+  its parameters. Eight quaternion fractals and Newton's basins join the collection, 65 formulas in
+  all. Life universes have colorings of their own, such as each cell's age or the trail it leaves.
+- **Exports and zoom videos.** Images export to JPG, AVIF and GIF as well as PNG and OpenEXR, each
+  with the view inside. Zoom videos draw Decomposition and the escape angle's colorings, and name the
+  options they cannot draw before they start. Large exports with relief lighting have no seams.
+- **Faster.** Deep Julia views with an inside draw many times faster (about 5 s to 0.07 s at one view),
+  and so do deep Mandelbrot views colored by Decomposition (a minute to a third of a second at one). A
+  small tour renders in a fraction of the time (4.4 s to 0.5 s for 61 frames at 480x270), and a new
+  value of a custom formula's parameter no longer waits for a compile of about 1.4 s. All were timed
+  on an RTX 3080.
+- **Truer pictures.** Near deep minibrots, past about 1e77×, the distance to the set is now right, which
+  changes every coloring and effect that reads it. Smooth colors stay smooth at millions of iterations.
+  "Normalize deep colors" judges the finished picture at any depth, so some shallow Julia sets show
+  clean rings where they were speckled, among them the one the dual view opens on. Two tilted formulas
+  of the collection drew wrong deep pictures; load them from the collection again.
+- **Steadier.** The first start after an update opens its window at once and says what it is waiting
+  for. A view that needs a very long reference orbit no longer closes the app, deep views finish
+  smoothing instead of starting over, and the dual view opens in its right colors. Zooming a Burning
+  Ship, Tricorn, Celtic or Buffalo no longer flashes another picture, and Home is no longer drawn 8
+  times too large. Supersampling is held to what the graphics card's memory can take. Packages with
+  published security problems are updated.
+- **What moved.** The control panel's Advanced section, the File menu's Settings items and Reset
+  application state are now in File ▸ Settings. Auto-zoom's priority and target are in Controls ▸
+  Navigate, and glitch correction is in the Export window alone. "Log color scale" is now Scale, with
+  more curves. The relief light's angle is in degrees; older view files and tours keep their light, but
+  a script that passes `--light-angle` in radians needs changing.
+
+Every change since 0.3.0, newest first:
+
 - **Packages with published security problems are updated.** The update check, the render farm's
   encrypted connection and the reading of JSON files rest on open-source packages, and the versions
   in use were on the RustSec list of security problems. The fixed versions are in.
