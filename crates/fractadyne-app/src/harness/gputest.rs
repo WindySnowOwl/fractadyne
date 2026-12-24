@@ -708,7 +708,7 @@ pub(crate) fn evals(terms: &[(Term, &str)], mask: u32) -> Vec<Eval> {
             Term::P(a, b) => Eval { val: a * b, prod: Some((a, b)), label: name.to_string() },
         }];
     }
-    let low = mask & mask.wrapping_neg();
+    let low = mask.isolate_lowest_one();
     let rest = mask & !low;
     let mut out = Vec::new();
     let mut s = rest;

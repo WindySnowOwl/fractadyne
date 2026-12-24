@@ -17,7 +17,7 @@ fn full_subgroups_read_as_full_and_the_ballot_agrees() {
 fn a_partial_subgroup_lowers_the_full_share_and_the_mean() {
     // 32 pixels in a full wave of 32, 8 in a wave of 32 with only 8 lanes active (a triangle edge).
     let mut px: Vec<[u32; 4]> = vec![[32, 32, 32, 0]; 32];
-    px.extend(std::iter::repeat([8, 32, 8, 0]).take(8));
+    px.extend(std::iter::repeat_n([8, 32, 8, 0], 8));
     let r = summarize(&px);
     assert_eq!((r.active_min, r.active_max), (8, 32));
     assert!((r.full_share - 32.0 / 40.0).abs() < 1e-12);

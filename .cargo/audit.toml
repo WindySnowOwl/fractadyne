@@ -1,0 +1,14 @@
+# cargo audit (the "Dependency advisories" job of .github/workflows/ci.yml).
+#
+# An entry here needs its reason, checked in the package's source, and what would let it go.
+[advisories]
+ignore = [
+  # quick-xml 0.30.0: quadratic time on duplicate attributes (0194) and unbounded namespace memory (0195).
+  # Linux only: atspi-common 0.6.0 (AccessKit's accessibility, by way of egui 0.31) depends on zbus-lockstep,
+  # and that on zbus_xml. Checked in the sources, 2026-12-23: atspi-common calls it only under #[cfg(test)]
+  # and through a macro that reads the crate's own XML while compiling, so nothing in Fractadyne parses XML
+  # with it. No compatible version has the fix; an egui with a newer AccessKit does away with it.
+  # ⚠The entries go by id, so they cover every quick-xml in Cargo.lock: check the list again when one is added.
+  "RUSTSEC-2026-0194",
+  "RUSTSEC-2026-0195",
+]

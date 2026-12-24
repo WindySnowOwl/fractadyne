@@ -531,7 +531,7 @@ fn main() -> eframe::Result<()> {
                         {
                             let missing = eframe::wgpu::Features::all().difference(adapter.features());
                             let bits = missing.bits();
-                            features |= eframe::wgpu::Features::from_bits_truncate(bits & bits.wrapping_neg());
+                            features |= eframe::wgpu::Features::from_bits_truncate(bits.isolate_lowest_one());
                         }
                         // Reference-orbit headroom: the default 128 MB storage-binding limit caps
                         // the orbit+BLA buffer at ~758k samples — a wall the Misiurewicz spar

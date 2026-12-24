@@ -33,7 +33,7 @@ fn a_moving_view_keeps_the_verdict_it_rested_with_and_a_still_one_does_not() {
     assert_eq!(alias_limit(false, false), ALIAS_FRACTION_LIMIT);
     // ...and one that rested normalized stays so at the lowest a preview of it reads: 0.70 of the limit.
     assert_eq!(alias_limit(false, true), ALIAS_FRACTION_KEEP);
-    assert!(0.70 * ALIAS_FRACTION_LIMIT > ALIAS_FRACTION_KEEP);
+    const { assert!(0.70 * ALIAS_FRACTION_LIMIT > ALIAS_FRACTION_KEEP) };
 }
 
 #[test]

@@ -34,7 +34,7 @@ pub(crate) struct Busy {
 impl Drop for Busy {
     fn drop(&mut self) {
         // Saturating: a count can never go below zero, whatever order guards drop in.
-        let _ = BUSY[self.role as usize].fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| Some(v.saturating_sub(self.n)));
+        let _ = BUSY[self.role as usize].try_update(Ordering::Relaxed, Ordering::Relaxed, |v| Some(v.saturating_sub(self.n)));
     }
 }
 

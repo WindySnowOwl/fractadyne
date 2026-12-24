@@ -20,13 +20,16 @@ categories = ["graphics", "visualization", "mathematics"]
 # keeps guarding new code.
 [workspace.lints.clippy]
 # The code hygiene round (design/code-hygiene.md, stage 3) made clippy clean on every lib and bin
-# target; these three lints are allowed on purpose, each for one reason.
+# target; these lints are allowed on purpose, each for one reason.
 # `!(a < b)` keeps a NaN on the rejecting side of a guard, where `a >= b` would let it through.
 neg_cmp_op_on_partial_ord = "allow"
 # The harness's case tables are tuples of closures and arrays; the split stages (7a to 7f) name them.
 type_complexity = "allow"
 # A struct of arguments is the real fix, and belongs to the split stages, not to a lint sweep.
 too_many_arguments = "allow"
+# New in Rust 1.100, a matter of style: `chunks_exact(4)` over texels and samples reads as well as
+# `as_chunks::<4>().0`, at more than 200 places.
+chunks_exact_to_as_chunks = "allow"
 should_implement_trait = "warn"
 
 # Shared dependency versions. The egui family is pinned to one version so the
