@@ -370,7 +370,7 @@ menu-tools-play-tour-hover = 재생할 투어 스크립트를 고릅니다. 도�
 menu-tools-tour-from-view = 현재 뷰로 투어 만들기…
 menu-tools-tour-from-view-hover = 전체 뷰에서 현재 뷰까지 확대하는 투어를 만듭니다 — 캡션을 추가하고 다이브 시간을 정합니다. 편집, 재생, 렌더링할 수 있는 투어 스크립트(.toml)로 저장됩니다.
 menu-tools-render-tour = 투어 렌더링…
-menu-tools-render-tour-hover = 불러온 투어를 별도 프로세스에서 PNG 프레임 시퀀스(선택적으로 mp4)로 렌더링합니다.
+menu-tools-render-tour-hover = 불러온 투어를 별도 프로세스에서 PNG 프레임 시퀀스(선택적으로 mp4)로 렌더링합니다. 프레임마다 따로 렌더링하므로 투어에서 화면을 이동하고, 키프레임을 따라가고, 어떤 프랙탈과 색칠이든 쓸 수 있습니다.
 menu-tools-render-zoom-video = 줌 동영상 렌더링…
 menu-tools-render-zoom-video-hover = 집합 전체에서 현재 뷰까지 곧장 들어가는 다이브를 동영상으로 렌더링합니다. 다이브를 한 번만 계산하고 모든 프레임을 그것으로 만들기 때문에 보통 투어 렌더링보다 몇 배 빠르지만, 곧장 확대해 들어가는 것만 할 수 있습니다.
 menu-tools-close-player = 투어 플레이어 닫기
@@ -1427,8 +1427,8 @@ help-overview-what-is-text = 프로그램은 각 픽셀마다 z → z² + c 같�
 help-overview-can-do = 할 수 있는 일
 help-overview-can-pan = 사실상 한계 없이 이동하고 확대/축소합니다(위치는 어떤 깊이에서도 정확합니다).
 help-overview-can-families = 25가지 내장 프랙털 계열(10가지, 그리고 그중 5가지의 고차 거듭제곱), 사용자 수식, Life와 L-시스템 사이를 전환하고, Newton을 제외한 모든 탈출 시간 계열을 Julia 집합으로 볼 수 있습니다.
-help-overview-can-recolor = 프리셋 또는 사용자 정의 그라데이션과 여러 채색 방식으로 색을 바꿉니다.
-help-overview-can-lighting = 3D 입체 조명과 빛나는 경계 등고선을 더합니다.
+help-overview-can-recolor = 프리셋 팔레트나 직접 만든 그라데이션과 여러 채색 방식으로 집합의 바깥쪽과 안쪽의 색을 바꿉니다.
+help-overview-can-lighting = 3D 입체 조명, 빛나는 경계 등고선, 가장자리 음영, 등전위선을 더합니다.
 help-overview-can-minibrots = 미니브로트에 맞추고, 지점을 북마크하고, 고해상도 이미지를 내보냅니다.
 help-overview-can-autopilot = 자동 줌 자동 조종이 스스로 디테일을 향해 다이브하게 합니다.
 help-overview-can-share = 어느 지점이든 작은 “.fdn” 텍스트 조각이나 파일로 공유합니다.
@@ -1503,7 +1503,7 @@ help-nav-redo = 다시 실행합니다.
 help-nav-goto = 탐색 → “위치로 이동…”에서 정확한 중심과 줌을 읽고, 입력하고, 붙여 넣고, 복사할 수 있습니다(완전한 정밀도, 어떤 깊이든). 중심 입력란에는 일반 숫자 이상을 쓸 수 있습니다: “1/3” 같은 분수와 pi, tau, e, sqrt, sin/cos/tan으로 만든 식 — 그래서 “-0.5 + 0.25*cos(pi/4)”도 올바른 좌표입니다. 식은 뷰와 함께 보관되어 깊이마다 필요한 정밀도로 다시 계산되므로, 그렇게 입력한 점은 아무리 깊이 확대해도 정확하게 유지됩니다(반올림한 소수는 결국 그렇지 못합니다). 극좌표 모드(오프셋 + r ∠ θ, 도 / 라디안 / 회전 단위)가 이런 식을 대신 만들어 줍니다. 함수와 상수의 전체 목록과 예는 이 도움말의 “좌표 식” 절에 있습니다(대화 상자의 ? 버튼으로 열 수 있습니다). 탐색 → 북마크는 위치를 저장하고 불러옵니다.
 help-nav-exact-points = 탐색 → “정확한 점(식)”은 반올림한 소수가 아니라 정확하게 정의된 점으로 이동합니다 — 주 카디오이드 벌브의 뿌리점, 즉 주기 q인 싹이 붙는 곳을 cos/sin 식으로 쓴 것입니다. 식이 뷰와 함께 다니므로, 그 점으로 확대해도 점에서 벗어나지 않습니다.
 help-nav-share = 탐색 → “위치 공유…”는 뷰 전체 — 프랙털, 완전 정밀도 중심, 줌, 채색 — 를 간결한 “.fdn” 조각으로 담아, 복사하거나, 다시 붙여 넣어 적용하거나, 파일로 저장/불러오기 해서 지점을 정확히 재현할 수 있게 합니다(또는 다른 사람에게 보낼 수 있습니다).
-help-nav-open = 파일 → “뷰 또는 위치 열기…”는 다음을 바로 엽니다: 내보낸 PNG/EXR(포함된 뷰를 복원), “.fdn” 위치 파일, 또는 Kalles Fraktaler “.kfr”.
+help-nav-open = 파일 → “뷰 또는 위치 열기…”는 다음을 바로 엽니다: 내보낸 이미지(PNG, JPG, AVIF, GIF 또는 EXR, 포함된 뷰를 복원), “.fdn” 위치 파일, 또는 Kalles Fraktaler “.kfr”.
 help-nav-finding = 디테일 찾기
 help-nav-minibrots = 미니브로트는 경계를 따라 숨어 있는 집합 전체의 작은 복제본입니다. 하나를 대략 가운데에 두고 M을 누르면(또는 도구 → “미니브로트 찾기 + 확대”) 뉴턴 방법으로 정확히 그 중심에 맞추고, 주기를 읽고, 그 자체의 배율까지 곧바로 줌합니다 — 한 번에 여러 자릿수를 건너뛰는 경우가 많습니다. 이미 미니브로트보다 깊이 있다면 중심만 이동합니다.
 help-nav-minimap = 보기 → “미니맵 개요”는 “현재 위치” 표시와 현재 줌 깊이가 담긴 집합 전체의 작은 지도를 보여 줍니다. 지도를 클릭하면 해당 영역으로 이동합니다.
@@ -1511,40 +1511,26 @@ help-nav-minimap = 보기 → “미니맵 개요”는 “현재 위치” 표�
 ## Help ▸ Coloring & options
 ## Names in quotation marks are the controls' own labels in the right-hand panel.
 
-help-options-intro = 이 모든 설정은 오른쪽 패널에 있습니다(세션이 바뀌어도 유지됩니다).
+help-options-intro = 대부분은 오른쪽 패널의 “품질”, “채색”, “효과” 아래에 있으며, 세션이 바뀌어도 유지됩니다. “채색”과 “효과” 아래의 슬라이더는 두 번 클릭하면 기본값으로 돌아갑니다.
 help-options-palette = 팔레트
-help-options-palette-text = 팔레트는 프리셋 그라데이션, 사용자 정의 그라데이션, 또는 두 가지 색 모드를 고릅니다. “그라데이션 편집…”은 각 색상 정지점에 색과 위치(0–1)가 있는 편집기를 엽니다. 정지점을 추가하거나, 프리셋을 복사해 출발점으로 삼거나, 팔레트 파일을 가져올 수 있습니다.
+help-options-palette-text = 팔레트는 프리셋 그라데이션, 사용자 정의 그라데이션, 또는 두 가지 색 모드를 고릅니다. 목록의 그라데이션 위에 포인터를 잠시 두면 뷰가 그 그라데이션으로 표시되며, 선택해야만 그대로 남습니다. “그라데이션 편집…”은 뷰가 지금 보여 주는 그라데이션을 편집기로 엽니다. 각 색상 정지점에는 색과 위치(0–1)가 있습니다. 정지점을 추가하거나, 프리셋을 복사해 출발점으로 삼거나, 팔레트 파일을 가져올 수 있습니다. “취소”를 누르면 팔레트가 원래대로 돌아갑니다.
 help-options-palette-browser = 색상 ▸ 팔레트 둘러보기…(또는 팔레트 목록 옆 버튼)는 현재 보기를 모든 팔레트로 한 번에 보여 줍니다. 팔레트마다 태그가 있습니다. 색, 따뜻함이나 차가움, 차분함·활기참·정신없음, 어두움이나 밝음, 매끄러움이나 띠무늬(색에서 측정)와, 손으로 붙인 주제와 용도(구조를 읽기 위한 분석용 또는 감상용)입니다. 태그를 누르면 그 태그를 모두 가진 팔레트만 보입니다. 미리보기 아래에서 저장한 그라데이션에 나만의 태그를 붙일 수 있습니다.
 help-options-paste = 그라데이션 편집기의 “붙여 넣기…”는 다른 곳에서 찾은 팔레트를 가져옵니다. 앞에 #이 있든 없든 16진수 색(#ff8800, ff8800, 또는 짧은 #f80)과 “255 136 0” 같은 일반 0–255 RGB 세 값 — Fractint와 Kalles Fraktaler .map 파일이 쓰는 형식 — 을 쉼표, 공백 또는 줄 바꿈으로 구분해 받습니다. 최대 256색을 보관하며, 더 긴 목록은 처음과 마지막 색을 유지한 채 256개로 균등하게 추려 그라데이션의 모양이 유지되게 합니다.
 help-options-import-map = 그 옆의 “가져오기 ▸ .map…”은 Fractint나 Kalles Fraktaler .map 팔레트 파일을 불러옵니다. 이 파일은 항목 사이의 혼합 없이 반복 횟수로 색인하는 조회 표이며, 그로 인해 생기는 뚜렷한 색 단계가 바로 고전적인 Fractint 느낌을 만듭니다 — 그래서 그렇게 가져오며, “뚜렷한 띠” 확인란으로 같은 색들을 대신 부드러운 그라데이션으로 혼합할 수 있습니다. Fractint 자체 파일은 6비트 색 값에 4를 곱해 저장하므로 흰색이 255가 아니라 252입니다. Fractadyne은 그런 파일을 가져올 때 그렇다고 알려 주고 값을 기록된 그대로 두는데, Fractint 자체가 저장한 이미지에도 같은 252가 들어 있기 때문입니다.
 help-options-duotone = 듀오톤은 값을 부드러운 두 가지 색 경사(그림자 → 하이라이트)에 매핑합니다. 이진(집합)은 단순한 두 가지 색 보기입니다 — 집합 안의 점은 한 단색, 밖의 점은 다른 단색이며 그라데이션이 없습니다 — 집합의 모양을 가장 분명하게 보는 방법입니다.
 help-options-cycle = 순환은 반복 범위에 걸쳐 그라데이션이 몇 번 되풀이되는지 정합니다(촘촘하거나 느슨한 띠). 오프셋은 그라데이션 전체를 회전합니다.
 help-options-iter-div = “반복 나누기”는 색을 칠하기 전에 반복 횟수를 나누어, 순환만으로 만들 수 있는 것보다 그 배수만큼 더 느리게 그라데이션이 반복되게 합니다. 이웃한 픽셀 사이에서 탈출 횟수가 수백씩 올라가는 뷰에서는 어떤 순환 설정이든 그라데이션이 모아레가 됩니다. 8 정도로 나누면 고정된 팔레트를 유지하면서 구조가 드러납니다. 툴팁에는 그라데이션을 한 바퀴 도는 데 몇 번의 반복이 드는지 표시됩니다. 부드러운 반복 방식에만 적용되며, “항상 범위에 맞춤”을 켜면 아무것도 바뀌지 않습니다. 횟수를 어떻게 나누든 팔레트를 뷰에 맞추기 때문입니다.
-help-options-normalize = “깊은 색상 정규화”는 뷰에 실제로 있는 탈출 값의 범위에 팔레트를 맞춥니다. 깊은 뷰는 수십만 회의 반복에 걸쳐 있으며, 이것이 없으면 고정된 순환이 이웃한 픽셀 사이에서 그라데이션을 수천 번 감아, 올바른 디테일을 반점으로 바꿔 버립니다.
-help-options-log-scale = “로그 색상 척도”는 선형 대신 탈출 값의 로그로 팔레트를 펼칩니다. 깊이 들어갈수록 탈출 횟수가 높은 쪽으로 몰리므로, 선형 맞춤은 그라데이션의 대부분을 경계에 붙은 얇은 껍질에 쓰고 나머지는 거의 평평하게 남깁니다. 로그 척도는 이를 펼쳐 주며, 범위가 커지는 줌 영상에서도 색을 더 안정적으로 유지합니다.
+help-options-normalize = “깊은 색상 정규화”는 뷰에 실제로 있는 탈출 값의 범위에 팔레트를 맞춥니다. 깊은 뷰는 수십만 회의 반복에 걸쳐 있으며, 이것이 없으면 고정된 순환이 이웃한 픽셀 사이에서 그라데이션을 수천 번 감아, 올바른 디테일을 반점으로 바꿔 버립니다. 궤도 트랩 방법에서는 “항상 범위에 맞춤”이 대신 화면에 있는 트랩 값에 걸쳐 팔레트를 펼쳐, 모든 궤도가 트랩에서 거의 같은 거리를 유지하는 뷰도 뚜렷하게 보여 줍니다.
 help-options-animate = 애니메이션은 시간에 따라 색을 순환합니다 — 정방향, 역방향, 핑퐁은 오프셋을 옮기고, 무작위 그라데이션은 부드럽게 변하는 조화로운 그라데이션을 계속 합성합니다. 속도는 초당 순환(또는 변형) 횟수를 정하며, “그라데이션 섞기”는 무작위 모드에서 새 그라데이션을 만듭니다.
 help-options-method = 채색 방식 — 데이터가 색이 되는 방법
-# The coloring methods, by the names the Coloring panel gives them, each with what it does.
-help-method-smooth = 부드러운 반복
-help-method-smooth-text = 탈출 시간에 따른 고전적인 연속 띠.
-help-method-stripe = 스트라이프 평균
-help-method-stripe-text = 궤도의 각도에서 나오는 흐르는 띠(스트라이프 밀도 슬라이더).
-help-method-triangle = 삼각 부등식
-help-method-triangle-text = 각 단계가 경계값 사이 어디에 놓이는지에서 나오는 섬세한 질감.
-help-method-trap = 궤도 트랩
-help-method-trap-text = 궤도와 도형(점, 직선, 다각형, 파동, 진동하는 고리나 다각형, 물결무늬, 북, 윤곽선) 사이의 거리. 내부도 채색합니다.
-help-method-distance = 거리 추정
-help-method-distance-text = 경계에 얼마나 가까운지에 따라 음영을 줍니다.
-help-method-decomposition = 분해
-help-method-decomposition-text = 마지막 탈출 각도로 나뉜 칸.
 help-options-relief = 3D 입체 조명
-help-options-relief-text = 경계의 기울기(도함수)로 표면에 음영을 주어, 돋을새김에 빛을 비춘 듯한 모습을 만듭니다. 조명 각도는 방향을, 입체감은 강도를 정하며(낮을수록 날카로움), “조명 회전”은 이를 움직입니다. 정칙 계열(Mandelbrot / Multibrot)만 해당됩니다.
+help-options-relief-text = 경계의 기울기(도함수)로 표면에 음영을 주어, 돋을새김에 빛을 비춘 듯한 모습을 만듭니다. 조명 각도는 방향을, 입체감은 강도를 정하며(낮을수록 날카로움), “조명 회전”은 이를 움직입니다. Mandelbrot, Multibrot, Phoenix만 해당됩니다. 다른 계열은 도함수를 계산하지 않습니다.
 help-options-glow = 거리 글로우
 help-options-glow-text = 경계 근처에서 빛나는 가는 실처럼 조밀해지는 밝은 등고선 띠입니다. 글로우는 혼합 정도, 띠 너비는 간격을 정하며, “글로우 애니메이션”은 띠를 흐르게 합니다.
 help-options-quality = 품질과 반복
 help-options-quality-text = 반복 횟수는 픽셀을 집합 안으로 판정하기 전까지의 최대 단계 수입니다. “줌에 따라 반복 횟수 자동 조정”은 확대할수록 이를 자동으로 올립니다(더 깊은 디테일에는 더 많이 필요합니다). 안티앨리어싱은 뷰가 안정되면 정지 이미지를 슈퍼샘플링해(2×–8×) 섬세한 외부 “먼지”를 줄입니다.
 help-options-other = 기타
-help-options-other-text = 줌 속도는 연속 줌 속도를 정하고, 프레임 속도 제한은 프레임 속도를 제한하며, “둘 다, 연결”은 Mandelbrot 집합과 그 Julia 집합을 나란히 보여 줍니다(커서가 Julia 매개변수를 실시간으로 정합니다).
+help-options-other-text = “줌 속도”는 연속 줌 속도를 정합니다. “둘 다, 연결”은 Mandelbrot 집합과 그 Julia 집합을 나란히 보여 줍니다(커서가 Julia 매개변수를 실시간으로 정합니다). 파일 ▸ 설정…에는 “테마”, “프레임 속도 제한” 같은 앱 자체의 설정이 있습니다.
 
 ## Help ▸ Fractals
 ## Fractal family names (Mandelbrot, Multibrot, Tricorn, Burning Ship, Celtic, Buffalo,
@@ -1666,7 +1652,7 @@ help-hardware-cpu-recommended = 단일 코어 속도가 좋은 최신 64비트 C
 help-hardware-memory = 메모리
 help-hardware-memory-text = 깊은 기준 궤도는 깊이에 따라 커지며(높은 정밀도의 많은 반복), 거대한 내보내기는 타일을 RAM에 보관합니다. 일상적인 탐색에는 8 GB면 넉넉하고, 극한 깊이와 아주 큰 내보내기에는 16 GB 이상이 알맞습니다.
 help-hardware-checking = 하드웨어 점검
-help-hardware-diagnostics = 도움말 → “진단…”은 개발자가 하는 것과 같은 테스트를 사용자의 컴퓨터에서 실행합니다. “자체 테스트 실행”은 약 15초 동안 수학과 렌더링을 알려진 정답과 비교해 확인합니다. “UI 테스트 실행”은 인터페이스와 라이브 뷰를 여러 줌 깊이에서 둘러보며 스크린샷을 찍습니다. “GPU 산술 검사 실행”은 컴퓨터가 제공하는 모든 그래픽 백엔드에서 셰이더의 double-float 산술을 몇 초 만에, 창 없이 검증합니다. 각 테스트는 별도 프로세스로 실행되므로, 그래픽 드라이버를 흔드는 테스트가 있어도 세션이 아니라 그 테스트만 종료됩니다.
+help-hardware-diagnostics = 도움말 → “진단…”은 개발자가 하는 것과 같은 테스트를 사용자의 컴퓨터에서 실행합니다. “자체 테스트 실행”은 몇 분 동안 수학과 렌더링을 알려진 정답과 비교해 확인합니다. “UI 테스트 실행”은 인터페이스와 라이브 뷰를 여러 줌 깊이에서 둘러보며 스크린샷을 찍습니다. “GPU 산술 검사 실행”은 컴퓨터가 제공하는 모든 그래픽 백엔드에서 셰이더의 double-float 산술을 몇 초 만에, 창 없이 검증합니다. 각 테스트는 별도 프로세스로 실행되므로, 그래픽 드라이버를 흔드는 테스트가 있어도 세션이 아니라 그 테스트만 종료됩니다.
 help-hardware-gpu-check = GPU 산술 검사에는 통과나 실패가 없습니다 — 사용자의 GPU와 드라이버가 어떻게 계산하는지 기록하며, 일부 하드웨어(지금까지 시험한 모든 NVIDIA 카드)에서는 셰이더 컴파일러가 확장 정밀도 산술의 일부를 버린다고 보고합니다. 이것은 여러 제조사에 걸쳐 파악하려는 실제 발견이지 사용자 컴퓨터의 결함이 아니므로, 결과가 무엇이든 보고서에 첨부하면 정말로 도움이 됩니다.
 help-hardware-report = 무언가 이상해 보이면 자체 테스트를 실행하고 “문제 보고에 첨부…”를 사용하십시오: 그러면 보고서에 사용자 하드웨어에서 기계가 검증한 결과가 담기며, 이는 설명만 있는 것보다 훨씬 유용합니다. 알아 둘 만한 주의점이 하나 있습니다 — 기준 이미지는 특정 그래픽 카드 한 장에서 만들어졌고, GPU가 다르면 픽셀을 정당하게 약간 다르게 계산하므로, 다른 하드웨어에서는 이미지 비교를 더 넓은 허용 오차로 확인하며 그곳의 작은 차이는 결함이 아니라 예상된 것입니다.
 help-hardware-notes = 참고
@@ -1754,7 +1740,7 @@ help-about-files-text = 세션(현재 뷰, 채색, 환경 설정), 북마크와 
 # Tooltip of the copy button beside the folder's path.
 help-about-copy-path = 경로 복사
 # $command: a command typed in a terminal (it stays English).
-help-about-session = 세션 파일에는 버전이 있습니다. 이 앱이 완전히 읽을 수 있는 것보다 새로운 Fractadyne이 기록한 파일이면, 앱은 가능한 만큼 불러온 뒤 경고합니다. 완전히 새로 시작하려면 파일 ▸ 애플리케이션 상태 초기화…(먼저 확인함)를 사용하거나, 터미널에서 `{ $command }`를 실행하십시오.
+help-about-session = 세션 파일에는 버전이 있습니다. 이 앱이 완전히 읽을 수 있는 것보다 새로운 Fractadyne이 기록한 파일이면, 앱은 가능한 만큼 불러온 뒤 경고합니다. 완전히 새로 시작하려면 파일 ▸ 설정… ▸ 애플리케이션 상태 초기화…(먼저 확인함)를 사용하거나, 터미널에서 `{ $command }`를 실행하십시오.
 help-about-license = 라이선스
 # $licenses: the license expression (MIT OR Apache-2.0), which stays as written.
 help-about-license-text = { $licenses } — 둘 중 원하는 라이선스로 사용할 수 있습니다.
@@ -2498,7 +2484,7 @@ tour-render-resume = 중단된 렌더링 이어서 하기
 tour-render-resume-hover = 출력 폴더에 이미 있는 프레임은 유지하고 빠진 프레임만 렌더링합니다. 가장 최근 프레임을 먼저 확인해 불완전하면 버리고(렌더링이 죽을 때 기록하던 프레임이 그것이므로), 온전한 프레임이 나올 때까지 거슬러 올라갑니다. 다른 크기의 프레임이 든 폴더는 이 시퀀스에 섞지 않고 거부합니다.
 # $count: this machine's graphics cards.
 tour-render-all-gpus = 모든 그래픽 카드 사용({ $count }개)
-tour-render-all-gpus-hover = 이 컴퓨터 안의 렌더 팜을 통해(--gpus all) 이 컴퓨터의 모든 그래픽 카드에서 동시에 렌더링합니다. 프레임, 그 이름, 이어서 하기, mp4는 카드 하나일 때와 같으며, 투어 전체를 팜 자체의 순서로 렌더링합니다. 카드 모델이 다르면 몇몇 픽셀을 약간 다르게 그립니다: 정지 장면과 디졸브는 한 카드에 머뭅니다.
+tour-render-all-gpus-hover = 이 컴퓨터 안의 렌더 팜을 통해(--gpus all) 이 컴퓨터의 모든 그래픽 카드에서 동시에 렌더링합니다. 프레임, 그 이름, 이어서 하기, mp4는 카드 하나일 때와 같으며, 투어 전체를 차례대로 또는 “깊은 순서”로 렌더링합니다(팜은 연속된 프레임 묶음을 나눠 주며, “점진”은 제공되지 않습니다). 카드 모델이 다르면 몇몇 픽셀을 약간 다르게 그립니다: 정지 장면과 디졸브는 한 카드에 머뭅니다.
 tour-render-order = 렌더링 순서
 tour-render-sequential = 순차
 tour-render-sequential-hover = 프레임 0, 1, 2, … 순서대로(기본값).
@@ -3248,7 +3234,7 @@ inside-basin-desc = 각 궤도가 끌어당기는 주기 궤도에 얼마나 빨
 inside-period = 주기
 inside-period-desc = 각 궤도가 정착하는 주기 궤도의 주기로, 주기마다 내부 팔레트의 한 색을 쓰므로 같은 주기의 벌브와 미니브로트는 같은 색이 됩니다. 궤도가 너무 느리게 정착해 반복 횟수 안에 되풀이되지 않는 곳, 벌브의 가장자리, 가장 깊은 뷰에서는 내부가 한 가지 색으로 남습니다.
 inside-distance = 거리
-inside-distance-desc = 각 점이 속한 벌브나 미니브로트의 가장자리에서 얼마나 떨어져 있는지를 내부 팔레트로 나타냅니다. 각 성분의 모양을 따라 중심으로 향하는 띠가 됩니다. 주기가 구해지는 곳에서 구해집니다: 궤도가 너무 느리게 정착해 반복 횟수 안에 되풀이되지 않는 곳, 벌브의 가장자리, 가장 깊은 뷰에서는 내부가 한 가지 색으로 남습니다. 그런 수식에서는 각 점이 자기 끌림 영역의 가장자리에서 얼마나 떨어져 있는지를 나타냅니다.
+inside-distance-desc = 각 점이 속한 벌브나 미니브로트의 가장자리에서 얼마나 떨어져 있는지를 내부 팔레트로 나타냅니다. 각 성분의 모양을 따라 중심으로 향하는 띠가 됩니다. 주기가 구해지는 곳에서 구해집니다: 궤도가 너무 느리게 정착해 반복 횟수 안에 되풀이되지 않는 곳, 벌브의 가장자리, 가장 깊은 뷰에서는 내부가 한 가지 색으로 남습니다. 정착하는 궤도를 자체 판정으로 멈추는 사용자 수식(뉴턴 방법, Nova, Magnet)에서는 각 점이 자기 끌림 영역의 가장자리에서 얼마나 떨어져 있는지를 나타냅니다.
 inside-shape = 궤도 모양
 inside-shape-desc = 궤도 모양 방식이 바깥에서 재는 대로(그 모양과 꼬리만 설정) 각 궤도의 모양을 내부 팔레트로, 내부 자체의 범위에 맞춰 펼쳐 칠합니다. 경로 길이로는 주 카디오이드 안에 각 궤도가 정착하기 전까지 지나가는 거리에 따른 고리가 생깁니다. 궤도가 멈추지 않는 벌브에서는 반복 횟수 한도가 길이를 정합니다.
 # Hover text of the inside's Orbit shape choice, grayed while another coloring method is in use.
@@ -3302,6 +3288,8 @@ panel-fit-range-hover =
     뷰가 앨리어싱되지 않을 때에도 팔레트를 뷰에서 측정한 탈출 범위에 다시 매핑합니다 — 위의 확인란은 조밀한 필드가 반점처럼 보일 때만 다시 매핑합니다.
 
     노이즈를 고치기보다 화면에 있는 것에 팔레트를 펼치고 싶을 때 사용하십시오. 측정값이 필요하므로, 뷰가 안정되기 전 잠깐 동안은 아무 효과가 없고, 탈출한 픽셀이 없는 뷰에서는 전혀 효과가 없습니다.
+
+    궤도 트랩 방법에서는 대신 트랩 자체의 값에 걸쳐 팔레트를 펼칩니다. 트랩에 가장 가까이 가는 궤도부터 가장 멀리 머무는 궤도까지입니다(양 끝의 극단적인 0.5%는 제외). 모든 궤도가 트랩에서 거의 같은 거리를 유지해 그냥 두면 밋밋한 한 가지 색으로 보이는 뷰도 뚜렷하게 보여 줍니다.
 # The palette map's curve (coloring plan C2): a list indented under "Always fit range" (in the Color menu, a submenu), its tooltip, and its tooltip while grayed (no normalization). Log is what the former "Log color scale" checkbox did.
 panel-scale = 척도
 panel-scale-hover =
@@ -3309,14 +3297,14 @@ panel-scale-hover =
 
     크게 치우친 범위는 선형이어도 로그를 씁니다.
 panel-scale-off-hover = 팔레트를 화면의 범위에 맞추면 적용됩니다: '깊은 색상 정규화'나 '항상 범위에 맞춤'을 켜세요.
-panel-scale-method-hover = 척도는 팔레트를 탈출 횟수나 궤도 트랩의 값에 맞추는 방식을 정하므로 부드러운 반복과 궤도 트랩에서 적용됩니다.
+panel-scale-method-hover = 척도는 팔레트를 탈출 횟수, 궤도 트랩의 값 또는 궤도의 모양에 맞추는 방식을 정하므로 부드러운 반복, 궤도 트랩, 궤도 모양에서 적용됩니다.
 panel-scale-trap-off-hover = 궤도 트랩에서는 '항상 범위에 맞춤'이 팔레트를 트랩의 값에 맞추면 척도가 적용됩니다.
 panel-equalize = 균등화
 panel-equalize-hover =
     탈출 횟수의 각 구간이 그림을 얼마나 채우는지에 따라 팔레트를 펼쳐, 모든 색이 그림의 거의 같은 몫을 덮게 합니다(히스토그램 색칠). 한 색이 화면을 뒤덮고 세부가 다른 색들의 좁은 띠에 몰려 있을 때 쓰세요.
 
     0%에서는 척도의 곡선만으로 색이 정해집니다. 100%에서는 집합 옆의 가는 필라멘트(픽셀이 적은 부분)가 한 색이 될 수 있습니다. 조금 낮추면 남습니다.
-panel-equalize-method-hover = 균등화는 탈출 횟수나 궤도 트랩의 값을 펼치므로 부드러운 반복과 궤도 트랩에서 적용됩니다.
+panel-equalize-method-hover = 균등화는 탈출 횟수, 궤도 트랩의 값 또는 궤도의 모양을 펼치므로 부드러운 반복, 궤도 트랩, 궤도 모양에서 적용됩니다.
 panel-equalize-trap-off-hover = 궤도 트랩에서는 '항상 범위에 맞춤'이 팔레트를 트랩의 값에 맞추면 균등화가 적용됩니다.
 # The curves the Scale list offers.
 transfer-linear = 선형
@@ -3370,7 +3358,7 @@ panel-anti-alias-hover = 정지 이미지용 슈퍼샘플링입니다(뷰가 안
 ## The control panel: Effects
 
 panel-relief-lighting = 3D 입체 조명
-panel-relief-lighting-hover = 거리 추정의 기울기로 표면에 음영을 줍니다 — 돋을새김에 빛을 비춘 모습. (정칙 계열: Mandelbrot / Multibrot.)
+panel-relief-lighting-hover = 거리 추정의 기울기로 표면에 음영을 줍니다 — 돋을새김에 빛을 비춘 모습. (Mandelbrot, Multibrot, Phoenix)
 panel-light-angle = 조명 각도
 panel-light-angle-dial-hover = 해는 빛이 오는 곳, 화살표는 빛이 비추는 방향입니다. 다이얼을 클릭하거나 끌어서 빛을 옮기세요.
 panel-relief = 입체감
@@ -3392,7 +3380,7 @@ panel-rotate-light-hover = 시간에 따라 조명 방향을 돌립니다.
 panel-light-spin-speed = 속도
 panel-light-spin-speed-hover = 조명이 도는 빠르기: 초당 회전 수.
 panel-distance-glow = 거리 글로우
-panel-distance-glow-hover = 경계 근처에서 빛나는 가는 실처럼 조밀해지는 밝은 거리 추정 등고선 띠. (정칙 계열.)
+panel-distance-glow-hover = 경계 근처에서 빛나는 가는 실처럼 조밀해지는 밝은 거리 추정 등고선 띠. (Mandelbrot, Multibrot, Phoenix)
 panel-glow = 글로우
 panel-band-width = 띠 너비
 panel-band-width-hover = 거리 등고선의 간격(띠당 옥타브).
@@ -3402,7 +3390,7 @@ panel-glow-flow-speed = 속도
 panel-glow-flow-speed-hover = 글로우 띠가 흐르는 빠르기: 초당 주기 수.
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = 가장자리 음영
-panel-edge-shading-hover = 집합 가까이의 색을 집합에서 멀어질수록 옅어지는 한 색 쪽으로 물들입니다. 펜화처럼 모든 가는 실을 따라 어두운 선이 그려집니다. (망델브로, 멀티브로, 피닉스)
+panel-edge-shading-hover = 집합 가까이의 색을 집합에서 멀어질수록 옅어지는 한 색 쪽으로 물들입니다. 펜화처럼 모든 가는 실을 따라 어두운 선이 그려집니다. (Mandelbrot, Multibrot, Phoenix)
 panel-edge-width = 너비
 panel-edge-width-hover = 음영이 집합에서 얼마나 멀리까지 닿는지(화면 픽셀 단위). 어떤 확대에서도, 어떤 안티에일리어싱에서도 같습니다.
 panel-edge-strength = 강도
@@ -3420,9 +3408,9 @@ panel-edge-inside = 내부 색
 panel-edge-inside-hover = 대신 내부 색 쪽으로 물들입니다. 그러면 집합의 경계가 집합에 녹아들어 안티에일리어싱 없이도 매끄러워집니다(너비 1, 선형으로 해 보세요).
 
 panel-equipotentials = 등전위선
-panel-equipotentials-hover = 지도의 등고선처럼 탈출 횟수가 같은 곳을 따라 선을 그립니다. 값의 간격이 벌어지는 곳에는 더 가는 선이 더해지므로, 어떤 깊이에서도 선이 화면에서 거의 같은 간격을 유지합니다. (망델브로, 멀티브로, 피닉스)
+panel-equipotentials-hover = 지도의 등고선처럼 탈출 횟수가 같은 곳을 따라 선을 그립니다. 값의 간격이 벌어지는 곳에는 더 가는 선이 더해지므로, 어떤 깊이에서도 선이 화면에서 거의 같은 간격을 유지합니다. (Mandelbrot, Multibrot, Phoenix)
 panel-equipotential-rays = 외부 광선
-panel-equipotential-rays-hover = 외부 광선을 그립니다. 집합에서 바깥으로 등전위선을 가로질러 뻗는 선입니다. 등전위선과 함께 쓰면 거의 정사각형인 셀의 그물이 되고, 등전위선이 없으면 광선만 그립니다. 아래 설정을 함께 씁니다. 켜면 보기를 한 번 다시 계산합니다. (만델브로, 멀티브로, 피닉스)
+panel-equipotential-rays-hover = 외부 광선을 그립니다. 집합에서 바깥으로 등전위선을 가로질러 뻗는 선입니다. 등전위선과 함께 쓰면 거의 정사각형인 셀의 그물이 되고, 등전위선이 없으면 광선만 그립니다. 아래 설정을 함께 씁니다. 켜면 보기를 한 번 다시 계산합니다. (Mandelbrot, Multibrot, Phoenix)
 panel-equipotential-spacing = 간격
 panel-equipotential-spacing-hover = 이웃한 선 사이의 최소 간격(화면 픽셀 단위). 틈이 그 두 배까지 벌어지면서 더 가는 선이 서서히 나타납니다.
 panel-equipotential-width = 너비
@@ -4206,9 +4194,9 @@ method-desc-distance = 집합까지의 추정 거리로 색을 칠합니다. 어
 method-desc-fringe = 집합을 따라 어두운 선이 그려지고, 밝은 바탕의 색이 각 형태 둘레를 한 바퀴 돕니다. 색조가 많은 팔레트는 무지개 프린지가 됩니다.
 method-desc-stripe = 궤도 위 점들의 평균 각도로 색을 칠합니다. 집합의 모양을 따라가는 부드러운 줄무늬가 됩니다.
 method-desc-triangle = 궤도의 각 단계가 가능한 최소 크기와 최대 크기 사이 어디에 있는지로 색을 칠합니다. 바깥 전체에 고운 질감이 생깁니다.
-method-desc-trap = 궤도가 도형(점, 십자, 원)에 얼마나 가까이 오는지로 색을 칠합니다. 집합의 안쪽과 바깥쪽을 모두 칠합니다.
+method-desc-trap = 궤도가 도형에 얼마나 가까이 오는지로 색을 칠합니다. 집합의 안쪽과 바깥쪽을 모두 칠합니다.
 method-desc-decomposition = 각 궤도가 발산할 때의 각도로 색을 칠합니다. 각 탈출 띠가 셀로 나뉩니다.
-method-desc-orbit-shape = 각 궤도가 진행하며 그리는 모양으로 색을 칠합니다: 얼마나 날카롭게 꺾이는지, 어느 쪽으로 소용돌이치는지, 얼마나 넓은 면적을 둘러싸거나 쓸고 가는지, 또는 0에서 얼마나 떨어져 있는지를 화면의 범위에 맞춰 나타냅니다.
+method-desc-orbit-shape = 각 궤도가 진행하며 그리는 모양으로 색을 칠합니다: 얼마나 날카롭게 꺾이는지, 어느 쪽으로 소용돌이치는지, 얼마나 넓은 면적을 둘러싸거나 쓸고 가는지, 0에서 얼마나 떨어져 있는지, 또는 얼마나 먼 길을 가는지를 화면의 범위에 맞춰 나타냅니다.
 method-cost-recolors = 이 방법으로 바꾸면 화면을 바로 다시 칠합니다.
 method-cost-recalculates = 이 방법으로 바꾸면 화면을 다시 계산합니다.
 method-note-no-skip = 1e4×보다 깊으면 급수 근사나 BLA 없이 모든 반복을 계산합니다. 더 느립니다.

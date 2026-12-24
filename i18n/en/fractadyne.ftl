@@ -1460,8 +1460,8 @@ help-overview-what-is-text = For each pixel the program runs a formula such as z
 help-overview-can-do = What you can do
 help-overview-can-pan = Pan and zoom essentially without limit (position is exact at any depth).
 help-overview-can-families = Switch between 25 built-in fractal families (ten, and five of them at higher powers), your own formulas, Life and L-systems, and view any escape-time family except Newton as a Julia set.
-help-overview-can-recolor = Recolor with preset or custom gradients and several coloring methods.
-help-overview-can-lighting = Add 3D relief lighting and glowing boundary contours.
+help-overview-can-recolor = Recolor with a preset palette or a gradient of your own, by several coloring methods, outside the set and inside it.
+help-overview-can-lighting = Add 3D relief lighting, glowing boundary contours, edge shading and equipotential lines.
 help-overview-can-minibrots = Snap to minibrots, bookmark spots, and export high-resolution images.
 help-overview-can-autopilot = Let the auto-zoom autopilot dive toward detail on its own.
 help-overview-can-share = Share any spot as a small ".fdn" text snippet or file.
@@ -1536,7 +1536,7 @@ help-nav-redo = Redo.
 help-nav-goto = Navigate → "Go to location…" lets you read, type, paste, or copy the exact center and zoom (full precision, any depth). The center fields accept more than plain numbers: fractions like "1/3" and expressions built from pi, tau, e, sqrt and sin/cos/tan — so "-0.5 + 0.25*cos(pi/4)" is a valid coordinate. An expression is kept with the view and re-evaluated at the precision each depth needs, so a point entered that way stays exact no matter how far you zoom in (a rounded decimal eventually would not). A polar mode (offset + r ∠ θ, in degrees / radians / turns) composes one of these expressions for you. The full list of functions and constants, with examples, is the "Coordinate expressions" section of this help (the ? button in the dialog opens it). Navigate → Bookmarks saves and recalls locations.
 help-nav-exact-points = Navigate → "Exact points (expressions)" jumps to points defined exactly rather than by a rounded decimal — the roots of the main-cardioid bulbs, where each period-q bud attaches, written as cos/sin expressions. Because the expression travels with the view, you can zoom into one without it ever drifting off the point.
 help-nav-share = Navigate → "Share location…" captures the whole view — fractal, full-precision center, zoom, and coloring — as a compact ".fdn" snippet you can Copy, paste back and Apply, or Save/Load as a file, to reproduce a spot exactly (or send it to someone).
-help-nav-open = File → "Open view or location…" opens any of these directly: an exported PNG/EXR (its embedded view is restored), a ".fdn" location file, or a Kalles Fraktaler ".kfr".
+help-nav-open = File → "Open view or location…" opens any of these directly: an exported image (PNG, JPG, AVIF, GIF or EXR; its embedded view is restored), a ".fdn" location file, or a Kalles Fraktaler ".kfr".
 help-nav-finding = Finding detail
 help-nav-minibrots = Minibrots are tiny copies of the whole set hidden along the boundary. Center one roughly and press M (or Tools → "Find minibrot + zoom to it") to Newton-snap exactly onto its center, read its period, and zoom straight to its own scale — often many orders of magnitude in one step. If you are already deeper than the minibrot, only the center moves.
 help-nav-minimap = View → "Minimap overview" shows a small map of the whole set with a "you are here" marker and the current zoom depth; click the map to jump to a region.
@@ -1544,7 +1544,7 @@ help-nav-minimap = View → "Minimap overview" shows a small map of the whole se
 ## Help ▸ Coloring & options
 ## Names in quotation marks are the controls' own labels in the right-hand panel.
 
-help-options-intro = All of these live in the right-hand panel (and persist between sessions).
+help-options-intro = Most of these are in the right-hand panel, under "Quality", "Coloring" and "Effects", and are kept between sessions. Double-click a slider under "Coloring" or "Effects" to put it back to its default.
 help-options-palette = Palette
 help-options-palette-text = Palette chooses a preset gradient, your Custom one, or a two-color mode. Rest the pointer on a gradient in the list and the view shows it after a moment; it stays only if you choose it. "Edit gradient…" opens an editor on the gradient the view is showing, where each color stop has a color and a position (0–1); add stops, copy a preset to start from, or import a palette file. Cancel puts the palette back as it was.
 help-options-palette-browser = Color ▸ Browse palettes… (or the button beside the Palette list) shows the view in every palette at once. Each palette has tags: its colors, warm or cool, calm, lively or frantic, dark or light, smooth or banded — measured from its colors — and a theme and a purpose (analytical, built to read the structure, or aesthetic), given by hand. Click tags to see only the palettes that have all of them. Below the thumbnails, give your own saved gradients tags of their own.
@@ -1554,22 +1554,8 @@ help-options-duotone = Duotone maps the value to a smooth two-color ramp (Shadow
 help-options-cycle = Cycle sets how many times the gradient repeats across the iteration range (tighter or looser bands). Offset rotates the whole gradient.
 help-options-iter-div = "Divide iterations" divides the iteration count before it is colored, so the gradient repeats that many times more slowly than Cycle alone can make it. On a view whose escape counts climb by hundreds between neighboring pixels, every Cycle setting turns the gradient into moiré; dividing by 8 or so brings the structure out while keeping a fixed palette. Its tooltip says how many iterations one trip through the gradient takes. Smooth method only; it changes nothing under "Always fit range", which fits the palette to the view however the count is divided.
 help-options-normalize = "Normalize deep colors" fits the palette to the range of escape values actually present in the view. Deep views span hundreds of thousands of iterations, and without this a fixed cycle wraps the gradient thousands of times between neighboring pixels, turning correct detail into speckle. With the Orbit trap method, "Always fit range" spreads the palette over the trap's values on screen instead, which brings out a view whose orbits all keep about the same distance from the trap.
-help-options-log-scale = "Log color scale" spreads the palette by the logarithm of the escape value instead of linearly. Escape counts crowd toward the high end as you go deeper, so a linear fit spends most of the gradient on a thin shell hugging the boundary and leaves the rest nearly flat; the log scale opens that out, and keeps colors steadier through a zoom video as the range grows.
 help-options-animate = Animate cycles the colors over time — Forward, Reverse, or Ping-pong shift the offset; Random continuously synthesizes smoothly morphing, harmonious gradients. Speed controls cycles (or morphs) per second; "Shuffle gradient" rolls a new one in Random mode.
 help-options-method = Coloring method — how the data becomes color
-# The coloring methods, by the names the Coloring panel gives them, each with what it does.
-help-method-smooth = Smooth iteration
-help-method-smooth-text = Classic continuous bands by escape time.
-help-method-stripe = Stripe average
-help-method-stripe-text = Flowing bands from the orbit's angle (Stripe density slider).
-help-method-triangle = Triangle inequality
-help-method-triangle-text = Fine texture from where each step lands between bounds.
-help-method-trap = Orbit trap
-help-method-trap-text = Distance of the orbit to a shape (a point, lines, polygons, waves, a vibrating ring or polygon, ripples, a drum, an outline); colors interior too.
-help-method-distance = Distance estimate
-help-method-distance-text = Shades by nearness to the boundary.
-help-method-decomposition = Decomposition
-help-method-decomposition-text = Cells from the final escape angle.
 help-options-relief = 3D relief lighting
 help-options-relief-text = Shades the surface from the boundary's slope (the derivative) for an embossed, lit look. Light angle sets the direction; Relief sets strength (lower = sharper); "Rotate light" animates it. Mandelbrot, Multibrot and Phoenix only: the other families keep no derivative.
 help-options-glow = Distance glow
@@ -1577,7 +1563,7 @@ help-options-glow-text = Bright contour bands that densify into glowing filament
 help-options-quality = Quality & iterations
 help-options-quality-text = Iterations is the maximum number of steps before a pixel is treated as inside the set; "Auto-scale iterations with zoom" raises it automatically as you zoom (deeper detail needs more). Anti-alias supersamples still images (2×–8×) once the view settles, taming the fine exterior "dust".
 help-options-other = Other
-help-options-other-text = Zoom speed sets the continuous-zoom rate; the FPS cap limits frame rate; "Both, linked" shows a Mandelbrot set and its Julia set side by side (the cursor sets the Julia parameter live).
+help-options-other-text = "Zoom speed" sets the continuous-zoom rate. "Both, linked" shows a Mandelbrot set and its Julia set side by side (the cursor sets the Julia parameter live). File ▸ Settings… holds the app's own preferences, such as "Theme" and "Frame-rate cap".
 
 ## Help ▸ Fractals
 ## Fractal family names (Mandelbrot, Multibrot, Tricorn, Burning Ship, Celtic, Buffalo,
@@ -1700,7 +1686,7 @@ help-hardware-cpu-recommended = A modern 64-bit CPU with good single-core speed.
 help-hardware-memory = Memory
 help-hardware-memory-text = Deep references grow with depth (many iterations at high precision); huge exports hold tiles in RAM. 8 GB is comfortable for everyday exploring; 16 GB+ suits extreme depth and very large exports.
 help-hardware-checking = Checking your hardware
-help-hardware-diagnostics = Help → "Diagnostics…" runs the same tests the developers do, on your machine. "Run self-test" checks the mathematics and rendering against known-correct results in about fifteen seconds; "Run UI test" walks the interface and the live view at several zoom depths, capturing screenshots; "Run GPU arithmetic check" verifies the shader's double-float arithmetic on every graphics backend your machine offers, in a few seconds and with no window. Each runs as a separate process, so a test that upsets the graphics driver takes the test down rather than your session.
+help-hardware-diagnostics = Help → "Diagnostics…" runs the same tests the developers do, on your machine. "Run self-test" checks the mathematics and rendering against known-correct results in a few minutes; "Run UI test" walks the interface and the live view at several zoom depths, capturing screenshots; "Run GPU arithmetic check" verifies the shader's double-float arithmetic on every graphics backend your machine offers, in a few seconds and with no window. Each runs as a separate process, so a test that upsets the graphics driver takes the test down rather than your session.
 help-hardware-gpu-check = The GPU arithmetic check has no pass or fail — it records how your particular GPU and driver compute, and on some hardware (every NVIDIA card tried so far) it reports that the shader compiler discards part of the extended-precision arithmetic. That is a genuine finding we are trying to map across vendors, not a fault in your machine, so whatever it says, attaching it to a report genuinely helps.
 help-hardware-report = If something looks wrong, run the self-test and use "Attach to an issue report…": the report then carries a machine-validated result from your own hardware, which is far more useful than a description alone. One caveat worth knowing — the reference images were produced on one particular graphics card, and different GPUs legitimately compute slightly different pixels, so image comparisons are checked against a wider tolerance on other hardware and small differences there are expected rather than faults.
 help-hardware-notes = Notes
@@ -1788,7 +1774,7 @@ help-about-files-text = Your session (current view, coloring, and preferences), 
 # Tooltip of the copy button beside the folder's path.
 help-about-copy-path = Copy path
 # $command: a command typed in a terminal (it stays English).
-help-about-session = The session file is versioned; if it was written by a newer Fractadyne than can fully read it, the app loads it best-effort and warns you. To start completely fresh, use File ▸ Reset application state… (asks first), or run `{ $command }` from a terminal.
+help-about-session = The session file is versioned; if it was written by a newer Fractadyne than can fully read it, the app loads it best-effort and warns you. To start completely fresh, use File ▸ Settings… ▸ Reset application state… (asks first), or run `{ $command }` from a terminal.
 help-about-license = License
 # $licenses: the license expression (MIT OR Apache-2.0), which stays as written.
 help-about-license-text = { $licenses } — use under either license, at your option.
@@ -3439,7 +3425,7 @@ inside-basin-desc = How quickly each orbit settles onto its attracting cycle, as
 inside-period = Period
 inside-period-desc = The period of the cycle each orbit settles onto, one color of the inside palette for each period, so the bulbs and minibrots of each period share a color. Where an orbit settles too slowly to repeat within the iterations, at a bulb's edge, and in the deepest views, the inside keeps one color.
 inside-distance = Distance
-inside-distance-desc = How far each point lies from the edge of the bulb or minibrot it is in, through the inside palette: bands that follow each component's shape in toward its middle. Found where the period is: where an orbit settles too slowly to repeat within the iterations, at a bulb's edge, and in the deepest views, the inside keeps one color. For such a formula, how far each point lies from the edge of its basin.
+inside-distance-desc = How far each point lies from the edge of the bulb or minibrot it is in, through the inside palette: bands that follow each component's shape in toward its middle. Found where the period is: where an orbit settles too slowly to repeat within the iterations, at a bulb's edge, and in the deepest views, the inside keeps one color. For a custom formula whose own test stops an orbit that settles (Newton's method, Nova, Magnet), how far each point lies from the edge of its basin.
 inside-shape = Orbit shape
 inside-shape-desc = Each orbit's shape, as the Orbit shape method measures it outside (its Shape and Tail only settings), through the inside palette, spread over the inside's own range. With Path length: rings in the main cardioid by how far each orbit travels before it settles; in the bulbs, where orbits never stop moving, the iteration limit sets the length.
 # Hover text of the inside's Orbit shape choice, grayed while another coloring method is in use.
@@ -4467,9 +4453,9 @@ method-desc-distance = Colors by the estimated distance to the set, so the thinn
 method-desc-fringe = Dark lines along the set on a light field whose colors turn once around every feature; a palette of many hues gives a rainbow fringe.
 method-desc-stripe = Colors by the average angle of the orbit's points: soft stripes that follow the set's shape.
 method-desc-triangle = Colors by where each step of the orbit falls between its smallest and largest possible size: a fine texture across the outside.
-method-desc-trap = Colors by how close the orbit comes to a shape (a point, a cross or a circle), inside the set as well as outside.
+method-desc-trap = Colors by how close the orbit comes to a shape, inside the set as well as outside.
 method-desc-decomposition = Colors by the angle at which each orbit escapes, which splits every escape band into cells.
-method-desc-orbit-shape = Colors by the shape each orbit draws as it runs: how sharply it turns, which way it swirls, how much area it encloses or sweeps, or how far from 0 it stays, fitted to the range on screen.
+method-desc-orbit-shape = Colors by the shape each orbit draws as it runs: how sharply it turns, which way it swirls, how much area it encloses or sweeps, how far from 0 it stays, or how far it travels, fitted to the range on screen.
 method-cost-recolors = Switching to it recolors the view at once.
 method-cost-recalculates = Switching to it calculates the view again.
 method-note-no-skip = Past 1e4×, every step is calculated, with no series approximation or BLA: slower.

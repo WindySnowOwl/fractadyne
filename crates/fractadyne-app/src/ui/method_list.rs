@@ -105,8 +105,8 @@ pub(crate) fn group_label(g: MethodGroup) -> String {
     }
 }
 
-/// What a method shows, one sentence.
-fn method_description(m: ColorMethod) -> String {
+/// What a method shows, one sentence: in its tooltip here and in Help.
+pub(crate) fn method_description(m: ColorMethod) -> String {
     match m {
         ColorMethod::Smooth => tr!(method_desc_smooth),
         ColorMethod::Stripe => tr!(method_desc_stripe),
@@ -423,14 +423,7 @@ impl FractadyneApp {
     /// An Inside choice's tooltip: what it shows, then what choosing it does to the frame on screen.
     fn inside_tooltip(&self, ui: &mut egui::Ui, m: crate::InteriorMode) {
         ui.set_max_width(340.0);
-        ui.label(match m {
-            crate::InteriorMode::Solid => tr!(inside_solid_desc),
-            crate::InteriorMode::Trap => tr!(inside_trap_desc),
-            crate::InteriorMode::Basin => tr!(inside_basin_desc),
-            crate::InteriorMode::Period => tr!(inside_period_desc),
-            crate::InteriorMode::Distance => tr!(inside_distance_desc),
-            crate::InteriorMode::Shape => tr!(inside_shape_desc),
-        });
+        ui.label(inside_description(m));
         match self.inside_switch_cost(m) {
             SwitchCost::InUse => {}
             SwitchCost::Recolors => {
@@ -440,6 +433,18 @@ impl FractadyneApp {
                 ui.label(egui::RichText::new(tr!(method_cost_recalculates)).small());
             }
         }
+    }
+}
+
+/// What an Inside choice shows: in its tooltip here and in Help.
+pub(crate) fn inside_description(m: crate::InteriorMode) -> String {
+    match m {
+        crate::InteriorMode::Solid => tr!(inside_solid_desc),
+        crate::InteriorMode::Trap => tr!(inside_trap_desc),
+        crate::InteriorMode::Basin => tr!(inside_basin_desc),
+        crate::InteriorMode::Period => tr!(inside_period_desc),
+        crate::InteriorMode::Distance => tr!(inside_distance_desc),
+        crate::InteriorMode::Shape => tr!(inside_shape_desc),
     }
 }
 

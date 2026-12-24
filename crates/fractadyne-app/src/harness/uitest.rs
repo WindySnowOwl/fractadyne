@@ -46,6 +46,10 @@ enum Screen {
     /// Help opened AT the coordinate-expression reference — the section the Go-to dialog's `?`
     /// jumps to, and the one page whose tables are rendered from core data rather than prose.
     HelpExpressions,
+    /// Help opened at the coloring page, which is built from the controls' own labels and
+    /// tooltips: its top, and its end.
+    HelpColoring,
+    HelpColoringEnd,
     /// Help opened at the fractals page, scrolled to its end: the masses.
     HelpMasses,
     /// Help opened at the credits, scrolled to their end (the newest ones).
@@ -2390,6 +2394,8 @@ fn build_steps() -> Vec<Step> {
         screen("minimap", Screen::Minimap),
         screen("help", Screen::Help),
         screen("help-expressions", Screen::HelpExpressions),
+        screen("help-coloring", Screen::HelpColoring),
+        screen("help-coloring-end", Screen::HelpColoringEnd),
         screen("help-masses", Screen::HelpMasses),
         screen("help-acknowledgments", Screen::HelpAcknowledgments),
         screen("welcome", Screen::Welcome),
@@ -7685,7 +7691,8 @@ impl FractadyneApp {
             | Screen::AnimatingLife | Screen::ExtrasPlain | Screen::ExtrasOn | Screen::ExtrasOff
             | Screen::ExtrasBackOn | Screen::ExtrasAnimations | Screen::ExtrasLife | Screen::ExtrasDropped
             | Screen::ExtrasPalette | Screen::Menu(..) | Screen::MenuSwitch | Screen::MenuCommand
-            | Screen::PanelSectionsKept | Screen::HelpExpressions | Screen::HelpMasses
+            | Screen::PanelSectionsKept | Screen::HelpExpressions | Screen::HelpColoring
+            | Screen::HelpColoringEnd | Screen::HelpMasses
             | Screen::HelpAcknowledgments | Screen::Welcome | Screen::SecondDevicePrompt
             | Screen::IterationQuarantine | Screen::Bookmarks | Screen::BenchConfig | Screen::BenchResults
             | Screen::Gallery | Screen::Goto | Screen::GotoError | Screen::SnapshotChoice

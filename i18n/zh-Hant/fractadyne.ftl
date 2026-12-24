@@ -370,7 +370,7 @@ menu-tools-play-tour-hover = 選擇要播放的導覽腳本。工具列的 ▶ �
 menu-tools-tour-from-view = 從目前畫面建立導覽…
 menu-tools-tour-from-view-hover = 建立一段從完整畫面一路放大到目前畫面的導覽：可加上字幕並設定下潛的時間長度。存成導覽腳本（.toml），可以編輯、播放或算繪。
 menu-tools-render-tour = 算繪導覽…
-menu-tools-render-tour-hover = 在獨立的處理程序中，將載入的導覽算繪成 PNG 影格序列（也可選擇另外輸出 mp4）。
+menu-tools-render-tour-hover = 在獨立的處理程序中，將載入的導覽算繪成 PNG 影格序列（也可選擇另外輸出 mp4）。每個影格都單獨算繪，因此導覽可以平移、跟隨關鍵影格，並使用任何碎形與著色。
 menu-tools-render-zoom-video = 算繪縮放影片…
 menu-tools-render-zoom-video-hover = 將從整個集合直線下潛到目前畫面的過程算繪成影片。下潛過程只計算一次，每個影格都由它組成，因此通常比「算繪導覽」快上好幾倍，但只能直線放大。
 menu-tools-close-player = 關閉導覽播放器
@@ -1427,8 +1427,8 @@ help-overview-what-is-text = 對每個像素，程式會從零開始，一再執
 help-overview-can-do = 你可以做什麼
 help-overview-can-pan = 幾乎無限制地平移與縮放（在任何深度下位置都是精確的）。
 help-overview-can-families = 在 25 種內建碎形族（十種，其中五種另有更高次方的版本）、你自己的公式、生命遊戲與 L 系統之間切換，並可將 Newton 以外的任何逃逸時間族以 Julia 集合檢視。
-help-overview-can-recolor = 使用預設或自訂的漸層，以及多種著色方法重新上色。
-help-overview-can-lighting = 加上 3D 浮雕光影與發光的邊界等高線。
+help-overview-can-recolor = 使用預設的調色盤或你自己的漸層，以多種著色方法為集合的外部與內部重新上色。
+help-overview-can-lighting = 加上 3D 浮雕光影、發光的邊界等高線、邊緣著色與等勢線。
 help-overview-can-minibrots = 吸附到迷你 Mandelbrot、將地點加入書籤，並匯出高解析度影像。
 help-overview-can-autopilot = 讓自動縮放的自動駕駛自行朝細節下潛。
 help-overview-can-share = 將任何地點分享為小小的「.fdn」文字片段或檔案。
@@ -1503,7 +1503,7 @@ help-nav-redo = 重做。
 help-nav-goto = 「瀏覽 → 前往位置…」可讓你讀取、輸入、貼上或複製精確的中心與縮放（全精度、任何深度）。中心欄位接受的不只是單純的數字：像「1/3」這樣的分數，以及由 pi、tau、e、sqrt 與 sin/cos/tan 組成的運算式，因此「-0.5 + 0.25*cos(pi/4)」是有效的座標。運算式會與畫面一起保存，並以每個深度所需的精度重新計算，因此以這種方式輸入的點，不論放大多深都會保持精確（四捨五入的小數最終做不到）。極座標模式（位移 + r ∠ θ，單位為度／弧度／圈）會替你組出這樣的運算式。完整的函數與常數清單及範例，請見本說明的「座標運算式」一節（對話方塊中的 ? 按鈕會開啟它）。「瀏覽 → 書籤」可以儲存及叫出位置。
 help-nav-exact-points = 「瀏覽 → 精確點（運算式）」會跳到以精確方式定義、而非以四捨五入的小數定義的點：主心形區各個圓盤的根點，也就是每個週期 q 芽苞附著的地方，以 cos/sin 運算式表示。由於運算式會隨畫面一起保存，你可以放大其中任何一點，而永遠不會偏離該點。
 help-nav-share = 「瀏覽 → 分享位置…」會擷取整個畫面（碎形、全精度中心、縮放與著色），存成精簡的「.fdn」片段，你可以「複製」、貼回後「套用」，或以檔案「儲存」／「載入」，以精確重現某個地點（或傳送給別人）。
-help-nav-open = 「檔案 → 開啟畫面或位置…」可直接開啟以下任何一種：匯出的 PNG/EXR（會還原其中嵌入的畫面）、「.fdn」位置檔，或 Kalles Fraktaler 的「.kfr」。
+help-nav-open = 「檔案 → 開啟畫面或位置…」可直接開啟以下任何一種：匯出的影像（PNG、JPG、AVIF、GIF 或 EXR；會還原其中嵌入的畫面）、「.fdn」位置檔，或 Kalles Fraktaler 的「.kfr」。
 help-nav-finding = 尋找細節
 help-nav-minibrots = 迷你 Mandelbrot 是隱藏在邊界上、整個集合的微小複製品。將其中一個大致置中，然後按 M（或「工具 → 尋找迷你 Mandelbrot 並縮放至該處」），就能以牛頓法精確吸附到它的中心、讀出它的週期，並直接縮放到它本身的尺度，往往一步就跨越許多個數量級。如果你已經比該迷你 Mandelbrot 更深，就只會移動中心。
 help-nav-minimap = 「檢視 → 小地圖總覽」會顯示整個集合的小地圖，附有「你在這裡」標記與目前的縮放深度；按一下地圖即可跳到該區域。
@@ -1511,40 +1511,26 @@ help-nav-minimap = 「檢視 → 小地圖總覽」會顯示整個集合的小�
 ## Help ▸ Coloring & options
 ## Names in quotation marks are the controls' own labels in the right-hand panel.
 
-help-options-intro = 這些設定全都在右側面板中（而且會在工作階段之間保留）。
+help-options-intro = 這些設定大多在右側面板的「品質」、「著色」與「效果」中，並會在工作階段之間保留。按兩下「著色」或「效果」中的滑桿，即可恢復預設值。
 help-options-palette = 調色盤
-help-options-palette-text = 「調色盤」可選擇預設漸層、你的自訂漸層或雙色模式。「編輯漸層…」會開啟編輯器，其中每個色標都有色彩與位置（0–1）；你可以新增色標、複製一個預設集作為起點，或匯入調色盤檔。
+help-options-palette-text = 「調色盤」可選擇預設漸層、你的自訂漸層或雙色模式。將指標停在清單中的某個漸層上，片刻後畫面就會以它顯示；只有選取它才會保留。「編輯漸層…」會開啟編輯器，載入畫面目前顯示的漸層，其中每個色標都有色彩與位置（0–1）；你可以新增色標、複製一個預設集作為起點，或匯入調色盤檔。「取消」會還原原本的調色盤。
 help-options-palette-browser = 色彩 ▸ 瀏覽調色盤…（或調色盤清單旁的按鈕）會同時以所有調色盤顯示目前檢視。每個調色盤都有標籤：它的顏色、暖色調或冷色調、平靜、活潑或狂亂、暗色或亮色、平滑或條帶（這些由顏色測得），以及手動指定的主題和用途（分析用，便於讀出結構；或觀賞用）。點選標籤可只顯示同時具有這些標籤的調色盤。在縮圖下方，可以為你儲存的漸層加上自己的標籤。
 help-options-paste = 漸層編輯器中的「貼上…」可匯入你在別處找到的調色盤。它接受開頭有或沒有 # 的十六進位色彩（#ff8800、ff8800，或簡寫的 #f80），以及單純的 0–255 RGB 三元組，例如「255 136 0」，也就是 Fractint 與 Kalles Fraktaler .map 檔案所用的格式，以逗號、空格或換行分隔。最多保留 256 個色彩；更長的清單會平均取樣成 256 個，並保留第一個與最後一個，讓漸層的形狀得以保留。
 help-options-import-map = 旁邊的「匯入 ▸ .map…」可載入 Fractint 或 Kalles Fraktaler 的 .map 調色盤檔。這類檔案是以疊代次數為索引的查找表，項目之間不混合，而由此產生的生硬色階，正是經典 Fractint 風格的組成；因此它們就是以這種方式匯入，並附有「硬邊色帶」核取方塊，可改將同樣的色彩混合成平滑的漸層。Fractint 本身的檔案儲存的是乘以四的 6 位元色彩值，因此它們的白色是 252 而不是 255；Fractadyne 在匯入時會說明這一點，並完全依原樣保留數值，因為 Fractint 本身儲存的影像也帶有同樣的 252。
 help-options-duotone = 「雙色調」將數值對應到平滑的雙色漸層（陰影 → 亮部）。「二元（集合）」是平面的雙色畫面：集合內的點用一種純色，集合外用另一種，沒有漸層，這是看清集合形狀最清楚的方式。
 help-options-cycle = 「循環」設定漸層在疊代範圍內重複的次數（色帶更密或更疏）。「位移」會旋轉整個漸層。
 help-options-iter-div = 「疊代除數」在著色前先將疊代次數相除，讓漸層重複的速度放慢相應的倍數，慢於單靠「循環」所能做到的程度。在逃逸次數於相鄰像素之間以數百遞增的畫面上，任何「循環」設定都會把漸層變成摩爾紋；除以 8 左右就能讓結構顯現出來，同時維持固定的調色盤。它的提示說明會告訴你漸層循環一次需要多少次疊代。僅適用於平滑方法；在「一律貼合範圍」下它不會有作用，因為無論疊代次數如何相除，調色盤都會貼合畫面。
-help-options-normalize = 「正規化深層色彩」會讓調色盤貼合畫面中實際存在的逃逸值範圍。深層畫面橫跨數十萬次疊代，如果沒有這個選項，固定的循環會在相鄰像素之間讓漸層繞上數千圈，把正確的細節變成斑點雜訊。
-help-options-log-scale = 「對數色階」依逃逸值的對數而非線性地分配調色盤。越深入，逃逸次數就越集中在高端，因此線性對應會把大部分漸層花在緊貼邊界的一層薄殼上，其餘部分則幾乎一片平坦；對數色階會把它展開，並讓縮放影片在範圍擴大時，色彩保持得更穩定。
+help-options-normalize = 「正規化深層色彩」會讓調色盤貼合畫面中實際存在的逃逸值範圍。深層畫面橫跨數十萬次疊代，如果沒有這個選項，固定的循環會在相鄰像素之間讓漸層繞上數千圈，把正確的細節變成斑點雜訊。使用軌道陷阱方法時，「一律貼合範圍」會改為讓調色盤鋪滿畫面上陷阱值的範圍，使所有軌道與陷阱的距離都差不多的畫面顯現出來。
 help-options-animate = 「動畫」讓色彩隨時間循環：「正向」、「反向」或「來回」會移動位移量；「隨機漸層」則持續合成平滑變形、色彩和諧的漸層。「速度」控制每秒的循環（或變形）次數；「重新產生漸層」在隨機模式下會換上一個新的漸層。
 help-options-method = 著色方法：資料如何變成色彩
-# The coloring methods, by the names the Coloring panel gives them, each with what it does.
-help-method-smooth = 平滑疊代
-help-method-smooth-text = 依逃逸時間形成的經典連續色帶。
-help-method-stripe = 條紋平均
-help-method-stripe-text = 由軌道角度形成的流動色帶（「條紋密度」滑桿）。
-help-method-triangle = 三角不等式
-help-method-triangle-text = 由每一步落在上下界之間的位置所形成的細緻紋理。
-help-method-trap = 軌道陷阱
-help-method-trap-text = 軌道到某個形狀（點、直線、多邊形、波、振動圓環或多邊形、漣漪、鼓膜、輪廓）的距離；也會為內部著色。
-help-method-distance = 距離估計
-help-method-distance-text = 依與邊界的接近程度著色。
-help-method-decomposition = 分解
-help-method-decomposition-text = 由最終逃逸角度形成的格子。
 help-options-relief = 3D 浮雕光影
-help-options-relief-text = 依邊界的斜率（導數）為表面著色，呈現浮雕、受光的效果。「光線角度」設定方向；「浮雕」設定強度（越低越銳利）；「旋轉光源」會讓它動起來。僅限全純族（Mandelbrot／Multibrot）。
+help-options-relief-text = 依邊界的斜率（導數）為表面著色，呈現浮雕、受光的效果。「光線角度」設定方向；「浮雕」設定強度（越低越銳利）；「旋轉光源」會讓它動起來。僅限 Mandelbrot、Multibrot 與 Phoenix：其他族不保留導數。
 help-options-glow = 距離光暈
 help-options-glow-text = 明亮的等高色帶，在邊界附近變密，成為發光的細絲。「光暈」是混合量，「條帶寬度」是間距，「光暈動畫」會讓它們流動。
 help-options-quality = 品質與疊代
 help-options-quality-text = 「疊代次數」是像素被視為在集合內之前的最大步數；「疊代次數隨縮放自動調整」會在你縮放時自動提高它（更深的細節需要更多疊代）。「反鋸齒」會在畫面穩定下來後，對靜態影像進行超取樣（2×–8×），抑制外部細微的「塵點」。
 help-options-other = 其他
-help-options-other-text = 「縮放速度」設定連續縮放的速率；「影格速率上限」限制影格速率；「並列（連動）」會並排顯示 Mandelbrot 集合及其 Julia 集合（游標會即時設定 Julia 參數）。
+help-options-other-text = 「縮放速度」設定連續縮放的速率。「並列（連動）」會並排顯示 Mandelbrot 集合及其 Julia 集合（游標會即時設定 Julia 參數）。「檔案 ▸ 設定…」中是程式本身的偏好設定，例如「主題」與「影格速率上限」。
 
 ## Help ▸ Fractals
 ## Fractal family names (Mandelbrot, Multibrot, Tricorn, Burning Ship, Celtic, Buffalo,
@@ -1666,7 +1652,7 @@ help-hardware-cpu-recommended = 單核心速度良好的現代 64 位元 CPU。
 help-hardware-memory = 記憶體
 help-hardware-memory-text = 深層參考軌道會隨深度增長（高精度下的大量疊代）；超大型匯出會將圖塊保存在 RAM 中。8 GB 足以應付日常探索；16 GB 以上適合極深的深度與非常大的匯出。
 help-hardware-checking = 檢查你的硬體
-help-hardware-diagnostics = 「說明 → 診斷…」會在你的電腦上執行與開發者相同的測試。「執行自我測試」會在大約十五秒內，將數學運算與算繪結果與已知正確的結果比對；「執行介面測試」會在數個縮放深度下走過介面與即時畫面，並擷取螢幕截圖；「執行 GPU 算術檢查」會在你的電腦提供的每一種圖形後端上，驗證著色器的雙浮點數算術，只需幾秒鐘，也不會開啟視窗。每項測試都在獨立的處理程序中執行，因此讓圖形驅動程式出問題的測試只會讓測試本身結束，而不會影響你的工作階段。
+help-hardware-diagnostics = 「說明 → 診斷…」會在你的電腦上執行與開發者相同的測試。「執行自我測試」會在幾分鐘內，將數學運算與算繪結果與已知正確的結果比對；「執行介面測試」會在數個縮放深度下走過介面與即時畫面，並擷取螢幕截圖；「執行 GPU 算術檢查」會在你的電腦提供的每一種圖形後端上，驗證著色器的雙浮點數算術，只需幾秒鐘，也不會開啟視窗。每項測試都在獨立的處理程序中執行，因此讓圖形驅動程式出問題的測試只會讓測試本身結束，而不會影響你的工作階段。
 help-hardware-gpu-check = GPU 算術檢查沒有通過或失敗之分：它記錄的是你這張 GPU 與驅動程式的計算方式，而在某些硬體上（目前試過的每一張 NVIDIA 顯示卡），它會回報著色器編譯器捨棄了部分擴充精度的算術。這是我們正試著在各家廠商之間釐清的真實發現，而不是你電腦的故障，因此不論結果如何，將它附加到回報中都真的很有幫助。
 help-hardware-report = 如果有東西看起來不對，請執行自我測試並使用「附加到問題回報…」：這樣回報就會帶有在你自己的硬體上經機器驗證的結果，遠比單純的描述有用。有一點值得注意：參考影像是在某一張特定的顯示卡上產生的，而不同的 GPU 本來就會算出略有不同的像素，因此在其他硬體上，影像比對會以較寬的容許誤差檢查，那裡出現的小差異是預期中的，並不是故障。
 help-hardware-notes = 備註
@@ -1754,7 +1740,7 @@ help-about-files-text = 你的工作階段（目前畫面、著色與偏好設�
 # Tooltip of the copy button beside the folder's path.
 help-about-copy-path = 複製路徑
 # $command: a command typed in a terminal (it stays English).
-help-about-session = 工作階段檔案有版本編號；如果它是由較新版的 Fractadyne 寫入、此版本無法完整讀取，程式會盡力載入並警告你。若要完全重新開始，請使用「檔案 ▸ 重設應用程式狀態…」（會先詢問），或在終端機中執行 `{ $command }`。
+help-about-session = 工作階段檔案有版本編號；如果它是由較新版的 Fractadyne 寫入、此版本無法完整讀取，程式會盡力載入並警告你。若要完全重新開始，請使用「檔案 ▸ 設定… ▸ 重設應用程式狀態…」（會先詢問），或在終端機中執行 `{ $command }`。
 help-about-license = 授權
 # $licenses: the license expression (MIT OR Apache-2.0), which stays as written.
 help-about-license-text = { $licenses }：你可以自行選擇依其中任一授權使用。
@@ -2498,7 +2484,7 @@ tour-render-resume = 繼續被中斷的算繪
 tour-render-resume-hover = 保留輸出資料夾中已有的影格，只算繪缺少的部分。最新的影格會先被檢查，如果不完整就捨棄（算繪中斷時正在寫入的就是那個影格），並往回檢查，直到找到完好的影格為止；含有不同尺寸影格的資料夾會被拒絕，而不會混入這個序列。
 # $count: this machine's graphics cards.
 tour-render-all-gpus = 使用所有顯示卡（{ $count }）
-tour-render-all-gpus-hover = 透過這台電腦上的算繪農場（--gpus all），同時在這台電腦的每一張顯示卡上算繪。影格、其名稱、「繼續被中斷的算繪」與 mp4 都與單張顯示卡時相同；整個導覽都會算繪，但依照農場自己的順序。不同型號的顯示卡在少數像素上會略有差異：停留的鏡頭與溶接會保持在同一張顯示卡上。
+tour-render-all-gpus-hover = 透過這台電腦上的算繪農場（--gpus all），同時在這台電腦的每一張顯示卡上算繪。影格、其名稱、「繼續被中斷的算繪」與 mp4 都與單張顯示卡時相同；整個導覽都會算繪，依順序或「最深優先」（農場會分發一段段連續的影格；不提供「漸進式」）。不同型號的顯示卡在少數像素上會略有差異：停留的鏡頭與溶接會保持在同一張顯示卡上。
 tour-render-order = 算繪順序
 tour-render-sequential = 依序
 tour-render-sequential-hover = 依順序算繪影格 0、1、2、…（預設）。
@@ -3248,7 +3234,7 @@ inside-basin-desc = 每條軌道落入其吸引週期軌道的快慢，以內部
 inside-period = 週期
 inside-period-desc = 每條軌道最終落入的週期軌道的週期，每個週期對應內部調色盤中的一種顏色，因此同一週期的圓盤與迷你 Mandelbrot 顏色相同。在軌道收斂太慢而無法在疊代次數內重複的地方、圓盤的邊緣，以及最深的畫面中，內部會保持單一顏色。
 inside-distance = 距離
-inside-distance-desc = 每個點離它所在的圓盤或迷你 Mandelbrot 邊緣有多遠，透過內部調色盤顯示：順著每個分量的形狀向中心排列的色帶。在能求出週期的地方求出：在軌道收斂太慢而無法在疊代次數內重複的地方、圓盤的邊緣，以及最深的畫面中，內部會保持單一顏色。對於這樣的公式，表示每個點離其吸引盆邊緣有多遠。
+inside-distance-desc = 每個點離它所在的圓盤或迷你 Mandelbrot 邊緣有多遠，透過內部調色盤顯示：順著每個分量的形狀向中心排列的色帶。在能求出週期的地方求出：在軌道收斂太慢而無法在疊代次數內重複的地方、圓盤的邊緣，以及最深的畫面中，內部會保持單一顏色。對於自身判定會停止趨於穩定的軌道的自訂公式（牛頓法、Nova、Magnet），表示每個點離其吸引盆邊緣有多遠。
 inside-shape = 軌道形狀
 inside-shape-desc = 每條軌道的形狀，依軌道形狀方法在外部的測量方式（其形狀與僅尾段設定），以內部調色盤著色，鋪滿內部本身的取值範圍。選路徑長度時：主心形區內出現環紋，取決於每條軌道在穩定之前走了多遠；在軌道永不停止運動的圓盤中，由疊代上限決定長度。
 # Hover text of the inside's Orbit shape choice, grayed while another coloring method is in use.
@@ -3302,6 +3288,8 @@ panel-fit-range-hover =
     即使畫面沒有混疊，也將調色盤重新對應到畫面量測到的逃逸範圍；上方的核取方塊只有在密集區域原本會看起來像斑點雜訊時，才會重新對應。
 
     當你希望調色盤涵蓋螢幕上的內容，而不是為了修正雜訊時，請使用這個選項。它仍然需要量測，因此在畫面穩定下來之前的一兩刻不會有作用，在完全沒有逃逸像素的畫面上也完全沒有作用。
+
+    使用軌道陷阱方法時，它會改為讓調色盤鋪滿陷阱本身的值：從最接近陷阱的軌道，到始終離得最遠的軌道（兩端各去掉最極端的 0.5%）。這樣，所有軌道與陷阱的距離都差不多、否則只顯示為一片單色的畫面也能顯現出來。
 # The palette map's curve (coloring plan C2): a list indented under "Always fit range" (in the Color menu, a submenu), its tooltip, and its tooltip while grayed (no normalization). Log is what the former "Log color scale" checkbox did.
 panel-scale = 刻度
 panel-scale-hover =
@@ -3309,14 +3297,14 @@ panel-scale-hover =
 
     範圍嚴重偏斜時，即使選線性也會採用對數。
 panel-scale-off-hover = 調色盤貼合視圖範圍後生效：請開啟「正規化深層色彩」或「一律貼合範圍」。
-panel-scale-method-hover = 刻度決定調色盤如何貼合逃逸次數或軌道陷阱的值，因此適用於平滑疊代和軌道陷阱。
+panel-scale-method-hover = 刻度決定調色盤如何貼合逃逸次數、軌道陷阱的值或軌道的形狀，因此適用於平滑疊代、軌道陷阱和軌道形狀。
 panel-scale-trap-off-hover = 使用軌道陷阱時，「一律貼合範圍」將調色盤貼合到陷阱的值後，刻度才生效。
 panel-equalize = 均衡
 panel-equalize-hover =
     依逃逸次數的各個區間佔畫面的多少來鋪開調色盤，使每種顏色涵蓋畫面中大致相同的份額（直方圖著色）。當一種顏色淹沒畫面、細節擠在其他顏色的一條窄帶裡時使用。
 
     0% 時只由刻度曲線安放顏色。100% 時，集合旁像素很少的細絲可能變成同一種顏色；稍低一些可保留它們。
-panel-equalize-method-hover = 均衡鋪開的是逃逸次數或軌道陷阱的值，因此適用於平滑疊代和軌道陷阱。
+panel-equalize-method-hover = 均衡鋪開的是逃逸次數、軌道陷阱的值或軌道的形狀，因此適用於平滑疊代、軌道陷阱和軌道形狀。
 panel-equalize-trap-off-hover = 使用軌道陷阱時，「一律貼合範圍」將調色盤貼合到陷阱的值後，均衡才生效。
 # The curves the Scale list offers.
 transfer-linear = 線性
@@ -3370,7 +3358,7 @@ panel-anti-alias-hover = 靜態影像的超取樣（在畫面穩定下來後套�
 ## The control panel: Effects
 
 panel-relief-lighting = 3D 浮雕光影
-panel-relief-lighting-hover = 利用距離估計的斜率為表面著色，呈現浮雕、受光的效果。（全純族：Mandelbrot / Multibrot。）
+panel-relief-lighting-hover = 利用距離估計的斜率為表面著色，呈現浮雕、受光的效果。（Mandelbrot、Multibrot 與 Phoenix。）
 panel-light-angle = 光線角度
 panel-light-angle-dial-hover = 太陽表示光從哪裡來，箭頭表示光照的方向。在圓盤上按一下或拖曳即可移動光源。
 panel-relief = 浮雕
@@ -3392,7 +3380,7 @@ panel-rotate-light-hover = 讓光線方向隨時間旋轉。
 panel-light-spin-speed = 速度
 panel-light-spin-speed-hover = 光線旋轉的快慢：每秒轉動的整圈數。
 panel-distance-glow = 距離光暈
-panel-distance-glow-hover = 明亮的距離估計等高色帶，在邊界附近變密，成為發光的細絲。（全純族。）
+panel-distance-glow-hover = 明亮的距離估計等高色帶，在邊界附近變密，成為發光的細絲。（Mandelbrot、Multibrot 與 Phoenix。）
 panel-glow = 光暈
 panel-band-width = 條帶寬度
 panel-band-width-hover = 距離等高線的間距（每條帶的八度數）。
@@ -3402,7 +3390,7 @@ panel-glow-flow-speed = 速度
 panel-glow-flow-speed-hover = 光暈色帶流動的快慢：每秒的週期數。
 # Edge shading (coloring plan C3), in Effects: a color laid along the set's edge that fades out with the distance from it. The checkbox and its tooltip, then its rows: Width (in screen pixels), Strength, Curve (a list), Color (a swatch) and the "Inside color" checkbox beside it.
 panel-edge-shading = 邊緣著色
-panel-edge-shading-hover = 把集合附近的顏色染向一種隨距離淡去的顏色：沿每根細絲畫出暗線，像鋼筆畫。（曼德博、多重曼德博和鳳凰。）
+panel-edge-shading-hover = 把集合附近的顏色染向一種隨距離淡去的顏色：沿每根細絲畫出暗線，像鋼筆畫。（Mandelbrot、Multibrot 與 Phoenix。）
 panel-edge-width = 寬度
 panel-edge-width-hover = 著色從集合延伸多遠，以螢幕像素計：在任何縮放、任何抗鋸齒級別下都相同。
 panel-edge-strength = 強度
@@ -3420,7 +3408,7 @@ panel-edge-inside = 內部顏色
 panel-edge-inside-hover = 改為染向內部的顏色：集合的邊緣隨之融入集合，即使不開抗鋸齒也會變得平滑（試試寬度 1 和線性）。
 
 panel-equipotentials = 等勢線
-panel-equipotentials-hover = 像地圖上的等高線一樣，沿逃逸次數相等的位置畫線。在數值間隔拉開的地方會加入更細的線，因此在任何深度下，線條在螢幕上的間距都大致相同。（曼德博、多重曼德博和鳳凰。）
+panel-equipotentials-hover = 像地圖上的等高線一樣，沿逃逸次數相等的位置畫線。在數值間隔拉開的地方會加入更細的線，因此在任何深度下，線條在螢幕上的間距都大致相同。（Mandelbrot、Multibrot 與 Phoenix。）
 panel-equipotential-rays = 外射線
 panel-equipotential-rays-hover = 繪製外射線：從集合向外延伸、與等勢線相交的線。與等勢線一起構成近似正方形小格的網格；沒有等勢線時只繪製射線。使用下面的設定。開啟時檢視會重新計算一次。（Mandelbrot、Multibrot 和 Phoenix。）
 panel-equipotential-spacing = 間距
@@ -4205,9 +4193,9 @@ method-desc-distance = 依到集合的估計距離著色，在任何深度都能
 method-desc-fringe = 沿集合的深色線條，襯在淺色底上，底色繞每個形狀轉一圈；色調豐富的調色盤會形成彩虹彩邊。
 method-desc-stripe = 依軌道上各點的平均角度著色：順著集合形狀的柔和條紋。
 method-desc-triangle = 依軌道每一步落在其可能的最小與最大大小之間的位置著色：整個外部呈現細緻的紋理。
-method-desc-trap = 依軌道離某個形狀（點、十字或圓）有多近著色，集合內外都會著色。
+method-desc-trap = 依軌道離某個形狀有多近著色，集合內外都會著色。
 method-desc-decomposition = 依每條軌道逃逸時的角度著色，把每條逃逸帶分成小格。
-method-desc-orbit-shape = 依每條軌道在執行時畫出的形狀著色：它轉彎有多急、往哪個方向迴旋、圍出或掃過多少面積，或離 0 有多遠，並貼合螢幕上的範圍。
+method-desc-orbit-shape = 依每條軌道在執行時畫出的形狀著色：它轉彎有多急、往哪個方向迴旋、圍出或掃過多少面積、離 0 有多遠，或走過多長的路程，並貼合螢幕上的範圍。
 method-cost-recolors = 切換到此方法會立即重新著色視圖。
 method-cost-recalculates = 切換到此方法會重新計算視圖。
 method-note-no-skip = 超過 1e4× 後會計算每一次疊代，不使用級數近似或 BLA：更慢。

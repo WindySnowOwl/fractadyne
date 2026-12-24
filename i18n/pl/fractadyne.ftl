@@ -376,7 +376,7 @@ menu-tools-play-tour-hover = Wybierz skrypt przelotu do odtworzenia. Przycisk �
 menu-tools-tour-from-view = Przelot do bieżącego widoku…
 menu-tools-tour-from-view-hover = Tworzy przelot, który przybliża od pełnego widoku do bieżącego — z podpisem i ustawionym czasem zanurzania. Zapisywany jako skrypt przelotu (.toml), który można edytować, odtwarzać lub renderować.
 menu-tools-render-tour = Renderuj przelot…
-menu-tools-render-tour-hover = Renderuje wczytany przelot do sekwencji klatek PNG (i opcjonalnie do pliku mp4) w osobnym procesie.
+menu-tools-render-tour-hover = Renderuje wczytany przelot do sekwencji klatek PNG (i opcjonalnie do pliku mp4) w osobnym procesie. Każda klatka jest renderowana osobno, więc przelot może przesuwać widok, podążać za klatkami kluczowymi i używać dowolnego fraktala i kolorowania.
 menu-tools-render-zoom-video = Renderuj wideo zoomu…
 menu-tools-render-zoom-video-hover = Renderuje jako wideo proste zanurzenie od całego zbioru do bieżącego widoku. Zanurzenie jest obliczane raz i każda klatka powstaje z niego, więc zwykle jest to kilka razy szybsze niż Renderuj przelot, ale pozwala tylko przybliżać prosto w głąb.
 menu-tools-close-player = Zamknij odtwarzacz przelotu
@@ -1491,8 +1491,8 @@ help-overview-what-is-text = Dla każdego piksela program wielokrotnie wykonuje 
 help-overview-can-do = Co można robić
 help-overview-can-pan = Przesuwać i przybliżać praktycznie bez ograniczeń (położenie jest dokładne na każdej głębokości).
 help-overview-can-families = Przełączać się między 25 wbudowanymi rodzinami fraktali (dziesięć, a pięć z nich także w wyższych potęgach), własnymi wzorami, Life i L-systemami, a każdą rodzinę czasu ucieczki oprócz Newtona oglądać jako zbiór Julii.
-help-overview-can-recolor = Zmieniać kolory za pomocą gotowych lub własnych gradientów i kilku metod kolorowania.
-help-overview-can-lighting = Dodawać oświetlenie reliefu 3D i świecące kontury brzegu.
+help-overview-can-recolor = Zmieniać kolory za pomocą gotowej palety lub własnego gradientu, kilkoma metodami kolorowania, na zewnątrz zbioru i w jego wnętrzu.
+help-overview-can-lighting = Dodawać oświetlenie reliefu 3D, świecące kontury brzegu, cieniowanie krawędzi i linie ekwipotencjalne.
 help-overview-can-minibrots = Dociągać do minibrotów, zapisywać miejsca w zakładkach i eksportować obrazy w wysokiej rozdzielczości.
 help-overview-can-autopilot = Pozwolić autopilotowi autozoomu samodzielnie zanurzać się w szczegóły.
 help-overview-can-share = Udostępniać dowolne miejsce jako mały fragment tekstu „.fdn” lub plik.
@@ -1567,7 +1567,7 @@ help-nav-redo = Ponów.
 help-nav-goto = Nawigacja → „Przejdź do lokalizacji…” pozwala odczytać, wpisać, wkleić lub skopiować dokładny środek i zoom (pełna precyzja, dowolna głębokość). Pola środka przyjmują więcej niż zwykłe liczby: ułamki takie jak „1/3” i wyrażenia zbudowane z pi, tau, e, sqrt i sin/cos/tan — więc „-0.5 + 0.25*cos(pi/4)” to poprawna współrzędna. Wyrażenie jest przechowywane razem z widokiem i obliczane ponownie z precyzją, jakiej wymaga każda głębokość, więc tak wpisany punkt pozostaje dokładny bez względu na to, jak głęboko się przybliża (zaokrąglona liczba dziesiętna w końcu by nie pozostała). Tryb biegunowy (przesunięcie + r ∠ θ, w stopniach / radianach / obrotach) składa takie wyrażenie automatycznie. Pełna lista funkcji i stałych z przykładami to sekcja „Wyrażenia współrzędnych” tej pomocy (otwiera ją przycisk ? w oknie). Nawigacja → Zakładki zapisuje i przywołuje lokalizacje.
 help-nav-exact-points = Nawigacja → „Punkty dokładne (wyrażenia)” przenosi do punktów zdefiniowanych dokładnie, a nie zaokrągloną liczbą dziesiętną — korzeni bąbli głównej kardioidy, w których przyczepia się każdy pąk okresu q, zapisanych jako wyrażenia cos/sin. Ponieważ wyrażenie podróżuje razem z widokiem, w taki punkt można przybliżać bez dryfowania od niego.
 help-nav-share = Nawigacja → „Udostępnij lokalizację…” zapisuje cały widok — fraktal, środek w pełnej precyzji, zoom i kolorowanie — jako zwarty fragment „.fdn”, który można skopiować (Kopiuj), wkleić z powrotem i zastosować (Zastosuj) albo zapisać/wczytać jako plik, aby dokładnie odtworzyć miejsce (lub wysłać je komuś).
-help-nav-open = Plik → „Otwórz widok lub lokalizację…” otwiera bezpośrednio każdy z nich: wyeksportowany PNG/EXR (przywracany jest osadzony w nim widok), plik lokalizacji „.fdn” lub „.kfr” programu Kalles Fraktaler.
+help-nav-open = Plik → „Otwórz widok lub lokalizację…” otwiera bezpośrednio każdy z nich: wyeksportowany obraz (PNG, JPG, AVIF, GIF lub EXR; przywracany jest osadzony w nim widok), plik lokalizacji „.fdn” lub „.kfr” programu Kalles Fraktaler.
 help-nav-finding = Znajdowanie szczegółów
 help-nav-minibrots = Minibroty to maleńkie kopie całego zbioru ukryte wzdłuż brzegu. Ustaw jeden mniej więcej na środku i naciśnij M (lub Narzędzia → „Znajdź minibrot i przybliż do niego”), aby metodą Newtona dociągnąć dokładnie do jego środka, odczytać jego okres i przybliżyć prosto do jego własnej skali — często o wiele rzędów wielkości w jednym kroku. Jeśli widok jest już głębiej niż minibrot, przesuwa się tylko środek.
 help-nav-minimap = Widok → „Minimapa” pokazuje małą mapę całego zbioru ze znacznikiem „jesteś tutaj” i bieżącą głębokością zoomu; kliknięcie mapy przenosi do wskazanego obszaru.
@@ -1575,40 +1575,26 @@ help-nav-minimap = Widok → „Minimapa” pokazuje małą mapę całego zbioru
 ## Help ▸ Coloring & options
 ## Names in quotation marks are the controls' own labels in the right-hand panel.
 
-help-options-intro = Wszystkie te ustawienia znajdują się w prawym panelu (i są zachowywane między sesjami).
+help-options-intro = Większość tych ustawień znajduje się w prawym panelu, w sekcjach „Jakość”, „Kolorowanie” i „Efekty”, i jest zachowywana między sesjami. Dwukrotne kliknięcie suwaka w sekcji „Kolorowanie” lub „Efekty” przywraca jego wartość domyślną.
 help-options-palette = Paleta
-help-options-palette-text = Paleta wybiera gotowy gradient, własny (Własna) lub tryb dwukolorowy. „Edytuj gradient…” otwiera edytor, w którym każdy węzeł ma kolor i pozycję (0–1); można dodawać węzły, skopiować szablon jako punkt wyjścia lub zaimportować plik palety.
+help-options-palette-text = Paleta wybiera gotowy gradient, własny (Własna) lub tryb dwukolorowy. Zatrzymaj wskaźnik na gradiencie z listy, a widok pokaże go po chwili; zostaje tylko wtedy, gdy go wybierzesz. „Edytuj gradient…” otwiera edytor z gradientem, który widok właśnie pokazuje; każdy węzeł ma w nim kolor i pozycję (0–1). Można dodawać węzły, skopiować szablon jako punkt wyjścia lub zaimportować plik palety. „Anuluj” przywraca poprzednią paletę.
 help-options-palette-browser = Kolor ▸ Przeglądaj palety… (lub przycisk obok listy palet) pokazuje widok we wszystkich paletach naraz. Każda paleta ma tagi: swoje kolory, ciepła lub chłodna, spokojna, żywa lub szalona, ciemna lub jasna, płynna lub pasmowa — zmierzone z jej kolorów — oraz motyw i przeznaczenie (analityczna, do odczytywania struktury, lub estetyczna), nadane ręcznie. Kliknij tagi, aby zobaczyć tylko palety, które mają je wszystkie. Pod miniaturami nadaj zapisanym gradientom własne tagi.
 help-options-paste = „Wklej…” w edytorze gradientu importuje paletę znalezioną gdzie indziej. Przyjmuje kolory szesnastkowe z początkowym # lub bez niego (#ff8800, ff8800 lub krótkie #f80) oraz zwykłe trójki RGB 0–255, takie jak „255 136 0” — format plików .map programów Fractint i Kalles Fraktaler — oddzielone przecinkami, spacjami lub nowymi wierszami. Zachowywanych jest do 256 kolorów; dłuższa lista jest równomiernie próbkowana do 256, z zachowaniem pierwszego i ostatniego, aby kształt gradientu przetrwał.
 help-options-import-map = „Importuj ▸ .map…” obok wczytuje plik palety .map programu Fractint lub Kalles Fraktaler. To tablice indeksowane liczbą iteracji, bez przejść między wpisami, a wynikające z tego ostre skoki kolorów tworzą klasyczny wygląd Fractinta — dlatego tak są importowane, z polem wyboru „Twarde pasma”, które zamiast tego łączy te same kolory w płynny gradient. Własne pliki Fractinta przechowują 6-bitowe wartości kolorów pomnożone przez cztery, więc ich biel to 252, a nie 255; Fractadyne informuje o tym przy imporcie i pozostawia wartości dokładnie tak, jak zapisano, bo zapisane obrazy samego Fractinta mają to samo 252.
 help-options-duotone = Dwutonowa odwzorowuje wartość na płynną rampę dwóch kolorów (Cień → Światło). Binarna (zbiór) to płaski widok dwukolorowy — jeden jednolity kolor dla punktów wewnątrz zbioru, drugi dla zewnętrznych, bez gradientu — najczytelniejszy sposób, by zobaczyć kształt zbioru.
 help-options-cycle = Cykl ustawia, ile razy gradient powtarza się w zakresie iteracji (gęstsze lub rzadsze pasma). Przesunięcie obraca cały gradient.
 help-options-iter-div = „Dziel iteracje” dzieli liczbę iteracji przed pokolorowaniem, więc gradient powtarza się tyle razy wolniej, niż może to osiągnąć sam Cykl. W widoku, w którym liczby iteracji do ucieczki rosną o setki między sąsiednimi pikselami, każde ustawienie Cyklu zamienia gradient w efekt mory; podzielenie przez mniej więcej 8 wydobywa strukturę przy zachowaniu stałej palety. Podpowiedź suwaka mówi, ile iteracji zajmuje jeden obieg gradientu. Tylko metoda gładka; nic nie zmienia przy „Zawsze dopasuj zakres”, które dopasowuje paletę do widoku bez względu na to, jak podzielono liczbę.
-help-options-normalize = „Normalizuj głębokie kolory” dopasowuje paletę do zakresu wartości ucieczki rzeczywiście obecnych w widoku. Głębokie widoki obejmują setki tysięcy iteracji, a bez tego stały cykl zawija gradient tysiące razy między sąsiednimi pikselami, zamieniając poprawne szczegóły w drobne plamki.
-help-options-log-scale = „Logarytmiczna skala kolorów” rozkłada paletę według logarytmu wartości ucieczki zamiast liniowo. Liczby iteracji do ucieczki z głębokością skupiają się przy górnym końcu, więc dopasowanie liniowe zużywa większość gradientu na cienką warstwę przylegającą do brzegu, a resztę zostawia niemal płaską; skala logarytmiczna to rozciąga i utrzymuje stabilniejsze kolory w filmie z zoomu, gdy zakres rośnie.
+help-options-normalize = „Normalizuj głębokie kolory” dopasowuje paletę do zakresu wartości ucieczki rzeczywiście obecnych w widoku. Głębokie widoki obejmują setki tysięcy iteracji, a bez tego stały cykl zawija gradient tysiące razy między sąsiednimi pikselami, zamieniając poprawne szczegóły w drobne plamki. W metodzie Pułapka orbity „Zawsze dopasuj zakres” rozkłada zamiast tego paletę na wartości pułapki widoczne na ekranie, co uwydatnia widok, którego wszystkie orbity pozostają mniej więcej w tej samej odległości od pułapki.
 help-options-animate = Animacja zmienia kolory w czasie — Do przodu, Wstecz lub Ping-pong zmieniają przesunięcie; Losowe gradienty nieustannie tworzą płynnie przechodzące w siebie, harmonijne gradienty. Szybkość ustala liczbę cykli (lub przemian) na sekundę; „Losuj gradient” losuje nowy w trybie losowym.
 help-options-method = Metoda kolorowania — jak dane stają się kolorem
-# The coloring methods, by the names the Coloring panel gives them, each with what it does.
-help-method-smooth = Gładka iteracja
-help-method-smooth-text = Klasyczne płynne pasma według czasu ucieczki.
-help-method-stripe = Średnia pasków
-help-method-stripe-text = Płynące pasma z kąta orbity (suwak Gęstość pasków).
-help-method-triangle = Nierówność trójkąta
-help-method-triangle-text = Drobna tekstura z tego, gdzie każdy krok wypada między ograniczeniami.
-help-method-trap = Pułapka orbity
-help-method-trap-text = Odległość orbity od kształtu (punkt, linie, wielokąty, fale, drgający pierścień lub wielokąt, zmarszczki, bęben, obrys); koloruje też wnętrze.
-help-method-distance = Estymacja odległości
-help-method-distance-text = Cieniuje według bliskości brzegu.
-help-method-decomposition = Dekompozycja
-help-method-decomposition-text = Komórki z końcowego kąta ucieczki.
 help-options-relief = Oświetlenie reliefu 3D
-help-options-relief-text = Cieniuje powierzchnię według nachylenia brzegu (pochodnej), dając wytłoczony, oświetlony wygląd. Kąt światła ustala kierunek; Relief — siłę (mniej = ostrzej); „Obracaj światło” je animuje. Tylko rodziny holomorficzne (Mandelbrot / Multibrot).
+help-options-relief-text = Cieniuje powierzchnię według nachylenia brzegu (pochodnej), dając wytłoczony, oświetlony wygląd. Kąt światła ustala kierunek; Relief — siłę (mniej = ostrzej); „Obracaj światło” je animuje. Tylko Mandelbrot, Multibrot i Phoenix: pozostałe rodziny nie przechowują pochodnej.
 help-options-glow = Poświata odległości
 help-options-glow-text = Jasne pasma konturowe, które w pobliżu brzegu zagęszczają się w świecące włókna. Poświata to stopień zmieszania, Szerokość pasm — odstęp, a „Animuj poświatę” wprawia je w ruch.
 help-options-quality = Jakość i iteracje
 help-options-quality-text = Iteracje to maksymalna liczba kroków, po której piksel jest traktowany jako należący do zbioru; „Autoskalowanie” zwiększa ją automatycznie podczas przybliżania (głębsze szczegóły wymagają więcej). Antyaliasing nadpróbkowuje nieruchome obrazy (2×–8×), gdy widok się ustali, poskramiając drobny zewnętrzny „pył”.
 help-options-other = Inne
-help-options-other-text = Szybkość zoomu ustawia tempo ciągłego zoomu; limit klatek na sekundę ogranicza liczbę klatek; „Oba, połączone” pokazuje obok siebie zbiór Mandelbrota i jego zbiór Julii (kursor na bieżąco ustawia parametr Julii).
+help-options-other-text = „Szybkość zoomu” ustawia tempo ciągłego zoomu. „Oba, połączone” pokazuje obok siebie zbiór Mandelbrota i jego zbiór Julii (kursor na bieżąco ustawia parametr Julii). Plik ▸ Ustawienia… zawiera ustawienia samej aplikacji, takie jak „Motyw” i „Limit klatek na sekundę”.
 
 ## Help ▸ Fractals
 ## Fractal family names (Mandelbrot, Multibrot, Tricorn, Burning Ship, Celtic, Buffalo,
@@ -1730,7 +1716,7 @@ help-hardware-cpu-recommended = Nowoczesny 64-bitowy CPU z dobrą wydajnością 
 help-hardware-memory = Pamięć
 help-hardware-memory-text = Głębokie referencje rosną z głębokością (wiele iteracji w wysokiej precyzji); ogromne eksporty trzymają kafelki w pamięci RAM. 8 GB wystarcza do codziennej eksploracji; 16 GB i więcej to dobry wybór do ekstremalnych głębokości i bardzo dużych eksportów.
 help-hardware-checking = Sprawdzanie sprzętu
-help-hardware-diagnostics = Pomoc → „Diagnostyka…” uruchamia na tym komputerze te same testy, których używają twórcy programu. „Uruchom autotest” sprawdza matematykę i renderowanie względem znanych poprawnych wyników w około piętnaście sekund; „Uruchom test interfejsu” przechodzi przez interfejs i widok na żywo na kilku głębokościach zoomu, robiąc zrzuty ekranu; „Uruchom test arytmetyki GPU” sprawdza arytmetykę double-float shadera na każdym backendzie graficznym dostępnym na tym komputerze, w kilka sekund i bez okna. Każdy test działa jako osobny proces, więc test, który zaburzy działanie sterownika graficznego, kończy tylko siebie, a nie bieżącą sesję.
+help-hardware-diagnostics = Pomoc → „Diagnostyka…” uruchamia na tym komputerze te same testy, których używają twórcy programu. „Uruchom autotest” sprawdza matematykę i renderowanie względem znanych poprawnych wyników w kilka minut; „Uruchom test interfejsu” przechodzi przez interfejs i widok na żywo na kilku głębokościach zoomu, robiąc zrzuty ekranu; „Uruchom test arytmetyki GPU” sprawdza arytmetykę double-float shadera na każdym backendzie graficznym dostępnym na tym komputerze, w kilka sekund i bez okna. Każdy test działa jako osobny proces, więc test, który zaburzy działanie sterownika graficznego, kończy tylko siebie, a nie bieżącą sesję.
 help-hardware-gpu-check = Test arytmetyki GPU nie ma wyniku pozytywnego ani negatywnego — zapisuje, jak liczy dany GPU i sterownik, a na części sprzętu (każda dotąd sprawdzona karta NVIDIA) zgłasza, że kompilator shaderów odrzuca część arytmetyki o rozszerzonej precyzji. To rzeczywiste odkrycie, które staramy się zmapować u różnych producentów, a nie usterka komputera, więc bez względu na wynik dołączenie go do zgłoszenia naprawdę pomaga.
 help-hardware-report = Jeśli coś wygląda źle, uruchom autotest i użyj „Dołącz do zgłoszenia problemu…”: zgłoszenie zawiera wtedy maszynowo zweryfikowany wynik z własnego sprzętu, co jest znacznie bardziej przydatne niż sam opis. Jedno zastrzeżenie warte poznania — obrazy referencyjne powstały na jednej konkretnej karcie graficznej, a różne GPU całkiem prawidłowo obliczają nieco inne piksele, więc na innym sprzęcie porównania obrazów są sprawdzane z szerszą tolerancją, a niewielkie różnice są tam oczekiwane i nie są usterkami.
 help-hardware-notes = Uwagi
@@ -1818,7 +1804,7 @@ help-about-files-text = Sesja (bieżący widok, kolorowanie i preferencje), zak�
 # Tooltip of the copy button beside the folder's path.
 help-about-copy-path = Kopiuj ścieżkę
 # $command: a command typed in a terminal (it stays English).
-help-about-session = Plik sesji ma numer wersji; jeśli zapisała go wersja Fractadyne nowsza niż ta, która potrafi go w pełni odczytać, aplikacja wczytuje go w miarę możliwości i ostrzega. Aby zacząć zupełnie od nowa, użyj Plik ▸ Resetuj stan aplikacji… (najpierw pyta) lub uruchom `{ $command }` w terminalu.
+help-about-session = Plik sesji ma numer wersji; jeśli zapisała go wersja Fractadyne nowsza niż ta, która potrafi go w pełni odczytać, aplikacja wczytuje go w miarę możliwości i ostrzega. Aby zacząć zupełnie od nowa, użyj Plik ▸ Ustawienia… ▸ Resetuj stan aplikacji… (najpierw pyta) lub uruchom `{ $command }` w terminalu.
 help-about-license = Licencja
 # $licenses: the license expression (MIT OR Apache-2.0), which stays as written.
 help-about-license-text = { $licenses } — do użytku na warunkach dowolnej z tych licencji, według wyboru.
@@ -2622,7 +2608,7 @@ tour-render-resume = Wznów przerwane renderowanie
 tour-render-resume-hover = Zachowuje klatki już obecne w folderze wyjściowym i renderuje tylko brakujące. Najnowsza klatka jest sprawdzana najpierw i odrzucana, jeśli jest niekompletna (klatka, na której renderowanie padło, to ta, którą właśnie zapisywało), z cofaniem się aż do znalezienia dobrej; folder z klatkami w innym rozmiarze jest odrzucany, a nie mieszany z tą sekwencją.
 # $count: this machine's graphics cards.
 tour-render-all-gpus = Użyj wszystkich kart graficznych ({ $count })
-tour-render-all-gpus-hover = Renderuje na wszystkich kartach graficznych tego komputera jednocześnie, przez farmę renderującą na tym komputerze (--gpus all). Klatki, ich nazwy, wznawianie i mp4 są takie same jak dla jednej karty; renderowany jest cały przelot, w kolejności ustalonej przez farmę. Różne modele kart rysują kilka pikseli nieco inaczej: statyczne ujęcie i przenikanie pozostają na jednej karcie.
+tour-render-all-gpus-hover = Renderuje na wszystkich kartach graficznych tego komputera jednocześnie, przez farmę renderującą na tym komputerze (--gpus all). Klatki, ich nazwy, wznawianie i mp4 są takie same jak dla jednej karty; renderowany jest cały przelot, po kolei lub „Najpierw najgłębsze” (farma rozdziela serie klatek; kolejność „Progresywna” nie jest dostępna). Różne modele kart rysują kilka pikseli nieco inaczej: statyczne ujęcie i przenikanie pozostają na jednej karcie.
 tour-render-order = Kolejność renderowania
 tour-render-sequential = Sekwencyjna
 tour-render-sequential-hover = Klatka 0, 1, 2, … po kolei (domyślnie).
@@ -3432,7 +3418,7 @@ inside-basin-desc = Jak szybko każda orbita zbiega do swojego cyklu przyciągaj
 inside-period = Okres
 inside-period-desc = Okres cyklu, do którego zbiega każda orbita, z jednym kolorem palety wnętrza na każdy okres, więc bąble i minibroty o tym samym okresie mają wspólny kolor. Tam, gdzie orbita zbiega zbyt wolno, by powtórzyć się w ramach iteracji, na brzegu bąbla oraz w najgłębszych widokach wnętrze ma jeden kolor.
 inside-distance = Odległość
-inside-distance-desc = Jak daleko każdy punkt leży od brzegu bąbla lub minibrota, w którym się znajduje, przez paletę wnętrza: pasy, które idą za kształtem każdej składowej w stronę jej środka. Wyznaczana tam, gdzie okres: tam, gdzie orbita zbiega zbyt wolno, by powtórzyć się w ramach iteracji, na brzegu bąbla oraz w najgłębszych widokach wnętrze ma jeden kolor. W takim wzorze: jak daleko każdy punkt leży od brzegu swojego basenu.
+inside-distance-desc = Jak daleko każdy punkt leży od brzegu bąbla lub minibrota, w którym się znajduje, przez paletę wnętrza: pasy, które idą za kształtem każdej składowej w stronę jej środka. Wyznaczana tam, gdzie okres: tam, gdzie orbita zbiega zbyt wolno, by powtórzyć się w ramach iteracji, na brzegu bąbla oraz w najgłębszych widokach wnętrze ma jeden kolor. We własnym wzorze, którego test zatrzymuje orbitę, która zbiega (metoda Newtona, Nova, Magnet): jak daleko każdy punkt leży od brzegu swojego basenu.
 inside-shape = Kształt orbity
 inside-shape-desc = Kształt każdej orbity, tak jak mierzy go na zewnątrz metoda Kształt orbity (jej ustawienia Kształt i Tylko ogon), w palecie wnętrza, rozłożony na własny zakres wnętrza. Z Długością drogi: pierścienie w głównej kardioidzie według tego, jak daleko każda orbita przechodzi, zanim się ustali; w bąblach, gdzie orbity nigdy się nie zatrzymują, długość wyznacza limit iteracji.
 # Hover text of the inside's Orbit shape choice, grayed while another coloring method is in use.
@@ -3486,6 +3472,8 @@ panel-fit-range-hover =
     Przemapowuje paletę na zmierzony zakres ucieczki widoku, nawet gdy widok nie ma aliasingu — pole wyboru powyżej przemapowuje tylko wtedy, gdy gęste pole wyglądałoby inaczej jak drobne plamki.
 
     Użyj tego, gdy paleta ma obejmować to, co jest na ekranie, a nie usuwać szum. Nadal potrzebny jest pomiar, więc przez chwilę lub dwie przed ustaleniem się widoku nic nie robi, a w widoku bez pikseli, które uciekły, nie robi nic.
+
+    W metodzie Pułapka orbity rozkłada zamiast tego paletę na wartości samej pułapki: od orbit, które podchodzą do niej najbliżej, po te, które pozostają najdalej (z pominięciem skrajnych 0,5% na każdym końcu). Uwydatnia to widok, którego wszystkie orbity pozostają mniej więcej w tej samej odległości od pułapki, a który inaczej ma jeden płaski kolor.
 # The palette map's curve (coloring plan C2): a list indented under "Always fit range" (in the Color menu, a submenu), its tooltip, and its tooltip while grayed (no normalization). Log is what the former "Log color scale" checkbox did.
 panel-scale = Skala
 panel-scale-hover =
@@ -3493,14 +3481,14 @@ panel-scale-hover =
 
     Mocno skośny zakres bierze logarytm nawet przy Liniowej.
 panel-scale-off-hover = Działa, gdy paleta jest dopasowana do zakresu widoku: włącz „Normalizuj głębokie kolory” lub „Zawsze dopasuj zakres”.
-panel-scale-method-hover = Skala określa, jak paleta jest dopasowywana do liczby iteracji do ucieczki lub wartości pułapki orbity, więc działa z Gładką iteracją i Pułapką orbity.
+panel-scale-method-hover = Skala określa, jak paleta jest dopasowywana do liczby iteracji do ucieczki, wartości pułapki orbity lub kształtu orbity, więc działa z Gładką iteracją, Pułapką orbity i Kształtem orbity.
 panel-scale-trap-off-hover = Przy Pułapce orbity skala działa, gdy „Zawsze dopasuj zakres” dopasuje paletę do wartości pułapki.
 panel-equalize = Wyrównaj
 panel-equalize-hover =
     Rozkłada paletę tak, by każdy kolor pokrywał mniej więcej tę samą część obrazu, zależnie od tego, ile obrazu wypełnia każdy zakres liczby ucieczek (barwienie histogramem). Przydaje się, gdy jeden kolor zalewa widok, a szczegóły są ściśnięte w wąskim pasie pozostałych.
 
     Przy 0% kolory rozmieszcza sama krzywa Skali. Przy 100% cienkie włókna przy zbiorze, które pokrywa niewiele pikseli, mogą przybrać jeden kolor; nieco mniej je zachowuje.
-panel-equalize-method-hover = Wyrównanie rozkłada liczbę ucieczek lub wartości pułapki orbity, więc działa z Gładką iteracją i Pułapką orbity.
+panel-equalize-method-hover = Wyrównanie rozkłada liczbę iteracji do ucieczki, wartości pułapki orbity lub kształt orbity, więc działa z Gładką iteracją, Pułapką orbity i Kształtem orbity.
 panel-equalize-trap-off-hover = Przy Pułapce orbity wyrównanie działa, gdy „Zawsze dopasuj zakres” dopasuje paletę do wartości pułapki.
 # The curves the Scale list offers.
 transfer-linear = Liniowa
@@ -3554,7 +3542,7 @@ panel-anti-alias-hover = Supersampling dla nieruchomych obrazów (stosowany, gdy
 ## The control panel: Effects
 
 panel-relief-lighting = Oświetlenie reliefu 3D
-panel-relief-lighting-hover = Cieniuje powierzchnię na podstawie nachylenia estymacji odległości — wytłoczony, oświetlony wygląd. (Rodziny holomorficzne: Mandelbrot / Multibrot.)
+panel-relief-lighting-hover = Cieniuje powierzchnię na podstawie nachylenia estymacji odległości — wytłoczony, oświetlony wygląd. (Mandelbrot, Multibrot i Phoenix.)
 panel-light-angle = Kąt światła
 panel-light-angle-dial-hover = Słońce pokazuje, skąd pada światło, a strzałka – w którą stronę świeci. Kliknij tarczę lub przeciągnij po niej, aby przesunąć światło.
 panel-relief = Relief
@@ -3576,7 +3564,7 @@ panel-rotate-light-hover = Obraca kierunek światła w czasie.
 panel-light-spin-speed = Szybkość
 panel-light-spin-speed-hover = Jak szybko obraca się światło: pełne obroty na sekundę.
 panel-distance-glow = Poświata odległości
-panel-distance-glow-hover = Jasne pasma konturowe estymacji odległości, które w pobliżu brzegu zagęszczają się w świecące włókna. (Rodziny holomorficzne.)
+panel-distance-glow-hover = Jasne pasma konturowe estymacji odległości, które w pobliżu brzegu zagęszczają się w świecące włókna. (Mandelbrot, Multibrot i Phoenix.)
 panel-glow = Poświata
 panel-band-width = Szerokość pasm
 panel-band-width-hover = Odstęp konturów odległości (oktawy na pasmo).
@@ -4463,9 +4451,9 @@ method-desc-distance = Koloruje według szacowanej odległości od zbioru, więc
 method-desc-fringe = Ciemne linie wzdłuż zbioru na jasnym tle, którego kolory okrążają raz każdy kształt; paleta o wielu barwach daje tęczową obwódkę.
 method-desc-stripe = Koloruje według średniego kąta punktów orbity: miękkie pasy, które podążają za kształtem zbioru.
 method-desc-triangle = Koloruje według tego, gdzie każdy krok orbity wypada między najmniejszym a największym możliwym rozmiarem: drobna faktura w całym obszarze zewnętrznym.
-method-desc-trap = Koloruje według tego, jak blisko orbita zbliża się do kształtu (punktu, krzyża lub okręgu), zarówno wewnątrz zbioru, jak i na zewnątrz.
+method-desc-trap = Koloruje według tego, jak blisko orbita zbliża się do kształtu, zarówno wewnątrz zbioru, jak i na zewnątrz.
 method-desc-decomposition = Koloruje według kąta, pod jakim każda orbita ucieka, co dzieli każde pasmo ucieczki na komórki.
-method-desc-orbit-shape = Koloruje według kształtu, jaki rysuje każda orbita w trakcie biegu: jak ostro skręca, w którą stronę się obraca, jakie pole otacza albo zakreśla lub jak daleko od 0 pozostaje, z dopasowaniem do zakresu na ekranie.
+method-desc-orbit-shape = Koloruje według kształtu, jaki rysuje każda orbita w trakcie biegu: jak ostro skręca, w którą stronę się obraca, jakie pole otacza albo zakreśla, jak daleko od 0 pozostaje lub jak długą drogę przebywa, z dopasowaniem do zakresu na ekranie.
 method-cost-recolors = Przełączenie na tę metodę od razu przekoloruje widok.
 method-cost-recalculates = Przełączenie na tę metodę przelicza widok od nowa.
 method-note-no-skip = Powyżej 1e4× liczony jest każdy krok, bez aproksymacji szeregiem i bez BLA: wolniej.

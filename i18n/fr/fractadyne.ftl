@@ -374,7 +374,7 @@ menu-tools-play-tour-hover = Choisir un script de parcours à lire. Le ▶ de la
 menu-tools-tour-from-view = Parcours depuis la vue actuelle…
 menu-tools-tour-from-view-hover = Créer un parcours qui zoome de la vue complète jusqu’à la vue actuelle — ajoutez une légende et réglez la durée de la plongée. Enregistré comme script de parcours (.toml) que vous pouvez modifier, lire ou rendre.
 menu-tools-render-tour = Rendre un parcours…
-menu-tools-render-tour-hover = Rendre le parcours chargé en une séquence d’images PNG (et, en option, une vidéo mp4) dans un processus séparé.
+menu-tools-render-tour-hover = Rendre le parcours chargé en une séquence d’images PNG (et, en option, une vidéo mp4) dans un processus séparé. Chaque image est rendue séparément : un parcours peut donc déplacer la vue, suivre des images clés et utiliser n’importe quelle fractale et n’importe quelle coloration.
 menu-tools-render-zoom-video = Rendre une vidéo de zoom…
 menu-tools-render-zoom-video-hover = Rendre en vidéo une plongée droite depuis l’ensemble entier jusqu’à la vue actuelle. La plongée est calculée une seule fois et chaque image est construite à partir d’elle : c’est donc généralement plusieurs fois plus rapide que « Rendre un parcours », mais le zoom ne peut aller que tout droit.
 menu-tools-close-player = Fermer le lecteur de parcours
@@ -1444,8 +1444,8 @@ help-overview-what-is-text = Pour chaque pixel, le programme applique encore et 
 help-overview-can-do = Ce que vous pouvez faire
 help-overview-can-pan = Déplacer la vue et zoomer pratiquement sans limite (la position est exacte à toute profondeur).
 help-overview-can-families = Passer d’une famille à l’autre parmi 25 familles de fractales intégrées (dix, dont cinq aussi à des puissances supérieures), vos propres formules, Life et les L-systèmes, et afficher n’importe quelle famille à temps d’échappement, sauf Newton, sous forme d’ensemble de Julia.
-help-overview-can-recolor = Recolorer avec des dégradés prédéfinis ou personnalisés et plusieurs méthodes de coloration.
-help-overview-can-lighting = Ajouter un éclairage en relief 3D et des contours lumineux sur la frontière.
+help-overview-can-recolor = Recolorer avec une palette prédéfinie ou un dégradé personnel, selon plusieurs méthodes de coloration, à l’extérieur de l’ensemble et à l’intérieur.
+help-overview-can-lighting = Ajouter un éclairage en relief 3D, des contours lumineux sur la frontière, un ombrage des bords et des lignes équipotentielles.
 help-overview-can-minibrots = Se caler sur des minibrots, mettre des endroits en signet et exporter des images haute résolution.
 help-overview-can-autopilot = Laisser le pilote automatique du zoom plonger seul vers le détail.
 help-overview-can-share = Partager n’importe quel endroit sous forme d’un petit extrait de texte ou d’un fichier « .fdn ».
@@ -1520,7 +1520,7 @@ help-nav-redo = Rétablir.
 help-nav-goto = Navigation → « Aller à l’emplacement… » vous permet de lire, saisir, coller ou copier le centre et le zoom exacts (pleine précision, toute profondeur). Les champs du centre acceptent plus que de simples nombres : des fractions comme « 1/3 » et des expressions construites avec pi, tau, e, sqrt et sin/cos/tan — ainsi, « -0.5 + 0.25*cos(pi/4) » est une coordonnée valide. Une expression est conservée avec la vue et réévaluée à la précision qu’exige chaque profondeur : un point saisi ainsi reste exact quelle que soit la profondeur du zoom (ce que ne ferait pas, à terme, un nombre décimal arrondi). Un mode polaire (décalage + r ∠ θ, en degrés / radians / tours) compose l’une de ces expressions pour vous. La liste complète des fonctions et constantes, avec des exemples, se trouve dans la section « Expressions de coordonnées » de cette aide (le bouton « ? » de la fenêtre l’ouvre). Navigation → Signets enregistre et rappelle des emplacements.
 help-nav-exact-points = Navigation → « Points exacts (expressions) » saute vers des points définis exactement plutôt que par un nombre décimal arrondi — les racines des bulbes de la cardioïde principale, là où se rattache chaque bourgeon de période q, écrites sous forme d’expressions cos/sin. Comme l’expression accompagne la vue, vous pouvez zoomer sur l’un d’eux sans jamais vous écarter du point.
 help-nav-share = Navigation → « Partager l’emplacement… » capture toute la vue — fractale, centre en pleine précision, zoom et coloration — sous forme d’un extrait « .fdn » compact que vous pouvez copier, recoller puis appliquer, ou enregistrer/charger comme fichier, pour reproduire exactement un endroit (ou l’envoyer à quelqu’un).
-help-nav-open = Fichier → « Ouvrir une vue ou un emplacement… » ouvre directement chacun de ces éléments : un PNG/EXR exporté (sa vue intégrée est restaurée), un fichier d’emplacement « .fdn », ou un « .kfr » de Kalles Fraktaler.
+help-nav-open = Fichier → « Ouvrir une vue ou un emplacement… » ouvre directement chacun de ces éléments : une image exportée (PNG, JPG, AVIF, GIF ou EXR ; sa vue intégrée est restaurée), un fichier d’emplacement « .fdn », ou un « .kfr » de Kalles Fraktaler.
 help-nav-finding = Trouver du détail
 help-nav-minibrots = Les minibrots sont de minuscules copies de l’ensemble entier, cachées le long de la frontière. Centrez-en un approximativement et appuyez sur M (ou Outils → « Trouver un minibrot et zoomer dessus ») pour vous caler par Newton exactement sur son centre, lire sa période et zoomer directement à sa propre échelle — souvent de nombreux ordres de grandeur d’un seul coup. Si vous êtes déjà plus profond que le minibrot, seul le centre se déplace.
 help-nav-minimap = Affichage → « Mini-carte » affiche une petite carte de l’ensemble entier avec un repère « vous êtes ici » et la profondeur de zoom actuelle ; cliquez sur la carte pour sauter vers une région.
@@ -1528,40 +1528,26 @@ help-nav-minimap = Affichage → « Mini-carte » affiche une petite carte de 
 ## Help ▸ Coloring & options
 ## Names in quotation marks are the controls' own labels in the right-hand panel.
 
-help-options-intro = Tout cela se trouve dans le panneau de droite (et est conservé d’une session à l’autre).
+help-options-intro = La plupart de ces réglages se trouvent dans le panneau de droite, sous « Qualité », « Coloration » et « Effets », et sont conservés d’une session à l’autre. Double-cliquez sur un curseur de « Coloration » ou « Effets » pour le remettre à sa valeur par défaut.
 help-options-palette = Palette
-help-options-palette-text = Palette choisit un dégradé prédéfini, votre dégradé personnalisé, ou un mode à deux couleurs. « Modifier le dégradé… » ouvre un éditeur où chaque point de couleur a une couleur et une position (0–1) ; ajoutez des points, copiez un préréglage comme point de départ, ou importez un fichier de palette.
+help-options-palette-text = Palette choisit un dégradé prédéfini, votre dégradé personnalisé, ou un mode à deux couleurs. Laissez le pointeur sur un dégradé de la liste et la vue l’affiche après un instant ; il ne reste que si vous le choisissez. « Modifier le dégradé… » ouvre un éditeur sur le dégradé que la vue affiche, où chaque point de couleur a une couleur et une position (0–1) ; ajoutez des points, copiez un préréglage comme point de départ, ou importez un fichier de palette. « Annuler » remet la palette comme elle était.
 help-options-palette-browser = Couleur ▸ Parcourir les palettes… (ou le bouton à côté de la liste des palettes) montre la vue dans toutes les palettes à la fois. Chaque palette a des étiquettes : ses couleurs, chaude ou froide, calme, animée ou frénétique, sombre ou claire, continue ou en bandes — mesurées d’après ses couleurs — ainsi qu’un thème et un usage (analytique, faite pour lire la structure, ou esthétique), donnés à la main. Cliquez sur des étiquettes pour ne voir que les palettes qui les ont toutes. Sous les vignettes, donnez vos propres étiquettes à vos dégradés enregistrés.
 help-options-paste = « Coller… » dans l’éditeur de dégradé importe une palette trouvée ailleurs. Il accepte les couleurs hexadécimales avec ou sans # initial (#ff8800, ff8800, ou la forme courte #f80) et les simples triplets RVB 0–255 comme « 255 136 0 » — le format des fichiers .map de Fractint et de Kalles Fraktaler — séparés par des virgules, des espaces ou des retours à la ligne. Jusqu’à 256 couleurs sont conservées ; une liste plus longue est échantillonnée uniformément jusqu’à 256, en gardant la première et la dernière pour que la forme du dégradé soit préservée.
 help-options-import-map = « Importer ▸ .map… », juste à côté, charge un fichier de palette .map de Fractint ou de Kalles Fraktaler. Ce sont des tables de correspondance indexées par le nombre d’itérations, sans fondu entre les entrées, et les marches de couleur franches qui en résultent font tout le style Fractint classique — c’est donc ainsi qu’elles sont importées, avec une case « Bandes franches » qui permet de fondre plutôt ces mêmes couleurs en un dégradé lisse. Les fichiers de Fractint lui-même stockent des valeurs de couleur sur 6 bits multipliées par quatre : leur blanc vaut donc 252 et non 255 ; Fractadyne le signale quand il en importe un et laisse les valeurs exactement telles qu’elles sont écrites, car les images enregistrées par Fractint lui-même portent le même 252.
 help-options-duotone = Bichromie projette la valeur sur une rampe lisse à deux couleurs (Ombre → Lumière). Binaire (ensemble) est une vue unie à deux couleurs — une couleur pleine pour les points dans l’ensemble et une autre pour l’extérieur, sans dégradé — le moyen le plus clair de voir la forme de l’ensemble.
 help-options-cycle = Cycle règle combien de fois le dégradé se répète sur la plage d’itérations (bandes plus serrées ou plus larges). Décalage fait tourner tout le dégradé.
 help-options-iter-div = « Diviser les itérations » divise le nombre d’itérations avant sa coloration, si bien que le dégradé se répète ce nombre de fois plus lentement que ne le permet Cycle seul. Sur une vue dont les nombres d’échappement grimpent de plusieurs centaines entre pixels voisins, tout réglage de Cycle transforme le dégradé en moiré ; diviser par 8 environ fait ressortir la structure tout en gardant une palette fixe. Son infobulle indique combien d’itérations prend un parcours complet du dégradé. Méthode « Itération lissée » uniquement ; sans effet avec « Toujours ajuster la plage », qui ajuste la palette à la vue quelle que soit la division du nombre.
-help-options-normalize = « Normaliser les couleurs profondes » ajuste la palette à la plage des valeurs d’échappement réellement présentes dans la vue. Les vues profondes couvrent des centaines de milliers d’itérations et, sans cela, un cycle fixe fait boucler le dégradé des milliers de fois entre pixels voisins, transformant un détail correct en mouchetures.
-help-options-log-scale = « Échelle de couleur logarithmique » répartit la palette selon le logarithme de la valeur d’échappement plutôt que linéairement. Les nombres d’échappement se concentrent vers le haut à mesure que vous descendez : un ajustement linéaire consacre alors l’essentiel du dégradé à une mince couche collée à la frontière et laisse le reste presque uni ; l’échelle logarithmique l’étale, et garde des couleurs plus stables au fil d’une vidéo de zoom quand la plage s’élargit.
+help-options-normalize = « Normaliser les couleurs profondes » ajuste la palette à la plage des valeurs d’échappement réellement présentes dans la vue. Les vues profondes couvrent des centaines de milliers d’itérations et, sans cela, un cycle fixe fait boucler le dégradé des milliers de fois entre pixels voisins, transformant un détail correct en mouchetures. Avec la méthode Piège orbital, « Toujours ajuster la plage » étale plutôt la palette sur les valeurs du piège à l’écran, ce qui fait ressortir une vue dont les orbites restent toutes à peu près à la même distance du piège.
 help-options-animate = Animer fait défiler les couleurs dans le temps — Avant, Arrière ou Aller-retour déplacent le décalage ; Aléatoire synthétise en continu des dégradés harmonieux qui se transforment en douceur. Vitesse règle les cycles (ou transformations) par seconde ; « Mélanger le dégradé » en tire un nouveau en mode Aléatoire.
 help-options-method = Méthode de coloration — comment les données deviennent des couleurs
-# The coloring methods, by the names the Coloring panel gives them, each with what it does.
-help-method-smooth = Itération lissée
-help-method-smooth-text = Bandes continues classiques selon le temps d’échappement.
-help-method-stripe = Moyenne de rayures
-help-method-stripe-text = Bandes fluides issues de l’angle de l’orbite (curseur « Densité des rayures »).
-help-method-triangle = Inégalité triangulaire
-help-method-triangle-text = Texture fine selon l’endroit où chaque pas tombe entre des bornes.
-help-method-trap = Piège orbital
-help-method-trap-text = Distance de l’orbite à une forme (point, lignes, polygones, ondes, anneau ou polygone vibrant, ondulations, tambour, contour) ; colore aussi l’intérieur.
-help-method-distance = Estimation de distance
-help-method-distance-text = Ombre selon la proximité de la frontière.
-help-method-decomposition = Décomposition
-help-method-decomposition-text = Cellules issues de l’angle d’échappement final.
 help-options-relief = Éclairage en relief 3D
-help-options-relief-text = Ombre la surface d’après la pente de la frontière (la dérivée) pour un aspect embossé et éclairé. « Angle de la lumière » règle la direction ; Relief règle l’intensité (plus bas = plus net) ; « Faire tourner la lumière » l’anime. Familles holomorphes uniquement (Mandelbrot / Multibrot).
+help-options-relief-text = Ombre la surface d’après la pente de la frontière (la dérivée) pour un aspect embossé et éclairé. « Angle de la lumière » règle la direction ; Relief règle l’intensité (plus bas = plus net) ; « Faire tourner la lumière » l’anime. Mandelbrot, Multibrot et Phoenix uniquement : les autres familles ne gardent pas de dérivée.
 help-options-glow = Lueur de distance
 help-options-glow-text = Des bandes de contour lumineuses qui se densifient en filaments brillants près de la frontière. Lueur est la quantité de fondu, « Largeur de bande » l’espacement, et « Animer la lueur » les fait s’écouler.
 help-options-quality = Qualité et itérations
 help-options-quality-text = Itérations est le nombre maximal de pas avant qu’un pixel soit considéré comme dans l’ensemble ; « Adapter les itérations au zoom » l’augmente automatiquement à mesure que vous zoomez (un détail plus profond en demande davantage). Anticrénelage suréchantillonne les images fixes (2×–8×) une fois la vue stabilisée, atténuant la fine « poussière » extérieure.
 help-options-other = Autres
-help-options-other-text = Vitesse de zoom règle la vitesse du zoom continu ; la limite de FPS plafonne la fréquence d’images ; « Les deux, liés » montre un ensemble de Mandelbrot et son ensemble de Julia côte à côte (le curseur règle le paramètre de Julia en direct).
+help-options-other-text = « Vitesse de zoom » règle la vitesse du zoom continu. « Les deux, liés » montre un ensemble de Mandelbrot et son ensemble de Julia côte à côte (le pointeur règle le paramètre de Julia en direct). Fichier ▸ Paramètres… rassemble les préférences de l’application elle-même, comme « Thème » et « Limite d’images par seconde ».
 
 ## Help ▸ Fractals
 ## Fractal family names (Mandelbrot, Multibrot, Tricorn, Burning Ship, Celtic, Buffalo,
@@ -1683,7 +1669,7 @@ help-hardware-cpu-recommended = Un CPU 64 bits moderne avec une bonne vitesse pa
 help-hardware-memory = Mémoire
 help-hardware-memory-text = Les références profondes grossissent avec la profondeur (de nombreuses itérations en haute précision) ; les très grandes exportations gardent des tuiles en RAM. 8 GB suffisent confortablement pour l’exploration courante ; 16 GB ou plus conviennent à la profondeur extrême et aux très grandes exportations.
 help-hardware-checking = Vérifier votre matériel
-help-hardware-diagnostics = Aide → « Diagnostics… » exécute sur votre machine les mêmes tests que les développeurs. « Lancer l’autotest » vérifie les mathématiques et le rendu par rapport à des résultats connus en une quinzaine de secondes ; « Lancer le test d’interface » parcourt l’interface et la vue en direct à plusieurs profondeurs de zoom, en prenant des captures d’écran ; « Lancer la vérification arithmétique GPU » vérifie l’arithmétique double-float du shader sur chaque backend graphique que propose votre machine, en quelques secondes et sans fenêtre. Chacun s’exécute dans un processus séparé : un test qui perturbe le pilote graphique fait tomber le test plutôt que votre session.
+help-hardware-diagnostics = Aide → « Diagnostics… » exécute sur votre machine les mêmes tests que les développeurs. « Lancer l’autotest » vérifie les mathématiques et le rendu par rapport à des résultats connus en quelques minutes ; « Lancer le test d’interface » parcourt l’interface et la vue en direct à plusieurs profondeurs de zoom, en prenant des captures d’écran ; « Lancer la vérification arithmétique GPU » vérifie l’arithmétique double-float du shader sur chaque backend graphique que propose votre machine, en quelques secondes et sans fenêtre. Chacun s’exécute dans un processus séparé : un test qui perturbe le pilote graphique fait tomber le test plutôt que votre session.
 help-hardware-gpu-check = La vérification arithmétique GPU n’a ni réussite ni échec — elle enregistre la façon dont votre GPU et votre pilote calculent, et sur certains matériels (toutes les cartes NVIDIA essayées jusqu’ici) elle signale que le compilateur de shaders supprime une partie de l’arithmétique en précision étendue. C’est une véritable découverte que nous essayons de cartographier chez tous les fabricants, pas un défaut de votre machine : quel que soit son résultat, la joindre à un signalement aide vraiment.
 help-hardware-report = Si quelque chose semble incorrect, lancez l’autotest et utilisez « Joindre à un signalement de problème… » : le signalement contient alors un résultat validé automatiquement sur votre propre matériel, bien plus utile qu’une simple description. Une réserve à connaître — les images de référence ont été produites sur une carte graphique particulière, et des GPU différents calculent légitimement des pixels légèrement différents : les comparaisons d’images sont donc vérifiées avec une tolérance plus large sur d’autres matériels, et de petites différences y sont attendues plutôt que des défauts.
 help-hardware-notes = Remarques
@@ -1771,7 +1757,7 @@ help-about-files-text = Votre session (vue actuelle, coloration et préférences
 # Tooltip of the copy button beside the folder's path.
 help-about-copy-path = Copier le chemin
 # $command: a command typed in a terminal (it stays English).
-help-about-session = Le fichier de session est versionné ; s’il a été écrit par une version de Fractadyne plus récente que celle qui peut le lire entièrement, l’application le charge au mieux et vous avertit. Pour repartir complètement de zéro, utilisez Fichier ▸ Réinitialiser l’état de l’application… (une confirmation est demandée), ou lancez `{ $command }` depuis un terminal.
+help-about-session = Le fichier de session est versionné ; s’il a été écrit par une version de Fractadyne plus récente que celle qui peut le lire entièrement, l’application le charge au mieux et vous avertit. Pour repartir complètement de zéro, utilisez Fichier ▸ Paramètres… ▸ Réinitialiser l’état de l’application… (une confirmation est demandée), ou lancez `{ $command }` depuis un terminal.
 help-about-license = Licence
 # $licenses: the license expression (MIT OR Apache-2.0), which stays as written.
 help-about-license-text = { $licenses } — utilisation sous l’une ou l’autre licence, à votre choix.
@@ -2551,7 +2537,7 @@ tour-render-resume = Reprendre un rendu interrompu
 tour-render-resume-hover = Conserver les images déjà présentes dans le dossier de sortie et ne rendre que celles qui manquent. L’image la plus récente est vérifiée d’abord et supprimée si elle est incomplète (l’image sur laquelle un rendu s’interrompt est celle qu’il écrivait), en remontant jusqu’à en trouver une bonne ; un dossier contenant des images d’une autre taille est refusé plutôt que mélangé à cette séquence.
 # $count: this machine's graphics cards.
 tour-render-all-gpus = Utiliser toutes les cartes graphiques ({ $count })
-tour-render-all-gpus-hover = Rendre sur toutes les cartes graphiques de cette machine à la fois, via une ferme de rendu sur cet ordinateur (--gpus all). Les images, leurs noms, la reprise et le mp4 sont les mêmes qu’avec une seule carte ; tout le parcours est rendu, dans l’ordre propre à la ferme. Des modèles de cartes différents dessinent quelques pixels légèrement différemment : un plan fixe et un fondu enchaîné restent sur une seule carte.
+tour-render-all-gpus-hover = Rendre sur toutes les cartes graphiques de cette machine à la fois, via une ferme de rendu sur cet ordinateur (--gpus all). Les images, leurs noms, la reprise et le mp4 sont les mêmes qu’avec une seule carte ; tout le parcours est rendu, dans l’ordre ou « Plus profondes d’abord » (la ferme distribue des séries d’images ; « Progressif » n’est pas proposé). Des modèles de cartes différents dessinent quelques pixels légèrement différemment : un plan fixe et un fondu enchaîné restent sur une seule carte.
 tour-render-order = Ordre de rendu
 tour-render-sequential = Séquentiel
 tour-render-sequential-hover = Image 0, 1, 2, … dans l’ordre (par défaut).
@@ -3337,7 +3323,7 @@ inside-basin-desc = La vitesse à laquelle chaque orbite se stabilise sur son cy
 inside-period = Période
 inside-period-desc = La période du cycle sur lequel se stabilise chaque orbite, avec une couleur de la palette intérieure par période : les bulbes et les minibrots d’une même période partagent ainsi une couleur. Là où une orbite se stabilise trop lentement pour se répéter dans les limites des itérations, au bord d’un bulbe, et dans les vues les plus profondes, l’intérieur garde une seule couleur.
 inside-distance = Distance
-inside-distance-desc = À quelle distance chaque point se trouve du bord du bulbe ou du minibrot qui le contient, à travers la palette intérieure : des bandes qui suivent la forme de chaque composante jusqu’à son centre. Elle est trouvée là où la période l’est : là où une orbite se stabilise trop lentement pour se répéter dans les limites des itérations, au bord d’un bulbe, et dans les vues les plus profondes, l’intérieur garde une seule couleur. Pour une telle formule, à quelle distance chaque point se trouve du bord de son bassin.
+inside-distance-desc = À quelle distance chaque point se trouve du bord du bulbe ou du minibrot qui le contient, à travers la palette intérieure : des bandes qui suivent la forme de chaque composante jusqu’à son centre. Elle est trouvée là où la période l’est : là où une orbite se stabilise trop lentement pour se répéter dans les limites des itérations, au bord d’un bulbe, et dans les vues les plus profondes, l’intérieur garde une seule couleur. Pour une formule personnalisée dont le test arrête une orbite qui se stabilise (la méthode de Newton, Nova, Magnet), à quelle distance chaque point se trouve du bord de son bassin.
 inside-shape = Forme de l’orbite
 inside-shape-desc = La forme de chaque orbite, telle que la méthode Forme de l’orbite la mesure à l’extérieur (ses réglages Forme et Queue seule), dans la palette intérieure, étalée sur la plage propre de l’intérieur. Avec Longueur du parcours : des anneaux dans la cardioïde principale selon la distance que parcourt chaque orbite avant de se stabiliser ; dans les bulbes, où les orbites ne s’arrêtent jamais, la limite d’itérations fixe la longueur.
 # Hover text of the inside's Orbit shape choice, grayed while another coloring method is in use.
@@ -3391,6 +3377,8 @@ panel-fit-range-hover =
     Recaler la palette sur la plage d’échappement mesurée de la vue même quand la vue ne présente pas de crénelage — la case du dessus ne recale que lorsqu’un champ dense apparaîtrait sinon comme des mouchetures.
 
     Utilisez-la quand vous voulez que la palette couvre ce qui est à l’écran plutôt que de corriger du bruit. Elle a tout de même besoin d’une mesure : elle ne fait donc rien pendant le court instant qui précède la stabilisation de la vue, et rien du tout sur une vue sans pixels échappés.
+
+    Avec la méthode Piège orbital, elle étale plutôt la palette sur les valeurs du piège lui-même, des orbites qui s’en approchent le plus à celles qui en restent le plus loin (sans les 0,5 % extrêmes de chaque côté). Cela fait ressortir une vue dont les orbites restent toutes à peu près à la même distance du piège, et qui apparaît sinon d’une seule couleur unie.
 # The palette map's curve (coloring plan C2): a list indented under "Always fit range" (in the Color menu, a submenu), its tooltip, and its tooltip while grayed (no normalization). Log is what the former "Log color scale" checkbox did.
 panel-scale = Échelle
 panel-scale-hover =
@@ -3398,14 +3386,14 @@ panel-scale-hover =
 
     Une plage très asymétrique prend le logarithme même en Linéaire.
 panel-scale-off-hover = S’applique une fois la palette ajustée à la plage de la vue : activez « Normaliser les couleurs profondes » ou « Toujours ajuster la plage ».
-panel-scale-method-hover = Échelle détermine comment la palette s’ajuste au compte d’échappement ou aux valeurs du piège orbital : elle s’applique avec Itération lissée et Piège orbital.
+panel-scale-method-hover = Échelle détermine comment la palette s’ajuste au compte d’échappement, aux valeurs du piège orbital ou à la forme de l’orbite : elle s’applique avec Itération lissée, Piège orbital et Forme de l’orbite.
 panel-scale-trap-off-hover = Avec Piège orbital, Échelle s’applique une fois que « Toujours ajuster la plage » ajuste la palette aux valeurs du piège.
 panel-equalize = Égaliser
 panel-equalize-hover =
     Répartit la palette pour que chaque couleur couvre à peu près la même part de l'image, selon la part de l'image qu'occupe chaque plage de comptes d'échappement (coloration par histogramme). Utile quand une couleur envahit la vue et que le détail est serré dans une mince bande des autres.
 
     À 0 % la courbe de l'Échelle place seule les couleurs. À 100 % les filaments fins près de l'ensemble, que peu de pixels couvrent, peuvent prendre une seule couleur ; un peu moins les conserve.
-panel-equalize-method-hover = Égaliser répartit le compte d'échappement ou les valeurs du piège orbital : il s'applique avec Itération lissée et Piège orbital.
+panel-equalize-method-hover = Égaliser répartit le compte d’échappement, les valeurs du piège orbital ou la forme de l’orbite : il s’applique avec Itération lissée, Piège orbital et Forme de l’orbite.
 panel-equalize-trap-off-hover = Avec Piège orbital, Égaliser s’applique une fois que « Toujours ajuster la plage » ajuste la palette aux valeurs du piège.
 # The curves the Scale list offers.
 transfer-linear = Linéaire
@@ -3459,7 +3447,7 @@ panel-anti-alias-hover = Suréchantillonnage des images fixes (appliqué quand l
 ## The control panel: Effects
 
 panel-relief-lighting = Éclairage en relief 3D
-panel-relief-lighting-hover = Ombrer la surface d’après la pente de l’estimation de distance — un aspect embossé et éclairé. (Familles holomorphes : Mandelbrot / Multibrot.)
+panel-relief-lighting-hover = Ombrer la surface d’après la pente de l’estimation de distance — un aspect embossé et éclairé. (Mandelbrot, Multibrot et Phoenix.)
 panel-light-angle = Angle de la lumière
 panel-light-angle-dial-hover = Le soleil indique d’où vient la lumière, et la flèche, dans quel sens elle éclaire. Cliquez ou faites glisser sur le cadran pour déplacer la lumière.
 panel-relief = Relief
@@ -3481,7 +3469,7 @@ panel-rotate-light-hover = Faire tourner la direction de la lumière dans le tem
 panel-light-spin-speed = Vitesse
 panel-light-spin-speed-hover = Vitesse de rotation de la lumière : tours complets par seconde.
 panel-distance-glow = Lueur de distance
-panel-distance-glow-hover = Bandes de contour lumineuses de l’estimation de distance qui se densifient en filaments brillants près de la frontière. (Familles holomorphes.)
+panel-distance-glow-hover = Bandes de contour lumineuses de l’estimation de distance qui se densifient en filaments brillants près de la frontière. (Mandelbrot, Multibrot et Phoenix.)
 panel-glow = Lueur
 panel-band-width = Largeur de bande
 panel-band-width-hover = Espacement des contours de distance (octaves par bande).
@@ -4333,9 +4321,9 @@ method-desc-distance = Colore selon la distance estimée à l’ensemble, pour q
 method-desc-fringe = Des lignes sombres le long de l’ensemble sur un fond clair dont les couleurs font une fois le tour de chaque forme ; une palette aux nombreuses teintes donne une frange arc-en-ciel.
 method-desc-stripe = Colore selon l’angle moyen des points de l’orbite : des rayures douces qui suivent la forme de l’ensemble.
 method-desc-triangle = Colore selon la place de chaque pas de l’orbite entre sa plus petite et sa plus grande taille possibles : une texture fine sur tout l’extérieur.
-method-desc-trap = Colore selon la distance minimale entre l’orbite et une forme (un point, une croix ou un cercle), à l’intérieur de l’ensemble comme à l’extérieur.
+method-desc-trap = Colore selon la distance minimale entre l’orbite et une forme, à l’intérieur de l’ensemble comme à l’extérieur.
 method-desc-decomposition = Colore selon l’angle sous lequel chaque orbite s’échappe, ce qui découpe chaque bande d’échappement en cellules.
-method-desc-orbit-shape = Colore selon la forme que dessine chaque orbite au fil de son parcours : à quel point elle tourne brusquement, dans quel sens elle tourbillonne, quelle aire elle entoure ou balaie, ou à quelle distance de 0 elle reste, ajusté à la plage visible à l’écran.
+method-desc-orbit-shape = Colore selon la forme que dessine chaque orbite au fil de son parcours : à quel point elle tourne brusquement, dans quel sens elle tourbillonne, quelle aire elle entoure ou balaie, à quelle distance de 0 elle reste ou quelle distance elle parcourt, ajusté à la plage visible à l’écran.
 method-cost-recolors = Passer à cette méthode recolore la vue immédiatement.
 method-cost-recalculates = Passer à cette méthode recalcule la vue.
 method-note-no-skip = Au-delà de 1e4×, chaque pas est calculé, sans approximation par séries ni BLA : plus lent.

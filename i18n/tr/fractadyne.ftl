@@ -374,7 +374,7 @@ menu-tools-play-tour-hover = Oynatılacak bir tur betiği seçin. Araç çubuğu
 menu-tools-tour-from-view = Geçerli görünümden tur…
 menu-tools-tour-from-view-hover = Tam görünümden geçerli görünüme kadar yakınlaştıran bir tur oluşturun — bir altyazı ekleyin ve dalış süresini ayarlayın. Düzenleyebileceğiniz, oynatabileceğiniz ya da işleyebileceğiniz bir tur betiği (.toml) olarak kaydedilir.
 menu-tools-render-tour = Tur işle…
-menu-tools-render-tour-hover = Yüklü turu ayrı bir süreçte bir PNG kare dizisine (ve isteğe bağlı olarak bir mp4 dosyasına) işler.
+menu-tools-render-tour-hover = Yüklü turu ayrı bir süreçte bir PNG kare dizisine (ve isteğe bağlı olarak bir mp4 dosyasına) işler. Her kare tek başına işlenir; bu yüzden bir tur görünümü kaydırabilir, anahtar kareleri izleyebilir ve herhangi bir fraktalı ve renklendirmeyi kullanabilir.
 menu-tools-render-zoom-video = Yakınlaştırma videosu işle…
 menu-tools-render-zoom-video-hover = Tüm kümeden geçerli görünüme düz bir dalışı video olarak işler. Dalış bir kez hesaplanır ve her kare ondan oluşturulur; bu yüzden genellikle Tur işle aracından birkaç kat daha hızlıdır, ama yalnızca düz içeri yakınlaştırabilir.
 menu-tools-close-player = Tur oynatıcısını kapat
@@ -1435,8 +1435,8 @@ help-overview-what-is-text = Program her piksel için z → z² + c gibi bir for
 help-overview-can-do = Neler yapabilirsiniz
 help-overview-can-pan = Neredeyse sınırsız kaydırın ve yakınlaştırın (konum her derinlikte kesindir).
 help-overview-can-families = 25 yerleşik fraktal ailesi (on aile ve bunlardan beşinin yüksek kuvvetleri), kendi formülleriniz, Life ve L-sistemleri arasında geçiş yapın; Newton dışındaki her kaçış zamanlı aileyi bir Julia kümesi olarak görüntüleyin.
-help-overview-can-recolor = Hazır ya da özel gradyanlar ve çeşitli renklendirme yöntemleriyle yeniden renklendirin.
-help-overview-can-lighting = 3B kabartma aydınlatması ve parlayan sınır konturları ekleyin.
+help-overview-can-recolor = Hazır bir palet ya da kendi gradyanınızla, çeşitli renklendirme yöntemleriyle, kümenin dışını ve içini yeniden renklendirin.
+help-overview-can-lighting = 3B kabartma aydınlatması, parlayan sınır konturları, kenar gölgelemesi ve eşpotansiyel çizgiler ekleyin.
 help-overview-can-minibrots = Minibrotlara oturun, yerleri yer imlerine ekleyin ve yüksek çözünürlüklü görüntüler dışa aktarın.
 help-overview-can-autopilot = Otomatik yakınlaştırma otopilotunun kendi başına ayrıntıya doğru dalmasına izin verin.
 help-overview-can-share = Herhangi bir yeri küçük bir “.fdn” metin parçası ya da dosyası olarak paylaşın.
@@ -1511,7 +1511,7 @@ help-nav-redo = Yineler.
 help-nav-goto = Gezinme → “Konuma git…”, tam merkezi ve yakınlaştırmayı (tam hassasiyet, her derinlik) okumanızı, yazmanızı, yapıştırmanızı ya da kopyalamanızı sağlar. Merkez alanları düz sayılardan fazlasını kabul eder: “1/3” gibi kesirler ve pi, tau, e, sqrt ve sin/cos/tan ile kurulan ifadeler — yani “-0.5 + 0.25*cos(pi/4)” geçerli bir koordinattır. İfade görünümle birlikte tutulur ve her derinliğin gerektirdiği hassasiyetle yeniden hesaplanır; böylece bu şekilde girilen bir nokta ne kadar yakınlaştırırsanız yakınlaştırın kesin kalır (yuvarlanmış bir ondalık sayı ise bir noktada kalmazdı). Kutupsal bir mod (öteleme + r ∠ θ, derece / radyan / devir cinsinden) bu ifadelerden birini sizin için oluşturur. Fonksiyonların ve sabitlerin örnekli tam listesi bu yardımın “Koordinat ifadeleri” bölümündedir (penceredeki ? düğmesi onu açar). Gezinme → Yer imleri konumları kaydeder ve geri çağırır.
 help-nav-exact-points = Gezinme → “Tam noktalar (ifadeler)”, yuvarlanmış bir ondalık sayıyla değil tam olarak tanımlanmış noktalara atlar — ana kardioidin tomurcuklarının kökleri, yani her q periyotlu tomurcuğun bağlandığı yerler, cos/sin ifadeleri olarak yazılmış. İfade görünümle birlikte taşındığı için bunlardan birine, noktadan hiç kaymadan yakınlaştırabilirsiniz.
 help-nav-share = Gezinme → “Konumu paylaş…” tüm görünümü — fraktal, tam hassasiyetli merkez, yakınlaştırma ve renklendirme — kopyalayabileceğiniz, geri yapıştırıp uygulayabileceğiniz ya da dosya olarak kaydedip yükleyebileceğiniz küçük bir “.fdn” parçası olarak yakalar; böylece bir yeri tam olarak yeniden üretebilir (ya da birine gönderebilirsiniz).
-help-nav-open = Dosya → “Görünüm veya konum aç…” bunların herhangi birini doğrudan açar: dışa aktarılmış bir PNG/EXR (gömülü görünümü geri yüklenir), bir “.fdn” konum dosyası ya da bir Kalles Fraktaler “.kfr” dosyası.
+help-nav-open = Dosya → “Görünüm veya konum aç…” bunların herhangi birini doğrudan açar: dışa aktarılmış bir görüntü (PNG, JPG, AVIF, GIF ya da EXR; gömülü görünümü geri yüklenir), bir “.fdn” konum dosyası ya da bir Kalles Fraktaler “.kfr” dosyası.
 help-nav-finding = Ayrıntı bulma
 help-nav-minibrots = Minibrotlar, sınır boyunca gizlenmiş, tüm kümenin küçük kopyalarıdır. Birini kabaca ortalayın ve M tuşuna basın (ya da Araçlar → “Minibrot bul + yakınlaştır”): Newton yöntemiyle tam merkezine oturur, periyodunu okur ve doğrudan kendi ölçeğine yakınlaştırır — çoğu zaman tek adımda birçok büyüklük mertebesi. Zaten minibrottan daha derindeyseniz yalnızca merkez değişir.
 help-nav-minimap = Görünüm → “Mini harita”, tüm kümenin “buradasınız” işaretli ve geçerli yakınlaştırma derinliğini gösteren küçük bir haritasını gösterir; bir bölgeye atlamak için haritaya tıklayın.
@@ -1519,40 +1519,26 @@ help-nav-minimap = Görünüm → “Mini harita”, tüm kümenin “buradasın
 ## Help ▸ Coloring & options
 ## Names in quotation marks are the controls' own labels in the right-hand panel.
 
-help-options-intro = Bunların hepsi sağdaki panelde bulunur (ve oturumlar arasında korunur).
+help-options-intro = Bunların çoğu sağdaki panelde, “Kalite”, “Renklendirme” ve “Efektler” altında bulunur ve oturumlar arasında korunur. “Renklendirme” veya “Efektler” altındaki bir kaydırıcıyı varsayılan değerine döndürmek için ona çift tıklayın.
 help-options-palette = Palet
-help-options-palette-text = Palet; hazır bir gradyanı, Özel gradyanınızı ya da iki renkli bir modu seçer. “Gradyanı düzenle…”, her renk durağının bir rengi ve bir konumu (0–1) olduğu bir düzenleyici açar; durak ekleyin, başlangıç için bir hazır ayarı kopyalayın ya da bir palet dosyası içe aktarın.
+help-options-palette-text = Palet; hazır bir gradyanı, Özel gradyanınızı ya da iki renkli bir modu seçer. İmleci listedeki bir gradyanın üzerinde bekletin, görünüm onu kısa süre sonra gösterir; yalnızca seçerseniz kalır. “Gradyanı düzenle…”, görünümün o anda gösterdiği gradyanla, her renk durağının bir rengi ve bir konumu (0–1) olduğu bir düzenleyici açar; durak ekleyin, başlangıç için bir hazır ayarı kopyalayın ya da bir palet dosyası içe aktarın. “İptal” paleti eski hâline getirir.
 help-options-palette-browser = Renk ▸ Paletlere göz at… (ya da palet listesinin yanındaki düğme) görünümü tüm paletlerde aynı anda gösterir. Her paletin etiketleri vardır: renkleri, sıcak ya da soğuk, sakin, canlı ya da çılgın, koyu ya da açık, yumuşak ya da bantlı — renklerinden ölçülür — ve elle verilen bir tema ile amaç (yapıyı okumak için analitik ya da estetik). Yalnızca hepsine sahip paletleri görmek için etiketlere tıklayın. Küçük resimlerin altında, kaydettiğiniz gradyanlara kendi etiketlerinizi verin.
 help-options-paste = Gradyan düzenleyicideki “Yapıştır…”, başka bir yerde bulduğunuz bir paleti içe aktarır. Başında # olan ya da olmayan onaltılık renkleri (#ff8800, ff8800 ya da kısa #f80) ve “255 136 0” gibi düz 0–255 RGB üçlülerini — Fractint ve Kalles Fraktaler .map dosyalarının kullandığı biçim — virgül, boşluk ya da yeni satırla ayrılmış olarak kabul eder. En fazla 256 renk tutulur; daha uzun bir liste eşit aralıklarla 256 renge örneklenir ve gradyanın şekli korunsun diye ilk ve son renk tutulur.
 help-options-import-map = Yanındaki “İçe aktar ▸ .map…” bir Fractint ya da Kalles Fraktaler .map palet dosyası yükler. Bunlar, girdiler arasında karışım olmadan yineleme sayısıyla dizinlenen arama tablolarıdır ve bunun ürettiği sert renk basamakları klasik Fractint görünümünün ta kendisidir — bu yüzden öyle içe aktarılırlar; aynı renkleri bunun yerine yumuşak bir gradyana harmanlamak için bir “Keskin bantlar” onay kutusu vardır. Fractint’in kendi dosyaları dörtle çarpılmış 6 bitlik renk değerleri saklar, bu yüzden beyazları 255 değil 252’dir; Fractadyne böyle bir dosyayı içe aktarırken bunu belirtir ve değerleri tam olarak yazıldığı gibi bırakır, çünkü Fractint’in kendi kaydettiği görüntüler de aynı 252 değerini taşır.
 help-options-duotone = İki ton, değeri yumuşak, iki renkli bir geçişe eşler (Gölge → Vurgu). İkili (küme) düz, iki renkli bir görünümdür — kümenin içindeki noktalar için tek bir düz renk, dışındakiler için başka bir renk, gradyan yok — kümenin şeklini görmenin en net yolu.
 help-options-cycle = Döngü, gradyanın yineleme aralığı boyunca kaç kez tekrarlanacağını ayarlar (daha sık ya da daha seyrek bantlar). Kaydırma tüm gradyanı döndürür.
 help-options-iter-div = “Yinelemeleri böl”, yineleme sayısını renklendirilmeden önce böler; böylece gradyan, Döngü’nün tek başına yapabileceğinden o kadar kat daha yavaş tekrarlanır. Kaçış sayıları komşu pikseller arasında yüzlerce artan bir görünümde her Döngü ayarı gradyanı moareye çevirir; 8 civarında bir sayıya bölmek, sabit bir paleti korurken yapıyı ortaya çıkarır. Araç ipucu, gradyandan bir kez geçmenin kaç yineleme sürdüğünü söyler. Yalnızca yumuşak yineleme yönteminde; paleti sayı nasıl bölünürse bölünsün görünüme sığdıran “Her zaman aralığa sığdır” açıkken hiçbir şeyi değiştirmez.
-help-options-normalize = “Derin renkleri normalleştir” paleti görünümde gerçekten bulunan kaçış değerleri aralığına sığdırır. Derin görünümler yüz binlerce yinelemeye yayılır; bu olmadan sabit bir döngü gradyanı komşu pikseller arasında binlerce kez başa sarar ve doğru ayrıntıyı beneklere dönüştürür.
-help-options-log-scale = “Logaritmik renk ölçeği” paleti doğrusal yerine kaçış değerinin logaritmasına göre yayar. Derine indikçe kaçış sayıları üst uçta yığılır, bu yüzden doğrusal bir sığdırma gradyanın çoğunu sınıra sarılan ince bir kabuğa harcar ve geri kalanı neredeyse düz bırakır; logaritmik ölçek bunu açar ve aralık büyüdükçe bir yakınlaştırma videosu boyunca renkleri daha kararlı tutar.
+help-options-normalize = “Derin renkleri normalleştir” paleti görünümde gerçekten bulunan kaçış değerleri aralığına sığdırır. Derin görünümler yüz binlerce yinelemeye yayılır; bu olmadan sabit bir döngü gradyanı komşu pikseller arasında binlerce kez başa sarar ve doğru ayrıntıyı beneklere dönüştürür. Yörünge tuzağı yönteminde “Her zaman aralığa sığdır” paleti bunun yerine tuzağın ekrandaki değerlerine yayar; bu, tüm yörüngeleri tuzağa aşağı yukarı aynı uzaklıkta kalan bir görünümü belirginleştirir.
 help-options-animate = Animasyon renkleri zaman içinde döndürür — İleri, Geri ya da Git-gel kaydırmayı değiştirir; Rastgele sürekli olarak yumuşakça biçim değiştiren, uyumlu gradyanlar üretir. Hız saniyedeki döngüleri (ya da dönüşümleri) denetler; “Gradyanı karıştır” Rastgele modda yeni bir gradyan çeker.
 help-options-method = Renklendirme yöntemi — verinin renge nasıl dönüştüğü
-# The coloring methods, by the names the Coloring panel gives them, each with what it does.
-help-method-smooth = Yumuşak yineleme
-help-method-smooth-text = Kaçış zamanına göre klasik sürekli bantlar.
-help-method-stripe = Şerit ortalaması
-help-method-stripe-text = Yörüngenin açısından akan bantlar (Şerit yoğunluğu kaydırıcısı).
-help-method-triangle = Üçgen eşitsizliği
-help-method-triangle-text = Her adımın sınırlar arasında nereye düştüğünden ince doku.
-help-method-trap = Yörünge tuzağı
-help-method-trap-text = Yörüngenin bir şekle (nokta, çizgiler, çokgenler, dalgalar, titreşen halka ya da çokgen, dalgacıklar, davul, dış hat) uzaklığı; iç bölgeyi de renklendirir.
-help-method-distance = Uzaklık tahmini
-help-method-distance-text = Sınıra yakınlığa göre gölgelendirir.
-help-method-decomposition = Ayrışım
-help-method-decomposition-text = Son kaçış açısından hücreler.
 help-options-relief = 3B kabartma aydınlatması
-help-options-relief-text = Kabartmalı, ışıklı bir görünüm için yüzeyi sınırın eğiminden (türevden) gölgelendirir. Işık açısı yönü, Kabartma gücü ayarlar (düşük = daha keskin); “Işığı döndür” onu canlandırır. Yalnızca holomorf aileler (Mandelbrot / Multibrot).
+help-options-relief-text = Kabartmalı, ışıklı bir görünüm için yüzeyi sınırın eğiminden (türevden) gölgelendirir. Işık açısı yönü, Kabartma gücü ayarlar (düşük = daha keskin); “Işığı döndür” onu canlandırır. Yalnızca Mandelbrot, Multibrot ve Phoenix: öteki aileler türev tutmaz.
 help-options-glow = Uzaklık parıltısı
 help-options-glow-text = Sınırın yakınında yoğunlaşarak parlayan ipliklere dönüşen parlak kontur bantları. Parıltı karışım miktarını, Bant genişliği aralığı belirler; “Parıltıyı canlandır” ise onları akıtır.
 help-options-quality = Kalite ve yinelemeler
 help-options-quality-text = Yineleme, bir piksel kümenin içinde sayılmadan önceki en fazla adım sayısıdır; “Otomatik ölçekle” yakınlaştırdıkça onu otomatik olarak yükseltir (daha derin ayrıntı daha fazlasını gerektirir). Kenar yumuşatma, görünüm durulunca durağan görüntüleri süper örnekler (2×–8×) ve dıştaki ince “tozu” bastırır.
 help-options-other = Diğer
-help-options-other-text = Yakınlaştırma hızı sürekli yakınlaştırmanın hızını ayarlar; Kare hızı sınırı kare hızını sınırlar; “İkisi, bağlantılı” bir Mandelbrot kümesini ve onun Julia kümesini yan yana gösterir (imleç Julia parametresini canlı olarak ayarlar).
+help-options-other-text = “Yakınlaştırma hızı” sürekli yakınlaştırmanın hızını ayarlar. “İkisi, bağlantılı” bir Mandelbrot kümesini ve onun Julia kümesini yan yana gösterir (imleç Julia parametresini canlı olarak ayarlar). Dosya ▸ Ayarlar… penceresinde “Tema” ve “Kare hızı sınırı” gibi uygulamanın kendi tercihleri bulunur.
 
 ## Help ▸ Fractals
 ## Fractal family names (Mandelbrot, Multibrot, Tricorn, Burning Ship, Celtic, Buffalo,
@@ -1674,7 +1660,7 @@ help-hardware-cpu-recommended = İyi tek çekirdek hızına sahip modern, 64 bit
 help-hardware-memory = Bellek
 help-hardware-memory-text = Derin referanslar derinlikle büyür (yüksek hassasiyette çok sayıda yineleme); çok büyük dışa aktarmalar karoları RAM’de tutar. Günlük keşif için 8 GB rahattır; aşırı derinlik ve çok büyük dışa aktarmalar için 16 GB ve üstü uygundur.
 help-hardware-checking = Donanımınızı denetleme
-help-hardware-diagnostics = Yardım → “Tanılama…” geliştiricilerin çalıştırdığı testlerin aynısını sizin makinenizde çalıştırır. “Öz sınamayı çalıştır” matematiği ve işlemeyi yaklaşık on beş saniyede, doğruluğu bilinen sonuçlarla karşılaştırarak denetler; “Arayüz testini çalıştır” arayüzü ve canlı görünümü birkaç yakınlaştırma derinliğinde dolaşarak ekran görüntüleri yakalar; “GPU aritmetik denetimini çalıştır” gölgelendiricinin çift-float aritmetiğini makinenizin sunduğu her grafik arka ucunda, birkaç saniyede ve pencere açmadan doğrular. Her biri ayrı bir süreç olarak çalışır; böylece grafik sürücüsünü bozan bir test oturumunuzu değil, yalnızca kendisini çökertir.
+help-hardware-diagnostics = Yardım → “Tanılama…” geliştiricilerin çalıştırdığı testlerin aynısını sizin makinenizde çalıştırır. “Öz sınamayı çalıştır” matematiği ve işlemeyi birkaç dakikada, doğruluğu bilinen sonuçlarla karşılaştırarak denetler; “Arayüz testini çalıştır” arayüzü ve canlı görünümü birkaç yakınlaştırma derinliğinde dolaşarak ekran görüntüleri yakalar; “GPU aritmetik denetimini çalıştır” gölgelendiricinin çift-float aritmetiğini makinenizin sunduğu her grafik arka ucunda, birkaç saniyede ve pencere açmadan doğrular. Her biri ayrı bir süreç olarak çalışır; böylece grafik sürücüsünü bozan bir test oturumunuzu değil, yalnızca kendisini çökertir.
 help-hardware-gpu-check = GPU aritmetik denetiminin geçti ya da kaldı sonucu yoktur — sizin GPU’nuzun ve sürücünüzün nasıl hesap yaptığını kaydeder ve bazı donanımlarda (şimdiye kadar denenen her NVIDIA kartında) gölgelendirici derleyicisinin genişletilmiş hassasiyetli aritmetiğin bir kısmını attığını bildirir. Bu, üreticiler genelinde haritalamaya çalıştığımız gerçek bir bulgudur, makinenizdeki bir arıza değil; bu yüzden ne derse desin, sonucu bir rapora eklemek gerçekten yardımcı olur.
 help-hardware-report = Bir şey yanlış görünüyorsa öz sınamayı çalıştırın ve “Sorun raporuna ekle…” seçeneğini kullanın: rapor böylece kendi donanımınızdan, makine tarafından doğrulanmış bir sonuç taşır; bu, tek başına bir açıklamadan çok daha yararlıdır. Bilinmesinde yarar olan bir uyarı — referans görüntüler belirli bir grafik kartında üretildi ve farklı GPU’lar meşru olarak biraz farklı pikseller hesaplar; bu yüzden başka donanımlarda görüntü karşılaştırmaları daha geniş bir toleransla denetlenir ve oradaki küçük farklar arıza değil, beklenen bir durumdur.
 help-hardware-notes = Notlar
@@ -1762,7 +1748,7 @@ help-about-files-text = Oturumunuz (geçerli görünüm, renklendirme ve tercihl
 # Tooltip of the copy button beside the folder's path.
 help-about-copy-path = Yolu kopyala
 # $command: a command typed in a terminal (it stays English).
-help-about-session = Oturum dosyası sürümlüdür; onu tam okuyabilecek sürümden daha yeni bir Fractadyne tarafından yazıldıysa uygulama onu elinden geldiğince yükler ve sizi uyarır. Tamamen sıfırdan başlamak için Dosya ▸ Uygulama durumunu sıfırla… seçeneğini kullanın (önce sorar) ya da bir terminalde `{ $command }` komutunu çalıştırın.
+help-about-session = Oturum dosyası sürümlüdür; onu tam okuyabilecek sürümden daha yeni bir Fractadyne tarafından yazıldıysa uygulama onu elinden geldiğince yükler ve sizi uyarır. Tamamen sıfırdan başlamak için Dosya ▸ Ayarlar… ▸ Uygulama durumunu sıfırla… seçeneğini kullanın (önce sorar) ya da bir terminalde `{ $command }` komutunu çalıştırın.
 help-about-license = Lisans
 # $licenses: the license expression (MIT OR Apache-2.0), which stays as written.
 help-about-license-text = { $licenses } — dilediğiniz lisansın koşullarıyla kullanabilirsiniz.
@@ -2542,7 +2528,7 @@ tour-render-resume = Yarıda kalmış bir işlemeyi sürdür
 tour-render-resume-hover = Çıktı klasöründeki mevcut kareleri korur ve yalnızca eksik olanları işler. En yeni kare önce denetlenir ve eksikse atılır (bir işlemenin çöktüğü kare, o sırada yazdığı karedir); iyi bir kare bulunana kadar geriye gidilir. Farklı boyutta kareler içeren bir klasör bu diziye karıştırılmak yerine reddedilir.
 # $count: this machine's graphics cards.
 tour-render-all-gpus = Tüm grafik kartlarını kullan ({ $count })
-tour-render-all-gpus-hover = Bu bilgisayardaki bir işleme çiftliği aracılığıyla (--gpus all) bu makinenin tüm grafik kartlarında aynı anda işler. Kareler, adları, Sürdürme ve mp4 tek kartla olduğu gibidir; tüm tur, çiftliğin kendi sırasıyla işlenir. Farklı kart modelleri birkaç pikseli biraz farklı çizer: durağan bir çekim ve bir çapraz geçiş tek kartta kalır.
+tour-render-all-gpus-hover = Bu bilgisayardaki bir işleme çiftliği aracılığıyla (--gpus all) bu makinenin tüm grafik kartlarında aynı anda işler. Kareler, adları, Sürdürme ve mp4 tek kartla olduğu gibidir; tüm tur, sırayla ya da “Önce en derin” ile işlenir (çiftlik kareleri ardışık gruplar hâlinde dağıtır; “Aşamalı” sunulmaz). Farklı kart modelleri birkaç pikseli biraz farklı çizer: durağan bir çekim ve bir çapraz geçiş tek kartta kalır.
 tour-render-order = İşleme sırası
 tour-render-sequential = Sıralı
 tour-render-sequential-hover = Kare 0, 1, 2, … sırayla (varsayılan).
@@ -3328,7 +3314,7 @@ inside-basin-desc = Her yörüngenin çekici çevrimine ne kadar çabuk yerleşt
 inside-period = Periyot
 inside-period-desc = Her yörüngenin yerleştiği çevrimin periyodu; her periyot için iç paletin bir rengi, böylece aynı periyottaki tomurcuklar ve minibrotlar aynı rengi paylaşır. Bir yörüngenin yinelemeler içinde tekrarlanamayacak kadar yavaş yerleştiği yerlerde, bir tomurcuğun kenarında ve en derin görünümlerde iç kısım tek renk kalır.
 inside-distance = Uzaklık
-inside-distance-desc = Her noktanın içinde bulunduğu tomurcuğun veya minibrotun kenarına ne kadar uzak olduğu, iç palet üzerinden: her bileşenin şeklini ortasına doğru izleyen bantlar. Periyodun bulunduğu yerde bulunur: bir yörüngenin yinelemeler içinde tekrarlanamayacak kadar yavaş yerleştiği yerlerde, bir tomurcuğun kenarında ve en derin görünümlerde iç kısım tek renk kalır. Böyle bir formülde, her noktanın kendi havzasının kenarından ne kadar uzak olduğu.
+inside-distance-desc = Her noktanın içinde bulunduğu tomurcuğun veya minibrotun kenarına ne kadar uzak olduğu, iç palet üzerinden: her bileşenin şeklini ortasına doğru izleyen bantlar. Periyodun bulunduğu yerde bulunur: bir yörüngenin yinelemeler içinde tekrarlanamayacak kadar yavaş yerleştiği yerlerde, bir tomurcuğun kenarında ve en derin görünümlerde iç kısım tek renk kalır. Kendi testi yerleşen bir yörüngeyi durduran özel bir formülde (Newton yöntemi, Nova, Magnet), her noktanın kendi havzasının kenarından ne kadar uzak olduğu.
 inside-shape = Yörünge şekli
 inside-shape-desc = Her yörüngenin şekli, Yörünge şekli yönteminin dışarıda ölçtüğü gibi (Şekil ve Yalnızca kuyruk ayarları), iç paletle, iç kısmın kendi aralığına yayılarak. Yol uzunluğu ile: ana kardiyoitte her yörüngenin yerleşmeden önce ne kadar yol aldığına göre halkalar; yörüngelerin hiç durmadığı tomurcuklarda uzunluğu yineleme sınırı belirler.
 # Hover text of the inside's Orbit shape choice, grayed while another coloring method is in use.
@@ -3382,6 +3368,8 @@ panel-fit-range-hover =
     Görünüm örtüşmediğinde bile paleti görünümün ölçülen kaçış aralığına yeniden eşler — yukarıdaki kutu yalnızca yoğun bir alan aksi hâlde benek gibi görünecekse yeniden eşler.
 
     Paletin gürültüyü gidermek yerine ekranda olanı kapsamasını istediğinizde bunu kullanın. Yine de bir ölçüm gerektirir; bu yüzden görünüm durulmadan önceki bir iki anda hiçbir şey yapmaz, kaçan pikseli olmayan bir görünümde ise hiç etkisi olmaz.
+
+    Yörünge tuzağı yönteminde paleti bunun yerine tuzağın kendi değerlerine yayar: tuzağa en çok yaklaşan yörüngelerden en uzakta kalanlara kadar (her iki uçtaki en aşırı %0,5 dışında). Bu, tüm yörüngeleri tuzağa aşağı yukarı aynı uzaklıkta kalan ve aksi hâlde tek bir düz renk olarak görünen bir görünümü belirginleştirir.
 # The palette map's curve (coloring plan C2): a list indented under "Always fit range" (in the Color menu, a submenu), its tooltip, and its tooltip while grayed (no normalization). Log is what the former "Log color scale" checkbox did.
 panel-scale = Ölçek
 panel-scale-hover =
@@ -3389,14 +3377,14 @@ panel-scale-hover =
 
     Çok çarpık bir aralık Doğrusal'da bile logaritmayı alır.
 panel-scale-off-hover = Palet görünümün aralığına sığdırıldığında geçerlidir: "Derin renkleri normalleştir" veya "Her zaman aralığa sığdır" seçeneğini açın.
-panel-scale-method-hover = Ölçek, paletin kaçış sayısına ya da yörünge tuzağının değerlerine nasıl sığdırılacağını belirler, bu yüzden Yumuşak yineleme ve Yörünge tuzağı ile geçerlidir.
+panel-scale-method-hover = Ölçek, paletin kaçış sayısına, yörünge tuzağının değerlerine ya da yörüngenin şekline nasıl sığdırılacağını belirler, bu yüzden Yumuşak yineleme, Yörünge tuzağı ve Yörünge şekli ile geçerlidir.
 panel-scale-trap-off-hover = Yörünge tuzağı ile Ölçek, "Her zaman aralığa sığdır" paleti tuzağın değerlerine sığdırdığında geçerlidir.
 panel-equalize = Eşitle
 panel-equalize-hover =
     Paleti, her kaçış sayısı aralığının resmin ne kadarını doldurduğuna göre yayar; böylece her renk resmin aşağı yukarı aynı payını kaplar (histogram renklendirme). Bir renk görünümü kapladığında ve ayrıntı diğerlerinin dar bir şeridine sıkıştığında kullanın.
 
     %0'da renkleri yalnızca Ölçek eğrisi yerleştirir. %100'de kümenin yanındaki, az pikselin kapladığı ince iplikler tek renge dönebilir; biraz daha azı onları korur.
-panel-equalize-method-hover = Eşitle kaçış sayısını ya da yörünge tuzağının değerlerini yayar, bu yüzden Yumuşak yineleme ve Yörünge tuzağı ile geçerlidir.
+panel-equalize-method-hover = Eşitle kaçış sayısını, yörünge tuzağının değerlerini ya da yörüngenin şeklini yayar, bu yüzden Yumuşak yineleme, Yörünge tuzağı ve Yörünge şekli ile geçerlidir.
 panel-equalize-trap-off-hover = Yörünge tuzağı ile Eşitle, "Her zaman aralığa sığdır" paleti tuzağın değerlerine sığdırdığında geçerlidir.
 # The curves the Scale list offers.
 transfer-linear = Doğrusal
@@ -3450,7 +3438,7 @@ panel-anti-alias-hover = Durağan görüntüler için süper örnekleme (görün
 ## The control panel: Effects
 
 panel-relief-lighting = 3B kabartma aydınlatması
-panel-relief-lighting-hover = Yüzeyi uzaklık tahmininin eğimiyle gölgelendirir — kabartmalı, ışıklı bir görünüm. (Holomorf aileler: Mandelbrot / Multibrot.)
+panel-relief-lighting-hover = Yüzeyi uzaklık tahmininin eğimiyle gölgelendirir — kabartmalı, ışıklı bir görünüm. (Mandelbrot, Multibrot ve Phoenix.)
 panel-light-angle = Işık açısı
 panel-light-angle-dial-hover = Güneş ışığın nereden geldiğini, ok ise nereye vurduğunu gösterir. Işığı taşımak için kadrana tıklayın ya da üzerinde sürükleyin.
 panel-relief = Kabartma
@@ -3472,7 +3460,7 @@ panel-rotate-light-hover = Işık yönünü zamanla döndürür.
 panel-light-spin-speed = Hız
 panel-light-spin-speed-hover = Işığın ne kadar hızlı döndüğü: saniyede tam tur.
 panel-distance-glow = Uzaklık parıltısı
-panel-distance-glow-hover = Sınırın yakınında yoğunlaşarak parlayan ipliklere dönüşen parlak uzaklık tahmini kontur bantları. (Holomorf aileler.)
+panel-distance-glow-hover = Sınırın yakınında yoğunlaşarak parlayan ipliklere dönüşen parlak uzaklık tahmini kontur bantları. (Mandelbrot, Multibrot ve Phoenix.)
 panel-glow = Parıltı
 panel-band-width = Bant genişliği
 panel-band-width-hover = Uzaklık konturlarının aralığı (bant başına oktav).
@@ -4327,9 +4315,9 @@ method-desc-distance = Kümeye tahmini uzaklığa göre renklendirir; en ince fi
 method-desc-fringe = Kümenin boyunca koyu çizgiler, renkleri her biçimin çevresinde bir tur dönen açık bir zemin üzerinde; çok tonlu bir palet gökkuşağı saçağı verir.
 method-desc-stripe = Yörünge noktalarının ortalama açısına göre renklendirir: kümenin şeklini izleyen yumuşak şeritler.
 method-desc-triangle = Yörüngenin her adımının mümkün olan en küçük ve en büyük boyutu arasında nereye düştüğüne göre renklendirir: tüm dış bölgede ince bir doku.
-method-desc-trap = Yörüngenin bir şekle (nokta, haç ya da çember) ne kadar yaklaştığına göre renklendirir; kümenin hem içini hem dışını.
+method-desc-trap = Yörüngenin bir şekle ne kadar yaklaştığına göre renklendirir; kümenin hem içini hem dışını.
 method-desc-decomposition = Her yörüngenin kaçtığı açıya göre renklendirir; bu, her kaçış bandını hücrelere böler.
-method-desc-orbit-shape = Her yörüngenin ilerlerken çizdiği şekle göre renklendirir: ne kadar keskin döndüğü, hangi yöne kıvrıldığı, ne kadar alan çevrelediği veya taradığı ya da 0’dan ne kadar uzakta kaldığı; ekrandaki aralığa sığdırılır.
+method-desc-orbit-shape = Her yörüngenin ilerlerken çizdiği şekle göre renklendirir: ne kadar keskin döndüğü, hangi yöne kıvrıldığı, ne kadar alan çevrelediği veya taradığı, 0’dan ne kadar uzakta kaldığı ya da ne kadar yol aldığı; ekrandaki aralığa sığdırılır.
 method-cost-recolors = Bu yönteme geçmek görünümü hemen yeniden renklendirir.
 method-cost-recalculates = Bu yönteme geçmek görünümü yeniden hesaplar.
 method-note-no-skip = 1e4× ötesinde her adım hesaplanır, seri yaklaşımı ya da BLA olmadan: daha yavaş.
