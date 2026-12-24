@@ -43,7 +43,7 @@ pub(crate) fn spread_set(buf: &[u8]) -> Result<u64, &'static str> {
                 _ => class = Some(eff),
             }
             smt |= flags & 1 == 1 && mask.count_ones() > 1;
-            set |= mask & mask.wrapping_neg(); // the core's lowest logical CPU
+            set |= mask.isolate_lowest_one(); // the core's lowest logical CPU
         }
         off += size;
     }

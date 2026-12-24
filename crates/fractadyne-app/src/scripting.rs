@@ -2666,8 +2666,8 @@ impl Playback {
         let n = self.kfs.len();
         // Current segment start = last keyframe whose reach-time is ≤ e.
         let mut i = 0;
-        for j in 0..n {
-            if self.kfs[j].at <= e {
+        for (j, k) in self.kfs.iter().enumerate() {
+            if k.at <= e {
                 i = j;
             } else {
                 break;
@@ -2905,8 +2905,8 @@ impl Playback {
     pub(crate) fn holding_at(&self, e: f64) -> (bool, usize) {
         let n = self.kfs.len();
         let mut i = 0;
-        for j in 0..n {
-            if self.kfs[j].at <= e {
+        for (j, k) in self.kfs.iter().enumerate() {
+            if k.at <= e {
                 i = j;
             } else {
                 break;

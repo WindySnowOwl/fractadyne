@@ -32,8 +32,8 @@ fn reads_one_color_per_line() {
     // ⭐168 168 168 is the line that used to be read as three `#114488` hex shorthands by the
     // tolerant paste parser (fixed in beta.21). A dedicated .map parser cannot make that mistake
     // at all, which is half the reason it exists.
-    for ch in 0..3 {
-        assert!((m.colors[7][ch] - 168.0 / 255.0).abs() < 1e-6);
+    for ch in m.colors[7] {
+        assert!((ch - 168.0 / 255.0).abs() < 1e-6);
     }
     assert!((m.colors[15][0] - 252.0 / 255.0).abs() < 1e-6);
 }

@@ -12,6 +12,9 @@ detail is in the git history.
 
 ## 0.4.0 (unreleased)
 
+- **Packages with published security problems are updated.** The update check, the render farm's
+  encrypted connection and the reading of JSON files rest on open-source packages, and the versions
+  in use were on the RustSec list of security problems. The fixed versions are in.
 - **"Normalize deep colors" judges the finished picture at shallow depth too.** The setting steps in
   where the palette would turn to speckle. A quickly drawn view was judged by the rough preview shown
   while it opened, so the same Julia set could come out normalized beside one Mandelbrot view and
