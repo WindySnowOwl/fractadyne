@@ -939,7 +939,7 @@ dlg-export-output = Salida: { $width } × { $height } px   (quedan { $left } car
 dlg-export-extra-width = Muestra un { $percent }% más de ancho que la ventana (no se recorta nada)
 # The same, when the export is taller than the window. $percent: how much more, as 25.
 dlg-export-extra-height = Muestra un { $percent }% más de alto que la ventana (no se recorta nada)
-dlg-export-tiles-note = Se renderiza en teselas (sin límite de tamaño) en un hilo en segundo plano. El archivo incluye la vista + las notas, para poder volver a abrirlo con Archivo ▸ Abrir vista.
+dlg-export-tiles-note = Se renderiza en teselas (sin límite de tamaño) en un hilo en segundo plano. El archivo incluye la vista + las notas, para poder volver a abrirlo con Archivo ▸ Abrir vista o ubicación…
 # A label before the button that picks the folder exports go to.
 dlg-export-folder = Carpeta:
 dlg-export-choose = Elegir…
@@ -1545,7 +1545,7 @@ help-options-relief-text = Sombrea la superficie a partir de la pendiente de la 
 help-options-glow = Brillo de distancia
 help-options-glow-text = Bandas de contorno brillantes que se densifican en filamentos luminosos cerca de la frontera. Brillo es la cantidad de mezcla, Ancho de bandas el espaciado, y «Animar el brillo» las hace fluir.
 help-options-quality = Calidad e iteraciones
-help-options-quality-text = Iteraciones es el número máximo de pasos antes de que un píxel se considere dentro del conjunto; «Autoescalar» lo aumenta automáticamente al hacer zoom (el detalle más profundo necesita más). Antialiasing supermuestrea las imágenes fijas (2×–8×) una vez que la vista se asienta, domando el fino «polvo» exterior.
+help-options-quality-text = Iteraciones es el número máximo de pasos antes de que un píxel se considere dentro del conjunto; «Autoescalar iteraciones con el zoom» lo aumenta automáticamente al hacer zoom (el detalle más profundo necesita más). Antialiasing supermuestrea las imágenes fijas (2×–8×) una vez que la vista se asienta, domando el fino «polvo» exterior.
 help-options-other = Otros
 help-options-other-text = «Velocidad de zoom» fija el ritmo del zoom continuo. «Ambos, enlazados» muestra un conjunto de Mandelbrot y su conjunto de Julia lado a lado (el cursor fija el parámetro de Julia en vivo). Archivo ▸ Configuración… reúne las preferencias de la propia aplicación, como «Tema» y «Límite de fotogramas».
 

@@ -1536,7 +1536,7 @@ help-options-relief-text = Kabartmalı, ışıklı bir görünüm için yüzeyi 
 help-options-glow = Uzaklık parıltısı
 help-options-glow-text = Sınırın yakınında yoğunlaşarak parlayan ipliklere dönüşen parlak kontur bantları. Parıltı karışım miktarını, Bant genişliği aralığı belirler; “Parıltıyı canlandır” ise onları akıtır.
 help-options-quality = Kalite ve yinelemeler
-help-options-quality-text = Yineleme, bir piksel kümenin içinde sayılmadan önceki en fazla adım sayısıdır; “Otomatik ölçekle” yakınlaştırdıkça onu otomatik olarak yükseltir (daha derin ayrıntı daha fazlasını gerektirir). Kenar yumuşatma, görünüm durulunca durağan görüntüleri süper örnekler (2×–8×) ve dıştaki ince “tozu” bastırır.
+help-options-quality-text = Yineleme, bir piksel kümenin içinde sayılmadan önceki en fazla adım sayısıdır; “Yinelemeleri yakınlaştırmayla otomatik ölçekle” yakınlaştırdıkça onu otomatik olarak yükseltir (daha derin ayrıntı daha fazlasını gerektirir). Kenar yumuşatma, görünüm durulunca durağan görüntüleri süper örnekler (2×–8×) ve dıştaki ince “tozu” bastırır.
 help-options-other = Diğer
 help-options-other-text = “Yakınlaştırma hızı” sürekli yakınlaştırmanın hızını ayarlar. “İkisi, bağlantılı” bir Mandelbrot kümesini ve onun Julia kümesini yan yana gösterir (imleç Julia parametresini canlı olarak ayarlar). Dosya ▸ Ayarlar… penceresinde “Tema” ve “Kare hızı sınırı” gibi uygulamanın kendi tercihleri bulunur.
 

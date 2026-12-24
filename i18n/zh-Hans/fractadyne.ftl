@@ -935,7 +935,7 @@ dlg-export-output = 输出：{ $width } × { $height } px（还可输入 { $left
 dlg-export-extra-width = 比窗口多显示 { $percent }% 的宽度（不会裁剪任何内容）
 # The same, when the export is taller than the window. $percent: how much more, as 25.
 dlg-export-extra-height = 比窗口多显示 { $percent }% 的高度（不会裁剪任何内容）
-dlg-export-tiles-note = 在后台线程中分块渲染（无尺寸上限）。文件中嵌入了视图 + 备注，因此可以通过“文件 ▸ 打开视图”重新打开。
+dlg-export-tiles-note = 在后台线程中分块渲染（无尺寸上限）。文件中嵌入了视图 + 备注，因此可以通过“文件 ▸ 打开视图或位置…”重新打开。
 # A label before the button that picks the folder exports go to.
 dlg-export-folder = 文件夹：
 dlg-export-choose = 选择…
@@ -1529,7 +1529,7 @@ help-options-relief-text = 根据边界的斜率（导数）为表面着色，�
 help-options-glow = 距离辉光
 help-options-glow-text = 明亮的轮廓色带，在边界附近变密，形成发光的细丝。“辉光”是混合量，“条带宽度”是间距，“辉光动画”让它们流动起来。
 help-options-quality = 质量与迭代
-help-options-quality-text = “迭代次数”是将像素视为在集合内部之前的最大步数；“自动调整”会在你缩放时自动提高它（更深的细节需要更多迭代）。视图稳定后，“抗锯齿”会对静态图像进行超采样（2×–8×），消除外部细碎的“尘点”。
+help-options-quality-text = “迭代次数”是将像素视为在集合内部之前的最大步数；“迭代次数随缩放自动调整”会在你缩放时自动提高它（更深的细节需要更多迭代）。视图稳定后，“抗锯齿”会对静态图像进行超采样（2×–8×），消除外部细碎的“尘点”。
 help-options-other = 其他
 help-options-other-text = “缩放速度”设置连续缩放的速率。“两者联动”并排显示 Mandelbrot 集及其 Julia 集（光标实时设置 Julia 参数）。“文件 ▸ 设置…”中是程序本身的偏好设置，例如“主题”和“帧率上限”。
 

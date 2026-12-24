@@ -1592,7 +1592,7 @@ help-options-relief-text = Cieniuje powierzchnię według nachylenia brzegu (poc
 help-options-glow = Poświata odległości
 help-options-glow-text = Jasne pasma konturowe, które w pobliżu brzegu zagęszczają się w świecące włókna. Poświata to stopień zmieszania, Szerokość pasm — odstęp, a „Animuj poświatę” wprawia je w ruch.
 help-options-quality = Jakość i iteracje
-help-options-quality-text = Iteracje to maksymalna liczba kroków, po której piksel jest traktowany jako należący do zbioru; „Autoskalowanie” zwiększa ją automatycznie podczas przybliżania (głębsze szczegóły wymagają więcej). Antyaliasing nadpróbkowuje nieruchome obrazy (2×–8×), gdy widok się ustali, poskramiając drobny zewnętrzny „pył”.
+help-options-quality-text = Iteracje to maksymalna liczba kroków, po której piksel jest traktowany jako należący do zbioru; „Autoskalowanie iteracji z zoomem” zwiększa ją automatycznie podczas przybliżania (głębsze szczegóły wymagają więcej). Antyaliasing nadpróbkowuje nieruchome obrazy (2×–8×), gdy widok się ustali, poskramiając drobny zewnętrzny „pył”.
 help-options-other = Inne
 help-options-other-text = „Szybkość zoomu” ustawia tempo ciągłego zoomu. „Oba, połączone” pokazuje obok siebie zbiór Mandelbrota i jego zbiór Julii (kursor na bieżąco ustawia parametr Julii). Plik ▸ Ustawienia… zawiera ustawienia samej aplikacji, takie jak „Motyw” i „Limit klatek na sekundę”.
 

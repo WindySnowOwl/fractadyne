@@ -257,7 +257,7 @@ menu-color-binary-hover = Deux couleurs unies : dans l’ensemble ou hors de l�
 menu-color-edit-gradient = Modifier le dégradé…
 menu-color-normalize = Normaliser les couleurs profondes
 menu-color-normalize-hover = Recaler la palette sur la plage d’échappement mesurée de la vue lorsqu’un champ dense apparaîtrait sinon comme des mouchetures. Une vue sans crénelage est laissée telle quelle — cochez « Toujours ajuster la plage » pour recaler dans tous les cas. Méthode « Itération lissée » uniquement.
-menu-color-more = Ajustement de la plage, échelle, égalisation, cycle, décalage, animation et effets : panneau de contrôle ▸ Coloration
+menu-color-more = Ajustement de la plage, échelle, égalisation, cycle, décalage, animation et effets : panneau Contrôles ▸ Coloration
 
 ## Palette browser and palette tags
 
@@ -549,7 +549,7 @@ dlg-second-device-keep = Le garder activé
 ## Shown when the previous session's iteration setting was set aside
 
 dlg-quarantine-title = Réglage d’itérations mis de côté
-dlg-quarantine-change = Vous pouvez le modifier à tout moment dans Panneau de contrôle ▸ Qualité.
+dlg-quarantine-change = Vous pouvez le modifier à tout moment dans Contrôles ▸ Qualité.
 dlg-quarantine-keep = Garder la valeur par défaut
 # A button. $setting: the iteration setting the previous session used (such as "20,000 iterations").
 dlg-quarantine-restore = Rétablir { $setting }

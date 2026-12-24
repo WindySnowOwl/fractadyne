@@ -934,7 +934,7 @@ dlg-export-output = Keluaran: { $width } × { $height } px   (sisa { $left } kar
 dlg-export-extra-width = Menampilkan { $percent }% lebih lebar daripada jendela (tidak ada yang dipotong)
 # The same, when the export is taller than the window. $percent: how much more, as 25.
 dlg-export-extra-height = Menampilkan { $percent }% lebih tinggi daripada jendela (tidak ada yang dipotong)
-dlg-export-tiles-note = Dirender dalam petak (tanpa batas ukuran) pada thread latar belakang. Berkas itu menyematkan tampilan + catatan agar dapat dibuka kembali melalui Berkas ▸ Buka tampilan.
+dlg-export-tiles-note = Dirender dalam petak (tanpa batas ukuran) pada thread latar belakang. Berkas itu menyematkan tampilan + catatan agar dapat dibuka kembali melalui Berkas ▸ Buka tampilan atau lokasi…
 # A label before the button that picks the folder exports go to.
 dlg-export-folder = Folder:
 dlg-export-choose = Pilih…
@@ -1528,7 +1528,7 @@ help-options-relief-text = Memberi bayangan pada permukaan berdasarkan kemiringa
 help-options-glow = Pendaran jarak
 help-options-glow-text = Pita kontur terang yang memadat menjadi filamen berpendar di dekat batas. Pendaran adalah takaran paduannya, Lebar pita adalah jaraknya, dan “Animasikan pendaran” mengalirkannya.
 help-options-quality = Kualitas & iterasi
-help-options-quality-text = Iterasi adalah jumlah langkah maksimum sebelum sebuah piksel dianggap berada di dalam himpunan; “Skalakan otomatis” menaikkannya secara otomatis saat Anda melakukan zoom (detail yang lebih dalam membutuhkan lebih banyak). Anti-alias melakukan supersampling pada gambar diam (2×–8×) begitu tampilan stabil, meredam “debu” halus di bagian luar.
+help-options-quality-text = Iterasi adalah jumlah langkah maksimum sebelum sebuah piksel dianggap berada di dalam himpunan; “Skalakan iterasi otomatis sesuai zoom” menaikkannya secara otomatis saat Anda melakukan zoom (detail yang lebih dalam membutuhkan lebih banyak). Anti-alias melakukan supersampling pada gambar diam (2×–8×) begitu tampilan stabil, meredam “debu” halus di bagian luar.
 help-options-other = Lainnya
 help-options-other-text = “Kecepatan zoom” mengatur laju zoom berkelanjutan. “Keduanya, tertaut” menampilkan himpunan Mandelbrot dan himpunan Julia-nya berdampingan (kursor mengatur parameter Julia secara langsung). Berkas ▸ Pengaturan… memuat preferensi aplikasi itu sendiri, seperti “Tema” dan “Batas laju bingkai”.
 

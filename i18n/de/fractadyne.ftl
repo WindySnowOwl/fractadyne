@@ -1545,7 +1545,7 @@ help-options-relief-text = Schattiert die Oberfläche anhand der Steigung des Ra
 help-options-glow = Distanzleuchten
 help-options-glow-text = Helle Konturbänder, die sich nahe dem Rand zu leuchtenden Filamenten verdichten. Leuchten ist der Mischanteil, Bandbreite der Abstand, und „Leuchten animieren“ lässt sie fließen.
 help-options-quality = Qualität & Iterationen
-help-options-quality-text = Iterationen ist die Höchstzahl an Schritten, bevor ein Pixel als in der Menge liegend gilt; die „Auto-Skalierung“ erhöht sie beim Zoomen automatisch (tiefere Details brauchen mehr). Kantenglättung tastet Standbilder mehrfach ab (2×–8×), sobald die Ansicht zur Ruhe kommt, und bändigt den feinen „Staub“ im Äußeren.
+help-options-quality-text = Iterationen ist die Höchstzahl an Schritten, bevor ein Pixel als in der Menge liegend gilt; „Iterationen automatisch mit Zoom skalieren“ erhöht sie beim Zoomen automatisch (tiefere Details brauchen mehr). Kantenglättung tastet Standbilder mehrfach ab (2×–8×), sobald die Ansicht zur Ruhe kommt, und bändigt den feinen „Staub“ im Äußeren.
 help-options-other = Sonstiges
 help-options-other-text = „Zoomtempo“ legt die Geschwindigkeit des Dauerzooms fest. „Beide, verknüpft“ zeigt eine Mandelbrot-Menge und ihre Julia-Menge nebeneinander (der Mauszeiger setzt den Julia-Parameter live). Datei ▸ Einstellungen… enthält die Einstellungen des Programms selbst, etwa „Design“ und „Bildraten-Obergrenze“.
 
