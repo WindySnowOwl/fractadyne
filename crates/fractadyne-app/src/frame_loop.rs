@@ -1355,7 +1355,7 @@ impl eframe::App for FractadyneApp {
                         self.on_a_clock(),
                         p.tile_pending,
                         p.chunk_pending,
-                        [self.recompute_rx[0].is_some(), self.recompute_rx[1].is_some()],
+                        [self.view_building(0), self.view_building(1)],
                         [
                             p.frame_idx.saturating_sub(p.fe_dispatch_frame[0]),
                             p.frame_idx.saturating_sub(p.fe_dispatch_frame[1])
@@ -1375,6 +1375,7 @@ impl eframe::App for FractadyneApp {
                 crate::diag::repaint_after(ctx, std::time::Duration::from_millis(refresh_ms as u64));
             }
         }
+        // (A view that waits for its shaders is polled the same way.)
         // Keep repainting while an off-thread reference recompute is in flight, so its result is
         // polled and installed (and the view sharpens) as soon as it lands. Repaint immediately while
         // interacting so an active dive stays smooth; otherwise throttle to ~20 Hz — a progressive
@@ -1382,7 +1383,7 @@ impl eframe::App for FractadyneApp {
         // per-frame repaint there re-runs the un-cached color/downsample pass continuously and pegs
         // the GPU (the iterate pass is IterKey-cached, but the color pass is not). ~50 ms polling
         // installs the result within an imperceptible delay while letting the GPU idle between polls.
-        if self.recompute_rx.iter().any(|r| r.is_some()) {
+        if self.view_building(0) || self.view_building(1) {
             let now = ctx.input(|i| i.time);
             let interacting = now - self.pointer.settle_t[0] < SETTLE_DELAY
                 || now - self.pointer.settle_t[1] < SETTLE_DELAY;

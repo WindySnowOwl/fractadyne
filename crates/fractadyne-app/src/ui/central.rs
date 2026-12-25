@@ -686,7 +686,7 @@ impl FractadyneApp {
         // still in flight, so the current sample is not yet a complete frame.
         let accum_busy = self.perf.tile_pending[view]
             || self.perf.chunk_pending[view]
-            || self.recompute_rx[view].is_some();
+            || self.view_building(view);
         if click_zoom_navigated {
             self.record_nav(); // deferred past the viewport borrow; see the click-zoom block above
             // Snap to the nearest nucleus, if asked. Only the Mandelbrot panel: a Julia view has
@@ -770,10 +770,8 @@ impl FractadyneApp {
             }
             None
         };
-        // Only the live view may start a tiled settle (the profiling/benchmark callers of
-        // `build_params` time single dispatches).
-        self.allow_tiled_settle = true;
-        let mut params = self.build_params(
+        let params = self.live_params(
+            ctx,
             center_bf,
             center,
             span,
@@ -788,9 +786,6 @@ impl FractadyneApp {
             view_id,
             reproject,
         );
-        self.allow_tiled_settle = false;
-        // Progressive supersampling: rule on the proposed fold against the frame just built.
-        self.accum_confirm(ctx, view, &mut params);
         // A settle grid (or a chunked iteration progression) in progress needs the next frame
         // promptly — each frame renders one tile / one iteration range.
         if self.perf.tile_pending[view_id as usize]
@@ -801,10 +796,15 @@ impl FractadyneApp {
         }
         // What a `--uitest` value picture's exports are made on, for the set's pane as the single view
         // notes it (ui/central.rs): without it every value picture of the dual view was lost.
-        if view_id == 0 {
-            self.uitest_note_drawn(&params);
+        match params {
+            Some(params) => {
+                if view_id == 0 {
+                    self.uitest_note_drawn(&params);
+                }
+                add_mandelbrot(ui.painter(), rect, params);
+            }
+            None => render::shader_wait::draw_no_picture(ui.painter(), rect),
         }
-        add_mandelbrot(ui.painter(), rect, params);
         // The mirrors and lenses, then the masses' markers, over the pane's picture (design/masses.md
         // §4 point 2, design/optics.md step 6).
         self.draw_element_markers(&ui.painter_at(rect), rect, ppp, resp.hover_pos(), is_julia);
@@ -1195,7 +1195,7 @@ impl FractadyneApp {
             self.perf.tile_pending[vi],
             self.perf.chunk_pending[vi],
             self.tour_playing(),
-        );
+        ) || self.waiting_for_shaders(vi); // in a tour too, whose clock stands still for it
         if busy {
             // A real gap since the last in-flight frame re-arms the delay, so each fresh build must
             // again outlast it (a quick one never shows); consecutive frames of one build do not. The
@@ -1905,6 +1905,7 @@ impl FractadyneApp {
                         self.schedule_repaint(ctx);
                     }
                     let _ = (center_bf, center, span_fe, mag, eff_iter, aa_target, reproject);
+                    self.perf.shader_wait[0].forget();
                     let params = self.build_life_params(now, resolution, 1);
                     add_mandelbrot(ui.painter(), rect, params);
                     // Cell borders and the cell under a drawing cursor, over the cells.
@@ -1913,6 +1914,7 @@ impl FractadyneApp {
                     // An L-system draws the last walk placed under the view, and repaints until the
                     // walk the view needs has landed.
                     let _ = (center_bf, center, span_fe, mag, eff_iter, aa_target, reproject);
+                    self.perf.shader_wait[0].forget();
                     let params = self.build_lsystem_params(resolution, 1);
                     if self.lsystem.busy() {
                         self.schedule_repaint(ctx);
@@ -1926,13 +1928,11 @@ impl FractadyneApp {
                     // build in flight.
                     let accum_busy = self.perf.tile_pending[0]
                         || self.perf.chunk_pending[0]
-                        || self.recompute_rx[0].is_some();
+                        || self.view_building(0);
                     self.track_view_jump(0, ctx);
                     self.drive_accumulation(ctx, 0, interacting, accum_busy, log2mag);
-                    // Only the live view may start a tiled settle (the profiling/benchmark callers
-                    // of `build_params` time single dispatches).
-                    self.allow_tiled_settle = true;
-                    let mut params = self.build_params(
+                    let params = self.live_params(
+                        ctx,
                         center_bf,
                         center,
                         span_fe,
@@ -1947,17 +1947,19 @@ impl FractadyneApp {
                         0,
                         reproject,
                     );
-                    self.allow_tiled_settle = false;
-                    // Rule on the proposed fold against the frame just built (see `accum_confirm`).
-                    self.accum_confirm(ctx, 0, &mut params);
                     // A settle grid (or a chunked iteration progression) in progress needs the
                     // next frame promptly — one tile / one iteration range per frame.
                     if self.perf.tile_pending[0] || self.perf.chunk_pending[0] || self.palette_moving(0) {
                         self.schedule_repaint(ctx);
                     }
-                    // What a `--uitest` value picture's exports are made on.
-                    self.uitest_note_drawn(&params);
-                    add_mandelbrot(ui.painter(), rect, params);
+                    match params {
+                        Some(params) => {
+                            // What a `--uitest` value picture's exports are made on.
+                            self.uitest_note_drawn(&params);
+                            add_mandelbrot(ui.painter(), rect, params);
+                        }
+                        None => render::shader_wait::draw_no_picture(ui.painter(), rect),
+                    }
                 }
 
                 // Orbit overlay for the point under the cursor — or, during a tour, a scripted point.

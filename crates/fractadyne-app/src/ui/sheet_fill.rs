@@ -270,7 +270,7 @@ impl crate::FractadyneApp {
     /// a reference to come: what [`SheetFill::ready`] asks. `None` before the view's first frame.
     pub(crate) fn sheet_source(&self, rs: &eframe::egui_wgpu::RenderState, v: usize) -> Option<(fractadyne_gpu::ViewPicture, bool)> {
         let p = &self.perf;
-        let working = p.tile_pending[v] || p.chunk_pending[v] || self.recompute_rx[v].is_some();
+        let working = p.tile_pending[v] || p.chunk_pending[v] || self.view_building(v);
         Some((fractadyne_gpu::atlas::view_picture(rs, v as u32)?, working))
     }
 

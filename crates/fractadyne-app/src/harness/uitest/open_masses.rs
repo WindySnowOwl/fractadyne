@@ -142,6 +142,8 @@ impl crate::FractadyneApp {
                     self.harness.uitest_pointer = q;
                 }
             }
+            Screen::ShaderWait => self.uitest_shader_wait_view(),
+            Screen::ShaderWaitDone => self.uitest_shader_wait_lens(),
             // One mass or mirror open at a time (stage B8).
             Screen::MassesFolded | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader => {
                 self.uitest_masses_pick_setup(s);

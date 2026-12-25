@@ -22,6 +22,34 @@ pub(crate) struct ViewActivity {
 /// standing down cannot freeze a stale non-zero readout on screen.
 pub(crate) const IDLE_DISPATCH_FRAMES: u64 = 8;
 
+/// ⭐Whether a settled view's passes are as large as they will get: its budget has converged, or it
+/// was learned past what a pass may carry (`pass_steps`: the dispatch ceiling, or an explicit
+/// count's), so more climbing changes no pass. `learned` 0: nothing measured yet.
+///
+/// Without the second half such a view stayed soft for good (the maintainer's session, 2026-12-25:
+/// one mirror, 4583x2060 px at 1,500 iterations). Its df32 ceiling held a pass to 1.449e10 steps
+/// while the budget climbed to 6e10; every reading was then of a pass under 0.7 of the budget, which
+/// `budget_step` discards, so the budget never read as converged and the view kept the climbing
+/// allowance of 16 tiles: 2478x1113 px, and a finished grid sends no pass that could change it.
+pub(crate) fn pass_size_final(converged: bool, learned: u64, pass_steps: u64) -> bool {
+    converged || learned > pass_steps
+}
+
+/// How many passes of `pass_steps` a settled view of `frame_px` (priced) pixels at `iters` iterations
+/// may take ([`FractadyneApp::settle_max_tiles`]): the fixed count while its passes may still grow, and
+/// once their size is `settled` ([`pass_size_final`]) exactly what native resolution costs, nothing
+/// beyond it. Supersampling is not in the estimate: it is capped later against the same budget and
+/// its ramp runs after the grid completes, so counting it here would shrink the resolution to buy
+/// it, the wrong trade for a view that is still a mosaic.
+pub(crate) fn settle_tiles(settled: bool, frame_px: u64, iters: u32, pass_steps: u64) -> u64 {
+    let c = crate::tunables::cost();
+    if !settled {
+        return c.tdr_max_tiles;
+    }
+    let need = frame_px.saturating_mul(iters.max(1) as u64).div_ceil(pass_steps.max(1));
+    need.clamp(c.tdr_max_tiles, c.tdr_tiles_ceil)
+}
+
 /// Is the app QUIESCENT — is there nothing left that could change the picture?
 ///
 /// True only when neither view is refining (settle grid or chunk walk), no reference is
@@ -91,6 +119,8 @@ impl FractadyneApp {
         // reading below. See git history / TODO.md for the refusal-loop saga.)
         match self.perf.capped_frac[v] {
             None => false,
+            // The last picture's reading: the one waited for has none yet.
+            Some(_) if self.waiting_for_shaders(v) => false,
             Some(frac) => {
                 frac < 0.02
                     || self.perf.budget_maxed[v]
@@ -108,7 +138,7 @@ impl FractadyneApp {
     pub(crate) fn view_idle(&self, view: usize) -> bool {
         let v = view.min(1);
         self.perf.capped_frac[v].is_none()
-            && self.recompute_rx[v].is_none()
+            && !self.view_building(v)
             && !self.perf.tile_pending[v]
     }
 }
@@ -179,15 +209,8 @@ impl FractadyneApp {
         // before it could re-form. Sixteen tiles gets the same information in sixteen frames.
         // (`fe_budget == 0` — never measured — is the same case: the first reading moves it off
         // zero, and the wall-clock fallback guarantees readings even without TIMESTAMP_QUERY.)
-        if !self.perf.fe_budget_ok[vidx] {
-            return crate::tunables::cost().tdr_max_tiles;
-        }
-        // CONVERGED: grant exactly what native resolution costs, and nothing beyond it. `ss` is not
-        // in this estimate — it is capped later against the same budget and the AA ramp only runs
-        // after the grid completes, so counting it here would shrink the resolution to buy
-        // supersampling, which is the wrong trade for a view that is currently a mosaic.
-        let need = frame_px.saturating_mul(gpu_iter.max(1) as u64).div_ceil(tdr_steps.max(1));
-        need.clamp(crate::tunables::cost().tdr_max_tiles, crate::tunables::cost().tdr_tiles_ceil)
+        let settled = pass_size_final(self.perf.fe_budget_ok[vidx], self.perf.fe_budget[vidx], tdr_steps);
+        settle_tiles(settled, frame_px, gpu_iter, tdr_steps)
     }
 
     pub(crate) fn next_settle_tile(

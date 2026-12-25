@@ -365,7 +365,7 @@ impl crate::FractadyneApp {
         let julia = self.julia_mode && !self.dual;
         let size = fit_size(self.viewport.width_px / self.viewport.height_px.max(1.0));
         let vp = self.sheet_cell_viewport(size);
-        let at_rest = self.recompute_rx[0].is_none() && !self.perf.tile_pending[0] && !self.perf.chunk_pending[0];
+        let at_rest = !self.view_building(0) && !self.perf.tile_pending[0] && !self.perf.chunk_pending[0];
         if !at_rest || !self.live_reference_serves(&vp, julia) {
             return;
         }

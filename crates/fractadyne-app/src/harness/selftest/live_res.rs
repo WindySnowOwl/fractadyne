@@ -629,10 +629,82 @@ impl crate::FractadyneApp {
             pass: pr.max_iter == 10_000_000,
         });
 
+        self.live_res_ceiling_check(suite);
         self.render_cfg.max_iter = saved_iter;
         self.render_cfg.auto_iter = saved_auto;
         self.render_cfg.aa = saved_aa;
         self.allow_tiled_settle = false;
         self.perf.tile_state = [None, None];
+    }
+
+    /// ⭐…nor may an allowance that waits for a budget no reading can finish (the maintainer's session,
+    /// 2026-12-25: a settled view drawn at 54% of its panel for good). The dispatch ceiling held its
+    /// passes to a quarter of the budget it had learned; a pass that small prices nothing against that
+    /// budget, so the budget never read as converged, and the view kept the 16 tiles of one still
+    /// climbing. (`render::pass_size_final`.)
+    ///
+    /// The budget is injected each frame, as in the check above, NOT converged. The coloring accumulates a
+    /// statistic, so tiles are the view's only way to its full size, and builds no shaders of its own.
+    fn live_res_ceiling_check(&mut self, suite: &mut Suite) {
+        const PANEL: [u32; 2] = [4583, 2060];
+        const TILES: u64 = 55;
+        let method = std::mem::replace(&mut self.coloring.color_method, crate::ColorMethod::Stripe);
+        self.viewport.set_size(PANEL[0] as f64, PANEL[1] as f64);
+        self.viewport.set_center_log2mag(
+            fractadyne_core::parse_bf(SX).unwrap(),
+            fractadyne_core::parse_bf(SY).unwrap(),
+            (1.0e9f64).log2(),
+        );
+        let px = u64::from(PANEL[0]) * u64::from(PANEL[1]);
+        let mode = self.live_render_mode(self.fractal, false, self.viewport.magnification());
+        // The most one pass may carry here: the card's ceiling, or an explicit count's.
+        let pass = crate::calibration::capped(
+            crate::tunables::cost().explicit_steps_ceil,
+            crate::calibration::ceiling_for(mode, self.fractal, px),
+        );
+        let iter = (TILES * pass / px) as u32;
+        let learned = 4 * pass;
+        self.render_cfg.max_iter = iter;
+        self.ref_cache[0].ref_pt = None;
+        self.perf.tile_state = [None, None];
+        self.perf.tile_pending = [false, false];
+        let mut best = 0;
+        let mut tiles = 0;
+        let mut settled = 0;
+        while settled < 40 {
+            self.perf.frame_idx += 1;
+            self.perf.fed_frame = [self.perf.frame_idx; 2];
+            self.perf.fe_budget = [learned; 2];
+            self.perf.fe_budget_ok = [false; 2];
+            let vp = &self.viewport;
+            let (center_bf, center) = ([vp.center_x.clone(), vp.center_y.clone()], vp.center_f64());
+            let (span, mag, l2) = (vp.complex_span_fe(), vp.magnification(), vp.log2_magnification());
+            let p = self.build_params(
+                center_bf, center, span, mag, l2, self.fractal, false, iter, false, 1, PANEL, 0, None,
+            );
+            if self.ref_cache[0].ref_pt.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                settled += usize::from(self.perf.frame_idx.is_multiple_of(10)); // 4 s, then it is judged as it is
+                continue;
+            }
+            settled += 1;
+            best = best.max(p.resolution[0]);
+            tiles += u32::from(p.tile.is_some());
+        }
+        let frac = f64::from(best) / f64::from(PANEL[0]);
+        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
+            category: "Live budget",
+            name: "a budget learned past the dispatch ceiling does NOT bind settled resolution".into(),
+            params: format!(
+                "{}×{} panel, {iter} iter @1e9×, stripes; learned {:.3e}, unconverged, a pass {:.3e}",
+                PANEL[0], PANEL[1], learned as f64, pass as f64
+            ),
+            result: format!("settled width {best}/{} ({:.0}% of panel), {tiles} tiled frames", PANEL[0], frac * 100.0),
+            threshold: "≥90% of panel width, in tiles",
+            pass: frac >= 0.90 && tiles > 0,
+        });
+        self.coloring.color_method = method;
+        self.perf.tile_state = [None, None];
+        self.perf.tile_pending = [false, false];
     }
 }

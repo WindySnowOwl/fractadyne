@@ -262,6 +262,9 @@ impl crate::FractadyneApp {
         if self.recompute_rx[0].is_some() {
             waiting.push("a reference build".into());
         }
+        if self.waiting_for_shaders(0) || (self.dual && self.waiting_for_shaders(1)) {
+            waiting.push("its shaders".into());
+        }
         if self.perf.tile_pending[0] {
             waiting.push("a settle grid".into());
         }

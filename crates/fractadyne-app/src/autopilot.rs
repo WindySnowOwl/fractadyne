@@ -843,6 +843,14 @@ impl FractadyneApp {
             return;
         }
         let now = ctx.input(|i| i.time);
+        // Holding still for the view's shaders (`render::shader_wait`): the picture on screen is the last
+        // one, and steering by it would dive blind.
+        if self.waiting_for_shaders(0) {
+            self.autopilot.speed = 0.0;
+            self.hold_stamp(now);
+            self.schedule_repaint(ctx);
+            return;
+        }
         // Holding still for the reference (see `RefWait`): no zoom and no probe. The view still
         // counts as MOVING (`hold_stamp`), and the render path lifts the motion cap on a holding
         // dive's reference (`render::holding_for_reference`), so it grows without the view settling.

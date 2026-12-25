@@ -680,13 +680,13 @@ impl FractadyneApp {
             return;
         }
         let busy = Self::spinner_busy(
-            self.recompute_rx[0].is_some(),
+            self.view_building(0),
             self.perf.tile_pending[0],
             self.perf.chunk_pending[0],
             self.tour_playing(),
         ) || (self.dual
             && Self::spinner_busy(
-                self.recompute_rx[1].is_some(),
+                self.view_building(1),
                 self.perf.tile_pending[1],
                 self.perf.chunk_pending[1],
                 self.tour_playing(),

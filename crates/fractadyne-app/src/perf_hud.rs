@@ -103,7 +103,7 @@ impl FractadyneApp {
         let views = [0usize, 1].map(|v| render::ViewActivity {
             tile_pending: p.tile_pending[v],
             chunk_pending: p.chunk_pending[v],
-            building: self.recompute_rx[v].is_some(),
+            building: self.view_building(v),
             frames_since_dispatch: p.frame_idx.saturating_sub(p.fe_dispatch_frame[v]),
         });
         // The panel's per-second readouts have finished decaying to zero, so freezing the frame
@@ -140,7 +140,9 @@ impl FractadyneApp {
             format!("{}:{:02}", s / 60, s % 60)
         };
         let grid = p.tile_state[0].as_ref().filter(|_| p.tile_pending[0]);
-        let line = if let Some(g) = grid {
+        let line = if self.waiting_for_shaders(0) {
+            tr!(startup_shaders_title)
+        } else if let Some(g) = grid {
             match g.geo {
                 Some((gres, _, side)) => {
                     let total = gres[0].div_ceil(side).max(1) * gres[1].div_ceil(side).max(1);

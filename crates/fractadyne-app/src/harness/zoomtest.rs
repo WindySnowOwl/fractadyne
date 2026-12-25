@@ -1073,7 +1073,7 @@ impl FractadyneApp {
                 && in_phase > 6.0
                 && !self.perf.tile_pending[0]
                 && !self.perf.chunk_pending[0]
-                && self.recompute_rx[0].is_none();
+                && !self.view_building(0);
             // Stage 0 fires on the first folded sample this tail observes (ideally the
             // one-sample average; the log line says how many it actually holds).
             let due = match zt.settle_stage {

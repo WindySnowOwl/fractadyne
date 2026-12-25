@@ -404,8 +404,9 @@ struct Renderer {
     iter_tiers: [std::sync::Arc<TrapShapePipelines>; ITER_SLOTS],
     /// [`warm_trap_outline`] has started its worker: it starts one once.
     outline_warming: std::sync::atomic::AtomicBool,
-    /// [`warm_optics`] has started its worker: it starts one once.
-    optics_warming: std::sync::atomic::AtomicBool,
+    /// The workers' builds of the pipelines above the base, for the frames that wait for them and ahead
+    /// of those that will ([`shader_builds`]).
+    builds: std::sync::Arc<ShaderBuilds>,
     /// `fs_iterate`, whole or split by precision mode ([`iter_split`]).
     iter_pipeline: iter_split::ModePipelines,
     /// `fs_iterate` over a split refresh's tile geometry (`vs_split_tiles`; see
@@ -563,6 +564,9 @@ impl Renderer {
 
 mod pipelines;
 pub use pipelines::*;
+
+mod shader_builds;
+pub use shader_builds::*;
 
 pub(crate) fn make_iter_texture(device: &wgpu::Device, size: [u32; 2]) -> wgpu::TextureView {
     let tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -894,7 +898,7 @@ impl Renderer {
             // (`from_fn`: `Default` is only for arrays of 32 or fewer.)
             iter_tiers: std::array::from_fn(|_| Default::default()),
             outline_warming: Default::default(),
-            optics_warming: Default::default(),
+            builds: Default::default(),
             iter_pipeline,
             iter_split_pipeline,
             color,

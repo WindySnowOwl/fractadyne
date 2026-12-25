@@ -510,6 +510,11 @@ enum Screen {
     /// 7): its path bends where the mirror turned it, so it shows along the path through the corners
     /// and nothing along the straight lines between the same steps.
     ElementOrbitCursor,
+    /// A view whose coloring needs shaders not built yet (`uitest/shader_watch.rs`): captured while it
+    /// waits for them...
+    ShaderWait,
+    /// ...and once they are built.
+    ShaderWaitDone,
     /// Stage B8 (design/command-palette.md §4.8): three masses and two mirrors, none selected: each
     /// shows its header row alone.
     MassesFolded,
@@ -1295,6 +1300,7 @@ mod open_masses;
 mod open_coloring;
 mod open_traps;
 mod open_palettes;
+mod shader_watch;
 mod sheet_watch;
 
 /// A value refresh's picture on screen while the values moved (stage 3): its formula, its resolution,
@@ -1966,6 +1972,10 @@ pub(crate) struct UiTest {
     long_drag: bool,
     /// `palette-browser-refining`, `method-sheet-refining`: the pictures one thumbnail has shown.
     sheet_watch: Option<sheet_watch::SheetWatch>,
+    /// `shader-wait` and `shader-wait-done`: what the wait was like.
+    shader_watch: Option<shader_watch::ShaderWatch>,
+    /// `Perf::shaders_missed` as the step began.
+    shaders_missed: u64,
 }
 
 /// Where a walk records that it started, and then that it finished.
@@ -2058,6 +2068,8 @@ impl UiTest {
             tour_seen: None,
             long_drag: false,
             sheet_watch: None,
+            shader_watch: None,
+            shaders_missed: 0,
         }
     }
 }
@@ -2809,6 +2821,8 @@ fn build_steps() -> Vec<Step> {
         screen("element-drag-shape", Screen::ElementDragShape),
         screen("element-drag-deep", Screen::ElementDragDeep),
         screen("element-orbit-cursor", Screen::ElementOrbitCursor),
+        screen("shader-wait", Screen::ShaderWait),
+        screen("shader-wait-done", Screen::ShaderWaitDone),
         screen("masses-folded", Screen::MassesFolded),
         screen("masses-pick-marker", Screen::MassesPickMarker),
         screen("masses-pick-header", Screen::MassesPickHeader),
@@ -2892,6 +2906,13 @@ impl FractadyneApp {
         let refining = matches!(step.kind, StepKind::Screen(Screen::PaletteBrowserRefining | Screen::MethodSheetRefining));
         self.harness.uitest_accum = refining;
         ut.sheet_watch = refining.then(Default::default);
+        fractadyne_gpu::slow_shader_builds(0);
+        match step.kind {
+            StepKind::Screen(Screen::ShaderWait) => ut.shader_watch = Some(Default::default()),
+            StepKind::Screen(Screen::ShaderWaitDone) => {}
+            _ => ut.shader_watch = None,
+        }
+        ut.shaders_missed = self.perf.shaders_missed;
         ut.tour_seen = None;
         ut.tour_text = match step.kind {
             StepKind::Screen(Screen::TourValuesHome) => Some(uitest_values_tour(false)),
@@ -3019,6 +3040,7 @@ impl FractadyneApp {
             // worker builds once a shallow one is drawn (design/optics.md §15): on a cold driver
             // cache over a minute, which the drag's events wait behind.
             StepKind::Screen(Screen::ElementDragDeep) => (500u64, 150_000u64),
+            StepKind::Screen(Screen::ShaderWait | Screen::ShaderWaitDone) => (500u64, 60_000u64),
             // A dive never settles: capture after this long.
             StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
             // Nor do masses playing: two seconds of play. A tour's hold, for as long.
@@ -3161,6 +3183,14 @@ impl FractadyneApp {
         ut.max_gap_ms = ut
             .max_gap_ms
             .max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0 - held);
+        // A step's time stands still while a view waits for its shaders: on a cold driver cache that
+        // takes up to a minute, and a capture then shows the last picture.
+        let waiting = self.waiting_for_shaders(0) || (self.dual && self.waiting_for_shaders(1));
+        if waiting {
+            let gap = now.duration_since(ut.last_tick);
+            ut.settle_until += gap;
+            ut.hard_until += gap;
+        }
         ut.last_tick = now;
         // The frame the live view last put on screen, against its panel: one drawn smaller
         // and shown as it was drawn (not a held finished picture while the next one forms).
@@ -3242,6 +3272,9 @@ impl FractadyneApp {
         if let Some(w) = ut.sheet_watch.as_mut() {
             self.uitest_watch_sheet(w);
         }
+        if let (Some(w), StepKind::Screen(Screen::ShaderWait)) = (ut.shader_watch.as_mut(), &ut.steps[ut.idx].kind) {
+            self.uitest_watch_shaders(w, now.duration_since(ut.step_start));
+        }
         let deep_values = deep_value_step(&ut.steps[ut.idx].kind);
         if let Some(seen) = ut.tour_seen.as_mut() {
             self.uitest_watch_tour(seen, now);
@@ -3289,6 +3322,7 @@ impl FractadyneApp {
             || self.perf.chunk_pending[0]
             || self.perf.tile_pending[1]
             || self.perf.chunk_pending[1]
+            || waiting
             || !ramp_done(0)
             || (self.dual && !ramp_done(1))
             // …and its COLORS settled: a settled view's normalization is decided on its
@@ -3460,6 +3494,10 @@ impl FractadyneApp {
                 }
                 _ => !settling,
             };
+        let ready = match (&ut.steps[ut.idx].kind, &ut.shader_watch) {
+            (StepKind::Screen(Screen::ShaderWait), Some(w)) => w.look(),
+            _ => ready,
+        };
         if ready || now >= ut.hard_until {
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
             ut.hard_until = now + std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS);
@@ -7755,7 +7793,8 @@ impl FractadyneApp {
             | Screen::ElementDragShape | Screen::ElementDragDeep | Screen::MassesFolded
             | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader
             | Screen::MassGrid | Screen::MassTourMarkers | Screen::MassTourDual | Screen::MassTourOrbits
-            | Screen::MassOrbitCursor | Screen::ElementOrbitCursor | Screen::MassMotionEight
+            | Screen::MassOrbitCursor | Screen::ElementOrbitCursor | Screen::ShaderWait
+            | Screen::ShaderWaitDone | Screen::MassMotionEight
             | Screen::MassMotionPlay | Screen::MassMotionDrag | Screen::MassTrailComet => self.open_masses(ctx, s),
             Screen::NoDerivative | Screen::NoStatistics | Screen::MethodList | Screen::MethodListNoDerivative
             | Screen::MethodTooltipRecalculates | Screen::MethodSheet | Screen::MethodSheetCalculated
@@ -9801,6 +9840,26 @@ impl FractadyneApp {
         // ---- the palette browser and the method sheet while their view refines: no half-drawn thumbnail ----
         if let Some(w) = ut.sheet_watch.as_ref() {
             checks.push(self.uitest_sheet_watch_check(w, &ut.out_dir));
+        }
+
+        // ---- a view that waits for its shaders, and every step: the ones its frames needed foreseen ----
+        match (&step.kind, ut.shader_watch.as_ref()) {
+            (StepKind::Screen(Screen::ShaderWait), Some(w)) => checks.push(self.uitest_shader_wait_check(w, image)),
+            (StepKind::Screen(Screen::ShaderWaitDone), Some(w)) => checks.push(self.uitest_shader_wait_done_check(w, image)),
+            (StepKind::Screen(Screen::ShaderWait | Screen::ShaderWaitDone), None) => checks.push(Check {
+                name: "shader-wait".into(),
+                verdict: Verdict::Fail,
+                detail: "the wait was not watched (`shader-wait-done` needs `shader-wait` before it)".into(),
+            }),
+            _ => {}
+        }
+        let missed = self.perf.shaders_missed - ut.shaders_missed;
+        if missed > 0 {
+            checks.push(Check {
+                name: "shaders-foreseen".into(),
+                verdict: Verdict::Fail,
+                detail: format!("{missed} frames needed shaders the view had not asked for (the log names the first)"),
+            });
         }
 
         // ---- the palette browser in the dual view: an atlas for each pane it shows ----

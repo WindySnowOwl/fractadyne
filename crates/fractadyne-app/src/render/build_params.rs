@@ -119,20 +119,7 @@ impl FractadyneApp {
                 fractadyne_core::precision_for_octaves(log2mag.max(0.0).ceil() as u64),
             )
         };
-        // U39: did the view just JUMP in — a sudden step from rest, not a glide at any speed
-        // (`frame_plan::is_jump_in`)? Then the held frame stands across a jump until a new one is
-        // latched, and only then may its magnification be clamped (`frame_plan::hold_jump_next`).
-        // On the LIVE view, before a pin shadows it; once per frame (a tiled settle can build twice,
-        // and a repeat call's zero step would make the next glide step look sudden).
-        if self.perf.hold_seen_frame[vsub] != self.perf.frame_idx {
-            self.perf.hold_seen_frame[vsub] = self.perf.frame_idx;
-            let d_l2 = log2mag - self.perf.hold_l2_last[vsub];
-            let jumped_in = crate::render::frame_plan::is_jump_in(d_l2, self.perf.hold_step_last[vsub]);
-            self.perf.hold_l2_last[vsub] = log2mag;
-            self.perf.hold_step_last[vsub] = d_l2.abs();
-            self.perf.hold_jump[vsub] =
-                crate::render::frame_plan::hold_jump_next(self.perf.hold_jump[vsub], jumped_in, false);
-        }
+        self.note_zoom_step(vsub, log2mag); // on the LIVE view, before a pin shadows it
         let mut pin_frame = false;
         if self.perf.pin[vsub].is_some() {
             // A worker frame on screen shows the live view at least as well as this pin's frame
@@ -1306,10 +1293,7 @@ impl FractadyneApp {
         // resolve writes), a formula without resumable passes, a device without the state targets —
         // reaches native resolution ONLY through tiles; see the arm below.
         let band = self.live_render_mode(fractal, julia, magnification);
-        let walk_possible = actuators::can_chunk(self.perf.actuators.as_ref(), band)
-            && self.resumable(fractal)
-            && self.walk_carries_stats(fractal, julia, band)
-            && !self.coloring.period_iterates_whole(band);
+        let walk_possible = self.walk_possible(fractal, julia, band);
         // Everything the ITERATE's output depends on that isn't covered by orbit_id / gen /
         // resolution, folded to one hash. The GPU re-renders whenever ITS IterKey changes
         // (color method, stripe frequency, trap type, SA/BLA toggles, Julia c, …) — but under a
@@ -1527,10 +1511,7 @@ impl FractadyneApp {
         // past the requested `end` idles in later passes until the cursor catches up, costing some
         // wasted passes, never an over-budget dispatch.
         let chunk_mode = self.live_render_mode(fractal, julia, magnification);
-        let chunk_over = actuators::can_chunk(self.perf.actuators.as_ref(), chunk_mode)
-            && self.resumable(fractal)
-            && self.walk_carries_stats(fractal, julia, chunk_mode)
-            && !self.coloring.period_iterates_whole(chunk_mode)
+        let chunk_over = self.walk_possible(fractal, julia, chunk_mode)
             && !offscreen
             // ⚠ONE budget — `tdr_steps`, NOT the multi-tile allowance. This gate used the
             // allowance, which handed the settled compose to TILES whenever the converged
@@ -3081,10 +3062,12 @@ impl FractadyneApp {
                 values_now,
             );
         }
-        // A frame that draws a trap shape above the base needs the iterate pipelines of its tier: have
-        // them ready here, timed, rather than built in the paint callback, whose stall guards read a
-        // cold compile's seconds as a GPU pass (a shot on the RTX 3080, 2026-11-24: 8.4 s, the dead-man
-        // and the budget-blind tripwire). A custom formula's own pair is built with it there.
+        // A frame that draws a trap shape above the base needs the iterate pipelines of its tier. The live
+        // view has waited for them (`render::shader_wait`); on OpenGL, in a caller that draws no window
+        // and for one it did not foresee they are built here, timed, rather than in the paint callback,
+        // whose stall guards read a cold compile's seconds as a GPU pass (a shot on the RTX 3080,
+        // 2026-11-24: 8.4 s, the dead-man and the budget-blind tripwire). A custom formula's own pair is
+        // built with it there.
         let tier = params.trap_tier();
         // A view with an outline (F4 part 4) has its tier's pipelines built on a worker before a frame
         // draws it; after the first call this reads a flag.
@@ -3111,11 +3094,6 @@ impl FractadyneApp {
                         "trap",
                         &format!("the trap shapes' or the period's pipelines ready on the UI thread after {ms:.0} ms (not priced as GPU work)"),
                     );
-                }
-                // A shallow frame with mirrors or lenses builds with their hop alone; their deep step's
-                // pipelines, long to build, are built meanwhile on a worker (design/optics.md §15).
-                if masses.hop() {
-                    fractadyne_gpu::warm_optics(rs, tier, walk, shape);
                 }
             }
         }

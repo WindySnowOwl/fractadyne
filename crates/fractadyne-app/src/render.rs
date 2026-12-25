@@ -64,6 +64,7 @@ pub(crate) use export_request::*;
 mod corrected;
 mod settle;
 pub(crate) use settle::*;
+pub(crate) mod shader_wait;
 mod frame_budget;
 mod chunk_walk;
 pub(crate) use chunk_walk::*;

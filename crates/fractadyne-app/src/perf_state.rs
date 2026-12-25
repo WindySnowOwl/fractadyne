@@ -617,6 +617,10 @@ pub(crate) struct Perf {
     /// the lethal band and a blind frame budget (uitest's `formula` step, a cold driver cache) —
     /// the stall guards shed licenses and reset the budget for a GPU that was idle.
     pub(crate) ui_compile_ms: f64,
+    /// Each view's wait for its shaders, and the last frame it holds meanwhile (`render::shader_wait`).
+    pub(crate) shader_wait: [render::shader_wait::ShaderWait; 2],
+    /// Live frames that needed shaders `render::shader_wait` had not foreseen.
+    pub(crate) shaders_missed: u64,
     /// Milliseconds the start-up speed probe took (`render::speed_probe`), or its re-check where that
     /// runs on this thread (OpenGL, `render::speed_probe::recheck`), or start-up's shader build or
     /// the wait for it (`startup_shaders`), or the UI walk's formula steps' own exports, run this
@@ -1745,6 +1749,8 @@ impl Default for Perf {
             ],
             cap_sleep_ms: 0.0,
             ui_compile_ms: 0.0,
+            shader_wait: Default::default(),
+            shaders_missed: 0,
             startup_probe_ms: 0.0,
             bla_suppress_until: [0, 0],
             tile_state: [None, None],
