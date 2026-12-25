@@ -57,12 +57,18 @@ pub(crate) fn settle_tiles(settled: bool, learned: u64, frame_px: u64, iters: u3
 /// The count is a bound on TIME, and a pass the dispatch ceiling holds under the budget takes that
 /// much less of it. Counted as full ones, the passes of a view like the maintainer's (2026-12-25: one
 /// mirror, 1455x1102 px at 100,000 iterations, about 3 ms a pass) ran out at 512 of the 620 it needs.
+/// A budget at an explicit count's ceiling says only "at least this cheap", so where its passes are
+/// under half of it the grid may hold the most: by the ratio the same view at 4583x2060 px got 2,120
+/// of its 3,649 and stopped at 76% of the width, its passes at 15 ms where the ratio allows 97.
 /// ⚠The limit never makes a pass larger: what one pass may carry is `pass_steps`, whatever it
 /// measured, since the next tile may lie in the set, where every pixel runs every iteration.
 pub(crate) fn tile_limit(learned: u64, pass_steps: u64) -> u64 {
     let full = crate::tunables::cost().tdr_tiles_ceil;
     let for_the_time = u128::from(full) * u128::from(learned) / u128::from(pass_steps.max(1));
     let most = full.saturating_mul(crate::tunables::TILES_CHEAP_MAX);
+    if learned >= crate::tunables::cost().explicit_steps_ceil && pass_steps <= learned / 2 {
+        return most;
+    }
     u64::try_from(for_the_time).unwrap_or(u64::MAX).clamp(full, most)
 }
 

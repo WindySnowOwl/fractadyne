@@ -4058,8 +4058,14 @@ impl FractadyneApp {
         if hold_copy {
             self.perf.content[vsub].hold_w = self.perf.content[vsub].live_w;
         }
+        // A grid's texture is no sharper than what it draws over until its last tile: resized part-way,
+        // a view would hold such a texture as the finished picture for the whole of the next grid.
         if params.reproject == 0 && tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
-            self.perf.content[vsub].live_w = resolution[0];
+            let part = self.perf.tile_state[vidx]
+                .as_ref()
+                .filter(|_| tile.is_some() && self.perf.tile_pending[vidx])
+                .map(|g| g.seed_w);
+            self.perf.content[vsub].live_w = part.unwrap_or(resolution[0]);
         }
         if params.reproject == 0 {
             let pin_started = self.perf.pin[vsub].as_ref().is_some_and(|p| p.started_frame == self.perf.frame_idx);

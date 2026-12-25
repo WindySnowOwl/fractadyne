@@ -727,14 +727,15 @@ impl crate::FractadyneApp {
             crate::tunables::cost().explicit_steps_ceil,
             crate::calibration::ceiling_for(mode, self.fractal, px),
         );
-        // Frames of the full-size grid that showed the held picture, and that showed the tiles.
+        // Frames of the full-size grid that showed the held picture, and that showed the tiles; the
+        // width of the frame it draws over, and of what the texture counts as part-way through it.
         let run = |app: &mut Self, live_w: u32| {
             app.perf.tile_state = [None, None];
             app.perf.tile_pending = [false, false];
             app.perf.hold_active = [false, false];
             app.perf.content[0].live_w = live_w;
             app.perf.content[0].live_complete = true;
-            let (mut held, mut shown) = (0, 0);
+            let (mut held, mut shown, mut arm) = (0, 0, 0);
             for _ in 0..40 {
                 app.perf.frame_idx += 1;
                 app.perf.fed_frame = [app.perf.frame_idx; 2];
@@ -746,25 +747,37 @@ impl crate::FractadyneApp {
                 let p = app.build_params(
                     center_bf, center, span, mag, l2, app.fractal, false, iter, false, 1, PANEL, 0, None,
                 );
+                if p.tile.is_none() {
+                    arm = p.resolution[0];
+                }
                 if p.tile.is_some_and(|t| t[2] > 0) && p.resolution[0] == PANEL[0] {
                     held += u32::from(p.display_hold);
                     shown += u32::from(!p.display_hold);
                 }
             }
-            (held, shown)
+            (held, shown, arm, app.perf.content[0].live_w)
         };
         let mosaic = run(self, 36);
+        // A resize's picture: a point sharper than the frame at rest it is held over.
+        let resized = run(self, mosaic.2 + 1);
         let sharp = run(self, PANEL[0]);
         push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
             category: "Live budget",
             name: "a full-size grid's tiles show over a mosaic and stay behind a sharp picture".into(),
             params: format!("{}×{} panel, {iter} iter @1e9×, stripes, prefer detail on", PANEL[0], PANEL[1]),
             result: format!(
-                "over 36 px: {} frames held, {} shown; over {} px: {} held, {} shown",
-                mosaic.0, mosaic.1, PANEL[0], sharp.0, sharp.1
+                "36 px held: {} frames held, {} shown; {} px over {}: {} held, {} shown; {} px: {} held, {} shown; the unfinished picture counts as {} px",
+                mosaic.0, mosaic.1, mosaic.2 + 1, resized.2, resized.0, resized.1, PANEL[0], sharp.0, sharp.1, mosaic.3
             ),
-            threshold: "0 held and ≥20 shown; ≥20 held and 0 shown",
-            pass: mosaic.0 == 0 && mosaic.1 >= 20 && sharp.0 >= 20 && sharp.1 == 0,
+            threshold: "0 held and ≥20 shown, twice; ≥20 held and 0 shown; the width of the frame it draws over",
+            pass: mosaic.0 == 0
+                && mosaic.1 >= 20
+                && resized.0 == 0
+                && resized.1 >= 20
+                && resized.2 == mosaic.2
+                && sharp.0 >= 20
+                && sharp.1 == 0
+                && mosaic.3 == mosaic.2,
         });
         self.render_cfg.prefer_detail = detail;
         self.coloring.color_method = method;

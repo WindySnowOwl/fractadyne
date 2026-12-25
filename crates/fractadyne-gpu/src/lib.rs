@@ -198,6 +198,9 @@ struct ViewResources {
     /// Supersampling factor the current iteration texture was rendered at. Needed so a pan
     /// reprojection colors the frozen texture with the ss it was built with (not the live ss).
     last_ss: u32,
+    /// The panel the texture's frame was drawn for (`MandelbrotParams::display_res`), which a frozen
+    /// frame is fitted by when the panel has changed shape since (`held_fit`).
+    last_panel: [u32; 2],
     /// The count base the texture's counts are stored at (coloring plan D2): what every pass colors
     /// it with, a held or reprojected frame included, whatever base the app asks for now
     /// ([`MandelbrotParams::count_base`]).
@@ -272,6 +275,8 @@ struct ViewResources {
     /// snapshot is shown only when the two agree (`HoldState::stamp_ok`); the app reads it back
     /// (`pixels_stamp_out`) for the reuse-hold, which reprojects them directly (U20, U42).
     pixels_stamp: Option<u64>,
+    /// What this frame's `paint` draws around the hold snapshot ([`Under`]; set by `prepare`).
+    under: Option<Under>,
     /// ⭐⭐**THE COLORED PICTURE, KEPT while nothing it is made from changes** (2026-11-21). The
     /// color pass reads every supersample of the G-buffer for every output pixel: two panes at ss 4
     /// on a 5048-pixel-wide window are ~5 GB of reads a frame, and the orbit overlay's animation
@@ -345,11 +350,24 @@ struct HoldState {
     bg: wgpu::BindGroup,
     size: [u32; 2],
     ss: u32,
+    /// The panel the snapshot's frame was drawn for (its texture's `last_panel` when it was taken).
+    panel: [u32; 2],
     /// The snapshot's count base (its texture's `last_count_base` when it was taken).
     count_base: u32,
     /// The snapshot's pixels were wholly the view the app named for them (`hold_stamp`) when it was
     /// taken: the display gate serves nothing else.
     stamp_ok: bool,
+}
+
+/// ⭐The live texture, drawn where the hold snapshot does not reach while a settle grid's tiles land in
+/// it: a window made larger, or a view zoomed out, leaves the last picture in the middle, and what is
+/// around it was filled with one color until the last tile (15 s and more for a grid of many tiles,
+/// 2026-12-25), the tiles already there and unseen. Only a texture wholly of the view on screen.
+struct Under {
+    /// The live texture's planes with a color uniform of their own: placed as a live frame is.
+    bg: wgpu::BindGroup,
+    /// The snapshot's place on the panel ([`held_rect`]).
+    place: [f32; 4],
 }
 
 /// Progressive on-settle supersampling accumulator (see `MandelbrotParams::accum_*`). While the
@@ -981,6 +999,7 @@ impl ViewResources {
             aux_view,
             size,
             last_ss: 1,
+            last_panel: [0, 0],
             last_count_base: 0,
             last_cu: None,
             last_hook: None,
@@ -1006,6 +1025,7 @@ impl ViewResources {
             color_keep: None,
             color_sig_last: None,
             keep_shown: false,
+            under: None,
             paint_px: std::sync::atomic::AtomicU64::new(0),
         }
     }
@@ -1202,10 +1222,11 @@ impl ViewResources {
 
     /// A hold snapshot that IS `f` (`MandelbrotParams::adopt_hold`): its planes bound for the color
     /// pass, as `hold_copy`'s copy is.
-    fn hold_of(&self, device: &wgpu::Device, color_bgl: &wgpu::BindGroupLayout, f: &AdoptFrame) -> HoldState {
+    /// `panel`: the one it was drawn for.
+    fn hold_of(&self, device: &wgpu::Device, color_bgl: &wgpu::BindGroupLayout, f: &AdoptFrame, panel: [u32; 2]) -> HoldState {
         let bg = make_color_bg(device, color_bgl, &self.color_uniform, &self.lut_buf, &f.iter, &f.aux);
         // A whole frame, checked on the worker and named by the app as it adopts it.
-        HoldState { bg, size: [f.width, f.height], ss: f.ss, count_base: f.count_base, stamp_ok: true }
+        HoldState { bg, size: [f.width, f.height], ss: f.ss, panel, count_base: f.count_base, stamp_ok: true }
     }
 
     fn ensure_orbit_capacity(

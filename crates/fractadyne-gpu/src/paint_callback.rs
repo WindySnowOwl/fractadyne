@@ -331,6 +331,7 @@ impl CallbackTrait for MandelbrotParams {
                 view.last_iter_key = None;
                 view.last_tile = None;
                 view.last_ss = f.ss;
+                view.last_panel = self.display_res;
                 view.rendered = true;
                 view.writes += 1;
                 view.picture = view.picture.after_pass(true, 0);
@@ -388,12 +389,19 @@ impl CallbackTrait for MandelbrotParams {
             // ⭐W6 (U42): the snapshot is of the pixels as they are — the app's transform displays
             // it from the view the app believes they are (`hold_stamp`); record whether they are.
             let stamp_ok = self.hold_stamp != 0 && view.pixels_stamp == Some(self.hold_stamp);
-            view.hold = Some(HoldState { bg, size: view.size, ss: view.last_ss.max(1), count_base: view.last_count_base, stamp_ok });
+            view.hold = Some(HoldState {
+                bg,
+                size: view.size,
+                ss: view.last_ss.max(1),
+                panel: view.last_panel,
+                count_base: view.last_count_base,
+                stamp_ok,
+            });
         }
         // …or for the HOLD (`adopt_hold`): it becomes what the display serves, over any snapshot.
         if let Some(f) = self.adopt.as_deref().filter(|_| self.adopt_hold && self.display_hold) {
             f.stage(encoder);
-            view.hold = Some(view.hold_of(device, color_bgl, f));
+            view.hold = Some(view.hold_of(device, color_bgl, f, self.display_res));
         }
         if !reproject && !hold && !adopted && size != view.size {
             // ⛔**THE SEED MAY ONLY CARRY THIS VIEW'S OWN PIXELS.** Seeding exists so a resolution
@@ -476,6 +484,15 @@ impl CallbackTrait for MandelbrotParams {
         let layer = stat_layer_words(self.color_method, self.stat_layer, &self.stat_fit);
         let bump = stat_bump_words(self.color_method, self.stat_bump, &self.stat_fit);
         let gloss = stat_gloss_words(self.color_method, self.stat_gloss, &self.stat_fit);
+        // A frozen frame of a panel of another shape keeps its proportions (`held_fit`): its width in
+        // `out_res`, its offset in its own widths, and the panel's pixels across it for the distance.
+        let fit_w = if gate {
+            view.hold.as_ref().map_or(1.0, |h| held_fit(self.display_res, h.panel))
+        } else if reproject {
+            held_fit(self.display_res, view.last_panel)
+        } else {
+            1.0
+        };
         let cu = ColorUniforms {
             lut_len,
             cycle: self.cycle,
@@ -493,7 +510,7 @@ impl CallbackTrait for MandelbrotParams {
             // The present-gate displays the hold snapshot exactly like a reprojection — the
             // app supplies the uv transform that tracks the (frozen) view it was taken at.
             reproject: (reproject || gate) as u32,
-            uv_offset: self.uv_offset,
+            uv_offset: [self.uv_offset[0] * fit_w, self.uv_offset[1]],
             uv_scale: if self.uv_scale > 0.0 { self.uv_scale } else { 1.0 },
             vig_on: self.vignette.on,
             vig_dim: self.vignette.dim,
@@ -510,18 +527,17 @@ impl CallbackTrait for MandelbrotParams {
             // central patch ringed by the average color (a "circle" that resizes as `res_scale`
             // varies and slides with `uv_off` — the deep-zoom "jumping" artifact). Use the frozen
             // texture's own base resolution so `fit = 1` (identity) and the sampler upscales it to
-            // fill the view. Native (settled) frozen frames are unchanged. (Trade-off: a window
-            // resize *during* a reprojection no longer aspect-fits until the next real frame — rare
-            // and self-correcting.)
+            // fill the view. Native (settled) frozen frames are unchanged. A window resized under a
+            // frozen frame is fitted by the two panels' own shapes instead (`fit_w`).
             out_res: if gate {
                 let h = view.hold.as_ref().unwrap();
                 [
-                    (h.size[0] as f32 / color_ss as f32).max(1.0),
+                    (h.size[0] as f32 / color_ss as f32).max(1.0) * fit_w,
                     (h.size[1] as f32 / color_ss as f32).max(1.0),
                 ]
             } else if held {
                 [
-                    (view.size[0] as f32 / color_ss as f32).max(1.0),
+                    (view.size[0] as f32 / color_ss as f32).max(1.0) * fit_w,
                     (view.size[1] as f32 / color_ss as f32).max(1.0),
                 ]
             } else {
@@ -537,7 +553,7 @@ impl CallbackTrait for MandelbrotParams {
             fade_offset,
             // The panel this view fills (`display_res`): a reduced motion frame's texels are larger
             // than its pixels, and a held frame's texture is not this frame's size.
-            display_w: self.display_res[0] as f32,
+            display_w: self.display_res[0] as f32 / fit_w,
             interior_mode: iw.mode,
             lut2_len: iw.lut2_len,
             lut2_smooth: iw.lut2_smooth,
@@ -1271,6 +1287,7 @@ impl CallbackTrait for MandelbrotParams {
             view.last_probe = self.probe_nonce;
             view.last_split = self.split;
             view.last_ss = ss; // remember the ss this texture was built at (for reprojection)
+            view.last_panel = self.display_res;
             view.last_count_base = base; // ...and the base its counts are stored at
             // A pass that stored at another base than the texture held: the frame shows what it
             // wrote (unless the gate shows the snapshot), so its colors take the new base.
@@ -1308,6 +1325,7 @@ impl CallbackTrait for MandelbrotParams {
             view.last_probe = self.probe_nonce;
             view.last_split = self.split;
             view.last_ss = ss;
+            view.last_panel = self.display_res;
             view.rendered = true;
             view.writes += 1;
             view.picture = view.picture.after_pass(true, self.aa_sample);
@@ -1499,6 +1517,43 @@ impl CallbackTrait for MandelbrotParams {
             view.accum = None; // accumulation fully off → release the accumulator's textures
         }
 
+        // ---- what shows around the hold snapshot while a settle grid's tiles land (see `Under`) ----
+        let place = [cu.uv_offset[0], cu.uv_offset[1], cu.uv_scale * fit_w, cu.uv_scale];
+        let panel = [0, 0, self.display_res[0] as i32, self.display_res[1] as i32];
+        view.under = (gate
+            && self.tile.is_some()
+            && !reproject
+            && self.uv_turn == [0.0, 0.0]
+            && !view.content_foreign
+            && view.content_stamp == Some(self.view_stamp)
+            && held_rect(place, panel, panel) != [0, 0, self.display_res[0], self.display_res[1]])
+            .then(|| {
+                let live_ss = view.last_ss.max(1);
+                let (offset, norm_lo, fade_offset, fade_lo) = self.count_map_words(view.last_count_base);
+                let around = ColorUniforms {
+                    ss: live_ss,
+                    reproject: 0,
+                    uv_offset: [0.0, 0.0],
+                    uv_scale: 1.0,
+                    out_res: std::array::from_fn(|i| (view.size[i] as f32 / live_ss as f32).max(1.0)),
+                    display_w: self.display_res[0] as f32,
+                    offset,
+                    norm_lo,
+                    fade_offset,
+                    fade_lo,
+                    count_base: view.last_count_base as f32,
+                    ..cu
+                };
+                let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("fractadyne.under_uniform"),
+                    size: std::mem::size_of::<ColorUniforms>() as u64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                queue.write_buffer(&uniform, 0, bytemuck::bytes_of(&around));
+                Under { bg: make_color_bg(device, color_bgl, &uniform, &view.lut_buf, &view.tex_view, &view.aux_view), place }
+            });
+
         // ---- the colored picture, kept (see `ViewResources::color_keep`) ----
         // The inputs as `paint` will color them: the hold snapshot's textures when it serves the
         // display (`serves_hold`, the choice `paint` makes), else the live ones.
@@ -1525,7 +1580,7 @@ impl CallbackTrait for MandelbrotParams {
         view.color_sig_last = Some(sig);
         let accum_shown = self.accum_present && view.accum.is_some();
         view.keep_shown = false;
-        if self.color_keep && steady && !accum_shown && px[0] > 0 && px[1] > 0 {
+        if self.color_keep && steady && !accum_shown && view.under.is_none() && px[0] > 0 && px[1] > 0 {
             if view.color_keep.as_ref().is_none_or(|k| k.size != px) {
                 let tv = make_target_texture(device, px, accum_format);
                 let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1618,6 +1673,22 @@ impl CallbackTrait for MandelbrotParams {
                     _ => &view.color_bg,
                 };
                 render_pass.set_pipeline(r.color_pair_for(self.color_hook.as_ref().map(|h| h.key)).built(self.angle_lines()));
+                // Around the snapshot, the texture its tiles land in (`Under`), and the snapshot over it
+                // where it reaches. egui sets the scissor again for whatever it draws next.
+                if let Some(u) = &view.under {
+                    render_pass.set_bind_group(0, &u.bg, &[]);
+                    render_pass.draw(0..3, 0..1);
+                    let clip = info.clip_rect_in_pixels();
+                    let [x, y, w, h] = held_rect(
+                        u.place,
+                        [vp.left_px, vp.top_px, vp.width_px, vp.height_px],
+                        [clip.left_px, clip.top_px, clip.width_px, clip.height_px],
+                    );
+                    if w == 0 || h == 0 {
+                        return;
+                    }
+                    render_pass.set_scissor_rect(x, y, w, h);
+                }
                 render_pass.set_bind_group(0, bg, &[]);
                 render_pass.draw(0..3, 0..1);
             }

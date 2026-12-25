@@ -440,15 +440,19 @@ pub(crate) struct PresentInputs {
 /// ⭐Whether a settle grid's tiles show as they land though the view prefers detail. The alternative
 /// is the held picture until the last tile: `hold_w` px across if one is up (`None`: a snapshot of what
 /// the grid draws over would be it), against `seed_w` for what the grid draws over and `grid_w` for the
-/// picture it is making. So: when the held one is under half as sharp as that, and no sharper than what
-/// lies between the tiles, for nothing on screen may get coarser.
+/// picture it is making. So: when the tiles are at least twice as sharp as the held one, and sharper by
+/// at least as much as what lies between them is coarser.
 ///
 /// Held whatever it was, a picture 36 px across stayed up for the 15.5 s that 841 tiles of a
 /// 1544x1356 pane took (2026-12-25, a view opened at start-up; its two short grids before that one had
 /// each ended and gone unseen, the next starting on the frame that would have shown it).
+/// ⛔Not "no coarser between the tiles", as this first was: a resize draws the view at 76x33 while it
+/// moves and at 75x34 once at rest, so that view made full screen kept its 76 px for 2,240 tiles (the
+/// maintainer's session, the same day: "it stops refining").
 pub(crate) fn tiles_show_live(hold_w: Option<u32>, seed_w: u32, grid_w: u32) -> bool {
-    let held = hold_w.unwrap_or(seed_w);
-    held <= seed_w && held.saturating_mul(2) <= grid_w
+    let (seed, grid) = (u64::from(seed_w), u64::from(grid_w));
+    let held = hold_w.map_or(seed, u64::from);
+    held * 2 <= grid && held * held <= seed * grid
 }
 
 fn is_false(b: &bool) -> bool {

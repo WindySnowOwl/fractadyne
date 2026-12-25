@@ -511,10 +511,16 @@ fn tiles_land_on_screen_over_a_mosaic_and_under_a_sharp_picture() {
     assert!(tiles_show_live(Some(36), 144, 1544));
     // Shown live, no snapshot is up; the answer must not change for that in mid-grid.
     assert!(tiles_show_live(None, 36, 144) && tiles_show_live(None, 144, 1544));
-    // The finished picture of the view before: held. A coarse one still sharper than what the grid
-    // draws over: held, for the screen between the tiles would get coarser.
+    // ⭐The maintainer's window made full screen, the same day: 76 px held over 75, for 2,240 tiles.
+    assert!(tiles_show_live(Some(76), 75, 3492));
+    // A held picture a little sharper than what the grid draws over: the tiles gain 7 times over.
+    assert!(tiles_show_live(Some(233), 195, 1614));
+    // The finished picture of the view before, at the grid's own size or half of it: held, for the
+    // screen between the tiles would get far coarser than the tiles are sharper.
     assert!(!tiles_show_live(Some(1544), 50, 1544));
-    assert!(!tiles_show_live(Some(233), 195, 1614));
+    assert!(!tiles_show_live(Some(1455), 75, 3492));
+    // The two sides of that line, at 4 times each.
+    assert!(tiles_show_live(Some(400), 100, 1600) && !tiles_show_live(Some(401), 100, 1600));
     // A finished picture getting its next supersampling stage, or a little more resolution: held.
     assert!(!tiles_show_live(None, 1544, 1544) && !tiles_show_live(Some(1360), 1360, 1614));
     // At exactly half, live; past it, held.

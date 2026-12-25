@@ -205,6 +205,37 @@ pub(crate) fn serves_hold(display_hold: bool, hold_verified: bool, stamp_ok: Opt
     display_hold && hold_verified && stamp_ok == Some(true)
 }
 
+/// How much wider the panel `now` is than the one a frozen frame was drawn for (`then`), at one height:
+/// the width the color pass fits that frame in (`ColorUniforms::out_res`), so that it keeps its
+/// proportions. The app places a frozen frame by one scale, the ratio of the two views' heights, which
+/// is the width's as well only while the panel keeps its shape. 1 where either is not known.
+///
+/// Without it a window made wider showed the last picture stretched sideways until the new one was
+/// whole: 15 s and more for a grid of many tiles (2026-12-25, 680x870 px to 1530x980).
+pub(crate) fn held_fit(now: [u32; 2], then: [u32; 2]) -> f32 {
+    if now == then || now.contains(&0) || then.contains(&0) {
+        return 1.0;
+    }
+    ((f64::from(now[0]) * f64::from(then[1])) / (f64::from(now[1]) * f64::from(then[0]))) as f32
+}
+
+/// The pixels a frozen frame covers of the viewport `vp` (left, top, width, height), inside `clip`, as
+/// `[left, top, width, height]`: where the color pass samples it rather than fills in the average.
+/// `place` is that pass's own, `[uv_off.x, uv_off.y, scale x, scale y]`, unturned.
+pub(crate) fn held_rect(place: [f32; 4], vp: [i32; 4], clip: [i32; 4]) -> [u32; 4] {
+    let axis = |i: usize| {
+        let (off, k) = (f64::from(place[i]), f64::from(place[i + 2]).max(1.0e-9));
+        let (start, size) = (f64::from(vp[i]), f64::from(vp[i + 2]));
+        // A pixel is covered when its center is, by more than a rounding of the shader's.
+        let edge = |e: f64| start + (0.5 + (e + off) / k) * size - 0.5;
+        let lo = ((edge(-0.5) + 0.01).ceil() as i32).max(clip[i]).max(0);
+        let hi = ((edge(0.5) - 0.01).floor() as i32).saturating_add(1).min(clip[i].saturating_add(clip[i + 2]));
+        (lo as u32, hi.saturating_sub(lo).max(0) as u32)
+    };
+    let ((x, w), (y, h)) = (axis(0), axis(1));
+    [x, y, w, h]
+}
+
 /// Does this pass resume a walk whose per-pixel state the view does not hold ([`ran_why::NO_STATE`])?
 /// A walk's first pass starts at 0 and makes its own state; every later one, its empty tail too,
 /// loads what the pass before it stored. `fits`: a state of this pass's size and kind is there.
@@ -221,6 +252,9 @@ mod resume_state_tests;
 #[cfg(test)]
 #[path = "../tests/unit/layouts/hold_gate_tests.rs"]
 mod hold_gate_tests;
+#[cfg(test)]
+#[path = "../tests/unit/layouts/held_fit_tests.rs"]
+mod held_fit_tests;
 #[cfg(test)]
 #[path = "../tests/unit/layouts/view_picture_tests.rs"]
 mod view_picture_tests;

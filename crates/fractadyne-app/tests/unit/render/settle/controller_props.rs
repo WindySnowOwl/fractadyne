@@ -678,7 +678,18 @@ fn passes_smaller_than_the_budget_may_be_as_many_more() {
     }
     // As many more as they are smaller, and never past eight times.
     assert_eq!(tile_limit(2 * SOFT_CEILING, SOFT_CEILING), 1024);
-    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_CEILING), 2120);
+    assert_eq!(tile_limit(SOFT_BUDGET - 1, SOFT_CEILING), 2120);
+    // A budget at an explicit count's ceiling says no more than "at least this cheap": the most, so
+    // the same view made full screen (4583x2060 px) is not held at 76% of its width...
+    assert_eq!(SOFT_BUDGET, crate::tunables::cost().explicit_steps_ceil);
+    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_CEILING), 4096);
+    let full = priced_px(4583 * 2060, 56.0);
+    let need = (full * 100_000).div_ceil(SOFT_CEILING);
+    assert_eq!((need, settle_tiles(true, SOFT_BUDGET, full, 100_000, SOFT_CEILING)), (3649, 3649));
+    // ...unless a pass takes over half of it.
+    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_BUDGET / 2), 4096);
+    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_BUDGET / 2 + 1), 1023);
+    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_BUDGET), 512);
     assert_eq!(tile_limit(u64::MAX, 1), 4096);
     assert_eq!(tile_limit(u64::MAX, 0), 4096);
     // Still climbing: the short grid, whatever was learned.
