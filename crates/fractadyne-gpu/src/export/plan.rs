@@ -25,6 +25,14 @@ pub fn render_export_cached(
     render_export_impl(device, queue, req, progress, cancel, true, Some(cache))
 }
 
+/// [`render_export`] whose tiles open at `open` iterations and climb ([`TileRenderer::tile_climbing`])
+/// whatever the request holds: the self-test's, which compares the picture with the whole count's.
+#[doc(hidden)]
+pub fn render_export_climbing(device: &wgpu::Device, queue: &wgpu::Queue, req: &ExportRequest, open: u32) -> Result<ExportResult, GpuError> {
+    let (progress, cancel) = (std::sync::atomic::AtomicU32::new(0), std::sync::atomic::AtomicBool::new(false));
+    render_export_at(device, queue, req, &progress, &cancel, true, None, Some(open))
+}
+
 /// What every tile of one export shares, decided once from the request and the device limits: the
 /// tile size, whether the iterate is chunked, and whether mode 2 runs step-bounded occupancy tiles
 /// (and so the fixed equal grid `row_h`×`col_w`). A multi-device render plans from the SMALLEST

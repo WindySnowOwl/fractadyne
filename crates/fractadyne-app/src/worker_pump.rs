@@ -30,6 +30,7 @@ impl FractadyneApp {
         if self.perf.worker_job.is_some()
             || self.perf.accum_template[view].is_none()
             || !self.gpu_worker.as_ref().is_some_and(|w| w.alive())
+            || !self.perf.worker_may(view)
         {
             return;
         }
@@ -262,12 +263,17 @@ impl FractadyneApp {
                     }
                     self.perf.accum_ext_ready[d.view].push(s);
                 }
-                None => {
-                    self.perf.accum_free[d.view].push(d.index);
-                    if let Some(e) = d.err {
-                        crate::diag::log_line("worker", &format!("sample {} failed on the worker GPU: {e}", d.index));
+                None => match d.err {
+                    None => self.perf.accum_free[d.view].push(d.index),
+                    Some(e) => {
+                        if self.perf.worker_failed(d.view, d.index) {
+                            crate::diag::log_line(
+                                "worker",
+                                &format!("sample {} failed on the worker GPU: {e}; this card renders the rest of the picture's samples", d.index),
+                            );
+                        }
                     }
-                }
+                },
             }
         }
         if !w.alive() {

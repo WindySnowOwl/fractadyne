@@ -12,6 +12,12 @@
 //!    the mirrors' chunk passes against their one pass.
 //! 3. **Direct mode against the f64 twin** (the hop's own module, `MassTerm::HOP`), every kind and
 //!    a one-way and a bouncing one: the steady pixels' counts.
+//! 4. **An export that runs whole climbs to the counts it needs.** Stripes add up along the orbit, so
+//!    with a mirror each tile is one pass, which holds only so many iterations
+//!    (`masses_whole_most`): the tiles open there and climb by what they measure (`tile_climbing`).
+//!    Opened at 60 the picture is the whole count's, bit for bit, and at 100,000 iterations, which
+//!    were refused before 2026-12-25, it is that picture again but for the points the whole count left.
+//!    One tile size throughout: a picture cut otherwise differs by a level here and there.
 
 use super::SelfCheck;
 use fractadyne_core::masses::Masses;
@@ -213,6 +219,7 @@ impl crate::FractadyneApp {
         self.optics_truth_checks(device, queue, &mut checks);
         self.optics_walk_checks(device, queue, &mut checks);
         self.optics_direct_checks(device, queue, &mut checks);
+        self.optics_climb_checks(device, queue, &mut checks);
         let ((fractal, julia, masses), (interior, method), (iters, auto, bla)) = saved;
         (self.fractal, self.julia_mode, self.masses) = (fractal, julia, masses);
         (self.coloring.interior, self.coloring.color_method) = (interior, method);
@@ -322,6 +329,70 @@ impl crate::FractadyneApp {
                 pass,
             });
         }
+    }
+
+    /// 4: an export that runs whole climbs to the counts it needs.
+    fn optics_climb_checks(
+        &mut self,
+        device: &eframe::wgpu::Device,
+        queue: &eframe::wgpu::Queue,
+        checks: &mut Vec<SelfCheck>,
+    ) {
+        use std::sync::atomic::{AtomicBool, AtomicU32};
+        const OPEN: u32 = 60;
+        const TILE: u32 = 16;
+        let (w, h) = (W / 2, H / 2);
+        let mut vp = Viewport::new(f64::from(w), f64::from(h));
+        let c = |v: &str| fractadyne_core::parse_bf_prec(v, 320).expect("a coordinate");
+        vp.set_center_log2mag(c(K_CENTER.0), c(K_CENTER.1), 33.219_280_948_873_62);
+        self.masses = Some(on_masses(one(PARA, Side::Both, 1.0)));
+        self.coloring.color_method = crate::ColorMethod::Stripe;
+        let mut request = |iters: u32| {
+            self.render_cfg.max_iter = iters;
+            let mut r = Box::new(self.current_export_request_for(&vp, false));
+            (r.width, r.height, r.ss, r.tile_px_max) = (w, h, 1, Some(TILE));
+            r
+        };
+        let (asked, much, few) = (request(ITERS), request(100_000), request(OPEN));
+        let export = |r: &fractadyne_gpu::ExportRequest| fractadyne_gpu::render_export(device, queue, r, &AtomicU32::new(0), &AtomicBool::new(false));
+        let (whole, short) = (export(&asked), export(&few));
+        let climbed = fractadyne_gpu::render_export_climbing(device, queue, &asked, OPEN);
+        let far = export(&much);
+        let (pass, result) = match (&whole, &short, &climbed, &far) {
+            (Ok(whole), Ok(short), Ok(climbed), Ok(far)) => {
+                let differ = |r: &fractadyne_gpu::ExportResult| {
+                    r.pixels.chunks_exact(4).zip(whole.pixels.chunks_exact(4)).filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.to_bits() != y.to_bits())).count()
+                };
+                let left = |r: &fractadyne_gpu::ExportResult| r.counters[fractadyne_gpu::CTR_MAXITER];
+                let (at_open, by_climb, at_much) = (differ(short), differ(climbed), differ(far));
+                (
+                    at_open > 100
+                        && by_climb == 0
+                        // A point the whole count left, and the eight around it: the color pass reads them.
+                        && at_much as u64 <= 9 * left(whole)
+                        && left(whole) < 20
+                        && left(far) == 0
+                        && whole.chunk_passes == 0
+                        && [whole, climbed, far].iter().all(|r| r.tiles_total == w.div_ceil(TILE) * h.div_ceil(TILE)),
+                    format!(
+                        "{at_open} pixels wrong at {OPEN} iterations, {by_climb} after climbing from there, {at_much} at 100,000 ({} left at {ITERS}, {} at 100,000); {} chunk passes, longest pass {:.0} ms",
+                        left(whole), left(far), whole.chunk_passes, climbed.max_dispatch_ms.max(far.max_dispatch_ms)
+                    ),
+                )
+            }
+            _ => {
+                let e = [whole.err(), short.err(), climbed.err(), far.err()].into_iter().flatten().next();
+                (false, format!("a render failed: {}", e.map_or_else(String::new, |e| e.to_string())))
+            }
+        };
+        checks.push(SelfCheck {
+            category: "consistency",
+            name: "an export with a mirror and stripes climbs to the iterations it needs".to_string(),
+            params: format!("{w}x{h} at 1e10x, a parabola bouncing at 1, Stripe average, {TILE} px tiles: opened at {OPEN} of {ITERS} iterations, and at their own bound of 100,000, against {ITERS} in one pass"),
+            result,
+            threshold: "0 pixels differ after climbing, and at 100,000 only the points left at the whole count (under 20) and the pixels around them, none left there; over 100 differ at the opening count; one grid of tiles, no chunk passes",
+            pass,
+        });
     }
 
     /// 2: a live chunked walk with mirrors is its one pass, bit for bit.

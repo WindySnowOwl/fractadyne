@@ -945,6 +945,8 @@ pub(crate) struct Perf {
     pub(crate) worker_job: Option<(usize, u64, u32)>,
     /// The accumulation run whose reference was found over the second device's budget (logged once).
     pub(crate) worker_budget_note: [u64; 2],
+    /// The accumulation run the second device refused a sample of ([`PerfState::worker_failed`]).
+    pub(crate) worker_refused: [Option<u64>; 2],
     /// Motion refreshes on the worker (`motion_worker`): the job in flight, the finished frame
     /// waiting to be adopted, the job counter, the worker's resolution (a fraction of the panel),
     /// and the current motion's counts.
@@ -1447,6 +1449,19 @@ impl Perf {
         self.worker_job.filter(|&(w, ..)| w == v).map(|(w, run, _)| (w, run))
     }
 
+    /// The second device could not render sample `index` of view `v`'s run: the index goes back, and the
+    /// window's card renders the rest of the run. Asked again, it refused again at once: a view it could
+    /// not take filled the log with 18,000 lines in 19 minutes (2026-12-25). `true`: the run's first.
+    pub(crate) fn worker_failed(&mut self, v: usize, index: u32) -> bool {
+        self.accum_free[v].push(index);
+        self.worker_refused[v].replace(self.accum_run[v]) != Some(self.accum_run[v])
+    }
+
+    /// Whether the second device may be asked for a sample of view `v`'s run ([`Self::worker_failed`]).
+    pub(crate) fn worker_may(&self, v: usize) -> bool {
+        self.worker_refused[v] != Some(self.accum_run[v])
+    }
+
     /// The time cap ends view `v`'s run at the `count` samples it holds (`accum_time_capped`): that
     /// is its goal now, and the worker stops ([`Perf::accum_worker_stop`]). A worker sample counted
     /// this frame and attached to its fold is one of the `count`, so it stays attached: the worker's
@@ -1779,6 +1794,7 @@ impl Default for Perf {
             accum_ext_attach: [None, None],
             worker_job: None,
             worker_budget_note: [u64::MAX, u64::MAX],
+            worker_refused: [None, None],
             live_job: [None, None],
             live_ready: [None, None],
             live_gen: 0,

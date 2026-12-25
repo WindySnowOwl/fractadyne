@@ -55,10 +55,12 @@ pub enum GpuError {
     /// this card it is priced past the limit one pass may take.
     #[error("not run: one pass would take up to {est_ms:.0} ms on this GPU, over the {limit_ms:.0} ms the self-test allows a pass")]
     TooSlowForThisGpu { est_ms: f64, limit_ms: f64 },
-    /// A request with masses that would run in ONE pass per tile (a family without resumable passes,
-    /// Burning Ship's, or a device without their state targets) at more iterations than one pass with
-    /// masses may hold: its chain is latency bound (`masses_serial_ms`), so no tile size bounds it.
-    #[error("not run: with masses this view's {iters} iterations would run in one pass, which holds at most {most} here (the family has no passes that split its iterations)")]
+    /// A request with masses, mirrors or lenses that runs in ONE pass per tile (a coloring that adds up
+    /// along the orbit, stripes say; a family without resumable passes, Burning Ship's; a device without
+    /// their state targets) at more iterations than one such pass may hold: its chain is latency bound
+    /// (`masses_serial_ms`), so no tile size bounds it. An export refuses only where a point it reached
+    /// needs them (`TileRenderer::tile_climbing`).
+    #[error("not run: with a mass, mirror or lens, some points here need more iterations in one pass than this graphics card can safely run ({iters} are set). Set Iterations to {most} or fewer, or remove the masses, mirrors and lenses")]
     MassesTooLong { iters: u32, most: u32 },
     /// A deep frame with mirrors or lenses whose reference came without its whole record after it
     /// ([`crate::optics_record_whole`]): its pixels would read zeros for the steps past its end.

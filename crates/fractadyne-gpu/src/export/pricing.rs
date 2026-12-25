@@ -517,6 +517,38 @@ pub(crate) fn card_tile_side(ms_per_step: f64, window: u32, ss: u32) -> u32 {
     ((samples.sqrt() as u32) / ss.max(1)).max(16)
 }
 
+/// How much dearer a later step of a climbing tile ([`climb_ask`]) may be than those already run: a
+/// mirror met at every step costs about nine times one that no orbit nears ([`optics_deep_steps`]).
+const CLIMB_RISE: f64 = 9.0;
+/// The longest a climbing pass may take if its new steps all turn out that dear: well inside the
+/// watchdog's 2 s.
+const CLIMB_WORST_MS: f64 = 1200.0;
+
+/// ⭐The iterations a tile that runs WHOLE may ask for next, once a pass of `ask` took `ms` and left
+/// points neither escaped nor found inside: `full` where that is safe. `None`: no worthwhile step up is
+/// ([`TileRenderer::tile_climbing`] then cuts the tile). `serial_ms`: the request's price for one
+/// iteration along one chain ([`ExportRequest::masses_serial_ms`]), with its margin for slower cards.
+///
+/// The pass before ran the same first `ask` iterations, so they cost `ms` again; it holds
+/// [`CHUNK_HOT_MS`] at the price it measured, and [`CLIMB_WORST_MS`] should every new iteration cost
+/// [`CLIMB_RISE`] times that (or the request's own price, if less).
+pub(crate) fn climb_ask(ask: u32, full: u32, ms: f64, serial_ms: f64) -> Option<u32> {
+    if ask >= full {
+        return None;
+    }
+    // A pass too short to time (or a clock that failed) is priced as the request is.
+    let price = if ms.is_finite() && ms > 0.0 { ms / f64::from(ask.max(1)) } else { serial_ms };
+    let worst = (price * CLIMB_RISE).min(serial_ms.max(price));
+    let by_price = CHUNK_HOT_MS / price;
+    let by_worst = f64::from(ask) + (CLIMB_WORST_MS - ms.max(0.0)).max(0.0) / worst;
+    let next = by_price.min(by_worst).min(f64::from(full)) as u32;
+    (next >= full || next >= ask.saturating_add(ask / 4).saturating_add(1)).then_some(next)
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/export/pricing/climb.rs"]
+mod climb;
+
 /// The wall a step-bounded pass is sized for, at the worst per-step cost seen so far.
 const STEP_TARGET_MS: f64 = 200.0;
 /// The per-step cost assumed before any pass is measured, ns per active pixel-step: well above the

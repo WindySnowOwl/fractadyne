@@ -83,6 +83,23 @@ fn the_time_cap_keeps_the_worker_sample_it_already_counted() {
     assert_eq!(p.accum_cap(0, 4), None);
 }
 
+/// A view the second card cannot render: its sample goes back, that run asks it for no other, and only
+/// the run's first refusal is logged. The next run asks again, and the other view's run always may.
+#[test]
+fn a_sample_the_second_card_refused_ends_its_share_of_the_run() {
+    let mut p = Perf::default();
+    p.accum_run = [5, 5];
+    assert!(p.worker_may(0), "nothing refused yet");
+    assert!(p.worker_failed(0, 3), "the first refusal is the one to log");
+    assert_eq!(p.accum_free[0], vec![3], "the window's card renders it");
+    assert!(!p.worker_may(0));
+    assert!(p.worker_may(1), "the other view's run is its own");
+    assert!(!p.worker_failed(0, 4), "a sample already in flight is not logged again");
+    p.accum_worker_stop(0);
+    assert!(p.worker_may(0), "a new run asks again");
+    assert!(p.worker_failed(0, 1), "and says so again if it is refused");
+}
+
 /// Sample 0 is the pixel center (so the hand-off from the ordinary settle is seamless); every
 /// later sample stays inside the pixel.
 #[test]

@@ -81,6 +81,13 @@ detail is in the git history.
 
 Every change since 0.3.0, newest first:
 
+- **Views with a mirror, lens or mass export at high iteration counts.** In a coloring that follows
+  the whole orbit, such as stripes, an export with more than a few thousand iterations was refused
+  ("Export failed: not run: with masses..."), even where hardly a point needed that many. The export
+  now starts each part of the picture at a safe count and goes higher only where a point needs it.
+  A view with points that would keep the graphics card busy too long in one go is still refused, and
+  the message now names mirrors and lenses and says which iteration count works. A second graphics
+  card that can't render such a view is no longer asked again every frame.
 - **Delete removes the selected mass, mirror or lens.** Click its marker on the view, or open its
   settings in the Controls panel, and press Delete. The selected one's marker is now highlighted, so
   you can see which one goes. Delete does nothing while you type in a field, or when the selected one
@@ -93,9 +100,10 @@ Every change since 0.3.0, newest first:
   where the window still waits.
 - **Views in a coloring that follows the whole orbit, such as stripes or Orbit shape, sharpen fully.**
   With a mirror, lens or mass in the view, and a large window or a high iteration count, such a view
-  could stop refining early and stay soft, or blocky, for good. It now goes on to full resolution,
-  and the finished parts appear as they are ready when the picture on screen is still blocky. With
-  both a very large window and a very high iteration count it can still stop a little short.
+  could stop refining early and stay soft, or blocky, for good, above all after the window was made
+  larger. It now goes on to full resolution, and the finished parts appear as they are ready when the
+  picture on screen is still blocky. When the window changes shape, the last picture keeps its
+  proportions instead of being stretched, and the new one fills in around it.
 - **Palette and method previews no longer flash while the view refines.** At rest, a deep view is
   calculated up to 24 times over to smooth its edges. The thumbnails of Browse palettes and Preview
   methods could be drawn part-way through one of those, and went black, or half black, several times
