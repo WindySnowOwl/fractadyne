@@ -59,6 +59,8 @@ struct Walked {
     key: WalkKey,
     segments: Arc<Vec<SegmentInstance>>,
     triangles: Arc<Vec<TriangleInstance>>,
+    /// Where along the curve each filled shape starts, 0 to 1.
+    shapes_at: Vec<f32>,
     id: u64,
     stats: WalkStats,
     ms: f64,
@@ -346,8 +348,18 @@ impl LSystemState {
     /// The last walk's segments, those the draw-on progress has reached and those it has not.
     pub(crate) fn drawn_split(&self) -> Option<(usize, usize)> {
         let w = self.shown.as_ref()?;
-        let drawn = w.segments.iter().filter(|s| s.t[0] < self.progress).count();
+        let drawn = segments_reached(&w.segments, self.progress);
         Some((drawn, w.segments.len() - drawn))
+    }
+
+    /// The segments and filled shapes on screen: the last walk's, as far as Draw on has got.
+    pub(crate) fn on_screen(&self) -> Option<(u64, u64)> {
+        let w = self.shown.as_ref()?;
+        if self.progress >= 1.0 {
+            return Some((w.stats.segments, w.stats.polygons));
+        }
+        let shapes = w.shapes_at.iter().filter(|t| **t < self.progress).count();
+        Some((segments_reached(&w.segments, self.progress) as u64, shapes as u64))
     }
 
     /// The last walk's numbers.
@@ -410,10 +422,10 @@ impl LSystemState {
             .name("lsystem-walk".into())
             .spawn(move || {
                 let t0 = std::time::Instant::now();
-                let WalkOut { segments, triangles, stats, big, ex, .. } = walk_segments(&system, &tables, big, ex, &key, depth_scale);
+                let WalkOut { segments, triangles, shapes_at, stats, big, ex, .. } = walk_segments(&system, &tables, big, ex, &key, depth_scale);
                 let ms = t0.elapsed().as_secs_f64() * 1e3;
                 if let Ok(mut slot) = r.lock() {
-                    *slot = Some(Walked { key, segments: Arc::new(segments), triangles: Arc::new(triangles), id, stats, ms, big, ex });
+                    *slot = Some(Walked { key, segments: Arc::new(segments), triangles: Arc::new(triangles), shapes_at, id, stats, ms, big, ex });
                 }
                 d.store(true, Ordering::Release);
             })
@@ -430,10 +442,18 @@ struct WalkOut {
     triangles: Vec<TriangleInstance>,
     /// The filled shapes' outlines (clipped to the view) and values, for SVG.
     outlines: Vec<(Vec<[f32; 2]>, f32)>,
+    /// Where along the curve each filled shape starts, 0 to 1.
+    shapes_at: Vec<f32>,
     stats: WalkStats,
     big: Option<Arc<BigTables>>,
     /// A parametric or context-sensitive system's word (built, or `ex` handed back).
     ex: Option<Arc<Expansion>>,
+}
+
+/// How many of a walk's segments (in the order the turtle draws them) start before `progress`: those
+/// the shader does not hide.
+fn segments_reached(segments: &[SegmentInstance], progress: f32) -> usize {
+    segments.partition_point(|s| s.t[0] < progress)
 }
 
 fn walk_segments(
@@ -451,7 +471,7 @@ fn walk_segments(
     let ex = sys.expanded.as_ref().map(|e| ex.unwrap_or_else(|| Arc::new(lsystem::expand::expand(sys, e, key.order, lsystem::EXPAND_BUDGET))));
     let depth_scale = ex.as_ref().map_or(depth_scale, |x| f64::from(x.max_brackets).max(1.0));
     let opts = WalkOptions { order: key.order, lod_px: LOD_PX, budget: BUDGET };
-    let (mut segments, mut triangles, mut outlines) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut segments, mut triangles, mut outlines, mut shapes_at) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let value_of = |index: f64, span: f64, depth: u16, heading: f64, colour: i32, total: f64| {
         let value = match key.colouring {
             Colouring::Position => (index + 0.5 * span) / total,
@@ -484,6 +504,7 @@ fn walk_segments(
             let pts = lsystem::polygon::clip_to_rect(&p.pts, clip);
             let f = |q: [f64; 2]| [q[0] as f32, q[1] as f32];
             let t = along(p.index, total);
+            shapes_at.push(t);
             for [i, j, k] in lsystem::polygon::triangulate(&pts) {
                 triangles.push(TriangleInstance { a: f(pts[i]), b: f(pts[j]), c: f(pts[k]), value, t });
             }
@@ -504,7 +525,7 @@ fn walk_segments(
             let view = DeepView { centre: key.centre.clone(), upp_log2: key.upp_log2, size, margin };
             let total = bt.axiom_count(key.order).max(1.0);
             let stats = lsystem::deep_walk_all(t, &bt, &view, &opts, lsystem::switch_px(t), &mut |d| take(d, total));
-            return WalkOut { segments, triangles, outlines, stats, big: Some(bt), ex: None };
+            return WalkOut { segments, triangles, outlines, shapes_at, stats, big: Some(bt), ex: None };
         }
         // Angles with no common unit (a decimal of more than 18 places): f64, as far as it goes.
     }
@@ -517,11 +538,11 @@ fn walk_segments(
     if let Some(x) = ex {
         let total = (x.segments as f64).max(1.0);
         let stats = lsystem::expand::draw(sys, &x, &view, BUDGET, &mut |d| take(d, total));
-        return WalkOut { segments, triangles, outlines, stats, big: None, ex: Some(x) };
+        return WalkOut { segments, triangles, outlines, shapes_at, stats, big: None, ex: Some(x) };
     }
     let total = t.axiom_entry(key.order.min(t.max_depth)).n.max(1.0);
     let stats = lsystem::walk_all(t, &view, &opts, &mut |d| take(d, total));
-    WalkOut { segments, triangles, outlines, stats, big: None, ex: None }
+    WalkOut { segments, triangles, outlines, shapes_at, stats, big: None, ex: None }
 }
 
 /// `d / 2^log2_den` as an `f64`, for any magnitudes (a center difference at 1e400×).
@@ -996,7 +1017,7 @@ impl FractadyneApp {
                 });
             }
             ui.end_row();
-            if let Some(w) = self.lsystem.last_walk() {
+            if let (Some(w), Some(on_screen)) = (self.lsystem.last_walk(), self.lsystem.on_screen()) {
                 ui.label(tr!(lsys_drawn));
                 // (Orders go in as text: an order is a level, written ungrouped like the status bar's.)
                 let order = match w.built {
@@ -1004,7 +1025,7 @@ impl FractadyneApp {
                     None => w.order,
                 }
                 .to_string();
-                let drawn = drawn_text(w.segments, w.polygons);
+                let drawn = drawn_text((w.segments, w.polygons), on_screen);
                 ui.label(if w.stopped {
                     tr!(lsys_drawn_at_order_budget, drawn = drawn, order = order)
                 } else {
@@ -1019,6 +1040,12 @@ impl FractadyneApp {
                 }
             }
         });
+        // Part of the curve left undrawn looks like a picture that did not finish (the maintainer's
+        // Peano curve at 85%, 2026-12-25): say so, and what shows the rest. Outside the grid, whose
+        // labels do not wrap: a longer language would widen the panel.
+        if let Some(percent) = part_drawn(self.lsystem.progress) {
+            ui.label(egui::RichText::new(tr!(lsys_drawn_part, percent = percent, control = tr!(lsys_draw_on))).small());
+        }
         if now >= lsystem::MAX_ORDER && grows {
             ui.label(egui::RichText::new(tr!(lsys_deepest_order, order = lsystem::MAX_ORDER.to_string())).small());
         }
@@ -1201,12 +1228,21 @@ fn fresh_seed() -> u64 {
 
 /// The panel's count of what a walk drew: "12 segments", "1 filled shape", "8 segments, 3 filled
 /// shapes".
-fn drawn_text(segments: u64, polygons: u64) -> String {
-    match (segments, polygons) {
+///
+/// `whole`: the walk's segments and shapes, which decide what is counted; `on_screen`: how many of each
+/// Draw on has reached.
+fn drawn_text(whole: (u64, u64), on_screen: (u64, u64)) -> String {
+    let (segments, polygons) = on_screen;
+    match whole {
         (_, 0) => tr!(lsys_drawn_segments, segments = segments),
         (0, _) => tr!(lsys_drawn_shapes, shapes = polygons),
         _ => tr!(lsys_drawn_segments_shapes, segments = segments, shapes = polygons),
     }
+}
+
+/// The percent of the curve drawn, rounded down, while Draw on leaves some of it out.
+fn part_drawn(progress: f32) -> Option<u32> {
+    (progress < 1.0).then(|| (f64::from(progress.max(0.0)) * 100.0 + 1e-3).floor() as u32)
 }
 
 /// The status bar's L-system readouts after the zoom — order, and what was drawn (segments and

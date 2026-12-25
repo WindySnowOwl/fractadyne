@@ -3784,6 +3784,8 @@ lsys-drawn-segments-shapes = 선분 { $segments }개, 채운 도형 { $shapes }�
 lsys-drawn-hover = { $ms } ms 동안 순회했습니다. 뷰 밖의 하위 트리는 건너뛰고, 한 픽셀보다 작은 하위 트리는 선분 하나로 그립니다
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = 차수 { $wanted }의 단어가 200만 모듈을 넘습니다: 차수 { $built }에서 그렸습니다.
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = 곡선의 처음 { $percent }%입니다. 전체를 보려면 “{ $control }”을(를) 100%로 맞추세요.
 # $order: the deepest order the app draws.
 lsys-deepest-order = 그릴 수 있는 가장 깊은 차수({ $order })입니다: 더 확대해도 디테일이 늘지 않습니다.
 
@@ -4319,6 +4321,10 @@ status-limit-exhausted-detail = 이 뷰에 줄 수 있는 가장 큰 예산({ $b
 status-limit-capped-max = 픽셀의 { $percent }%가 { $budget } 예산에서 반복을 다 써 버렸고, 탈출하는 픽셀도 바로 그 상한에서 끝나고 있습니다 — 뷰가 충분히 그려지지 않았습니다. 반복 횟수가 이미 최대이므로, 이 뷰에는 앱이 현재 제공할 수 있는 것보다 많은 반복이 필요합니다.
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations", "Controls" and "Quality" are the names of a setting, the control panel and its section.
 status-limit-capped-raise = 픽셀의 { $percent }%가 { $budget } 예산에서 반복을 다 써 버렸고, 탈출하는 픽셀도 바로 그 상한에서 끝나고 있습니다 — 뷰가 충분히 그려지지 않았습니다. 반복 횟수(컨트롤 ▸ 품질)를 올려 해결하십시오.
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = 셰이더 준비 중 { $seconds }초
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = 모서리의 표시가 도는 동안 이 뷰가 하고 있는 작업입니다. 셰이더 준비: 이 뷰에 필요한 프로그램을 그래픽 드라이버가 한 번 만들어 보관합니다. 기준 궤도 계산: 깊은 뷰를 그리는 바탕이 되는, 최대 정밀도로 계산하는 궤도 하나입니다. 다듬기: 완성된 그림을 한 부분씩 그립니다. 괄호 안은 대략 남은 시간입니다.
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

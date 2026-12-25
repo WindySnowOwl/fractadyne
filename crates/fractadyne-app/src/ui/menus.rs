@@ -1349,7 +1349,7 @@ impl FractadyneApp {
                 if self.fractal == FractalKind::LSystem {
                     // A drawing's readouts: the zoom, then the order and what was drawn (segments
                     // and filled shapes), in the same three slots at fixed widths.
-                    let drawn = self.lsystem.last_walk().map(|w| w.segments + w.polygons);
+                    let drawn = self.lsystem.on_screen().map(|(segments, shapes)| segments + shapes);
                     let (order, segments) = crate::lsystem_view::status_readouts(self.lsystem.order_at(&self.viewport), drawn);
                     mono(ui, crate::zoom_readout(false, self.viewport.log2_magnification(), self.julia_viewport.log2_magnification()));
                     ui.separator();
@@ -1505,6 +1505,8 @@ impl FractadyneApp {
                     drawn.push(text.clone());
                     let r = ui
                         .allocate_ui_with_layout(slot, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            // A shorter label keeps the slot too: what follows it must not move.
+                            ui.set_min_size(slot);
                             ui.add(
                                 egui::Label::new(egui::RichText::new(text).monospace().color(color))
                                     .wrap_mode(egui::TextWrapMode::Extend),
@@ -1514,6 +1516,12 @@ impl FractadyneApp {
                     if let Some(detail) = detail {
                         r.on_hover_text(detail);
                     }
+                }
+                // What the view is working on while its spinner turns. (Life and L-systems have none.)
+                if life_bar {
+                    self.perf.bar_work = None;
+                } else {
+                    drawn.push(self.work_item(ui));
                 }
                 // What moves on its own, and Pause all (design/command-palette.md §4.10, stage B10):
                 // last, in a slot kept whether it shows or not, as the limit slot's is.

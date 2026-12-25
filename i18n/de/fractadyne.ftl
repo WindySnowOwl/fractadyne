@@ -3908,6 +3908,8 @@ lsys-drawn-segments-shapes =
 lsys-drawn-hover = durchlaufen in { $ms } ms; Teilbäume außerhalb der Ansicht werden übersprungen, solche unter einem Pixel als ein Segment gezeichnet
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = Das Wort der Ordnung { $wanted } hat über zwei Millionen Module: in Ordnung { $built } gezeichnet.
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = Die ersten { $percent } % der Kurve. Für die ganze Kurve „{ $control }“ auf 100 % stellen.
 # $order: the deepest order the app draws.
 lsys-deepest-order = In der tiefsten gezeichneten Ordnung ({ $order }): Weiteres Zoomen fügt keine Details hinzu.
 
@@ -4446,6 +4448,10 @@ status-limit-exhausted-detail = Jedes Pixel ist selbst mit dem größten Budget,
 status-limit-capped-max = Bei { $percent } % der Pixel waren die Iterationen beim Budget von { $budget } erschöpft, und die entkommenden enden direkt an dieser Obergrenze — die Ansicht ist unteraufgelöst. Iterationen steht bereits auf dem Maximum, daher braucht diese Ansicht mehr, als das Programm derzeit liefern kann.
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations" and "Rendering" are the names of a setting and a panel section.
 status-limit-capped-raise = Bei { $percent } % der Pixel waren die Iterationen beim Budget von { $budget } erschöpft, und die entkommenden enden direkt an dieser Obergrenze — die Ansicht ist unteraufgelöst. Iterationen (Bedienfeld ▸ Qualität) erhöhen, um sie aufzulösen.
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = bereitet Shader vor { $seconds } s
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = Woran die Ansicht arbeitet, solange sich das Symbol in ihrer Ecke dreht. Shader vorbereiten: Der Grafiktreiber erstellt einmalig Programme, die diese Ansicht braucht, und behält sie. Referenz berechnen: der eine mit voller Genauigkeit berechnete Orbit, aus dem eine tiefe Ansicht gezeichnet wird. Verfeinern: Das fertige Bild wird Teil für Teil gezeichnet; die Zeit in Klammern ist ungefähr die verbleibende.
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

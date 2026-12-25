@@ -93,13 +93,16 @@ impl crate::FractadyneApp {
     pub(super) fn uitest_shader_wait_check(&self, w: &ShaderWatch, image: &egui::ColorImage) -> Check {
         let held = self.waiting_for_shaders(0);
         let from_last = w.changed.as_ref().and_then(|(_, e)| self.uitest_canvas_diff(image, e.as_ref()?));
-        let ok = held && w.waited > 1 && w.gap_ms <= MOST_GAP_MS && from_last.is_some_and(|d| d <= MOST_DIFF);
+        // The status bar says what the view waits for, as it was drawn.
+        let words = self.shader_wait_seconds(0).map(|seconds| crate::view_work::Work::Shaders { seconds }.text());
+        let said = self.perf.bar_work == Some(0) && words.as_ref().is_some_and(|w| self.perf.status_bar_texts.contains(w));
+        let ok = held && said && w.waited > 1 && w.gap_ms <= MOST_GAP_MS && from_last.is_some_and(|d| d <= MOST_DIFF);
         Check {
             name: "a view keeps its picture, and the window goes on, while its shaders are built".into(),
             verdict: if ok { Verdict::Pass } else { Verdict::Fail },
             detail: format!(
                 "waiting when captured: {held}, for {} frames; longest frame {:.0} ms (at most {MOST_GAP_MS}); the picture is {} levels \
-                 from the last one at this view (at most {MOST_DIFF})",
+                 from the last one at this view (at most {MOST_DIFF}); the status bar says {words:?}: {said}",
                 w.waited,
                 w.gap_ms,
                 from_last.map_or("?".into(), |d| format!("{d:.2}")),
@@ -114,6 +117,7 @@ impl crate::FractadyneApp {
         let lens = self.masses_now().is_some_and(|m| m.optics().active());
         let ok = lens
             && !self.view_building(0)
+            && self.perf.bar_work.is_none()
             && from_new.is_some_and(|d| d <= MOST_DIFF)
             && from_last.is_some_and(|d| d >= LEAST_CHANGE);
         let n = |d: Option<f64>| d.map_or("?".into(), |d| format!("{d:.2}"));
@@ -121,9 +125,11 @@ impl crate::FractadyneApp {
             name: "the new picture is drawn once its shaders are built".into(),
             verdict: if ok { Verdict::Pass } else { Verdict::Fail },
             detail: format!(
-                "a lens in it: {lens}; {} levels from an export of the new coloring (at most {MOST_DIFF}), {} from the picture before (at least {LEAST_CHANGE})",
+                "a lens in it: {lens}; {} levels from an export of the new coloring (at most {MOST_DIFF}), {} from the picture before (at least {LEAST_CHANGE}); \
+                 the status bar names work in view {:?}",
                 n(from_new),
                 n(from_last),
+                self.perf.bar_work,
             ),
         }
     }

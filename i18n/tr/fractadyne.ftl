@@ -3899,6 +3899,8 @@ lsys-drawn-segments-shapes =
 lsys-drawn-hover = { $ms } ms’de dolaşıldı; görünüm dışındaki alt ağaçlar atlanır, bir pikselin altında kalanlar tek bir segment olarak çizilir
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = Mertebe { $wanted } sözcüğü iki milyon modülü aşıyor: mertebe { $built } çizildi.
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = Eğrinin ilk %{ $percent } kadarı. Tamamı için “{ $control }” ayarını %100 yapın.
 # $order: the deepest order the app draws.
 lsys-deepest-order = Çizilen en derin mertebede ({ $order }): daha fazla yakınlaştırmak ayrıntı eklemez.
 
@@ -4440,6 +4442,10 @@ status-limit-exhausted-detail = Bu görünüme verilebilecek en büyük bütçed
 status-limit-capped-max = Piksellerin %{ $percent } kadarının yinelemesi { $budget } bütçesinde tükendi ve kaçanlar tam o tavanda bitiyor — görünüm yetersiz çözümlenmiş. Yineleme zaten en yüksek değerde, bu yüzden bu görünüm uygulamanın şu an verebileceğinden fazlasını gerektiriyor.
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations", "Controls" and "Quality" are the names of a setting, the control panel and its section.
 status-limit-capped-raise = Piksellerin %{ $percent } kadarının yinelemesi { $budget } bütçesinde tükendi ve kaçanlar tam o tavanda bitiyor — görünüm yetersiz çözümlenmiş. Çözümlemek için Yineleme değerini yükseltin (Denetimler ▸ Kalite).
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = gölgelendirici hazırlanıyor { $seconds } sn
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = Köşesindeki gösterge dönerken görünümün üzerinde çalıştığı iş. Gölgelendirici hazırlama: grafik sürücüsü bu görünümün gerektirdiği programları bir kez oluşturur ve saklar. Referans oluşturma: derin bir görünümün çizildiği, tam duyarlıkla hesaplanan tek yörünge. İyileştirme: bitmiş görüntü parça parça çizilir; parantez içindeki süre yaklaşık olarak kalan zamandır.
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

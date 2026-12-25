@@ -6,6 +6,11 @@ use crate::*;
 /// Width of the draggable separator between the dual view's two panels.
 const DUAL_HANDLE_W: f32 = 6.0;
 
+/// How long a view is at work before its spinner turns, seconds: a build quick enough to feel
+/// instant goes unmarked. And how long without a frame of it ends one stretch of work.
+const SPIN_DELAY: f64 = 0.15;
+const SPIN_GAP: f64 = 1.5;
+
 /// One wheel notch as egui reports it on the desktop: a line of scroll is 40 points
 /// (`Options::line_scroll_speed`). Trackpads and free-spinning wheels report points directly.
 pub(crate) const WHEEL_POINTS_PER_NOTCH: f64 = 40.0;
@@ -1144,7 +1149,7 @@ impl FractadyneApp {
     /// reference build is in flight and no usable reference sits behind the frame yet — so the wait
     /// reads as "computing" rather than hung. `now` is `ctx.input(|i| i.time)`.
     ///
-    /// Kept quiet outside that window (see the gate below) and debounced by `SHOW_DELAY` so a build
+    /// Kept quiet outside that window (see the gate below) and debounced by [`SPIN_DELAY`] so a build
     /// quick enough to feel instant never flashes it. Top-left is the one free corner (perf overlay
     /// = top-right, minimap = bottom-left, watermark = bottom-right).
     /// Is there work in flight for this view worth marking? Every input is a bool, so this is
@@ -1152,7 +1157,7 @@ impl FractadyneApp {
     /// three separate field reports, each time because an extra condition was riding along
     /// here (a debounce threshold tuned for the wrong frame cadence, then again for settled
     /// walks, then an `!auto_iter` gate that was standing in for "this will be quick").
-    /// Whether it is worth SHOWING is a separate question, answered by `SHOW_DELAY` at the
+    /// Whether it is worth SHOWING is a separate question, answered by [`SPIN_DELAY`] at the
     /// call site - which measures duration directly instead of guessing at it.
     pub(crate) fn spinner_busy(
         reference_building: bool,
@@ -1164,6 +1169,26 @@ impl FractadyneApp {
         (reference_building || tile_pending || chunk_pending) && !tour_playing
     }
 
+    /// Whether view `vi` is at work on its picture ([`Self::spinner_busy`]): its reference is being
+    /// built, its tiles or its walk go on, or it waits for its shaders (in a tour too, whose clock
+    /// stands still for it). `view_work` says which.
+    pub(crate) fn view_working(&self, vi: usize) -> bool {
+        Self::spinner_busy(
+            self.recompute_rx[vi].is_some(),
+            self.perf.tile_pending[vi],
+            self.perf.chunk_pending[vi],
+            self.tour_playing(),
+        ) || self.waiting_for_shaders(vi)
+    }
+
+    /// Whether view `vi`'s spinner is up: the view has been at work past the delay, up to the last
+    /// frame that drew it (a pane closed meanwhile is not).
+    pub(crate) fn spinner_up(&self, vi: usize, now: f64) -> bool {
+        self.view_working(vi)
+            && now - self.pointer.spin_last[vi] <= SPIN_GAP
+            && now - self.pointer.spin_since[vi] >= SPIN_DELAY
+    }
+
     pub(crate) fn draw_recompute_spinner(
         &mut self,
         ctx: &egui::Context,
@@ -1172,10 +1197,9 @@ impl FractadyneApp {
         vi: usize,
         now: f64,
     ) {
-        const SHOW_DELAY: f64 = 0.15; // let builds quick enough to feel instant resolve unmarked
         // Show whenever a reference build (bignum orbit + SA + BLA) is in flight for this view — the
         // "working" cue while the deep view resolves, whether that's a cold start, a discrete jump, or
-        // a deep pan/zoom refreshing its reference. The SHOW_DELAY below keeps quick (shallow) builds
+        // a deep pan/zoom refreshing its reference. SPIN_DELAY keeps quick (shallow) builds
         // unmarked so it never strobes, and consecutive frames of one build re-use the same start. Tour
         // playback re-invalidates the reference every keyframe, so suppress there rather than strobe.
         // Also busy during a long refinement: the settle grid / chunked iteration progression
@@ -1187,16 +1211,10 @@ impl FractadyneApp {
         // spinner failing to appear: a 1e31× view with auto-iter ON, refining at 75.7% with
         // 154 ms frames — many seconds of visible work, no cue (2026-08-29). Auto-iter says
         // nothing about how long a settle takes; DEPTH does, and neither is knowable here.
-        // `SHOW_DELAY` below measures the thing the gate was standing in for — how long this
+        // `SPIN_DELAY` measures the thing the gate was standing in for — how long this
         // refinement has actually been running — so let it arbitrate rather than a proxy that
         // is wrong in exactly the case the cue exists for.
-        let busy = Self::spinner_busy(
-            self.recompute_rx[vi].is_some(),
-            self.perf.tile_pending[vi],
-            self.perf.chunk_pending[vi],
-            self.tour_playing(),
-        ) || self.waiting_for_shaders(vi); // in a tour too, whose clock stands still for it
-        if busy {
+        if self.view_working(vi) {
             // A real gap since the last in-flight frame re-arms the delay, so each fresh build must
             // again outlast it (a quick one never shows); consecutive frames of one build do not. The
             // threshold MUST exceed the repaint-while-building interval (main.rs throttles idle
@@ -1208,14 +1226,17 @@ impl FractadyneApp {
             // forever, and the spinner never appeared — field report: a black screen refining at
             // 19.8% with no cue at all. The threshold must exceed one WALK frame, not one build
             // repaint; a genuine between-builds gap is seconds.
-            if now - self.pointer.spin_last[vi] > 1.5 {
+            if now - self.pointer.spin_last[vi] > SPIN_GAP {
                 self.pointer.spin_since[vi] = now;
             }
             self.pointer.spin_last[vi] = now;
+        } else if self.perf.bar_work == Some(vi) {
+            // The status bar, drawn before the views, still names the work that has just ended.
+            ctx.request_repaint();
         }
         // Drawn only once a build has held the placeholder past the delay; clears the instant the
-        // reference lands (`busy` false) so the spinner never lingers over the finished frame.
-        if !busy || now - self.pointer.spin_since[vi] < SHOW_DELAY {
+        // work ends, so the spinner never lingers over the finished frame.
+        if !self.spinner_up(vi, now) {
             return;
         }
         // The event loop already repaints continuously while a recompute is in flight (main.rs), so

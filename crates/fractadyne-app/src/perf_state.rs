@@ -137,6 +137,9 @@ pub(crate) struct Perf {
     /// rebuilds the strings it is validating agrees with itself by construction — the same trap
     /// as `FRACTADYNE_TRACE=tile` reporting what was RENDERED while the screen showed a mosaic.
     pub(crate) status_bar_texts: Vec<String>,
+    /// The view whose work the status bar named as it was last drawn (`view_work`): once that view is
+    /// done the bar is due another frame, or it would go on naming it on a window gone idle.
+    pub(crate) bar_work: Option<usize>,
     pub(crate) last_frame: Option<Instant>,
     /// Smoothed wall-clock interval between frames (ms) → FPS.
     pub(crate) frame_ms: f64,
@@ -1604,6 +1607,7 @@ impl Default for Perf {
             status_bar_h: 0.0,
             layout: LayoutRects::default(),
             status_bar_texts: Vec::new(),
+            bar_work: None,
             last_frame: None,
             frame_ms: 0.0,
             frame_period_ms: 0.0,

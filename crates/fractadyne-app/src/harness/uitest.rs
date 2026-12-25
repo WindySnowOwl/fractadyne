@@ -8357,6 +8357,15 @@ impl FractadyneApp {
                 verdict: if ok { Verdict::Pass } else { Verdict::Fail },
                 detail: format!("(drawn, not yet) segments {split:?} at progress {}", self.lsystem.progress),
             });
+            // The bar counts what is on screen, not the whole walk.
+            let shapes = self.lsystem.on_screen().map_or(0, |(_, shapes)| shapes);
+            let want = split.map(|(drawn, _)| crate::lsystem_view::status_readouts(0, Some(drawn as u64 + shapes)).1);
+            let said = want.as_ref().is_some_and(|w| self.perf.status_bar_texts.contains(w));
+            checks.push(Check {
+                name: "the status bar counts the part that is drawn".into(),
+                verdict: if said { Verdict::Pass } else { Verdict::Fail },
+                detail: format!("expected {want:?} among {:?}", self.perf.status_bar_texts),
+            });
         }
 
         if matches!(step.kind, StepKind::Screen(Screen::ZoomVideoPeriod)) {

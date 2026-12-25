@@ -3784,6 +3784,8 @@ lsys-drawn-segments-shapes = { $segments } 條線段，{ $shapes } 個填色形�
 lsys-drawn-hover = 走訪耗時 { $ms } ms；畫面外的子樹會略過，小於一個像素的子樹畫成一條線段
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = 階數 { $wanted } 的字串超過兩百萬個模組：改以階數 { $built } 繪製。
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = 曲線的前 { $percent }%。將「{ $control }」設為 100% 即可看到全部。
 # $order: the deepest order the app draws.
 lsys-deepest-order = 已達繪製的最深階數（{ $order }）：繼續放大不會增加細節。
 
@@ -4318,6 +4320,10 @@ status-limit-exhausted-detail = 即使以此畫面所能給予的最大預算（
 status-limit-capped-max = 在 { $budget } 的預算下，有 { $percent }% 的像素用盡了疊代次數，而會逃逸的像素也剛好在這個上限處結束：畫面解析不足。「疊代次數」已經是最大值，因此這個畫面需要的超過程式目前所能提供的。
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations", "Controls" and "Quality" are the names of a setting, the control panel and its section.
 status-limit-capped-raise = 在 { $budget } 的預算下，有 { $percent }% 的像素用盡了疊代次數，而會逃逸的像素也剛好在這個上限處結束：畫面解析不足。請調高「疊代次數」（控制項 ▸ 品質）來解析它。
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = 準備著色器 { $seconds } 秒
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = 角落的指示器轉動時，此畫面正在進行的工作。準備著色器：圖形驅動程式建立此畫面所需的程式，只需一次，之後會保留。建構參考軌道：以完整精度計算的一條軌道，深層畫面據此繪製。細化：逐塊繪製最終畫面；括號內是大約剩餘的時間。
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

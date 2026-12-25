@@ -4114,6 +4114,8 @@ lsys-drawn-segments-shapes =
 lsys-drawn-hover = обійдено за { $ms } ms; піддерева поза виглядом пропускаються, а менші за піксель малюються одним відрізком
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = Слово порядку { $wanted } має понад два мільйони модулів: намальовано з порядком { $built }.
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = Перші { $percent }% кривої. Щоб побачити її всю, установіть «{ $control }» на 100%.
 # $order: the deepest order the app draws.
 lsys-deepest-order = На найглибшому порядку, що малюється ({ $order }): подальше наближення не додає деталей.
 
@@ -4660,6 +4662,10 @@ status-limit-exhausted-detail = Кожному пікселю все одно з
 status-limit-capped-max = { $percent }% пікселів забракло ітерацій на бюджеті { $budget }, а ті, що втікають, завершуються якраз біля цієї стелі — вигляд недоопрацьований. «Ітерації» вже на максимумі, тож цьому вигляду потрібно більше, ніж програма зараз може дати.
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations" and "Rendering" are the names of a setting and a panel section.
 status-limit-capped-raise = { $percent }% пікселів забракло ітерацій на бюджеті { $budget }, а ті, що втікають, завершуються якраз біля цієї стелі — вигляд недоопрацьований. Збільште «Ітерації» (Керування ▸ Якість), щоб це виправити.
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = підготовка шейдерів { $seconds } с
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = Над чим працює вигляд, поки обертається індикатор у його куті. Підготовка шейдерів: графічний драйвер один раз створює потрібні цьому вигляду програми й зберігає їх. Побудова опорної орбіти: єдина орбіта, обчислена з повною точністю, за якою малюється глибокий вигляд. Уточнення: готове зображення малюється частинами; час у дужках — приблизно скільки залишилося.
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

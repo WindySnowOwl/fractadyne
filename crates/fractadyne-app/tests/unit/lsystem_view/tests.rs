@@ -209,7 +209,7 @@ fn a_walk_at_the_angle_a_moment_ago_is_drawn_and_another_systems_is_not() {
     };
     let landed = |st: &LSystemState, k: WalkKey| {
         let out = walk_segments(&st.drawn_system(), &st.tables, None, None, &k, 1.0);
-        let w = Walked { key: k, segments: Arc::new(out.segments), triangles: Arc::new(out.triangles), id: 9, stats: out.stats, ms: 0.0, big: None, ex: None };
+        let w = Walked { key: k, segments: Arc::new(out.segments), triangles: Arc::new(out.triangles), shapes_at: out.shapes_at, id: 9, stats: out.stats, ms: 0.0, big: None, ex: None };
         Job { result: Arc::new(Mutex::new(Some(w))), done: Arc::new(AtomicBool::new(true)) }
     };
     let k0 = key(&st);
@@ -269,4 +269,77 @@ fn a_filled_shape_becomes_triangles_inside_the_view() {
             assert!(p[0].abs() <= 166.0 && p[1].abs() <= 166.0, "{p:?} outside the clip");
         }
     }
+}
+
+/// What the readouts count is what is on screen: with Draw on part of the way, the segments and shapes
+/// the shader does not hide (2026-12-25: a Peano curve at 85% said all of its 59,048 segments were
+/// drawn). They are counted by a binary search, so every walk must hand them over in the curve's order.
+#[test]
+fn the_readouts_count_the_part_that_is_drawn() {
+    let zero = || BigFloat::from_f64(0.0, 128);
+    let mut with_shapes = 0;
+    for e in library::SYSTEMS {
+        let mut st = LSystemState::default();
+        st.set_system(e.system().unwrap());
+        let expanded = st.system.expanded.is_some();
+        // The whole of it, coarse; and deep in it, where the walk is another.
+        for (upp_log2, deep) in [(-1.0, false), (-60.0, true)] {
+            if deep && (expanded || !st.tables.grows()) {
+                continue;
+            }
+            let order = st.order_for(upp_log2);
+            let key = WalkKey {
+                system: st.system_id,
+                tables: st.tables_id,
+                order,
+                centre: [zero(), zero()],
+                upp_log2,
+                size: [400, 300],
+                colouring: Colouring::Position,
+                margin: 1.0,
+                deep: st.needs_deep(upp_log2, order),
+            };
+            let out = walk_segments(&st.drawn_system(), &st.tables, None, None, &key, 1.0);
+            let name = e.name;
+            assert!(out.segments.windows(2).all(|w| w[0].t[0] <= w[1].t[0]), "{name}, deep {deep}: out of the curve's order");
+            assert_eq!(out.shapes_at.len() as u64, out.stats.polygons, "{name}");
+            with_shapes += usize::from(out.stats.polygons > 0);
+            let (whole, at) = ((out.stats.segments, out.stats.polygons), out.shapes_at.clone());
+            st.shown = Some(Walked {
+                key,
+                segments: Arc::new(out.segments),
+                triangles: Arc::new(out.triangles),
+                shapes_at: out.shapes_at,
+                id: 1,
+                stats: out.stats,
+                ms: 0.0,
+                big: None,
+                ex: None,
+            });
+            for progress in [0.0f32, 0.31, 0.85, 1.0] {
+                st.progress = progress;
+                let (s, p) = st.on_screen().unwrap();
+                if progress >= 1.0 {
+                    assert_eq!((s, p), whole, "{name}");
+                } else {
+                    let seen = st.shown.as_ref().unwrap().segments.iter().filter(|s| s.t[0] < progress).count();
+                    assert_eq!(s, seen as u64, "{name} at {progress}");
+                    assert_eq!(p, at.iter().filter(|t| **t < progress).count() as u64, "{name} at {progress}");
+                }
+            }
+        }
+    }
+    assert!(with_shapes > 0, "no system with filled shapes was looked at");
+}
+
+#[test]
+fn part_of_the_curve_is_named_only_while_some_is_left_out() {
+    assert_eq!(part_drawn(1.0), None);
+    assert_eq!(part_drawn(0.85), Some(85));
+    assert_eq!(part_drawn(0.29), Some(29));
+    assert_eq!(part_drawn(0.999), Some(99), "not 100% while some is missing");
+    assert_eq!(part_drawn(0.0), Some(0));
+    // What is counted goes by the whole picture: shapes alone stay shapes with none drawn yet.
+    assert!(drawn_text((0, 5), (0, 0)).contains("shape"));
+    assert!(drawn_text((8, 0), (3, 0)).contains('3'));
 }

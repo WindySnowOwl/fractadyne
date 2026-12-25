@@ -3784,6 +3784,8 @@ lsys-drawn-segments-shapes = { $segments } segmen, { $shapes } bentuk terisi
 lsys-drawn-hover = ditelusuri dalam { $ms } ms; subpohon di luar tampilan dilewati, dan yang lebih kecil dari satu piksel digambar sebagai satu segmen
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = Kata orde { $wanted } melebihi dua juta modul: digambar pada orde { $built }.
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = { $percent }% pertama dari kurva. Atur { $control } ke 100% untuk melihat seluruhnya.
 # $order: the deepest order the app draws.
 lsys-deepest-order = Pada orde terdalam yang digambar ({ $order }): zoom lebih jauh tidak menambah detail.
 
@@ -4320,6 +4322,10 @@ status-limit-exhausted-detail = Setiap piksel tetap kehabisan iterasi pada angga
 status-limit-capped-max = { $percent }% piksel kehabisan iterasi pada anggaran { $budget }, dan piksel yang lolos selesai tepat di batas atas itu — tampilan kurang terselesaikan. Iterasi sudah pada nilai maksimum, jadi tampilan ini memerlukan lebih dari yang saat ini dapat diberikan aplikasi.
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations", "Controls" and "Quality" are the names of a setting, the control panel and its section.
 status-limit-capped-raise = { $percent }% piksel kehabisan iterasi pada anggaran { $budget }, dan piksel yang lolos selesai tepat di batas atas itu — tampilan kurang terselesaikan. Naikkan Iterasi (Kontrol ▸ Kualitas) untuk menyelesaikannya.
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = menyiapkan shader { $seconds } dtk
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = Yang sedang dikerjakan tampilan ini selama penanda di sudutnya berputar. Menyiapkan shader: driver grafis membuat program yang diperlukan tampilan ini, sekali saja, lalu menyimpannya. Membangun referensi: satu orbit yang dihitung dengan presisi penuh, dasar gambar tampilan yang dalam. Menyempurnakan: gambar akhir digambar sebagian demi sebagian; waktu dalam tanda kurung kira-kira sisa waktunya.
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

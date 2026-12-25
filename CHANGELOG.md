@@ -81,6 +81,12 @@ detail is in the git history.
 
 Every change since 0.3.0, newest first:
 
+- **The status bar says what a view is working on.** While the spinner turns in a view's corner, the
+  status bar names the work: "preparing shaders 12 s", "building reference", or "refining 12/64" with
+  about how long is left. Hover over it for what each one means.
+- **L-systems: a curve drawn only in part says so.** With Draw on below 100%, the panel and the status
+  bar went on counting the whole curve as drawn, so it looked like a picture that had not finished. They
+  now count the part on screen, and the panel says how much of the curve that is.
 - **Life stops when nothing is left alive.** Play and Step now stop by themselves once the population
   reaches zero, instead of counting generations of an empty universe. Play, Step and Reset, with the
   speed, the generation and the population, are now the first controls in the panel's Life section.

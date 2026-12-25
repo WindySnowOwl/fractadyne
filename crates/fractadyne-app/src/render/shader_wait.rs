@@ -56,6 +56,12 @@ impl FractadyneApp {
         self.perf.shader_wait[v.min(1)].waiting.as_ref().is_some_and(|w| w.on(self.perf.frame_idx))
     }
 
+    /// How many whole seconds view `v` has waited for its shaders, while it does.
+    pub(crate) fn shader_wait_seconds(&self, v: usize) -> Option<u64> {
+        let w = self.perf.shader_wait[v.min(1)].waiting.as_ref()?;
+        w.on(self.perf.frame_idx).then(|| w.since.elapsed().as_secs())
+    }
+
     /// Whether something view `v` needs before it can draw is being built: its reference or its shaders.
     pub(crate) fn view_building(&self, v: usize) -> bool {
         self.recompute_rx[v.min(1)].is_some() || self.waiting_for_shaders(v)

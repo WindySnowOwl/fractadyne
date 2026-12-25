@@ -135,29 +135,8 @@ impl FractadyneApp {
         //   building reference   — the bignum orbit is still building (spinner shows too)
         //   idle                 — settled and quiet; no number pretending otherwise
         //   NN.N                 — real frames per second (interaction, animation, motion)
-        let mmss = |secs: f64| -> String {
-            let s = secs.max(0.0) as u64;
-            format!("{}:{:02}", s / 60, s % 60)
-        };
-        let grid = p.tile_state[0].as_ref().filter(|_| p.tile_pending[0]);
-        let line = if self.waiting_for_shaders(0) {
-            tr!(startup_shaders_title)
-        } else if let Some(g) = grid {
-            match g.geo {
-                Some((gres, _, side)) => {
-                    let total = gres[0].div_ceil(side).max(1) * gres[1].div_ceil(side).max(1);
-                    let done = g.next.min(total);
-                    let eta = (total.saturating_sub(done)) as f64 * p.frame_ms / 1000.0;
-                    tr!(app_perf_refining_tiles, done = done, total = total, eta = mmss(eta))
-                }
-                None => tr!(app_perf_refining_arming),
-            }
-        } else if p.chunk_pending[0] {
-            let ask = p.chunk_sig[0].ask().max(1);
-            let pct = 100.0 * p.chunk_cursor[0].min(ask) as f64 / ask as f64;
-            tr!(app_perf_refining_percent, percent = crate::i18n::decimal(pct, 1))
-        } else if self.recompute_rx[0].is_some() {
-            tr!(app_perf_building_reference)
+        let line = if let Some(work) = self.view_work(0) {
+            work.text()
         } else if self.render_quiescent() {
             // Nothing left that could change the picture — and this is the SAME test that stands
             // the heartbeat down below, so "idle" now means the GPU is idle too, not that the
