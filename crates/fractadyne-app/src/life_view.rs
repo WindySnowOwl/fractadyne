@@ -146,6 +146,9 @@ pub(crate) struct LifeState {
     /// The generation to show: playback and the Step buttons raise it, the GPU steps towards it a
     /// frame's worth at a time. (A target, not a count to consume — see `LifeFrame::target`.)
     pub(crate) target: u64,
+    /// `target` is an opened view's own generation, which it runs to whatever is left alive: every
+    /// other run stops once nothing is ([`LifeState::until_empty`]).
+    to_view: bool,
     /// `log₂` of the big Step button's stride.
     pub(crate) stride_log2: u32,
     pub(crate) tool: LifeTool,
@@ -214,6 +217,7 @@ impl Default for LifeState {
             speed: 30.0,
             owed: 0.0,
             target: 0,
+            to_view: false,
             stride_log2: 4,
             tool: LifeTool::Pan,
             status: Arc::new(Mutex::new(LifeStatus::default())),
@@ -311,6 +315,7 @@ impl LifeState {
     /// Load `u` as the universe, generation and all (and stop any run still owed).
     fn load(&mut self, u: Universe) {
         self.target = u.generation();
+        self.to_view = false;
         self.loaded = Arc::new(u);
         self.load_id += 1;
         self.owed = 0.0;
@@ -319,6 +324,7 @@ impl LifeState {
     /// Advance `n` generations past what is on screen (or already asked for), paused.
     pub(crate) fn step(&mut self, n: u64) {
         self.playing = false;
+        self.to_view = false;
         self.target = self.target.max(self.generation()).saturating_add(n);
     }
 
@@ -331,6 +337,19 @@ impl LifeState {
     /// Whether generations are still to run.
     pub(crate) fn running(&self) -> bool {
         self.playing || self.target > self.generation()
+    }
+
+    /// Whether a run stops once nothing is left alive: playback and Step (the maintainer, 2026-12-25),
+    /// not an opened view on its way to the generation it was saved at.
+    fn until_empty(&self) -> bool {
+        self.playing || !self.to_view
+    }
+
+    /// A run with nothing left to show: no cell on screen differs from the background, and no change
+    /// waits to be made. (Before the GPU has the universe just loaded, its count is another's.)
+    fn died_out(&self) -> bool {
+        let s = self.status();
+        self.running() && self.until_empty() && self.pending.is_empty() && s.load_id == self.load_id && s.population == 0
     }
 
     /// Pause all (stage B10, `crate::animating`): stop at the generation on screen, still playing,
@@ -500,6 +519,9 @@ impl FractadyneApp {
                 s.error = None;
             }
         }
+        if self.life.died_out() {
+            self.life.pause();
+        }
         // ⭐Everything here must be safe to run twice for one painted frame: egui may lay a frame out
         // again and paint only the second pass. Time accrues once (the second pass sees dt ≈ 0) and
         // the request is a TARGET generation, which a repeat asks for again rather than consumes.
@@ -531,6 +553,7 @@ impl FractadyneApp {
             load: self.life.loaded.clone(),
             target: self.life.target,
             max_steps: cap,
+            until_empty: self.life.until_empty(),
             window,
             status: self.life.status.clone(),
             download: self.life.want_download,
@@ -832,6 +855,7 @@ impl FractadyneApp {
             return Err(format!("generation {shown} is {run} past the pattern's — more than {MAX_RUN} to run; shown at {at}"));
         }
         self.life.target = shown;
+        self.life.to_view = true;
         Ok(())
     }
 
@@ -900,6 +924,45 @@ impl FractadyneApp {
         if !status.available && status.load_id != 0 {
             ui.colored_label(egui::Color32::from_rgb(0xE0, 0x80, 0x40), tr!(life_no_compute));
         }
+        // Transport first: the controls used again and again, where a pattern is chosen once.
+        ui.horizontal(|ui| {
+            let label = if self.life.playing { format!("\u{23F8} {}", tr!(life_pause)) } else { format!("\u{25B6} {}", tr!(life_play)) };
+            if ui.button(label).on_hover_text(tr!(life_play_hover)).clicked() {
+                self.life_toggle_play();
+            }
+            if ui.button(tr!(life_step)).on_hover_text(tr!(life_step_hover)).clicked() {
+                self.life.step(1);
+            }
+            let stride = 1u64 << self.life.stride_log2;
+            if ui.button(format!("+{}", grouped(stride))).on_hover_text(tr!(life_stride_hover)).clicked() {
+                self.life.step(stride);
+            }
+            if ui.button(tr!(life_reset)).on_hover_text(tr!(life_reset_hover)).clicked() {
+                self.life_reset();
+            }
+        });
+        crate::ui::labelled(ui, &tr!(life_speed), |ui| {
+            ui.add(egui::Slider::new(&mut self.life.speed, 1.0..=10_000.0).logarithmic(true).suffix(format!(" {}", tr!(life_speed_unit))))
+        });
+        crate::ui::labelled(ui, &tr!(life_stride), |ui| {
+            ui.add(egui::Slider::new(&mut self.life.stride_log2, 1..=16).custom_formatter(|v, _| grouped(1u64 << v as u32)))
+        });
+        egui::Grid::new("life_status").num_columns(2).show(ui, |ui| {
+            ui.label(tr!(life_generation));
+            ui.label(grouped(self.life.generation()));
+            ui.end_row();
+            ui.label(tr!(life_population));
+            ui.label(grouped(self.life.population()));
+            ui.end_row();
+            ui.label(tr!(life_tiles));
+            ui.label(tr!(life_tiles_of, count = status.tiles as u64, capacity = status.capacity))
+                .on_hover_text(tr!(life_tiles_hover));
+            ui.end_row();
+        });
+        if let Some(m) = &self.life.message {
+            ui.label(egui::RichText::new(m).small());
+        }
+        ui.separator();
         // Pattern: the library, a file, pasted text.
         crate::ui::labelled(ui, &tr!(life_pattern), |ui| {
             let mut pick = None;
@@ -963,45 +1026,6 @@ impl FractadyneApp {
         });
         if let Some(e) = &self.life.rule_error {
             ui.colored_label(egui::Color32::from_rgb(0xE0, 0x60, 0x60), e);
-        }
-        ui.separator();
-        // Transport.
-        ui.horizontal(|ui| {
-            let label = if self.life.playing { format!("\u{23F8} {}", tr!(life_pause)) } else { format!("\u{25B6} {}", tr!(life_play)) };
-            if ui.button(label).on_hover_text(tr!(life_play_hover)).clicked() {
-                self.life_toggle_play();
-            }
-            if ui.button(tr!(life_step)).on_hover_text(tr!(life_step_hover)).clicked() {
-                self.life.step(1);
-            }
-            let stride = 1u64 << self.life.stride_log2;
-            if ui.button(format!("+{}", grouped(stride))).on_hover_text(tr!(life_stride_hover)).clicked() {
-                self.life.step(stride);
-            }
-            if ui.button(tr!(life_reset)).on_hover_text(tr!(life_reset_hover)).clicked() {
-                self.life_reset();
-            }
-        });
-        crate::ui::labelled(ui, &tr!(life_speed), |ui| {
-            ui.add(egui::Slider::new(&mut self.life.speed, 1.0..=10_000.0).logarithmic(true).suffix(format!(" {}", tr!(life_speed_unit))))
-        });
-        crate::ui::labelled(ui, &tr!(life_stride), |ui| {
-            ui.add(egui::Slider::new(&mut self.life.stride_log2, 1..=16).custom_formatter(|v, _| grouped(1u64 << v as u32)))
-        });
-        egui::Grid::new("life_status").num_columns(2).show(ui, |ui| {
-            ui.label(tr!(life_generation));
-            ui.label(grouped(self.life.generation()));
-            ui.end_row();
-            ui.label(tr!(life_population));
-            ui.label(grouped(self.life.population()));
-            ui.end_row();
-            ui.label(tr!(life_tiles));
-            ui.label(tr!(life_tiles_of, count = status.tiles as u64, capacity = status.capacity))
-                .on_hover_text(tr!(life_tiles_hover));
-            ui.end_row();
-        });
-        if let Some(m) = &self.life.message {
-            ui.label(egui::RichText::new(m).small());
         }
         ui.separator();
         // Editing.

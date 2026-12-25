@@ -269,6 +269,15 @@ impl crate::FractadyneApp {
                 }]);
                 q.extend(std::iter::repeat_with(Vec::new).take(30));
             }
+            Screen::LifeDiesOut => {
+                // At five times the usual speed, with frames enough for twice the generations it has.
+                self.life_open_library("Diehard");
+                self.life.tool = crate::life_view::LifeTool::Pan;
+                self.life.speed = 150.0;
+                self.life.playing = true;
+                self.dialogs.right_panel_open = true;
+                self.harness.uitest_keys.extend(std::iter::repeat_with(Vec::new).take(120));
+            }
             Screen::LSystem => {
                 // The dragon, framed, the order following the zoom; the panel open.
                 self.lsystem_open_library("Heighway dragon");

@@ -373,7 +373,10 @@ the core suite's time.
   the BigFloat center exactly (tested 2^60 out), but `Viewport::refresh_precision` still sizes the
   center by magnification only.
 - **GPU stepper** (`life.wgsl`, `LifeGpu`): 64×64-byte tiles, one dispatch a generation, batches of
-  16, `cs_stats` populations, host-side halo and freeing, `PoolFull` stops, breach counter.
+  16, `cs_stats` populations, host-side halo and freeing, `PoolFull` stops, breach counter. Playback
+  and Step stop once no cell differs from the background (`step_until_empty`, 2026-12-25): at the
+  generation it happens at up to a generation a frame, at the end of its batch when faster; an opened
+  view still runs to the generation it was saved at.
 - **Display** (`life_display.wgsl`, `LifeRenderer`): writes the iteration texture — 1 for a live
   cell, a fade for Generations' dying states, interior for dead; up to 8×8 samples a texel when a
   pixel covers several cells; density bins from tile populations when it covers tiles. Commits the

@@ -253,6 +253,9 @@ enum Screen {
     /// Tools menu gray it with that reason (the Life and L-system top bar, 2026-12-18). A dive
     /// started on the Mandelbrot set just before stops when the view turns to Life.
     LifeAutoZoom,
+    /// Diehard played until it dies out, at generation 130: playback stops there by itself. The panel
+    /// open, its first row Play, Step and Reset (the maintainer, 2026-12-25).
+    LifeDiesOut,
     /// An L-system (the dragon) with its panel open: the toolbar's L-system group, the walk drawn
     /// through the segment pass, the status bar's order and segment readouts.
     LSystem,
@@ -2546,6 +2549,7 @@ fn build_steps() -> Vec<Step> {
         screen("menu-command", Screen::MenuCommand),
         screen("life-draw", Screen::LifeDraw),
         screen("life-auto-zoom", Screen::LifeAutoZoom),
+        screen("life-dies-out", Screen::LifeDiesOut),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
         // --- live render, one per mode (Direct <1e4, Df32Pert <1e28, Floatexp ≥1e28) ---
@@ -7869,7 +7873,7 @@ impl FractadyneApp {
             | Screen::TextbookSpecimen | Screen::FormulaTextbook | Screen::FormulaTextbookCaret
             | Screen::FormulaTextbookSelect | Screen::FormulaTextbookComplete | Screen::FormulaCollection
             | Screen::FormulaLibraryFrm | Screen::FormulaLibraryFiltered | Screen::FractalDropdown
-            | Screen::LifeDraw | Screen::LifeAutoZoom | Screen::LSystem | Screen::LSystemDrawOn
+            | Screen::LifeDraw | Screen::LifeAutoZoom | Screen::LifeDiesOut | Screen::LSystem | Screen::LSystemDrawOn
             | Screen::FormulaClassicApplied | Screen::FormulaCollectionApplied | Screen::FormulaRespell
             | Screen::FormulaLibrary | Screen::FormulaLibraryTypeset => self.open_formula(ctx, s),
             Screen::MassMarkerBase | Screen::MassMarkerDrag | Screen::MassMarkerDragTurned
@@ -8172,6 +8176,20 @@ impl FractadyneApp {
                     u.generation(),
                     self.life.playing,
                     self.harness.uitest_pointer.len()
+                ),
+            });
+        }
+        // Played well past where it dies out: stopped by itself, no later than its last batch.
+        if matches!(step.kind, StepKind::Screen(Screen::LifeDiesOut)) {
+            let (generation, population) = (self.life.generation(), self.life.population());
+            let (playing, running, left) = (self.life.playing, self.life.running(), self.harness.uitest_keys.len());
+            let last = 130 + u64::from(fractadyne_gpu::life::BATCH) - 1;
+            let ok = population == 0 && (130..=last).contains(&generation) && !playing && !running && left == 0;
+            checks.push(Check {
+                name: "life-playback-stops-when-nothing-is-left".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "population {population} at generation {generation} (want 0, at 130 to {last}); playing {playing}, still running {running}; key batches not yet fed {left}"
                 ),
             });
         }
@@ -9607,6 +9625,7 @@ impl FractadyneApp {
             Screen::Home
             | Screen::LifeDraw
             | Screen::LifeAutoZoom
+            | Screen::LifeDiesOut
             | Screen::AnimatingLife
             | Screen::LSystem
             | Screen::LSystemDrawOn,

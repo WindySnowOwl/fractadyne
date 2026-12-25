@@ -81,6 +81,9 @@ detail is in the git history.
 
 Every change since 0.3.0, newest first:
 
+- **Life stops when nothing is left alive.** Play and Step now stop by themselves once the population
+  reaches zero, instead of counting generations of an empty universe. Play, Step and Reset, with the
+  speed, the generation and the population, are now the first controls in the panel's Life section.
 - **Views with a mirror, lens or mass export at high iteration counts.** In a coloring that follows
   the whole orbit, such as stripes, an export with more than a few thousand iterations was refused
   ("Export failed: not run: with masses..."), even where hardly a point needed that many. The export

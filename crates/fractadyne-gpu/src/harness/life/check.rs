@@ -175,7 +175,36 @@ pub fn known_facts(device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<Outcome> {
             "Gosper gun: +5 cells every 30 generations",
             run("24bo$22bobo$12b2o6b2o12b2o$11bo3bo4b2o12b2o$2o8bo5bo3b2o$2o8bo3bob2o4bobo$10bo5bo7bo$11bo3bo$12b2o!", &gun),
         ),
+        outcome("GPU Life facts", "a run until nothing is left ends where Diehard does, at 130", until_empty(device, queue)),
     ]
+}
+
+/// Diehard dies out at generation 130: a run until nothing is left ends there a generation at a time, at
+/// the end of that batch in batches, and goes no further when asked again; a plain run does.
+fn until_empty(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<String, String> {
+    let mut u = Universe::new(Rule::life(), Topology::Plane).map_err(|e| e.to_string())?;
+    for &(x, y, s) in &parse_rle("6bo$2o$bo3b3o!").map_err(|e| e.to_string())?.cells {
+        u.set(x, y, s);
+    }
+    let mut ends = Vec::new();
+    // One at a time, in whole batches, and plainly: generations a call, until empty, where it must end.
+    let batch = u64::from(BATCH);
+    for (n, until, want) in [(1, true, 130), (400, true, 130u64.div_ceil(batch) * batch), (400, false, 400)] {
+        let mut gpu = LifeGpu::new(device, 1024);
+        gpu.load(device, queue, &u).map_err(|e| e.to_string())?;
+        for _ in 0..400 / n {
+            let r = if until { gpu.step_until_empty(device, queue, n) } else { gpu.step(device, queue, n) };
+            r.map_err(|e| e.to_string())?;
+            if gpu.generation() < 130 && gpu.population() == 0 {
+                return Err(format!("empty at generation {}", gpu.generation()));
+            }
+        }
+        if (gpu.generation(), gpu.population()) != (want, 0) {
+            return Err(format!("{n} a call, until empty {until}: population {} at {}, want 0 at {want}", gpu.population(), gpu.generation()));
+        }
+        ends.push(want.to_string());
+    }
+    Ok(format!("ends at {} one at a time, {} in batches; {} run plainly", ends[0], ends[1], ends[2]))
 }
 
 /// The counters the step should keep (design/automata.md §12), modeled on the CPU from the CPU
@@ -547,6 +576,7 @@ fn render_colored(
         load: Arc::new(u.clone()),
         target: u.generation() + steps,
         max_steps: steps,
+        until_empty: false,
         window,
         status: Arc::new(Mutex::new(LifeStatus::default())),
         download: false,
