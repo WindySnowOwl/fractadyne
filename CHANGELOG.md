@@ -81,6 +81,13 @@ detail is in the git history.
 
 Every change since 0.3.0, newest first:
 
+- **Help describes every coloring control.** Help ▸ Coloring & options listed the methods and
+  effects of two releases ago. It now covers every coloring method, every choice for the inside,
+  the palette's controls, relief, glow, edge shading and equipotential lines, in the words the
+  controls' own tooltips use, in all 15 languages. A few outdated tooltips are corrected: relief
+  and the distance glow also work on Phoenix, and an orbit trap can be any of its shapes. Seven
+  texts whose translations had missed later additions, such as what "Always fit range" does with an
+  orbit trap, are complete again in every language.
 - **Packages with published security problems are updated.** The update check, the render farm's
   encrypted connection and the reading of JSON files rest on open-source packages, and the versions
   in use were on the RustSec list of security problems. The fixed versions are in.

@@ -304,6 +304,12 @@ impl crate::FractadyneApp {
                     crate::help::section_index(crate::help::EXPRESSIONS_SECTION);
                 self.dialogs.help_open = true;
             }
+            Screen::HelpColoring | Screen::HelpColoringEnd => {
+                self.dialogs.help_section =
+                    crate::help::section_index(crate::help::OPTIONS_SECTION);
+                self.dialogs.help_scroll_to_end = matches!(s, Screen::HelpColoringEnd);
+                self.dialogs.help_open = true;
+            }
             Screen::HelpMasses => {
                 self.dialogs.help_section =
                     crate::help::section_index(crate::help::FRACTALS_SECTION);

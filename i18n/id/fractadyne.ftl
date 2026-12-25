@@ -370,7 +370,7 @@ menu-tools-play-tour-hover = Pilih skrip tur untuk diputar. Tombol ▶ di bilah 
 menu-tools-tour-from-view = Tur dari tampilan saat ini…
 menu-tools-tour-from-view-hover = Buat tur yang melakukan zoom dari tampilan penuh hingga tampilan saat ini — tambahkan keterangan dan atur durasi penyelaman. Disimpan sebagai skrip tur (.toml) yang dapat Anda sunting, putar, atau render.
 menu-tools-render-tour = Render tur…
-menu-tools-render-tour-hover = Render tur yang dimuat menjadi urutan bingkai PNG (dan, jika mau, mp4) dalam proses terpisah.
+menu-tools-render-tour-hover = Render tur yang dimuat menjadi urutan bingkai PNG (dan, jika mau, mp4) dalam proses terpisah. Setiap bingkai dirender sendiri-sendiri, jadi tur dapat menggeser tampilan, mengikuti bingkai kunci, serta memakai fraktal dan pewarnaan apa pun.
 menu-tools-render-zoom-video = Render video zoom…
 menu-tools-render-zoom-video-hover = Render penyelaman lurus dari seluruh himpunan ke tampilan saat ini sebagai video. Penyelaman dihitung sekali dan setiap bingkai dibangun darinya, sehingga biasanya beberapa kali lebih cepat daripada Render tur, tetapi hanya dapat melakukan zoom lurus ke dalam.
 menu-tools-close-player = Tutup pemutar tur
@@ -934,7 +934,7 @@ dlg-export-output = Keluaran: { $width } × { $height } px   (sisa { $left } kar
 dlg-export-extra-width = Menampilkan { $percent }% lebih lebar daripada jendela (tidak ada yang dipotong)
 # The same, when the export is taller than the window. $percent: how much more, as 25.
 dlg-export-extra-height = Menampilkan { $percent }% lebih tinggi daripada jendela (tidak ada yang dipotong)
-dlg-export-tiles-note = Dirender dalam petak (tanpa batas ukuran) pada thread latar belakang. Berkas itu menyematkan tampilan + catatan agar dapat dibuka kembali melalui Berkas ▸ Buka tampilan.
+dlg-export-tiles-note = Dirender dalam petak (tanpa batas ukuran) pada thread latar belakang. Berkas itu menyematkan tampilan + catatan agar dapat dibuka kembali melalui Berkas ▸ Buka tampilan atau lokasi…
 # A label before the button that picks the folder exports go to.
 dlg-export-folder = Folder:
 dlg-export-choose = Pilih…
@@ -1427,8 +1427,8 @@ help-overview-what-is-text = Untuk setiap piksel, program menjalankan rumus sepe
 help-overview-can-do = Apa yang dapat Anda lakukan
 help-overview-can-pan = Geser dan zoom praktis tanpa batas (posisi tetap tepat pada kedalaman berapa pun).
 help-overview-can-families = Beralih di antara 25 keluarga fraktal bawaan (sepuluh, dan lima di antaranya pada pangkat lebih tinggi), rumus Anda sendiri, Life, dan sistem-L, serta lihat keluarga waktu lolos mana pun kecuali Newton sebagai himpunan Julia.
-help-overview-can-recolor = Warnai ulang dengan gradien preset atau kustom dan beberapa metode pewarnaan.
-help-overview-can-lighting = Tambahkan pencahayaan relief 3D dan kontur batas yang berpendar.
+help-overview-can-recolor = Warnai ulang dengan palet preset atau gradien Anda sendiri, dengan beberapa metode pewarnaan, di luar himpunan dan di dalamnya.
+help-overview-can-lighting = Tambahkan pencahayaan relief 3D, kontur batas yang berpendar, bayangan tepi, dan garis ekuipotensial.
 help-overview-can-minibrots = Tepatkan ke minibrot, markahi tempat, dan ekspor gambar beresolusi tinggi.
 help-overview-can-autopilot = Biarkan autopilot zoom otomatis menyelam ke arah detail dengan sendirinya.
 help-overview-can-share = Bagikan tempat mana pun sebagai potongan teks “.fdn” yang kecil atau sebagai berkas.
@@ -1503,7 +1503,7 @@ help-nav-redo = Ulangi.
 help-nav-goto = Navigasi → “Pergi ke lokasi…” memungkinkan Anda membaca, mengetik, menempel, atau menyalin pusat dan zoom yang persis (presisi penuh, kedalaman berapa pun). Kolom pusat menerima lebih dari sekadar bilangan biasa: pecahan seperti “1/3” dan ekspresi yang dibangun dari pi, tau, e, sqrt, dan sin/cos/tan — jadi “-0.5 + 0.25*cos(pi/4)” adalah koordinat yang sah. Ekspresi disimpan bersama tampilan dan dievaluasi ulang dengan presisi yang dibutuhkan setiap kedalaman, sehingga titik yang dimasukkan dengan cara itu tetap persis sejauh apa pun Anda memperbesar (desimal yang dibulatkan lama-kelamaan tidak akan begitu). Mode polar (pergeseran + r ∠ θ, dalam derajat / radian / putaran) menyusun salah satu ekspresi ini untuk Anda. Daftar lengkap fungsi dan konstanta, beserta contohnya, ada di bagian “Ekspresi koordinat” pada bantuan ini (tombol ? di dialog membukanya). Navigasi → Markah menyimpan dan memanggil kembali lokasi.
 help-nav-exact-points = Navigasi → “Titik eksak (ekspresi)” melompat ke titik-titik yang didefinisikan secara eksak, bukan dengan desimal yang dibulatkan — akar bulatan-bulatan kardioid utama, tempat setiap tunas periode q menempel, ditulis sebagai ekspresi cos/sin. Karena ekspresinya ikut bersama tampilan, Anda dapat memperbesar salah satunya tanpa pernah bergeser dari titik itu.
 help-nav-share = Navigasi → “Bagikan lokasi…” merekam seluruh tampilan — fraktal, pusat dengan presisi penuh, zoom, dan pewarnaan — sebagai potongan “.fdn” yang ringkas yang dapat Anda Salin, tempel kembali lalu Terapkan, atau Simpan/Muat sebagai berkas, untuk mereproduksi suatu tempat secara persis (atau mengirimkannya kepada seseorang).
-help-nav-open = Berkas → “Buka tampilan atau lokasi…” membuka salah satu dari ini secara langsung: PNG/EXR yang diekspor (tampilan yang tersemat di dalamnya dipulihkan), berkas lokasi “.fdn”, atau “.kfr” Kalles Fraktaler.
+help-nav-open = Berkas → “Buka tampilan atau lokasi…” membuka salah satu dari ini secara langsung: gambar yang diekspor (PNG, JPG, AVIF, GIF, atau EXR; tampilan yang tersemat di dalamnya dipulihkan), berkas lokasi “.fdn”, atau “.kfr” Kalles Fraktaler.
 help-nav-finding = Menemukan detail
 help-nav-minibrots = Minibrot adalah salinan kecil dari seluruh himpunan yang tersembunyi di sepanjang batas. Letakkan salah satunya kira-kira di tengah lalu tekan M (atau Alat → “Temukan minibrot + zoom ke sana”) untuk menepatkan dengan metode Newton tepat ke pusatnya, membaca periodenya, dan langsung zoom ke skalanya sendiri — sering kali banyak orde besaran dalam satu langkah. Jika Anda sudah lebih dalam daripada minibrot itu, hanya pusatnya yang berpindah.
 help-nav-minimap = Tampilan → “Ikhtisar peta mini” menampilkan peta kecil seluruh himpunan dengan penanda “Anda di sini” dan kedalaman zoom saat ini; klik peta itu untuk melompat ke suatu wilayah.
@@ -1511,40 +1511,26 @@ help-nav-minimap = Tampilan → “Ikhtisar peta mini” menampilkan peta kecil 
 ## Help ▸ Coloring & options
 ## Names in quotation marks are the controls' own labels in the right-hand panel.
 
-help-options-intro = Semua ini ada di panel kanan (dan tetap tersimpan di antara sesi).
+help-options-intro = Sebagian besar pengaturan ini ada di panel kanan, di bawah “Kualitas”, “Pewarnaan”, dan “Efek”, dan tetap tersimpan di antara sesi. Klik dua kali penggeser di bawah “Pewarnaan” atau “Efek” untuk mengembalikannya ke nilai bawaan.
 help-options-palette = Palet
-help-options-palette-text = Palet memilih gradien preset, gradien Kustom Anda, atau mode dua warna. “Sunting gradien…” membuka penyunting tempat setiap titik warna memiliki warna dan posisi (0–1); tambahkan titik warna, salin preset sebagai titik awal, atau impor berkas palet.
+help-options-palette-text = Palet memilih gradien preset, gradien Kustom Anda, atau mode dua warna. Diamkan penunjuk pada sebuah gradien dalam daftar dan tampilan menunjukkannya sesaat kemudian; gradien itu hanya menetap jika Anda memilihnya. “Sunting gradien…” membuka penyunting pada gradien yang sedang ditunjukkan tampilan, tempat setiap titik warna memiliki warna dan posisi (0–1); tambahkan titik warna, salin preset sebagai titik awal, atau impor berkas palet. “Batal” mengembalikan palet seperti semula.
 help-options-palette-browser = Warna ▸ Jelajahi palet… (atau tombol di samping daftar palet) menampilkan tampilan dalam semua palet sekaligus. Setiap palet memiliki tag: warnanya, hangat atau sejuk, tenang, ceria atau hiruk-pikuk, gelap atau terang, halus atau bergaris — diukur dari warnanya — serta tema dan tujuan (analitis, dibuat untuk membaca struktur, atau estetis), yang diberikan secara manual. Klik tag untuk melihat hanya palet yang memiliki semuanya. Di bawah gambar mini, beri gradien tersimpan Anda tag milik Anda sendiri.
 help-options-paste = “Tempel…” di penyunting gradien mengimpor palet yang Anda temukan di tempat lain. Fitur ini menerima warna heks dengan atau tanpa # di depan (#ff8800, ff8800, atau bentuk pendek #f80) dan tripel RGB 0–255 biasa seperti “255 136 0” — format yang digunakan berkas .map Fractint dan Kalles Fraktaler — dipisahkan dengan koma, spasi, atau baris baru. Hingga 256 warna disimpan; daftar yang lebih panjang diambil sampelnya secara merata hingga 256, dengan mempertahankan yang pertama dan terakhir agar bentuk gradien tetap terjaga.
 help-options-import-map = “Impor ▸ .map…” di sebelahnya memuat berkas palet .map Fractint atau Kalles Fraktaler. Berkas semacam itu adalah tabel pencarian yang diindeks berdasarkan jumlah iterasi tanpa pembauran antarentri, dan undakan warna tegas yang dihasilkannya itulah yang membentuk tampilan klasik Fractint — maka begitulah berkas itu diimpor, dengan kotak centang “Pita tegas” untuk membaurkan warna-warna yang sama menjadi gradien yang halus. Berkas Fractint sendiri menyimpan nilai warna 6-bit yang dikalikan empat, sehingga putihnya bernilai 252, bukan 255; Fractadyne memberitahukan hal itu saat mengimpornya dan membiarkan nilainya persis seperti yang tertulis, karena gambar yang disimpan Fractint sendiri juga membawa nilai 252 yang sama.
 help-options-duotone = Dua nada memetakan nilai ke gradasi dua warna yang halus (Bayangan → Sorotan). Biner (himpunan) adalah tampilan dua warna datar — satu warna padat untuk titik di dalam himpunan dan warna lain untuk di luarnya, tanpa gradien — cara paling jelas untuk melihat bentuk himpunan.
 help-options-cycle = Siklus mengatur berapa kali gradien berulang di sepanjang rentang iterasi (pita lebih rapat atau lebih renggang). Pergeseran memutar seluruh gradien.
 help-options-iter-div = “Bagi iterasi” membagi jumlah iterasi sebelum diwarnai, sehingga gradien berulang sekian kali lebih lambat daripada yang dapat dicapai Siklus saja. Pada tampilan yang jumlah iterasi lolosnya naik ratusan di antara piksel yang bersebelahan, setiap pengaturan Siklus mengubah gradien menjadi moiré; membagi dengan sekitar 8 memunculkan strukturnya sambil mempertahankan palet yang tetap. Tooltip-nya menyebutkan berapa iterasi yang dibutuhkan untuk satu putaran melalui gradien. Hanya untuk metode Iterasi halus; tidak mengubah apa pun selama “Selalu sesuaikan rentang” aktif, karena opsi itu menyesuaikan palet dengan tampilan berapa pun pembaginya.
-help-options-normalize = “Normalkan warna dalam” menyesuaikan palet dengan rentang nilai lolos yang benar-benar ada di tampilan. Tampilan dalam mencakup ratusan ribu iterasi, dan tanpa ini siklus yang tetap akan membungkus gradien ribuan kali di antara piksel yang bersebelahan, mengubah detail yang benar menjadi bintik-bintik.
-help-options-log-scale = “Skala warna log” menyebarkan palet berdasarkan logaritma nilai lolos, bukan secara linear. Jumlah iterasi lolos menumpuk ke arah ujung atas makin dalam Anda pergi, sehingga penyesuaian linear menghabiskan sebagian besar gradien pada lapisan tipis yang menempel di batas dan membiarkan sisanya hampir datar; skala log membukanya, dan menjaga warna lebih stabil sepanjang video zoom seiring rentangnya bertambah.
+help-options-normalize = “Normalkan warna dalam” menyesuaikan palet dengan rentang nilai lolos yang benar-benar ada di tampilan. Tampilan dalam mencakup ratusan ribu iterasi, dan tanpa ini siklus yang tetap akan membungkus gradien ribuan kali di antara piksel yang bersebelahan, mengubah detail yang benar menjadi bintik-bintik. Dengan metode Perangkap orbit, “Selalu sesuaikan rentang” justru menyebarkan palet pada nilai perangkap yang ada di layar, sehingga tampilan yang semua orbitnya berjarak kira-kira sama dari perangkap menjadi jelas.
 help-options-animate = Animasi memutar warna seiring waktu — Maju, Mundur, atau Bolak-balik menggeser offset; Acak terus-menerus menyintesis gradien harmonis yang berubah bentuk dengan halus. Kecepatan mengatur jumlah siklus (atau perubahan bentuk) per detik; “Acak gradien” menghasilkan gradien baru dalam mode Acak.
 help-options-method = Metode pewarnaan — bagaimana data menjadi warna
-# The coloring methods, by the names the Coloring panel gives them, each with what it does.
-help-method-smooth = Iterasi halus
-help-method-smooth-text = Pita kontinu klasik berdasarkan waktu lolos.
-help-method-stripe = Rata-rata garis
-help-method-stripe-text = Pita mengalir dari sudut orbit (penggeser Kepadatan garis).
-help-method-triangle = Ketaksamaan segitiga
-help-method-triangle-text = Tekstur halus dari tempat setiap langkah mendarat di antara batas-batas.
-help-method-trap = Perangkap orbit
-help-method-trap-text = Jarak orbit ke suatu bentuk (titik, garis, poligon, gelombang, cincin atau poligon bergetar, riak, gendang, garis luar); juga mewarnai interior.
-help-method-distance = Estimasi jarak
-help-method-distance-text = Memberi bayangan berdasarkan kedekatan dengan batas.
-help-method-decomposition = Dekomposisi
-help-method-decomposition-text = Sel-sel dari sudut lolos terakhir.
 help-options-relief = Pencahayaan relief 3D
-help-options-relief-text = Memberi bayangan pada permukaan berdasarkan kemiringan batas (turunannya) untuk tampilan timbul yang tersinari. Sudut cahaya mengatur arahnya; Relief mengatur kekuatannya (lebih rendah = lebih tajam); “Putar cahaya” menganimasikannya. Hanya keluarga holomorfik (Mandelbrot / Multibrot).
+help-options-relief-text = Memberi bayangan pada permukaan berdasarkan kemiringan batas (turunannya) untuk tampilan timbul yang tersinari. Sudut cahaya mengatur arahnya; Relief mengatur kekuatannya (lebih rendah = lebih tajam); “Putar cahaya” menganimasikannya. Hanya Mandelbrot, Multibrot, dan Phoenix: keluarga lain tidak menyimpan turunan.
 help-options-glow = Pendaran jarak
 help-options-glow-text = Pita kontur terang yang memadat menjadi filamen berpendar di dekat batas. Pendaran adalah takaran paduannya, Lebar pita adalah jaraknya, dan “Animasikan pendaran” mengalirkannya.
 help-options-quality = Kualitas & iterasi
-help-options-quality-text = Iterasi adalah jumlah langkah maksimum sebelum sebuah piksel dianggap berada di dalam himpunan; “Skalakan otomatis” menaikkannya secara otomatis saat Anda melakukan zoom (detail yang lebih dalam membutuhkan lebih banyak). Anti-alias melakukan supersampling pada gambar diam (2×–8×) begitu tampilan stabil, meredam “debu” halus di bagian luar.
+help-options-quality-text = Iterasi adalah jumlah langkah maksimum sebelum sebuah piksel dianggap berada di dalam himpunan; “Skalakan iterasi otomatis sesuai zoom” menaikkannya secara otomatis saat Anda melakukan zoom (detail yang lebih dalam membutuhkan lebih banyak). Anti-alias melakukan supersampling pada gambar diam (2×–8×) begitu tampilan stabil, meredam “debu” halus di bagian luar.
 help-options-other = Lainnya
-help-options-other-text = Kecepatan zoom mengatur laju zoom berkelanjutan; batas FPS membatasi laju bingkai; “Keduanya, tertaut” menampilkan himpunan Mandelbrot dan himpunan Julia-nya berdampingan (kursor mengatur parameter Julia secara langsung).
+help-options-other-text = “Kecepatan zoom” mengatur laju zoom berkelanjutan. “Keduanya, tertaut” menampilkan himpunan Mandelbrot dan himpunan Julia-nya berdampingan (kursor mengatur parameter Julia secara langsung). Berkas ▸ Pengaturan… memuat preferensi aplikasi itu sendiri, seperti “Tema” dan “Batas laju bingkai”.
 
 ## Help ▸ Fractals
 ## Fractal family names (Mandelbrot, Multibrot, Tricorn, Burning Ship, Celtic, Buffalo,
@@ -1666,7 +1652,7 @@ help-hardware-cpu-recommended = CPU 64-bit modern dengan kecepatan inti tunggal 
 help-hardware-memory = Memori
 help-hardware-memory-text = Referensi dalam bertambah besar seiring kedalaman (banyak iterasi dalam presisi tinggi); ekspor yang sangat besar menyimpan petak di RAM. 8 GB cukup nyaman untuk penjelajahan sehari-hari; 16 GB+ cocok untuk kedalaman ekstrem dan ekspor yang sangat besar.
 help-hardware-checking = Memeriksa perangkat keras Anda
-help-hardware-diagnostics = Bantuan → “Diagnostik…” menjalankan uji yang sama dengan yang dijalankan pengembang, di mesin Anda. “Jalankan uji mandiri” memeriksa matematika dan render terhadap hasil yang diketahui benar dalam sekitar lima belas detik; “Jalankan uji UI” menelusuri antarmuka dan tampilan langsung pada beberapa kedalaman zoom, sambil mengambil tangkapan layar; “Jalankan pemeriksaan aritmetika GPU” memverifikasi aritmetika double-float shader pada setiap backend grafis yang tersedia di mesin Anda, dalam beberapa detik dan tanpa jendela. Masing-masing berjalan sebagai proses terpisah, sehingga uji yang mengganggu driver grafis hanya menjatuhkan uji itu sendiri, bukan sesi Anda.
+help-hardware-diagnostics = Bantuan → “Diagnostik…” menjalankan uji yang sama dengan yang dijalankan pengembang, di mesin Anda. “Jalankan uji mandiri” memeriksa matematika dan render terhadap hasil yang diketahui benar dalam beberapa menit; “Jalankan uji UI” menelusuri antarmuka dan tampilan langsung pada beberapa kedalaman zoom, sambil mengambil tangkapan layar; “Jalankan pemeriksaan aritmetika GPU” memverifikasi aritmetika double-float shader pada setiap backend grafis yang tersedia di mesin Anda, dalam beberapa detik dan tanpa jendela. Masing-masing berjalan sebagai proses terpisah, sehingga uji yang mengganggu driver grafis hanya menjatuhkan uji itu sendiri, bukan sesi Anda.
 help-hardware-gpu-check = Pemeriksaan aritmetika GPU tidak memiliki hasil lulus atau gagal — pemeriksaan ini mencatat cara GPU dan driver Anda menghitung, dan pada sebagian perangkat keras (setiap kartu NVIDIA yang dicoba sejauh ini) pemeriksaan ini melaporkan bahwa kompiler shader membuang sebagian aritmetika presisi diperluas. Itu adalah temuan nyata yang sedang kami coba petakan di berbagai vendor, bukan kerusakan pada mesin Anda, jadi apa pun hasilnya, melampirkannya ke laporan benar-benar membantu.
 help-hardware-report = Jika ada yang tampak salah, jalankan uji mandiri dan gunakan “Lampirkan ke laporan masalah…”: laporan itu kemudian membawa hasil yang divalidasi mesin dari perangkat keras Anda sendiri, yang jauh lebih berguna daripada deskripsi saja. Satu catatan yang perlu diketahui — gambar referensi dibuat pada satu kartu grafis tertentu, dan GPU yang berbeda secara sah menghitung piksel yang sedikit berbeda, sehingga perbandingan gambar diperiksa dengan toleransi yang lebih longgar pada perangkat keras lain, dan perbedaan kecil di sana memang wajar, bukan kesalahan.
 help-hardware-notes = Catatan
@@ -1754,7 +1740,7 @@ help-about-files-text = Sesi Anda (tampilan saat ini, pewarnaan, dan preferensi)
 # Tooltip of the copy button beside the folder's path.
 help-about-copy-path = Salin jalur
 # $command: a command typed in a terminal (it stays English).
-help-about-session = Berkas sesi memiliki versi; jika berkas itu ditulis oleh Fractadyne yang lebih baru daripada yang dapat membacanya sepenuhnya, aplikasi memuatnya sebisa mungkin dan memperingatkan Anda. Untuk memulai benar-benar dari awal, gunakan Berkas ▸ Atur ulang status aplikasi… (meminta konfirmasi terlebih dahulu), atau jalankan `{ $command }` dari terminal.
+help-about-session = Berkas sesi memiliki versi; jika berkas itu ditulis oleh Fractadyne yang lebih baru daripada yang dapat membacanya sepenuhnya, aplikasi memuatnya sebisa mungkin dan memperingatkan Anda. Untuk memulai benar-benar dari awal, gunakan Berkas ▸ Pengaturan… ▸ Atur ulang status aplikasi… (meminta konfirmasi terlebih dahulu), atau jalankan `{ $command }` dari terminal.
 help-about-license = Lisensi
 # $licenses: the license expression (MIT OR Apache-2.0), which stays as written.
 help-about-license-text = { $licenses } — gunakan di bawah salah satu lisensi, sesuai pilihan Anda.
@@ -2498,7 +2484,7 @@ tour-render-resume = Lanjutkan render yang terputus
 tour-render-resume-hover = Pertahankan bingkai yang sudah ada di folder keluaran dan render hanya yang belum ada. Bingkai terbaru diperiksa terlebih dahulu dan dibuang jika tidak lengkap (bingkai tempat render terhenti adalah bingkai yang sedang ditulisnya), mundur terus sampai ditemukan bingkai yang baik; folder yang berisi bingkai dengan ukuran berbeda ditolak alih-alih dicampur ke dalam urutan ini.
 # $count: this machine's graphics cards.
 tour-render-all-gpus = Gunakan semua kartu grafis ({ $count })
-tour-render-all-gpus-hover = Render di semua kartu grafis mesin ini sekaligus, melalui render farm di komputer ini (--gpus all). Bingkai, namanya, Lanjutkan, dan mp4 sama seperti untuk satu kartu; seluruh tur dirender, dalam urutan farm itu sendiri. Model kartu yang berbeda menggambar beberapa piksel sedikit berbeda: adegan yang ditahan dan transisi larut tetap di satu kartu.
+tour-render-all-gpus-hover = Render di semua kartu grafis mesin ini sekaligus, melalui render farm di komputer ini (--gpus all). Bingkai, namanya, Lanjutkan, dan mp4 sama seperti untuk satu kartu; seluruh tur dirender, secara berurutan atau “Terdalam lebih dulu” (farm membagikan deretan bingkai; “Progresif” tidak ditawarkan). Model kartu yang berbeda menggambar beberapa piksel sedikit berbeda: adegan yang ditahan dan transisi larut tetap di satu kartu.
 tour-render-order = Urutan render
 tour-render-sequential = Berurutan
 tour-render-sequential-hover = Bingkai 0, 1, 2, … secara berurutan (bawaan).
@@ -3248,7 +3234,7 @@ inside-basin-desc = Seberapa cepat setiap orbit menetap ke siklus penariknya, se
 inside-period = Periode
 inside-period-desc = Periode siklus tempat setiap orbit menetap, satu warna dari palet dalam untuk setiap periode, sehingga bulatan dan minibrot dengan periode yang sama berbagi satu warna. Di tempat orbit menetap terlalu lambat untuk berulang dalam batas iterasi, di tepi bulatan, dan pada tampilan terdalam, bagian dalam tetap satu warna.
 inside-distance = Jarak
-inside-distance-desc = Seberapa jauh setiap titik dari tepi bulatan atau minibrot tempatnya berada, melalui palet dalam: pita yang mengikuti bentuk setiap komponen ke arah tengahnya. Ditemukan di tempat periode ditemukan: di tempat orbit menetap terlalu lambat untuk berulang dalam batas iterasi, di tepi bulatan, dan pada tampilan terdalam, bagian dalam tetap satu warna. Untuk rumus seperti itu, seberapa jauh setiap titik dari tepi cekungannya.
+inside-distance-desc = Seberapa jauh setiap titik dari tepi bulatan atau minibrot tempatnya berada, melalui palet dalam: pita yang mengikuti bentuk setiap komponen ke arah tengahnya. Ditemukan di tempat periode ditemukan: di tempat orbit menetap terlalu lambat untuk berulang dalam batas iterasi, di tepi bulatan, dan pada tampilan terdalam, bagian dalam tetap satu warna. Untuk rumus sendiri yang ujinya menghentikan orbit yang menetap (metode Newton, Nova, Magnet), seberapa jauh setiap titik dari tepi cekungannya.
 inside-shape = Bentuk orbit
 inside-shape-desc = Bentuk setiap orbit, sebagaimana metode Bentuk orbit mengukurnya di bagian luar (pengaturan Bentuk dan Hanya ekor), dengan palet dalam, disebar pada rentang bagian dalam itu sendiri. Dengan Panjang lintasan: cincin di kardioid utama menurut seberapa jauh setiap orbit bergerak sebelum menetap; di bulatan, tempat orbit tidak pernah berhenti bergerak, batas iterasi menentukan panjangnya.
 # Hover text of the inside's Orbit shape choice, grayed while another coloring method is in use.
@@ -3302,6 +3288,8 @@ panel-fit-range-hover =
     Petakan ulang palet ke rentang lolos terukur dari tampilan bahkan ketika tampilan tidak mengalami aliasing — kotak centang di atas hanya memetakan ulang ketika medan yang padat akan tampak seperti bintik-bintik.
 
     Gunakan ini jika Anda ingin palet mencakup apa yang ada di layar, bukan untuk mengatasi derau. Fitur ini tetap memerlukan pengukuran, jadi tidak melakukan apa pun selama sesaat sebelum tampilan stabil, dan sama sekali tidak berpengaruh pada tampilan tanpa piksel yang lolos.
+
+    Dengan metode Perangkap orbit, fitur ini justru menyebarkan palet pada nilai perangkap itu sendiri, dari orbit yang paling mendekati perangkap sampai yang tetap paling jauh (tanpa 0,5% ekstrem di setiap ujung). Dengan begitu, tampilan yang semua orbitnya berjarak kira-kira sama dari perangkap menjadi jelas, padahal tanpa ini hanya tampak sebagai satu warna datar.
 # The palette map's curve (coloring plan C2): a list indented under "Always fit range" (in the Color menu, a submenu), its tooltip, and its tooltip while grayed (no normalization). Log is what the former "Log color scale" checkbox did.
 panel-scale = Skala
 panel-scale-hover =
@@ -3309,14 +3297,14 @@ panel-scale-hover =
 
     Rentang yang sangat miring tetap memakai logaritma walau dengan Linear.
 panel-scale-off-hover = Berlaku setelah palet disesuaikan dengan rentang tampilan: nyalakan "Normalkan warna dalam" atau "Selalu sesuaikan rentang".
-panel-scale-method-hover = Skala mengatur cara palet disesuaikan dengan hitungan lolos atau nilai perangkap orbit, jadi berlaku dengan Iterasi halus dan Perangkap orbit.
+panel-scale-method-hover = Skala mengatur cara palet disesuaikan dengan hitungan lolos, nilai perangkap orbit, atau bentuk orbit, jadi berlaku dengan Iterasi halus, Perangkap orbit, dan Bentuk orbit.
 panel-scale-trap-off-hover = Dengan Perangkap orbit, Skala berlaku setelah "Selalu sesuaikan rentang" menyesuaikan palet dengan nilai perangkap.
 panel-equalize = Ratakan
 panel-equalize-hover =
     Menyebarkan palet agar setiap warna menutupi bagian gambar yang kurang lebih sama, menurut seberapa banyak gambar yang diisi tiap rentang hitungan lolos (pewarnaan histogram). Gunakan saat satu warna membanjiri tampilan dan detailnya terjepit di pita sempit warna lain.
 
     Pada 0% kurva Skala sendiri yang menempatkan warna. Pada 100% filamen halus di dekat himpunan, yang hanya menutupi sedikit piksel, bisa menjadi satu warna; sedikit di bawahnya mempertahankannya.
-panel-equalize-method-hover = Ratakan menyebarkan hitungan lolos atau nilai perangkap orbit, jadi berlaku dengan Iterasi halus dan Perangkap orbit.
+panel-equalize-method-hover = Ratakan menyebarkan hitungan lolos, nilai perangkap orbit, atau bentuk orbit, jadi berlaku dengan Iterasi halus, Perangkap orbit, dan Bentuk orbit.
 panel-equalize-trap-off-hover = Dengan Perangkap orbit, Ratakan berlaku setelah "Selalu sesuaikan rentang" menyesuaikan palet dengan nilai perangkap.
 # The curves the Scale list offers.
 transfer-linear = Linear
@@ -3370,7 +3358,7 @@ panel-anti-alias-hover = Supersampling untuk gambar diam (diterapkan saat tampil
 ## The control panel: Effects
 
 panel-relief-lighting = Pencahayaan relief 3D
-panel-relief-lighting-hover = Beri bayangan pada permukaan menggunakan kemiringan estimasi jarak — tampilan timbul yang tersinari. (Keluarga holomorfik: Mandelbrot / Multibrot.)
+panel-relief-lighting-hover = Beri bayangan pada permukaan menggunakan kemiringan estimasi jarak — tampilan timbul yang tersinari. (Mandelbrot, Multibrot, dan Phoenix.)
 panel-light-angle = Sudut cahaya
 panel-light-angle-dial-hover = Matahari menunjukkan asal cahaya, dan panah arah sinarnya. Klik atau seret pada lingkaran untuk memindahkan cahaya.
 panel-relief = Relief
@@ -3392,7 +3380,7 @@ panel-rotate-light-hover = Putar arah cahaya seiring waktu.
 panel-light-spin-speed = Kecepatan
 panel-light-spin-speed-hover = Seberapa cepat cahaya berputar: putaran penuh per detik.
 panel-distance-glow = Pendaran jarak
-panel-distance-glow-hover = Pita kontur estimasi jarak yang terang, yang memadat menjadi filamen berpendar di dekat batas. (Keluarga holomorfik.)
+panel-distance-glow-hover = Pita kontur estimasi jarak yang terang, yang memadat menjadi filamen berpendar di dekat batas. (Mandelbrot, Multibrot, dan Phoenix.)
 panel-glow = Pendaran
 panel-band-width = Lebar pita
 panel-band-width-hover = Jarak antarkontur jarak (oktaf per pita).
@@ -4207,9 +4195,9 @@ method-desc-distance = Mewarnai menurut estimasi jarak ke himpunan, sehingga fil
 method-desc-fringe = Garis gelap di sepanjang himpunan di atas latar terang yang warnanya berputar sekali mengelilingi setiap bentuk; palet dengan banyak rona menghasilkan pinggiran pelangi.
 method-desc-stripe = Mewarnai menurut sudut rata-rata titik-titik orbit: garis-garis lembut yang mengikuti bentuk himpunan.
 method-desc-triangle = Mewarnai menurut letak setiap langkah orbit di antara ukuran terkecil dan terbesar yang mungkin: tekstur halus di seluruh bagian luar.
-method-desc-trap = Mewarnai menurut seberapa dekat orbit ke sebuah bentuk (titik, silang, atau lingkaran), di dalam himpunan maupun di luar.
+method-desc-trap = Mewarnai menurut seberapa dekat orbit ke sebuah bentuk, di dalam himpunan maupun di luar.
 method-desc-decomposition = Mewarnai menurut sudut saat setiap orbit lolos, yang membagi setiap pita lolos menjadi sel-sel.
-method-desc-orbit-shape = Mewarnai menurut bentuk yang digambar setiap orbit selama berjalan: seberapa tajam orbit berbelok, ke arah mana orbit berpusar, berapa luas yang dilingkupi atau disapunya, atau seberapa jauh orbit tetap dari 0, disesuaikan dengan rentang di layar.
+method-desc-orbit-shape = Mewarnai menurut bentuk yang digambar setiap orbit selama berjalan: seberapa tajam orbit berbelok, ke arah mana orbit berpusar, berapa luas yang dilingkupi atau disapunya, seberapa jauh orbit tetap dari 0, atau seberapa panjang jalan yang ditempuhnya, disesuaikan dengan rentang di layar.
 method-cost-recolors = Beralih ke metode ini langsung mewarnai ulang tampilan.
 method-cost-recalculates = Beralih ke metode ini menghitung ulang tampilan.
 method-note-no-skip = Di atas 1e4×, setiap langkah dihitung, tanpa aproksimasi deret atau BLA: lebih lambat.

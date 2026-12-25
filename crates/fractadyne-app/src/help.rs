@@ -142,35 +142,92 @@ pub(crate) fn help_navigation(ui: &mut egui::Ui) {
     help_p(ui, &tr!(help_nav_minimap));
 }
 
+/// The coloring page. A control is described here by its own tooltip, and a coloring method or an
+/// inside by its description in the picker, listed from the same table the picker reads: so Help
+/// says what the app says, in every language, and a method added to the app is on this page. (Until
+/// 0.4.0 the page had its own text, and it fell two releases behind the controls.)
 pub(crate) fn help_options(ui: &mut egui::Ui) {
+    use crate::ui::method_list::{inside_description, inside_label, method_description};
+    use crate::ColoringLabel;
+    let color_menu = |item: String| format!("{} ▸ {item}", tr!(menu_color));
+
     help_h(ui, &tr!(help_section_options));
     help_p(ui, &tr!(help_options_intro));
+
     help_sub(ui, &tr!(help_options_palette));
     help_p(ui, &tr!(help_options_palette_text));
     help_p(ui, &tr!(help_options_palette_browser));
     help_p(ui, &tr!(help_options_paste));
     help_p(ui, &tr!(help_options_import_map));
+    help_kv(ui, ".ugr", &tr!(app_gradient_import_ugr_hover));
+    help_kv(ui, ".ggr", &tr!(app_gradient_import_ggr_hover));
+    help_kv(ui, ".ase", &tr!(app_gradient_import_ase_hover));
+    ui.add_space(3.0);
     help_p(ui, &tr!(help_options_duotone));
     help_p(ui, &tr!(help_options_cycle));
     help_p(ui, &tr!(help_options_iter_div));
     help_p(ui, &tr!(help_options_normalize));
-    help_p(ui, &tr!(help_options_log_scale));
+    help_kv(ui, &tr!(panel_scale), &tr!(panel_scale_hover));
+    help_kv(ui, &tr!(panel_equalize), &tr!(panel_equalize_hover));
+    help_kv(ui, &tr!(panel_wrap), &tr!(panel_wrap_hover));
+    help_kv(ui, &tr!(panel_steps), &tr!(panel_steps_hover));
+    help_kv(ui, &tr!(panel_palette_brightness), &tr!(panel_palette_brightness_hover));
+    help_kv(ui, &tr!(panel_palette_contrast), &tr!(panel_palette_contrast_hover));
+    help_kv(ui, &tr!(panel_palette_saturation), &tr!(panel_palette_saturation_hover));
+    help_kv(ui, &tr!(panel_palette_oklab), &tr!(panel_palette_oklab_hover));
+    help_kv(ui, &tr!(panel_palette_aa), &tr!(panel_palette_aa_hover));
+    ui.add_space(3.0);
     help_p(ui, &tr!(help_options_animate));
+
     help_sub(ui, &tr!(help_options_method));
-    help_kv(ui, &tr!(help_method_smooth), &tr!(help_method_smooth_text));
-    help_kv(ui, &tr!(help_method_stripe), &tr!(help_method_stripe_text));
-    help_kv(ui, &tr!(help_method_triangle), &tr!(help_method_triangle_text));
-    help_kv(ui, &tr!(help_method_trap), &tr!(help_method_trap_text));
-    help_kv(ui, &tr!(help_method_distance), &tr!(help_method_distance_text));
-    help_kv(ui, &tr!(help_method_decomposition), &tr!(help_method_decomposition_text));
+    for m in crate::ColorMethod::ALL {
+        help_kv(ui, &m.label(), &method_description(m));
+    }
+    help_kv(ui, &tr!(panel_angle_phase), &tr!(panel_angle_phase_hover));
+    help_kv(ui, &tr!(panel_binary_decomposition), &tr!(panel_binary_decomposition_hover));
+    help_kv(ui, &color_menu(tr!(method_sheet_open)), &tr!(method_sheet_open_hover));
+    help_kv(ui, &color_menu(tr!(color_hook_open)), &tr!(color_hook_open_hover));
+
+    help_sub(ui, &tr!(color_method_trap));
+    help_kv(ui, &tr!(panel_trap_phase_animate), &tr!(panel_trap_phase_animate_hover));
+    help_kv(ui, &tr!(panel_trap_tail), &tr!(panel_trap_tail_hover));
+    help_kv(ui, &tr!(panel_trap_fit), &tr!(panel_trap_fit_hover));
+    help_kv(ui, &tr!(panel_trap_outline_load), &tr!(panel_trap_outline_load_hover));
+    help_kv(ui, &tr!(panel_trap_text), &tr!(panel_trap_text_hover));
+    help_kv(ui, &tr!(panel_inside_trap), &tr!(panel_inside_trap_hover));
+
+    help_sub(ui, &tr!(method_group_statistics));
+    help_kv(ui, &tr!(panel_band_texture), &tr!(panel_band_texture_hover));
+    help_kv(ui, &tr!(panel_stat_layer), &tr!(panel_stat_layer_hover));
+    help_kv(ui, &tr!(panel_stat_bump), &tr!(panel_stat_bump_hover));
+    help_kv(ui, &tr!(panel_stat_gloss), &tr!(panel_stat_gloss_hover));
+
+    help_sub(ui, &tr!(panel_inside));
+    for m in crate::InteriorMode::ALL {
+        help_kv(ui, &inside_label(m), &inside_description(m));
+    }
+
     help_sub(ui, &tr!(help_options_relief));
     help_p(ui, &tr!(help_options_relief_text));
+    help_kv(ui, &tr!(panel_relief_steep), &tr!(panel_relief_steep_hover));
+    help_kv(ui, &tr!(panel_relief_highlight), &tr!(panel_relief_highlight_hover));
     help_sub(ui, &tr!(help_options_glow));
     help_p(ui, &tr!(help_options_glow_text));
+    help_sub(ui, &tr!(panel_edge_shading));
+    help_p(ui, &tr!(panel_edge_shading_hover));
+    help_sub(ui, &tr!(panel_equipotentials));
+    help_p(ui, &tr!(panel_equipotentials_hover));
+    help_kv(ui, &tr!(panel_equipotential_rays), &tr!(panel_equipotential_rays_hover));
+    // "They use the settings below", says the rays' text: here they are.
+    help_kv(ui, &tr!(panel_equipotential_spacing), &tr!(panel_equipotential_spacing_hover));
+    help_kv(ui, &tr!(panel_equipotential_width), &tr!(panel_equipotential_width_hover));
+    help_kv(ui, &tr!(panel_equipotential_color), &tr!(panel_equipotential_color_hover));
+
     help_sub(ui, &tr!(help_options_quality));
     help_p(ui, &tr!(help_options_quality_text));
     help_sub(ui, &tr!(help_options_other));
     help_p(ui, &tr!(help_options_other_text));
+    help_kv(ui, &color_menu(tr!(menu_color_extras_off)), &tr!(menu_color_extras_off_hover));
 }
 
 pub(crate) fn help_fractals(ui: &mut egui::Ui) {
@@ -801,6 +858,9 @@ pub(crate) fn help_licenses(ui: &mut egui::Ui) {
 /// open Help AT it by name rather than by an index that moves when a section is inserted.
 pub(crate) const EXPRESSIONS_SECTION: &str = "Coordinate expressions";
 
+/// The contents-list name of the coloring page, which the UI walk photographs from top to end.
+pub(crate) const OPTIONS_SECTION: &str = "Coloring & options";
+
 /// The contents-list name of the fractals page, whose end (the masses) the UI walk photographs.
 pub(crate) const FRACTALS_SECTION: &str = "Fractals";
 
@@ -827,7 +887,7 @@ pub(crate) const SECTION_NAMES: [&str; 12] = [
     "Overview",
     "Navigation",
     EXPRESSIONS_SECTION,
-    "Coloring & options",
+    OPTIONS_SECTION,
     FRACTALS_SECTION,
     "How it works",
     "Command line",
