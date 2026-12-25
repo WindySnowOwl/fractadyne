@@ -239,6 +239,12 @@ pub struct MandelbrotParams {
     /// `norm_sig`; the app decides it, because only the app knows where its walk ends and what it
     /// displays meanwhile.
     pub norm_complete: bool,
+    /// Whether the iteration texture holds a whole picture once this frame's pass has run: no
+    /// settle tile and no pass of a walk is still to come. What the thumbnails may be drawn from
+    /// ([`crate::atlas::view_picture`]). Read only on a frame that runs a pass; the app decides it,
+    /// because only the app knows where its grid and its walk end. A split pass that is not its
+    /// frame's last is accounted for here ([`Self::split`]).
+    pub picture_whole: bool,
     /// Measure the step between neighboring pixels ([`CTR_GRAD_HIST`]) on the picture a whole-frame
     /// single pass leaves (`pixel_step`): asked for by a still view, which has no later pass to do it. A
     /// chunked walk's resolve measures its own; a tile, a split pass, Life and an L-system measure none.
@@ -817,6 +823,7 @@ impl Default for MandelbrotParams {
             norm_sig_out: None,
             norm_sig: 0,
             norm_complete: true,
+            picture_whole: true,
             measure_step: false,
             norm_complete_out: None,
             norm_base: 0.0,

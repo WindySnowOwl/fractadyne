@@ -333,6 +333,7 @@ impl CallbackTrait for MandelbrotParams {
                 view.last_ss = f.ss;
                 view.rendered = true;
                 view.writes += 1;
+                view.picture = view.picture.after_pass(true, 0);
                 // Another view's pixels: nothing may seed from them or average over them.
                 view.content_stamp = None;
                 view.content_foreign = true;
@@ -1283,6 +1284,8 @@ impl CallbackTrait for MandelbrotParams {
             }
             view.rendered = true; // the texture now holds a real frame (survives orbit swaps)
             view.writes += 1;
+            let last_split = !split_on || self.split[1] + 1 >= self.split[0];
+            view.picture = view.picture.after_pass(self.picture_whole && last_split, self.aa_sample);
             // Provenance of what now sits in the texture. A FULL-frame pass rewrites every pixel,
             // so the texture becomes wholly this view. A TILE rewrites only its rect, so whatever
             // it does not cover is still whatever was there — clean if that was already this view,
@@ -1307,6 +1310,7 @@ impl CallbackTrait for MandelbrotParams {
             view.last_ss = ss;
             view.rendered = true;
             view.writes += 1;
+            view.picture = view.picture.after_pass(true, self.aa_sample);
             // A whole frame of this view.
             view.content_stamp = Some(self.view_stamp);
             view.content_foreign = false;

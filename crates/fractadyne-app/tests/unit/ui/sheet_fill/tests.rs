@@ -119,7 +119,7 @@ fn after_a_late_first_batch_the_cells_off_the_screen_rest() {
     assert_eq!(step(&mut f, &[9], 300.0), [9, 0, 1, 2, 3, 4]);
     assert_eq!(f.rest(T), Some(0), "not late at 300 ms");
     f.begin(190, HEAVY, true);
-    assert_eq!(step(&mut f, &[9], 301.0), [9, 0, 1, 2, 3, 4]);
+    assert_eq!(step(&mut f, &[9], 301.0), [9, 5, 6, 7, 8, 10], "those never drawn before those out of date");
     assert!(next(&f, &[9]).is_empty() && !f.wants(&[9]), "none on screen is out of date");
     assert!(f.busy(&[9]), "the others are still to come");
     // Scrolled: the cells now on screen are drawn.
@@ -127,11 +127,11 @@ fn after_a_late_first_batch_the_cells_off_the_screen_rest() {
     assert!(next(&f, &[20, 21]).is_empty());
     // One back soon: the others again.
     assert_eq!(step(&mut f, &[22], 20.0), [22]);
-    assert_eq!(step(&mut f, &[22], 301.0), [5, 6, 7, 8, 10, 11]);
+    assert_eq!(step(&mut f, &[22], 301.0), [11, 12, 13, 14, 15, 16]);
     assert!(next(&f, &[22]).is_empty());
     // And a new round.
     f.begin(190, HEAVY, true);
-    assert_eq!(next(&f, &[22]), [22, 0, 1, 2, 3, 4]);
+    assert_eq!(next(&f, &[22]), [22, 17, 18, 19, 23, 24]);
 }
 
 /// PLUTO's RTX 3070 (2026-11-30). It draws frames in threes: two 17 ms apart, then one 105 ms later,
@@ -269,11 +269,12 @@ fn a_round_keeps_the_pictures_that_are_still_the_cells_own() {
     assert!(shown(&f).is_empty());
     step(&mut f, &[], 20.0);
     assert_eq!(shown(&f), [0, 1, 2, 3, 4, 5]);
-    // The view changed: those six stay shown, and all ten are to be drawn.
+    // The view changed: those six stay shown, and all ten are to be drawn, the four that show
+    // nothing yet first.
     f.begin(10, HEAVY, true);
     assert_eq!(shown(&f), [0, 1, 2, 3, 4, 5]);
-    assert_eq!(step(&mut f, &[], 20.0), [0, 1, 2, 3, 4, 5]);
-    assert_eq!(step(&mut f, &[], 20.0), [6, 7, 8, 9]);
+    assert_eq!(step(&mut f, &[], 20.0), [6, 7, 8, 9, 0, 1]);
+    assert_eq!(step(&mut f, &[], 20.0), [2, 3, 4, 5]);
     // Other palettes in the cells, or another number of them: no picture is a cell's own.
     f.begin(10, HEAVY, false);
     assert!(shown(&f).is_empty());
@@ -351,4 +352,93 @@ fn no_batch_takes_longer_than_a_first_one_or_twice_the_time_that_lets_one_grow()
     }
     let seen = [grew, changed, gave_up, finished];
     assert!(seen.iter().all(|n| *n > 100), "grew, changed, gave up, finished: {seen:?}: without all four this shows little");
+}
+
+/// Part-way through a walk the texture shows what has escaped so far on the inside's color.
+#[test]
+fn thumbnails_are_drawn_only_from_a_whole_picture() {
+    let mut f = begun(190, HEAVY);
+    assert!(f.ready(true, false) && f.ready(true, true));
+    // However long the walk takes.
+    for _ in 0..10_000 {
+        assert!(!f.ready(false, true));
+    }
+    assert!(f.ready(true, false));
+}
+
+/// A view that stopped part-way for good (a walk given up) shows that picture, so the thumbnails do
+/// too; but not for a frame or two with nothing to do, which come between a sample's passes.
+#[test]
+fn a_view_that_stopped_part_way_is_drawn_from_after_a_while() {
+    let mut f = begun(190, HEAVY);
+    for _ in 0..5 {
+        for _ in 1..IDLE_FRAMES {
+            assert!(!f.ready(false, false));
+        }
+        assert!(!f.ready(false, true), "a pass came: the count starts again");
+    }
+    for _ in 1..IDLE_FRAMES {
+        assert!(!f.ready(false, false));
+    }
+    assert!(f.ready(false, false) && f.ready(false, false));
+    assert!(!f.ready(false, true));
+}
+
+/// The note that the view has no picture yet: after half a second without one, not for a frame or
+/// two, and never beside thumbnails.
+#[test]
+fn a_sheet_says_that_it_waits_only_with_nothing_to_show() {
+    let mut f = begun(190, HEAVY);
+    for _ in 1..UNDRAWN_FRAMES {
+        f.ready(false, true);
+        assert!(!f.undrawn());
+    }
+    f.ready(false, true);
+    assert!(f.undrawn());
+    f.ready(true, false);
+    assert!(!f.undrawn(), "whole: the thumbnails come now");
+    step(&mut f, &[], 20.0);
+    f.begin(190, HEAVY, true);
+    for _ in 0..2 * UNDRAWN_FRAMES {
+        f.ready(false, true);
+        assert!(!f.undrawn(), "some thumbnails are drawn, if out of date");
+    }
+}
+
+/// Rounds that are each cut short by the next, as while a view refines: every thumbnail gets its
+/// turn, not the same first few each time.
+#[test]
+fn the_cells_longest_out_of_date_are_drawn_first() {
+    let mut f = SheetFill::default();
+    let mut drawn = [0; 24];
+    for _ in 0..4 {
+        f.begin(24, HEAVY, true);
+        for k in step(&mut f, &[], 60.0) {
+            drawn[k] += 1;
+        }
+    }
+    assert_eq!(drawn, [1; 24], "six a round, four rounds");
+    // Those on screen still come before older ones off it.
+    f.begin(24, HEAVY, true);
+    assert_eq!(next(&f, &[20, 3]), [3, 20, 0, 1, 2, 4]);
+}
+
+/// What the next supersampling sample waits for: thumbnails to draw now or a batch that is out, not
+/// those that rest.
+#[test]
+fn a_sheet_is_due_while_it_has_something_to_draw_now() {
+    let mut f = begun(12, HEAVY);
+    assert!(f.due(&[], T));
+    let cells = next(&f, &[]);
+    let back = f.sent(&cells, &[], T);
+    assert!(f.due(&[], T), "a batch is out");
+    back(T + 400_000);
+    assert!(!f.waiting(T + 400_000));
+    let now = T + 400_000;
+    assert!(!f.due(&[], now) && f.busy(&[]), "late: the others rest");
+    assert!(f.due(&[7], now), "one on screen does not");
+    let rested = now + REST * 400_000;
+    assert!(f.due(&[], rested));
+    step_at(&mut f, &[], rested, 20.0);
+    assert!(!f.due(&[], rested) && !f.busy(&[]), "all drawn");
 }

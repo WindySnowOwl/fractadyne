@@ -5,10 +5,10 @@
 //! ⭐**The thumbnails are the view, recolored, not re-rendered.** `fractadyne_gpu::atlas` colors
 //! the main view's iteration texture through each palette into one atlas, so a thumbnail shows what
 //! choosing that palette would show, at any depth, for one small color pass each. They are redrawn
-//! when the view's texture or its coloring changes (`view_writes`, `chosen_color_sig`), paced while
-//! a view refines, and not at all once it has settled. Each redraw is a few thumbnails at a time,
-//! those on screen first, so it never holds up the app ([`SheetFill`]); one not drawn yet shows
-//! its palette as a strip.
+//! when the view's picture or its coloring changes (`atlas::view_picture`, `chosen_color_sig`), paced
+//! while a view refines, only from a whole picture, and not at all once it has settled. Each redraw
+//! is a few thumbnails at a time, those on screen first, so it never holds up the app
+//! ([`SheetFill`]); one not drawn yet shows its palette as a strip.
 //!
 //! Resting the pointer on a thumbnail previews it on the view, exactly as the palette lists do
 //! (`crate::palette_preview`): the browser reports itself as an open picker while it is shown.
@@ -59,6 +59,8 @@ pub(crate) fn atlas_layout(n: u32, cell: [u32; 2], max: u32) -> ([u32; 2], u32) 
 }
 /// Shortest time between two redraws while the view keeps changing under the browser.
 const REDRAW_PACE: std::time::Duration = std::time::Duration::from_millis(400);
+/// How often to look again whether a view's picture is whole, for thumbnails that wait for it.
+pub(crate) const NOT_WHOLE_POLL: std::time::Duration = std::time::Duration::from_millis(50);
 /// The longest tag a user may type.
 const MAX_TAG_CHARS: usize = 32;
 
@@ -142,7 +144,7 @@ impl PaletteBrowser {
 /// Everything a drawn atlas depends on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct AtlasKey {
-    writes: u64,
+    picture: u64,
     colouring: u64,
     /// The saved gradients' colors, in order (`palettes_sig`).
     palettes: u64,
@@ -154,7 +156,7 @@ impl AtlasKey {
     /// Whether an atlas drawn for `other` holds the same palettes in the same places: its pictures
     /// are then out of date, but still each thumbnail's own.
     fn same_cells(&self, other: &AtlasKey) -> bool {
-        AtlasKey { writes: self.writes, colouring: self.colouring, ..*other } == *self
+        AtlasKey { picture: self.picture, colouring: self.colouring, ..*other } == *self
     }
 }
 
@@ -357,6 +359,12 @@ impl crate::FractadyneApp {
         (0..2).filter(|v| b.atlas[*v].is_some() && !b.fill[*v].busy(&b.on_screen)).collect()
     }
 
+    /// Whether the browser has thumbnails of view `v` to draw now ([`Self::thumbnails_due`]).
+    pub(crate) fn browser_due(&self, v: usize, now: u64) -> bool {
+        let b = &self.palette_browser;
+        b.open && self.browser_views().contains(&v) && b.atlas[v].is_some() && b.fill[v].due(&b.on_screen, now)
+    }
+
     /// Whether thumbnails are still being drawn.
     pub(crate) fn browser_filling(&self) -> bool {
         let b = &self.palette_browser;
@@ -366,6 +374,13 @@ impl crate::FractadyneApp {
     /// The thumbnails on screen as the window was last laid out, for the UI test.
     pub(crate) fn browser_on_screen(&self) -> &[usize] {
         &self.palette_browser.on_screen
+    }
+
+    /// For the UI test: thumbnail `k` of view `v` as its atlas holds it now, up to date or not: its
+    /// size and RGBA8 texels.
+    pub(crate) fn browser_cell(&self, v: usize, k: usize) -> Option<([u32; 2], Vec<u8>)> {
+        let (rs, a) = (self.render_state.as_ref()?, self.palette_browser.atlas[v].as_ref()?);
+        Some((a.cell, atlas::read_cell(rs, a, k)?))
     }
 
     /// For the UI test: thumbnail `k` of view `v` as its atlas holds it, and palette `of` drawn
@@ -415,14 +430,20 @@ impl crate::FractadyneApp {
                 self.palette_browser.drawn_for[v] = None;
             }
         }
+        let mut ready = [false; 2];
         for &v in views {
-            self.begin_browser_round(ctx, &rs, v);
+            let Some((picture, working)) = self.sheet_source(&rs, v) else { continue };
+            ready[v] = self.palette_browser.fill[v].ready(picture.whole, working);
+            // The first round makes the atlas, whatever the view holds: its thumbnails wait, not the round.
+            if ready[v] || self.palette_browser.atlas[v].is_none() {
+                self.begin_browser_round(ctx, &rs, v, picture.id);
+            }
         }
         let now = crate::app_micros();
         // What is on screen is known from the window's second frame.
         if self.palette_browser.open_frames > 0 && !self.thumbnails_out(&rs.device) {
             let b = &self.palette_browser;
-            let held = || views.iter().copied().filter(|v| b.atlas[*v].is_some());
+            let held = || views.iter().copied().filter(|v| ready[*v] && b.atlas[*v].is_some());
             // Every view's on screen before any other.
             let next = held()
                 .find(|v| b.fill[*v].wants(&b.on_screen))
@@ -433,18 +454,21 @@ impl crate::FractadyneApp {
         }
         let b = &self.palette_browser;
         for v in views.iter().filter(|v| b.atlas[**v].is_some()) {
-            b.fill[*v].keep_going(&b.on_screen, now, ctx);
+            if ready[*v] {
+                b.fill[*v].keep_going(&b.on_screen, now, ctx);
+            } else if b.fill[*v].due(&b.on_screen, now) {
+                crate::diag::repaint_after(ctx, NOT_WHOLE_POLL);
+            }
         }
     }
 
     /// Begin a round of view `v`'s thumbnails if what they show has changed since the last one, and
     /// that was [`REDRAW_PACE`] ago.
-    fn begin_browser_round(&mut self, ctx: &egui::Context, rs: &eframe::egui_wgpu::RenderState, v: usize) {
-        let Some(writes) = atlas::view_writes(rs, v as u32) else { return };
+    fn begin_browser_round(&mut self, ctx: &egui::Context, rs: &eframe::egui_wgpu::RenderState, v: usize, picture: u64) {
         let aspect = self.browser_aspect(v);
         let cell = [CELL_W, ((CELL_W as f64) * aspect).round().max(8.0) as u32];
         let target = self.palette_browser.target;
-        let key = AtlasKey { writes, colouring: self.chosen_color_sig(v), palettes: self.palettes_sig(), cell, target };
+        let key = AtlasKey { picture, colouring: self.chosen_color_sig(v), palettes: self.palettes_sig(), cell, target };
         let last = self.palette_browser.drawn_for[v];
         if last == Some(key) {
             return;
@@ -631,7 +655,7 @@ impl crate::FractadyneApp {
                         if shown.is_empty() {
                             ui.label(egui::RichText::new(tr!(palette_browser_none)).weak());
                         }
-                        if views.iter().any(|v| self.palette_browser.atlas[*v].is_none()) {
+                        if views.iter().any(|v| self.palette_browser.atlas[*v].is_none() || self.palette_browser.fill[*v].undrawn()) {
                             ui.label(egui::RichText::new(tr!(palette_browser_no_view)).weak().small());
                         }
                         // A grid of fixed cells, so every row lines up whatever its names are.

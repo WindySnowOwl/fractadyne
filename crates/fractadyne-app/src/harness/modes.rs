@@ -122,6 +122,9 @@ pub(crate) struct HarnessModes {
     /// `--uitest`: the size of the second card's frame the main view last took in (`--worker-gpu`).
     pub(crate) uitest_worker_res: Option<[u32; 2]>,
     pub(crate) uitest_panel_w: Option<f32>,
+    /// `--uitest`: supersampling at rest is on for this step (`palette-browser-refining`), as it is
+    /// for a user; every other step does without (`accumulation_allowed`).
+    pub(crate) uitest_accum: bool,
     /// The supersampling the walk's `trap-phase-animating` screen replaced, put back by the next.
     pub(crate) uitest_held_aa: Option<u32>,
     /// The shader key the `formula-apply-async` step applied, so its record can check that the

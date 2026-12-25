@@ -944,6 +944,7 @@ impl FractadyneApp {
                 uitest_hold: None,
                 uitest_modifiers: egui::Modifiers::NONE,
                 uitest_sheet_budget: None,
+                uitest_accum: false,
                 uitest_sheet_hold: false,
                 uitest_zoom_angle: None,
                 soak,

@@ -81,6 +81,12 @@ detail is in the git history.
 
 Every change since 0.3.0, newest first:
 
+- **Palette and method previews no longer flash while the view refines.** At rest, a deep view is
+  calculated up to 24 times over to smooth its edges. The thumbnails of Browse palettes and Preview
+  methods could be drawn part-way through one of those, and went black, or half black, several times
+  before they settled. Now they are drawn only from a finished picture and keep it while the view
+  gets smoother. Opened part-way through, the palette browser shows its palettes as strips for the
+  moment until there is one.
 - **Help describes every coloring control.** Help ▸ Coloring & options listed the methods and
   effects of two releases ago. It now covers every coloring method, every choice for the inside,
   the palette's controls, relief, glow, edge shading and equipotential lines, in the words the
