@@ -145,7 +145,8 @@ impl crate::FractadyneApp {
             Screen::ShaderWait => self.uitest_shader_wait_view(),
             Screen::ShaderWaitDone => self.uitest_shader_wait_lens(),
             // One mass or mirror open at a time (stage B8).
-            Screen::MassesFolded | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader => {
+            Screen::MassesFolded | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader
+            | Screen::MassesDeleteMirror | Screen::MassesDeleteUnseen | Screen::MassesDeleteMass => {
                 self.uitest_masses_pick_setup(s);
             }
             // The distortion grid round a pull, a push and a swirl standing, on the home view.

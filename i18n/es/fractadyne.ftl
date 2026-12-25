@@ -1631,6 +1631,7 @@ help-shortcuts-keyboard = Teclado
 help-shortcuts-space = Zoom continuo para acercar / alejar
 help-shortcuts-undo = Deshacer vista
 help-shortcuts-redo = Rehacer vista
+help-shortcuts-delete = Quitar la masa, el espejo o la lente seleccionados
 help-shortcuts-minibrot = Buscar minibrot + acercarse a él (Newton-Raphson)
 help-shortcuts-autopilot = Piloto automático de zoom (se sumerge hacia el detalle; cualquier acción lo detiene)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

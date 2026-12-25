@@ -1614,6 +1614,7 @@ help-shortcuts-keyboard = 키보드
 help-shortcuts-space = 연속 확대 / 축소
 help-shortcuts-undo = 뷰 실행 취소
 help-shortcuts-redo = 뷰 다시 실행
+help-shortcuts-delete = 선택한 질량, 거울 또는 렌즈 제거
 help-shortcuts-minibrot = 미니브로트 찾기 + 확대(뉴턴-랩슨)
 help-shortcuts-autopilot = 자동 줌 자동 조종(디테일을 향해 다이브, 아무 입력이나 하면 멈춤)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

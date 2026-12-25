@@ -1615,6 +1615,7 @@ help-shortcuts-keyboard = キーボード
 help-shortcuts-space = 連続ズームイン/アウト
 help-shortcuts-undo = ビューを元に戻す
 help-shortcuts-redo = ビューをやり直す
+help-shortcuts-delete = 選択した質量・鏡・レンズを削除
 help-shortcuts-minibrot = ミニブロットを探してズーム（ニュートン・ラフソン法）
 help-shortcuts-autopilot = 自動ズームのオートパイロット（細部へ向かってダイブ。何か入力すると停止）
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

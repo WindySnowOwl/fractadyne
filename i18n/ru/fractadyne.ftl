@@ -1656,6 +1656,7 @@ help-shortcuts-keyboard = Клавиатура
 help-shortcuts-space = Непрерывное приближение / отдаление
 help-shortcuts-undo = Отменить изменение вида
 help-shortcuts-redo = Повторить изменение вида
+help-shortcuts-delete = Удалить выбранную массу, зеркало или линзу
 help-shortcuts-minibrot = Найти миниброт и приблизиться к нему (метод Ньютона — Рафсона)
 help-shortcuts-autopilot = Автопилот автоприближения (погружение к деталям; любое действие останавливает)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

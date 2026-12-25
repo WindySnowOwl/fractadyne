@@ -1614,6 +1614,7 @@ help-shortcuts-keyboard = Papan ketik
 help-shortcuts-space = Perbesar / perkecil berkelanjutan
 help-shortcuts-undo = Urungkan tampilan
 help-shortcuts-redo = Ulangi tampilan
+help-shortcuts-delete = Hapus massa, cermin, atau lensa yang dipilih
 help-shortcuts-minibrot = Temukan minibrot + zoom ke sana (Newton-Raphson)
 help-shortcuts-autopilot = Autopilot zoom otomatis (menyelam ke arah detail; masukan apa pun menghentikannya)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

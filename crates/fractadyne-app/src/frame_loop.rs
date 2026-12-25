@@ -868,6 +868,10 @@ impl eframe::App for FractadyneApp {
             if ctx.input(|i| i.key_pressed(egui::Key::M) && !i.modifiers.any()) {
                 self.find_minibrot(ctx);
             }
+            // Delete: remove the selected mass, mirror or lens.
+            if ctx.input(|i| i.key_pressed(egui::Key::Delete) && !i.modifiers.any()) {
+                self.delete_selected();
+            }
             // A: toggle the auto-zoom autopilot (single view only).
             if ctx.input(|i| i.key_pressed(egui::Key::A) && !i.modifiers.any()) && !self.dual {
                 self.toggle_autopilot(ctx);

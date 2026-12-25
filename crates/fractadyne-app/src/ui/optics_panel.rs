@@ -941,6 +941,28 @@ impl FractadyneApp {
         true
     }
 
+    /// Whether any of element `i` is inside a pane.
+    pub(crate) fn element_marker_in_view(&self, i: usize, julia_pane: bool) -> bool {
+        let pane = self.pane_px(julia_pane);
+        self.element_markers_shown(julia_pane)
+            && self.elements_shown().get(i).is_some_and(|e| {
+                screen_curve(e, pane, |q| self.screen_f64(pane, 1.0, julia_pane, q))
+                    .iter()
+                    .flat_map(|l| l.windows(2))
+                    .any(|s| egui::Rect::from_two_pos(s[0], s[1]).intersects(pane))
+            })
+    }
+
+    /// Take element `i` out, keeping the rest and the softness.
+    pub(crate) fn remove_element(&mut self, i: usize) {
+        let o = self.optics_now();
+        let mut list = o.list().to_vec();
+        if i < list.len() {
+            list.remove(i);
+            self.set_optics(Optics::new(list, o.softness()));
+        }
+    }
+
     /// Put element `i` as `e`, keeping the rest and the softness.
     fn put_element(&mut self, i: usize, e: Element) {
         let o = self.optics_now();
@@ -953,8 +975,8 @@ impl FractadyneApp {
 
     /// Draw the elements on `painter` (a pane's `rect`), under the masses' markers: each one's line on a
     /// dark edge, hatched on the side a one-way one lets through, a lens with arrowheads (out for one
-    /// that focuses, in for one that spreads), its handles and its letter; the one under the pointer or
-    /// being dragged in the accent color. While a tour plays, with its markers on, the elements alone,
+    /// that focuses, in for one that spreads), its handles and its letter; the selected one, and the one
+    /// under the pointer or being dragged, in the accent color (the selected one with a white edge). While a tour plays, with its markers on, the elements alone,
     /// larger and without handles, as its rendered frames have them.
     pub(crate) fn draw_element_markers(
         &self,
@@ -999,7 +1021,9 @@ impl FractadyneApp {
             self.elements_shown()
         };
         for (i, e) in list.iter().enumerate() {
-            let col = if hot == Some(i) {
+            let selected = !tour && self.masses_selected == Some(Pick::Element(i));
+            let white = egui::Color32::WHITE.gamma_multiply(marker_alpha(e));
+            let col = if hot == Some(i) || selected {
                 BRAND_ACCENT
             } else {
                 egui::Color32::WHITE
@@ -1019,8 +1043,16 @@ impl FractadyneApp {
                 let p = egui::pos2(q.0 as f32, q.1 as f32);
                 near.contains(p).then_some(p)
             };
+            // The selected one's on a white edge too: the accent color alone is lost on a picture of its
+            // own color (Ember's).
+            let edge = if selected { 2.0 } else { 0.0 };
             for l in &lines {
-                painter.add(egui::Shape::line(l.clone(), dark));
+                painter.add(egui::Shape::line(l.clone(), egui::Stroke::new(dark.width + edge, dark.color)));
+            }
+            if selected {
+                for l in &lines {
+                    painter.add(egui::Shape::line(l.clone(), egui::Stroke::new(LINE_W + edge, white)));
+                }
             }
             for l in lines {
                 painter.add(egui::Shape::line(l, stroke));
@@ -1033,12 +1065,18 @@ impl FractadyneApp {
             for q in [at(a), at(b)].into_iter().flatten() {
                 painter.circle_filled(
                     q,
-                    HANDLE_R + 1.0,
+                    HANDLE_R + 1.0 + edge / 2.0,
                     egui::Color32::from_black_alpha(EDGE_ALPHA),
                 );
+                if selected {
+                    painter.circle_stroke(q, HANDLE_R, egui::Stroke::new(1.0 + edge, white));
+                }
                 painter.circle_stroke(q, HANDLE_R, egui::Stroke::new(1.0_f32, col));
             }
             if let Some(q) = shape_point(e).and_then(at) {
+                if selected {
+                    painter.circle_filled(q, HANDLE_R + edge / 2.0, white);
+                }
                 painter.circle_filled(q, HANDLE_R, col);
             }
             // Beside the middle of the longest piece showing.
@@ -1059,7 +1097,7 @@ impl FractadyneApp {
                 egui::Align2::LEFT_BOTTOM,
                 letter(i),
                 egui::FontId::proportional(11.0),
-                col,
+                if selected { white } else { col },
             );
         }
     }

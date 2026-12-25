@@ -1631,6 +1631,7 @@ help-shortcuts-keyboard = Tastatur
 help-shortcuts-space = Dauerzoom hinein / heraus
 help-shortcuts-undo = Ansicht rückgängig
 help-shortcuts-redo = Ansicht wiederholen
+help-shortcuts-delete = Die ausgewählte Masse oder Linse oder den ausgewählten Spiegel entfernen
 help-shortcuts-minibrot = Minibrot finden + hinzoomen (Newton-Raphson)
 help-shortcuts-autopilot = Auto-Zoom-Autopilot (taucht auf Details zu; jede Eingabe hält ihn an)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

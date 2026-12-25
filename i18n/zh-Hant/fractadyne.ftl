@@ -1614,6 +1614,7 @@ help-shortcuts-keyboard = 鍵盤
 help-shortcuts-space = 連續放大／縮小
 help-shortcuts-undo = 復原畫面
 help-shortcuts-redo = 重做畫面
+help-shortcuts-delete = 移除選取的質量、鏡子或透鏡
 help-shortcuts-minibrot = 尋找迷你 Mandelbrot 並縮放至該處（Newton-Raphson）
 help-shortcuts-autopilot = 自動縮放的自動駕駛（朝細節下潛；任何輸入都會讓它停止）
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

@@ -525,6 +525,12 @@ enum Screen {
     MassesPickHeader,
     /// The mirror open, a click on its name: it folds, and none is open.
     MassesFoldHeader,
+    /// The mirror selected and on the view, its section closed, Delete pressed: it goes, and the rest stay.
+    MassesDeleteMirror,
+    /// The same with the view where neither mirror is: Delete removes nothing that cannot be seen.
+    MassesDeleteUnseen,
+    /// A click on a mass's marker, then Delete twice: that mass goes, and nothing after it.
+    MassesDeleteMass,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -2827,6 +2833,9 @@ fn build_steps() -> Vec<Step> {
         screen("masses-pick-marker", Screen::MassesPickMarker),
         screen("masses-pick-header", Screen::MassesPickHeader),
         screen("masses-fold-header", Screen::MassesFoldHeader),
+        screen("masses-delete-mirror", Screen::MassesDeleteMirror),
+        screen("masses-delete-unseen", Screen::MassesDeleteUnseen),
+        screen("masses-delete-mass", Screen::MassesDeleteMass),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -3032,6 +3041,9 @@ impl FractadyneApp {
                 | Screen::MassesPickMarker
                 | Screen::MassesPickHeader
                 | Screen::MassesFoldHeader
+                | Screen::MassesDeleteMirror
+                | Screen::MassesDeleteUnseen
+                | Screen::MassesDeleteMass
                 | Screen::WalkBackSmooth
                 | Screen::WalkBackTrap
                 | Screen::WalkBackAgain,
@@ -7518,6 +7530,12 @@ impl FractadyneApp {
                 .viewport
                 .complex_at_pixel_f64(f64::from(x0) * self.viewport.width_px, f64::from(y0) * self.viewport.height_px);
             vec![Mass { x, y, ..Mass::NEW }]
+        } else if matches!(s, Screen::MassesDeleteMass) {
+            // The clicked one second, so that a wrong number shows.
+            let (x, y) = self
+                .viewport
+                .complex_at_pixel_f64(f64::from(x0) * self.viewport.width_px, f64::from(y0) * self.viewport.height_px);
+            vec![new_mass(&[]), Mass { x, y, ..Mass::NEW }]
         } else {
             let mut l = Vec::new();
             for _ in 0..3 {
@@ -7536,11 +7554,41 @@ impl FractadyneApp {
         self.pointer.settle_t = [-1.0e9, -1.0e9];
         self.masses_selected = match s {
             Screen::MassesPickHeader => Some(Pick::Mass(0)),
-            Screen::MassesFoldHeader => Some(Pick::Element(0)),
+            Screen::MassesFoldHeader | Screen::MassesDeleteMirror | Screen::MassesDeleteUnseen => {
+                Some(Pick::Element(0))
+            }
             _ => None,
         };
         let mut q = std::collections::VecDeque::new();
-        if matches!(s, Screen::MassesPickMarker) {
+        if matches!(s, Screen::MassesDeleteMirror | Screen::MassesDeleteUnseen | Screen::MassesDeleteMass) {
+            if matches!(s, Screen::MassesDeleteMass) {
+                q.extend([ViewMove(x0, y0), ViewPress(x0, y0), ViewRelease(x0, y0), Gone]);
+            } else {
+                // Its rows closed, the marker alone shows it (not the panel: the view would change width
+                // under the next step's click).
+                self.harness.uitest_sections.get_or_insert_with(|| self.panel_sections.open.clone());
+                let key = crate::ui::command_palette::Section::Masses.key().to_string();
+                self.panel_sections.open.insert(key, false);
+                self.panel_sections.applied = false;
+            }
+            if matches!(s, Screen::MassesDeleteUnseen) {
+                let bf = |v| fractadyne_core::BigFloat::from_f64(v, 64);
+                self.viewport.set_center_mag(bf(0.3), bf(0.0), 4.0);
+            }
+            // Delete once the view (and the click) have been drawn, and again.
+            let keys = &mut self.harness.uitest_keys;
+            for _ in 0..2 {
+                keys.extend(std::iter::repeat_with(Vec::new).take(20));
+                keys.push_back(vec![egui::Event::Key {
+                    key: egui::Key::Delete,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+            }
+            keys.extend(std::iter::repeat_with(Vec::new).take(3));
+        } else if matches!(s, Screen::MassesPickMarker) {
             // The section closed: the click must open it.
             self.harness.uitest_sections.get_or_insert_with(|| self.panel_sections.open.clone());
             let key = crate::ui::command_palette::Section::Masses.key().to_string();
@@ -7558,6 +7606,42 @@ impl FractadyneApp {
             }
         }
         self.harness.uitest_pointer = q;
+    }
+
+    /// The `masses-delete-*` steps' check: which masses and mirrors are left once Delete was pressed
+    /// twice, and what is selected.
+    fn uitest_masses_delete_check(&self, s: Screen) -> Check {
+        use crate::ui::mass_pick::Pick;
+        use crate::ui::masses_panel::new_mass;
+        use fractadyne_core::optics::Kind;
+        let masses: Vec<(f64, f64)> =
+            self.masses.as_ref().map(|m| m.list().iter().map(|m| (m.x, m.y)).collect()).unwrap_or_default();
+        let kinds: Vec<Kind> = self.optics_now().list().iter().map(crate::ui::optics_panel::kind_of).collect();
+        let both = [Kind::Line, Kind::Lens];
+        let first = new_mass(&[]);
+        let (name, ok) = match s {
+            Screen::MassesDeleteMirror => (
+                "delete-removes-the-selected-mirror",
+                masses.len() == 3 && kinds == both[1..] && self.masses_selected.is_none(),
+            ),
+            Screen::MassesDeleteUnseen => (
+                "delete-leaves-a-mirror-that-cannot-be-seen",
+                masses.len() == 3 && kinds == both && self.masses_selected == Some(Pick::Element(0)),
+            ),
+            _ => (
+                "a-click-on-a-mass-and-delete-remove-it-alone",
+                masses == [(first.x, first.y)] && kinds == both && self.masses_selected.is_none(),
+            ),
+        };
+        let left = (self.harness.uitest_pointer.len(), self.harness.uitest_keys.len());
+        Check {
+            name: name.into(),
+            verdict: if ok && left == (0, 0) { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "masses at {masses:?}, mirrors and lenses {kinds:?}, selected {:?}; pointer and key frames not yet fed: {left:?}",
+                self.masses_selected
+            ),
+        }
     }
 
     /// Stage B8's checks: which rows the panel drew, against the selection the step should leave.
@@ -7792,6 +7876,7 @@ impl FractadyneApp {
             | Screen::MassMarkerDragDeep | Screen::ElementPanel | Screen::ElementDrag | Screen::ElementDragEnd
             | Screen::ElementDragShape | Screen::ElementDragDeep | Screen::MassesFolded
             | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader
+            | Screen::MassesDeleteMirror | Screen::MassesDeleteUnseen | Screen::MassesDeleteMass
             | Screen::MassGrid | Screen::MassTourMarkers | Screen::MassTourDual | Screen::MassTourOrbits
             | Screen::MassOrbitCursor | Screen::ElementOrbitCursor | Screen::ShaderWait
             | Screen::ShaderWaitDone | Screen::MassMotionEight
@@ -9228,6 +9313,12 @@ impl FractadyneApp {
         ) = step.kind
         {
             self.uitest_masses_pick_checks(s, ut, &mut checks);
+        }
+        if let StepKind::Screen(
+            s @ (Screen::MassesDeleteMirror | Screen::MassesDeleteUnseen | Screen::MassesDeleteMass),
+        ) = step.kind
+        {
+            checks.push(self.uitest_masses_delete_check(s));
         }
         // Stage A3: the click on its title opened the menu, whose items the bar drew this frame.
         if let StepKind::Screen(Screen::Menu(i)) = step.kind {

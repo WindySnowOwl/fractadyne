@@ -1622,6 +1622,7 @@ help-shortcuts-keyboard = Klavye
 help-shortcuts-space = Sürekli yakınlaştırma / uzaklaştırma
 help-shortcuts-undo = Görünümü geri al
 help-shortcuts-redo = Görünümü yinele
+help-shortcuts-delete = Seçili kütleyi, aynayı ya da merceği kaldır
 help-shortcuts-minibrot = Minibrot bul + yakınlaştır (Newton-Raphson)
 help-shortcuts-autopilot = Otomatik yakınlaştırma otopilotu (ayrıntıya doğru dalar; herhangi bir girdi durdurur)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

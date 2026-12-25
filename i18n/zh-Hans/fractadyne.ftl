@@ -1615,6 +1615,7 @@ help-shortcuts-keyboard = 键盘
 help-shortcuts-space = 连续放大 / 缩小
 help-shortcuts-undo = 撤销视图
 help-shortcuts-redo = 重做视图
+help-shortcuts-delete = 移除所选的质量、镜子或透镜
 help-shortcuts-minibrot = 查找并缩放到迷你 Mandelbrot（牛顿-拉弗森法）
 help-shortcuts-autopilot = 自动缩放的自动巡航（朝细节深入；任何输入都会使其停止）
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

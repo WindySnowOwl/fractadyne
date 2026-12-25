@@ -656,6 +656,7 @@ pub(crate) fn help_shortcuts(ui: &mut egui::Ui) {
     help_kv(ui, "Space / Shift+Space", &tr!(help_shortcuts_space));
     help_kv(ui, "Backspace", &tr!(help_shortcuts_undo));
     help_kv(ui, "Shift+Backspace / Ctrl+Y", &tr!(help_shortcuts_redo));
+    help_kv(ui, "Delete", &tr!(help_shortcuts_delete));
     help_kv(ui, "M", &tr!(help_shortcuts_minibrot));
     help_kv(ui, "A", &tr!(help_shortcuts_autopilot));
     help_kv(ui, "B", &tr!(help_shortcuts_live_panel));

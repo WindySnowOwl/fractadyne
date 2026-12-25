@@ -361,6 +361,7 @@ or internal cross-checks):
 | `[` / `]`                 | Turn the view 15° counterclockwise / clockwise (1° with Shift)           |
 | Hold Space / Shift+Space  | Zoom in / out continuously                                               |
 | Backspace or Ctrl+Z       | Undo the view (Ctrl+Y or Shift+Backspace: redo)                          |
+| Delete                    | Remove the selected mass, mirror or lens                                 |
 | **Ctrl+P**                | Find a command, fractal, coloring, palette, place, setting or Help topic |
 | **A**                     | Auto-zoom                                                                |
 | **M**                     | Find the nearest minibrot and zoom to it                                 |

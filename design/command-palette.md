@@ -740,6 +740,12 @@ names none; a header click opens or folds), the header's fold arrow and name, an
   the pane's own click steps aside: click-to-zoom in either view, and the dual view's Julia point on
   the left pane. A drag still drags.
 - Help's masses and mirrors paragraphs say a click shows the settings.
+- **Delete removes the selected one** (the user, 2026-12-25; `delete_selected`), as its row's button does.
+  Its marker is in the accent color with a white edge while it is selected (the color alone was lost on
+  Ember), and only one that can be seen is removed
+  (`selection_shown`: its rows open, or its marker on a pane): nothing brings it back, and the selection
+  outlives the panel and a pan. Walk steps `masses-delete-mirror`, `masses-delete-unseen` and
+  `masses-delete-mass`.
 
 Walk steps: `masses-folded` (three masses, two mirrors, none open: headers alone), `masses-pick-marker`
 (click-to-zoom on, the section closed: the click opens the mass's rows and the view stays),

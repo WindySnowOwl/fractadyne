@@ -1648,6 +1648,7 @@ help-shortcuts-keyboard = Keyboard
 help-shortcuts-space = Continuous zoom in / out
 help-shortcuts-undo = Undo view
 help-shortcuts-redo = Redo view
+help-shortcuts-delete = Remove the selected mass, mirror or lens
 help-shortcuts-minibrot = Find minibrot + zoom to it (Newton-Raphson)
 help-shortcuts-autopilot = Auto-zoom autopilot (dive toward detail; any input stops)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

@@ -1678,6 +1678,7 @@ help-shortcuts-keyboard = Klawiatura
 help-shortcuts-space = Ciągłe przybliżanie / oddalanie
 help-shortcuts-undo = Cofnij widok
 help-shortcuts-redo = Ponów widok
+help-shortcuts-delete = Usuń zaznaczoną masę, lustro lub soczewkę
 help-shortcuts-minibrot = Znajdź minibrot i przybliż do niego (Newton-Raphson)
 help-shortcuts-autopilot = Autopilot autozoomu (zanurzanie w stronę szczegółów; każda czynność go zatrzymuje)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.

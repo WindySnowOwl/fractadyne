@@ -81,6 +81,10 @@ detail is in the git history.
 
 Every change since 0.3.0, newest first:
 
+- **Delete removes the selected mass, mirror or lens.** Click its marker on the view, or open its
+  settings in the Controls panel, and press Delete. The selected one's marker is now highlighted, so
+  you can see which one goes. Delete does nothing while you type in a field, or when the selected one
+  isn't on screen.
 - **The window no longer freezes while graphics shaders are prepared.** The first time a view needs
   a shader, such as for a mirror or lens zoomed past about 15,000×, the graphics driver can take a
   minute to prepare it, and the window stopped responding until it was done. Now the last picture
