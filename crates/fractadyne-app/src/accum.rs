@@ -24,6 +24,10 @@ pub(crate) const ACCUM_LINE_GAP_MS: u64 = 5000;
 /// this means the reading is not coming, and waiting longer would leave the view unaveraged.
 pub(crate) const ACCUM_DECIDE_WAIT_FRAMES: u32 = 120;
 
+/// The longest a run holds its next sample back for thumbnails that are out of date, in ms
+/// (`accum_waits_for_thumbnails`). All 190 of the palette browser's take an RTX 3070 about 0.1 s.
+pub(crate) const ACCUM_THUMBS_WAIT_MS: u64 = 1000;
+
 /// What a run that is due still waits for (`accum_inputs_pending`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum AccumWait {
@@ -181,10 +185,10 @@ impl FractadyneApp {
             // single view drove accumulation (2026-09-15) their settled depths would have
             // accumulated and moved their baselines. `--shot` is the one exception — it exists to
             // capture the converged, de-speckled result and its gate waits for convergence.
-            && (!launched_as_task() || self.harness.shot.is_some() || self.zoomtest_settling())
+            && (!launched_as_task() || self.harness.shot.is_some() || self.zoomtest_settling() || self.harness.uitest_accum)
             && self.playback.is_none()
             && !self.autopilot.active
-            && !self.uitest_active()
+            && (!self.uitest_active() || self.harness.uitest_accum)
             && !self.render_cli.run
             && self.render_cli.tour.is_none()
             && !self.selftest.run
@@ -408,6 +412,7 @@ impl FractadyneApp {
             self.perf.accum_count[view] = 0;
             self.perf.accum_goal[view] = accum_target();
             self.perf.accum_begin_ms[view] = diag::elapsed_ms();
+            self.perf.accum_thumbs_since[view] = None;
             self.perf.accum_folds_checked[view] = false;
             self.perf.accum_committed[view] = false;
             self.perf.accum_jitter[view] = [0.0, 0.0];
@@ -463,6 +468,8 @@ impl FractadyneApp {
             // the held reprojection of the pre-pan frame with the new view's first tiles over it.
             cmd.commit = true;
             cmd.reset = count == 0;
+        } else if self.accum_waits_for_thumbnails(view) {
+            self.schedule_repaint(ctx);
         } else if let Some(index) = self.accum_take_index(view) {
             // Folded — advance to the next sample: re-arm the settle grid at the next jitter.
             // (One GPU: `index == count`, the sequence it always took.)
@@ -500,6 +507,19 @@ impl FractadyneApp {
             self.dispatch_worker_sample(view);
         }
         self.perf.accum_cmd[view] = cmd;
+    }
+
+    /// Whether view `view`'s next sample waits for the thumbnails that are out of date: they are drawn
+    /// from this one, whole now, and the next sample's first pass draws over it. At most
+    /// [`ACCUM_THUMBS_WAIT_MS`], so a card slow to draw them doesn't hold the run up.
+    fn accum_waits_for_thumbnails(&mut self, view: usize) -> bool {
+        if !self.thumbnails_due(view) {
+            self.perf.accum_thumbs_since[view] = None;
+            return false;
+        }
+        let now = diag::elapsed_ms();
+        let since = *self.perf.accum_thumbs_since[view].get_or_insert(now);
+        now.saturating_sub(since) < ACCUM_THUMBS_WAIT_MS
     }
 
     /// The next supersampling sample index for view `view` (a given-back one first), or `None` when

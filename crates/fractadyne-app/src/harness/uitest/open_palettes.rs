@@ -233,6 +233,14 @@ impl crate::FractadyneApp {
             }
             // The view stays as the live step before left it: only the browser opens.
             Screen::PaletteBrowserDeep => self.palette_browser.open_for(crate::ui::palette_browser::BrowserTarget::Outside),
+            Screen::PaletteBrowserRefining => {
+                // The browser opens later, over the view as it refines (`uitest_watch_sheet`).
+                self.uitest_refining_view(ctx, 60_000);
+            }
+            Screen::MethodSheetRefining => {
+                self.uitest_refining_view(ctx, 50_000);
+                self.method_sheet.open = true;
+            }
             Screen::PaletteBrowser | Screen::PaletteBrowserTags => {
                 self.coloring.use_custom_palette = false;
                 self.coloring.use_duotone = false;

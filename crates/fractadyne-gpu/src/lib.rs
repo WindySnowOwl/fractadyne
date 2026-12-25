@@ -209,9 +209,12 @@ struct ViewResources {
     /// The coloring hook ([`color_hook`]) that frame was colored through, by its key, if any: the
     /// thumbnails color through it too.
     last_hook: Option<u64>,
-    /// How many times a pass has written this view's iteration texture: what tells the palette
-    /// browser its thumbnails are out of date (`atlas::view_writes`).
+    /// How many times a pass has written this view's iteration texture.
     writes: u64,
+    /// Which picture the texture last held whole, and whether it holds it still: what tells the
+    /// palette browser and the method sheet that their thumbnails are out of date, and when they
+    /// can be drawn again (`atlas::view_picture`).
+    picture: ViewPicture,
     /// The iteration texture holds a real render (set after the first iterate, cleared on resize).
     /// Reprojection needs this rather than `last_iter_key.is_some()`: the key is cleared whenever a
     /// new orbit is uploaded, but the texture still holds the last good frame — so a freeze can
@@ -741,6 +744,7 @@ pub use shader_variants::*;
 
 mod layouts;
 pub(crate) use layouts::*;
+pub use layouts::ViewPicture;
 
 impl Renderer {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, target_format: wgpu::TextureFormat) -> Self {
@@ -977,6 +981,7 @@ impl ViewResources {
             last_cu: None,
             last_hook: None,
             writes: 0,
+            picture: ViewPicture::default(),
             rendered: false,
             last_orbit_id: u64::MAX,
             fold_cache: None,

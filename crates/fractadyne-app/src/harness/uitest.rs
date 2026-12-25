@@ -305,6 +305,11 @@ enum Screen {
     /// The browser over the deep view the step before left (1e12×, perturbation): its thumbnails are
     /// THAT view recolored, so a deep view's structure shows in every palette.
     PaletteBrowserDeep,
+    /// The browser opened over a deep view part-way through a supersampling sample, each several
+    /// passes: no thumbnail may show a half-drawn sample (`uitest/sheet_watch.rs`).
+    PaletteBrowserRefining,
+    /// The method sheet over the same view at another iteration limit, open from its first frame.
+    MethodSheetRefining,
     /// The same list opened with Holi chosen, a holiday palette below the list's first screenful:
     /// it opens scrolled to Holi, with the "Holidays" heading above the holiday palettes.
     PaletteDropdownHolidays,
@@ -1290,6 +1295,7 @@ mod open_masses;
 mod open_coloring;
 mod open_traps;
 mod open_palettes;
+mod sheet_watch;
 
 /// A value refresh's picture on screen while the values moved (stage 3): its formula, its resolution,
 /// the frame its capture was asked on, the screenshot, the grid and color that frame was drawn with,
@@ -1958,6 +1964,8 @@ pub(crate) struct UiTest {
     tour_seen: Option<TourSeen>,
     /// A `formula-slider-*long` step: its drag has not begun (it waits for the first picture too).
     long_drag: bool,
+    /// `palette-browser-refining`, `method-sheet-refining`: the pictures one thumbnail has shown.
+    sheet_watch: Option<sheet_watch::SheetWatch>,
 }
 
 /// Where a walk records that it started, and then that it finished.
@@ -2049,6 +2057,7 @@ impl UiTest {
             tour_text: None,
             tour_seen: None,
             long_drag: false,
+            sheet_watch: None,
         }
     }
 }
@@ -2533,6 +2542,8 @@ fn build_steps() -> Vec<Step> {
         live("live-df32-1e6", 6.0),
         live("live-df32-1e12", 12.0),
         screen("palette-browser-deep", Screen::PaletteBrowserDeep),
+        screen("palette-browser-refining", Screen::PaletteBrowserRefining),
+        screen("method-sheet-refining", Screen::MethodSheetRefining),
         live("live-floatexp-1e30", 30.0),
         // --- window sizing: the status bar wraps to a 2nd line when narrow (by design) but must
         //     stay stable at a fixed width (a waver between one and two lines = a repaint storm) ---
@@ -2860,6 +2871,9 @@ impl FractadyneApp {
             if let Some((.., trips)) = ut.pane_closed.as_mut() {
                 *trips = self.perf.starve_trips;
             }
+        } else if matches!(step.kind, StepKind::Screen(Screen::PaletteBrowserRefining | Screen::MethodSheetRefining)) {
+            let c = &self.render_cfg;
+            ut.restore_render.get_or_insert((c.auto_iter, c.max_iter, c.aa));
         } else if let Some((auto, iter, aa)) = ut.restore_render.take() {
             (self.render_cfg.auto_iter, self.render_cfg.max_iter, self.render_cfg.aa) = (auto, iter, aa);
             self.set_show_mode(crate::ShowMode::Set);
@@ -2875,6 +2889,9 @@ impl FractadyneApp {
             self.stop_playback();
         }
         self.uitest_apply(ctx, &step);
+        let refining = matches!(step.kind, StepKind::Screen(Screen::PaletteBrowserRefining | Screen::MethodSheetRefining));
+        self.harness.uitest_accum = refining;
+        ut.sheet_watch = refining.then(Default::default);
         ut.tour_seen = None;
         ut.tour_text = match step.kind {
             StepKind::Screen(Screen::TourValuesHome) => Some(uitest_values_tour(false)),
@@ -2930,6 +2947,8 @@ impl FractadyneApp {
                     | Screen::PaletteDropdownCollections
                     | Screen::PaletteBrowser
                     | Screen::PaletteBrowserTags
+                    | Screen::PaletteBrowserRefining
+                    | Screen::MethodSheetRefining
                     | Screen::PalettePreview
                     | Screen::PalettePreviewRevert
                     | Screen::PaletteEditCurrent
@@ -3054,6 +3073,8 @@ impl FractadyneApp {
                 | Screen::PaletteBrowserDualJulia
                 | Screen::InsidePaletteBrowser,
             ) => (250u64, 20_000u64),
+            // Its view's samples, several passes each.
+            StepKind::Screen(Screen::PaletteBrowserRefining | Screen::MethodSheetRefining) => (500u64, 60_000u64),
             // Its view's reference and picture, then a device of its own and eleven pictures.
             StepKind::Screen(Screen::TrapTailFit) => (500u64, 60_000u64),
             StepKind::Screen(
@@ -3218,6 +3239,9 @@ impl FractadyneApp {
             ctx.request_repaint();
             ut.settle_until = now + std::time::Duration::from_millis(400);
         }
+        if let Some(w) = ut.sheet_watch.as_mut() {
+            self.uitest_watch_sheet(w);
+        }
         let deep_values = deep_value_step(&ut.steps[ut.idx].kind);
         if let Some(seen) = ut.tour_seen.as_mut() {
             self.uitest_watch_tour(seen, now);
@@ -3294,6 +3318,7 @@ impl FractadyneApp {
             // The thumbnails of both windows, drawn a few at a time.
             || self.browser_filling()
             || self.method_sheet_filling()
+            || ut.sheet_watch.as_ref().is_some_and(|w| self.uitest_refining(w))
             // The steps before `method-sheet-preview`: their view drawn below its full size,
             // which a redraw at full size follows.
             || (matches!(ut.steps[ut.idx].kind, StepKind::Screen(Screen::MethodSheetDeep | Screen::MethodSheetDeepTriangle))
@@ -7771,7 +7796,8 @@ impl FractadyneApp {
             | Screen::ColorHookError | Screen::ColorHookTurnedOff | Screen::PaletteScaleLinear
             | Screen::PaletteScale | Screen::PaletteWrapSteps | Screen::Equalize | Screen::PaletteAdjust
             | Screen::PaletteOklab | Screen::PaletteEditor | Screen::PaletteEditorRing | Screen::ColorPicker
-            | Screen::PaletteBrowserDeep | Screen::PaletteBrowser | Screen::PaletteBrowserTags
+            | Screen::PaletteBrowserDeep | Screen::PaletteBrowserRefining | Screen::MethodSheetRefining
+            | Screen::PaletteBrowser | Screen::PaletteBrowserTags
             | Screen::PaletteDropdown | Screen::PaletteDropdownHolidays | Screen::PaletteDropdownCollections
             | Screen::PalettePreview | Screen::PalettePreviewRevert | Screen::PaletteEditCurrent
             | Screen::PaletteEditCancel => self.open_palettes(ctx, s),
@@ -9770,6 +9796,11 @@ impl FractadyneApp {
                 }
                 None => Check { name: "sheet-cell-is-the-view".into(), verdict: Verdict::Fail, detail: "the probe atlas was not drawn or read".into() },
             });
+        }
+
+        // ---- the palette browser and the method sheet while their view refines: no half-drawn thumbnail ----
+        if let Some(w) = ut.sheet_watch.as_ref() {
+            checks.push(self.uitest_sheet_watch_check(w, &ut.out_dir));
         }
 
         // ---- the palette browser in the dual view: an atlas for each pane it shows ----

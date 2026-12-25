@@ -903,6 +903,9 @@ pub(crate) struct Perf {
     /// (`diag::elapsed_ms`; the begin line's note).
     pub(crate) accum_gate_wait: [u32; 2],
     pub(crate) accum_gate_since: [Option<u64>; 2],
+    /// When a run began to hold its next sample back for the thumbnails drawn from this one
+    /// (`accum_waits_for_thumbnails`, `diag::elapsed_ms`), until they are done.
+    pub(crate) accum_thumbs_since: [Option<u64>; 2],
     /// What sample 0's iterate read beyond the view (mode, caps, orbit, series, BLA): the run's
     /// inputs, and the worker's template. A later fold that read others mixes two renders into the
     /// average; `accum_confirm` says so, once per run (`accum_key_warned`).
@@ -1754,6 +1757,7 @@ impl Default for Perf {
             accum_due: [false, false],
             accum_gate_wait: [0, 0],
             accum_gate_since: [None, None],
+            accum_thumbs_since: [None, None],
             accum_key: [String::new(), String::new()],
             accum_key_warned: [false, false],
             accum_gpu_folds: Default::default(),

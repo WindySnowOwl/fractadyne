@@ -172,6 +172,27 @@ pub(crate) fn pixels_after_pass(prev: Option<u64>, view_stamp: u64, whole_frame:
     }
 }
 
+/// What a view's iteration texture holds, for what is drawn from it beside the view (the palette
+/// browser's and the method sheet's thumbnails).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ViewPicture {
+    /// Which picture it last held whole, from 1; 0 before any. Another supersampling sample is the
+    /// same picture.
+    pub id: u64,
+    /// It holds that picture now. Otherwise a pass has begun to draw over it: a walk's texture
+    /// shows only what has escaped so far, and the rest in the inside's color.
+    pub whole: bool,
+}
+
+impl ViewPicture {
+    /// After a pass that leaves the texture `whole` or not, of supersampling sample `sample` (0:
+    /// the picture itself).
+    pub(crate) fn after_pass(self, whole: bool, sample: u32) -> Self {
+        let new = whole && (sample == 0 || self.id == 0);
+        ViewPicture { id: self.id + u64::from(new), whole }
+    }
+}
+
 /// Does the display serve the hold snapshot? Only while the app asks for it (`display_hold`), the app
 /// verified it as a picture (`hold_verified`), and a snapshot exists whose pixels were the view the app
 /// named for them (`stamp_ok`: `None` = no snapshot). Otherwise the display shows the live texture. The ONE
@@ -200,6 +221,9 @@ mod resume_state_tests;
 #[cfg(test)]
 #[path = "../tests/unit/layouts/hold_gate_tests.rs"]
 mod hold_gate_tests;
+#[cfg(test)]
+#[path = "../tests/unit/layouts/view_picture_tests.rs"]
+mod view_picture_tests;
 
 /// Bind-group layout for the progressive-SSAA **accumulate** pass (`fs_accum`): the running-mean
 /// uniform (0), this frame's freshly-shaded color (1), and the previous running average (2).

@@ -186,7 +186,7 @@ pub(crate) struct MethodSheet {
 /// Everything a drawn atlas depends on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct SheetKey {
-    writes: u64,
+    picture: u64,
     colouring: u64,
     cells: u64,
     cell: [u32; 2],
@@ -261,6 +261,26 @@ impl crate::FractadyneApp {
         !matches!(self.fractal, crate::FractalKind::Life | crate::FractalKind::LSystem)
     }
 
+    /// Whether the sheet has recolor cells to draw now ([`Self::thumbnails_due`]).
+    pub(crate) fn method_sheet_due(&self, now: u64) -> bool {
+        let m = &self.method_sheet;
+        m.open && m.atlas.is_some() && m.fill.due(&m.on_screen, now)
+    }
+
+    /// For the UI test: the cell of the coloring in use as the atlas holds it now, up to date or
+    /// not: which cell it is, its size and RGBA8 texels.
+    pub(crate) fn method_cell_in_use(&self) -> Option<usize> {
+        let c = self.sheet_cell_in_use();
+        self.method_sheet.atlas_cells.iter().position(|x| *x == c)
+    }
+
+    /// For the UI test: recolor cell `k` as the atlas holds it now, up to date or not: its size
+    /// and RGBA8 texels.
+    pub(crate) fn method_cell(&self, k: usize) -> Option<([u32; 2], Vec<u8>)> {
+        let (rs, a) = (self.render_state.as_ref()?, self.method_sheet.atlas.as_ref()?);
+        Some((a.cell, atlas::read_cell(rs, a, k)?))
+    }
+
     /// Whether recolor cells are still being drawn.
     pub(crate) fn method_sheet_filling(&self) -> bool {
         let m = &self.method_sheet;
@@ -278,14 +298,20 @@ impl crate::FractadyneApp {
             self.method_sheet.drawn_for = None;
             return;
         }
-        self.begin_method_round(ctx, &rs, plan);
+        let Some((picture, working)) = self.sheet_source(&rs, 0) else { return };
+        let ready = self.method_sheet.fill.ready(picture.whole, working);
+        if ready || self.method_sheet.atlas.is_none() {
+            self.begin_method_round(ctx, &rs, plan, picture.id);
+        }
         let now = crate::app_micros();
-        if !self.thumbnails_out(&rs.device) {
+        if ready && !self.thumbnails_out(&rs.device) {
             self.draw_method_batch(&rs, now);
         }
         let m = &self.method_sheet;
-        if m.atlas.is_some() {
+        if m.atlas.is_some() && ready {
             m.fill.keep_going(&m.on_screen, now, ctx);
+        } else if self.method_sheet_due(now) {
+            crate::diag::repaint_after(ctx, crate::ui::palette_browser::NOT_WHOLE_POLL);
         }
     }
 
@@ -296,8 +322,8 @@ impl crate::FractadyneApp {
         ctx: &egui::Context,
         rs: &eframe::egui_wgpu::RenderState,
         plan: &[(MethodGroup, Vec<(SheetCell, CellSource)>)],
+        picture: u64,
     ) {
-        let Some(writes) = atlas::view_writes(rs, 0) else { return };
         let recolor: Vec<SheetCell> =
             plan.iter().flat_map(|(_, cs)| cs.iter()).filter(|(_, s)| *s == CellSource::Recolor).map(|(c, _)| *c).collect();
         let cells_sig = {
@@ -312,7 +338,7 @@ impl crate::FractadyneApp {
             h.finish()
         };
         let cell = self.sheet_cell_size();
-        let key = SheetKey { writes, colouring: self.accum_color_sig(0), cells: cells_sig, cell };
+        let key = SheetKey { picture, colouring: self.accum_color_sig(0), cells: cells_sig, cell };
         let last = self.method_sheet.drawn_for;
         if last == Some(key) {
             return;
@@ -447,7 +473,7 @@ impl crate::FractadyneApp {
             .show(ctx, |ui| {
                 // A picker, for the hover preview: reported every frame the window draws.
                 self.method_sheet.preview.picker_open();
-                if !self.sheet_can_draw() || self.method_sheet.atlas.is_none() {
+                if !self.sheet_can_draw() || self.method_sheet.atlas.is_none() || self.method_sheet.fill.undrawn() {
                     ui.label(egui::RichText::new(tr!(method_sheet_no_view)).weak().small());
                 }
                 egui::ScrollArea::vertical()

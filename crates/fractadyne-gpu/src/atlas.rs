@@ -465,10 +465,10 @@ pub fn cell_texels(rs: &egui_wgpu::RenderState, view_id: u32, cell: [u32; 2]) ->
     u64::from(taps) * u64::from(cell[0]) * u64::from(cell[1])
 }
 
-/// How many times view `view_id`'s iteration texture has been written: a thumbnail drawn at one
-/// count is out of date at another. `None` before the view's first frame.
-pub fn view_writes(rs: &egui_wgpu::RenderState, view_id: u32) -> Option<u64> {
+/// The picture view `view_id`'s iteration texture holds: a thumbnail drawn of one is out of date at
+/// another, and none should be drawn while it is not whole. `None` before the view's first frame.
+pub fn view_picture(rs: &egui_wgpu::RenderState, view_id: u32) -> Option<crate::ViewPicture> {
     let guard = rs.renderer.read();
     let v = guard.callback_resources.get::<Renderer>()?.views.get(&view_id)?;
-    v.rendered.then_some(v.writes)
+    v.rendered.then_some(v.picture)
 }

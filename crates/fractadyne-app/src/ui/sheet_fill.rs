@@ -20,7 +20,13 @@
 //! should a smaller batch be much quicker, since its cells read what the others in it read: on an
 //! RTX 3070 at 7 times supersampling a cell took about 5 ms where each was drawn whole, and 0.4 ms
 //! where 190 were drawn in strips (a small batch was not timed by itself).
-
+//!
+//! ⭐**Only from a whole picture** ([`SheetFill::ready`]). A view at rest is calculated again for
+//! every supersampling sample, and part-way through a sample its texture holds only what has escaped
+//! so far, on the inside's color. The view shows the running average meanwhile; thumbnails drawn then
+//! went black, once for each sample (user, 2026-12-25). So they keep what they show until the
+//! texture is whole again (`atlas::view_picture`), and another sample of the same picture draws
+//! none of them again.
 //!
 //! ⛔**A batch's time is mostly not the batch's.** A batch is seen to be back only as a frame starts,
 //! and frames can be slow with the card idle: PLUTO's RTX 3070 draws them in threes, two at once and
@@ -54,6 +60,12 @@ pub(crate) const REST: u64 = 10;
 /// no more of those cells until a batch comes back soon or a new round begins.
 pub(crate) const MAX_LATE: u32 = 4;
 
+/// A texture that is not whole, of a view that has had nothing left to do for this many frames in a
+/// row, is what the view shows and stays so: thumbnails are drawn from it ([`SheetFill::ready`]).
+pub(crate) const IDLE_FRAMES: u32 = 10;
+/// After this many frames in a row without a whole picture, a sheet with no thumbnail yet says so.
+pub(crate) const UNDRAWN_FRAMES: u32 = 30;
+
 /// The drawing of one sheet.
 #[derive(Default)]
 pub(crate) struct SheetFill {
@@ -72,6 +84,10 @@ pub(crate) struct SheetFill {
     rest_until: u64,
     late: u32,
     flight: Option<Flight>,
+    /// Frames in a row the view has had no whole picture, and those of them it had nothing to do
+    /// ([`Self::ready`]).
+    waited: u32,
+    idle: u32,
 }
 
 /// A batch that was sent.
@@ -97,6 +113,7 @@ impl SheetFill {
         self.round += 1;
         if !keep || self.drawn.len() != count {
             self.drawn = vec![0; count];
+            self.waited = 0;
         }
         self.first = first_batch(texels);
         self.batch = self.first;
@@ -110,6 +127,21 @@ impl SheetFill {
     pub(crate) fn changed(&mut self, texels: u64) {
         self.first = first_batch(texels);
         self.changed = true;
+    }
+
+    /// Whether thumbnails may be drawn from the view's texture this frame. `whole`: it holds a whole
+    /// picture. `working`: the view has passes or a reference still to come. Call it once a frame.
+    ///
+    /// ⚠One frame with nothing left to do says nothing: the last pass of a walk can be on its way.
+    pub(crate) fn ready(&mut self, whole: bool, working: bool) -> bool {
+        self.waited = if whole { 0 } else { self.waited.saturating_add(1) };
+        self.idle = if whole || working { 0 } else { self.idle.saturating_add(1) };
+        whole || self.idle >= IDLE_FRAMES
+    }
+
+    /// Whether no thumbnail has been drawn, and not for want of a frame or two.
+    pub(crate) fn undrawn(&self) -> bool {
+        self.waited >= UNDRAWN_FRAMES && self.drawn.iter().all(|r| *r == 0)
     }
 
     /// Whether a batch was sent that has not been taken in by [`Self::waiting`].
@@ -149,6 +181,12 @@ impl SheetFill {
         self.drawn.get(k).is_some_and(|r| *r != self.round)
     }
 
+    /// The round cell `k` was last drawn in, 0 if never: for the UI test, which reads a cell each
+    /// time it is drawn again.
+    pub(crate) fn drawn_in(&self, k: usize) -> u32 {
+        self.drawn.get(k).copied().unwrap_or(0)
+    }
+
     /// Whether cell `k` was drawn this round.
     pub(crate) fn current(&self, k: usize) -> bool {
         self.drawn.get(k).is_some_and(|r| *r == self.round)
@@ -166,13 +204,21 @@ impl SheetFill {
     }
 
     /// The cells of the next batch at `now`: the ones of `on_screen` that are out of date, then,
-    /// unless they are to wait ([`Self::rest`]), the others. Empty when there is none to draw now.
+    /// unless they are to wait ([`Self::rest`]), the others. The longest out of date first, so a
+    /// round cut short by the next leaves out other cells each time. Empty when there is none to
+    /// draw now.
     pub(crate) fn next(&self, on_screen: &[usize], now: u64) -> Vec<usize> {
         let most = if self.changed { self.first } else { self.batch };
-        let mut cells: Vec<usize> = on_screen.iter().copied().filter(|k| self.stale(*k)).take(most).collect();
+        let oldest = |mut ks: Vec<usize>, n: usize| {
+            ks.sort_by_key(|k| self.drawn[*k]);
+            ks.truncate(n);
+            ks
+        };
+        let mut cells = oldest(on_screen.iter().copied().filter(|k| self.stale(*k)).collect(), most);
         if self.rest(now) == Some(0) {
+            let others = (0..self.drawn.len()).filter(|k| self.stale(*k) && !on_screen.contains(k)).collect();
             let room = most - cells.len();
-            cells.extend((0..self.drawn.len()).filter(|k| self.stale(*k) && !on_screen.contains(k)).take(room));
+            cells.extend(oldest(others, room));
         }
         cells
     }
@@ -203,10 +249,15 @@ impl SheetFill {
         self.is_out() || self.wants(on_screen) || others
     }
 
+    /// Whether a batch is out or can be sent now.
+    pub(crate) fn due(&self, on_screen: &[usize], now: u64) -> bool {
+        self.is_out() || !self.next(on_screen, now).is_empty()
+    }
+
     /// Asks `ctx` for the frame that has something to do here, if any: the next one, or the one
     /// after the rest.
     pub(crate) fn keep_going(&self, on_screen: &[usize], now: u64, ctx: &egui::Context) {
-        if self.is_out() || !self.next(on_screen, now).is_empty() {
+        if self.due(on_screen, now) {
             ctx.request_repaint();
         } else if let (true, Some(us)) = (self.busy(on_screen), self.rest(now)) {
             crate::diag::repaint_after(ctx, std::time::Duration::from_micros(us));
@@ -215,6 +266,20 @@ impl SheetFill {
 }
 
 impl crate::FractadyneApp {
+    /// The picture view `v`'s texture holds, and whether it is whole or the view still has passes or
+    /// a reference to come: what [`SheetFill::ready`] asks. `None` before the view's first frame.
+    pub(crate) fn sheet_source(&self, rs: &eframe::egui_wgpu::RenderState, v: usize) -> Option<(fractadyne_gpu::ViewPicture, bool)> {
+        let p = &self.perf;
+        let working = p.tile_pending[v] || p.chunk_pending[v] || self.recompute_rx[v].is_some();
+        Some((fractadyne_gpu::atlas::view_picture(rs, v as u32)?, working))
+    }
+
+    /// Whether either window has thumbnails of view `v` to draw now, or a batch of them out.
+    pub(crate) fn thumbnails_due(&self, v: usize) -> bool {
+        let now = crate::app_micros();
+        self.browser_due(v, now) || (v == 0 && self.method_sheet_due(now))
+    }
+
     /// Whether a batch of thumbnails, either window's, is still out: there is one at a time.
     pub(crate) fn thumbnails_out(&mut self, device: &eframe::wgpu::Device) -> bool {
         let fills = || self.palette_browser.fill.iter().chain([&self.method_sheet.fill]);
