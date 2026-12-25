@@ -431,6 +431,24 @@ pub(crate) struct PresentInputs {
     /// `tunables::JUMP_MAP_WAIT_S` of the compose ending).
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) await_map: bool,
+    /// A settle grid is drawing over a picture so coarse that its tiles show as they land
+    /// ([`tiles_show_live`]).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) tiles_live: bool,
+}
+
+/// ⭐Whether a settle grid's tiles show as they land though the view prefers detail. The alternative
+/// is the held picture until the last tile: `hold_w` px across if one is up (`None`: a snapshot of what
+/// the grid draws over would be it), against `seed_w` for what the grid draws over and `grid_w` for the
+/// picture it is making. So: when the held one is under half as sharp as that, and no sharper than what
+/// lies between the tiles, for nothing on screen may get coarser.
+///
+/// Held whatever it was, a picture 36 px across stayed up for the 15.5 s that 841 tiles of a
+/// 1544x1356 pane took (2026-12-25, a view opened at start-up; its two short grids before that one had
+/// each ended and gone unseen, the next starting on the frame that would have shown it).
+pub(crate) fn tiles_show_live(hold_w: Option<u32>, seed_w: u32, grid_w: u32) -> bool {
+    let held = hold_w.unwrap_or(seed_w);
+    held <= seed_w && held.saturating_mul(2) <= grid_w
 }
 
 fn is_false(b: &bool) -> bool {
@@ -500,6 +518,7 @@ pub(crate) fn decide_present(i: &PresentInputs) -> PresentDecision {
     // reproduced with `--zoomtest-click`, ask 9,469 → 15,151). The hold machinery is the same in
     // both modes (`ContentTrack` verifies direct frames; the GPU copy is mode-blind).
     let gate_capable = (i.prefer_detail || chunk_over)
+        && !i.tiles_live
         && !offscreen
         && !interacting
         && (!i.direct || chunk_over);

@@ -157,6 +157,13 @@ impl FractadyneApp {
                     && !self.perf.norm_locked[vb]
                     && self.perf.jump_map_until[vb].is_none_or(|t| crate::app_micros() < t)
             },
+            tiles_live: self.perf.tile_state[vidx].as_ref().is_some_and(|g| {
+                g.geo.is_some_and(|(gres, _, side)| {
+                    let total = gres[0].div_ceil(side).max(1) * gres[1].div_ceil(side).max(1);
+                    let held = self.perf.hold_active[vs].then_some(self.perf.content[vs.min(1)].hold_w);
+                    (tile_work || g.next < total) && crate::render::decide::tiles_show_live(held, g.seed_w, gres[0])
+                })
+            }),
         };
         let d = crate::render::decide::decide_present(&inputs);
         // The state the decision writes.

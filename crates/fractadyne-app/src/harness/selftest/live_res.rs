@@ -629,7 +629,9 @@ impl crate::FractadyneApp {
             pass: pr.max_iter == 10_000_000,
         });
 
-        self.live_res_ceiling_check(suite);
+        self.live_res_ceiling_check(suite, 55);
+        self.live_res_ceiling_check(suite, 700);
+        self.live_res_mosaic_check(suite);
         self.render_cfg.max_iter = saved_iter;
         self.render_cfg.auto_iter = saved_auto;
         self.render_cfg.aa = saved_aa;
@@ -643,11 +645,13 @@ impl crate::FractadyneApp {
     /// budget, so the budget never read as converged, and the view kept the 16 tiles of one still
     /// climbing. (`render::pass_size_final`.)
     ///
+    /// `need`: how many tiles the panel's own size takes. Past 512 it also asks that passes this much
+    /// smaller than the budget may be more than full-size ones (`render::settle::tile_limit`).
+    ///
     /// The budget is injected each frame, as in the check above, NOT converged. The coloring accumulates a
     /// statistic, so tiles are the view's only way to its full size, and builds no shaders of its own.
-    fn live_res_ceiling_check(&mut self, suite: &mut Suite) {
+    fn live_res_ceiling_check(&mut self, suite: &mut Suite, need: u64) {
         const PANEL: [u32; 2] = [4583, 2060];
-        const TILES: u64 = 55;
         let method = std::mem::replace(&mut self.coloring.color_method, crate::ColorMethod::Stripe);
         self.viewport.set_size(PANEL[0] as f64, PANEL[1] as f64);
         self.viewport.set_center_log2mag(
@@ -662,7 +666,7 @@ impl crate::FractadyneApp {
             crate::tunables::cost().explicit_steps_ceil,
             crate::calibration::ceiling_for(mode, self.fractal, px),
         );
-        let iter = (TILES * pass / px) as u32;
+        let iter = (need * pass / px) as u32;
         let learned = 4 * pass;
         self.render_cfg.max_iter = iter;
         self.ref_cache[0].ref_pt = None;
@@ -694,7 +698,7 @@ impl crate::FractadyneApp {
         let frac = f64::from(best) / f64::from(PANEL[0]);
         push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
             category: "Live budget",
-            name: "a budget learned past the dispatch ceiling does NOT bind settled resolution".into(),
+            name: format!("a budget learned past the dispatch ceiling does NOT bind settled resolution ({need} tiles)"),
             params: format!(
                 "{}×{} panel, {iter} iter @1e9×, stripes; learned {:.3e}, unconverged, a pass {:.3e}",
                 PANEL[0], PANEL[1], learned as f64, pass as f64
@@ -706,5 +710,66 @@ impl crate::FractadyneApp {
         self.coloring.color_method = method;
         self.perf.tile_state = [None, None];
         self.perf.tile_pending = [false, false];
+    }
+
+    /// ⭐…and with "Prefer detail" on, the many tiles of such a view show as they land when the picture
+    /// they would be hidden behind is a mosaic, and stay hidden behind a sharp one
+    /// (`render::decide::tiles_show_live`). At start-up a picture 36 px across was held for 15.5 s
+    /// (2026-12-25). Runs on the view the check above left, reference and all.
+    fn live_res_mosaic_check(&mut self, suite: &mut Suite) {
+        const PANEL: [u32; 2] = [4583, 2060];
+        let method = std::mem::replace(&mut self.coloring.color_method, crate::ColorMethod::Stripe);
+        let detail = std::mem::replace(&mut self.render_cfg.prefer_detail, true);
+        let iter = self.render_cfg.max_iter;
+        let px = u64::from(PANEL[0]) * u64::from(PANEL[1]);
+        let mode = self.live_render_mode(self.fractal, false, self.viewport.magnification());
+        let pass = crate::calibration::capped(
+            crate::tunables::cost().explicit_steps_ceil,
+            crate::calibration::ceiling_for(mode, self.fractal, px),
+        );
+        // Frames of the full-size grid that showed the held picture, and that showed the tiles.
+        let run = |app: &mut Self, live_w: u32| {
+            app.perf.tile_state = [None, None];
+            app.perf.tile_pending = [false, false];
+            app.perf.hold_active = [false, false];
+            app.perf.content[0].live_w = live_w;
+            app.perf.content[0].live_complete = true;
+            let (mut held, mut shown) = (0, 0);
+            for _ in 0..40 {
+                app.perf.frame_idx += 1;
+                app.perf.fed_frame = [app.perf.frame_idx; 2];
+                app.perf.fe_budget = [4 * pass; 2];
+                app.perf.fe_budget_ok = [false; 2];
+                let vp = &app.viewport;
+                let (center_bf, center) = ([vp.center_x.clone(), vp.center_y.clone()], vp.center_f64());
+                let (span, mag, l2) = (vp.complex_span_fe(), vp.magnification(), vp.log2_magnification());
+                let p = app.build_params(
+                    center_bf, center, span, mag, l2, app.fractal, false, iter, false, 1, PANEL, 0, None,
+                );
+                if p.tile.is_some_and(|t| t[2] > 0) && p.resolution[0] == PANEL[0] {
+                    held += u32::from(p.display_hold);
+                    shown += u32::from(!p.display_hold);
+                }
+            }
+            (held, shown)
+        };
+        let mosaic = run(self, 36);
+        let sharp = run(self, PANEL[0]);
+        push_check(&mut suite.checks, &mut suite.last_check_t, SelfCheck {
+            category: "Live budget",
+            name: "a full-size grid's tiles show over a mosaic and stay behind a sharp picture".into(),
+            params: format!("{}×{} panel, {iter} iter @1e9×, stripes, prefer detail on", PANEL[0], PANEL[1]),
+            result: format!(
+                "over 36 px: {} frames held, {} shown; over {} px: {} held, {} shown",
+                mosaic.0, mosaic.1, PANEL[0], sharp.0, sharp.1
+            ),
+            threshold: "0 held and ≥20 shown; ≥20 held and 0 shown",
+            pass: mosaic.0 == 0 && mosaic.1 >= 20 && sharp.0 >= 20 && sharp.1 == 0,
+        });
+        self.render_cfg.prefer_detail = detail;
+        self.coloring.color_method = method;
+        self.perf.tile_state = [None, None];
+        self.perf.tile_pending = [false, false];
+        self.perf.hold_active = [false, false];
     }
 }

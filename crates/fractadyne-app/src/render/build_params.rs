@@ -1443,7 +1443,7 @@ impl FractadyneApp {
                     // tear the grid down — that threw away completed near-native frames whenever a
                     // stray measurement nudged the budget.
                     self.perf.tile_state[vidx] =
-                        Some(TileGrid { key: view_key, geo: None, next: 0, row: 0, last: [0; 4] });
+                        Some(TileGrid { key: view_key, geo: None, seed_w: 0, next: 0, row: 0, last: [0; 4] });
                     false
                 }
                 // Another picture, drawn whole: a grid still held is of the one it replaces, and ends
@@ -2643,6 +2643,7 @@ impl FractadyneApp {
                 self.uitest_note_worker_frame(vi, t.res);
                 if into_hold {
                     self.perf.content[vsub].hold_verified = true;
+                    self.perf.content[vsub].hold_w = t.res[0];
                     self.perf.hold_view[vs] = self.ref_cache[vi].drawn_view();
                     self.perf.hold_values[vs] = self.perf.value_motion.then_some(t.values);
                     self.perf.hold_value_pic[vs] = None;
@@ -2650,6 +2651,7 @@ impl FractadyneApp {
                     // Complete by construction, and checked to hold a picture on the worker.
                     let ct = &mut self.perf.content[vsub];
                     ct.live_tag = crate::motion_worker::LIVE_TAG_BIT | t.gen;
+                    ct.live_w = t.res[0];
                     ct.live_complete = true;
                     // Its pixels are wholly the worker's view, which no `pos_sig` of this device
                     // names: name them with the render's own tag (`MandelbrotParams::adopt_stamp`).
@@ -4052,6 +4054,13 @@ impl FractadyneApp {
         // comes back can be matched to it. A frame that is complete for its ask by construction
         // (unchunked, or a walk's completing pass / tail) with a real reference behind it is
         // verified without waiting; a pin's passes and a placeholder fill are not.
+        // The snapshot is taken before this frame's pass, so of the picture the last pass left.
+        if hold_copy {
+            self.perf.content[vsub].hold_w = self.perf.content[vsub].live_w;
+        }
+        if params.reproject == 0 && tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
+            self.perf.content[vsub].live_w = resolution[0];
+        }
         if params.reproject == 0 {
             let pin_started = self.perf.pin[vsub].as_ref().is_some_and(|p| p.started_frame == self.perf.frame_idx);
             let has_ref = mode.is_direct() || self.ref_cache[vi].ref_pt.is_some();

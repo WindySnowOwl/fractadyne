@@ -657,11 +657,32 @@ fn a_view_the_ceiling_binds_is_allowed_the_tiles_its_panel_needs() {
     // 4583x2060 px at 1,500 iterations, a step priced at 56 plain ones: 55 tiles of the ceiling's
     // size. The climbing allowance of 16 drew it at 2478x1113.
     let px = priced_px(4583 * 2060, 56.0);
-    let tiles = |learned, pass| settle_tiles(pass_size_final(false, learned, pass), px, 1500, pass);
+    let tiles = |learned, pass| settle_tiles(pass_size_final(false, learned, pass), learned, px, 1500, pass);
     assert_eq!(tiles(SOFT_BUDGET, SOFT_CEILING), 55);
     assert_eq!(tiles(5_370_000_000, 5_370_000_000), 16, "still climbing");
     // And that covers the panel: `tiles` passes hold every priced pixel's iterations.
     assert!(55 * SOFT_CEILING >= px * 1500 && 16 * SOFT_CEILING < px * 1500);
+}
+
+#[test]
+fn passes_smaller_than_the_budget_may_be_as_many_more() {
+    // The maintainer's view of 2026-12-25: 1455x1102 px at 100,000 iterations with one mirror.
+    let px = priced_px(1455 * 1102, 56.0);
+    let need = (px * 100_000).div_ceil(SOFT_CEILING);
+    assert_eq!(need, 620, "over the 512 of full-size passes");
+    assert_eq!(settle_tiles(true, SOFT_BUDGET, px, 100_000, SOFT_CEILING), need);
+    // Passes of the whole budget, or of more than it (never learned): the plain limit.
+    for learned in [0, SOFT_CEILING / 2, SOFT_CEILING] {
+        assert_eq!(tile_limit(learned, SOFT_CEILING), 512, "{learned}");
+        assert_eq!(settle_tiles(true, learned, px, 100_000, SOFT_CEILING), 512, "{learned}");
+    }
+    // As many more as they are smaller, and never past eight times.
+    assert_eq!(tile_limit(2 * SOFT_CEILING, SOFT_CEILING), 1024);
+    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_CEILING), 2120);
+    assert_eq!(tile_limit(u64::MAX, 1), 4096);
+    assert_eq!(tile_limit(u64::MAX, 0), 4096);
+    // Still climbing: the short grid, whatever was learned.
+    assert_eq!(settle_tiles(false, SOFT_BUDGET, px, 100_000, SOFT_CEILING), 16);
 }
 
 #[test]

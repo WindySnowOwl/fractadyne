@@ -91,9 +91,11 @@ Every change since 0.3.0, newest first:
   stays up and follows your zooming and panning, with the spinner beside it, and the new picture
   appears when its shaders are ready. This doesn't yet cover custom formulas or the OpenGL backend,
   where the window still waits.
-- **Large views in a coloring that follows the whole orbit, such as stripes, sharpen fully.** With a
-  mirror in the view and a large window, such a view could stop refining at about half its resolution
-  and stay soft for good. It now goes on to full resolution.
+- **Views in a coloring that follows the whole orbit, such as stripes or Orbit shape, sharpen fully.**
+  With a mirror, lens or mass in the view, and a large window or a high iteration count, such a view
+  could stop refining early and stay soft, or blocky, for good. It now goes on to full resolution,
+  and the finished parts appear as they are ready when the picture on screen is still blocky. With
+  both a very large window and a very high iteration count it can still stop a little short.
 - **Palette and method previews no longer flash while the view refines.** At rest, a deep view is
   calculated up to 24 times over to smooth its edges. The thumbnails of Browse palettes and Preview
   methods could be drawn part-way through one of those, and went black, or half black, several times

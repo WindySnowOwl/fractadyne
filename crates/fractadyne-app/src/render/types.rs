@@ -676,6 +676,8 @@ pub(crate) struct TileGrid {
     /// `(resolution, ss, tile side in base px)` — frozen when the grid starts, so a budget update
     /// mid-grid can't reshape the rects underneath the cursor. `None` until the first tiled frame.
     pub geo: Option<(Resolution, u32, u32)>,
+    /// Width in base px of the picture the grid draws over, set with `geo`.
+    pub seed_w: u32,
     /// Next tile index (in center-out order) to render.
     pub next: u32,
     /// Rows of tile `next` already sent: a tile larger than the admission goes out as strips

@@ -38,16 +38,32 @@ pub(crate) fn pass_size_final(converged: bool, learned: u64, pass_steps: u64) ->
 /// How many passes of `pass_steps` a settled view of `frame_px` (priced) pixels at `iters` iterations
 /// may take ([`FractadyneApp::settle_max_tiles`]): the fixed count while its passes may still grow, and
 /// once their size is `settled` ([`pass_size_final`]) exactly what native resolution costs, nothing
-/// beyond it. Supersampling is not in the estimate: it is capped later against the same budget and
-/// its ramp runs after the grid completes, so counting it here would shrink the resolution to buy
-/// it, the wrong trade for a view that is still a mosaic.
-pub(crate) fn settle_tiles(settled: bool, frame_px: u64, iters: u32, pass_steps: u64) -> u64 {
+/// beyond it, up to [`tile_limit`]. Supersampling is not in the estimate: it is capped later against
+/// the same budget and its ramp runs after the grid completes, so counting it here would shrink the
+/// resolution to buy it, the wrong trade for a view that is still a mosaic.
+pub(crate) fn settle_tiles(settled: bool, learned: u64, frame_px: u64, iters: u32, pass_steps: u64) -> u64 {
     let c = crate::tunables::cost();
     if !settled {
         return c.tdr_max_tiles;
     }
     let need = frame_px.saturating_mul(iters.max(1) as u64).div_ceil(pass_steps.max(1));
-    need.clamp(c.tdr_max_tiles, c.tdr_tiles_ceil)
+    need.clamp(c.tdr_max_tiles, tile_limit(learned, pass_steps))
+}
+
+/// The most tiles one settle grid may hold: `TDR_TILES_CEIL` of passes that take the whole budget
+/// (`learned`), and as many more as a pass is smaller than it, for the same measured time, up to
+/// `TILES_CHEAP_MAX` times as many.
+///
+/// The count is a bound on TIME, and a pass the dispatch ceiling holds under the budget takes that
+/// much less of it. Counted as full ones, the passes of a view like the maintainer's (2026-12-25: one
+/// mirror, 1455x1102 px at 100,000 iterations, about 3 ms a pass) ran out at 512 of the 620 it needs.
+/// ⚠The limit never makes a pass larger: what one pass may carry is `pass_steps`, whatever it
+/// measured, since the next tile may lie in the set, where every pixel runs every iteration.
+pub(crate) fn tile_limit(learned: u64, pass_steps: u64) -> u64 {
+    let full = crate::tunables::cost().tdr_tiles_ceil;
+    let for_the_time = u128::from(full) * u128::from(learned) / u128::from(pass_steps.max(1));
+    let most = full.saturating_mul(crate::tunables::TILES_CHEAP_MAX);
+    u64::try_from(for_the_time).unwrap_or(u64::MAX).clamp(full, most)
 }
 
 /// Is the app QUIESCENT — is there nothing left that could change the picture?
@@ -209,8 +225,9 @@ impl FractadyneApp {
         // before it could re-form. Sixteen tiles gets the same information in sixteen frames.
         // (`fe_budget == 0` — never measured — is the same case: the first reading moves it off
         // zero, and the wall-clock fallback guarantees readings even without TIMESTAMP_QUERY.)
-        let settled = pass_size_final(self.perf.fe_budget_ok[vidx], self.perf.fe_budget[vidx], tdr_steps);
-        settle_tiles(settled, frame_px, gpu_iter, tdr_steps)
+        let learned = self.perf.fe_budget[vidx];
+        let settled = pass_size_final(self.perf.fe_budget_ok[vidx], learned, tdr_steps);
+        settle_tiles(settled, learned, frame_px, gpu_iter, tdr_steps)
     }
 
     pub(crate) fn next_settle_tile(
@@ -244,6 +261,7 @@ impl FractadyneApp {
         let outstanding = self.perf.view_outstanding(vidx);
         let last_done = self.perf.view_last_done(vidx);
         let reg_age = crate::app_micros().saturating_sub(self.perf.view_reg_at[vidx]);
+        let live_w = self.perf.content[vidx].live_w;
         let Some(state) = self.perf.tile_state[vidx].as_mut() else {
             return ([0, 0, 0, 0], false); // unreachable: `tiling` guarantees an armed state
         };
@@ -257,6 +275,7 @@ impl FractadyneApp {
                 let side = ((tdr_steps / per_px.max(1)) as f64).sqrt() as u32;
                 let side = side.clamp(16, resolution[0].max(resolution[1]).max(16));
                 state.geo = Some((resolution, ss, side));
+                state.seed_w = live_w;
                 state.next = 0;
                 state.row = 0;
                 bl::emit(vidx, bl::Kind::GridStart, bl::pack_res(resolution[0], resolution[1]), side, 0.0);
@@ -267,17 +286,18 @@ impl FractadyneApp {
         let cols = res[0].div_ceil(side).max(1);
         let rows = res[1].div_ceil(side).max(1);
         let n = cols * rows;
-        // Center-out visit order: sort tile indices by their center's distance from the grid center.
-        // n ≤ TDR_TILES_CEIL, so sorting per frame is trivial.
+        // Center-out visit order: tile indices by their center's distance from the grid center, ties
+        // by index. Only the next one is wanted, so it is selected: this runs every frame, and a grid
+        // may hold thousands of tiles (`tile_limit`).
         let mut order: Vec<u32> = (0..n).collect();
         let (cx, cy) = ((cols as f64 - 1.0) / 2.0, (rows as f64 - 1.0) / 2.0);
         let dist = |i: u32| {
             let (x, y) = ((i % cols) as f64 - cx, (i / cols) as f64 - cy);
             x * x + y * y
         };
-        order.sort_by(|&a, &b| dist(a).partial_cmp(&dist(b)).unwrap_or(std::cmp::Ordering::Equal));
         let done = state.next >= n;
-        let idx = order[state.next.min(n - 1) as usize];
+        let nth = state.next.min(n - 1) as usize;
+        let idx = *order.select_nth_unstable_by(nth, |&a, &b| dist(a).total_cmp(&dist(b)).then(a.cmp(&b))).1;
         let rect = |i: u32| {
             let x = (i % cols) * side;
             let y = (i / cols) * side;

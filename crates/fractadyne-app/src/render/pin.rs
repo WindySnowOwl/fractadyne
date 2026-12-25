@@ -480,6 +480,10 @@ pub(crate) struct ContentTrack {
     pub(crate) last: Option<ContentReading>,
     /// The reading before `last`, if it described the same render (the convergence pair).
     pub(crate) prev_same: Option<ContentReading>,
+    /// Width in base px of the picture in the live texture, and of the one in the hold snapshot (what
+    /// `live_w` was when it was taken, or a worker frame's own).
+    pub(crate) live_w: u32,
+    pub(crate) hold_w: u32,
     /// The hold snapshot was taken from a verified live texture.
     pub(crate) hold_verified: bool,
     /// Pinned walks that completed blank, in a row (the autopilot's dead-end signal).

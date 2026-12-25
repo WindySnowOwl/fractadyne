@@ -499,6 +499,33 @@ fn composing() -> PresentInputs {
         aa_unmeasured: false,
         frame: 100,
         await_map: false,
+        tiles_live: false,
+    }
+}
+
+#[test]
+fn tiles_land_on_screen_over_a_mosaic_and_under_a_sharp_picture() {
+    // The maintainer's start-up view, 2026-12-25: 1544 px wide, a held picture 36 px across, short grids
+    // of 36 and 144 px before the last one.
+    assert!(tiles_show_live(Some(36), 36, 144));
+    assert!(tiles_show_live(Some(36), 144, 1544));
+    // Shown live, no snapshot is up; the answer must not change for that in mid-grid.
+    assert!(tiles_show_live(None, 36, 144) && tiles_show_live(None, 144, 1544));
+    // The finished picture of the view before: held. A coarse one still sharper than what the grid
+    // draws over: held, for the screen between the tiles would get coarser.
+    assert!(!tiles_show_live(Some(1544), 50, 1544));
+    assert!(!tiles_show_live(Some(233), 195, 1614));
+    // A finished picture getting its next supersampling stage, or a little more resolution: held.
+    assert!(!tiles_show_live(None, 1544, 1544) && !tiles_show_live(Some(1360), 1360, 1614));
+    // At exactly half, live; past it, held.
+    assert!(tiles_show_live(Some(800), 800, 1600) && !tiles_show_live(Some(801), 801, 1600));
+
+    let grid = PresentInputs { chunk_over: false, chunk_range: None, tile_work: true, grid_composing: true, ..composing() };
+    for hold_active in [false, true] {
+        let d = decide_present(&PresentInputs { hold_active, ..grid.clone() });
+        assert!(d.display_hold && d.hold_active, "{d:?}");
+        let d = decide_present(&PresentInputs { hold_active, tiles_live: true, ..grid.clone() });
+        assert!(!d.display_hold && !d.hold_copy && !d.hold_active, "{d:?}");
     }
 }
 

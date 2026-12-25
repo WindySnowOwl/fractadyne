@@ -1310,14 +1310,20 @@ pub(crate) const TDR_STEPS_CEIL_DEFAULT: u64 = 300_000_000_000;
 /// re-form sharper; `settle_max_tiles` grants a converged view what its frame actually needs.
 pub(crate) const TDR_MAX_TILES_DEFAULT: u64 = 16;
 
-/// Absolute cap on tiles per grid, whatever the frame asks for — a backstop on grid bookkeeping,
-/// not a cost bound (each tile is independently budget-sized, so the count cannot trip the
-/// watchdog). It IS the wall-clock envelope of a settle, though: 512 dispatches at the explicit
+/// Cap on tiles per grid when a tile takes the whole budget, whatever the frame asks for (tiles held
+/// smaller may be more: `TILES_CHEAP_MAX`) — not a cost bound (each tile is independently
+/// budget-sized, so the count cannot trip the watchdog). It IS the wall-clock envelope of a settle,
+/// though: 512 dispatches at the explicit
 /// regime's `TDR_EXPLICIT_BUDGET_MS` target is ~3.5 minutes of background sharpening on a view the
 /// user is parked at, one dispatch per frame, abandoned the moment they touch anything. Views whose
 /// tiles measure far under the target (the common case — a budget pinned at `EXPLICIT_STEPS_CEIL`
 /// measures 12–57 ms per tile here) spend seconds, not minutes.
 pub(crate) const TDR_TILES_CEIL_DEFAULT: u64 = 512;
+
+/// How many times `TDR_TILES_CEIL` a grid may hold when the dispatch ceiling keeps each tile under the
+/// learned budget (`render::settle::tile_limit`). Each tile is one frame at least, so 4,096 of them
+/// are one to two minutes at 60 frames a second however little work they carry.
+pub(crate) const TILES_CHEAP_MAX: u64 = 8;
 
 
 // ----------------------------------------------------------------------------
