@@ -10,9 +10,10 @@ new functional enhancement; a **minor** bump (e.g. 0.2.0) marks a milestone that
 run of patch releases. The `0.2.0` entry summarizes **0.1.29 – 0.1.68** by theme — per-version
 detail is in the git history.
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-26)
 
-0.4.0 rolls up its pre-releases, `v0.4.0-beta.1` to `v0.4.0-beta.6`. The themes:
+0.4.0 rolls up its pre-releases, `v0.4.0-beta.1` to `v0.4.0-beta.6`, and the fixes made after
+beta.6. The themes:
 
 - **New ways to color the outside.** Orbit shape, a new method, colors each point by one of seven
   measures of the path its orbit takes, such as how sharply it turns, the area it sweeps or how far
@@ -46,7 +47,8 @@ detail is in the git history.
 - **Find anything with Ctrl+P.** One field finds every command, fractal, coloring method, palette,
   place, bookmark, setting and Help topic by name, and shows a setting where it lives. The app's own
   settings are one window, File ▸ Settings. The status bar lists what is animating, P pauses it all,
-  and Color ▸ Turn off extras switches every effect and overlay off and back on.
+  and Color ▸ Turn off extras switches every effect and overlay off and back on. It also says what a
+  view is working on, and about how long is left.
 - **Tours.** A tour can change the coloring, turn the view, cycle the colors, move the masses, mirrors
   and lenses, draw orbits step by step, and frame the dual view's Julia pane. Three new showcase tours show
   every coloring method, the masses, and the mirrors and lenses.
@@ -71,8 +73,11 @@ detail is in the git history.
   for. A view that needs a very long reference orbit no longer closes the app, deep views finish
   smoothing instead of starting over, and the dual view opens in its right colors. Zooming a Burning
   Ship, Tricorn, Celtic or Buffalo no longer flashes another picture, and Home is no longer drawn 8
-  times too large. Supersampling is held to what the graphics card's memory can take. Packages with
-  published security problems are updated.
+  times too large. The window no longer freezes while the graphics driver prepares a shader. A view
+  settles in the same colors every time, one just opened sharpens without being touched, and one with a
+  mirror, lens or mass reaches full resolution in a large window and exports at high iteration counts.
+  Supersampling is held to what the graphics card's memory can take. Packages with published security
+  problems are updated.
 - **What moved.** The control panel's Advanced section, the File menu's Settings items and Reset
   application state are now in File ▸ Settings. Auto-zoom's priority and target are in Controls ▸
   Navigate, and glitch correction is in the Export window alone. "Log color scale" is now Scale, with
