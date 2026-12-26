@@ -81,6 +81,8 @@ detail is in the git history.
 
 Every change since 0.3.0, newest first:
 
+- **A view you open sharpens by itself.** Left alone after it opened, a view could stay on its rough
+  first picture until the mouse moved over the window. It now always goes on to the finished one.
 - **A view settles in the same colors every time.** The palette is fitted to the picture's values, and
   a view refined piece by piece was fitted to its rough first version, so the same view could come out
   in different colors each time it was opened, above all in Orbit shape, an orbit trap or with a layer.

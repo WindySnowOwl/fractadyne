@@ -11,6 +11,20 @@ const DUAL_HANDLE_W: f32 = 6.0;
 const SPIN_DELAY: f64 = 0.15;
 const SPIN_GAP: f64 = 1.5;
 
+/// Whether a view that last changed at `changed` still counts as moving at `now`, drawn rough:
+/// up to [`SETTLE_DELAY`] after the change. A frame that says so asks for the one that will not.
+/// Nothing else has to: a drag and a glide ask for their own frames, but a view just opened has
+/// neither, and it slept on its rough picture until the next input (2026-12-25, in two of six
+/// openings left alone).
+pub(crate) fn still_moving(ctx: &egui::Context, changed: f64, now: f64) -> bool {
+    let moving = now - changed < SETTLE_DELAY;
+    if moving {
+        let left = (SETTLE_DELAY - (now - changed)).clamp(0.0, SETTLE_DELAY);
+        crate::diag::repaint_after(ctx, std::time::Duration::from_secs_f64(left));
+    }
+    moving
+}
+
 /// One wheel notch as egui reports it on the desktop: a line of scroll is 40 points
 /// (`Options::line_scroll_speed`). Trackpads and free-spinning wheels report points directly.
 pub(crate) const WHEEL_POINTS_PER_NOTCH: f64 = 40.0;
@@ -648,7 +662,7 @@ impl FractadyneApp {
                 );
             }
         }
-        let interacting = now - self.pointer.settle_t[view] < SETTLE_DELAY;
+        let interacting = still_moving(ctx, self.pointer.settle_t[view], now);
         self.view_guard(ctx, "navigation (wheel, Space glide, drag, click or box zoom)", false);
         let vp = if is_julia { &self.julia_viewport } else { &self.viewport };
 
@@ -1853,7 +1867,7 @@ impl FractadyneApp {
                         );
                     }
                 }
-                let interacting = now - self.pointer.settle_t[0] < SETTLE_DELAY;
+                let interacting = still_moving(ctx, self.pointer.settle_t[0], now);
                 // Progressive settle AA (see `nav_and_draw`): refine 1×→2×→4×→… over settled frames.
                 let aa_target = if interacting || self.tour_playing() || self.trap_phase_animating() {
                     // (A turning trap phase likewise: each step waits for its picture to finish,
@@ -2132,3 +2146,7 @@ mod wheel_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/central/turn_drag_tests.rs"]
 mod turn_drag_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/central/still_moving_tests.rs"]
+mod still_moving_tests;
