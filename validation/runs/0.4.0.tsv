@@ -1,0 +1,8 @@
+utc	version	identity	exit	verdict	config	command
+2026-12-26 13:11:26	0.4.0	build 9315, g4de8480	0	selftest exit 0; logcheck PASS	fresh; window on DISPLAY3 at 100%	fractadyne --selftest
+2026-12-26 13:11:31	0.4.0	build 9315, g4de8480	0	selftest exit 0; logcheck PASS	fresh; window on DISPLAY3 at 100%	fractadyne --selftest --selftest-filter fe-df32-probe --out logs/optin/report.md
+2026-12-26 13:11:55	0.4.0	build 9315, g4de8480	0	motiontest exit 0; logcheck PASS	fresh; window on DISPLAY3 at 100%	fractadyne --motiontest --worker-gpu same
+2026-12-26 13:18:19	0.4.0	build 9315, g4de8480	0	livetest exit 0; logcheck PASS	fresh; window on DISPLAY3 at 100%	fractadyne --livetest tours/grand-tour.toml --size 480x270
+2026-12-26 13:26:44	0.4.0	build 9315, g4de8480	3	autodive exit 3; logcheck PASS	fresh; window on DISPLAY3 at 100%	fractadyne --autodive 32 --autodive-timeout 900 --autodive-home 3
+2026-12-26 13:46:27	0.4.0	build 9319, g56e05bd	0	selftest exit 0; logcheck PASS	fresh; window on DISPLAY3 at 100%	fractadyne --selftest --selftest-filter deep-location --out logs/optin/report.md
+2026-12-26 14:22:10	0.4.0	repo gc5fd8cad	0	-	-	python scripts/dive-capture/screengate.py D:/share/Fractadyne/field/results/20261226-064441-e35q/validate-validate-040-release-6800-20261226-073012/screen/run1 D:/share/Fractadyne/field/results/20261226-064441-e35q/validate-validate-040-release-6800-20261226-073012/screen/run2 D:/share/Fractadyne/field/results/20261226-064441-e35q/validate-validate-040-release-6800-20261226-073012/screen/run3
