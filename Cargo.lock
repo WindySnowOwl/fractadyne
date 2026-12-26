@@ -1805,7 +1805,7 @@ dependencies = [
 
 [[package]]
 name = "fractadyne-app"
-version = "0.4.0-beta.6"
+version = "0.4.0"
 dependencies = [
  "directories",
  "eframe",
@@ -1841,14 +1841,14 @@ dependencies = [
 
 [[package]]
 name = "fractadyne-color"
-version = "0.4.0-beta.6"
+version = "0.4.0"
 dependencies = [
  "fractadyne-text",
 ]
 
 [[package]]
 name = "fractadyne-core"
-version = "0.4.0-beta.6"
+version = "0.4.0"
 dependencies = [
  "astro-float",
  "fractadyne-text",
@@ -1858,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "fractadyne-export"
-version = "0.4.0-beta.6"
+version = "0.4.0"
 dependencies = [
  "color_quant",
  "exr",
@@ -1873,7 +1873,7 @@ dependencies = [
 
 [[package]]
 name = "fractadyne-farm"
-version = "0.4.0-beta.6"
+version = "0.4.0"
 dependencies = [
  "fractadyne-state",
  "ring",
@@ -1886,7 +1886,7 @@ dependencies = [
 
 [[package]]
 name = "fractadyne-gpu"
-version = "0.4.0-beta.6"
+version = "0.4.0"
 dependencies = [
  "bytemuck",
  "egui",
@@ -1898,7 +1898,7 @@ dependencies = [
 
 [[package]]
 name = "fractadyne-state"
-version = "0.4.0-beta.6"
+version = "0.4.0"
 dependencies = [
  "directories",
  "serde",
@@ -1907,7 +1907,7 @@ dependencies = [
 
 [[package]]
 name = "fractadyne-text"
-version = "0.4.0-beta.6"
+version = "0.4.0"
 
 [[package]]
 name = "futures-channel"
