@@ -649,6 +649,16 @@ pub(crate) struct Perf {
     pub(crate) bla_suppress_until: [u64; 2],
     /// Tiled-settle progress per view (see `render::TileGrid`); `None` = no grid armed or running.
     pub(crate) tile_state: [Option<render::TileGrid>; 2],
+    /// The number of the last grid begun, in either view (`render::TileGrid::id`), and this frame's
+    /// tile's place in its grid's reading; `None` on a frame without one.
+    pub(crate) grid_seq: u64,
+    pub(crate) grid_piece: [Option<fractadyne_gpu::GridTally>; 2],
+    /// The reading of a grid's finished picture (`render::grid_colors`): the grid a reading that came
+    /// back is of (0: one pass's), the finished grid whose reading is on its way, and the picture that
+    /// decided the view's colors, forgotten when the view moves or shows another.
+    pub(crate) grid_read_sink: [std::sync::Arc<std::sync::atomic::AtomicU64>; 2],
+    pub(crate) grid_due: [Option<render::GridDue>; 2],
+    pub(crate) grid_read: [Option<render::GridPicture>; 2],
     /// The key of the last grid each view completed (`render::TileGrid::key`): a picture finished
     /// at the panel's resolution. The trap phase animation steps on it (`trap_phase_step`).
     pub(crate) grid_done: [Option<render::GridKey>; 2],
@@ -1101,8 +1111,9 @@ pub(crate) struct Perf {
     /// toward `norm_pal`. Smooth's windows are escape counts; these are the trap's own values.
     pub(crate) trap_pal: [Option<(f32, f32)>; 2],
     pub(crate) trap_shown: [Option<(f32, f32)>; 2],
-    /// The view (`norm_sig`: center, depth and iterations run) `trap_pal` was last taken at. At
-    /// rest on that same view the window is held (`render::trap_window_feed`'s `at_rest`).
+    /// The view (`norm_sig`: center, depth and iterations run) `trap_pal` was last taken at, at rest;
+    /// 0 for one taken from a moving view. At rest on that same view the window is held
+    /// (`render::value_window_feed`).
     pub(crate) trap_sig: [u64; 2],
     /// Equalize colors for the orbit trap (coloring plan C6c): the distribution of the trap's values
     /// per view, from the GPU (`fractadyne_gpu::trap_quantiles`, published with the window), fed
@@ -1927,6 +1938,11 @@ impl Default for Perf {
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),
             ],
+            grid_seq: 0,
+            grid_piece: [None, None],
+            grid_read_sink: [Default::default(), Default::default()],
+            grid_due: [None, None],
+            grid_read: [None, None],
             trap_sink: [
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),

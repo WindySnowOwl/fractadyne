@@ -157,6 +157,7 @@ const RUN_ORDER: &[(&str, Gate, Group)] = &[
     ("direct-view-build", Gate::Always, crate::FractadyneApp::group_direct_view_build),
     ("grid-replaced", Gate::Always, crate::FractadyneApp::group_grid_replaced),
     ("pixel-step", Gate::Always, crate::FractadyneApp::group_pixel_step),
+    ("grid-colors", Gate::Always, crate::FractadyneApp::group_grid_colors),
     ("value-stop", Gate::Always, crate::FractadyneApp::group_value_stop),
     ("value-drawn", Gate::Always, crate::FractadyneApp::group_value_drawn),
     ("value-false-stop", Gate::Always, crate::FractadyneApp::group_value_false_stop),
@@ -2159,6 +2160,7 @@ mod walk_state;
 mod direct_view_build;
 mod grid_replaced;
 mod pixel_step;
+mod grid_colors;
 mod worker_families;
 
 // The inside by its period (coloring plan D3), in a group of its own so the list above keeps its order.

@@ -246,9 +246,17 @@ pub struct MandelbrotParams {
     /// frame's last is accounted for here ([`Self::split`]).
     pub picture_whole: bool,
     /// Measure the step between neighboring pixels ([`CTR_GRAD_HIST`]) on the picture a whole-frame
-    /// single pass leaves (`pixel_step`): asked for by a still view, which has no later pass to do it. A
-    /// chunked walk's resolve measures its own; a tile, a split pass, Life and an L-system measure none.
+    /// single pass leaves (`pixel_step`), or the last tile of a counted grid ([`Self::grid_tally`]): asked
+    /// for by a still view, which has no later pass to do it. A chunked walk's resolve measures its own;
+    /// any other tile, a split pass, Life and an L-system measure none.
     pub measure_step: bool,
+    /// This tile's place in its settle grid, whose pieces then count into one reading of the picture
+    /// they draw together (`grid_tally`), taken after the last. `None` for any other frame, and for a
+    /// grid nobody asks a reading of: its counts are cleared with the next pass, as they were.
+    pub grid_tally: Option<GridTally>,
+    /// Sink for the grid the norm/gradient readings were counted over ([`GridTally::grid`]; 0: any
+    /// other frame), stored before them like `norm_sig_out`. `None` disables it.
+    pub grid_read_out: Option<Arc<std::sync::atomic::AtomicU64>>,
     /// Sink for the `norm_complete` of the frame that submitted the norm/gradient readings, stored
     /// before them exactly like `norm_sig_out`. `None` disables it.
     pub norm_complete_out: Option<Arc<std::sync::atomic::AtomicBool>>,
@@ -825,6 +833,8 @@ impl Default for MandelbrotParams {
             norm_complete: true,
             picture_whole: true,
             measure_step: false,
+            grid_tally: None,
+            grid_read_out: None,
             norm_complete_out: None,
             norm_base: 0.0,
             count_base: 0,

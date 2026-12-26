@@ -59,6 +59,8 @@ mod install;
 mod prefetch;
 mod norm;
 pub(crate) use norm::*;
+mod grid_colors;
+pub(crate) use grid_colors::*;
 mod export_request;
 pub(crate) use export_request::*;
 mod corrected;

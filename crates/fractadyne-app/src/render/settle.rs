@@ -282,6 +282,8 @@ impl FractadyneApp {
                 let side = side.clamp(16, resolution[0].max(resolution[1]).max(16));
                 state.geo = Some((resolution, ss, side));
                 state.seed_w = live_w;
+                self.perf.grid_seq += 1;
+                (state.id, state.sent) = (self.perf.grid_seq, 0);
                 state.next = 0;
                 state.row = 0;
                 bl::emit(vidx, bl::Kind::GridStart, bl::pack_res(resolution[0], resolution[1]), side, 0.0);
@@ -383,7 +385,20 @@ impl FractadyneApp {
             }
         }
         state.last = piece;
-        self.perf.tile_pending[vidx] = state.next < n;
+        let last = state.next == n;
+        self.perf.tile_pending[vidx] = !last;
+        // The piece's place in the reading that decides the view's colors (`grid_colors`). Not of a
+        // supersampling sample: the colors are the picture's, and every sample goes into the average in
+        // the colors of the first.
+        if self.perf.accum_cmd[vidx].jitter == [0.0, 0.0] {
+            let (grid, at, key) = (state.id, state.sent, state.key);
+            state.sent += 1;
+            self.perf.grid_piece[vidx] = Some(fractadyne_gpu::GridTally { grid, piece: at, last });
+            if last {
+                let picture = GridPicture { key: self.grid_picture_key(vidx, &key), px: res.px(), full: res.get() == key.3 };
+                self.perf.grid_due[vidx] = Some(GridDue { grid, picture, since: self.perf.frame_idx });
+            }
+        }
         (piece, true)
     }
 }

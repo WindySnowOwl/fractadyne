@@ -1,6 +1,7 @@
 //! The live view's paint callback: `prepare` (the frame's uniforms, uploads and passes) and `paint` (the color pass), the `CallbackTrait` impl for `MandelbrotParams`.
 
 use super::*;
+use crate::grid_tally::{tally_step, TallyBins};
 
 impl CallbackTrait for MandelbrotParams {
     fn prepare(
@@ -281,6 +282,7 @@ impl CallbackTrait for MandelbrotParams {
             self.trap_dist_out.as_ref(),
             self.inside_window_out.as_ref(),
             self.stat_fit_out.as_ref(),
+            self.grid_read_out.as_ref(),
         );
 
         // The offscreen iteration texture is (resolution × ss). It must not exceed
@@ -758,6 +760,12 @@ impl CallbackTrait for MandelbrotParams {
                     };
                 o.store((self.pass_frame << 8) | why, std::sync::atomic::Ordering::SeqCst);
             }
+            // THE GRID'S COUNT (`grid_tally`): a tile that adds to its grid's bins its values as the
+            // grid's first tile did, and any other pass ends the count.
+            let bins = TallyBins { norm_sig: self.norm_sig, norm_base: self.norm_base, stat_hist: self.stat_hist };
+            let (tally, adds) = tally_step(view.tally.take(), self.grid_tally.filter(|_| self.tile.is_some()), bins);
+            view.tally = tally;
+            let bins = tally.map_or(bins, |t| t.bins);
             // Per-texel step *mantissa*: span_mantissa (= span · 2^-delta_exp, already O(1))
             // divided by the texture dim. The shared exponent carries the true scale, so no
             // tiny span / huge 2^-delta_exp ever appears here → no underflow/overflow at depth.
@@ -840,7 +848,7 @@ impl CallbackTrait for MandelbrotParams {
                 basin_k: basin_rows(self.basin.as_ref()).1,
                 cparam: custom::uniform_params(self.custom.as_deref()),
                 cycle_stop: cycle_stop_row(self.cycle_stop),
-                stat_hist: self.stat_hist.row(),
+                stat_hist: bins.stat_hist.row(),
                 trap_wave: trap_wave_rows(
                     self.trap_type,
                     self.trap_place,
@@ -918,7 +926,7 @@ impl CallbackTrait for MandelbrotParams {
             iu.count_row = count_row(base);
             // The fine escape histogram's base (`CTR_NORM_HIST`; the shader's `norm_base`), less the
             // count base: the histogram measures the counts as the pass stores them.
-            iu.rn.pad[1] = ((f64::from(self.norm_base) - f64::from(base)) as f32).to_bits();
+            iu.rn.pad[1] = ((f64::from(bins.norm_base) - f64::from(base)) as f32).to_bits();
             queue.write_buffer(&view.iter_uniform, 0, bytemuck::bytes_of(&iu));
             // Bracket the iterate with GPU timestamps when nothing is already in flight. This is the
             // only measurement of the deep iterate that isn't contaminated by vsync, repaint
@@ -963,22 +971,24 @@ impl CallbackTrait for MandelbrotParams {
             };
             // Arm the event-counter readback for FULL-frame iterates only (a scissored settle tile
             // covers part of the frame, so its counts aren't a frame fraction) when the app wants
-            // it and nothing is in flight. Zero the counters so this pass's tallies stand alone;
-            // the zero is harmless on tile frames (their counts are never copied).
+            // it and nothing is in flight. Zero the counters so this pass's tallies stand alone,
+            // unless it adds to its grid's, read below once the last tile is in (`grid_tally`).
             let arm_ctr = self.maxiter_count.is_some()
                 && self.tile.is_none()
                 && view.counter_read.state == TimingState::Idle;
-            encoder.clear_buffer(&view.counters_buf, 0, None);
-            // Seed the escape-range MIN slot to u32::MAX (the clear zeroed it; a zero floor would
-            // make atomicMin a no-op). Queued writes execute before this encoder's passes… but the
-            // clear above is IN the encoder and would run after — so write via the encoder too.
-            encoder.copy_buffer_to_buffer(
-                esc_min_seed,
-                0,
-                &view.counters_buf,
-                (CTR_ESC_MIN * 4) as u64,
-                4,
-            );
+            if !adds {
+                encoder.clear_buffer(&view.counters_buf, 0, None);
+                // Seed the escape-range MIN slot to u32::MAX (the clear zeroed it; a zero floor would
+                // make atomicMin a no-op). Queued writes execute before this encoder's passes… but the
+                // clear above is IN the encoder and would run after — so write via the encoder too.
+                encoder.copy_buffer_to_buffer(
+                    esc_min_seed,
+                    0,
+                    &view.counters_buf,
+                    (CTR_ESC_MIN * 4) as u64,
+                    4,
+                );
+            }
             // Tile rect in TEXTURE pixels (base px × ss), clamped inside the target. Fragment
             // coordinates are absolute in the texture, so a scissored draw fills exactly this
             // sub-rect with the values a full-frame draw would have put there.
@@ -1250,8 +1260,10 @@ impl CallbackTrait for MandelbrotParams {
                 t.state = TimingState::Recorded;
             }
             // The picture's step between neighboring pixels, which a single pass cannot measure as it
-            // draws: into the counters it has just written, before they are copied.
-            if self.measure_step && arm_ctr && chunk.is_none() && !split_on && !life_on && !lsystem_on {
+            // draws: into the counters it has just written, before they are copied. A grid's, once its
+            // last tile has made the picture whole.
+            let grid_whole = view.tally.is_some_and(|t| t.whole);
+            if self.measure_step && (arm_ctr || grid_whole) && chunk.is_none() && !split_on && !life_on && !lsystem_on {
                 if let Some(m) = pixel_step {
                     m.measure(device, encoder, &view.tex_view, &view.counters_buf, size, ss);
                 }
@@ -1279,6 +1291,7 @@ impl CallbackTrait for MandelbrotParams {
                     self.chunk_range.map_or(self.max_iter, |[_, e]| e);
                 view.counter_read.walk = count_walk;
                 view.counter_read.prov = self.armed_provenance();
+                view.counter_read.grid = 0;
                 view.counter_read.state = TimingState::Recorded;
             }
             view.last_iter_key = Some(key);
@@ -1333,6 +1346,23 @@ impl CallbackTrait for MandelbrotParams {
             view.content_stamp = Some(self.view_stamp);
             view.content_foreign = false;
             view.pixels_stamp = Some(self.view_stamp);
+        }
+        // A finished grid's reading: copied on the frame of its last tile, or, with an earlier reading
+        // still on its way back then, on the first frame after that finds the copy free. (A pass in
+        // between ends the count, and with it the reading.)
+        if let Some(t) = view.tally.filter(|t| t.whole && view.counter_read.state == TimingState::Idle) {
+            view.tally = None;
+            encoder.copy_buffer_to_buffer(&view.counters_buf, 0, &view.counter_read.read, 0, (COUNTER_SLOTS * 4) as u64);
+            let c = &mut view.counter_read;
+            c.px = (view.size[0] as u64) * (view.size[1] as u64);
+            c.max_iter = self.max_iter;
+            c.norm_sig = t.bins.norm_sig;
+            c.norm_complete = true;
+            c.norm_base = t.bins.norm_base;
+            c.stat_hist = t.bins.stat_hist;
+            c.count_base = view.last_count_base;
+            c.grid = t.grid;
+            c.state = TimingState::Recorded;
         }
         if reproject {
             let (stamp, foreign) = content_after_frame(

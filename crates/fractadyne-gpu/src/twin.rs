@@ -767,6 +767,8 @@ impl MandelbrotParams {
         p.grad_range = None;
         p.grad_hist = None;
         p.measure_step = false; // nobody reads it
+        p.grid_tally = None; // nor the window's grid, whose tiles a twin does not draw
+        p.grid_read_out = None;
         p.work_counters = None;
         p.step_out = None;
         p.norm_sig_out = None;

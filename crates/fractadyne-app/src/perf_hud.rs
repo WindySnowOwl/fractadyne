@@ -88,6 +88,11 @@ impl FractadyneApp {
             || p.palette_phase[v].debt() != 0.0
             || p.norm_drawn[v].is_some_and(|d| !d.arrived())
             || (p.norm_shown[v].is_some() && p.norm_shown[v] != p.norm_pal[v])
+            // A finished grid's reading still to come, which decides the colors (`render::grid_colors`),
+            // and the windows of a method's own values, and of the inside, gliding to what it decided.
+            || self.grid_reading_due(v)
+            || { let [fed, shown] = self.accum_windows(v); fed != shown }
+            || { let [fed, shown] = self.inside_windows(v); fed != shown }
             // Equalize colors' distribution gliding to the fed one (C6; the trap's own, C6c).
             || { let [fed, shown] = self.eq_dists(v); fed != shown }
             // The statistics' fit gliding to the fed one (`layer_fit`).

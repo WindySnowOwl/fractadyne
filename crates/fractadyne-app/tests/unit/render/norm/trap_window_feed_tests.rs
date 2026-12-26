@@ -1,4 +1,37 @@
-use super::{inside_fit_map, trap_dist_feed, trap_window_feed, INSIDE_FIT_CYCLES, TRAP_WINDOW_BREAK, TRAP_WINDOW_HOLD};
+use super::{
+    inside_fit_map, trap_dist_feed, trap_window_feed, value_window_feed, ReadingRank, ValueReading, INSIDE_FIT_CYCLES, TRAP_WINDOW_BREAK,
+    TRAP_WINDOW_HOLD,
+};
+
+const STILL: ValueReading = ValueReading { at_rest: true, whole: true, rank: ReadingRank::Ordinary };
+
+/// ⭐A view come to rest takes its first whole reading as it is, however near the window it moved with:
+/// kept within the 5%, one view had other colors by each way there (2026-12-25, the measured pair).
+#[test]
+fn a_view_come_to_rest_takes_its_own_window() {
+    let (moved, own) = ((47.7384, 48.8092), (47.7227, 48.8395));
+    assert_eq!(trap_window_feed(Some(moved), own, false), moved, "the pair is within the 5%");
+    assert_eq!(value_window_feed(Some(moved), own, false, STILL), own);
+    // Moving, or part-way through its walk, it lags as before.
+    assert_eq!(value_window_feed(Some(moved), own, false, ValueReading { at_rest: false, ..STILL }), moved);
+    assert_eq!(value_window_feed(Some(moved), own, false, ValueReading { whole: false, ..STILL }), moved);
+    // Taken at rest on this view, the window holds through supersampling's wobble.
+    assert_eq!(value_window_feed(Some(own), moved, true, STILL), own);
+}
+
+/// A finished picture's reading is taken however the window was held, and no later one moves it, not even
+/// past the 25%; a window of another view gives way.
+#[test]
+fn a_finished_picture_decides_the_window_once() {
+    let (rough, own, wide) = ((27.6603, 37.1522), (27.2947, 37.1138), (20.0, 60.0));
+    let decides = ValueReading { rank: ReadingRank::Decides, ..STILL };
+    let decided = ValueReading { rank: ReadingRank::Decided, ..STILL };
+    assert_eq!(value_window_feed(Some(rough), own, true, decides), own);
+    assert_eq!(value_window_feed(Some(own), wide, true, decided), own);
+    assert_eq!(value_window_feed(Some(own), wide, true, STILL), wide, "without it, past the 25%");
+    assert_eq!(value_window_feed(Some(rough), own, false, decided), own);
+    assert_eq!(value_window_feed(None, own, true, decided), own);
+}
 
 /// The first reading is taken as it is, held or not.
 #[test]

@@ -409,8 +409,12 @@ impl FractadyneApp {
             // …and whether that reading covered its frame's whole ask (see `norm_reading_bound`).
             let read_complete = self.perf.norm_complete_sink[vb].load(SeqCst);
             let reading_current = norm_reading_is_current(read_sig, nsig, interacting);
-            let nfeed =
-                norm_feed_decision(nsig, self.perf.norm_sig[vb], self.perf.norm_locked[vb], interacting);
+            // Whether the reading is a finished grid's, which decides the windows (`grid_colors`).
+            let rank = self.grid_reading_rank(vb, reading_current, interacting);
+            let nfeed = match rank {
+                ReadingRank::Decides => NormFeed::Adopt,
+                _ => norm_feed_decision(nsig, self.perf.norm_sig[vb], self.perf.norm_locked[vb], interacting),
+            };
             // Is the window already fed describing THIS view (or, while moving, its neighbor)?
             let same_view = interacting || self.perf.norm_sig[vb] == nsig;
             if self.perf.norm_sig[vb] != nsig {
@@ -686,6 +690,7 @@ impl FractadyneApp {
                         // then re-adopt instead of freezing a mapping for a picture that is not on
                         // screen.
                         let hold_broken = nfeed == NormFeed::Hold
+                            && rank != ReadingRank::Decided
                             && self.perf.norm_range[vb].is_some_and(|held| norm_hold_break(held, (mn, mx)));
                         if hold_broken {
                             let held = self.perf.norm_range[vb].unwrap_or_default();
@@ -768,11 +773,12 @@ impl FractadyneApp {
                 .norm_pal[vb]
                 .map(|target| norm_glide_step(self.perf.norm_shown[vb], target, norm_snap, self.norm_pace(vb)));
             // The orbit trap's window, every frame likewise: its own feed and glide.
-            self.trap_window_drain(vb, !interacting);
+            let of = ValueReading { at_rest: !interacting, whole: read_complete, rank };
+            self.trap_window_drain(vb, of);
             // ...and the inside's (C4).
-            self.inside_window_drain(vb, !interacting);
+            self.inside_window_drain(vb, of);
             // ...and the statistics' fit for the layer, the bump and the gloss (`layer_fit`).
-            self.stat_fit_drain(vb, !interacting);
+            self.stat_fit_drain(vb, !interacting, rank);
         }
         for e in climb.events.iter().filter(|e| !e.before_drains()) {
             e.trace();

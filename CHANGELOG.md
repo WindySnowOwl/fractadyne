@@ -81,6 +81,11 @@ detail is in the git history.
 
 Every change since 0.3.0, newest first:
 
+- **A view settles in the same colors every time.** The palette is fitted to the picture's values, and
+  a view refined piece by piece was fitted to its rough first version, so the same view could come out
+  in different colors each time it was opened, above all in Orbit shape, an orbit trap or with a layer.
+  The fit now comes from the finished picture, so the colors may shift a little as it completes. A view
+  opened in Orbit shape or an orbit trap no longer starts as one flat dark color either.
 - **The status bar says what a view is working on.** While the spinner turns in a view's corner, the
   status bar names the work: "preparing shaders 12 s", "building reference", or "refining 12/64" with
   about how long is left. Hover over it for what each one means.

@@ -678,6 +678,10 @@ pub(crate) struct TileGrid {
     pub geo: Option<(Resolution, u32, u32)>,
     /// Width in base px of the picture the grid draws over, set with `geo`.
     pub seed_w: u32,
+    /// The grid's number (`Perf::grid_seq`), set with `geo`, and how many pieces it has sent: its
+    /// tiles' places in one reading of the picture they draw (`render::grid_colors`).
+    pub id: u64,
+    pub sent: u32,
     /// Next tile index (in center-out order) to render.
     pub next: u32,
     /// Rows of tile `next` already sent: a tile larger than the admission goes out as strips

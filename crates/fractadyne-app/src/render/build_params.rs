@@ -1443,7 +1443,12 @@ impl FractadyneApp {
                     // tear the grid down — that threw away completed near-native frames whenever a
                     // stray measurement nudged the budget.
                     self.perf.tile_state[vidx] =
-                        Some(TileGrid { key: view_key, geo: None, seed_w: 0, next: 0, row: 0, last: [0; 4] });
+                        Some(TileGrid { key: view_key, geo: None, seed_w: 0, id: 0, sent: 0, next: 0, row: 0, last: [0; 4] });
+                    // Of another picture than the one that decided the colors: its own decides again.
+                    let picture = self.grid_picture_key(vidx, &view_key);
+                    if self.perf.grid_read[vidx].is_some_and(|g| g.key != picture) {
+                        self.forget_grid_colors(vidx);
+                    }
                     false
                 }
                 // Another picture, drawn whole: a grid still held is of the one it replaces, and ends
@@ -1454,6 +1459,7 @@ impl FractadyneApp {
                 _ => {
                     self.perf.tile_state[vidx] = None;
                     self.perf.tile_pending[vidx] = false;
+                    self.forget_grid_colors(vidx);
                     false
                 }
             };
@@ -1740,6 +1746,7 @@ impl FractadyneApp {
         // a view waiting for the other panel's turn emits a zero-area hold. Present-gating needs
         // the distinction — see the `composing` block below.
         let mut tile_work = false;
+        self.perf.grid_piece[vidx] = None;
         if tiling && !chunk_over {
             let total = spx
                 .saturating_mul((ss as u64).saturating_mul(ss as u64))
@@ -3617,8 +3624,16 @@ impl FractadyneApp {
         // 2^40, was drawn under the classic map — the palette wrapping every few iterations, a field
         // of speckle for the second the snapped view took (2026-10-31).
         let jump_map = self.perf.jump_win[vb].filter(|&(_, u)| shown_held && u == user_sig).map(|(w, _)| w);
-        let held_map = jump_map
-            .or_else(|| self.perf.hold_norm[vs].filter(|&(_, u)| display_hold && u == user_sig).map(|(w, _)| w));
+        // ⭐A picture held before ANY reading of the values its method is fitted to (the trap's, the
+        // orbit's shape) was seen under no map of its own, and takes the first one that lands, most often
+        // its own: a view opened on Orbit shape stood in one flat dark red until its grid was done, 10 to
+        // 20 s, its first reading in after 0.2 s (2026-12-25). Smooth's `None` is a map: classic coloring.
+        let own_values = fits_own_values(self.shown_method());
+        let held_map = jump_map.or_else(|| {
+            self.perf.hold_norm[vs]
+                .filter(|&(w, u)| display_hold && u == user_sig && !(own_values && w.is_none()))
+                .map(|(w, _)| w)
+        });
         // ⭐…REACHED BY GLIDING: a picture of another source wants another window, and drawing it at
         // once snapped the palette (`drawn_norm_step`).
         self.perf.norm_drawn[vs] = drawn_norm_step(
@@ -3786,6 +3801,8 @@ impl FractadyneApp {
             picture_whole: !self.perf.tile_pending[vs.min(1)] && !self.perf.chunk_pending[vs.min(1)],
             // Not while moving: a moving frame is judged as it always was, by its previews' walks.
             measure_step: !interacting,
+            grid_tally: self.perf.grid_piece[vs.min(1)],
+            grid_read_out: Some(self.perf.grid_read_sink[vs.min(1)].clone()),
             norm_complete_out: Some(self.perf.norm_complete_sink[vs.min(1)].clone()),
             norm_base: self.perf.norm_base[vs.min(1)],
             count_base: self.perf.count_base[vs.min(1)],

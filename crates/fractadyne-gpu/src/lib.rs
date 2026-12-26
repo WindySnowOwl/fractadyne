@@ -52,6 +52,9 @@ mod strip;
 mod fusion;
 /// The step between neighboring pixels, measured on a finished picture.
 mod pixel_step;
+
+mod grid_tally;
+pub use grid_tally::GridTally;
 /// The iterate pipelines split by precision mode, for a compiler that cannot take them whole (OpenGL).
 pub mod iter_split;
 /// The palette browser's thumbnails: the view recolored through every palette.
@@ -185,6 +188,8 @@ struct ViewResources {
     counters_buf: wgpu::Buffer,
     /// Async counters readback state (see [`CounterRead`]).
     counter_read: CounterRead,
+    /// A settle grid's count so far in `counters_buf` (`grid_tally`); `None` between grids.
+    tally: Option<grid_tally::Tally>,
     orbit_cap: u32,
     /// The baked palette LUT (color binding 3). Fixed capacity, rewritten each frame like the
     /// color uniform beside it — 16 KB a frame is nothing next to the iterate pass, and a
@@ -986,6 +991,7 @@ impl ViewResources {
             live_timing: IterTiming::new(device),
             pass_clock: None,
             counter_read: CounterRead::new(device),
+            tally: None,
             last_tile: None,
             iter_uniform,
             color_uniform,

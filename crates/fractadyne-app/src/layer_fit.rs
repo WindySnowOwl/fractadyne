@@ -196,7 +196,8 @@ impl crate::FractadyneApp {
     /// window, and glides the one shown toward it. `at_rest`: nothing moves the view, so a window
     /// already taken from a resolved reading of this same view is held but for a break. A statistic
     /// the frame does not draw is cleared, so a return to it starts from the picture then on screen.
-    pub(crate) fn stat_fit_drain(&mut self, vb: usize, at_rest: bool) {
+    /// `rank`: a finished grid's resolved reading is taken as it is, and none after it.
+    pub(crate) fn stat_fit_drain(&mut self, vb: usize, at_rest: bool, rank: crate::render::ReadingRank) {
         let reading = self.perf.stat_sink[vb]
             .lock()
             .ok()
@@ -225,6 +226,8 @@ impl crate::FractadyneApp {
                 let have = same && self.perf.stat_resolved[vb][lane];
                 let held = at_rest && have;
                 let fed = match (r.resolved, have) {
+                    (true, true) if rank == crate::render::ReadingRank::Decides => r.window(),
+                    (true, true) if rank == crate::render::ReadingRank::Decided => before.unwrap_or_else(|| r.window()),
                     // The first resolved reading of a view replaces what was there outright: the
                     // range the window was binned over had not yet found the spread.
                     (true, false) => r.window(),
