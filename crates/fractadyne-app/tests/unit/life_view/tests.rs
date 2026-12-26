@@ -161,6 +161,44 @@ fn drawing_pauses_and_resumes_a_running_universe() {
     assert!(!s.playing);
 }
 
+/// Playback and Step stop once nothing is left alive, where the universe is; an opened view goes on to
+/// the generation it was saved at; and a count of another universe's cells stops nothing.
+#[test]
+fn a_run_stops_when_nothing_is_left_alive() {
+    let on_screen = |s: &LifeState, generation, population| {
+        let mut st = s.status.lock().unwrap();
+        (st.load_id, st.generation, st.population) = (s.load_id, generation, population);
+    };
+    let mut s = synced();
+    on_screen(&s, 129, 2);
+    (s.playing, s.target) = (true, 131);
+    assert!(s.until_empty() && !s.died_out(), "two cells left");
+    on_screen(&s, 130, 0);
+    assert!(s.died_out());
+    s.pause();
+    assert_eq!((s.playing, s.target, s.running(), s.died_out()), (false, 130, false, false));
+    // Step, one or many, from there or into it.
+    s.step(16);
+    assert!(s.until_empty() && s.died_out());
+    // A view saved at generation 500 of a universe that died at 130 still opens at 500; played, it stops.
+    let u = (*s.loaded).clone();
+    s.load(u);
+    on_screen(&s, 130, 0);
+    (s.target, s.to_view) = (500, true);
+    assert!(s.running() && !s.until_empty() && !s.died_out());
+    s.playing = true;
+    assert!(s.until_empty() && s.died_out());
+    // Just loaded, the GPU's count is still the last universe's.
+    let u = (*s.loaded).clone();
+    s.load(u);
+    s.playing = true;
+    assert!(!s.to_view && !s.died_out());
+    // Nor while an edit waits: it may bring cells back.
+    on_screen(&s, 130, 0);
+    s.pending.push(Change::Clear);
+    assert!(!s.died_out());
+}
+
 /// Undo returns to the universe before each edit, newest first — a stroke, a clear.
 #[test]
 fn undo_returns_to_before_each_edit() {

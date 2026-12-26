@@ -1648,6 +1648,7 @@ help-shortcuts-keyboard = Keyboard
 help-shortcuts-space = Continuous zoom in / out
 help-shortcuts-undo = Undo view
 help-shortcuts-redo = Redo view
+help-shortcuts-delete = Remove the selected mass, mirror or lens
 help-shortcuts-minibrot = Find minibrot + zoom to it (Newton-Raphson)
 help-shortcuts-autopilot = Auto-zoom autopilot (dive toward detail; any input stops)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.
@@ -4026,6 +4027,8 @@ lsys-drawn-segments-shapes =
 lsys-drawn-hover = walked in { $ms } ms; subtrees off the view are skipped, those under a pixel drawn as one segment
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = Order { $wanted }'s word is over two million modules: drawn at { $built }.
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = The first { $percent }% of the curve. Set { $control } to 100% for all of it.
 # $order: the deepest order the app draws.
 lsys-deepest-order = At the deepest order drawn ({ $order }): zooming further adds no detail.
 
@@ -4580,6 +4583,10 @@ status-limit-exhausted-detail = Every pixel still ran out of iterations at the l
 status-limit-capped-max = { $percent }% of pixels ran out of iterations at the { $budget } budget, and the escaping ones are finishing right at that ceiling — the view is under-resolved. Iterations is already at the maximum, so this view needs more than the app can currently give.
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations", "Controls" and "Quality" are the names of a setting, the control panel and its section.
 status-limit-capped-raise = { $percent }% of pixels ran out of iterations at the { $budget } budget, and the escaping ones are finishing right at that ceiling — the view is under-resolved. Raise Iterations (Controls ▸ Quality) to resolve it.
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = preparing shaders { $seconds } s
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = What the view is working on while the spinner in its corner turns. Preparing shaders: the graphics driver builds programs this view needs, once, and keeps them. Building reference: the one orbit computed at full precision that a deep view is drawn from. Refining: the finished picture is drawn a part at a time; the time in parentheses is about how long is left.
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

@@ -632,6 +632,70 @@ fn an_unmeasured_budget_never_binds_resolution_below_a_measured_one() {
     );
 }
 
+/// The maintainer's settled view of 2026-12-25 (`local/soft-after-freeze-2026-12-25`): the numbers its
+/// frame records carry.
+const SOFT_CEILING: u64 = 14_490_000_000;
+const SOFT_BUDGET: u64 = 60_000_000_000;
+
+#[test]
+fn a_budget_learned_past_the_dispatch_ceiling_has_its_final_pass_size() {
+    // The deadlock itself: a pass the ceiling sized, back in 13 to 32 ms, prices nothing against the
+    // budget learned past it, so convergence can never be read from one.
+    for ms in [13.0, 32.0, 399.0] {
+        assert_eq!(budget_step(SOFT_BUDGET, SOFT_CEILING, ms, true), None, "{ms} ms");
+    }
+    assert!(pass_size_final(false, SOFT_BUDGET, SOFT_CEILING), "the ceiling sizes every pass from here on");
+    // Still climbing: nothing measured, or a budget that itself sizes the pass.
+    assert!(!pass_size_final(false, 0, SOFT_CEILING), "never measured");
+    assert!(!pass_size_final(false, 5_370_000_000, 5_370_000_000), "the budget sizes the pass");
+    // Converged, wherever the ceiling is.
+    assert!(pass_size_final(true, 5_370_000_000, 5_370_000_000));
+}
+
+#[test]
+fn a_view_the_ceiling_binds_is_allowed_the_tiles_its_panel_needs() {
+    // 4583x2060 px at 1,500 iterations, a step priced at 56 plain ones: 55 tiles of the ceiling's
+    // size. The climbing allowance of 16 drew it at 2478x1113.
+    let px = priced_px(4583 * 2060, 56.0);
+    let tiles = |learned, pass| settle_tiles(pass_size_final(false, learned, pass), learned, px, 1500, pass);
+    assert_eq!(tiles(SOFT_BUDGET, SOFT_CEILING), 55);
+    assert_eq!(tiles(5_370_000_000, 5_370_000_000), 16, "still climbing");
+    // And that covers the panel: `tiles` passes hold every priced pixel's iterations.
+    assert!(55 * SOFT_CEILING >= px * 1500 && 16 * SOFT_CEILING < px * 1500);
+}
+
+#[test]
+fn passes_smaller_than_the_budget_may_be_as_many_more() {
+    // The maintainer's view of 2026-12-25: 1455x1102 px at 100,000 iterations with one mirror.
+    let px = priced_px(1455 * 1102, 56.0);
+    let need = (px * 100_000).div_ceil(SOFT_CEILING);
+    assert_eq!(need, 620, "over the 512 of full-size passes");
+    assert_eq!(settle_tiles(true, SOFT_BUDGET, px, 100_000, SOFT_CEILING), need);
+    // Passes of the whole budget, or of more than it (never learned): the plain limit.
+    for learned in [0, SOFT_CEILING / 2, SOFT_CEILING] {
+        assert_eq!(tile_limit(learned, SOFT_CEILING), 512, "{learned}");
+        assert_eq!(settle_tiles(true, learned, px, 100_000, SOFT_CEILING), 512, "{learned}");
+    }
+    // As many more as they are smaller, and never past eight times.
+    assert_eq!(tile_limit(2 * SOFT_CEILING, SOFT_CEILING), 1024);
+    assert_eq!(tile_limit(SOFT_BUDGET - 1, SOFT_CEILING), 2120);
+    // A budget at an explicit count's ceiling says no more than "at least this cheap": the most, so
+    // the same view made full screen (4583x2060 px) is not held at 76% of its width...
+    assert_eq!(SOFT_BUDGET, crate::tunables::cost().explicit_steps_ceil);
+    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_CEILING), 4096);
+    let full = priced_px(4583 * 2060, 56.0);
+    let need = (full * 100_000).div_ceil(SOFT_CEILING);
+    assert_eq!((need, settle_tiles(true, SOFT_BUDGET, full, 100_000, SOFT_CEILING)), (3649, 3649));
+    // ...unless a pass takes over half of it.
+    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_BUDGET / 2), 4096);
+    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_BUDGET / 2 + 1), 1023);
+    assert_eq!(tile_limit(SOFT_BUDGET, SOFT_BUDGET), 512);
+    assert_eq!(tile_limit(u64::MAX, 1), 4096);
+    assert_eq!(tile_limit(u64::MAX, 0), 4096);
+    // Still climbing: the short grid, whatever was learned.
+    assert_eq!(settle_tiles(false, SOFT_BUDGET, px, 100_000, SOFT_CEILING), 16);
+}
+
 #[test]
 fn a_slow_cards_budget_floor_is_what_takes_200_ms_and_a_fast_cards_is_unchanged() {
     use crate::render::pricing::{card_floor, CARD_FLOOR_MIN_STEPS};

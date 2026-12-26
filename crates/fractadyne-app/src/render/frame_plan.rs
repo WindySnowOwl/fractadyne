@@ -507,10 +507,7 @@ impl crate::FractadyneApp {
         // device without the state targets renders each refresh as ONE dispatch, and then one pass
         // is all there is.
         let chunk_mode = self.live_render_mode(fractal, julia, magnification);
-        let can_chunk = super::actuators::can_chunk(self.perf.actuators.as_ref(), chunk_mode)
-            && self.resumable(fractal)
-            && self.walk_carries_stats(fractal, julia, chunk_mode)
-            && !self.coloring.period_iterates_whole(chunk_mode);
+        let can_chunk = self.walk_possible(fractal, julia, chunk_mode);
         let c = crate::tunables::cost();
         // W5: every value the decision reads, gathered — the decision itself is the pure
         // `decide::decide_moving`, so a recording of these inputs replays it exactly.

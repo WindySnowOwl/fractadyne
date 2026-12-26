@@ -79,10 +79,10 @@ pub(crate) fn norm_short_preview(moving: bool, chunk_range: Option<[u32; 2]>, wa
 /// ⚠Only for one that stops short: the still view must then run further, so a range of its own is
 /// sure to follow. A preview that ran the whole walk may be the last pass there is.
 /// ⚠The step between neighbors is NOT sure to follow: a walk's resolve measures it, and a still one-pass
-/// frame has it measured (`MandelbrotParams::measure_step`), but a view drawn in tiles has none, nor one
-/// on a card that cannot run the measuring pass. So that much of its own preview's reading is kept
-/// (`frame_budget`): thrown away, the alias guard ran on the moving frames' average, and 1 opening in
-/// 4 of that 1e4 view came out unnormalized.
+/// frame has it measured (`MandelbrotParams::measure_step`), but a view drawn in tiles has one only once
+/// its last tile is in, and one on a card that cannot run the measuring pass has none. So that much of
+/// its own preview's reading is kept (`frame_budget`): thrown away, the alias guard ran on the moving
+/// frames' average, and 1 opening in 4 of that 1e4 view came out unnormalized.
 pub(crate) fn norm_preview_sig(view_sig: u64) -> u64 {
     const MARK: u64 = 0x5052_4556_4945_57A5;
     // Never the view's own (the mark is not 0), and never 0, "nothing echoed".
@@ -860,6 +860,32 @@ pub(crate) fn trap_window_feed(old: Option<(f32, f32)>, new: (f32, f32), held: b
     }
 }
 
+/// A reading of the trap's or the inside's values, as far as its say over their window goes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ValueReading {
+    /// Nothing is moving the view.
+    pub at_rest: bool,
+    /// It covers its frame's whole ask, not a walk part-way.
+    pub whole: bool,
+    pub rank: ReadingRank,
+}
+
+/// The trap's or the inside's window `old` after a reading `new`. `held`: the window was taken at rest
+/// on this same view.
+///
+/// ⭐**The first whole reading of a view at rest is taken as it is**, as the escape range's is
+/// (`norm_feed_decision`). The 5% a moving view's window may lag by ([`trap_window_feed`]) was kept once
+/// it stopped, so a view's colors depended on the way there: 3% of the window apart, two openings of one
+/// Orbit shape view differed by more than 24 levels on 65% of their pixels (2026-12-25).
+pub(crate) fn value_window_feed(old: Option<(f32, f32)>, new: (f32, f32), held: bool, r: ValueReading) -> (f32, f32) {
+    match (r.rank, old) {
+        (ReadingRank::Decides, _) => new,
+        (ReadingRank::Decided, Some(w)) if held => w,
+        _ if r.at_rest && r.whole && !held => new,
+        _ => trap_window_feed(old, new, held),
+    }
+}
+
 /// The orbit trap's distribution Equalize colors holds after a reading (coloring plan C6c), under
 /// its window's decision ([`trap_window_feed`]): the reading's when the window was taken with it
 /// (`window_taken`) or none is held yet; else the one held (a held window's picture is decided, and
@@ -1353,10 +1379,9 @@ impl FractadyneApp {
     /// Feed view `vb`'s orbit-trap window from the GPU's latest reading (`Perf::trap_sink`), and
     /// glide the shown one toward it. Every frame, so the glide is one frame's step however sparse
     /// the readings; cleared when the method is not the orbit trap, so a later return starts from
-    /// the picture then on screen rather than from a window measured somewhere else. `at_rest`:
-    /// nothing is moving the view, so a window already taken for this same view is held
-    /// ([`trap_window_feed`]).
-    pub(crate) fn trap_window_drain(&mut self, vb: usize, at_rest: bool) {
+    /// the picture then on screen rather than from a window measured somewhere else. `of`: what the
+    /// reading may do to the window ([`value_window_feed`]).
+    pub(crate) fn trap_window_drain(&mut self, vb: usize, of: ValueReading) {
         use std::sync::atomic::Ordering::SeqCst;
         let r = self.perf.trap_sink[vb].swap(u64::MAX, SeqCst);
         if !fits_own_values(self.shown_method()) {
@@ -1374,12 +1399,15 @@ impl FractadyneApp {
             if lo.is_finite() && hi.is_finite() && hi > lo {
                 let before = self.perf.trap_pal[vb];
                 let sig = self.perf.norm_sig[vb];
-                let held = at_rest && self.perf.trap_sig[vb] == sig;
-                let fed = trap_window_feed(before, (lo, hi), held);
+                let held = of.at_rest && self.perf.trap_sig[vb] == sig;
+                let fed = value_window_feed(before, (lo, hi), held, of);
                 self.perf.trap_pal[vb] = Some(fed);
-                self.perf.trap_sig[vb] = sig;
+                // ⚠Not of a moving view's reading: its last one can carry the resting view's signature,
+                // and that view then held a preview's window.
+                self.perf.trap_sig[vb] = if of.at_rest { sig } else { 0 };
                 // Equalize colors' distribution, under the window's decision (C6c).
-                self.perf.trap_eq_fed[vb] = trap_dist_feed(self.perf.trap_eq_fed[vb].take(), dist, Some(fed) != before);
+                let taken = of.rank == ReadingRank::Decides || Some(fed) != before;
+                self.perf.trap_eq_fed[vb] = trap_dist_feed(self.perf.trap_eq_fed[vb].take(), dist, taken);
                 if crate::diag::trace_on("accum") {
                     crate::diag::trace(
                         "accum",
@@ -1387,7 +1415,12 @@ impl FractadyneApp {
                             "trap reading v={vb} f={}: [{lo:.4},{hi:.4}] window {before:?} → {:?}{}",
                             self.perf.frame_idx,
                             self.perf.trap_pal[vb],
-                            if held { " (held: at rest on this view)" } else { "" }
+                            match (of.rank, held) {
+                                (ReadingRank::Decides, _) => " (the finished picture's)",
+                                (_, true) => " (held: at rest on this view)",
+                                _ if of.at_rest && of.whole => " (this view's first at rest)",
+                                _ => "",
+                            }
                         ),
                     );
                 }
@@ -1411,7 +1444,7 @@ impl FractadyneApp {
     /// None"). It colors the frame, and restarts the average, only with the fit on
     /// (`inside_windows`). Cleared when neither the trap nor the orbit's shape (§15, always fitted)
     /// colors the inside.
-    pub(crate) fn inside_window_drain(&mut self, vb: usize, at_rest: bool) {
+    pub(crate) fn inside_window_drain(&mut self, vb: usize, of: ValueReading) {
         use std::sync::atomic::Ordering::SeqCst;
         let r = self.perf.inside_sink[vb].swap(u64::MAX, SeqCst);
         let m = self.shown_method();
@@ -1452,12 +1485,12 @@ impl FractadyneApp {
                     }
                     h.finish()
                 };
-                let decided = at_rest && before.is_some() && self.perf.inside_sig[vb] == key;
-                if !decided {
-                    self.perf.inside_pal[vb] = Some(trap_window_feed(before, (lo, hi), false));
-                    self.perf.inside_sig[vb] = key;
+                // (But for a finished grid's, which decides once more, for good: `grid_colors`.)
+                let held = of.at_rest && before.is_some() && self.perf.inside_sig[vb] == key && of.rank != ReadingRank::Decides;
+                if !held {
+                    self.perf.inside_pal[vb] = Some(value_window_feed(before, (lo, hi), false, of));
+                    self.perf.inside_sig[vb] = if of.at_rest { key } else { 0 };
                 }
-                let held = decided;
                 if crate::diag::trace_on("accum") {
                     crate::diag::trace(
                         "accum",

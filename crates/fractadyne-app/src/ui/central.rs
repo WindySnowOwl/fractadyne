@@ -6,6 +6,25 @@ use crate::*;
 /// Width of the draggable separator between the dual view's two panels.
 const DUAL_HANDLE_W: f32 = 6.0;
 
+/// How long a view is at work before its spinner turns, seconds: a build quick enough to feel
+/// instant goes unmarked. And how long without a frame of it ends one stretch of work.
+const SPIN_DELAY: f64 = 0.15;
+const SPIN_GAP: f64 = 1.5;
+
+/// Whether a view that last changed at `changed` still counts as moving at `now`, drawn rough:
+/// up to [`SETTLE_DELAY`] after the change. A frame that says so asks for the one that will not.
+/// Nothing else has to: a drag and a glide ask for their own frames, but a view just opened has
+/// neither, and it slept on its rough picture until the next input (2026-12-25, in two of six
+/// openings left alone).
+pub(crate) fn still_moving(ctx: &egui::Context, changed: f64, now: f64) -> bool {
+    let moving = now - changed < SETTLE_DELAY;
+    if moving {
+        let left = (SETTLE_DELAY - (now - changed)).clamp(0.0, SETTLE_DELAY);
+        crate::diag::repaint_after(ctx, std::time::Duration::from_secs_f64(left));
+    }
+    moving
+}
+
 /// One wheel notch as egui reports it on the desktop: a line of scroll is 40 points
 /// (`Options::line_scroll_speed`). Trackpads and free-spinning wheels report points directly.
 pub(crate) const WHEEL_POINTS_PER_NOTCH: f64 = 40.0;
@@ -643,7 +662,7 @@ impl FractadyneApp {
                 );
             }
         }
-        let interacting = now - self.pointer.settle_t[view] < SETTLE_DELAY;
+        let interacting = still_moving(ctx, self.pointer.settle_t[view], now);
         self.view_guard(ctx, "navigation (wheel, Space glide, drag, click or box zoom)", false);
         let vp = if is_julia { &self.julia_viewport } else { &self.viewport };
 
@@ -686,7 +705,7 @@ impl FractadyneApp {
         // still in flight, so the current sample is not yet a complete frame.
         let accum_busy = self.perf.tile_pending[view]
             || self.perf.chunk_pending[view]
-            || self.recompute_rx[view].is_some();
+            || self.view_building(view);
         if click_zoom_navigated {
             self.record_nav(); // deferred past the viewport borrow; see the click-zoom block above
             // Snap to the nearest nucleus, if asked. Only the Mandelbrot panel: a Julia view has
@@ -770,10 +789,8 @@ impl FractadyneApp {
             }
             None
         };
-        // Only the live view may start a tiled settle (the profiling/benchmark callers of
-        // `build_params` time single dispatches).
-        self.allow_tiled_settle = true;
-        let mut params = self.build_params(
+        let params = self.live_params(
+            ctx,
             center_bf,
             center,
             span,
@@ -788,9 +805,6 @@ impl FractadyneApp {
             view_id,
             reproject,
         );
-        self.allow_tiled_settle = false;
-        // Progressive supersampling: rule on the proposed fold against the frame just built.
-        self.accum_confirm(ctx, view, &mut params);
         // A settle grid (or a chunked iteration progression) in progress needs the next frame
         // promptly — each frame renders one tile / one iteration range.
         if self.perf.tile_pending[view_id as usize]
@@ -801,10 +815,15 @@ impl FractadyneApp {
         }
         // What a `--uitest` value picture's exports are made on, for the set's pane as the single view
         // notes it (ui/central.rs): without it every value picture of the dual view was lost.
-        if view_id == 0 {
-            self.uitest_note_drawn(&params);
+        match params {
+            Some(params) => {
+                if view_id == 0 {
+                    self.uitest_note_drawn(&params);
+                }
+                add_mandelbrot(ui.painter(), rect, params);
+            }
+            None => render::shader_wait::draw_no_picture(ui.painter(), rect),
         }
-        add_mandelbrot(ui.painter(), rect, params);
         // The mirrors and lenses, then the masses' markers, over the pane's picture (design/masses.md
         // §4 point 2, design/optics.md step 6).
         self.draw_element_markers(&ui.painter_at(rect), rect, ppp, resp.hover_pos(), is_julia);
@@ -1144,7 +1163,7 @@ impl FractadyneApp {
     /// reference build is in flight and no usable reference sits behind the frame yet — so the wait
     /// reads as "computing" rather than hung. `now` is `ctx.input(|i| i.time)`.
     ///
-    /// Kept quiet outside that window (see the gate below) and debounced by `SHOW_DELAY` so a build
+    /// Kept quiet outside that window (see the gate below) and debounced by [`SPIN_DELAY`] so a build
     /// quick enough to feel instant never flashes it. Top-left is the one free corner (perf overlay
     /// = top-right, minimap = bottom-left, watermark = bottom-right).
     /// Is there work in flight for this view worth marking? Every input is a bool, so this is
@@ -1152,7 +1171,7 @@ impl FractadyneApp {
     /// three separate field reports, each time because an extra condition was riding along
     /// here (a debounce threshold tuned for the wrong frame cadence, then again for settled
     /// walks, then an `!auto_iter` gate that was standing in for "this will be quick").
-    /// Whether it is worth SHOWING is a separate question, answered by `SHOW_DELAY` at the
+    /// Whether it is worth SHOWING is a separate question, answered by [`SPIN_DELAY`] at the
     /// call site - which measures duration directly instead of guessing at it.
     pub(crate) fn spinner_busy(
         reference_building: bool,
@@ -1164,6 +1183,26 @@ impl FractadyneApp {
         (reference_building || tile_pending || chunk_pending) && !tour_playing
     }
 
+    /// Whether view `vi` is at work on its picture ([`Self::spinner_busy`]): its reference is being
+    /// built, its tiles or its walk go on, or it waits for its shaders (in a tour too, whose clock
+    /// stands still for it). `view_work` says which.
+    pub(crate) fn view_working(&self, vi: usize) -> bool {
+        Self::spinner_busy(
+            self.recompute_rx[vi].is_some(),
+            self.perf.tile_pending[vi],
+            self.perf.chunk_pending[vi],
+            self.tour_playing(),
+        ) || self.waiting_for_shaders(vi)
+    }
+
+    /// Whether view `vi`'s spinner is up: the view has been at work past the delay, up to the last
+    /// frame that drew it (a pane closed meanwhile is not).
+    pub(crate) fn spinner_up(&self, vi: usize, now: f64) -> bool {
+        self.view_working(vi)
+            && now - self.pointer.spin_last[vi] <= SPIN_GAP
+            && now - self.pointer.spin_since[vi] >= SPIN_DELAY
+    }
+
     pub(crate) fn draw_recompute_spinner(
         &mut self,
         ctx: &egui::Context,
@@ -1172,10 +1211,9 @@ impl FractadyneApp {
         vi: usize,
         now: f64,
     ) {
-        const SHOW_DELAY: f64 = 0.15; // let builds quick enough to feel instant resolve unmarked
         // Show whenever a reference build (bignum orbit + SA + BLA) is in flight for this view — the
         // "working" cue while the deep view resolves, whether that's a cold start, a discrete jump, or
-        // a deep pan/zoom refreshing its reference. The SHOW_DELAY below keeps quick (shallow) builds
+        // a deep pan/zoom refreshing its reference. SPIN_DELAY keeps quick (shallow) builds
         // unmarked so it never strobes, and consecutive frames of one build re-use the same start. Tour
         // playback re-invalidates the reference every keyframe, so suppress there rather than strobe.
         // Also busy during a long refinement: the settle grid / chunked iteration progression
@@ -1187,16 +1225,10 @@ impl FractadyneApp {
         // spinner failing to appear: a 1e31× view with auto-iter ON, refining at 75.7% with
         // 154 ms frames — many seconds of visible work, no cue (2026-08-29). Auto-iter says
         // nothing about how long a settle takes; DEPTH does, and neither is knowable here.
-        // `SHOW_DELAY` below measures the thing the gate was standing in for — how long this
+        // `SPIN_DELAY` measures the thing the gate was standing in for — how long this
         // refinement has actually been running — so let it arbitrate rather than a proxy that
         // is wrong in exactly the case the cue exists for.
-        let busy = Self::spinner_busy(
-            self.recompute_rx[vi].is_some(),
-            self.perf.tile_pending[vi],
-            self.perf.chunk_pending[vi],
-            self.tour_playing(),
-        );
-        if busy {
+        if self.view_working(vi) {
             // A real gap since the last in-flight frame re-arms the delay, so each fresh build must
             // again outlast it (a quick one never shows); consecutive frames of one build do not. The
             // threshold MUST exceed the repaint-while-building interval (main.rs throttles idle
@@ -1208,14 +1240,17 @@ impl FractadyneApp {
             // forever, and the spinner never appeared — field report: a black screen refining at
             // 19.8% with no cue at all. The threshold must exceed one WALK frame, not one build
             // repaint; a genuine between-builds gap is seconds.
-            if now - self.pointer.spin_last[vi] > 1.5 {
+            if now - self.pointer.spin_last[vi] > SPIN_GAP {
                 self.pointer.spin_since[vi] = now;
             }
             self.pointer.spin_last[vi] = now;
+        } else if self.perf.bar_work == Some(vi) {
+            // The status bar, drawn before the views, still names the work that has just ended.
+            ctx.request_repaint();
         }
         // Drawn only once a build has held the placeholder past the delay; clears the instant the
-        // reference lands (`busy` false) so the spinner never lingers over the finished frame.
-        if !busy || now - self.pointer.spin_since[vi] < SHOW_DELAY {
+        // work ends, so the spinner never lingers over the finished frame.
+        if !self.spinner_up(vi, now) {
             return;
         }
         // The event loop already repaints continuously while a recompute is in flight (main.rs), so
@@ -1832,7 +1867,7 @@ impl FractadyneApp {
                         );
                     }
                 }
-                let interacting = now - self.pointer.settle_t[0] < SETTLE_DELAY;
+                let interacting = still_moving(ctx, self.pointer.settle_t[0], now);
                 // Progressive settle AA (see `nav_and_draw`): refine 1×→2×→4×→… over settled frames.
                 let aa_target = if interacting || self.tour_playing() || self.trap_phase_animating() {
                     // (A turning trap phase likewise: each step waits for its picture to finish,
@@ -1905,6 +1940,7 @@ impl FractadyneApp {
                         self.schedule_repaint(ctx);
                     }
                     let _ = (center_bf, center, span_fe, mag, eff_iter, aa_target, reproject);
+                    self.perf.shader_wait[0].forget();
                     let params = self.build_life_params(now, resolution, 1);
                     add_mandelbrot(ui.painter(), rect, params);
                     // Cell borders and the cell under a drawing cursor, over the cells.
@@ -1913,6 +1949,7 @@ impl FractadyneApp {
                     // An L-system draws the last walk placed under the view, and repaints until the
                     // walk the view needs has landed.
                     let _ = (center_bf, center, span_fe, mag, eff_iter, aa_target, reproject);
+                    self.perf.shader_wait[0].forget();
                     let params = self.build_lsystem_params(resolution, 1);
                     if self.lsystem.busy() {
                         self.schedule_repaint(ctx);
@@ -1926,13 +1963,11 @@ impl FractadyneApp {
                     // build in flight.
                     let accum_busy = self.perf.tile_pending[0]
                         || self.perf.chunk_pending[0]
-                        || self.recompute_rx[0].is_some();
+                        || self.view_building(0);
                     self.track_view_jump(0, ctx);
                     self.drive_accumulation(ctx, 0, interacting, accum_busy, log2mag);
-                    // Only the live view may start a tiled settle (the profiling/benchmark callers
-                    // of `build_params` time single dispatches).
-                    self.allow_tiled_settle = true;
-                    let mut params = self.build_params(
+                    let params = self.live_params(
+                        ctx,
                         center_bf,
                         center,
                         span_fe,
@@ -1947,17 +1982,19 @@ impl FractadyneApp {
                         0,
                         reproject,
                     );
-                    self.allow_tiled_settle = false;
-                    // Rule on the proposed fold against the frame just built (see `accum_confirm`).
-                    self.accum_confirm(ctx, 0, &mut params);
                     // A settle grid (or a chunked iteration progression) in progress needs the
                     // next frame promptly — one tile / one iteration range per frame.
                     if self.perf.tile_pending[0] || self.perf.chunk_pending[0] || self.palette_moving(0) {
                         self.schedule_repaint(ctx);
                     }
-                    // What a `--uitest` value picture's exports are made on.
-                    self.uitest_note_drawn(&params);
-                    add_mandelbrot(ui.painter(), rect, params);
+                    match params {
+                        Some(params) => {
+                            // What a `--uitest` value picture's exports are made on.
+                            self.uitest_note_drawn(&params);
+                            add_mandelbrot(ui.painter(), rect, params);
+                        }
+                        None => render::shader_wait::draw_no_picture(ui.painter(), rect),
+                    }
                 }
 
                 // Orbit overlay for the point under the cursor — or, during a tour, a scripted point.
@@ -2109,3 +2146,7 @@ mod wheel_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/central/turn_drag_tests.rs"]
 mod turn_drag_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/central/still_moving_tests.rs"]
+mod still_moving_tests;

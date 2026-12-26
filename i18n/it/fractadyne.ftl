@@ -1630,6 +1630,7 @@ help-shortcuts-keyboard = Tastiera
 help-shortcuts-space = Zoom continuo avanti / indietro
 help-shortcuts-undo = Annulla vista
 help-shortcuts-redo = Ripeti vista
+help-shortcuts-delete = Rimuovere la massa, lo specchio o la lente selezionati
 help-shortcuts-minibrot = Trova minibrot + zoom (Newton-Raphson)
 help-shortcuts-autopilot = Pilota automatico dell’auto-zoom (tuffo verso i dettagli; qualsiasi comando lo ferma)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.
@@ -3906,6 +3907,8 @@ lsys-drawn-segments-shapes =
 lsys-drawn-hover = percorso in { $ms } ms; i sottoalberi fuori dalla vista vengono saltati, quelli più piccoli di un pixel disegnati come un unico segmento
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = La parola dell’ordine { $wanted } supera i due milioni di moduli: disegnato all’ordine { $built }.
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = Il primo { $percent }% della curva. Porta «{ $control }» al 100% per vederla tutta.
 # $order: the deepest order the app draws.
 lsys-deepest-order = All’ordine più profondo disegnato ({ $order }): zoomare oltre non aggiunge dettagli.
 
@@ -4444,6 +4447,10 @@ status-limit-exhausted-detail = Ogni pixel ha comunque esaurito le iterazioni co
 status-limit-capped-max = Il { $percent }% dei pixel ha esaurito le iterazioni con il budget di { $budget }, e quelli che fuggono terminano proprio a quel tetto — la vista è sottorisolta. Iterazioni è già al massimo, quindi questa vista ha bisogno di più di quanto l’app possa dare al momento.
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations", "Controls" and "Quality" are the names of a setting, the control panel and its section.
 status-limit-capped-raise = Il { $percent }% dei pixel ha esaurito le iterazioni con il budget di { $budget }, e quelli che fuggono terminano proprio a quel tetto — la vista è sottorisolta. Aumenta Iterazioni (Controlli ▸ Qualità) per risolverla.
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = preparazione shader { $seconds } s
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = A che cosa lavora la vista mentre gira l’indicatore nel suo angolo. Preparazione shader: il driver grafico crea una sola volta i programmi che servono a questa vista e li conserva. Costruzione riferimento: l’unica orbita calcolata in piena precisione, da cui si disegna una vista profonda. Rifinitura: l’immagine finale viene disegnata una parte alla volta; il tempo tra parentesi è all’incirca quello che manca.
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

@@ -752,9 +752,20 @@ impl LifeGpu {
     /// between batches. Stops early with [`LifeGpuError::PoolFull`] if the universe outgrows the
     /// pool; the GPU state is then exact as of [`LifeGpu::generation`].
     pub fn step(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, generations: u64) -> Result<StepReport, LifeGpuError> {
+        self.advance(device, queue, generations, false)
+    }
+
+    /// [`Self::step`], but no further once no cell differs from the background: such a universe never
+    /// changes again but for its background. The population is read once a batch, so a universe that dies
+    /// out inside one stops at that batch's end, up to [`BATCH`] - 1 generations late.
+    pub fn step_until_empty(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, generations: u64) -> Result<StepReport, LifeGpuError> {
+        self.advance(device, queue, generations, true)
+    }
+
+    fn advance(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, generations: u64, until_empty: bool) -> Result<StepReport, LifeGpuError> {
         let mut report = StepReport::default();
         let mut left = generations;
-        while left > 0 {
+        while left > 0 && !(until_empty && self.population() == 0) {
             let k = left.min(u64::from(BATCH)) as u32;
             self.run_batch(device, queue, k)?;
             left -= u64::from(k);
@@ -969,6 +980,8 @@ pub struct LifeFrame {
     /// twice (and paints once) cannot lose or double the generations it asked for.
     pub target: u64,
     pub max_steps: u64,
+    /// Go no further once nothing is left alive ([`LifeGpu::step_until_empty`]).
+    pub until_empty: bool,
     /// Which cells the view shows.
     pub window: fractadyne_core::life::CellWindow,
     /// Where the GPU universe reports back.
@@ -1154,7 +1167,7 @@ impl LifeRenderer {
         }
         let steps = frame.target.saturating_sub(self.gpu.generation()).min(frame.max_steps);
         if steps > 0 && error.is_none() {
-            match self.gpu.step(device, queue, steps) {
+            match self.gpu.advance(device, queue, steps, frame.until_empty) {
                 Ok(r) => self.changes += u64::from(r.generations > 0),
                 Err(e) => {
                     self.changes += 1;

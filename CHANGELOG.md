@@ -81,6 +81,45 @@ detail is in the git history.
 
 Every change since 0.3.0, newest first:
 
+- **A view you open sharpens by itself.** Left alone after it opened, a view could stay on its rough
+  first picture until the mouse moved over the window. It now always goes on to the finished one.
+- **A view settles in the same colors every time.** The palette is fitted to the picture's values, and
+  a view refined piece by piece was fitted to its rough first version, so the same view could come out
+  in different colors each time it was opened, above all in Orbit shape, an orbit trap or with a layer.
+  The fit now comes from the finished picture, so the colors may shift a little as it completes. A view
+  opened in Orbit shape or an orbit trap no longer starts as one flat dark color either.
+- **The status bar says what a view is working on.** While the spinner turns in a view's corner, the
+  status bar names the work: "preparing shaders 12 s", "building reference", or "refining 12/64" with
+  about how long is left. Hover over it for what each one means.
+- **L-systems: a curve drawn only in part says so.** With Draw on below 100%, the panel and the status
+  bar went on counting the whole curve as drawn, so it looked like a picture that had not finished. They
+  now count the part on screen, and the panel says how much of the curve that is.
+- **Life stops when nothing is left alive.** Play and Step now stop by themselves once the population
+  reaches zero, instead of counting generations of an empty universe. Play, Step and Reset, with the
+  speed, the generation and the population, are now the first controls in the panel's Life section.
+- **Views with a mirror, lens or mass export at high iteration counts.** In a coloring that follows
+  the whole orbit, such as stripes, an export with more than a few thousand iterations was refused
+  ("Export failed: not run: with masses..."), even where hardly a point needed that many. The export
+  now starts each part of the picture at a safe count and goes higher only where a point needs it.
+  A view with points that would keep the graphics card busy too long in one go is still refused, and
+  the message now names mirrors and lenses and says which iteration count works. A second graphics
+  card that can't render such a view is no longer asked again every frame.
+- **Delete removes the selected mass, mirror or lens.** Click its marker on the view, or open its
+  settings in the Controls panel, and press Delete. The selected one's marker is now highlighted, so
+  you can see which one goes. Delete does nothing while you type in a field, or when the selected one
+  isn't on screen.
+- **The window no longer freezes while graphics shaders are prepared.** The first time a view needs
+  a shader, such as for a mirror or lens zoomed past about 15,000×, the graphics driver can take a
+  minute to prepare it, and the window stopped responding until it was done. Now the last picture
+  stays up and follows your zooming and panning, with the spinner beside it, and the new picture
+  appears when its shaders are ready. This doesn't yet cover custom formulas or the OpenGL backend,
+  where the window still waits.
+- **Views in a coloring that follows the whole orbit, such as stripes or Orbit shape, sharpen fully.**
+  With a mirror, lens or mass in the view, and a large window or a high iteration count, such a view
+  could stop refining early and stay soft, or blocky, for good, above all after the window was made
+  larger. It now goes on to full resolution, and the finished parts appear as they are ready when the
+  picture on screen is still blocky. When the window changes shape, the last picture keeps its
+  proportions instead of being stretched, and the new one fills in around it.
 - **Palette and method previews no longer flash while the view refines.** At rest, a deep view is
   calculated up to 24 times over to smooth its edges. The thumbnails of Browse palettes and Preview
   methods could be drawn part-way through one of those, and went black, or half black, several times

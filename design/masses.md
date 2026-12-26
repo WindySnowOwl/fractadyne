@@ -404,9 +404,11 @@ iterated the plain step until §20.)
    term) leaves its pixels to the tiled path. A chunked tile is not shrunk by its whole ask (its
    windows bound each dispatch): weighed so, 400x300 at 6,000 iterations ran as 27 tiles of one
    window each, each its slowest chain's ~86 ms, 2.3 s; now 2 tiles, 0.35 s. A frame that cannot chunk
-   (Burning Ship's family has no resumable passes; a device without the state targets) is refused past
-   what one pass may hold at `masses_serial_ms` (`GpuError::MassesTooLong`; Burning Ship with one mass
-   in df32: 18,181 iterations). Checked: chunked against single-pass renders (the build before, which
+   (Burning Ship's family has no resumable passes; a device without the state targets; stripes and the
+   other statistics that add up along the orbit) opens its tiles at what one pass may hold at
+   `masses_serial_ms` (Burning Ship with one mass in df32: 18,181 iterations) and climbs from there by
+   measured time where points are left (`climb_ask`, 2026-12-25); it is refused only where a tile of
+   8 px cannot (`GpuError::MassesTooLong`). Until then every such frame asking for more was refused. Checked: chunked against single-pass renders (the build before, which
    never chunked masses) bit for bit in every EXR channel, in direct, df32 and floatexp (one PNG
    83 pixels apart with its EXR identical: the color pass's whole-frame readings sample a grid per
    tile, and the tiles moved); two masses under 1/r² at 1e30x and 100,000 iterations: 2 tiles, 28

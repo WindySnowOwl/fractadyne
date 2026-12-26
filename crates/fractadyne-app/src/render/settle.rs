@@ -22,6 +22,56 @@ pub(crate) struct ViewActivity {
 /// standing down cannot freeze a stale non-zero readout on screen.
 pub(crate) const IDLE_DISPATCH_FRAMES: u64 = 8;
 
+/// ⭐Whether a settled view's passes are as large as they will get: its budget has converged, or it
+/// was learned past what a pass may carry (`pass_steps`: the dispatch ceiling, or an explicit
+/// count's), so more climbing changes no pass. `learned` 0: nothing measured yet.
+///
+/// Without the second half such a view stayed soft for good (the maintainer's session, 2026-12-25:
+/// one mirror, 4583x2060 px at 1,500 iterations). Its df32 ceiling held a pass to 1.449e10 steps
+/// while the budget climbed to 6e10; every reading was then of a pass under 0.7 of the budget, which
+/// `budget_step` discards, so the budget never read as converged and the view kept the climbing
+/// allowance of 16 tiles: 2478x1113 px, and a finished grid sends no pass that could change it.
+pub(crate) fn pass_size_final(converged: bool, learned: u64, pass_steps: u64) -> bool {
+    converged || learned > pass_steps
+}
+
+/// How many passes of `pass_steps` a settled view of `frame_px` (priced) pixels at `iters` iterations
+/// may take ([`FractadyneApp::settle_max_tiles`]): the fixed count while its passes may still grow, and
+/// once their size is `settled` ([`pass_size_final`]) exactly what native resolution costs, nothing
+/// beyond it, up to [`tile_limit`]. Supersampling is not in the estimate: it is capped later against
+/// the same budget and its ramp runs after the grid completes, so counting it here would shrink the
+/// resolution to buy it, the wrong trade for a view that is still a mosaic.
+pub(crate) fn settle_tiles(settled: bool, learned: u64, frame_px: u64, iters: u32, pass_steps: u64) -> u64 {
+    let c = crate::tunables::cost();
+    if !settled {
+        return c.tdr_max_tiles;
+    }
+    let need = frame_px.saturating_mul(iters.max(1) as u64).div_ceil(pass_steps.max(1));
+    need.clamp(c.tdr_max_tiles, tile_limit(learned, pass_steps))
+}
+
+/// The most tiles one settle grid may hold: `TDR_TILES_CEIL` of passes that take the whole budget
+/// (`learned`), and as many more as a pass is smaller than it, for the same measured time, up to
+/// `TILES_CHEAP_MAX` times as many.
+///
+/// The count is a bound on TIME, and a pass the dispatch ceiling holds under the budget takes that
+/// much less of it. Counted as full ones, the passes of a view like the maintainer's (2026-12-25: one
+/// mirror, 1455x1102 px at 100,000 iterations, about 3 ms a pass) ran out at 512 of the 620 it needs.
+/// A budget at an explicit count's ceiling says only "at least this cheap", so where its passes are
+/// under half of it the grid may hold the most: by the ratio the same view at 4583x2060 px got 2,120
+/// of its 3,649 and stopped at 76% of the width, its passes at 15 ms where the ratio allows 97.
+/// ⚠The limit never makes a pass larger: what one pass may carry is `pass_steps`, whatever it
+/// measured, since the next tile may lie in the set, where every pixel runs every iteration.
+pub(crate) fn tile_limit(learned: u64, pass_steps: u64) -> u64 {
+    let full = crate::tunables::cost().tdr_tiles_ceil;
+    let for_the_time = u128::from(full) * u128::from(learned) / u128::from(pass_steps.max(1));
+    let most = full.saturating_mul(crate::tunables::TILES_CHEAP_MAX);
+    if learned >= crate::tunables::cost().explicit_steps_ceil && pass_steps <= learned / 2 {
+        return most;
+    }
+    u64::try_from(for_the_time).unwrap_or(u64::MAX).clamp(full, most)
+}
+
 /// Is the app QUIESCENT — is there nothing left that could change the picture?
 ///
 /// True only when neither view is refining (settle grid or chunk walk), no reference is
@@ -91,6 +141,8 @@ impl FractadyneApp {
         // reading below. See git history / TODO.md for the refusal-loop saga.)
         match self.perf.capped_frac[v] {
             None => false,
+            // The last picture's reading: the one waited for has none yet.
+            Some(_) if self.waiting_for_shaders(v) => false,
             Some(frac) => {
                 frac < 0.02
                     || self.perf.budget_maxed[v]
@@ -108,7 +160,7 @@ impl FractadyneApp {
     pub(crate) fn view_idle(&self, view: usize) -> bool {
         let v = view.min(1);
         self.perf.capped_frac[v].is_none()
-            && self.recompute_rx[v].is_none()
+            && !self.view_building(v)
             && !self.perf.tile_pending[v]
     }
 }
@@ -179,15 +231,9 @@ impl FractadyneApp {
         // before it could re-form. Sixteen tiles gets the same information in sixteen frames.
         // (`fe_budget == 0` — never measured — is the same case: the first reading moves it off
         // zero, and the wall-clock fallback guarantees readings even without TIMESTAMP_QUERY.)
-        if !self.perf.fe_budget_ok[vidx] {
-            return crate::tunables::cost().tdr_max_tiles;
-        }
-        // CONVERGED: grant exactly what native resolution costs, and nothing beyond it. `ss` is not
-        // in this estimate — it is capped later against the same budget and the AA ramp only runs
-        // after the grid completes, so counting it here would shrink the resolution to buy
-        // supersampling, which is the wrong trade for a view that is currently a mosaic.
-        let need = frame_px.saturating_mul(gpu_iter.max(1) as u64).div_ceil(tdr_steps.max(1));
-        need.clamp(crate::tunables::cost().tdr_max_tiles, crate::tunables::cost().tdr_tiles_ceil)
+        let learned = self.perf.fe_budget[vidx];
+        let settled = pass_size_final(self.perf.fe_budget_ok[vidx], learned, tdr_steps);
+        settle_tiles(settled, learned, frame_px, gpu_iter, tdr_steps)
     }
 
     pub(crate) fn next_settle_tile(
@@ -221,6 +267,7 @@ impl FractadyneApp {
         let outstanding = self.perf.view_outstanding(vidx);
         let last_done = self.perf.view_last_done(vidx);
         let reg_age = crate::app_micros().saturating_sub(self.perf.view_reg_at[vidx]);
+        let live_w = self.perf.content[vidx].live_w;
         let Some(state) = self.perf.tile_state[vidx].as_mut() else {
             return ([0, 0, 0, 0], false); // unreachable: `tiling` guarantees an armed state
         };
@@ -234,6 +281,9 @@ impl FractadyneApp {
                 let side = ((tdr_steps / per_px.max(1)) as f64).sqrt() as u32;
                 let side = side.clamp(16, resolution[0].max(resolution[1]).max(16));
                 state.geo = Some((resolution, ss, side));
+                state.seed_w = live_w;
+                self.perf.grid_seq += 1;
+                (state.id, state.sent) = (self.perf.grid_seq, 0);
                 state.next = 0;
                 state.row = 0;
                 bl::emit(vidx, bl::Kind::GridStart, bl::pack_res(resolution[0], resolution[1]), side, 0.0);
@@ -244,17 +294,18 @@ impl FractadyneApp {
         let cols = res[0].div_ceil(side).max(1);
         let rows = res[1].div_ceil(side).max(1);
         let n = cols * rows;
-        // Center-out visit order: sort tile indices by their center's distance from the grid center.
-        // n ≤ TDR_TILES_CEIL, so sorting per frame is trivial.
+        // Center-out visit order: tile indices by their center's distance from the grid center, ties
+        // by index. Only the next one is wanted, so it is selected: this runs every frame, and a grid
+        // may hold thousands of tiles (`tile_limit`).
         let mut order: Vec<u32> = (0..n).collect();
         let (cx, cy) = ((cols as f64 - 1.0) / 2.0, (rows as f64 - 1.0) / 2.0);
         let dist = |i: u32| {
             let (x, y) = ((i % cols) as f64 - cx, (i / cols) as f64 - cy);
             x * x + y * y
         };
-        order.sort_by(|&a, &b| dist(a).partial_cmp(&dist(b)).unwrap_or(std::cmp::Ordering::Equal));
         let done = state.next >= n;
-        let idx = order[state.next.min(n - 1) as usize];
+        let nth = state.next.min(n - 1) as usize;
+        let idx = *order.select_nth_unstable_by(nth, |&a, &b| dist(a).total_cmp(&dist(b)).then(a.cmp(&b))).1;
         let rect = |i: u32| {
             let x = (i % cols) * side;
             let y = (i / cols) * side;
@@ -334,7 +385,20 @@ impl FractadyneApp {
             }
         }
         state.last = piece;
-        self.perf.tile_pending[vidx] = state.next < n;
+        let last = state.next == n;
+        self.perf.tile_pending[vidx] = !last;
+        // The piece's place in the reading that decides the view's colors (`grid_colors`). Not of a
+        // supersampling sample: the colors are the picture's, and every sample goes into the average in
+        // the colors of the first.
+        if self.perf.accum_cmd[vidx].jitter == [0.0, 0.0] {
+            let (grid, at, key) = (state.id, state.sent, state.key);
+            state.sent += 1;
+            self.perf.grid_piece[vidx] = Some(fractadyne_gpu::GridTally { grid, piece: at, last });
+            if last {
+                let picture = GridPicture { key: self.grid_picture_key(vidx, &key), px: res.px(), full: res.get() == key.3 };
+                self.perf.grid_due[vidx] = Some(GridDue { grid, picture, since: self.perf.frame_idx });
+            }
+        }
         (piece, true)
     }
 }

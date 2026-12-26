@@ -706,6 +706,23 @@ impl FractadyneApp {
             .collect()
     }
 
+    /// A pane in its own pixels.
+    pub(crate) fn pane_px(&self, julia_pane: bool) -> egui::Rect {
+        let vp = self.marker_viewport(julia_pane);
+        let size = egui::vec2(vp.width_px as f32, vp.height_px as f32);
+        egui::Rect::from_min_size(egui::Pos2::ZERO, size)
+    }
+
+    /// Whether mass `i`'s marker is inside a pane.
+    pub(crate) fn mass_marker_in_view(&self, i: usize, julia_pane: bool) -> bool {
+        let pane = self.pane_px(julia_pane);
+        self.mass_markers_shown(julia_pane)
+            && self
+                .mass_marker_points(pane, 1.0, julia_pane)
+                .iter()
+                .any(|&(k, p, _, _)| k == i && pane.contains(p))
+    }
+
     /// The marker (or, with `tips`, a velocity arrow's tip, nearer than the rings) within
     /// [`MARKER_REACH`] of `p`, the nearest: its index and whether it is a tip.
     fn mass_marker_at(
@@ -904,6 +921,20 @@ impl FractadyneApp {
         );
     }
 
+    /// Take mass `i` out, keeping the rest, their motion and the mirrors and lenses.
+    pub(crate) fn remove_mass(&mut self, i: usize) {
+        let Some(m) = self.masses.as_ref().filter(|m| i < m.list().len()) else {
+            return;
+        };
+        let (mut list, mut motion, optics) = (m.list().to_vec(), *m.motion(), m.optics().clone());
+        let (falloff, momentum) = (m.falloff, m.momentum());
+        list.remove(i);
+        motion.remove(i);
+        let masses = (!list.is_empty())
+            .then(|| Masses::new(list, falloff, momentum).with_motion(motion));
+        self.masses = crate::masses_text::with_elements(masses, &optics);
+    }
+
     /// Mass `i`'s start velocity put at `v` (at a time past 0, from the masses' places then).
     fn set_mass_velocity(&mut self, i: usize, (vx, vy): (f64, f64)) {
         self.rebase_masses();
@@ -974,6 +1005,7 @@ impl FractadyneApp {
 
     /// One mass's marker at `p`, `scale` times the window's size, `alpha` of it showing: the arrows of
     /// its force on a dark edge, then the ring on its dark disc with the sign and the swirl's arc.
+    /// `selected` puts a white edge round the color, which alone is lost on a picture of its own color.
     fn paint_marker(
         painter: &egui::Painter,
         p: egui::Pos2,
@@ -981,6 +1013,7 @@ impl FractadyneApp {
         scale: f32,
         col: egui::Color32,
         alpha: f32,
+        selected: bool,
     ) {
         let dark = egui::Color32::from_black_alpha(DISC_ALPHA).gamma_multiply(alpha);
         let stroke = egui::Stroke::new(MARKER_LINE * scale, col.gamma_multiply(alpha));
@@ -994,9 +1027,18 @@ impl FractadyneApp {
             }
         };
         let arrows = force_arrows(m, scale);
-        draw(&arrows, edge);
+        let white = egui::Stroke::new((MARKER_LINE + 2.0) * scale, egui::Color32::WHITE.gamma_multiply(alpha));
+        if selected {
+            draw(&arrows, egui::Stroke::new(edge.width + 2.0 * scale, dark));
+            draw(&arrows, white);
+        } else {
+            draw(&arrows, edge);
+        }
         draw(&arrows, stroke);
         painter.circle_filled(p, (MARKER_R + 2.0) * scale, dark);
+        if selected {
+            painter.circle_stroke(p, MARKER_R * scale, white);
+        }
         painter.circle_stroke(p, MARKER_R * scale, stroke);
         draw(&marker_lines(m, scale), stroke);
     }
@@ -1020,7 +1062,7 @@ impl FractadyneApp {
             let (a, b) = (p - rect.min, rect.max - p);
             let alpha = tour_alpha(m, a.min_elem().min(b.min_elem()), k);
             if alpha > 0.0 {
-                Self::paint_marker(painter, p, m, k, egui::Color32::WHITE, alpha);
+                Self::paint_marker(painter, p, m, k, egui::Color32::WHITE, alpha, false);
             }
         }
     }
@@ -1054,7 +1096,7 @@ impl FractadyneApp {
     /// Draw the masses' markers on `painter` (a pane's `rect`), after the picture: the distortion grid
     /// and the trails behind them (§18), then a ring at each mass with a plus for a pull or a minus for
     /// a push, a turning arc for a swirl, the arrows of its force, its velocity arrow, and its number;
-    /// the one under the pointer or being dragged in the accent color.
+    /// the selected one, and the one under the pointer or being dragged, in the accent color.
     pub(crate) fn draw_mass_markers(
         &self,
         painter: &egui::Painter,
@@ -1096,13 +1138,14 @@ impl FractadyneApp {
             if !rect.expand(marker_reach(&m)).contains(p) {
                 continue;
             }
-            let col = if hot == Some(i) {
+            let selected = self.masses_selected == Some(Pick::Mass(i));
+            let col = if hot == Some(i) || selected {
                 BRAND_ACCENT
             } else {
                 egui::Color32::WHITE
             };
             let stroke = egui::Stroke::new(MARKER_LINE, col);
-            Self::paint_marker(painter, p, &m, 1.0, col, 1.0);
+            Self::paint_marker(painter, p, &m, 1.0, col, 1.0, selected);
             if let Some(tip) = tip.filter(|&q| q.distance(p) > MARKER_R + 2.0) {
                 // The arrow from the ring's edge to the tip, with a head and a handle to drag.
                 let dir = (tip - p).normalized();
@@ -1117,7 +1160,7 @@ impl FractadyneApp {
                 egui::Align2::LEFT_BOTTOM,
                 format!("{}", i + 1),
                 egui::FontId::proportional(11.0),
-                col,
+                if selected { egui::Color32::WHITE } else { col },
             );
         }
     }

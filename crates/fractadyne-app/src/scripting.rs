@@ -5985,6 +5985,14 @@ impl FractadyneApp {
             } else if !hold_ref_inflight {
                 pb.hold_ref_waited = 0.0;
             }
+            // A view waiting for its shaders shows none of the tour yet (`render::shader_wait`), and may
+            // for a minute: the clock stands still until they are built, whatever its patience.
+            let shaders = self.waiting_for_shaders(0) || (self.dual && self.waiting_for_shaders(1));
+            if pb.pace != Pace::Realtime && shaders {
+                hold = 1.0;
+                pb.pace_waited = 0.0;
+                pb.pace_released = false;
+            }
             // FINAL BACKSTOP, over every reason the clock can be held. `settle_timeout` bounds the
             // settled-hold branch above, but the lag dilation had no bound at all: at a view whose
             // reference the freeze guard refuses, no new reference ever installs, so the BLA never

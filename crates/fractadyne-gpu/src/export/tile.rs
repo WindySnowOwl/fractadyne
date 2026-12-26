@@ -53,6 +53,9 @@ pub(crate) struct TileRenderer<'a> {
     full: [f32; 2],
     /// [`ExportRequest::ref_fold`], scanned once for every tile.
     fold: [u32; 4],
+    /// The iterations a tile that runs whole asks for: the request's, or fewer while it climbs
+    /// ([`Self::tile_climbing`]).
+    ask: u32,
     /// The color uniforms every tile shares, but for its apron (`tile_apron`), written per tile.
     cu: ColorUniforms,
     /// Read back each tile's ITERATION values (the G-buffer `fs_iterate` writes) instead of its
@@ -265,6 +268,7 @@ impl<'a> TileRenderer<'a> {
             step: [sxh, sxl, syh, syl],
             full: [w as f32 * ss as f32, h as f32 * ss as f32],
             fold: req.ref_fold(),
+            ask: req.max_iter,
             cu,
             iter_only: false,
         })
@@ -298,6 +302,7 @@ impl<'a> TileRenderer<'a> {
         let [sxh, sxl, syh, syl] = self.step;
 
         let mut iu = IterUniforms {
+            max_iter: self.ask,
             step: [sxh, sxl, syh, syl],
             res: self.full,
             px_offset: [((tx0 - al) * ss) as f32 + req.jitter[0] * ss as f32, ((ty0 - at) * ss) as f32 + req.jitter[1] * ss as f32],
@@ -451,7 +456,7 @@ impl<'a> TileRenderer<'a> {
         };
         if chunked.is_none() {
             // The classic single-dispatch iterate below runs the whole ask in one pass.
-            crate::dispatch_guard::admit(req.mode, req.formula, iw as u64 * ih as u64 * req.max_iter as u64)?;
+            crate::dispatch_guard::admit(req.mode, req.formula, iw as u64 * ih as u64 * self.ask as u64)?;
         }
         let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("export.encoder"),
@@ -642,7 +647,7 @@ impl<'a> TileRenderer<'a> {
         let wall_ms = t_tile.elapsed().as_secs_f64() * 1000.0;
         if chunked.is_none() {
             max_dispatch_ms = max_dispatch_ms.max(wall_ms);
-            max_work = max_work.max(iw as u64 * ih as u64 * req.max_iter as u64);
+            max_work = max_work.max(iw as u64 * ih as u64 * self.ask as u64);
             // An UNCHUNKED tile is still evidence: it ran the full ask in `wall_ms`, so it
             // prices the serial chain exactly as a window would. Feeding it in is what keeps
             // the lazy trigger honest — a render whose ask fits one opening window but whose
@@ -650,7 +655,7 @@ impl<'a> TileRenderer<'a> {
             // opening below the ask, and start chunking from the next tile on. (The wall
             // includes readback and the color pass, so it over-prices slightly — the safe
             // direction: chunking engages sooner, never later.)
-            self.pricer.observe(req.max_iter, wall_ms);
+            self.pricer.observe(self.ask, wall_ms);
         }
         Ok(TileOut {
             x0: tx0,
@@ -669,7 +674,64 @@ impl<'a> TileRenderer<'a> {
             packs,
         })
     }
+
+    /// The tile `rect` (`[x, y, w, h]`) of a frame that runs WHOLE and whose iterations one pass may
+    /// not hold ([`ExportRequest::masses_whole_most`]): rendered at `open` iterations, and again at more
+    /// while a point of it is neither out nor at the request's own count, each step up as far as the
+    /// pass before it measured safe ([`climb_ask`]). A tile that cannot climb is cut in four, down to
+    /// [`CLIMB_TILE_MIN`]; past that the request is refused, as before every request was. A tile no
+    /// point of which ran out is exactly the one the whole count gives. Its pieces go to `out`.
+    pub(crate) fn tile_climbing(
+        &mut self,
+        rect: [u32; 4],
+        open: u32,
+        cancel: &std::sync::atomic::AtomicBool,
+        out: &mut Vec<TileOut>,
+    ) -> Result<(), GpuError> {
+        let (full, serial) = (self.req.max_iter, self.req.masses_serial_ms());
+        let mut todo = vec![(rect, open.min(full))];
+        while let Some(([x, y, w, h], mut ask)) = todo.pop() {
+            let (mut spent, mut hottest) = (0.0f64, 0.0f64);
+            loop {
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err(GpuError::Canceled);
+                }
+                self.ask = ask;
+                let tile = self.tile(x, y, w, h, cancel);
+                self.ask = full;
+                let mut tile = tile?;
+                let left = tile.counters[crate::CTR_MAXITER];
+                // The card's own time where it has one: the wall holds the readback and the queue too.
+                let ms = if tile.iterate_ms > 0.0 { tile.iterate_ms } else { tile.wall_ms };
+                spent += tile.iterate_ms;
+                hottest = hottest.max(tile.max_dispatch_ms);
+                if tile_trace_on() && (left > 0 || ask > open) {
+                    eprintln!("[fd-export] tile {x},{y} {w}x{h} at {ask} of {full} iterations: {ms:.1} ms, {left} points left");
+                }
+                if left == 0 || ask >= full {
+                    (tile.iterate_ms, tile.max_dispatch_ms) = (spent, hottest);
+                    out.push(tile);
+                    break;
+                }
+                if let Some(next) = climb_ask(ask, full, ms, serial) {
+                    ask = next;
+                } else if w > CLIMB_TILE_MIN || h > CLIMB_TILE_MIN {
+                    let (l, t) = (w.div_ceil(2), h.div_ceil(2));
+                    let parts = [[x, y, l, t], [x + l, y, w - l, t], [x, y + t, l, h - t], [x + l, y + t, w - l, h - t]];
+                    todo.extend(parts.into_iter().filter(|p| p[2] > 0 && p[3] > 0).map(|p| (p, ask)));
+                    break;
+                } else {
+                    return Err(GpuError::MassesTooLong { iters: full, most: open });
+                }
+            }
+        }
+        Ok(())
+    }
 }
+
+/// The side, in output pixels, below which a tile that cannot climb ([`TileRenderer::tile_climbing`]) is
+/// not cut again: its time is one chain's, whatever its area.
+const CLIMB_TILE_MIN: u32 = 8;
 
 /// The running totals of a render's tiles, and the image they are assembled into.
 pub(crate) struct TileSum {
@@ -817,16 +879,18 @@ pub(crate) fn render_export_impl(
     let auto = req.count_base == crate::CountBase::Auto;
     let resolved = resolve_count_base(device, queue, req)?;
     let req = resolved.as_ref().unwrap_or(req);
-    let out = render_export_at(device, queue, req, progress, cancel, allow_chunking, cache)?;
+    let out = render_export_at(device, queue, req, progress, cancel, allow_chunking, cache, None)?;
     if below_count_base(auto, &out) {
         let again = ExportRequest { count_base: crate::CountBase::Fixed(0), ..req.clone() };
-        return render_export_at(device, queue, &again, progress, cancel, allow_chunking, cache);
+        return render_export_at(device, queue, &again, progress, cancel, allow_chunking, cache, None);
     }
     Ok(out)
 }
 
-/// [`render_export_impl`] at the request's own base (`count_base_fixed`).
-fn render_export_at(
+/// [`render_export_impl`] at the request's own base (`count_base_fixed`). `open`: the iterations a
+/// frame that runs whole opens its tiles at, for the self-test; `None`: the request's own bound.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_export_at(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     req: &ExportRequest,
@@ -834,11 +898,16 @@ fn render_export_at(
     cancel: &std::sync::atomic::AtomicBool,
     allow_chunking: bool,
     cache: Option<&ExportCache>,
+    open: Option<u32>,
 ) -> Result<ExportResult, GpuError> {
     use std::sync::atomic::Ordering::Relaxed;
-    let plan = export_plan(&device.limits(), req, allow_chunking);
-    // A frame with masses that cannot chunk runs whole: only so many iterations (`masses_whole_guard`).
-    req.masses_whole_guard(plan.chunk_scope)?;
+    let mut plan = export_plan(&device.limits(), req, allow_chunking);
+    // A frame with masses that cannot chunk runs whole, and one pass holds only so many iterations: past
+    // that its tiles open there and climb (`tile_climbing`), sized for the count they open at.
+    let open = open.filter(|_| !plan.chunk_scope).or_else(|| req.masses_whole_most(plan.chunk_scope));
+    if let Some(most) = open {
+        plan = export_plan(&device.limits(), &ExportRequest { max_iter: most, ..req.clone() }, allow_chunking);
+    }
     let (w, h, ss, tile) = (plan.w, plan.h, plan.ss, plan.tile);
     let mut renderer = TileRenderer::new(device, queue, req, plan, cache)?;
     let mut sum = TileSum::new(w, h);
@@ -859,6 +928,14 @@ fn render_export_at(
             }
             let cap = tcap.cap;
             let tw = if plan.occupancy { plan.col_w.min(w - tx0) } else { cap.min(w - tx0).min(th.max(16)) };
+            if let Some(open) = open {
+                let mut parts = Vec::new();
+                renderer.tile_climbing([tx0, ty0, tw, th], open, cancel, &mut parts)?;
+                parts.iter().for_each(|p| sum.add(p));
+                progress.store(((sum.done_px.saturating_mul(1000)) / total_px) as u32, Relaxed);
+                tx0 += tw;
+                continue;
+            }
             let out = renderer.tile(tx0, ty0, tw, th, cancel)?;
             sum.add(&out);
             progress.store(((sum.done_px.saturating_mul(1000)) / total_px) as u32, Relaxed);

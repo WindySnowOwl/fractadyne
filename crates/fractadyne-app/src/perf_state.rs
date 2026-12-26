@@ -137,6 +137,9 @@ pub(crate) struct Perf {
     /// rebuilds the strings it is validating agrees with itself by construction — the same trap
     /// as `FRACTADYNE_TRACE=tile` reporting what was RENDERED while the screen showed a mosaic.
     pub(crate) status_bar_texts: Vec<String>,
+    /// The view whose work the status bar named as it was last drawn (`view_work`): once that view is
+    /// done the bar is due another frame, or it would go on naming it on a window gone idle.
+    pub(crate) bar_work: Option<usize>,
     pub(crate) last_frame: Option<Instant>,
     /// Smoothed wall-clock interval between frames (ms) → FPS.
     pub(crate) frame_ms: f64,
@@ -617,6 +620,10 @@ pub(crate) struct Perf {
     /// the lethal band and a blind frame budget (uitest's `formula` step, a cold driver cache) —
     /// the stall guards shed licenses and reset the budget for a GPU that was idle.
     pub(crate) ui_compile_ms: f64,
+    /// Each view's wait for its shaders, and the last frame it holds meanwhile (`render::shader_wait`).
+    pub(crate) shader_wait: [render::shader_wait::ShaderWait; 2],
+    /// Live frames that needed shaders `render::shader_wait` had not foreseen.
+    pub(crate) shaders_missed: u64,
     /// Milliseconds the start-up speed probe took (`render::speed_probe`), or its re-check where that
     /// runs on this thread (OpenGL, `render::speed_probe::recheck`), or start-up's shader build or
     /// the wait for it (`startup_shaders`), or the UI walk's formula steps' own exports, run this
@@ -642,6 +649,16 @@ pub(crate) struct Perf {
     pub(crate) bla_suppress_until: [u64; 2],
     /// Tiled-settle progress per view (see `render::TileGrid`); `None` = no grid armed or running.
     pub(crate) tile_state: [Option<render::TileGrid>; 2],
+    /// The number of the last grid begun, in either view (`render::TileGrid::id`), and this frame's
+    /// tile's place in its grid's reading; `None` on a frame without one.
+    pub(crate) grid_seq: u64,
+    pub(crate) grid_piece: [Option<fractadyne_gpu::GridTally>; 2],
+    /// The reading of a grid's finished picture (`render::grid_colors`): the grid a reading that came
+    /// back is of (0: one pass's), the finished grid whose reading is on its way, and the picture that
+    /// decided the view's colors, forgotten when the view moves or shows another.
+    pub(crate) grid_read_sink: [std::sync::Arc<std::sync::atomic::AtomicU64>; 2],
+    pub(crate) grid_due: [Option<render::GridDue>; 2],
+    pub(crate) grid_read: [Option<render::GridPicture>; 2],
     /// The key of the last grid each view completed (`render::TileGrid::key`): a picture finished
     /// at the panel's resolution. The trap phase animation steps on it (`trap_phase_step`).
     pub(crate) grid_done: [Option<render::GridKey>; 2],
@@ -941,6 +958,8 @@ pub(crate) struct Perf {
     pub(crate) worker_job: Option<(usize, u64, u32)>,
     /// The accumulation run whose reference was found over the second device's budget (logged once).
     pub(crate) worker_budget_note: [u64; 2],
+    /// The accumulation run the second device refused a sample of ([`PerfState::worker_failed`]).
+    pub(crate) worker_refused: [Option<u64>; 2],
     /// Motion refreshes on the worker (`motion_worker`): the job in flight, the finished frame
     /// waiting to be adopted, the job counter, the worker's resolution (a fraction of the panel),
     /// and the current motion's counts.
@@ -1092,8 +1111,9 @@ pub(crate) struct Perf {
     /// toward `norm_pal`. Smooth's windows are escape counts; these are the trap's own values.
     pub(crate) trap_pal: [Option<(f32, f32)>; 2],
     pub(crate) trap_shown: [Option<(f32, f32)>; 2],
-    /// The view (`norm_sig`: center, depth and iterations run) `trap_pal` was last taken at. At
-    /// rest on that same view the window is held (`render::trap_window_feed`'s `at_rest`).
+    /// The view (`norm_sig`: center, depth and iterations run) `trap_pal` was last taken at, at rest;
+    /// 0 for one taken from a moving view. At rest on that same view the window is held
+    /// (`render::value_window_feed`).
     pub(crate) trap_sig: [u64; 2],
     /// Equalize colors for the orbit trap (coloring plan C6c): the distribution of the trap's values
     /// per view, from the GPU (`fractadyne_gpu::trap_quantiles`, published with the window), fed
@@ -1443,6 +1463,19 @@ impl Perf {
         self.worker_job.filter(|&(w, ..)| w == v).map(|(w, run, _)| (w, run))
     }
 
+    /// The second device could not render sample `index` of view `v`'s run: the index goes back, and the
+    /// window's card renders the rest of the run. Asked again, it refused again at once: a view it could
+    /// not take filled the log with 18,000 lines in 19 minutes (2026-12-25). `true`: the run's first.
+    pub(crate) fn worker_failed(&mut self, v: usize, index: u32) -> bool {
+        self.accum_free[v].push(index);
+        self.worker_refused[v].replace(self.accum_run[v]) != Some(self.accum_run[v])
+    }
+
+    /// Whether the second device may be asked for a sample of view `v`'s run ([`Self::worker_failed`]).
+    pub(crate) fn worker_may(&self, v: usize) -> bool {
+        self.worker_refused[v] != Some(self.accum_run[v])
+    }
+
     /// The time cap ends view `v`'s run at the `count` samples it holds (`accum_time_capped`): that
     /// is its goal now, and the worker stops ([`Perf::accum_worker_stop`]). A worker sample counted
     /// this frame and attached to its fold is one of the `count`, so it stays attached: the worker's
@@ -1585,6 +1618,7 @@ impl Default for Perf {
             status_bar_h: 0.0,
             layout: LayoutRects::default(),
             status_bar_texts: Vec::new(),
+            bar_work: None,
             last_frame: None,
             frame_ms: 0.0,
             frame_period_ms: 0.0,
@@ -1745,6 +1779,8 @@ impl Default for Perf {
             ],
             cap_sleep_ms: 0.0,
             ui_compile_ms: 0.0,
+            shader_wait: Default::default(),
+            shaders_missed: 0,
             startup_probe_ms: 0.0,
             bla_suppress_until: [0, 0],
             tile_state: [None, None],
@@ -1773,6 +1809,7 @@ impl Default for Perf {
             accum_ext_attach: [None, None],
             worker_job: None,
             worker_budget_note: [u64::MAX, u64::MAX],
+            worker_refused: [None, None],
             live_job: [None, None],
             live_ready: [None, None],
             live_gen: 0,
@@ -1901,6 +1938,11 @@ impl Default for Perf {
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),
             ],
+            grid_seq: 0,
+            grid_piece: [None, None],
+            grid_read_sink: [Default::default(), Default::default()],
+            grid_due: [None, None],
+            grid_read: [None, None],
             trap_sink: [
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),
                 std::sync::Arc::new(std::sync::atomic::AtomicU64::new(u64::MAX)),

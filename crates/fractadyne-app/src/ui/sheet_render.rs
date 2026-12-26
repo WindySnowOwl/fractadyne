@@ -698,7 +698,7 @@ impl crate::FractadyneApp {
         let julia = self.julia_mode && !self.dual;
         let r = &self.method_sheet.render;
         let still = r.since.is_some_and(|t| now.duration_since(t) >= SETTLE);
-        let at_rest = self.recompute_rx[0].is_none()
+        let at_rest = !self.view_building(0)
             && !self.perf.tile_pending[0]
             && !self.perf.chunk_pending[0];
         let resting = r.resting(now);

@@ -383,6 +383,8 @@ impl FractadyneApp {
         self.perf.norm_sig = [0, 0];
         self.perf.norm_locked = [false, false];
         self.perf.norm_rested = [false, false];
+        self.forget_grid_colors(0);
+        self.forget_grid_colors(1);
     }
 
     /// Zoom the main viewport about its center (factor < 1 zooms in).

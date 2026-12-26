@@ -52,6 +52,9 @@ mod strip;
 mod fusion;
 /// The step between neighboring pixels, measured on a finished picture.
 mod pixel_step;
+
+mod grid_tally;
+pub use grid_tally::GridTally;
 /// The iterate pipelines split by precision mode, for a compiler that cannot take them whole (OpenGL).
 pub mod iter_split;
 /// The palette browser's thumbnails: the view recolored through every palette.
@@ -185,6 +188,8 @@ struct ViewResources {
     counters_buf: wgpu::Buffer,
     /// Async counters readback state (see [`CounterRead`]).
     counter_read: CounterRead,
+    /// A settle grid's count so far in `counters_buf` (`grid_tally`); `None` between grids.
+    tally: Option<grid_tally::Tally>,
     orbit_cap: u32,
     /// The baked palette LUT (color binding 3). Fixed capacity, rewritten each frame like the
     /// color uniform beside it — 16 KB a frame is nothing next to the iterate pass, and a
@@ -198,6 +203,9 @@ struct ViewResources {
     /// Supersampling factor the current iteration texture was rendered at. Needed so a pan
     /// reprojection colors the frozen texture with the ss it was built with (not the live ss).
     last_ss: u32,
+    /// The panel the texture's frame was drawn for (`MandelbrotParams::display_res`), which a frozen
+    /// frame is fitted by when the panel has changed shape since (`held_fit`).
+    last_panel: [u32; 2],
     /// The count base the texture's counts are stored at (coloring plan D2): what every pass colors
     /// it with, a held or reprojected frame included, whatever base the app asks for now
     /// ([`MandelbrotParams::count_base`]).
@@ -272,6 +280,8 @@ struct ViewResources {
     /// snapshot is shown only when the two agree (`HoldState::stamp_ok`); the app reads it back
     /// (`pixels_stamp_out`) for the reuse-hold, which reprojects them directly (U20, U42).
     pixels_stamp: Option<u64>,
+    /// What this frame's `paint` draws around the hold snapshot ([`Under`]; set by `prepare`).
+    under: Option<Under>,
     /// ⭐⭐**THE COLORED PICTURE, KEPT while nothing it is made from changes** (2026-11-21). The
     /// color pass reads every supersample of the G-buffer for every output pixel: two panes at ss 4
     /// on a 5048-pixel-wide window are ~5 GB of reads a frame, and the orbit overlay's animation
@@ -345,11 +355,24 @@ struct HoldState {
     bg: wgpu::BindGroup,
     size: [u32; 2],
     ss: u32,
+    /// The panel the snapshot's frame was drawn for (its texture's `last_panel` when it was taken).
+    panel: [u32; 2],
     /// The snapshot's count base (its texture's `last_count_base` when it was taken).
     count_base: u32,
     /// The snapshot's pixels were wholly the view the app named for them (`hold_stamp`) when it was
     /// taken: the display gate serves nothing else.
     stamp_ok: bool,
+}
+
+/// ⭐The live texture, drawn where the hold snapshot does not reach while a settle grid's tiles land in
+/// it: a window made larger, or a view zoomed out, leaves the last picture in the middle, and what is
+/// around it was filled with one color until the last tile (15 s and more for a grid of many tiles,
+/// 2026-12-25), the tiles already there and unseen. Only a texture wholly of the view on screen.
+struct Under {
+    /// The live texture's planes with a color uniform of their own: placed as a live frame is.
+    bg: wgpu::BindGroup,
+    /// The snapshot's place on the panel ([`held_rect`]).
+    place: [f32; 4],
 }
 
 /// Progressive on-settle supersampling accumulator (see `MandelbrotParams::accum_*`). While the
@@ -404,8 +427,9 @@ struct Renderer {
     iter_tiers: [std::sync::Arc<TrapShapePipelines>; ITER_SLOTS],
     /// [`warm_trap_outline`] has started its worker: it starts one once.
     outline_warming: std::sync::atomic::AtomicBool,
-    /// [`warm_optics`] has started its worker: it starts one once.
-    optics_warming: std::sync::atomic::AtomicBool,
+    /// The workers' builds of the pipelines above the base, for the frames that wait for them and ahead
+    /// of those that will ([`shader_builds`]).
+    builds: std::sync::Arc<ShaderBuilds>,
     /// `fs_iterate`, whole or split by precision mode ([`iter_split`]).
     iter_pipeline: iter_split::ModePipelines,
     /// `fs_iterate` over a split refresh's tile geometry (`vs_split_tiles`; see
@@ -563,6 +587,9 @@ impl Renderer {
 
 mod pipelines;
 pub use pipelines::*;
+
+mod shader_builds;
+pub use shader_builds::*;
 
 pub(crate) fn make_iter_texture(device: &wgpu::Device, size: [u32; 2]) -> wgpu::TextureView {
     let tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -894,7 +921,7 @@ impl Renderer {
             // (`from_fn`: `Default` is only for arrays of 32 or fewer.)
             iter_tiers: std::array::from_fn(|_| Default::default()),
             outline_warming: Default::default(),
-            optics_warming: Default::default(),
+            builds: Default::default(),
             iter_pipeline,
             iter_split_pipeline,
             color,
@@ -964,6 +991,7 @@ impl ViewResources {
             live_timing: IterTiming::new(device),
             pass_clock: None,
             counter_read: CounterRead::new(device),
+            tally: None,
             last_tile: None,
             iter_uniform,
             color_uniform,
@@ -977,6 +1005,7 @@ impl ViewResources {
             aux_view,
             size,
             last_ss: 1,
+            last_panel: [0, 0],
             last_count_base: 0,
             last_cu: None,
             last_hook: None,
@@ -1002,6 +1031,7 @@ impl ViewResources {
             color_keep: None,
             color_sig_last: None,
             keep_shown: false,
+            under: None,
             paint_px: std::sync::atomic::AtomicU64::new(0),
         }
     }
@@ -1198,10 +1228,11 @@ impl ViewResources {
 
     /// A hold snapshot that IS `f` (`MandelbrotParams::adopt_hold`): its planes bound for the color
     /// pass, as `hold_copy`'s copy is.
-    fn hold_of(&self, device: &wgpu::Device, color_bgl: &wgpu::BindGroupLayout, f: &AdoptFrame) -> HoldState {
+    /// `panel`: the one it was drawn for.
+    fn hold_of(&self, device: &wgpu::Device, color_bgl: &wgpu::BindGroupLayout, f: &AdoptFrame, panel: [u32; 2]) -> HoldState {
         let bg = make_color_bg(device, color_bgl, &self.color_uniform, &self.lut_buf, &f.iter, &f.aux);
         // A whole frame, checked on the worker and named by the app as it adopts it.
-        HoldState { bg, size: [f.width, f.height], ss: f.ss, count_base: f.count_base, stamp_ok: true }
+        HoldState { bg, size: [f.width, f.height], ss: f.ss, panel, count_base: f.count_base, stamp_ok: true }
     }
 
     fn ensure_orbit_capacity(

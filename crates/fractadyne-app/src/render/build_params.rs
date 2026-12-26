@@ -119,20 +119,7 @@ impl FractadyneApp {
                 fractadyne_core::precision_for_octaves(log2mag.max(0.0).ceil() as u64),
             )
         };
-        // U39: did the view just JUMP in — a sudden step from rest, not a glide at any speed
-        // (`frame_plan::is_jump_in`)? Then the held frame stands across a jump until a new one is
-        // latched, and only then may its magnification be clamped (`frame_plan::hold_jump_next`).
-        // On the LIVE view, before a pin shadows it; once per frame (a tiled settle can build twice,
-        // and a repeat call's zero step would make the next glide step look sudden).
-        if self.perf.hold_seen_frame[vsub] != self.perf.frame_idx {
-            self.perf.hold_seen_frame[vsub] = self.perf.frame_idx;
-            let d_l2 = log2mag - self.perf.hold_l2_last[vsub];
-            let jumped_in = crate::render::frame_plan::is_jump_in(d_l2, self.perf.hold_step_last[vsub]);
-            self.perf.hold_l2_last[vsub] = log2mag;
-            self.perf.hold_step_last[vsub] = d_l2.abs();
-            self.perf.hold_jump[vsub] =
-                crate::render::frame_plan::hold_jump_next(self.perf.hold_jump[vsub], jumped_in, false);
-        }
+        self.note_zoom_step(vsub, log2mag); // on the LIVE view, before a pin shadows it
         let mut pin_frame = false;
         if self.perf.pin[vsub].is_some() {
             // A worker frame on screen shows the live view at least as well as this pin's frame
@@ -1306,10 +1293,7 @@ impl FractadyneApp {
         // resolve writes), a formula without resumable passes, a device without the state targets —
         // reaches native resolution ONLY through tiles; see the arm below.
         let band = self.live_render_mode(fractal, julia, magnification);
-        let walk_possible = actuators::can_chunk(self.perf.actuators.as_ref(), band)
-            && self.resumable(fractal)
-            && self.walk_carries_stats(fractal, julia, band)
-            && !self.coloring.period_iterates_whole(band);
+        let walk_possible = self.walk_possible(fractal, julia, band);
         // Everything the ITERATE's output depends on that isn't covered by orbit_id / gen /
         // resolution, folded to one hash. The GPU re-renders whenever ITS IterKey changes
         // (color method, stripe frequency, trap type, SA/BLA toggles, Julia c, …) — but under a
@@ -1459,7 +1443,12 @@ impl FractadyneApp {
                     // tear the grid down — that threw away completed near-native frames whenever a
                     // stray measurement nudged the budget.
                     self.perf.tile_state[vidx] =
-                        Some(TileGrid { key: view_key, geo: None, next: 0, row: 0, last: [0; 4] });
+                        Some(TileGrid { key: view_key, geo: None, seed_w: 0, id: 0, sent: 0, next: 0, row: 0, last: [0; 4] });
+                    // Of another picture than the one that decided the colors: its own decides again.
+                    let picture = self.grid_picture_key(vidx, &view_key);
+                    if self.perf.grid_read[vidx].is_some_and(|g| g.key != picture) {
+                        self.forget_grid_colors(vidx);
+                    }
                     false
                 }
                 // Another picture, drawn whole: a grid still held is of the one it replaces, and ends
@@ -1470,6 +1459,7 @@ impl FractadyneApp {
                 _ => {
                     self.perf.tile_state[vidx] = None;
                     self.perf.tile_pending[vidx] = false;
+                    self.forget_grid_colors(vidx);
                     false
                 }
             };
@@ -1527,10 +1517,7 @@ impl FractadyneApp {
         // past the requested `end` idles in later passes until the cursor catches up, costing some
         // wasted passes, never an over-budget dispatch.
         let chunk_mode = self.live_render_mode(fractal, julia, magnification);
-        let chunk_over = actuators::can_chunk(self.perf.actuators.as_ref(), chunk_mode)
-            && self.resumable(fractal)
-            && self.walk_carries_stats(fractal, julia, chunk_mode)
-            && !self.coloring.period_iterates_whole(chunk_mode)
+        let chunk_over = self.walk_possible(fractal, julia, chunk_mode)
             && !offscreen
             // ⚠ONE budget — `tdr_steps`, NOT the multi-tile allowance. This gate used the
             // allowance, which handed the settled compose to TILES whenever the converged
@@ -1759,6 +1746,7 @@ impl FractadyneApp {
         // a view waiting for the other panel's turn emits a zero-area hold. Present-gating needs
         // the distinction — see the `composing` block below.
         let mut tile_work = false;
+        self.perf.grid_piece[vidx] = None;
         if tiling && !chunk_over {
             let total = spx
                 .saturating_mul((ss as u64).saturating_mul(ss as u64))
@@ -2662,6 +2650,7 @@ impl FractadyneApp {
                 self.uitest_note_worker_frame(vi, t.res);
                 if into_hold {
                     self.perf.content[vsub].hold_verified = true;
+                    self.perf.content[vsub].hold_w = t.res[0];
                     self.perf.hold_view[vs] = self.ref_cache[vi].drawn_view();
                     self.perf.hold_values[vs] = self.perf.value_motion.then_some(t.values);
                     self.perf.hold_value_pic[vs] = None;
@@ -2669,6 +2658,7 @@ impl FractadyneApp {
                     // Complete by construction, and checked to hold a picture on the worker.
                     let ct = &mut self.perf.content[vsub];
                     ct.live_tag = crate::motion_worker::LIVE_TAG_BIT | t.gen;
+                    ct.live_w = t.res[0];
                     ct.live_complete = true;
                     // Its pixels are wholly the worker's view, which no `pos_sig` of this device
                     // names: name them with the render's own tag (`MandelbrotParams::adopt_stamp`).
@@ -3081,10 +3071,12 @@ impl FractadyneApp {
                 values_now,
             );
         }
-        // A frame that draws a trap shape above the base needs the iterate pipelines of its tier: have
-        // them ready here, timed, rather than built in the paint callback, whose stall guards read a
-        // cold compile's seconds as a GPU pass (a shot on the RTX 3080, 2026-11-24: 8.4 s, the dead-man
-        // and the budget-blind tripwire). A custom formula's own pair is built with it there.
+        // A frame that draws a trap shape above the base needs the iterate pipelines of its tier. The live
+        // view has waited for them (`render::shader_wait`); on OpenGL, in a caller that draws no window
+        // and for one it did not foresee they are built here, timed, rather than in the paint callback,
+        // whose stall guards read a cold compile's seconds as a GPU pass (a shot on the RTX 3080,
+        // 2026-11-24: 8.4 s, the dead-man and the budget-blind tripwire). A custom formula's own pair is
+        // built with it there.
         let tier = params.trap_tier();
         // A view with an outline (F4 part 4) has its tier's pipelines built on a worker before a frame
         // draws it; after the first call this reads a flag.
@@ -3111,11 +3103,6 @@ impl FractadyneApp {
                         "trap",
                         &format!("the trap shapes' or the period's pipelines ready on the UI thread after {ms:.0} ms (not priced as GPU work)"),
                     );
-                }
-                // A shallow frame with mirrors or lenses builds with their hop alone; their deep step's
-                // pipelines, long to build, are built meanwhile on a worker (design/optics.md §15).
-                if masses.hop() {
-                    fractadyne_gpu::warm_optics(rs, tier, walk, shape);
                 }
             }
         }
@@ -3637,8 +3624,16 @@ impl FractadyneApp {
         // 2^40, was drawn under the classic map — the palette wrapping every few iterations, a field
         // of speckle for the second the snapped view took (2026-10-31).
         let jump_map = self.perf.jump_win[vb].filter(|&(_, u)| shown_held && u == user_sig).map(|(w, _)| w);
-        let held_map = jump_map
-            .or_else(|| self.perf.hold_norm[vs].filter(|&(_, u)| display_hold && u == user_sig).map(|(w, _)| w));
+        // ⭐A picture held before ANY reading of the values its method is fitted to (the trap's, the
+        // orbit's shape) was seen under no map of its own, and takes the first one that lands, most often
+        // its own: a view opened on Orbit shape stood in one flat dark red until its grid was done, 10 to
+        // 20 s, its first reading in after 0.2 s (2026-12-25). Smooth's `None` is a map: classic coloring.
+        let own_values = fits_own_values(self.shown_method());
+        let held_map = jump_map.or_else(|| {
+            self.perf.hold_norm[vs]
+                .filter(|&(w, u)| display_hold && u == user_sig && !(own_values && w.is_none()))
+                .map(|(w, _)| w)
+        });
         // ⭐…REACHED BY GLIDING: a picture of another source wants another window, and drawing it at
         // once snapped the palette (`drawn_norm_step`).
         self.perf.norm_drawn[vs] = drawn_norm_step(
@@ -3806,6 +3801,8 @@ impl FractadyneApp {
             picture_whole: !self.perf.tile_pending[vs.min(1)] && !self.perf.chunk_pending[vs.min(1)],
             // Not while moving: a moving frame is judged as it always was, by its previews' walks.
             measure_step: !interacting,
+            grid_tally: self.perf.grid_piece[vs.min(1)],
+            grid_read_out: Some(self.perf.grid_read_sink[vs.min(1)].clone()),
             norm_complete_out: Some(self.perf.norm_complete_sink[vs.min(1)].clone()),
             norm_base: self.perf.norm_base[vs.min(1)],
             count_base: self.perf.count_base[vs.min(1)],
@@ -4074,6 +4071,19 @@ impl FractadyneApp {
         // comes back can be matched to it. A frame that is complete for its ask by construction
         // (unchunked, or a walk's completing pass / tail) with a real reference behind it is
         // verified without waiting; a pin's passes and a placeholder fill are not.
+        // The snapshot is taken before this frame's pass, so of the picture the last pass left.
+        if hold_copy {
+            self.perf.content[vsub].hold_w = self.perf.content[vsub].live_w;
+        }
+        // A grid's texture is no sharper than what it draws over until its last tile: resized part-way,
+        // a view would hold such a texture as the finished picture for the whole of the next grid.
+        if params.reproject == 0 && tile.is_none_or(|r| r[2] > 0 && r[3] > 0) {
+            let part = self.perf.tile_state[vidx]
+                .as_ref()
+                .filter(|_| tile.is_some() && self.perf.tile_pending[vidx])
+                .map(|g| g.seed_w);
+            self.perf.content[vsub].live_w = part.unwrap_or(resolution[0]);
+        }
         if params.reproject == 0 {
             let pin_started = self.perf.pin[vsub].as_ref().is_some_and(|p| p.started_frame == self.perf.frame_idx);
             let has_ref = mode.is_direct() || self.ref_cache[vi].ref_pt.is_some();

@@ -407,18 +407,22 @@ impl ExportRequest {
     /// every iteration): `Err` when one pixel's chain could pass [`CHUNK_HOT_MS`] at
     /// [`masses_serial_ms`], whatever the tile. Without masses, or chunked, nothing to guard.
     pub(crate) fn masses_whole_guard(&self, chunked: bool) -> Result<(), GpuError> {
+        match self.masses_whole_most(chunked) {
+            Some(most) => Err(GpuError::MassesTooLong { iters: self.max_iter, most }),
+            None => Ok(()),
+        }
+    }
+
+    /// The most iterations a request with masses that runs WHOLE may open with, where it asks for more:
+    /// [`Self::masses_whole_guard`]'s bound. An export's tiles open there and climb by what they measure
+    /// ([`climb_ask`]).
+    pub(crate) fn masses_whole_most(&self, chunked: bool) -> Option<u32> {
         let serial = self.masses_serial_ms();
         if chunked || serial <= 0.0 {
-            return Ok(());
+            return None;
         }
-        let most = (CHUNK_HOT_MS / serial) as u32;
-        if self.max_iter > most {
-            return Err(GpuError::MassesTooLong {
-                iters: self.max_iter,
-                most,
-            });
-        }
-        Ok(())
+        let most = ((CHUNK_HOT_MS / serial) as u32).max(1);
+        (self.max_iter > most).then_some(most)
     }
 
     /// The card's measured cost of one pixel-step in this request's mode (`card_step_ms`), with the

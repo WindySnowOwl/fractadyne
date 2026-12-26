@@ -133,7 +133,7 @@ pub(crate) fn chunk_constants(
 /// overlaid is the waves') while it accumulates the trap, else the base.
 /// ⛔A pipeline built without a shape's tier measures it as the point (an overlaid sine wave as the
 /// wave alone): every pipeline that iterates such a frame must ask this.
-pub(crate) fn trap_tier(
+pub fn trap_tier(
     stats: fractadyne_core::coloring::StatSet,
     trap_type: u32,
     trap_place: fractadyne_core::coloring::TrapPlace,

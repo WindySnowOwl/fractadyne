@@ -64,6 +64,7 @@ use fractadyne_gpu::add_mandelbrot;
 mod i18n;
 mod alloc;
 mod animating;
+mod view_work;
 mod extras;
 mod autopilot;
 mod blinken;

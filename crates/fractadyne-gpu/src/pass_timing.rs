@@ -489,6 +489,8 @@ pub(crate) struct CounterRead {
     pub(crate) walk: u64,
     /// The armed pass's [`Provenance`], published in the [`ContentReading`].
     pub(crate) prov: Provenance,
+    /// The settle grid the counts are of, first piece to last (`GridTally::grid`); 0: one pass's.
+    pub(crate) grid: u64,
 }
 
 impl CounterRead {
@@ -514,6 +516,7 @@ impl CounterRead {
             content_cursor: 0,
             walk: 0,
             prov: Provenance::default(),
+            grid: 0,
         }
     }
 
@@ -523,6 +526,11 @@ impl CounterRead {
     /// smooth-iteration RANGE into `norm_out` as `(min_bits << 32) | max_bits` (f32 bit patterns;
     /// `min_bits == 0xFFFFFFFF` = no escaped pixels). The app drains both with `swap(u64::MAX)`;
     /// `u64::MAX` = no fresh reading.
+    ///
+    /// ⚠A settle grid's reading (`grid`) publishes what COLORS the picture and nothing else: the ranges,
+    /// the histograms and the step between pixels. The capped share would hand the adaptive iterations a
+    /// reading they never had from a grid, whose raise would throw the finished grid away; the content
+    /// reading is one pass's, by its tag; and the work counters of a panel that shows a frame's.
     pub(crate) fn pump(
         &mut self,
         device: &wgpu::Device,
@@ -540,8 +548,12 @@ impl CounterRead {
         trap_dist_out: Option<&TrapDistSink>,
         inside_out: Option<&Arc<std::sync::atomic::AtomicU64>>,
         stat_out: Option<&StatFitSink>,
+        grid_out: Option<&Arc<std::sync::atomic::AtomicU64>>,
     ) {
         use std::sync::atomic::Ordering::SeqCst;
+        let one_pass = self.grid == 0;
+        let (out, content_out) = (out.filter(|_| one_pass), content_out.filter(|_| one_pass));
+        let (work_out, step_out) = (work_out.filter(|_| one_pass), step_out.filter(|_| one_pass));
         match self.state {
             TimingState::Recorded => {
                 self.status.store(MAP_PENDING, SeqCst);
@@ -573,6 +585,9 @@ impl CounterRead {
                             // tag against the CURRENT budget and discards stale readings.
                             let packed = ((frac.to_bits() as u64) << 32) | self.max_iter as u64;
                             o.store(packed, SeqCst);
+                        }
+                        if let Some(o) = grid_out {
+                            o.store(self.grid, SeqCst);
                         }
                         // The fine escape histogram first: a drain that sees the range below is
                         // then guaranteed to find the histogram measured with it.

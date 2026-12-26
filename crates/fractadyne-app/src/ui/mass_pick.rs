@@ -2,8 +2,8 @@
 //! mirror or lens shows one header row: its name, its pin or its sides, its delete button and, while it
 //! is folded, a line saying where it is. The one selected shows its rows. A click on its name or its
 //! fold arrow selects it, or folds it again; so does a click on its marker in the picture (a press with
-//! no drag), which also opens the section and brings the header into view. The selection is not
-//! saved.
+//! no drag), which also opens the section and brings the header into view. Its marker is in the accent
+//! color, and Delete removes it ([`crate::FractadyneApp::delete_selected`]). The selection is not saved.
 
 /// The mass or the mirror or lens whose rows show.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -65,6 +65,39 @@ pub(crate) fn fold_head(ui: &mut egui::Ui, open: bool, name: &str) -> (bool, egu
 /// and the buttons goes whole to the next line (wrapped, its text ran on under the name).
 pub(crate) fn summary_label(ui: &mut egui::Ui, text: String) {
     ui.add(egui::Label::new(egui::RichText::new(text).small().weak()).wrap_mode(egui::TextWrapMode::Extend));
+}
+
+impl crate::FractadyneApp {
+    /// The selected mass, mirror or lens while it can be seen to be selected: its rows open in the
+    /// Controls panel, or its marker on a pane.
+    pub(crate) fn selection_shown(&self) -> Option<Pick> {
+        if !self.fractal.takes_masses() {
+            return None;
+        }
+        let masses = self.masses.as_ref().map_or(0, |m| m.list().len());
+        let p = in_range(self.masses_selected, masses, self.optics_now().list().len())?;
+        let rows = !self.fullscreen && self.dialogs.right_panel_open && self.perf.layout.masses_rows == Some(p);
+        let marker = |julia_pane| match p {
+            Pick::Mass(i) => self.mass_marker_in_view(i, julia_pane),
+            Pick::Element(i) => self.element_marker_in_view(i, julia_pane),
+        };
+        (rows || marker(false) || (self.dual && marker(true))).then_some(p)
+    }
+
+    /// Delete: remove the selected mass, mirror or lens, as its row's button does. ⛔Only one that shows
+    /// as selected ([`Self::selection_shown`]): nothing brings it back, and the selection outlives the
+    /// panel and a pan. Nothing while one is dragged, which is held by its number.
+    pub(crate) fn delete_selected(&mut self) {
+        if self.pointer.mass_drag.is_some() || self.pointer.element_drag.is_some() {
+            return;
+        }
+        let Some(p) = self.selection_shown() else { return };
+        match p {
+            Pick::Mass(i) => self.remove_mass(i),
+            Pick::Element(i) => self.remove_element(i),
+        }
+        self.masses_selected = after_remove(self.masses_selected, p);
+    }
 }
 
 #[cfg(test)]

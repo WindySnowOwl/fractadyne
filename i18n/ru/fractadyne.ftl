@@ -1656,6 +1656,7 @@ help-shortcuts-keyboard = Клавиатура
 help-shortcuts-space = Непрерывное приближение / отдаление
 help-shortcuts-undo = Отменить изменение вида
 help-shortcuts-redo = Повторить изменение вида
+help-shortcuts-delete = Удалить выбранную массу, зеркало или линзу
 help-shortcuts-minibrot = Найти миниброт и приблизиться к нему (метод Ньютона — Рафсона)
 help-shortcuts-autopilot = Автопилот автоприближения (погружение к деталям; любое действие останавливает)
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.
@@ -4004,6 +4005,8 @@ lsys-drawn-segments-shapes =
 lsys-drawn-hover = обход занял { $ms } ms; поддеревья за пределами вида пропускаются, а меньшие пикселя рисуются одним отрезком
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = Слово порядка { $wanted } длиннее двух миллионов модулей: нарисовано на порядке { $built }.
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = Первые { $percent }% кривой. Чтобы увидеть её целиком, установите «{ $control }» на 100%.
 # $order: the deepest order the app draws.
 lsys-deepest-order = На самом глубоком рисуемом порядке ({ $order }) дальнейшее приближение не добавляет деталей.
 
@@ -4545,6 +4548,10 @@ status-limit-exhausted-detail = Каждый пиксель всё равно и
 status-limit-capped-max = { $percent }% пикселей исчерпали итерации при бюджете { $budget }, а убегающие завершаются прямо у этого потолка — вид недостаточно проработан. «Итерации» уже на максимуме, так что этому виду нужно больше, чем программа сейчас может дать.
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations", "Controls" and "Quality" are the names of a setting, the control panel and its section.
 status-limit-capped-raise = { $percent }% пикселей исчерпали итерации при бюджете { $budget }, а убегающие завершаются прямо у этого потолка — вид недостаточно проработан. Увеличьте «Итерации» (Управление ▸ Качество), чтобы проработать его.
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = подготовка шейдеров { $seconds } с
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = Чем занят вид, пока вращается индикатор в его углу. Подготовка шейдеров: графический драйвер один раз создаёт нужные этому виду программы и сохраняет их. Построение опорной орбиты: единственная орбита, вычисляемая с полной точностью, по которой рисуется глубокий вид. Доработка: готовое изображение рисуется по частям; время в скобках — примерно сколько осталось.
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

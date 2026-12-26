@@ -1615,6 +1615,7 @@ help-shortcuts-keyboard = キーボード
 help-shortcuts-space = 連続ズームイン/アウト
 help-shortcuts-undo = ビューを元に戻す
 help-shortcuts-redo = ビューをやり直す
+help-shortcuts-delete = 選択した質量・鏡・レンズを削除
 help-shortcuts-minibrot = ミニブロットを探してズーム（ニュートン・ラフソン法）
 help-shortcuts-autopilot = 自動ズームのオートパイロット（細部へ向かってダイブ。何か入力すると停止）
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.
@@ -3784,6 +3785,8 @@ lsys-drawn-segments-shapes = 線分{ $segments }本、塗りつぶし図形{ $sh
 lsys-drawn-hover = { $ms } msで巡回。ビュー外の部分木は飛ばし、1ピクセル未満のものは1本の線分として描画します
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = 次数{ $wanted }の語は200万モジュールを超えるため、次数{ $built }で描画しました。
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = 曲線の最初の{ $percent }%です。「{ $control }」を100%にすると全体を描きます。
 # $order: the deepest order the app draws.
 lsys-deepest-order = 描画する最も深い次数（{ $order }）です：これ以上ズームしても細部は増えません。
 
@@ -4325,6 +4328,10 @@ status-limit-exhausted-detail = このビューに与えられる最大の予算
 status-limit-capped-max = { $budget }の予算でピクセルの{ $percent }%が反復を使い切り、脱出するピクセルもちょうどその上限で終わっています：ビューの解像が不足しています。「反復回数」はすでに最大なので、このビューにはアプリが現在提供できる以上のものが必要です。
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations" and "Rendering" are the names of a setting and a panel section.
 status-limit-capped-raise = { $budget }の予算でピクセルの{ $percent }%が反復を使い切り、脱出するピクセルもちょうどその上限で終わっています：ビューの解像が不足しています。解像するには、「反復回数」（コントロール ▸ 品質）を上げてください。
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = シェーダー準備中 { $seconds } 秒
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = 隅のスピナーが回っている間にこのビューが行っている処理です。シェーダー準備中：このビューに必要なプログラムをグラフィックスドライバーが作成しています。作成は一度だけで、以後は保存されたものを使います。参照軌道を構築中：深いビューを描く基準となる、完全な精度で計算する1本の軌道です。精細化：仕上がりの画像を少しずつ描いています。かっこ内はおおよその残り時間です。
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

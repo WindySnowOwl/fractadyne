@@ -253,6 +253,9 @@ enum Screen {
     /// Tools menu gray it with that reason (the Life and L-system top bar, 2026-12-18). A dive
     /// started on the Mandelbrot set just before stops when the view turns to Life.
     LifeAutoZoom,
+    /// Diehard played until it dies out, at generation 130: playback stops there by itself. The panel
+    /// open, its first row Play, Step and Reset (the maintainer, 2026-12-25).
+    LifeDiesOut,
     /// An L-system (the dragon) with its panel open: the toolbar's L-system group, the walk drawn
     /// through the segment pass, the status bar's order and segment readouts.
     LSystem,
@@ -510,6 +513,11 @@ enum Screen {
     /// 7): its path bends where the mirror turned it, so it shows along the path through the corners
     /// and nothing along the straight lines between the same steps.
     ElementOrbitCursor,
+    /// A view whose coloring needs shaders not built yet (`uitest/shader_watch.rs`): captured while it
+    /// waits for them...
+    ShaderWait,
+    /// ...and once they are built.
+    ShaderWaitDone,
     /// Stage B8 (design/command-palette.md §4.8): three masses and two mirrors, none selected: each
     /// shows its header row alone.
     MassesFolded,
@@ -520,6 +528,12 @@ enum Screen {
     MassesPickHeader,
     /// The mirror open, a click on its name: it folds, and none is open.
     MassesFoldHeader,
+    /// The mirror selected and on the view, its section closed, Delete pressed: it goes, and the rest stay.
+    MassesDeleteMirror,
+    /// The same with the view where neither mirror is: Delete removes nothing that cannot be seen.
+    MassesDeleteUnseen,
+    /// A click on a mass's marker, then Delete twice: that mass goes, and nothing after it.
+    MassesDeleteMass,
     /// The autopilot's Misiurewicz dive holds the spiral still (R4b): a dive near `i`, captured
     /// twice ~15 s apart for the eye (the spiral's arms point the same way at both depths), the
     /// second checking that the view turned `arg λ` for every `log2|λ|` octaves dived, over more
@@ -1295,6 +1309,7 @@ mod open_masses;
 mod open_coloring;
 mod open_traps;
 mod open_palettes;
+mod shader_watch;
 mod sheet_watch;
 
 /// A value refresh's picture on screen while the values moved (stage 3): its formula, its resolution,
@@ -1966,6 +1981,10 @@ pub(crate) struct UiTest {
     long_drag: bool,
     /// `palette-browser-refining`, `method-sheet-refining`: the pictures one thumbnail has shown.
     sheet_watch: Option<sheet_watch::SheetWatch>,
+    /// `shader-wait` and `shader-wait-done`: what the wait was like.
+    shader_watch: Option<shader_watch::ShaderWatch>,
+    /// `Perf::shaders_missed` as the step began.
+    shaders_missed: u64,
 }
 
 /// Where a walk records that it started, and then that it finished.
@@ -2058,6 +2077,8 @@ impl UiTest {
             tour_seen: None,
             long_drag: false,
             sheet_watch: None,
+            shader_watch: None,
+            shaders_missed: 0,
         }
     }
 }
@@ -2528,6 +2549,7 @@ fn build_steps() -> Vec<Step> {
         screen("menu-command", Screen::MenuCommand),
         screen("life-draw", Screen::LifeDraw),
         screen("life-auto-zoom", Screen::LifeAutoZoom),
+        screen("life-dies-out", Screen::LifeDiesOut),
         screen("lsystem", Screen::LSystem),
         screen("lsystem-draw-on", Screen::LSystemDrawOn),
         // --- live render, one per mode (Direct <1e4, Df32Pert <1e28, Floatexp ≥1e28) ---
@@ -2809,10 +2831,15 @@ fn build_steps() -> Vec<Step> {
         screen("element-drag-shape", Screen::ElementDragShape),
         screen("element-drag-deep", Screen::ElementDragDeep),
         screen("element-orbit-cursor", Screen::ElementOrbitCursor),
+        screen("shader-wait", Screen::ShaderWait),
+        screen("shader-wait-done", Screen::ShaderWaitDone),
         screen("masses-folded", Screen::MassesFolded),
         screen("masses-pick-marker", Screen::MassesPickMarker),
         screen("masses-pick-header", Screen::MassesPickHeader),
         screen("masses-fold-header", Screen::MassesFoldHeader),
+        screen("masses-delete-mirror", Screen::MassesDeleteMirror),
+        screen("masses-delete-unseen", Screen::MassesDeleteUnseen),
+        screen("masses-delete-mass", Screen::MassesDeleteMass),
         // Last of all: they leave the autopilot diving.
         screen("misi-dive-a", Screen::MisiDiveA),
         screen("misi-dive-b", Screen::MisiDiveB),
@@ -2892,6 +2919,13 @@ impl FractadyneApp {
         let refining = matches!(step.kind, StepKind::Screen(Screen::PaletteBrowserRefining | Screen::MethodSheetRefining));
         self.harness.uitest_accum = refining;
         ut.sheet_watch = refining.then(Default::default);
+        fractadyne_gpu::slow_shader_builds(0);
+        match step.kind {
+            StepKind::Screen(Screen::ShaderWait) => ut.shader_watch = Some(Default::default()),
+            StepKind::Screen(Screen::ShaderWaitDone) => {}
+            _ => ut.shader_watch = None,
+        }
+        ut.shaders_missed = self.perf.shaders_missed;
         ut.tour_seen = None;
         ut.tour_text = match step.kind {
             StepKind::Screen(Screen::TourValuesHome) => Some(uitest_values_tour(false)),
@@ -3011,6 +3045,9 @@ impl FractadyneApp {
                 | Screen::MassesPickMarker
                 | Screen::MassesPickHeader
                 | Screen::MassesFoldHeader
+                | Screen::MassesDeleteMirror
+                | Screen::MassesDeleteUnseen
+                | Screen::MassesDeleteMass
                 | Screen::WalkBackSmooth
                 | Screen::WalkBackTrap
                 | Screen::WalkBackAgain,
@@ -3019,6 +3056,7 @@ impl FractadyneApp {
             // worker builds once a shallow one is drawn (design/optics.md §15): on a cold driver
             // cache over a minute, which the drag's events wait behind.
             StepKind::Screen(Screen::ElementDragDeep) => (500u64, 150_000u64),
+            StepKind::Screen(Screen::ShaderWait | Screen::ShaderWaitDone) => (500u64, 60_000u64),
             // A dive never settles: capture after this long.
             StepKind::Screen(Screen::MisiDiveA | Screen::MisiDiveB) => (15_000u64, 15_000u64),
             // Nor do masses playing: two seconds of play. A tour's hold, for as long.
@@ -3161,6 +3199,14 @@ impl FractadyneApp {
         ut.max_gap_ms = ut
             .max_gap_ms
             .max(now.duration_since(ut.last_tick).as_secs_f64() * 1000.0 - held);
+        // A step's time stands still while a view waits for its shaders: on a cold driver cache that
+        // takes up to a minute, and a capture then shows the last picture.
+        let waiting = self.waiting_for_shaders(0) || (self.dual && self.waiting_for_shaders(1));
+        if waiting {
+            let gap = now.duration_since(ut.last_tick);
+            ut.settle_until += gap;
+            ut.hard_until += gap;
+        }
         ut.last_tick = now;
         // The frame the live view last put on screen, against its panel: one drawn smaller
         // and shown as it was drawn (not a held finished picture while the next one forms).
@@ -3242,6 +3288,9 @@ impl FractadyneApp {
         if let Some(w) = ut.sheet_watch.as_mut() {
             self.uitest_watch_sheet(w);
         }
+        if let (Some(w), StepKind::Screen(Screen::ShaderWait)) = (ut.shader_watch.as_mut(), &ut.steps[ut.idx].kind) {
+            self.uitest_watch_shaders(w, now.duration_since(ut.step_start));
+        }
         let deep_values = deep_value_step(&ut.steps[ut.idx].kind);
         if let Some(seen) = ut.tour_seen.as_mut() {
             self.uitest_watch_tour(seen, now);
@@ -3289,6 +3338,7 @@ impl FractadyneApp {
             || self.perf.chunk_pending[0]
             || self.perf.tile_pending[1]
             || self.perf.chunk_pending[1]
+            || waiting
             || !ramp_done(0)
             || (self.dual && !ramp_done(1))
             // …and its COLORS settled: a settled view's normalization is decided on its
@@ -3460,6 +3510,10 @@ impl FractadyneApp {
                 }
                 _ => !settling,
             };
+        let ready = match (&ut.steps[ut.idx].kind, &ut.shader_watch) {
+            (StepKind::Screen(Screen::ShaderWait), Some(w)) => w.look(),
+            _ => ready,
+        };
         if ready || now >= ut.hard_until {
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
             ut.hard_until = now + std::time::Duration::from_millis(UITEST_SHOT_REPLY_MS);
@@ -7480,6 +7534,12 @@ impl FractadyneApp {
                 .viewport
                 .complex_at_pixel_f64(f64::from(x0) * self.viewport.width_px, f64::from(y0) * self.viewport.height_px);
             vec![Mass { x, y, ..Mass::NEW }]
+        } else if matches!(s, Screen::MassesDeleteMass) {
+            // The clicked one second, so that a wrong number shows.
+            let (x, y) = self
+                .viewport
+                .complex_at_pixel_f64(f64::from(x0) * self.viewport.width_px, f64::from(y0) * self.viewport.height_px);
+            vec![new_mass(&[]), Mass { x, y, ..Mass::NEW }]
         } else {
             let mut l = Vec::new();
             for _ in 0..3 {
@@ -7498,11 +7558,41 @@ impl FractadyneApp {
         self.pointer.settle_t = [-1.0e9, -1.0e9];
         self.masses_selected = match s {
             Screen::MassesPickHeader => Some(Pick::Mass(0)),
-            Screen::MassesFoldHeader => Some(Pick::Element(0)),
+            Screen::MassesFoldHeader | Screen::MassesDeleteMirror | Screen::MassesDeleteUnseen => {
+                Some(Pick::Element(0))
+            }
             _ => None,
         };
         let mut q = std::collections::VecDeque::new();
-        if matches!(s, Screen::MassesPickMarker) {
+        if matches!(s, Screen::MassesDeleteMirror | Screen::MassesDeleteUnseen | Screen::MassesDeleteMass) {
+            if matches!(s, Screen::MassesDeleteMass) {
+                q.extend([ViewMove(x0, y0), ViewPress(x0, y0), ViewRelease(x0, y0), Gone]);
+            } else {
+                // Its rows closed, the marker alone shows it (not the panel: the view would change width
+                // under the next step's click).
+                self.harness.uitest_sections.get_or_insert_with(|| self.panel_sections.open.clone());
+                let key = crate::ui::command_palette::Section::Masses.key().to_string();
+                self.panel_sections.open.insert(key, false);
+                self.panel_sections.applied = false;
+            }
+            if matches!(s, Screen::MassesDeleteUnseen) {
+                let bf = |v| fractadyne_core::BigFloat::from_f64(v, 64);
+                self.viewport.set_center_mag(bf(0.3), bf(0.0), 4.0);
+            }
+            // Delete once the view (and the click) have been drawn, and again.
+            let keys = &mut self.harness.uitest_keys;
+            for _ in 0..2 {
+                keys.extend(std::iter::repeat_with(Vec::new).take(20));
+                keys.push_back(vec![egui::Event::Key {
+                    key: egui::Key::Delete,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+            }
+            keys.extend(std::iter::repeat_with(Vec::new).take(3));
+        } else if matches!(s, Screen::MassesPickMarker) {
             // The section closed: the click must open it.
             self.harness.uitest_sections.get_or_insert_with(|| self.panel_sections.open.clone());
             let key = crate::ui::command_palette::Section::Masses.key().to_string();
@@ -7520,6 +7610,42 @@ impl FractadyneApp {
             }
         }
         self.harness.uitest_pointer = q;
+    }
+
+    /// The `masses-delete-*` steps' check: which masses and mirrors are left once Delete was pressed
+    /// twice, and what is selected.
+    fn uitest_masses_delete_check(&self, s: Screen) -> Check {
+        use crate::ui::mass_pick::Pick;
+        use crate::ui::masses_panel::new_mass;
+        use fractadyne_core::optics::Kind;
+        let masses: Vec<(f64, f64)> =
+            self.masses.as_ref().map(|m| m.list().iter().map(|m| (m.x, m.y)).collect()).unwrap_or_default();
+        let kinds: Vec<Kind> = self.optics_now().list().iter().map(crate::ui::optics_panel::kind_of).collect();
+        let both = [Kind::Line, Kind::Lens];
+        let first = new_mass(&[]);
+        let (name, ok) = match s {
+            Screen::MassesDeleteMirror => (
+                "delete-removes-the-selected-mirror",
+                masses.len() == 3 && kinds == both[1..] && self.masses_selected.is_none(),
+            ),
+            Screen::MassesDeleteUnseen => (
+                "delete-leaves-a-mirror-that-cannot-be-seen",
+                masses.len() == 3 && kinds == both && self.masses_selected == Some(Pick::Element(0)),
+            ),
+            _ => (
+                "a-click-on-a-mass-and-delete-remove-it-alone",
+                masses == [(first.x, first.y)] && kinds == both && self.masses_selected.is_none(),
+            ),
+        };
+        let left = (self.harness.uitest_pointer.len(), self.harness.uitest_keys.len());
+        Check {
+            name: name.into(),
+            verdict: if ok && left == (0, 0) { Verdict::Pass } else { Verdict::Fail },
+            detail: format!(
+                "masses at {masses:?}, mirrors and lenses {kinds:?}, selected {:?}; pointer and key frames not yet fed: {left:?}",
+                self.masses_selected
+            ),
+        }
     }
 
     /// Stage B8's checks: which rows the panel drew, against the selection the step should leave.
@@ -7747,15 +7873,17 @@ impl FractadyneApp {
             | Screen::TextbookSpecimen | Screen::FormulaTextbook | Screen::FormulaTextbookCaret
             | Screen::FormulaTextbookSelect | Screen::FormulaTextbookComplete | Screen::FormulaCollection
             | Screen::FormulaLibraryFrm | Screen::FormulaLibraryFiltered | Screen::FractalDropdown
-            | Screen::LifeDraw | Screen::LifeAutoZoom | Screen::LSystem | Screen::LSystemDrawOn
+            | Screen::LifeDraw | Screen::LifeAutoZoom | Screen::LifeDiesOut | Screen::LSystem | Screen::LSystemDrawOn
             | Screen::FormulaClassicApplied | Screen::FormulaCollectionApplied | Screen::FormulaRespell
             | Screen::FormulaLibrary | Screen::FormulaLibraryTypeset => self.open_formula(ctx, s),
             Screen::MassMarkerBase | Screen::MassMarkerDrag | Screen::MassMarkerDragTurned
             | Screen::MassMarkerDragDeep | Screen::ElementPanel | Screen::ElementDrag | Screen::ElementDragEnd
             | Screen::ElementDragShape | Screen::ElementDragDeep | Screen::MassesFolded
             | Screen::MassesPickMarker | Screen::MassesPickHeader | Screen::MassesFoldHeader
+            | Screen::MassesDeleteMirror | Screen::MassesDeleteUnseen | Screen::MassesDeleteMass
             | Screen::MassGrid | Screen::MassTourMarkers | Screen::MassTourDual | Screen::MassTourOrbits
-            | Screen::MassOrbitCursor | Screen::ElementOrbitCursor | Screen::MassMotionEight
+            | Screen::MassOrbitCursor | Screen::ElementOrbitCursor | Screen::ShaderWait
+            | Screen::ShaderWaitDone | Screen::MassMotionEight
             | Screen::MassMotionPlay | Screen::MassMotionDrag | Screen::MassTrailComet => self.open_masses(ctx, s),
             Screen::NoDerivative | Screen::NoStatistics | Screen::MethodList | Screen::MethodListNoDerivative
             | Screen::MethodTooltipRecalculates | Screen::MethodSheet | Screen::MethodSheetCalculated
@@ -8051,6 +8179,20 @@ impl FractadyneApp {
                 ),
             });
         }
+        // Played well past where it dies out: stopped by itself, no later than its last batch.
+        if matches!(step.kind, StepKind::Screen(Screen::LifeDiesOut)) {
+            let (generation, population) = (self.life.generation(), self.life.population());
+            let (playing, running, left) = (self.life.playing, self.life.running(), self.harness.uitest_keys.len());
+            let last = 130 + u64::from(fractadyne_gpu::life::BATCH) - 1;
+            let ok = population == 0 && (130..=last).contains(&generation) && !playing && !running && left == 0;
+            checks.push(Check {
+                name: "life-playback-stops-when-nothing-is-left".into(),
+                verdict: if ok { Verdict::Pass } else { Verdict::Fail },
+                detail: format!(
+                    "population {population} at generation {generation} (want 0, at 130 to {last}); playing {playing}, still running {running}; key batches not yet fed {left}"
+                ),
+            });
+        }
         // A on a Life universe (the Life and L-system top bar, 2026-12-18): no dive, the view where
         // the step framed it, and the reason said, by A's toast (which proves the key arrived) and
         // by auto-zoom's entry (the palette's and the Tools menu's).
@@ -8214,6 +8356,15 @@ impl FractadyneApp {
                 name: "the plant is drawn on to 45%".into(),
                 verdict: if ok { Verdict::Pass } else { Verdict::Fail },
                 detail: format!("(drawn, not yet) segments {split:?} at progress {}", self.lsystem.progress),
+            });
+            // The bar counts what is on screen, not the whole walk.
+            let shapes = self.lsystem.on_screen().map_or(0, |(_, shapes)| shapes);
+            let want = split.map(|(drawn, _)| crate::lsystem_view::status_readouts(0, Some(drawn as u64 + shapes)).1);
+            let said = want.as_ref().is_some_and(|w| self.perf.status_bar_texts.contains(w));
+            checks.push(Check {
+                name: "the status bar counts the part that is drawn".into(),
+                verdict: if said { Verdict::Pass } else { Verdict::Fail },
+                detail: format!("expected {want:?} among {:?}", self.perf.status_bar_texts),
             });
         }
 
@@ -9190,6 +9341,12 @@ impl FractadyneApp {
         {
             self.uitest_masses_pick_checks(s, ut, &mut checks);
         }
+        if let StepKind::Screen(
+            s @ (Screen::MassesDeleteMirror | Screen::MassesDeleteUnseen | Screen::MassesDeleteMass),
+        ) = step.kind
+        {
+            checks.push(self.uitest_masses_delete_check(s));
+        }
         // Stage A3: the click on its title opened the menu, whose items the bar drew this frame.
         if let StepKind::Screen(Screen::Menu(i)) = step.kind {
             let open = self.perf.layout.menu_open;
@@ -9477,6 +9634,7 @@ impl FractadyneApp {
             Screen::Home
             | Screen::LifeDraw
             | Screen::LifeAutoZoom
+            | Screen::LifeDiesOut
             | Screen::AnimatingLife
             | Screen::LSystem
             | Screen::LSystemDrawOn,
@@ -9801,6 +9959,26 @@ impl FractadyneApp {
         // ---- the palette browser and the method sheet while their view refines: no half-drawn thumbnail ----
         if let Some(w) = ut.sheet_watch.as_ref() {
             checks.push(self.uitest_sheet_watch_check(w, &ut.out_dir));
+        }
+
+        // ---- a view that waits for its shaders, and every step: the ones its frames needed foreseen ----
+        match (&step.kind, ut.shader_watch.as_ref()) {
+            (StepKind::Screen(Screen::ShaderWait), Some(w)) => checks.push(self.uitest_shader_wait_check(w, image)),
+            (StepKind::Screen(Screen::ShaderWaitDone), Some(w)) => checks.push(self.uitest_shader_wait_done_check(w, image)),
+            (StepKind::Screen(Screen::ShaderWait | Screen::ShaderWaitDone), None) => checks.push(Check {
+                name: "shader-wait".into(),
+                verdict: Verdict::Fail,
+                detail: "the wait was not watched (`shader-wait-done` needs `shader-wait` before it)".into(),
+            }),
+            _ => {}
+        }
+        let missed = self.perf.shaders_missed - ut.shaders_missed;
+        if missed > 0 {
+            checks.push(Check {
+                name: "shaders-foreseen".into(),
+                verdict: Verdict::Fail,
+                detail: format!("{missed} frames needed shaders the view had not asked for (the log names the first)"),
+            });
         }
 
         // ---- the palette browser in the dual view: an atlas for each pane it shows ----

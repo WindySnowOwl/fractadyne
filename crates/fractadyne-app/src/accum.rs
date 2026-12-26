@@ -216,6 +216,9 @@ impl FractadyneApp {
         // an ANIMATED coloring (glow phase, palette cycling) changes every frame and so simply
         // keeps accumulation off, which is right — a moving image has no fixed mean.
         self.pump_worker();
+        // ...nor is a grid whose reading has yet to decide the view's colors (`render::grid_colors`):
+        // begun before it lands, the average starts over in the new ones.
+        let busy = busy || self.grid_reading_due(view);
         let sig = self.accum_color_sig(view);
         let stale = self.perf.accum_active[view] && sig != self.perf.accum_sig[view];
         let qualifies =
@@ -919,7 +922,7 @@ impl FractadyneApp {
     /// The palette windows, fed and shown, that color view `view`'s frame — the ones an average
     /// must restart for ([`accum_color_sig`](Self::accum_color_sig)); the rule is
     /// [`render::coloring_windows`].
-    fn accum_windows(&self, view: usize) -> [Option<(f32, f32)>; 2] {
+    pub(crate) fn accum_windows(&self, view: usize) -> [Option<(f32, f32)>; 2] {
         let p = &self.perf;
         render::coloring_windows(
             render::fits_own_values(self.shown_method()),
@@ -947,7 +950,7 @@ impl FractadyneApp {
 
     /// The inside's windows, fed and shown, while its fit colors view `view`'s frame (C4); none
     /// otherwise, so a window that colors nothing restarts no average.
-    fn inside_windows(&self, view: usize) -> [Option<(f32, f32)>; 2] {
+    pub(crate) fn inside_windows(&self, view: usize) -> [Option<(f32, f32)>; 2] {
         if self.inside_fit_active() {
             [self.perf.inside_pal[view], self.perf.inside_shown[view]]
         } else {

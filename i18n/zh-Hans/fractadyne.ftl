@@ -1615,6 +1615,7 @@ help-shortcuts-keyboard = 键盘
 help-shortcuts-space = 连续放大 / 缩小
 help-shortcuts-undo = 撤销视图
 help-shortcuts-redo = 重做视图
+help-shortcuts-delete = 移除所选的质量、镜子或透镜
 help-shortcuts-minibrot = 查找并缩放到迷你 Mandelbrot（牛顿-拉弗森法）
 help-shortcuts-autopilot = 自动缩放的自动巡航（朝细节深入；任何输入都会使其停止）
 # off / strip / panel / full: the panel's sizes, as View ▸ Live render panel names them.
@@ -3784,6 +3785,8 @@ lsys-drawn-segments-shapes = { $segments } 条线段，{ $shapes } 个填充形�
 lsys-drawn-hover = 遍历耗时 { $ms } ms；视图外的子树会被跳过，小于一个像素的子树绘制为一条线段
 # A word too long to build at the order asked for. $wanted: the order asked for; $built: the order drawn.
 lsys-drawn-short = 阶数 { $wanted } 的字符串超过两百万个模块：以阶数 { $built } 绘制。
+# While Draw on leaves part of the curve undrawn. $percent: how much of it is drawn; $control: the slider's name (lsys-draw-on).
+lsys-drawn-part = 曲线的前 { $percent }%。将“{ $control }”设为 100% 即可看到全部。
 # $order: the deepest order the app draws.
 lsys-deepest-order = 已处于绘制的最深阶数（{ $order }）：继续放大不会增加细节。
 
@@ -4318,6 +4321,10 @@ status-limit-exhausted-detail = 在此视图所能获得的最大预算（{ $bud
 status-limit-capped-max = { $percent }% 的像素在 { $budget } 的预算下用尽了迭代次数，而逃逸的像素恰好在这个上限处才完成——视图的解析不足。“迭代次数”已是最大值，因此此视图需要的超出了程序目前所能提供的。
 # $percent: the share of pixels, a whole number; $budget: the iteration budget. "Iterations" and "Rendering" are the names of a setting and a panel section.
 status-limit-capped-raise = { $percent }% 的像素在 { $budget } 的预算下用尽了迭代次数，而逃逸的像素恰好在这个上限处才完成——视图的解析不足。请提高“迭代次数”（控制面板 ▸ 质量）来解决。
+# What the view is working on, while its spinner turns: beside app-perf-refining-tiles and its siblings, in a slot as wide as the longest of them. Short. $seconds: whole seconds so far.
+status-work-shaders = 准备着色器 { $seconds } 秒
+# Hovering over any of them: name the three kinds of work as their labels do.
+status-work-hover = 角落的指示器转动时，此视图正在做的工作。准备着色器：图形驱动程序生成此视图所需的程序，只需一次，之后会保留。构建参考轨道：以完整精度计算的一条轨道，深层视图据此绘制。细化：逐块绘制最终画面；括号内是大约剩余的时间。
 
 ## Custom coloring (Color ▸ Custom coloring…): a short program in WGSL, the graphics language, that colors the view in place of the coloring method, loaded from a file the user edits. WGSL, custom_color and file names stay as written; the compiler's own messages ($error) are in English.
 

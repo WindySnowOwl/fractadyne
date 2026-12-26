@@ -438,6 +438,12 @@ the reference orbit's build takes the elements in step 4, with the GPU's differe
 3. **The deep pipelines on a worker** (`warm_optics`): once a shallow frame with elements is drawn, a
    worker builds the deep iterate pair for its trap tier, walk and shape and the live walk's chunk passes
    in df32 and floatexp; a deep frame that needs them sooner waits for it. Not on OpenGL.
+   **Replaced 2026-12-25.** It ran once a session, for the first coloring only, and the wait was the UI
+   thread's: a view zoomed past ~15,000x with a mirror, after a change of coloring, froze the window for 56 s.
+   Now a frame's shaders are asked for before it is planned, whatever they are for (a trap, an orbit's shape,
+   the masses, the mirrors); the view keeps its last picture, placed for where it is, while workers build
+   them (`fractadyne-gpu/src/shader_builds.rs`, `render/shader_wait.rs`), and a view with elements has those
+   of the other depths built ahead for the coloring it has now.
 4. **Measured** (RTX 3080, fresh exe paths): the first shallow frame with a line 8.9 s and 9.2 s (75 s and
    78 s before); then df32 at 1e10x 64.0 s and floatexp at 1e30x 17.9 s, as before. Frames with elements
    channel for channel as the build before drew them (shallow with one-way elements, df32 at 1e10x with
