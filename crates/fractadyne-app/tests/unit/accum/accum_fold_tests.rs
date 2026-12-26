@@ -87,8 +87,7 @@ fn the_time_cap_keeps_the_worker_sample_it_already_counted() {
 /// the run's first refusal is logged. The next run asks again, and the other view's run always may.
 #[test]
 fn a_sample_the_second_card_refused_ends_its_share_of_the_run() {
-    let mut p = Perf::default();
-    p.accum_run = [5, 5];
+    let mut p = Perf { accum_run: [5, 5], ..Default::default() };
     assert!(p.worker_may(0), "nothing refused yet");
     assert!(p.worker_failed(0, 3), "the first refusal is the one to log");
     assert_eq!(p.accum_free[0], vec![3], "the window's card renders it");
